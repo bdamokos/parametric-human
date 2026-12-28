@@ -62,19 +62,19 @@ float wetCrease( vec3 p ) {
   float ridge = 1.0 - abs( 2.0 * rainNoise( p * vec3( 30.0, 7.0, 30.0 ) ) - 1.0 );
   return .009 * ridge * ridge * smoothstep( .3, .7, rainNoise( p * vec3( 9.0, 5.0, 9.0 ) + 11.0 ) );
 }
-// Drops that have run down, seen along one axis: a head and the thin trail that
-// it left above. Its height in metres.
-float wetRun( float across, float down, float share ) {
+// Drops that have run down, seen along one axis: the heights in metres of a head
+// and of the thin trail that it left above.
+vec2 wetRun( float across, float down, float share ) {
   const float cell = .0085, fall = .05;
   float i = floor( across / cell );
   vec3 h = rainHash( vec3( i, 5.0, 3.0 ) );
   float j = floor( down / fall + h.x ), t = down / fall + h.x - j;
   vec3 g = rainHash( vec3( i, j, 11.0 ) );
-  if ( g.x > share ) return 0.0;
+  if ( g.x > share ) return vec2( 0.0 );
   float low = .1 + .3 * g.y, above = ( t - low ) * fall, x = across - ( i + .35 + .3 * g.z ) * cell - .0007 * sin( down * 170.0 + 6.0 * h.y );
   float bulb = .0016 * .0016 - x * x - above * above * ( above > 0.0 ? .25 : 1.0 );
   float thin = .0007 * smoothstep( 1.0, low, t ) * step( 0.0, above );
-  return sqrt( max( 0.0, max( bulb, thin * thin - x * x ) ) );
+  return sqrt( max( vec2( 0.0 ), vec2( bulb, thin * thin - x * x ) ) );
 }
 // Light that water throws back into a wet surface is absorbed there again
 // (Lekner & Dorf 1988). About .47 of it goes back at an index of 1.33, and
@@ -123,22 +123,44 @@ const looks = {
 `,
   // A few drops stand on it, and some have run down.
   skin: `${start}
-  float wetNear = 1.0 - smoothstep( .0009, .0028, rainPixel ), wetBead = 0.0;
+  float wetNear = 1.0 - smoothstep( .0009, .0028, rainPixel ), wetBead = 0.0, wetTrail = 0.0, wetLens = 0.0;
+  vec3 wetTop = normal;
   if ( wetNear > 0.0 ) {
-    vec3 wetFace = abs( normalize( cross( dFdx( vWetPlace ), dFdy( vWetPlace ) ) ) );
-    float wetRuns = .3 * smoothstep( .4, .9, wetHere );
-    wetBead = max( wetDrop( vWetPlace, .013, .26 * wetHere, .22 ), wetDrop( vWetPlace + .37, .0066, .24 * wetHere, .24 ) );
-    wetBead = max( wetBead, max( wetRun( vWetPlace.x, vWetPlace.y, wetRuns ) * smoothstep( .5, .7, wetFace.z ), wetRun( vWetPlace.z + .7, vWetPlace.y, wetRuns ) * smoothstep( .5, .7, wetFace.x ) ) );
-    // A drop is a lens: its glint faces the light, and the light that it lets
-    // through gathers on the far side.
-    vec3 wetFlat = normal;
-    normal = normalize( mix( normal, wetTilt( normal, wetBead ), .6 * wetNear ) );
-    diffuseColor.rgb *= clamp( 1.0 - 1.3 * dot( normal - wetFlat, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), .82, 1.4 );
+    vec3 wetFace = normalize( cross( dFdx( vWetPlace ), dFdy( vWetPlace ) ) ), wetSide = vec3( vWetPlace.x < 0.0 ? -1.0 : 1.0, 1.0, 1.0 );
+    // The arms of a body at rest stand out, and those of most people in the rain hang. So water runs along an arm.
+    // Its elbow is bent, so the forearm with the hand has a line of its own.
+    float wetPast = dot( vWetPlace * wetSide - wetElbow, normalize( wetArm + wetFore ) );
+    vec3 wetAlong = ( wetPast > 0.0 ? wetFore : wetArm ) * wetSide, wetFrom = vWetPlace - ( wetPast > 0.0 ? wetElbow : wetShoulder ) * wetSide;
+    vec2 wetPair = wetPast > 0.0 ? wetHangs.zw : wetHangs.xy;
+    float wetHang = wetSide.x < 0.0 ? wetPair.y : wetPair.x, wetReach = dot( wetFrom, wetAlong );
+    float wetLimb = ( wetPast > 0.0 ? 1.0 : smoothstep( .04, .09, wetReach ) ) * smoothstep( .115, .095, length( wetFrom - wetReach * wetAlong ) );
+    vec3 wetWide = normalize( cross( wetAlong, vec3( 0.0, 0.0, 1.0 ) ) ), wetDeep = cross( wetWide, wetAlong );
+    bool wetIsLimb = wetLimb > .5;
+    float wetRuns = .3 * smoothstep( .4, .9, wetHere ) * smoothstep( .1, .7, abs( 2.0 * wetLimb - 1.0 ) ) * ( wetIsLimb ? smoothstep( .35, .75, abs( wetHang ) ) * smoothstep( .005, .03, abs( wetPast ) ) : 1.0 );
+    float wetHigh = wetIsLimb ? - wetReach * sign( wetHang ) : vWetPlace.y;
+    vec2 wetFlow = max( wetRun( wetIsLimb ? dot( wetFrom, wetWide ) + wetSide.x : vWetPlace.x, wetHigh, wetRuns ) * smoothstep( .5, .7, abs( wetIsLimb ? dot( wetFace, wetDeep ) : wetFace.z ) ),
+      wetRun( ( wetIsLimb ? dot( wetFrom, wetDeep ) + 3.0 * wetSide.x : vWetPlace.z ) + .7, wetHigh, wetRuns ) * smoothstep( .5, .7, abs( wetIsLimb ? dot( wetFace, wetWide ) : wetFace.x ) ) );
+    float wetStands = max( wetFlow.x, max( wetDrop( vWetPlace, .013, .26 * wetHere, .22 ), wetDrop( vWetPlace + .37, .0066, .24 * wetHere, .24 ) ) );
+    wetBead = max( wetStands, wetFlow.y );
+    wetTrail = smoothstep( 0.0, .0003, wetFlow.y - wetStands );
+    // Flat on top and steep at the edge, so its middle keeps the gleam of the skin around it.
+    wetTop = wetTilt( normal, wetBead );
+    wetTop = normalize( mix( normal, wetTop, mix( .45, 1.0, smoothstep( .25, .85, 1.0 - dot( wetTop, normal ) ) ) ) );
+    // The far side of a drop is out of sight.
+    vec3 wetEye = normalize( vViewPosition );
+    wetTop = normalize( wetTop + wetEye * max( 0.0, .22 - dot( wetTop, wetEye ) ) );
+    // A drop is a lens: the light that it lets through gathers on the far side.
+    wetLens = dot( wetTop - normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) * wetNear;
+    diffuseColor.rgb *= clamp( 1.0 - .3 * wetLens, .85, 1.12 );
   }
   float wetOn = wetNear * smoothstep( 0.0, .0004, wetBead );
   float wetFilm = smoothstep( .04, .55, wetHere );
   diffuseColor.rgb *= 1.0 - .07 * wetFilm;
-  roughnessFactor = mix( mix( roughnessFactor, .3, .78 * wetFilm ), .05, wetOn );
+  roughnessFactor = mix( roughnessFactor, .3, .78 * wetFilm );
+  #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
+    normal = normalize( mix( normal, wetTop, .5 * wetOn ) );
+    roughnessFactor = mix( roughnessFactor, .14, wetOn * ( 1.0 - wetTrail ) );
+  #endif
 `,
   hair: `${start}
   float wetFilm = smoothstep( .05, .7, wetHere );
@@ -146,6 +168,22 @@ const looks = {
   hairWidth = hairWidthDry * mix( 1.0, .62, wetFilm );
 `,
 };
+
+// Water is clear. A drop shows by what it mirrors, over the light and the colour of the
+// skin below, so it is a layer with a shape of its own. Were the skin itself as smooth, the
+// drop would lose the gleam around it and look like brown syrup on dark skin. A trail is
+// thin and lies in the pores as the film does.
+const drops = `
+#if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
+  clearcoatNormal = normalize( mix( clearcoatNormal, mix( wetTop, normal, .6 * wetTrail ), wetOn ) );
+  material.clearcoat = mix( material.clearcoat, 1.0, wetOn );
+  material.clearcoatRoughness = mix( material.clearcoatRoughness, mix( .13, .22, wetTrail ), wetOn );
+  material.clearcoatF0 = mix( material.clearcoatF0, vec3( mix( .05 + .09 * clamp( - wetLens, 0.0, 1.0 ), .0201, wetTrail ) ), wetOn );
+  material.clearcoatF90 = mix( material.clearcoatF90, mix( 1.0, .3, wetTrail ), wetOn );
+  // Skin under water hardly mirrors: the two bend light almost alike.
+  material.specularColor *= 1.0 - .8 * wetOn; material.specularColorBlended *= 1.0 - .8 * wetOn; material.specularF90 *= 1.0 - .8 * wetOn;
+#endif
+`;
 
 const kindOf = material => {
   const { name = '', userData: { textile, finish, hair } } = material;
@@ -181,6 +219,22 @@ function patch(shader, kind, uniforms) {
   #ifdef USE_SHEEN
     material.sheenColor *= 1.0 - .8 * ${kind === 'cloth' ? 'wetIn' : 'wetHere'};
   #endif`);
+  // The lights come after all that other layers say about the material.
+  if (kind === 'skin') shader.fragmentShader = shader.fragmentShader.replace('uniform vec4 wetCanopy;', 'uniform vec4 wetCanopy;\nuniform vec3 wetArm, wetFore, wetShoulder, wetElbow;\nuniform vec4 wetHangs;').replace(/#include <lights_fragment_begin>|vec3 geometryPosition = - ?vViewPosition;/, lights => drops + lights);
+}
+
+// How the left arm of the resting body lies, in the space of its vertices: the ways from the shoulder to the elbow and on to the knuckles.
+function armOf(figure, { wetArm, wetFore, wetShoulder, wetElbow }) {
+  const { skeleton } = figure, body = figure.lod.flat().find(({ material, isSkinnedMesh }) => isSkinnedMesh && material.name === 'Human_skin'), at = name => {
+    const i = skeleton.bones.findIndex(bone => bone.name === name);
+    return i < 0 ? null : new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert().premultiply(body.bindMatrix.clone().invert()));
+  };
+  const [shoulder, elbow, hand] = body && skeleton ? [at('upperarm_l'), at('lowerarm_l'), at('middle_01_l') ?? at('hand_l')] : [];
+  if (!shoulder || !elbow || !hand) return;
+  wetShoulder.value.copy(shoulder);
+  wetElbow.value.copy(elbow);
+  wetArm.value.copy(elbow).sub(shoulder).normalize();
+  wetFore.value.copy(hand).sub(elbow).normalize();
 }
 
 /**
@@ -190,7 +244,8 @@ function patch(shader, kind, uniforms) {
  * splash up from. `dispose()` puts every material back.
  */
 export function createWetLook(figure, weather, { umbrella, things = umbrella ? [umbrella] : [], floor = 0 } = {}) {
-  const uniforms = { wetAmount: { value: 0 }, wetFloor: { value: floor }, wetWay: { value: new Vector3(0, -1, 0) }, wetAxis: { value: new Vector3(0, 1, 0) }, wetCanopy: { value: new Vector4() } };
+  const uniforms = { wetAmount: { value: 0 }, wetFloor: { value: floor }, wetWay: { value: new Vector3(0, -1, 0) }, wetAxis: { value: new Vector3(0, 1, 0) }, wetCanopy: { value: new Vector4() }, wetArm: { value: new Vector3(0, -1, 0) }, wetFore: { value: new Vector3(0, -1, 0) }, wetShoulder: { value: new Vector3(9, 0, 0) }, wetElbow: { value: new Vector3(9, -.3, 0) }, wetHangs: { value: new Vector4(1, 1, 1, 1) } };
+  armOf(figure, uniforms);
   // The canopy itself is out in the rain.
   const open = { ...uniforms, wetCanopy: { value: new Vector4() } };
   const undo = [], seen = new Set();
@@ -206,9 +261,13 @@ export function createWetLook(figure, weather, { umbrella, things = umbrella ? [
         if (live) patch(shader, kind, uniforms);
       };
       const key = material.customProgramCacheKey = () => (keyed ? customProgramCacheKey.call(material) : text) + (live ? ' wet ' + kind : '');
+      // Without a trace of it three.js leaves the clear coat out, and with it the drops.
+      const { clearcoat } = material, bare = kind === 'skin' && clearcoat === 0;
+      if (bare) material.clearcoat = .001;
       material.needsUpdate = true;
       undo.push(() => {
         live = false;
+        if (bare && material.clearcoat === .001) material.clearcoat = clearcoat;
         // Something may have been wrapped round it since.
         if (material.onBeforeCompile === wrapped) { if (compiles) material.onBeforeCompile = onBeforeCompile; else delete material.onBeforeCompile; }
         if (material.customProgramCacheKey === key) { if (keyed) material.customProgramCacheKey = customProgramCacheKey; else delete material.customProgramCacheKey; }
@@ -218,11 +277,17 @@ export function createWetLook(figure, weather, { umbrella, things = umbrella ? [
   };
   for (const mesh of new Set(figure.lod.flat())) dress(mesh, uniforms);
   for (const thing of things) thing.traverse(mesh => { if (mesh.isMesh) dress(mesh, open); });
-  const p = new Vector3();
+  const p = new Vector3(), q = new Vector3();
   return {
     update() {
       uniforms.wetAmount.value = weather.wetness;
       weather.drops(uniforms.wetWay.value).normalize();
+      // How steep each half of an arm hangs. Along a raised one water runs back, and on a level one it does not run.
+      const hangs = [['upperarm_', 'lowerarm_'], ['lowerarm_', 'hand_']].flatMap(ends => ['l', 'r'].map(side => {
+        const [from, to] = ends.map(name => figure.bones?.[name + side]);
+        return from && to ? -q.setFromMatrixPosition(to.matrixWorld).sub(p.setFromMatrixPosition(from.matrixWorld)).normalize().y : 1;
+      }));
+      uniforms.wetHangs.value.fromArray(hangs);
       if (!umbrella) return;
       const { state } = umbrella.userData, { wetCanopy, wetAxis } = uniforms;
       umbrella.updateWorldMatrix(true, false);
