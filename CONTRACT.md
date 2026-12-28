@@ -61,6 +61,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/dining` | `planDining` |
 | `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
 | `parametric-human/solvers/manipulation` | `planManipulation` |
+| `parametric-human/studio` | `createPhotoStudio`, `studioPresets`, `PausedRefinement`, `closeShadow`. See the [photographic studio](docs/photo-studio.md) |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
@@ -348,7 +349,7 @@ Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up 
 
 For stills, call `human.refinePaused()` after the last pose or solver update. On subdivided LOD0 it corrects midpoint drift, shades folds on physical skin and returns `true`. Otherwise it returns `false`. The operation is idempotent. Before further bone edits, clear the corrections with `setPose`.
 
-`createStudioLights({ shadows: true })` returns a Three.js group with key, fill, rim and hemisphere lights. Enable renderer shadow mapping for the key light. Its shadow camera frames a standing adult near the origin. `rig.dispose()` detaches the group and releases shadow maps. Studio skin approximates thin-surface backlighting in WebGL.
+`createStudioLights({ shadows: true })` returns a Three.js group with key, fill, rim and hemisphere lights. Enable renderer shadow mapping for the key light. Its shadow camera frames a standing adult near the origin. `rig.dispose()` detaches the group and releases shadow maps. Studio skin approximates thin-surface backlighting in WebGL. For photographs, use the [photographic studio](docs/photo-studio.md).
 
 ## Base assets
 

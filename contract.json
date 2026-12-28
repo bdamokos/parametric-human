@@ -1517,13 +1517,6 @@
       "planHandInHand",
       "evaluateHandInHand"
     ],
-    "./solvers/blood-flow": [
-      "sampleBloodFlow",
-      "stepBloodFlow"
-    ],
-    "./solvers/sweating": [
-      "planSweating"
-    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -1850,6 +1843,12 @@
       "readAid",
       "strapIn",
       "wearAid"
+    ],
+    "./studio": [
+      "PausedRefinement",
+      "closeShadow",
+      "createPhotoStudio",
+      "studioPresets"
     ]
   },
   "presets": {

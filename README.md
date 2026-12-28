@@ -129,6 +129,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Speech.** Pass [IPA](docs/speech.md) in any language, plain text (English, French, Hungarian or Vietnamese) or a recording with its text or IPA; lips, jaw and tongue [form sounds](docs/mouth.md) on the teeth.
 - **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow speech stress and pauses.
 - **Expressions.** The [expression engine](docs/facial-expression.md) blends emotions over time, such as worry behind a polite smile above.
+- **Photographs.** A [studio](docs/photo-studio.md) with five kinds of light refines the picture on the canvas while nothing moves: soft shadows of real lamps, light inside the skin and through the ears.
 - **Gaze.** [Eyes and head](docs/ocular-gaze.md) shift, read and track targets; [pupils](docs/optics.md) react to light.
 
 ![The same eye with the pupil at 22, 45 and 72 per cent of the visible iris](docs/media/optics.webp)
