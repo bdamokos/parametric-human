@@ -367,9 +367,8 @@ test('after a wide step one foot comes closer while an even push lasts', () => {
     assert.ok(widest > .52 && wide(6) < .5, `${widest} m apart, then ${wide(6)} m`);
     if (size > 0) {
       const long = planPassenger({ human, motion: { ...motion, duration: 12 }, hold: null }).balance;
-      const { left, right } = long.feet(10);
-      assert.ok(Math.hypot(left.x - right.x, left.z - right.z) < wide(6) - .04);
-      assert.equal(long.steps.filter(step => step.back).length, 2);
+      const { left, right } = long.feet(10), end = Math.hypot(left.x - right.x, left.z - right.z), back = long.steps.filter(step => step.back).length;
+      assert.ok(end < .4 && end <= wide(6) && back > 0 && back < 3, `${end} m apart after ${back} steps inwards`);
     }
   }
 });

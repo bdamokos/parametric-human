@@ -359,12 +359,13 @@ const bentAt = ({ life, steps }, t) => CROUCH.bend * life.crouch(t) * (CROUCH.st
 // How far the balance alone bends it.
 const trunkAt = ({ balance, manner }, t) => { const { x, z } = balance.sample(Math.max(0, t - manner.trunk)).lean; return { x: TRUNK * x, z: TRUNK * z }; };
 
-// 1 while a foot catches the body, and soon before and after.
-const stepping = (steps, t) => steps.reduce((most, { lift, land, back }) => back ? most : Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
+// 1 while a foot catches the body, and soon before and after. It begins as the person
+// decides on the step.
+const stepping = (steps, t) => steps.reduce((most, { told, lift, land, back }) => back ? most : Math.max(most, smooth((t - told) / Math.max(.18, lift - told)) * (1 - smooth((t - land) / .4))), 0);
 
 // How far the arms or the head answer the catching steps, `late` by so many
 // seconds and back in `rest`.
-const answer = (steps, t, late, rest, size = () => 1) => 1 - steps.filter(s => !s.back).reduce((left, { side, lift, land }) => left * (1 - size(side) * smooth((t - late - lift + .2) / .3) * (1 - smooth((t - late - land) / rest))), 1);
+const answer = (steps, t, late, rest, size = () => 1) => 1 - steps.filter(s => !s.back).reduce((left, { side, told, lift, land }) => left * (1 - size(side) * smooth((t - late - Math.max(told, lift - .2)) / .3) * (1 - smooth((t - late - land) / rest))), 1);
 
 const tip = ({ x, z }, share) => rotation(X, z * share).multiply(rotation(Z, -x * share));
 

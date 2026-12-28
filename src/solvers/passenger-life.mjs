@@ -12,6 +12,10 @@ const HZ = 60;
 // People brace from `from` m/s² on, and with all they have at `full`. They see it
 // coming between the two times of `ahead`, and let go in about `after` seconds.
 const FEEL = .16, BRACE = { from: .55, full: 1.7, ahead: [.3, .5], after: .9 };
+// A push that builds up slowly can be seen coming. One that changes by more than `from`
+// m/s³ over `near` seconds is a jolt: nobody braces before it, and the muscles take
+// `answer` seconds to do anything about it.
+const JOLT = { from: 9, near: .1, answer: .1 };
 // In a push beyond these people crouch for as long as it lasts.
 const CROUCH = { from: 1.9, full: 3.2 };
 // Trunk, head and hanging arms as damped pendulums under the shaking floor:
@@ -33,6 +37,17 @@ const FREE = { shift: .041, drop: 10.5, turns: 5.6, ankles: 1.7, load: .22, hips
 // A free hand comes up now and then, once in `slot` seconds at most.
 const HANDY = { slot: 4.6, often: .75 };
 
+// The moments at which a jolt begins, as numbers of samples.
+function joltsIn(push) {
+  const near = Math.round(JOLT.near * HZ), away = (i, j) => Math.hypot((push[i].x ?? 0) - (push[j].x ?? 0), (push[i].z ?? 0) - (push[j].z ?? 0)), out = [];
+  for (let i = 0, on = false; i + near < push.length; i++) {
+    const hard = away(i + near, i) > JOLT.from * JOLT.near;
+    if (hard && !on) { let j = i + 1; while (away(j, i) < .1) j++; out.push(j); }
+    on = hard;
+  }
+  return out;
+}
+
 const pendulum = ({ rate, damping, gain }, length, push, count) => {
   const w = 2 * Math.PI * rate, dt = 1 / (4 * HZ), list = [0];
   for (let i = 0, x = 0, v = 0; i < 4 * (count - 1); i++) {
@@ -44,11 +59,14 @@ const pendulum = ({ rate, damping, gain }, length, push, count) => {
 };
 
 export function planLife({ motion, duration, seed, legLength, size = 1, free = false }) {
-  const key = keyOf(seed, 90), count = Math.ceil(duration * HZ) + 1, shaken = {}, slow = {}, near = Math.round(FEEL * HZ), each = f => Array.from({ length: count }, (_, i) => f(i));
-  const raw = each(i => motion(Math.min(duration, i / HZ))), hard = [];
+  const key = keyOf(seed, 90), count = Math.ceil(duration * HZ) + 1, shaken = {}, slow = {}, near = Math.round(FEEL * HZ), each = f => Array.from({ length: count }, (_, i) => f(i)), ease = Math.round(.13 * HZ), late = ease + Math.round(JOLT.answer * HZ);
+  const raw = each(i => motion(Math.min(duration, i / HZ))), jolts = joltsIn(raw);
+  // The moment `d` after `i`, or the last one before a jolt that nobody can know of at `i`.
+  const seen = (i, d, late = 0) => clamp((jolts.find(j => i < j + late && i + d >= j) ?? i + d + 1) - 1, 0, count - 1);
+  const calm = list => each(i => { let sum = 0, all = 0; for (let d = -ease; d <= ease; d++) { const w = (1 - (d / (ease + 1)) ** 2) ** 2; sum += w * list[clamp(i + d, 0, count - 1)]; all += w; } return sum / all; });
   for (const k of ['x', 'z']) {
     const list = raw.map(a => a[k] ?? 0);
-    slow[k] = each(i => { let sum = 0, all = 0; for (let d = -near; d <= near; d++) { const w = near + 1 - Math.abs(d); sum += w * list[clamp(i + d, 0, count - 1)]; all += w; } return sum / all; });
+    slow[k] = each(i => { let sum = 0, all = 0; for (let d = -near; d <= near; d++) { const w = near + 1 - Math.abs(d); sum += w * list[seen(i, d)]; all += w; } return sum / all; });
     const at = u => { const i = Math.min(count - 1, Math.floor(u)); return list[i]; }, even = u => slow[k][Math.min(count - 1, Math.floor(u))], rest = u => at(u) - even(u);
     shaken[k] = { trunk: pendulum(TRUNK, legLength, rest, count), head: pendulum(HEAD, .8 * legLength, u => rest(Math.max(0, u - .07 * HZ)), count),
       arms: [1, 1.09].map(pace => pendulum({ ...ARM, rate: pace * ARM.rate }, .75 * legLength, at, count)) };
@@ -56,19 +74,19 @@ export function planLife({ motion, duration, seed, legLength, size = 1, free = f
   const ahead = BRACE.ahead[0] + (BRACE.ahead[1] - BRACE.ahead[0]) * draw(key, 1);
   // Up before the push by so many seconds, and slowly down after it.
   const envelope = (push, { from, full }, early, after) => {
-    const strength = each(i => smooth((push(i) - from) / (full - from))), list = [], span = Math.round(early * HZ), ease = Math.round(.13 * HZ);
+    const strength = each(i => smooth((push(i) - from) / (full - from))), list = [], span = Math.round(early * HZ);
     for (let i = 0, now = 0; i < count; i++) {
       let most = 0;
-      for (let d = 0; d <= span; d += 2) most = Math.max(most, strength[Math.min(count - 1, i + d)]);
+      for (let d = 0; d <= span; d += 2) most = Math.max(most, strength[seen(i, d, late)]);
       list.push(now = most > now ? most : now + (most - now) * 2.5 / (after * HZ));
     }
-    return table(each(i => { let sum = 0, all = 0; for (let d = -ease; d <= ease; d++) { const w = (1 - (d / (ease + 1)) ** 2) ** 2; sum += w * list[clamp(i + d, 0, count - 1)]; all += w; } return sum / all; }), 1 / HZ);
+    return table(calm(list), 1 / HZ);
   };
   const strong = i => Math.hypot(slow.x[i], slow.z[i]), brace = envelope(strong, BRACE, ahead + .12, BRACE.after), crouch = envelope(strong, CROUCH, .05, .8);
   // What is new in the push.
   const known = { x: slow.x[0], z: slow.z[0] }, news = each(i => Math.hypot(...['x', 'z'].map(k => { const more = slow[k][i] - known[k]; known[k] += more / (GIVE.steady * HZ); return more; })));
   const give = envelope(i => news[i], GIVE, ahead + .12, GIVE.after);
-  const read = { x: table(slow.x, 1 / HZ), z: table(slow.z, 1 / HZ) }, deep = .75 + .5 * draw(key, 2), leg = free ? .9 + .25 * draw(key, 3) : .7 + .6 * draw(key, 3);
+  const coming = ['x', 'z'].map(k => { const list = each(i => slow[k][seen(i, Math.round(ahead * HZ), late)]); return table(jolts.length ? calm(list) : list, 1 / HZ); }), deep = .75 + .5 * draw(key, 2), leg = free ? .9 + .25 * draw(key, 3) : .7 + .6 * draw(key, 3);
   const { shift, drop, turns } = free ? FREE : WEIGHT, noise = (t, channel, slowest, fastest) => size * sampleMotorNoise(t, { seed: key, channel, slowest, fastest }).value;
   // The small corrections of somebody without a hold. The shoulders go against the hips.
   const hips = t => free ? { x: noise(t, 80, .22, .9), z: noise(t, 81, .2, .8) } : { x: 0, z: 0 };
@@ -97,7 +115,7 @@ export function planLife({ motion, duration, seed, legLength, size = 1, free = f
   return {
     brace, crouch, give, hand,
     // The push that comes, in m/s², while the body gets ready for it.
-    coming: t => { const s = Math.min(duration, t + ahead); return { x: read.x(s), z: read.z(s) }; },
+    coming: t => ({ x: coming[0](t), z: coming[1](t) }),
     // The centre of the body and the hips: metres to the left and ahead, and how
     // far the hips drop on the side with less weight, in radians, left side up.
     stand(t) {
