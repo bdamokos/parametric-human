@@ -67,7 +67,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       if (t < move.end) {
         const time = (t - move.start) / (move.end - move.start);
         // A foot that `lands` is over its place first and then comes straight down.
-        return { from, to: move.to, move, u: ease(move.lands ? time / .84 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(3 * Math.min(time, 1 - time)) };
+        return { from, to: move.to, move, u: ease(move.lands ? time / .84 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(2 * Math.min(time, 1 - time)) };
       }
       from = move.to;
     }
@@ -110,7 +110,8 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
         const last = own.ends[u < .5 ? 0 : 1].knee, far = hips[leg].distanceTo(last), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
         if (down && grip) pins.push({ leg, to: last, length: mix(far, a, ease(grip)), slack: .3 * (1 - Math.sqrt(grip)) });
         // A straight leg holds the hips back, less and less once its foot is in the air.
-        pins.push({ leg, to: own.ankle, length: (a + b) * (.9985 + (stays || own.rolls ? 0 : .3 * air)), most: true });
+        const long = .9985 * (a + b);
+        pins.push({ leg, to: own.ankle, length: mix(long, Math.max(long, hips[leg].distanceTo(own.ankle)), stays || own.rolls ? 0 : air), most: true });
         own.free = true;
       }
     }
@@ -135,23 +136,35 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     return { stance, legs };
   }
 
-  // Heights measured at even steps. What bears weight touches, and nothing else
-  // goes below the floor.
-  const none = () => ({ seat: 0, near: { knee: 0, ankle: 0 }, far: { knee: 0, ankle: 0 } });
-  const count = Math.max(2, Math.ceil(24 * duration)), fixes = [];
-  for (let n = 0; n <= count; n++) {
-    const t = n / count * duration, fix = structuredClone(fixes.at(-1) ?? none());
+  // The trunk is on its way up before the seat lets go of the floor. The hips
+  // leave from rest and have caught up with it well before the next stop.
+  const [end] = sits.map(([, end]) => end).filter(end => end < duration);
+  let held = 0;
+  function trails(t) {
+    if (!(t > end)) return 0;
+    const over = times.find(time => time > end + .1) ?? duration;
+    return (1 - ease((t - end) / (.6 * (over - end)))) * (curves.y(end) + held - curves.y(t));
+  }
+
+  // Heights measured at even steps, and as the seat lets go. What bears weight
+  // touches, and nothing else goes below the floor.
+  const count = Math.max(2, Math.ceil(24 * duration)), at = Array.from({ length: count + 1 }, (_, n) => n / count * duration);
+  if (end) at.splice(at.findIndex(t => t > end - .01), at.some(t => Math.abs(t - end) < .01) ? 1 : 0, end);
+  const fixes = [];
+  for (const t of at) {
+    const fix = structuredClone(fixes.at(-1) ?? { seat: 0, near: { knee: 0, ankle: 0 }, far: { knee: 0, ankle: 0 } }), least = trails(t);
+    if (t > end) fix.seat = least;
     for (let pass = 0; pass < (rough ? 0 : 5); pass++) {
       const { stance, legs } = stanceAt(t, fix);
       body.pose(stance);
       let worst = 0;
-      const set = (part, key, gap, bears) => {
+      const set = (part, key, gap, bears, least = 0, room = .002) => {
         if (!Number.isFinite(gap)) return;
         const before = part[key];
-        part[key] = bears ? before - gap : Math.max(0, before - gap + .002);
+        part[key] = bears ? before - gap : Math.max(least, before - gap + room);
         worst = Math.max(worst, Math.abs(part[key] - before));
       };
-      set(fix, 'seat', body.low('seat'), seated(t));
+      set(fix, 'seat', body.low('seat'), seated(t), least, .002 * ease(4 * (t - (end ?? -1))));
       for (const leg of LEGS) {
         const own = legs[leg], stays = !own.move || own.move.stays, low = body.low('leg', leg, { at: stance[leg].knee, within: .24 });
         if (own.rolls) continue;
@@ -161,18 +174,19 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       }
       if (worst < 1e-4) break;
     }
+    if (t === end) held = fix.seat;
     fixes.push(fix);
   }
-  function fixAt(t) {
-    const now = clamp(t / duration) * count, i = Math.min(count - 1, Math.floor(now)), u = now - i, [a, b] = [fixes[i], fixes[i + 1]];
-    const leg = name => ({ knee: mix(a[name].knee, b[name].knee, u), ankle: mix(a[name].ankle, b[name].ankle, u) });
-    return { seat: mix(a.seat, b.seat, u), near: leg('near'), far: leg('far') };
-  }
+  const course = (part, from = 0) => curve(at.slice(from), fixes.slice(from).map(part));
+  const lets = at.indexOf(end), seat = course(({ seat }) => seat), after = lets > 0 && course(({ seat }, n) => seat - (n ? trails(at[lets + n]) : held), lets);
+  const parts = LEGS.map(leg => [leg, course(fix => fix[leg].knee), course(fix => fix[leg].ankle)]);
+  const fixAt = t => ({ seat: t > end ? trails(t) + after(t) : seat(t), ...Object.fromEntries(parts.map(([leg, knee, ankle]) => [leg, { knee: knee(t), ankle: ankle(t) }])) });
 
   // A hand surely reaches the floor in the stance in which it was put there, at
   // the time `sure`. It comes down no sooner before and lets go no later after
   // than the arm is long enough and the wrist bends far enough.
-  function settle(solver, wayOut) {
+  function settle(solver, { wayOut, bed } = {}) {
+    if (bed) lieOn(solver, bed);
     const step = 1 / 60;
     for (const hand of LEGS) {
       const { first, moves } = hands[hand];
@@ -193,6 +207,19 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     }
     clear(solver);
     if (wayOut) { avoid(solver, wayOut); clear(solver); }
+  }
+  // A hand that rests on the floor may have cloth under it.
+  function lieOn(solver, bed) {
+    for (const hand of LEGS) {
+      const { first, moves } = hands[hand];
+      for (const [hold, t] of new Map([[first, 0], ...moves.map(({ to, sure = duration }) => [to, sure])])) {
+        if (!hold.rests) continue;
+        pose(t);
+        solver.go(hand, hold, hold, 1);
+        const up = bed(t / duration)(solver.skinOf(hand));
+        for (const { wrist, elbow } of [hold, hold.still]) { wrist.y += up; elbow.y += up; }
+      }
+    }
   }
   // How far a hand has to come up on its way to keep clear of the floor.
   function clear(solver) {
@@ -276,5 +303,5 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       return [hand, { ...solver.go(hand, from, to, u, move ? (move.lift ?? .05) * bump(u) + raised(move, t) : 0, move?.free, move?.off?.(t)), on: move ? null : from.rests ? 'floor' : from.thigh ? 'thigh' : null }];
     }));
   }
-  return { duration, pose, reach, settle, seated };
+  return { duration, pose, reach, settle, lieOn, seated };
 }

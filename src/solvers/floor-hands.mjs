@@ -20,7 +20,9 @@ const turnOf = (along, normal) => {
 const fingersOf = turn => V(0, 1, 0).applyQuaternion(turn), palmOf = turn => V(0, 0, 1).applyQuaternion(turn);
 const floor = new Matrix4(), one = V(1, 1, 1);
 
-export function createFloorHands(body) {
+// `lap` knows about cloth that will have fallen by the time a hand lies on it: what
+// a hand on a thigh feels for before that, and how far its skin has to go up then.
+export function createFloorHands(body, lap = { feel: () => clothedBody(body.skeleton, 0) }) {
   const { skeleton, rig, L, k, names, point } = body;
   const models = Object.fromEntries(Object.entries(names).map(([hand, name]) => [hand, handModel(skeleton, name[0])]));
   const relaxed = Object.fromEntries(Object.entries(models).map(([hand, model]) => [hand, restingHand(model)]));
@@ -71,6 +73,16 @@ export function createFloorHands(body) {
     arm.arm.b.updateWorldMatrix(true, true);
   }
 
+  // The hold of a hand as it is posed now, out of the cloth on the legs.
+  function clear(hand, on, along) {
+    const up = lap.above?.(skinOf(hand), along);
+    if (!(up?.length() > 1e-4)) return read(hand, on);
+    const hold = read(hand, 'floor'), way = up.applyQuaternion(body.facing.clone().invert());
+    hold.wrist.add(way); hold.elbow.add(way);
+    go(hand, hold, hold, 1);
+    return read(hand, on);
+  }
+
   // Find the place of one hand in the stance that is posed now.
   function find(hand, want, stance, frames) {
     const name = names[hand], sign = body.legs[hand].sign, arm = rig[name];
@@ -79,12 +91,19 @@ export function createFloorHands(body) {
       for (const { bone, quaternion, position } of stood[hand]) { bone.quaternion.copy(quaternion); bone.position.copy(position); }
       arm.arm.b.parent.updateWorldMatrix(true, true);
     }
-    if (!want || want.kind === 'hang' || want.kind === 'stand') return read(hand, 'chest');
+    if (!want || want.kind === 'hang') return clear(hand, 'chest', .75);
+    if (want.kind === 'stand') return read(hand, 'chest');
     if (want.kind === 'thigh') {
       const leg = want.leg ?? hand, feet = { ...frames.feet, [name]: frames.feet[names[leg]] }, chain = armChain(skeleton, name, frames);
       carryShoulder(chain, nearThigh(chain, feet[name], L, want.along ?? .75));
-      restHand(skeleton, name, chain, clothedBody(skeleton, 0), { feet, length: L, along: want.along ?? .75, inward: (want.inward ?? 0) * L, turn: want.turn, out: want.out ?? .3, on: want.over && names[want.over] });
-      return { ...read(hand, leg), thigh: true };
+      // A hand turns on the thigh with a wrist that goes no further to the side.
+      for (let turn = want.turn, pass = 0; pass < 4; pass++) {
+        restHand(skeleton, name, chain, lap.feel(want.along ?? .75), { feet, length: L, along: want.along ?? .75, inward: (want.inward ?? 0) * L, turn, out: want.out ?? .3, on: want.over && names[want.over] });
+        const hold = read(hand, 'floor'), { orientationError = 0, wristDeviation } = set(hand, reachOf(hand, hold));
+        if (orientationError < .02) break;
+        turn = (turn ?? 0) - Math.sign(wristDeviation) * orientationError * 180 / Math.PI;
+      }
+      return { ...clear(hand, leg, want.along ?? .75), thigh: true };
     }
     const shoulder = body.local(at(arm.arm.b)), pole = shoulder.clone().add(V(sign * (want.out ?? .3), -.35, want.back ?? -.35));
     const turn = (want.turn ?? 0) * Math.PI / 180, room = v => V(k * v.x, v.y, v.z).applyQuaternion(body.facing);
@@ -92,17 +111,23 @@ export function createFloorHands(body) {
       const along = room(V(sign * Math.sin(turn), 0, Math.cos(turn)));
       const goal = V(want.at[0], .05, want.at[1]);
       let lift = (want.tips ?? 0) * Math.PI / 180, miss = 0;
-      for (let pass = 0; pass < 18; pass++) {
-        const { orientationError = 0, position } = solveHandChain(skeleton, name, { position: point(goal), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),
-          elbowPole: point(pole), elbowFixed: true, grasp: 'flat_palm' }, { spine: false });
-        arm.hand.b.updateWorldMatrix(true, true);
-        miss = position.distanceTo(point(goal)) / L;
-        // A wrist that bends back no further brings the heel of the hand up.
-        const stiff = orientationError > .02 && lift < .9, gap = body.low('hand', hand) + (goal.y - body.local(position).y);
-        if (stiff) lift += Math.min(1.3 * orientationError, .3);
-        goal.y -= gap;
-        if (!stiff && Math.abs(gap) < 1e-5) break;
-      }
+      const lay = () => {
+        for (let pass = 0; pass < 18; pass++) {
+          const { orientationError = 0, position } = solveHandChain(skeleton, name, { position: point(goal), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),
+            elbowPole: point(pole), elbowFixed: true, grasp: 'flat_palm' }, { spine: false });
+          arm.hand.b.updateWorldMatrix(true, true);
+          miss = position.distanceTo(point(goal)) / L;
+          // A wrist that bends back no further brings the heel of the hand up.
+          const stiff = orientationError > .02 && lift < .9, gap = body.low('hand', hand) + (goal.y - body.local(position).y);
+          if (stiff) lift += Math.min(1.3 * orientationError, .3);
+          goal.y -= gap;
+          if (!stiff && Math.abs(gap) < 1e-5) break;
+        }
+      };
+      lay();
+      // Beside a leg it stays out of the cloth that lies on that.
+      const aside = lap.beside?.(skinOf(hand));
+      if (aside?.length() > 1e-4) { goal.add(body.local(point(goal).add(aside)).sub(goal)); lay(); }
       return { ...read(hand, 'floor'), rests: true, miss };
     }
     // At a point in front, in leg lengths of the plan.

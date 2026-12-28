@@ -1,15 +1,72 @@
-// Coats on the floor. A coat follows the hips, so a thigh that opens, folds
-// under or rises beside the chest comes through it. Here its tails are laid over
-// the legs: cloth inside a leg moves out the way it hangs, and takes the cloth
-// round it along.
+// Coats, jackets and shirts on the floor. Tails that reach the thighs are nets of
+// their own, which open at their vents and fall over the legs and over what is
+// worn below them. A short one follows the hips, and where a thigh comes through
+// it the cloth moves out the way it hangs, and takes the cloth round it along.
 import { Matrix3, Vector3 } from 'three';
-import { asCut } from '../shared/cloth.mjs';
-import { limbs } from './floor-skirt.mjs';
+import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
+import { AROUND, createNet, ease } from './floor-net.mjs';
 
+const { atan2 } = Math;
+// Tails longer than this are nets, which start so far below the waist and are sewn
+// to it down to here, in metres.
+const LONG = .17, TOP = .03, SEWN = .05;
+// The pull of the hands that spread the tails, in m/s².
+const SPREAD = 30;
 // Metres between trousers and coat, how far cloth is moved at most, and how near
 // its neighbours are on the hanger. How often it is evened out in each round.
 const ROOM = .007, FAR = .13, NEAR = .016, PASSES = [10, 4, 2, 1];
-const ease = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+const tailsOf = human => wornLevels.get(human.skeleton) ? motionPanels(human).filter(({ kind, mesh }) => kind === 'tails' && mesh.isSkinnedMesh) : [];
+// What is worn on top of what.
+const ORDER = ['Garment_top', 'Garment_outerwear'], orderOf = ({ mesh }) => ORDER.indexOf(mesh.material.name);
+
+// Every stitch of a tail by its angle from the front and its depth below the waist.
+function clothOf({ mesh, data: { stitches, sides, tucks, belt, centre } }) {
+  const p = asCut(mesh) ?? mesh.geometry.attributes.position.array, angles = new Map(stitches.map(({ i, side, face }) => [i, atan2(side, face / (1 + .4 * side * side))])), cloth = [];
+  for (let id = 0; id < p.length / 3; id++) {
+    const x = p[3 * id], d = belt - p[3 * id + 1], z = p[3 * id + 2] - centre;
+    if (d > .8 * TOP) cloth.push({ id, a: angles.get(id) ?? atan2(x, z), d, x, z, front: sides[id] ?? 0, tucked: tucks.has(id) });
+  }
+  return cloth;
+}
+
+// Wool is stiffer than a skirt, and does not hold together below a vent.
+const threads = ({ rows, held }) => (k, j, i, thread) => {
+  if (j >= held) {
+    thread(0, 0, 1, 0, 1.04 + .14 * j / rows, .92, .95, .2);
+    thread(0, 0, 2, 0, 9, .8, 0, .3);
+  }
+  thread(0, 0, 1, 1, 1.05, .85, .3, .1); thread(1, 0, 0, 1, 1.05, .85, .3, .1);
+  thread(0, 0, 0, 1, 1, .985, .95, .9);
+  thread(0, 0, 0, 2, 9, .85, 0, .5);
+  thread(0, 0, 0, 3, 9, .75, 0, .3);
+};
+
+// Who sits down low spreads the tails over the thighs and out behind the seat.
+function spreading(net, body, floorY) {
+  const { p, count, sewn, rows } = net;
+  let tall = 0;
+  function spread(dt) {
+    const { here } = body.rods[0], x = here[0] + here[3] * here[4] / 2, z = here[2] + here[3] * here[6] / 2, low = 1 - ease((here[1] + here[3] * here[5] / 2 - floorY) / tall, .2, .34);
+    if (!low) return;
+    for (let n = sewn; n < count; n++) {
+      const k = 3 * n, dx = p[k] - x, dz = p[k + 2] - z, pull = SPREAD * low * Math.floor(n / AROUND) / rows * dt * dt / (Math.hypot(dx, dz) + 1e-6);
+      p[k] += pull * dx; p[k + 2] += pull * dz;
+    }
+  }
+  return { ...net, begin() { tall = body.rods.reduce((sum, { leg, is }) => leg ? sum + is[3] / 2 : sum, 0); net.begin(); }, step: (dt, u, first) => net.step(dt, u, first, spread) };
+}
+
+// The nets of all long tails, each on those before it, the first on `below`.
+export function createFloorCoats(human, body, floorY, below) {
+  const nets = [], long = tailsOf(human).filter(({ data }) => data.length > LONG), worn = wornLevels.get(human.skeleton);
+  for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
+    const panels = long.filter(p => orderOf(p) === order), { data } = panels.find(p => p.data.level === 0) ?? panels[0];
+    nets.push(spreading(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p), belt: p.data.belt, centre: p.data.centre }))),
+      top: TOP, sewn: SEWN, own: [TOP, .06], vents: data.vents, sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads }), body, floorY));
+  }
+  return nets;
+}
 
 // The stitches round each stitch on the hanger, through both sides of the cloth.
 function neighbours(rest) {
@@ -25,8 +82,11 @@ function neighbours(rest) {
   return { start, found: Uint32Array.from(found) };
 }
 
-export function createFloorCoat(human, panels, skinOf) {
-  const legs = limbs(human, /^(Human_skin|Garment_bottom|Garment_feet)$/), p = new Vector3(), way = new Vector3(), near = new Vector3(), axis = new Vector3(), dir = new Vector3(), turn = new Matrix3();
+// Short tails over the `legs` as they are drawn.
+export function createShortTails(human, legs, skinOf) {
+  const panels = tailsOf(human).filter(({ data }) => data.length <= LONG);
+  if (!panels.length) return null;
+  const p = new Vector3(), way = new Vector3(), near = new Vector3(), axis = new Vector3(), dir = new Vector3(), turn = new Matrix3();
   const coats = panels.map(({ mesh, data: { belt, centre } }) => {
     const rest = Float32Array.from(asCut(mesh) ?? mesh.geometry.attributes.position.array), count = rest.length / 3;
     return { mesh, count, rest, round: neighbours(rest), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
@@ -49,7 +109,6 @@ export function createFloorCoat(human, panels, skinOf) {
     lay(level, put) {
       const worn = coats.filter(({ mesh }) => human.lod[level].includes(mesh));
       if (!worn.length) return;
-      legs.begin();
       // On straight legs a coat hangs as it does in any other pose.
       const bent = 1 - ease(Math.min(...legs.rods.filter(rod => rod.leg).map(({ is }) => -is[5])), .92, .985);
       if (!bent) return;
