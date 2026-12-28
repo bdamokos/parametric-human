@@ -896,13 +896,14 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     return exit[0] || exit[1] || exit[2] ? best : along;
   }
   const longest = Math.max(...patches.map(patch => patch.length)), agreed = new Float64Array(4), pushes = new Float64Array(longest), exits = new Float64Array(3 * longest);
-  function measure() {
+  function* measure() {
     need.fill(-clear);
     way.fill(0);
     let touching = false;
     // Fronts swept off a pocket already lie outside the cloth below.
     const snug = level && skirt && !coated ? 2 * lie : lie, far = skirt ? .025 : lerp(closed?.fastened ? .03 : reach, beneathSkirt ? .018 : .052, bent);
-    for (const patch of patches) {
+    for (const [n, patch] of patches.entries()) {
+      if (n % 256 === 255) yield;
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
       // The clothes beneath can fold through themselves, and then a lone ray
@@ -1044,7 +1045,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         need[j] = last.room[j] - (start[k] - last.start[k]) * facing[k] - (start[k + 1] - last.start[k + 1]) * facing[k + 1]
           - (start[k + 2] - last.start[k + 2]) * facing[k + 2];
       }
-    } else if (!look(moving)) return false;
+    } else if (!(yield* look(moving))) return false;
     yield;
     if (!need.some((v, j) => v > 0 && free[j])) return false;
     separate();
@@ -1058,7 +1059,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     Array.from(ids).filter((i, v) => m >= parts.length || lapped[offsets[m] + v]).flatMap(i => [0, 1, 2, 3].filter(j => skinWeight.getComponent(i, j)).map(j => skinIndex.getComponent(i, j)))));
   const held = Uint16Array.from([...carrying].flatMap(j => Array.from({ length: 12 }, (_, k) => 12 * j + k)));
   const stands = moving => reachOf(moving).beneath <= last.height && held.every(k => Math.abs(last.bones[k] - matrices[k]) < 1e-9);
-  function look(moving) {
+  // In short steps, as the clothes beneath have many triangles.
+  function* look(moving) {
     // A thigh brings up clothes from further down the pattern as it rises.
     const lifted = sitting();
     const height = cloth.bottom - lerp(.10, .46, smoothstep(lifted, -.96, -.6));
@@ -1076,15 +1078,18 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
       }
       part.turn = palette.turn;
       part.known = Math.max(known, count);
+      yield;
     }
     box.fill(Infinity, 0, 3).fill(-Infinity, 3);
     for (let k = 0; k < start.length; k += 3) around(start, k, .03);
     under.field.build(box, countAbove(under.lows, height), moved);
+    yield;
     if (standing) {
       for (const { mesh, ids, at } of standing.parts) posePoints(mesh, ids, matrices, standing.points, at, cut.get(mesh));
       standing.field.build(box, standing.lows.length);
+      yield;
     }
-    const touching = measure();
+    const touching = yield* measure();
     if (!moving) {
       last.bones.set(matrices);
       last.start.set(start);
@@ -1171,13 +1176,17 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     return Uint32Array.from(out);
   }
   // The work happens in the same arrays as that of a live pose. Whoever is
-  // interrupted by one between two steps starts over, in a single step.
+  // interrupted by one between two steps starts over, the third time in a
+  // single step.
   let turns = 0;
   const lost = Symbol('lost');
   function* bake(solved) {
     if (!onto(solved.shape)) return null;
-    const first = yield* baking(solved);
-    return first === lost ? finish(baking(solved)) : first;
+    for (let n = 0; n < 2; n++) {
+      const baked = yield* baking(solved);
+      if (baked !== lost) return baked;
+    }
+    return finish(baking(solved));
   }
   function* baking(solved) {
     const shape = onto(solved.shape), { joints } = solved, mine = ++turns;

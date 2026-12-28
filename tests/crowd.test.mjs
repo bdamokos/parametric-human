@@ -1074,8 +1074,9 @@ test('a figure that joins before the first picture goes to the GPU while it is f
   }
   assert.ok(f > 5 && poses === 0 && !seat.visible, `${f} pictures, ${poses} poses`);
   member.position.set(0, 0, -2.5);
-  for (const from = f; f < from + 5; f++) crowd.update(camera, f / 60, { height: 1080 });
-  assert.ok(poses > 0 && member.hero.shown, 'close by nothing is left to send');
+  // Its cloth gets ready in slices of time, so a busy machine needs more pictures.
+  for (const from = f; f < from + 5 || !member.hero.shown && f < from + 60; f++) crowd.update(camera, f / 60, { height: 1080 });
+  assert.ok(poses > 0 && member.hero.shown && sent.length === length, 'close by nothing is left to send');
   crowd.dispose();
   human.dispose();
 });

@@ -210,7 +210,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // hair to catch up with it from there on.
   let clock = 0, closing = false;
   let sent = false;
-  // What takes much longer the first time than ever after, a piece per picture.
+  // What takes much longer the first time than ever after.
   const fresh = [...[0, .5, 1].map(later => seconds => face(seconds + later, member.look, null))];
   // The veil asks how far things reach that no joint moves.
   seat.traverse(({ isMesh, isSkinnedMesh, geometry }) => { if (isMesh && !isSkinnedMesh && !geometry.boundingSphere) fresh.push(() => { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); }); });
@@ -227,6 +227,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
     if (Number.isNaN(run)) {
       flow.restart();
       flow.step(run = seconds - settles, true, 0, false);
+      // Its eyes go where they look now, not all in the picture that shows it.
+      face(seconds, member.look, null);
     }
     const until = performance.now() + slice;
     for (let n = 0; run < seconds && (n < 2 * dt * rate || performance.now() < until); n++) {
@@ -312,9 +314,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // `time`.
     prepare(seconds, time) {
       if (!rehearsal || hero.behind || hero.waits) return false;
-      if (!fresh.length || cover > 0) return rehearsal.next(light(), playing(seconds), cover > 0 || closing, slice, time);
-      fresh.shift()(seconds);
-      return true;
+      const end = performance.now() + slice;
+      if (!cover) while (fresh.length && performance.now() < end) fresh.shift()(seconds);
+      const rest = end - performance.now();
+      return rest <= 0 || rehearsal.next(light(), playing(seconds), cover > 0 || closing, rest, time);
     },
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
