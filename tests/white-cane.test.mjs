@@ -157,6 +157,35 @@ test('folding sections remain connected and tips retain their profile at all thr
   assert.throws(() => createWhiteCane({ variant: 'rigid', folded: true }), /Only a folding/);
 });
 
+test('the ferrule and every tip share the open shaft axis', () => {
+  const hardware = {
+    nylon: ['Rounded nylon tip'],
+    pencil: ['Rounded pencil tip'],
+    ball: ['Nylon ball tip'],
+    roller: ['Marshmallow roller', 'Nylon roller barrel', 'Bearing seal'],
+  };
+  for (const [tip, names] of Object.entries(hardware)) {
+    for (const variant of ['rigid', 'folding']) for (const lod of [0, 1, 2]) {
+      const cane = createWhiteCane({ tip, variant, lod });
+      try {
+        const shaft = cane.getObjectByName(variant === 'rigid' ? 'Lower shaft' : 'Folding section 4');
+        const origin = world(shaft);
+        const axis = shaft.localToWorld(new Vector3(0, 1, 0)).sub(origin).normalize();
+        if (tip === 'roller') cane.userData.roller.rotation.y = Math.PI / 3;
+        for (const name of ['Tip ferrule', 'tip-center', ...names]) {
+          const part = cane.getObjectByName(name);
+          for (const y of [0, .01]) {
+            const point = part.localToWorld(new Vector3(0, y, 0)).sub(origin).projectOnPlane(axis);
+            near(point, new Vector3(), 1e-8, variant + ' axis at ' + name);
+          }
+        }
+      } finally {
+        cane.userData.dispose();
+      }
+    }
+  }
+});
+
 const V = () => new Vector3();
 const ahead = yaw => new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
 const across = yaw => new Vector3(Math.cos(yaw), 0, Math.sin(yaw));

@@ -97,10 +97,19 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
         mark.scale.z = .28;
       }
       segment = parent;
+    } else if (tip === 'pencil') {
+      // The fixed nib continues the ferrule down the shaft axis. Preserve
+      // the round nose used by the contact solver when the cane is tilted.
+      const nose = Array.from({ length: rings + 1 }, (_, i) => {
+        const a = i / rings * Math.PI / 2;
+        return new Vector2(tipRadius * Math.sin(a), -tipRadius * Math.cos(a));
+      });
+      const neck = [[.0056, .003], [.0065, .009], [.0079, ferrule], [.0079, ferrule + .001], [0, ferrule + .001]]
+        .map(p => new Vector2(...p));
+      mesh('Rounded pencil tip', new LatheGeometry([...nose, ...neck], radial), nylon, y);
     } else {
-      const names = { nylon: 'Rounded nylon tip', ball: 'Nylon ball tip', pencil: 'Rounded pencil tip' };
-      if (tip === 'pencil') tube('Tapered nylon pencil', y, y + .021, .009, tipRadius, nylon);
-      mesh(names[tip], new SphereGeometry(tipRadius, radial, rings), nylon, y);
+      const name = tip === 'ball' ? 'Nylon ball tip' : 'Rounded nylon tip';
+      mesh(name, new SphereGeometry(tipRadius, radial, rings), nylon, y);
     }
   }
 
