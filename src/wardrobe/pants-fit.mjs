@@ -116,7 +116,7 @@ function bendRegions(fit, spec, rim, stitches, band) {
   // How far down a lap reaches, on legs that are long enough.
   const reach = min(.445, cap - .06), near = .259 * reach / .445, far = reach - rise;
   const regions = [], spare = fit.sitter ? spareOf(fit, stitches) : () => 0;
-  for (const { id, x, d, z, t, relief, overlap, pleat, fold: seatedFold } of stitches) {
+  for (const { id, x, d, z, t, relief, layer, overlap, pleat, fold: seatedFold } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
     // The opening of a short leg hangs over the thigh in one round line.
     const low = shorts ? .068 * smoothstep(d, hem - .16, hem - .04) : 0;
@@ -139,7 +139,7 @@ function bendRegions(fit, spec, rim, stitches, band) {
     // faster, until it goes with it. What hangs from the belly must not pile up on the lap:
     // the cloth settles on the leg that it finds there.
     const start = rim.front + .014 - .026 * (x / hip.x) ** 2 - hip.z, slide = .62 * u + .38 * u * u;
-    const raised = relief - pleat, rests = shorts ? lerp(.010, .015, smoothstep(d, hem - .09, hem - .03)) : .010, lies = min(z - raised - fit.drape(x, rise - d) - spare(side, d), fit.tops[side](abs(x) - hip.x, lerp(start, far, slide)) + rests) + raised;
+    const raised = layer - pleat, rests = shorts ? lerp(.010, .015, smoothstep(d, hem - .09, hem - .03)) : .010, lies = min(z - raised - fit.drape(x, rise - d) - spare(side, d), fit.tops[side](abs(x) - hip.x, lerp(start, far, slide)) + rests) + raised;
     regions.push({ id, side, x, across: lerp(smoothstep(x, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)), z, raised, start, slide, lies, d, turn, relief: relief * (1 - turn), overlap, flat: pleat * smoothstep(drop, .004, .045),
       lap, inner, hike, separate, press, seatedFold, groin, bend, even, ...(fold && { fold: fold.map(v => keep * v), limbs: turnOf(d, fit) }) });
   }

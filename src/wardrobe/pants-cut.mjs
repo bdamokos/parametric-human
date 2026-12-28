@@ -350,7 +350,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (fit.panel) color.lerp(knit, smoothstep(fit.panel(a) - d, -.009, .009));
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
-    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap, pleat, t, crumple: [sign * nx * crumple, nz * crumple] } : null;
+    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, layer: relief || lift, overlap: sign * overlap, pleat, t, crumple: [sign * nx * crumple, nz * crumple] } : null;
     if (stitchData && spec.fold) stitchData.fold = spec.fold(fit, leg, t, d);
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
