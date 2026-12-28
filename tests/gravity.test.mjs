@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity } from 'parametric-human/solvers/gravity';
 import {
   assessLoad, assessPush, createChainSolver, createClothSim, createGarmentMotion, createHangingSolver,
   evaluateLocomotionPose, planFootsteps, solveChestMotion, solveSoftTissue,
 } from 'parametric-human/solvers';
+import { motionPanels } from '../src/shared/cloth.mjs';
+import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
 
@@ -119,6 +121,70 @@ test('settled cloth and a skirt hem respond to weight, including a stationary ze
   motion.dispose();
   assert.equal(skin.geometry.index, cover);
   assert.ok(attr.array.every((value, i) => value === before[i]));
+});
+
+// A coat over a skirt, halfway along its route, in the frame of the pelvis.
+function floatingCoat(coat, skirt, gravity) {
+  const human = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['oxford_shirt', coat, skirt] }, { gravity });
+  release(human);
+  human.setLOD(0);
+  const plan = planFootsteps({ skeleton: human.skeleton, gravity, targetPos: { x: 0, z: 2 }, variability: 0 });
+  evaluateLocomotionPose(human.skeleton, plan, .57 * plan.duration);
+  human.root.updateMatrixWorld(true);
+  createGarmentMotion(human).settle();
+  const panel = kind => motionPanels(human).find(p => p.kind === kind && p.mesh.visible);
+  const { mesh, data } = panel('tails'), index = mesh.geometry.index.array, { position } = mesh.geometry.attributes;
+  const points = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i));
+  // The shell is the largest piece of cloth. Trim is sewn on in pieces of its own.
+  const piece = points.map((_, i) => i);
+  const find = i => { while (piece[i] !== i) i = piece[i] = piece[piece[i]]; return i; };
+  for (let i = 0; i < index.length; i++) piece[find(index[i])] = find(index[i % 3 === 2 ? i - 2 : i + 1]);
+  const pieces = [...Map.groupBy(points.keys(), find).values()].sort((a, b) => b.length - a.length);
+  return { mesh, data, index, points, pieces, skirt: panel('skirt') };
+}
+
+test('a weightless coat clears the skirt and keeps its pockets on top of the cloth', () => {
+  const ray = new Ray(), hit = new Vector3();
+  for (const skirtId of ['a_line_skirt', 'pleated_skirt']) {
+    const { mesh, data, index, points, pieces: [shell, ...trims], skirt } = floatingCoat('peacoat', skirtId, 'zero');
+    const cloth = new Set(shell), faces = [];
+    for (let i = 0; i < index.length; i += 3) if (cloth.has(index[i])) faces.push([0, 1, 2].map(j => points[index[i + j]]));
+    const buried = trims.flat().filter(i => {
+      const p = points[i], depth = data.belt - p.y;
+      if (Math.abs(p.x) < .07 || p.z < data.centre + .08 || depth < .02 || depth > .16) return false;
+      ray.origin.copy(p);
+      ray.direction.set(p.x, 0, p.z - data.centre).normalize();
+      return faces.some(face => ray.intersectTriangle(...face, false, hit) && hit.distanceTo(p) > .0005 && hit.distanceTo(p) < .02);
+    });
+    assert.equal(buried.length, 0, buried.length + ' stitches of the pockets lie beneath the coat over ' + skirtId);
+    const ids = new Set(skirt.data.cloth.map(v => v.id));
+    assert.equal(crossingTest([mesh])([skirt.mesh], (_, face) => face.every(i => ids.has(i))), null, skirtId + ' comes through the coat');
+  }
+});
+
+test('the hem of a coat drops its flare away from Earth gravity', () => {
+  // How far the sides lean out over the last centimetres, on a figure that stands.
+  const human = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['oxford_shirt', 'peacoat', 'a_line_skirt'] });
+  release(human);
+  human.setLOD(0);
+  const { mesh, data } = motionPanels(human).find(p => p.kind === 'tails' && p.mesh.visible);
+  const { array } = mesh.geometry.attributes.position, rows = [[], []];
+  for (let k = 0; k < array.length; k += 3) {
+    if (Math.abs(array[k]) < .15) continue;
+    const up = data.length - data.belt + array[k + 1];
+    [.055, .008].forEach((at, i) => { if (Math.abs(up - at) < .009) rows[i].push(k); });
+  }
+  const lean = gravity => {
+    const motion = createGarmentMotion(human, { gravity });
+    motion.settle();
+    const [above, hem] = rows.map(row => Math.max(...row.map(k => Math.abs(array[k]))));
+    motion.dispose();
+    return hem - above;
+  };
+  const earth = lean('earth');
+  assert.ok(earth > .01);
+  for (const gravity of ['zero', 'moon', 'high', { x: 4.905, y: -8.495709, z: 0 }])
+    assert.ok(lean(gravity) < .6 * earth, 'the hem still kicks out under ' + JSON.stringify(gravity));
 });
 
 test('gravity does work along a load path and wheel resistance scales with weight', () => {

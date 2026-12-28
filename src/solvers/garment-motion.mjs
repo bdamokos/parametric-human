@@ -26,7 +26,9 @@ function motionFrame({ root, bones, skeleton }, controls, field) {
   const speed = new Vector3(), lastSpeed = new Vector3(), filtered = new Vector3();
   const inverse = new Quaternion(), lastRotation = new Quaternion(), delta = new Quaternion();
   const axis = new Vector3(), scale = new Vector3(), acceleration = new Vector3(), gravity = new Vector3();
-  const frame = { dt: 0, toPattern, acceleration, gravity, gravityRatio: field.magnitude / EARTH_GRAVITY, microgravity: field.microgravity, alternateGravity: !field.earth, turn: 0, stride: 0, settle: true, controls, hidden: false };
+  const frame = { dt: 0, toPattern, acceleration, gravity, gravityRatio: field.magnitude / EARTH_GRAVITY, microgravity: field.microgravity, alternateGravity: !field.earth,
+    // How far the field is from the one that the patterns are cut for.
+    gravityShift: Math.hypot(field.vector.x, field.vector.y + EARTH_GRAVITY, field.vector.z) / EARTH_GRAVITY, turn: 0, stride: 0, settle: true, controls, hidden: false };
   let elapsed = 0;
   return (dt, settle) => {
     // A render may not have run since the root or its parent moved.
