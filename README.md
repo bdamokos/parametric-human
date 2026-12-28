@@ -115,6 +115,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks and weight shifts; `planSitToStand` sits and stands.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground. People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
+- **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
 - **Groups and queues.** People [talk in groups](docs/groups.md), make room for newcomers, and [queue or pass](docs/meeting.md) without touching.
 - **Meals and objects.** [Meals](docs/dining.md) cover biting, chewing and sipping; [manipulation](docs/manipulation.md) covers keys, jars, pens and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
 - **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.

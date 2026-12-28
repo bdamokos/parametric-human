@@ -4,11 +4,13 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { diningObject } from 'parametric-human/props/dining';
+import { createKioskProps } from 'parametric-human/props/kiosk';
 import { createObjectProp, OBJECTS } from 'parametric-human/props/objects';
-import { planDining, planManipulation } from 'parametric-human/solvers';
+import { createWhiteCane } from 'parametric-human/props/white-cane';
+import { createCaneWalk, createFloorMotion, createKioskReach, createLean, planDining, planManipulation } from 'parametric-human/solvers';
 import { eating } from '../src/solvers/meal-motion.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
-import { daily, posing, smooth } from './support/continuity.mjs';
+import { daily, posing, smooth, touching, walking } from './support/continuity.mjs';
 
 test('the wrist releases a lid and regrips without a jump', () => {
   const path = readObject(OBJECTS.jar);
@@ -43,4 +45,21 @@ test('the knife, fork and lips move continuously across bites', () => {
     eating(pose, move);
     return { knife: move.offset, fork: move.support.offset, lips: pose.morphs.expr_lip_seal };
   }, { to: path.duration, fastest: { knife: 3, fork: 3, lips: 40 } });
+});
+
+// Each controller poses the figure by itself, with the skin of a real hand.
+test('crouches, leans, taps at a reader and a walk with a white cane are continuous', { skip: !process.env.HUMAN_BASES }, async t => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { wardrobe: ['basic_top', 'trousers'] });
+  t.after(() => figure.dispose());
+  const moves = {
+    'a bag from the floor': () => [createFloorMotion(figure, { stance: 'kneel', side: 'right', pickup: true }), daily],
+    'a lean on a counter': () => [createLean(figure, { kind: 'counter', hands: 'forearms' }), { fastest: .5 }],
+    'a card at a reader': () => [createKioskReach(figure, { props: createKioskProps({ mode: 'card', stance: 'wheelchair' }) }), touching],
+    'a white cane': () => [createCaneWalk(figure, { createProp: createWhiteCane, targetPos: { x: 0, z: 2 } }), walking],
+  };
+  for (const [name, make] of Object.entries(moves)) {
+    const [motion, limits] = make();
+    smooth(name, posing(figure)(seconds => motion.sample(seconds)), { to: motion.duration, step: .2, ...limits });
+    motion.dispose();
+  }
 });

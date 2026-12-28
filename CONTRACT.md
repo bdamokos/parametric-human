@@ -44,6 +44,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
+| `parametric-human/solvers/floor` | `createFloorMotion` |
+| `parametric-human/solvers/lean` | `createLean` |
+| `parametric-human/solvers/white-cane` | `createCaneWalk` |
+| `parametric-human/props/white-cane` | `createWhiteCane` |
+| `parametric-human/solvers/kiosk` | `createKioskReach` |
+| `parametric-human/props/kiosk` | `createKioskProps` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/physiology` | `cold`, a plugin for [cold skin](docs/cold.md), `readCold`, and `legVeinsFor`, [typical veins](docs/veins.md#typical-amounts) |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
@@ -566,3 +572,12 @@ Allow for garment thickness plus 6 to 8 mm when solving a hand onto a clothed bo
 ## Solvers
 
 Import [solvers](docs/solvers.md) from `parametric-human/solvers`. Skeletal solvers use the [joint names above](#rig). Apply the pose bridge first, then `evaluateLocomotionPose`, `evaluateSitToStandPose` or `solveWholeBodyReach`, followed by `solveHandChain` and `solveFingerGrasp` as needed. Run the helper driver last.
+
+### Everyday movement
+
+Each controller takes an assembled adult and an options object. Call `sample(seconds)` to pose the figure at any time from zero to `duration`, in any order. Call `dispose()` on the controller when finished. The figure stays yours. Distances are in metres.
+
+- **Floor.** `createFloorMotion(human, { stance: 'kneel', side: 'right', pickup: true })` lowers the right knee, grasps a handle and rises. Other stances are `crouch` (default, with `heels: 'flat'` or `'raised'`) and `stoop`. Omit `pickup` for the motion alone. Set `position` to the floor mark `{ x, y, z }`. Positive `yaw` turns right. For a bag with its origin on the floor and a horizontal grip along local X, copy the sampled `object.position` and `object.quaternion` to the bag. The grip centre is 0.21 m above the base and its radius is 0.012 m. Override these with `pickup: { height, radius, ahead, across }`. The last two distances are forward and towards the chosen hand. Leave 0.16 m of clear grip. An unreachable handle raises a range error. The hand takes the load at `contact` seconds.
+- **Supported lean.** `createLean(human, { kind: 'wall', stance: 'crossed', hands: 'folded' })` rests the back against a wall. The default stance is `staggered`. Hands can also be `relaxed` or in `pockets` on clothes with reachable pockets. Use `kind: 'counter'` with `hands: 'forearms'` or `'palms'`, or `kind: 'railing'` for palms on a flat cap. Set `height` between 0.85 and 1.15 m. Place the wall or near edge at `position` on the floor. The top extends along local +Z, with `yaw` about +Y.
+- **White cane.** Pass the prop factory to the walking controller, for example `createCaneWalk(human, { createProp: createWhiteCane, side: 'left', targetPos: { x: 0, z: 4 } })`. Add the controller’s `prop` to the scene. The cane fits the walker unless you specify `length`. On each travelling heel strike the tip taps ahead on the opposite side. The sweep models clear ground and does not detect obstacles.
+- **Kiosk.** Make `props` with `createKioskProps({ mode: 'card', stance: 'wheelchair' })`, then call `createKioskReach(human, { props, height: 1.08, lateral: -0.22, forward: 0.6 })`. Add each root in the controller’s `props` array to the scene. Modes are `button`, `card`, `phone` and `watch`. The defaults are a standing adult and the right hand. Set `hand` to `'left'` to switch sides. The reader sits at the given height above the floor, with positive lateral offset to the left. A sample reports the gap to the reader and whether contact succeeded. Check `unreachable` during the contact phase before treating a tap as successful.
