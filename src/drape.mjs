@@ -2,9 +2,8 @@
 // contacts stay under the control of the pattern and the pose bridge.
 import { MathUtils, Triangle, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
-import { worldPoint } from './math.mjs';
+import { resolveGravity, worldPoint } from './math.mjs';
 import { clothSystem } from './shared/cloth.mjs';
-import { resolveGravity } from './shared/gravity.mjs';
 
 export function panelFit(figure, mesh, depth, slot) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;

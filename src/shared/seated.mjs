@@ -1,7 +1,7 @@
 // Cloth over a lap. Each hanging garment is simulated on the wearer's own legs
 // and a seat, at the corners of a fixed grid of leg angles. A pose blends the
 // corners around it, so it costs a weighted sum and depends on the pose alone.
-import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
 import { poseGrid, shared } from './pose-grid.mjs';

@@ -4,7 +4,7 @@ import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
 import { pads } from './hand-pads.mjs';
-import { dragNeighbours } from '../shared/finger-coupling.mjs';
+import { dragNeighbours } from '../shared/hand-model.mjs';
 import { fitDigits } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';

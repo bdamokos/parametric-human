@@ -1,6 +1,6 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
-import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';

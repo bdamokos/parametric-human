@@ -6,7 +6,7 @@ import { Quaternion, Vector3 } from 'three';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { contactSurfaces, drapes, wornLevels } from '../shared/cloth.mjs';
-import { liftOf, raiseThigh } from '../shared/hip.mjs';
+import { liftOf, raiseThigh } from '../shared/limb-rig.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { backRoom, clothedBody } from '../shared/seat-contact.mjs';

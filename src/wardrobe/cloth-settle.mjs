@@ -3,7 +3,7 @@
 // independent of how the underlying body or the render mesh is triangulated.
 import { MathUtils, Vector3 } from 'three';
 import { clothSystem } from '../shared/cloth.mjs';
-import { EARTH_GRAVITY, resolveGravity } from '../shared/gravity.mjs';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 
 const { smoothstep, lerp } = MathUtils;

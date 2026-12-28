@@ -28,7 +28,7 @@
 // socket. It may leave in `travel` how far its surface has moved against the
 // anchor at most, summed over all frames.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { createChain } from './hanging-chain.mjs';
 
 const STEP = 1 / 240;

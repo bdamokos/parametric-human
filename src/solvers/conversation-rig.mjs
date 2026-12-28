@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
-import { looseCurl } from '../shared/finger-coupling.mjs';
+import { looseCurl } from '../shared/hand-model.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { chestTurn, pointingPlace, sampleHand } from './conversation-gesture.mjs';
 import { looseArm, measureLap, restFrame } from './conversation-hands.mjs';

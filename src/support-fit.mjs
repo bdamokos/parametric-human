@@ -2,7 +2,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { DEG, finite, worldPoint, worldRotation } from './math.mjs';
-import { liftOf, raiseThigh } from './shared/hip.mjs';
+import { liftOf, raiseThigh } from './shared/limb-rig.mjs';
 import { visitLowest } from './shared/lowest.mjs';
 
 const sides = ['l', 'r'];

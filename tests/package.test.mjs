@@ -86,7 +86,6 @@ body-envelope
 body-zones
 cloth
 cloth-shading
-finger-coupling
 fingertips
 gravity
 hair-motion
@@ -101,7 +100,6 @@ hanging-arms
 healing
 helpers
 hinge-fold
-hip
 hung
 lap-hands
 limb-rig

@@ -1,6 +1,6 @@
 // What the trunk carries as it leans and moves, for the body and the solvers alike.
 import { Quaternion, Vector3 } from 'three';
-import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { finite } from '../math.mjs';
 
 /** Gravity less the acceleration of the body, in g and in the axes of the upright trunk. */

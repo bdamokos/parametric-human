@@ -4,7 +4,7 @@
 //
 // Everything is measured from the ankle in the frame of the straight
 // shin, so the panel skins as before and only inherits a displacement.
-import { resolveGravity } from '../shared/gravity.mjs';
+import { resolveGravity } from '../math.mjs';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 
 const { clamp, lerp, smoothstep } = MathUtils;
