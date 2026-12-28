@@ -178,8 +178,8 @@ const drops = `
   // show as a grey veil and as a pale line along the jaw.
   float wetPale = smoothstep( .05, .4, dot( diffuseColor.rgb, vec3( .2126, .7152, .0722 ) ) );
   vec3 wetMirror = vec3( mix( 1.0, mix( .02, .034, wetPale ), wetFilm ) );
-  // Beads of sweat, which mirror more than skin does, keep their gleam.
-  float wetBare = 1.0 - smoothstep( .041, .05, material.specularColor.g );
+  // Beads of sweat keep their gleam.
+  float wetBare = 1.0 - WET_BEADS;
   material.specularColor = mix( material.specularColor, min( material.specularColor, wetMirror ), wetBare ); material.specularColorBlended = mix( material.specularColorBlended, min( material.specularColorBlended, wetMirror ), wetBare );
   material.specularF90 = min( material.specularF90, mix( 1.0, mix( .1, .55, wetPale ), wetFilm * wetBare ) );
 #if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
@@ -192,9 +192,9 @@ const drops = `
   material.specularColor *= 1.0 - .8 * wetOn; material.specularColorBlended *= 1.0 - .8 * wetOn; material.specularF90 *= 1.0 - .8 * wetOn;
 #else
   // Skin without a coat gleams more there itself, most along the far edge of a drop.
-  vec3 wetGlint = vec3( mix( .045 + .2 * clamp( - wetLens, 0.0, 1.0 ) + .08 * smoothstep( .05, .5, 1.0 - dot( wetTop, normal ) ), .045, wetTrail ) );
+  vec3 wetGlint = vec3( mix( .045 + mix( .07, .2, wetPale ) * clamp( - wetLens, 0.0, 1.0 ) + .08 * smoothstep( .05, .5, 1.0 - dot( wetTop, normal ) ), .045, wetTrail ) * mix( .7, 1.0, wetPale ) );
   material.specularColor = mix( material.specularColor, wetGlint, wetOn ); material.specularColorBlended = mix( material.specularColorBlended, wetGlint, wetOn );
-  material.specularF90 = mix( material.specularF90, .6, wetOn * ( 1.0 - wetTrail ) );
+  material.specularF90 = mix( material.specularF90, mix( .3, .6, wetPale ), wetOn * ( 1.0 - wetTrail ) );
 #endif
 `;
 
@@ -225,6 +225,7 @@ function patch(shader, kind, uniforms) {
   }
   // What sweat has wetted already gets no darker in the rain.
   if (kind === 'cloth') own += `#define WET_DRY ${/\bfloat [^;]*\bwetNow =/.test(shader.fragmentShader) ? '( 1.0 - wetNow )' : '1.0'}\n`;
+  if (kind === 'skin') own += `#define WET_BEADS ${/\bfloat [^;]*\bdropCover\b/.test(shader.fragmentShader) ? 'dropCover' : '0.0'}\n`;
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', own + 'void main() {')
     .replace('#include <lights_physical_fragment>', `${looks[kind]}
