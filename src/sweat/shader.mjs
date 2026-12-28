@@ -167,13 +167,17 @@ const surface = `
     sweatCoat = max(drops, patchy) * (1.0 - 0.75 * vSkinMark.z);
     sweatRough = mix(mix(0.4, 0.23, film) + 0.08 * dropLost, sqrt(0.015 + 0.1 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops) * (1.0 - 0.8 * thread));
     sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.95 - 0.25 * film)), dome, smoothstep(0.0, 0.4, drops) * (1.0 - 0.8 * thread)));
-    // A bead gathers the light on the side away from the lamp.
-    normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
+    float tiny = 0.0;
     #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
-      // Beads of a pixel or two would glitter, so they melt into the film.
-      float tiny = smoothstep(0.1, 0.3, dropTurn);
-      roughnessFactor = mix(roughnessFactor, max(sweatRough, 0.34 * tiny), 0.8 * sweatCoat);
-      normal = normalize(mix(normal, dome, drops * mix(0.6, 0.25, thread) * (1.0 - 0.7 * tiny)));
+      // Without a coat of their own, beads of a pixel or two would glitter, so they melt into the film.
+      tiny = 0.9 * smoothstep(0.08, 0.25, dropTurn);
+      // A dull film would spread its gleam all over dark skin and turn it ashen.
+      roughnessFactor = mix(mix(roughnessFactor, max(sweatRough, 0.34 * tiny), 0.8 * sweatCoat), 0.3, 0.8 * smoothstep(0.0, 0.5, film) * smoothstep(0.0, 0.8, skinWet.w / 0.028) * (1.0 - drops * (1.0 - tiny)));
+    #endif
+    // A bead gathers the light on the side away from the lamp.
+    normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops) * (1.0 - tiny)));
+    #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
+      normal = normalize(mix(normal, dome, drops * mix(0.6, 0.25, thread) * (1.0 - tiny)));
     #endif
   }
 }
@@ -197,11 +201,11 @@ export const sweatLayer = uniforms => ({
   material.specularColor *= 1.0 - 0.8 * sweatCoat; material.specularColorBlended *= 1.0 - 0.8 * sweatCoat; material.specularF90 *= 1.0 - 0.8 * sweatCoat;
 #else
   // Skin without a coat of its own mirrors as little as water does where it is wet, least under much melanin.
-  float sweatDark = smoothstep(0.0, 0.8, skinWet.w / 0.028), sweatWet = smoothstep(0.0, 0.5, vSkinMoist.x), sweatBead = dropCover * (1.0 - 0.7 * smoothstep(0.1, 0.3, dropTurn));
+  float sweatDark = smoothstep(0.0, 0.8, skinWet.w / 0.028), sweatWet = smoothstep(0.0, 0.5, vSkinMoist.x), sweatBead = dropCover * (1.0 - 0.9 * smoothstep(0.08, 0.25, dropTurn));
   // A bead gleams at its rim, or it would show as a brown dot. Its flat middle does so little, or it would lie there as a pale flake in the shade.
-  vec3 sweatFilm = vec3(mix(0.034, 0.02, sweatDark)), sweatGlint = vec3(mix(0.05, 0.13, dropRing));
+  vec3 sweatFilm = vec3(mix(0.034, 0.02, sweatDark)), sweatGlint = vec3(mix(0.05, 0.13, dropRing) * mix(1.0, 0.6, sweatDark));
   material.specularColor = mix(mix(material.specularColor, sweatFilm, sweatWet), sweatGlint, sweatBead); material.specularColorBlended = mix(mix(material.specularColorBlended, sweatFilm, sweatWet), sweatGlint, sweatBead);
-  material.specularF90 = mix(mix(1.0, mix(0.55, 0.06, sweatDark), sweatWet), 0.6, sweatBead);
+  material.specularF90 = mix(mix(1.0, mix(0.55, 0.06, sweatDark), sweatWet), mix(0.6, 0.3, sweatDark), sweatBead);
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.
