@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity } from 'parametric-human/solvers/gravity';
 import {
   assessLoad, assessPush, createChainSolver, createClothSim, createGarmentMotion, createHangingSolver,
@@ -61,6 +64,27 @@ test('a lunar walker speed is used once and can be reused without changing the p
     if (walker) near(plan.speed, walker.speed);
     const repeat = planFootsteps({ ...options, walker: plan.walker });
     assert.deepEqual(record(repeat), record(plan));
+  }
+});
+
+if (process.env.HUMAN_BASES) test('a sandal and a slipper stay finite on feet without grounded gait fields', async t => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'));
+  const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }, { gravity: 0 });
+  const footwear = createFootwear(human);
+  t.after(() => { footwear.dispose(); human.dispose(); });
+  const shoes = [footwear.makeShoe('sandal', 'left'), footwear.makeShoe('slipper', 'right')];
+  for (const shoe of shoes) footwear.wear(shoe);
+  const plan = planFootsteps({ skeleton: human.skeleton, targetPos: { y: .5, z: 1 }, gravity: 0 });
+  for (const time of [0, plan.duration / 2, plan.duration]) {
+    const walk = evaluateLocomotionPose(human.skeleton, plan, time);
+    assert.ok(Object.values(walk.feet).every(foot => foot.pitch === undefined && !foot.planted));
+    const { feet } = footwear.update({ walk });
+    for (const shoe of shoes) {
+      assert.ok([...feet[shoe.side].ankle, feet[shoe.side].shoeFloor].every(Number.isFinite));
+      shoe.root.traverse(object => {
+        if (object.isMesh) assert.ok(object.geometry.attributes.position.array.every(Number.isFinite), object.name);
+      });
+    }
   }
 });
 

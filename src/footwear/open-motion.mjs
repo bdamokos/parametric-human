@@ -22,7 +22,7 @@ const down = new Vector3(0, -1, 0);
 // The gap persists through toe-off and closes before landing.
 export function coupling(pattern, foot, fasten, independent = 1) {
   if (!foot) return { tip: 0, slide: 0 };
-  const push = pattern.push * smoothstep(-foot.pitch, .03, .61);
+  const push = pattern.push * smoothstep(-(foot.pitch ?? 0), .03, .61);
   const u = unit(foot.swing ?? 0);
   const lag = pattern.lag * Math.sin(Math.PI * u) ** 2 * (1.45 - .7 * u);
   const release = independent * (1 + .49 * (1 - fasten));
