@@ -154,6 +154,26 @@ test('things that move on their own keep up with the clip and come away unharmed
   human.dispose();
 });
 
+// A cane is a crumb beside the volume of a heavy person, and the pad of an
+// armrest beside that of somebody in a chair. Both would come out of nowhere
+// where the full figure takes over.
+test('a stout person keeps the thin cane and the loose pad that they were baked with', () => {
+  const bulk = definePlugin({
+    id: 'bulk',
+    install({ addMesh, own }) { addMesh(new Mesh(own(new BoxGeometry(.7, .8, .6)), own(new MeshStandardMaterial({ name: 'Crate' }))), { bone: 'spine_01', space: 'template' }); },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [bulk] }), paint = new MeshStandardMaterial({ name: 'Aid' });
+  const cane = new Group().add(new Mesh(new CylinderGeometry(.011, .011, .9).translate(0, .45, 0), paint)), chair = new Group().add(new Mesh(new BoxGeometry(.4, .3, .4).translate(0, .15, 0), paint), new Mesh(new BoxGeometry(.05, .03, .25).translate(.17, .6, 0), paint));
+  const held = { duration: 1, frames: 4, pose(h, t) { nod.pose(h, t); cane.position.set(.5, 0, .3); chair.position.set(0, 0, -.7); } };
+  const { joints, levels } = bakePerson(human, { levels: [{ triangles: 3500, texels: 256, reach: .03, samples: 1 }, { triangles: 900, texels: 128, reach: .04, samples: 1 }], clips: { held }, things: [cane, chair] });
+  for (const [l, { position, joints: on }] of levels.entries()) for (const [thing, wanted, low] of [['thing_0', .85, 0], ['thing_1', .6, .5]]) {
+    const heights = [];
+    for (let v = 0; v < position.length / 3; v++) if (joints[on[4 * v]] === thing && position[3 * v + 1] > low) heights.push(position[3 * v + 1]);
+    assert.ok(heights.length > 5 && Math.max(...heights) > wanted, `${thing} has ${heights.length} points above ${low} m on level ${l}, up to ${Math.max(...heights)} m`);
+  }
+  human.dispose();
+});
+
 test('a full figure goes through a baked clip again with its things, without solving a pose', () => {
   const human = assembleHuman(syntheticHuman()), scene = new Group(), solid = () => new Mesh(new BoxGeometry(.2, .3, .2), new MeshStandardMaterial()), cart = new Group().add(solid()), bag = new Group().add(solid());
   scene.position.x = .3;
@@ -1697,7 +1717,12 @@ for (const file of folder ? await readdir(folder) : []) {
     show(0, at);
     assert.ok(!member.hero.shown && crowd.stats.preparing === 1);
     while (!member.hero.shown && at < 1200) show(at, ++at);
-    const start = at / 60, [before, taped] = [show(at, at + 99), show(at + 99, at + 100)], { solved } = member.hero;
+    // Solved twice, a skirt hangs up to two centimetres apart where it swings
+    // widest, so look at the same moment of the stride however soon it shows.
+    const start = at / 60, stride = 60 * clips.walk.duration, on = at + Math.round(((100 - at) % stride + stride) % stride);
+    show(at, on);
+    at = on;
+    const [before, taped] = [show(at, at + 99), show(at + 99, at + 100)], { solved } = member.hero;
     assert.ok(!member.hero.waits && solved < start, `shown after ${start} s and solved until ${solved} s`);
     const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), exact = show(at + 99, at + 100, true);
     assert.ok(far(taped, exact) < .02 && far(before, taped) > .001, `${far(taped, exact)} m from the solved cloth, ${far(before, taped)} m in one picture`);

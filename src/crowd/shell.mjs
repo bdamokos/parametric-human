@@ -129,7 +129,11 @@ function hollow(inside, solid, open, [nx, ny, nz], depth) {
   return cave;
 }
 
-function largest(inside, dims) {
+// Take away crumbs: pieces that are small beside the largest one. Those from
+// column `aside` on are objects in a row beside the person and go by the largest
+// of them, or a cane would be a crumb beside a heavy owner.
+function largest(inside, dims, aside) {
+  const kind = i => +(i % dims[0] >= aside), most = [0, 0];
   const label = new Int32Array(inside.length), stack = new Int32Array(inside.length), step = [1, dims[0], dims[0] * dims[1]], sizes = [0];
   for (let i = 0; i < inside.length; i++) {
     if (!inside[i] || label[i]) continue;
@@ -146,10 +150,10 @@ function largest(inside, dims) {
       }
     }
     sizes.push(count);
+    most[kind(i)] = Math.max(most[kind(i)], count);
   }
   // Keep separate things of some size, such as a case in the hand.
-  const most = Math.max(...sizes);
-  for (let i = 0; i < inside.length; i++) if (label[i] && sizes[label[i]] < most * .004) inside[i] = 0;
+  for (let i = 0; i < inside.length; i++) if (label[i] && sizes[label[i]] < most[kind(i)] * .004) inside[i] = 0;
 }
 
 // Fill pits and cut spikes a cell wide, and join cells that touch only along
@@ -267,13 +271,14 @@ function pieces(faces, index, n) {
 // Leave the inner faces of walls out, unless they are a patch too small for an
 // opening, with the crumbs that come off them. `wall` marks the vertices of
 // the outer faces, which are seen from both sides, and `under` those of nothing
-// but a lid.
-function openUp({ position, index, kinds, veiled, shows }, size) {
+// but a lid. Objects from `aside` on have crumbs of their own.
+function openUp({ position, index, kinds, veiled, shows }, size, aside) {
   const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
   inner.forEach((t, i) => { if (sizes[i] * size * size / 2 < .0032) kinds[t] = 0; });
-  const kept = kinds.flatMap((kind, t) => (kind === 2 || kind === 4 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], under = [], hidden = [], lies = [];
+  const kept = kinds.flatMap((kind, t) => (kind === 2 || kind === 4 ? [] : t)), whole = pieces(kept, index, n), kind = t => +(position[3 * index[3 * t]] >= aside), all = [0, 0], map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], under = [], hidden = [], lies = [];
+  for (const t of kept) all[kind(t)]++;
   kept.forEach((t, i) => {
-    if (whole[i] < .004 * kept.length) return;
+    if (whole[i] < .004 * all[kind(t)]) return;
     for (const v of index.subarray(3 * t, 3 * t + 3)) {
       if (map[v] < 0) {
         map[v] = wall.push(0) - 1;
@@ -394,8 +399,9 @@ function stepsTo(solid, [nx, ny], most, free) {
 // under their hems.
 // They come as one list of triangles. Every vertex has its `layer`, `veiled`
 // where another layer covers it, and `shows`: the layer it lies on, or `anyLayer`
-// where it stands for body and hair.
-export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05 } = {}) {
+// where it stands for body and hair. Objects that stand beside the person begin
+// at `aside` metres.
+export function shell(soup, rays, accept, { size = .008, aside = Infinity, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05 } = {}) {
   const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
   let zone = null;
@@ -431,7 +437,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
       inside[at] = dark[at] || y > 2 && exposure[at] < seen ? 1 : 0;
     }
     const cave = hollow(inside, grid.solid, open, dims, deep), wide = Math.round(.024 / size);
-    largest(inside, dims);
+    largest(inside, dims, (aside - grid.lo[0]) / size);
     tidy(inside, dims);
     lower(inside, cave, dims, wide);
     return { ...grid, inside, cave, wide };
@@ -477,7 +483,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     }
     accept.layer = null;
     smooth(mesh, 1, .35);
-    const open = openUp(mesh, size);
+    const open = openUp(mesh, size, aside);
     // Only what lies farther out covers clothes that come away. The dress behind
     // a strap doesn't, or both would step back alike.
     if (!layer) {

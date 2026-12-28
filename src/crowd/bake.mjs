@@ -317,7 +317,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   human.setPose(reference);
   restore();
   soup.base = baseOf(soup, bones);
-  const dense = shell(soup, rays, accept, { size });
+  const dense = shell(soup, rays, accept, { size, aside: side - .02 });
   let height = 0, radius = 0;
   for (let i = 0; i < dense.position.length; i += 3) {
     height = Math.max(height, dense.position[i + 1]);
