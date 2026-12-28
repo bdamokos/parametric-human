@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { clamp, smooth } from './footstep-plan.mjs';
+import { clamp, left, sign, smooth } from './footstep-plan.mjs';
 
 // Distances are in metres. Only a sharp change in the height field counts as
 // a kerb: a comfortable slope or the texture of the paving is walked through.
@@ -31,7 +31,7 @@ function shoeRoom(plan, pose, radius) {
   });
 }
 
-function findChecks(plan, at, floor, tactile, radius) {
+function findChecks(plan, at, floor, tactile, radius, hand) {
   const events = [];
   if (!plan.steps.length) return events;
   // Double support starts at contact and ends at the next toe-off.
@@ -88,13 +88,14 @@ function findChecks(plan, at, floor, tactile, radius) {
       // the shoe. Stay on that boundary when it curves or meets a ramp.
       const clear = shoeRoom(plan, support, radius);
       const along = new Vector3(towards.z, 0, -towards.x);
-      for (let i = 1; i <= 8 && !clear(near); i++) {
-        for (const dir of [-1, 1]) {
-          const candidate = sensed.clone().addScaledVector(along, dir * i * .02);
-          if (!onFarSide(candidate) && onFarSide(candidate.clone().addScaledVector(towards, 2 * radius + .025)) && clear(candidate)) {
-            near = candidate;
-            break;
-          }
+      const outward = left(support.from.yaw).multiplyScalar(sign(hand));
+      const stance = support.from.position.clone().lerp(support.support.position, .5);
+      const direction = along.dot(outward) < 0 ? -1 : 1;
+      const beside = p => p.clone().sub(stance).dot(outward) > .13 * plan.legLength;
+      for (let i = 1; i <= 21 && !(clear(near) && beside(near)); i++) {
+        const candidate = sensed.clone().addScaledVector(along, direction * i * .02);
+        if (!onFarSide(candidate) && onFarSide(candidate.clone().addScaledVector(towards, 2 * radius + .025)) && clear(candidate)) {
+          near = candidate;
         }
       }
     }
@@ -157,15 +158,15 @@ function probe(e, progress, floor) {
   return point;
 }
 
-export function planCaneRoute(plan, nominal, floor, tactile, radius, detect) {
-  const events = detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius) : [];
+export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand) {
+  const events = detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius, hand) : [];
   const timing = clock(plan, events);
   for (const [i, event] of events.entries()) {
     // When leaving a kerb, blend back to the walking arc on the far side.
     // The usual arc can be back on the near side at the end of the pause.
     const next = events[i + 1];
     const end = next ? Math.min(timing.duration, next.hit - .11) : timing.duration;
-    event.release = Math.min(end, event.departure + (event.kind === 'kerb-down' ? .64 : .42));
+    event.release = Math.min(end, event.departure + (event.kind === 'kerb-down' ? .84 : .42));
     if (event.kind === 'tactile') continue;
     while (event.release < Math.min(end, event.departure + .90)) {
       if (nominal(timing.at(event.release)).point.sub(event.edge).dot(event.towards) > radius + .006) break;

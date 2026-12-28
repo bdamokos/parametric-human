@@ -9,7 +9,7 @@ import { planCaneRoute, rollCaneRoute } from './white-cane-route.mjs';
 const forwardAt = yaw => new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
 const at = bone => bone.getWorldPosition(new Vector3());
 
-// Pivoting and gathering are done with the cane in front, off the ground.
+// Pivots and gathering bring the cane back in front of the traveller.
 function strokes(plan, contact) {
   const { steps, duration } = plan;
   const taps = steps.filter(step => step.kind === 'walk' && (contact || step.strike > 0))
@@ -110,7 +110,7 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
   const route = planCaneRoute(plan, time => {
     const { position, yaw } = sampleHips(skeleton, plan, time);
     return nominal(time, position, yaw);
-  }, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile));
+  }, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile), side);
   function surfaceNormal(point, event) {
     const n = contact && !event && plan.ground ? new Vector3(...plan.ground.at(point.x, point.z).normal) : Y;
     return n.y >= .65 ? n : Y;
@@ -123,9 +123,9 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     if (reaching) {
       // Keep the shaft clear of the legs and let the hand follow the
       // tip forward when it sounds a lower surface.
-      const close = Math.min(.25 * leg, Math.max(0, .66 * leg - Math.hypot(position.x - tip.x, position.z - tip.z)));
-      held.addScaledVector(forward, .045 * leg - .25 * close);
-      held.addScaledVector(left(yaw), k * .30 * close);
+      const close = Math.min(.25 * leg, Math.max(0, .76 * leg - Math.hypot(position.x - tip.x, position.z - tip.z)));
+      held.addScaledVector(forward, .045 * leg - .16 * close);
+      held.addScaledVector(left(yaw), k * .45 * close);
       const dip = position.y + carryRise - (tip.y + riseFor());
       held.addScaledVector(forward, Math.min(.09, .90 * Math.max(0, dip - .012)));
     }

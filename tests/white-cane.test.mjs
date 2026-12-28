@@ -262,7 +262,8 @@ for (const family of ['male', 'female']) {
         let past = walk.sample(0);
         for (let i = 1; i <= 144; i++) {
           const next = walk.sample(i / 144 * walk.duration);
-          assert.ok(next.tip.distanceTo(past.tip) < .095, 'continuous probe motion at ' + next.time);
+          const moved = next.tip.distanceTo(past.tip);
+          assert.ok(moved < .095, kind + ' probe moved ' + moved + ' m at ' + next.time);
           if (i % 3 === 0) assertRoom(next);
           if (!next.checking) {
             const gap = next.tip.y - ground(next.tip.x, next.tip.z);
@@ -273,14 +274,14 @@ for (const family of ['male', 'female']) {
         const finish = walk.sample(walk.duration);
         assert.ok(finish.feet.left.plant.position.z > edge && finish.feet.right.plant.position.z > edge);
         const moment = event.pause + .31, saved = walk.sample(moment);
-        const bones = human.skeleton.bones.map(b => b.quaternion.clone());
+        const bones = human.skeleton.bones.map(b => b.quaternion.clone().normalize());
         const roll = walk.prop.userData.roller.rotation.y;
         walk.sample(walk.duration);
         walk.sample(.1);
         near(walk.sample(moment).tip, saved.tip, 1e-6, 'same edge probe after a seek');
         assert.equal(walk.prop.userData.roller.rotation.y, roll);
         for (const [i, bone] of human.skeleton.bones.entries()) {
-          assert.ok(bone.quaternion.angleTo(bones[i]) < 1e-6, 'same pose after a seek: ' + bone.name);
+          assert.ok(bone.quaternion.clone().normalize().angleTo(bones[i]) < 1e-6, 'same pose after a seek: ' + bone.name);
         }
       } finally {
         walk.dispose();
