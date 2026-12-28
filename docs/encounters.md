@@ -1,6 +1,6 @@
 # Two people together
 
-Two standing or walking adults of any height shake hands, pass something on or walk as a sighted guide and the person they guide. Each has a plan, made once, and a function that poses both figures at any second in any order. Import them from `parametric-human/solvers/encounters`. Lengths are in metres, times in seconds and angles in degrees.
+Two people of any height pass something on, shake hands or walk as a sighted guide and the person they guide. Handshakes and guiding are for adult figures. Each has a plan, made once, and a function that poses both figures at any second in any order. Import them from `parametric-human/solvers/encounters`. Lengths are in metres, times in seconds and angles in degrees.
 
 ```js
 import { assembleHuman } from 'parametric-human';

@@ -35,12 +35,14 @@ function hemOf({ bones, lod }) {
  * and `leans`, how far they lean out to look past the line, from 0 to 2.
  */
 export function describeQueuer(human, outline, { rolls, hand = 'right', leans = 1.6, ...given } = {}) {
-  adultsOnly(human, 'Queue actors');
   if (!(leans >= 0 && leans <= 2)) throw RangeError('Expected `leans` from 0 to 2');
+  if (rolls) {
+    if (given.pulls || given.pushes || given.carries || given.uses || given.rider) throw RangeError('`rolls` goes with nothing else in the hands');
+    if (!rolls.wheels?.casters || !rolls.pull) throw TypeError('`rolls` is the record of a case on four casters, such as spinnerCase');
+  }
+  adultsOnly(human, 'Queue actors');
   const person = { hem: hemOf(human), leans, ...given };
   if (!rolls) return describeWalker(human, outline, { ...person, ...(person.pulls || person.carries || person.uses) && { hand } });
-  if (person.pulls || person.pushes || person.carries || person.uses || person.rider) throw RangeError('`rolls` goes with nothing else in the hands');
-  if (!rolls.wheels?.casters || !rolls.pull) throw TypeError('`rolls` is the record of a case on four casters, such as spinnerCase');
   return { ...describeWalker(human, outline, { ...person, ...besideHand(outline, rolls, hand) }), hand };
 }
 

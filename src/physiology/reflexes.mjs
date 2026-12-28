@@ -3,6 +3,7 @@
 // once and read at any second. The poses are additions in degrees and morph
 // weights, the liquids are options for `planFluid`.
 import { expectOptions } from '../shared/options.mjs';
+import { REFLEX } from '../shared/pose-names.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 
 const { abs, exp, hypot, max, min, PI, sin, sqrt } = Math;
@@ -219,12 +220,14 @@ export function sampleReflex(plan, seconds) {
     for (const name in morphs) if ((morphs[name] *= fade) < .001) delete morphs[name];
     for (const joint of Object.values(joints)) for (const field in joint) joint[field] *= fade;
   }
+  // Only adults take up a pose in which one of these shows.
+  if ([morphs, ...Object.values(joints)].some(part => Object.values(part).some(value => abs(value) > .001))) morphs[REFLEX] = joints[REFLEX] = kind;
   return out;
 }
 
-/** A pose with a reflex on top. The pose stays as it is. */
+/** A pose of an adult with a reflex on top. The pose stays as it is. */
 export function withReflex(pose, plan, seconds) {
-  const { morphs, joints, mouth, blood } = sampleReflex(plan, seconds), out = { ...pose, morphs: { ...pose.morphs }, joints: { ...pose.joints } };
+  const { morphs, joints, mouth, blood } = sampleReflex(plan, seconds), named = morphs[REFLEX] && { [REFLEX]: plan.kind }, out = { ...pose, ...named && { reflex: plan.kind }, morphs: { ...pose.morphs, ...named }, joints: { ...pose.joints, ...named } };
   for (const [name, value] of Object.entries(morphs)) out.morphs[name] = max(out.morphs[name] ?? 0, value);
   for (const [joint, fields] of Object.entries(joints)) {
     out.joints[joint] = { ...out.joints[joint] };

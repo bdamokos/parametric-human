@@ -400,11 +400,12 @@ class Tight extends RangeError {}
 const spentTight = (message, options) => Object.assign(new Tight(message, options), { spent: true });
 export function planDoor(human, options = {}) {
   if (!human?.skeleton) throw new TypeError('Expected a human from assembleHuman');
+  const given = readPassage(options);
   adultsOnly(human, 'Door poses');
   const { state, entry = state?.pose ?? {} } = human;
   const before = [human.root, ...human.skeleton.bones].map(lent);
   try {
-    return findPassage(human, options);
+    return findPassage(human, given);
   } catch (error) {
     if (human.state !== state) {
       human.setPose(entry);
@@ -414,36 +415,35 @@ export function planDoor(human, options = {}) {
   }
 }
 
-function findPassage(human, options) {
+function findPassage(human, given) {
   let first;
-  const pull = options?.door?.opens === 'pull', type = options?.door?.handle?.type ?? 'lever';
+  const { door, wish } = given, pull = door.opens === 'pull', type = door.handle.type;
   const tries = pull ? [[0, false, true], [0, false, true, undefined, 1], [0, false, true, undefined, 2], [0, false, true, undefined, 3], [0, true, true], [0]] : [[0]];
   if (pull && type !== 'pull_bar') tries.push([0, false, false, 29], [0, false, false, 24], [0, false, false, 20]);
   tries.push([8], [-6]);
   // Last for a push: a line nearer the hinges, for broad shoulders.
   if (!pull) tries.push([0, false, false, undefined, .04], [8, false, false, undefined, .05], [-6, false, false, undefined, .08]);
-  if (options?.hand === undefined || options.hand === 'auto') tries.push([0, true]);
+  if (wish === 'auto') tries.push([0, true]);
   if (pull && type === 'pull_bar') tries.push([14]);
   let spent = false;
   for (const [more, other, keepHandle, spring, aside] of tries) try {
     // The later ways to step back were already tried.
     if (pull && aside && spent) continue;
-    return planWith(human, options, more, other, keepHandle, spring, aside);
+    return planWith(human, given, more, other, keepHandle, spring, aside);
   } catch (error) {
     if (!(error instanceof Tight)) throw error;
     if (keepHandle && !other) spent = !!error.spent;
     if (!first || (error.cause?.angle ?? -1) > (first.cause?.angle ?? -1)) first = error;
   }
-  const door = readDoor(options.door);
-  if (pull && door.width < .9 && options.hand && options.hand !== 'auto' && options.hand !== door.hingeSide) {
-    throw new RangeError(`Cannot clear this narrow pull door with the ${options.hand} hand. Try the ${door.hingeSide} hinge-side hand or a wider door`, { cause: first.cause });
+  if (pull && door.width < .9 && wish !== 'auto' && wish !== door.hingeSide) {
+    throw new RangeError(`Cannot clear this narrow pull door with the ${wish} hand. Try the ${door.hingeSide} hinge-side hand or a wider door`, { cause: first.cause });
   }
   throw new RangeError(first.message, { cause: first.cause });
 }
 
-function planWith(human, options, more, other, keepHandle, spring, aside = 0) {
+function readPassage(options) {
   checkObjectOptions(options, OPTIONS);
-  const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker } = options, door = readDoor(options.door), { h, s } = signsOf(door), start = options.start ?? { distance: 2 };
+  const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker } = options, door = readDoor(options.door), start = options.start ?? { distance: 2 };
   if (!['auto', 'left', 'right'].includes(wish)) throw new RangeError("Expected hand 'auto', 'left' or 'right'");
   if (close !== false && close !== 'behind') throw new RangeError("Expected close false or 'behind'");
   if (!(through >= .6 && through <= 20)) throw new RangeError('Expected through from 0.6 to 20 m');
@@ -452,8 +452,11 @@ function planWith(human, options, more, other, keepHandle, spring, aside = 0) {
   if (start.distance !== undefined && (start.x !== undefined || start.z !== undefined)) throw new TypeError('Use either start.distance or start.x and start.z');
   if (start.distance !== undefined ? !(start.distance >= .8 && start.distance <= 30) : !Number.isFinite(start.x) || !Number.isFinite(start.z)) throw new RangeError('Expected start { x, z, yaw } or { distance } from 0.8 to 30 m');
   if (start.yaw !== undefined && !Number.isFinite(start.yaw)) throw new TypeError('Expected a finite start.yaw');
+  return { through, wish, close, speed, seed, walker, door, start };
+}
 
-  const { skeleton } = human;
+function planWith(human, { through, wish, close, speed, seed, walker, door, start }, more, other, keepHandle, spring, aside = 0) {
+  const { skeleton } = human, { h, s } = signsOf(door);
   human.setPose({});
   const rig = rigFor(skeleton), arms = measureArms(skeleton, rig), tall = shoulderHeight(rig, arms), saved = skeleton.bones.map(lent);
   const upright = { spineWeight: .24 };
@@ -1192,8 +1195,8 @@ function planWith(human, options, more, other, keepHandle, spring, aside = 0) {
 // is turned, in degrees, as createDoor(spec).set takes them.
 export function evaluateDoor(human, { own }, t) {
   if (own?.skeleton !== human?.skeleton) throw new TypeError('Expected the figure and a plan that planDoor made for it');
-  adultsOnly(human, 'Door poses');
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
+  adultsOnly(human, 'Door poses');
   const time = clamp(t, 0, own.duration);
   poseBody(own, time);
   const { from, to } = own.arm;

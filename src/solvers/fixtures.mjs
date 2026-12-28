@@ -230,7 +230,6 @@ function extent(human, z0) {
 // `clearance`, how far the body reaches from `root` to each side and `top` above the
 // floor, and `place`, the middle of the front edge of the fixture.
 export function planFixture(human, options = {}) {
-  adultsOnly(human, 'Fixture poses');
   const { fixture, seed = 0, root = {} } = options, sizes = FIXTURES[fixture];
   if (!Object.hasOwn(FIXTURES, fixture ?? '')) throw new RangeError(`Unknown fixture ${fixture}. Expected ${Object.keys(FIXTURES).join(', ')}`);
   checkObjectOptions(options, ['fixture', 'way', 'seed', 'root', ...OPTIONS[fixture]]);
@@ -240,6 +239,7 @@ export function planFixture(human, options = {}) {
   if (![x, z, yaw].every(Number.isFinite)) throw new TypeError('Expected root as { x, z, yaw } in metres and radians');
   const size = Object.fromEntries(OPTIONS[fixture].map(name => [name, options[name] ?? (name === 'stool' ? sizes.stool[way] : sizes[name])]));
   for (const [name, value] of Object.entries(size)) if (value !== undefined && !(value >= LIMITS[name][0] && value <= LIMITS[name][1])) throw new RangeError(`Expected ${name} from ${LIMITS[name].join(' to ')} m`);
+  adultsOnly(human, 'Fixture poses');
   const key = keyOf('fixture ' + seed), vary = (channel, from, to) => from + (to - from) * draw(key, channel), saved = human.state?.pose;
   // Planned at the origin and carried to `root` as a whole.
   const { pose, front = sizes.ring && sizes.ring.depth - sizes.ring.behind, look, heels = 0 } = { toilet: () => sitOn(human, way, size, vary), basin: () => washAt(human, size, vary), wall_bowl: () => standBefore(human, size, vary) }[fixture]();
