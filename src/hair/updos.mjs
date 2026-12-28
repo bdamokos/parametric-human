@@ -32,7 +32,7 @@ const defineStyle = (id, build, options) => define(id, build, { ...options, * fo
   };
   const cover = hairlineCover(angle => {
     const a = turn(angle);
-    return lerp(hairlineHeight(angle), outline(angle) - lerp(.027, .01, smoothstep(a, ear.back - .1, ear.back + .1)) * close(aim(angle, 0)), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
+    return lerp(hairlineHeight(angle), outline(angle) - lerp(.044, .018, smoothstep(a, ear.back - .1, ear.back + .1)) * close(aim(angle, 0)), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
   }, { soft: d => lerp(.16, .06, close(d)) });
   const { inside } = cover;
   cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.13, .045, close(d)) });
