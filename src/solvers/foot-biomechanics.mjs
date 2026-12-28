@@ -96,7 +96,15 @@ function surface(mesh, tables, follow) {
         const near = table.nails ? 0 : smooth(.34, .46, table.t[o / 3]);
         if (near && b) {
           const back = wayBack(table, table.frame, o / 3, folded[q], folded[q + 1], folded[q + 2]), c = hypot(...back);
-          if (c) { nx += near * (b * back[0] / c - nx); ny += near * (b * back[1] / c - ny); nz += near * (b * back[2] / c - nz); b = hypot(nx, ny, nz); }
+          if (c) {
+            // Reflecting the right table reverses its triangle winding. Match
+            // that winding before blending in the normal from the posed skin.
+            const area = s * b;
+            nx += near * (area * back[0] / c - nx);
+            ny += near * (area * back[1] / c - ny);
+            nz += near * (area * back[2] / c - nz);
+            b = hypot(nx, ny, nz);
+          }
         }
         if (a && b) {
           // The table is mirrored on one side, which turns its triangles over.
