@@ -32,7 +32,7 @@ const ANKLE = 27 * degree;
 // Furthest that a knee turns out for the other leg to pass.
 const KNEE = 35 * degree;
 
-const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'] };
+const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'], wait: ['type', 'at', 'seconds'] };
 function readEvent(event, L) {
   const legal = TYPES[event?.type];
   if (!legal) throw new RangeError('Expected an event of type ' + Object.keys(TYPES).join(', '));
@@ -43,6 +43,11 @@ function readEvent(event, L) {
     const { friction = .05 } = event;
     if (!(friction >= 0 && friction <= .25)) throw new RangeError('Expected a friction from 0 to 0.25: on more the heel holds');
     return { ...event, friction };
+  }
+  if (event.type === 'wait') {
+    const { seconds = 2 } = event;
+    if (!(seconds >= .2 && Number.isFinite(seconds))) throw new RangeError('Expected a wait of 0.2 seconds or more');
+    return { ...event, seconds };
   }
   if (event.type === 'push') {
     const { force = {}, seconds = .25, height = 1.45 * L } = event;
@@ -62,21 +67,23 @@ export function planBalanceRecovery(options) {
   const { skeleton, route, events, person, seed = 0 } = options;
   expectOptions(options, ['skeleton', 'route', 'events', 'person', 'seed'], 'option for a recovery');
   if (!route?.steps?.length) throw new TypeError('Expected a route with steps, such as planFootsteps() returns');
-  if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push');
+  if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push, or a wait');
   const rig = rigFor(skeleton), L = rig.legLength, height = CENTRE * L + rig.left.height, flat = v => ({ x: v.x, z: v.z });
   const walk = { duration: route.duration, steps: route.steps.map((step, i) => ({ side: step.side, kind: step.kind, lift: step.lift, land: step.land, to: flat(step.to.position), support: flat(step.support.position), yaw: route.knots[i + 1].yaw })),
     body: t => { const { center, p } = frameOfWalk(skeleton, route, t); return { x: center.x, z: center.z, yaw: p.yaw }; },
     foot: (side, t) => { const { ankle, pitch } = frameOfWalk(skeleton, route, t).feet[side]; return { ...flat(ankle), pitch }; } };
+  // How this person stands at the end of the walk.
+  const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
+  walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
   const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: readPusher(L, person).mass, balance: route.walker.balance, seed });
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
-  const first = Math.min(...found.events.map(e => e.t));
-  plan.from = first;
+  plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
   settle(plan, skeleton, rig, found.slips);
   // Where each one happened, for a kerb, a puddle or somebody who pushes.
-  plan.events = found.events.map(({ i, type, t, side, way }) => {
+  plan.events = found.events.map(({ i, type, t, side, way, stands }) => {
     const foot = side && placeOf(plan, skeleton, rig, t).feet[side], slid = found.slips.find(s => type === 'slip' && Math.abs(s.from - t) < .05)?.gone;
-    return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...slid !== undefined && { slid } };
+    return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...stands && { stands }, ...slid !== undefined && { slid } };
   });
   return plan;
 }
@@ -92,6 +99,13 @@ function rolled(leg, pitch, bend) {
 function placeOf(plan, skeleton, rig, t) {
   const { read, route, height } = plan, clock = read.clock(t), { p, feet, center, orient } = frameOfWalk(skeleton, route, clock), now = {};
   const e = { x: read.ex(t), z: read.ez(t) }, turn = { x: read.turnX(t), z: read.turnZ(t) }, moved = Object.fromEntries(sides.map(side => [side, { x: read[side].x(t), z: read[side].z(t) }]));
+  const still = read.still(t);
+  if (still > 0) {
+    // Who waits stands as at the end of the walk, on straighter legs.
+    const { center: at, orient: way, p: { yaw } } = plan.stand ??= frameOfWalk(skeleton, route, route.duration), floor = ({ x, z }) => route.ground?.height(x, z) ?? 0;
+    orient.slerp(face(p.yaw - yaw).multiply(way), still);
+    center.y += still * (at.y - floor(at) + floor(center) - center.y);
+  }
   // The body leans as it goes away from its feet, and the trunk beyond that.
   const lean = Object.fromEntries(['x', 'z'].map(key => [key, turn[key] + .3 * (e[key] - (moved.left[key] + moved.right[key]) / 2) / height]));
   const middle = center.clone(), tilted = tip(lean, HIPS).multiply(orient);
@@ -100,24 +114,24 @@ function placeOf(plan, skeleton, rig, t) {
     const leg = rig[side], foot = feet[side];
     // A foot that comes down short or to the side lands flatter. The toes stay down
     // under a heel that comes up.
-    const heel = foot.planted && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
+    const heel = foot.planted && read[side].off(t) < .5 && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
     const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch > 0 ? foot.pitch * read[side].flat(t) : roll * foot.pitch - heel, bend = roll * foot.toeBend + .9 * heel;
-    const ankle = foot.ankle.clone();
+    const ankle = foot.ankle.clone(), planted = foot.planted && read[side].off(t) < .5;
     if (pitch !== foot.pitch) {
       const a = rolled(leg, foot.pitch, foot.toeBend), b = rolled(leg, pitch, bend);
       ankle.add(new Vector3(0, b.height - a.height, b.forward - a.forward).applyQuaternion(face(foot.yaw)));
     }
     ankle.x += moved[side].x; ankle.z += moved[side].z; ankle.y += read[side].up(t);
     if (route.ground && foot.planted) ankle.y += rise(route, foot.plant.position, moved[side]);
-    now[side] = { ...foot, pitch, toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
+    now[side] = { ...foot, planted, pitch, toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
-  return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, alarm: read.alarm(t) };
+  return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, alarm: read.alarm(t) };
 }
 
 // Ground that lies higher or lower where the foot comes down instead.
 function rise({ ground }, at, by) {
-  const up = ground.height(at.x + by.x, at.z + by.z) - ground.height(at.x, at.z);
-  if (Math.abs(up) > .035) throw new RangeError('The foot that catches the balance would land on a step or an edge: let it happen on level ground');
+  const up = ground.height(at.x + by.x, at.z + by.z) - ground.height(at.x, at.z), [x, y, z] = ground.at(at.x, at.z).normal;
+  if (Math.abs(up + (x * by.x + z * by.z) / y) > .035) throw new RangeError('The foot that catches the balance would land on a step or an edge: let it happen on level ground');
   return up;
 }
 
@@ -174,8 +188,8 @@ const begun = (plan, t) => smooth((t - plan.from) / .12);
 // `away`, how far the hips are from the route, and `planted`.
 export function sampleBalanceRecovery(plan, t) {
   const time = clamp(t, 0, plan.duration), { read, route } = plan, clock = read.clock(time);
-  return { time, clock, alarm: clamp(read.alarm(time)), away: { x: read.ex(time), z: read.ez(time) }, turn: { x: read.turnX(time), z: read.turnZ(time) },
-    planted: Object.fromEntries(sides.map(side => [side, !route.steps.some(s => s.side === side && clock > s.lift && clock < s.land)])) };
+  return { time, clock, still: clamp(read.still(time)), alarm: clamp(read.alarm(time)), away: { x: read.ex(time), z: read.ez(time) }, turn: { x: read.turnX(time), z: read.turnZ(time) },
+    planted: Object.fromEntries(sides.map(side => [side, read[side].off(time) < .5 && !route.steps.some(s => s.side === side && clock > s.lift && clock < s.land)])) };
 }
 
 // Poses the skeleton at time t, in place of evaluateLocomotionPose().
@@ -183,13 +197,15 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   const rig = rigFor(skeleton), time = clamp(t, 0, plan.duration), { read, route } = plan;
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
+  const stands = time > plan.from && read.still(time) > 0 && standing(plan, skeleton, rig);
   const walked = poseWalk(skeleton, route, read.clock(time)), told = sampleBalanceRecovery(plan, time);
   if (time <= plan.from) return { ...walked, ...told };
-  const now = placeOf(plan, skeleton, rig, time), { p, feet, center, lean, alarm } = now, { pelvis, spine, neck, head } = rig, links = [...spine, neck, head].filter(Boolean), before = links.map(aim);
+  const now = placeOf(plan, skeleton, rig, time), { p, feet, center, lean, still, alarm } = now, { pelvis, spine, neck, head } = rig, links = linksOf(rig), before = links.map(aim), rests = q => face(p.yaw).multiply(q);
+  if (stands) before.forEach((q, i) => q.slerp(rests(stands.links[i]), still));
   const down = plan.drop(time) * begun(plan, time) + GIVE * rig.legLength * read.low(time);
   center.y -= down;
   pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
-  setWorld(pelvis, tip(lean, HIPS).multiply(aim(pelvis)));
+  setWorld(pelvis, tip(lean, HIPS).multiply(stands ? aim(pelvis).slerp(rests(stands.pelvis), still) : aim(pelvis)));
   for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * KNEE * Math.tanh(read[side].knee(time) / KNEE)); }
   spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(before[i])));
   // The head steadies itself a little late, and bows to look for the floor.
@@ -201,10 +217,23 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
     }
   }
   const swings = route.armSwing !== false;
+  if (swings && stands) for (const side of sides) {
+    const { arm, forearm } = rig[side], [upper, lower] = [arm, forearm].map((link, i) => aim(link).slerp(rests(stands.arms[side][i]), still));
+    carryArm(skeleton, side, arm, upper);
+    setWorld(forearm, lower);
+  }
   if (swings) for (const side of sides) throwArm(skeleton, rig, side, p.yaw, now, Object.fromEntries(['out', 'ahead', 'bend', 'held'].map(key => [key, read[side][key](time)])));
   if (swings && alarm > .02) spreadHands(skeleton, .8 * smooth(alarm / .7));
   pelvis.b.updateWorldMatrix(true, true);
   return { ...walked, ...told, feet, pelvis: center, lean: { x: lean.x / degree, z: lean.z / degree } };
+}
+
+const linksOf = ({ spine, neck, head }) => [...spine, neck, head].filter(Boolean);
+// How trunk and arms are at the end of the walk, against the way the person faces.
+function standing(plan, skeleton, rig) {
+  if (plan.stands) return plan.stands;
+  const { yaw } = poseWalk(skeleton, plan.route, plan.route.duration), own = link => face(-yaw).multiply(aim(link));
+  return plan.stands = { pelvis: own(rig.pelvis), links: linksOf(rig).map(own), arms: Object.fromEntries(sides.map(side => [side, [rig[side].arm, rig[side].forearm].map(own)])) };
 }
 
 // An arm goes out, ahead and bends from where the walk has it. It hangs down

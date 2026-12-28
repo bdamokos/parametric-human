@@ -67,6 +67,37 @@ test('a toe caught early goes over the thing, one caught late comes down before 
   assert.equal(plan({ type: 'trip', at: 2.46, way: 'over' }).events[0].way, 'over');
 });
 
+// The fault: somebody who waits at a kerb freezes in mid-stride, with the heel behind in the air.
+test('who waits closes the feet, stands on both soles and then walks on along the route', () => {
+  const winding = planFootsteps({ skeleton: human.skeleton, waypoints: [{ x: 0, z: 3 }, { x: 1.5, z: 5.5 }], targetPos: { x: 4, z: 7 }, seed: 2 });
+  for (const [way, at0] of [[route, 2.2], [route, 2.5], [winding, 3.4]]) {
+    const p = planBalanceRecovery({ skeleton: human.skeleton, route: way, events: [{ type: 'wait', at: at0, seconds: 2 }] }), [{ at: halt, side, stands: [from, until] }] = p.events;
+    assert.ok(halt - at0 < 1.2 && from - halt < .9 && Math.abs(until - from - 2) < 1e-6, JSON.stringify(p.events));
+    let still, last, fast = 0;
+    for (let t = from + .02; t <= until; t += .1) {
+      const { feet, planted, pelvis } = pose(human, p, t), balls = sides.map(s => at(human, 'ball_' + s[0])), { x, z } = pelvis;
+      assert.ok(sides.every(s => planted[s] && Math.abs(feet[s].pitch) < .01), `a heel is up at ${t}: ${sides.map(s => feet[s].pitch)}`);
+      const { yaw } = feet[side], ahead = (balls[0].x - balls[1].x) * -Math.sin(yaw) + (balls[0].z - balls[1].z) * Math.cos(yaw), apart = balls[0].distanceTo(balls[1]);
+      assert.ok(Math.abs(ahead) < .12 && apart > .07 && apart < .4, `one foot is ${ahead} ahead of the other, ${apart} apart`);
+      still ??= balls;
+      for (const i of [0, 1]) assert.ok(still[i].distanceTo(balls[i]) < .002, 'a foot slides while waiting');
+      if (t > from + .4 && last) assert.ok(Math.hypot(x - last.x, z - last.z) < .002, 'the hips move on at ' + t);
+      last = { x, z };
+    }
+    // The hips neither jump nor go back, and each later step lands where the route has it.
+    for (let t = at0 - .3, before; t < until + 2; t += 1 / 60) { const { pelvis: { x, y, z } } = pose(human, p, t); if (before) fast = Math.max(fast, Math.hypot(x - before[0], y - before[1], z - before[2]) * 60); before = [x, y, z]; }
+    assert.ok(fast < 1.9, 'the hips go ' + fast);
+    assert.ok(Math.hypot(p.end.x, p.end.z) < .03, 'ends ' + JSON.stringify(p.end));
+    assert.ok(p.duration - way.duration > 2.2 && p.duration - way.duration < 4, 'takes ' + (p.duration - way.duration));
+  }
+  // Who has just tripped finds the balance first. A shove at somebody who stands is for planStandingBalance().
+  const [trip, wait] = plan({ type: 'trip', at: 2.2 }, { type: 'wait', at: 2.4 }).events;
+  assert.ok(wait.at > trip.at + 1, 'waits at ' + wait.at);
+  assert.throws(() => plan({ type: 'wait', at: 2.2 }, shove('left', 80, { at: 3.5 })), /stands/);
+  assert.throws(() => plan({ type: 'wait', at: 2.2, seconds: 0 }), RangeError);
+  assert.throws(() => plan({ type: 'wait', at: route.duration }), RangeError);
+});
+
 test('trunk and arms work against the fall', () => {
   const most = (p, read, from = 0, to = 1) => { let sum = 0; for (let t = p.events[0].at + from; t < p.events[0].at + to; t += .02) sum += read(sampleBalanceRecovery(p, t), t); return sum * .02; };
   // A trip bends the trunk ahead, a slip and a push from the front bend it back.
