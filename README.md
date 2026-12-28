@@ -117,6 +117,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground. People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
+- **Terrain and sport.** [Adults walk and stand on any surface you describe](docs/terrain-athletic.md), with feet that take slopes, kerbs, sand and ice. They throw and catch, jump, hop off a ledge and stretch.
 - **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
 - **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.
 - **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching.

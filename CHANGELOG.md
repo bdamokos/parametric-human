@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adults on uneven ground: `createTerrainWalk` and `createTerrainStance` fit feet, knees and hips to any `sample(x, z)` surface, with heels that sink into sand and careful steps on ice. Overhand and underhand throws, catches with one or two hands, jumps, hops off a ledge, steps down and stretches. See [Uneven ground and athletic movement](docs/terrain-athletic.md).
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
 
 - Add [a zip hoodie and a belted coat](docs/wardrobe-variety.md) for adults.
