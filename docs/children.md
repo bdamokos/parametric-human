@@ -31,7 +31,7 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | `headwear` | One [hat](accessories.md#hats) with its options, e.g. `{ id: 'baseball_cap', backward: true }`. Choose `beanie`, `baseball_cap`, `bucket_hat`, `sun_hat` or `fedora` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
-| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults. Children have wide eyes: `eye_opening` is 0.5 unless you set it |
+| `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults but without the named `eyes`. Children have wide eyes: `eye_opening` is 0.5 unless you set it |
 | `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine, finer pores and softer folds unless you say otherwise |
 | `lostTooth` | `upper_left`, `upper_right`, `lower_left` or `lower_right`: a gap in the row where a milk tooth has just come out. For the bases of 7 and 10 |
 | `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |

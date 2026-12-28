@@ -51,17 +51,23 @@ export function featureFields(value, marks, centre) {
   const { lids, ear, form = adultForm } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
-  const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 2.0 * v.mouth_projection;
+  const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth - form.eyeEnds.depth[v.eye_depth < 0 ? 0 : 1] * v.eye_depth ** 3, jut = 2.0 * v.mouth_projection;
+  const { temple } = form.eyeEnds;
   // A heavy upper hood drops the fold while positive eye_opening lifts the margin into a stare; couple them.
   const effOpen = v.eye_opening - .75 * max(0, v.lid_hood) * max(0, v.eye_opening);
   // An eye of another shape rests a little narrower, unless it is to be wide open. This comes in evenly.
   const shaped = min(1, 2.5 * ['lid_crease', 'lid_hood', 'inner_fold', 'eye_width', 'eye_depth'].reduce((sum, name) => sum + abs(v[name]), 0));
   const gap = form.lids.gap * shaped * (1 - min(1, max(0, effOpen))) * max(0, over(0) - under(0) - 8.1);
 
+  const saddle = max(3, root[2] - eye[2] - form.eyeEnds.root);
+
   function lid(a, b, c, out) {
     const rho = hypot(a, b, c), high = over(a), low = under(a), t = b - high, middle = .5 * (high + low);
+    if (rho > 34 + 12 * temple) return;
+    // Towards the temple a deep eye runs out slowly, or the rim of its socket shows as an edge.
+    const slow = temple * smoothstep(a, 6, 22);
+    out[2] += sunk * (1 - smoothstep(rho + (1 - slow) * max(0, -c - 4) * smoothstep(rho, 13, 16), 17, 32 + 12 * slow));
     if (rho > 34) return;
-    out[2] += sunk * (1 - smoothstep(rho + max(0, -c - 4) * smoothstep(rho, 13, 16), 17, 32));
     // The skin in front and beside the eye, not the lining behind the lids.
     const face = max(smoothstep(c, -8, -2), smoothstep(rho, 14, 17)), near = 1 - smoothstep(rho, 24, 33);
     const front = smoothstep(rho, 13.4, 15.2) * smoothstep(c, -3, 3) * near;
@@ -84,8 +90,8 @@ export function featureFields(value, marks, centre) {
 
     // The margins slide on the eyeball, staying over the top of the iris without closing into slits.
     const band = max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
-    const lift = form.lids.upper[effOpen < 0 ? 0 : 1];
-    const drop = form.lids.lower[effOpen < 0 ? 0 : 1];
+    const wide = max(0, effOpen) ** 2, lift = form.lids.upper[effOpen < 0 ? 0 : 1] + wide * form.eyeEnds.open[0];
+    const drop = form.lids.lower[effOpen < 0 ? 0 : 1] + wide * form.eyeEnds.open[1];
     const upperSlide = (effOpen * lift - .55 * gap) * (1 - smoothstep(t, 0, 9));
     const lowerSlide = (-effOpen * drop + .45 * gap) * (1 - smoothstep(low - b, 0, 8));
     const slide = band * lerp(lowerSlide, upperSlide, top);
@@ -111,7 +117,7 @@ export function featureFields(value, marks, centre) {
     out[0] += side * 1.2 * v.nostrils * rim * smoothstep(wide, 0, 4);
 
     out[2] += 3.3 * v.nose_hump * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
-    out[2] += (v.nose_root < 0 ? 3 : 4.2) * v.nose_root * hump(x / 6.5, (y - root[1] - 1) / 8.5, (z - root[2]) / 12);
+    out[2] += (v.nose_root < 0 ? saddle : 4.2) * v.nose_root * hump(x / 6.5, (y - root[1] - 1) / 8.5, (z - root[2]) / 12);
     out[0] += 2.2 * v.nose_breadth * aside(x, 10) * hump((y - half) / 11, (z - deep + 4) / 12);
   }
 

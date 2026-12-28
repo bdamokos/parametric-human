@@ -16,18 +16,31 @@ import { lidLine } from './optics/lidline.mjs';
 import { upperLid } from './upper-lid.mjs';
 
 export const FACE = 'face';
-const mm = .001, rad = Math.PI / 180, { traits, range } = contract.face;
+const mm = .001, rad = Math.PI / 180, { traits, range, eyes: shapes } = contract.face;
 const plainLids = { lid_crease: 0, lid_hood: 0, inner_fold: 0, eye_opening: 0, eye_width: 0 };
 const interior = /_(teeth|tongue|throat|gums|mouth)$/, globes = contract.asset.materials.eyes;
 
-// { nose_width: .5 } checked, or null for the face of the base.
+// { nose_width: .5 } checked, or null for the face of the base. `eyes` names a
+// shape or several with their strengths, which add up; traits beside it win.
 export function readFace(value = {}) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected face as an object of traits');
-  for (const [name, v] of Object.entries(value)) {
+  const { eyes, ...single } = value;
+  for (const [name, v] of Object.entries(single)) {
     if (!traits.includes(name)) throw new RangeError('Unknown face trait ' + name);
     if (finite(v, name) < range[0] || v > range[1]) throw new RangeError('Expected ' + name + ' from ' + range[0] + ' to ' + range[1]);
   }
-  return Object.values(value).some(Boolean) ? value : null;
+  const all = eyes === undefined ? single : { ...readEyes(eyes), ...single };
+  return Object.values(all).some(Boolean) ? all : null;
+}
+function readEyes(value) {
+  const sum = {}, wanted = typeof value === 'string' ? { [value]: 1 } : value;
+  if (wanted === null || typeof wanted !== 'object' || Array.isArray(wanted)) throw new TypeError('Expected eyes as a name or an object of strengths');
+  for (const [name, strength] of Object.entries(wanted)) {
+    if (!Object.hasOwn(shapes, name)) throw new RangeError('Unknown shape of the eyes ' + name);
+    if (finite(strength, name) < 0 || strength > 1) throw new RangeError('Expected ' + name + ' from 0 to 1');
+    for (const [trait, v] of Object.entries(shapes[name])) sum[trait] = (sum[trait] ?? 0) + strength * v;
+  }
+  return Object.fromEntries(Object.entries(sum).map(([trait, v]) => [trait, MathUtils.clamp(v, ...range)]));
 }
 
 // Heights and depths of the profile, read from the middle of the face. The
@@ -91,6 +104,7 @@ export function fields(value, uneven, marks, eye) {
   const broad = (v.mouth_width < 0 ? 2.4 : 4.2) * v.mouth_width;
   // Eyes sit level only on average. The lids go with their eyeball.
   const level = x => Math.sign(x) * mm * u.eye;
+  const tilt = rad * v.eye_tilt * (4 + (marks.form ?? adultForm).eyeEnds.tilt * v.eye_tilt ** 2);
   const arch = (x, z) => mm * broad * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
   const sunk = mm * (features?.sunk ?? 0), jut = mm * (features?.jut ?? 0);
   return { globe, level, sunk, jut, arch, move(x, y, z, out) {
@@ -160,7 +174,7 @@ export function fields(value, uneven, marks, eye) {
     }
 
     // The eye moves as one piece, and its lids turn about the eyeball.
-    const e = around(x, y, z), turn = side * 4 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
+    const e = around(x, y, z), turn = side * tilt * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
     dy = dy * mm + level(x) * e + turn * a;
     if (!features) return out.set(dx, dy, dz * mm);
@@ -174,6 +188,7 @@ export function fields(value, uneven, marks, eye) {
 // one, or null for the face of the base.
 export function* applyFace(parts, meta, identity, value, asymmetry, own) {
   const wanted = value && readFace(value), uneven = asymmetry?.face ? unevenFace(asymmetry) : null;
+  if (value?.eyes !== undefined && !(parts.form ?? adultForm).lidsFolded) throw new RangeError('Named shapes of the eyes are for adult figures');
   if (!wanted && !uneven) return null;
   return yield* applyShape(parts, meta, identity, FACE, (landmarks, eye, skin) => {
     if (!wanted) return fields({}, uneven, landmarks, eye);

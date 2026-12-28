@@ -130,6 +130,12 @@ for (const pupilSize of [.22, .45, .72]) {
     { pose: { ...standing, pupilSize }, az: 8, el: 0, target: h => at(h, 'eye_l').add(new Vector3(0, -.0048, .009)),
       height: .0232, width: 1150, pixels: 646 });
 }
+// The named shapes of adult eyes, each on somebody else.
+const nine = [['#c79071', '#70958a'], ['#74492f', '#33200f'], ['#cf9670', '#5f6a55'], ['#b98560', '#4a2f1c'], ['#c28e72', '#5d7f95'], ['#8a5a3f', '#3a2417'], ['#cf9d7d', '#6b4a2b'], ['#a9714f', '#5a3b22'], ['#c79071', '#7d8f99']];
+for (const [i, shape] of Object.keys(contract.face.eyes).entries()) {
+  capture('eyes-' + shape, i % 2 ? 'male' : 'female', { skinHex: nine[i][0], irisHex: nine[i][1], brows: { color: '#2c201a' }, face: { eyes: shape } },
+    { az: 0, el: 0, target: h => eyes(h).add(new Vector3(0, .004, 0)), height: .046, width: 960, pixels: 380 });
+}
 for (const key of ['neutral', ...contract.targets.expression, 'gaze']) {
   const pose = { ...standing };
   if (key === 'gaze') pose.gaze = [.42, 1.77, .92];

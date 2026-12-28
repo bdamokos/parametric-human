@@ -1,16 +1,38 @@
-// Folds of the lids.
+// Folds of the lids and shapes of the eyes by name.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { applyFace, readFace } from '../src/face-shape.mjs';
+import { childForm } from '../src/minors/form.mjs';
 import { eyeShape } from '../src/optics/anatomy.mjs';
 import { rimLines } from '../src/optics/lidline.mjs';
 import { frontView } from './support/front.mjs';
 import { clearance, eyes, lidRegion, lidShape } from './support/lids.mjs';
 
-const { eyeAim } = contract.pose;
+const { eyes: shapes, traits } = contract.face, { eyeAim } = contract.pose;
+
+// A name that is dropped in silence leaves a page with the eyes of the base.
+test('named shapes add up to traits, and a trait beside them wins', () => {
+  for (const [name, set] of Object.entries(shapes)) {
+    assert.deepEqual(readFace({ eyes: name }), set);
+    for (const [trait, value] of Object.entries(set)) assert.ok(traits.includes(trait) && Math.abs(value) <= 1, name + ' sets ' + trait);
+  }
+  assert.equal(readFace({ eyes: { single_lid: .5 } }).lid_crease, .5 * shapes.single_lid.lid_crease);
+  assert.equal(readFace({ eyes: { upturned: 1, almond: 1 } }).eye_tilt, 1);
+  assert.deepEqual(readFace({ eyes: 'hooded', lid_hood: .2, lips: .5 }), { ...shapes.hooded, lid_hood: .2, lips: .5 });
+  assert.equal(readFace({ eyes: { round: 0 } }), null);
+  assert.throws(() => readFace({ eyes: 'squinting' }), /Unknown shape of the eyes squinting/);
+  assert.throws(() => readFace({ eyes: { round: 1.2 } }), /round from 0 to 1/);
+  assert.throws(() => readFace({ eyes: ['round'] }), /name or an object/);
+});
+
+// The lids of children have no folds of their own, so a name would draw an adult's shape badly.
+test('children refuse named shapes', () => {
+  assert.throws(() => applyFace({ form: childForm }, {}, {}, { eyes: 'single_lid' }).next(), /adult figures/);
+});
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
@@ -19,7 +41,7 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   const shapeOf = face => {
     const human = assembleHuman(base, { level: 'live', face });
     human.setPose({});
-    const lid = lidShape(human, line), inner = lid.upper[0];
+    const lid = lidShape(human, line), inner = lid.upper[0], outer = lid.upper.at(-1);
     // How far the skin above the margin stands in front of a straight line up to the brow.
     const full = (a, up) => {
       const at = t => lid.depth(a, lid.over(a) + t);
@@ -28,10 +50,21 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
     // What a fold covers of the way from the inner corner.
     let seen = inner.x + .2;
     while (seen < 0 && lid.depth(seen, (lid.over(seen) + lid.under(seen)) / 2) > (lid.upper.find(p => p.x >= seen).z + lid.lower.find(p => p.x >= seen).z) / 2 + .4) seen += .1;
-    const out = { covered: seen - inner.x - .2, crease: full(0, 2), hollow: full(0, 4), temple: full(9, 2) };
+    const out = { open: Math.max(...[-4, -2, 0, 2, 4].map(a => lid.over(a) - lid.under(a))), wide: outer.distanceTo(inner), tilt: Math.atan2(outer.y - inner.y, outer.x - inner.x) * 180 / Math.PI, covered: seen - inner.x - .2, crease: full(0, 2), hollow: full(0, 4), temple: full(9, 2) };
     human.dispose();
     return out;
   };
+
+  // Each of these shapes once differed from the next only on paper.
+  test(file + ' shows what each shape of the eyes says', () => {
+    const plain = shapeOf(undefined), found = Object.fromEntries(Object.keys(shapes).map(name => [name, shapeOf({ eyes: name })])), { almond, round, upturned, downturned, deep_set: deep, prominent } = found, all = JSON.stringify({ plain, ...found });
+    assert.ok(round.open > plain.open + 1 && round.open / round.wide > 1.2 * plain.open / plain.wide, 'round eyes are not rounder ' + all);
+    assert.ok(almond.wide > plain.wide + 1 && almond.open / almond.wide < .95 * plain.open / plain.wide, 'almond eyes are not longer ' + all);
+    assert.ok(upturned.tilt > plain.tilt + 4 && downturned.tilt < plain.tilt - 4, 'corners do not turn ' + all);
+    assert.ok(deep.hollow < plain.hollow - .8 && prominent.hollow > plain.hollow + .5, 'depth of the eyes ' + all);
+    // Adults of several peoples were measured between 7.5 and 13 mm open and 25 to 35 mm wide, with corners from -4 to 13 degrees.
+    for (const [name, { open, wide, tilt }] of Object.entries({ plain, ...found })) assert.ok(open > 7.5 && open < 13 && wide > 25 && wide < 35 && tilt > -4.5 && tilt < 13, name + ' leaves what was measured ' + all);
+  });
 
   // Without a crease a slit ran along the lid, and a low one looked like a high one.
   test(file + ' folds each lid where its traits say', () => {
@@ -66,7 +99,7 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
 
   // Skin that folds can turn over, open a slit to its lining or sink into the ball that turns behind it.
   test(file + ' keeps folded lids whole over a turning eye', () => {
-    for (const face of [{ lid_hood: .9 }, { lid_crease: -1 }, { lid_crease: -.5 }, { inner_fold: .4 }, { lid_crease: -1, inner_fold: 1 }, { lid_hood: 1, eye_tilt: 1, eye_depth: 1 }]) for (const recipe of face.inner_fold === 1 ? [{}, { morphs: { face_narrow: 1 } }, { age: 78 }] : [{}]) {
+    for (const face of [...['hooded', 'single_lid', 'low_crease', 'round', 'prominent', 'deep_set'].map(eyes => ({ eyes })), { inner_fold: .4 }, { eyes: 'single_lid', inner_fold: 1 }, { eyes: { hooded: 1, upturned: 1 }, eye_depth: 1 }]) for (const recipe of face.inner_fold === 1 ? [{}, { morphs: { face_narrow: 1 } }, { age: 78 }] : [{}]) {
       const human = assembleHuman(base, { level: 'live', face, ...recipe }), shape = eyeShape(human.meta.eyes);
       human.setPose({});
       const region = lidRegion(body(human), eyes(human, shape));
