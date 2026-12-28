@@ -74,11 +74,18 @@ function profile({ cap, shin, thigh }, half, pressure) {
 export function kneecap(levels) {
   const landmarks = cover(levels[0]);
   const close = p => p.facing < -.05 && abs(p.along) < 155;
-  const source = levels[0].filter(close), samples = [];
-  for (const points of levels) for (const p of points) if (close(p)) {
+  // Walk the fine samples in order along the leg. The kernel below
+  // has a reach of 12 * sqrt(6) mm, less than 30 mm in either direction.
+  const order = (a, b) => a.along - b.along;
+  const source = levels[0].filter(close).sort(order), samples = [];
+  let start = 0;
+  for (const p of levels.flat().filter(close).sort(order)) {
+    while (start < source.length && source[start].along < p.along - 30) start++;
     const near = [];
     let sum = 0;
-    for (const q of source) {
+    for (let i = start; i < source.length && source[i].along < p.along + 30; i++) {
+      const q = source[i];
+      if (abs(p.across - q.across) > 23) continue;
       const d = ((p.along - q.along) / 12) ** 2 + ((p.across - q.across) / 9) ** 2;
       if (d > 6) continue;
       const weight = Math.exp(-d / 2);

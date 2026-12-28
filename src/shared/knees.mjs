@@ -82,7 +82,7 @@ function patch(mesh, fitted, leg) {
     for (let k = 0; k < points.length; k++) {
       const p = points[k], { i, initial, now, rest, inset } = p;
       now.copy(rest);
-      if (scale) {
+      if (scale && (p.x !== initial.x || p.y !== initial.y || p.z !== initial.z)) {
         delta.copy(x).multiplyScalar(p.x - initial.x).addScaledVector(y, p.y - initial.y).addScaledVector(z, p.z - initial.z);
         now.add(skin.back(k, delta.multiplyScalar(scale)));
       }

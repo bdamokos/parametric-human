@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { kneePads } from '../src/shared/knee-pads.mjs';
 import { leftKnee } from './support/knee.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -14,6 +15,26 @@ const snapshot = h => skin(h).flatMap(({ geometry: { attributes } }) => [attribu
 function unchanged(human, expected, message) {
   snapshot(human).forEach((a, k) => assert.ok(a.every((v, i) => v === expected[k][i]), message));
 }
+
+test('the detailed skin starts contact, and neither pad pulls on a free surface', () => {
+  // At a fixed angle a slim pair can still be apart. The coarse surface
+  // has an overlap throughout, but must never trigger the correction.
+  const pad = (side, height) => [[-42, 84], [0, 170], [42, 84], [0, 120], [0, 192]].map(([x, y]) =>
+    ({ x, y, z: side * (y === 192 ? 28 : height), along: side * y, back: 45, facing: 1 }));
+  const pair = height => [...pad(1, height), ...pad(-1, height)];
+  const fine = pair(3), coarse = pair(-6);
+  const solve = kneePads(), bend = points => solve([points, coarse], [0, 1, 2, 5, 7, 6], Math.sqrt(.75), .5);
+  assert.equal(bend(fine), false);
+  assert.deepEqual(fine, pair(3));
+  assert.deepEqual(coarse, pair(-6));
+  const touch = pair(-6);
+  assert.ok(bend(touch));
+  for (const points of [touch, coarse]) {
+    assert.ok(points[3].z > -6 && points[8].z < 6, 'both pads must yield');
+    assert.ok(points[3].z <= points[8].z, 'the pads separated');
+    assert.ok(points[4].z >= 28 && points[9].z <= -28, 'the free ends were pulled together');
+  }
+});
 
 test('bending and straightening a knee keeps the skin of a second figure intact', t => {
   const base = syntheticHuman(), a = assembleHuman(base), b = assembleHuman(base);
@@ -45,20 +66,25 @@ for (const family of folder ? ['male', 'female'] : []) for (const build of ['lea
       level: { name: 'live', body: 'smooth' }, wardrobe: [], build: build === 'default' ? undefined : build,
     });
     t.after(() => human.dispose());
-    human.setPose({ joints: { hip_l: { raise: 0, abduct: 0 }, knee_l: { flex: 0 }, ankle_l: { flex: 0 } } });
+    const straight = { joints: { hip_l: { raise: 0, abduct: 0 }, knee_l: { flex: 0 }, ankle_l: { flex: 0 } } };
+    human.setPose(straight);
     human.root.updateMatrixWorld(true);
     const rest = snapshot(human), knees = [leftKnee(human), leftKnee(human, 1)];
     const set = flex => { human.setPose(pose(flex)); human.root.updateMatrixWorld(true); };
-    const previous = [];
-    let deep;
+    set(0);
+    const raised = snapshot(human), previous = [];
+    let shallow, deep;
     // Measure the change in correction separately from the rigid sweep
     // of the lower leg. A solver switching off at 128° must fail this.
     for (let flex = 60; flex <= 135; flex++) {
       set(flex);
-      if (flex === 60) unchanged(human, rest, 'the pads are apart');
+      if (flex === 60) shallow = snapshot(human);
       if (flex === 129) deep = snapshot(human);
       for (const [level, knee] of knees.entries()) {
         const sample = knee.sample(), where = flex + '° at LOD' + level;
+        // The resting hand can follow the raised thigh. Check the leg
+        // itself against plain skinning while the two pads are apart.
+        if (flex === 60) assert.ok(sample.offsets.every(v => v.lengthSq() === 0), 'early contact at ' + where);
         if (previous[level]) {
           let jump = 0;
           sample.offsets.forEach((v, i) => { jump = Math.max(jump, v.distanceTo(previous[level][i])); });
@@ -71,14 +97,20 @@ for (const family of folder ? ['male', 'female'] : []) for (const build of ['lea
         assert.ok(depth >= .40, `only ${depth} of the flesh below the femur at ${where}`);
         assert.equal(gap, 0, `open contact at ${where}`);
         assert.ok(front < .25, `front of thigh or shin moved ${front} mm at ${where}`);
-        if (flex >= 120) {
-          assert.ok(core > 100, 'no broad contact to measure at ' + where);
-          assert.ok(curve > .75, `flat crease at ${where}`);
-          assert.ok(spread > 2, `no outward bulge at ${where}`);
+        if (flex >= 120) assert.ok(core > 400, 'no broad contact to measure at ' + where);
+        // The narrowest patches are less than 2 cm wide at first contact.
+        if (core) {
+          const broad = core > 150;
+          assert.ok(curve > (broad ? .75 : .25), `flat crease at ${where}`);
+          assert.ok(spread > (broad ? 2 : .25), `no outward bulge at ${where}`);
         }
       }
     }
+    set(60);
+    unchanged(human, shallow, 'the shallow bend changed');
     set(0);
+    unchanged(human, raised, 'the raised leg changed');
+    human.setPose(straight);
     unchanged(human, rest, 'the straight leg changed');
     set(129);
     unchanged(human, deep, 'the bend depends on the previous pose');

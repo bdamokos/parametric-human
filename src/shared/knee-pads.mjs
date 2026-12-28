@@ -6,6 +6,7 @@ import { MathUtils } from 'three';
 
 const { min, max, abs, exp, tanh, log1p } = Math, { smoothstep, lerp } = MathUtils;
 const STEP = 3, HALF = 35, WIDTH = 2 * HALF + 1, LENGTH = 86;
+const KEEP = .415; // Two fifths of the pad depth plus a margin for the rig's bow.
 const bell = x => exp(-.5 * x * x);
 const kernel = Float64Array.from({ length: LENGTH }, (_, i) => bell(i * STEP / 33));
 
@@ -47,6 +48,8 @@ function press(pad, area, load) {
       sum += area[i] * by;
       weight += by;
     }
+    // 20 cm² displaced in a section fills a shoulder. Wider sections
+    // still contribute, but the free edge can only stretch so far.
     const by = sum / (weight * 2000);
     load[j] = by < 1 ? by : 1 + .26 * tanh((by - 1) / .26);
   }
@@ -59,20 +62,30 @@ function spread(p, load) {
   const j = y / STEP, i = Math.floor(j), pressure = lerp(load[i], load[i + 1], j - i);
   const thigh = along > 0;
   const reach = smoothstep(facing, thigh ? -.62 : -.44, .39) * (1 - smoothstep(abs(along), 156, 236));
-  const shoulder = thigh ? 14 * bell((z - 26) / 50) : 11 * bell((z + 8) / 30);
-  p.x += reach * tanh((x + (thigh ? 8 : -8)) / 32) * pressure * smoothstep(y, 2, 56) * shoulder;
+  if (reach) {
+    const shoulder = thigh ? 14 * bell((z - 26) / 50) : 11 * bell((z + 8) / 30);
+    p.x += reach * tanh((x + (thigh ? 8 : -8)) / 32) * pressure * smoothstep(y, 2, 56) * shoulder;
+  }
+  if (back <= -4) return;
   // The skin at the end of the crease is continuous round the hinge.
   p.x += pressure * 2 * tanh(x / 30) * bell((y - 39) / 19) * bell((z - 9) / 20) * smoothstep(back, 8, 29);
+  // Fill the small hollow on the outside of the joint, then roll the
+  // free edge of the calf away from the back of the thigh.
   const tip = bell((y - 44) / 24) * bell((z - 8) / 25) * smoothstep(back, 8, 22) * smoothstep(x, 21, 40);
-  p.x += tip * min(1, pressure * 1.35) * log1p(exp((61 - p.x) / 4)) * 3.1;
+  if (tip) p.x += tip * min(1, pressure * 1.35) * log1p(exp((61 - p.x) / 4)) * 3.1;
   const roll = smoothstep(-along, 0, 43) * smoothstep(abs(x), 10, 48) * smoothstep(back, -4, 39);
-  p.z -= roll * bell((y - 69) / 42) * pressure ** .59 * bell((z - 20) / 31) * (5 + 5.8 * smoothstep(x, -32, 24));
+  if (roll) p.z -= roll * bell((y - 69) / 42) * pressure ** .59 * bell((z - 20) / 31) * (5 + 5.8 * smoothstep(x, -32, 24));
   const edge = bell((y - 44) / 18) * smoothstep(back, 6, 24) * smoothstep(x, 20, 40);
+  if (!edge) return;
   const mid = 2.5 + .165 * (y - 38);
   const from = p.z - mid;
   const soften = edge * min(1, pressure * 1.5) * bell(from / 20);
-  p.z -= soften * .8 * from;
+  // Round the lip of the bulge. Limit the turn by its outward motion
+  // so a free point never moves in towards a crease on its own.
   p.x += soften * (1.6 * bell(from / 7) + log1p(exp((57 - p.x) / 3)) * 2);
+  const out = max(0, p.x - x);
+  const turn = p.z - z - soften * .8 * from;
+  p.z = z + (thigh ? max(-out, turn) : min(out, turn));
 }
 
 // Sample the penetration. A missing grid corner contributes no force.
@@ -93,9 +106,8 @@ function compress(p, pad, sin, cos, allowance) {
   const d = penetration(p, pad), s = along > 0 ? 1 : -1;
   if (!d) return;
   // Measure pad thickness perpendicular to the corresponding bone.
-  // Leave two fifths under it, including a margin for the rig's bow.
   const share = s > 0 ? .47 : .53;
-  const limit = (y * cos - .415 * back) / sin - s * z;
+  const limit = (y * cos - KEEP * back) / sin - s * z;
   p.z += s * min(max(0, limit), (d + allowance * Math.expm1(-d / allowance)) * reach * share);
 }
 
@@ -105,16 +117,17 @@ export function kneePads() {
     heights(pad, levels[0], triangles);
     const pressure = press(pad, area, load);
     if (!pressure) return false;
+    const brace = smoothstep(pressure, 0, .015);
     for (const points of levels) for (const p of points) {
       spread(p, load);
       // Bone blending alone can flatten the underside of the thigh.
       // Let the rim spread back instead of pulling clear skin down.
       if (p.along > 20 && p.back > 0) {
         const thickness = p.y * cos - p.z * sin;
-        const short = max(0, .415 * p.back - thickness);
+        const short = max(0, KEEP * p.back - thickness);
         const support = smoothstep(p.along, 37, 46) * smoothstep(p.back, 8, 24)
           * smoothstep(p.y, 34, 54) * smoothstep(thickness, 0, 9);
-        p.y += support * short / cos;
+        p.y += brace * support * short / cos;
       }
     }
     heights(pad, levels[0], triangles);

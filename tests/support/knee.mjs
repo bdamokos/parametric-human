@@ -113,7 +113,7 @@ export function leftKnee(human, level = 0) {
     for (const row of rows.values()) {
       row.sort((a, b) => a[0] - b[0]);
       const [x0, h0] = row[0], [x1, h1] = row.at(-1);
-      if (x1 - x0 < 40) continue;
+      if (x1 - x0 < 10) continue;
       for (const [x, h] of row) curve = max(curve, abs(h - h0 - (h1 - h0) * (x - x0) / (x1 - x0)));
     }
     for (const [i, { x, y, z }] of rest.entries()) {
