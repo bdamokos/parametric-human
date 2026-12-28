@@ -35,14 +35,24 @@ const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 // and white North Americans (Virdi 2019): a nose 8 to 9 mm wider and 3 to 4 mm
 // shorter, lips 4 to 6 mm higher each, eyes 3 mm longer. In East and South East Asia
 // the root and bridge of the nose are lower and its wings wider than in white North
-// Americans, the cheekbones wider, and the eyes lie further apart and less deep under a
-// plainer lid (Jayaratne 2014, Farkas 2005, Le 2002). That holds for the people as a
+// Americans, the cheekbones wider, and the eyes lie further apart and less deep
+// (Jayaratne 2014, Farkas 2005, Le 2002). That holds for the people as a
 // whole, so `broad` goes to more of them than have the fold itself. The spread stays
 // as wide as everybody's.
 const LOOK = {
-  broad: { nose_root: -.9, nose_bridge: -.55, nose_projection: -.5, nose_width: .5, nose_hump: -.4, eye_depth: -.75, eye_distance: .4, eye_opening: -.2, eye_tilt: .2, lid_crease: -.45, lid_hood: .2, brow_ridge: -.6, cheekbones: .5, mouth_projection: .3 },
-  folded: { inner_fold: 1.35, lid_crease: -.45, lid_hood: .2, eye_width: -.3, eye_tilt: .15 },
+  broad: { nose_root: -.75, nose_bridge: -.55, nose_projection: -.5, nose_width: .5, nose_hump: -.4, eye_depth: -.65, eye_distance: .4, eye_opening: -.1, eye_tilt: .2, lid_hood: .1, brow_ridge: -.6, cheekbones: .5, mouth_projection: .3 },
+  folded: { eye_tilt: .15 },
   coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .55, lip_balance: -.15, mouth_projection: .15, eye_width: .4 },
+};
+// The upper lids: the share without a crease, and where the crease of the others lies on
+// average, with one standard deviation. Among 97 Chinese and 103 Malay adults, 19% of the
+// Chinese women, 41% of the Chinese men and none of the Malays had no crease, and the lid
+// showed 3.3 mm below it in the Chinese and 4.0 mm in the Malays (Lu 2017). How the
+// Chinese share divides over those with a fold and those without is our estimate.
+const LIDS = {
+  folded: { single: { female: .23, male: .47 }, crease: { female: -.2, male: -.2 }, spread: .22 },
+  broad: { single: { female: .1, male: .28 }, crease: { female: -.1, male: -.15 }, spread: .25 },
+  usual: { single: { female: .01, male: .01 }, crease: { female: .3, male: .15 }, spread: .4 },
 };
 function meansOf(own, look, weight) {
   const mean = { ...own };
@@ -83,10 +93,10 @@ const KIND = {
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
-  female: { eye_opening: .05, lid_crease: .3, brow_thickness: -.55, brow_arch: .35, lip_balance: -.15, mouth_corners: .2, nose_hump: -.15, forehead_slope: -.15, jaw_angle: -.35, ear_size: -.25, lip_bow: .1 },
-  male: { eye_opening: 0, lid_crease: .15, lid_hood: .15, brow_thickness: .4, lip_balance: -.15, mouth_corners: .2, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .05, lid_hood: -.1, brow_thickness: -.55, brow_arch: .35, lip_balance: -.15, mouth_corners: .2, nose_hump: -.15, forehead_slope: -.15, jaw_angle: -.35, ear_size: -.25, lip_bow: .1 },
+  male: { eye_opening: 0, brow_thickness: .4, lip_balance: -.15, mouth_corners: .2, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
-const KIND_SPREAD = { brow_arch: .65, mouth_corners: .55, lip_seam: .6, lip_balance: .55, eye_opening: .45, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
+const KIND_SPREAD = { brow_arch: .65, mouth_corners: .55, lip_seam: .6, lip_balance: .55, eye_opening: .45, eye_depth: .75, lid_hood: .5, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // How far brows rise outwards on average, and how much of that the base already has.
 const SLANT = { female: [.1, 0], male: [.55, .5] };
 // Expressions a face has at rest: calm and attentive, never staring, startled, puckered or scowling.
@@ -98,19 +108,26 @@ const restOf = sex => [
   [['expr_lip_pucker'], .02, ['expr_lip_press'], .09, -.2],
 ];
 
-export function kindOf(sex, random, bmi = 25, look = {}) {
+// `lids` draws what is special to the lids: whether they have a crease, and how far a fold reaches.
+export function kindOf(sex, random, bmi = 25, look = {}, lids = random) {
   const normal = normalOf(random), names = [...KINDS, ...Object.values(KIND).flatMap(Object.keys)], heavy = (bmi - 25) / 10;
   const sum = Object.fromEntries(names.map(name => [name, 0])), known = { ...sum };
   for (const traits of Object.values(KIND)) {
     const factor = normal();
     for (const [name, r] of Object.entries(traits)) [sum[name], known[name]] = [sum[name] + r * factor, known[name] + r * r];
   }
-  const mean = meansOf(KIND_MEAN[sex], look, { inner_fold: -.35, cheek_fold: .3 * heavy, chin_fat: 1.1 * heavy - .15, jowls: .7 * heavy - .1 });
+  const crease = LIDS[look.folded ? 'folded' : look.broad ? 'broad' : 'usual'];
+  const mean = meansOf(KIND_MEAN[sex], look, { inner_fold: -.35, lid_crease: crease.crease[sex], cheek_fold: .3 * heavy, chin_fat: 1.1 * heavy - .15, jowls: .7 * heavy - .1 });
   const face = {}, morphs = {};
   for (const name of [...new Set(names), 'chin_fat', 'jowls']) {
     const own = Math.sqrt(1 - (known[name] ?? 0)) * normal();
-    face[name] = +levelled((mean[name] ?? 0) + (KIND_SPREAD[name] ?? KIND_SPREAD.usual) * ((sum[name] ?? 0) + own)).toFixed(2);
+    face[name] = +levelled((mean[name] ?? 0) + (name === 'lid_crease' ? crease.spread : KIND_SPREAD[name] ?? KIND_SPREAD.usual) * ((sum[name] ?? 0) + own)).toFixed(2);
   }
+  // A crease that is there keeps off the lashes. Folds go from a trace to full ones.
+  const [single, plain, reach, more] = Array.from({ length: 4 }, lids);
+  face.lid_crease = single < crease.single[sex] ? +(-.8 - .2 * plain).toFixed(2) : Math.max(face.lid_crease, -.6);
+  if (face.lid_crease < -.6) face.lid_hood = Math.min(face.lid_hood, .35);
+  face.inner_fold = look.folded ? +(.1 + .45 * (reach + more)).toFixed(2) : Math.min(face.inner_fold, 0);
   if (face.eye_opening > .35) face.eye_opening = .35;
   if (face.lip_balance > .25) face.lip_balance = .25;
   for (const [up, high, down, low, middle] of restOf(sex)) {

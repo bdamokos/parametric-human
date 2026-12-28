@@ -1,14 +1,17 @@
-// Folds of the lids and shapes of the eyes by name.
+// Folds of the lids, shapes of the eyes by name, and how they vary among sampled people.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { appearanceOf } from 'parametric-human/population/bodies';
+import { samplePeople } from 'parametric-human/population';
 import { applyFace, readFace } from '../src/face-shape.mjs';
 import { childForm } from '../src/minors/form.mjs';
 import { eyeShape } from '../src/optics/anatomy.mjs';
 import { rimLines } from '../src/optics/lidline.mjs';
+import { lookOf } from '../src/population/looks.mjs';
 import { frontView } from './support/front.mjs';
 import { clearance, eyes, lidRegion, lidShape } from './support/lids.mjs';
 
@@ -130,3 +133,33 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
     assert.ok(full < .98 * none && full > .75 * none && shut > .99 * none, [none, full, shut].join());
   });
 }
+
+const facesOf = (code, sex) => samplePeople({ count: 1200, seed: 5, sex, age: [20, 60], look: lookOf(code) }).map(person => ({ look: person.look, ...appearanceOf(person).face }));
+const mean = values => values.reduce((sum, v) => sum + v, 0) / values.length;
+
+// Lids without a crease as Lu, Kadir and Ngeow counted them among Chinese adults, and hardly any elsewhere.
+test('lids without a crease are as common as they were counted', () => {
+  for (const [sex, expected] of [['female', .19], ['male', .41]]) {
+    const single = code => mean(facesOf(code, sex).map(face => +(face.lid_crease < -.7)));
+    assert.ok(Math.abs(single('KOR') - expected) < .05, sex + ' ' + single('KOR'));
+    assert.ok(single('BEL') < .04 && single('NGA') < .05, sex + ' elsewhere');
+  }
+});
+
+// One number for a region gave everybody there the same eye.
+test('fold, crease, hood and tilt of the eyes do not come as a set', () => {
+  const people = facesOf('KOR', 'female').filter(face => face.look.folded), names = ['inner_fold', 'lid_crease', 'lid_hood', 'eye_tilt', 'eye_opening', 'nose_root'];
+  assert.ok(people.length > 500);
+  const columns = names.map(name => {
+    const values = people.map(face => face[name]), middle = mean(values), spread = Math.sqrt(mean(values.map(v => (v - middle) ** 2)));
+    assert.ok(spread > .15, name + ' is the same for everybody: ' + spread);
+    return values.map(v => (v - middle) / spread);
+  });
+  columns.forEach((a, i) => columns.slice(0, i).forEach((b, k) => {
+    const r = mean(a.map((v, j) => v * b[j]));
+    assert.ok(Math.abs(r) < .35, names[i] + ' goes with ' + names[k] + ': ' + r);
+  }));
+  // From a trace to a full one, and few at the ends.
+  const folds = people.map(face => face.inner_fold), share = test => mean(folds.map(v => +test(v)));
+  assert.ok(Math.min(...folds) >= .1 && share(v => v < .3) > .05 && share(v => v > .8) > .03 && share(v => v > .8) < .2, 'the folds');
+});

@@ -334,7 +334,7 @@ vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody count
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, with estrogen more than with testosterone. These are our estimates.
 
-`face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). The amounts are our estimate. Everybody keeps the full spread, so the groups overlap widely.The traits:
+`face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). The amounts are our estimate. People with `folded` eyes get [folds and lids of their own](#eyes-and-lids). Everybody keeps the full spread, so the groups overlap widely.The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -392,6 +392,16 @@ The skin of an adult upper lid folds where the traits say, and unfolds as the li
 At level `crowd` the lids keep the outline of the base, while tilt, depth and distance of the eyes and the root of the nose still show.
 
 Women's eyes are 31 mm long, 9 mm open and tilted by 2° on the base, and men's 30 mm, 8 mm and 3°. Adults were measured at 25 to 33 mm, 8.5 to 11.5 mm and 5 to 7° in [Nigeria](https://doi.org/10.1159/000339800), [Australia](https://doi.org/10.1007/s10792-023-02669-3) and [Malaysia](https://doi.org/10.4103/1947-2714.101984).
+
+Sampled people get each of these traits by itself, so that people from one place do not share one eye:
+
+| | Share without a crease | From |
+| --- | --- | --- |
+| With `folded` eyes | 23% of women, 47% of men | [Lu et al. 2017](https://doi.org/10.1038/s41598-017-14829-4) counted lids without a crease on 19% of Chinese women and 41% of Chinese men in Malaysia. We share them out between people with and without the fold |
+| With a `broad` face alone | 10% of women, 28% of men | The same study |
+| Everybody else | 1% | Our estimate. The study found none among Malays |
+
+Inner folds run from a trace to a full one, and most lie between. How high the other creases lie, and how much hood there is, is our estimate.
 
 ### Uneven sides
 
