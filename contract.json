@@ -1803,7 +1803,8 @@
       "evening"
     ],
     "./wardrobe/footwear": [
-      "footwear"
+      "footwear",
+      "enableFootwearResponse"
     ],
     "./wardrobe/workwear": [
       "workwear",

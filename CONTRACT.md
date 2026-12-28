@@ -164,7 +164,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/pants` | `pants` |
 | `parametric-human/wardrobe/skirts` | `skirts` |
 | `parametric-human/wardrobe/evening` | `evening` |
-| `parametric-human/wardrobe/footwear` | `footwear` |
+| `parametric-human/wardrobe/footwear` | `footwear`, `enableFootwearResponse` |
 | `parametric-human/hair/short` | `short`, `shortCatalog`. Styles for a library of your own, with their labels. See [hair](docs/hair.md) |
 | `parametric-human/hair/medium` | `medium`, `mediumCatalog` |
 | `parametric-human/hair/long` | `long`, `longCatalog` |

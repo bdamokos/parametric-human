@@ -9,6 +9,9 @@ import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'para
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+import { enableFootwearResponse } from 'parametric-human/wardrobe/footwear';
+
+enableFootwearResponse();
 
 test('a misspelled break cannot silently change the cut', () => {
   const wardrobe = [{ id: 'pleated_trousers', break: 'full' }, 'derby'];

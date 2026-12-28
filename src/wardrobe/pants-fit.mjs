@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { RAMP } from '../body-fat/sitting.mjs';
 import { lapShapes } from '../shared/seated.mjs';
+import { seatedExtras } from '../shared/seated-extra-hooks.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { calledUp, carry, lapDepth, laidFlat, lapFold, mirrored, turnOf } from './lap-folds.mjs';
 import { fitCuffs } from './pants-break.mjs';
@@ -161,60 +162,6 @@ function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
 // without the folds it makes.
 export const drafts = { see: null };
 
-// A thigh that crosses over the other one takes its buttock along in the blend,
-// and leaves it hanging in the air. A sitter's weight stays on both. Draw the
-// cloth below that hip down to where the other one rests.
-function seatOf(mesh, legs) {
-  const { position } = mesh.geometry.attributes, { hip } = legs[0], ids = [];
-  for (let i = 0; i < position.count; i++) if (Math.hypot(abs(position.getX(i)) - abs(hip.x), position.getY(i) - hip.y, position.getZ(i) - hip.z) < .38) ids.push(i);
-  const skin = poser(mesh, ids), shade = shader(mesh.geometry, ids), places = new Float64Array(3 * ids.length), hips = legs.map(leg => leg.hip), p = new Vector3();
-  // The deepest cloth under a hip. Let the search fall away smoothly at the
-  // edge so that a stitch crossing it cannot move the whole seat in a step.
-  function depth(hip, down, reach) {
-    let most = 0;
-    for (let i = 0; i < places.length; i += 3) {
-      p.fromArray(places, i).sub(hip);
-      const h = p.dot(down);
-      if (h > most) {
-        const beyond = max(0, p.addScaledVector(down, -h).length() - reach);
-        most = max(most, h - 15 * beyond * beyond);
-      }
-    }
-    return most;
-  }
-  return {
-    shade,
-    settle({ toPelvis, angles, aside, thighs, down }) {
-      const upper = +(aside[1] > aside[0]), sits = smoothstep(aside[upper], .25, .4) * smoothstep(min(...angles), .4, .8) * smoothstep(-down.y, .6, .8);
-      if (!sits) return false;
-      skin.pose(toPelvis);
-      ids.forEach((_, i) => { skin.read(i, p); p.toArray(places, 3 * i); });
-      // The load can be further along the planted thigh. On the raised
-      // side measure only the hollow directly under the joint.
-      const hip = hips[upper], other = hips[1 - upper], has = depth(hip, down, .073);
-      const wants = depth(other, down, .12) + other.dot(down) - hip.dot(down);
-      const load = sits * smoothstep(wants - has, .008, .035);
-      if (!(has > .01 && load)) return false;
-      const along = thighs[upper].projectOnPlane(down).normalize();
-      ids.forEach((_, i) => {
-        p.fromArray(places, 3 * i).sub(hip);
-        const h = p.dot(down);
-        if (h <= 0) return;
-        // Press a patch to one plane, leaving a little relief between layers.
-        // Release it along the thigh, sooner across it. A deeper seat must
-        // not draw the opposite buttock or the middle of the thigh down too.
-        const forward = max(0, p.dot(along));
-        const radius = p.addScaledVector(down, -h).addScaledVector(along, -.36 * forward).length();
-        const share = .96 * load * (wants - h) * smoothstep(h / has, 0, .66) * (1 - smoothstep(radius, .033, .144));
-        if (!share) return;
-        skin.read(i, p);
-        skin.write(i, share * down.x, share * down.y, share * down.z, .26);
-      });
-      return true;
-    },
-  };
-}
-
 // Linear blends pull the fly through the waistband when sitting and
 // shorten the inside of a bent knee. Keep the standing draft immutable
 // and reshape just those turns, including their topstitching.
@@ -234,7 +181,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
   const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeLegs = caps.length ? shader(geometry, legIds) : null;
   let shadeAll = shader(geometry, folds);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), p = new Vector3(), start = new Vector3(), moved = new Vector3();
-  const seat = seatOf(mesh, legs);
+  const seat = seatedExtras.seatOf?.(mesh, legs, poser);
   let active = false, settled = false;
   function update() {
     if (!active) return;
@@ -262,7 +209,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
       fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
       press(heavy);
     }
-    settled = seat.settle({ toPelvis, angles, ...contact });
+    settled = seat?.settle({ toPelvis, angles, ...contact });
     if (settled) active = position.needsUpdate = true;
     return folds;
   }
