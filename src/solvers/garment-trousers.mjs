@@ -67,8 +67,9 @@ function cuff({ bones }, position, data, leg, moving, fitted) {
 export function trouserMotion(figure, mesh, data, moving) {
   const [left, right] = data.legs.map((leg, i) =>
     cuff(figure, mesh.geometry.attributes.position, data, leg, moving, data.cuffs?.[i]));
-  return frame => {
+  // Each leg takes a while where the cloth breaks on the shoe.
+  return Object.assign(frame => {
     left(frame);
     right(frame);
-  };
+  }, { parts: [left, right] });
 }

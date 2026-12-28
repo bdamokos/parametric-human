@@ -72,7 +72,7 @@ function skirt(drawn) {
       return {
         * fit() { yield* top?.fit() ?? []; },
         update() { top?.update(); },
-        drape(state, level) { top?.drape(state, level); },
+        * drape(state, level) { yield* top?.drape(state, level) ?? []; },
         sleeves: top?.sleeves,
         ask(level) { top?.ask(level); },
         ahead: level => top?.ahead(level) ?? [],

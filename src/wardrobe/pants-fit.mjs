@@ -266,15 +266,19 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
     if (settled) active = position.needsUpdate = true;
     return folds;
   }
-  function afterPose() {
+  function* afterPose() {
     update();
-    if (cuffs) {
-      for (const cuff of cuffs) cuff.apply(0);
-      active = position.needsUpdate = true;
+    if (cuffs) for (const cuff of cuffs) {
+      active = true;
+      cuff.apply(0);
+      position.needsUpdate = true;
+      yield;
     }
     const bends = bendsOf(), taut = tighten(bends.flex);
     if (taut) active = position.needsUpdate = true;
-    if (bendAll(bends)) shadeAll();
+    const folds = bendAll(bends);
+    yield;
+    if (folds) shadeAll();
     else if (taut) shadeLegs();
     else shadeCuffs?.();
     if (settled) seat.shade();

@@ -565,11 +565,16 @@ function limbsOf({ parts, points }, cut, { bones }) {
     });
   }
   // The same clothes under another set of joint blends.
-  const pose = (joints, raise, flex) => {
+  function* pose(joints, raise, flex) {
     const out = new Float64Array(points.length);
-    for (const { mesh, ids, at } of parts) posePoints(mesh, ids, joints, out, at, lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh));
+    for (const { mesh, ids, at } of parts) {
+      const shape = lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh);
+      yield;
+      posePoints(mesh, ids, joints, out, at, shape);
+      yield;
+    }
     return out;
-  };
+  }
   return { points: rest, weights, feet, pose };
 }
 
@@ -1026,7 +1031,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // What a still pose left between the layers. Cloth that swings over the same
   // clothes in the same pose takes up that room, with no need to look again.
   const last = { bones: new Float64Array(matrices.length).fill(NaN), start: start.slice(), room: need.slice(), way: way.slice(), height: 0 };
-  function settle(moving) {
+  function* settle(moving) {
+    turns++;
     palette.read();
     seated = 0;
     // A skirt that hangs is cut clear of the legs.
@@ -1039,9 +1045,11 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
           - (start[k + 2] - last.start[k + 2]) * facing[k + 2];
       }
     } else if (!look(moving)) return false;
+    yield;
     if (!need.some((v, j) => v > 0 && free[j])) return false;
     separate();
     normals(now, facing);
+    yield;
     return true;
   }
   // The arms settle on the clothes afterwards, and carry none of this cloth.
@@ -1162,9 +1170,17 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     for (let i = 0; i < count; i++) if (taken[i]) out.push(i);
     return Uint32Array.from(out);
   }
-  function bake(solved) {
-    const shape = onto(solved.shape), { joints } = solved;
-    if (!shape) return null;
+  // The work happens in the same arrays as that of a live pose. Whoever is
+  // interrupted by one between two steps starts over, in a single step.
+  let turns = 0;
+  const lost = Symbol('lost');
+  function* bake(solved) {
+    if (!onto(solved.shape)) return null;
+    const first = yield* baking(solved);
+    return first === lost ? finish(baking(solved)) : first;
+  }
+  function* baking(solved) {
+    const shape = onto(solved.shape), { joints } = solved, mine = ++turns;
     stood.fill(0);
     laid ??= laps();
     for (let n = 0; n < laid.length; n++) {
@@ -1184,16 +1200,29 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
       for (let k = 0; k < 3; k++) sum += turnedTo[9 * j + 3 * k + r] * asCut[9 * j + 3 * k + c];
       knots[21 * j + 12 + 3 * c + r] = sum;
     }
-    seated = 1;
-    for (let n = 0; n < laid.length; n++) place(laid[n]);
-    if (fronts) order();
+    for (let n = 0; n < laid.length;) {
+      yield;
+      if (turns !== mine) return lost;
+      seated = 1;
+      for (const end = Math.min(laid.length, n + 1200); n < end; n++) place(laid[n]);
+      seated = 0;
+    }
+    if (fronts) for (const work = ordering(); !work.next().done;) {
+      yield;
+      if (turns !== mine) return lost;
+    }
     const most = above && press(solved);
-    seated = 0;
+    yield;
+    if (turns !== mine) return lost;
     mount(joints);
     const lying = solved.at[3] === undefined ? null : { shape: now.slice(), shares: lap.lying(shape, solved.at),
       back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] > 1 ? 2 : solved.at[3] ? 1 : -1, raise: solved.at[0] };
     const moved = buffer();
     for (let n = 0; n < laid.length; n++) {
+      if (n % 2500 === 2499) {
+        yield;
+        if (turns !== mine) return lost;
+      }
       const o = laid[n], m = meshOf[o], v = o - offsets[m], q = 3 * o, t = 9 * o, k = 3 * v, fade = smoothstep(lapped[o], 0, .6);
       if (!fade) continue;
       const { mesh, ids } = parts[m], { skinIndex, skinWeight } = mesh.geometry.attributes, { points: to, normals: lit } = moved[m], face = dressed.get(mesh), i = 3 * ids[v];
@@ -1390,7 +1419,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     for (const i of vertices) settled[i] = 1;
     return { edges: Uint32Array.from(edges), vertices, settled, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
   }
-  function order(where) {
+  const order = where => finish(ordering(where));
+  function* ordering(where) {
     box.fill(Infinity, 0, 3).fill(-Infinity, 3);
     for (const i of fronts.points) around(placed, 3 * i, .01);
     fronts.field.build(box);
@@ -1398,6 +1428,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     // A corner of the grid leaves some for the poses in between.
     const room = where ? tight : tight + .0015;
     for (let e = 0; e < fronts.edges.length; e += 2) {
+      if (e % 1024 === 0) yield;
       const a = fronts.edges[e], b = fronts.edges[e + 1], i = 3 * a, j = 3 * b;
       // The middle of a long edge can pass over what its ends know nothing of.
       const long = span(placed, i, j);
@@ -1534,6 +1565,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // solver, which moves the cloth again on top, keeps another.
   // Where this lies at a corner of the grid, for a skirt beneath it.
   function over(angles, joints, one) {
+    turns++;
     const near = baked.at(angles), out = new Float64Array(3 * count), way = new Float64Array(3), moved = new Float64Array(3);
     const legs = [0, 1].map(leg => ({ raise: leg === one ? angles[0] : 0, abduct: leg === one ? apart : 0 }));
     mount(joints);
@@ -1582,6 +1614,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
       lay() {
         const shapes = baked();
         if (!shapes) return;
+        turns++;
         copy(hung ??= buffer());
         laid = true;
         palette.read();
@@ -1621,8 +1654,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         if (above) limit(shapes);
         if (skirt) follow(shapes);
       },
-      settle(moving) {
-        if (!settle(moving)) return;
+      * settling(moving) {
+        if (!(yield* settle(moving))) return;
         active = true;
         copy(saved ??= buffer());
         apply(moving && stands(moving));
@@ -1713,13 +1746,15 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         const lap = level + '-lap';
         states[lap] ??= nets[lap]?.();
         states[lap]?.lay();
-        if (!incomplete()) states[lap]?.settle();
+        yield;
+        if (!incomplete()) yield* states[lap]?.settling() ?? [];
         yield;
       }
       if (!(key in nets)) nets[key] = yield* contact(figure, level, panels, part(cut), part.closed ?? cut);
       states[key] ??= nets[key]?.();
       if (!swinging) states[key]?.lay();
-      if (!incomplete()) states[key]?.settle(moving);
+      yield;
+      if (!incomplete()) yield* states[key]?.settling(moving) ?? [];
     },
     settled: level => Boolean(settled[level]),
     shade(level) { if (!incomplete()) states[level + '-lap']?.shade(); },

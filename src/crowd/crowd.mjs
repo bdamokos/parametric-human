@@ -405,8 +405,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return seen;
   }
 
-  // `loading` is how many full figures still have to go to the GPU.
-  const stats = { members: 0, triangles: 0, loading: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
+  // `loading` is how many full figures still have to go to the GPU, and
+  // `preparing` how many can't show the cloth of their clip yet.
+  const stats = { members: 0, triangles: 0, loading: 0, preparing: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
   // height of the picture in pixels. With `wait` nothing is left for a later
   // update, for pictures that are made one by one.
@@ -443,6 +444,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     });
     for (let l = heights.length - 2; l >= 0; l--) heights[l] = Math.max(heights[l], heights[l + 1] * (1 + overlap));
     const seen = places(order);
+    // One figure after the other works out its cloth, the nearest first, as far
+    // as they may all be seen together. Not while another needs the time.
+    if (!wait && !turn.size && !runner) for (let i = 0, left = full, near = order.filter(({ hero }) => hero); i < near.length && left > 0; left -= near[i++].hero.price) {
+      if ((near[i].hero.sent || !stage) && near[i].hero.prepare(seconds)) break;
+    }
     // Large things go to the GPU as soon as there is one, a figure at a time.
     if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);
     for (const member of order) {
@@ -510,6 +516,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     jointMap.needsUpdate = true;
     stats.members = members.length;
     stats.loading = members.filter(({ hero }) => hero && !hero.sent).length;
+    stats.preparing = members.filter(({ hero }) => hero?.prepares).length;
     return stats;
   }
 

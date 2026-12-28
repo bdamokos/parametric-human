@@ -37,8 +37,8 @@ export function pantsPattern(spec) {
       }
       return {
         update() { for (const shell of shells) shell.update(); },
-        drape(state, level) {
-          for (const shell of shells) if (shell.level === level) shell.afterPose(state);
+        * drape(state, level) {
+          for (const shell of shells) if (shell.level === level) yield* shell.afterPose(state);
         },
         // Ask for the breaks of the present pose without laying them.
         ask() { for (const leg of fit.legs) leg.ask?.(); },

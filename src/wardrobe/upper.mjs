@@ -160,13 +160,20 @@ export function upper(cut) {
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
       const sleeves = {
-        hang(level) {
+        * hang(level) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
           web.hang(level);
-          for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
+          yield;
+          for (const arm of arms[level]) {
+            arm.hang(web.raised(level, arm.side));
+            yield;
+          }
           web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());
-          for (const cuff of cuffs[level]) cuff.hang();
+          for (const cuff of cuffs[level]) {
+            yield;
+            cuff.hang();
+          }
         },
         release(level) {
           for (const cuff of cuffs[level]) cuff.release();
@@ -226,9 +233,12 @@ export function upper(cut) {
           for (const level of [0, 1]) trunk?.release(level);
           for (const fit of fits.flat()) fit.update();
         },
-        drape(state, level) {
+        * drape(state, level) {
           trunk?.release(level);
-          for (const fit of fits[level]) fit.afterPose(state);
+          for (const fit of fits[level]) {
+            fit.afterPose(state);
+            yield;
+          }
           trunk?.hang(level);
         },
         sleeves,

@@ -263,10 +263,12 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over }
     tube('thigh_' + s, rest['thigh_' + s], rest['calf_' + s], .02, 0, [.055, .03]);
     yield;
     tube('calf_' + s, rest['calf_' + s], rest['foot_' + s], 0, .02, [.045, .055]);
+    yield;
     tube('foot_' + s, rest['foot_' + s], rest['ball_' + s], .04, .08, [.03, .02]);
     // A bent knee fills the corner between its limbs. A tube lying across it
     // covers that corner.
     if (set) tube('calf_half_' + s, rest['calf_' + s].clone().setX(rest['calf_' + s].x - .06), rest['calf_' + s].clone().setX(rest['calf_' + s].x + .06), 0, 0, [.02, .02]);
+    yield;
   }
   return tubes;
 }
@@ -479,7 +481,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     return out;
   }
   function* overKnee(at) {
-    const [raise, flex, lean, one] = at, set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), points = beneath.pose(pose, raise, flex);
+    const [raise, flex, lean, one] = at, set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), points = yield* beneath.pose(pose, raise, flex);
     yield;
     const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad });
     yield;
@@ -492,7 +494,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (raise === knots.raise[0]) return {};
     // What lies on top comes first.
     if (over) yield* over.ready([raise, flex, lean]);
-    const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), points = beneath.pose(pose, raise, flex);
+    const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), points = yield* beneath.pose(pose, raise, flex);
     yield;
     const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at) });
     yield;
@@ -607,13 +609,13 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       const gridOf = (axes, one) => poseGrid(axes, function* (at) {
         const solved = yield* settled(at.length > 2 ? at : [...at, 0, one]);
         yield;
-        return { moved: bake(solved), shares: [0, 0] };
+        return { moved: yield* bake(solved), shares: [0, 0] };
       }, { snap: .04 });
       const grid = gridOf([knots.raise, knots.flex, knots.lean]), ones = round && sides.map((_, i) => gridOf([alone.raise, alone.flex], i));
       const knees = round && sides.map((_, i) => poseGrid([[crossed.raise]], function* ([raise]) {
         const solved = yield* settled([raise, crossed.over.flex, crossed.lean, 2 + i]);
         yield;
-        return { moved: bake(solved), shares: [0, 0] };
+        return { moved: yield* bake(solved), shares: [0, 0] };
       }));
       // How far one knee is past the other one and above it.
       const past = ([left, right]) => (1 - smoothstep(left[3] - right[3], -20 * hip.x, 80 * hip.x)) * smoothstep(Math.abs(left[4] - right[4]), 2, 6);

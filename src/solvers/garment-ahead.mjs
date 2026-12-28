@@ -23,6 +23,6 @@ export async function prepareClothes(figure, options = {}) {
   return await inSpareTime(work, {
     budget, signal, wait,
     over: () => latest.get(figure) !== work || !motionStates.has(figure),
-    turn: go => state.quietly(() => { try { go(); } finally { state.back(); } }),
+    turn: go => state.quietly(() => { state.pause(); try { go(); } finally { state.back(); } }),
   }) !== stopped;
 }

@@ -10,11 +10,13 @@ export const cut = .25;
 // matrices up to date. Without `dressed` only the hair moves.
 export function createFlow(human, move, dressed = true) {
   const cloth = dressed && createGarmentMotion(human), hair = createHairPhysics(human), lead = cloth || hair, last = new Map([cloth, hair].filter(Boolean).map(part => [part, NaN]));
+  // How long a part swings to a moment, or NaN after a cut.
+  const since = (part, t) => { const gap = t - last.get(part); return gap >= 0 && gap <= cut ? gap : NaN; };
   function swing(part, t, seen) {
-    const gap = t - last.get(part), follows = gap >= 0 && gap <= cut;
-    part.step(follows ? gap : cut + .05, { seen });
+    const gap = since(part, t);
+    part.step(Number.isNaN(gap) ? cut + .05 : gap, { seen });
     last.set(part, t);
-    return follows ? gap : 0;
+    return gap || 0;
   }
   // One step to a moment, however far away it is, or two when that is more than
   // a step at `rate` a second. Cloth and hair fly out further in longer steps.
@@ -35,6 +37,20 @@ export function createFlow(human, move, dressed = true) {
       for (let i = 0; i < 4; i++) for (const part of last.keys()) part.step(i ? 1 / 60 : cut + .05);
     },
     step,
+    // Lay the cloth at a moment in short steps, without the hair. The figure
+    // has to keep still until the last of them.
+    * laying(t) {
+      const gap = since(cloth, t);
+      move(t, true);
+      last.set(cloth, t);
+      yield;
+      yield* cloth.stepping(Number.isNaN(gap) ? cut + .05 : gap);
+    },
+    // Swing the cloth on without laying it, and without the hair.
+    swing(t) {
+      move(t, false);
+      swing(cloth, t, false);
+    },
     follows: t => t >= last.get(lead) && t - last.get(lead) <= cut,
     // To a moment in even steps, `rate` a second, from `before` seconds
     // earlier unless it follows the last one.

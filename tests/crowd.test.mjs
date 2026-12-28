@@ -1037,7 +1037,9 @@ test('cloth goes on swinging when the clock is set back, and in a clip of two fr
     for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 });
     return position.array.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i])), 0);
   };
-  swing(600, 630);
+  // Its cloth has to be known before anybody sees it swing.
+  let f = 600;
+  while (!member.hero.shown) swing(f, ++f);
   swing(0, 5);
   assert.ok(swing(5, 25) > .01, 'from ten seconds back to none');
   swing(25, 200);
@@ -1051,9 +1053,9 @@ test('a figure that joins before the first picture goes to the GPU while it is f
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -60] });
   let poses = 0;
   crowd.promote(member, human, { clips: { nod: { ...nod, pose(h, t) { poses++; nod.pose(h, t); } } } });
-  poses = 0;
   crowd.update(camera, 0, { height: 1080 });
   assert.equal(sent.length, 0);
+  poses = 0;
   // The first picture tells the crowd what it is drawn with.
   const [{ geometry, material, onBeforeRender }] = crowd.root.children;
   onBeforeRender.call(crowd.root.children[0], renderer, null, camera, geometry, material);

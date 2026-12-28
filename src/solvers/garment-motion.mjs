@@ -4,6 +4,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { laidOut } from '../shared/cloth-shading.mjs';
 import { dents } from '../shared/own-geometry.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
@@ -223,7 +224,9 @@ export function createGarmentMotion(figure, { weather } = {}) {
   }
   // Cloth that nobody sees swings on without being laid, for a small part of the
   // time. The next step that is seen shows it as if every one had been.
-  function step(seconds, { seen = true } = {}) {
+  const step = (seconds, options) => finish(stepping(seconds, options));
+  // The same in short steps. The figure has to keep still until the last of them.
+  function* stepping(seconds, { seen = true } = {}) {
     if (!state) throw new Error('Garment motion has been disposed');
     if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Expected nonnegative seconds');
     restore();
@@ -245,7 +248,8 @@ export function createGarmentMotion(figure, { weather } = {}) {
       return null;
     }
     const level = state.level();
-    state.follow(level);
+    yield* state.following(level);
+    yield;
     // Where nothing swings near the layers, those of the still pose stand.
     const stands = !progress && still.stands(level, stitches);
     if (!stands) still.hold(level);
@@ -258,14 +262,18 @@ export function createGarmentMotion(figure, { weather } = {}) {
         piece.surface.save();
         active.push(piece.surface);
       }
-      for (const apply of piece.apply) apply(frame);
+      for (const apply of piece.apply) for (const part of apply.parts ?? [apply]) {
+        part(frame);
+        if (!frame.hidden) yield;
+      }
       if (!frame.hidden) {
         piece.surface.update(frame.toPattern);
         for (const apply of piece.apply) apply.shade?.();
+        yield;
       }
     }
     // Halfway through the action the fronts no longer overlap.
-    if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
+    if (!stands) yield* layers.settling(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
     state.pockets?.show(level);
     state.swing?.(seconds, settle);
     fresh = false;
@@ -286,5 +294,11 @@ export function createGarmentMotion(figure, { weather } = {}) {
     return step(0);
   }
   state.owner = { restore, redraw: () => step(0), dispose };
-  return { step: quiet(step), settle: quiet(settle), unbutton: quiet(t => dressing(t, false)), fasten: quiet(t => dressing(t, true)), reset: quiet(reset), dispose: quiet(dispose) };
+  function* quietly(work) {
+    for (let step; ; yield step.value) {
+      step = quiet(() => work.next())();
+      if (step.done) return step.value;
+    }
+  }
+  return { step: quiet(step), stepping: (...given) => quietly(stepping(...given)), settle: quiet(settle), unbutton: quiet(t => dressing(t, false)), fasten: quiet(t => dressing(t, true)), reset: quiet(reset), dispose: quiet(dispose) };
 }
