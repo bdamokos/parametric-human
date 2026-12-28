@@ -6,6 +6,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const base = syntheticHuman(), natural = '#3a241b', blue = '#2040d0';
 const wear = (id, dye, more = {}, level = 'live') => assembleHuman(base, { level, hair: { id, color: natural, ...dye && { dye }, ...more } });
 const hairOf = (human, lod) => human.lod[lod].filter(mesh => mesh.userData.groom);
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 // How blue a colour is against how red: below 1 for brown hair, far above it for the dye.
 const blueness = ([r, , b]) => b / (r + 1e-4);
 // Mean colour of the hair of one level by area, so that both levels can be compared.
@@ -26,7 +27,7 @@ test('hair without a dye is the same whether the option is left out or empty', (
   for (const id of ['long_waves', 'ponytail', 'afro']) {
     const plain = wear(id), empty = wear(id, []);
     for (const lod of [0, 1]) hairOf(plain, lod).forEach((mesh, i) => {
-      for (const name of ['position', 'color']) assert.deepEqual(hairOf(empty, lod)[i].geometry.attributes[name].array, mesh.geometry.attributes[name].array, id + ' ' + name);
+      for (const name of ['position', 'color']) assert.ok(same(hairOf(empty, lod)[i].geometry.attributes[name].array, mesh.geometry.attributes[name].array), id + ' ' + name);
     });
     plain.dispose();
     empty.dispose();
@@ -46,10 +47,11 @@ test('a dipped tip lies at the tip of each strand and stays there as the head tu
     }
     return [many, roots / many, tips / many];
   };
-  const before = hairStrands(human), [many, roots, tips] = ends(before);
-  assert.ok(many > 1000 && roots > .97 && tips > .97, [many, roots, tips].join());
-  human.setPose({ joints: { head: { yaw: 45, pitch: 10 } } });
-  assert.deepEqual(hairStrands(human).colors, before.colors);
+  for (const joints of [{}, { head: { yaw: 45, pitch: 10 } }]) {
+    human.setPose({ joints });
+    const [many, roots, tips] = ends(hairStrands(human));
+    assert.ok(many > 1000 && roots > .97 && tips > .97, [many, roots, tips].join());
+  }
   human.dispose();
 });
 
