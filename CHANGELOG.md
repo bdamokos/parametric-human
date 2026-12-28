@@ -23,7 +23,7 @@
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 - Adults on uneven ground: `createTerrainWalk` and `createTerrainStance` fit feet, knees and hips to any `sample(x, z)` surface, with heels that sink into sand and careful steps on ice. Overhand and underhand throws, catches with one or two hands, jumps, hops off a ledge, steps down and stretches. See [Uneven ground and athletic movement](docs/terrain-athletic.md).
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
-- [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, and a crop keeps its texture and brightness from further off.
+- [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, hair pulled back reaches close to the ear, and a crop keeps its texture and brightness from further off.
 
 - Add [a zip hoodie and a belted coat](docs/wardrobe-variety.md) for adults.
 - Add [a camera, yoga mat and shopping basket](docs/street.md) for standing adults.

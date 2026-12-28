@@ -11,7 +11,7 @@ import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
-import { measureLine, measureSkin } from './short.mjs';
+import { measureSkin } from './short.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
@@ -22,13 +22,21 @@ const combedStrands = (id, color, dense, own) => strandMaterial(id, color, dense
 
 // Hair pulled back still grows from around the ears: the skin there carries
 // roots from the temples down to the measured edge, and to the kit's hairline
-// elsewhere.
+// elsewhere. It is soft at the brow and the temples. Over an ear and behind it,
+// hair is thick a few millimetres from its edge.
 const defineStyle = (id, build, options) => define(id, build, { ...options, * follicles({ figure, fit }) {
-  const near = yield* measureLine(figure, fit);
-  return Object.assign(hairlineCover(angle => {
-    const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI), kit = hairlineHeight(angle);
-    return lerp(kit, near(angle), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
-  }, { soft: .16 }), { stroke: 6, reach: 2.5 });
+  const { outline, ear } = yield* measureSkin(figure, fit), turn = angle => abs(MathUtils.euclideanModulo(angle + PI, tau) - PI);
+  const close = d => {
+    const a = turn(Math.atan2(d.x, d.z));
+    return smoothstep(a, ear.front - .04, ear.front + .08) * (1 - smoothstep(a, ear.back + .1, ear.back + .3));
+  };
+  const cover = hairlineCover(angle => {
+    const a = turn(angle);
+    return lerp(hairlineHeight(angle), outline(angle) - lerp(.062, .02, smoothstep(a, ear.back - .1, ear.back + .1)) * close(aim(angle, 0)), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
+  }, { soft: d => lerp(.16, .06, close(d)) });
+  const { inside } = cover;
+  cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.13, .045, close(d)) });
+  return Object.assign(cover, { stroke: 6, reach: 2.5 });
 } });
 
 // Samples of the skin of the head and trunk and of the clothes already worn
@@ -528,7 +536,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   // it. Hair grows down to the top of the ear, into a sideburn in front of
   // it and to a steep edge behind it. `shore(z)` is the height of that edge.
   const shore = (z, kit) => !wide ? kit : z > front + 8 ? lerp(top - 20, kit, smoothstep(z, front + 10, front + 20))
-    : z > back - 4 ? top + 4.5 : Math.max(top + 4.5 - 3 * (back - 4 - z), top - 42);
+    : z > back - 1 ? top + 2.5 : Math.max(top + 2.5 - 3 * (back - 1 - z), top - 42);
   // Height of the hairline at an angle: the kit's, receding at the temples,
   // more on one side than on the other, never quite even, and lowered
   // around the ears.
@@ -610,7 +618,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     const next = laid[(i + 1) % laid.length], turn = MathUtils.euclideanModulo(next.angle - angle, tau);
     // How far apart they are across the hair, a little way in from the edge.
     const apart = place(angle, .14).sub(place(next.angle, .14)), way = place(angle, .2).sub(place(angle, .08)).normalize();
-    const open = apart.addScaledVector(way, -apart.dot(way)).length() - .55 * (half + next.half), count = Math.ceil(open / 7);
+    const open = apart.addScaledVector(way, -apart.dot(way)).length() - .45 * (half + next.half), count = Math.ceil(open / 7);
     if (open < 1 || open > 40) continue;
     for (let k = 0; k < count; k++) {
       const middle = angle + turn * (k + 1) / (count + 1), root = aim(middle, Math.max(line(middle), hairlineHeight(middle)) + .012 * more() - ahead(middle)), phase = tau * more(), end = .15 + .3 * more(), broad = 3.4 + 1.6 * more();
@@ -721,7 +729,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
         return scalp.at(d, spare + lerp(1.1, Math.min(5.5, 1.2 * loft(d, volume) + top), smoothstep(scalp.inside(d) + .4 * s, .03, .3)));
       }));
       const half = (low ? 3 : studio ? .95 : 1.25) * (.7 + .7 * thick) * lerp(.7, 1.25, smoothstep(rim, 0, .15));
-      yield* card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < (above ? .015 : .035) ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.4 + .6 * smoothstep(t, 0, .2)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
+      yield* card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < (above ? .015 : .035) ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.2 + .8 * smoothstep(t, 0, .45)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
       // A dark root on bare skin would read as a tick.
       const bare = .5 * (1 - smoothstep(rim, 0, .05));
       let mean = 0;

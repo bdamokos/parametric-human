@@ -177,7 +177,7 @@ bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
 
 With cards at LOD0, a style has short, fine hairs along its exposed hairline. On `buzz`, `fade` and `locs` the [follicles](#follicles) draw that edge instead. They sweep back at the temples, lean forward on the sideburns and turn in towards the middle at the nape. Most roots sit just inside the hairline. Strands get shorter and sparser towards bare skin.
 
-On every style with cards the hairs of a card start one after the other, over the first centimetre inside the hairline and up to two centimetres along the card. Both levels of detail thin out in the same way. On short cuts LOD1 leaves the clipped sides to the follicles and a few cards, and gives them the brightness of LOD0.
+On every style with cards the hairs of a card start one after the other, over the first centimetre inside the hairline and up to two centimetres along the card. Both levels of detail thin out in the same way. Hair that is pulled back grows down to a few millimetres from the top and the back of the ear, and is thick there after half a centimetre. On short cuts LOD1 leaves the clipped sides to the follicles and a few cards, and gives them the brightness of LOD0.
 
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
 - A parting shows the scalp between the roots, on loose hair, short cuts and tied hair alike. On short cuts it closes before the brow.

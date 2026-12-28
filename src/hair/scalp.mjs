@@ -203,9 +203,11 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
         grows[4 * i + 3] = 0;
         if (!(reach < 1.6)) continue;
         const [x, z] = chart(p.divideScalar(reach)), envelope = offset(out.copy(p).multiply(radii), 0).sub(centre).divide(radii).length();
-        // An ear stands off the head. Nothing grows on it.
         at.set([(x / rim + 1) / 2, (z / rim + 1) / 2], 2 * i);
-        grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
+        // An ear stands off the head, and its rim faces up where it leaves it.
+        // Nothing grows on it.
+        const beside = smoothstep(abs(p.x), .7, .85) * (1 - smoothstep(p.y, .25, .4)), facing = out.fromBufferAttribute(normal, i).dot(p);
+        grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04 - .03 * beside, 1.1 - .05 * beside) * (1 - smoothstep(p.y, .25, .4))) * (1 - beside * (1 - smoothstep(facing, .8, .95)));
       }
       yield;
       const raised = new Float32Array(3 * position.count);
@@ -296,13 +298,14 @@ export function insideDistance(line) {
 }
 
 // The usual hairline: `outline(angle)` is its elevation around the head. The
-// skin darkens over the first centimetre and stays a little open under hair.
+// skin darkens over the first centimetre, or over `soft` at each direction, and
+// stays a little open under hair.
 export const hairlineCover = (outline, { depth = .8, soft = .085, seed = 5 } = {}) => {
   const random = generator(seed), phase = [0, 0, 0].map(() => 2 * PI * random()), inside = insideDistance(outline);
   return Object.assign(d => {
     const a = atan2(d.x, d.z), inset = inside(d);
     if (inset < -.1) return 0;
     const ragged = .012 * sin(23 * a + phase[0]) + .009 * sin(47 * a + phase[1]) + .006 * sin(101 * a + phase[2]);
-    return depth * smoothstep(inset + ragged, -.03, soft) ** 1.3 * (1 - .15 * abs(ragged) / .027);
+    return depth * smoothstep(inset + ragged, -.03, soft.call ? soft(d) : soft) ** 1.3 * (1 - .15 * abs(ragged) / .027);
   }, { inside });
 };

@@ -7,6 +7,7 @@ import { BufferAttribute, BufferGeometry, Mesh, Raycaster, Vector3 } from 'three
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { edgeOf } from '../src/hair/edge.mjs';
+import { coverAt } from '../src/hair/scalp.mjs';
 import { cardsOf } from '../src/hair/thin.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -121,6 +122,39 @@ for (const file of bases) test('a crop keeps its texture and its tone from furth
     assert.ok(bare < .1 * seen, id + ' has a smooth plate over ' + bare + ' of ' + seen + ' places at the sides');
     const open = level => mean(strands(human, level).flatMap(({ geometry: { attributes: { strand } } }) => Array.from({ length: strand.count }, (_, i) => strand.getW(i))));
     assert.ok(open(1) < 1.15 * open(0), id + ' lets ' + (open(1) / open(0)).toFixed(2) + ' times as much light in');
+    human.dispose();
+  }
+});
+
+// A wide bare strip round the ear, or hair painted on the ear itself.
+for (const file of bases) test('hair pulled back grows a few millimetres from the ear on ' + file, async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const id of ['bun', 'low_ponytail']) {
+    const human = assembleHuman(base, { hair: id, level: 'live' }), { skeleton, bones } = human;
+    const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin), roots = human.lod[0].find(m => m.material.userData.follicles);
+    const head = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.head)].clone().invert());
+    const over = [], on = [], p = new Vector3();
+    for (const side of [-1, 1]) {
+      // The upper rim of an ear reaches out furthest from the head.
+      const flank = [], { position } = skin.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i).sub(head);
+        if (p.x * side > 0 && p.y > -.02 && p.y < .1) flank.push([p.x * side, p.y, p.z]);
+      }
+      const out = Math.max(...flank.map(([x]) => x)), rim = flank.filter(([x]) => x > out - .008), top = Math.max(...rim.map(([, y]) => y));
+      const middle = mean(rim.filter(([, y]) => y > top - .006).map(([, , z]) => z));
+      const { index, attributes } = roots.geometry;
+      for (let k = 0; k < index.count; k += 3) {
+        const face = [0, 1, 2].map(i => index.getX(k + i)), centre = new Vector3();
+        for (const i of face) centre.add(p.fromBufferAttribute(attributes.position, i).sub(head).divideScalar(3));
+        if (centre.x * side < 0 || Math.abs(centre.z - middle) > .008) continue;
+        const cover = coverAt(roots, ...face, 1 / 3, 1 / 3, 1 / 3);
+        if (centre.y > top + .003 && centre.y < top + .009) over.push(cover);
+        if (centre.y < top + .001 && centre.x * side > out - .008) on.push(cover);
+      }
+    }
+    assert.ok(mean(over) > .3, id + ' leaves the skin over the ear bare: ' + mean(over).toFixed(2));
+    assert.ok(Math.max(0, ...on) < .25, id + ' grows on the ear: ' + Math.max(...on).toFixed(2));
     human.dispose();
   }
 });

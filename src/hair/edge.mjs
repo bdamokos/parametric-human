@@ -56,20 +56,18 @@ export function* feather(part, { inside, skin, fit, free, blended }) {
         if (next) mat = d.copy(p).sub(fit.centre).divide(fit.radii).length() - (skin?.(d.normalize())?.reach ?? 1) < .15;
         before.copy(p);
         share = mat ? smoothstep(way, -3, 9) : 1;
-      }
-      else if (alone) share = .6;
+      } else if (alone) share = row ? .6 : .25;
       else if (wisp) share = .45 + .4 * turn;
       else {
         d.copy(middle(row, p)).sub(fit.centre).divide(fit.radii);
         if (row) way += p.distanceTo(before);
         before.copy(p);
-        const reach = d.length(), over = smoothstep(reach - (skin?.(d)?.reach ?? 1), ...free ? high : knot);
-        d.divideScalar(reach || 1);
+        const reach = d.length(), over = smoothstep(reach - (skin?.(d.normalize())?.reach ?? 1), ...free ? high : knot);
         const angle = atan2(d.x, d.z), ragged = .014 * sin(19 * angle + 5 * d.y) + .01 * sin(43 * angle + 2), rim = inside(d);
         // A row of cards that starts further in shows its roots as well.
         // At a parting the skin between two rows shows as it is.
         if (!row) open = max(over, smoothstep(rim, ...bared), inside.beside ? smoothstep(rim, -.01, .05) * (1 - smoothstep(inside.beside(d), .1, .2)) : 0);
-        const line = smoothstep(rim + ragged + shift, -.02, inside.deep?.(d) ?? deep), own = max(open, min(1, way / (min(run, .4 * long) * late)));
+        const span = inside.deep?.(d) ?? deep, line = smoothstep(rim + ragged + shift, -.02, span), own = max(open, min(1, way / (min(run * min(1, span / deep), .4 * long) * late)));
         // Once started, a hair goes on, also out over the skin again.
         // Long ones that follow the line are complete soon.
         share = max(share, lerp(lerp(first, 1, line ** 1.4) * own, 1, max(over, smoothstep(way, ...free || inside.beside && !inside.apart ? grown.free : grown.held))));
