@@ -375,7 +375,7 @@ function* dropLoose(cards, figure, fit, low, pressed = false) {
     const pressure = pressures(cards, fit, fit.cover), point = v();
     positions = positions.slice();
     for (let i = 0; i < pressure.length; i++) {
-      compress(point.fromArray(positions, 3 * i), fit, fit.cover, sag(fit.cover, low), pressure[i]).toArray(positions, 3 * i);
+      compress(point.fromArray(positions, 3 * i), fit, fit.cover, sag(fit.cover, low, 'coily'), pressure[i]).toArray(positions, 3 * i);
     }
   }
   const { at, inside } = yield* measureSkin(figure, fit), cell = 3, cells = new Map(), key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;

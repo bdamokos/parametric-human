@@ -850,7 +850,7 @@ export function defineStyle(id, build, {
           // A tail threaded through a cap is outside, including its guide.
           if (lengths.threaded && (part === lengths || part === lengths.cards)) return null;
           const { positions, uv } = part, pressure = pressures(part, fit, cover);
-          const slack = sag(cover, low) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
+          const slack = sag(cover, low, structure) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
           for (let i = 0; i < moved.length; i++) {
             moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack, pressure?.[i])).distanceTo(p.fromArray(positions, 3 * i));
             from.toArray(positions, 3 * i);
