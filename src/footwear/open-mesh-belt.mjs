@@ -232,7 +232,7 @@ export function belt(kit, strap, names, width, columns) {
       panel.update((p, u, v, i) => {
         const taper = isTab ? 1 : lerp(.67, 1, smoothstep(span.at(-1) - span[i], 0, .008));
         p.copy(line[i]).addScaledVector(across[i], width * taper * (v - .5));
-        if (fitted) fit(p, fitted * smoothstep(u, 0, .12));
+        if (fitted) fit(p, fitted * (ankle ? 1 : smoothstep(u, 0, .12)));
       });
       if (isTab) {
         brace = fromTip(span, .017);

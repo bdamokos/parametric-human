@@ -372,11 +372,20 @@ function sandal(kit) {
     const centre = back.clone().lerp(loop.contour(.75), .5);
     bands.update(frame, path, 50 - 20 * sign, centre, (lift, floor) => {
       lowerStay(spine, lift, floor);
+      const raised = smoothstep(lift, .88, 1);
+      if (raised) for (let j = 1; j < spine.length; j++) {
+        const centre = spine[j], cut = rear(centre.y, 0);
+        if (centre.z < cut.z) fitWrap(centre, cut, raised * smoothstep(j / 16, .40, .90), .0026);
+      }
       stay.update((p, u, v, i, j) => {
         const dx = (u - .5) * lerp(.041, .023, smoothstep(v, .06, .69));
         p.copy(spine[j]);
         p.x += dx;
         p.z += dx * dx * 5;
+        if (raised && v > .40) {
+          const cut = rear(p.y, 0);
+          if (p.z < cut.z) fitWrap(p, cut, raised * smoothstep(v, .40, .90), .0026);
+        }
       });
       return spine.at(-1);
     }, (p, weight) => fitWrap(p, ankle(p.y, 0), weight, .0023));

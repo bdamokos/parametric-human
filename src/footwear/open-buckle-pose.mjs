@@ -68,12 +68,15 @@ function measureGrip(skeleton, side) {
   const palm = basis(along, normal).invert();
   // The thumb and index meet forward of the palm and towards its radial
   // edge. Present their tips to a strap lying just above the ground.
-  const bearing = along.clone().multiplyScalar(.49).addScaledVector(normal, .68).addScaledVector(radial, .55);
+  const bearing = along.clone().multiplyScalar(.49).addScaledVector(normal, .62).addScaledVector(radial, .63);
   const pickup = basis(bearing, along).invert();
+  // Reach around the sling from the instep side with the palm higher.
+  const reach = along.clone().multiplyScalar(.49).addScaledVector(normal, .78).addScaledVector(radial, .36);
+  const instep = basis(reach, along).invert();
   const relaxed = preparedHandshape(model, 'relaxed').values;
   const tips = preparedHandshape(model, 'tip_pinch').values;
   const thumbTip = patch(skin, 'thumb.tip'), indexTip = patch(skin, 'index.tip');
-  return { skin, model, thumb, index, ready, closed, relaxed, palm, pickup, tips, thumbTip, indexTip };
+  return { skin, model, thumb, index, ready, closed, relaxed, palm, pickup, instep, tips, thumbTip, indexTip };
 }
 
 // Keep the grasp fixed and roll the unused fingers clear of the shin,
@@ -85,7 +88,7 @@ function clearFingers(rig, leg, support, hand, centre, pad, turn, floorY) {
   const ball = at(leg.toe).addScaledVector(Y, .009 * scale);
   const otherAnkle = at(support.foot);
   const spans = [
-    [ankle, at(leg.knee).sub(ankle), .042], [heel, ball.sub(heel), .046],
+    [ankle, at(leg.knee).sub(ankle), .042], [heel, ball.sub(heel), .050],
     [otherAnkle, at(support.knee).sub(otherAnkle), .043],
   ];
   const marks = [[pad.clone().negate(), .054]];
@@ -121,7 +124,7 @@ function clearFingers(rig, leg, support, hand, centre, pad, turn, floorY) {
     sum.z *= lifting;
     const angle = sum.length() / (1 + count);
     if (angle < .0001) break;
-    turn.premultiply(rotation(sum.normalize(), Math.min(.09, angle)));
+    turn.premultiply(rotation(sum.normalize(), Math.min(.11, angle)));
   }
 }
 
@@ -195,12 +198,12 @@ function freeWristClearance(rig, arm, spans, wrist, forward) {
 // Pinch with the tips near the ground, then roll onto the finger pads
 // as the buckle comes up. Both hands follow the live surfaces. The three
 // free fingers uncurl as soon as the floor allows.
-function pinchShape(hand, brace, hold, grip, pick, width) {
+function pinchShape(hand, brace, hold, grip, pick, width, tip) {
   const { model, skin, ready, closed, thumb, index } = hand, start = model.measure();
-  const values = start.map((v, i) => lerp(v, lerp(ready[i], lerp(closed[i], hand.tips[i], pick), grip), hold));
+  const values = start.map((v, i) => lerp(v, lerp(ready[i], lerp(closed[i], hand.tips[i], tip), grip), hold));
   for (const { digit, index } of model.angles) if (digit !== 'thumb' && digit !== 'index') {
-    const loose = lerp(hand.relaxed[index], ready[index], .62);
-    const curl = lerp(ready[index], hand.tips[index], .72 * grip);
+    const loose = lerp(hand.relaxed[index], ready[index], .97);
+    const curl = lerp(ready[index], hand.tips[index], .24 * grip);
     values[index] = lerp(start[index], lerp(loose, curl, pick), hold);
   }
   // The pin is thinner than the folded leather. Close another degree at
@@ -208,8 +211,8 @@ function pinchShape(hand, brace, hold, grip, pick, width) {
   if (!brace) values[model.find['index.mcp'].index] += .019 * grip * hold * (1 - smoothstep(width, .002, .010));
   model.apply(values);
   poseSkin(skin, values);
-  const a = patchPoint(skin, thumb).lerp(patchPoint(skin, hand.thumbTip), pick);
-  const b = patchPoint(skin, index).lerp(patchPoint(skin, hand.indexTip), pick);
+  const a = patchPoint(skin, thumb).lerp(patchPoint(skin, hand.thumbTip), tip);
+  const b = patchPoint(skin, index).lerp(patchPoint(skin, hand.indexTip), tip);
   const pad = b.clone().lerp(a, .5);
   return { a, b, pad };
 }
@@ -230,7 +233,7 @@ function shareRoll({ arm, forearm, hand }, hold) {
   setWorld(hand, palm);
 }
 
-function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight, grip, pinch, floorY = 0 }) {
+function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight, grip, stabilize, pinch, floorY = 0 }) {
   const { model } = hand;
   const outer = side === foot, brace = side === 'left';
   const sling = style === 'slingback', heel = sling && outer;
@@ -238,11 +241,16 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   const hold = smoothstep(weight, .22, .93);
   const height = (contact.point.y - floorY) / rig.scale;
   const pick = 1 - smoothstep(height, .013, .087);
-  const { a, b, pad } = pinchShape(hand, brace, hold, grip, pick, contact.width);
+  // Shift from the pads towards the fingertips to seat the pin. The
+  // outside brace needs room for its thumb alongside the ankle.
+  const gap = stabilize.point.distanceTo(pinch.point) / rig.scale;
+  const close = 1 - smoothstep(gap, .032, .048);
+  const tip = brace ? (outer && !heel ? .56 : 0) : .65 * close;
+  const { a, b, pad } = pinchShape(hand, brace, hold, grip, pick, contact.width, Math.max(pick, tip));
   const out = across.clone().multiplyScalar(sign(side));
   const nearFloor = 1 - smoothstep(height, .016, .104);
   const medial = smoothstep(contact.point.clone().sub(at(rig[foot].foot)).dot(out) / rig.scale, -.057, .065);
-  const away = outer ? out.clone().addScaledVector(forward, heel ? -1.33 : .10)
+  const away = outer ? out.clone().addScaledVector(forward, heel ? -1.33 : .24)
     : forward.clone().multiplyScalar(1 - .32 * medial).addScaledVector(out, lerp(-.48, .72, medial));
   const down = Y.clone().negate().addScaledVector(contact.normal, -.22)
     .addScaledVector(out, outer ? -.04 : -.75 * (1 - medial))
@@ -252,14 +260,14 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   // Roll the brace behind the buckle as the pin approaches it. Between
   // the feet the little finger instead has to clear the supporting ankle.
   if (brace && outer && !heel) {
-    const gap = contact.point.distanceTo(pinch.point) / rig.scale;
-    away.applyAxisAngle(Y, .12 * (1 - smoothstep(gap, .032, .075)));
+    away.applyAxisAngle(Y, .14 * (1 - smoothstep(gap, .032, .075)));
   } else if (!outer) {
     const support = at(rig[side].foot).sub(contact.point).setY(0).length() / rig.scale;
-    const close = 1 - smoothstep(support, .11, .18);
-    away.applyAxisAngle(Y, nearFloor * (brace ? -.55 * close : .20));
+    const tucked = 1 - smoothstep(support, .11, .18);
+    away.applyAxisAngle(Y, nearFloor * (brace ? -.55 * tucked : .20));
   }
   const oriented = basis(down, away.clone().negate()).multiply(hand.palm);
+  if (brace && outer && !heel) oriented.premultiply(rotation(Y, .28 * (1 - nearFloor)));
   const other = rig[foot === 'left' ? 'right' : 'left'];
   const clear = q => clearFingers(rig, rig[foot], other, hand, contact.point, pad, q, floorY);
   // The heel strap starts on the far side of the foot. Preserve that
@@ -269,9 +277,9 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   const rear = nearFloor * (1 - smoothstep(behind, -.040, .015));
   const cross = heel ? 1 - smoothstep(height, .045, .086) : 0;
   if (pick) {
-    const yaw = sling ? (outer ? .83 : -1.28) : (outer ? -.61 : -1.08);
+    const yaw = sling ? (outer ? .83 : -1.37) : (outer ? -.93 : -1.12);
     const aim = out.clone().negate().applyAxisAngle(Y, sign(side) * yaw);
-    const gripFrame = basis(Y.clone().negate(), aim).multiply(hand.pickup);
+    const gripFrame = basis(Y.clone().negate(), aim).multiply(sling && !outer ? hand.instep : hand.pickup);
     oriented.slerp(gripFrame, pick);
   }
   if (!sling) clear(oriented);
@@ -285,6 +293,9 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   const release = 1 - smoothstep(weight, .08, 1);
   const palm = freeHand(chain).slerp(oriented.clone().multiply(chain.arm.hand.q.clone().invert()), hold);
   const wrist = contact.point.clone().addScaledVector(pad.clone().applyQuaternion(oriented), -rig.scale);
+  // Hold opposite edges of the hardware when the hands meet.
+  const apart = contact.point.clone().sub((brace ? pinch : stabilize).point).normalize();
+  wrist.addScaledVector(apart, .0011 * rig.scale * grip * close);
   // Open the grasp away from the instep before the strap lies flush.
   // For a loose end the approach is from above the floor instead.
   const leave = away.clone().addScaledVector(Y, .58).addScaledVector(contact.normal, .6)
@@ -295,6 +306,8 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   wrist.addScaledVector(forward, (heel ? -.075 : outer ? -.03 : .05) * part * rig.scale)
     .addScaledVector(out, (heel ? -.15 : .029) * part * rig.scale)
     .addScaledVector(Y, (heel ? .105 : 0) * part * rig.scale);
+  // Keep the retreat behind the heel until the knee begins to straighten.
+  if (heel) wrist.addScaledVector(out, -.08 * part * smoothstep(release, .015, .18) * rig.scale);
   const path = freeWrist(chain).lerp(wrist, 1 - release);
   // Come round the leg on the way down. Pick up a fallen end behind
   // the ankle from the rear and reach the raised pin from in front.
