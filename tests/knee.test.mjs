@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assembleHuman } from 'parametric-human';
+import { Vector3 } from 'three';
+import { assembleHuman, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { kneePads } from '../src/shared/knee-pads.mjs';
 import { leftKnee } from './support/knee.mjs';
@@ -59,6 +60,46 @@ test('a short hem follows the bend and returns to the same cut', t => {
   assert.deepEqual(read(0), straight);
   assert.deepEqual(read(129), bent);
 });
+
+// Compare the two silhouettes along the bisector. The plain trouser
+// cut has 8 mm of cloth and 9 mm of ease. A panel that keeps hanging
+// straight through the bend can stand farther than that off the cap.
+for (const family of folder ? ['male', 'female'] : []) {
+  test(`the front of the trousers stays over the bent ${family} knee and takes up its slack`, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      level: { name: 'live', body: 'smooth' }, wardrobe: ['trousers'],
+    });
+    t.after(() => human.dispose());
+    const joint = name => human.bones[name + '_l'].getWorldPosition(new Vector3()), p = new Vector3();
+    function cover(flex) {
+      human.setPose(pose(flex));
+      human.root.updateMatrixWorld(true);
+      const centre = joint('calf');
+      const front = joint('thigh').sub(centre).normalize().add(joint('foot').sub(centre).normalize()).normalize().negate();
+      function extent(mesh, points) {
+        let far = 0;
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+          if (points) mesh.applyBoneTransform(i, p.fromArray(points, i * 3));
+          else mesh.getVertexPosition(i, p);
+          p.applyMatrix4(mesh.matrixWorld).sub(centre);
+          if (p.lengthSq() < .15 ** 2) far = Math.max(far, p.dot(front));
+        }
+        return far;
+      }
+      return skin(human).map((body, level) => {
+        const panel = human.lod[level].find(m => m.material.name === 'Garment_bottom');
+        // Include skin triangles hidden by the trousers.
+        const gap = extent(panel) - extent(body, fittedPositions(body));
+        assert.ok(gap > 0 && gap < .017, `${gap * 1000} mm over the cap at ${flex}° on LOD${level}`);
+        return gap;
+      });
+    }
+    const first = cover(129);
+    cover(120);
+    cover(135);
+    assert.deepEqual(cover(129), first);
+  });
+}
 
 for (const family of folder ? ['male', 'female'] : []) for (const build of ['lean', 'default', 'soft']) {
   test(`deep knee bends keep both pads round and in contact on the ${build} ${family} leg`, async t => {
