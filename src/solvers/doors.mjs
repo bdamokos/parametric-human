@@ -401,6 +401,20 @@ const spentTight = (message, options) => Object.assign(new Tight(message, option
 export function planDoor(human, options = {}) {
   if (!human?.skeleton) throw new TypeError('Expected a human from assembleHuman');
   adultsOnly(human, 'Door poses');
+  const { state, entry = state?.pose ?? {} } = human;
+  const before = [human.root, ...human.skeleton.bones].map(lent);
+  try {
+    return findPassage(human, options);
+  } catch (error) {
+    if (human.state !== state) {
+      human.setPose(entry);
+      restore(before);
+    }
+    throw error;
+  }
+}
+
+function findPassage(human, options) {
   let first;
   const pull = options?.door?.opens === 'pull', type = options?.door?.handle?.type ?? 'lever';
   const tries = pull ? [[0, false, true], [0, false, true, undefined, 1], [0, false, true, undefined, 2], [0, false, true, undefined, 3], [0, true, true], [0]] : [[0]];
