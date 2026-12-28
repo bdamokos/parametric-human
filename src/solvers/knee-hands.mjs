@@ -24,7 +24,8 @@ const aside = s => ({ ['shoulder_' + s]: { raise: -25, abduct: 30 }, ['elbow_' +
 // from the figure: to its left, up and ahead. `front` moves the palm from the top
 // towards the front. 'hand' is the back of the hand before.
 // Returns the pose with the joints and the fingers of those arms, and whether all
-// of them got there.
+// of them got there. `bare` is false where the clothes have no skin under them, as
+// those of the young: a hand has nothing to feel for there.
 export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   const { bones, skeleton } = human;
   // A stand-in without the skin of its fingers keeps its hands in the lap.
@@ -43,6 +44,7 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
     const place = p.clone().lerp(bind(to).p, share).addScaledVector(up, .065 * scale), way = v(...along).applyQuaternion(facing).applyQuaternion(back);
     return { hand, place: place.toArray(), using: DRAPED, along: [signOf(hand) * way.x, way.y, way.z], nod: false };
   });
+  if (wanted.some(({ place }) => Array.isArray(place) && !touch.skinAt(v(...place)))) return { reached: false, bare: false, pose };
   let entry = { ...pose, joints: { ...pose.joints, ...wanted.length > 1 && aside(wanted[1].hand[0]) } }, reached = true;
   const joints = {}, fingers = {};
   for (const wish of wanted) {
