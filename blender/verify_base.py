@@ -85,9 +85,9 @@ def check_achilles(points, triangles, bones, scale):
 
 def zones(points, meta):
     """The part of the body that each point of the neutral skin belongs to."""
-    size, zone = meta['nativeHeight']/1.745, np.full(len(points), 'skin ')
+    size, zone = meta['nativeHeight']/1.745, np.full(len(points), 'skin', '<U5')
     x, y, z = meta['mouth']['origin']['position']
-    zone[(abs(points-[x, -z+.03*size, y]) < np.array([.045, .06, .045])*size).all(axis=1)] = 'mouth'
+    zone[(abs(points-[x, -z+.04*size, y]) < np.array([.045, .07, .045])*size).all(axis=1)] = 'mouth'
     for side in 'lr':
         x, y, z = meta['eyes'][side]
         zone[np.linalg.norm(points-[x, -z, y], axis=1) < .03*size] = 'eyes'
