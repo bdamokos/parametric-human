@@ -67,6 +67,17 @@ test('a lunar walker speed is used once and can be reused without changing the p
   }
 });
 
+// A corner past a right angle starts from the one before it, which has to face the same way.
+test('a skirt under sideways gravity stays whole over a deep lap and one raised knee', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }, { gravity: [-3, -9, 1] });
+  release(human);
+  const [skirt] = human.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom');
+  for (const [left, right] of [[110, 110], [75, 0]]) {
+    human.setPose({ joints: { hip_l: { raise: left }, hip_r: { raise: right }, knee_l: { flex: 90 }, knee_r: { flex: 90 } } });
+    assert.ok(skirt.geometry.attributes.position.array.every(Number.isFinite), left + '°, ' + right + '°');
+  }
+});
+
 if (process.env.HUMAN_BASES) test('a sandal and a slipper stay finite on feet without grounded gait fields', async t => {
   const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'));
   const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }, { gravity: 0 });

@@ -435,10 +435,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     });
     return out;
   }
-  function before(raise, flex, one) {
+  function before(raise, flex, one, yaw) {
     const [, low] = alone.raise, [, , middle] = alone.flex, next = (all, v, way) => all[all.indexOf(v) + way];
-    if (flex !== middle) return [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one];
-    return raise > low && [next(alone.raise, raise, -1), flex, 0, one];
+    if (flex !== middle) return [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one, yaw];
+    return raise > low && [next(alone.raise, raise, -1), flex, 0, one, yaw];
   }
   // How gravity pulls on the lap of a wearer who leans and faces `yaw`, and what is ahead of thighs raised this far.
   function pull(raise, lean, yaw) {
@@ -473,7 +473,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // settle in several ways past a right angle, and a pose between two of them
     // would tear it, so it goes on from the pose before all the way.
     // A leg by itself takes every fold on from the pose before.
-    const from = one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean] : before(raise, flex, one), eased = from && (yield* settled(from));
+    const from = one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean, one, yaw] : before(raise, flex, one, yaw), eased = from && (yield* settled(from));
     const start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one ?? 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
     const shape = yield* drape(cloth, tubes, bent, frames, at, scene, start);
     return { shape, joints: pose, at };
