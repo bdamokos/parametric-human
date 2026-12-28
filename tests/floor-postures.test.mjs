@@ -8,6 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { release } from './support/release.mjs';
+import { placed, showing } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = 180 / Math.PI, p = new Vector3(), q = new Vector3();
@@ -69,6 +70,15 @@ test('any moment looks the same in any order, and no joint jumps', () => {
   }
 });
 
+test('the seat leaves the floor without a jolt', () => {
+  for (const from of ['cross_legged', 'side_sit']) for (const [support, age] of [['none', 35], ['floor', 75]]) {
+    const rise = floorToStand(plain, { from, support, age }), high = [];
+    for (let i = 0; i <= rise.duration * 60; i++) high.push(rise.sample(i / 60).hips.y);
+    const hardest = Math.max(...high.slice(2).map((y, i) => Math.abs(y - 2 * high[i + 1] + high[i]) * 3600));
+    assert.ok(hardest < 25, `${from}, ${age}: the hips take ${hardest} m/s²`);
+  }
+});
+
 test('old and weak people use their hands and take longer', () => {
   const plans = [30, 60, 85].map(age => floorToStand(plain, { from: 'one_knee', age }));
   assert.deepEqual(plans.map(({ support }) => support), ['none', 'knee', 'floor']);
@@ -103,6 +113,37 @@ for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: ev
     if (name === 'coat' && !options.task) {
       const thighs = ['l', 'r'].map(s => { const knee = at(human, 'calf_' + s); return new Line3(at(human, 'thigh_' + s).lerp(knee, .25), knee); });
       eachPoint(human, (point, material, bone) => { if (material === 'Garment_outerwear' && !/arm/.test(bone)) for (const thigh of thighs) assert.ok(thigh.closestPointToPoint(point, true, q).distanceTo(point) > .055, `${label}: a thigh comes through the coat`); });
+    }
+    own.dispose();
+  }
+});
+
+test('a tall man gets up at 60 frames a second within what his ankles bend', { skip }, async () => {
+  const human = await figure('male', { build: 'athletic', stature: 'tall', wardrobe: ['henley', 'chinos', 'court_sneaker'] });
+  const rise = floorToStand(human);
+  for (let i = 0; i <= rise.duration * 60; i++) within(rise.sample(i / 60).feet, `at ${i / 60} s`);
+});
+
+const LAYERS = { 'a skirt under a coat': ['peacoat', 'pleated_skirt', 'chelsea_boot'], 'trousers under a coat': ['peacoat', 'trousers', 'chelsea_boot'] };
+for (const [name, wardrobe] of Object.entries(LAYERS)) for (const family of ['female', 'male']) test(`${name}: nothing comes out through what lies on it, ${family}`, { skip }, async () => {
+  const human = await figure(family, { wardrobe }), worn = part => human.lod[0].filter(mesh => mesh.material.name === part);
+  const [skin] = worn('Human_skin'), below = worn('Garment_bottom')[0], tails = worn('Garment_outerwear').find(mesh => mesh.userData.contact === false), { skinIndex } = skin.geometry.attributes;
+  const leg = Uint8Array.from({ length: skinIndex.count }, (_, i) => /^(pelvis|thigh|calf)/.test(human.skeleton.bones[skinIndex.getX(i)].name) ? 1 : 0);
+  for (const options of [{}, { posture: 'side_sit' }, { posture: 'one_knee' }, { posture: 'one_knee', task: 'pick_up' }, { posture: 'deep_squat' }]) {
+    const own = createFloorPosture(human, options), label = JSON.stringify(options);
+    own.pose();
+    human.root.updateMatrixWorld(true);
+    for (const mesh of [tails, below]) assert.ok(placed(mesh).every(Number.isFinite), `${label}: ${mesh.material.name} has points nowhere`);
+    // Knees in trousers stand in front of a coat that hangs open over them.
+    const sits = !options.posture || options.posture === 'side_sit';
+    if (sits || below.userData.hangs) { const out = showing(tails, [below], () => 1); assert.ok(out < 20, `${label}: ${out} cm² of the ${below.userData.hangs ? 'skirt' : 'trousers'} show through the coat`); }
+    if (below.userData.hangs) { const out = showing(below, [skin], (mesh, i) => mesh === skin ? leg[i] : 1); assert.ok(out < 14, `${label}: ${out} cm² of the legs show through the skirt`); }
+    if (options.posture === 'one_knee') {
+      // The front of the coat hangs over the raised thigh or beside it, not through it.
+      const side = at(human, 'calf_l').y > at(human, 'calf_r').y ? 'l' : 'r', hip = at(human, 'thigh_' + side), way = at(human, 'calf_' + side).sub(hip), across = new Vector3(0, 1, 0).cross(way).normalize(), down = way.clone().cross(across).normalize(), points = placed(tails);
+      if (down.y > 0) down.negate();
+      const under = [...new Set(tails.geometry.index.array)].filter(i => { p.fromArray(points, 3 * i).sub(hip); const along = p.dot(way) / way.lengthSq(); return along > .3 && along < 1 && Math.abs(p.dot(across)) < .05 && p.dot(down) > .07; });
+      assert.equal(under.length, 0, `${label}: ${under.length} points of the coat hang out of the thigh below`);
     }
     own.dispose();
   }
@@ -172,6 +213,35 @@ test('a skirt starts down as it hangs, with the hands outside', { skip }, async 
     if (time <= .2) assert.ok(high < first + .005, `the hem jumps up by ${1000 * (high - first)} mm in ${time} s`);
     const caught = palms.filter(i => wrapped(cloth, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld)));
     assert.equal(caught.length, 0, `${caught.length} of ${palms.length} points of the hands are in the skirt at ${time} s`);
+  }
+});
+
+test('hands lie on a skirt, not in it and not above it', { skip }, async () => {
+  const human = await figure('female', { wardrobe: ['basic_top', 'pleated_skirt', 'court_sneaker'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { index, attributes: { skinIndex } } = skin.geometry, bone = i => human.skeleton.bones[skinIndex.getX(i)].name, points = [...new Set(index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(bone(i))).filter((_, n) => !(n % 7));
+  for (const options of [{}, { variant: 'relaxed' }, { posture: 'side_sit' }, { posture: 'one_knee' }, { posture: 'one_knee', task: 'speak' }]) {
+    const own = createFloorPosture(human, options), { hands } = own.pose(), label = JSON.stringify(options);
+    human.root.updateMatrixWorld(true);
+    const cloth = placed(skirt), body = placed(skin), faces = skirt.geometry.index.array;
+    for (const side of ['l', 'r']) {
+      let sunk = 0, gap = Infinity;
+      const all = points.filter(i => bone(i).endsWith('_' + side));
+      // The nearest cloth straight over and under each point.
+      for (const i of all) {
+        const [x, y, z] = body.subarray(3 * i, 3 * i + 3);
+        let over = Infinity;
+        for (let k = 0; k < faces.length; k += 3) {
+          const [a, b, c] = [3 * faces[k], 3 * faces[k + 1], 3 * faces[k + 2]], bx = cloth[b] - cloth[a], bz = cloth[b + 2] - cloth[a + 2], cx = cloth[c] - cloth[a], cz = cloth[c + 2] - cloth[a + 2], area = bx * cz - cx * bz, X = x - cloth[a], Z = z - cloth[a + 2], u = (X * cz - Z * cx) / area, v = (Z * bx - X * bz) / area;
+          if (!(u >= 0 && v >= 0 && u + v <= 1)) continue;
+          const high = cloth[a + 1] + u * (cloth[b + 1] - cloth[a + 1]) + v * (cloth[c + 1] - cloth[a + 1]) - y;
+          if (high > 0) over = Math.min(over, high); else gap = Math.min(gap, -high);
+        }
+        if (over < .015) sunk++;
+      }
+      assert.ok(sunk < .06 * all.length, `${label}: ${sunk} of ${all.length} points of the ${side} hand are just under the skirt`);
+      if (hands[side === 'l' ? 'left' : 'right'].contact === 'thigh') assert.ok(gap < .008, `${label}: the ${side} hand hovers ${1000 * gap} mm over the skirt`);
+    }
+    own.dispose();
   }
 });
 

@@ -4,7 +4,7 @@
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { asCut, wornLevels } from '../shared/cloth.mjs';
 
-const { abs, sqrt, min, max, exp, floor, ceil, round, PI } = Math;
+const { abs, atan2, sqrt, min, max, exp, floor, ceil, round, PI } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const ease = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -17,7 +17,11 @@ const PULLS = 8, DRAG = 5, GRAVITY = 9.81;
 // How much of its hold on the waistband a thigh gives up.
 const LETS = .85;
 // Room between the cloth and a hand that passes, and how near cloth counts for it.
-const AIR = .006, BESIDE = .14;
+// How much of a step aside takes it out of the cloth, at least.
+const AIR = .006, BESIDE = .14, SLANT = .4;
+// How far below the seam a thigh may still come up through the cloth, in nodes, and
+// above it, in metres.
+const BELOW = 4 * AROUND, RIM = .2;
 const LEG_GRIP = .1, FLOOR_GRIP = .35;
 // How deep in the cloth below a net still knows the way out, and how far beside it.
 const CAUGHT = .07, OFF = .022;
@@ -63,7 +67,9 @@ function columnsOf(breaks) {
 }
 
 // Each node is a plane fitted to the cloth round it, so the net runs through
-// the middle of pleats and folds and still ends right at the hem.
+// the middle of pleats and folds and still ends right at the hem. A node with all
+// of that on one side is not tilted further than `EVEN` lets it.
+const EVEN = .01;
 function weave(count, rows, u, v, apart) {
   const near = Array.from({ length: (rows + 1) * AROUND }, () => []);
   for (let n = 0; n < count; n++) for (let j = max(0, ceil(v[n] - 2)); j <= min(rows, v[n] + 2); j++) for (let i = ceil(u[n] - 2); i <= u[n] + 2; i++) {
@@ -75,7 +81,7 @@ function weave(count, rows, u, v, apart) {
   near.forEach((found, k) => {
     let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
     for (const [, x, y, w] of found) { a += w; b += w * x; c += w * y; d += w * x * x; e += w * x * y; f += w * y * y; }
-    d += 1e-6 * a; f += 1e-6 * a;
+    d += EVEN * a; f += EVEN * a;
     // First row of the inverse of the normal matrix: the value at the node itself.
     const p = d * f - e * e, q = c * e - b * f, r = b * e - c * d, det = a * p + b * q + c * r;
     for (const [n, x, y, w] of found) { ids.push(n); weights.push(w * (p + q * x + r * y) / det); }
@@ -104,8 +110,8 @@ function surface(rows, { list, at, wide }) {
   const foot = new Float64Array(6), row = 3 * wide;
   return { p, out, down, of: n => 3 * ((floor(n / AROUND) + 1) * wide + at[n % AROUND]),
   // The place on it that is nearest to a point beside the node at `k`, and the way
-  // out there. The `last` row ends it.
-  near(k, [x, y, z], last) {
+  // out there. The first row begins it, the last one ends it.
+  near(k, [x, y, z]) {
     foot.fill(0);
     let r = 0, s = 0, t = 0, a = 0, b = 0, c = 0;
     for (let e = 0; e < 3; e++) {
@@ -116,7 +122,7 @@ function surface(rows, { list, at, wide }) {
       r += U * U; s += U * V; t += V * V; a += off * U; b += off * V;
     }
     c = r * t - s * s + 1e-18;
-    const u = clamp((a * t - b * s) / c, -1, 1), v = clamp((b * r - a * s) / c, -1, last ? 0 : 1), i = u > 0 ? 0 : -1, j = v > 0 ? 0 : -1, f = u - i, g = v - j, base = k + 3 * i + row * j;
+    const u = clamp((a * t - b * s) / c, -1, 1), v = clamp((b * r - a * s) / c, k < 2 * row ? 0 : -1, k >= (rows + 1) * row ? 0 : 1), i = u > 0 ? 0 : -1, j = v > 0 || k < 2 * row ? 0 : -1, f = u - i, g = v - j, base = k + 3 * i + row * j;
     for (let m = 0; m < 4; m++) for (let n = 0; n < 4; n++) {
       const w = cubic(m, g) * cubic(n, f), q = base + (m - 1) * row + 3 * (n - 1);
       foot[0] += w * p[q]; foot[1] += w * p[q + 1]; foot[2] += w * p[q + 2];
@@ -210,7 +216,8 @@ function rider(mesh, { cloth, belt, centre }, { wide, at: column }, rows, place,
     }
   });
   for (let i = 0; i < light.length; i += 3) a.fromArray(light, i).normalize().toArray(light, i);
-  return { mesh, full, light, ids, count, base, cells, share, own, offset, normals, under, copy: {}, band: [] };
+  const mine = new Set(ids), above = [...new Set(index.array)].filter(id => !mine.has(id));
+  return { mesh, full, light, ids, above, count, base, cells, share, own, offset, normals, under, copy: {}, band: [] };
 }
 
 const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new Matrix4(), back = new Matrix4();
@@ -221,8 +228,9 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // the depth `top` to the hem, its first rows down to `sewn` hang on the pelvis, and
 // between the depths `own` the drawn cloth goes over to it. `vents` are { a, start },
 // and `sideOf` may tell on which side of one a stitch is. `below` are the nets that
-// it lies on.
-export function createNet(human, body, floorY, { panels, top, length: given, sewn: sewnTo, own, vents = [], sideOf, lets = false, below = [], threads: threadsOf }) {
+// it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
+// above.
+export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, lets = false, below = [], threads: threadsOf }) {
   const { skeleton } = human, worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
@@ -253,6 +261,11 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
   const plain = surface(rows, columns), posed = surface(rows, columns);
   plain.fit(rest);
   const riders = worn.quietly(() => panels.map(p => ({ level: p.level, ...rider(p.mesh, p, columns, rows, spot, plain, scale, own) })));
+
+  const rims = worn.quietly(() => sewnOn.map(({ mesh, level }) => {
+    const full = asCut(mesh) ?? mesh.geometry.attributes.position.array;
+    return { mesh, level, copy: {}, ids: Uint32Array.from({ length: full.length / 3 }, (_, id) => id).filter(id => full[3 * id + 1] < belt + RIM) };
+  }));
 
   // A waistband belongs to the pelvis. A thigh that comes up right to it takes
   // hardly any of it along, or the band would fold over itself in front of the hip.
@@ -508,7 +521,7 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
   // How deep in a hand a place on the cloth is, that faces along x, y, z there. It
   // gets out straight down, or into the cloth where that turns away on the side of
   // the leg: `way`, with how much of it counts.
-  let hands = [];
+  let hands = [], legs = null;
   function depthIn({ points, centre, to, share, most }, X, Y, Z, x, y, z, under, way) {
     if ((X - centre.x) ** 2 + (Y - centre.y) ** 2 + (Z - centre.z) ** 2 > REACH ** 2) return -1;
     const inwards = -(x * to.x + y * to.y + z * to.z);
@@ -530,6 +543,33 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
   function outside(legs, room) {
     const met = legs.against(point[0], point[1], point[2], room, true);
     for (let h = 0; h < met.count; h++) if (met[h].leg && !met[h].shut) { point[0] += met[h].depth * met[h].x; point[1] += met[h].depth * met[h].y; point[2] += met[h].depth * met[h].z; }
+  }
+
+  // Where the lap folds the belt holds the cloth right below it in the thigh. In
+  // front that comes out between the thigh and the belly, elsewhere on its own side.
+  // The place alone tells which, so that all layers go the same way.
+  const waist = new Vector3(), seat = new Vector3(), upwards = new Vector3(), leftwards = new Vector3(), forwards = new Vector3(), [spine, ...roots] = ['spine_02', 'thigh_l', 'thigh_r'].map(name => skeleton.getBoneByName(name));
+  function turned() {
+    leftwards.setFromMatrixPosition(roots[0].matrixWorld); waist.setFromMatrixPosition(roots[1].matrixWorld);
+    seat.addVectors(leftwards, waist).multiplyScalar(.5); leftwards.sub(waist).normalize();
+    upwards.setFromMatrixPosition(spine.matrixWorld).sub(seat).normalize();
+    forwards.crossVectors(leftwards, upwards).normalize();
+  }
+  function unfold() {
+    waist.fromArray(point).sub(seat);
+    const front = 1 - ease(abs(atan2(waist.dot(leftwards), waist.dot(forwards))), 1.1, 1.9), room = (below.length ? 2 : .5) * ROOM;
+    for (let pass = 0; pass < 12; pass++) {
+      const met = legs.against(point[0], point[1], point[2], room, true);
+      let deepest = null;
+      for (let h = 0; h < met.count; h++) if (met[h].leg && !(met[h].depth <= deepest?.depth)) deepest = met[h];
+      if (!(deepest?.depth > 1e-5)) return pass;
+      // Up, straight out of the leg.
+      const { x, y, z, depth, rod: { is } } = deepest, along = upwards.x * is[4] + upwards.y * is[5] + upwards.z * is[6], n = 1 - front * sqrt(max(0, 1 - along * along));
+      place.set(n * x + front * (upwards.x - along * is[4]), n * y + front * (upwards.y - along * is[5]), n * z + front * (upwards.z - along * is[6])).normalize();
+      const by = min(.03, depth / max(.25, place.x * x + place.y * y + place.z * z));
+      point[0] += by * place.x; point[1] += by * place.y; point[2] += by * place.z;
+    }
+    return true;
   }
 
   const cloths = {
@@ -636,10 +676,16 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
     // Between two moments cloth may have come through what it lies on: the body, as
     // it is drawn, and the nets below.
     settle(drawn) {
+      if (drawn) { legs = drawn; turned(); }
       for (const { covers: cover } of over) cover.fill(-1);
-      for (let n = sewn; n < count; n++) {
+      for (let n = 0; n < count; n++) {
         const k = 4 * n, give = free[floor(n / AROUND)];
-        if (drawn) {
+        if (drawn && n < sewn + BELOW) {
+          for (let e = 0; e < 3; e++) point[e] = nodes[k + e];
+          unfold();
+          for (let e = 0; e < 3; e++) nodes[k + e] = point[e];
+        }
+        if (drawn && n >= sewn) {
           const met = drawn.against(nodes[k], nodes[k + 1], nodes[k + 2], .5 * ROOM + .25 * deep[n], true);
           for (let h = 0; h < met.count; h++) {
             const { x, y, z, depth, shut } = met[h], out = min(depth, .03) * give;
@@ -676,10 +722,11 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
     },
     crumple,
     // The way out for what has come through the cloth, for the deepest of some
-    // points. Only what has cloth right beside it can be in there.
-    wayOut(points) {
+    // points, or along `aside` for all of them. Only what has cloth right beside
+    // it can be in there.
+    wayOut(points, aside) {
       const way = new Vector3(), { out, of } = posed;
-      let least = AIR;
+      let least = AIR, far = 0;
       for (const q of points) {
         let near = BESIDE ** 2, node = -1;
         for (let n = 0; n < count; n++) {
@@ -688,11 +735,16 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
         }
         if (node < 0) continue;
         const o = of(node), off = (q.x - nodes[4 * node]) * out[o] + (q.y - nodes[4 * node + 1]) * out[o + 1] + (q.z - nodes[4 * node + 2]) * out[o + 2] - proud[node];
-        if (off < least && near - (off + proud[node]) ** 2 < .0006) { least = off; way.set(out[o], out[o + 1], out[o + 2]).multiplyScalar(AIR - off); }
+        if (off >= AIR || near - (off + proud[node]) ** 2 >= .0006) continue;
+        if (aside) far = max(far, (AIR - off) / max(SLANT, aside.x * out[o] + aside.y * out[o + 1] + aside.z * out[o + 2]));
+        else if (off < least) { least = off; way.set(out[o], out[o + 1], out[o + 2]).multiplyScalar(AIR - off); }
       }
-      return way;
+      return aside ? way.copy(aside).multiplyScalar(far) : way;
     },
-    wear(level) { for (const rider of riders) if (rider.level === level) put(rider); },
+    wear(level) {
+      for (const rider of riders) if (rider.level === level) put(rider);
+      for (const rim of rims) if (rim.level === level) { keep(rim); lift(rim.mesh, rim.ids); }
+    },
     undo,
   };
   return cloths;
@@ -706,7 +758,7 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
       if (m < 0) continue;
       const { nodes: q, posed, deep, tightness, end } = net;
       m = seek(net, q, 4, point[0], point[1], point[2], m, false);
-      const [x, y, z, nx, ny, nz] = posed.near(posed.of(m), point, m >= net.count - AROUND), X = point[0] - x, Y = point[1] - y, Z = point[2] - z, off = X * nx + Y * ny + Z * nz, beside = sqrt(max(0, X * X + Y * Y + Z * Z - off * off));
+      const [x, y, z, nx, ny, nz] = posed.near(posed.of(m), point), X = point[0] - x, Y = point[1] - y, Z = point[2] - z, off = X * nx + Y * ny + Z * nz, beside = sqrt(max(0, X * X + Y * Y + Z * Z - off * off));
       // Where that cloth is folded back on itself, only the layers that lie the same way count.
       if (nx * at[9] + ny * at[10] + nz * at[11] < -.3) continue;
       const by = off + BETWEEN + deep[m] * deepAt(q[4 * m + 3]) * (1 - .85 * tightness[m]);
@@ -717,14 +769,30 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
     }
   }
 
-  // Write a mesh on the posed net, back through its own joints.
-  function put(rider) {
-    const { mesh, ids, count, cells, own, offset, normals, under, copy, band, full, light } = rider;
-    const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, P = position.array, N = normal.array, J = skinIndex.array, W = skinWeight.array;
+  // To `undo` what is drawn.
+  function keep({ mesh, copy }, index) {
+    const { position, normal } = mesh.geometry.attributes, P = position.array, N = normal.array;
     copy.P ??= P.slice(); copy.N ??= N.slice();
     copy.P.set(P); copy.N.set(N);
-    kept.push({ mesh, position, normal, copy, index: above.length ? open(rider) : null });
+    kept.push({ mesh, position, normal, copy, index });
+    position.needsUpdate = normal.needsUpdate = true;
     readPalette(mesh);
+  }
+  // Nor does a thigh come up through what is above the net.
+  function lift(mesh, ids) {
+    const { attributes } = mesh.geometry, P = attributes.position.array;
+    if (legs) for (const id of ids) {
+      weigh(blend.elements, attributes, id, 1);
+      place.fromArray(P, 3 * id).applyMatrix4(blend).toArray(point);
+      if (unfold()) place.fromArray(point).applyMatrix4(back.copy(blend).invert()).toArray(P, 3 * id);
+    }
+  }
+
+  // Write a mesh on the posed net, back through its own joints.
+  function put(rider) {
+    const { mesh, ids, above: higher, count, cells, own, offset, normals, under, band, full, light } = rider;
+    const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, P = position.array, N = normal.array, J = skinIndex.array, W = skinWeight.array;
+    keep(rider, above.length ? open(rider) : null);
     // The band hangs as it is cut, whatever a lap has made of it.
     if (lets) { P.set(full); N.set(light); }
     for (const [id, by] of band) {
@@ -734,6 +802,7 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
       place.fromArray(P, 3 * id).applyMatrix4(blend).applyMatrix4(back).toArray(P, 3 * id);
       place.fromArray(N, 3 * id).transformDirection(blend).transformDirection(back).toArray(N, 3 * id);
     }
+    lift(mesh, higher);
     const bones = palette.map(m => m.elements), low = floorY + .0045;
     for (let n = 0; n < count; n++) {
       const part = own[n];
@@ -754,9 +823,6 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
         [x, y, z] = point;
       }
       if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
-      // They then no longer shade it as they do where it hangs.
-      const flat = max(.85 * crushed, .5 * min(1.6, lies)), na = normals[o] * (1 - flat), nd = normals[o + 1] * (1 - flat), ne = normals[o + 2] + flat * ((normals[o + 2] < 0 ? -1 : 1) - normals[o + 2]);
-      const X = na * at[3] + nd * at[6] + ne * at[9], Y = na * at[4] + nd * at[7] + ne * at[10], Z = na * at[5] + nd * at[8] + ne * at[11];
       let m0 = 0, m1 = 0, m2 = 0, m4 = 0, m5 = 0, m6 = 0, m8 = 0, m9 = 0, ma = 0, mc = 0, md = 0, me = 0;
       const id = ids[n];
       for (let k = 4 * id; k < 4 * id + 4; k++) {
@@ -766,20 +832,32 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
         m0 += w * m[0]; m1 += w * m[1]; m2 += w * m[2]; m4 += w * m[4]; m5 += w * m[5]; m6 += w * m[6];
         m8 += w * m[8]; m9 += w * m[9]; ma += w * m[10]; mc += w * m[12]; md += w * m[13]; me += w * m[14];
       }
+      // Where the lap folds, the belt holds what is right below it in the thigh.
+      let share = part;
+      const k = 3 * id;
+      if (legs && a_ < sewn + BELOW) {
+        const X = P[k], Y = P[k + 1], Z = P[k + 2], left = 1 - part;
+        point[0] = part * x + left * (m0 * X + m4 * Y + m8 * Z + mc); point[1] = part * y + left * (m1 * X + m5 * Y + m9 * Z + md); point[2] = part * z + left * (m2 * X + m6 * Y + ma * Z + me);
+        unfold();
+        [x, y, z] = point;
+        share = 1;
+      }
+      // They then no longer shade it as they do where it hangs.
+      const flat = max(.85 * crushed, .5 * min(1.6, lies)), na = normals[o] * (1 - flat), nd = normals[o + 1] * (1 - flat), ne = normals[o + 2] + flat * ((normals[o + 2] < 0 ? -1 : 1) - normals[o + 2]);
+      const X = na * at[3] + nd * at[6] + ne * at[9], Y = na * at[4] + nd * at[7] + ne * at[10], Z = na * at[5] + nd * at[8] + ne * at[11];
       const c0 = m5 * ma - m6 * m9, c1 = m6 * m8 - m4 * ma, c2 = m4 * m9 - m5 * m8;
       let det = m0 * c0 + m1 * c1 + m2 * c2;
       // Two legs far apart can cancel each other out.
       if (abs(det) < 1e-5) det = det < 0 ? -1e-5 : 1e-5;
       const c3 = m2 * m9 - m1 * ma, c4 = m0 * ma - m2 * m8, c5 = m1 * m8 - m0 * m9, c6 = m1 * m6 - m2 * m5, c7 = m2 * m4 - m0 * m6, c8 = m0 * m5 - m1 * m4;
-      const qx = x - mc, qy = y - md, qz = z - me, k = 3 * id, f = part / det, keep = 1 - part;
-      P[k] = keep * P[k] + f * (c0 * qx + c1 * qy + c2 * qz);
-      P[k + 1] = keep * P[k + 1] + f * (c3 * qx + c4 * qy + c5 * qz);
-      P[k + 2] = keep * P[k + 2] + f * (c6 * qx + c7 * qy + c8 * qz);
+      const qx = x - mc, qy = y - md, qz = z - me, f = share / det, keep = 1 - part;
+      P[k] = (1 - share) * P[k] + f * (c0 * qx + c1 * qy + c2 * qz);
+      P[k + 1] = (1 - share) * P[k + 1] + f * (c3 * qx + c4 * qy + c5 * qz);
+      P[k + 2] = (1 - share) * P[k + 2] + f * (c6 * qx + c7 * qy + c8 * qz);
       const sign = det < 0 ? -1 : 1;
       let nx = sign * (c0 * X + c1 * Y + c2 * Z), ny = sign * (c3 * X + c4 * Y + c5 * Z), nz = sign * (c6 * X + c7 * Y + c8 * Z);
       const s = part / (sqrt(nx * nx + ny * ny + nz * nz) + 1e-12);
       N[k] = keep * N[k] + s * nx; N[k + 1] = keep * N[k + 1] + s * ny; N[k + 2] = keep * N[k + 2] + s * nz;
     }
-    position.needsUpdate = normal.needsUpdate = true;
   }
 }

@@ -127,10 +127,15 @@ export function createFloorCloth(human, floorY) {
     }
     return way;
   }
-  // How a hand among the cloth gets out of it.
-  const wayOut = nets.length ? at => {
+  // How a hand among the cloth gets out of it, along `along` if that is given: out
+  // of a skirt the short way, and from under a coat to its own side.
+  const coated = nets.some(net => net !== skirt), wayOut = nets.length ? at => {
     spread(between(at));
-    return points => nets.map(net => net.wayOut(points)).reduce((most, way) => way.lengthSq() > most.lengthSq() ? way : most);
+    const { c, s } = frame(), sign = { left: 1, right: -1 };
+    return (points, side, along) => {
+      const aside = along?.length() ? along : coated ? new Vector3(sign[side] * c, 0, sign[side] * s) : undefined;
+      return nets.map(net => net.wayOut(points, aside)).reduce((most, way) => way.lengthSq() > most.lengthSq() ? way : most);
+    };
   } : null;
   // How a hand on the floor comes to lie on the cloth: away from the leg until none
   // falls over it, and up by what is under it.

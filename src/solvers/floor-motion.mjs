@@ -9,7 +9,7 @@ import { X, Z, rotation } from './locomotion-rig.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'], CLEAR = .03, POINT = .79, ASIDE = .21, GIVES = .1, SOFT = .93, bump = u => Math.sin(Math.PI * u) ** 2;
+const LEGS = ['near', 'far'], CLEAR = .03, POINT = .79, ASIDE = .21, GIVES = .1, SOFT = .93, FURTHEST = .15, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -259,41 +259,38 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       move.raise = curve(high.map((_, n) => n / count), high.map((v, n) => n && n < count ? Math.max(need[n], v * ease(Math.min(n, count - n) / 5)) : 0));
     }
   }
-  // How far a hand has to go aside on its way to keep out of a skirt. One that
-  // comes to lie on the thigh may press the cloth down there.
+  // How far a hand has to go aside on its way to keep out of the cloth, always in
+  // one direction. One that comes to lie on the thigh may press the cloth down there.
   function avoid(solver, wayOut) {
     for (const hand of LEGS) for (const move of hands[hand].moves) {
       if (move.roll) continue;
       // From one place on a thigh to the next a hand goes with the leg.
       if (on(hands[hand], move.start + 1e-6).from.thigh && move.to.thigh) continue;
-      const span = Math.min(move.end, duration) - move.start, count = Math.max(4, Math.ceil(30 * span)), need = Array.from({ length: count + 1 }, () => V());
-      for (let round = 0; round < 3; round++) {
-        let worst = 0;
+      const span = Math.min(move.end, duration) - move.start, count = Math.max(4, Math.ceil(30 * span)), need = Array(count + 1).fill(0), way = V();
+      const each = visit => {
         for (let n = 1; n < count; n++) {
           const t = move.start + n / count * span;
           pose(t);
           const out = wayOut(t / duration), { from, to, u } = on(hands[hand], t), lands = Math.min(from.thigh ? ease(5 * u) : 1, to.thigh ? ease(5 - 5 * u) : 1);
-          for (let pass = 0; pass < 6 && lands; pass++) {
-            solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, need[n]);
-            const way = out(solver.skinOf(hand));
-            // There is no way out through the floor.
-            if (solver.low(hand) < CLEAR) way.y = Math.max(0, way.y);
-            const far = way.length();
-            worst = Math.max(worst, far);
-            if (far < .001) break;
-            need[n].addScaledVector(way, 1.1 * lands);
-          }
+          if (lands) visit(n, lands, by => { solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, by); return out(solver.skinOf(hand), body.names[hand], way); });
         }
-        if (worst < .001) break;
-        // An even course as far out as the furthest of its neighbours.
-        const near = (n, wide) => need.slice(Math.max(0, n - wide), n + wide + 1), far = need.map((_, n) => Math.max(...near(n, 3).map(v => v.length())));
-        const course = need.map((v, n) => near(n, 4).reduce((sum, v) => sum.add(v), V()).normalize().multiplyScalar(far[n]));
-        const even = course.map((_, n) => { const own = course.slice(Math.max(0, n - 2), n + 3); return own.reduce((sum, v) => sum.add(v), V()).divideScalar(own.length).multiplyScalar(ease(Math.min(n, count - n) / 4)); });
-        need.forEach((v, n) => v.copy(even[n]));
-      }
-      if (!need.some(v => v.length() > 0)) continue;
-      const times = need.map((_, n) => n / count), [x, y, z] = ['x', 'y', 'z'].map(axis => curve(times, need.map(v => v[axis])));
-      move.off = t => { const u = clamp((t - move.start) / span); return V(x(u), y(u), z(u)); };
+      };
+      const ways = V();
+      each((n, lands, out) => ways.addScaledVector(out(null), lands));
+      if (!(ways.length() > 0)) continue;
+      way.copy(ways).normalize();
+      each((n, lands, out) => {
+        for (let pass = 0; pass < 8 && need[n] < FURTHEST; pass++) {
+          const far = out(way.clone().multiplyScalar(need[n])).length();
+          if (far < .001) break;
+          need[n] = Math.min(FURTHEST, need[n] + far * lands);
+        }
+      });
+      // An even course as far out as the furthest of its neighbours.
+      const wide = Math.min(6, count >> 2), near = (list, n, wide) => Array.from({ length: 2 * wide + 1 }, (_, i) => list[clamp(n + i - wide, 0, count)]), mean = wide => (_, n, list) => near(list, n, wide).reduce((a, b) => a + b) / (2 * wide + 1);
+      const high = need.map((_, n) => Math.max(...near(need, n, wide))).map(mean(wide >> 1)).map(mean(wide - (wide >> 1))).map((v, n) => v * ease(Math.min(n, count - n) / Math.max(1, wide)));
+      const course = curve(high.map((_, n) => n / count), high);
+      move.off = t => way.clone().multiplyScalar(course(clamp((t - move.start) / span)));
     }
   }
   const raised = ({ raise, start, end }, t) => raise ? raise(clamp((t - start) / (end - start))) : 0;

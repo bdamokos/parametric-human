@@ -57,13 +57,21 @@ function spreading(net, body, floorY) {
   return { ...net, begin() { tall = body.rods.reduce((sum, { leg, is }) => leg ? sum + is[3] / 2 : sum, 0); net.begin(); }, step: (dt, u, first) => net.step(dt, u, first, spread) };
 }
 
+// The meshes that tails are sewn to: they have stitches in the same places.
+function seamsOf(human, panels) {
+  return panels.flatMap(({ mesh, data: { level } }) => {
+    const spots = m => { const p = asCut(m) ?? m.geometry.attributes.position.array; return Array.from({ length: p.length / 3 }, (_, n) => [0, 1, 2].map(a => Math.round(p[3 * n + a] * 2000)).join()); }, own = new Set(spots(mesh));
+    return human.lod[level].filter(m => m !== mesh && m.isSkinnedMesh && m.material.name === mesh.material.name && spots(m).some(k => own.has(k))).map(mesh => ({ mesh, level }));
+  });
+}
+
 // The nets of all long tails, each on those before it, the first on `below`.
 export function createFloorCoats(human, body, floorY, below) {
   const nets = [], long = tailsOf(human).filter(({ data }) => data.length > LONG), worn = wornLevels.get(human.skeleton);
   for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
     const panels = long.filter(p => orderOf(p) === order), { data } = panels.find(p => p.data.level === 0) ?? panels[0];
     nets.push(spreading(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p), belt: p.data.belt, centre: p.data.centre }))),
-      top: TOP, sewn: SEWN, own: [TOP, .06], vents: data.vents, sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads }), body, floorY));
+      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], vents: data.vents, sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads }), body, floorY));
   }
   return nets;
 }

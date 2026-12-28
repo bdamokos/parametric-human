@@ -233,7 +233,7 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
   stop(holdKnees(body, nearly, [{ leg: 'near', to: high.near.ankle, length: .985 * (body.legs.near.a + body.legs.near.b), most: true }]), .5);
   const end = stop(high.trunk, .45);
   move(near, high.near, pushed, pushed + .75 * (end - pushed), { stays: true });
-  move(far, high.far, leaves, pushed + .8 * (end - pushed), { lift: .05 });
+  move(far, high.far, leaves, pushed + .8 * (end - pushed), { lift: .05, lands: true });
   move(hold.near, high.holds.near, pushed + .1 * (end - pushed), end, { lift: .02 });
   move(hold.far, high.holds.far, pushed + .12, end, { lift: 0 });
   return finish(high);

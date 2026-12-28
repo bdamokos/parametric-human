@@ -154,7 +154,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
       const depth = skin + room + (spot.s < CAP || spot.s > CAP + LONG ? .005 : 0) - r;
       if (skin < .01 || depth <= 0) continue;
       const hit = met[hits++] ??= {};
-      hit.x = spot.x; hit.y = spot.y; hit.z = spot.z; hit.depth = depth; hit.carry = rod.carry; hit.leg = rod.leg;
+      hit.x = spot.x; hit.y = spot.y; hit.z = spot.z; hit.depth = depth; hit.carry = rod.carry; hit.leg = rod.leg; hit.rod = rod;
     }
     // Cloth that a bent knee closes on is not held there, it slips out.
     for (let h = 0; h < hits; h++) {
