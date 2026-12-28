@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more.
+- Older [hands](docs/ageing.md) are thinner: the back sinks between the bones and beside the thumb, and tendons, middle joints and the end of the ulna stand out.
+- Short coils keep the head round as they thin with age. The skin over knuckles, elbows and knees has its tone and lines in the right place on figures that stoop or have other proportions.
 - Bare feet of adults [give way](docs/foot-biomechanics.md): the arch sinks under weight and rises when the toes bend back, heel, ball and toes press flat on the ground, and toes grip, lift and fan out (`parametric-human/solvers/foot-biomechanics`). `raiseHeels` rolls a posed figure onto the balls of its feet.
 - Bare [heels, soles, arches and ankles](docs/feet.md) of adults are drawn round from `live` up, with skin edges of about 5 mm instead of 15 to 20. Shoes, socks and `crowd` stay as they were.
 - Touch, press, brush or hold [twelve landmarks](docs/landmark-contact.md) of the face, chest, shoulder and other hand by name, over skin or clothes and beside glasses, with a report of how the hand lies (`createLandmarkContact`).

@@ -310,7 +310,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | --- | --- |
 | `family`, `variant` | Must match the asset. Both default to it. |
 | `build`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
-| `age` | [Years](docs/ageing.md), from 18 to 95. Without it the figure keeps the face of its base |
+| `age` | [Years](docs/ageing.md), from 18 to 95. Refused for children. Without it the figure keeps the face of its base |
 | `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1. `hormone`, `'estrogen'` or `'testosterone'`, sets [which course](docs/ageing.md#hormones) the face, its lines and hair loss take. The default follows the base |
 | `pregnancy` | Weeks of pregnancy, from 0 to 40 (default 0), on either adult base. Changes belly, stance and, on the female base, the breasts. Refused for children and for an `age` under 18. Read `human.pregnancy`, or `pregnancyOf(skeleton)`. Clothes make room for it, and [`maternity`](docs/wardrobe.md#over-a-pregnant-belly) on a garment chooses how |
 | `postpartum` | `{ weeks, striae }`: [recovery after a birth](docs/chest.md#after-birth) from week 0 to 52, with stretch marks from 0 to 1 (default 0.8), on either adult base. Refused for children, for an `age` under 18 and together with a pregnancy. Read `human.postpartum` |
