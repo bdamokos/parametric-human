@@ -84,6 +84,7 @@ export function createFloorCloth(human, floorY) {
         body.move(n / steps);
         for (const net of nets) net.step(seconds / steps, n / steps, n === 1);
       }
+      for (const net of nets) net.fold();
     }
     const take = () => { const at = frame(); return nets.map(net => net.take(at)); };
     state?.floor?.undo();
@@ -106,6 +107,7 @@ export function createFloorCloth(human, floorY) {
     }
     for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE);
     if (rest) shots[0] = take();
+    nets.forEach((net, k) => net.slip(shots.map(shot => shot[k])));
     // Who stands has the cloth as it hangs in any other pose, and gets it back smoothly.
     for (let i = count; i > 0 && (count - i) * step < BACK; i--) shots[i] = nets.map((net, k) => net.mix(stood[k], shots[i][k], ease((count - i) * step / BACK, 0, 1)));
   }

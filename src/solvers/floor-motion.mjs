@@ -66,8 +66,8 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       if (t < move.start) break;
       if (t < move.end) {
         const time = (t - move.start) / (move.end - move.start);
-        // A foot that `lands` is over its place first and then comes straight down.
-        return { from, to: move.to, move, u: ease(move.lands ? time / .84 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(2 * Math.min(time, 1 - time)) };
+        // A foot that `lands` comes up first, and is over its place before it comes down.
+        return { from, to: move.to, move, u: ease(move.lands ? (time - .05) / .8 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(2 * Math.min(time, 1 - time)) };
       }
       from = move.to;
     }

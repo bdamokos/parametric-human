@@ -43,7 +43,7 @@ export function createFloorSkirt(human, body, floorY) {
   }
   const net = createNet(human, body, floorY, { panels: panels.map(({ mesh, data: { cloth } }) => ({ mesh, level: levelOf({ mesh }), cloth, belt: fit.belt, centre: fit.hip.z })),
     top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, threads });
-  const { p, rows, count, sewn, nodes, posed } = net;
+  const { p, rows, count, sewn, size, nodes, posed } = net;
 
   // Who sits down on the floor sweeps the back of the skirt under the seat. The
   // hem is then free to come forward, and is drawn over the knees.
@@ -163,15 +163,15 @@ export function createFloorSkirt(human, body, floorY) {
     take(frame) {
       const shot = net.take(frame, marks.length);
       posed.fit(p);
-      body.cover(p, 3 * AROUND * (rows - 2), shot, 4 * count, outside);
+      body.cover(p, 3 * AROUND * (rows - 2), shot, size, outside);
       return shot;
     },
     // A snapshot between two others. Only what is hidden in both stays hidden.
-    mix: (a, b, by) => a.map((v, k) => k < 4 * count ? v + (b[k] - v) * by : min(v, b[k])),
+    mix: (a, b, by) => a.map((v, k) => k < size ? v + (b[k] - v) * by : min(v, b[k])),
     wear(level, a, b) {
       net.wear(level);
       // Between two moments only what the cloth hides in both of them is hidden.
-      for (let k = 0; k < marks.length; k++) marks[k] = min(a[4 * count + k], b[4 * count + k]) > .5 ? 1 : 0;
+      for (let k = 0; k < marks.length; k++) marks[k] = min(a[size + k], b[size + k]) > .5 ? 1 : 0;
       if (skins[level]?.faces) bare(skins[level], marks);
     },
     undo() {
