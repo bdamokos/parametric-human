@@ -1,4 +1,5 @@
 import { contract } from '../contract.mjs';
+import { isAdult } from './grown.mjs';
 
 // A misspelt control would do nothing without a word, so name the right ones.
 const trunk = ['lean', 'twist', 'side'], face = ['pitch', 'yaw', 'tilt'], ball = ['raise', 'abduct', 'twist'];
@@ -17,8 +18,6 @@ export function expectNames(given, names, label) {
 export function expectPoseNames(pose) {
   expectNames(pose, contract.poseEntry, 'pose');
 }
-
-export const isAdult = figure => figure?.meta?.stage === 'adult' && !(figure.recipe?.age < 18);
 
 export function checkNailForce(figure, pose) {
   if (pose?.fingerForce != null && !isAdult(figure)) throw new RangeError('Nail force is for adult figures only');

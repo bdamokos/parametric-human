@@ -17,6 +17,7 @@ import { rebind } from '../rebind.mjs';
 import { calibrate } from '../shared/arm-clearance.mjs';
 import { registerMotion } from '../shared/cloth.mjs';
 import { onHand } from '../shared/fingertips.mjs';
+import { markStage } from '../shared/grown.mjs';
 import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
@@ -40,13 +41,7 @@ const ORDER = {
   finish: ['mouth', 'hands'],
 };
 
-// Whose a root or a mesh is, on the object itself and under a name that every copy
-// of this library knows. A clone does not take it along. shared/grown.mjs reads it.
-const STAGE = Symbol.for('parametric-human.stage');
-function claimParts(root, lod, stage) {
-  for (const part of [root, ...lod.flat()]) if (!part[STAGE]) Object.defineProperty(part, STAGE, { value: stage });
-}
-function refuseReflex(entry, { stage }) {
+function refuseReflex(entry, stage) {
   const kind = reflexOf(entry);
   if (kind !== undefined && stage !== 'adult') throw new RangeError('The reflex ' + kind + ' is for adult figures only, and this one is a ' + stage);
 }
@@ -111,8 +106,10 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
-  refuseReflex(r.pose ?? {}, native);
-  const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
+  // Whoever writes in the metadata later does not change whose the figure is.
+  const { stage } = native, claim = parts => { for (const part of parts) markStage(part, stage); };
+  refuseReflex(r.pose ?? {}, stage);
+  const adult = stage === 'adult', identity = {}, states = new Map(), cleanup = [];
   if (!adult && gravity !== undefined) throw new RangeError('Configurable gravity is for adult figures');
   const worldGravity = gravity === undefined ? undefined : Object.freeze(resolveGravity(gravity).vector);
   // What the features read and what they tell each other. `use(id)` is what
@@ -190,7 +187,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     }
   });
   for (const object of remove) object.removeFromParent();
-  claimParts(root, lod, native.stage);
+  claim([root, ...lod.flat()]);
   yield;
   const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
@@ -203,6 +200,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   }
   const { meta } = facts;
   const joints = meshes[0]?.skeleton, skeleton = rebind(parts, meta.jointOffsets, identity);
+  claim([skeleton]);
   cleanup.push(() => skeleton.dispose());
   setWeights(meshes, { ...identity, ...resting });
 
@@ -291,7 +289,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   };
   const uneven = steps(features, 'expression');
   function shapeFace(entry) {
-    refuseReflex(entry, native);
+    refuseReflex(entry, stage);
     let frame = { ...resting };
     // A played expression goes on top of the one the person has at rest.
     for (const [name, value] of Object.entries(entry.morphs ?? {})) {
@@ -478,7 +476,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     figure.look = pose.look;
     posing = function* (entry) {
       checkNailForce(figure, entry);
-      refuseReflex(entry, native);
+      refuseReflex(entry, stage);
       const start = performance.now();
       figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
@@ -540,7 +538,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield;
     motion.guard();
     rememberFigure(figure);
-    claimParts(root, lod, native.stage);
+    claim(lod.flat());
     done = true;
     return figure;
   } finally {

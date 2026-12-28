@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 
 import { readAid } from '../shared/aids.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { turnFolds } from '../shared/hinge-fold.mjs';
 import { armChain, solveHandChain } from './hand-ik.mjs';
@@ -76,7 +77,7 @@ export function createKioskReach(human, options = {}) {
   const { props, hand = 'right', yaw = 0, origin = [0, 0, 0], duration = 2.45, wrist, gaze = 1 } = options;
   if (!props?.kiosk?.root?.isObject3D) throw TypeError('Expected kiosk props from createKioskProps');
   if (props.disposed) throw Error('Kiosk props have been disposed');
-  if (human?.meta?.stage !== 'adult' || typeof human.setPose !== 'function')
+  if (!isAdult(human) || typeof human.setPose !== 'function')
     throw TypeError('Kiosk reach requires an assembled adult');
   if (human.disposed) throw Error('The adult figure has been disposed');
   const { mode, stance, kiosk, chair } = props;

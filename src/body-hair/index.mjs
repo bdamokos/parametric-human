@@ -7,6 +7,7 @@ import { Color, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { reaches } from '../ladder.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { beardAfter, bodyGrowth, soreBody, soreFace } from './grow.mjs';
 import { hairLayer, hairMaterial, pack } from './material.mjs';
 import { greyOf } from './people.mjs';
@@ -20,8 +21,8 @@ export { hairAreas, shavingAreas } from './recipe.mjs';
 const { max, min } = Math, skinName = contract.asset.materials.skin;
 
 /** Hair of the body is for adults only. */
-export function expectAdult({ meta, recipe }, what = 'Body hair') {
-  if (meta?.stage !== 'adult') throw new RangeError(what + ' is for adult figures');
+export function expectAdult({ figure: { root, skeleton, lod } = {}, meta, recipe }, what = 'Body hair') {
+  adultsOnly({ meta, root, skeleton, lod }, what);
   if (recipe?.age !== undefined && !(recipe.age >= 18)) throw new RangeError(what + ' is for adults of 18 years or more');
 }
 

@@ -2,7 +2,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { X, Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { motionStates } from '../shared/cloth.mjs';
 import { acceptsFigureObject } from '../shared/own-geometry.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
 import { buildOpenShoe } from './open-geometry.mjs';
 import { shortHemSkin } from './open-hem.mjs';

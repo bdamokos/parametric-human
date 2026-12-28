@@ -10,6 +10,7 @@ import { contract } from './contract.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { WHITE, whiten } from './optics/fibres.mjs';
+import { adultsOnly } from './shared/grown.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -506,7 +507,7 @@ function attach({ figure, meta, own, addMesh }, material, profile, lod, grey, am
 
 function install(id, context) {
   const { options: { color = context.recipe.hair?.color ?? '#482f25', density = 1, patchy = 0 }, own, figure, meta, recipe } = context;
-  if (meta.stage !== 'adult' || recipe.age < 18) throw new RangeError('Facial hair is for adult figures, from 18 years');
+  adultsOnly(figure, 'Facial hair', [], 18);
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected facial hair color as #rrggbb');
   for (const [name, value] of Object.entries({ density, patchy })) if (finite(value, 'facial hair ' + name) < 0 || value > 1) throw new RangeError('Expected facial hair ' + name + ' from 0 to 1');
   // The visible greying of the scalp, with a small lead for the beard.

@@ -3,6 +3,7 @@
 // with one foot down. A function of time. Metres, seconds; radians, but degrees in
 // options and pose entries. Method and sources: docs/vehicles.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { barFrame, leverAt, readEScooter } from '../shared/vehicle.mjs';
 import { barTurn, fitBar, onBar } from './bar-grip.mjs';
@@ -36,7 +37,7 @@ const KNEE = { rate: 2 * Math.PI * 1.5, damping: .55 };
 export function fitScooterRider(human, options = {}, { front = 'left' } = {}) {
   if (!sides.includes(front)) throw RangeError('Expected left or right as the foot in front');
   const scooter = readEScooter(options);
-  if (human?.meta?.stage !== 'adult') throw new RangeError('Riding an e-scooter is for adult figures only');
+  adultsOnly(human, 'Riding an e-scooter');
   const rig = rigFor(human.skeleton), { bones, skeleton } = human, rear = front === 'left' ? 'right' : 'left';
   human.setPose({});
   const middle = () => at(bones.thigh_l).add(at(bones.thigh_r)).multiplyScalar(.5), rider = { human, scooter, rig, scale: rig.scale, front, rear, k: sign(rear), high: middle().y, soles: Object.fromEntries(sides.map(s => [s, shoe(rig[s])])) };
@@ -215,6 +216,7 @@ function lowering(plan, t) {
 export function evaluateScooterRide(rider, plan, seconds) {
   if (!Number.isFinite(seconds)) throw TypeError('Expected time in seconds');
   if (plan.rider !== rider) throw RangeError('This plan was made for another rider');
+  adultsOnly(rider.human, 'Riding an e-scooter');
   const { human, scooter, front, rear, k, deck, hip } = rider, { bones, skeleton } = human, { read, options: { brake } } = plan, t = clamp(seconds, 0, plan.duration), place = placeAt(plan, t), roll = read.fall(t), base = scooter.wheels.front - scooter.wheels.rear, curve = read.curve(t), speed = read.speed(t);
   // The bar turns by what the bend asks for, and never holds quite still.
   const steer = Math.atan(base * curve) / Math.cos(scooter.stem.rake * degree) + .012 * Math.sin(2.1 * t) * Math.exp(-speed / 3) * ramp(speed, 0, .8);

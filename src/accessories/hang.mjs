@@ -4,6 +4,7 @@
 import { Matrix4, Triangle, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { hangingFor } from '../shared/hung.mjs';
 import { skinner } from '../shared/posed-points.mjs';
 import { wearsChain } from './chains.mjs';
@@ -161,7 +162,7 @@ export function figureContact(figure, { socket, frame = figure.socket(socket), a
 // shoulders and chest. `contacts` are more surfaces of any kind. The result is the
 // `parent` for a next piece and has remove().
 export function hangs(figure, { socket, anchor = figure.socket(socket), meshes, contact, contacts = [], ...spec }) {
-  if (figure.meta.stage !== 'adult') throw new RangeError('Hanging accessories are for adult figures');
+  adultsOnly(figure, 'What hangs loose');
   const { solver } = hangingFor(figure), near = contact === 'trunk' ? trunkContact(figure) :
     contact ? [figureContact(figure, { socket, at: [...spec.pivot ?? [0, 0, 0]], ...contact })] : [];
   const all = [...near, ...contacts];

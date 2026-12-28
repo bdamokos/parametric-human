@@ -111,7 +111,7 @@ test('facial hair is for adults', () => {
   const base = syntheticHuman();
   assert.throws(() => assembleHuman(base, { age: 17, facialHair: 'wisps' }), RangeError);
   for (const [stage, age] of [['child', undefined], ['adult', 17], [undefined, undefined]]) {
-    assert.throws(() => parts.stubble.install({ options: {}, meta: { stage }, recipe: { age } }), /Facial hair is for adult figures/);
+    assert.throws(() => parts.stubble.install({ options: {}, figure: { meta: { stage }, recipe: { age } }, meta: { stage }, recipe: { age } }), /Facial hair is for adult/);
   }
   assembleHuman(base, { age: 18, facialHair: 'wisps' }).dispose();
 });
