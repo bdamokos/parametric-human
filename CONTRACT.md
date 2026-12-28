@@ -27,6 +27,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/bleeding` | `BLEEDS`, `arterialPressure`, `bloodLook`, `bloodOf`, `bloodStage`, `bruiseAbsorption`, `bruisePigments`, `planBleeding`, `woundFlow`, `woundStage`. See [Bleeding](docs/fluids.md#bleeding) |
 | `parametric-human/physiology/reflexes` | `REFLEXES`, `breathCloud`, `planReflex`, `reflexFluids`, `sampleReflex`, `withReflex`. See [Reflexes](docs/fluids.md#reflexes) |
 | `parametric-human/solvers/touch` | `createTouch` |
+| `parametric-human/solvers/landmark-contact` | `createLandmarkContact`, `LANDMARKS`, `LANDMARK_ACTIONS`. See [Landmark contact](docs/landmark-contact.md) |
 | `parametric-human/solvers/contact-indent` | `createContactIndent`. See [Contact indentation](docs/contact-indent.md) |
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |

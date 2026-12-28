@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Touch, press, brush or hold [twelve landmarks](docs/landmark-contact.md) of the face, chest, shoulder and other hand by name, over skin or clothes and beside glasses, with a report of how the hand lies (`createLandmarkContact`).
+- The thumb turns until its pad faces the finger it pinches, in [handshapes](docs/hands.md#handshapes), letters and grips. The fingers of `M`, `N` and `T` fold over the thumb, and a fist closes further. Places on a digit gain the face `ball`, and handshapes the field `lie`.
 - [Open footwear](docs/open-footwear.md) fits six shoe styles on intact adult feet, with moving straps, step-in and step-out motions, and independent heel heights.
 
 - [Adult legwear](docs/legwear.md) adds tights, stockings and leggings from 10 to 120 denier with fitted elastic welts and stretch-dependent sheerness.
