@@ -92,7 +92,9 @@ function forearmOf({ human, envelope }, s) {
 function shaped({ skeleton, lod }) {
   const skins = lod[0].filter(mesh => mesh.material.name === 'Human_skin').map(({ material, bindMatrix, geometry, morphTargetInfluences }) => {
     const { attributes, morphAttributes } = geometry, points = fittedPoints({ geometry: { attributes, morphAttributes, userData: {} }, morphTargetInfluences });
-    return { material, bindMatrix, geometry: { attributes: { ...attributes, position: new BufferAttribute(new Float32Array(points), 3) } } };
+    // The positions already include the morphs. The clasp reads them with Three's mesh accessor.
+    const position = new BufferAttribute(new Float32Array(points), 3);
+    return { material, bindMatrix, geometry: { attributes: { ...attributes, position }, morphAttributes: {} } };
   });
   return { skeleton, lod: [skins] };
 }

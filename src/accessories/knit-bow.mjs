@@ -66,4 +66,4 @@ export const bowTie = part('knit_bow', ['neck'], ({ figure, surfaces, finish, co
   });
   finish('wings', color ?? '#7c253a', patches, 0, .85,
     { side: DoubleSide, kind: 'knit', colors: true, uv: true, map: simple ? null : stitches() });
-}, { measure: (socket, material) => material === 'Garment_top' });
+}, { measure: (socket, material) => material === 'Garment_top', adult: true });

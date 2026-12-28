@@ -412,7 +412,11 @@ export function registerMotion(figure, clothes) {
     yield* layers.ahead(level);
   }
   const quiet = work => (...values) => quietly(() => work(...values));
-  drapes.set(skeleton, { level: state.level, lay: quiet(lay), sleeves: quiet(() => {
+  drapes.set(skeleton, { level: state.level, lay: quiet((level = shownLevel(figure), arms) => {
+    if (figure.level?.parts.motion === 'joints') return level;
+    return lay(level, arms);
+  }), sleeves: quiet(() => {
+    if (figure.level?.parts.motion === 'joints') return;
     driveHelpers();
     sleeves(shownLevel(figure));
   }), outline: quiet((side, towards) => {
@@ -423,6 +427,7 @@ export function registerMotion(figure, clothes) {
     held.hang(level);
     return outline;
   }), sit: quiet(() => {
+    if (figure.level?.parts.motion === 'joints') return;
     state.owner?.restore();
     driveHelpers();
     restore();

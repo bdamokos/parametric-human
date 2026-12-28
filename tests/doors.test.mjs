@@ -270,7 +270,13 @@ test('a plan says what it cannot do', { skip: !male || !existsSync(male) }, asyn
   assert.throws(() => planDoor(human, { door: {}, hand: 'both' }), /auto/);
   assert.throws(() => planDoor(human, { door: {}, through: -1 }), RangeError);
   assert.throws(() => planDoor(human, { door: {}, start: { distance: 2, x: 1 } }), /either/);
+  const entry = { root: { x: .6, z: -1.3, yaw: .45 }, joints: { elbow_l: { flex: 48 } }, morphs: { smile: .3 } };
+  human.setPose(entry);
+  const positions = () => [human.root, ...human.skeleton.bones].map(bone => bone.matrixWorld.toArray());
+  const before = positions();
   assert.throws(() => planDoor(human, { door: { width: .6 } }), /wider/);
+  assert.deepEqual(human.entry, entry);
+  assert.deepEqual(positions(), before);
   const plan = planDoor(human, { door: {}, close: 'behind' });
   assert.ok(plan.door(plan.duration).angle < 1e-6, 'the door stays open');
   assert.ok(plan.events.close > plan.events.pass - .5);

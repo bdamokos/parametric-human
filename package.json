@@ -107,6 +107,8 @@
     "./features/sunburn": "./src/features/sunburn.mjs",
     "./library/adult": "./src/library/adult.mjs",
     "./wardrobe/adaptive": "./src/wardrobe/adaptive.mjs",
+    "./wardrobe/seated-folds": "./src/wardrobe/seated-folds.mjs",
+    "./wardrobe/styling": "./src/wardrobe/styling.mjs",
     "./wardrobe/basics": "./src/wardrobe/basics.mjs",
     "./wardrobe/shirts": "./src/wardrobe/shirts.mjs",
     "./wardrobe/knits": "./src/wardrobe/knits.mjs",
@@ -247,7 +249,8 @@
     "esbuild": "0.28.2",
     "meshoptimizer": "1.3.0",
     "sharp": "0.35.6",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "webpack": "5.114.4"
   },
   "dependencies": {
     "pngjs": "7.0.0"

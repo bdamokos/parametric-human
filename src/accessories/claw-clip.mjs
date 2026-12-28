@@ -46,4 +46,4 @@ export const clawClip = part('claw_clip', ['head'], ({ figure, frame, color, fin
   hinge.push(tube(spring, .66));
   finish('jaws', color ?? '#6c2435', shell.map(g => g.applyMatrix4(place)), .04, .23, { side: DoubleSide, kind: 'enamel' });
   finish('pivot', '#e4b575', hinge.map(g => g.applyMatrix4(place)), .72, .29);
-}, { measure: () => false });
+}, { measure: () => false, adult: true });

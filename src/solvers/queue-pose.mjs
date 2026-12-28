@@ -1,6 +1,7 @@
 // Pose a figure as one of the people of a queue, with the case they roll and
 // with what happens when a heel is clipped.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { motionStates } from '../shared/cloth.mjs';
 import { clipAt, palmAt } from './clip.mjs';
@@ -34,6 +35,7 @@ function hemOf({ bones, lod }) {
  * and `leans`, how far they lean out to look past the line, from 0 to 2.
  */
 export function describeQueuer(human, outline, { rolls, hand = 'right', leans = 1.6, ...given } = {}) {
+  adultsOnly(human, 'Queue actors');
   if (!(leans >= 0 && leans <= 2)) throw RangeError('Expected `leans` from 0 to 2');
   const person = { hem: hemOf(human), leans, ...given };
   if (!rolls) return describeWalker(human, outline, { ...person, ...(person.pulls || person.carries || person.uses) && { hand } });
@@ -135,6 +137,7 @@ const faceOf = ({ blink, wince, smile }) => ({
  * 'behind', and how many seconds ago the contact was.
  */
 export function createQueueActor(human, track, { people = [], surfaceY = 0, ...options } = {}) {
+  adultsOnly(human, 'Queue actors');
   const base = createMeetingActor(human, track, { ...options, people, surfaceY }), { person } = track, { rolls, hand, outline } = person, casters = rolls && rollCasters(track), palms = Object.fromEntries((track.sorry ?? []).filter(({ gesture }) => gesture).map(({ gesture }) => [gesture, openPalm(human, gesture, outline)]));
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);

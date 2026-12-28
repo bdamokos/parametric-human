@@ -8,9 +8,12 @@ import { loadHuman } from 'parametric-human/node';
 import { accessorySuite, identities, poses, shortHeavy, tallSlim } from './support/catalog.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { headwrapsCatalog, registerHeadwraps } from 'parametric-human/accessories/headwear';
+
+registerHeadwraps();
 
 const wardrobes = ['basic_top', 'long_sleeve', 'jacket'].map(top => [top, 'trousers']);
-accessorySuite(['hijab', 'turban'].map(id => ({ id, wardrobes })), { inPoses: ['neutral', 'turn', 'seated'] });
+accessorySuite(['hijab', 'turban'].map(id => ({ id, wardrobes })), { inPoses: ['neutral', 'turn', 'seated'], catalog: headwrapsCatalog });
 const wraps = meshes => meshes.filter(m => /^Accessory_(hijab|turban)_/.test(m.material.name));
 
 test('the wraps gather long hair and use lighter cloth at crowd detail', () => {
