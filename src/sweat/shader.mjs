@@ -171,7 +171,7 @@ const surface = `
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
     #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
       roughnessFactor = mix(roughnessFactor, sweatRough, 0.8 * sweatCoat);
-      normal = normalize(mix(normal, dome, 0.7 * drops));
+      normal = normalize(mix(normal, dome, drops * mix(0.6, 0.25, thread)));
     #endif
   }
 }
@@ -193,6 +193,9 @@ export const sweatLayer = uniforms => ({
   material.clearcoatF90 = mix(mix(0.55, 0.06, smoothstep(0.0, 0.8, skinWet.w / 0.028)), 1.0, dropCover);
   // Skin under water hardly mirrors: the two bend light almost alike.
   material.specularColor *= 1.0 - 0.8 * sweatCoat; material.specularColorBlended *= 1.0 - 0.8 * sweatCoat; material.specularF90 *= 1.0 - 0.8 * sweatCoat;
+#else
+  // Without a coat of its own a bead would lose the gleam around it, and show as a brown dot on dark skin.
+  material.specularColor = mix(material.specularColor, vec3(0.09), dropCover); material.specularColorBlended = mix(material.specularColorBlended, vec3(0.09), dropCover);
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.
