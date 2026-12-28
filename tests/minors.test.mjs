@@ -154,6 +154,8 @@ const refusesFeatures = (kind, base) => {
 const refusal = { name: 'RangeError', message: /adult figures only/ };
 const drop = () => createFluidMesh(planFluid({ fluid: 'water', at: [0, 1, 0], speed: 1, duration: .05, settle: .1 }));
 const retching = planReflex('vomit', { strength: 1 }), sick = retching.bursts[0].t + .05;
+// What a renderer asks of each mesh before it draws it.
+const drawn = object => object.traverse(mesh => mesh.isMesh && mesh.material.onBeforeRender(null, null, null, mesh.geometry, mesh, null));
 const posing = figure => ({ ...figure, meta: { ...figure.meta, stage: 'adult' } });
 const refusesFluids = (figure, base) => {
   assert.throws(() => figureOpenings(figure), refusal);
@@ -164,9 +166,24 @@ const refusesFluids = (figure, base) => {
   base.scene.traverse(object => object.isMesh && loaded.push(object));
   for (const mesh of [...new Set(figure.lod.flat())].flatMap(mesh => [mesh, mesh.clone()]).concat(loaded)) assert.throws(() => figureSurface(mesh), refusal, mesh.name);
   for (const part of [figure.root, figure.bones.head, figure.root.clone(), cloneSkeleton(figure.root), base.scene]) {
-    const { object, update, dispose } = drop();
-    part.add(object);
+    const { object, update, dispose } = drop(), [mesh] = object.children, group = new Group();
+    update(0);
+    // Put on after the last update: by itself, one mesh of it, a copy, and in a group that is only then hung on somebody.
+    for (const piece of [object, mesh]) {
+      assert.throws(() => part.add(piece), refusal);
+      assert.equal(piece.parent, null);
+    }
+    for (const piece of [object.add(mesh), object.clone()]) {
+      group.add(piece);
+      drawn(group);
+      part.add(group);
+      assert.throws(() => drawn(group), refusal);
+      group.removeFromParent().remove(piece);
+    }
+    group.add(object);
+    part.add(group);
     assert.throws(() => update(0), refusal);
+    group.removeFromParent();
     dispose();
   }
 };
@@ -240,6 +257,7 @@ const refusesAfterwards = figure => {
     assert.throws(() => fitCarDriver(figure), refusal);
     assert.throws(() => figure.setPose({ fingerForce: { right: { index: 1 } } }), /Nail force.*adult/i);
     assert.throws(() => figure.setPose(withReflex({}, retching, sick)), refusal);
+    assert.throws(() => figure.root.clone().add(drop().object), refusal);
   } finally {
     meta.stage = stage;
   }
@@ -358,6 +376,7 @@ test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s'
     const { object, update, dispose } = drop();
     part.add(object);
     update(0);
+    drawn(object);
     dispose();
   }
   // A copy, and one whose root is a clone.
