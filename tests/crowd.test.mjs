@@ -15,6 +15,7 @@ import { partClothes } from '../src/crowd/away.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
 import { unwrap } from '../src/crowd/charts.mjs';
 import { liveFace } from '../src/crowd/face.mjs';
+import { createFlow } from '../src/crowd/flow.mjs';
 import { follow, freeJoints, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
@@ -1710,6 +1711,22 @@ test('a face blinks by the clock of the crowd, and its eyes run ahead of the hea
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
+  // Catches a braid that ends up over a shoulder of the full figure and down the
+  // back of its double, because the way to a new place blew it there.
+  test(file + ' has its hair hang the same wherever it is set down', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { hair: 'braid' }), hair = human.lod[0].filter(mesh => /^Hair/.test(mesh.material.name)), at = new Vector3();
+    let place = 0;
+    const flow = createFlow(human, () => { human.root.position.x = place; human.root.updateMatrixWorld(true); }, false);
+    const hangs = (x, t) => {
+      place = x;
+      flow.reach(t, 1);
+      return hair.flatMap(mesh => Array.from({ length: Math.ceil(mesh.geometry.attributes.position.count / 9) }, (_, i) => mesh.getVertexPosition(9 * i, at).applyMatrix4(mesh.matrixWorld).x - x));
+    };
+    const [here, there] = [hangs(0, 0), hangs(3, 9)], apart = here.reduce((most, x, i) => Math.max(most, Math.abs(x - there[i])), 0);
+    assert.ok(here.length > 100 && apart < .002, `${apart} m apart`);
+    flow.dispose();
+    human.dispose();
+  });
   test(file + ' keeps outline, colours and stride when it is baked', async () => {
     const base = await loadHuman(join(folder, file)), human = assembleHuman(base, { hair: 'bob', skinHex: '#8d5b3c', wardrobe: [{ id: 'hoodie', color: '#c02020' }, { id: 'pleated_skirt', color: '#2040c0' }, 'court_sneaker'], accessories: ['backpack'] });
     const person = bakePerson(human, { clips: { walk: walkClip, stand: standClip } }), { levels: [fine, middle, light], clips } = person;

@@ -14,7 +14,9 @@ export function createFlow(human, move, dressed = true) {
   const since = (part, t) => { const gap = t - last.get(part); return gap >= 0 && gap <= cut ? gap : NaN; };
   function swing(part, t, seen) {
     const gap = since(part, t);
-    part.step(Number.isNaN(gap) ? cut + .05 : gap, { seen });
+    // Hair that is taken along to another place would fly there in a storm.
+    if (Number.isNaN(gap) && part === hair) hair.reset();
+    else part.step(Number.isNaN(gap) ? cut + .05 : gap, { seen });
     last.set(part, t);
     return gap || 0;
   }
