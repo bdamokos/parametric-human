@@ -131,7 +131,7 @@ const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
-export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
+export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1, settleBand = false }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
@@ -299,6 +299,21 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     blendEdge(tail.mesh, () => 1);
     blendEdge(mesh, y => 1 - smoothstep(y, belt, belt + .06));
   }
+  // The ribbed band settles against the cloth where it ends at the waist.
+  function layBand({ geometry: { attributes: { position } } }, { mesh: { geometry: tail } }) {
+    const rim = tail.attributes.position, depth = [-Infinity, -Infinity];
+    for (const i of tail.index.array) {
+      if (abs(rim.getY(i) - belt) > .016) continue;
+      const side = Number(rim.getX(i) < 0);
+      depth[side] = max(depth[side], rim.getZ(i));
+    }
+    for (let i = 0; i < position.count; i++) {
+      const z = position.getZ(i), side = Number(position.getX(i) < 0), stop = depth[side] + .002;
+      if (!isFinite(stop) || z <= stop) continue;
+      const settle = 1 - smoothstep(position.getY(i), belt + .002, belt + .026);
+      position.setZ(i, z - settle * min(z - stop, .025));
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
@@ -306,6 +321,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
       join({ mesh, details, tail });
+      if (settleBand && details) layBand(details, tail);
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -338,9 +354,9 @@ export const within = (d, limit, soft = .012) => d < limit - soft ? d : limit - 
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
-  const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const { line, edge, settleBand } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
   const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
+  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, settleBand, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
   const p = new Vector3(), undo = [];
   for (const level of [0, 1]) for (const mesh of beneath(level)) {

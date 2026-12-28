@@ -258,7 +258,7 @@ export const knits = includePatterns({
     color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, worn: { depth: .012 }, neck: -.016, vee: .111,
     opens: { top: .66, gap: .044, more: .03 },
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
-    fastening: { line: (y, hand) => -cardiganEdge * hand * smoothstep(y, -.06, 0) },
+    fastening: { settleBand: true, line: (y, hand) => -cardiganEdge * hand * smoothstep(y, -.06, 0) },
     // Its bands then run up to the collarbones.
   }, { ease: .015, vee: 0 }),
   hoodie: layered({
