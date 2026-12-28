@@ -15,6 +15,7 @@ import { readCut } from './cut.mjs';
 import { straighten } from './cut-basics.mjs';
 import { bared, slim } from './cuff-rest.mjs';
 import { closeFork, hangSeat } from './seat-hang.mjs';
+import { plainLap } from './plain-lap.mjs';
 import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
 // Fit folds to the finished outfit, including the layers over each garment.
@@ -72,7 +73,10 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
-        for (const part of hung) lapShapes.set(mesh, part.lap);
+        for (const part of hung) {
+          lapShapes.set(mesh, part.lap);
+          if (!(figure.pregnancy > 0)) part.settleOn(plainLap(figure, body, mesh, length.length > 0));
+        }
         if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior)));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(later(() => panelFit(figure, mesh, interior, slot)));

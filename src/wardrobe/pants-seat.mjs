@@ -135,6 +135,16 @@ export function thighFrames(skeleton, legs) {
   };
 }
 
+// The place on top of a thigh that a point of the lap slides to, `far` down along it at most.
+export function onThigh(m, hip, { base, start, slide, lies }, far, share, out) {
+  // Past a right angle the thigh meets the belly ever further from the hip.
+  const meets = max(0, (start - lies * m[8]) / max(-m[5], .3)), from = meets < .2 ? meets : .2 + .16 * (1 - Math.exp((.2 - meets) / .16));
+  const along = lerp(from, far + max(0, from + .06 - far), slide), aside = base - hip.x;
+  out.x += share * (hip.x + aside * m[0] - along * m[3] + lies * m[6]);
+  out.y += share * (hip.y + aside * m[1] - along * m[4] + lies * m[7]);
+  out.z += share * (hip.z + aside * m[2] - along * m[5] + lies * m[8]);
+}
+
 // The fork hangs between the legs. The thighs would swing it forward and up onto the lap.
 // On a sitter it stays in front of the body: the fly runs down to it from the waistband,
 // and from there the seam between the legs goes back to the seat. `along` and `up` say where
