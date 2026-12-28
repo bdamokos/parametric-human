@@ -285,6 +285,26 @@ if (folder) test('marks and plasters show on the figure', async t => {
     assert.ok(raised.top > .8 && raised.top < 2.5 && flat.top < .1, JSON.stringify([raised, flat]));
     assert.ok(Math.abs(raised.beside) + Math.abs(raised.beyond) < .02, JSON.stringify(raised));
   });
+  // Burns on dark skin came out as sharp blotches under a net of drawn lines, and keloids shone like wet pebbles.
+  await t.test('a healed burn is calm and soft on dark skin, and a keloid is not wet', () => {
+    const { x, y } = frameAt(surface, 'forearm_l'), skin = { melanin: 3, blood: .25 }, across = 101;
+    for (const seed of [1, 2, 3, 4]) {
+      const [burn, keloid] = [['burn_scar', 70, { months: 60 }], ['keloid', 34, {}]].map(([id, size, more]) => {
+        const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, at: 'forearm', side: 'left', size, strength: 1, seed, ...more }] }).marks, { seed, skin });
+        return Array.from({ length: across ** 2 }, (_, i) => {
+          const out = new Float64Array(9);
+          paint(point.clone().addScaledVector(x, .001 * (i % across - 50)).addScaledVector(y, .001 * (Math.floor(i / across) - 50)).toArray(), n.toArray(), out);
+          return out;
+        });
+      });
+      const inside = burn.filter(out => out[5] > .98).map(out => out[0]), mean = inside.reduce((sum, v) => sum + v) / inside.length;
+      const mottled = Math.sqrt(inside.reduce((sum, v) => sum + (v - mean) ** 2, 0) / inside.length) / skin.melanin;
+      const steep = Math.max(...burn.map((out, i) => i % across ? 1000 * Math.abs(out[3] - burn[i - 1][3]) : 0)), shine = Math.max(...keloid.map(out => out[4]));
+      assert.ok(inside.length > 400 && mottled > .03 && mottled < .13, `seed ${seed}: the melanin of a burn varies by ${mottled.toFixed(2)} of the skin's`);
+      assert.ok(steep > .05 && steep < .35, `seed ${seed}: the cords of a burn rise ${steep.toFixed(2)} mm in one`);
+      assert.ok(shine > .15 && shine < .45, `seed ${seed}: a keloid shines by ${shine.toFixed(2)}`);
+    }
+  });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {
       const figure = assembleHuman(base, { level: 'live', morphs, skin: { veins: .8, seed: 7 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin'), shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
