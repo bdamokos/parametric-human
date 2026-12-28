@@ -882,10 +882,7 @@ def hair_material(name, strands):
     info = graph.node('HairInfo').outputs
     hair = graph.node('BsdfHairPrincipled')
     pins = hair.inputs
-    aspect = strands.get('aspect')
-    hair.model = 'CHIANG' if aspect is None else 'HUANG'
-    if aspect is not None:
-        graph.set(pins['Aspect Ratio'], graph.attribute('aspect', 'Fac') if isinstance(aspect, dict) else aspect)
+    hair.model = 'CHIANG'
     rough = strands.get('roughness', .28)
     for pin, value in (('Roughness', rough), ('Radial Roughness', strands.get('radial_roughness', min(1, rough+.16))),
                        ('Coat', strands.get('coat', .1)), ('IOR', 1.55), ('Random Roughness', .22), ('Random', info['Random'])):
@@ -903,6 +900,11 @@ def hair_material(name, strands):
                            graph.ramp(info['Intercept'], 0, .12, .6, 1))
         shade = graph.math('MULTIPLY', shade, graph.ramp(info['Intercept'], .1, 1, .92, 1.16, smooth=False))
         graph.set(pins['Color'], graph.vector('SCALE', graph.attribute('tint', 'Color'), shade))
+    aspect = strands.get('aspect')
+    if aspect is not None:
+        # Last, because each model hides the inputs that only the other has.
+        hair.model = 'HUANG'
+        graph.set(pins['Aspect Ratio'], graph.attribute('aspect') if isinstance(aspect, dict) else aspect)
     graph.tree.links.new(hair.outputs[0], graph.output.inputs['Surface'])
     return graph.material
 
