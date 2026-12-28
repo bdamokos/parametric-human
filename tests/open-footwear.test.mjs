@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { Group, Quaternion, Vector3 } from 'three';
+import { Group, Quaternion, Raycaster, Vector3 } from 'three';
 import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
 import { assembleHuman } from 'parametric-human';
 import { createFootwear, openShoes } from 'parametric-human/wardrobe/footwear';
@@ -10,6 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics } from 'parametric-human/solvers/foot-biomechanics';
+import { measureLast } from '../src/footwear/open-last.mjs';
 import { crossings, firstCrossing } from './support/clearance.mjs';
 
 const folder = process.env.HUMAN_BASES, bases = {};
@@ -77,6 +78,63 @@ test('sandals and toe motion upload the whole composed shape in either update or
     controller.update();
     frame('pose, toes then shoes');
   });
+});
+
+test('gripping toes meet the sandal insole while the heel stays seated', { skip }, async t => {
+  registerLegwear();
+  for (const family of ['female', 'male']) for (const tights of [false, true]) {
+    await t.test(family + (tights ? ' with sheer tights' : ' with bare toes'), async st => {
+      const { figure, controller } = await setup(st, family, {
+        level: 'live', wardrobe: ['basic_top', 'bermuda_shorts', ...(tights ? ['sheer_tights'] : [])],
+      });
+      const last = measureLast(figure, 'right', 1);
+      const forefoot = last.ids.filter((_, n) => {
+        const { y, z } = last.points[n];
+        return z > last.ball + .025 && y < .035;
+      });
+      const toes = createFootBiomechanics(figure);
+      st.after(toes.dispose);
+      const right = controller.makeShoe('sandal', 'right');
+      controller.wear(right);
+      controller.wear(controller.makeShoe('sandal', 'left'));
+      toes.update({});
+      const bed = right.root.children.find(child => child.name === 'Cushioned footbed');
+      const ray = new Raycaster(), vertex = new Vector3(), above = new Vector3();
+      const down = new Vector3(0, -1, 0);
+      const readings = [];
+      function toeGap() {
+        let gap = Infinity;
+        for (const i of forefoot) {
+          last.mesh.getVertexPosition(i, vertex).applyMatrix4(last.mesh.matrixWorld);
+          ray.set(above.copy(vertex).addScaledVector(down, -.06), down);
+          const hit = ray.intersectObject(bed)[0];
+          if (hit) gap = Math.min(gap, vertex.y - hit.point.y);
+        }
+        return gap;
+      }
+      function record(label, heelGap) {
+        const gap = toeGap();
+        st.diagnostic(`${label}: toe gap ${(1e3 * gap).toFixed(2)} mm` +
+          (heelGap === undefined ? '' : `, heel gap ${(1e3 * heelGap).toFixed(2)} mm`));
+        readings.push({ label, gap, heelGap });
+      }
+
+      controller.update();
+      const start = last.mesh.geometry.attributes.position.array.slice();
+      toes.update({ r: { grip: .8 } });
+      record('grip');
+      const bent = forefoot.some(i => Math.abs(last.mesh.geometry.attributes.position.getY(i) - start[3 * i + 1]) > .002);
+      record('refit', controller.update().feet.right.heelGap);
+      figure.setPose({ surfaceY: 0, root: { yaw: 7 } });
+      toes.update({ r: { grip: .8 } });
+      record('new pose, grip then fit', controller.update().feet.right.heelGap);
+      for (const { label, gap, heelGap } of readings) {
+        assert.ok(gap > -.001 && gap < .003, label + ' toe pad clearance');
+        if (heelGap !== undefined) assert.ok(Math.abs(heelGap) < .0025, label + ' heel clearance');
+      }
+      assert.ok(bent, 'the skin over the toes still bends');
+    });
+  }
 });
 
 test('the open footwear catalog has its own entry point and the controller requires an adult', async () => {

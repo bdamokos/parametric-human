@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { X, Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { motionStates } from '../shared/cloth.mjs';
+import { footbeds, footMotion } from '../shared/foot-contact.mjs';
 import { acceptsFigureObject } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
@@ -140,6 +141,40 @@ function bedHeight(seat, position, q) {
     return p.y - seat(p.z);
   };
 }
+function supportedBed({ shoe, origin, q, flex, seat = shoe.bed.seat }, previous) {
+  if (previous?.profile === shoe.bed && previous.flex === flex && previous.origin.equals(origin) && previous.q.equals(q)) return previous;
+  const { cut, start, end } = shoe.model.plan;
+  const inverse = q.clone().invert(), up = Y.clone().applyQuaternion(inverse), local = v();
+  const lowest = seat(shoe.last.ball) + toeGap, highest = Math.max(seat(start), seat(end)) + toeGap;
+  function inside(x, z) {
+    if (z < start || z > end) return false;
+    const { x: centre, r } = cut(z);
+    return Math.abs(x - centre) <= r;
+  }
+  return {
+    profile: shoe.bed, origin, q, flex,
+    height(x, z) {
+      if (up.y < .3) return -Infinity;
+      local.set(x - origin.x, 0, z - origin.z).applyQuaternion(inverse);
+      // Intersect a world vertical with the shoe's sloping or flexed bed.
+      let rise = (seat(local.z) + toeGap - local.y) / up.y;
+      if (Math.abs(up.z) > 1e-6) {
+        let low = (lowest - local.y) / up.y, high = (highest - local.y) / up.y;
+        for (let i = 0; i < 14; i++) {
+          rise = (low + high) / 2;
+          const z = MathUtils.clamp(local.z + up.z * rise, start, end);
+          if (local.y + up.y * rise < seat(z) + toeGap) low = rise;
+          else high = rise;
+        }
+      }
+      return inside(local.x + up.x * rise, local.z + up.z * rise) ? origin.y + rise : -Infinity;
+    },
+    gap(point) {
+      local.copy(point).sub(origin).applyQuaternion(inverse);
+      return inside(local.x, local.z) ? local.y - seat(local.z) : Infinity;
+    },
+  };
+}
 function heelGap(shoe, position, q, skin) {
   const p = v(), inverse = q.clone().invert();
   let gap = Infinity;
@@ -184,6 +219,12 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     figure.root.updateWorldMatrix(true, true);
   }
   const snapshot = () => joints.map(b => [b.position.clone(), b.quaternion.clone()]);
+  function forgetBed(side) {
+    const beds = footbeds.get(figure);
+    if (beds?.owner !== owned) return;
+    if (side) footbeds.set(figure, { ...beds, [side]: undefined });
+    else footbeds.delete(figure);
+  }
   function get(handle) {
     ready();
     const shoe = owned.get(handle);
@@ -249,6 +290,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (worn[side] === shoe) {
       delete worn[side];
       delete landed[side];
+      forgetBed(side);
     }
     shoe.prop = { at, q, flat, floor, fasten };
     drawProp(shoe, shoe.prop);
@@ -279,7 +321,9 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
   function adjust(handle, { soleHeight, heelHeight, fasten } = {}) {
     const shoe = get(handle);
     if (fasten != null) finite(fasten, 0, 1, 'fasten');
+    const bed = shoe.bed;
     height(shoe, { soleHeight, heelHeight });
+    if (bed !== shoe.bed && worn[handle.side] === shoe) forgetBed(handle.side);
     if (fasten != null) {
       shoe.fasten = fasten;
       shoe.prop.fasten = fasten;
@@ -519,6 +563,22 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     ]));
     skin.apply(fits, tension);
     solveLegs(rig, base, targets, shift);
+    const previousBeds = footbeds.get(figure);
+    const beds = { owner: owned, entry: figure.entry };
+    for (const side of sides) {
+      const frame = frames[side];
+      if (frame?.contact === 1 && !frame.phase) beds[side] = supportedBed(frame, previousBeds?.[side]);
+    }
+    const refit = footMotion.get(figure);
+    let refitted;
+    if (beds.left || beds.right) {
+      if (previousBeds?.owner !== owned || previousBeds.entry !== beds.entry ||
+          previousBeds.left !== beds.left || previousBeds.right !== beds.right) footbeds.set(figure, beds);
+      refitted = refit?.();
+    } else if (footbeds.get(figure)?.owner === owned) {
+      footbeds.delete(figure);
+      refit?.();
+    }
     // Align the skin on the insole using the skinned surface, including the
     // calf-weighted part of the heel. The same check keeps bare toes clear.
     for (let pass = 0; pass < 3; pass++) {
@@ -541,7 +601,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         }
         let lift = (frame || !target.support ? Math.max(0, -least) : -least);
         if (frame?.contact > 0) {
-          const footHeight = bedHeight(frame.seat ?? frame.shoe.bed.seat, frame.origin, frame.q);
+          const footHeight = refitted && beds[side] ? beds[side].gap : bedHeight(frame.seat ?? frame.shoe.bed.seat, frame.origin, frame.q);
           const gap = Math.min(...points.map(footHeight));
           const vertical = Math.max(.3, Y.clone().applyQuaternion(frame.q).y);
           lift = Math.max(lift, (toeGap - gap) / vertical * frame.contact);
@@ -554,6 +614,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       }
       if (!moved) break;
       solveLegs(rig, base, targets, shift);
+      if (refitted) refit();
     }
     if (seat) operator.sit();
     if (!manual?.weight) figure.followJoints?.();
@@ -604,6 +665,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (worn[handle.side] === shoe) {
       delete worn[handle.side];
       delete landed[handle.side];
+      forgetBed(handle.side);
     }
     shoe.model.root.removeFromParent();
     shoe.model.dispose();
@@ -616,6 +678,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       hems?.(false);
       followClothes(false);
     }
+    forgetBed();
     skin.dispose();
     for (const { model } of owned.values()) {
       model.root.removeFromParent();
