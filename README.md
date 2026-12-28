@@ -121,7 +121,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.
 - **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching.
 - **Meals and objects.** [Meals](docs/dining.md) cover biting a breadstick or a roll, eating with cutlery and sipping. [Manipulation](docs/manipulation.md) covers turning keys, opening jars, writing and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
-- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.
+- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach. [Contact indentation](docs/contact-indent.md) adds pressure folds and pad flattening where surfaces meet.
 - **Cloth and hair.** Clothes [swing](docs/drape.md) and hair [falls over shoulders](docs/hair-physics.md).
 - **Wind, rain and umbrellas.** Hair, coats, skirts and scarves [share one gusty wind](docs/weather.md). Rain darkens cloth and wets skin, and a walker leans an umbrella into it.
 - **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider.

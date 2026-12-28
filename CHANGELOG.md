@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- [Contact indentation](docs/contact-indent.md) flattens fingertip pads and palms under pressure, presses creases into skin and fitted cloth, and adds shear folds to the cheek or jaw.
+
 ## 0.3.2 (28 December 2026)
 
 - [Workwear, uniforms and protective equipment](docs/workwear.md) for adults (`parametric-human/wardrobe/workwear`): safety vest, hard hat, bicycle helmet, safety glasses, work boots, lab coat, scrubs, aprons, tool belt and ID badge. They load only when a page imports them.

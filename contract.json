@@ -1115,6 +1115,7 @@
       "createSigner",
       "claimSigning",
       "createTouch",
+      "createContactIndent",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
       "prepareClothes",
@@ -1436,6 +1437,9 @@
     ],
     "./solvers/touch": [
       "createTouch"
+    ],
+    "./solvers/contact-indent": [
+      "createContactIndent"
     ],
     "./solvers/signing": [
       "createSigner",
