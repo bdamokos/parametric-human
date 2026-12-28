@@ -35,6 +35,8 @@ const blend = [.13, .24];
 // Sewn clothes come to rest on their own.
 const isGarment = mesh => mesh.isSkinnedMesh && !mesh.userData.sewn && mesh.material.name?.startsWith('Garment_');
 const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin';
+// A bare lap has skin on it, or tights, which stand a little off that.
+const isBare = mesh => isSkin(mesh) || isGarment(mesh) && mesh.material.name.startsWith('Garment_legwear_');
 const slotOf = mesh => mesh.material.name.slice(8);
 
 // The corners of the triangles. A garment without an index repeats them, so
@@ -601,7 +603,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   const top = skirt ? [skirt.mesh] : garments.filter(m => slotOf(m) === outside && !shirts.has(m));
   const inner = skirt ? [] : garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
   // With nothing worn below, the lap is bare.
-  if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isSkin));
+  if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isBare));
   const belt = skirt ? skirt.data.fit.belt - (skirt.data.fit.lift ?? 0) : new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
   const fade = skirt ? [-.065, -.02] : blend;
   const limb = skeleton.bones.map(b => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
@@ -639,7 +641,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
   // detail lies as the fine one does.
-  const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
+  const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isBare(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
   yield;
   const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => partedFront && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
