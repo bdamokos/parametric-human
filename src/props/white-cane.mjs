@@ -105,15 +105,18 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
   }
 
   if (variant === 'folding') {
-    const pieces = 4;
+    const pieces = 4, spacing = .021;
     const span = (reach - .02) / pieces;
-    const starts = Array.from({ length: pieces }, (_, i) => -i * span);
+    // The longer handle section leaves space for the hand above the bundle.
+    const extra = .026, short = span - extra, long = span + 3 * extra;
+    const starts = [0, -long, -long - short, -long - 2 * short];
+    let foldedY = 0;
     for (let i = 0; i < pieces; i++) {
       const section = new Group();
       section.name = 'Folding section ' + (i + 1);
       const top = starts[i], bottom = starts[i + 1] ?? -reach + (tip === 'roller' ? .031 : .015);
-      const column = i * .021;
-      section.position.set(folded ? column : 0, folded ? (i % 2 ? -span : 0) : top, 0);
+      const column = i * spacing;
+      section.position.set(folded ? column : 0, folded ? foldedY : top, 0);
       if (folded && i % 2) section.rotation.z = Math.PI;
       cane.add(section);
       segment = section;
@@ -129,11 +132,20 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
       }
       if (folded && i < pieces - 1) {
         segment = cane;
-        const y = i % 2 ? 0 : -span, bow = i % 2 ? .017 : -.017;
+        foldedY += (i % 2 ? 1 : -1) * (i === 0 ? long : short);
+        const y = foldedY, bow = i % 2 ? .017 : -.017;
         const cord = new CatmullRomCurve3([new Vector3(column, y, 0), new Vector3(column + .005, y + bow, 0),
-          new Vector3(column + .016, y + bow, 0), new Vector3(column + .021, y, 0)]);
+          new Vector3(column + .016, y + bow, 0), new Vector3(column + spacing, y, 0)]);
         mesh('Folded shock cord', new TubeGeometry(cord, 12, .0017, 6), texture, 0);
       }
+    }
+    if (folded) {
+      segment = cane;
+      const end = spacing * (pieces - 1), y = -long + .46 * short;
+      const keeper = new CatmullRomCurve3([[-.010, -.004], [-.003, -.010], [end + .003, -.010],
+        [end + .010, -.004], [end + .010, .004], [end + .003, .010], [-.003, .010], [-.010, .004]]
+        .map(([x, z]) => new Vector3(x, y, z)), true, 'centripetal');
+      mesh('Folded bundle keeper', new TubeGeometry(keeper, 28, .0023, 6), texture, 0);
     }
   } else {
     tube('White upper shaft', joint, -.070, .0066, .0066, enamel);

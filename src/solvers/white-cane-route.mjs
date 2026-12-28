@@ -166,11 +166,12 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, han
     // The usual arc can be back on the near side at the end of the pause.
     const next = events[i + 1];
     const end = next ? Math.min(timing.duration, next.hit - .11) : timing.duration;
-    event.release = Math.min(end, event.departure + (event.kind === 'kerb-down' ? .84 : .42));
+    event.release = Math.min(end, event.departure + (event.kind === 'kerb-down' ? .93 : .42));
     if (event.kind === 'tactile') continue;
-    while (event.release < Math.min(end, event.departure + .90)) {
+    const latest = Math.min(end, event.departure + 1.15);
+    while (event.release < latest) {
       if (nominal(timing.at(event.release)).point.sub(event.edge).dot(event.towards) > radius + .006) break;
-      event.release = Math.min(end, event.release + .025);
+      event.release = Math.min(latest, event.release + .025);
     }
   }
   function tip(time, raw = nominal(timing.at(time))) {

@@ -143,6 +143,8 @@ test('folding sections remain connected and tips retain their profile at all thr
         assert.ok(section.position.x === i * .021);
         assert.ok(new Vector3(0, 1, 0).applyQuaternion(section.quaternion).y * (-1) ** i > .999);
       }
+      assert.ok(sections[2].position.y < -.10, 'the bundle clears the grip');
+      assert.ok(closed.getObjectByName('Folded bundle keeper'));
       const folded = new Box3().setFromObject(closed).getSize(new Vector3());
       assert.ok(folded.y < .38 * length && folded.x > .067, 'compact parallel bundle');
       let vertices = 0;
