@@ -2,7 +2,7 @@
 import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -344,10 +344,13 @@ function heelRelief(source, vertices, lasts) {
 // skin weights and nail meshes intact, even while the shoe is detached.
 export function skinFit(figure, lasts) {
   const left = lasts.left, right = lasts.right, copies = new Map();
-  const meshList = figure.lod.flat().filter(mesh => mesh === skinMesh([mesh]) || mesh.name.endsWith('_toenails'));
+  const meshList = new Set(figure.lod.flat().filter(mesh => mesh === skinMesh([mesh]) || mesh.name.endsWith('_toenails')));
   let past = [];
-  function follow(mesh, before, after) {
-    for (const worn of figure.plugins.values()) worn.followFootFit?.(mesh, before, after);
+  function follow(mesh) {
+    const { geometry } = mesh, base = baseGeometry(geometry);
+    for (const worn of figure.plugins.values()) {
+      worn.followFootFit?.(mesh, base.attributes.position, geometry === base ? undefined : geometry.attributes.position);
+    }
   }
   function own(mesh) {
     const source = mesh.geometry, geometry = shareGeometry(source);
@@ -382,32 +385,48 @@ export function skinFit(figure, lasts) {
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
         tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
     }
-    mountGeometry(mesh, geometry, source);
-    const result = { source, geometry, changes };
-    copies.set(mesh, result);
-    return result;
+    const copy = { source, geometry, changes };
+    mountGeometry(mesh, geometry, source, active => {
+      drawShape(copy, active);
+      if (mesh.geometry === geometry) follow(mesh);
+    });
+    copies.set(mesh, copy);
+    return copy;
+  }
+
+  function versions({ source: { attributes: { position, normal } } }) {
+    return [position.data?.version ?? position.version, normal.data?.version ?? normal.version];
+  }
+
+  function drawShape(copy, active) {
+    const { source, geometry, changes } = copy, { position, normal } = geometry.attributes;
+    copyShape(geometry, source);
+    if (active) for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
+      const f = past[side], t = past[side + 2];
+      position.setXYZ(i, position.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
+        position.getY(i) + f * dy + (heel?.delta.y ?? 0), position.getZ(i) + t * tendon + (heel?.delta.z ?? 0));
+      p.fromBufferAttribute(normal, i);
+      if (heel) p.add(heel.normal).sub(heel.axis);
+      p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
+      normal.setXYZ(i, p.x, p.y, p.z);
+    }
+    position.needsUpdate = normal.needsUpdate = true;
+    copy.versions = versions(copy);
   }
 
   function apply(fit, tension) {
     const next = [fit.left, fit.right, tension.left, tension.right];
-    if (next.every((v, i) => v === past[i])) return;
+    const sameFit = next.every((v, i) => v === past[i]);
     past = next;
-    for (const mesh of new Set(meshList)) {
-      const { source, geometry, changes } = copies.get(mesh) ?? own(mesh);
-      const { position, normal } = geometry.attributes, a = source.attributes.position, b = source.attributes.normal;
-      for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
-        const f = next[side], t = next[side + 2];
-        position.setXYZ(i, a.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
-          a.getY(i) + f * dy + (heel?.delta.y ?? 0), a.getZ(i) + t * tendon + (heel?.delta.z ?? 0));
-        if (heel) p.copy(heel.normal);
-        else p.fromBufferAttribute(b, i);
-        p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
-        normal.setXYZ(i, p.x, p.y, p.z);
-      }
-      position.needsUpdate = normal.needsUpdate = true;
-      follow(mesh, a, position);
+    for (const mesh of meshList) {
+      const copy = copies.get(mesh) ?? own(mesh);
+      if (sameFit && copy.versions && versions(copy).every((v, i) => v === copy.versions[i])) continue;
+      drawShape(copy, true);
+      shapeChanged(copy.geometry);
+      follow(mesh);
     }
   }
+
   function dispose() {
     for (const [mesh, { source, geometry }] of copies) {
       releaseShared(geometry, source);
