@@ -90,6 +90,7 @@ function refusesOtherFigures(young) {
       }
     }
     assert.throws(() => createFootwear(adult, { parent: young.root }), /another figure/);
+    assert.throws(() => legwear.sheer_tights.install({ figure: young, meta: adult.meta, recipe: adult.recipe }), /adult base/);
   } finally {
     indentation.dispose();
     adult.dispose();
