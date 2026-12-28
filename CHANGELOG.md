@@ -20,6 +20,7 @@
 - A belt goes over the hem of a top that ends on it, with its whole buckle. The loose ends of backpack straps lie on a round flank, and the collar of the oxford shirt clears a wide neck.
 - On high shoulders, curtain bangs end on the shoulder and the chin bob is cut a little shorter.
 - [Offline](docs/offline.md) pictures show watch hands and dial markings through the crystal.
+- Skin with every layer on takes 11 vertex attributes, 13 varying vectors and 12 texture units in WebGL, down from 16, 15 and 14, and looks the same. Feature modules have a new step, [`seal`](docs/modules.md#write-a-feature).
 
 ## 0.3.0 (27 December 2026)
 
