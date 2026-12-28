@@ -174,6 +174,14 @@ const looks = {
 // drop would lose the gleam around it and look like brown syrup on dark skin. A trail is
 // thin and lies in the pores as the film does.
 const drops = `
+  // The film mirrors as little as water does, and less from the side than still water. On dark skin more would
+  // show as a grey veil and as a pale line along the jaw.
+  float wetPale = smoothstep( .05, .4, dot( diffuseColor.rgb, vec3( .2126, .7152, .0722 ) ) );
+  vec3 wetMirror = vec3( mix( 1.0, mix( .02, .034, wetPale ), wetFilm ) );
+  // Beads of sweat, which mirror more than skin does, keep their gleam.
+  float wetBare = 1.0 - smoothstep( .041, .05, material.specularColor.g );
+  material.specularColor = mix( material.specularColor, min( material.specularColor, wetMirror ), wetBare ); material.specularColorBlended = mix( material.specularColorBlended, min( material.specularColorBlended, wetMirror ), wetBare );
+  material.specularF90 = min( material.specularF90, mix( 1.0, mix( .1, .55, wetPale ), wetFilm * wetBare ) );
 #if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
   clearcoatNormal = normalize( mix( clearcoatNormal, mix( wetTop, normal, .6 * wetTrail ), wetOn ) );
   material.clearcoat = mix( material.clearcoat, 1.0, wetOn );
@@ -184,8 +192,9 @@ const drops = `
   material.specularColor *= 1.0 - .8 * wetOn; material.specularColorBlended *= 1.0 - .8 * wetOn; material.specularF90 *= 1.0 - .8 * wetOn;
 #else
   // Skin without a coat gleams more there itself, most along the far edge of a drop.
-  vec3 wetGlint = vec3( mix( .08 + .2 * clamp( - wetLens, 0.0, 1.0 ), .05, wetTrail ) );
+  vec3 wetGlint = vec3( mix( .045 + .2 * clamp( - wetLens, 0.0, 1.0 ) + .08 * smoothstep( .05, .5, 1.0 - dot( wetTop, normal ) ), .045, wetTrail ) );
   material.specularColor = mix( material.specularColor, wetGlint, wetOn ); material.specularColorBlended = mix( material.specularColorBlended, wetGlint, wetOn );
+  material.specularF90 = mix( material.specularF90, .6, wetOn * ( 1.0 - wetTrail ) );
 #endif
 `;
 
