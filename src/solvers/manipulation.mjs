@@ -1,7 +1,7 @@
 import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { expectPoseNames, isAdult } from '../shared/pose-names.mjs';
+import { expectPoseNames, isAdult, reflexOf } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite, pinned } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
@@ -269,7 +269,9 @@ const SQUEEZE = 1.4 * 9.81 / (2 * .8);
 export function planManipulation(human, object, options = {}) {
   checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint', 'gravity']);
   const { hand = 'right', position, route } = options;
-  const initial = structuredClone(options.pose ?? {});
+  const givenPose = options.pose ?? {}, reflex = reflexOf(givenPose);
+  const initial = structuredClone(givenPose);
+  if (reflex !== undefined) initial.reflex = reflex;
   expectPoseNames(initial);
   let { supportPoint } = options;
   if (supportPoint !== undefined && (!supportPoint?.isVector3 || ![supportPoint.x, supportPoint.y, supportPoint.z].every(Number.isFinite)))
