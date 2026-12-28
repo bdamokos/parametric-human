@@ -300,6 +300,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   const most = (duration + 6 + events.reduce((sum, e) => sum + (e.type === 'wait' ? e.seconds + 3 : 0), 0)) * HZ * SUB;
   for (let n = 0; now.clock < duration && n < most; n++) {
     if (n % SUB === 0) record();
+    while (!wait && queue.length && queue[0].at <= now.t && begin(queue[0])) queue.shift();
     if (wait) {
       standBy();
       alarm -= dt * alarm / .28; low += dt * (0 - low) / .12; nod += dt * (0 - nod) / .09;
@@ -307,8 +308,6 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
       if (queue[0]?.type === 'push' && wait && queue[0].at < now.t) throw RangeError(`The push at ${queue[0].at} s meets somebody who stands: planStandingBalance() catches that`);
       continue;
     }
-    while (queue.length && queue[0].at <= now.t && begin(queue[0])) queue.shift();
-    if (wait) continue;
     const step = steps[now.k];
     // The foot in the air.
     if (step && now.clock >= step.lift && (!air || air.k !== now.k)) { air = null; send(now.k); air ??= still(now, step, now.k); }

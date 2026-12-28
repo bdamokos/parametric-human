@@ -79,6 +79,7 @@ export function planBalanceRecovery(options) {
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
+  if (route.ground) plan.rises = climbs(plan, skeleton);
   settle(plan, skeleton, rig, found.slips);
   // Where each one happened, for a kerb, a puddle or somebody who pushes.
   plan.events = found.events.map(({ i, type, t, side, way, stands }) => {
@@ -119,19 +120,35 @@ function placeOf(plan, skeleton, rig, t) {
     const ankle = foot.ankle.clone(), planted = foot.planted && read[side].off(t) < .5;
     if (pitch !== foot.pitch) {
       const a = rolled(leg, foot.pitch, foot.toeBend), b = rolled(leg, pitch, bend);
-      ankle.add(new Vector3(0, b.height - a.height, b.forward - a.forward).applyQuaternion(face(foot.yaw)));
+      ankle.add(new Vector3(0, b.height - a.height, b.forward - a.forward).applyQuaternion(foot.lay ? face(foot.yaw).multiply(foot.lay) : face(foot.yaw)));
     }
     ankle.x += moved[side].x; ankle.z += moved[side].z; ankle.y += read[side].up(t);
-    if (route.ground && foot.planted) ankle.y += rise(route, foot.plant.position, moved[side]);
+    if (plan.rises) ankle.y += plan.rises[side](t);
     now[side] = { ...foot, planted, pitch, toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
   return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, alarm: read.alarm(t) };
 }
 
+// How much higher or lower than in the walk each foot is over time. In the air it
+// goes from the one place to the next.
+function climbs(plan, skeleton) {
+  const { read, route } = plan, step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, lists = { left: [], right: [] };
+  for (let i = 0; i < count; i++) {
+    const t = i * step, { feet } = t > plan.from ? frameOfWalk(skeleton, route, read.clock(t)) : {};
+    for (const side of sides) lists[side].push(!feet ? 0 : feet[side].planted && read[side].off(t) < .5 ? rise(route, feet[side].plant.position, { x: read[side].x(t), z: read[side].z(t) }) : null);
+  }
+  for (const list of Object.values(lists)) for (let i = 0; i < count; i++) if (list[i] === null) {
+    let end = i; while (end < count && list[end] === null) end++;
+    const from = list[i - 1] ?? 0, to = list[end] ?? from;
+    for (let k = i; k < end; k++) list[k] = from + (to - from) * smooth((k - i + 1) / (end - i + 1));
+  }
+  return Object.fromEntries(sides.map(side => [side, table(lists[side], step)]));
+}
+
 // Ground that lies higher or lower where the foot comes down instead.
 function rise({ ground }, at, by) {
   const up = ground.height(at.x + by.x, at.z + by.z) - ground.height(at.x, at.z), [x, y, z] = ground.at(at.x, at.z).normal;
-  if (Math.abs(up + (x * by.x + z * by.z) / y) > .035) throw new RangeError('The foot that catches the balance would land on a step or an edge: let it happen on level ground');
+  if (Math.min(Math.abs(up), Math.abs(up + (x * by.x + z * by.z) / y)) > .035) throw new RangeError('The foot that catches the balance would land on a step or an edge: let it happen on level ground');
   return up;
 }
 
