@@ -22,7 +22,7 @@ function before(items, time, key) {
 }
 
 function stancePitch(strike, push, u, run) {
-  const roll = mix(.57, .36, run);
+  const roll = mix(.57, .38, run);
   return strike * (1 - smooth(u / mix(.18, .24, run))) + push * smooth((u - roll) / (1 - roll));
 }
 
@@ -233,7 +233,7 @@ function level(rig, plan, frame, time, bend, side, flightEdge) {
 }
 
 function cubic(u, a, b, v, w, pushOff) {
-  const tangent = mix(u, u ** 4, pushOff) * w;
+  const tangent = mix(u, u ** 5, pushOff) * w;
   return mix(a, b, smooth(u)) + u * (1 - u) * ((1 - u) * v - tangent);
 }
 

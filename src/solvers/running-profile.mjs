@@ -26,7 +26,7 @@ export function runningProfile(length, speed, strike) {
   return { run, froude, gap, cadence: mix(walkCadence, cadence, run) / scale,
     lead: mix(.42, table(reference, .25, .213, .171), run),
     touch: mix(walk.heelStrike, touch, run), push: mix(51, table(reference, 61, 63, 66), run),
-    knee: mix(walk.loading, table(reference, 43, 45, 46), run),
+    knee: mix(walk.loading, table(reference, 43, 45, 45), run),
     tuck: mix(.09, table(reference, .25, .31, .35), run) * length,
     swingKnee: mix(walk.swing, table(reference, 93.52, 108.68, 119.12), run),
     lean: mix(2, table(reference, 7, 9, 12), run),
