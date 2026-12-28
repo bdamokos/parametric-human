@@ -26,6 +26,12 @@ export const fine = 2 * cols, layers = 2 * rows - 1;
 export const span = .28;
 const dt = 1 / 120, dressing = 110, standing = 11, turning = 16;
 const thick = .0066, close = .006;
+// From the simulated part up to where the cloth hangs from the knee.
+export const drop = .13;
+// A shin lies down only while the leg swings. The cloth goes along with it and
+// has no time to drop all the way, so its weight counts this much across. The
+// hem has nothing below to hold it out and drops on the shoe in full.
+const swing = .05;
 
 // Rows of the rotation, to turn points back and normals forth.
 function basis({ x, y, z, w }, out) {
@@ -226,6 +232,8 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
     }
   }
   let stick = grip;
+  // The kneecap pulls the front of the leg up. Behind the knee there is slack.
+  const rise = Array.from({ length: cols }, (_, i) => lerp(.1, 1, smoothstep(sin(2 * PI * i / cols), -.8, .5)));
   const old = x.slice(), turned = new Quaternion();
   function run(steps, sweeps, from, to, loose, first = 1, last = steps) {
     const { down } = to;
@@ -236,9 +244,15 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
       old.set(x);
       for (let i = 0; i < count; i++) {
         const k = 3 * i;
-        if (i >= top * cols) { x[k + 1] = rest[k + 1] + lerp(from.lift, to.lift, ramp); continue; }
+        if (i >= top * cols) {
+          x[k] = rest[k] + lerp(from.hang[0], to.hang[0], ramp);
+          x[k + 1] = rest[k + 1] + rise[i - top * cols] * lerp(from.lift, to.lift, ramp);
+          x[k + 2] = rest[k + 2] + lerp(from.hang[1], to.hang[1], ramp);
+          continue;
+        }
+        const across = lerp(1, swing, smoothstep(i / count, 0, .3));
         for (let m = 0; m < 3; m++) {
-          v[k + m] = clamp(keep * v[k + m] + 9.81 * dt * down[m], -.8, .8);
+          v[k + m] = clamp(keep * v[k + m] + 9.81 * dt * down[m] * (m === 1 && down[1] < 0 ? 1 : across), -.8, .8);
           x[k + m] += v[k + m] * dt;
         }
       }
@@ -252,6 +266,23 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
       }
       for (let k = 0; k < x.length; k++) v[k] = (x[k] - old[k]) / dt;
     }
+  }
+  // From the knee down the cloth of a leaning shin hangs plumb until it lies on
+  // the calf. This far the top row of the shell goes along, sideways.
+  function hangs({ down: [x, y, z] }) {
+    const across = hypot(x, z);
+    if (!colliders.shin || across < 1e-6) return [0, 0];
+    const u = x / across, w = z / across, plumb = y < 0 ? min(1, -drop * across / y) : 1;
+    const nearest = t => {
+      let least = thick;
+      for (let k = 3 * top * cols; k < rest.length; k += 3) least = min(least, colliders.shin.contact(rest[k] + t * u, rest[k + 1], rest[k + 2] + t * w, n));
+      return least;
+    };
+    const start = nearest(0) - 1e-4;
+    let room = 0;
+    while (room < .05 && nearest(room + .001) > start) room += .001;
+    const way = room * plumb / (room + plumb);
+    return [way * u, way * w];
   }
   // Straight out from the shin at each angle around it, and up the vamp in
   // front. Cloth goes on over the outside of the shoe this way.
@@ -277,6 +308,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
     // creases of their own from being worn. The leg then takes up the pose.
     // Nothing else is done with the shell before this is.
     dress: (made, pose) => inSteps(function* () {
+      for (const p of [made, pose]) p.hang = hangs(p);
       aim(made.turn, made.toe);
       for (let j = 0; j < top; j++, yield) for (let i = 0; i < cols; i++) {
         const k = 3 * id(i, j), a = 2 * PI * i / cols, h = j / top, u = sign * -cos(a), v = sin(a);
@@ -304,6 +336,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
     move(from, pose) {
       const own = [Float64Array.from(from.x), new Float64Array(v.length), new Float32Array(clearance.length)];
       let done = 0;
+      pose.hang = hangs(pose);
       return steps => {
         const last = min(turning, done + steps);
         [x, v, clearance] = own;

@@ -9,12 +9,12 @@ import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
 import { finish, incomplete, missing } from '../shared/pose-grid.mjs';
 import { footColliders } from './pants-contact.mjs';
-import { cols, count, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
+import { cols, count, drop, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 const { abs, atan2, floor, hypot, max, min, sign } = Math;
 export { span };
-export const fade = .08;
+export const fade = drop;
 
 // Shapes are solved at these angles in degrees and at these pulls in metres.
 // The side lean only counts past `level`, for a shin that lies down.
@@ -200,7 +200,7 @@ export function trouserBreak(figure, fit, spec) {
     leg.ball = worldPoint(figure.bones['ball_' + leg.side]).sub(leg.ankle);
     const field = new Float64Array(3 * count), near = new Float64Array(2 * count);
     const base = new Float32Array(3 * fine * layers), at = axes.map(() => 0), last = at.slice(), rate = at.slice();
-    const posed = base.slice(), moving = base.slice(), result = { posed, moving, lift: 0, held: 0 };
+    const posed = base.slice(), moving = base.slice(), result = { posed, moving };
     const foot = new Vector3(), tip = new Vector3();
     let shell, shapes, key = '';
     function gather({ x, room }, weight) {
@@ -252,10 +252,10 @@ export function trouserBreak(figure, fit, spec) {
     function* measure() {
       if (shapes) return;
       const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
-        mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
+        mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array, whole: mesh.geometry.userData.fullIndex?.array }));
       const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
         ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
-      const colliders = yield* footColliders(figure, meshes, leg, span, bow);
+      const colliders = yield* footColliders(figure, meshes, leg, span + .02, bow);
       // Someone may have finished it in the meantime.
       if (shapes) return;
       flattenBow(bow, colliders.foot, leg);
@@ -278,8 +278,7 @@ export function trouserBreak(figure, fit, spec) {
       const down = sample(turn, toe);
       const next = [...turn, ...toe, ...down, lift].map(n => n.toFixed(6)).join();
       if (next !== key && shape(turn, toe, down, lift, animated)) key = next;
-      result.lift = lift;
-      if (!animated) { posed.set(moving); result.held = lift; }
+      if (!animated) posed.set(moving);
       return result;
     };
   }
@@ -288,13 +287,14 @@ export function trouserBreak(figure, fit, spec) {
 // Bilinear weights on the refined lattice for every vertex of a panel.
 export function fitCuffs(position, fit, points) {
   return fit.legs.map(leg => {
-    const list = [], ids = [], up = new Vector3(0, 1, 0).applyQuaternion(leg.lower);
+    const list = [], ids = [];
     for (const { id, leg: owner, h, t } of points) {
       if (owner !== leg) continue;
       const u = MathUtils.euclideanModulo((t + 1) / 4, 1) * fine, v = clamp(h / span, 0, 1) * (layers - 1);
       const i = floor(u) % fine, j = min(floor(v), layers - 2);
       ids.push(3 * id, 3 * (j * fine + i), 3 * (j * fine + (i + 1) % fine));
-      list.push(u - floor(u), v - j, h > span ? 1 - smoothstep(h, span, span + fade) : -1);
+      // Above the shell the cloth goes along with its top row, less and less up to the knee.
+      list.push(u - floor(u), v - j, max(0, min(1, 1 - (h - span) / fade)) ** 1.6);
     }
     const at = Uint32Array.from(ids), weights = Float32Array.from(list), step = 3 * fine;
     const e = leg.lower, m = new Vector3(), axes = [0, 1, 2].map(k => m.set(0, 0, 0).setComponent(k, 1).applyQuaternion(e).toArray());
@@ -304,15 +304,10 @@ export function fitCuffs(position, fit, points) {
       mark(moving) { for (let k = 0; k < at.length; k += 3) moving[at[k] / 3] = 1; },
       // setPose lays out the settled leg. A step only adds what changed.
       apply(lift, animated = false) {
-        const { posed, moving, held } = leg.settle(lift, animated), buffer = position.array;
-        const raise = lift - (animated ? held : 0);
+        const { posed, moving } = leg.settle(lift, animated), buffer = position.array;
         for (let k = 0; k < at.length; k += 3) {
-          const a = at[k], l = at[k + 1], r = at[k + 2], x = weights[k], y = weights[k + 1], hung = weights[k + 2];
-          if (hung >= 0) {
-            buffer[a] += up.x * raise * hung; buffer[a + 1] += up.y * raise * hung; buffer[a + 2] += up.z * raise * hung;
-            continue;
-          }
-          const w00 = (1 - x) * (1 - y), w10 = x * (1 - y), w01 = (1 - x) * y, w11 = x * y;
+          const a = at[k], l = at[k + 1], r = at[k + 2], x = weights[k], y = weights[k + 1], share = weights[k + 2];
+          const w00 = share * (1 - x) * (1 - y), w10 = share * x * (1 - y), w01 = share * (1 - x) * y, w11 = share * x * y;
           let dx = w00 * moving[l] + w10 * moving[r] + w01 * moving[l + step] + w11 * moving[r + step];
           let dy = w00 * moving[l + 1] + w10 * moving[r + 1] + w01 * moving[l + step + 1] + w11 * moving[r + step + 1];
           let dz = w00 * moving[l + 2] + w10 * moving[r + 2] + w01 * moving[l + step + 2] + w11 * moving[r + step + 2];
