@@ -283,7 +283,7 @@ export function* steps(figure, garment) {
 // This sleeve is wide: only its back lies on the elbow, and there is more cloth
 // for the folds in the crook.
 const wide = {
-  thin: .90, point: 0, taut: .35, stiff: .009, swell: .34,
+  thin: .90, hug: 0, point: 0, taut: .35, stiff: .009, swell: .34,
   wave: .036, depth: .0075, sharp: .55, cross: .12, wander: .30,
 };
 function* fold(figure, garment, sides, room) {

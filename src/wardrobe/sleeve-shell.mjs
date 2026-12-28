@@ -35,17 +35,20 @@ function sleeveWork() {
 
   // One half of the closed arm, mirrored about the bisector. a runs from
   // the joint along the limb, w from its axis towards the crook.
-  function halfArm(profile, { point, taut, fill = 0, thin = 1 }, sign, half, reach) {
+  function halfArm(profile, { point, taut, fill = 0, thin = 1, hug = 0 }, sign, half, reach) {
     const T = tan(half), alpha = PI / 2 - half, C = cos(half), S = sin(half);
-    const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, PI / 4));
-    const mean = t => {
-      const f = min(cells, max(0, t * cells / span)), i = floor(f);
-      return girth[i] + (f - i) * (girth[i + 1] - girth[i]);
+    const measured = q => {
+      const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, q));
+      return t => {
+        const f = min(cells, max(0, t * cells / span)), i = floor(f);
+        return girth[i] + (f - i) * (girth[i + 1] - girth[i]);
+      };
     };
-    const r0 = mean(0);
+    const mean = measured(PI / 4), flat = measured(PI), r0 = mean(0);
     const closing = smoothstep(alpha, .55, 1.35);
     // A wide sleeve hangs clear of the arm until the elbow draws its back tight.
-    const drawn = lerp(1, thin, smoothstep(alpha, .1, .8)), back = a => mean(a) * lerp(drawn, 1, smoothstep(a, .02, .16)), heel = back(0);
+    // A forearm is flat behind, and cloth that hugs it lies as flat there.
+    const drawn = lerp(1, thin, smoothstep(alpha, .1, .8)), back = a => lerp(mean(a), min(mean(a), flat(a)), hug) * lerp(drawn, 1, smoothstep(a, .02, .16)), heel = back(0);
     const crook = lerp(r0 / max(S, .6), .42 * r0, smoothstep(alpha, .35, 1.30));
     // The free inside line, up to where it meets the other half.
     const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
