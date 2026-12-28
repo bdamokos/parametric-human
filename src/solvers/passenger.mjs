@@ -5,6 +5,7 @@
 // Method and sources: docs/passengers.md.
 import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { evened, mannerOf, planBalance } from './balance.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
@@ -142,6 +143,7 @@ export function planPassenger(options) {
   const life = planLife({ motion: own, duration, seed: keyOf([seed, height.toFixed(3)]), legLength: L, free: !holds.length });
   const ride = (motion, duration, holds, torn, near) => {
     const balance = planBalance({ motion: t => motion(clamp(t - manner.late, 0, duration)), duration, feet, shoe, height, mass, holds, manner, steps, room, post, letGo: torn, near });
+    if (balance.steps.length) adultsOnly(human, 'A step that catches the balance');
     const plan = { ...base, duration, balance, manner, life, shoe, hold: held, holds, arms, mass, steps: balance.steps, releases: balance.releases, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
     plan.drawn = draw(plan, rig);
     plan.low = settle(plan, rig);

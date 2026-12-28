@@ -2,6 +2,7 @@
 // on. Lies over a plan of planFootsteps() and can be read at any time in any
 // order. The physics: recovery-plan.mjs. Method and sources: docs/recovery.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { adultParents } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
@@ -59,6 +60,9 @@ function readEvent(event, L) {
   return event;
 }
 
+// Only adults lose their balance here. Anybody may wait.
+const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')) adultParents(skeleton.bones[0], 'Losing the balance'); };
+
 // `route` is the result of planFootsteps() for this skeleton. `events` happen at
 // the second `at`: { type: 'trip', way }, a toe catches, { type: 'slip', friction },
 // the next heel slides, and { type: 'push', force, seconds, height } with newtons
@@ -68,6 +72,7 @@ export function planBalanceRecovery(options) {
   expectOptions(options, ['skeleton', 'route', 'events', 'person', 'seed'], 'option for a recovery');
   if (!route?.steps?.length) throw new TypeError('Expected a route with steps, such as planFootsteps() returns');
   if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push, or a wait');
+  grownUp(skeleton, events);
   const rig = rigFor(skeleton), L = rig.legLength, height = CENTRE * L + rig.left.height, flat = v => ({ x: v.x, z: v.z });
   const walk = { duration: route.duration, steps: route.steps.map((step, i) => ({ side: step.side, kind: step.kind, lift: step.lift, land: step.land, to: flat(step.to.position), support: flat(step.support.position), yaw: route.knots[i + 1].yaw })),
     body: t => { const { center, p } = frameOfWalk(skeleton, route, t); return { x: center.x, z: center.z, yaw: p.yaw }; },
@@ -75,7 +80,7 @@ export function planBalanceRecovery(options) {
   // How this person stands at the end of the walk.
   const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
   walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
-  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: readPusher(L, person).mass, balance: route.walker.balance, seed });
+  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || events.some(e => e.type === 'push') ? readPusher(L, person).mass : 1, balance: route.walker.balance, seed });
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
@@ -212,6 +217,7 @@ export function sampleBalanceRecovery(plan, t) {
 // Poses the skeleton at time t, in place of evaluateLocomotionPose().
 export function evaluateBalanceRecovery(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
+  grownUp(skeleton, plan.events);
   const rig = rigFor(skeleton), time = clamp(t, 0, plan.duration), { read, route } = plan;
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
   const stands = time > plan.from && read.still(time) > 0 && standing(plan, skeleton, rig);

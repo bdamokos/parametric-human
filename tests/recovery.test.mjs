@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Bone, Object3D, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
@@ -96,6 +96,17 @@ test('who waits closes the feet, stands on both soles and then walks on along th
   assert.throws(() => plan({ type: 'wait', at: 2.2 }, shove('left', 80, { at: 3.5 })), /stands/);
   assert.throws(() => plan({ type: 'wait', at: 2.2, seconds: 0 }), RangeError);
   assert.throws(() => plan({ type: 'wait', at: route.duration }), RangeError);
+});
+
+// The fault: a planner that takes a bare skeleton lets a child fall about.
+test('only adults lose their balance', () => {
+  const bone = new Bone(), root = new Object3D(), skeleton = { bones: [bone] };
+  Object.defineProperty(root, Symbol.for('parametric-human.stage'), { value: 'child' });
+  root.add(bone);
+  for (const type of ['trip', 'slip', 'push']) {
+    assert.throws(() => planBalanceRecovery({ skeleton, route, events: [{ type, at: 2 }] }), /adult figures only.*child/);
+    assert.throws(() => evaluateBalanceRecovery(skeleton, { events: [{ type: 'wait' }, { type }] }, 2), /adult figures only.*child/);
+  }
 });
 
 test('trunk and arms work against the fall', () => {
