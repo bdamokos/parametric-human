@@ -175,14 +175,14 @@ export function planClip(plan, options = {}) {
   known(options, ['front', 'behind', 'at', 'by', 'side', 'hop', 'strength', 'gesture'], 'planClip');
   const { people, duration } = plan, { front = 0, at = 0, side, strength = 1, gesture = true } = options, behind = options.behind ?? people.findIndex((track, i) => i > front && !track.mate), pair = [people[front], people[behind]];
   if (pair.some(track => !track) || front === behind) throw RangeError('`front` and `behind` are places of two people in the line');
-  if (pair.some(({ person }) => person.stage !== undefined && person.stage !== 'adult')) throw new RangeError('Clipped-heel reactions are for adult figures only');
   const [a, b] = pair, by = options.by ?? (b.person.rolls ? 'case' : 'foot');
   if (!(by in MOST)) throw RangeError("Expected `by` as 'foot' or 'case'");
+  if (side && !sides.includes(side)) throw RangeError("Expected `side` as 'left' or 'right'");
+  if (!(strength > 0 && strength <= 1.2)) throw RangeError('Expected `strength` above 0, up to 1.2');
+  if (pair.some(({ person }) => person.stage !== undefined && person.stage !== 'adult')) throw new RangeError('Clipped-heel reactions are for adult figures only');
   if (by === 'case' && !b.person.rolls) throw RangeError('The one behind needs a case beside them: describeQueuer with `rolls`');
   for (const { person: { outline, support } } of pair) if (outline.rides || outline.grips || support) throw RangeError('Someone who rides, pushes or leans on a stick keeps their feet to themselves');
   if (by === 'foot' && b.person.bag) throw RangeError('The bag before their feet is in the way of the one behind');
-  if (side && !sides.includes(side)) throw RangeError("Expected `side` as 'left' or 'right'");
-  if (!(strength > 0 && strength <= 1.2)) throw RangeError('Expected `strength` above 0, up to 1.2');
   const stands = pair.map(track => track.walks.map((_, i) => standing(track, i, duration))), quiet = t => stands.every((list, i) => list.some(([from, until]) => t - BEFORE >= from && t + AFTER <= until && !(pair[i].served?.[1] < t + AFTER)));
   const others = people.filter(track => !pair.includes(track)), tick = t => Math.round(t / TICK);
   let near = false;

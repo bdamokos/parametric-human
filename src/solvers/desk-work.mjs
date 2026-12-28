@@ -239,7 +239,6 @@ const jumping = stops => t => {
 // Returns `duration`, after which it begins again, `pose(t)` for setPose, and
 // `props(t)`: the keys that are down and the place of the mouse.
 export function planDeskWork(human, options = {}) {
-  adultsOnly(human, 'Desk work');
   if (!options.backrest) return plan(human, options, 'free');
   try { return plan(human, options, 'back'); } catch (error) {
     if (!(error instanceof OutOfReach)) throw error;
@@ -255,6 +254,7 @@ function plan(human, { seat = .45, root = {}, backrest, legs, desk, keyboard, mo
   if (task === 'typing' && !keyboard?.keys) throw new RangeError('Typing needs a keyboard as { keys }. createDesk lays one out');
   if (task === 'mouse' && !mouse) throw new RangeError('Work with the mouse needs mouse as { position, size, round }. createDesk lays one out');
   if (text != null && task !== 'typing') throw new RangeError('Expected text only for typing');
+  adultsOnly(human, 'Desk work');
   desk = { depth: .7, thickness: .025, ...desk };
   const noise = channel => sampleMotorNoise(0, { seed: 'desk ' + seed, channel }).value, chance = keyOf('desk ' + seed, 27), pick = (slot, low, high) => low + (high - low) * draw(chance, slot);
   const { pose: sitting, legs: manner } = sitDown(human, { seed, seat, root, backrest, legs: legs ?? (draw(chance, 0) < .5 ? 'even' : 'split') }, sits);

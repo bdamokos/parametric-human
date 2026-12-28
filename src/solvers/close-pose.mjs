@@ -981,10 +981,7 @@ function clearElbow(plan, i, side, t, now, hung) {
 export function planClosePose(a, b, options = {}) {
   const names = ['kind', 'at', 'duration', 'seed', 'press', 'seatHeight'];
   checkObjectOptions(options, names);
-  for (const human of [a, b]) {
-    if (!human?.setPose || !human.skeleton) throw new TypeError('Expected two people of assembleHuman');
-    adultsOnly(human, 'Close poses');
-  }
+  for (const human of [a, b]) if (!human?.setPose || !human.skeleton) throw new TypeError('Expected two people of assembleHuman');
   if (a === b) throw new TypeError('Expected two different people');
   const { kind = 'embrace', at: spot = {}, seed = 0, press = .006, seatHeight } = options;
   if (!Object.hasOwn(closeScripts, kind)) throw new RangeError(`Unknown kind ${kind}. Expected ${Object.keys(closeScripts).join(', ')}`);
@@ -995,6 +992,7 @@ export function planClosePose(a, b, options = {}) {
   const { least, most } = closeScripts[kind];
   if (!(duration >= least && duration <= most)) throw new RangeError(`Expected a duration from ${least} to ${most} seconds for ${kind}`);
   if (!(press >= 0 && press <= .02)) throw new RangeError('Expected press from 0 to .02 metres');
+  for (const human of [a, b]) adultsOnly(human, 'Close poses');
   const people = [a, b].map(measure), H = (people[0].height + people[1].height) / 2;
   const script = closeScripts[kind].write({ duration, seed, heights: people.map(p => p.height / H), H, people, seatHeight });
   const count = Math.ceil(duration / .1), track = { step: duration / count, rows: Array.from({ length: count + 1 }, (_, k) => carry(script, people, duration * k / count, H)) };
