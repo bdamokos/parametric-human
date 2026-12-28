@@ -39,9 +39,10 @@ export function measureArms(skeleton, rig) {
     trunk: rig.spine.reduce((sum, { b }) => sum + length(b), Math.hypot(shoulder.y, shoulder.z)) };
 }
 
-// How far the pelvis and the chest tip for a lean of the trunk. Under load the
-// pelvis tucks in, which flattens the hollow of the back.
-export const tuck = (lean, crouch) => ({ hips: .3 * lean + (.5 - 7 * Math.max(smooth(lean / (16 * degree)), 1.5 * crouch)) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
+// How far the pelvis and the chest tip for a lean of the trunk. The pelvis goes
+// along by 2.8 of 6.7 degrees, as behind a stroller, and never by much more than 6.
+// The back takes the rest, which flattens its hollow. In a crouch the pelvis tucks in.
+export const tuck = (lean, crouch) => ({ hips: (6.2 * Math.tanh(lean / (14.5 * degree)) + .2 - 10.5 * crouch) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
 
 // Height and distance ahead of the hips where the shoulders come to be.
 export function shouldersAt({ links }, lean, crouch) {
