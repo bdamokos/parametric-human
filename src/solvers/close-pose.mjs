@@ -27,6 +27,8 @@ import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { encloses, handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf, FINGERS, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { finish } from '../shared/pose-grid.mjs';
+import { inTurn } from '../shared/spare-time.mjs';
 import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../shared/worn-surface.mjs';
 
 const { clamp } = MathUtils, degree = Math.PI / 180, sides = ['left', 'right'], who = ['a', 'b'];
@@ -571,27 +573,31 @@ function sleevePathAt(plan, u) {
 // of each. A round reads what the round before it found at the same moment and
 // at the one before. So each moment goes through all the rounds by itself, and
 // the two bodies stand there once: only their arms go through the rounds.
-function fitSleeves(plan) {
+function* fitSleeves(plan) {
   const lists = () => Object.fromEntries(sides.map(side => [side, []]));
   const paths = [0, 1, 2, 3].map(() => ({ sleevePath: lists(), guide: lists() }));
   const rounds = [[], [], [0], [1], [0], [1], [0], [0, true], [1, true]], grips = rounds.map(() => who.map(lists));
   for (const u of sleeveTimes) {
     const stood = {}, pose = ahead => poseClose(plan, u * plan.duration, ahead, stood);
-    paths.forEach((path, k) => {
+    for (const [k, path] of paths.entries()) {
       Object.assign(plan, paths[k - 1] ?? { sleevePath: undefined, guide: undefined }, { sleeveGrips: undefined });
       pose(true);
+      yield;
       sleevePathAt(plan, u).forEach((row, i) => {
         if (!row) return;
         path.sleevePath[sides[i]].push(row);
         path.guide[sides[i]].push(row.guide);
       });
-    });
+      yield;
+    }
     Object.assign(plan, paths[3]);
-    rounds.forEach(([last, still], r) => {
+    for (const [r, [last, still]] of rounds.entries()) {
       plan.sleeveGrips = grips[r - 1];
       pose(false);
+      yield;
       sleeveGripsAt(plan, u, last, still).forEach((hands, i) => sides.forEach(side => { if (hands[side]) grips[r][i][side].push(hands[side]); }));
-    });
+      yield;
+    }
   }
   plan.sleeveGrips = grips.at(-1);
 }
@@ -906,7 +912,7 @@ function wornTrunks(people) {
 
 // A capsule steers the elbow quickly. Check the last few degrees of swivel
 // against the drawn surfaces where it found very little clearance.
-function fitDanceElbows(plan, t, now) {
+function* fitDanceElbows(plan, t, now) {
   const pose = (time = t) => evaluateClosePose(plan, time);
   const times = [t, .49 * plan.duration, .525 * plan.duration];
   pose();
@@ -949,18 +955,20 @@ function fitDanceElbows(plan, t, now) {
       }
       return depth;
     };
-    const assess = () => {
+    const assess = function* () {
       let depth = 0, effort = 0;
       for (const time of times) {
         const shown = pose(time);
+        yield;
         const { elbow, shoulder } = shown[who[i]].hands[side];
         depth = Math.max(depth, measure());
         const miss = Math.max(shown.a.hands.right.positionError, shown.b.hands.left.positionError);
         effort = Math.max(effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
+        yield;
       }
       return { depth, cost: depth + effort };
     };
-    const pole = anchor.pole, first = assess();
+    const pole = anchor.pole, first = yield* assess();
     anchor.deep = first.depth;
     pose();
     if (first.depth <= .013) continue;
@@ -972,7 +980,7 @@ function fitDanceElbows(plan, t, now) {
     let best = { pole, ...first };
     for (const angle of [-7, 7, -16, 16, -28, 28, -43, 43, -63, 63]) {
       anchor.pole = pole.clone().add(radial.clone().applyAxisAngle(axis, angle * degree).sub(radial).applyQuaternion(back));
-      const { depth, cost: strain } = assess(), cost = strain + .00002 * Math.abs(angle);
+      const { depth, cost: strain } = yield* assess(), cost = strain + .00002 * Math.abs(angle);
       if (cost < best.cost) best = { pole: anchor.pole, depth, cost };
     }
     anchor.pole = best.pole;
@@ -1039,7 +1047,18 @@ function clearElbow(plan, i, side, t, now, hung) {
  * duration: seconds. seed: which small differences of timing the two have.
  * press: metres that chests give in a hug.
  */
-export function planClosePose(a, b, options = {}) {
+export const planClosePose = (a, b, options = {}) => finish(planning(a, b, options));
+
+/**
+ * The same plan, made between the frames of a page for up to `budget` milliseconds
+ * at a time. A step is one hand laid or one body posed, so most steps take about a
+ * hundredth of a second and a body in its clothes a tenth and more. The two people
+ * take up one pose after the other meanwhile: keep them out of sight until this
+ * resolves to the plan. Rejects with the reason of `signal` when that is aborted.
+ */
+export const prepareClosePose = (a, b, { signal, budget, wait, ...options } = {}) => inTurn(planning(a, b, options), { signal, budget, wait });
+
+function* planning(a, b, options) {
   const names = ['kind', 'at', 'duration', 'seed', 'press', 'seatHeight'];
   checkObjectOptions(options, names);
   for (const human of [a, b]) if (!human?.setPose || !human.skeleton) throw new TypeError('Expected two people of assembleHuman');
@@ -1054,18 +1073,35 @@ export function planClosePose(a, b, options = {}) {
   if (!(duration >= least && duration <= most)) throw new RangeError(`Expected a duration from ${least} to ${most} seconds for ${kind}`);
   if (!(press >= 0 && press <= .02)) throw new RangeError('Expected press from 0 to .02 metres');
   for (const human of [a, b]) adultsOnly(human, 'Close poses');
-  const people = [a, b].map(measure), H = (people[0].height + people[1].height) / 2;
+  const people = [];
+  for (const human of [a, b]) {
+    people.push(measure(human));
+    yield;
+  }
+  const H = (people[0].height + people[1].height) / 2;
   const script = closeScripts[kind].write({ duration, seed, heights: people.map(p => p.height / H), H, people, seatHeight });
-  const count = Math.ceil(duration / .1), track = { step: duration / count, rows: Array.from({ length: count + 1 }, (_, k) => carry(script, people, duration * k / count, H)) };
+  const count = Math.ceil(duration / .1), track = { step: duration / count, rows: [] };
+  for (let k = 0; k <= count; k++) {
+    track.rows.push(carry(script, people, duration * k / count, H));
+    yield;
+  }
   const plan = { kind, duration, at: { x, z, yaw }, people, script, track, shift: [v(), v()], anchors: [{}, {}], values: [{}, {}], height: H };
-  const t = script.contact, bodies = () => { const now = read(plan, t); people.forEach((person, i) => stand(person, now[i], t)); return now; };
+  const t = script.contact, bodies = function* () {
+    const now = read(plan, t);
+    for (const [i, person] of people.entries()) {
+      stand(person, now[i], t);
+      yield;
+    }
+    return now;
+  };
   script.prepare?.(plan, handTurn);
-  let now = bodies();
+  let now = yield* bodies();
   if (script.touching || script.near !== undefined) {
     // Keep room for the dancers' frame, but let the leader reach the back.
     const free = bringTogether(plan, t, script.touching ? press : -script.near), closer = (script.touching ? free : Math.max(-.11, free)) / 2;
     plan.shift = [v(0, 0, -closer), v(0, 0, closer)];
-    now = bodies();
+    yield;
+    now = yield* bodies();
   }
   if (kind !== 'assisted_rise') plan.trunks = wornTrunks(people);
 
@@ -1088,22 +1124,25 @@ export function planClosePose(a, b, options = {}) {
     const fingers = along && !acrossBack ? along : along && along.dot(point) > .3 ? point.lerp(along, .55) : point;
     plan.anchors[i][side] = lay(plan, i, side, { bone: on.bone, from, out: v(...lie.out).normalize().applyQuaternion(turn), fingers, press: on.press, shape: on.shape, draft });
   };
-  who.forEach((_, i) => sides.forEach(side => settle(i, side)));
-  now = bodies();
+  for (const i of [0, 1]) for (const side of sides) {
+    settle(i, side);
+    yield;
+  }
+  now = yield* bodies();
   const hung = people.map(({ human }) => Object.fromEntries(sides.map(side => [side, armBones(human, side).map(b => b.quaternion.clone())])));
   // How far a wrist is from the turn it was asked for, and how much it bends.
-  script.settle?.(plan, (i, side) => {
+  yield* script.settle?.(plan, (i, side) => {
     armBones(people[i].human, side).forEach((b, k) => b.quaternion.copy(hung[i][side][k]));
     people[i].human.bones['clavicle_' + side[0]].updateWorldMatrix(true, true);
     const { orientationError, positionError, wristFlex, wristDeviation, pronation, clearance, elbow, shoulder } = reach(plan, i, side, t, now);
     return 2 * orientationError + 10 * positionError + .45 * (wristFlex ** 2 + 2 * wristDeviation ** 2) + .04 * pronation ** 2
       + 4 * Math.max(0, -.008 - clearance) + 3 * Math.max(0, elbow.y - shoulder.y + .04)
       + .5 * Math.abs(elbow.y - shoulder.y + .095);
-  }, clasp => fitClasp(plan, clasp));
-  now = bodies();
+  }, clasp => fitClasp(plan, clasp)) ?? [];
+  now = yield* bodies();
   (script.order ?? [0, 1]).forEach(i => sides.forEach(side => reach(plan, i, side, t, now)));
-  for (let pass = 0; pass < 2; pass++) who.forEach((_, i) => sides.forEach(side => {
-    if (!plan.anchors[i][side]) return;
+  for (let pass = 0; pass < 2; pass++) for (const i of [0, 1]) for (const side of sides) {
+    if (!plan.anchors[i][side]) continue;
     const { spots, world } = script[who[i]].arms[side].on;
     // The arm that this hand lies on has turned since its place was chosen.
     if (world && kind === 'dance_hold') {
@@ -1118,8 +1157,10 @@ export function planClosePose(a, b, options = {}) {
         let along;
         for (let round = 0; round < (spot.out ? 1 : 2); round++) {
           settle(i, side, { spot, along, draft: true });
+          yield;
           if (!plan.anchors[i][side]) break;
           const tried = clearElbow(plan, i, side, t, now, hung[i][side]);
+          yield;
           const cost = tried.cost + .002 * (spot.angle ?? 0);
           if (!kept || cost < kept.cost) kept = { cost, spot, along };
           along = tried.along;
@@ -1128,6 +1169,7 @@ export function planClosePose(a, b, options = {}) {
       if (kept) settle(i, side, kept);
     }
     let best = clearElbow(plan, i, side, t, now, hung[i][side]);
+    yield;
     // Round somebody stout an arm ends nearer to the flank it comes from.
     const { slide } = script[who[i]].arms[side].on;
     if (pass && slide && best.deep > .010) {
@@ -1137,6 +1179,7 @@ export function planClosePose(a, b, options = {}) {
         settle(i, side, { out: slide ** k, draft: true });
         const next = plan.anchors[i][side] && clearElbow(plan, i, side, t, now, hung[i][side]);
         if (next && next.cost < best.cost) { best = next; out = slide ** k; }
+        yield;
       }
       if (out === 1) plan.anchors[i][side] = before;
       else settle(i, side, { out });
@@ -1145,13 +1188,13 @@ export function planClosePose(a, b, options = {}) {
     }
     plan.anchors[i][side].pole = best.pole;
     plan.anchors[i][side].deep = best.deep;
-  }));
+  }
   // Seat the visible palm and pads at the final angle of the arm.
   for (const { human } of people) drapes.get(human.skeleton)?.sleeves();
   if (plan.trunks) plan.trunks = wornTrunks(people);
-  who.forEach((_, i) => sides.forEach(side => {
+  for (const i of [0, 1]) for (const side of sides) {
     const anchor = plan.anchors[i][side];
-    if (!anchor) return;
+    if (!anchor) continue;
     const list = armBones(people[i].human, side);
     const reset = () => {
       list.forEach((b, j) => b.quaternion.copy(hung[i][side][j]));
@@ -1166,6 +1209,7 @@ export function planClosePose(a, b, options = {}) {
         reset();
       }
       const { palmGap, digitGap, thumbGap, values } = fitPads(plan, i, side, anchor);
+      yield;
       anchor.values = values ?? anchor.values;
       // The wrist may press a little into the cloth, the hand goes with it.
       // Round a dancer's side the sleeve may rest a little deeper, or the hand stands off the back.
@@ -1179,7 +1223,7 @@ export function planClosePose(a, b, options = {}) {
       anchor.matrix.setPosition(position);
       reset();
     }
-  }));
+  }
   // Fit the second hand over the sleeve after the first has been placed below.
   if (kind === 'assisted_rise') {
     for (const anchor of Object.values(plan.anchors[0])) if (anchor) carrySleeve(b, anchor);
@@ -1207,6 +1251,7 @@ export function planClosePose(a, b, options = {}) {
         const cost = 2 * hand.position.distanceTo(place) + .4 * place.distanceTo(nominal) + .20 * hand.orientationError
           + 5 * helper.positionError + .20 * helper.orientationError + .08 * hand.wristFlex ** 2 + 5 * tooNear;
         if (!best || cost < best.cost) best = { cost, specs, share, outer };
+        yield;
       }
       offer();
       const anchor = best && lay(plan, 1, side, best.specs);
@@ -1217,11 +1262,11 @@ export function planClosePose(a, b, options = {}) {
   }
 
   delete plan.trunks;
-  if (kind === 'dance_hold') fitDanceElbows(plan, t, now);
+  if (kind === 'dance_hold') yield* fitDanceElbows(plan, t, now);
   if (kind === 'assisted_rise') {
     // Seating one wrist moves the sleeve the other person is holding, and each hand
     // that settles moves the sleeve the other one lies on, so they take turns.
-    fitSleeves(plan);
+    yield* fitSleeves(plan);
     evaluateClosePose(plan, t);
   }
   return plan;

@@ -10,7 +10,7 @@ import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../src/s
 import { encloses, handSkin, poseSkin } from '../src/shared/hand-contact.mjs';
 import { FINGERS, handModel } from '../src/shared/hand-model.mjs';
 import { bodyCapsules } from '../src/solvers/body-capsules.mjs';
-import { evaluateClosePose, planClosePose } from '../src/solvers/close-pose.mjs';
+import { evaluateClosePose, planClosePose, prepareClosePose } from '../src/solvers/close-pose.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { callsOf } from './support/work.mjs';
@@ -541,6 +541,40 @@ test('close poses move smoothly, in any order, over feet that stay', { skip }, (
     const foot = [.45, .5, .55, .6, .65].map(u => { evaluateClosePose(plan, u * plan.duration); return at(a.bones.foot_l); });
     assert.ok(largest(foot.map(p => p.distanceTo(foot[0]))) < .004, 'a foot slides');
   }
+}));
+
+// Catches a plan made between frames that is another plan than the one made at once,
+// one that keeps the page for a long part of the work in one turn (counted in whole
+// poses, since each takes a tenth of a second and more), and one that goes on
+// after it has been stopped.
+test('a hug planned between frames is the same hug, in turns of one pose at most', { skip }, check => couple(...cast[0], async (a, b) => {
+  const options = { kind: 'embrace', at: { x: 1, z: -2, yaw: 70 } };
+  const shape = plan => [.2, .5, .8].flatMap(u => {
+    evaluateClosePose(plan, u * plan.duration);
+    return [a, b].flatMap(human => human.skeleton.bones.flatMap(bone => bone.matrixWorld.elements));
+  });
+  const atOnce = shape(planClosePose(a, b, options));
+  let poses = 0, turns = 0, most = 0, before = 0;
+  for (const human of [a, b]) {
+    const { setPose } = human;
+    human.setPose = entry => { poses++; return setPose(entry); };
+  }
+  // With hardly any time for a turn, each turn is one step of the work.
+  const wait = () => {
+    turns++;
+    most = Math.max(most, poses - before);
+    before = poses;
+  };
+  const plan = await prepareClosePose(a, b, { ...options, budget: 1e-6, wait });
+  check.diagnostic(`${turns} turns, ${poses} whole poses`);
+  assert.ok(most <= 1, most + ' whole poses in one turn');
+  assert.ok(turns > 100, `the whole plan in ${turns} turns`);
+  assert.deepEqual(shape(plan), atOnce);
+  const stop = new AbortController();
+  turns = 0;
+  await assert.rejects(prepareClosePose(a, b, { ...options, budget: 1e-6, signal: stop.signal, wait() { if (++turns === 5) stop.abort(new Error('not wanted')); } }), /not wanted/);
+  assert.equal(turns, 5);
+  await assert.rejects(prepareClosePose(a, b, { kind: 'wrestle' }), /Expected embrace, dance_hold, assisted_rise/);
 }));
 
 test('close poses name what they do not know', { skip }, () => couple(...cast[0], (a, b) => {

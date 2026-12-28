@@ -293,7 +293,7 @@ function danceHold({ duration: D, seed }) {
     plan.people.forEach(({ human }) => human.root.updateMatrixWorld(true));
   };
   // Turn the joined hands until both wrists can follow them.
-  script.settle = (plan, strain, fit) => {
+  script.settle = function* (plan, strain, fit) {
     let best;
     const testArm = (i, angle) => {
       swivel[i] = angle;
@@ -312,6 +312,7 @@ function danceHold({ duration: D, seed }) {
           way = [aside, ahead, spin, separation, aboveShoulder];
           const a = testArm(0, 0), b = testArm(1, 0);
           candidates.push({ way, cost: a.cost + b.cost + armRoom(a.arm, b.arm) + preference(way, held) });
+          yield;
         }
       }
       candidates.sort((a, b) => a.cost - b.cost);
@@ -320,6 +321,7 @@ function danceHold({ duration: D, seed }) {
         swivel = [0, 0];
         const angles = [0, -.35, .35, -.7, .7, -1.05, 1.05];
         const [lead, follow] = [0, 1].map(i => angles.map(angle => testArm(i, angle)));
+        yield;
         for (const a of lead) for (const b of follow) {
           const cost = a.cost + b.cost + armRoom(a.arm, b.arm) + preference(way, held);
           if (!best || cost < best.cost) best = { cost, way, held, swivel: [a.angle, b.angle] };

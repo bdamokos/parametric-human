@@ -2166,6 +2166,7 @@
     ],
     "./solvers/close-pose": [
       "planClosePose",
+      "prepareClosePose",
       "evaluateClosePose"
     ],
     "./solvers/habits": [
