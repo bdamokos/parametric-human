@@ -5,12 +5,13 @@ import { contract } from '../contract.mjs';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { partClothes } from './away.mjs';
 import { unwrap } from './charts.mjs';
-import { lies, packCloth, packRest } from './cloth.mjs';
+import { lies, packCloth, packRest, togetherIn } from './cloth.mjs';
 import { createFlow } from './flow.mjs';
 import { hairStyle, lying, packKeys, snap } from './keys.mjs';
 import { alongOf, restOf } from './look.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
+import { overClothes } from './over.mjs';
 import { createRays } from './rays.mjs';
 import { anyLayer, onLayer, shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
@@ -190,13 +191,15 @@ function turningIn(human, things, clips) {
 // clip is made just for that and once more to be recorded: a bag stays where
 // the last pose has put it, also through the clips that follow.
 function* glance(human, things, clips, count = 8) {
+  const over = overClothes(human);
   for (const source of Object.values(clips)) {
     const clip = typeof source === 'function' ? source(human) : source;
     let again = false;
     try {
       for (let i = 0; i < count; i++) {
-        clip.pose(human, clip.duration * i / count);
+        over.bare(() => clip.pose(human, clip.duration * i / count));
         settle(human, things);
+        over.lay();
         yield;
       }
       again = clip === source;
@@ -385,11 +388,11 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     solved = solve(count);
   }
   spread(weights, limit, source, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
-  const recorded = {}, dressed = watched.find(([, { worn }]) => worn)?.[1].worn[0];
+  const recorded = {}, dressed = watched.find(([, { worn }]) => worn)?.[1].worn[0], groups = togetherIn(human.lod[0]);
   for (const [name, { frames: list, worn, ...clip }] of watched) {
     const data = new Float32Array(12 * count * list.length);
     list.forEach((frame, f) => data.set(solved[frames.indexOf(frame)], 12 * count * f));
-    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data, ...worn && { cloth: packCloth(worn, dressed) } };
+    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data, ...worn && { cloth: packCloth(worn, dressed, groups) } };
   }
   const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
   if (looks) {
@@ -499,14 +502,15 @@ function carryThings({ joints, target }, turned, rest, { first, weights, limit }
 function watch(human, source, things, bones, inverse, track, cloth, solid) {
   const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.ceil(duration * 30)), loop = true } = clip;
   const { settle: runUp = 0, steps } = clip, flow = runUp ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, runUp, steps) : clip.pose(human, t));
-  const hips = human.bones.pelvis ?? human.root, whole = [human.root, ...things], back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
+  const over = overClothes(human), hips = human.bones.pelvis ?? human.root, whole = [human.root, ...things], back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
   // A loop runs on a little and fades that into its start, so cloth that
   // isn't quite back where it was doesn't jump.
   const seam = loop ? Math.min(4, frames >> 2) : 0, step = duration / (loop ? frames : frames - 1), list = [];
   try {
     for (let f = 0; f < frames + seam; f++) {
-      pose(step * f);
+      over.bare(() => pose(step * f));
       settle(human, things);
+      over.lay();
       list.push({ at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track(), keys: runUp && snap(human.skeleton.bones), whole: whole.map(o => o.matrixWorld.clone()), worn: cloth && runUp ? lies(human.lod[0]) : [] });
     }
   } finally {

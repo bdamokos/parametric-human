@@ -2,7 +2,7 @@
 // and over both shoulders, bound edges and a zip or hook-and-loop front.
 import { Color, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { Cloth, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
+import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
 import { along, curve, place } from './sew.mjs';
 import { zipper } from './notions.mjs';
 
@@ -57,12 +57,12 @@ export function* vest({ figure, form, work, options, own }) {
   const lapped = options.closure === 'velcro', close = lapped ? null : zipper(work, { color: '#22262a' }), rim = lapped && work.tape(edge, 40, { color: bound, thick: .0016, spans: 2, length: .5 });
   yield;
   let long;
-  return function fit() {
+  return function* fit() {
     const { body, hip, flexed } = form, seated = smooth(flexed, .6, 1.2), waist = body.level(-form.local(form.at.spine_01).y);
     long ??= hip + .045 + form.local(form.at.spine_01).y;
     // Beside the arms it closes in below the shoulder.
     const pit = body.level(-min(form.local(form.at.upperarm_l).y, form.local(form.at.upperarm_r).y) + .12), beside = (u, v) => lerp(.09, .8, smooth(abs(sin(u / columns * tau)), .6, .92) * (1 - smooth(v, pit, pit + 9)));
-    const map = hang(body, { ease: .006, fall: beside, soft: 10 + 10 * seated, cinch: form.belted, lift: (u, v) => {
+    const map = yield* hang(body, { ease: .006, fall: beside, soft: 10 + 10 * seated, cinch: form.belted, lift: (u, v) => {
       // Soft vertical folds below the chest.
       const a = u / columns * tau, low = smooth(v, body.top + 14, waist + 6);
       return low * (.0022 + .0022 * sin(7 * a + 1.3) + .0016 * sin(13 * a + .05 * v));
@@ -77,7 +77,7 @@ export function* vest({ figure, form, work, options, own }) {
     // front hangs straight down to the lap, instead of turning along it.
     const bend = Math.floor(body.row(body.spans[0].length)), stop = body.row(hip - .05);
     const straight = u => smooth(cos(u / columns * tau), .15, .75);
-    const skin = new Cloth(body, map, points => {
+    const skin = yield* clothOn(body, map, points => {
       if (!seated) return;
       const p = vec(), q = vec();
       for (let u = 0; u < columns; u++) {
@@ -135,6 +135,7 @@ export function* vest({ figure, form, work, options, own }) {
         const u = lerp(over ? lap : middle, side, s), base = skin.below(u, (k ? level : hem)(u), -.055 - .13 * k);
         return [u, base];
       }), .025, s => .0033 + .0001 * k + up(s))));
+      yield;
     }
     close?.lay(skin, t => [0, lerp(hem(0) - .5, outlineTop(form, skin), t)], .006);
     // The bands and the lapped edge are part of the thickness.

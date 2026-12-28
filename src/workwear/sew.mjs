@@ -277,6 +277,7 @@ export class Work {
       const mesh = bindGarment(figure, geometry, this.own(material));
       mesh.name = material.name + (this.socket && '_' + this.socket);
       mesh.userData.contact = false;
+      mesh.userData.overClothes = true;
       mesh.frustumCulled = false;
       this.meshes.push({ mesh, geometry, pieces, keys });
     }

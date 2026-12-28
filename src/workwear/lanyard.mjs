@@ -1,7 +1,7 @@
 // A woven neck strap with a swivel clip and a badge card in a clear holder.
 import { Color, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { Cloth, columns, hang, lerp, smooth, vec } from './form.mjs';
+import { clothOn, columns, hang, lerp, smooth, vec } from './form.mjs';
 import { along, curve, taut } from './sew.mjs';
 import { at, frame, plate, turned } from './notions.mjs';
 
@@ -27,8 +27,8 @@ export function* lanyard({ figure, form, work, options, own }) {
     work.solid(clear, [plate(W + 7, H + 12, 2.6, { r: 4.5, bevel: .7 }).translate(0, -34 - H / 2, -.8)], null, { color: new Color('#ffffff') }),
   ];
   yield;
-  return function fit() {
-    const { body, neck } = form, map = hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = new Cloth(body, map), out = [0, 0, 0], p = vec(), n1 = vec();
+  return function* fit() {
+    const { body, neck } = form, map = yield* hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = yield* clothOn(body, map), out = [0, 0, 0], p = vec(), n1 = vec();
     const locate = q => { form.world(...q, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
     const chest = form.local(form.at.spine_03).y, end = [0, chest - .1, .14], under = form.collared, back = under ? [0, neck.y - .012, neck.z - .11] : [0, neck.y - .012, neck.z - .095];
     for (const { way, tape } of straps) {
@@ -52,6 +52,7 @@ export function* lanyard({ figure, form, work, options, own }) {
         };
       }
       tape.lay(frames);
+      yield;
     }
     // The badge hangs straight down and lies on the chest or the belly below.
     const [u, v] = locate(end), top = cloth.point(u, v), n = cloth.normal(u, v), x = body.left.clone(), down = vec(0, -1, 0);

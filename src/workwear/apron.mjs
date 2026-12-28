@@ -2,7 +2,7 @@
 // waist ties run round the back into a bow.
 import { Color, CylinderGeometry, Matrix4, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { Cloth, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
+import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
 import { along, curve, place, stand, taut } from './sew.mjs';
 import { frame, turned } from './notions.mjs';
 
@@ -31,7 +31,7 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
   const slide = bib ? work.solid(steel, [frame(26, 14, 2.4, 2, { r: 2 })], null, { color: brass }) : null;
   yield;
   let length;
-  return function fit() {
+  return function* fit() {
     const { body: tube, hip, flexed, neck, at } = form, down = min(form.waist - .035, -form.local(at.spine_01).y - .012), waist = tube.level(down, true), chest = form.local(at.spine_03).y;
     const seated = smooth(flexed, .6, 1.2);
     length ??= hip - down + (bib ? .98 : .72) * at.thigh_l.distanceTo(at.calf_l);
@@ -39,7 +39,7 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
       const a = u / columns * tau, low = smooth(v, waist + 14, waist + 60) * (1 - .7 * seated);
       return low * (.004 + .0045 * sin(9 * a + .7) + .003 * sin(17 * a + 2.1)) + (1 - smooth(abs(v - waist - 6), 2, 14)) * .0016 * (1 + sin(38 * a));
     };
-    const map = hang(tube, { ease: .005, fall: .13, soft: 7, cinch: waist, lift: flute }), skin = new Cloth(tube, map), out = [0, 0, 0], p = vec();
+    const map = yield* hang(tube, { ease: .005, fall: .13, soft: 7, cinch: waist, lift: flute }), skin = yield* clothOn(tube, map), out = [0, 0, 0], p = vec();
     const locate = q => { form.world(...q, p); tube.locate(p.x, p.y, p.z, false, out); return [out[0] > half ? out[0] - columns : out[0], out[1]]; };
     // Half the width of the cloth in metres, down from its top.
     const top = bib ? locate([0, chest + .055, .14])[1] : waist, side = bib ? .3 : .31;
@@ -53,6 +53,7 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
     body.lay((s, t, a, b) => { place(skin, ...spot(s, t), .0016, a, b); });
     const run = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
     const rims = [s => spot(s, .012), t => spot(.985, t), s => spot(s, .985), t => spot(.015, t)], inner = [s => spot(lerp(.02, .98, s), .026), t => spot(.965, lerp(.02, .975, t)), s => spot(lerp(.03, .97, s), .966), t => spot(.035, lerp(.02, .975, t))];
+    yield;
     rims.forEach((line, k) => { hems[k].lay(along(skin, run(60, line), .0095, .0017)); lines[k].lay(along(skin, run(60, inner[k]), .0005, .002)); });
     // One wide pocket, sewn down the middle.
     const high = share + (1 - share) * (bib ? .1 : .14), low = high + (1 - share) * .3, hold = (s, t) => { const v = lerp(high, low, t), w = (bib ? .165 : .19) / max(.1, wide(v)); return spot(.5 + (s - .5) * w, v); };
@@ -63,7 +64,8 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
     pocketLines[2].lay(along(skin, run(40, s => hold(lerp(.02, .98, s), .97)), .0005, .0038));
     waistband?.lay(along(skin, run(80, s => { const u = lerp(edge(1, 0), edge(0, 0), s); return [u, waist + 2.2]; }), .019, .0022));
     // Ties round the back, a bow with two loops and two ends.
-    const tight = new Cloth(tube, hang(tube, { ease: .0022, fall: .25, soft: 4, cinch: waist }));
+    yield;
+    const tight = yield* clothOn(tube, yield* hang(tube, { ease: .0022, fall: .25, soft: 4, cinch: waist }));
     ties.forEach((strip, k) => {
       const way = k ? -1 : 1, from = edge(k, share + .008);
       strip.lay(along(tight, run(50, t => [lerp(from - way * 1.2, way * half, t), waist + 1.5 + 1.6 * sin(PI * t)]), bib ? .0085 : .012, .003));
@@ -94,7 +96,8 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
       strip.lay(frames);
     });
     if (bib) {
-      const over = new Cloth(tube, hang(tube, { ease: .003, fall: .9, soft: 9 }));
+      yield;
+      const over = yield* clothOn(tube, yield* hang(tube, { ease: .003, fall: .9, soft: 9 }));
       // One line from corner to corner, drawn tight behind the neck, so that the
       // two halves of the strap meet without a point.
       const halves = straps.map((_, k) => {

@@ -8,12 +8,15 @@ import { createIdleLife } from '../solvers/idle-life.mjs';
 import { planStanding } from '../solvers/ways-to-stand.mjs';
 import { mix, snap } from './keys.mjs';
 import { inManner, mannerOf } from './manner.mjs';
+import { overClothes } from './over.mjs';
 
 // Solve a pose for every frame ahead. A figure that travels goes on from where
 // the round before left it.
-function record({ root, bones: { pelvis }, skeleton }, { duration, frames }, solve) {
+function record(human, { duration, frames }, solve) {
+  const { root, bones: { pelvis }, skeleton } = human, over = overClothes(human);
   const joints = [root, ...skeleton.bones], hips = joints.indexOf(pelvis), keys = Array.from({ length: frames + 1 }, (_, f) => {
-    solve(duration * f / frames);
+    const put = () => solve(duration * f / frames);
+    f < frames ? over.bare(put) : put();
     return snap(joints);
   }), stride = keys[frames][hips].at.clone().sub(keys[0][hips].at);
   return t => {

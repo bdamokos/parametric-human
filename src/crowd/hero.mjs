@@ -10,6 +10,7 @@ import { createDrape } from './drape.mjs';
 import { liveFace } from './face.mjs';
 import { createFlow } from './flow.mjs';
 import { turnFigure } from './look.mjs';
+import { overClothes } from './over.mjs';
 import { createRehearsal } from './rehearse.mjs';
 import { createTapes } from './tape.mjs';
 import { createVeil } from './veil.mjs';
@@ -176,21 +177,24 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // Cloth and hair move where the figure moves: across the scene. The solver
   // works on the meshes that show, so the light ones have tapes of their own.
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
+  // What it wears over its clothes is laid here and not by the poses of clips.
+  const over = overClothes(human), layered = !read && over.any;
+  if (layered) over.hold(true);
   // The bake may have worked out the cloth of every clip already.
   const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
   const flow = settles ? createFlow(human, put, !ready) : null, drape = flow && ready ? createDrape(human.lod[0], member.person, names) : null;
   const detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]);
-  const racks = flow && !drape && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  const racks = (flow || layered) && !drape && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh && (flow || mesh.userData.overClothes))), { of: {} }));
   let wardrobe = racks?.[light()];
   const tapeOf = (rack, clip) => {
-    const { duration, frames } = member.person.clips[clip];
-    return rack.of[clip] ??= rack.tape(Math.max(frames, 8 * duration));
+    const { duration, frames, loop } = member.person.clips[clip];
+    return rack.of[clip] ??= rack.tape(Math.max(frames, 8 * duration), loop);
   };
   if (known) sender.load(known);
   flow?.prepare();
   // Whoever brings no cloth along works it out while nobody looks.
-  const rehearsal = read || drape || !motionStates.get(human)?.dressed ? null : createRehearsal(human, {
-    clips, person: member.person, flow, settles, pose, tapes: () => {
+  const rehearsal = read || drape || !layered && !motionStates.get(human)?.dressed ? null : createRehearsal(human, {
+    clips, person: member.person, flow, over, put, settles, pose, tapes: () => {
       const rack = racks?.[light()];
       return rack && { get: clip => tapeOf(rack, clip), show(tape, at) { rack.play([{ tape, at, share: 1 }]); rack.restore(); } };
     },
@@ -212,6 +216,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
     seat.traverse(({ isMesh, isSkinnedMesh, geometry }) => { if (isMesh && !isSkinnedMesh && !geometry.boundingSphere) geometry.computeBoundingSphere(); });
   }
   const playing = seconds => [...new Set(moments(seconds).filter(has).map(({ clip }) => clip))];
+  // Whether that has its cloth, or every clip if something goes over the clothes:
+  // laying it takes longer than a picture has.
+  const prepared = seconds => rehearsal.ready(layered ? names : playing(seconds), light());
   // The moment of the last picture, and whether the figure needs its cloth and
   // hair to catch up with it from there on.
   let clock = 0, closing = false;
@@ -241,12 +248,24 @@ export function createHero(root, member, human, { clips, read, things, height, b
     ran = settles;
     run = NaN;
   }
+  function swap(rack) {
+    if (wardrobe === rack) return;
+    wardrobe.restore();
+    wardrobe = rack;
+    taped = since = 0;
+  }
+  // The moments on tapes of what it plays.
+  const onTape = seconds => plays(seconds).map(({ clip, at, share }) => ({ clip, tape: tapeOf(wardrobe, clip), at: at / member.person.clips[clip].duration, share, loop: member.person.clips[clip].loop }));
+  const complete = list => list.every(({ tape }) => tape.full);
+  // Lay what it wears over its clothes, from tapes if they have it: that takes
+  // far longer than the rest.
+  function overlay(list) {
+    if (!layered) return;
+    if (complete(list)) wardrobe.play([], list);
+    else over.lay();
+  }
   function dress(seconds, dt, calm, { wait, turn, first, shown }) {
-    if (racks && wardrobe !== racks[light()]) {
-      wardrobe.restore();
-      wardrobe = racks[light()];
-      taped = since = 0;
-    }
+    if (racks) swap(racks[light()]);
     const late = !wait && ran < settles, known = calm && !!racks && plays(seconds).every(({ clip }) => tapeOf(wardrobe, clip).full);
     if (wait || late) {
       wardrobe?.restore();
@@ -263,12 +282,13 @@ export function createHero(root, member, human, { clips, read, things, height, b
     if (drape) {
       if (!wait && !late) flow.step(seconds, false);
       drape.play(plays(seconds).map(({ clip, at, share }) => ({ clip, at: at / member.person.clips[clip].duration, share })));
+      return;
     }
-    if (drape || wait || late && !(known && ran >= settles)) return;
-    const list = plays(seconds).map(({ clip, at, share }) => {
-      const { duration, loop } = member.person.clips[clip];
-      return { clip, tape: tapeOf(wardrobe, clip), at: at / duration, share, loop };
-    }), full = list.filter(({ tape }) => tape.full);
+    const list = onTape(seconds), full = list.filter(({ tape }) => tape.full);
+    if (wait || late && !(known && ran >= settles)) {
+      if (ran >= settles) overlay(list);
+      return;
+    }
     const have = full.reduce((sum, { share }) => sum + share, 0), want = calm ? have : 0;
     taped = Math.min(have, cover ? taped + Math.max(-dt / change, Math.min(dt / change, want - taped)) : want);
     // Cloth that hangs still needs no more than its clip asks for.
@@ -281,7 +301,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
     } else if (turn && !idle) {
       const begin = performance.now();
       wardrobe.restore();
-      const swung = flow.step(seconds, true, pace), took = performance.now() - begin;
+      const swung = flow.step(seconds, true, pace);
+      if (layered && !complete(list)) over.lay();
+      const took = performance.now() - begin;
       hero.cost = hero.cost ? hero.cost + .2 * (took - hero.cost) : took;
       hero.solved = seconds;
       ran = swung || cover ? ran + swung : 0;
@@ -291,7 +313,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (shown) flow.step(seconds, false);
       return;
     }
-    if (taped) wardrobe.play(full.map(({ tape, at, share }) => ({ tape, at, share: taped * share / have })));
+    const above = layered && complete(list) ? list : [];
+    if (taped || above.length) wardrobe.play(taped ? full.map(({ tape, at, share }) => ({ tape, at, share: taped * share / have })) : [], above);
   }
 
   const hero = {
@@ -310,7 +333,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     get large() { return sender.large; },
     load: stage => sender.load(stage),
     // Whether the cloth of what it plays is still being worked out.
-    get prepares() { return !!rehearsal && !rehearsal.ready(playing(clock), light()); },
+    get prepares() { return !!rehearsal && !prepared(clock); },
     // Spend a few milliseconds on that, out of sight. False if there is nothing
     // to do at the moment. Clips that it doesn't play yet wait until there is
     // `time`.
@@ -354,7 +377,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
         return 0;
       }
       // Folds that are missing would hold up the picture that needs them first.
-      const sure = wait || cover > 0 || !rehearsal || rehearsal.ready(playing(seconds), light());
+      const sure = wait || cover > 0 || !rehearsal || prepared(seconds);
       if (closing = sure) rehearsal?.stop();
       const gap = seconds - last, dt = gap >= 0 && gap < 1 ? gap : 0;
       last = seconds;
@@ -386,7 +409,13 @@ export function createHero(root, member, human, { clips, read, things, height, b
         end = seconds;
         if (sure) dress(seconds, dt, calm, { wait, turn, first, shown: cover > 0 || room && target > 0 });
         was.copy(member.position);
-      } else if (sure) put(seconds);
+      } else if (sure) {
+        put(seconds);
+        if (layered) {
+          swap(racks[light()]);
+          overlay(onTape(seconds));
+        }
+      }
       if (!wait && (!sure || ran < settles)) return 0;
       cover = wait ? target : Math.min(1, cover + (room && target ? dt : -dt) / (all ? fade : change));
       if (cover < 0) cover = 0;
@@ -410,6 +439,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       for (const { userData } of hands) delete userData.stillness;
       wardrobe?.restore();
       drape?.free();
+      if (layered) over.hold(false);
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);

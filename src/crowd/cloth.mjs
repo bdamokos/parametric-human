@@ -7,7 +7,13 @@
 // this share of how far the garment swings.
 const enough = .001, swung = .01;
 
-export const worn = mesh => mesh.isMesh && /^Garment_(?!feet)/.test(mesh.material.name);
+export const worn = mesh => mesh.isMesh && (/^Garment_(?!feet)/.test(mesh.material.name) || !!mesh.userData.overClothes);
+// The garments among some meshes in groups, by their numbers. A coat, its seams
+// and its buttons share their movements, or a seam would sink into the cloth.
+export function togetherIn(meshes) {
+  const garments = meshes.filter(worn), over = garments.flatMap(({ userData }, i) => (userData.overClothes ? [i] : []));
+  return [...garments.flatMap(({ userData }, i) => (userData.overClothes ? [] : [[i]])), ...over.length ? [over] : []];
+}
 
 // Vectors that a symmetric matrix only stretches, by falling stretch.
 function components(rows) {
@@ -44,9 +50,16 @@ export const unpackRest = rest => rest.map(({ places, normals }) => [places, nor
 
 // A round from the frames of a clip, for every garment: which corners move away
 // from `rest`, their mean and their movements, places in metres before normals.
-export function packCloth(frames, rest) {
-  return rest.map(([still], mesh) => {
-    const shapes = frames.map(frame => frame[mesh]), at = [];
+// Garments of a group have the same movements at the same times.
+export function packCloth(frames, rest, groups = rest.map((_, mesh) => [mesh])) {
+  const packed = [];
+  for (const group of groups) packTogether(frames, rest, group).forEach((garment, i) => { packed[group[i]] = garment; });
+  return packed;
+}
+
+function packTogether(frames, rest, group) {
+  const garments = group.map(mesh => {
+    const [still] = rest[mesh], shapes = frames.map(frame => frame[mesh]), at = [];
     for (let v = 0; v < still.length; v += 3) if (shapes.some(([p]) => Math.abs(p[v] - still[v]) + Math.abs(p[v + 1] - still[v + 1]) + Math.abs(p[v + 2] - still[v + 2]) > 5e-5)) at.push(v / 3);
     const [places, normals] = [0, 1].map(kind => {
       const rows = shapes.map(shape => Float32Array.from({ length: 3 * at.length }, (_, i) => shape[kind][3 * at[Math.floor(i / 3)] + i % 3])), mean = new Float32Array(3 * at.length);
@@ -54,19 +67,28 @@ export function packCloth(frames, rest) {
       for (const row of rows) for (let i = 0; i < mean.length; i++) row[i] -= mean[i];
       return { rows, mean };
     });
-    const found = components(places.rows.map(a => places.rows.map(b => { let sum = 0; for (let i = 0; i < a.length; i++) sum += a[i] * b[i]; return sum; })));
-    const left = places.rows.map(row => row.slice()), least = enough + swung * missed(left), times = [], moves = [];
-    for (const { vector } of found) {
-      if (missed(left) < least) break;
+    return { at, places, normals, left: places.rows.map(row => row.slice()), moves: [] };
+  });
+  const found = components(frames.map((_, f) => frames.map((_, g) => {
+    let sum = 0;
+    for (const { places: { rows: { [f]: a, [g]: b } } } of garments) for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+    return sum;
+  })));
+  const off = () => missed(garments.flatMap(({ left }) => left)), least = enough + swung * off(), times = [];
+  for (const { vector } of found) {
+    if (off() < least) break;
+    for (const { at, normals, left, moves } of garments) {
       const [place, normal] = [left, normals.rows].map(rows => {
         const move = new Float32Array(3 * at.length);
         rows.forEach((row, f) => { for (let i = 0; i < move.length; i++) move[i] += vector[f] * row[i]; });
         return squeeze(move, Int8Array);
       });
       left.forEach((row, f) => { for (let i = 0; i < row.length; i++) row[i] -= vector[f] * place.scale * place.data[i]; });
-      times.push(...vector);
       moves.push(place, normal);
     }
+    times.push(...vector);
+  }
+  return garments.map(({ at, places, normals, moves }) => {
     const means = [squeeze(places.mean, Int16Array), squeeze(normals.mean, Int8Array)];
     return { at: Uint32Array.from(at), places: means[0].data, normals: means[1].data, times: Float32Array.from(times), scales: Float32Array.from([...means, ...moves], ({ scale }) => scale), moves: Int8Array.from(moves.flatMap(({ data }) => Array.from(data))) };
   });

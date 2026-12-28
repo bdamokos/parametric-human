@@ -9,9 +9,13 @@ const gap = 2;
 // either way in steps of a sixteenth of a millimetre.
 const grain = 2 ** -14, most = 32767;
 
+//
+// What a figure wears over its clothes follows from its pose alone, so it can come
+// from a tape while the clothes below do not.
 export function createTapes(meshes) {
   // `at` lists where in the arrays something moves, in the order it was found.
-  const parts = meshes.map(({ geometry: { attributes: { position, normal } } }) => ({
+  const parts = meshes.map(({ geometry: { attributes: { position, normal } }, userData }) => ({
+    over: !!userData.overClothes,
     attributes: [position, normal].filter(Boolean), since: position.version, rest: null, known: new Uint8Array(position.count), at: new Uint32Array(0),
   }));
   for (const part of parts) part.rest = part.attributes.map(({ array }) => array.slice());
@@ -46,8 +50,9 @@ export function createTapes(meshes) {
 
   return {
     get bytes() { return parts.reduce((sum, { at }) => sum + 4 * at.length, 0); },
-    // A tape for a clip of so many frames. Moments on it run from 0 to 1.
-    tape(frames) {
+    // A tape for a clip of so many frames. Moments on it run from 0 to 1, where a
+    // `loop` goes on at 0.
+    tape(frames, loop = true) {
       frames = Math.max(8, Math.ceil(frames));
       const cells = [];
       let taken = [];
@@ -66,24 +71,27 @@ export function createTapes(meshes) {
           }
           cells[cell] = { at, values };
           taken = Object.values(cells);
-          this.full = taken.every(({ at }, i) => (i + 1 < taken.length ? taken[i + 1].at : taken[0].at + 1) - at <= gap / frames);
+          this.full = taken.every(({ at }, i) => (i + 1 < taken.length ? taken[i + 1].at : loop ? taken[0].at + 1 : 1) - at <= gap / frames);
         },
         // The two samples around a moment and how far it is between them.
         around(at) {
-          const next = taken.findIndex(sample => sample.at > at), a = taken.at(next < 0 ? -1 : next - 1), b = taken[Math.max(0, next)], turn = v => v - Math.floor(v);
+          const next = taken.findIndex(sample => sample.at > at), a = taken.at(next < 0 ? -1 : next - 1), b = next < 0 && !loop ? a : taken[Math.max(0, next)], turn = v => v - Math.floor(v);
           return [a.values, b.values, a === b ? 0 : turn(at - a.at) / turn(b.at - a.at)];
         },
       };
     },
     // Show moments of tapes, each with its share. What is left of a whole goes
-    // to the cloth as it lies in the meshes now.
-    play(list) {
-      const shows = list.map(({ tape, at, share }) => [...tape.around(at), share]);
-      let left = Math.max(0, 1 - list.reduce((sum, { share }) => sum + share, 0));
-      if (left < 1e-6) left = 0;
+    // to the cloth as it lies in the meshes now. What is worn over it has an
+    // `over` of its own.
+    play(list, over = list) {
+      const [below, above] = [list, over].map(list => {
+        const left = Math.max(0, 1 - list.reduce((sum, { share }) => sum + share, 0));
+        return { shows: list.map(({ tape, at, share }) => [...tape.around(at), share]), left: left < 1e-6 ? 0 : left };
+      });
       own ??= parts.map(part => read(part, part.attributes.map(({ array }) => array)));
-      parts.forEach(({ attributes, at, rest }, p) => {
-        if (at.length) attributes.forEach((attribute, s) => {
+      parts.forEach(({ attributes, at, rest, over }, p) => {
+        const { shows, left } = over ? above : below;
+        if (at.length && shows.length) attributes.forEach((attribute, s) => {
           const { array } = attribute, still = rest[s];
           shows.forEach(([from, to, t, share], turn) => {
             const a = from[p][s], b = to[p][s], known = Math.min(a.length, b.length), keep = turn ? 1 : left, u = share * (1 - t) * grain, v = share * t * grain;

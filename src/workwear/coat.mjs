@@ -3,7 +3,7 @@
 import { Color, CylinderGeometry, MeshStandardMaterial, Quaternion } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { Cloth, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
+import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
 import { along, curve, place, stand } from './sew.mjs';
 import { button, holes, plate } from './notions.mjs';
 
@@ -40,7 +40,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
   yield;
   undo.push(form.enclose(mesh => sleeved(figure, mesh)));
   let drop;
-  return function fit(_, { contact = false } = {}) {
+  return function* fit(_, { contact = false } = {}) {
     const { body: tube, hip, flexed, neck, at } = form, waistY = -form.local(at.spine_01).y - .01, waist = tube.level(waistY), chest = form.local(at.spine_03).y;
     const seated = smooth(flexed, .6, 1.2), thigh = at.thigh_l.distanceTo(at.calf_l), stride = smooth(abs(at.calf_l.clone().sub(at.calf_r).dot(form.front)), .08, .5) * (1 - seated);
     drop ??= (hip - waistY + thigh * 1.04 + .14) * long;
@@ -48,7 +48,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const a = u / columns * tau, low = smooth(v, waist + 20, waist + 90) * (1 - .75 * seated);
       return low * (.008 + .008 * sin(5 * a + .9) + .005 * sin(11 * a + 2.4)) + .0014 * smooth(v, tube.top + 12, waist) * (1 + sin(9 * a + .06 * v));
     };
-    const map = hang(tube, { ease: fitted ? .008 : .011, fall: lerp(fitted ? .3 : .1, .4, seated), soft: 9 + 9 * stride, lift: flute, cinch: form.belted }), skin = new Cloth(tube, map), out = [0, 0, 0], p = vec(), q = vec();
+    const map = yield* hang(tube, { ease: fitted ? .008 : .011, fall: lerp(fitted ? .3 : .1, .4, seated), soft: 9 + 9 * stride, lift: flute, cinch: form.belted }), skin = yield* clothOn(tube, map), out = [0, 0, 0], p = vec(), q = vec();
     const locate = c => { form.world(...c, p); tube.locate(p.x, p.y, p.z, false, out); return [out[0] > half ? out[0] - columns : out[0], out[1]]; };
     const onto = (target, u) => u - columns * Math.round((u - target) / columns);
     const run = (list, h, lift) => along(skin, list, h, lift);
@@ -97,6 +97,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
         for (let pass = 0; pass < 6; pass++) for (let i = 1; i < list.length - 1; i++) for (const k of [0, 1]) list[i][k] = .25 * list[i - 1][k] + .5 * list[i][k] + .25 * list[i + 1][k];
         return list;
       };
+      yield;
       const holeFront = holeLine(false), holeBack = holeLine(true);
       // The front follows the roll of the lapel from the top button to the neck.
       const start = skin.beside(0, buttonRow, edge(way, buttonRow)), from = form.local(skin.point(start, buttonRow, q));
@@ -128,6 +129,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       front.lay((s1, t, a, b) => cloth1(spotF, lerp(over, .0014, smooth(s1, .15, .5)) + (closed ? 0 : .008 * (1 - smooth(s1, 0, .35)) * smooth(t, .3, .6)), s1, t, a, b));
       back.lay((s1, t, a, b) => cloth1(spotB, .0014, s1, t, a, b));
       // The lapel rolls out from the front edge and lies back on the chest.
+      yield;
       const fold = along(skin, roll, 1), notch = gorge * 27;
       const turnover = (s1, t, a, b) => {
         const k = (1 - t) * (1 - .1 * s1) * notch, i = min(26, Math.floor(k)), w = .074 * smooth((1 - t) + .04, 0, .95) ** .8 * s1;
@@ -143,7 +145,8 @@ export function* coat({ figure, form, work, options, own, undo }) {
       trims[1].lay(trace(40, t => [1 - lerp(.4, .07, smooth(t, 0, .3)), lerp(.9, .03, t)], turnover, .0006, .0002));
       trims[2].lay(trace(12, t => [lerp(.45, 1, t), -.003], turnover, .0011, -.0009));
       // Set-in sleeve: from the armhole over the shoulder into rings round the arm.
-      const arm = form.arm(s), wrap = new Cloth(arm, hang(arm, { ease: .006, fall: .3, soft: 6, close: false, lift: (u, v) => {
+      yield;
+      const arm = yield* form.arm(s), wrap = yield* clothOn(arm, yield* hang(arm, { ease: .006, fall: .3, soft: 6, close: false, lift: (u, v) => {
         const bend = arm.spans[1]?.s ?? .25, near = Math.exp(-((((v - arm.top) * step - bend - .02) / .07) ** 2)), f = cos(u / columns * tau);
         // Pressed cotton breaks into narrow ridges, and hangs flat between them.
         const crease = x => (.5 + .5 * sin(x)) ** 3;
@@ -176,6 +179,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       };
       // Near the seam a hanging sleeve comes out of the bodice, not through it:
       // what lies inside is moved out, and the cloth round it evened again.
+      yield;
       const near = [], loose = new Float32Array(around * (first + 1)), reach = new Float32Array(around * (first + 1));
       const out1 = (c, k, set) => {
         tube.locate(c.x, c.y, c.z, false, spot);
@@ -204,6 +208,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
         over1(near[k], Math.floor(k / around) / first);
         out1(near[k], k);
       }
+      yield;
       const place1 = (i, j, target) => (j <= first ? target.copy(near[j * around + i]) : point(i, j, target));
       sleeve.lay(place1, (j, target) => { target.set(0, 0, 0); for (let i = 0; i < around; i += 4) target.add(place1(i, j, foot)); target.multiplyScalar(4 / around); });
       // Cloth that lies against the bodice there is lit as the bodice is.
@@ -214,6 +219,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
         if (flat) for (const at of i ? [i] : [0, around]) ray.fromArray(sleeve.n, 3 * (j * (around + 1) + at)).lerp(skin.normal(spot[0], spot[1], foot), flat).normalize().toArray(sleeve.n, 3 * (j * (around + 1) + at));
       });
       cuff.lay(along(wrap, span(around + 1, t => [column(t * around), end - 1.8]), .013, 0));
+      yield;
       // Pockets, buttons and stitching.
       const pocketTop = skin.below(way * 24, waist, .075), pocketLow = skin.below(way * 24, pocketTop, .19), from1 = max(.062, way * edge(way, pocketLow) + .024);
       const hold = (s1, t) => [skin.beside(0, pocketTop, way * (from1 + .168 * s1)), lerp(pocketTop, pocketLow, t)];
@@ -224,6 +230,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       lines[4].lay(run(span(16, t => { const [u, v] = lerpAt(inner, holeFront.at(-1)[1], side, t); return [u, v]; }), .0004, .0016));
       lines[5].lay(run(span(24, t => { const u = lerp(middle(hem(way * 10)), side, t); return [u, hem(u) - 2.6]; }), .0004, over + .0002));
     }
+    yield;
     // One collar from notch to notch, standing up behind and turned down.
     const { l, r } = necks, k0 = Math.round(gorge * 27), line = [...l.roll.slice(k0, -1), ...l.nape.toReversed().slice(0, -1), ...r.nape.map(([u, v]) => [u + columns, v]).slice(0, -1), ...r.roll.slice(k0).toReversed().map(([u, v]) => [u + columns, v])];
     const smoothLine = curve(line.filter((_, i) => i % 3 === 0 || i === line.length - 1), loop + 1), path = along(skin, smoothLine, 1);
@@ -247,6 +254,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
     const turned = (s1, t, a, b) => { const [c, n] = shape[Math.round(s1 * loop)][Math.round(clamp(t, 0, 1) * 9)]; a.copy(c); b.copy(n); };
     collar.lay(turned);
     collarTrims.forEach((piece, i) => piece.lay(trace(loop + 1, t => [t, i ? 8 / 9 : 1], turned, i ? .0006 : .0011, i ? .0002 : -.0012)));
+    yield;
     const pocketAt = (s1, t) => { const v0 = locate([.09, chest + .035, .12])[1], v = lerp(v0, v0 + .125 / step, t); return [skin.beside(0, v0, lerp(.082, .186, s1)), v]; };
     chestPocket.lay((s1, t, a, b) => { place(skin, ...pocketAt(s1, t), .003 + (.0015 + .0055 * Math.exp(-(((s1 - .33) / .2) ** 2))) * (1 - t) ** 2 * min(1, 5 * min(s1, 1 - s1)), a, b); });
     [t => pocketAt(t, .16), t => pocketAt(.04, t), t => pocketAt(lerp(.04, .96, t), .97), t => pocketAt(.96, t)].forEach((f, i) => chestLines[i].lay(run(span(12, f), .0004, i ? .0036 : .0056)));
@@ -257,6 +265,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       for (const piece of pair) piece.lay(m);
     });
     backSeam.lay(run(span(60, t => [half, lerp(l.nape[0][1] + 7, hem(half) - 1, t)]), .0004, .0016));
+    yield;
     // What goes on next lies on the coat, and on its lapels and collar.
     const top = new Float32Array(columns).fill(tube.rows);
     for (const way of ['l', 'r']) for (const list of [necks[way].roll, necks[way].nape]) for (let i = 1; i < list.length; i++) for (let u = Math.ceil(min(list[i - 1][0], list[i][0])); u <= max(list[i - 1][0], list[i][0]); u++) {

@@ -1,6 +1,6 @@
 // The layers that go over the clothes.
 import { finish } from '../shared/pose-grid.mjs';
-import { wornLevels } from '../shared/cloth.mjs';
+import { motionStates, wornLevels } from '../shared/cloth.mjs';
 import { formOf, vec, wornBy } from './form.mjs';
 import { Work } from './sew.mjs';
 import { apron } from './apron.mjs';
@@ -13,8 +13,9 @@ import { vest } from './vest.mjs';
 // the lap without writing this intermediate pose back to the meshes.
 function lapPanels(form, last) {
   const panels = [], q = vec(), n = vec();
+  finish(formOf(form.figure));
   for (const layer of form.layers) {
-    layer.fit(form.enter(layer), { contact: true });
+    finish(layer.lay({ contact: true }));
     for (const part of layer.lap ?? []) {
       const { p, n: normals, count } = part;
       const panel = part.contact ??= { faces: part.index, ids: Uint32Array.from({ length: count }, (_, i) => i),
@@ -31,8 +32,15 @@ function lapPanels(form, last) {
   return panels;
 }
 
+// For whoever moves the bones without setPose(), as a crowd does: laying(level)
+// lays every layer over the clothes as they are on that level, in short steps.
+// While they are `held`, setPose() leaves that to them.
+function overClothes(figure, form) {
+  motionStates.get(figure).over ??= { held: false, * laying(level) { for (const { refit } of form.layers) yield* refit(level); } };
+}
+
 // A layer for the library. `design(kit)` makes the pieces and returns fit(form),
-// which lays them on the wearer in the present pose.
+// which lays them on the wearer in the present pose, in short steps.
 export function layer(id, place, design, options = []) {
   return {
     ...place, options: ['color', ...options],
@@ -40,25 +48,30 @@ export function layer(id, place, design, options = []) {
       const form = yield* formOf(figure), work = new Work(form, id, own, socket), key = {};
       const undo = [], fit = yield* design({ figure, form, work, options, own, undo });
       yield;
-      fit(form.enter(key));
+      key.lay = function* (how) {
+        yield* form.enter(key);
+        yield;
+        yield* fit(form, how);
+      };
+      yield* key.lay();
       yield;
       work.build(figure);
-      key.fit = fit;
       key.lap = work.lap;
       if (key.lap) wornLevels.get(figure.skeleton).lap = () => lapPanels(form, key);
-      key.refit = function* () {
-        yield* formOf(figure);
-        form.enter(key);
-        yield;
-        fit(form);
+      key.refit = function* (level) {
+        yield* formOf(figure, level);
+        yield* key.lay();
         yield;
         work.write();
       };
+      overClothes(figure, form);
       return {
         contact: true,
-        afterPose: key.refit,
+        afterPose: () => (motionStates.get(figure).over.held ? null : key.refit()),
         dispose() {
           form.leave(key);
+          const state = motionStates.get(figure);
+          if (state && !form.layers.length) state.over = null;
           for (const back of undo) back();
         },
       };

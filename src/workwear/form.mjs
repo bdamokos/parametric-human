@@ -16,13 +16,12 @@ const patterns = [/^(thigh|calf)/, /^(upperarm|lowerarm)/, /^(hand|thumb|index|m
 
 const isWorn = ({ isSkinnedMesh, material }) => isSkinnedMesh && (material.name === 'Human_skin' || material.name.startsWith('Garment_'));
 
-// The triangles of the skin and the clothes at the detailed level: what one sees,
-// and as `under` the whole skin, for the gap between a sleeve and a bodice.
-function* gather(figure) {
-  const names = figure.skeleton.bones.map(bone => bone.name);
+// The triangles of the skin and the clothes at a level: what one sees, and as `under` the whole skin, for the gap between a sleeve and a bodice.
+function* gather({ bones }, worn) {
+  const names = bones.map(bone => bone.name);
   const group = names.map(name => 1 + patterns.findIndex(p => p.test(name))), side = names.map(name => (name.endsWith('_l') ? 1 : name.endsWith('_r') ? -1 : 0));
   const pieces = [];
-  const list = figure.lod[0].filter(isWorn).flatMap(mesh => { const { index, userData: { fullIndex } } = mesh.geometry; return [[mesh, index, false], ...fullIndex ? [[mesh, fullIndex, true]] : []]; });
+  const list = worn.flatMap(mesh => { const { index, userData: { fullIndex } } = mesh.geometry; return [[mesh, index, false], ...fullIndex ? [[mesh, fullIndex, true]] : []]; });
   for (const [mesh, index, under] of list) {
     yield;
     const { attributes: { skinIndex, skinWeight, position } } = mesh.geometry, number = new Map(), triangles = [];
@@ -51,10 +50,17 @@ function* gather(figure) {
         weights[4 * k + j] = skinWeight.getComponent(i, j);
       }
     });
-    pieces.push({ under, ids, triangles: Uint32Array.from(triangles), parts: Uint8Array.from(parts), sides: Float32Array.from(sides), joints, weights,
-      points: new Float32Array(3 * ids.length), source: () => still ?? position.array });
+    pieces.push({ under, ids, corners: Uint32Array.from(ids, (_, k) => k), triangles: Uint32Array.from(triangles), parts: Uint8Array.from(parts), sides: Float32Array.from(sides), joints, weights,
+      points: new Float32Array(3 * ids.length), spots: new Float32Array(3 * ids.length), kind: new Uint8Array(ids.length), source: () => still ?? position.array });
   }
   return pieces;
+}
+
+// The trunk or an arm of a piece alone: its corners and the triangles between them.
+function partOf({ corners, triangles, parts, sides }, name) {
+  const way = { l: 1, r: -1 }[name], within = k => (way ? parts[k] === ARM && sides[k] * way > 0 : parts[k] === TRUNK), faces = [];
+  for (let k = 0; k < triangles.length; k += 3) if (within(triangles[k]) && within(triangles[k + 1]) && within(triangles[k + 2])) faces.push(triangles[k], triangles[k + 1], triangles[k + 2]);
+  return { corners: corners.filter(within), triangles: Uint32Array.from(faces) };
 }
 
 // A tube around a centre line that bends in one plane: the trunk and both legs,
@@ -114,8 +120,8 @@ export class Tube {
     }
     // Behind a bent knee, thigh and calf meet beyond the pivot. No row goes there.
     let s = 0, across = z, beyond = false;
-    const count = spans.length, within = i => {
-      const span = spans[i];
+    for (let count = spans.length, k = 0; k < count; k++) {
+      const i = late ? count - 1 - k : k, span = spans[i];
       if (span.centre) {
         const { centre, turn, way, pivot, angle } = span, a = way * (centre[0] - y), b = way * (centre[1] - z);
         // The angle of the plane through the pivot on which the point lies.
@@ -124,16 +130,16 @@ export class Tube {
         const inside = t >= 0 && t <= abs(angle);
         s = span.s + clamp(t, 0, abs(angle)) * pivot;
         across = way * (inside ? pivot - hypot(a, b) : pivot);
-        return inside;
+        if (inside) break;
+        continue;
       }
       const { d, n } = span, t = (y - span.y) * d[0] + (z - span.z) * d[1], bend = spans[i - 1];
       s = span.s + t;
       across = (y - span.y) * n[0] + (z - span.z) * n[1];
-      if (late && bend && abs(bend.angle) > .6 && bend.way * across > bend.pivot + (bend.way > 0 ? .12 : 0)) return false;
+      if (late && bend && abs(bend.angle) > .6 && bend.way * across > bend.pivot + (bend.way > 0 ? .12 : 0)) continue;
       beyond = late && t > span.length + .01 && i < count - 1;
-      return (!late || t >= 0 || !i) && (late || t <= span.length || i === count - 1);
-    };
-    if (late) { for (let i = count - 1; i >= 0; i--) if (within(i)) break; } else for (let i = 0; i < count; i++) if (within(i)) break;
+      if (late ? t >= 0 || !i : t <= span.length || i === count - 1) break;
+    }
     out[0] = turnOf(x, across);
     out[1] = beyond ? -99 : this.top + s / step;
     out[2] = hypot(x, across);
@@ -168,19 +174,25 @@ const turnOf = (x, z) => (atan2(x, z) / tau + 1) % 1 * columns;
 
 export const wrap = u => ((u % columns) + columns) % columns;
 
+const sines = Float64Array.from({ length: columns }, (_, u) => sin(u / columns * tau)), cosines = Float64Array.from({ length: columns }, (_, u) => cos(u / columns * tau));
+
 // The outline of a row as a taut thread would follow it.
 function tighten(map, row) {
   const at = row * columns, points = [];
   for (let u = 0; u < columns; u++) {
     const r = map[at + u];
-    if (r) points.push([r * sin(u / columns * tau), r * cos(u / columns * tau)]);
+    if (r) points.push([r * sines[u], r * cosines[u]]);
   }
   if (points.length < 3) return false;
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const half = list => {
     const out = [];
     for (const p of list) {
-      while (out.length > 1 && (out.at(-1)[0] - out.at(-2)[0]) * (p[1] - out.at(-2)[1]) - (out.at(-1)[1] - out.at(-2)[1]) * (p[0] - out.at(-2)[0]) <= 0) out.pop();
+      for (let n = out.length; n > 1; n--) {
+        const [ax, az] = out[n - 2], [bx, bz] = out[n - 1];
+        if ((bx - ax) * (p[1] - az) - (bz - az) * (p[0] - ax) > 0) break;
+        out.pop();
+      }
       out.push(p);
     }
     out.pop();
@@ -204,7 +216,7 @@ function tighten(map, row) {
 }
 
 // Move a map towards the mean of its neighbours.
-function blur(map, rows, passes, first = 0, last = rows - 1) {
+function* blur(map, rows, passes, first = 0, last = rows - 1) {
   let from = map, to = new Float32Array(map);
   for (let pass = 0; pass < passes; pass++) {
     for (let v = first; v <= last; v++) {
@@ -215,17 +227,24 @@ function blur(map, rows, passes, first = 0, last = rows - 1) {
       }
     }
     [from, to] = [to, from];
+    if (pass % 4 === 3) yield;
   }
   if (from !== map) map.set(from);
   return map;
 }
-function spread(map, rows, reach) {
+function* spread(map, rows, reach) {
   let from = map;
   for (let pass = 0; pass < reach; pass++) {
+    yield;
     const to = new Float32Array(from);
     for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) {
-      const at = v * columns;
-      to[at + u] = max(from[at + u], from[at + (u ? u - 1 : columns - 1)], from[at + (u + 1) % columns], from[max(0, v - 1) * columns + u], from[min(rows - 1, v + 1) * columns + u]);
+      const at = v * columns, above = max(0, v - 1) * columns, below = min(rows - 1, v + 1) * columns;
+      let r = from[at + u], other = from[at + (u ? u - 1 : columns - 1)];
+      if (other > r) r = other;
+      if ((other = from[at + (u < columns - 1 ? u + 1 : 0)]) > r) r = other;
+      if ((other = from[above + u]) > r) r = other;
+      if ((other = from[below + u]) > r) r = other;
+      to[at + u] = r;
     }
     from = to;
   }
@@ -233,26 +252,36 @@ function spread(map, rows, reach) {
 }
 
 // A cloth on a tube: a distance for every place, with points and normals.
-export class Cloth {
-  constructor(tube, map, shape) {
+export function* clothOn(tube, map, shape) {
+  const cloth = new Cloth(tube, map);
+  yield* cloth.lay(shape);
+  return cloth;
+}
+class Cloth {
+  constructor(tube, map) {
     const { rows } = tube, n = columns * rows;
     this.tube = tube;
     this.map = map;
     this.rows = rows;
     this.p = new Float32Array(3 * n);
     this.n = new Float32Array(3 * n);
-    const foot = vec(), way = vec();
+    this.lengths = new Map();
+  }
+  * lay(shape) {
+    const { tube, map, rows, p } = this, foot = vec(), way = vec();
     for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) {
+      if (!u && v % 64 === 63) yield;
       const k = 3 * (v * columns + u), r = map[v * columns + u];
       tube.ray(u, v, foot, way);
-      this.p[k] = foot.x + r * way.x;
-      this.p[k + 1] = foot.y + r * way.y;
-      this.p[k + 2] = foot.z + r * way.z;
+      p[k] = foot.x + r * way.x;
+      p[k + 1] = foot.y + r * way.y;
+      p[k + 2] = foot.z + r * way.z;
     }
-    shape?.(this.p);
-    const { p } = this;
+    yield;
+    shape?.(p);
     for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) {
-      const a = 3 * (v * columns + wrap(u + 1)), b = 3 * (v * columns + wrap(u - 1)), c = 3 * (max(0, v - 1) * columns + u), d = 3 * (min(rows - 1, v + 1) * columns + u);
+      if (!u && v % 64 === 63) yield;
+      const a = 3 * (v * columns + (u + 1) % columns), b = 3 * (v * columns + (u || columns) - 1), c = 3 * (max(0, v - 1) * columns + u), d = 3 * (min(rows - 1, v + 1) * columns + u);
       const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2], bx = p[c] - p[d], by = p[c + 1] - p[d + 1], bz = p[c + 2] - p[d + 2];
       // The columns run to the left and the rows down, so this points outwards.
       let x = by * az - bz * ay, y = bz * ax - bx * az, z = bx * ay - by * ax;
@@ -261,7 +290,7 @@ export class Cloth {
       this.n[k + 1] = y / l;
       this.n[k + 2] = z / l;
     }
-    this.lengths = new Map();
+    yield;
   }
   read(list, u, v, out) {
     u = wrap(u);
@@ -320,9 +349,11 @@ export class Cloth {
 }
 
 export class Form {
-  constructor(figure, pieces) {
+  constructor(figure) {
     this.figure = figure;
-    this.pieces = pieces;
+    this.pieces = [];
+    // The meshes of each level that is worn over, with their triangles.
+    this.levels = [];
     this.palette = figure.skeleton.bones.map(() => new Matrix4());
     this.inverse = new Matrix4();
     this.layers = [];
@@ -347,9 +378,9 @@ export class Form {
     return () => { for (const back of undo) back(); };
   }
   // Called by every layer before it is fitted in a new pose.
-  enter(layer) {
+  * enter(layer) {
     if (!this.layers.includes(layer)) this.layers.push(layer);
-    else if (layer === this.layers[0]) this.pose();
+    else if (layer === this.layers[0]) yield* this.pose();
     return this;
   }
   leave(layer) { this.layers = this.layers.filter(other => other !== layer); }
@@ -376,14 +407,16 @@ export class Form {
   }
   joint(name) { return worldPoint(this.figure.bones[name]).applyMatrix4(this.inverse); }
   // Skin the wearer in the present pose.
-  move() {
+  * move() {
     const { root, skeleton } = this.figure, { palette, inverse } = this;
     root.updateMatrixWorld(true);
     inverse.copy(root.matrixWorld).invert();
     skeleton.bones.forEach((bone, i) => palette[i].multiplyMatrices(inverse, bone.matrixWorld).multiply(skeleton.boneInverses[i]));
     for (const { ids, joints, weights, points, source } of this.pieces) {
       const from = source();
+      yield;
       for (let k = 0; k < ids.length; k++) {
+        if (k % 8192 === 8191) yield;
         const i = 3 * ids[k], x = from[i], y = from[i + 1], z = from[i + 2];
         let a = 0, b = 0, c = 0;
         for (let j = 4 * k; j < 4 * k + 4; j++) {
@@ -400,8 +433,9 @@ export class Form {
       }
     }
   }
-  pose() {
-    this.move();
+  * pose() {
+    yield* this.move();
+    yield;
     // Set by a layer with a collar, which a strap round the neck goes under.
     this.collared = false;
     const { skeleton, bones } = this.figure, { palette } = this;
@@ -433,9 +467,9 @@ export class Form {
     ] });
     this.flexed = thigh;
     this.neck = this.local(at.neck_01);
-    this.fill(this.body, (part, side) => (part === ARM || part === HAND ? 2 : part === REST ? 0 : part === LEG ? 3 : 1));
+    yield* this.fill(this.body, (part, side) => (part === ARM || part === HAND ? 2 : part === REST ? 0 : part === LEG ? 3 : 1));
     this.clearNeck();
-    this.bridge(this.body);
+    yield* this.bridge(this.body);
     return this;
   }
   // A place as metres to the left, up and to the front of the chest, and back.
@@ -466,59 +500,77 @@ export class Form {
   }
   // Draw the surface into the map of a tube. `role` tells for a part and a side
   // whether it is left out (0), covered (1 or, past a bend, 3) or lies outside (2).
-  fill(tube, role, under = false) {
-    const { map, roof, rows, top } = tube, out = [0, 0, 0], cap = top - 4, trunk = tube === this.body, { left, origin } = this.body;
+  // `only` picks a part of the pieces, see partOf.
+  * fill(tube, role, { under = false, only } = {}) {
+    for (const piece of this.pieces) if (piece.under === under) {
+      const { corners, triangles } = only ? piece[only] ??= partOf(piece, only) : piece;
+      for (let k = 0; k < corners.length; k += 8192) {
+        this.place(tube, role, piece, corners.subarray(k, k + 8192));
+        yield;
+      }
+      for (let k = 0; k < triangles.length; k += 24576) {
+        this.draw(tube, piece, triangles.subarray(k, k + 24576));
+        yield;
+      }
+    }
+  }
+  // Where some corners of a piece are on a tube.
+  place(tube, role, { points, parts, sides, spots, kind }, corners) {
+    const { map, rows } = tube, out = [0, 0, 0];
+    for (let c = 0; c < corners.length; c++) {
+      const k = corners[c];
+      kind[k] = role(parts[k], sides[k], points[3 * k], points[3 * k + 1], points[3 * k + 2]);
+      if (!kind[k]) continue;
+      tube.locate(points[3 * k], points[3 * k + 1], points[3 * k + 2], kind[k] === 3, out);
+      spots[3 * k] = out[0];
+      spots[3 * k + 1] = out[1];
+      spots[3 * k + 2] = out[2];
+      // Things smaller than a cell, such as the tip of a drawstring.
+      if (kind[k] === 2 || !(out[1] >= 0 && out[1] < rows - .5)) continue;
+      const cell = Math.round(out[1]) * columns + Math.round(out[0]) % columns;
+      map[cell] = max(map[cell], out[2]);
+    }
+  }
+  draw(tube, { points, spots, kind }, triangles) {
+    const { map, roof, rows, top } = tube, cap = top - 4, trunk = tube === this.body, { left, origin } = this.body;
     const joints = ['l', 'r'].map(s => this.at['upperarm_' + s]), tips = joints.map(p => abs(p.clone().sub(origin).dot(left)) - .004);
     const beyond = (p, k) => {
       const x = p[3 * k], y = p[3 * k + 1], z = p[3 * k + 2], across = (x - origin.x) * left.x + (y - origin.y) * left.y + (z - origin.z) * left.z, s = +(across < 0), q = joints[s];
       return abs(across) > tips[s] || hypot(x - q.x, y - q.y, z - q.z) > .105 + .025 * this.raised[s ? 'r' : 'l'];
     };
-    for (const piece of this.pieces) if (piece.under === under) {
-      const { points, triangles, parts, sides } = piece, n = parts.length, spots = piece.spots ??= new Float32Array(3 * n), kind = piece.kind ??= new Uint8Array(n);
-      for (let k = 0; k < n; k++) {
-        kind[k] = role(parts[k], sides[k], points[3 * k], points[3 * k + 1], points[3 * k + 2]);
-        if (!kind[k]) continue;
-        tube.locate(points[3 * k], points[3 * k + 1], points[3 * k + 2], kind[k] === 3, out);
-        spots[3 * k] = out[0];
-        spots[3 * k + 1] = out[1];
-        spots[3 * k + 2] = out[2];
-        // Things smaller than a cell, such as the tip of a drawstring.
-        if (kind[k] === 2 || !(out[1] >= 0 && out[1] < rows - .5)) continue;
-        const cell = Math.round(out[1]) * columns + Math.round(out[0]) % columns;
-        map[cell] = max(map[cell], out[2]);
+    for (let k = 0; k < triangles.length; k += 3) {
+      const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2], a = kind[i], b = kind[j], c = kind[l];
+      if (!a || !b || !c) continue;
+      const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = min(av, bv, cv), high = max(av, bv, cv);
+      if (high < 0 || low > rows - 1 || high - low > 14) continue;
+      const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], au = spots[3 * i];
+      let cover = a === 2 || b === 2 || c === 2;
+      if (cover && trunk && high < cap) {
+        // The cloth of a sleeve counts up to the shoulder joint.
+        if (beyond(points, i) || beyond(points, j) || beyond(points, l)) continue;
+        cover = false;
       }
-      for (let k = 0; k < triangles.length; k += 3) {
-        const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2], a = kind[i], b = kind[j], c = kind[l];
-        if (!a || !b || !c) continue;
-        const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = min(av, bv, cv), high = max(av, bv, cv);
-        if (high < 0 || low > rows - 1 || high - low > 14) continue;
-        const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], au = spots[3 * i];
-        let cover = a === 2 || b === 2 || c === 2;
-        if (cover && trunk && high < cap) {
-          // The cloth of a sleeve counts up to the shoulder joint.
-          if (beyond(points, i) || beyond(points, j) || beyond(points, l)) continue;
-          cover = false;
-        }
-        let bu = spots[3 * j], cu = spots[3 * l];
-        bu -= columns * Math.round((bu - au) / columns);
-        cu -= columns * Math.round((cu - au) / columns);
-        const area = (bu - au) * (cv - av) - (bv - av) * (cu - au), start = ceil(min(au, bu, cu)), end = floor(max(au, bu, cu));
-        if (!area || end - start > 60) continue;
-        for (let v = max(0, ceil(low)); v <= min(rows - 1, floor(high)); v++) for (let u = start; u <= end; u++) {
-          const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area, t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
-          if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
-          const cell = v * columns + (u < 0 ? u + columns : u >= columns ? u - columns : u), r = ar + s * (br - ar) + t * (cr - ar);
-          if (cover) { if (r < roof[cell]) roof[cell] = r; } else if (r > map[cell]) map[cell] = r;
-        }
+      let bu = spots[3 * j], cu = spots[3 * l];
+      bu -= columns * Math.round((bu - au) / columns);
+      cu -= columns * Math.round((cu - au) / columns);
+      const area = (bu - au) * (cv - av) - (bv - av) * (cu - au), start = ceil(min(au, bu, cu)), end = floor(max(au, bu, cu));
+      if (!area || end - start > 60) continue;
+      for (let v = max(0, ceil(low)); v <= min(rows - 1, floor(high)); v++) for (let u = start; u <= end; u++) {
+        const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area, t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
+        if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
+        const cell = v * columns + (u < 0 ? u + columns : u >= columns ? u - columns : u), r = ar + s * (br - ar) + t * (cr - ar);
+        if (cover) { if (r < roof[cell]) roof[cell] = r; } else if (r > map[cell]) map[cell] = r;
       }
     }
   }
   // Close the armholes and other gaps in the drawing, from side to side if possible.
-  bridge({ map, top, rows }) {
+  * bridge({ map, top, rows }) {
     const wide = new Float32Array(map);
     for (let v = top; v < rows; v++) if (map.subarray(v * columns, (v + 1) * columns).includes(0)) tighten(wide, v);
+    yield;
     for (let k = 0; k < map.length; k++) map[k] ||= wide[k];
     for (let pass = 0; pass < 60; pass++) {
+      if (pass % 8 === 7) yield;
       const fills = [];
       for (let cell = 0; cell < map.length; cell++) if (!map[cell]) {
         const u = cell % columns, row = cell - u;
@@ -531,7 +583,7 @@ export class Form {
     }
   }
   // The sleeve side: an arm as a tube of its own.
-  arm(s) {
+  * arm(s) {
     if (this.arms[s]) return this.arms[s];
     const { at } = this, way = s === 'l' ? 1 : -1, a = at['upperarm_' + s], b = at['lowerarm_' + s], c = at['hand_' + s];
     const up = a.clone().sub(b).normalize(), fore = c.clone().sub(b), front = fore.clone().addScaledVector(up, -fore.dot(up));
@@ -541,13 +593,13 @@ export class Form {
     const shape = { origin: a.clone(), up, front, dome: .07, above: .11, bends: [
       { length: a.distanceTo(b) - pivot * Math.tan(angle / 2), angle, pivot }, { length: fore.length() - pivot * Math.tan(angle / 2) + .02 }] };
     const tube = new Tube(shape), shoulder = new Tube(shape), { left, origin } = this.body, tip = abs(a.clone().sub(origin).dot(left)) - .05;
-    const bare = new Tube(shape), own = (part, side) => +(part === ARM && side * way > 0);
-    this.fill(tube, own);
-    this.fill(bare, own, true);
+    const bare = new Tube(shape), own = () => 1;
+    yield* this.fill(tube, own, { only: s });
+    yield* this.fill(bare, own, { only: s, under: true });
     bare.map.forEach((r, k) => { tube.map[k] ||= r; });
-    this.bridge(tube);
+    yield* this.bridge(tube);
     // The cloth of the bodice round the armhole, which a sleeve has to clear.
-    this.fill(shoulder, (part, side, x, y, z) => +(part === TRUNK && way * ((x - origin.x) * left.x + (y - origin.y) * left.y + (z - origin.z) * left.z) > tip && hypot(x - a.x, y - a.y, z - a.z) < .14));
+    yield* this.fill(shoulder, (part, side, x, y, z) => +(way * ((x - origin.x) * left.x + (y - origin.y) * left.y + (z - origin.z) * left.z) > tip && hypot(x - a.x, y - a.y, z - a.z) < .14), { only: 'trunk' });
     tube.shoulder = shoulder.map;
     return this.arms[s] = tube;
   }
@@ -557,27 +609,34 @@ export class Form {
 // draw in on the way down, `taut` whether it spans hollows from side to side and
 // `soft` how many times it is smoothed. A string or belt draws it in at the row
 // `cinch`. `lift` gives folds, outwards only.
-export function hang(tube, { ease = .004, fall = .25, taut = true, soft = 8, from = 0, to = tube.rows - 1, lift, cinch, clear = .0015, close = true } = {}) {
+export function* hang(tube, { ease = .004, fall = .25, taut = true, soft = 8, from = 0, to = tube.rows - 1, lift, cinch, clear = .0015, close = true } = {}) {
   const { rows, top, map: under, roof } = tube, map = new Float32Array(under.length), foot = vec(), way = vec(), next = vec(), other = vec();
   for (let k = 0; k < map.length; k++) map[k] = under[k] + (under[k] ? ease : 0);
-  if (taut) for (let v = top; v < rows; v++) tighten(map, v);
+  if (taut) for (let v = top; v < rows; v++) {
+    tighten(map, v);
+    if (v % 48 === 47) yield;
+  }
+  yield;
   const tight = cinch === undefined ? null : Float32Array.from(map, (r, k) => r - (under[k] ? ease - clear : 0));
+  const inwards = typeof fall === 'function', filled = value => { const list = new Float32Array(map.length); for (let k = 0; k < list.length; k++) list[k] = value(k); return list; };
   // On top of a lap the cloth lies down. Elsewhere it hangs from what is above.
   for (let v = 1; v < rows; v++) {
     tube.ray(0, v, next, way);
     tube.ray(0, v - 1, foot, other);
     const down = v > top ? next.sub(foot).normalize().y : -1, steep = smooth(-down, .35, .9);
     if (v <= top) continue;
+    const drawn = tight && abs(v - cinch) < 9;
     for (let u = 0; u < columns; u++) {
       const cell = v * columns + u;
-      map[cell] = max(map[cell], map[cell - columns] - lerp(1.6, typeof fall === 'function' ? fall(u, v) : fall, steep) * step);
-      if (tight && abs(v - cinch) < 9) map[cell] = lerp(tight[cell], map[cell], v < cinch ? smooth(cinch - v, 1, 9) : smooth(v - cinch, 1, 30));
+      map[cell] = max(map[cell], map[cell - columns] - lerp(1.6, inwards ? fall(u, v) : fall, steep) * step);
+      if (drawn) map[cell] = lerp(tight[cell], map[cell], v < cinch ? smooth(cinch - v, 1, 9) : smooth(v - cinch, 1, 30));
     }
   }
-  const floorMap = Float32Array.from(map, (r, k) => max(under[k] + clear, min(r, under[k] + ease)));
-  blur(map, rows, soft);
-  const raise = (need, reach = 3) => blur(spread(need, rows, reach), rows, 4);
-  let lack = raise(Float32Array.from(map, (r, k) => max(0, floorMap[k] - r)));
+  yield;
+  const floorMap = filled(k => max(under[k] + clear, min(map[k], under[k] + ease)));
+  yield* blur(map, rows, soft);
+  const raise = function* (need, reach = 3) { return yield* blur(yield* spread(need, rows, reach), rows, 4); };
+  const lack = yield* raise(filled(k => max(0, floorMap[k] - map[k])));
   for (let k = 0; k < map.length; k++) map[k] += lack[k];
   // The cloth stops at the fold where the body bends.
   for (const { centre, way, pivot, angle, s, length } of tube.spans) if (centre && abs(angle) > .35) {
@@ -587,13 +646,14 @@ export function hang(tube, { ease = .004, fall = .25, taut = true, soft = 8, fro
     }
   }
   // No thread of what is below may stand out.
-  const thread = spread(under, rows, 1);
+  const thread = yield* spread(under, rows, 1);
   for (let k = 0; k < map.length; k++) if (under[k]) map[k] = max(map[k], thread[k] + clear);
   if (lift) for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) map[v * columns + u] += max(0, lift(u, v, map[v * columns + u]));
+  yield;
   // Under a hanging arm there is only as much room as the arm leaves.
   if (close) {
-    const press = raise(Float32Array.from(map, (r, k) => max(0, min(.06, r + .002 - roof[k]))), 2);
-    const low = blur(Float32Array.from(under), rows, 6), need = raise(Float32Array.from(low, (r, k) => max(0, under[k] - r)), 2);
+    const press = yield* raise(filled(k => max(0, min(.06, map[k] + .002 - roof[k]))), 2);
+    const low = yield* blur(Float32Array.from(under), rows, 6), need = yield* raise(filled(k => max(0, under[k] - low[k])), 2);
     for (let k = 0; k < map.length; k++) map[k] = max(map[k] - press[k], min(map[k], max(thread[k], low[k] + need[k]) + clear));
   }
   return map;
@@ -603,14 +663,17 @@ const forms = new WeakMap();
 export const adopt = (figure, form) => forms.set(figure, form);
 export const wornBy = figure => forms.get(figure)?.layers ?? [];
 // The form of a figure, shared by the layers on it. A layer lies on those that
-// were put on before it, and the first of them measures the wearer afresh.
-export function* formOf(figure) {
-  if (!forms.has(figure)) forms.set(figure, new Form(figure, []));
-  const form = forms.get(figure), worn = figure.lod[0].filter(isWorn);
-  if (!form.still && (form.worn?.length !== worn.length || worn.some((mesh, i) => mesh !== form.worn[i]))) {
-    form.pieces = yield* gather(figure);
-    form.worn = worn;
-    form.pose();
+// were put on before it, and the first of them measures the wearer afresh, on
+// the detailed level or on another that is shown.
+export function* formOf(figure, level = 0) {
+  if (!forms.has(figure)) forms.set(figure, new Form(figure));
+  const form = forms.get(figure), worn = figure.lod[level].filter(isWorn), known = form.levels[level];
+  if (form.still) return form;
+  if (known?.worn.length === worn.length && worn.every((mesh, i) => mesh === known.worn[i])) form.pieces = known.pieces;
+  else {
+    form.pieces = yield* gather(figure.skeleton, worn);
+    form.levels[level] = { worn, pieces: form.pieces };
+    yield* form.pose();
   }
   return form;
 }

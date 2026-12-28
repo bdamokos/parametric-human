@@ -1,15 +1,17 @@
 // Works out the cloth of a figure before anybody sees it: the folds of every
-// clip, and one round of each that repeats, which is then shown from a tape. A
+// clip, and one round of each that repeats, or of all if the figure wears
+// something `over` its clothes, which is then shown from a tape. A
 // little of that per picture, while the double stands in for the figure.
 import { motionStates } from '../shared/cloth.mjs';
 
 // `clips` are those the figure can play, as the crowd has them in `person`.
 // `alone(work)` runs something with the figure out of its seat, where it goes
 // back to once that returns true. `play(scene)` has it do what `scene` says, away
-// from everybody, and not what its member does. `tapes()` are those
+// from everybody, and not what its member does, and `put(seconds)` puts it where
+// it is in there. `tapes()` are those
 // of the level on display, without any if nothing swings, and `show(tape, at)`
 // has the cloth lie as it does there for a moment.
-export function createRehearsal(human, { clips, person, flow, settles, tapes, pose, alone, play }) {
+export function createRehearsal(human, { clips, person, flow, over, put, settles, tapes, pose, alone, play }) {
   const state = motionStates.get(human), done = new Map(), looks = new Set();
   // What is under way, and whether the figure has to be left alone for it.
   let task = null, busy = false, until = null, heard = true;
@@ -22,24 +24,26 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
     looks.add(level);
   }
   // The clip as somebody goes through it who walks straight on: a run-up, and
-  // then once round.
+  // then once round. Without a `flow` nothing swings.
   function* round(clip, tape) {
-    const { duration, speed = 0 } = person.clips[clip], { steps: pace = 60 } = clips[clip], samples = Math.floor(tape.frames / 2) + 1;
-    play({ list: t => [{ clip, at: t - Math.floor(t / duration) * duration, share: 1 }], way: t => t * speed });
-    flow.restart();
-    for (let n = Math.ceil(settles * pace); n; n--) {
+    const { duration, loop, speed = 0 } = person.clips[clip], { steps: pace = 60 } = clips[clip], samples = Math.floor(tape.frames / 2) + (loop ? 1 : 2), spans = loop ? samples : samples - 1;
+    play({ list: t => [{ clip, at: loop ? t - Math.floor(t / duration) * duration : Math.max(0, Math.min(duration * (1 - 1e-6), t)), share: 1 }], way: t => t * speed });
+    flow?.restart();
+    for (let n = flow ? Math.ceil(settles * pace) : 0; n; n--) {
       flow.swing(-n / pace);
       yield;
     }
-    const gap = duration / samples, parts = Math.ceil(gap * Math.max(5, pace) - 1e-6);
+    const gap = duration / spans, parts = flow ? Math.ceil(gap * Math.max(5, pace) - 1e-6) : 1;
     for (let k = 0; k < samples; k++) {
       if (k) for (let n = 1; n < parts; n++) {
         flow.swing((k - 1 + n / parts) * gap);
         yield;
       }
       busy = true;
-      yield* flow.laying(k * gap);
-      yield* tape.recording(k / samples);
+      if (flow) yield* flow.laying(k * gap);
+      else put(k * gap);
+      yield* over.laying();
+      yield* tape.recording(Math.min(k / spans, 1 - 1e-6));
       busy = false;
       yield;
     }
@@ -51,7 +55,7 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
   }
 
   const begun = level => { if (!done.has(level)) done.set(level, { folds: new Set(), rounds: new Set() }); return done.get(level); };
-  const goes = clip => tapes() && person.clips[clip].loop;
+  const goes = clip => tapes() && (person.clips[clip].loop || over.any);
   // What to do next: the clip that plays now comes first, and the others only
   // once there is `time`.
   function next(level, now, shown, time) {
@@ -92,7 +96,7 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
     settle();
     if (task?.kind === 'rounds') {
       play(null);
-      flow.restart();
+      flow?.restart();
       task = null;
     }
   }
