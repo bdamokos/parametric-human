@@ -126,4 +126,5 @@ export function addParts(library, groups) {
   for (const [kind, parts] of Object.entries(groups)) {
     for (const [id, part] of Object.entries(parts)) library[kind].register(id, part);
   }
+  return library;
 }

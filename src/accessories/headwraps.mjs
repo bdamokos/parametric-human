@@ -36,7 +36,6 @@ const rim = a => {
   return -.172 + .318 * c - .08 * temple;
 };
 const room = 4;
-registerCover('turban', { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' });
 
 // Keep a short taper below the rim. The fine ends farther down the nape
 // would stand away from the neck as it turns under the head.
@@ -134,10 +133,6 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
   }
   finish('cotton', color, shapes, 0, .9, { kind: 'fabric', uv: true, colors: true, side: DoubleSide, ...cotton(fine) });
 }
-
-// The face opening starts on the forehead and closes below the chin. Farther
-// round, the same rows climb away from the shoulders at the back.
-registerCover('hijab', { rim: () => -1, room, gather: 'all' });
 
 function chinOf(skin, eye) {
   let chin = eye.y - 80;
@@ -458,9 +453,14 @@ function* hijab(context) {
   cloth.finish({ cloth: { color, ...look, colors: true, ...cotton(fine) }, cap: { ...look, color: trim } });
 }
 
+function wrap(id, make, cover, options) {
+  registerCover(id, cover);
+  return part(id, ['head'], make, { ...options, adult: true });
+}
+
 export const parts = {
-  hijab: part('hijab', ['head'], hijab, { measure: dressedSurfaces, options: ['style', 'trim'], adult: true }),
-  turban: part('turban', ['head'], turban, { measure: () => false, options: ['volume'], adult: true }),
+  hijab: wrap('hijab', hijab, { rim: () => -1, room, gather: 'all' }, { measure: dressedSurfaces, options: ['style', 'trim'] }),
+  turban: wrap('turban', turban, { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' }, { measure: () => false, options: ['volume'] }),
 };
 const portrait = { at: 'eyes', offset: [0, .01, -.04], az: 26, el: 4, height: .42, hair: 'short' };
 const shoulders = { at: 'eyes', offset: [0, -.11, -.04], az: 24, el: 4, height: .58, hair: 'long' };
