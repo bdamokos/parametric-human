@@ -324,24 +324,31 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   // Draws stitches that pass through each other towards those around them, a
   // little further out each time, until they lie in order. The blend with the
   // turns beside this one presses a crease less far, and stitches that cross
-  // there need the same. More rounds than it takes leave them room.
-  function* unfold(place, own, crossed, { faces, beside, twins }) {
+  // there need the same. More rounds than it takes leave them room. Cloth by the
+  // collar stays where it is sewn (`held`), and nothing goes in towards the skin
+  // against the normals `lit`.
+  function* unfold(place, own, crossed, { faces, beside, twins }, held, lit) {
     const loose = new Float64Array(beside.length), next = new Float64Array(place.length), far = [];
     for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
     for (let k = 0; k < next.length; k++) next[k] = own[k] + .8 * (place[k] - own[k]);
     for (const n of [...crossed, ...tangled(next, far)]) loose[n] = 1;
     if (!loose.includes(1)) return;
     next.set(place);
+    const from = place.slice(), free = held.map(h => .6 * (1 - smoothstep(h, 0, .5)));
     for (let round = 0; round < 5 || round < 9 && crossed.size; round++) {
       const share = .75 + .04 * round;
       for (let ring = 0; ring < 2 + round; ring++) {
         const last = loose.slice();
-        beside.forEach((near, n) => { for (const m of near) loose[n] = max(loose[n], share * last[m]); });
+        beside.forEach((near, n) => { for (const m of near) loose[n] = max(loose[n], min(1, share * last[m])); });
       }
       for (let pass = 0; pass < 12; pass++) {
-        for (const [n, same] of twins) if (loose[n]) for (let c = 0; c < 3; c++) {
-          const mean = beside[n].reduce((sum, m) => sum + place[3 * m + c], 0) / beside[n].length;
-          for (const twin of same) next[3 * twin + c] = place[3 * n + c] + .6 * loose[n] * (mean - place[3 * n + c]);
+        for (const [n, same] of twins) if (loose[n]) {
+          const moved = [0, 1, 2].map(c => {
+            const here = place[3 * n + c], mean = beside[n].reduce((sum, m) => sum + place[3 * m + c], 0) / beside[n].length;
+            return here + free[n] * loose[n] * (mean - here) - from[3 * n + c];
+          });
+          const sink = min(0, moved.reduce((sum, d, c) => sum + d * lit[3 * n + c], 0));
+          for (const twin of same) for (let c = 0; c < 3; c++) next[3 * twin + c] = from[3 * n + c] + moved[c] - sink * lit[3 * n + c];
         }
         place.set(next);
       }
@@ -373,7 +380,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
       const crossed = tangled(place, faces);
       if (!crossed.size || again) {
-        yield* unfold(place, own, crossed, shell.knots);
+        yield* unfold(place, own, crossed, shell.knots, shell.held, shell.carry(solved[2], shell.light, new Float64Array(place.length), true));
         for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
         break;
       }
