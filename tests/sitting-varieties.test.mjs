@@ -154,6 +154,11 @@ for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford
   });
 }
 
+real('a hand finds the thin shin of somebody tall and lean', async t => {
+  const human = await figure(t, 'male', { stature: 'tall', build: 'lean', wardrobe: ['basic_top', 'trousers', 'shoes'] });
+  assert.equal(planSitting(human, { seed: 1, legs: 'ankle_over_knee', cross: 'left', hands: 'thighs' }).hands, 'thighs');
+});
+
 real('both hips stay on the seat under crossed legs', async t => {
   for (const [family, cross] of [['female', 'left'], ['male', 'right']]) {
     const human = await figure(t, family, {}), seat = .45;
