@@ -205,15 +205,17 @@ export function createHero(root, member, human, { clips, read, things, height, b
       else root.add(seat);
     },
   });
+  // What takes much longer the first time than ever after: the look of its
+  // eyes, and how far things reach that no joint moves, which the veil asks.
+  if (rehearsal) {
+    for (const seconds of [0, .5, 1]) face(seconds, member.look, null);
+    seat.traverse(({ isMesh, isSkinnedMesh, geometry }) => { if (isMesh && !isSkinnedMesh && !geometry.boundingSphere) geometry.computeBoundingSphere(); });
+  }
   const playing = seconds => [...new Set(moments(seconds).filter(has).map(({ clip }) => clip))];
   // The moment of the last picture, and whether the figure needs its cloth and
   // hair to catch up with it from there on.
   let clock = 0, closing = false;
   let sent = false;
-  // What takes much longer the first time than ever after.
-  const fresh = [...[0, .5, 1].map(later => seconds => face(seconds + later, member.look, null))];
-  // The veil asks how far things reach that no joint moves.
-  seat.traverse(({ isMesh, isSkinnedMesh, geometry }) => { if (isMesh && !isSkinnedMesh && !geometry.boundingSphere) fresh.push(() => { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); }); });
   // How much of the cloth comes from tapes, and for how long it has been
   // solved while nothing changed.
   let taped = 0, since = 0;
@@ -314,12 +316,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // `time`.
     prepare(seconds, time) {
       if (!rehearsal || hero.behind || hero.waits) return false;
-      const end = performance.now() + slice;
-      while (fresh.length && !cover) {
-        fresh.shift()(seconds);
-        if (performance.now() >= end) return true;
-      }
-      return rehearsal.next(light(), playing(seconds), cover > 0 || closing, end, time);
+      return rehearsal.next(light(), playing(seconds), cover > 0 || closing, performance.now() + slice, time);
     },
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
