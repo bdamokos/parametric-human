@@ -317,7 +317,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       }
     }
     // Every burst of a laugh tosses the shoulders and bends the trunk forward.
-    const jolt = finite(breath.jolt ?? 0), slump = rides * finite(breath.slump ?? 0);
+    const jolt = finite(breath.jolt ?? 0), slump = finite(breath.slump ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
       joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (rides * finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] + (mood ? minds * mood.lift : 0),
