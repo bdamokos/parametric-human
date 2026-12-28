@@ -22,12 +22,16 @@ function findChecks(plan, at, floor, tactile, radius) {
   // Double support starts at contact and ends at the next toe-off.
   const windows = plan.steps.map((s, j) => ({ land: s.land, lift: plan.steps[j + 1]?.lift ?? plan.duration,
     from: s.to.position, support: s.support.position }));
-  windows.unshift({ land: 0, lift: plan.steps[0].lift, from: plan.feet.left.position, support: plan.feet.right.position });
-  let previous = at(0);
+  const opening = plan.steps[0];
+  windows.unshift({ land: 0, lift: opening.lift, from: opening.from.position, support: opening.support.position });
+  const first = opening.from.position.clone().lerp(opening.support.position, .5).setY(0);
+  const firstTip = at(0);
+  const initial = Math.ceil(first.distanceTo(firstTip.clone().setY(0)) / .012);
+  let previous = first;
   const count = Math.ceil(plan.duration / searchInterval);
-  for (let i = 1; i <= count; i++) {
-    const time = i / count * plan.duration;
-    const point = at(time);
+  for (let i = 1 - initial; i <= count; i++) {
+    const time = Math.max(0, i / count * plan.duration);
+    const point = i <= 0 ? first.clone().lerp(firstTip, (i + initial) / initial) : at(time);
     const lo = floor(previous.x, previous.z), hi = floor(point.x, point.z);
     const dy = hi - lo;
     const step = Math.abs(dy) >= ledge;
@@ -40,14 +44,19 @@ function findChecks(plan, at, floor, tactile, radius) {
 
     // The feet get as far as double support on the near side of a kerb.
     const onFarSide = p => step && Math.abs(floor(p.x, p.z) - hi) < Math.abs(floor(p.x, p.z) - lo);
-    const windowsNear = windows.filter(w => !onFarSide(w.from) && !onFarSide(w.support));
-    const support = windowsNear.find(w => w.lift > time) ?? windowsNear.at(-1);
+    const firstFar = windows.findIndex(w => w.land >= time && (onFarSide(w.from) || onFarSide(w.support)));
+    const windowsNear = windows.slice(0, firstFar < 0 ? windows.length : firstFar)
+      .filter(w => !onFarSide(w.from) && !onFarSide(w.support));
+    let support = windowsNear.find(w => w.lift > time) ?? windowsNear.at(-1);
+    // Let the last near-side step come in before sounding a drop. The
+    // traveller reaches down with the cane from a stance closer to the lip.
+    if (step && dy < 0 && firstFar > 0) support = windowsNear.at(-1);
     if (!support || time > support.lift + .28) continue;
-    const stop = clamp(time + .06, support.land + .12 * (support.lift - support.land),
+    const stop = clamp(time + .06, support.land + (step && dy < 0 ? .50 : .12) * (support.lift - support.land),
       support.lift - .22 * (support.lift - support.land));
     if (old && stop - old.stop < 2 * settle + .15) continue;
 
-    const edge = crossing(a, point, step ? onFarSide : p => tactile(p.x, p.z));
+    const edge = crossing(a, point, onFarSide);
     // Estimate the face normal from the local height or texture boundary.
     const epsilon = .016;
     const field = step ? (x, z) => (floor(x, z) - lo) / dy : (x, z) => +Boolean(tactile(x, z));
@@ -59,7 +68,8 @@ function findChecks(plan, at, floor, tactile, radius) {
     edge.y = lo;
     const near = edge.clone().addScaledVector(towards, -(step ? radius + .001 : .008));
     near.y = floor(near.x, near.z);
-    const far = edge.clone().addScaledVector(towards, step ? .085 + .48 * Math.abs(dy) : .064);
+    const reach = step ? .065 + .36 * Math.abs(dy) : .064;
+    const far = edge.clone().addScaledVector(towards, reach);
     far.y = floor(far.x, far.z);
     const kind = step ? dy > 0 ? 'kerb-up' : 'kerb-down' : 'tactile';
     events.push({ kind, edge, towards, near, far, stop, found: Math.min(time, stop) });
@@ -119,9 +129,21 @@ function probe(e, progress, floor) {
 export function planCaneRoute(plan, nominal, floor, tactile, radius, detect) {
   const events = detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius) : [];
   const timing = clock(plan, events);
+  for (const [i, event] of events.entries()) {
+    // When leaving a kerb, blend back to the walking arc on the far side.
+    // The usual arc can be back on the near side at the end of the pause.
+    const next = events[i + 1];
+    const end = next ? Math.min(timing.duration, next.hit - .11) : timing.duration;
+    event.release = Math.min(end, event.departure + (event.kind === 'kerb-down' ? .64 : .42));
+    if (event.kind === 'tactile') continue;
+    while (event.release < Math.min(end, event.departure + .90)) {
+      if (nominal(timing.at(event.release)).point.sub(event.edge).dot(event.towards) > radius + .006) break;
+      event.release = Math.min(end, event.release + .025);
+    }
+  }
   function tip(time, raw = nominal(timing.at(time))) {
     const point = raw.point;
-    const e = events.find(e => time >= e.hit - .10 && time <= e.departure + .42);
+    const e = events.find(e => time >= e.hit - .10 && time <= e.release);
     if (!e) return raw;
     if (time < e.arrival) {
       point.lerp(e.near, smooth((time - e.hit + .10) / .10));
@@ -130,7 +152,7 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect) {
       return { ...raw, point: probe(e, (time - e.arrival) / check, floor), event: e, checking: true };
     } else {
       const along = point.clone().sub(e.edge).dot(e.towards);
-      const resume = smooth((time - e.departure) / .42);
+      const resume = smooth((time - e.departure) / (e.release - e.departure));
       if (e.kind !== 'tactile' && along < radius + .006)
         point.addScaledVector(e.towards, radius + .006 - along);
       point.lerp(e.far, 1 - resume);
@@ -151,9 +173,16 @@ export function rollCaneRoute(route, radius) {
     if (before) distance[i] = distance[i - 1] + (now.checking && now.event.kind !== 'tactile' ? 0 : point.distanceTo(before));
     points.push(point);
   }
+  const tangent = [];
+  let facing = new Vector3(0, 0, 1);
+  for (let i = 0; i <= count; i++) {
+    const heading = points[Math.min(i + 1, count)].clone().sub(points[Math.max(0, i - 1)]);
+    if (Math.hypot(heading.x, heading.z) > .0001) facing = heading.normalize();
+    tangent.push(facing);
+  }
   return time => {
-    const x = increment ? Math.min(count, time / increment) : 0, i = Math.min(count - 1, Math.floor(x));
-    const tangent = points[Math.min(i + 2, count)].clone().sub(points[Math.max(0, i - 1)]);
-    return { angle: lerp(distance[i], distance[i + 1], x - i) / radius, tangent };
+    const x = increment ? clamp(time / increment, 0, count) : 0, i = Math.min(count - 1, Math.floor(x));
+    return { angle: lerp(distance[i], distance[i + 1], x - i) / radius,
+      tangent: tangent[i].clone().lerp(tangent[i + 1], x - i) };
   };
 }

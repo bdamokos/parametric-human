@@ -50,12 +50,14 @@ function putCane(prop, { position, quaternion }, roll, normal) {
     prop.quaternion.copy(quaternion);
     prop.scale.setScalar(1);
   }
-  const { loop, roller, holder } = prop.userData;
+  const { loop, roller, holder, link } = prop.userData;
   const local = quaternion.clone().invert();
   if (loop) {
     // The cord hangs from the cap in world gravity as the wrist turns.
     const vertical = Y.clone().applyQuaternion(local);
-    const across = new Vector3(1, 0, 0).projectOnPlane(vertical).normalize();
+    const across = new Vector3(1, 0, 0).projectOnPlane(vertical);
+    if (across.lengthSq() < 1e-8) across.set(0, 0, 1).projectOnPlane(vertical);
+    across.normalize();
     loop.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(across, vertical, across.clone().cross(vertical)));
   }
   if (holder && roll) {
@@ -64,6 +66,14 @@ function putCane(prop, { position, quaternion }, roll, normal) {
     travel.normalize();
     const axle = normal.clone().cross(travel);
     holder.quaternion.copy(local).multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(axle, normal, travel)));
+    if (link) {
+      const crown = new Vector3(0, .031, 0);
+      const socket = new Vector3(0, .040, 0).applyQuaternion(holder.quaternion.clone().invert());
+      const pin = socket.clone().sub(crown);
+      link.position.copy(crown).lerp(socket, .5);
+      link.scale.y = pin.length() / link.geometry.parameters.height;
+      link.quaternion.setFromUnitVectors(Y, pin.normalize());
+    }
     roller.rotation.x = roll.angle;
   }
   prop.updateWorldMatrix(true, true);
@@ -92,6 +102,7 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     .addScaledVector(forwardAt(yaw), (.99 + .055 * (1 - side ** 2)) * leg);
   const armLength = scale * (forearm.b.position.length() + hand.b.position.length());
   const start = sampleHips(skeleton, plan, 0, true).position;
+  const carryRise = shoulderRise - .62 * armLength;
   const height = start.y - floor(start.x, start.z) + shoulderRise - .62 * armLength;
   const prop = createProp({ ...cane, length: length ?? cane?.length, fit: { height, run: .68 * leg, adjustment: .14 * leg } });
   const { reach, tipRadius, gripRadius } = prop.userData;
@@ -103,7 +114,6 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
   const { marks, taps } = strokes(plan, contact);
   for (const tap of taps) {
     const { position, yaw } = sampleHips(skeleton, plan, tap.time);
-    if (contact) continue;
     tap.point = tipAt(position, yaw, tap.side);
     tap.point.y = floor(tap.point.x, tap.point.z);
   }
@@ -116,7 +126,7 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
   const route = planCaneRoute(plan, time => {
     const { position, yaw } = sampleHips(skeleton, plan, time);
     return nominal(time, position, yaw);
-  }, floor, tactile, tipRadius, detect);
+  }, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile));
   const roll = contact && prop.userData.roller ? rollCaneRoute(route, tipRadius) : null;
   const borrowed = [];
   skeleton.getBoneByName('clavicle_' + key).traverse(bone => { if (bone.isBone) borrowed.push(bone); });
@@ -130,7 +140,7 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     const free = borrowed.map(bone => bone.quaternion.clone());
     const { point, sw, event, checking } = route.tip(time, nominal(body.time, body.pelvis, body.yaw));
     const surface = contact && !event && plan.ground ? new Vector3(...plan.ground.at(point.x, point.z).normal) : Y;
-    const normal = surface.y >= .92 ? surface : Y;
+    const normal = surface.y >= .65 ? surface : Y;
     const tip = point.clone().addScaledVector(normal, tipRadius + (contact || event ? 0 : sw.lift));
     const held = body.pelvis.clone().addScaledVector(left(body.chestYaw), (.115 * k + .072 * sw.side) * leg)
       .addScaledVector(forwardAt(body.chestYaw), .37 * leg);
@@ -139,8 +149,14 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
       // lane of a bag carried in the opposite hand.
       held.addScaledVector(forwardAt(body.chestYaw), .045 * leg);
     }
-    const run = Math.hypot(held.x - tip.x, held.z - tip.z);
-    held.y = tip.y + Math.sqrt(Math.max(0, reach ** 2 - run ** 2));
+    const riseFor = () => Math.sqrt(Math.max(0, reach ** 2 - Math.hypot(held.x - tip.x, held.z - tip.z) ** 2));
+    // As the tip sounds a lower surface, let the hand follow forward
+    // enough to keep the forearm from hanging at the end of its reach.
+    if (contact || event) {
+      const dip = body.pelvis.y + carryRise - (tip.y + riseFor());
+      held.addScaledVector(forwardAt(body.chestYaw), Math.min(.09, .90 * Math.max(0, dip - .012)));
+    }
+    held.y = tip.y + riseFor();
 
     const elbowPole = at(arm.b).add(new Vector3(.20 * k, -.34, -.22).multiplyScalar(leg).applyQuaternion(face(body.chestYaw)));
     const attached = grip.hold(held, tip, forwardAt(body.chestYaw), elbowPole);

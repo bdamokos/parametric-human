@@ -69,7 +69,7 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
     return point;
   };
   marker('grip', 0);
-  let holder, roller;
+  let holder, roller, link;
   function fitTip(y) {
     const ferrule = tip === 'roller' ? .027 : tip === 'pencil' ? .017 : .008;
     tube('Tip ferrule', y + ferrule, y + ferrule + .017, .0063, .0079, metal);
@@ -84,6 +84,7 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
       const fork = new CatmullRomCurve3([[-.020, 0, 0], [-.022, .019, 0], [-.013, .030, 0],
         [0, .034, 0], [.013, .030, 0], [.022, .019, 0], [.020, 0, 0]].map(p => new Vector3(...p)));
       mesh('Roller fork', new TubeGeometry(fork, [26, 16, 10][lod], .0031, 8), metal, 0);
+      link = tube('Swivel pin', .031, .040, .0054, .0054, metal);
       carrier.name = 'Marshmallow roller';
       holder.add(carrier);
       roller = carrier;
@@ -172,7 +173,7 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
     tube('Lanyard eyelet', gripTop - .002, gripTop + .004, .005, .0065, rubber);
   }
 
-  cane.userData = { length, reach, gripRadius, tipRadius, variant: variant ?? 'rigid', folded, tip, lod, roller, holder, loop, dispose() {
+  cane.userData = { length, reach, gripRadius, tipRadius, variant: variant ?? 'rigid', folded, tip, lod, roller, holder, link, loop, dispose() {
     cane.removeFromParent();
     cane.traverse(part => part.geometry?.dispose());
     for (const finish of [rubber, texture, enamel, reflector, metal, nylon, tape]) finish?.dispose();

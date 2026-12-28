@@ -9,6 +9,7 @@ import { createTravelPack, travelPack } from '../src/props/luggage.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { createWhiteCane } from '../src/props/white-cane.mjs';
 import { createCaneWalk } from '../src/solvers/white-cane.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
 const world = bone => bone.getWorldPosition(new Vector3());
 const near = (a, b, limit, label) => assert.ok(a.distanceTo(b) < limit, label + ': ' + a.distanceTo(b));
@@ -160,11 +161,12 @@ const across = yaw => new Vector3(Math.cos(yaw), 0, Math.sin(yaw));
 
 for (const family of ['male', 'female']) {
   test(family + ' adult rolls in step on uneven ground and checks each change before crossing', async t => {
-    const file = join(process.env.HUMAN_BASES ?? '', family + '_base.glb');
+    const folder = process.env.HUMAN_BASES;
+    const base = folder ? await loadHuman(join(folder, family + '_base.glb')) : syntheticHuman({ family });
     const side = family === 'male' ? 'right' : 'left';
     const free = family === 'male' ? 'left' : 'right';
     const skirt = family === 'female';
-    const human = assembleHuman(await loadHuman(file), { level: 'live',
+    const human = assembleHuman(base, { level: 'live',
       wardrobe: ['basic_top', skirt ? 'a_line_skirt' : 'trousers', 'shoes'] });
     t.after(() => human.dispose());
     const bag = createTravelPack();
@@ -241,6 +243,16 @@ for (const family of ['male', 'female']) {
         assert.ok(Math.abs(start.tip.z - edge) < .045, 'tip stops at the near edge');
         assert.ok(end.tip.z > edge + .045, 'tip reads the far side');
         assert.ok(Math.abs(end.tip.y - ground(end.tip.x, end.tip.z)) < .003, 'tip finds the far surface');
+        let past = walk.sample(0);
+        for (let i = 1; i <= 144; i++) {
+          const next = walk.sample(i / 144 * walk.duration);
+          assert.ok(next.tip.distanceTo(past.tip) < .095, 'continuous probe motion at ' + next.time);
+          if (!next.checking) {
+            const gap = next.tip.y - ground(next.tip.x, next.tip.z);
+            assert.ok(Math.abs(gap) < .003, kind + ' ground contact at ' + next.time + ': ' + gap);
+          }
+          past = next;
+        }
         const finish = walk.sample(walk.duration);
         assert.ok(finish.feet.left.plant.position.z > edge && finish.feet.right.plant.position.z > edge);
         const moment = event.pause + .31, saved = walk.sample(moment);
