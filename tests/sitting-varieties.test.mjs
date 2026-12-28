@@ -234,15 +234,21 @@ real('nobody floats over a sofa or goes through its backrest', async t => {
   for (const [who, human] of Object.entries(people)) for (const [way, arms] of [['stretched', 'backrest'], ['ankles', 'belly'], ['ankle_over_knee', 'thighs']]) {
     const what = `${who}, ${way}`;
     show(human, planLounging(human, { sofa, legs: way, arms, seed: 1 }).pose);
-    let low = Infinity, back = Infinity, floor = { l: Infinity, r: Infinity };
+    let low = Infinity, back = Infinity, floor = { l: Infinity, r: Infinity }, front = Infinity;
     drawn(human, () => true, (p, bone) => {
       if (/^(pelvis|thigh)/.test(bone) && p.z < .4) low = Math.min(low, p.y);
       if (/^spine/.test(bone) && p.y < sofa.seat + sofa.height) back = Math.min(back, p.z + (p.y - sofa.seat) * slope);
       if (/^(foot|ball)/.test(bone)) floor[bone.at(-1)] = Math.min(floor[bone.at(-1)], p.y);
+      // Below the loose cushion is a solid base, inset 3 cm from the front.
+      if (way === 'ankles' && /^(calf|foot|ball|toe)/.test(bone) && p.y > .06 && p.y < sofa.seat - .13) front = Math.min(front, p.z);
     });
     assert.ok(low > sofa.seat - 1.4 * sofa.give && low < sofa.seat - .5 * sofa.give, `${what}: the seat is pressed down by ${mm(sofa.seat - low)}`);
     assert.ok(back > -.045 && back < .005, `${what}: the back is ${mm(back)} off the backrest`);
     const [one, other] = Object.values(floor).sort((a, b) => a - b);
     assert.ok(Math.abs(one) < .008 && (way === 'ankle_over_knee' || Math.abs(other) < .008), `${what}: the feet are ${mm(one)} and ${mm(other)} off the floor`);
+    if (way === 'ankles') {
+      assert.ok(front >= sofa.depth - .03, `${what}: lower leg inside the sofa by ${mm(sofa.depth - .03 - front)}`);
+      assert.ok(at(human, 'foot_l').x < at(human, 'foot_r').x, `${what}: the ankles have not crossed`);
+    }
   }
 });
