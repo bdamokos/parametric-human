@@ -7,7 +7,7 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { poseShading } from './cloth-shading.mjs';
 import { finish, incomplete } from './pose-grid.mjs';
-import { apart, lapShapes, limbs, seatedCloth } from './seated.mjs';
+import { apart, coatSide, lapDrawn, lapShapes, lapShare, lapTaut, lapTucked, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
@@ -1562,6 +1562,17 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     return { points: out, faces };
   }
   over.ready = baked.ready;
+  // How much of the lap each stitch of a top takes on, and how much of that a trunk
+  // bent forward takes away again. The back begins at `behind`.
+  const chest = skeleton.bones.indexOf(bones.spine_03), behind = pattern.reduce((sum, v, k) => k % 3 === 2 ? sum + v : sum, 0) / size - (coated ? coatSide : 0);
+  const [taken, slack] = [(high, back) => lapShare(high, back, coated ? 1 : undefined), (high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high))].map(share => skirt ? null : parts.map(({ mesh, ids }) => {
+    const y = cut.get(mesh);
+    return Float32Array.from(ids, i => share(y[3 * i + 1] - belt, behind - y[3 * i + 2]));
+  }));
+  function drawn() {
+    const e = setMatrix(joint, matrices, 12 * chest).premultiply(bind).elements;
+    return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
+  }
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
     return {
@@ -1572,13 +1583,14 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         laid = true;
         palette.read();
         mount(matrices);
+        const taut = skirt ? 0 : drawn();
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
             const { points: a, normals: b } = moved[m];
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
-              const i = 3 * ids[v], w = shares[1] + (shares[0] - shares[1]) * aside[first + v];
+              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * slack[m][v]));
               for (const end = q + 3; q < end; q++) { p[i + q % 3] += w * a[q]; n[i + q % 3] += w * b[q]; }
             }
           }

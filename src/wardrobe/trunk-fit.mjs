@@ -4,6 +4,7 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { finish, poseGrid } from '../shared/pose-grid.mjs';
+import { coatSide, lapDrawn, lapShare, lapTaut } from '../shared/seated.mjs';
 import { bake, bends, blur, cols, normals, trunkCrew, trunkSolver, turnsOf, wrap } from './trunk-solver.mjs';
 
 const { smoothstep, clamp, lerp, DEG2RAD, RAD2DEG } = MathUtils;
@@ -282,8 +283,8 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
     },
     hang(level) {
       wanted = level;
-      const shapes = [];
-      grid.around(bend(), (corner, weight) => { if (corner) shapes.push([corner(level), weight]); });
+      const shapes = [], bent = bend(), taut = lapDrawn(bent[0]);
+      grid.around(bent, (corner, weight) => { if (corner) shapes.push([corner(level), weight]); });
       if (!shapes.length) return;
       // Over a lap the cloth lies as it was solved there.
       const raise = max(...['l', 'r'].map(s => {
@@ -294,7 +295,7 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
       held[level] = parts[level].map(({ mesh, ids, stitches: { rest } }, part) => {
         const { position, normal } = mesh.geometry.attributes, p = position.array, l = normal.array, saved = new Float32Array(6 * ids.length);
         for (let v = 0, k = 0; v < ids.length; v++, k += 6) {
-          const i = 3 * ids[v], keep = lap ? 1 - lap * smoothstep(belt - rest[3 * v + 1], -.3, -.1) : 1;
+          const i = 3 * ids[v], high = rest[3 * v + 1] - belt, back = place.axis - (heavy ? coatSide : 0) - rest[3 * v + 2], keep = lap ? 1 - lap * lapShare(high, back, heavy ? 1 - smoothstep(high, .1, .3) : undefined) * (1 - taut * lapTaut(high, back)) : 1;
           for (let a = 0; a < 3; a++) { saved[k + a] = p[i + a]; saved[k + 3 + a] = l[i + a]; }
           for (const [moved, weight] of shapes) {
             const w = keep * weight, d = moved[part];
