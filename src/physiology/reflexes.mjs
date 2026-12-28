@@ -2,8 +2,8 @@
 // the air that goes with it, and the liquid that comes along. Each is planned
 // once and read at any second. The poses are additions in degrees and morph
 // weights, the liquids are options for `planFluid`.
-import { REFLEX } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
+import { REFLEX } from '../shared/pose-names.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 
 const { abs, exp, hypot, max, min, PI, sin, sqrt } = Math;
@@ -111,8 +111,6 @@ export function planReflex(kind, options = {}) {
 export function sampleReflex(plan, seconds) {
   const t = seconds - plan.start, { kind, size, bursts, duration } = plan, morphs = {}, joints = { spine: { lean: 0 }, neck: { pitch: 0 }, head: { pitch: 0 } }, breathCue = {}, out = { morphs, joints, breathCue, flow: 0, effort: 0 };
   if (t <= 0 || t >= duration) return out;
-  // Only adults take up a pose with one of these.
-  morphs[REFLEX] = joints[REFLEX] = kind;
   const put = (name, value) => { if (value > .001) morphs[name] = max(morphs[name] ?? 0, unit(value)); }, lean = (spine, neck, head) => {
     joints.spine.lean += spine;
     joints.neck.pitch += neck;
@@ -222,12 +220,14 @@ export function sampleReflex(plan, seconds) {
     for (const name in morphs) if ((morphs[name] *= fade) < .001) delete morphs[name];
     for (const joint of Object.values(joints)) for (const field in joint) joint[field] *= fade;
   }
+  // Only adults take up a pose in which one of these shows.
+  if ([morphs, ...Object.values(joints)].some(part => Object.values(part).some(value => abs(value) > .001))) morphs[REFLEX] = joints[REFLEX] = kind;
   return out;
 }
 
 /** A pose of an adult with a reflex on top. The pose stays as it is. */
 export function withReflex(pose, plan, seconds) {
-  const { morphs, joints, mouth, blood } = sampleReflex(plan, seconds), out = { ...pose, reflex: plan.kind, morphs: { ...pose.morphs }, joints: { ...pose.joints } };
+  const { morphs, joints, mouth, blood } = sampleReflex(plan, seconds), named = morphs[REFLEX] && { [REFLEX]: plan.kind }, out = { ...pose, ...named && { reflex: plan.kind }, morphs: { ...pose.morphs, ...named }, joints: { ...pose.joints, ...named } };
   for (const [name, value] of Object.entries(morphs)) out.morphs[name] = max(out.morphs[name] ?? 0, value);
   for (const [joint, fields] of Object.entries(joints)) {
     out.joints[joint] = { ...out.joints[joint] };

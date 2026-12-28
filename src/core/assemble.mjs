@@ -17,7 +17,6 @@ import { rebind } from '../rebind.mjs';
 import { calibrate } from '../shared/arm-clearance.mjs';
 import { registerMotion } from '../shared/cloth.mjs';
 import { onHand } from '../shared/fingertips.mjs';
-import { claimParts, refuseReflex } from '../shared/grown.mjs';
 import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
@@ -25,7 +24,7 @@ import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { expectNames, reflexOf } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
 
 const { asset } = contract;
@@ -40,6 +39,17 @@ const ORDER = {
   seat: ['relief', 'nails', 'knuckles', 'navel'],
   finish: ['mouth', 'hands'],
 };
+
+// Whose a root or a mesh is, on the object itself and under a name that every copy
+// of this library knows. A clone does not take it along. shared/grown.mjs reads it.
+const STAGE = Symbol.for('parametric-human.stage');
+function claimParts(root, lod, stage) {
+  for (const part of [root, ...lod.flat()]) if (!part[STAGE]) Object.defineProperty(part, STAGE, { value: stage });
+}
+function refuseReflex(entry, { stage }) {
+  const kind = reflexOf(entry);
+  if (kind !== undefined && stage !== 'adult') throw new RangeError('The reflex ' + kind + ' is for adult figures only, and this one is a ' + stage);
+}
 
 // The steps of a phase as `{ id, run }` in their order. A feature gives one function, or several under names of their own.
 function steps(features, phase) {

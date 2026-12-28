@@ -3,7 +3,6 @@
 // function of time. Metres, seconds; radians, but degrees in options and pose
 // entries. Method and sources: docs/vehicles.md.
 import { Quaternion, Vector3 } from 'three';
-import { adultsOnly } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { hand, gearAt, onRim } from '../shared/vehicle.mjs';
 import { at, clamp, degree, dressUp, feetFor, mix, placeFeet, seated, sides, sign, sitIn, smooth, takeAlong, vec } from './car-seat.mjs';
@@ -30,7 +29,7 @@ const QUICK = 230, TAKE = .32;
 // Seats the driver and fits both hands to the rim and the gear lever. `seat` sets
 // any of slide, lift, back, reach and rise by hand. Only adults drive.
 export function fitCarDriver(human, car = {}, { seat = {} } = {}) {
-  adultsOnly(human, 'Driving a car');
+  if (human?.meta?.stage !== 'adult') throw new RangeError('Driving a car is for adult figures only');
   expectOptions(seat, ['slide', 'lift', 'back', 'reach', 'rise'], 'setting of the seat');
   const driver = fitHands(sitIn(human, car, seat)), inner = driver.k > 0 ? 'right' : 'left';
   driver.inner = inner;

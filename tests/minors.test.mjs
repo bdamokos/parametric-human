@@ -24,7 +24,7 @@ import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
-import { planFluid } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, planFluid, shiver } from 'parametric-human/solvers';
 import { fitCarDriver } from 'parametric-human/solvers/driving';
 import { planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
 import { fitScooterRider } from 'parametric-human/solvers/scooter';
@@ -103,11 +103,27 @@ const refusesFluids = (figure, base) => {
     dispose();
   }
 };
+const layered = (ill, mode, channels) => {
+  const mixer = createChannelMixer({ layers: { ill: { mode } } });
+  mixer.claim('ill', { channels, at: 0, fadeIn: 1 });
+  return mixer.mix(.5, { morphs: { blink: .1 } }, { ill });
+};
+// What comes out of everything that puts poses together, with a reflex in one of them.
+const mixed = ill => [
+  ...['replace', 'add'].map(mode => layered(ill, mode, ['face', 'head', 'spine'])),
+  createChannelMixer({ layers: { calm: {} } }).mix(0, ill),
+  createIdleLife({ seed: 3 }).sample(1, { pose: ill }).pose,
+  createIdleLife({ seed: 3 }).sample(1, { face: { expressions: ill.morphs } }).pose,
+  shiver(ill, 1),
+];
 const refusesReflexes = figure => {
   const refusal = { name: 'RangeError', message: /^The reflex \w+ is for adult figures only/ };
   for (const kind of Object.keys(REFLEXES)) {
     const plan = planReflex(kind), at = plan.start + .4 * plan.duration, pose = withReflex({}, plan, at), { morphs, joints } = sampleReflex(plan, at);
-    for (const entry of [pose, structuredClone(pose), { ...pose, gaze: { yaw: 5 } }, { morphs }, { joints }, { morphs: { ...morphs, blink: 0 } }]) assert.throws(() => figure.setPose(entry), refusal, kind);
+    for (const entry of [pose, { ...pose }, structuredClone(pose), JSON.parse(JSON.stringify(pose)), { ...pose, gaze: { yaw: 5 } }, { morphs: pose.morphs }, { joints: pose.joints }, { morphs }, { joints }, { morphs: { ...morphs, blink: 0 } }, ...mixed(pose), ...mixed({ morphs, joints })]) assert.throws(() => figure.setPose(entry), refusal, kind);
+    // Before it begins, after its end and in a layer that has the legs alone there is nothing to refuse.
+    figure.setPose({ morphs: layered(pose, 'replace', ['legs']).morphs });
+    for (const t of [plan.start, plan.end, plan.end + 1]) figure.setPose({ morphs: withReflex({}, plan, t).morphs });
     assert.throws(() => figure.updateControls(pose), refusal, kind);
     assert.throws(() => figure.updateOptics(pose), refusal, kind);
   }
@@ -179,6 +195,7 @@ test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s'
   dispose();
   figure.setPose(withReflex({}, retching, sick));
   assert.ok(figure.entry.joints.spine.lean > 20);
+  for (const pose of mixed(withReflex({}, retching, sick))) figure.setPose(pose);
   figure.dispose();
 });
 
