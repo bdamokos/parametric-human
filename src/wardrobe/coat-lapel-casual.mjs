@@ -94,7 +94,7 @@ export function neckBand(ctx, padded = false) {
   grid(ribs * 2, profile.length - 1, (u, v) => {
     const a = (2 * u - 1) * PI, turn = smoothstep(Math.abs(a), .045, 1);
     const [d, h] = profile[Math.round(v * (profile.length - 1))];
-    const loft = padded ? .0055 * sin(PI * v) : v && .003 * sin(a) ** 2 * (1 - smoothstep(v, .2, .6)) + .00055 * cos(2 * PI * ribs * u);
+    const loft = padded ? .0055 * sin(PI * v) : v && .003 * sin(a) ** 2 * (1 - smoothstep(v, .2, .6)) - .00055 * cos(2 * PI * ribs * u);
     const p = at(a, d, h + loft * turn);
     if (!padded) {
       const rise = turn * smoothstep(v, .3, .88);
@@ -103,5 +103,5 @@ export function neckBand(ctx, padded = false) {
       p.z += .005 * cos(a) * rise;
     }
     return p;
-  }, (u, v) => shade(trim, !v || v === 1 ? .63 : padded ? 1 : .98 + .092 * cos(2 * PI * ribs * u)));
+  }, (u, v) => shade(trim, !v || v === 1 ? .63 : padded ? 1 : .98 - .092 * cos(2 * PI * ribs * u)));
 }
