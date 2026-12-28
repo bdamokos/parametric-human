@@ -408,6 +408,7 @@ export function registerMotion(figure, clothes) {
     held.hang(level);
     return outline;
   }), sit: quiet(() => {
+    if (figure.level?.parts.motion === 'joints') return;
     state.owner?.restore();
     driveHelpers();
     restore();

@@ -67,10 +67,13 @@ test('floor transitions keep crowd clothes in their cut as the joints move', t =
   const unchanged = () => positions.every((array, mesh) => array.every((value, i) => value === cut[mesh][i]));
 
   for (const plan of [floorToStand(human, { from: 'side_sit' }), standToFloor(human, { to: 'side_sit' })]) {
-    plan.sample(.4 * plan.duration);
-    assert.ok(unchanged(), 'the solver deformed the crowd cloth buffers');
+    for (const progress of [0, .4, 1]) {
+      plan.sample(progress * plan.duration);
+      assert.ok(unchanged(), 'the solver deformed the crowd cloth buffers at ' + progress);
+    }
     human.setPose({});
     assert.ok(unchanged(), 'the crowd cloth buffers changed after returning to rest');
+    plan.dispose();
   }
 });
 
