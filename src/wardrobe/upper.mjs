@@ -236,10 +236,10 @@ export function upper(cut) {
         * drape(state, level) {
           trunk?.release(level);
           for (const fit of fits[level]) {
-            fit.afterPose(state);
+            yield* made(fit.afterPose(state));
             yield;
           }
-          trunk?.hang(level);
+          if (trunk) yield* trunk.hang(level);
         },
         sleeves,
         // Ask for the folds of the present pose without laying them.

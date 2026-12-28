@@ -7,7 +7,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
-import { finish, incomplete, missing } from '../shared/pose-grid.mjs';
+import { asked, finish, incomplete, missing } from '../shared/pose-grid.mjs';
 import { footColliders } from './pants-contact.mjs';
 import { cols, count, drop, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
 
@@ -132,6 +132,14 @@ function legShapes(shell, turn) {
     while (!(found = move(slice))) yield;
     slights.set(name + way, found.x.map((v, k) => v - from.x[k]));
   }
+  // What is still missing for a pose and its slight angles, before they are
+  // blended.
+  function* solved(values, ways) {
+    const corners = [];
+    around(values, at => { if (!shapes.has(at.join())) corners.push(at); });
+    for (const at of corners) yield* solve(at);
+    for (const [name, way] of ways) if (!slights.has(name + way)) yield* solveExtra(name, way);
+  }
   // Do a little of the work for a pose that is on its way.
   function prepare(values, steps) {
     let next;
@@ -147,7 +155,7 @@ function legShapes(shell, turn) {
       if (found) visit(found, weight);
     });
   }
-  return { blend, extra, prepare, count: () => shapes.size + slights.size };
+  return { blend, extra, prepare, solved, count: () => shapes.size + slights.size };
 }
 
 // Read both joints from the posed skeleton. Locomotion and IK can move
@@ -246,6 +254,8 @@ export function trouserBreak(figure, fit, spec) {
         rate[a] = at[a] - last[a];
         last[a] = at[a];
       });
+      // Whoever only asks what is missing gets told by the blend.
+      if (!asked()) yield* shapes.solved(at, Object.entries(angles).filter(([, angle]) => shareOf(angle)).map(([name, angle]) => [name, sign(angle)]));
       field.fill(0);
       near.fill(0);
       shapes.blend(at, gather);

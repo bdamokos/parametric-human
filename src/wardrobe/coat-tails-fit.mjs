@@ -303,14 +303,17 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       }
       active = false;
     },
-    afterPose() {
+    // In a few steps.
+    * afterPose() {
       const legs = swings();
       if (!(fit.ventEase || legs.some(({ raise, abduct }) => raise || abduct))) return;
       active = true;
       hang(position.array, legs);
       position.needsUpdate = true;
+      yield;
       if (legs.every(({ raise }) => raise >= lapOnset[1])) normal.array.set(normals);
       else shade();
+      yield;
       matchSeam();
     },
   };

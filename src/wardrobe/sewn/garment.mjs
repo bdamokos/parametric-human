@@ -153,7 +153,7 @@ function* install({ figure, options, own }, source, { slot, weave, color, long, 
   const asSewn = () => {
     position.array.set(rest);
     normal.array.set(restNormal);
-    trunk.hang(0);
+    finish(trunk.hang(0));
   };
   return {
     drape() {},

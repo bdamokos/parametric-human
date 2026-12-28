@@ -190,7 +190,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
   flow?.prepare();
   // Whoever brings no cloth along works it out while nobody looks.
   const rehearsal = read || drape || !motionStates.get(human)?.dressed ? null : createRehearsal(human, {
-    clips, person: member.person, flow, settles, pose, tapes: () => racks && { get: clip => tapeOf(racks[light()], clip) },
+    clips, person: member.person, flow, settles, pose, tapes: () => {
+      const rack = racks?.[light()];
+      return rack && { get: clip => tapeOf(rack, clip), show(tape, at) { rack.play([{ tape, at, share: 1 }]); rack.restore(); } };
+    },
     alone(work) {
       rise();
       if (work()) sit();
@@ -206,7 +209,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // The moment of the last picture, and whether the figure needs its cloth and
   // hair to catch up with it from there on.
   let clock = 0, closing = false;
-  let sent = false, awake = false;
+  let sent = false;
+  // What takes much longer the first time than ever after, a piece per picture.
+  const fresh = [...[0, .5, 1].map(later => seconds => face(seconds + later, member.look, null)), () => seat.traverse(({ geometry }) => { if (geometry && !geometry.boundingSphere) geometry.computeBoundingSphere(); })];
   // How much of the cloth comes from tapes, and for how long it has been
   // solved while nothing changed.
   let taped = 0, since = 0;
@@ -305,10 +310,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // `time`.
     prepare(seconds, time) {
       if (!rehearsal || hero.behind || hero.waits) return false;
-      if (awake) return rehearsal.next(light(), playing(seconds), cover > 0 || closing, slice, time);
-      // The first look of its eyes takes longer than all that follow.
-      face(seconds, member.look, null);
-      return awake = true;
+      if (!fresh.length || cover > 0) return rehearsal.next(light(), playing(seconds), cover > 0 || closing, slice, time);
+      fresh.shift()(seconds);
+      return true;
     },
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves

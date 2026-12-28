@@ -285,7 +285,8 @@ export function* trunkFit(figure, levels, { belt, top, grips, half, stiff, calme
       }
       laid[level] = null;
     },
-    hang(level) {
+    // Lay them, one piece of cloth at a time.
+    * hang(level) {
       wanted = level;
       const shapes = [], bent = bend(), taut = lapDrawn(bent[0]);
       grid.around(bent, (corner, weight) => { if (corner) shapes.push([corner(level), weight]); });
@@ -296,7 +297,9 @@ export function* trunkFit(figure, levels, { belt, top, grips, half, stiff, calme
         knee.setFromMatrixPosition(bones['calf_' + s].matrixWorld).applyMatrix4(m).sub(hip);
         return Math.atan2(knee.z, -knee.y) * RAD2DEG;
       })), lap = smoothstep(raise, 20, 60);
-      laid[level] = parts[level].map(({ mesh, ids, stitches: { rest } }, part) => {
+      laid[level] = [];
+      for (const [part, { mesh, ids, stitches: { rest } }] of parts[level].entries()) {
+        if (part) yield;
         const { position, normal } = mesh.geometry.attributes, p = position.array, l = normal.array, saved = new Float32Array(6 * ids.length);
         for (let v = 0, k = 0; v < ids.length; v++, k += 6) {
           const i = 3 * ids[v], high = rest[3 * v + 1] - belt, back = place.axis - (heavy ? coatSide : 0) - rest[3 * v + 2], keep = lap ? 1 - lap * lapShare(high, back, heavy ? 1 - smoothstep(high, .1, .3) : undefined) * (1 - taut * lapTaut(high, back)) : 1;
@@ -309,8 +312,8 @@ export function* trunkFit(figure, levels, { belt, top, grips, half, stiff, calme
           l[i] *= scale; l[i + 1] *= scale; l[i + 2] *= scale;
         }
         position.needsUpdate = normal.needsUpdate = true;
-        return { position, normal, ids, saved };
-      });
+        laid[level].push({ position, normal, ids, saved });
+      }
     },
   };
 }

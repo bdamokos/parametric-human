@@ -7,7 +7,8 @@ import { motionStates } from '../shared/cloth.mjs';
 // `alone(work)` runs something with the figure out of its seat, where it goes
 // back to once that returns true. `play(scene)` has it do what `scene` says, away
 // from everybody, and not what its member does. `tapes()` are those
-// of the level on display, without any if nothing swings.
+// of the level on display, without any if nothing swings, and `show(tape, at)`
+// has the cloth lie as it does there for a moment.
 export function createRehearsal(human, { clips, person, flow, settles, tapes, pose, alone, play }) {
   const state = motionStates.get(human), done = new Map(), looks = new Set();
   // What is under way, and whether the figure has to be left alone for it.
@@ -40,6 +41,11 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
       yield* flow.laying(k * gap);
       yield* tape.recording(k / samples);
       busy = false;
+      yield;
+    }
+    // Code runs slowly the first few times, so have those over with, too.
+    for (const at of [.2, .4, .6, .8]) {
+      tapes().show(tape, at);
       yield;
     }
   }

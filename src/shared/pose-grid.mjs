@@ -96,6 +96,9 @@ export function missing(owner, key, solve) {
   return true;
 }
 
+// Whether somebody only asks what is missing just now.
+export const asked = () => !!wanted;
+
 // Cloth solved at fixed poses and blended between them. A shell is simulated
 // at the corners of a grid over the few angles that shape it, each corner the
 // first time a pose comes near. The corners depend on the grid alone, so the
