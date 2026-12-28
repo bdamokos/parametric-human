@@ -7,7 +7,7 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
 
 const { abs, atan2, exp, max, min, sin } = Math, { clamp, smoothstep } = MathUtils;
-const WHITE = new Color(0xcbc7bd), whorl = new Vector3(0, .8, -.6), top = new Vector3(0, .94, .34);
+export const WHITE = new Color(0xcbc7bd), whorl = new Vector3(0, .8, -.6), top = new Vector3(0, .94, .34);
 // White hairs among dark ones lie in their shade, and the dark ones set the tone.
 const seen = share => share ** 1.7;
 const bell = (x, size) => exp(-.5 * (x / size) ** 2);
@@ -101,16 +101,19 @@ function cutAlong(part, lost, stay = () => false) {
  * away, where a hole would look like broken geometry. It then thins by getting
  * lower and taking on the tone of the `scalp`. Age ends it where cards are bare,
  * an illness only where nearly all is lost.
+ * `pale(d)` is the share of hairs that have lost their colour with the skin they grow from.
  * Returns the cover that is left.
  */
-export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = null }, { fit, hairline, tint, skin, alone = false, scalp = tint }) {
+export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = null, pale = null }, { fit, hairline, tint, skin, alone = false, scalp = tint }) {
   const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, receding, hairline), gone(d)) : lostAt(d, thinning, receding, hairline);
   const base = new Color(tint), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
-  const bald = new Color(scalp), under = ['r', 'g', 'b'].map(c => .85 * bald[c] / max(base[c], .004));
+  const bald = new Color(scalp), flat = .1 * (.3 * bald.r + .6 * bald.g + .1 * bald.b), under = ['r', 'g', 'b'].map(c => .85 * (.9 * bald[c] + flat) / max(base[c], .004));
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
   const local = d => gone(d) * (gone.even >= .97 ? 1 : gone.even ? .5 : .3);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
+  // Long loose hair comes down from further up, and brings the colour it has there.
+  const above = d => [0, .15, .3, .45, .6].reduce((most, t) => max(most, pale(beside.copy(d).lerp(top, t).normalize())), 0);
   function* apply(part, long = false, tied = false, standing = false) {
     const plain = alone && !part.uv, solid = plain || !part.uv && !part.guides?.length;
     // Where this much is lost, nothing but skin shows between cards. Long and
@@ -146,22 +149,30 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
           if (beside.y > hairline(atan2(beside.x, beside.z))) thin[i] = max(thin[i], (1 + 1.6 * by) * lostAt(beside, thinning, receding, hairline));
         }
       }
-      const share = seen(whiteAt(d));
+      let share = seen(whiteAt(d));
       if (locks && !gone) [lost, thin].forEach(list => { list[i] = min(list[i], list[group[i]]); });
       let piece = own.get(group[i]);
-      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0 });
+      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0, pale: pale && uv ? pale(d) : 0 });
       if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, gone(d)) : piece.gone > .25 + .5 * piece.stay ? 1 : .6 * piece.gone);
       if (!tied) piece.root = max(piece.root, piece.gone);
       piece.most = max(piece.most, lost[i]);
+      // A lock takes its colour from its root, the mass under it from the skin below.
+      if (pale) share = max(share, uv ? piece.pale : plain && long && !tied ? above(d) : pale(d));
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       aged[3 * i + 2] = piece.turn;
       // An illness leaves hairs all over with the scalp between them.
-      // On a close crop the skin shows through a local patch even at
-      // crowd detail. A long lock can still fall over it from elsewhere.
-      const patch = plain && gone?.edge && !long && !standing ? .85 * smoothstep(gone(d), .12, .98) : 0;
+      // On a close crop the skin shows through a local patch even at crowd detail. Hair
+      // from elsewhere can fall over it when it is long. Pulled back tight, it covers the
+      // patches further in, but not a margin that has lost its roots. A mass of coils sinks
+      // to the skin only in the middle of a patch.
+      const open = !long ? 1 : !tied ? 0 : gone?.roots ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .06, .2) : 1;
+      // The thin fringe in front of such a margin is no solid rim.
+      const missing = plain && gone?.edge ? tied && !gone.roots ? max(gone(d), .75 * gone(beside.copy(d).lerp(top, .09).normalize())) : gone(d) : 0;
+      const patch = missing && (standing ? .5 : .85 * open) * smoothstep(missing, standing ? .45 : .12, .98);
       const bared = plain ? gone ? max(patch, min(1, 1.2 * lost[i] ** 2)) : .7 * smoothstep(lost[i], .1, 1) : 0;
-      for (let c = 0; c < 3; c++) colors[3 * i + c] *= MathUtils.lerp(1 + w * (white[c] - 1), under[c], bared);
+      // Skin has none of the shade between locks.
+      for (let c = 0; c < 3; c++) colors[3 * i + c] = MathUtils.lerp(colors[3 * i + c] * (1 + w * (white[c] - 1)), under[c] * MathUtils.lerp(colors[3 * i + c], 1, .8), bared);
     }
     if (!bare) return;
     yield;
@@ -237,5 +248,5 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
       // Between longer hairs the fine ones make up for more of the skin.
       + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * illness * min(1, .3 + 2.8 * (1 - illness)) * (1 - age);
   }, cover);
-  return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
+  return { apply, roots, pale: pale && (d => max(seen(grey), pale(d))), white: new Vector3(...white), root: '#' + root.getHexString() };
 }

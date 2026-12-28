@@ -185,6 +185,26 @@ export function* measureReach(fit) {
   return sample;
 }
 
+// The share of hairs that are white because the skin under them is, by direction
+// from the middle of the scalp, or null. A table of it, two or four millimetres to a cell.
+function* paleOn(figure, fit) {
+  const white = figure.skin?.white, reach = white && (yield* measureReach(fit));
+  if (!reach) return null;
+  const texel = figure.detail.hair === 'solid' ? 4 : 2, rows = 260 / texel, columns = 2 * rows, table = new Float32Array((rows + 1) * columns), at = v();
+  for (let i = 0; i <= .7 * rows; i++) {
+    yield;
+    for (let j = 0; j < columns; j++) {
+      const polar = i / rows * PI, turn = j / columns * tau, skin = reach(at.set(sin(polar) * sin(turn), cos(polar), sin(polar) * cos(turn)));
+      if (skin) table[i * columns + j] = white.share(at.multiplyScalar(skin.reach).multiply(fit.radii).add(fit.centre).multiplyScalar(.001).add(fit.origin), texel);
+    }
+  }
+  if (!table.some(share => share > .02)) return null;
+  return ({ x, y, z }) => {
+    const i = Math.acos(MathUtils.clamp(y / Math.hypot(x, y, z), -1, 1)) / PI * rows, j = (Math.atan2(x, z) + tau) % tau / tau * columns, a = Math.min(floor(i), rows - 1), b = floor(j) % columns, u = i - a, w = j - floor(j), next = (b + 1) % columns;
+    return (table[a * columns + b] * (1 - w) + table[a * columns + next] * w) * (1 - u) + (table[(a + 1) * columns + b] * (1 - w) + table[(a + 1) * columns + next] * w) * u;
+  };
+}
+
 // Rows form circular sections from root to tip. At either end a single
 // vertex closes the section without a ring of zero-area triangles.
 export const guideSamples = 9;
@@ -817,8 +837,8 @@ export function defineStyle(id, build, {
       yield;
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
-      const { grey, thinning } = figure.years ?? {}, receding = hormoneOf(figure.meta.family, figure.recipe.ageing) === 'testosterone', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
-      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, receding, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });
+      const { grey, thinning } = figure.years ?? {}, receding = hormoneOf(figure.meta.family, figure.recipe.ageing) === 'testosterone', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight), pale = options.wig ? null : yield* paleOn(figure, fit);
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone || pale) && ageHair({ grey, thinning, receding, gone, pale }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });
       yield;
       const tone = new Color(aged ? aged.root : color), light = lightness(tone);
       material.userData.hair.light = light;
@@ -931,7 +951,7 @@ export function defineStyle(id, build, {
       const roots = yield* made(follicles({ fit, figure, options })), other = new Vector3();
       const drawn = options.mirror ? Object.assign(d => roots(other.set(-d.x, d.y, d.z)), roots) : roots;
       const seen = aged ? aged.roots(drawn) : drawn;
-      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen });
+      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen, pale: aged?.pale });
     }),
   };
 }

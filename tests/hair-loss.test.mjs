@@ -301,3 +301,45 @@ if (folder) for (const family of ['female', 'male']) test(family + ': an older p
     assert.ok(Math.abs(near - far) < .1, `${hair} at ${age}: ${near.toFixed(2)} of the scalp covered at live, ${far.toFixed(2)} at crowd`);
   }
 });
+
+// Colour of the head hair of the near or only version, by direction from the middle of the
+// head: how white it is, and how far it has taken on the tone of the skin.
+function hairAt(base, recipe, test) {
+  const human = assembleHuman(base, recipe), found = [], centre = human.socket('head').getWorldPosition(new Vector3());
+  human.root.updateMatrixWorld(true);
+  for (const mesh of human.lod[0]) if (/_hair_/.test(mesh.name)) {
+    const { position, aged, color } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) found.push(test(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld), { aged, color, i, centre, uv: !!mesh.geometry.attributes.uv }));
+  }
+  human.dispose();
+  return found.filter(Boolean);
+}
+
+// Dark hair used to stand on a white patch, and the patches stopped at the hairline.
+if (folder) test('vitiligo reaches the scalp, and the hairs there are white at every level', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), middles = [];
+  for (const level of ['crowd', 'live']) {
+    // Far away the vertex colours hold it, as a factor on the dark tint.
+    const found = hairAt(base, { level, hair: { id: 'buzz', color: '#17120f' }, skinHex: '#6f4630', skin: { vitiligo: .8, seed: 9 } }, (p, { aged, color, i, uv }) => uv === (level === 'live') && [p, aged ? aged.getX(i) : color.getY(i) / 10]);
+    const pale = found.filter(([, w]) => w > .5);
+    assert.ok(pale.length > .01 * found.length && pale.length < .4 * found.length, `${level}: ${pale.length} of ${found.length}`);
+    middles.push(pale.reduce((sum, [p]) => sum.add(p), new Vector3()).divideScalar(pale.length));
+  }
+  assert.ok(middles[0].distanceTo(middles[1]) < .015, 'the white hairs lie ' + (1000 * middles[0].distanceTo(middles[1])).toFixed() + ' mm apart');
+});
+
+// Hair tied back covers the round patches further in. A margin without roots stays bare.
+if (folder) test('a crowd sees the margin that a tight braid has pulled out, and no patch under it', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  // How much lighter dark hair is over the temples and on the crown than on somebody who has lost none.
+  const light = hairLoss => {
+    const found = hairAt(base, { level: 'crowd', hair: { id: 'braid', color: '#17120f' }, skinHex: '#b98a6a', hairLoss }, (p, { color, i, centre }) => {
+      const d = p.clone().sub(centre).normalize(), side = Math.abs(Math.atan2(d.x, d.z));
+      return [d.y > .75 && d.z < -.1 ? 'crown' : side > .5 && side < 1.2 && d.y > .35 && d.y < .8 ? 'temple' : null, color.getY(i)];
+    });
+    return ['temple', 'crown'].map(name => Math.max(...found.filter(([at]) => at === name).map(([, x]) => x)));
+  };
+  const [plain, pulled, round] = [null, { id: 'traction_alopecia', strength: .8 }, { id: 'alopecia_areata', strength: 1, seed: 5 }].map(light);
+  assert.ok(pulled[0] > 4 * plain[0] && pulled[1] < 1.1 * plain[1], `temple ${plain[0]} to ${pulled[0]}, crown ${plain[1]} to ${pulled[1]}`);
+  assert.ok(round[1] < .3 * pulled[0], `patches under tied hair show on the crown: ${plain[1]} to ${round[1]}`);
+});
