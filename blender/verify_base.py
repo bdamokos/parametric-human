@@ -13,10 +13,21 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from human import lids
+from human.crossings import crossings, join, parts
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
 ASSET, RIG = CONTRACT['asset'], CONTRACT['skeleton']
 # Sharpest allowed bend of the neutral chest, in 1/m.
 CHEST_CURVATURE = 45
+# How many pairs of triangles may pass through each other, in the neutral body and
+# at the end of any one shape. Only what nobody sees is allowed.
+CROSSINGS = {
+    'skin': (0, 2),  # the thin end of a man brings two triangles inside the tip of each little finger together
+    'eyes': (0, 200),  # the closed lids press on each other, by less than a millimetre
+    'mouth': (30, 380),  # the lining lies folded behind the closed lips, and lips press on each other
+}
+# The light mouth is made of separate pieces: crowns stand in the gums, and the
+# tongue rests on both. No piece may cross itself.
+PIECES = 300
 
 
 def check(ok, message):
@@ -70,6 +81,40 @@ def check_achilles(points, triangles, bones, scale):
                 checked.add(np.sign(points[i, 0]))
             edges[i, j] = normal
     check(checked == {-1, 1}, 'Missing ankle samples')
+
+
+def zones(points, meta):
+    """The part of the body that each point of the neutral skin belongs to."""
+    size, zone = meta['nativeHeight']/1.745, np.full(len(points), 'skin ')
+    x, y, z = meta['mouth']['origin']['position']
+    zone[(abs(points-[x, -z+.03*size, y]) < np.array([.045, .06, .045])*size).all(axis=1)] = 'mouth'
+    for side in 'lr':
+        x, y, z = meta['eyes'][side]
+        zone[np.linalg.norm(points-[x, -z, y], axis=1) < .03*size] = 'eyes'
+    return zone
+
+
+def check_crossings(obj, meta):
+    """No skin passes through other skin, apart from what CROSSINGS allows."""
+    obj.data.calc_loop_triangles()
+    triangles = np.array([tri.vertices[:] for tri in obj.data.loop_triangles])
+    rest = positions(obj.data.vertices)
+    same, most = join(rest), {}
+    pieces = obj.name == 'LOD1_mouth'
+    zone, piece = zones(rest[triangles].mean(axis=1), meta), parts(same[triangles])
+    ends = [(None, 0)]+[(key.name, end) for key in obj.data.shape_keys.key_blocks[1:] for end in ((1, -1) if key.name in meta['targets']['signed'] else (1,))]
+    for name, end in ends:
+        moved = rest if name is None else rest+end*(positions(obj.data.shape_keys.key_blocks[name].data)-rest)
+        pairs = crossings(moved, triangles, same)
+        if pieces:
+            check((piece[pairs[:, 0]] != piece[pairs[:, 1]]).all(), f'A piece of {obj.name} crosses itself at {name} {end}')
+            found = {'pieces': (len(pairs), PIECES)}
+        else:
+            found = {part: (int((zone[pairs[:, 0]] == part).sum()), limits[name is not None]) for part, limits in CROSSINGS.items()}
+        for part, (count, limit) in found.items():
+            check(count <= limit, f'{count} pairs of triangles cross on {obj.name}, {part}, at {name or "rest"} {end}')
+            most[part] = max(most.get(part, 0), count)
+    return ', '.join(f'{part} {count}' for part, count in most.items())
 
 
 def check_appearance(meta, armature):
@@ -130,7 +175,7 @@ def verify(path):
     size = meta['nativeHeight']/1.745
     report = []
     for level in ASSET['lods']:
-        body, eyes = (bpy.data.objects[f'LOD{level}_{part}'] for part in ('body', 'eyes'))
+        body = bpy.data.objects[f'LOD{level}_body']
         keys = body.data.shape_keys.key_blocks
         check([k.name for k in keys][1:] == names, 'Unexpected shape keys on '+body.name)
         rest = positions(body.data.vertices)
@@ -154,8 +199,8 @@ def verify(path):
         body.data.calc_loop_triangles()
         t = np.array([tri.vertices[:] for tri in body.data.loop_triangles])
         if level == 1:
-            eyes.data.calc_loop_triangles()
-            total = len(t)+len(eyes.data.loop_triangles)
+            others = [obj for obj in bpy.context.scene.objects if obj.type == 'MESH' and obj.name.startswith('LOD1_') and obj != body]
+            total = len(t)+sum(sum(len(p.vertices)-2 for p in obj.data.polygons) for obj in others)
             check(total <= ASSET['lod1MaxTriangles'], f'LOD1 has {total} triangles')
 
         # A smooth chest, at rest and at both ends of every identity target.
@@ -185,7 +230,8 @@ def verify(path):
                 clearance = min(clearance, (r-lids.reach(-q[:, 1]/r))[near].min())
         limit = 0 if level == 0 else -.0006      # decimation shifts the hidden back of the margin
         check(clearance > limit, f'LOD{level} lid clearance {clearance*1000:.3f} mm')
-        report.append(f'LOD{level}: {len(t)} body triangles, lid clearance {clearance*1000:.2f} mm' + (f', chest {worst:.0f}/m' if level == 0 else ''))
+        crossed = '; '.join(f'{obj.name} {check_crossings(obj, meta)}' for obj in (body, bpy.data.objects.get('LOD1_mouth' if level else 'LOD0_throat')) if obj)
+        report.append(f'LOD{level}: {len(t)} body triangles, lid clearance {clearance*1000:.2f} mm' + (f', chest {worst:.0f}/m' if level == 0 else '')+f', crossings at most {crossed}')
     print('Verified', path.name+'.', '. '.join(report), flush=True)
 
 

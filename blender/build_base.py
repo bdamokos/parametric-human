@@ -18,7 +18,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, clothes, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, whole
+from human import brows, clothes, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, toes, whole
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -79,6 +79,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         source, [name for name in CONTRACT['targets']['expression'] if name not in (*lips.TARGETS, 'expr_laugh')]).items()}
     relief.apply(source, ctx.rest, ctx.identity)
     hands.sculpt(source, ctx.rest)
+    toes.part(source, ctx.rest)
     oral.prepare(ctx)
     ctx.signed = list(CONTRACT['targets']['signed'])
     hook('shape')
@@ -122,7 +123,9 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(body, 'LOD1_body', {**offsets, 'chart': chart}, ASSET['lod1MaxTriangles']-mesh.triangles(balls[1])-40)
+    # The light body gets what the other light surfaces leave.
+    mouth = oral.build(ctx, quality)
+    low, low_offsets = mesh.reduce(body, 'LOD1_body', {**offsets, 'chart': chart}, ASSET['lod1MaxTriangles']-sum(map(mesh.triangles, [balls[1], *(part for part in mouth if part.name.startswith('LOD1'))]))-40)
     flat = low_offsets.pop('chart')
     # Beside the corners of the mouth a smile would fold large triangles.
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
@@ -140,7 +143,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         mesh.bind(obj, ctx.armature)
     if quality != 'low':
         ctx.objects.extend(features.build(ctx, assets, quality))
-    ctx.objects.extend(oral.build(ctx, quality))
+    ctx.objects.extend(mouth)
     hook('surfaces')
 
     # 4. Metadata and export.
