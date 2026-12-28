@@ -62,7 +62,7 @@ Changes to existing calls:
 - `crotchHeight` in the [measurements](docs/anthropometry.md#dimensions) is where an upward probe meets the surface of the trunk.
 - `thumb.roll` of a hand goes up to 80°, in place of 55°.
 - A bare adult has about 187,000 triangles at `live` and 290,000 from `preview` up, in place of 170,000 and 280,000. Shoes, socks and `crowd` stay as they were.
-- All of `parametric-human` takes 964 KB with gzip in place of 940 KB, and `parametric-human/core` 131 KB in place of 127 KB.
+- All of `parametric-human` takes 964 KB with gzip in place of 940 KB, and `parametric-human/core` 131 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet, older hands and a choice of gravity.
 
 ## 0.3.2 (28 December 2026)
 
