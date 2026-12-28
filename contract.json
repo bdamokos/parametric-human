@@ -1297,10 +1297,23 @@
     "./examples/tattoo": [
       "tattoo"
     ],
+    "./accessories/variety": [
+      "variety"
+    ],
+    "./props/street": [
+      "createStreet",
+      "streetWear"
+    ],
+    "./wardrobe/variety": [
+      "wardrobeVariety"
+    ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/everyday": [
+      "createEveryday"
     ],
     "./props/dining": [
       "diningObject"

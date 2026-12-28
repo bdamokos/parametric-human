@@ -74,6 +74,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/dining` | `diningObject` |
+| `parametric-human/wardrobe/variety` | `wardrobeVariety`. See [Zip hoodie and belted coat](docs/wardrobe-variety.md) |
+| `parametric-human/props/street` | `createStreet`, `streetWear`. See [Street props](docs/street.md) |
+| `parametric-human/accessories/variety` | `variety`. See [Dress accessories](docs/variety-accessories.md) |
+| `parametric-human/props/everyday` | `createEveryday`. See [Everyday props](docs/everyday.md) |
 | `parametric-human/solvers/dining` | `planDining`. See [Meals](docs/dining.md) |
 | `parametric-human/props/treats` | `createLollipop`, `createIceCream` |
 | `parametric-human/solvers/tongue` | `createTongueMotion` |

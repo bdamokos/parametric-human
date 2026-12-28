@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Add [a zip hoodie and a belted coat](docs/wardrobe-variety.md) for adults.
+- Add [a camera, yoga mat and shopping basket](docs/street.md) for standing adults.
+- Add [reading glasses, a knit bow tie and a claw clip](docs/variety-accessories.md) as optional accessories.
+
+- Four [everyday props](docs/everyday.md) with hand grips, including a laptop and a hardback notebook with a pen.
+
 ## 0.3.2 (28 December 2026)
 
 - [Workwear, uniforms and protective equipment](docs/workwear.md) for adults (`parametric-human/wardrobe/workwear`): safety vest, hard hat, bicycle helmet, safety glasses, work boots, lab coat, scrubs, aprons, tool belt and ID badge. They load only when a page imports them.
