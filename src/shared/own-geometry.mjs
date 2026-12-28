@@ -51,35 +51,57 @@ export function shareGeometry(source) {
 // Skip it when restoring the mesh and keep those buffers until their last reader goes.
 const layers = new WeakMap();
 
-export function mountGeometry(mesh, geometry, source) {
+export function baseGeometry(geometry) {
+  while (layers.has(geometry)) geometry = layers.get(geometry).source;
+  return geometry;
+}
+
+export function mountGeometry(mesh, geometry, source, refresh) {
   let layer = layers.get(geometry);
   if (!layer) {
     const below = layers.get(source);
-    if (below) below.readers++;
-    layer = { mesh, geometry, source, below, readers: 0, retired: false, on: true };
+    layer = { mesh, geometry, source, below, readers: new Set(), retired: false, on: true };
+    below?.readers.add(layer);
     layers.set(geometry, layer);
   }
   layer.on = true;
+  layer.refresh = refresh;
   mesh.geometry = geometry;
+}
+
+export function shapeChanged(geometry) {
+  for (const layer of layers.get(geometry)?.readers ?? []) {
+    if (!layer.on && !layer.readers.size) continue;
+    layer.refresh?.(layer.on);
+    shapeChanged(layer.geometry);
+  }
 }
 
 export function unmountGeometry(geometry) {
   const layer = layers.get(geometry);
+  if (!layer.on) return;
   layer.on = false;
   const { mesh } = layer;
-  if (mesh.geometry !== geometry) return;
+  if (mesh.geometry !== geometry) {
+    // Readers keep this geometry until they go away. It now stands for its source.
+    if (layer.readers.size) {
+      layer.refresh?.(false);
+      shapeChanged(geometry);
+    }
+    return;
+  }
   let { source, below } = layer;
   while (below && !below.on) ({ source, below } = below);
   mesh.geometry = source;
 }
 
 function freeLayer(layer) {
-  if (!layer.retired || layer.readers) return;
+  if (!layer.retired || layer.readers.size) return;
   const { geometry, source, below } = layer;
   freeShared(geometry, source);
   layers.delete(geometry);
   if (below) {
-    below.readers--;
+    below.readers.delete(layer);
     freeLayer(below);
   }
 }
@@ -104,4 +126,16 @@ function freeShared(geometry, source) {
   }
   geometry.morphAttributes = {};
   geometry.dispose();
+}
+
+// Copy the shape without replacing any of a mounted layer's buffers.
+export function copyShape(geometry, source) {
+  for (const channel of ['position', 'normal']) {
+    const to = geometry.attributes[channel], from = source.attributes[channel];
+    if (!from.isInterleavedBufferAttribute && to.array.constructor === from.array.constructor && to.normalized === from.normalized) {
+      to.array.set(from.array);
+    } else {
+      for (let i = 0; i < from.count; i++) for (let k = 0; k < from.itemSize; k++) to.setComponent(i, k, from.getComponent(i, k));
+    }
+  }
 }

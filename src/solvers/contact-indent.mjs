@@ -99,9 +99,9 @@ export function createContactIndent(figure) {
         }
       }
       for (const posing of ready) {
-        const { mesh, geometry, source } = posing;
+        const { mesh, geometry, source, refresh } = posing;
         active.push({ ...posing, box: mesh.boundingBox, sphere: mesh.boundingSphere, culling: mesh.frustumCulled });
-        mountGeometry(mesh, geometry, source);
+        mountGeometry(mesh, geometry, source, refresh);
         mesh.frustumCulled = false;
         if (mesh.isSkinnedMesh) mesh.boundingBox = mesh.boundingSphere = null;
       }
