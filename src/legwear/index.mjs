@@ -1,7 +1,7 @@
 import { SkinnedMesh } from 'three';
 import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
-import { library as standardLibrary } from '../library.mjs';
+import { library as standardLibrary } from '../library/default-wardrobe.mjs';
 import { worldPoint } from '../math.mjs';
 import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
