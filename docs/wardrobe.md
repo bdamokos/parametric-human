@@ -94,7 +94,7 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
-The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
+The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe and the calf, so the fold forms where the leather stops it, and the cloth rests on the calf when the shin leans or lies behind a walking, running or kneeling person. Shorts and elastic jogger cuffs have no break option.
 
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 
