@@ -5,7 +5,10 @@ import { assembleHuman } from 'parametric-human';
 import { createUmbrella } from 'parametric-human/props/umbrella';
 import { createGarmentMotion, createHairPhysics } from 'parametric-human/solvers';
 import { createWeather, createWetLook } from 'parametric-human/solvers/weather';
+import { sweating } from 'parametric-human/sweat';
 import { motionPanels } from '../src/shared/cloth.mjs';
+import { compile } from './support/shader-budget.mjs';
+import { doubled, doubledNames } from './support/shader-names.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 test('gusts repeat, vary as much as asked and travel with the wind', () => {
@@ -102,4 +105,18 @@ test('the wet look adds no attributes or textures, and goes without a trace', ()
   hair.dispose();
   human.dispose();
   umbrella.userData.dispose();
+});
+
+test('whoever sweats in the rain keeps the clothes on', () => {
+  assert.deepEqual(doubled('uniform float a, b; float f(float a) { float c = a; { float c; } return c; } float f(vec2 a); float f(vec2 a) { for (int i = 0; i < 2; i++) b; for (int i = 0; i < 2; i++) b; return a.x; }'), []);
+  assert.deepEqual(doubled('varying vec3 a; float f(vec3 p) { float c = 1.0, d[2]; vec2 c; return c.x; } const float a = 1.0; float f(vec3 q) { return q.x; }'), ['c', 'a', 'f(vec3)']);
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt', 'jeans', 'shoes'], hair: 'long_layers', accessories: ['knit_scarf'], level: 'live' }, { plugins: [sweating()] });
+  human.setPose({ sweat: { level: .8 } });
+  const look = createWetLook(human, createWeather({ rain: 4, wetness: .7 }));
+  look.update();
+  const both = [...new Set(human.lod.flat().flatMap(mesh => mesh.material))].filter(material => material.isMeshStandardMaterial && compile(material).fragmentShader.includes('wetHere')), shirt = both.find(({ name }) => name === 'Garment_top');
+  assert.ok(compile(shirt).vertexShader.includes('wetArrival'), 'the sweat is in the shirt too');
+  for (const material of both) assert.deepEqual(doubledNames(material), [], material.name);
+  look.dispose();
+  human.dispose();
 });

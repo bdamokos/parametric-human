@@ -45,6 +45,9 @@ For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. T
 Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below.
 
 ```js
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+
+enableWardrobeStyling();
 const loose = ['basic_top', { id: 'hoodie', open: true }, 'jeans'];         // both fronts hang
 const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // open over the chest
 ```
@@ -55,11 +58,11 @@ const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // o
 | `cardigan`, `hoodie`, `track_top` | The same. Open, they take the `outerwear` slot, so that the top beneath keeps its own |
 | `peacoat` | `true` or `false` |
 
-An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. The top below lies flat where the coat covers it. Choose `open` when you assemble the figure. The fronts then move with the body like the rest of the coat, but they don't swing.
+An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. The top below lies flat where the coat covers it. The fronts follow the body's motion after assembly.
 
 ### Dressing for a seated pose
 
-Try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
+Import `registerAdaptive` from `parametric-human/wardrobe/adaptive` and call it once to add both garments to the library. Then try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
 
 | ID | Cut and options |
 | --- | --- |
@@ -122,9 +125,9 @@ The torso patterns use cross-sections of the fitted body. An internal support fo
 
 The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans and seated trousers default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe and the calf, so the fold forms where the leather stops it, and the cloth rests on the calf when the shin leans or lies behind a walking, running or kneeling person. Shorts and elastic jogger cuffs have no break option.
 
-Long trousers other than jeans fold when their wearer sits: across the groin, over the lap and in the hollow of the knee. The folds come up with the angle of hip and knee and leave no trace when the wearer stands up again, and pleats fall open on the way down. A long coat keeps the lap flat under it. They were worked out once, by letting the cloth of seated chinos buckle over the legs, in `scripts/bake-lap-folds.mjs`.
+Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts and trousers over crossed legs and to add wrinkles across the groin, over the lap and in the hollow of the knee of long trousers other than jeans. The folds rise with the hip and knee angles and clear on standing. A long coat keeps the lap flat beneath it. The folds were baked by simulating seated chinos in `scripts/bake-lap-folds.mjs`.
 
-As the heel comes up, the vamp of a shoe breaks into creases over the ball. Lace stays and rubber toe caps stay firm. The foam soles of `court_sneaker`, `runner`, `hiking_boot`, `high_top` and `shoes` swell by up to 4 mm where they leave the ground and bulge where they still carry the weight. A shoe that stands flat keeps its cut. The evening pump does not crease.
+Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to add leather creases and foam compression. As the heel comes up, the vamp creases over the ball. Lace stays and rubber toe caps stay firm. The foam soles of `court_sneaker`, `runner`, `hiking_boot`, `high_top` and `shoes` swell by up to 4 mm where they leave the ground and bulge where they still carry the weight. A shoe that stands flat keeps its cut. The evening pump does not crease.
 
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 

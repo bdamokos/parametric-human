@@ -13,14 +13,16 @@ import { contract } from '../contract.mjs';
 
 export const COLUMNS = 32; // vertices per row of the table
 export const TARGETS = contract.targets.expression.length;
-const cache = new WeakMap();
+// The two age groups use different smile curves, even with the same morphs.
+const tables = [new WeakMap(), new WeakMap()];
 
 /**
  * Strain table of a body: `rows` gives each vertex its place or -1, `values`
  * holds [across first layer, across second layer, area, 0] per target.
  */
-export function* strainTable(mesh, names) {
+export function* strainTable(mesh, names, adult = true) {
   const { geometry, morphTargetDictionary: index } = mesh, deltas = geometry.morphAttributes.position;
+  const cache = tables[+adult];
   if (cache.has(deltas)) return cache.get(deltas);
   const { position: { array: p, count }, uv } = geometry.attributes, faces = geometry.index.array;
   const targets = names.map(name => index?.[name]).filter(i => i !== undefined && deltas?.[i]);
@@ -46,7 +48,8 @@ export function* strainTable(mesh, names) {
   // of the creases at each vertex as tangents on the surface.
   yield;
   const tris = [], open = new Float64Array(6 * places.size), area = new Float64Array(places.size);
-  yield* directions();
+  yield* directions(adult);
+  const direction = [0, 1, 1, 0];
   for (let k = 0; k < faces.length; k += 3) {
     if (k % 12288 === 0) yield;
     const [a, b, c] = [faces[k], faces[k + 1], faces[k + 2]];
@@ -62,7 +65,7 @@ export function* strainTable(mesh, names) {
     const u1 = uv.getX(b) - uv.getX(a), v1 = uv.getY(b) - uv.getY(a), u2 = uv.getX(c) - uv.getX(a), v2 = uv.getY(c) - uv.getY(a), det = u1 * v2 - u2 * v1;
     if (Math.abs(det) < 1e-12) continue;
     for (const i of [a, b, c]) {
-      const [s0, y0, s1, y1] = openingAt(uv.getX(i), uv.getY(i)), at = 6 * place[i];
+      const [s0, y0, s1, y1] = openingAt(uv.getX(i), uv.getY(i), direction, adult), at = 6 * place[i];
       for (let j = 0; j < 3; j++) {
         const du = (e[j] * v2 - f[j] * v1) / det, dv = (f[j] * u1 - e[j] * u2) / det;
         open[at + j] += l * fy * (y0 * du - s0 * dv);
@@ -115,7 +118,7 @@ export function* strainTable(mesh, names) {
     used.forEach((at, row) => {
       const o = 4 * (row * width + t - first);
       for (let j = 0; j < 3; j++) values[o + j] = sum[3 * at + j] / area[at];
-      const [pull, instead] = foldPull(nameOf[t], ...spots[row]);
+      const [s, y] = spots[row], [pull, instead] = foldPull(nameOf[t], s, y, adult);
       values[o + 1] = (1 - instead) * values[o + 1] + pull;
     });
   }

@@ -225,6 +225,7 @@ export function createFloorCloth(human, floorY) {
   // what is left goes to the floor. `at` is how far along the movement is, from 0 to 1.
   function lay(at, level = state?.level() ?? 0) {
     undo();
+    if (human.level?.parts.motion === 'joints') return;
     if (state) state.floor = own;
     if (!worn) return;
     worn.quietly(() => {

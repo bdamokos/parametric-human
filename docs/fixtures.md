@@ -3,7 +3,7 @@
 `planFixture` puts a dressed figure at a toilet, a basin or a wall bowl, for layouts and clearance drawings.
 
 ```js
-import { planFixture } from 'parametric-human/solvers';
+import { planFixture } from 'parametric-human/solvers/fixtures';
 
 const { pose, feet, clearance, place } = planFixture(human, { fixture: 'toilet', way: 'squat', seat: .42, stool: .15, root: { x: 0, z: 0, yaw: 0 } });
 human.setPose(pose);

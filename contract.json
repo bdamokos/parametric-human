@@ -874,6 +874,7 @@
     "sweat",
     "cold",
     "tears",
+    "reflex",
     "pupilSize",
     "hands",
     "handForce",
@@ -1194,30 +1195,7 @@
       "evaluateDriving",
       "fitScooterRider",
       "planScooterRide",
-      "evaluateScooterRide",
-      "FIXTURES",
-      "planFixture",
-      "PHYSIO_GESTURES",
-      "planGesture",
-      "planDoor",
-      "evaluateDoor",
-      "LYING_WAYS",
-      "planLying",
-      "buildInteractionMesh",
-      "deformInteractionMesh",
-      "planClosePose",
-      "evaluateClosePose",
-      "HABITS",
-      "planHabit",
-      "planDeskWork",
-      "planLounging",
-      "FLOOR_POSTURES",
-      "FLOOR_SUPPORTS",
-      "KNEEL_TASKS",
-      "FLOOR_LIMITS",
-      "createFloorPosture",
-      "floorToStand",
-      "standToFloor"
+      "evaluateScooterRide"
     ],
     "./sunburn": [
       "sunburn",
@@ -1795,7 +1773,14 @@
       "library"
     ],
     "./wardrobe/adaptive": [
-      "adaptive"
+      "adaptive",
+      "registerAdaptive"
+    ],
+    "./wardrobe/seated-folds": [
+      "enableSeatedFolds"
+    ],
+    "./wardrobe/styling": [
+      "enableWardrobeStyling"
     ],
     "./wardrobe/basics": [
       "basics"
@@ -1819,7 +1804,8 @@
       "evening"
     ],
     "./wardrobe/footwear": [
-      "footwear"
+      "footwear",
+      "enableFootwearResponse"
     ],
     "./wardrobe/workwear": [
       "workwear",
@@ -1860,7 +1846,10 @@
     "./accessories/headwear": [
       "headwear",
       "headwearCatalog",
-      "headwearFabrics"
+      "headwearFabrics",
+      "headwraps",
+      "headwrapsCatalog",
+      "registerHeadwraps"
     ],
     "./accessories/hairpieces": [
       "hairpieces",

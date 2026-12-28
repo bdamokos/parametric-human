@@ -1,6 +1,7 @@
 // Small habits of the hands, over any pose and with what the figure really wears:
 // a look at the watch, glasses off and on, earbuds in and out, hair behind the
 // ear. A plan measures the figure once. After that it is a pure function of time.
+import { adultsOnly } from '../shared/grown.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { createTouch } from './touch.mjs';
 import { wearAll } from './habit-carry.mjs';
@@ -35,6 +36,7 @@ export function planHabit(human, options, { pose, ...others } = {}) {
   for (const name of ['reach', 'leave']) if (rest[name] !== undefined && !(rest[name] > 0 && rest[name] < Infinity)) throw new RangeError(`Expected \`${name}\` in seconds, above zero`);
   if (rest.hold !== undefined && typeof rest.hold !== 'boolean' && !(rest.hold >= 0 && rest.hold < Infinity)) throw new RangeError('Expected `hold` in seconds, zero or more');
   if (rest.keep !== undefined && !(rest.keep >= 0)) throw new RangeError('Expected `keep` in seconds, zero or more');
+  adultsOnly(human, 'Personal habits');
   const touch = createTouch(human), stands = pose ?? touch.bare(), under = typeof stands === 'function' ? stands : () => stands, before = human.state?.pose ?? {}, back = wearAll(human);
   try {
     const plan = kind.plan({ human, touch, under }, { hand: kind.hand ? kind.hand(human, hand) : hand ?? 'right', start, ...rest });

@@ -1,11 +1,14 @@
 // A coat worn open. The closed shell is cut along its fastening, and the two
 // fronts hang from the collar over whatever is worn beneath. One net of cloth
 // sets the fall of both levels and of everything sewn to them.
-import { BufferAttribute, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
-import { fittedPositions, skinBlender } from '../garment.mjs';
+import { BufferAttribute, Color, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
+import { details, overlapSide, shade } from './coat-details.mjs';
+import { buttonBand } from './button-band.mjs';
+import { armTest } from './patterns.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
@@ -128,7 +131,7 @@ const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
-export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
+export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1, settleBand = false }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
@@ -273,18 +276,42 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   // A band that is sewn on reaches past the cloth of the front. The skirt of the
   // coat begins where that band ends and runs out into its own line from there.
   let onward = null;
-  function join({ details, tail }) {
+  function join({ mesh, details, tail }) {
     if (!line(belt) || !details || !tail) return;
-    const { position } = tail.mesh.geometry.attributes, long = .11 * scale;
+    const long = .11 * scale;
     onward ??= [1, -1].map(s => {
       const band = edgeOf(details.geometry, s, belt + .05, belt, .05)(belt), own = edgeOf(tail.mesh.geometry, s, belt, belt - long), end = own(belt - long);
       return y => [lerp(end, band, smoothstep(y, belt - long, belt)), own(y)];
     });
+    // Carry the cut across the waist on both pieces of the shell.
+    function blendEdge({ geometry: { attributes: { position } } }, share) {
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i), y = position.getY(i), side = x < 0 ? -1 : 1;
+        if (y < belt - long) continue;
+        const weight = share(y) * smoothstep(position.getZ(i), axis, axis + .035);
+        if (!weight) continue;
+        const [to, from] = onward[side < 0 ? 1 : 0](y);
+        if (!isFinite(to - from)) continue;
+        const shifted = side * max(to, side * x + (to - from) * (1 - smoothstep(side * x - from, .03, .10)));
+        position.setX(i, lerp(x, shifted, weight));
+      }
+    }
+    blendEdge(tail.mesh, () => 1);
+    blendEdge(mesh, y => 1 - smoothstep(y, belt, belt + .06));
+  }
+  // The ribbed band settles against the cloth where it ends at the waist.
+  function layBand({ geometry: { attributes: { position } } }, { mesh: { geometry: tail } }) {
+    const rim = tail.attributes.position, depth = [-Infinity, -Infinity];
+    for (const i of tail.index.array) {
+      if (abs(rim.getY(i) - belt) > .016) continue;
+      const side = Number(rim.getX(i) < 0);
+      depth[side] = max(depth[side], rim.getZ(i));
+    }
     for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i), y = position.getY(i), s = x < 0 ? -1 : 1;
-      if (y < belt - long || position.getZ(i) < axis) continue;
-      const [to, from] = onward[s < 0 ? 1 : 0](y);
-      if (isFinite(to - from)) position.setX(i, s * max(to, s * x + (to - from) * (1 - smoothstep(s * x - from, .03, .10))));
+      const z = position.getZ(i), side = Number(position.getX(i) < 0), stop = depth[side] + .002;
+      if (!isFinite(stop) || z <= stop) continue;
+      const settle = 1 - smoothstep(position.getY(i), belt + .002, belt + .026);
+      position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
   for (const { mesh, details, tail } of levels) {
@@ -293,7 +320,8 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (foot !== null) continue;
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
-      join({ details, tail });
+      join({ mesh, details, tail });
+      if (settleBand && details) layBand(details, tail);
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -322,3 +350,110 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
 // Whatever would reach past a limit is squeezed into the last bit of cloth
 // before it, and keeps its order.
 export const within = (d, limit, soft = .012) => d < limit - soft ? d : limit - soft * Math.exp((limit - soft - d) / soft);
+
+// Part the fronts over the top beneath, press that flat under them and leave
+// out what they keep covered.
+export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
+  const { line, edge, settleBand } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
+  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, settleBand, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
+    beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
+  const p = new Vector3(), undo = [];
+  for (const level of [0, 1]) for (const mesh of beneath(level)) {
+    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
+    undo.push(hideCovered(mesh, i => {
+      if (arm(i)) return true;
+      p.fromBufferAttribute(position, i);
+      // One can look further in where the coat stands off. It lies close on the
+      // upper chest, where a raised arm draws the one layer through the other.
+      const look = MathUtils.lerp((edge ? .050 : .022) + 1.3 * Math.max(0, room(p)), .026, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
+      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > look;
+      const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
+      return p.y < seam.y && inside(p) > .030 && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
+    }));
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
+      if (!share || arm(i)) continue;
+      const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
+      // Deeper in it lies further back, so that it stays under a coat that moves.
+      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
+      // A raised arm draws the inner layer forward near the shoulder.
+      const shoulderRoom = .009 * MathUtils.smoothstep(p.y, shoulder.y - .16, shoulder.y - .035);
+      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom, share * (1 - above));
+      if (above) {
+        // Around the neck it stays inside the collar of the coat.
+        // From there the coat runs down the chest or out to the shoulder.
+        const z = p.z - neck.z, d = Math.hypot(p.x, z), turn = Math.atan2(p.x, z), seam = rim(turn, 0, 0);
+        const slope = MathUtils.lerp(.3, 1.6, MathUtils.smoothstep(Math.abs(turn), .4, 1.2));
+        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 - deep + slope * Math.max(0, seam.y - .008 - p.y);
+        const to = MathUtils.lerp(d, within(d, limit), share * above * (1 - MathUtils.smoothstep(p.y, seam.y + .022, seam.y + .045))) / d;
+        p.x *= to;
+        p.z = neck.z + z * to;
+      }
+      position.setXYZ(i, p.x, p.y, p.z);
+    }
+  }
+  return undo;
+}
+
+// Each open front keeps its tape and its teeth. The slider rests at the foot.
+export function openZip({ grid, face, band, on, trim, main, steps, open, fine, figure, options }, [x, y], [X, Y], metal, pull) {
+  if (open < 1) [x, y] = [lerp(X, x, open), lerp(Y, y, open)];
+  const dx = X - x, dy = Y - y, length = Math.hypot(dx, dy), rows = Math.ceil(length / (fine ? .00225 : .007));
+  const at = (across, up, lift) => face(x + (dx * up + dy * across) / length, y + (dy * up - dx * across) / length, lift);
+  for (const side of [-1, 1]) on(side, () => {
+    const inner = side === overlapSide({ figure, options });
+    const phase = v => (Math.round(v * rows) % 2 ? 1 : -1) * side;
+    const width = [-.0004, .0028, .0033, .0040, .0100];
+    grid(4, rows, (u, v) => {
+      const k = Math.round(4 * u), tooth = phase(v) > 0;
+      return at(side * (k ? width[k] : tooth ? -.0007 : .0011), length * v, k < 2 ? tooth ? .0071 : .0057 : .004);
+    }, (u, v) => u < .3 ? shade(metal, phase(v) > 0 ? 1.06 : .6) : trim, { metalness: u => u < .3 ? .78 : 0 });
+    // The edge turns in to a facing.
+    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], [.012, -.0036], [.040, -.0030]];
+    grid(4, steps(length), (u, v) => at(side * back[Math.round(4 * u)][0], length * v, back[Math.round(4 * u)][1]),
+      u => u < .6 ? trim : shade(main, .7), { under: true });
+    if (!inner || open < 1) return;
+    grid(6, 5, (u, v) => {
+      const span = .0105 + .0035 * MathUtils.smoothstep(v, .4, .94);
+      return at(side * .001 + (u - .5) * span, .002 + .015 * v, .007 + .0038 * Math.sin(Math.PI * u) ** .42);
+    }, metal, { metalness: .8 });
+    if (!band) return;
+    const loop = [[-.003, .006], [-.004, -.008], [-.004, -.014], [.004, -.014], [.004, -.008], [.003, .006]];
+    band(loop.map(([a, d]) => at(side * .001 + a, .006 + d, .0125)), .0016, pull, { metalness: metal === pull ? .77 : .24 });
+  });
+}
+
+// One button front turns in to a facing, the other carries on under it.
+export function openButtons({ grid, face, on, steps, sy, figure, options }, edge, reach, [low, top], dye) {
+  const hand = overlapSide({ figure, options });
+  const run = (outline, dyes) => grid(outline.length - 1, steps((top - low) * sy), (u, v) => {
+    const [x, h] = outline[Math.round(u * (outline.length - 1))];
+    return face(hand * (x - edge), lerp(low, top, v), h);
+  }, u => dyes[Math.round(u * (outline.length - 1))]);
+  const inside = shade(dye, .7), rim = shade(dye, .85);
+  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.040, -.003]], [dye, rim, inside, inside, inside]));
+  on(-hand, () => run([[-.0015, .0012], [.010, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [-.0015, -.0016]], [dye, dye, dye, rim, inside, inside]));
+}
+
+// An unfastened cardigan keeps both bands, with the buttons on one side.
+export function openCardigan(ctx, rib, count, { top, low, foot }) {
+  const { open, belt, neck } = ctx;
+  const { undone } = details(ctx), hand = overlapSide(ctx), sy = (neck.y - belt) / .47, above = clamp(Math.round(count * open), 1, count);
+  if (open < 1) buttonBand(ctx, { ...rib, top: foot, bottom: low, count: Math.max(2, count - above) });
+  undone(rib.width / 2, rib.width, [(foot - belt) / sy, (top - belt) / sy], ctx.trim);
+  ctx.on(hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), buttons: false }));
+  ctx.on(-hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), slits: false }));
+}
+
+// The zip of a front that comes undone, on the chest and on through the hem.
+const steel = new Color('#adbcc3');
+export function frontZip(ctx, top) {
+  const { belt, neck } = ctx, sy = (neck.y - belt) / .47;
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45) }).closure([0, .007], [0, (top - belt) / sy], steel);
+}
+export function hemZip(ctx) {
+  const { belt, neck, length } = ctx, sy = (neck.y - belt) / .47;
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45), open: Math.floor(ctx.open) }).closure([0, (.003 - length) / sy], [0, .007], steel);
+}

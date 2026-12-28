@@ -6,6 +6,7 @@ import { Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
+import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { unsolved } from '../src/shared/pose-grid.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { crossings, eachFace } from './support/clearance.mjs';
@@ -307,6 +308,7 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
 for (const family of ['male', 'female']) {
   const file = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, family + '_base.glb');
   test(family + ' trousers fold over the lap and behind the knee, stay out of the legs and hang smooth again', { skip: !file }, async () => {
+    enableSeatedFolds();
     const base = await loadHuman(file);
     for (const id of ['chinos', 'pleated_trousers']) {
       const figure = assembleHuman(base, { wardrobe: [id] }), [mesh] = slot(figure, 0, 'Garment_bottom');
