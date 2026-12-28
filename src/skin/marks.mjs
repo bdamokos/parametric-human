@@ -136,21 +136,23 @@ const KINDS = {
   wide_scar: { size: 34, at: ['knee', 'shin', 'elbow', 'forearm', 'chin'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(months), pale = paleness(months);
     return { reach: .75 * size, paint(x, y, out) {
-      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.22, .66, r), rim = strength * smooth(1.5, .95, r) * (1 - core);
-      put(out, core, { blood: .75 * red + .06, melanin: -(.2 + .36 * skin.melanin) * pale * (.8 + .6 * noise(x / 4, y / 4, seed + 4)), gloss: .4, plain: 1, height: .35 * red - .28 * pale + .09 * noise(x / 1.1, y / 4, seed + 5) });
-      put(out, rim, { melanin: .08 + .2 * skin.melanin, blood: .2 * red });
+      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.35, .5, r), rim = strength * smooth(1.6, .95, r) * (1 - core);
+      put(out, core, { blood: .75 * red + .06, melanin: -(.2 + .36 * skin.melanin) * pale * (.8 + .6 * noise(x / 4, y / 4, seed + 4)), gloss: .4, plain: 1, height: .35 * red - .28 * pale + .06 * noise(x / 1.6, y / 4, seed + 5) });
+      put(out, rim, { melanin: .05 + .12 * skin.melanin, blood: .2 * red });
     } };
   } },
   // Mottled, tight and ridged skin.
   burn_scar: { size: 80, at: ['forearm', 'back_of_hand', 'neck', 'shoulder', 'calf'], make: ({ size, strength, seed, skin, months }) => {
-    const red = redness(.6 * months), pale = paleness(months);
+    const red = redness(.6 * months), pale = paleness(months), dark = skin.melanin / (1 + skin.melanin);
     return { reach: .85 * size, paint(x, y, out) {
-      const r = hypot(x * 1.25, y) / (.5 * size) + .7 * rough(x / (.36 * size), y / (.36 * size), seed), core = strength * smooth(1.04, .9, r), patch = rough(x / 11, y / 11, seed + 6);
-      const cord = (u, v, more) => smooth(-.5, 1, 1.1 - 2.6 * hypot(.14, noise(u, v, seed + more)));
+      // The grid of the noise lies aslant, and the crests keep clear of its knots, or edge and cords would follow it in straight lines.
+      const u = .83 * x + .56 * y, v = .83 * y - .56 * x;
+      const r = hypot(x * 1.25, y) / (.5 * size) + .7 * rough(u / (.36 * size) + .4, v / (.36 * size) + .3, seed), core = strength * smooth(1.08, .78, r), patch = rough(u / 11, v / 11, seed + 6), cord = (a, b, more) => smooth(-.5, 1, 1.1 - 2.6 * hypot(.2, noise(a, b, seed + more) - .16));
       // Cords run through it one way, and thinner ones across tie them into a net. In places it is smooth.
-      const ridge = (.35 + .65 * smooth(.3, .6, rough(x / 14, y / 14, seed + 12))) * max(cord(x / 6.5 + .6 * noise(y / 11, x / 11, seed), y / 15, 7), .6 * cord(x / 13, y / 7 + .6 * noise(x / 9, y / 9, seed + 1), 9));
-      put(out, core, { blood: .6 * red + .16 + .25 * patch, melanin: skin.melanin * (pale * (-.32 - .7 * patch) + .12) - .1 * pale, gloss: .36, plain: 1, height: .5 * ridge - .2 });
-      put(out, strength * smooth(1.18, 1, r) * (1 - core), { melanin: .15 * skin.melanin + .05 });
+      const ridge = (.35 + .65 * smooth(.3, .6, rough(u / 14, v / 14, seed + 12))) * max(cord(u / 6.5 + .6 * noise(v / 11, u / 11, seed), v / 15, 7), .6 * cord(u / 13, v / 7 + .6 * noise(u / 9, v / 9, seed + 1), 9));
+      // Dark skin heals mottled, from tan to its own brown, with a broad darker border.
+      put(out, core, { blood: (.6 * red + .16 + .2 * patch) * (1 - .45 * dark), melanin: skin.melanin * (pale * (-.3 - .3 * patch) + .06) - .1 * pale, gloss: .36 - .16 * dark, plain: 1, height: (.5 - .16 * dark) * ridge - .14 });
+      put(out, strength * smooth(1.32, .95, r) * (1 - core), { melanin: .07 * skin.melanin + .05 });
     } };
   } },
   // A closed wound that healed thick: a firm cord along the line of the cut, which it
@@ -159,19 +161,19 @@ const KINDS = {
   raised_scar: { size: 55, at: ['shoulder', 'forearm', 'knee', 'elbow', 'upper_arm', 'jaw'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(.45 * months), dark = skin.melanin / (1 + skin.melanin), tall = min(2.2, .7 + .02 * size) * (.72 + .28 * red);
     return { reach: .5 * size + 8, paint(x, y, out) {
-      const bend = .02 * size * noise(y / (.4 * size), 3, seed) + .5 * noise(y / 6, 9, seed), t = 2 * y / size, end = max(0, 1 - t * t), swell = .5 + .5 * noise(y / 9, 1, seed + 2);
-      const wide = (1.5 + .012 * size) * (.65 + .8 * swell) * end ** .4 + .01, d = abs(x - bend + .5 * noise(x / 3, y / 4, seed + 6)) / wide;
+      const bend = .02 * size * noise(y / (.4 * size), 3, seed) + .5 * noise(y / 6, 9, seed), t = 2 * y / size, end = max(0, 1 - t * t), swell = .5 + .5 * noise(y / 11, 1, seed + 2);
+      const wide = (1.9 + .012 * size) * (.75 + .6 * swell) * end ** .4 + .01, d = abs(x - bend + .25 * noise(x / 5, y / 6, seed + 6)) / wide;
       if (abs(t) > 1.12 || d > 5) return;
       const core = strength * smooth(1.25, .8, d) * smooth(0, .12, end), dome = max(0, 1 - (d / 1.25) ** 2), rim = strength * smooth(2.9, 1.1, d) * (1 - core) * smooth(0, .3, end);
       put(out, core, { blood: (.24 + .5 * red) * (1 - .7 * dark) + .08 * noise(x / 4, y / 5, seed + 4), melanin: .16 * dark - .1 * skin.melanin * (1 - red) * smooth(-.2, .6, noise(x / 5, y / 8, seed + 8)), gloss: (.42 - .18 * dark) * dome, plain: 1 });
-      put(out, strength, { height: tall * dome ** 1.2 * (.45 + .55 * swell) * smooth(0, .35, end) * (1 + .1 * noise(x / 2.6, y / 3.4, seed + 5)) });
+      put(out, strength, { height: tall * dome ** 1.2 * (.45 + .55 * swell) * smooth(0, .35, end) * (1 + .05 * noise(x / 4, y / 5, seed + 5)) });
       put(out, rim, { blood: .16 * (1 - .6 * dark), melanin: .2 * dark, plain: .4 });
     } };
   } },
   // Scar tissue that grows out over the wound on all sides, in firm, shining lobes
   // with a steep round shoulder (Andrews et al. 2016, Matrix Biol 51:37).
   keloid: { size: 34, at: ['shoulder', 'breastbone', 'upper_back', 'jaw'], make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(3.4, .12 * size);
+    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(3.2, .11 * size);
     const lobes = Array.from({ length: count }, (_, i) => {
       const t = 2 * i / (count - 1) - 1, r = size * (.25 - .08 * t * t) * (.8 + .4 * next());
       return [(i % 2 ? 1 : -1) * size * (.03 + .13 * next()), t * (.5 * size - r), r];
@@ -179,11 +181,11 @@ const KINDS = {
     return { reach: .75 * size + 4, paint(x, y, out) {
       // Round lobes melt into each other, and rise from the skin like a drop.
       let sum = 0;
-      for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (3.1 * r * r)) ** 2;
-      const deep = .16 * size * (sum + .16 * noise(x / (.17 * size), y / (.17 * size), seed + 3) - .4), core = smooth(-.05, .5, deep), rise = max(0, 1 - exp(-deep / (.17 * size))) * (.72 + .38 * (1 - exp(-.8 * sum))), top = smooth(.2, 1.6, deep), far = lobes.reduce((least, [a, b, r]) => min(least, hypot(x - a, y - b) - 1.12 * r), Infinity) + .8 * noise(x / 4, y / 4, seed + 7), pulled = smooth(.16 * size + 2, 0, far) ** 2 * (1 - core);
+      for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (3.6 * r * r)) ** 2;
+      const deep = .16 * size * (sum + .16 * noise(x / (.17 * size), y / (.17 * size), seed + 3) - .5), core = smooth(-.05, .5, deep), rise = max(0, 1 - exp(-deep / (.12 * size))) * (.72 + .38 * (1 - exp(-.8 * sum))), top = smooth(.2, 1.6, deep), far = lobes.reduce((least, [a, b, r]) => min(least, hypot(x - a, y - b) - 1.12 * r), Infinity) + .8 * noise(x / 4, y / 4, seed + 7), pulled = smooth(.16 * size + 2, 0, far) ** 2 * (1 - core);
       put(out, core, { blood: .62 * (1 - .75 * dark) + .1 * noise(x / 6, y / 6, seed + 4), melanin: .02 + .2 * dark, gloss: (.5 - .3 * dark) * top, plain: 1, height: strength * tall * rise * (1 + .12 * noise(x / 9, y / 9, seed + 5)) });
       // It pulls the skin around it up into a short slope, darker or redder than the rest.
-      put(out, strength * pulled, { blood: .3 * (1 - .6 * dark), melanin: .34 * dark, plain: .5, height: .09 * tall });
+      put(out, strength * pulled, { blood: .3 * (1 - .6 * dark), melanin: .34 * dark, plain: .5, height: .05 * tall });
     } };
   } },
   // A small round scar: sunken lobes round a creased middle.
