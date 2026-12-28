@@ -57,7 +57,7 @@ Teenagers are drawn when `ages` reaches them: `ages` in `drawChild`, or `childre
 
 `parametric-human/teenagers` is for a page without younger children: `assembleTeenager`, `prepareTeenager`, `teenRecipe`, `teenGait` and `drawTeenager` do for them what the functions of children do, and `teenBase(age, sex)` names the base.
 
-`childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both. What is for adults only throws a `RangeError`: [liquids, bleeding and reflexes](fluids.md).
+`childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both. What is for adults only throws a `RangeError`: [liquids, bleeding and reflexes](fluids.md), [a car, an e-scooter](vehicles.md), [a handshake and sighted guiding](encounters.md).
 
 `childStature(age, { sex, region })` gives the mean stature for ages 2.5 to under 18. `region` is one of `statureRegions` and defaults to `'western'`, the high-income western countries:
 

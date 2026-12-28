@@ -25,6 +25,9 @@ import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
 import { planFluid } from 'parametric-human/solvers';
+import { fitCarDriver } from 'parametric-human/solvers/driving';
+import { planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
+import { fitScooterRider } from 'parametric-human/solvers/scooter';
 import { crying } from 'parametric-human/tears';
 import { createAssembler, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
@@ -111,6 +114,15 @@ const refusesReflexes = figure => {
   figure.setPose({ morphs: { blink: .5 } });
 };
 
+const refusesTasks = figure => {
+  const adult = { ...figure, meta: { ...figure.meta, stage: 'adult' } }, points = [{ x: 0, z: 0 }, { x: 0, z: 4 }];
+  for (const task of [fitCarDriver, fitScooterRider]) assert.throws(() => task(figure), refusal, task.name);
+  for (const pair of [[figure, adult], [adult, figure]]) {
+    assert.throws(() => planHandshake(...pair), refusal);
+    assert.throws(() => planGuiding(...pair, { points }), refusal);
+  }
+};
+
 test('the fields that the young may have are all fields of adults', () => {
   assert.deepEqual([...forYoung, ...forBabies].filter(name => !recipe.includes(name)), []);
   assert.ok(['plugins', 'library', 'registry'].every(name => options.includes(name)));
@@ -141,7 +153,7 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async () => 
 });
 
 for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'child_15_female', 'child_15_male', 'child_17_female', 'child_17_male', 'baby']) {
-  test('no liquids, reflexes or injuries for ' + id, { skip: without(id) }, async () => {
+  test('no liquids, reflexes, injuries, vehicles or handshakes for ' + id, { skip: without(id) }, async () => {
     const baby = id === 'baby', base = await (baby ? loadBaby : loadChild)(file(id)), assemblers = baby ? [assembleBaby] : +id.slice(6, 8) > 13 ? [assembleChild, assembleTeenager] : [assembleChild];
     for (const assemble of [...assemblers, assembleHuman, createAssembler({ features: adultFeatures }).assemble]) {
       for (const mark of ['bruise', 'scrape', 'cut']) assert.throws(() => assemble(base, { level: 'crowd', skin: { marks: [{ id: mark, days: 2 }] } }), baby ? /^RangeError: Unknown skin|of an adult/ : /adult/, mark);
@@ -151,6 +163,7 @@ for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'c
     const figure = assemblers.at(-1)(base, { level: 'crowd', ...!baby && { skin: { marks: [{ id: 'plaster', at: 'forearm' }] } } });
     refusesFluids(figure, base);
     refusesReflexes(figure);
+    refusesTasks(figure);
     figure.dispose();
   });
 }

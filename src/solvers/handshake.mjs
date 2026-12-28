@@ -17,7 +17,7 @@ const LATE = .2;
 export function planHandshake(a, b, { at: spot, distance, hand = 'right', start = .6, shakes = 3, seed = 0, warmth = 1, standing = {}, ...more } = {}) {
   expectOptions(more, ['at', 'distance', 'hand', 'start', 'shakes', 'seed', 'warmth', 'standing'], 'option');
   expectOptions(standing, ['a', 'b'], 'person in standing');
-  checkPair(a, b);
+  checkPair(a, b, 'Shaking hands');
   handSide(hand);
   const arms = [a, b].map(human => (human.setPose({ surfaceY: 0 }), human.root.updateMatrixWorld(true), lengthOfArm(human, hand)));
   distance ??= .86 * (arms[0] + arms[1]);

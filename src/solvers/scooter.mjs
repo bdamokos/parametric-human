@@ -3,6 +3,7 @@
 // with one foot down. A function of time. Metres, seconds; radians, but degrees in
 // options and pose entries. Method and sources: docs/vehicles.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { barFrame, leverAt, readEScooter } from '../shared/vehicle.mjs';
 import { barTurn, fitBar, onBar } from './bar-grip.mjs';
@@ -31,9 +32,10 @@ const PULL = 1.1, BRAKE = 1.7, ROLL = .12;
 // The pelvis on its knees, for bumps: cycles per second and damping.
 const KNEE = { rate: 2 * Math.PI * 1.5, damping: .55 };
 
-// Measures a person for a scooter and fits both hands to its grips. `front` is the
+// Measures an adult for a scooter and fits both hands to its grips. `front` is the
 // foot that stands ahead; the other one kicks.
 export function fitScooterRider(human, options = {}, { front = 'left' } = {}) {
+  adultsOnly(human, 'Riding an e-scooter');
   if (!sides.includes(front)) throw RangeError('Expected left or right as the foot in front');
   const scooter = readEScooter(options), rig = rigFor(human.skeleton), { bones, skeleton } = human, rear = front === 'left' ? 'right' : 'left';
   human.setPose({});
