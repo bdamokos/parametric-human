@@ -2,6 +2,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { X, Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
 import { buildOpenShoe } from './open-geometry.mjs';
+import { shortHemSkin } from './open-hem.mjs';
 import { contours, measureLast, sampleSkin, skinFit, unit } from './open-last.mjs';
 import { baseline, coupling, entering, profile, seated, solveLegs, stepIn, headingOf, openShoes } from './open-motion.mjs';
 import { buckleChecks, handBuckle, transferClock } from './open-transfer.mjs';
@@ -65,10 +66,10 @@ function supportOf(model, q, entire) {
   return low;
 }
 
-function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle, gravity }) {
+function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle, gravity, seat = shoe.bed.seat, flex = 0 }) {
   const drawn = shoe.drawn;
   if (!points && drawn && !drawn.live && drawn.fasten === fasten && drawn.worn === worn && drawn.entry === entry &&
-      drawn.bed === shoe.bed && drawn.buckle === buckle && drawn.gravity.equals(gravity)) return;
+      drawn.bed === shoe.bed && drawn.flex === flex && drawn.buckle === buckle && drawn.gravity.equals(gravity)) return;
   const { model, last, bed, soleHeight, heelHeight } = shoe;
   if (shoe.rest?.bed !== bed) {
     const points = last.points.map(p => p.clone().sub(last.joint)
@@ -80,7 +81,7 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
   const on = smoothstep(worn, .63, .99);
   const live = points && on ? points.map((p, i) => shoe.rest.points[i].clone().lerp(p, on)) : null;
   const ankleTop = lerp(shoe.rest.ankleTop, (ankleY ?? shoe.rest.ankleTop) + .019, on);
-  const fit = live ? contours(live, last, bed.seat, ankleTop) : shoe.rest.fit;
+  const fit = live ? contours(live, last, seat, ankleTop) : shoe.rest.fit;
   const section = fit.section;
   // Open rear straps move around their shoe anchors as the foot approaches.
   // Guide them onto the live heel only as it enters and the strap closes.
@@ -94,17 +95,19 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
   const rear = blendRear('rear'), ankle = blendRear('ankle');
   // During entry the thong must also clear the arriving forefoot before
   // the fitted contour has finished blending into the live one.
-  const clearance = shoe.style === 'flip_flop' && entry && points
-    ? contours(points, last, bed.seat, (ankleY ?? shoe.rest.ankleTop) + .019).section
-    : undefined;
+  const arriving = shoe.style === 'flip_flop' && entry && points
+    ? contours(points, last, seat, (ankleY ?? shoe.rest.ankleTop) + .019)
+    : null;
+  const clearance = arriving?.section;
+  const toeSlot = points && (arriving ?? fit).toeSlot;
   const toe = live?.[last.webIndex];
   const web = toe ? {
     x: last.toePost.x + toe.x - last.points[last.webIndex].x,
     z: last.toePost.z + toe.z - last.points[last.webIndex].z,
   } : undefined;
   const toeEnd = live ? Math.max(...live.filter(p => p.y < soleHeight + .039 * last.scale).map(p => p.z)) : last.length;
-  model.update({ soleHeight, heelHeight, seat: bed.seat, section, clearance, rear, ankle, web, fasten, worn, tip, toeEnd, entry, buckle, gravity });
-  shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, buckle, gravity };
+  model.update({ soleHeight, heelHeight, seat, flex, section, clearance, rear, ankle, web, toeSlot, fasten, worn, tip, toeEnd, entry, buckle, gravity });
+  shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, flex, buckle, gravity };
 }
 
 const down = new Vector3(0, -1, 0);
@@ -127,11 +130,11 @@ function blendContact(from, to, weight) {
 }
 
 const toeGap = .00035;
-function bedHeight(shoe, position, q) {
+function bedHeight(seat, position, q) {
   const toShoe = q.clone().invert(), p = v();
   return skin => {
     p.copy(skin).sub(position).applyQuaternion(toShoe);
-    return p.y - shoe.bed.seat(p.z);
+    return p.y - seat(p.z);
   };
 }
 function heelGap(shoe, position, q, skin) {
@@ -158,7 +161,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     const { b, half } = rig[side][link];
     return half ? [b, half] : [b];
   }))];
-  let original, applied, operator, disposed = false;
+  let original, applied, operator, hems, disposed = false;
 
   function ready() {
     if (disposed || figure.disposed) throw new Error('Footwear is disposed');
@@ -296,6 +299,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (manual && action === 'don' && (tipped || target.fasten > 0)) throw new Error('Set the buckled shoe down upright with the strap open before putting it on');
     if (manual && !operator) {
       operator = createBucklePose(figure);
+      hems = shortHemSkin(figure);
       joints.push(...operator.joints.filter(joint => !joints.includes(joint)));
     }
     const source = baseline(rig).legs[side];
@@ -446,12 +450,20 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         const origin = landing?.at?.clone() ?? originOf(last, leg);
         const pivot = last.joint.clone();
         if (!landing?.at) origin.add(pivot.clone().applyQuaternion(leg.foot)).sub(pivot.applyQuaternion(q));
-        if (shoe.drawn?.bed !== shoe.bed) render(shoe, null, { fasten: shoe.fasten, worn: 1, gravity: gravityIn(q) });
+        // The pad of a foam sole bends with the toes through push-off.
+        // Keep front contact tied to the same bent profile as the mesh.
+        const flex = shoe.style === 'flip_flop' ? Math.min(.17, .26 * Math.max(0, gait?.toeBend ?? 0)) : 0;
+        const rise = Math.tan(flex);
+        const seat = flex ? z => {
+          const ahead = Math.max(0, z - last.ball);
+          return shoe.bed.seat(z) + rise * ahead * smoothstep(ahead, 0, .027 * last.scale);
+        } : shoe.bed.seat;
+        shoe.model.updateSole({ seat, flex, soleHeight: shoe.soleHeight, heelHeight: shoe.heelHeight });
         const low = supportOf(shoe.model, q, false), bottom = Number.isFinite(low) ? low : footprint(last, q);
         const ground = landing?.floor ?? floor;
         origin.y = planted ? ground - bottom : Math.max(ground - bottom, origin.y);
-        target = seated(last, shoe.bed, origin, q, tip, slide, Number(planted));
-        frame = { shoe, origin, q, contact: 1, fasten: shoe.fasten, floor: ground, tip };
+        target = seated(last, shoe.bed, origin, q, tip, slide, Number(planted), flex);
+        frame = { shoe, origin, q, contact: 1, fasten: shoe.fasten, floor: ground, tip, flex, seat };
       } else if (landing?.ankle) target.ankle = landing.ankle.clone();
       targets[side] = target;
       frames[side] = frame;
@@ -476,7 +488,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         const least = Math.min(...points.map(p => p.y)) - (frame?.floor ?? floor);
         let lift = (frame || !target.support ? Math.max(0, -least) : -least);
         if (frame?.contact > 0) {
-          const footHeight = bedHeight(frame.shoe, frame.origin, frame.q);
+          const footHeight = bedHeight(frame.seat ?? frame.shoe.bed.seat, frame.origin, frame.q);
           const gap = Math.min(...points.map(footHeight));
           const vertical = Math.max(.3, Y.clone().applyQuaternion(frame.q).y);
           lift = Math.max(lift, (toeGap - gap) / vertical * frame.contact);
@@ -503,7 +515,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         const worn = frame.conformity ?? contact;
         const local = worn > .63 ? points.map(point => point.clone().sub(origin).applyQuaternion(inverse)) : null;
         const ankleY = target.ankle.clone().sub(origin).applyQuaternion(inverse).y;
-        const options = { fasten, worn, ankleY, tip: frame.tip, entry: frame.entry, buckle: frame.prop?.buckle, gravity: gravityIn(q) };
+        const options = { fasten, worn, ankleY, tip: frame.tip, entry: frame.entry, buckle: frame.prop?.buckle,
+          seat: frame.seat, flex: frame.flex, gravity: gravityIn(q) };
         render(shoe, local, options);
         place(shoe.model.root, origin, q);
         if (frame.buckle?.weight) {
@@ -512,7 +525,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
           const pose = operator.reach({
             stabilize: worldContact(shoe.model.root, stabilize),
             pinch: worldContact(shoe.model.root, grasp),
-            foot: side, weight: frame.buckle.weight, grip: frame.buckle.grip, floorY: frame.floor,
+            style: shoe.style, foot: side, weight: frame.buckle.weight, grip: frame.buckle.grip, floorY: frame.floor,
           });
           buckle = { ...pose, gripping: frame.buckle.grip === 1 };
         }
@@ -526,6 +539,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     }
     for (const shoe of owned.values()) if (!present.has(shoe)) drawProp(shoe, shoe.prop);
     if (manual?.weight) figure.followJoints?.();
+    hems?.((manual?.weight ?? 0) > .05);
     applied = snapshot();
     return { feet, phase: active?.phase, pelvis: rig.pelvis.b.getWorldPosition(v()), ...(buckle && { buckle }) };
   }
@@ -542,7 +556,10 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
   }
   function dispose() {
     if (disposed) return;
-    if (!figure.disposed) restore();
+    if (!figure.disposed) {
+      restore();
+      hems?.(false);
+    }
     skin.dispose();
     for (const { model } of owned.values()) {
       model.root.removeFromParent();

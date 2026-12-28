@@ -1,5 +1,5 @@
 // MIT code · CC0 1.0 procedural geometry. All dimensions in metres.
-import { Color, CylinderGeometry, MathUtils, Vector3 } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import { workshop } from './open-mesh.mjs';
 import { sole, solePlan } from './open-mesh-sole.mjs';
 import { belt, lowerStay } from './open-mesh-belt.mjs';
@@ -202,6 +202,25 @@ function vamp(kit) {
   return { leather, update };
 }
 
+// The rail sets the centreline. Keep both selvedges outside the skin,
+// even where the contour changes rapidly across the width of the strap.
+function fitInstep(p, section, seat, weight, pad) {
+  const cut = section(p.z, 0), x = (cut.minX + cut.maxX) / 2;
+  const y = seat(p.z), dx = p.x - x, dy = Math.max(.0001, p.y - y);
+  const r = Math.hypot(dx, dy), margin = cut.radial(x, dx / r, dy / r, pad);
+  const give = weight * Math.max(0, margin - r) / r;
+  p.x += dx * give;
+  p.y += dy * give;
+}
+
+function fitWrap(p, cut, weight, pad) {
+  const dx = p.x - cut.x, dz = p.z - cut.z;
+  const r = Math.hypot(dx, dz) || .00001;
+  const give = weight * Math.max(0, cut.radius(dx / r, dz / r, pad) - r) / r;
+  p.x += dx * give;
+  p.z += dz * give;
+}
+
 // Two finished edges and inset rows of saddle stitching.
 function strap(kit, name, columns, width, material = kit.materials.upper, reverse = false) {
   const { grid, seam, materials: m } = kit;
@@ -212,17 +231,11 @@ function strap(kit, name, columns, width, material = kit.materials.upper, revers
     trim.push(seam(panel, 'Edge cord', m.edge, t => [t, edge], columns, .0007),
       seam(panel, 'Saddle stitch', m.thread, t => [t, inset], columns, .00032, true));
   }
-  const line = Array.from({ length: columns + 1 }, () => new Vector3());
-  function sweep(sample, place) {
-    for (let i = 0; i <= columns; i++) sample(line[i], i / columns);
-    fair(line);
-    update((p, u, v, i) => place(p.copy(line[i]), u, v));
-  }
   function update(write) {
     panel.update(write);
     for (const move of trim) move();
   }
-  return { ...panel, update, sweep };
+  return { ...panel, update };
 }
 
 function instep(kit) {
@@ -232,16 +245,17 @@ function instep(kit) {
   return frame => {
     const { section, seat, heelHeight } = frame;
     const z = last.length * .525 + .031 * smoothstep(heelHeight, .015, .077);
-    const cut = section(z, width / 2 + .008);
+    const cut = section(z, 0);
     const floor = Math.max(seat(z - width / 2), seat(z + width / 2));
     for (let i = 0; i <= 80; i++) {
       const t = 1 - i / 80;
       line[i].copy(cut.contour(t));
-      line[i].y += floor - seat(z) + .0035 * sin(PI * t);
+      line[i].y += floor - seat(z) + .0013 * sin(PI * t);
     }
     fair(line);
     const centre = new Vector3((cut.minX + cut.maxX) / 2, floor, z);
-    bands.update(frame, line, 40 - 16 * sign, centre);
+    bands.update(frame, line, 40 - 16 * sign, centre, null,
+      (p, weight) => fitInstep(p, section, seat, weight, .0021));
   };
 }
 
@@ -271,12 +285,9 @@ function back(kit, leather) {
       const turn = clamp(w / .75, -1, 1);
       const t = .5 + .31 * turn * (.48 + .52 * turn ** 2);
       p.copy(band.contour(t));
-      if (sling) {
-        const height = seat(p.z) + h;
-        p.lerp(rear(height, width / 2 + .004).contour(t), .52);
-      }
+      if (sling) p.copy(rear(seat(p.z) + h, 0).contour(t));
       p.z -= entry * .031 * (1 - out);
-      p.x += (.0013 + entry * .020) * side * smoothstep(out, 0, .35);
+      p.x += ((sling ? 0 : .0013) + entry * .020) * side * smoothstep(out, 0, .35);
       if (sling) {
         p.y = seat(p.z) + h;
         if (out > .75) {
@@ -288,7 +299,10 @@ function back(kit, leather) {
     fair(line);
     if (sling) {
       const centre = new Vector3((band.minX + band.maxX) / 2, 0, last.length * .29);
-      bands.update(frame, line, 34 + sign * 18, centre);
+      bands.update(frame, line, 34 + sign * 18, centre, null, (p, weight) => {
+        const slice = rear(p.y, 0);
+        if (p.z < slice.z) fitWrap(p, slice, weight, .0022);
+      });
     } else panel.update((p, u, v, i) => {
       const w = 2 * u - 1, side = Math.sign(w), out = abs(w);
       p.copy(line[i]);
@@ -318,15 +332,17 @@ function sandal(kit) {
   const spine = Array.from({ length: 17 }, () => new Vector3());
   return frame => {
     const { section, seat, ankle, rear, entry = 0 } = frame;
+    const high = smoothstep(frame.heelHeight, .049, .075);
     function band(panel, z, width) {
-      const sample = section(z, width / 2 + .0055);
-      panel.sweep((p, u) => {
-        p.copy(sample.contour(u));
-        p.y += (.002 + entry * .012) * sin(PI * u);
-        p.x -= .006 * entry * cos(PI * u);
-      }, (p, u, v) => {
-        p.z = z + width * (v - .5);
-        p.y += Math.max(0, seat(p.z) - seat(z));
+      // The leading and trailing edges cross different parts of the
+      // forefoot. Fit each of them where the leather actually lies.
+      const cuts = Array.from({ length: 7 }, (_, j) => section(z + width * (j / 6 - .5), entry ? .004 : 0));
+      panel.update((p, u, v, i, j) => {
+        p.copy(cuts[j].contour(u));
+        p.y += (.0007 + entry * .012) * sin(PI * u);
+        const welt = 1 - smoothstep(Math.min(u, 1 - u), .03, .18);
+        p.x -= (.006 * entry + .0045 * high * welt) * cos(PI * u);
+        fitInstep(p, section, seat, 1, .0040);
       });
     }
     const ball = last.ball + .012 * smoothstep(frame.heelHeight, .045, .082);
@@ -334,7 +350,7 @@ function sandal(kit) {
     band(narrow, ball - .03, .012);
     inset.update((p, u, v) => broad.at(p, u, .425 + .15 * v, -.0001));
     const height = seat(0) + .101;
-    const loop = ankle(height, width / 2 + .011);
+    const loop = ankle(height, 0);
     const back = loop.contour(.25);
     for (let j = 0; j < spine.length; j++) {
       const y = lerp(seat(0), height, j / 16);
@@ -345,7 +361,7 @@ function sandal(kit) {
       spine[j].z -= .002 * sin(PI * j / 16);
     }
     fair(spine, 4);
-    const ease = .0027 + .0016 * smoothstep(frame.tip ?? 0, .012, .075);
+    const ease = .0008 + .0016 * smoothstep(frame.tip ?? 0, .012, .075);
     for (let i = 0; i <= 100; i++) {
       const angle = .25 + i / 100, p = path[i];
       p.copy(loop.contour(angle));
@@ -363,14 +379,16 @@ function sandal(kit) {
         p.z += dx * dx * 5;
       });
       return spine.at(-1);
-    });
+    }, (p, weight) => fitWrap(p, ankle(p.y, 0), weight, .0023));
     for (const move of trim) move();
   };
 }
 
 function flipFlop(kit) {
-  const { last, grid, seam, mount, sign, materials: m } = kit;
-  const post = mount('Toe post', new CylinderGeometry(1, 1, 1, 12), m.upper);
+  const { last, grid, seam, sign, materials: m } = kit;
+  const postRings = 16;
+  const post = grid('Toe post', m.upper, 12, postRings, { wrap: true });
+  const webbing = Array.from({ length: postRings + 1 }, () => new Vector3());
   const arms = [-1, 1].map(side => {
     const arm = grid('Thong branch', m.upper, 6, 28, { depth: .0038, width: .5, height: 4 });
     const rib = seam(arm, 'Moulded stripe', m.edge, t => [.5, t], 28, .00115);
@@ -389,19 +407,33 @@ function flipFlop(kit) {
     }
     return (lo + hi) / 2;
   };
-  return ({ section, clearance, seat, web = last.toePost, tip: lag = 0 }) => {
+  return ({ section, clearance, seat, web = last.toePost, toeSlot, tip: lag = 0 }) => {
     // The cleft runs just lateral to the web. A flat webbing post can
     // pass between the two toes without widening the gap.
-    const x = web.x + sign * .00092, z = web.z - .00086;
-    for (let j = 0; j <= 28; j++) cuts[j] = section(lerp(.43 * last.length, z, j / 28), .0115);
+    const nominalX = web.x + sign * .00092, nominalZ = web.z - .00086;
     // Both branches meet above the toe web, even as the instep pushes
     // them open during entry.
-    const tip = cuts[28], mid = through(tip, x), restY = tip.contour(mid).y;
-    const liveTip = clearance?.(z, .012);
-    const rise = liveTip ? Math.max(0, liveTip.contour(through(liveTip, x)).y - restY) : 0;
-    const forkY = restY + rise + .003;
-    post.position.set(x, (seat(z) + forkY) / 2, z);
-    post.scale.set(.0004, forkY - seat(z) + .0007, .00052);
+    const tip = section(nominalZ, 0), restY = tip.contour(through(tip, nominalX)).y;
+    const liveTip = clearance?.(nominalZ, .012);
+    const rise = liveTip ? Math.max(0, liveTip.contour(through(liveTip, nominalX)).y - restY) : 0;
+    const forkY = restY + rise + .0013;
+    const base = seat(nominalZ), height = forkY - base;
+    const halfStep = height / (2 * postRings - 2);
+    for (let j = 0; j <= postRings; j++) {
+      const y = lerp(base, forkY, j / postRings);
+      const slot = j && toeSlot ? toeSlot(nominalX, nominalZ, y - halfStep, y + halfStep) : null;
+      webbing[j].set(slot?.x ?? nominalX, y, slot?.z ?? nominalZ);
+    }
+    const { x, z } = webbing.at(-1);
+    post.update((p, u, v, i, j) => {
+      const flare = 1 + 1.4 * (1 - smoothstep(v, .03, .17));
+      const end = smoothstep(v, 0, .035) * (1 - smoothstep(v, .982, 1));
+      p.copy(webbing[j]);
+      p.x += cos(u * 2 * PI) * .00040 * flare * end;
+      p.z += sin(u * 2 * PI) * .00052 * flare * end;
+    });
+    for (let j = 0; j <= 28; j++) cuts[j] = section(lerp(.43 * last.length, z, j / 28), 0);
+    const mid = through(cuts[28], x);
     const round = smoothstep(lag, .06, .25);
     for (const { arm, rib, side, button } of arms) {
       for (let i = 0; i <= 6; i++) {
@@ -414,22 +446,23 @@ function flipFlop(kit) {
           p.copy(cuts[j].contour(q));
           const floor = seat(p.z);
           p.z += (u - .5) * .014 * side * (1 - v);
-          p.x += side * .0024 * (1 - v);
-          p.y += .003 * smoothstep(v, 0, .39) + .0013 * round * sin(PI * v)
+          p.x += side * .0012 * (1 - v);
+          p.y += .0013 * smoothstep(v, 0, .39) + .0013 * round * sin(PI * v)
             + rise * smoothstep(v, .69, 1) + Math.max(0, seat(p.z) - floor);
         }
         fair(rails[i], 5);
         if (round) fair(rails[i], 3, round);
-        if (clearance) for (let j = 1; j < 28; j++) {
+        for (let j = 1; j < 28; j++) {
           const v = j / 28, p = rails[i][j], floor = seat(p.z);
-          const cut = clearance(p.z, .012);
+          const cut = clearance ? clearance(p.z, .008) : section(p.z, 0);
           const x = (cut.minX + cut.maxX) / 2;
           const dx = p.x - x, dy = Math.max(.0001, p.y - floor);
-          const r = Math.hypot(dx, dy), margin = cut.radial(x, dx / r, dy / r) + .003;
+          const r = Math.hypot(dx, dy), margin = cut.radial(x, dx / r, dy / r, clearance ? .0045 : .002);
           const give = Math.max(0, margin - r) / r * smoothstep(v, 0, .12);
           p.x += dx * give;
           p.y += dy * give;
         }
+        rails[i][28].y = forkY;
       }
       arm.update((p, u, v, i, j) => p.copy(rails[i][j]));
       rib();
@@ -442,7 +475,8 @@ function flipFlop(kit) {
 export function buildOpenShoe(style, last, colors = {}) {
   const kit = workshop(style + '_' + last.side), sign = last.side === 'left' ? 1 : -1;
   Object.assign(kit, { last, sign, style, materials: palette(kit, style, colors), plan: solePlan(last, style) });
-  const parts = [sole(kit)];
+  const updateSole = sole(kit);
+  const parts = [];
   if (style === 'sandal') parts.push(sandal(kit));
   else if (style === 'flip_flop') parts.push(flipFlop(kit));
   else {
@@ -451,5 +485,8 @@ export function buildOpenShoe(style, last, colors = {}) {
     if (style === 'mary_jane' || style === 'slingback') parts.push(back(kit, toe.leather));
     if (style === 'mary_jane') parts.push(instep(kit));
   }
-  return { root: kit.root, contact: kit.contact ?? (() => null), update(frame) { for (const move of parts) move(frame); }, dispose: kit.dispose };
+  return { root: kit.root, contact: kit.contact ?? (() => null), updateSole, update(frame) {
+    updateSole(frame);
+    for (const move of parts) move(frame);
+  }, dispose: kit.dispose };
 }

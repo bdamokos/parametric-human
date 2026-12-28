@@ -111,14 +111,50 @@ export function measureLast(figure, side, scale) {
   const outline = outlineOf(points, length);
   const toeTip = points.reduce((a, b) => a.z > b.z ? a : b).clone();
   const heelContact = Math.min(...low.filter(q => q.z < .25 * length && q.y < .004 * scale).map(q => q.z));
+  const ordinal = new Map(ids.map((id, i) => [id, i])), triangles = [];
+  const index = mesh.geometry.index.array;
+  for (let i = 0; i < index.length; i += 3) {
+    const a = ordinal.get(index[i]), b = ordinal.get(index[i + 1]), c = ordinal.get(index[i + 2]);
+    if (a != null && b != null && c != null) triangles.push([a, b, c]);
+  }
   return { mesh, side, scale, ids, points, outline, length, origin, ankle, ball: ball.z, joint: ball, heelX: 0,
-    heelContact: Number.isFinite(heelContact) ? heelContact : .09 * length, toePost, toeTip, webIndex };
+    heelContact: Number.isFinite(heelContact) ? heelContact : .09 * length, toePost, toeTip, webIndex, triangles };
+}
+
+// Intersect the live skin triangles with the strip's cutting plane.
+// Merely taking the tallest nearby vertex leaves visible gaps at toes
+// and heels, where the outline changes quickly across a narrow strap.
+function cutsOf(points, faces, axis, step) {
+  const bins = new Map();
+  for (const [i, j, k] of faces) {
+    const a = points[i], b = points[j], c = points[k];
+    const min = Math.floor(Math.min(a[axis], b[axis], c[axis]) / step);
+    const max = Math.floor(Math.max(a[axis], b[axis], c[axis]) / step);
+    for (let n = min; n <= max; n++) {
+      if (!bins.has(n)) bins.set(n, []);
+      bins.get(n).push([a, b, c]);
+    }
+  }
+  return value => {
+    const vertices = [];
+    for (const face of bins.get(Math.floor(value / step)) ?? []) {
+      let a = face[2], x = a[axis] - value;
+      for (const b of face) {
+        const y = b[axis] - value;
+        if ((x >= 0) !== (y >= 0)) vertices.push(a.clone().lerp(b, x / (x - y)));
+        a = b;
+        x = y;
+      }
+    }
+    return vertices;
+  };
 }
 
 // Bounds across each width of a strap. Build the rear and transverse cuts
 // from the entire swept skin band, including the space between skin samples.
 export function contours(points, last, seat, ankleTop) {
   const step = .004 * last.scale, across = new Map(), behind = new Map(), sections = new Map(), backs = new Map(), ankles = new Map();
+  let acrossSurface, behindSurface;
   function add(map, value, point) {
     const k = Math.round(value / step);
     if (!map.has(k)) map.set(k, []);
@@ -135,10 +171,16 @@ export function contours(points, last, seat, ankleTop) {
     }
     return list;
   }
+  function horizontal(y, width) {
+    return width ? band(behind, y, width)
+      : (behindSurface ??= cutsOf(points, last.triangles, 'y', step))(y);
+  }
+  const acrossAt = z => (acrossSurface ??= cutsOf(points, last.triangles, 'z', step))(z);
   function section(z, width = .005, headroom = 0) {
     const key = Math.round(z * 2000) + '/' + Math.round(width * 2000) + '/' + Math.round(headroom * 2000);
     if (sections.has(key)) return sections.get(key);
-    const list = band(across, z, width).filter(p => p.y < ankleTop + headroom), floor = seat(z);
+    const samples = width ? band(across, z, width) : acrossAt(z);
+    const list = samples.filter(p => p.y < ankleTop + headroom), floor = seat(z);
     const fallback = last.outline.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b);
     const minX = list.length ? Math.min(...list.map(p => p.x)) : fallback.x - .002;
     const maxX = list.length ? Math.max(...list.map(p => p.x)) : fallback.x + .002;
@@ -151,7 +193,7 @@ export function contours(points, last, seat, ankleTop) {
       const r = outside(hull, x, floor, dx, dy, .0022);
       return new Vector3(x + r * dx, floor + r * dy, z);
     };
-    const radial = (at, dx, dy) => outside(hull, at, floor, dx, dy, .0034);
+    const radial = (at, dx, dy, pad = .0034) => outside(hull, at, floor, dx, dy, pad);
     const value = { minX, maxX, maxY, contour, radial };
     sections.set(key, value);
     return value;
@@ -159,7 +201,7 @@ export function contours(points, last, seat, ankleTop) {
   function rear(y, width = .005) {
     const key = Math.round(y * 2000) + '/' + Math.round(width * 2000);
     if (backs.has(key)) return backs.get(key);
-    const list = band(behind, y, width).filter(p => p.z < last.ball * .80);
+    const list = horizontal(y, width).filter(p => p.z < last.ball * .80);
     const near = list.length ? list : last.outline.filter(p => p.z < last.length * .23);
     const minX = Math.min(...near.map(p => p.x)), maxX = Math.max(...near.map(p => p.x)), z = Math.max(...near.map(p => p.z));
     const x = (minX + maxX) / 2;
@@ -169,18 +211,18 @@ export function contours(points, last, seat, ankleTop) {
       const r = outside(hull, x, z, dx, dz, .0032);
       return new Vector3(x + r * dx, y, z + r * dz);
     };
-    const value = { contour, minX, maxX };
+    const value = { contour, minX, maxX, x, z, radius: (dx, dz, pad) => outside(hull, x, z, dx, dz, pad) };
     backs.set(key, value);
     return value;
   }
   function ankle(y, width = .005) {
     const key = Math.round(y * 2000) + '/' + Math.round(width * 2000);
     if (ankles.has(key)) return ankles.get(key);
-    const list = band(behind, y, width), near = list.length ? list : last.outline.filter(p => p.z < last.length * .4);
+    const list = horizontal(y, width), near = list.length ? list : last.outline.filter(p => p.z < last.length * .4);
     const x = (Math.min(...near.map(p => p.x)) + Math.max(...near.map(p => p.x))) / 2;
     const z = (Math.min(...near.map(p => p.z)) + Math.max(...near.map(p => p.z))) / 2;
     const hull = envelope(near.map(({ x, z }) => ({ x, y: z })));
-    const value = { contour(u) {
+    const value = { x, z, radius: (dx, dz, pad) => outside(hull, x, z, dx, dz, pad), contour(u) {
       const dx = -Math.cos(2 * Math.PI * u), dz = -Math.sin(2 * Math.PI * u);
       const r = outside(hull, x, z, dx, dz, .0032);
       return new Vector3(x + r * dx, y, z + r * dz);
@@ -188,11 +230,114 @@ export function contours(points, last, seat, ankleTop) {
     ankles.set(key, value);
     return value;
   }
-  return { section, rear, ankle };
+  // The toe web is concave, unlike the saddle above it. Find a narrow
+  // channel through the actual toe walls for the flexible post.
+  function toeSlot(x, z, floor, ceiling) {
+    let best = { x, z }, nearest = Infinity;
+    for (const advance of [0, .0015, -.0015, .003, -.003, .005, -.005, .008]) {
+      const station = z + advance, spans = [];
+      for (const cut of [station - .0006, station, station + .0006]) {
+        const crosses = acrossAt(cut);
+        for (let i = 0; i < crosses.length; i += 2) {
+          const a = crosses[i], b = crosses[i + 1];
+          const lo = a.y < b.y ? a : b, hi = lo === a ? b : a;
+          if (hi.y < floor || lo.y > ceiling || Math.min(a.x, b.x) > x + .008 || Math.max(a.x, b.x) < x - .008) continue;
+          const span = Math.max(.000001, hi.y - lo.y);
+          const start = lerp(lo.x, hi.x, unit((floor - lo.y) / span));
+          const end = lerp(lo.x, hi.x, unit((ceiling - lo.y) / span));
+          spans.push([Math.min(start, end) - .0007, Math.max(start, end) + .0007]);
+        }
+      }
+      spans.sort((a, b) => a[0] - b[0]);
+      let low = Infinity, high = -Infinity, next = x;
+      for (const [left, right] of spans) {
+        if (left > high) {
+          if (low <= x && x <= high) break;
+          low = left;
+        }
+        high = Math.max(right, high);
+      }
+      if (x >= low && x <= high) next = Math.abs(x - low) < Math.abs(x - high) ? low : high;
+      const score = Math.hypot((next - x) * 1.25, advance);
+      if (Math.abs(next - x) > .0055 || score >= nearest) continue;
+      best = { x: next, z: station };
+      nearest = score;
+      if (score === 0) break;
+    }
+    return best;
+  }
+  return { section, rear, ankle, toeSlot };
 }
 
 export function sampleSkin(last) {
   return last.ids.map(i => last.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(last.mesh.matrixWorld));
+}
+
+// Round the transition from the loaded sole to the heel pad. Follow welded
+// neighbours so the skin and its UV seams deform together.
+function heelRelief(source, vertices, lasts) {
+  const { position, normal } = source.attributes;
+  const ids = [], cells = new Map(), nodes = [];
+  for (const { i, side, x, y, z } of vertices) {
+    const last = lasts[side];
+    if (z > .43 * last.length || y > .080 * last.scale) continue;
+    const key = [side, x, y, z].map(n => Math.round(n * 1e5)).join('/');
+    let node = cells.get(key);
+    if (!node) {
+      const base = new Vector3().fromBufferAttribute(position, i);
+      const axis = new Vector3().fromBufferAttribute(normal, i);
+      const deflection = 1 - smoothstep(y / last.scale, .026, .068);
+      const weight = (1 - smoothstep(z, .18 * last.length, .36 * last.length)) * deflection;
+      node = { base, axis, weight, adjacent: new Set(), scale: last.scale };
+      cells.set(key, node);
+      nodes.push(node);
+    }
+    ids[i] = node;
+  }
+  const index = source.index.array;
+  for (let k = 0; k < index.length; k += 3) {
+    const a = ids[index[k]], b = ids[index[k + 1]], c = ids[index[k + 2]];
+    if (a && b && a !== b) {
+      a.adjacent.add(b);
+      b.adjacent.add(a);
+    }
+    if (a && c && a !== c) {
+      a.adjacent.add(c);
+      c.adjacent.add(a);
+    }
+    if (b && c && b !== c) {
+      b.adjacent.add(c);
+      c.adjacent.add(b);
+    }
+  }
+  for (const node of nodes) {
+    node.position = node.base.clone();
+    node.normal = node.axis.clone();
+    node.delta = new Vector3();
+    node.nextNormal = node.axis.clone();
+  }
+  const average = new Vector3(), direction = new Vector3();
+  for (let pass = 0; pass < 3; pass++) {
+    for (const node of nodes) {
+      const { base, weight, adjacent, scale, axis, delta, nextNormal } = node;
+      if (!weight || !adjacent.size) continue;
+      average.setScalar(0);
+      direction.setScalar(0);
+      for (const other of adjacent) {
+        average.add(other.position);
+        direction.add(other.normal);
+      }
+      const amount = weight / adjacent.size;
+      delta.copy(average).divideScalar(adjacent.size).sub(node.position)
+        .multiplyScalar(.70 * weight).add(node.position).sub(base).clampLength(0, .0057 / scale);
+      nextNormal.copy(direction).multiplyScalar(.62 * amount).addScaledVector(axis, 1 - .62 * weight).normalize();
+    }
+    for (const node of nodes) {
+      node.position.copy(node.base).add(node.delta);
+      node.normal.copy(node.nextNormal);
+    }
+  }
+  return ids;
 }
 
 // Own only the mutable position/normal buffers. Keep indices, morph targets,
@@ -210,22 +355,29 @@ export function skinFit(figure, lasts) {
     const position = source.attributes.position.clone(), normal = source.attributes.normal.clone();
     geometry.setAttribute('position', position);
     geometry.setAttribute('normal', normal);
-    const changes = [];
+    const vertices = [];
     const vertex = new Vector3();
     for (let i = 0; i < position.count; i++) {
       bindPoint(mesh, i, vertex).multiplyScalar(left.scale);
       const side = vertex.x > 0 ? 0 : 1, last = side ? right : left;
       const { x, y, z } = vertex.clone().sub(last.origin);
       if (y > last.ankle.y + .15 || Math.abs(x) > .12) continue;
+      vertices.push({ i, side, x, y, z });
+    }
+    const round = mesh === skinMesh([mesh]) ? heelRelief(source, vertices, [left, right]) : [];
+    const changes = [];
+    for (const { i, side, x, y, z } of vertices) {
+      const last = side ? right : left;
       const t = z / last.length, forward = smoothstep(t, .44, .91) * (1 - smoothstep(y, .038, .09));
       const calf = smoothstep(y - last.ankle.y, .015, .118) * (1 - smoothstep(y - last.ankle.y, .118, .15));
       const tendon = (1 - smoothstep(Math.abs(x - last.ankle.x), .005, .020))
         * (1 - smoothstep(z - last.ankle.z, -.04, -.019))
         * smoothstep(y - last.ankle.y, -.012, .037) * (1 - smoothstep(y - last.ankle.y, .045, .12));
       const centre = lerp(last.ankle.x, last.joint.x, smoothstep(t, .45, .8));
-      if (forward || calf || tendon) changes.push({ i, side, dx: (centre - x) * .075 * forward / last.scale,
+      const heel = round[i]?.weight ? round[i] : null;
+      if (forward || calf || tendon || heel) changes.push({ i, side, dx: (centre - x) * .075 * forward / last.scale,
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
-        tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward });
+        tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
     }
     mesh.geometry = geometry;
     const result = { source, geometry, changes };
@@ -237,14 +389,16 @@ export function skinFit(figure, lasts) {
     const next = [fit.left, fit.right, tension.left, tension.right];
     if (next.every((v, i) => v === past[i])) return;
     past = next;
-    if (!next.some(Boolean) && !copies.size) return;
     for (const mesh of new Set(meshList)) {
       const { source, geometry, changes } = copies.get(mesh) ?? own(mesh);
       const { position, normal } = geometry.attributes, a = source.attributes.position, b = source.attributes.normal;
-      for (const { i, side, dx, dy, calf, tendon, forward } of changes) {
+      for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
         const f = next[side], t = next[side + 2];
-        position.setXYZ(i, a.getX(i) + f * dx + t * calf, a.getY(i) + f * dy, a.getZ(i) + t * tendon);
-        p.set(b.getX(i) / (1 - .075 * f * forward), b.getY(i) / (1 - .055 * f * forward), b.getZ(i)).normalize();
+        position.setXYZ(i, a.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
+          a.getY(i) + f * dy + (heel?.delta.y ?? 0), a.getZ(i) + t * tendon + (heel?.delta.z ?? 0));
+        if (heel) p.copy(heel.normal);
+        else p.fromBufferAttribute(b, i);
+        p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
         normal.setXYZ(i, p.x, p.y, p.z);
       }
       position.needsUpdate = normal.needsUpdate = true;

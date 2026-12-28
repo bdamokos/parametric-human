@@ -110,6 +110,15 @@ test('open backs lag in swing, heel separation closes under load, and the locomo
       assert.ok(vamp);
       assert.equal(firstCrossing([skin], [vamp]), null);
     }
+    if (style === 'flip_flop') {
+      const pushOff = sample(step.lift);
+      assert.ok(pushOff.mtp - pushOff.plantarflexion > .04, JSON.stringify(pushOff));
+      assert.ok(pushOff.shoeFloor >= -.0008, JSON.stringify(pushOff));
+      const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+      const post = shoe.root.getObjectByName('Toe post');
+      assert.ok(post);
+      assert.equal(firstCrossing([skin], [post]), null);
+    }
     const carried = sample(time, 0);
     gaps[style] = free.heelGap - carried.heelGap;
     assert.ok(free.skinFloor >= -.0008 && free.shoeFloor >= -.0008, JSON.stringify(free));
@@ -157,7 +166,9 @@ test('a tipped slip-on rolls onto the floor and stays detachable across a repeat
 });
 
 test('both hands operate a planted shoe buckle and return to the same standing pose when seeking', { skip }, async t => {
-  const { figure, controller } = await setup(t);
+  const { figure, controller } = await setup(t, 'female', { wardrobe: ['basic_top', 'track_shorts'] });
+  const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const standingIndex = skin.geometry.index;
   const left = figure.bones.hand_l, right = figure.bones.hand_r, at = bone => bone.getWorldPosition(new Vector3());
   const start = [at(left), at(right)];
   const position = at(figure.bones.foot_l).add(new Vector3(.012, 0, .20));
@@ -172,12 +183,14 @@ test('both hands operate a planted shoe buckle and return to the same standing p
     const reach = controller.update({ transfer: don, time: .72 * don.duration });
     assert.equal(reach.phase, 'thread-strap');
     assert.ok(reach.buckle?.reached, JSON.stringify(reach.buckle));
+    assert.ok(skin.geometry.index.count > standingIndex.count);
     assert.ok(handMoves().every(distance => distance > .20), style);
     assert.ok(reach.feet.left.load > .99 && reach.feet.right.load > .99);
     grounded(reach.feet.left);
     grounded(reach.feet.right, true);
     const held = [at(left), at(right)];
     const standing = controller.finishTransfer(don);
+    assert.equal(skin.geometry.index, standingIndex);
     assert.ok(handMoves().every(distance => distance < .04), style);
     assert.ok(standing.pelvis.y - reach.pelvis.y > .10, style);
     const doff = controller.planTransfer(shoe, { action: 'doff' });

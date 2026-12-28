@@ -106,18 +106,18 @@ export function solveLegs(rig, base, targets, weightShift) {
   pelvis.updateWorldMatrix(true, true);
 }
 
-export function seated(last, bed, origin, q, tip, slide, support) {
+export function seated(last, bed, origin, q, tip, slide, support, flex = 0) {
   const { angle, seat } = bed, sole = seat(last.ball);
   // Counter-rotate the toes at their own joint. The ankle follows the high
   // heel, while the ball stays fixed in the insole as the heel pulls away.
   const bent = angle + tip;
   const foot = q.clone().multiply(pitch(bent));
-  const toe = foot.clone().multiply(pitch(-bent));
+  const toe = foot.clone().multiply(pitch(-bent - flex));
   const anchor = last.joint.clone();
   anchor.y += sole;
   anchor.z += slide;
   const ankle = last.ankle.clone().sub(last.joint).applyQuaternion(pitch(bent)).add(anchor).applyQuaternion(q).add(origin);
-  return { ankle, foot, toe, heading: headingOf(q), support, plantarflexion: bent, mtp: bent };
+  return { ankle, foot, toe, heading: headingOf(q), support, plantarflexion: bent, mtp: bent + flex };
 }
 
 export function headingOf(q) {
@@ -155,7 +155,7 @@ export function stepIn(u, length, style) {
   const angle = thong ? .10 * smoothstep(u, .25, .48) * (1 - smoothstep(u, .62, .82)) : value(4);
   // Lift across the heel counter, then clear the low side of the throat
   // before the foot settles into the insole.
-  const counter = style === 'mary_jane' ? .105 * smoothstep(u, .025, .13) * (1 - smoothstep(u, .22, .35)) : 0;
+  const counter = style === 'mary_jane' ? .105 * smoothstep(u, .025, .13) * (1 - smoothstep(u, .29, .43)) : 0;
   const closed = style === 'mule' || style === 'mary_jane' || style === 'slingback';
   const rim = closed ? .060 * smoothstep(u, .43, .535) * (1 - smoothstep(u, .59, .70)) : 0;
   return { back, lift: lift + length * (counter + rim), angle, support: value(5), phase: b[1] };

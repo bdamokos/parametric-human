@@ -108,11 +108,13 @@ export function sole({ grid, seam, last, plan, style, materials: m }) {
     };
   }
   const heel = pad(true), toe = pad(false);
-  let under, lift;
-  return ({ seat, soleHeight, heelHeight }) => {
-    if (under === soleHeight && lift === heelHeight) return;
+  let under, lift, flexed;
+  return ({ seat, soleHeight, heelHeight, flex = 0 }) => {
+    const newHeight = under !== soleHeight || lift !== heelHeight;
+    if (!newHeight && flexed === flex) return;
     under = soleHeight;
     lift = heelHeight;
+    flexed = flex;
     const thickness = under - Math.min(sneaker ? .003 : .002, .22 * under);
     side.update((p, u, v, i, j) => {
       const { x, r, s, z } = rim[i];
@@ -125,7 +127,7 @@ export function sole({ grid, seam, last, plan, style, materials: m }) {
     top.update((p, u, v, i, j) => face(p, u, j, true));
     bottom.update((p, u, v, i, j) => face(p, u, j, false));
     for (const update of seams) update();
-    heel(seat, thickness, lift);
+    if (newHeight) heel(seat, thickness, lift);
     toe(seat, thickness, lift);
   };
 }

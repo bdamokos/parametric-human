@@ -55,8 +55,8 @@ function fall(line, anchor, length, floor, side, turn) {
   // the thumb while allowing the weight of the fitting to turn it down.
   if (side) for (let i = 1; i <= last; i++) {
     const d = (last - i) * step, p = line[i];
-    const fold = (1 - smoothstep(d, .018, .049)) * smoothstep(i * step, 0, .019);
-    const rise = .010 + .005 * smoothstep(d, .002, .017);
+    const fold = (1 - smoothstep(d, .015, .040)) * smoothstep(i * step, 0, .019);
+    const rise = .005 + .004 * smoothstep(d, .002, .014);
     p.addScaledVector(normal, fold * max(0, rise + height - p.dot(normal)));
   }
 }
@@ -158,7 +158,7 @@ export function belt(kit, strap, names, width, columns) {
     stabilize: contact(tab.panel, brace), pinch: contact(tongue.panel, grip), pin: hardware.contact(),
   };
 
-  function update(frame, path, station, centre, stay) {
+  function update(frame, path, station, centre, stay, fit) {
     const state = operation(frame), { hold, feed, pull, lift } = state;
     const floor = ground(rigid, frame.gravity);
     const arc = distance(path), roller = .54 * width;
@@ -182,7 +182,7 @@ export function belt(kit, strap, names, width, columns) {
         while (j < arc.length - 1 && arc[j] < d) j++;
         while (j > 1 && arc[j - 1] > d) j--;
         const p = line[i].copy(path[j - 1]).lerp(path[j], (d - arc[j - 1]) / max(1e-9, arc[j] - arc[j - 1]));
-        const straighten = 1 - smoothstep(abs(s), .015, .031);
+        const straighten = 1 - smoothstep(abs(s), .011, .022);
         p.lerp(slot.copy(path[station]).addScaledVector(rail, s), straighten);
         t.subVectors(path[j], path[j - 1]).normalize().lerp(rail, straighten);
         n.crossVectors(axis, t).normalize();
@@ -228,9 +228,11 @@ export function belt(kit, strap, names, width, columns) {
         }
       }
       const span = distance(line);
+      const fitted = fit && smoothstep(lift, .88, 1);
       panel.update((p, u, v, i) => {
         const taper = isTab ? 1 : lerp(.67, 1, smoothstep(span.at(-1) - span[i], 0, .008));
         p.copy(line[i]).addScaledVector(across[i], width * taper * (v - .5));
+        if (fitted) fit(p, fitted * smoothstep(u, 0, .12));
       });
       if (isTab) {
         brace = fromTip(span, .017);

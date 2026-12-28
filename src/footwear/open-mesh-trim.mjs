@@ -65,7 +65,7 @@ export function buckle(kit, panel, width) {
     place(1, .5, .00025);
     part.rotateY(-.215);
     hinge.rotation.y = -(.26 + .85 * hold) * (1 - pin);
-    keeper.place(keeperU, .5, .0014);
+    keeper.place(keeperU, .5, .0045);
   }
   function contact() {
     const local = new Matrix4();
