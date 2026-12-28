@@ -11,6 +11,11 @@ const { sin, cos, hypot, PI, max, min } = Math;
 const bell = d => Math.exp(-d * d);
 const fold = d => bell(d) - .56 * bell(d + 1.55);
 
+// Raglan sleeves join the neck band and run down to the underarm.
+export function raglanSeam(p, shoulder) {
+  return Math.abs(p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - p.y);
+}
+
 // Two short pulls from the front of the armpit. Press them into the
 // eased cloth so that gathering the sleeve head does not iron them out.
 // Work in the upper arm's cutting plane, reflected for the other sleeve.

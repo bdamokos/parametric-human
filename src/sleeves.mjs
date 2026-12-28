@@ -6,6 +6,7 @@ import { worldPoint } from './math.mjs';
 import { posedPatch } from './wardrobe/posed-patch.mjs';
 import { foldRelaxation } from './wardrobe/fold-relax.mjs';
 import { armTest } from './wardrobe/patterns.mjs';
+import { raglanSeam } from './wardrobe/sleeve-pattern.mjs';
 
 export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, passes = 24 } = {}) {
   const { bones } = figure, { geometry } = mesh;
@@ -41,7 +42,12 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
     for (let i = 0; i < position.count; i++) {
       p.fromArray(original, 3 * i);
       const side = p.x > 0 ? 0 : 1, distance = p.distanceTo(anchors[side]);
-      const strength = cap(p, i, side) * MathUtils.smoothstep(depth[i], .011, .055) *
+      // Keep the narrow raglan stitches on their cut line. Averaging the
+      // unequal triangles either side spreads the thread into a broad band.
+      // The stitching tapers out at the armpit, where the cloth moves freely.
+      const free = jacket ? Math.max(MathUtils.smoothstep(Math.abs(raglanSeam(p, anchors[0])), .006, .032),
+        MathUtils.smoothstep(anchors[0].y - p.y, .046, .085)) : 1;
+      const strength = free * cap(p, i, side) * MathUtils.smoothstep(depth[i], .011, .055) *
         (1 - MathUtils.smoothstep(distance, .088, .202)) * MathUtils.smoothstep(Math.abs(p.x), .037, .106);
       if (strength) points.set(i, { i, side, strength, neighbours: new Set(), p: new Vector3(), next: new Vector3() });
     }
