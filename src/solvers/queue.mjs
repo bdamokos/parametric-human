@@ -103,7 +103,7 @@ export function planQueue(plan) {
   people.forEach((person, i) => {
     const { room, patience, notice } = habits(person), body = depth(person.outline), swings = person.outline.things?.some(({ trail }) => trail) ? SWING : 0, mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
-    const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
+    const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate && track.moves.length), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
     const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .04) : 0;
     const pair = people[i + 1]?.beside === i, towards = mate ? -side : pair ? roomier(people[i + 1]) : 0;
     const place = (s, share = 0, k = 0, beside = 0) => {
@@ -240,9 +240,11 @@ export function planQueue(plan) {
     else if (track.from < Infinity) last = track;
     track.mate = mate;
   });
-  planWaits(tracks, duration, path[0]);
-  planSteps(tracks, duration);
-  planShifts(tracks, duration);
+  // Some who arrive find no room before the end.
+  const there = tracks.filter(({ from }) => from < Infinity);
+  planWaits(there, duration, path[0]);
+  planSteps(there, duration);
+  planShifts(there, duration);
   return { kind: 'queue', people: tracks, duration, served };
 }
 
