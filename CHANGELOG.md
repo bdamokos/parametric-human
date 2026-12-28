@@ -23,6 +23,7 @@ Walking and movement:
 - [White cane](docs/solvers.md#white-cane-navigation) travel with `technique: 'constant-contact'`, checks of kerbs and tactile paving before a step, a folding cane, and roller, pencil and ball tips.
 - [Waiting in line](docs/queue.md) with luggage (`parametric-human/solvers/queue`): a case on four casters that rolls along beside its owner (`spinnerCase`), a bag taken up and set down for a step, a deeper lean to look past the line, and a heel clipped by a foot or a case, with both people reacting (`planClip`).
 - [Corridor passing](docs/corridor-passing.md) samples local traffic and clearance to steer, turn shoulders and shorten steps. The [motion composer](docs/motion-composer.md) combines a grounded walk with torso, gaze and hand goals.
+- [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
 - Breath, heartbeat, shoulders and the colour of the face [settle after effort](docs/life.md#getting-the-breath-back) at measured rates, with deep breaths in between (`planRecovery`, `sampleRecovery`).
 
 Clothes and accessories:

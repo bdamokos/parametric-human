@@ -39,10 +39,14 @@ test('the soles keep their plants and the hips their speed while one solver hand
   for (const seam of chain.seams) {
     chain.pose(seam.start);
     const from = soles.map(name => at(bones[name]));
-    let before, speed, jump = 0, slide = 0;
+    let before, speed, jump = 0, slide = 0, behind = 0;
     for (let time = seam.start - .1; time < seam.end + .1; time += step) {
-      chain.pose(time);
+      const { yaw } = chain.pose(time).walking, ahead = new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
       const hips = at(bones.pelvis);
+      for (const side of ['l', 'r']) {
+        const hip = at(bones['thigh_' + side]), knee = at(bones['calf_' + side]).sub(hip), shin = at(bones['foot_' + side]).sub(hip).normalize();
+        behind = Math.max(behind, -knee.addScaledVector(shin, -knee.dot(shin)).dot(ahead));
+      }
       if (before) {
         const now = hips.clone().sub(before).divideScalar(step);
         if (speed) jump = Math.max(jump, now.distanceTo(speed));
@@ -55,6 +59,8 @@ test('the soles keep their plants and the hips their speed while one solver hand
     // A sole counts as down within a millimetre of its plant. Getting up begins
     // with the feet coming back, so those soles may be on their way.
     assert.ok(slide < (chain.links[seam.to].name === 'rise' ? .002 : .0011), names + ': a sole moves ' + (1000 * slide).toFixed(2) + ' mm in the seam');
+    // Legs that are solved again on their soles could come out with a knee bent the wrong way.
+    assert.ok(behind < .005, names + ': a knee is ' + (1000 * behind).toFixed(0) + ' mm behind the line from hip to ankle');
     // A step in speed shows as one frame far above what walking and rising do, about .01 m/s a frame.
     assert.ok(jump < .03, names + ': the hips change speed by ' + jump.toFixed(3) + ' m/s within a frame');
   }
@@ -162,9 +168,44 @@ test('two tasks for one hand never meet in a pose between them', t => {
   ] }), error => error instanceof ChainError && /^"wave" cannot be done: the left hand has "show" until 4\.0 s/.test(error.message));
 });
 
+test('a hand that brings its own solver has it to the end, and the other hand gets its goal beside it', t => {
+  const human = assembleHuman(base), plain = assembleHuman(base);
+  t.after(() => { human.dispose(); plain.dispose(); });
+  // Something that poses its own arm, as the umbrella hold does: here the upper arm goes up.
+  const up = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), .9), seen = [];
+  const raise = figure => (frame, { side, weight }) => {
+    const bone = figure.bones.upperarm_l;
+    bone.quaternion.multiply(up);
+    bone.updateWorldMatrix(false, true);
+    if (frame) seen.push([side, weight]);
+    return { elbow: at(figure.bones.lowerarm_l) };
+  };
+  const stages = [{ walk: { to: { x: 0, z: 4 } } }], reach = (frame, hand) => ({ position: frame.point([hand === 'left' ? .28 : -.28, .15, .3]) });
+  const chain = planChain(human, stages, { tasks: [
+    { id: 'umbrella', hand: 'left', start: -1, fadeIn: 1e-3, solve: raise(human) },
+    { id: 'wave', hand: 'left', start: 1, end: 2, wait: 5, goal: reach },
+    { id: 'strap', hand: ['left', 'right'], start: 1, end: 2, goal: reach },
+  ] });
+  assert.deepEqual(chain.report.map(({ outcome, hand }) => [outcome, hand]), [['as asked', 'left'], ['refused', undefined], ['other hand', 'right']]);
+  assert.equal(chain.report[1].reason, 'the left hand has "umbrella" to the end, it may not use the right hand; it may wait 5.0 s');
+  // From the first moment to the last the arm is where its solver put it on top of the walk.
+  for (const seconds of [0, 1.5, chain.duration]) {
+    seen.length = 0;
+    const frame = chain.pose(seconds);
+    evaluateLocomotionPose(plain.skeleton, chain.links[0].plan, seconds);
+    raise(plain)(null, {});
+    assert.ok(human.bones.upperarm_l.quaternion.angleTo(plain.bones.upperarm_l.quaternion) < 1e-6, 'the arm is not as its solver left it at ' + seconds + ' s');
+    assert.deepEqual(seen, [['left', 1]], 'the solver did not run once at full weight');
+    assert.ok(frame.solved.left.elbow.distanceTo(at(human.bones.lowerarm_l)) < 1e-6, 'something moved the arm after its solver');
+  }
+  const frame = chain.pose(1.5);
+  assert.ok(frame.hands.right.position.distanceTo(frame.point([-.28, .15, .3])) < .015, 'the right hand is not on its goal');
+  assert.throws(() => planChain(human, stages, { tasks: [{ id: 'both', hand: 'left', goal: reach, solve: raise(human) }] }), /Only a hand task brings its own solver/);
+});
+
 // The hand and the mug need the skin of a built body.
 const folder = process.env.HUMAN_BASES;
-const mugOn = [.72, .6, 2.23], seat = { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 };
+const mugOn = [.66, .66, 2.36], seat = { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 };
 const five = [{ walk: {} }, { sit: seat }, { take: { object: diningObject('mug'), position: mugOn, id: 'mug' } }, { rise: {} }, { walk: { to: { x: -1.2, z: .4 } } }];
 const dressed = family => ({ wardrobe: ['long_sleeve', family === 'female' ? 'jeans' : 'chinos', family === 'female' ? 'court_sneaker' : 'derby'] });
 

@@ -10,7 +10,7 @@ import { createObjectProp } from 'parametric-human/props/objects';
 const chain = planChain(human, [
   { walk: {} },                                             // to where the chair wants the feet
   { sit: { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 } },
-  { take: { object: diningObject('mug'), position: [.72, .6, 2.23], id: 'mug' } },
+  { take: { object: diningObject('mug'), position: [.66, .66, 2.36], id: 'mug' } },
   { rise: {} },
   { walk: { to: { x: -1.2, z: .4 } } },
 ], { base: { surfaceY: 0 } });
@@ -67,4 +67,21 @@ A task with `hand` gets that hand to itself for its whole window, or it is left 
 4. **A step**, for a hand that has to get to a fixed place. Give the place as `reach: [x, y, z]`. The figure does not lean after it: a hand reaches as far as the arm goes from the shoulder. If that falls short during a `stay` on the feet, the planner adds a step to where the reach is easy, and the report says `a step`. Somebody who sits or walks does not step.
 5. **Refusal.** `chain.report` holds the `reason`, for instance `the right hand has "phone" until 6.2 s, the left hand has "umbrella" to the end; it may wait 1.5 s`. For a place out of reach it reads `the right hand is 31 cm short of it from the seat`. With `must: true` the plan throws a `ChainError` with that reason.
 
-The goal of a hand task is called with the frame and the hand it was given. Tasks for torso, head and gaze follow the composer's rules: the higher priority replaces, `mode: 'add'` adds.
+The goal of a hand task is called with the frame and the hand it was given. A hand task without an `end` or a `duration` has its hand to the end of the chain. Tasks for torso, head and gaze follow the composer's rules: the higher priority replaces, `mode: 'add'` adds.
+
+A hand task can bring its own solver in place of a goal, such as the [umbrella hold](weather.md#in-the-hand), which poses the arm and places the umbrella itself. `solve(frame, { side, weight })` runs after torso, head and gaze are set and before the goals of the other hand, and what it returns is in `frame.solved[side]`:
+
+```js
+import { createUmbrella } from 'parametric-human/props/umbrella';
+import { createUmbrellaHold } from 'parametric-human/solvers/rain';
+
+const umbrella = createUmbrella(), hold = createUmbrellaHold(human, umbrella, { hand: 'left' });
+const phone = (frame, hand) => ({ position: frame.point([hand === 'left' ? .2 : -.2, .3, .35]) });
+const strap = (frame, hand) => ({ position: frame.point([hand === 'left' ? -.03 : .03, .32, .2]) });
+const busy = planChain(human, stages, { tasks: [
+  { id: 'umbrella', hand: 'left', start: -1, solve: () => hold.update() },   // up from before the first moment
+  { id: 'phone', hand: 'right', start: 1, end: 3, goal: phone },
+  { id: 'strap', hand: ['right', 'left'], start: 2, duration: 1, wait: 4, goal: strap },
+] });
+busy.report[2];   // { id: 'strap', outcome: 'later', hand: 'right', start: 3, end: 4, delay: 1 }
+```

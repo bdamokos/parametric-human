@@ -20,6 +20,8 @@ const STEPS = Symbol('steps');
 // The share of its length that an arm reaches without the trunk, and the
 // share at which a hand works with ease.
 const REACH = .97, EASY = .8;
+// What a hand carries comes before any task for that hand.
+const FIRST = 1e9;
 
 const down = new Vector3(0, -1, 0);
 const at = bone => bone.getWorldPosition(new Vector3());
@@ -182,21 +184,22 @@ const adapters = {
     if (!object || !position) throw new TypeError('Expected the `object` to take and its `position`');
     return { link(from) {
       if (from.hands?.[hand]) throw new ChainError('The ' + hand + ' hand cannot take "' + id + '": it holds "' + from.hands[hand].holds + '"');
-      const seat = from.support?.seat, hip = { raise: 91, abduct: 6 }, knee = { flex: 95 };
+      // The hand solver works on a figure that faces along Z, so the take is
+      // planned there and turned to where the body faces.
+      const seat = from.support?.seat, hip = { raise: 91, abduct: 6 }, knee = { flex: 95 }, turned = face(from.yaw), back = turned.clone().invert();
       const pose = { ...seat ? { seat: true, surfaceY: seat.top, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } } : { surfaceY: from.floor ?? 0 },
-        root: { x: from.position.x, z: from.position.z, yaw: -from.yaw } };
+        root: { x: 0, z: 0 } };
       // The hips stay where the last solver left them.
       human.setPose(pose);
-      const hips = at(bones.pelvis);
-      pose.root.x += from.position.x - hips.x;
-      pose.root.z += from.position.z - hips.z;
+      const hips = from.position.clone().applyQuaternion(back).sub(at(bones.pelvis));
+      pose.root = { x: hips.x, z: hips.z };
       human.setPose(pose);
-      const start = new Vector3(...position), thing = structuredClone(object);
-      const goal = new Vector3(sign * carry[0], carry[1], carry[2]).applyQuaternion(face(from.yaw)).add(at(bones.spine_03));
+      const start = new Vector3(...position).applyQuaternion(back), thing = structuredClone(object);
+      const goal = new Vector3(sign * carry[0], carry[1], carry[2]).add(at(bones.spine_03));
       thing.motion = { type: 'path', poses: [{ offset: goal.sub(start).toArray() }] };
       let plan;
       try {
-        plan = planManipulation(human, thing, { hand, position, pose });
+        plan = planManipulation(human, thing, { hand, position: start.toArray(), pose });
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         throw new ChainError('Cannot take "' + id + '": ' + error.message, { cause: error });
@@ -204,8 +207,13 @@ const adapters = {
       // The hand works until the object is there, so nothing else begins before.
       return { plan, object: thing, duration: plan.release, support: from.support, keepFeet: true, still: { end: 0 }, holds: { [hand]: id }, uses: { [hand]: id },
         pose(seconds) {
-          const frame = plan.sample(seconds);
-          return { ...frame, objects: { [id]: frame.moving } };
+          const frame = plan.sample(seconds), { root } = human;
+          root.position.applyQuaternion(turned);
+          root.quaternion.premultiply(turned);
+          root.updateMatrixWorld(true);
+          const moving = { ...frame.moving, position: new Vector3(...frame.moving.position).applyQuaternion(turned).toArray(),
+            rotation: turned.clone().multiply(new Quaternion(...frame.moving.rotation)).toArray() };
+          return { ...frame, moving, yaw: from.yaw, objects: { [id]: moving } };
         } };
     } };
   },
@@ -373,7 +381,7 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
       const from = link.start + link.duration;
       things[grip.holds].carried = { side, from };
       taken.push({ hand: side, from, by: grip.holds });
-      carries.push({ side, grip, from, task: { channel: side + 'Hand', start: from, fadeIn: 1e-3, contact: true, priority: Infinity,
+      carries.push({ side, grip, from, task: { channel: side + 'Hand', start: from, fadeIn: 1e-3, contact: true, priority: FIRST,
         goal({ walking, human: { bones } }) {
           const heading = face(walking.yaw), position = grip.reach.clone().applyQuaternion(heading).add(at(bones.spine_03)), quaternion = heading.multiply(grip.facing);
           return { position, quaternion, transform: {
@@ -391,8 +399,8 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
     const zero = link?.start ?? 0, from = zero + start;
     const to = end !== undefined ? zero + end : length !== undefined ? from + length : link ? link.start + link.duration : undefined;
     const side = hand ?? { leftHand: 'left', rightHand: 'right' }[rest.channel];
-    if (side && to === undefined) throw new TypeError('"' + id + '" needs an end or a duration to have a hand');
-    return { id, hand: side, wait, must, start: from, end: to, priority: rest.priority, rest };
+    // A hand task without an end has its hand for the rest of the chain.
+    return { id, hand: side, wait, must, start: from, end: side ? to ?? Infinity : to, priority: rest.priority, rest };
   });
   // A hand that must get to a fixed place has to reach it from where the body
   // is then. Leaning after it would take the weight off the feet, so somebody
