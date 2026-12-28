@@ -253,7 +253,8 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
       // Nothing is left to lie on.
       if (Object.values(spots)[0] === 'hand') spots[legsOver.over] = spotsOn(legsOver, false, vary)[legsOver.under];
     }
-    const { reached, pose: laid } = layHands(human, pose, spots, { scale, yaw: root.yaw });
+    const { reached, bare, pose: laid } = layHands(human, pose, spots, { scale, yaw: root.yaw });
+    if (bare === false && hands) throw new RangeError(`This figure has no skin under its clothes for hands: '${hands}' on crossed legs. Use 'clasp' or 'crossed', or leave hands out`);
     if (!reached && !hands) { delete pose.handRest; return together('clasp'); }
     human.setPose(laid);
     human.root.updateMatrixWorld(true);

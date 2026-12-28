@@ -123,7 +123,8 @@ export function createTouch(figure) {
     if (![[position, 3], [quaternion, 4], [digits, skins.l.model.angles.length], [way, 3]].every(([x, n]) => numbers(x && Array.from(list(x)), n))) throw new RangeError('Expected a hand as { frame, position, quaternion, digits }');
     return { name: 'hand', bone: frame, hand: { p: v(...list(position)), q: new Quaternion(...list(quaternion)), values: Float64Array.from(digits), elbow, way: v(...list(way)).normalize(), hair } };
   }
-  function at(point) {
+  // The skin nearest to a point of the bind pose, if there is any within 5 cm.
+  function skinAt(point) {
     rest ??= fittedPoints(body);
     const index = triangles(), a = v(), b = v(), c = v(), e = v(), g = v(), n = v(), q = v();
     let best = null;
@@ -140,6 +141,10 @@ export function createTouch(figure) {
       const weight = inside.map(x => x / sum), far = a.addScaledVector(e, weight[1]).addScaledVector(g, weight[2]).distanceToSquared(point);
       if (!best || far < best.far) best = { far, ids: [index[k], index[k + 1], index[k + 2]], weight };
     }
+    return best;
+  }
+  function at(point) {
+    const best = skinAt(point);
     if (!best) throw new RangeError('No skin within 5 cm of the point');
     // The joint that carries most of it.
     const { skinIndex, skinWeight } = body.geometry.attributes, shares = new Map();
@@ -925,7 +930,7 @@ export function createTouch(figure) {
     return { sink: sink(skin, now.parts, { p, q }), clearance: name => clearanceOf(skin, now.parts, { p, q }, name), at: { p, q }, arm: last[side]?.arm, now, skin };
   }
 
-  const touch = { hold, stroke, stroking, plan, resolve, anchor, measure, joints, bare, figure };
+  const touch = { hold, stroke, stroking, plan, resolve, anchor, measure, joints, bare, skinAt, figure };
   made.set(figure, touch);
   return touch;
 }

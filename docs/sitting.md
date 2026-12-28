@@ -24,7 +24,7 @@ The lower foot stays flat on the floor. The upper leg comes down until its skin 
 
 In an ankle over knee the ankle lies just above the other knee, and the shank is nearly level. With age and weight the hip turns out less, and the upper knee stays higher.
 
-The hands hang over the legs: one over the upper knee and the other one on its back, or on the shin that lies across. Every finger bends until it touches the cloth. Who can't reach folds the hands, unless you ask for `hands: 'thighs'`. `hands` takes `clasp`, `crossed` and `armrests` as well. `lap` and `between` give the same as `thighs`.
+The hands hang over the legs: one over the upper knee and the other one on its back, or on the shin that lies across. Every finger bends until it touches the cloth. Who can't reach folds the hands, unless you ask for `hands: 'thighs'`. `hands` takes `clasp`, `crossed` and `armrests` as well. `lap` and `between` give the same as `thighs`. The clothes of children, teenagers and babies have no skin under them for a hand to lie on. Over crossed legs they fold their hands, and `thighs` throws a `RangeError` unless the knee is bare.
 
 Crossed legs take a few seconds to plan, several times as long as other ways to sit, because legs and fingers settle on the clothes. Plan them while the scene loads and keep the pose: to show it costs no more than any other pose.
 
