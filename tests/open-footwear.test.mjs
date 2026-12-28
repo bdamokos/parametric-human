@@ -136,6 +136,28 @@ if (folder) test('removing the lower geometry controller first preserves the rem
   }
 });
 
+if (folder) test('foot pressure and lifted toes move sheer and opaque tights without exposing skin', async t => {
+  registerLegwear();
+  const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
+  const foot = (_mesh, _ids, corners) => corners.every(({ y }) => y < .15);
+  for (const tights of ['sheer_tights', 'opaque_tights']) {
+    const figure = assembleHuman(base, { level: 'live', wardrobe: ['basic_top', 'a_line_skirt', tights] });
+    t.after(() => figure.dispose());
+    const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+    const cloth = figure.lod[0].find(mesh => mesh.material.name === 'Garment_legwear_' + tights);
+    const positions = cloth.geometry.attributes.position.array, before = positions.slice();
+    const feet = createFootBiomechanics(figure);
+    t.after(() => feet.dispose());
+    for (const state of [{ l: { load: 1.8 }, r: { load: 0 } }, { l: { load: 0, lift: 45 }, r: { load: 1 } }]) {
+      feet.update(state);
+      assert.notDeepEqual(positions, before);
+      assert.equal(firstCrossing([skin], [cloth], { includeA: foot, includeB: foot })?.point, undefined, tights);
+    }
+    feet.dispose();
+    assert.deepEqual(positions, before);
+  }
+});
+
 test('a changing heel raises and bends its leg independently of the bare support foot', { skip }, async t => {
   const { controller } = await setup(t, 'male', { heightScale: 1.09, feet: { swelling: .42 } });
   const shoe = controller.makeShoe('slingback', 'right', { soleHeight: .014, heelHeight: 0 });

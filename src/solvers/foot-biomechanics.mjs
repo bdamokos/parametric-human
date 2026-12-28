@@ -28,7 +28,7 @@ function readState(given = {}, side) {
 }
 
 // What turns the points of one mesh into numbers for the graphics card.
-function surface(mesh, tables) {
+function surface(mesh, tables, follow) {
   const source = mesh.geometry, geometry = shareGeometry(source), { position, normal } = source.attributes;
   geometry.groups = source.groups.map(group => ({ ...group }));
   geometry.drawRange = { ...source.drawRange };
@@ -109,10 +109,13 @@ function surface(mesh, tables) {
     });
     upload(to, ranges);
     upload(turned, ranges);
+    if (mesh.geometry === geometry) follow(mesh, position, key ? to : undefined);
   };
   mountGeometry(mesh, geometry, source);
   return { write, dispose() {
+    const shown = mesh.geometry === geometry;
     releaseShared(geometry, source);
+    if (shown) follow(mesh);
   } };
 }
 
@@ -166,7 +169,10 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   for (const foot of Object.values(sides)) for (const table of foot.tables) findPads(foot, table);
   // Walks measure the soles once, as they are in stance.
   rigFor(skeleton);
-  const surfaces = [...meshes].map(([mesh, tables]) => surface(mesh, tables));
+  const follow = (mesh, before, after) => {
+    for (const hook of figure.plugins?.values() ?? []) hook.followFootFit?.(mesh, before, after);
+  };
+  const surfaces = [...meshes].map(([mesh, tables]) => surface(mesh, tables, follow));
   for (const foot of Object.values(sides)) for (const table of foot.tables) if (table.near) hangRound(table);
   dents.get(figure)?.press();
   const m = new Matrix4(), p = new Vector3();
