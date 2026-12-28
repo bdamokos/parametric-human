@@ -87,13 +87,17 @@ export function legsOf(human) {
       const surfaces = lower.filter(({ faces }) => faces[under].length).map(({ reader, faces }) => surfaceOf(reader.points, faces[under]));
       const at = name => human.bones[name].getWorldPosition(v()), over = under === 'l' ? 'r' : 'l', hip = at('thigh_' + over), line = at('calf_' + over).sub(hip), p = v();
       return names.map(name => {
-        let least = reach, where = null;
+        let least = reach, where = null, normalY = 0;
         for (const { reader: { points }, parts } of upper) for (const i of parts.get(name + '_' + over) ?? []) {
           p.fromArray(points, 3 * i);
           if (name === 'thigh' && p.clone().sub(hip).dot(line) < .78 * line.lengthSq()) continue;
-          for (const surface of surfaces) if (nearest(surface, p.x, p.y, p.z, Math.max(least + .002, .07)) && found.gap < least) { least = found.gap; where = p.clone(); }
+          for (const surface of surfaces) if (nearest(surface, p.x, p.y, p.z, Math.max(least + .002, .07)) && found.gap < least) {
+            least = found.gap;
+            where = p.clone();
+            normalY = found.ny;
+          }
         }
-        return { gap: least, at: where };
+        return { gap: least, at: where, normalY };
       });
     },
     // How low the skin or the shoe of a part comes.
@@ -153,8 +157,12 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
     settle(show) {
       show();
       const legs = legsOf(human);
+      // The ankle settles vertically. Project the allowed give onto the thigh
+      // surface normal so a sloping side cannot let the ankle sink too far.
+      const verticalGive = ({ gap, normalY }) => gap + GIVE * Math.max(0, normalY);
       for (let pass = 0; pass < 8; pass++) {
-        const [a, b] = legs.gaps(knees ? ['thigh', 'calf'] : ['calf', 'foot'], u), fall = GIVE + (knees ? a.gap : Math.min(a.gap, b.gap)), aside = knees ? b.gap + CALF : 0;
+        const [a, b] = legs.gaps(knees ? ['thigh', 'calf'] : ['calf', 'foot'], u);
+        const fall = knees ? GIVE + a.gap : Math.min(verticalGive(a), verticalGive(b)), aside = knees ? b.gap + CALF : 0;
         if (Math.abs(fall) < .0015 && (!knees || Math.abs(aside) < .002 || state.out <= 8 && aside > 0)) break;
         state.rise -= clamp(fall, -.04, .03);
         if (knees) {
