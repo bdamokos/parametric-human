@@ -105,3 +105,5 @@ export { createUmbrellaHold } from './rain.mjs';
 export { FLUIDS, describeImpact, describeJet, flightAt, planFluid, playFluidEvents, readFluid, sampleFilm, sampleFluid, sampleStrand, viscosityAt } from './biofluids.mjs';
 export { meshSurface, planeSurface } from './fluid-surface.mjs';
 export { BLEEDS, arterialPressure, bloodLook, bloodOf, bloodStage, bruiseAbsorption, bruisePigments, planBleeding, woundFlow, woundStage } from './bleeding.mjs';
+
+export { createContactIndent } from './contact-indent.mjs';
