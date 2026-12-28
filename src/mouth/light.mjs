@@ -2,7 +2,7 @@
 // opening under some angle, and that share scales all light on it. The lining
 // of the lips and cheeks belongs to the skin mesh and gets the same shade, plus
 // the colour of mucosa in place of the skin tone.
-import { Vector2, Vector4 } from 'three';
+import { Vector3, Vector4 } from 'three';
 import { softShadow } from '../soft-shadow.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
@@ -14,8 +14,8 @@ const isInside = ({ name, userData }) => INSIDE.includes(name) || Boolean(userDa
 // The front teeth stand in the light of the room. Behind them only the gap
 // between the two rows lets it in, and the dark sets in along the arch, sooner
 // on the tongue and the walls than on the teeth. The lower row lies in the
-// shadow of the upper one.
-const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec2 mouthPlane; varying vec4 vMouth;
+// shadow of the upper one. Behind the small hole of rounded lips all of them are in the dark.
+const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec3 mouthPlane; varying vec4 vMouth;
 float mouthLight() {
   float under = ${teeth ? `smoothstep(${(EDGE - 1).toFixed(1)}, ${(EDGE - 10).toFixed(1)}, vMouth.z)` : '1.0'};
   float middle = mix(mouthOpening.y, mouthGap.y, under), tall = mix(mouthOpening.w, mouthGap.w, under);
@@ -26,17 +26,20 @@ float mouthLight() {
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(5.0, 3.0, under), mix(30.0, 20.0, under)' : '2.0, 17.0'}, back));
+  return (1.0 - 0.4 * mouthPlane.z) * mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(mix(5.0, 3.0, under), 0.0, mouthPlane.z), mix(mix(30.0, 20.0, under), 6.0, mouthPlane.z)' : 'mix(2.0, 0.0, mouthPlane.z), mix(17.0, 9.0, mouthPlane.z)'}, back));
 }`;
 
-export function lightMouth(figure, toMouth, levels) {
-  const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
+export function lightMouth(figure, toMouth, levels, flat = false) {
+  // How the shade of closed lips sets in towards the corners, and how much of the shine it
+  // takes. A border would show on dark skin, where the shine is most of the light.
+  const [sides, taken] = flat ? ['6.0, 12.0', '0.8'] : ['4.0, 18.0', '0.4'];
+  const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector3(-2, 0, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
     const teeth = material.name === 'Human_teeth' || material.userData.mouthPart === 'teeth', throat = material.name === 'Human_throat', gums = material.name === 'Human_gums';
     // `material.userData.mouthDeep` lets the light fall off sooner, down to dark, the less the lips are open.
     const deep = !lining && material.userData.mouthDeep;
-    const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : gums ? 'gums:' : 'mouth:') + material.customProgramCacheKey();
+    const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (lining ? (flat ? 'flat-' : '') + 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : gums ? 'gums:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
@@ -62,15 +65,18 @@ export function lightMouth(figure, toMouth, levels) {
           {
             // How far the lips open below the edges of the upper teeth, in mm.
             float below = mouthOpening.w - mouthOpening.y;
-            float seen = ${deep && teeth ? '0.76 * pow(mouthLight(), mix(1.5, 0.8, smoothstep(3.0, 16.0, below)))' : 'mouthLight()'};
+            float seen = mouthLight();${deep && teeth ? `
+            seen = mix(0.76 * pow(seen, mix(1.5, 0.8, smoothstep(3.0, 16.0, below))), seen, mouthPlane.z);` : ''}
             ${lining ? 'seen = mix(1.0, pow(seen, mix(0.5, 1.2, smoothstep(-4.0, -12.0, vMouth.w))), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             // What the walls throw back is red, and fades towards the throat. Teeth
             // also light each other, or the last ones would pass for gums.
             float near = exp(-max(0.0, vMouth.y - mouthPlane.x) / 17.0);
             float direct = pow(seen, ${teeth ? 'mix(2.0, 0.8, smoothstep(0.2, 0.7, near))' : '0.8'});
-            vec3 around = vec3(seen${teeth ? ' * mix(0.8, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.60, 0.52, 0.45) + near * vec3(0.42, 0.37, 0.32)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
+            vec3 around = vec3(seen${teeth ? ' * mix(0.8, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (1.0 - 0.6 * mouthPlane.z) * (${teeth ? 'seen * vec3(0.60, 0.52, 0.45) + near * vec3(0.42, 0.37, 0.32)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
             reflectedLight.directDiffuse *= direct;
-            ${lining ? '// Closed lips keep the lamps from the wet edge between them.\n            float shut = max(smoothstep(2.0, 0.5, mouthOpening.w), smoothstep(0.0, 3.0, abs(vMouth.x - mouthOpening.x) - mouthOpening.z));\n            float beside = shut * smoothstep(6.0, 12.0, abs(vMouth.x)), edge = smoothstep(5.0 + 3.0 * (shut + beside), -1.0 + 2.0 * shut + 3.0 * beside, vMouth.w);' : ''}
+            ${lining ? `// Closed lips keep the lamps from the wet edge between them.
+            float shut = max(smoothstep(2.0, 0.5, mouthOpening.w), smoothstep(0.0, 3.0, abs(vMouth.x - mouthOpening.x) - mouthOpening.z));
+            float beside = shut * smoothstep(${sides}, abs(vMouth.x)), edge = smoothstep(5.0 + 3.0 * (shut + beside), -1.0 + 2.0 * shut + 3.0 * beside, vMouth.w);` : ''}
             float glint = direct * ${lining ? 'mix(1.0, 0.1 - 0.1 * beside, edge)' : 'seen'};
             reflectedLight.directSpecular *= glint;
             vec3 room = reflectedLight.indirectDiffuse;
@@ -86,14 +92,14 @@ export function lightMouth(figure, toMouth, levels) {
             reflectedLight.indirectSpecular *= kept;
             room *= kept;` : ''}
             // A little comes through the cheeks too, so no corner is black.
-            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.42, 0.15, 0.125);${throat ? `
+            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * (1.0 - 0.6 * mouthPlane.z) * vec3(0.42, 0.15, 0.125);${throat ? `
             // Beside the back teeth the wall of the mouth shows, right behind the cheek.
             glow = mix(glow, room / max(diffuseColor.rgb, vec3(0.02)) * vec3(0.11, 0.033, 0.029), smoothstep(9.0, 20.0, abs(vMouth.x)));` : ''}
             reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
-            reflectedLight.indirectSpecular *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
+            reflectedLight.indirectSpecular *= seen${lining ? ` * (1.0 - ${taken} * beside * edge)` : ''};
             #ifdef USE_CLEARCOAT
               clearcoatSpecularDirect *= glint;
-              clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
+              clearcoatSpecularIndirect *= seen${lining ? ` * (1.0 - ${taken} * beside * edge)` : ''};
             #endif${deep ? `
             // Gums darken in step with the teeth they hold, the tongue and the throat sooner.
             float fall = 0.34 + 0.66 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
@@ -101,6 +107,8 @@ export function lightMouth(figure, toMouth, levels) {
             fall = mix(fall, 1.0, 0.4 * smoothstep(3.0, 16.0, below));${teeth ? `
             // Behind lips that are hardly open the lower row is in the dark.
             fall *= mix(mix(0.45, 1.0, smoothstep(1.0, 6.0, below)), 1.0, vMouth.w);` : ''}
+            // Behind rounded lips it is dark already.
+            fall = mix(fall, 1.0, mouthPlane.z);
             reflectedLight.directDiffuse *= fall;
             reflectedLight.indirectDiffuse *= fall;${teeth || gums ? '' : `
             // What the walls throw to and fro is warm and dim, and leaves no black behind a gap.
@@ -133,7 +141,8 @@ export function lightMouth(figure, toMouth, levels) {
     }
     if (!area) return void [opening, gap].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
     const full = top - low, slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, full)));
-    plane.value.set((front + lower) / 2 + 4.5, slope);
+    const small = flat ? 0 : Math.min(1, Math.max(0, (12 - area / full / 2) / 6));
+    plane.value.set((front + lower) / 2 + 4.5 - 8 * small, slope * (1 - small), small);
     // Keep the area: an ellipse fills less than its box.
     const fill = Math.sqrt(Math.min(1, area / ((right - left) * full)));
     const box = (o, top) => o.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);

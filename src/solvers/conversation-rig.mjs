@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { expectOptions } from '../shared/options.mjs';
-import { sampleHand } from './conversation-gesture.mjs';
+import { chestTurn, pointingPlace, sampleHand } from './conversation-gesture.mjs';
 import { looseArm, measureLap, restFrame } from './conversation-hands.mjs';
 import { sampleConversation } from './conversation.mjs';
 import { conversationEase, lastAt } from './conversation-timing.mjs';
@@ -90,30 +90,35 @@ function wristOf(pose, side, rig, t, seed) {
 // The hand that points stays on its target while the trunk moves.
 function pointAt(g, side, rig, t) {
   const { length, shoulder } = rig.arms[side], forward = vector(rig.forward), outward = vector(rig.left).multiplyScalar(side === 'l' ? 1 : -1);
-  const origin = vector(shoulder), ray = vector(g.target).sub(origin), far = ray.length();
-  if (far < 1e-4) ray.copy(forward);
-  ray.normalize();
-  const stroke = conversationEase((t - g.stroke) / (g.apex - g.stroke)), stretch = length * lerp(.68, .92, stroke);
-  const position = origin.clone().addScaledVector(ray, Math.min(stretch, Math.max(.3 * length, far * .83)));
-  // Prepare a little below the line of sight.
-  position.y -= .09 * length * (1 - stroke);
-  const fingerDir = vector(g.target).sub(position);
-  if (fingerDir.lengthSq() < 1e-8) fingerDir.copy(forward);
+  const inWorld = ([out, up, ahead]) => outward.clone().multiplyScalar(out).addScaledVector(Y, up).addScaledVector(forward, ahead);
+  const ray = vector(g.target).sub(vector(shoulder)).divideScalar(length);
+  const { place, way } = pointingPlace([ray.dot(outward), ray.y, ray.dot(forward)], conversationEase((t - g.stroke) / (g.apex - g.stroke)), rig.seated);
+  const position = inWorld(place).multiplyScalar(length).add(vector(shoulder)), arm = inWorld(way), fingerDir = vector(g.target).sub(position);
+  // With the palm down the index finger lies on the inner side of the wrist.
+  if (g.style !== 'open') fingerDir.addScaledVector(new Vector3().crossVectors(Y, fingerDir).normalize(), side === 'l' ? .07 * length : -.07 * length);
   fingerDir.normalize();
+  // A wrist bends only so far.
+  const bent = arm.angleTo(fingerDir);
+  if (bent > 1) fingerDir.copy(arm.applyQuaternion(new Quaternion().slerp(new Quaternion().setFromUnitVectors(arm, fingerDir), 1 / bent)));
   const palmNormal = outward.multiplyScalar(-.55).addScaledVector(Y, g.style === 'open' ? .88 : -.88)
     .applyQuaternion(new Quaternion().setFromUnitVectors(forward, fingerDir));
   return { position: position.toArray(), palmNormal: palmNormal.toArray(), fingerDir: fingerDir.toArray() };
 }
 
 // How far a hand points, 0 to 1. A hand that comes from rest or goes back to
-// rest points all the way, and its claim fades instead.
-function pointingShares(person, side) {
+// rest points all the way, and its claim fades instead. In the plan the wrist
+// already goes to where it has to point, as far as the plan knows that. The
+// share makes up for the rest, at about 1 m/s.
+function pointingShares(person, side, rig) {
   const own = person.gestures.filter(g => g.hand === side || g.support?.hand === side);
   return own.flatMap((g, i) => {
     if (g.kind !== 'point') return [];
     const span = person.hands[side].find(({ from, to }) => g.apex >= from && g.apex <= to);
     const before = own[i - 1], after = own[i + 1], fresh = !before || before.apex < span.from, last = !after || after.apex > span.to;
-    return [{ g, from: fresh ? span.from : g.from, up: fresh ? null : g.stroke, down: last ? null : g.release, to: last ? span.to : after.stroke }];
+    const off = t => wristOf(sampleHand(span, t), side, rig, t, person.id).position.distanceTo(vector(pointAt(g, side, rig, t).position));
+    const needs = (from, to, t) => clamp(1.9 * off(t), .4 * (to - from), to - from);
+    return [{ g, from: fresh ? span.from : g.stroke - needs(g.from, g.stroke, g.stroke), up: fresh ? null : g.stroke,
+      down: last ? null : g.release, to: last ? span.to : g.release + needs(g.release, after.stroke, g.release) }];
   });
 }
 
@@ -134,7 +139,7 @@ function aimAt(look, eye, eyes, rig) {
 }
 
 // Seconds in which the chest at least turns back from a target.
-const TURN_BACK = .6;
+const TURN_BACK = .72;
 
 function bodyFrame(points, t, rig, { head: { ...head }, brows, lids, lips, face, breath, trunk, shrug }) {
   const joints = { head }, morphs = { ...brows, ...lids, ...lips };
@@ -157,7 +162,7 @@ function bodyFrame(points, t, rig, { head: { ...head }, brows, lids, lips, face,
     const yaw = Math.atan2(delta.dot(vector(rig.left)), delta.dot(vector(rig.forward))) / DEG;
     const gain = conversationEase((t - point.bodyFrom) / (point.apex - point.bodyFrom)) *
       (1 - conversationEase((t - point.release) / (back - point.release)));
-    twist += clamp(yaw * .29, -23, 23) * gain;
+    twist += chestTurn(yaw) * gain;
     lean += 2.3 * gain;
   }
   joints.spine = { lean, twist, side };
@@ -208,7 +213,7 @@ export function claimConversation(mixer, plan, id, options = {}) {
   const sample = t => t === moment ? latest : (latest = sampleConversation(plan, id, moment = t));
   const body = name + ':body', hands = name + ':hands', gaze = name + ':look', blink = name + ':blink';
   const points = person.gestures.filter(({ kind }) => kind === 'point');
-  const pointing = Object.fromEntries(sides.map(side => [side, pointingShares(person, side)]));
+  const pointing = Object.fromEntries(sides.map(side => [side, rig?.arms[side] ? pointingShares(person, side, rig) : []]));
 
   function target(side, t) {
     const now = person.hands[side], n = lastAt(now, t);
