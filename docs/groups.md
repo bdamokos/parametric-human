@@ -74,7 +74,7 @@ A plan takes some milliseconds in the open. Next to a door, seven or eight peopl
 
 ## Coming and going
 
-Where the ring has a wide gap, somebody who comes often just stands in it and nobody moves. Otherwise the others see them come and step aside one after the other, with real steps, before they arrive. Whoever steps aside looks at the newcomer first, and the first of them nods. Where the ring is full, everybody first steps back. Now and then somebody stops behind the others for a few seconds and steps in once there is room.
+Where the ring has a wide gap, somebody who comes often just stands in it and nobody moves. Otherwise the others see them come and step aside one after the other, with real steps, before they arrive. Somebody who has the newcomer in view nods before the first step, and whoever steps aside looks at them first unless they come from behind. Where the ring is full, everybody first steps back. Now and then somebody stops behind the others for a few seconds and steps in once there is room.
 
 A wheelchair rolls in the way it will face and comes to rest once. It slows down for a sharp corner on its way.
 

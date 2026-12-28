@@ -113,10 +113,12 @@ test('the others look at a newcomer before they step aside', () => {
       const looks = plan.glances[i].filter(g => g.to === 3 && g.at < at);
       assert.ok(looks.length && looks.at(-1).at <= at, `person ${i} steps aside at ${at.toFixed(1)} s without a look (${place}, seed ${seed})`);
     }
-    // The first of them, or the one next to the gap, nods.
+    // Somebody who has them in view nods, if anybody does.
     const nods = plan.responses.flatMap((list, i) => list.filter(({ kind, to }) => kind === 'notice' && to === 3).map(({ at }) => ({ i, at })));
     assert.equal(nods.length, 1);
     assert.ok(nods[0].at < firsts[0].at, `the nod comes at ${nods[0].at.toFixed(1)} s, the first step at ${firsts[0].at.toFixed(1)} s`);
+    const away = [0, 1, 2].map(i => { const a = trackAt(plan.people[i], nods[0].at), b = trackAt(plan.people[3], nods[0].at); return degrees(Math.abs(wrap(Math.atan2(b.x - a.x, a.z - b.z) - a.yaw))); });
+    assert.ok(away[nods[0].i] < 115 || Math.min(...away) > 85, `person ${nods[0].i} nods to somebody ${away[nods[0].i].toFixed(0)}° behind them, the others see them at ${away.map(a => a.toFixed(0))}`);
   }
   assert.ok(steps > 12, `only ${steps} step aside`);
 });

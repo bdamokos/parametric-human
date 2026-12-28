@@ -372,7 +372,7 @@ function layOut({ people, middle = { x: 0, z: 0 }, shape, facing = 0, relation =
       shift(list, wider, seen - 1.2, place, 'join');
       shift(list, found.places, seen + 1, place, 'join');
     }
-    if (!tries) notice(list, m, place, max(at, seen), at, stood);
+    if (!tries) notice(list, m, place, way, max(at, seen), at, stood);
     let there = go(track, at, options, { why: 'join', latest: at + 20 });
     if (there === null) {
       // No way in yet: they stop behind the others, listen from there and step
@@ -409,15 +409,16 @@ function layOut({ people, middle = { x: 0, z: 0 }, shape, facing = 0, relation =
   }
 
   // Whoever steps aside looks at the one who comes before their feet move. The
-  // first of them nods, or whoever stands next to the gap where nobody moves.
-  function notice(list, m, place, seen, at, stood) {
-    const steps = list.map((o, k) => ({ i: o.i, far: hypot(o.x - place.x, o.z - place.z), start: tracks[o.i].moves[stood[k]]?.at ?? Infinity }));
-    steps.sort((a, b) => a.start - b.start || a.far - b.far).forEach(({ i, start }, k) => {
-      if (k && start === Infinity) return;
-      const look = max(at, min(seen, start - LOOK));
-      notes[i].push({ at: look, until: max(look + 1.1, min(start, seen + 1) + .8), to: m.i });
-      if (!k) seenBy.push({ who: i, to: m.i, at: look + .12 });
-    });
+  // first who has them in view nods, or whoever stands next to the gap.
+  function notice(list, m, place, way, seen, at, stood) {
+    const p = trackAt(way, seen), steps = list.map((o, k) => ({ i: o.i, far: hypot(o.x - place.x, o.z - place.z), start: tracks[o.i].moves[stood[k]]?.at ?? Infinity, faces: abs(wrap(atan2(p.x - o.x, o.z - p.z) - o.yaw)) < 100 * DEG }));
+    steps.sort((a, b) => a.start - b.start || a.far - b.far);
+    const nods = steps.find(({ faces }) => faces) ?? steps[0];
+    for (const o of steps) if (o === nods || o.start < Infinity) {
+      const look = max(at, min(seen, (o === nods ? steps[0] : o).start - LOOK));
+      notes[o.i].push({ at: look, until: max(look + 1.1, min(o.start, seen + 1) + .8), to: m.i });
+      if (o === nods) seenBy.push({ who: o.i, to: m.i, at: look + .12 });
+    }
   }
 
   // The ring with somebody in one of its gaps while nobody else moves, if they
