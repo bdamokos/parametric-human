@@ -3,6 +3,7 @@ import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
 import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { upload } from '../shared/upload.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -410,7 +411,8 @@ export function skinFit(figure, lasts) {
       p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
       normal.setXYZ(i, p.x, p.y, p.z);
     }
-    position.needsUpdate = normal.needsUpdate = true;
+    upload(position);
+    upload(normal);
     copy.versions = versions(copy);
   }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
 import { Group, Quaternion, Vector3 } from 'three';
+import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
 import { assembleHuman } from 'parametric-human';
 import { createFootwear, openShoes } from 'parametric-human/wardrobe/footwear';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
@@ -31,6 +32,52 @@ const finite = n => Number.isFinite(n);
 function grounded(foot, bare = false, floor = 0) {
   assert.ok(Math.abs((bare ? foot.skinFloor : foot.shoeFloor) - floor) < .0008, JSON.stringify(foot));
 }
+
+test('sandals and toe motion upload the whole composed shape in either update order', { skip }, async t => {
+  registerLegwear();
+  for (const tights of [false, true]) await t.test(tights ? 'sheer tights' : 'bare toes', async st => {
+    const { figure, controller } = await setup(st, 'female', {
+      level: 'live', toenails: {}, wardrobe: ['basic_top', 'a_line_skirt', ...(tights ? ['sheer_tights'] : [])],
+    });
+    const toes = createFootBiomechanics(figure);
+    st.after(toes.dispose);
+    for (const side of ['left', 'right']) controller.wear(controller.makeShoe('sandal', side));
+    toes.update({});
+    controller.update();
+
+    // Let the renderer choose the ranges and emulate only the card's buffer writes.
+    let bound;
+    const attributes = WebGLAttributes({
+      createBuffer: () => ({}),
+      bindBuffer: (_, buffer) => { bound = buffer; },
+      bufferData: (_, source) => { bound.values = source.slice(); },
+      bufferSubData: (_, offset, source, start = 0, count = source.length) => {
+        bound.values.set(source.subarray(start, start + count), offset / source.BYTES_PER_ELEMENT);
+      },
+    });
+    const drawn = figure.lod[0].filter(mesh => mesh.material.name === 'Human_skin' ||
+      mesh.material.name === 'Garment_legwear_sheer_tights');
+    function frame(label) {
+      for (const mesh of drawn) for (const name of ['position', 'normal']) {
+        const attribute = mesh.geometry.attributes[name];
+        attributes.update(attribute, 0x8892);
+        const { buffer: { values } } = attributes.get(attribute);
+        let stale = 0;
+        for (let i = 0; i < values.length; i++) if (values[i] !== attribute.array[i]) stale++;
+        assert.equal(stale, 0, label + ' ' + mesh.material.name + '.' + name + ' stale elements');
+      }
+    }
+
+    frame('sandals on');
+    controller.update();
+    toes.update({ l: { lift: 13 } });
+    frame('shoes then toes');
+    figure.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 15 } } });
+    toes.update({ l: { lift: 19 } });
+    controller.update();
+    frame('pose, toes then shoes');
+  });
+});
 
 test('the open footwear catalog has its own entry point and the controller requires an adult', async () => {
   const adult = await import('parametric-human');

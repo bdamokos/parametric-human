@@ -117,14 +117,8 @@ function surface(mesh, tables, follow) {
       }
       turned.setXYZ(i, x, y, z);
     });
-    if (fromSource) {
-      to.clearUpdateRanges();
-      turned.clearUpdateRanges();
-      to.needsUpdate = turned.needsUpdate = true;
-    } else {
-      upload(to, ranges);
-      upload(turned, ranges);
-    }
+    upload(to, fromSource ? undefined : ranges);
+    upload(turned, fromSource ? undefined : ranges);
   };
   mountGeometry(mesh, geometry, source, active => {
     drawShape(active ? key : undefined, true);
