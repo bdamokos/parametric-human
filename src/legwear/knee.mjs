@@ -1,6 +1,6 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { posedWriter } from '../garment.mjs';
-import { shader } from '../wardrobe/pants-fit.mjs';
+import { shader } from '../shared/shade-again.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 
