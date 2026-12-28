@@ -237,10 +237,19 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     return { l: most * own.l / (sum || 1), r: most * own.r / (sum || 1) };
   }
 
+  function followShoes() {
+    if (figure.disposed) return;
+    const beds = footbeds.get(figure);
+    if (beds?.entry === figure.entry) beds?.follow?.(beds);
+  }
+
   function update(state = {}) {
     if (!surfaces.length) throw new Error('These feet are disposed');
     for (const side of Object.keys(state)) if (!SIDES.includes(side)) throw new RangeError('Expected feet l and r, not ' + side);
-    return apply(Object.fromEntries(SIDES.map(side => [side, readState(state[side], side)])));
+    const before = report;
+    const next = apply(Object.fromEntries(SIDES.map(side => [side, readState(state[side], side)])));
+    if (next !== before) followShoes();
+    return next;
   }
 
   function apply(asked) {
@@ -287,6 +296,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       for (const one of surfaces.splice(0)) one.dispose();
       dents.get(figure)?.press();
       for (const hook of figure.plugins?.values() ?? []) hook.follow?.();
+      followShoes();
     },
   };
 }

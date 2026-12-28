@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { Group, Quaternion, Raycaster, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Quaternion, Vector3 } from 'three';
 import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
 import { assembleHuman } from 'parametric-human';
 import { createFootwear, openShoes } from 'parametric-human/wardrobe/footwear';
@@ -32,6 +32,33 @@ async function setup(t, family = 'female', recipe = {}) {
 const finite = n => Number.isFinite(n);
 function grounded(foot, bare = false, floor = 0) {
   assert.ok(Math.abs((bare ? foot.skinFloor : foot.shoeFloor) - floor) < .0008, JSON.stringify(foot));
+}
+
+function gapAboveFootbed({ mesh, ids, points }, shoe, include) {
+  const bed = shoe.root.getObjectByName('Cushioned footbed');
+  const chosen = ids.filter((_, n) => include(points[n]));
+  const inverse = shoe.root.matrixWorld.clone(), vertex = new Vector3();
+  return () => {
+    // The drawn bed joins straight rows of equal height. Interpolate within
+    // its actual outline, so skin beside or in front of the sole is excluded.
+    const position = bed.geometry.attributes.position, rows = [];
+    for (let i = 0; i < position.count; i++) {
+      const z = position.getZ(i), x = position.getX(i);
+      if (rows.at(-1)?.z === z) rows.at(-1).right = x;
+      else rows.push({ z, y: position.getY(i), left: x, right: x });
+    }
+    inverse.copy(shoe.root.matrixWorld).invert();
+    let gap = Infinity;
+    for (const i of chosen) {
+      mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse);
+      const end = rows.findIndex(row => row.z >= vertex.z);
+      if (end < 1) continue;
+      const a = rows[end - 1], b = rows[end], u = (vertex.z - a.z) / (b.z - a.z);
+      if (vertex.x < a.left + u * (b.left - a.left) || vertex.x > a.right + u * (b.right - a.right)) continue;
+      gap = Math.min(gap, vertex.y - (a.y + u * (b.y - a.y)));
+    }
+    return gap;
+  };
 }
 
 test('sandals and toe motion upload the whole composed shape in either update order', { skip }, async t => {
@@ -98,20 +125,8 @@ test('gripping toes meet the sandal insole while the heel stays seated', { skip 
       controller.wear(right);
       controller.wear(controller.makeShoe('sandal', 'left'));
       toes.update({});
-      const bed = right.root.children.find(child => child.name === 'Cushioned footbed');
-      const ray = new Raycaster(), vertex = new Vector3(), above = new Vector3();
-      const down = new Vector3(0, -1, 0);
+      const toeGap = gapAboveFootbed(last, right, ({ y, z }) => y < .035 && z > last.ball + .025);
       const readings = [];
-      function toeGap() {
-        let gap = Infinity;
-        for (const i of forefoot) {
-          last.mesh.getVertexPosition(i, vertex).applyMatrix4(last.mesh.matrixWorld);
-          ray.set(above.copy(vertex).addScaledVector(down, -.06), down);
-          const hit = ray.intersectObject(bed)[0];
-          if (hit) gap = Math.min(gap, vertex.y - hit.point.y);
-        }
-        return gap;
-      }
       function record(label, heelGap) {
         const gap = toeGap();
         st.diagnostic(`${label}: toe gap ${(1e3 * gap).toFixed(2)} mm` +
@@ -136,6 +151,73 @@ test('gripping toes meet the sandal insole while the heel stays seated', { skip 
     });
   }
 });
+
+for (const style of Object.keys(openShoes)) for (const family of ['female', 'male']) {
+  test(`open shoes keep both pads seated and the uppers clear during toe lift and grip in ${style} for ${family}`, { skip }, async st => {
+    registerLegwear();
+    const { figure, controller } = await setup(st, family, {
+      level: 'live', wardrobe: ['basic_top', 'bermuda_shorts', ...(family === 'male' ? ['sheer_tights'] : [])],
+    });
+    const toes = createFootBiomechanics(figure);
+    st.after(toes.dispose);
+    const shoes = ['left', 'right'].map(side => {
+      const last = measureLast(figure, side, 1), shoe = controller.makeShoe(style, side);
+      controller.wear(shoe);
+      const heel = gapAboveFootbed(last, shoe, ({ y, z }) => y < .019 && z < .22 * last.length);
+      const ball = gapAboveFootbed(last, shoe, ({ y, z }) => y < .019 && Math.abs(z - last.ball) < .020);
+      const tip = gapAboveFootbed(last, shoe, ({ y, z }) => y < .035 && z > last.ball + .025);
+      const geometry = new BufferGeometry().setIndex(last.triangles.flat());
+      const position = new Float32BufferAttribute(new Float32Array(last.ids.length * 3), 3);
+      geometry.setAttribute('position', position);
+      st.after(() => geometry.dispose());
+      const skin = new Mesh(geometry, last.mesh.material), vertex = new Vector3();
+      function sampleSkin() {
+        for (const [n, i] of last.ids.entries()) {
+          last.mesh.getVertexPosition(i, vertex).applyMatrix4(last.mesh.matrixWorld);
+          position.setXYZ(n, vertex.x, vertex.y, vertex.z);
+        }
+        return skin;
+      }
+      const upper = shoe.root.children.filter(mesh => mesh.material?.name === 'Upper');
+      const local = new Vector3(), low = openShoes[style].soleHeight + .004;
+      const includeB = (_mesh, _ids, face) => face.every(p => shoe.root.worldToLocal(local.copy(p)).y > low);
+      return { side, heel, ball, tip, upper, sampleSkin, includeB };
+    });
+    let minimum = Infinity, maximum = -Infinity;
+    function check(label) {
+      for (const { side, heel, ball, tip, sampleSkin, upper, includeB } of shoes) {
+        for (const [pad, gap] of [['heel', heel()], ['ball', ball()]]) {
+          minimum = Math.min(minimum, gap);
+          maximum = Math.max(maximum, gap);
+          assert.ok(Math.abs(gap) < .002, `${label}: ${side} ${pad} gap is ${(1e3 * gap).toFixed(2)} mm`);
+        }
+        const toeGap = tip();
+        assert.ok(toeGap > -.001, `${label}: ${side} toe pad gap is ${(1e3 * toeGap).toFixed(2)} mm`);
+        const hit = firstCrossing([sampleSkin()], upper, { includeB });
+        assert.ok(!hit, `${label}: ${side} ${hit?.meshB.name} intersects the skin at ${hit?.point.toArray()}`);
+      }
+    }
+
+    toes.update({});
+    controller.update();
+    check('standing');
+    for (const lift of [13, 30, 45]) {
+      toes.update({ r: { lift } });
+      check(`right lift ${lift}°`);
+      toes.update({ l: { lift }, r: { lift } });
+      check(`both lift ${lift}°`);
+    }
+    controller.update();
+    check('refit at maximum lift');
+    toes.update({ r: { grip: .8 } });
+    check('right grip');
+    toes.update({ l: { grip: .8 }, r: { grip: .8 } });
+    check('both grip');
+    controller.update();
+    check('refit while gripping');
+    st.diagnostic(`heel and ball gaps ${(1e3 * minimum).toFixed(2)} to ${(1e3 * maximum).toFixed(2)} mm`);
+  });
+}
 
 test('the open footwear catalog has its own entry point and the controller requires an adult', async () => {
   const adult = await import('parametric-human');

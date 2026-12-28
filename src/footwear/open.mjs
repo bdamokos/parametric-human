@@ -104,15 +104,24 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
     ? contours(points, last, seat, (ankleY ?? shoe.rest.ankleTop) + .019)
     : null;
   const clearance = arriving?.section;
-  const toeSlot = points && (arriving ?? fit).toeSlot;
+  const { toeSlot, toePath } = points ? arriving ?? fit : {};
   const toe = live?.[last.webIndex];
   const web = toe ? {
     x: last.toePost.x + toe.x - last.points[last.webIndex].x,
     z: last.toePost.z + toe.z - last.points[last.webIndex].z,
   } : undefined;
   const toeEnd = live ? Math.max(...live.filter(p => p.y < soleHeight + .039 * last.scale).map(p => p.z)) : last.length;
-  model.update({ soleHeight, heelHeight, seat, flex, section, clearance, rear, ankle, web, toeSlot, fasten, worn, tip, toeEnd, entry, buckle, gravity });
+  model.update({ soleHeight, heelHeight, seat, flex, section, clearance, rear, ankle, web, toeSlot, toePath, fasten, worn, tip, toeEnd, entry, buckle, gravity });
   shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, flex, buckle, gravity };
+}
+
+function renderFitted(frame, points, ankle, gravity) {
+  const { shoe, origin, q, fasten, contact } = frame, inverse = q.clone().invert();
+  const worn = frame.conformity ?? contact;
+  const local = worn > .63 ? points.map(point => point.clone().sub(origin).applyQuaternion(inverse)) : null;
+  const ankleY = ankle.clone().sub(origin).applyQuaternion(inverse).y;
+  render(shoe, local, { fasten, worn, ankleY, tip: frame.tip, entry: frame.entry,
+    buckle: frame.prop?.buckle, seat: frame.seat, flex: frame.flex, gravity });
 }
 
 const down = new Vector3(0, -1, 0);
@@ -572,8 +581,18 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     const refit = footMotion.get(figure);
     let refitted;
     if (beds.left || beds.right) {
-      if (previousBeds?.owner !== owned || previousBeds.entry !== beds.entry ||
-          previousBeds.left !== beds.left || previousBeds.right !== beds.right) footbeds.set(figure, beds);
+      const current = previousBeds?.owner === owned && previousBeds.entry === beds.entry &&
+        previousBeds.left === beds.left && previousBeds.right === beds.right ? previousBeds : beds;
+      // Toe updates can happen between footwear samples. Refit the uppers to the
+      // live skin without moving the shoe, heel or leg again.
+      current.follow = supports => {
+        for (const side of sides) {
+          const frame = frames[side];
+          if (!supports[side] || frame.shoe !== worn[side]) continue;
+          renderFitted(frame, sampleSkin(lasts[side]), rig[side].foot.b.getWorldPosition(v()), gravityIn(frame.q));
+        }
+      };
+      footbeds.set(figure, current);
       refitted = refit?.();
     } else if (footbeds.get(figure)?.owner === owned) {
       footbeds.delete(figure);
@@ -626,13 +645,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       const points = sampleSkin(last);
       let gap = 0;
       if (frame) {
-        const { shoe, origin, q, fasten, contact } = frame, inverse = q.clone().invert();
-        const worn = frame.conformity ?? contact;
-        const local = worn > .63 ? points.map(point => point.clone().sub(origin).applyQuaternion(inverse)) : null;
-        const ankleY = target.ankle.clone().sub(origin).applyQuaternion(inverse).y;
-        const options = { fasten, worn, ankleY, tip: frame.tip, entry: frame.entry, buckle: frame.prop?.buckle,
-          seat: frame.seat, flex: frame.flex, gravity: gravityIn(q) };
-        render(shoe, local, options);
+        const { shoe, origin, q } = frame;
+        renderFitted(frame, points, target.ankle, gravityIn(q));
         place(shoe.model.root, origin, q);
         if (frame.buckle?.weight) {
           const { stabilize, pinch, pin } = shoe.model.contact();

@@ -231,25 +231,31 @@ export function contours(points, last, seat, ankleTop) {
     ankles.set(key, value);
     return value;
   }
-  // The toe web is concave, unlike the saddle above it. Find a narrow
-  // channel through the actual toe walls for the flexible post.
-  function toeSlot(x, z, floor, ceiling) {
-    let best = { x, z }, nearest = Infinity;
-    for (const advance of [0, .0015, -.0015, .003, -.003, .005, -.005, .008]) {
-      const station = z + advance, spans = [];
-      for (const cut of [station - .0006, station, station + .0006]) {
-        const crosses = acrossAt(cut);
-        for (let i = 0; i < crosses.length; i += 2) {
-          const a = crosses[i], b = crosses[i + 1];
-          const lo = a.y < b.y ? a : b, hi = lo === a ? b : a;
-          if (hi.y < floor || lo.y > ceiling || Math.min(a.x, b.x) > x + .008 || Math.max(a.x, b.x) < x - .008) continue;
-          const span = Math.max(.000001, hi.y - lo.y);
-          const start = lerp(lo.x, hi.x, unit((floor - lo.y) / span));
-          const end = lerp(lo.x, hi.x, unit((ceiling - lo.y) / span));
-          spans.push([Math.min(start, end) - .0007, Math.max(start, end) + .0007]);
-        }
+  // The web is concave, so use the actual toe walls instead of a hull.
+  const normalSteps = [0, .0015, -.0015, .003, -.003, .005, -.005, .008];
+  const widerSteps = [...normalSteps, .010, -.008, .013, -.011, .016, .020];
+  function toeWalls(x, station, floor, ceiling, reach, pad) {
+    const spans = [];
+    for (const cut of [station - pad, station, station + pad]) {
+      const crosses = acrossAt(cut);
+      for (let i = 0; i < crosses.length; i += 2) {
+        const a = crosses[i], b = crosses[i + 1];
+        const lo = a.y < b.y ? a : b, hi = lo === a ? b : a;
+        if (hi.y < floor || lo.y > ceiling || Math.min(a.x, b.x) > x + reach + .0025 ||
+            Math.max(a.x, b.x) < x - reach - .0025) continue;
+        const span = Math.max(.000001, hi.y - lo.y);
+        const start = lerp(lo.x, hi.x, unit((floor - lo.y) / span));
+        const end = lerp(lo.x, hi.x, unit((ceiling - lo.y) / span));
+        spans.push([Math.min(start, end) - pad, Math.max(start, end) + pad]);
       }
-      spans.sort((a, b) => a[0] - b[0]);
+    }
+    return spans.sort((a, b) => a[0] - b[0]);
+  }
+  function toeSlot(x, z, floor, ceiling, continuous = false) {
+    let best, nearest = Infinity;
+    const reach = continuous ? .013 : .0055;
+    for (const advance of continuous ? widerSteps : normalSteps) {
+      const station = z + advance, spans = toeWalls(x, station, floor, ceiling, reach, .0007);
       let low = Infinity, high = -Infinity, next = x;
       for (const [left, right] of spans) {
         if (left > high) {
@@ -260,14 +266,54 @@ export function contours(points, last, seat, ankleTop) {
       }
       if (x >= low && x <= high) next = Math.abs(x - low) < Math.abs(x - high) ? low : high;
       const score = Math.hypot((next - x) * 1.25, advance);
-      if (Math.abs(next - x) > .0055 || score >= nearest) continue;
+      if (Math.abs(next - x) > reach || score >= nearest) continue;
       best = { x: next, z: station };
       nearest = score;
       if (score === 0) break;
     }
-    return best;
+    return best ?? (continuous ? undefined : { x, z });
   }
-  return { section, rear, ankle, toeSlot };
+  // A curved web may have no single straight channel. Find an open interval
+  // for each ring and keep it in the same interval as the ring below.
+  function toePath(x, z, base, fork, rings) {
+    const reach = .017, pad = .001;
+    for (const advance of [...widerSteps, .024, .028, .032, .036]) {
+      const station = z + advance, path = [];
+      if (station > last.length) continue;
+      const top = Math.max(fork, section(station, 0).maxY + .0035), step = (top - base) / rings;
+      let previous = x;
+      for (let j = 0; j <= rings; j++) {
+        const y = base + j * step, from = Math.max(base, y - step);
+        let low = x - reach, high = x + reach;
+        if (j) for (const [left, right] of toeWalls(x, station, from, y, reach, pad)) {
+          if (right <= previous) low = Math.max(low, right);
+          else {
+            high = Math.min(high, left);
+            break;
+          }
+        }
+        let next, distance = Infinity;
+        const spans = toeWalls(x, station, from, Math.min(top, y + step), reach, pad);
+        for (const [left, right] of [...spans, [Infinity, Infinity]]) {
+          const end = Math.min(high, left);
+          if (low <= end) {
+            const fit = clamp(x, low, end), change = Math.abs(fit - x);
+            if (change < distance) {
+              next = fit;
+              distance = change;
+            }
+          }
+          low = Math.max(low, right);
+          if (low > high) break;
+        }
+        if (next === undefined) break;
+        path.push({ x: next, y, z: station });
+        previous = next;
+      }
+      if (path.length > rings) return path;
+    }
+  }
+  return { section, rear, ankle, toeSlot, toePath };
 }
 
 export function sampleSkin(last) {
