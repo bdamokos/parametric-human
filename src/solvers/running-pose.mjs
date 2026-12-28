@@ -22,7 +22,8 @@ function before(items, time, key) {
 }
 
 function stancePitch(strike, push, u, run) {
-  return strike * (1 - smooth(u / mix(.18, .24, run))) + push * smooth((u - mix(.57, .46, run)) / mix(.43, .54, run));
+  const roll = mix(.57, .36, run);
+  return strike * (1 - smooth(u / mix(.18, .24, run))) + push * smooth((u - roll) / (1 - roll));
 }
 
 function ankleOf(leg, plant, pitch, toeBend, height) {
@@ -45,13 +46,15 @@ function footTrack(plan, side) {
     const length = step.to.position.clone().sub(prev.to.position).dot(plan.forward);
     const ahead = u => plan.at(step.lift + u * duration).distance;
     const back = start - ahead(0), front = start + length - ahead(1);
+    // Bring the thigh through before reaching for the ground under the hips.
+    const drive = .14 * plan.legLength * clamp((plan.at(step.land).speed / plan.scale - 2) / 2.5);
     const relative = (u, r, plain) => length > .18 * plan.legLength
       ? mix(plain, clamp((ahead(u) + r - start) / length), run) : plain;
     const advance = track([[0, 0],
       [.22, relative(.22, back - .065 * plan.legLength, .13)],
-      [.44, relative(.44, mix(back, front, .30), .45)],
-      [.70, relative(.70, mix(back, front, .66), .80)],
-      [.87, relative(.87, front + .025 * plan.legLength, .95)], [1, 1]]);
+      [.44, relative(.44, mix(back, front, .30) + .35 * drive, .45)],
+      [.70, relative(.70, mix(back, front, .66) + drive, .80)],
+      [.87, relative(.87, front + .025 * plan.legLength + .35 * drive, .95)], [1, 1]]);
     const rise = track([[0, 0], [.20, .52 * tuck], [.36, tuck], [.52, .87 * tuck],
       [.76, .35 * tuck], [1, 0]]);
     const pitch = track([[0, prev.push], [.23, Math.max(-83 * degree, prev.push - 21 * run * degree)], [.40, -59 * run * degree],
@@ -229,8 +232,9 @@ function level(rig, plan, frame, time, bend, side, flightEdge) {
   return massOf(rig, plan, center, offsets, feet, bodyMass).y;
 }
 
-function cubic(u, a, b, v, w) {
-  return mix(a, b, smooth(u)) + u * (1 - u) * ((1 - u) * v - u * w);
+function cubic(u, a, b, v, w, pushOff) {
+  const tangent = mix(u, u ** 4, pushOff) * w;
+  return mix(a, b, smooth(u)) + u * (1 - u) * ((1 - u) * v - tangent);
 }
 
 // The contact search can change its answer as it crosses garment seams.
@@ -287,15 +291,17 @@ function prepare(rig, plan) {
     if (incoming) bookmarks.push({ t: incoming.to, y: incoming.h, v: -.5 * G * (incoming.to - incoming.from) });
     else bookmarks.push({ t: s.land, y: y(s.land, s.kind === 'close' ? 13 : mix(10, 20, s.profile.run)), v: 0 });
     if (s.kind !== 'close') {
-      const mid = mix(s.land, Math.min(step[i + 1].land, s.takeoff), mix(.37, .49, s.profile.run));
+      const mid = mix(s.land, Math.min(step[i + 1].land, s.takeoff), mix(.37, .40, s.profile.run));
       // Walking rises over the stiff supporting leg. Running compresses it.
       const high = Math.min(incoming?.h ?? Infinity, outgoing?.h ?? Infinity);
       const measured = y(mid, mix(9, s.profile.knee, s.profile.run), s.side);
-      const dip = .012 * plan.legLength * s.profile.run;
+      const dip = .002 * plan.legLength * s.profile.run;
       bookmarks.push({ t: mid, y: Math.min(measured, high - dip), v: 0 });
     }
     if (outgoing) {
-      bookmarks.push({ t: outgoing.from, y: outgoing.h, v: .5 * G * (outgoing.to - outgoing.from) });
+      // Build the launch velocity late. A prolonged push-off tangent can
+      // pull the preceding support curve down after the knee has loaded.
+      bookmarks.push({ t: outgoing.from, y: outgoing.h, v: .5 * G * (outgoing.to - outgoing.from), pushOff: s.profile.run });
     } else {
       const transfer = step[i + 1]?.lift;
       if (transfer > s.land + .036 * plan.scale && transfer < Math.min(step[i + 1].land, s.takeoff) - .055 * plan.scale) {
@@ -334,7 +340,7 @@ export function runningPose(skeleton, plan, time, shapeHand) {
       across *= 1 - w;
     }
     const i = Math.min(bookmarks.length - 2, before(bookmarks, time, 't')), a = bookmarks[i], b = bookmarks[i + 1], dt = b.t - a.t;
-    vertical = cubic((time - a.t) / dt, a.y, b.y, a.v * dt, b.v * dt);
+    vertical = cubic((time - a.t) / dt, a.y, b.y, a.v * dt, b.v * dt, b.pushOff ?? 0);
   }
   const aim = plan.startPos.clone().addScaledVector(plan.forward, longitudinal).addScaledVector(plan.across, across);
   aim.y = vertical;

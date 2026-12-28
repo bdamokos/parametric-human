@@ -294,12 +294,13 @@ function pointsOf(human, names) {
   return names.map(name => at(human.bones[name]));
 }
 
-test('running floats twice per stride at Earth gravity, with adult joint ranges that change with pace', async t => {
+test('running floats at Earth gravity and the supporting knee stays within the loading range', async t => {
   // Fukuchi et al. (2017), Table 4. Cadences are converted to footfalls/min.
+  // Novacheck (1998), Fig. 3, shows roughly 45° at peak stance loading.
   const measured = [
-    { pace: 2.5, cadence: [161.64, 9.26], hip: [43.75, 6.06], knee: [93.52, 10.36] },
-    { pace: 3.5, cadence: [171.36, 10.54], hip: [52.76, 5.75], knee: [108.68, 10.65] },
-    { pace: 4.5, cadence: [183.48, 13.38], hip: [60.50, 6.06], knee: [119.12, 10.37] },
+    { pace: 2.5, cadence: [161.64, 9.26], hip: [43.75, 6.06], knee: [93.52, 10.36], loading: [40, 55] },
+    { pace: 3.5, cadence: [171.36, 10.54], hip: [52.76, 5.75], knee: [108.68, 10.65], loading: [40, 55] },
+    { pace: 4.5, cadence: [183.48, 13.38], hip: [60.50, 6.06], knee: [119.12, 10.37], loading: [45, 55] },
   ];
   for (const family of ['female', 'male']) await t.test(family, async () => {
     const human = await runningAdult(family);
@@ -308,7 +309,7 @@ test('running floats twice per stride at Earth gravity, with adult joint ranges 
       const targetPos = { x: 0, z: 26 * L / .82 };
       const pose = (plan, time) => evaluateLocomotionPose(skeleton, plan, time);
       let previous = { cadence: 0, duty: 1 };
-      for (const { pace, cadence, hip, knee } of measured) {
+      for (const { pace, cadence, hip, knee, loading } of measured) {
         const plan = planFootsteps({ skeleton, targetPos, gait: 'auto', speed: pace * scale });
         assert.equal(plan.kind, 'run');
         const cruise = plan.steps.filter(step => step.speed >= .999 * plan.cruise && step.kind === 'stride'
@@ -332,7 +333,7 @@ test('running floats twice per stride at Earth gravity, with adult joint ranges 
         assert.ok(Math.abs(actualCadence - cadence[0]) <= cadence[1], 'cadence ' + actualCadence);
         previous = { cadence: actualCadence, duty };
         const key = start.side[0], left = start.side === 'left' ? 1 : -1;
-        let hipMax = 0, kneeMax = 0, armFront = -Infinity, armBack = Infinity;
+        let hipMax = 0, kneeMax = 0, loadedMax = 0, armFront = -Infinity, armBack = Infinity;
         const restPelvis = new Quaternion();
         skeleton.boneInverses[skeleton.bones.indexOf(bones.pelvis)].clone().invert().decompose(new Vector3(), restPelvis, new Vector3());
         restPelvis.invert();
@@ -343,7 +344,9 @@ test('running floats twice per stride at Earth gravity, with adult joint ranges 
           const hipTurn = bones.pelvis.getWorldQuaternion(new Quaternion()).multiply(restPelvis);
           const flex = thigh.clone().applyQuaternion(hipTurn.invert());
           hipMax = Math.max(hipMax, Math.atan2(flex.z, -flex.y) * deg);
-          kneeMax = Math.max(kneeMax, thigh.angleTo(shin) * deg);
+          const flexion = thigh.angleTo(shin) * deg;
+          if (p.feet[start.side].planted) loadedMax = Math.max(loadedMax, flexion);
+          else kneeMax = Math.max(kneeMax, flexion);
           const upper = e.sub(u), fore = w.sub(at(bones['lowerarm_' + key]));
           const elbow = upper.angleTo(fore) * deg;
           assert.ok(elbow >= 85 && elbow <= 100, 'elbow ' + elbow);
@@ -353,6 +356,7 @@ test('running floats twice per stride at Earth gravity, with adult joint ranges 
         }
         assert.ok(Math.abs(hipMax - hip[0]) <= hip[1], 'peak hip flexion ' + hipMax);
         assert.ok(Math.abs(kneeMax - knee[0]) <= knee[1], 'peak swing knee flexion ' + kneeMax);
+        assert.ok(loadedMax >= loading[0] && loadedMax <= loading[1], 'peak stance knee flexion ' + loadedMax + ' at ' + pace + ' m/s');
         assert.ok(armFront - armBack > .24 * L);
       }
     } finally { human.dispose(); }
