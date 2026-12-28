@@ -1229,6 +1229,11 @@
       "writeVRM",
       "writeVRMA"
     ],
+    "./accessories/orthotics": [
+      "orthotics",
+      "registerOrthotics",
+      "fitOrthotics"
+    ],
     "./sweat": [
       "sweating",
       "readSweat",

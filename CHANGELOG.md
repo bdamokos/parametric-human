@@ -9,6 +9,7 @@
 - Add [a camera, yoga mat and shopping basket](docs/street.md) for standing adults.
 - Add [reading glasses, a knit bow tie and a claw clip](docs/variety-accessories.md) as optional accessories.
 - Four [everyday props](docs/everyday.md) with hand grips, including a laptop and a hardback notebook with a pen.
+- Opt-in [face masks, braces and an insulin pump](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint and a pump with tubing. They fit any pose, face and build, over and under clothes.
 
 ## 0.3.2 (28 December 2026)
 

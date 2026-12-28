@@ -44,6 +44,7 @@
     "./sweat": "./src/sweat/index.mjs",
     "./physiology": "./src/physiology/index.mjs",
     "./crowd": "./src/crowd/index.mjs",
+    "./accessories/orthotics": "./src/orthotics/index.mjs",
     "./body-hair": "./src/body-hair/index.mjs",
     "./makeup": "./src/makeup/index.mjs",
     "./mouth/dentition": "./src/mouth/dentition.mjs",
