@@ -79,6 +79,7 @@ hand-rest
 handshape-angles
 hanging
 hanging-arms
+healing
 helpers
 hinge-fold
 hung

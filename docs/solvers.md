@@ -10,6 +10,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat, pallor and the flush of each region](skin.md#blood) from emotion, exertion, embarrassment, cold and warmth |
 | `planSweating` | [Sweat, wet clothes and flush](sweat.md#hours-of-work-and-rest) through hours of work and rest. Seekable |
 | `shiver`, `sampleShivering` | [Shivering](cold.md#shivering) on top of any pose |
+| `planFluid`, `playFluidEvents`, `planeSurface`, `meshSurface`, `sampleFluid`, `sampleFilm`, `sampleStrand` | [Jets, drops, runs and puddles](fluids.md) of water, saliva, tears and other liquids on the body and around it |
+| `planBleeding`, `bloodStage`, `bruisePigments`, `woundStage` | [Bleeding, clotting and healing](fluids.md#bleeding) |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |

@@ -11,7 +11,7 @@ import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
 import { SUN, ZONES, zoneReader } from './zones.mjs';
-import { PIGMENT } from './layers.mjs';
+import { BLOODY, PIGMENT, VEINY } from './layers.mjs';
 import { GRAIN, MARKS, PATCHES, RELIEF } from './patterns.mjs';
 import { ATTRIBUTES, bitsReader } from './fields.mjs';
 
@@ -143,7 +143,8 @@ void readOwn(vec2 at, vec2 gx, vec2 gy) {
     vec4 part = skinParts[i];
     vec2 q = (at - part.xy) * part.z;
     if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) {
-      ownColour = textureGrad(skinOwn, vec3(q, float(2 * i)), gx * part.z, gy * part.z) * vec4(${f(2 * PIGMENT)}, 2.0, 2.0, 2.0) - vec4(${f(1.00392 * PIGMENT)}, 1.00392, 0.0, 1.00392);
+      ownColour = textureGrad(skinOwn, vec3(q, float(2 * i)), gx * part.z, gy * part.z) * 2.0 - 1.00392;
+      ownColour *= vec4(${f(PIGMENT)}, ${f(BLOODY)} * abs(ownColour.g), ${f(VEINY)} * abs(ownColour.b), 1.0);
       ownShape = textureGrad(skinOwn, vec3(q, float(2 * i + 1)), gx * part.z, gy * part.z) * vec4(2.0, 2.0, 1.0, 1.0) - vec4(1.00392, 1.00392, 0.0, 0.0);
       ownShape.xy *= part.w;
       return;

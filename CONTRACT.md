@@ -19,6 +19,11 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
+| `parametric-human/solvers/biofluids` | `FLUIDS`, `describeImpact`, `describeJet`, `flightAt`, `planFluid`, `playFluidEvents`, `readFluid`, `sampleFilm`, `sampleFluid`, `sampleStrand`, `viscosityAt`. See [Liquids](docs/fluids.md) |
+| `parametric-human/solvers/fluid-surface` | `meshSurface`, `planeSurface`. See [Liquids](docs/fluids.md) |
+| `parametric-human/physiology/fluid-mesh` | `createFluidMesh`, `figureOpenings`, `figureSurface`. See [Liquids](docs/fluids.md) |
+| `parametric-human/solvers/bleeding` | `BLEEDS`, `arterialPressure`, `bloodLook`, `bloodOf`, `bloodStage`, `bruiseAbsorption`, `bruisePigments`, `planBleeding`, `woundFlow`, `woundStage`. See [Bleeding](docs/fluids.md#bleeding) |
+| `parametric-human/physiology/reflexes` | `REFLEXES`, `breathCloud`, `planReflex`, `reflexFluids`, `sampleReflex`, `withReflex`. See [Reflexes](docs/fluids.md#reflexes) |
 | `parametric-human/solvers/touch` | `createTouch` |
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
