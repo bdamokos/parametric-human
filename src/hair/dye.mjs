@@ -92,7 +92,7 @@ const COVER = {
     const part = min(1, share * where * (.6 + .8 * patchy(s.root, seed)));
     const begun = .12 + .88 * smoothstep(d, 3, 18);
     if (s.many) return part * begun;
-    if (s.turn !== undefined) return begun * lerp(.4 * part, min(.85, .2 + 1.2 * part), 1 - smoothstep(streak(s.turn, seed), .15 + .7 * part - .22, .15 + .7 * part + .22));
+    if (s.turn !== undefined) return begun * min(.88, part * lerp(.15, 1.95, smoothstep(streak(s.turn, seed), .25, .75)));
     // It takes some hairs of a bundle and leaves others, more at one edge than at the other.
     const taken = 1 - smoothstep(chance(s.id, seed), 1.1 * part - .1, 1.1 * part + .1), [a, b] = [chance(s.id, seed + 21), chance(s.id, seed + 22)];
     return begun * lerp(.4 * part, .85, taken) * (1 - .6 * lerp(a, b, s.across) ** 1.5);
@@ -119,7 +119,7 @@ const BLEACHED = new Color('#e3cb9c'), WHITE = new Color(1, 1, 1);
 // The colour of one layer on strand `s`. Highlights are mixed from two or three
 // neighbouring tones, and no two strands take a dye alike.
 function tonesOf({ kind, colors }, natural) {
-  const given = colors.length ? colors.map(c => new Color(c)) : [natural.clone().lerp(BLEACHED, .3)], [first] = given;
+  const given = colors.length ? colors.map(c => new Color(c)) : [natural.clone().lerp(BLEACHED, .24)], [first] = given;
   const tones = given.length > 1 || kind !== 'highlights' && kind !== 'balayage' ? given : [first, first, first.clone().lerp(natural, .3), first.clone().lerp(luma(first) > luma(natural) ? WHITE : natural, .12)];
   const mean = tones.reduce((sum, c) => sum.add(c), new Color(0, 0, 0)).multiplyScalar(1 / tones.length);
   return { tones, mean };

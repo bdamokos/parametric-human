@@ -110,16 +110,20 @@ function compile(shader) {
     .replace('#include <shadowmap_vertex>', shadow);
   if (foil) {
     // The vertex colour holds the average here as well. Up close a foil shows as single
-    // hairs and strands of two or three millimetres, from further off as that average.
+    // hairs and strands of a millimetre or two, from further off as that average. Colour from
+    // the hairs beside it always takes off some of the contrast.
     shader.uniforms.hairFoil = { value: foil };
     shader.fragmentShader = `uniform vec3 hairFoil;
       float foilHash( float n ) { return fract( sin( n * 12.9898 + floor( 997.0 * vAged.z + .5 ) * 78.233 ) * 43758.5453 ); }
     ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
-        float at = vMapUv.x * 16.0, cell = floor( at ), hair = abs( 2.0 * fract( rank + vAged.z + .37 ) - 1.0 );
-        float order = mix( hair, mix( foilHash( cell ), foilHash( cell + 1.0 ), smoothstep( .1, .9, at - cell ) ), ${/straight|wavy/.test(kind) ? '.6' : '.0'} );
-        float foil = mix( smoothstep( order - .2, order + .2, vAged.w * 1.4 - .2 ), vAged.w, smoothstep( .3, .9, fwidth( at ) ) );
+        float at = vMapUv.x * 28.0, cell = floor( at ), hair = abs( 2.0 * fract( rank + vAged.z + .37 ) - 1.0 );
+        // Hairs that wind have only themselves. The others lie in strands, whose order is
+        // not even, and the level makes up for that.
+        ${/straight|wavy/.test(kind) ? `float order = mix( hair, mix( foilHash( cell ), foilHash( cell + 1.0 ), smoothstep( .1, .9, at - cell ) ), .5 );
+        float level = .5 + .1 * log( ( vAged.w + .003 ) / ( 1.003 - vAged.w ) );` : 'float order = hair, level = vAged.w * 1.24 - .12;'}
+        float foil = mix( smoothstep( order - .16, order + .16, level ), vAged.w, max( .3, smoothstep( .3, .9, fwidth( at ) ) ) );
         diffuseColor.rgb *= mix( vec3( 1.0 ), hairFoil, foil ) / mix( vec3( 1.0 ), hairFoil, vAged.w );
       }`);
   }
