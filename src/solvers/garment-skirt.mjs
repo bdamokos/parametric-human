@@ -498,6 +498,6 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
         delta.toArray(offsets, 3 * i);
       }
     }
-    apply(positions, drape, relief, map);
+    apply(positions, drape, .42 * smoothstep(taut, .05, .5), relief, map);
   };
 }
