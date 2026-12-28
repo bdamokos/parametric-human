@@ -9,6 +9,7 @@ import { createLaughter, laughing } from './group-laugh.mjs';
 import { createTableHands } from './group-table.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
+import { createPocketHands } from './pocket-hands.mjs';
 import { restlessnessOf, sampleWays, settled } from './standing.mjs';
 import { trackAt, walkAt, whileThere } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
@@ -70,11 +71,14 @@ function takenOut(standing, spans) {
   });
 }
 
-// Hands that lie on the hips stay there while the shoulders turn above them.
-// Call it before the turn, and what it returns after.
+// Hands that lie on the hips stay there while the shoulders turn above them,
+// and a pocket lays its hand anew. Call it before the turn, and what it returns
+// after.
 const onChest = ['crossed', 'strap'], place = bone => bone.getWorldPosition(new Vector3());
-function holdHands({ bones }, handUse) {
+function holdHands(human, handUse) {
   if (!handUse || onChest.includes(handUse.use)) return null;
+  if (handUse.use === 'pocket') return () => createPocketHands(human).apply();
+  const { bones } = human;
   const held = Object.entries(handUse.share).filter(([, share]) => share > 0).map(([side, share]) => {
     const [upper, lower, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones[name + side[0]]);
     return { upper, lower, hand, share, elbow: place(lower), at: place(hand), way: hand.getWorldQuaternion(new Quaternion()) };
