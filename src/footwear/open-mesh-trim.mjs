@@ -59,13 +59,18 @@ export function buckle(kit, panel, width) {
     }
   }
   const keeper = fitting(kit, panel, 'Keeper loop');
-  const loop = wire(kit, keeper.part, 'Leather keeper', .0043, y, .00105, m.edge);
-  loop.rotation.y = PI / 2;
+  // The keeper is stitched to the selvedges of the outer tab. Its
+  // bridge clears the threaded tongue without wrapping into the skin.
+  const bridge = new CatmullRomCurve3([
+    new Vector3(0, -y, 0), new Vector3(0, -y, .0034), new Vector3(0, -.81 * y, .0058),
+    new Vector3(0, .81 * y, .0058), new Vector3(0, y, .0034), new Vector3(0, y, 0),
+  ]);
+  mount('Leather keeper', new TubeGeometry(bridge, 24, .00105, 8), m.edge, keeper.part);
   function update({ pin, hold }, keeperU) {
     place(1, .5, .00025);
     part.rotateY(-.215);
     hinge.rotation.y = -(.26 + .85 * hold) * (1 - pin);
-    keeper.place(keeperU, .5, .0045);
+    keeper.place(keeperU, .5, .0019);
   }
   function contact() {
     const local = new Matrix4();
