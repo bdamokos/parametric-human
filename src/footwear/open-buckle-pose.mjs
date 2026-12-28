@@ -13,7 +13,7 @@ const frame = link => link.b.getWorldQuaternion(new Quaternion()).multiply(link.
 const sign = side => side === 'left' ? 1 : -1;
 const level = v => v.clone().setY(0).normalize();
 
-function lean(rig, { foot, style, weight, seated, stabilize, pinch, floorY, depart }) {
+function lean(rig, { foot, style, weight, seated, stabilize, pinch, floorY, depart, pin }) {
   const { pelvis, spine, neck, head } = rig;
   const left = at(rig.left.hip), right = at(rig.right.hip), axis = left.clone().sub(right).normalize();
   const pivot = left.lerp(right, .5), bend = rotation(axis, seated ? 0 : weight * .25);
@@ -34,7 +34,7 @@ function lean(rig, { foot, style, weight, seated, stabilize, pinch, floorY, depa
   const reachDown = (1 - smoothstep(graspHeight, .012, .090)) * (1 - depart);
   const instep = style === 'mary_jane', sling = style === 'slingback';
   const twist = sling || instep ? .14 : lerp(.07, .12, reachDown);
-  const clearance = sling ? .055 : instep ? (seated ? 0 : .015) : .015 * reachDown;
+  const clearance = sling ? .055 : instep ? (seated ? .038 * pin : .015) : .015 * reachDown;
   spine.forEach((link, i) => {
     const pitch = [.99, 1.06, 1.10][i] + [.13, .11, .08][i] * reachDown + clearance;
     const yaw = seated && instep ? [.08, .19, lerp(.56, .44, reachDown)][i] : twist * (i + 1);
@@ -225,6 +225,18 @@ function besideLap(rig, chain, side) {
     .addScaledVector(chain.across, .135 * length).addScaledVector(Y, .036 * length);
 }
 
+// Convert a direction around the wrist line to the arm solver's swivel.
+// The approach to a resting elbow then stays on one continuous orbit.
+function swivelTo(chain, wrist, pole, release) {
+  const axis = wrist.clone().sub(chain.shoulder).normalize();
+  const back = chain.across.clone().multiplyScalar(chain.dir)
+    .lerp(X.clone().applyQuaternion(chain.free), release).cross(axis).normalize();
+  const direction = pole.clone().projectOnPlane(axis).normalize();
+  const target = chain.dir * Math.atan2(axis.dot(back.clone().cross(direction)), back.dot(direction));
+  const change = target - Math.atan(.55 * (1 - release)) - chain.swing;
+  return Math.atan2(Math.sin(change), Math.cos(change));
+}
+
 // Swing the forearm frame onto the upper arm axis to isolate the roll.
 // Share that roll above the elbow without moving the wrist or the grip.
 function shareRoll({ arm, forearm, hand }, hold) {
@@ -235,7 +247,8 @@ function shareRoll({ arm, forearm, hand }, hold) {
   setWorld(hand, palm);
 }
 
-function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight, grip, depart, lift, stabilize, pinch, brace, seated, floorY = 0 }) {
+function placeHand(rig, hand, side, axes, spans, contact, options) {
+  const { foot, style, weight, grip, depart, lift, stabilize, pinch, brace, seated, floorY = 0 } = options;
   const { model } = hand;
   const outer = side === foot;
   const sling = style === 'slingback', heel = sling && outer, aroundHeel = sling && !outer;
@@ -355,7 +368,7 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   } else if (aroundHeel && seated) {
     path.addScaledVector(out, .08 * arc - .085 * pass)
       .addScaledVector(Y, .40 * arc)
-      .addScaledVector(forward, .53 * arc * smoothstep(release, 0, .2));
+      .addScaledVector(forward, .53 * arc * smoothstep(release, 0, .2) * (1 - .65 * depart));
   } else if (seated && !outer) {
     // Take the hand over and around its own thigh before it crosses the lap.
     path.addScaledVector(out, .20 * arc).addScaledVector(Y, .36 * arc)
@@ -396,14 +409,23 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
     chain.free.multiply(turn);
     chain.forearm.multiply(turn);
   }
-  let placed = reachArm(chain, path, palm, release);
+  const elbowEase = seated ? smoothstep(depart, .002, .68) : 0;
+  const elbowPole = elbowEase ? forward.clone().negate().addScaledVector(out, .60) : null;
+  function reachPath() {
+    const swing = chain.swing;
+    if (elbowEase) chain.swing += swivelTo(chain, path, elbowPole, release) * elbowEase;
+    const result = reachArm(chain, path, palm, release);
+    chain.swing = swing;
+    return result;
+  }
+  let placed = reachPath();
   // Keep the slingback elbow on the same side of the knee throughout
   // the reach. Averaging the two routes around it would drive through it.
   const first = heel ? -4 : aroundHeel ? -5 : -15, last = aroundHeel ? 5 : 15;
   const turn = clearElbow(rig, chain, spans, placed, release, first, last);
   if (Math.abs(turn) > .001) {
     chain.swing += turn;
-    placed = reachArm(chain, path, palm, release);
+    placed = reachPath();
   }
   // With the elbow clear, turn the hand towards the forearm about the
   // pinch. Keep the fingertip approach near the ground and leave a
@@ -420,23 +442,23 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
     turn.slerp(new Quaternion(), 1 - (1 - pick) * room * allow);
     path.add(lever).sub(lever.applyQuaternion(turn));
     palm.premultiply(turn);
-    placed = reachArm(chain, path, palm, release);
+    placed = reachPath();
   }
   const free = (1 - grip) ** 2 * smoothstep(weight, .25, .6);
   for (let pass = 0; free && pass < 3; pass++) {
     const push = freeWristClearance(rig, chain.arm, spans, placed, forward);
     if (push.lengthSq() < 1e-7) break;
     path.addScaledVector(push, free);
-    placed = reachArm(chain, path, palm, release);
+    placed = reachPath();
   }
   if (free) {
     palm.premultiply(alignWrist(chain, placed, palm, .72 * free));
     if (aroundHeel && seated) {
       const mid = at(rig.left.hip).lerp(at(rig.right.hip), .5);
       const gap = mid.sub(at(chain.arm.forearm)).dot(out) / rig.scale;
-      chain.swing += MathUtils.clamp(gap * 5, -.5, .5) * smoothstep(weight, .6, .77) * free;
+      chain.swing += MathUtils.clamp(gap * 5, -.5, .5) * smoothstep(weight, .6, .77) * free * (1 - depart);
     }
-    reachArm(chain, path, palm, release);
+    reachPath();
   }
   if (hold) shareRoll(chain.arm, hold);
   if (startArm) {

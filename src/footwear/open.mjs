@@ -575,7 +575,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
             stabilize: worldContact(shoe.model.root, stabilize),
             pinch: worldContact(shoe.model.root, grasp),
             style: shoe.style, foot: side, weight: frame.buckle.weight, grip: frame.buckle.grip, floorY: frame.floor,
-            seated: Boolean(seat), depart: frame.buckle.depart, lift: frame.buckle.lift,
+            seated: Boolean(seat), depart: frame.buckle.depart, lift: frame.buckle.lift, pin: frame.buckle.controls.pin,
           });
           buckle = { ...pose, gripping: frame.buckle.grip === 1 };
         }

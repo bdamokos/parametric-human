@@ -56,7 +56,6 @@ For a seated buckle transfer, pass `seatHeight` in metres above the shoe's floor
 ```js
 const seatedPutOn = footwear.planTransfer(leftShoe, { action: 'don', seatHeight: .27 });
 const { seat } = footwear.update({ transfer: seatedPutOn, time: 0 });
-stool.position.copy(seat); // Stool mesh origin is the centre of its top surface.
 ```
 
 `finishTransfer` commits the final state. A buckled transfer requires both hands to reach the fastening. If they cannot reach, the controller restores the preceding pose and shoe placement and raises an error. The foot holds its landing position until you supply a new base pose or a walk frame. The shoe stays in the scene and may be worn again. Release one shoe with `remove(shoe)`. Call `footwear.dispose()` before disposing the person to release the geometry and restore the skin buffers.
