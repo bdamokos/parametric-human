@@ -55,10 +55,13 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
       // Over a cast the sleeve ends above the elbow.
       const casts = castWrists(recipe), whole = lines.filter(arm => !casts.has('wrist_' + arm.side));
       const room = lines.length ? sleeveRoom(figure.skeleton.bones, lines, slot === 'outerwear') : undefined;
-      // Folds need stitches finer than the skin has round the elbow.
+      // Folds need finer stitches around the elbow and the jacket's sleeve head.
+      const shoulders = lines.length && slot === 'outerwear'
+        ? lines.map(({ elbow, upper, upperLength }) => elbow.clone().addScaledVector(upper, -upperLength)) : null;
       const near = lines.length ? p => {
-        const { elbow } = lines[p.x < 0 ? 1 : 0];
-        return MathUtils.lerp(.0062, .016, MathUtils.smoothstep(p.distanceTo(elbow), .12, .15));
+        const side = p.x < 0 ? 1 : 0, distance = p.distanceTo(lines[side].elbow);
+        const joint = shoulders ? Math.min(distance, p.distanceTo(shoulders[side])) : distance;
+        return MathUtils.lerp(.0062, .016, MathUtils.smoothstep(joint, .12, .15));
       } : undefined;
       let drapes;
       for (const level of [0, 1]) {
@@ -110,7 +113,7 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
-        if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior, { long: Boolean(room) })));
+        if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior, { long: Boolean(room), jacket: Boolean(shoulders) })));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(later(() => panelFit(figure, mesh, interior, slot)));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);
@@ -154,7 +157,7 @@ function sleeveRoom(bones, lines, jacket) {
   const p = new Vector3(), { smoothstep, lerp } = MathUtils;
   return (vertex, skin) => {
     const arm = skin.reduce((sum, [joint, weight]) => sum + (limb[joint] ? weight : 0), 0);
-    if (arm <= .35) return 1;
+    if (!jacket && arm <= .35) return 1;
     const { elbow, upper, upperLength, axis, cuff } = lines[vertex.x < 0 ? 1 : 0];
     p.copy(vertex).sub(elbow);
     const lower = p.dot(upper) + p.dot(axis) > 0;
@@ -164,7 +167,11 @@ function sleeveRoom(bones, lines, jacket) {
     const fitted = lerp(jacket ? .56 : .40, jacket ? .38 : .32, forearm);
     // Allow room for the wrist to turn beneath the band.
     const wrist = jacket ? fitted : lerp(fitted, .44, smoothstep(t, cuff - .086, cuff - .044));
-    return lerp(1, wrist, shaft);
+    // A zipped coat keeps the chest allowance in the body. The sleeve
+    // needs just its lining over the deltoid, even at the shoulder seam.
+    const across = Math.abs(vertex.x) - Math.abs(elbow.x - upper.x * upperLength);
+    const head = jacket ? 1 - .5 * smoothstep(across, -.042, .010) * (1 - smoothstep(t / upperLength, -.80, -.54)) : 1;
+    return lerp(head, wrist, shaft);
   };
 }
 
