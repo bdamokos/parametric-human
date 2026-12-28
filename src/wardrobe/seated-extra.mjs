@@ -99,7 +99,8 @@ export function seatOf(mesh, legs, poser) {
         // not draw the opposite buttock or the middle of the thigh down too.
         const forward = max(0, p.dot(along));
         const radius = p.addScaledVector(down, -h).addScaledVector(along, -.36 * forward).length();
-        const share = .96 * load * (wants - h) * smoothstep(h / has, 0, .66) * (1 - smoothstep(radius, .033, .144));
+        const alongSeat = 1 - smoothstep(forward, .09, .16);
+        const share = .96 * load * (wants - h) * smoothstep(h / has, 0, .66) * (1 - smoothstep(radius, .033, .144)) * alongSeat;
         if (!share) return;
         skin.read(i, p);
         skin.write(i, share * down.x, share * down.y, share * down.z, .26);
