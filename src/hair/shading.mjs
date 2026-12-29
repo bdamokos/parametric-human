@@ -263,10 +263,15 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
   }), { flow, width, reflection, kind, parted: studio }));
 }
 
-// The shadow of the cards of `mesh`, without the hairs that have not started. On a
-// fair skin it would show a dark comb in front of the hairline.
+// The shadow of the cards of `mesh`, without the hairs that have not started and the
+// single ones at the edge, which hide next to no light. On a fair skin they would show
+// as a dark comb in front of the hairline.
+function castStarted(shader) {
+  startHairs(shader);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', 'if ( vRooted.z > .2 ) discard;\n#include <alphatest_fragment>');
+}
 export function shadeStarted(mesh, { userData }, own) {
-  userData.casts ??= [new MeshDepthMaterial(), new MeshDistanceMaterial()].map(material => own(Object.assign(material, { onBeforeCompile: startHairs, customProgramCacheKey: () => 'hair started' })));
+  userData.casts ??= [new MeshDepthMaterial(), new MeshDistanceMaterial()].map(material => own(Object.assign(material, { onBeforeCompile: castStarted, customProgramCacheKey: () => 'hair started' })));
   [mesh.customDepthMaterial, mesh.customDistanceMaterial] = userData.casts;
 }
 
@@ -294,6 +299,8 @@ export function soften(mesh, fibres, own, all) {
   layer.frustumCulled = false;
   layer.raycast = () => {};
   layer.userData = { again: true, contact: false };
+  // For a page that has every mesh cast a shadow.
+  if (userData.casts) [layer.customDepthMaterial, layer.customDistanceMaterial] = userData.casts;
   // It follows whatever is done to the strands.
   Object.defineProperty(layer, 'geometry', { get: () => pick(mesh.geometry), set() {} });
   if (mesh.isSkinnedMesh) for (const name of ['skeleton', 'bindMatrix', 'bindMatrixInverse', 'bindMode']) Object.defineProperty(layer, name, { get: () => mesh[name], set() {} });
