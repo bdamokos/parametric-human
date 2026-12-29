@@ -89,7 +89,7 @@ const EARLIER = [.02, .12, .25, .4], SOONER = 3;
 // at a time in `stride` seconds, but not in a push beyond `shy`. The last of these steps waits up to `shift`
 // seconds until the body is at most `over` metres past the middle of the foot that stays, and
 // to the side it keeps the share `aside` of the way between the feet.
-const HAND = { off: .08, on: .35, steady: .35, near: .06, reach: .65, walk: .45, stride: .4, over: .1, aside: .2, shift: 1, pace: 2.2, calm: 1.6, shy: .6 };
+const HAND = { off: .08, on: .35, steady: .35, near: .06, reach: .65, walk: .36, stride: .38, over: .1, aside: .2, shift: 1, pace: 2.2, calm: 1.6, shy: .6 };
 
 // An arm that is nearly straight pulls like a rope, and one that is folded up
 // pushes back. False when the hand would be torn off.
@@ -223,7 +223,7 @@ const bursts = ({ steps }) => {
 };
 const clumsy = ({ count, twice, small }) => count > FEW || twice > 0 || small > 1;
 // What the steps of a plan and hips that sink far cost, and more so many steps in a row.
-const cost = plan => bursts(plan).reduce((sum, { count, twice }) => sum + .7 * Math.max(0, count - FEW) + AGAIN * twice, 0) + plan.steps.reduce((sum, { back, from, to }) => sum + (back ? .3 : 1 + .5 * Math.hypot(to.x - from.x, to.z - from.z)), 18 * Math.max(0, plan.sunk - SUNK * plan.height) + 30 * Math.max(0, plan.sunk - DEEP * plan.height));
+const cost = plan => bursts(plan).reduce((sum, { count, twice }) => sum + .7 * Math.max(0, count - FEW) + AGAIN * twice, 0) + plan.steps.reduce((sum, { back, walk, from, to }) => sum + (walk ? .7 * Math.hypot(to.x - from.x, to.z - from.z) : back ? .3 : 1 + .5 * Math.hypot(to.x - from.x, to.z - from.z)), 18 * Math.max(0, plan.sunk - SUNK * plan.height) + 30 * Math.max(0, plan.sunk - DEEP * plan.height));
 
 // One long step rather than many small ones, but not so long that the hips sink
 // between the feet.
@@ -316,11 +316,12 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
     // Who walks back to a hold goes over to the other foot at a brisker pace.
     const ankle = ANKLE.rate * (easy ? manner.pace : move?.walk ? HAND.pace : 1);
     for (const k of [0, 1]) wish[k] = -(ankle ** 2) * (c[k] - home[k] - lean[k]) - 2 * damping * ankle * v[k] + felt[k] - pushed[k];
-    // The ankles do what the shoes allow, the hips a part of the rest.
+    // The ankles do what the shoes allow, the hips a part of the rest. Steps back to a
+    // hold need no hips, and the trunk stays upright.
     const p = against(stand, ...[0, 1].map(k => c[k] - wish[k] / w2));
     [0, 1].forEach(k => {
       const under = [p.x, p.z][k], ankles = w2 * (c[k] - under), short = wish[k] - ankles;
-      const most = !k ? TRUNK.side : turn[k] < 0 ? TRUNK.back : (post && !off ? POST.bend : TRUNK.most), swing = soft(short, TRUNK.pull) * (1 - smooth(Math.abs(turn[k]) / most) * (short * -turn[k] > 0 ? 1 : 0));
+      const most = !k ? TRUNK.side : turn[k] < 0 ? TRUNK.back : (post && !off ? POST.bend : TRUNK.most), swing = move?.walk ? 0 : soft(short, TRUNK.pull) * (1 - smooth(Math.abs(turn[k]) / most) * (short * -turn[k] > 0 ? 1 : 0));
       const back = TRUNK.rate ** 2 * turn[k] + 2 * TRUNK.damping * TRUNK.rate * spin[k];
       // Turning the trunk one way takes the body the other way.
       const hips = swing + back * inertia;
@@ -392,7 +393,7 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
         move = { side: null, from: null, to: null, told: t, lift, land: lift + STEP.air, further, other, made: made - 1 };
       }
       // The next step follows at once.
-      else if (off && !off.reach && Math.hypot(...felt) < HAND.shy && (steps.at(-1)?.walk && t - calm < .1 || t - calm > HAND.steady && out.gap < -.02 && Math.hypot(...v) < .25) && (move = walkBack(now, feet, t))) {}
+      else if (off && !off.reach && Math.hypot(...felt) < HAND.shy && (steps.at(-1)?.walk && t - calm < .1 || t - calm > HAND.steady && out.gap < -.02 && Math.hypot(...v) < .25) && (move = walkBack(now, feet, t, steps.at(-1)))) {}
       // The foot that a long step left behind comes after the body.
       else if (Math.max(away('left'), away('right')) > STEP.trail * height && out.gap < -.03 && against(hull(corners(now[away('left') > away('right') ? 'right' : 'left'], inside)), p.x, p.z).gap < STEP.loaded && (move = follow(now, feet, t, away('left') > away('right') ? 'left' : 'right', STEP.long * smooth(Math.hypot(...felt) / 1.5)))) {
         const other = now[move.side === 'left' ? 'right' : 'left'];
@@ -517,11 +518,12 @@ function follow(now, feet, t, side, keep) {
 
 // A step on the way back to a hold that is out of reach: the foot that is further
 // from its first place goes, past the other one.
-function walkBack(now, feet, t) {
-  const from = side => Math.hypot(now[side].x - feet[side].x, now[side].z - feet[side].z), side = from('left') > from('right') ? 'left' : 'right', other = side === 'left' ? 'right' : 'left', far = from(side);
+function walkBack(now, feet, t, before) {
+  const from = side => Math.hypot(now[side].x - feet[side].x, now[side].z - feet[side].z), next = before?.walk && ['left', 'right'].find(side => side !== before.side);
+  const side = next && from(next) > .06 ? next : from('left') > from('right') ? 'left' : 'right', other = side === 'left' ? 'right' : 'left', far = from(side);
   if (far < .06) return null;
   const to = { yaw: feet[side].yaw }, way = ['x', 'z'].map(key => feet[side][key] - now[side][key]), beside = ['x', 'z'].map(key => now[other][key] + feet[side][key] - feet[other][key] - now[side][key]);
-  const along = (beside[0] * way[0] + beside[1] * way[1]) / far, part = Math.min(1, Math.max(.12, Math.min(along + .5 * HAND.walk, 1.6 * HAND.walk)) / far);
+  const along = (beside[0] * way[0] + beside[1] * way[1]) / far, step = Math.max(.12, Math.min(along + .5 * HAND.walk, 1.6 * HAND.walk)), part = far - step < .1 ? 1 : step / far;
   ['x', 'z'].forEach((key, k) => { to[key] = now[side][key] + part * way[k]; });
   return { side, from: now[side], to, told: t, lift: t + .05, land: t + .05 + HAND.stride, back: true, walk: true, last: part === 1 && from(other) < .06 };
 }
