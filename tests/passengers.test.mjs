@@ -128,6 +128,20 @@ test('steps that catch the body and lead back to the hold go without jumps', () 
 
 // Catches a body that hangs backwards when a hard brake ends, and steps on a bus
 // that has long stood still.
+// Catches a foot that lifts before the weight is on the other one, or that lands where the
+// arm does not reach: the person stands in a lunge for long, or stumbles again seconds after the jolt.
+test('feet close soon after a jolt, and then the person stands', () => {
+  for (const [size, turn, hold] of [[2.2, 180, null], [3.8, 150, 'strap'], [3, 180, 'strap'], [3.6, 180, 'pole']]) {
+    const { steps, balance } = planPassenger({ human, motion: slanted(size, turn, .5), hold }), caught = steps.findLast(s => !s.back), closed = steps[steps.indexOf(caught) + 1], what = `${hold}, ${size} m/s² at ${turn}°: `;
+    assert.ok(caught.lift < 2.95, `${what}a catch ${caught.lift - 1.65} s after the jolt`);
+    assert.ok(closed?.back && closed.lift - caught.land < 1.7, `${what}the feet close ${closed?.lift - caught.land} s after the catch`);
+    for (let t = steps.at(-1).land; t < balance.duration; t += .05) {
+      const { left, right } = balance.feet(t), { x, z } = balance.sample(t), off = Math.hypot(balance.start[0] + x - (left.x + right.x) / 2, balance.start[1] + z - (left.z + right.z) / 2 - .06);
+      assert.ok(hold === 'pole' || off < .12, `${what}the body goes ${off} m past the feet at ${t} s`);
+    }
+  }
+});
+
 test('who caught a brake catches the stop too, and then stands', () => {
   for (const [braking, yaw, seed] of [[1.2, 0, 4], [1.4, 62, 4], [2, 20, 1]]) {
     const motion = vehicleMotion('bus', { seed, braking, legs: [{ speed: 5, seconds: 6 }, { speed: 0, seconds: 8 }] }), { steps, balance } = planPassenger({ human, motion, hold: null, place: { yaw } });
