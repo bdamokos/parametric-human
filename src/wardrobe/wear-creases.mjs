@@ -77,9 +77,9 @@ const directions = [
   { k: [-.55, .74, -.39], length: .083, offset: 2.1, mask: [-17, 12, 21] },
   { k: [.78, .28, -.56], length: .097, offset: 4.4, mask: [15, -21, 9] },
 ];
-// Half a ridge is 10 to 15 mm wide, as fine as the net of a bodice can carry.
 // Under a collar and its points the cloth lies flat, or it would come through.
 const collarRoom = (p, neck) => smoothstep(p.distanceTo(neck), .12, .18);
+// Half a ridge is 10 to 15 mm wide, as fine as the net of a bodice can carry.
 const crest = x => bell(sin(x) / .48);
 function crumple(x, y, z, phase) {
   const bend = .7 * sin(23 * x + 17 * y - 13 * z + 9 * phase) + .5 * sin(37 * y - 19 * x + 29 * z);
