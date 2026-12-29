@@ -4,6 +4,7 @@
 // positive left and down. Sources: docs/gestures-physio.md.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { adultsOnly } from '../shared/grown.mjs';
+import { nameReflex } from '../shared/pose-names.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
 import { limitRoll } from '../shared/shoulder-girdle.mjs';
@@ -296,7 +297,7 @@ export function planGesture(human, options = {}) {
       if (now <= 0 || t >= start + end) return under(t);
       let entry = over(now);
       if (arms) for (const [s, arm] of Object.entries(arms(now))) entry = overArm(entry, s, arm, LOOSE_FIST, plan.fist ? plan.fist(now) : .7);
-      return covered ? covered.pose(now, entry) : entry;
+      return nameReflex(covered ? covered.pose(now, entry) : entry, kind);
     },
   };
 }

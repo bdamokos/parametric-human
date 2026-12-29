@@ -468,7 +468,7 @@ function fitSleeveGrips(plan, last, still = false) {
         const values = Float64Array.from(loose), p = v();
         wrapFingers(skin, values, q => {
           p.copy(q).applyMatrix4(into);
-          return parts.reduce((gap, part) => nearest(part, p.x, p.y, p.z, .06 / scale) ? Math.min(gap, found.gap * scale) : gap, .06);
+          return parts.reduce((gap, part) => nearest(part, p.x, p.y, p.z, .06 / scale) && trusted(part, p, scale) ? Math.min(gap, found.gap * scale) : gap, .06);
         }, 4);
         return values;
       };
@@ -652,6 +652,10 @@ function thumbInHand(skin, most = Infinity) {
   return deep;
 }
 
+// Beside the open edge of a sheet a point can lie behind it and be inside of
+// nothing. What `nearest` found there says nothing about a hand on the cloth.
+const trusted = (part, p, scale) => found.gap * scale > -.005 || inside(part, p.x, p.y, p.z, v(found.nx, found.ny, found.nz), .1 / scale);
+
 // Close the fingers on a back, a flank or an upper arm, each until its skin meets the
 // cloth: first at the knuckle, then in the finger if its tip is still off.
 function wrapFingers(skin, values, gapAt, lead = Infinity) {
@@ -738,7 +742,9 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
     const q = p.clone().applyMatrix4(into);
     let best = null;
     // A waistband under the shirt also has an inner side, which says nothing here.
-    for (const part of parts) if (nearest(part, q.x, q.y, q.z, limit) && (!best || found.gap < best.gap) && (shape === 'round' || outside.x * found.nx + outside.y * found.ny + outside.z * found.nz > -.2)) best = { gap: found.gap, point: v(found.x, found.y, found.z), normal: v(found.nx, found.ny, found.nz) };
+    for (const part of parts) if (nearest(part, q.x, q.y, q.z, limit) && (!best || found.gap < best.gap) && (shape === 'round' || outside.x * found.nx + outside.y * found.ny + outside.z * found.nz > -.2)) {
+      if (trusted(part, q, scale)) best = { gap: found.gap, point: v(found.x, found.y, found.z), normal: v(found.nx, found.ny, found.nz) };
+    }
     return best && { gap: best.gap * scale, point: best.point.applyMatrix4(back), normal: best.normal.transformDirection(back) };
   };
   // The same for one of many points that hardly move from one round to the next:
@@ -759,10 +765,13 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   }
   if (!spot) return null;
   const dir = fingers.clone(), normal = spot.normal.clone(), across = v();
-  for (let k = fixed || shape === 'round' ? 2 : 0; k < 2; k++) {
+  // A single face can belong to a fold, so the palm takes the slope of the cloth
+  // all over its area. Round an arm that area is narrower.
+  const spread = shape === 'round' ? [[.025, 0], [-.025, 0], [0, .035], [0, -.035], [0, .018], [0, -.018], [0, 0]] : [[.05, 0], [-.05, 0], [0, .035], [0, -.035], [0, 0]];
+  for (let k = fixed ? 2 : 0; k < 2; k++) {
     dir.addScaledVector(normal, -dir.dot(normal)).normalize();
     across.crossVectors(normal, dir);
-    const around = [[.05, 0], [-.05, 0], [0, .035], [0, -.035], [0, 0]].map(([u, w]) => surface(spot.point.clone().addScaledVector(dir, u).addScaledVector(across, w).addScaledVector(normal, .02), .06)).filter(Boolean);
+    const around = spread.map(([u, w]) => surface(spot.point.clone().addScaledVector(dir, u).addScaledVector(across, w).addScaledVector(normal, .02), .06)).filter(Boolean);
     normal.set(0, 0, 0);
     around.forEach(hit => normal.add(hit.normal));
     normal.normalize();
@@ -786,7 +795,9 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
     wrist.addScaledVector(normal, -gap - press);
   }
   let values = null, digitGap = .022, thumbGap = .022;
-  if (skin && model.complete && !draft && palmGap <= .008) {
+  // A thick sleeve can hold the palm a little off. The fingers still reach the
+  // cloth, but only those of a palm that lies on it say where the hand has to go.
+  if (skin && model.complete && !draft && palmGap <= .016) {
     const want = anglesOf(model, SHAPES[shape]), inverse = turn.clone().invert(), p = v();
     values = Float64Array.from(want);
     poseSkin(skin, values);
@@ -797,7 +808,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
       return hit ? { gap: hit.gap / size, normal: hit.normal.applyQuaternion(inverse).toArray() } : { gap: .022 / size, normal: normal.clone().applyQuaternion(inverse).toArray() };
     } } });
     values = [...values];
-    if (fixed) for (const [d, members] of skin.members.slice(0, 5).entries()) for (const k of members) {
+    if (fixed && palmGap <= .008) for (const [d, members] of skin.members.slice(0, 5).entries()) for (const k of members) {
       p.fromArray(skin.posed, 3 * k).multiplyScalar(size).applyQuaternion(turn).add(wrist);
       const { gap = .022 } = nearby(3 * k, p, .022) ?? {};
       if (d) digitGap = Math.min(digitGap, gap);
