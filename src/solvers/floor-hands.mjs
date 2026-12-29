@@ -19,6 +19,8 @@ const turnOf = (along, normal) => {
 };
 const fingersOf = turn => V(0, 1, 0).applyQuaternion(turn), palmOf = turn => V(0, 0, 1).applyQuaternion(turn);
 const floor = new Matrix4(), one = V(1, 1, 1);
+// Half the width and the depth of a dressed trunk and the arm beside it, in leg lengths.
+const WAIST = [.26, .2];
 
 // `lap` knows about cloth that will have fallen by the time a hand lies on it: what
 // a hand on a thigh feels for before that, and how far its skin has to go up then.
@@ -55,8 +57,32 @@ export function createFloorHands(body, lap = { feel: () => clothedBody(body.skel
     out.addScaledVector(x, .1 * L * (1 - bent * bent * (3 - 2 * bent)));
     return { from, way, far, swivel: Math.atan2(out.dot(y), out.dot(x)), turn, fingers, wrist };
   }
-  function set(hand, { from, way, far, swivel, turn, fingers, wrist = from.clone().addScaledVector(way, far) }) {
-    const axis = wrist.clone().sub(from).normalize(), [x, y] = round(hand, axis);
+  // The elbow bends beside the trunk or ahead of it, never into it. One that would
+  // turns out round the arm.
+  const trunk = new Matrix4(), arms = Object.fromEntries(Object.entries(names).map(([hand, name]) => {
+    const [a, b, c] = ['arm', 'forearm', 'hand'].map(part => new Vector3().setFromMatrixPosition(ownBind(rig[name][part].b).clone().invert()));
+    return [hand, { a: a.distanceTo(b), b: b.distanceTo(c), out: Math.abs(a.x), sign: Math.sign(a.x) }];
+  }));
+  function beside(hand, axis, far, x, y, swivel) {
+    const { a, b, out, sign } = arms[hand], along = Math.min(a, (far * far + a * a - b * b) / (2 * far)), off = Math.sqrt(a * a - along * along);
+    trunk.multiplyMatrices(chest.matrixWorld, ownBind(chest));
+    const aside = V().setFromMatrixColumn(trunk, 0).multiplyScalar(sign), ahead = V().setFromMatrixColumn(trunk, 2), elbow = V();
+    const room = angle => {
+      elbow.copy(axis).multiplyScalar(along).addScaledVector(x, off * Math.cos(angle)).addScaledVector(y, off * Math.sin(angle));
+      const deep = (elbow.dot(ahead) / L - .02) / WAIST[1];
+      return out + elbow.dot(aside) - WAIST[0] * L * Math.sqrt(Math.max(0, 1 - deep * deep));
+    };
+    if (room(swivel) >= 0) return swivel;
+    let low = 0, high = 1;
+    const most = Math.atan2(y.dot(aside), x.dot(aside)) - swivel, by = Math.atan2(Math.sin(most), Math.cos(most));
+    for (let pass = 0; pass < 12; pass++) {
+      const share = (low + high) / 2;
+      if (room(swivel + share * by) < 0) low = share; else high = share;
+    }
+    return swivel + high * by;
+  }
+  function set(hand, { from, way, far, swivel: wanted, turn, fingers, wrist = from.clone().addScaledVector(way, far) }) {
+    const axis = wrist.clone().sub(from), long = axis.length(), [x, y] = round(hand, axis.divideScalar(long)), swivel = beside(hand, axis, long, x, y, wanted);
     const elbow = from.clone().lerp(wrist, .5).addScaledVector(x, Math.cos(swivel) * .4 * L).addScaledVector(y, Math.sin(swivel) * .4 * L);
     const solved = solveHandChain(skeleton, names[hand], { position: wrist, fingerDir: fingersOf(turn), palmNormal: palmOf(turn), elbowPole: elbow, elbowFixed: true }, { spine: false });
     models[hand].apply(fingers);

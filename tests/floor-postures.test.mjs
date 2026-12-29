@@ -90,6 +90,27 @@ test('any moment looks the same in any order, and no joint jumps', () => {
   }
 });
 
+// An arm that swings from one place to the next went through a thigh, and its elbow
+// through the ribs.
+test('no arm goes through the trunk or a thigh', () => {
+  const { bones, boneInverses } = plain.skeleton, chest = boneInverses[bones.indexOf(plain.bones.spine_03)], inverse = new Matrix4();
+  for (const from of FLOOR_POSTURES) for (const support of ['none', 'floor']) {
+    const rise = floorToStand(plain, { from, support });
+    for (let t = 0; t <= rise.duration; t += 1 / 30) {
+      rise.sample(t);
+      inverse.multiplyMatrices(plain.bones.spine_03.matrixWorld, chest).invert();
+      ['l', 'r'].forEach((s, i) => {
+        const elbow = at(plain, 'lowerarm_' + s).applyMatrix4(inverse).sub(at(plain, 'spine_03').applyMatrix4(inverse)), out = (i ? -1 : 1) * elbow.x;
+        assert.ok(Math.hypot(Math.max(0, out) / .15, elbow.z / .13) > 1, `${from}, ${support}: the ${s} elbow is in the trunk at ${t} s, ${elbow.toArray()}`);
+        for (const thigh of ['l', 'r']) {
+          const near = new Line3(at(plain, 'thigh_' + thigh), at(plain, 'calf_' + thigh)).closestPointToPoint(at(plain, 'hand_' + s), true, new Vector3()).distanceTo(at(plain, 'hand_' + s));
+          assert.ok(near > .07, `${from}, ${support}: the ${s} hand is ${near} m from the middle of a thigh at ${t} s`);
+        }
+      });
+    }
+  }
+});
+
 test('the seat leaves the floor without a jolt', () => {
   for (const from of ['cross_legged', 'side_sit']) for (const [support, age] of [['none', 35], ['floor', 75]]) {
     const rise = floorToStand(plain, { from, support, age }), high = [];

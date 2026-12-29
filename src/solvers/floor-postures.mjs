@@ -165,7 +165,10 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
     stop(middle, .65);
     stop({ ...high.trunk, y: high.trunk.y - .05, z: .2 * low.trunk.z, lean: .4 * low.trunk.lean, bend: .4 * low.trunk.bend, nod: .5 * low.trunk.nod }, .5);
     stop(high.trunk, .4);
-    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], high.holds[leg], .12 * t, .8 * t, { lift: .02 }); }
+    // The hands open in front of the knees before they come down at the sides.
+    const open = fit({ ...spec, trunk: { ...spec.trunk, y: .8, z: .7 * spec.trunk.z, lean: spec.trunk.lean + 9, bend: spec.trunk.bend + 5 },
+      hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .3, .64, .5], fingers: [-s * .15, -.9, .4], palm: [-s, -.1, -.3], elbow: [s * .6, .8, .1], on: 'chest' }])) });
+    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], open.holds[leg], .1 * t, .47 * t, { lift: 0 }); move(hold[leg], high.holds[leg], .47 * t, .95 * t, { lift: 0 }); }
     return finish(high);
   }
 
