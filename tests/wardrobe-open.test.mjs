@@ -5,11 +5,13 @@ import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { sight } from './support/open-front.mjs';
 import { placed } from './support/showing.mjs';
 
 enableWardrobeStyling();
+registerAdaptive();
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 480;
 const dress = async (family, wardrobe, level = 'preview', age) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level, ...age && { age } });
@@ -118,6 +120,20 @@ for (const [family, top] of [['female', 'breton'], ['female', 'oxford_shirt'], [
     }
   });
 }
+
+// The cloth of the fronts sprang out of the folds of the first swing here, and the
+// jacket came to rest as a crumpled strip under the arms.
+test('an open denim jacket hangs whole over a shirt with a high collar', { skip: !folder }, async () => {
+  const figure = await dress('female', [{ id: 'denim_jacket', open: 1 }, 'magnetic_shirt', 'chinos', 'derby'], 'live', 34);
+  const [shell] = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_outerwear'), at = placed(shell), { array } = shell.geometry.index;
+  let longest = 0;
+  for (let k = 0; k < array.length; k++) {
+    const a = 3 * array[k], b = 3 * array[k % 3 < 2 ? k + 1 : k - 2];
+    longest = Math.max(longest, Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]));
+  }
+  figure.dispose();
+  assert.ok(longest < .06, `a thread ${(100 * longest).toFixed(1)} cm long`);
+});
 
 // How much of a collar is drawn: the share of its faces near the neck.
 function collarDrawn(figure) {

@@ -220,9 +220,16 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   system.particles.forEach((q, n) => { q.n = n; });
   // The turned edge and the seam of the collar don't roll up.
   const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
-  for (const h of system.hinges) h.alpha = bend / (1 + rim * max(firm(h.edge.a), firm(h.edge.b))) * 120 ** 2;
+  const folds = system.hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);
   for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
-  for (let now = 0; now < steps; now++) system.step(now);
+  // Stiff cloth would spring out of the folds that the swing leaves in it, and tear.
+  // It hangs limp at first, and stiffens as it comes to rest.
+  const limp = 30;
+  for (let now = 0; now < steps; now++) {
+    const soft = 1000 ** max(0, 1 - now / limp);
+    system.hinges.forEach((h, k) => { h.alpha = folds[k] * soft; });
+    system.step(now);
+  }
 
   const before = frames(rest, rows), after = frames(points, rows), turned = before.map((m, n) => {
     const turn = new Matrix4().copy(m).transpose();
