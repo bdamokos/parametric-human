@@ -138,7 +138,11 @@ function againstFace(face, action, s, phase, scale) {
   const y = eye ? -.022 * scale : nose ? face.nose - (.006 + wipe * .015) * scale : face.lips;
   const forward = face.skin(x, y), peak = nose ? face.skin(0, face.nose) : 0;
   const target = world(x, y, forward);
-  const width = eye ? .014 : nose ? .036 : .028;
+  // The pinch rides over the fullest part of the lips it covers, so the
+  // thumb stays clear of them at either corner of the mouth.
+  let front = forward;
+  if (!eye && !nose) for (let i = -8; i <= 8; i++) front = Math.max(front, face.skin(x + i * .003 * scale, y));
+  const width = eye ? .014 : nose ? .029 : .027;
   const pressure = rise(phase, -.1, .14) * (1 - rise(phase, nose ? .5 : .18, nose ? .9 : .42));
   // A soft edge rests on the ridge of the lips or nose. Leave the sides
   // free to fall, closing the fold towards the face under pressure.
@@ -146,8 +150,8 @@ function againstFace(face, action, s, phase, scale) {
     const tip = Math.max(0, (flap - .7) / .3);
     const flare = .96 + .08 * pressure + .05 * Math.sin(6 * u + 2 * flap);
     const a = x + width * scale * u * flare;
-    const rim = (nose ? .014 : eye ? .004 : .009) + .0025 * Math.sin(7 * u);
-    const b = y + scale * (rim * tip - (eye ? .012 : .014) * u * u + .003 * u * s);
+    const rim = (nose ? .008 : eye ? .004 : .006) + .0011 * Math.sin(5 * u + 1);
+    const b = y + scale * (rim * tip - (eye ? .012 : nose ? .037 : .022) * u * u + .003 * u * s);
     const skin = face.skin(a, b), wrap = nose ? .016 : .008;
     const bridge = nose ? peak - .48 * Math.hypot(a, b - face.nose) : -Infinity;
     const fall = wrap * u * u * (.8 + .2 * pressure);
@@ -161,7 +165,7 @@ function againstFace(face, action, s, phase, scale) {
       if (q.z < z + .0024 * scale) p.copy(world(q.x, q.y, z + .0024 * scale));
     }
   };
-  return { target, edge, keep, turn, pressure };
+  return { target, edge, keep, turn, pressure, proud: front - forward };
 }
 
 function oneHand(ctx, action, hand, pull) {
@@ -192,8 +196,9 @@ function oneHand(ctx, action, hand, pull) {
     let touch, pressedAt;
     if (face) {
       touch = againstFace(face, action, s, phase, scale);
-      const space = action === 'eye_dab' ? .036 : .022;
-      pressedAt = touch.target.clone().add(v(s * .012, action === 'eye_dab' ? -.025 : -.043, space).multiplyScalar(scale).applyQuaternion(touch.turn));
+      // The thumb and index press the fold home, clear of the skin behind it.
+      const [low, space] = action === 'eye_dab' ? [.025, .036] : action.startsWith('nose') ? [.011, .021] : [.011, action === 'mouth_wipe' ? .0155 : .012];
+      pressedAt = touch.target.clone().add(v(s * .012, -low, space).multiplyScalar(scale).setZ(space * scale + touch.proud).applyQuaternion(touch.turn));
       goal.lerp(pressedAt, reach).addScaledVector(normal, .107 * scale * 4 * reach * (1 - reach));
     } else if (wipe) {
       const { keep, ...palm } = offer(world(-s * .053 * scale, (.245 + .025 * reach) * scale, .346 * scale));
@@ -205,7 +210,7 @@ function oneHand(ctx, action, hand, pull) {
       pressedAt = target.clone().add(v(0, .038 * scale, 0));
       goal.lerp(pressedAt, reach);
     }
-    const arm = held[hand] = hold(goal, { face: face ? reach : 0, palm: wipe ? pull ? take : 1 : 0 });
+    const arm = held[hand] = hold(goal, { face: face ? reach : 0, palm: wipe ? rise(reach, 0, .9) : 0 });
     helpers();
     const grip = arm.point;
     // Carry the short fold in the pinch on approach and withdrawal. Let
@@ -217,11 +222,16 @@ function oneHand(ctx, action, hand, pull) {
       if (!touch) return loose;
       const crease = touch.edge(u, flap).add(carry);
       if (face) {
-        loose.lerpVectors(grip, loose, flap);
+        // Out of contact the short end rises clear of the fingertips, then
+        // flops over the thumb.
+        loose.copy(grip).addScaledVector(across, .032 * scale * u * flap)
+          .addScaledVector(down, -.027 * scale * Math.sin(2.1 * flap) * (1 - .12 * u * u))
+          .addScaledVector(normal, scale * flap * flap * (-.02 + .004 * Math.sin(7 * u)));
         const f = Math.min(1, flap / .7);
         const pressed = grip.clone().lerp(crease, f);
         const round = (.013 - .006 * touch.pressure) * (1 - .75 * u * u);
-        pressed.addScaledVector(normal, scale * Math.sin(Math.PI * f) * (round + .002 * Math.sin(9 * u)));
+        pressed.addScaledVector(normal, scale * Math.sin(Math.PI * f) * (round + .002 * Math.sin(9 * u)))
+          .addScaledVector(down, -(action.startsWith('nose') ? .003 : .009) * scale * Math.sin(Math.PI * f));
         return loose.lerp(pressed, rise(reach, .79, 1));
       }
       return loose.lerp(crease, reach);
