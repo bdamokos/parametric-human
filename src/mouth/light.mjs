@@ -113,9 +113,13 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
             ${bright ? `// Towards the last ones the red of the cheeks takes over, and behind a small round
             // opening the row is lost in the dark, also behind that of an open o. A shine
             // would bring its fissures out again.
-            float hole = max(smoothstep(0.0, 0.5, mouthPlane.z), smoothstep(17.5, 13.5, mouthOpening.z));
-            kept *= mix(vec3(1.0), mix(vec3(0.68, 0.53, 0.52), vec3(0.26, 0.11, 0.10), hole), smoothstep(mix(9.0, 3.0, hole), mix(29.0, 17.0, hole), vMouth.y - mouthPlane.x));` : ''}
-            reflectedLight.directDiffuse *= kept;
+            float hole = max(smoothstep(0.0, 0.5, mouthPlane.z), smoothstep(22.0, 16.0, mouthOpening.z));
+            float lost = hole * smoothstep(3.0, 12.0, vMouth.y - mouthPlane.x);
+            kept *= mix(vec3(1.0), mix(vec3(0.68, 0.53, 0.52), vec3(0.32, 0.14, 0.13), hole), smoothstep(mix(9.0, 3.0, hole), mix(29.0, 17.0, hole), vMouth.y - mouthPlane.x));` : ''}
+            reflectedLight.directDiffuse *= kept${bright ? ' * (1.0 - 0.9 * lost)' : ''};${bright ? `
+            #ifdef USE_ENVMAP
+              room = mix(room, 0.8 * RECIPROCAL_PI * vec3(0.72, 0.62, 0.55) * getIBLIrradiance(geometryViewDir), lost);
+            #endif` : ''}
             reflectedLight.directSpecular *= kept${bright ? ' * kept' : ''};
             reflectedLight.indirectSpecular *= kept${bright ? ' * kept' : ''};
             room *= kept;` : ''}
@@ -126,11 +130,13 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
             reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
             reflectedLight.indirectSpecular *= seen${lining ? ` * (1.0 - ${taken} * beside * edge)` : ''};
             #ifdef USE_CLEARCOAT
-              clearcoatSpecularDirect *= glint;
-              clearcoatSpecularIndirect *= seen${lining ? ` * (1.0 - ${taken} * beside * edge)` : ''};
+              clearcoatSpecularDirect *= glint;${tongue ? `
+              // Its film is uneven, so an edge does not flash white.
+              clearcoatSpecularDirect /= 1.0 + 3.0 * clearcoatSpecularDirect;` : ''}
+              clearcoatSpecularIndirect *= seen${tongue ? ' * smoothstep(9.0, -3.0, vMouth.y - mouthPlane.x)' : ''}${lining ? ` * (1.0 - ${taken} * beside * edge)` : ''};
             #endif${deep ? `
             // Gums darken in step with the teeth they hold, the tongue and the throat sooner.
-            float fall = 0.34 + 0.66 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
+            float fall = ${tongue ? 'mix(1.0, 0.5, smoothstep(22.0, 16.0, mouthOpening.z) * smoothstep(1.0, 14.0, vMouth.y - mouthPlane.x))' : '1.0'} * (0.34 + 0.66 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below))));
             // A mouth wide open lets light in as far as the palate and the throat.
             fall = mix(fall, 1.0, 0.4 * smoothstep(3.0, 16.0, below));${teeth ? `
             // Behind lips that are hardly open the lower row is in the dark.

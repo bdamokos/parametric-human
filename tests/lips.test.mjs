@@ -60,13 +60,13 @@ for (const variant of ['female', 'male']) {
     const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'preview', wardrobe: [], hair: null });
     const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː'));
     // At most this wide in mm. The o is a small hole, and the open o of "or" a wider one.
-    for (const [name, pose, wide] of [['oo', long('uː'), 16], ['w', we, 16], ['o', long('oː'), 21], ['or', long('ɔː'), 34]]) {
+    for (const [name, pose, wide] of [['oo', long('uː'), 16], ['w', we, 16], ['o', long('oː'), 24], ['or', long('ɔː'), 34]]) {
       const m = of(pose), says = name + ' ' + JSON.stringify(m);
       assert.ok(m.tall > 1 && m.wide > 5 && m.wide < wide && m.wide < open.wide, says);
       assert.ok(m.turn < (name === 'or' ? 25 : 20), says);
       if (name !== 'or') assert.ok(m.wave < .5, says);
       // Under a third of the lips' width it would look like a hole in shut lips.
-      if (name === 'o') assert.ok(m.wide > 17, says);
+      if (name === 'o') assert.ok(m.wide > 18, says);
     }
     human.dispose();
   });
