@@ -607,6 +607,9 @@ function laid(body, centre, across, gap) {
 // neck and lies flat against the back below it. Loose strands hang over it.
 function curtain(hair, fit, body, low, random, tip) {
   const top = place(fit, PI, .9, 30), n = low ? 5 : 10;
+  // The bob ends near the nape. Its inner strands must still run down
+  // from their roots, even when the neck is short.
+  tip = min(tip, top.y - 36);
   const path = s => {
     const y = lerp(top.y, tip, s), limit = body.back(40, y);
     return v(0, y, min(top.z, limit === undefined ? top.z : limit - 30));
@@ -618,9 +621,12 @@ function curtain(hair, fit, body, low, random, tip) {
   const guide = hair.guide('curtain', path);
   for (let i = -1; i <= n; i++) {
     // Full width from the top, under the nape, and closed at both ends.
-    const s = max(i, 0) / n, end = i < 0 || i === n;
+    // Let the wisps hang well below the solid layer, tapering that layer
+    // into the middle of the curls before the tips start to part.
+    const s = max(i, 0) / n * (hair.cards ? .68 : 1), end = i < 0 || i === n;
     hair.follow(guide, s);
-    hair.row(end ? 1 : low ? 8 : 14, angle => end ? path(s) : body.settle(ring(s, angle, 0), 8), i < 0, () => .18);
+    hair.row(end ? 1 : low ? 8 : 14, angle => end ? path(s)
+      : body.settle(ring(s, angle, 0).lerp(path(s), hair.cards ? .6 * smoothstep(s, .28, .68) : 0), 8), i < 0, () => .18);
   }
   hair.follow(-1);
   if (!hair.cards) return;
@@ -654,7 +660,7 @@ function behindEars(hair, fit, body, low, random) {
 // third root adds a thinner stray spiral that lifts off the mass.
 function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
   // A chord across one turn of a ringlet shows even at arm's length.
-  if (hair.cards) hair.cards.slack = .28;
+  if (hair.cards) hair.cards.slack = .32;
   const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.4 : hair.cards ? 1 : 1.5;
   if (!hair.cards) hair.round = .34;
   let index = 0;
@@ -679,6 +685,24 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   yield;
   behindEars(hair, fit, body, low, random);
   yield;
+  // The locks draping over opposite shoulders part over the spine.
+  // A few from either side cross the join and fall down the middle.
+  if (hair.cards && !low) {
+    const middle = generator(259);
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? -1 : 1, turn = side * (PI - .08 * i - .1 * middle());
+      const fall = side * (PI + .17 - .1 * (i >> 1)), size = radius * (1 + .3 * middle());
+      const { path, facing, length } = hang(fit, body, middle, {
+        turn, t: .6 + .2 * middle(), fall, tip: tip(PI) + 20 * middle(), flare,
+        volume: volume + 12, clear: 36, rest: size + 8,
+      });
+      ringlet(hair, low, middle, path, {
+        length, radius: size, pitch: 6.3 * size, band: 1.4 * size, key: side > 0 ? 13 : 0,
+        facing, bands: 1, trail: true, stretch: .2,
+      });
+    }
+    yield;
+  }
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
   // The wide live cards on long curls can cut inside a turn as they
   // swing past the ear. Give them more room, up to the temple as well as over
@@ -692,13 +716,14 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
 function* springs(crown, figure, fit, low, random, radius) {
   // Without the fine strands between locks, keep a row of smaller loops
   // over the parting even in the lighter mesh.
+  if (crown.cards) crown.cards.slack = .4;
   const n = crown.cards ? low ? 5 : 26 : low ? 10 : 16;
   for (let i = 0; i < n; i++) {
     const turn = 2.1 * ((i + random()) / n - .5), t = .97 - .5 * random() ** 1.3, aside = turn + Math.sign(turn) * (.35 + .4 * random()), size = radius * (.55 + .35 * random()) * (low ? 1.25 : 1);
     const points = [0, .3, .65, 1].map(s => place(fit, lerp(turn, aside, s), t - .12 * sin(PI * s) - .06 * s, lerp(.6 * size + 2.5, size + 5 + 7 * (1 - abs(turn)), smoothstep(s, 0, .3))));
     const curve = new CatmullRomCurve3(points);
     ringlet(crown, low, random, s => curve.getPointAt(min(s, 1)), {
-      length: curve.getLength(), radius: size, pitch: 4.5 * size, band: 1.05 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: true,
+      length: curve.getLength(), radius: size, pitch: 4.5 * size, band: .9 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: true,
     });
   }
   yield* clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
