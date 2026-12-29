@@ -82,6 +82,21 @@ test('stripes and halves keep to their side of the head', () => {
   }
 });
 
+// The colour would lie on top of the head, over the hair that should hide it.
+test('an under layer stays below the top hair', () => {
+  for (const id of ['half_up', 'ponytail', 'long_waves', 'long_curls']) {
+    const human = wear(id, { kind: 'under', color: blue }), points = [];
+    for (const { geometry: { attributes: { position, color } }, material } of hairOf(human, 0)) {
+      // The lengths count from the floor, the hair on the head from the neck.
+      if (position.getY(0) > 1) continue;
+      for (let i = 0; i < position.count; i++) points.push({ y: position.getY(i), dyed: blueness([0, 1, 2].map(k => color.getComponent(i, k) * material.color.toArray()[k])) > 2 });
+    }
+    const top = points.filter(({ y }) => y > .16), dyed = top.filter(({ dyed }) => dyed).length / top.length, all = mean(human, 0)[2];
+    assert.ok(top.length > 100 && dyed < .06 && all > .06, id + ' ' + dyed.toFixed(3) + ' ' + all.toFixed(3));
+    human.dispose();
+  }
+});
+
 test('a function colours strands by where they grow', () => {
   const seen = [], human = wear('long_waves', given => {
     if (seen.length < 500) seen.push(given);
