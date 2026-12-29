@@ -24,6 +24,8 @@
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
     "./props/everyday": "./src/props/everyday.mjs",
+    "./props/napkins": "./src/props/napkins.mjs",
+    "./solvers/napkins": "./src/solvers/napkins.mjs",
     "./props/dining": "./src/props/dining.mjs",
     "./solvers/dining": "./src/solvers/dining.mjs",
     "./solvers/queue": "./src/solvers/queueing.mjs",

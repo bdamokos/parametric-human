@@ -1,0 +1,98 @@
+// Orthographic depth of the visible triangles, seen from above the knees
+// or along the face normal. Keep the triangles so even a narrow ridge between
+// samples (a seam, the edge of a nostril) participates in contact.
+import { Quaternion, Vector3 } from 'three';
+import { ACROSS, DOWN } from '../shared/napkin.mjs';
+import { clamp } from './vectors.mjs';
+
+const v = (...a) => new Vector3(...a);
+const at = b => b.getWorldPosition(v());
+const bin = x => Math.floor(x * 100);
+const key = (i, j) => i + j * 1024;
+
+function depth(human, project, joint, accept) {
+  const bins = new Map(), use = human.skeleton.bones.map(b => joint.test(b.name));
+  for (const mesh of human.lod[0]) {
+    const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry;
+    if (!index || !skinIndex || mesh.skeleton !== human.skeleton || !accept(mesh.material.name)) continue;
+    const points = [], corners = index.array;
+    for (let i = 0; i < skinIndex.count; i++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) if (use[skinIndex.getComponent(i, k)]) sum += skinWeight.getComponent(i, k);
+      if (sum > .1) points[i] = project(mesh.getVertexPosition(i, v()).applyMatrix4(mesh.matrixWorld));
+    }
+    for (let k = 0; k < corners.length; k += 3) {
+      const a = points[corners[k]], b = points[corners[k + 1]], c = points[corners[k + 2]];
+      if (!a || !b || !c) continue;
+      const u = b.clone().sub(a), w = c.clone().sub(a), area = u.x * w.y - u.y * w.x;
+      if (Math.abs(area) < 1e-12) continue;
+      const triangle = { a, u, w, area };
+      for (let i = bin(Math.min(a.x, b.x, c.x)); i <= bin(Math.max(a.x, b.x, c.x)); i++)
+        for (let j = bin(Math.min(a.y, b.y, c.y)); j <= bin(Math.max(a.y, b.y, c.y)); j++) {
+          const id = key(i, j);
+          if (!bins.has(id)) bins.set(id, []);
+          bins.get(id).push(triangle);
+        }
+    }
+  }
+  return (x, y) => {
+    let high = -Infinity;
+    for (const { a, u, w, area } of bins.get(key(bin(x), bin(y))) ?? []) {
+      const s = ((x - a.x) * w.y - (y - a.y) * w.x) / area, t = ((y - a.y) * u.x - (x - a.x) * u.y) / area;
+      if (s >= 0 && t >= 0 && s + t <= 1) high = Math.max(high, a.z + s * u.z + t * w.z);
+    }
+    return high;
+  };
+}
+
+// The origin between the eyes and the axes of the skull move together during
+// the nod. Find the peaks of lips and nose in separate bands round the mouth.
+export function faceOf(human) {
+  const { bones, skeleton } = human, { eye_l, eye_r, tongue_04, head } = bones;
+  const eyes = at(eye_l).lerp(at(eye_r), .5), width = at(eye_l).distanceTo(eyes);
+  const local = head.worldToLocal(eyes.clone());
+  const bind = new Quaternion();
+  skeleton.boneInverses[skeleton.bones.indexOf(head)].clone().invert().decompose(v(), bind, v());
+  const turn = () => head.getWorldQuaternion(new Quaternion()).multiply(bind.clone().invert());
+  const back = turn().invert(), project = p => p.sub(eyes).applyQuaternion(back);
+  const tall = -project(at(tongue_04)).y;
+  const skin = depth(human, project, /^(head|jaw|eye_)/, name => name === 'Human_skin');
+  function peak(low, high) {
+    let y = low;
+    for (let h = low; h <= high; h += .0005) if (skin(0, h) > skin(0, y)) y = h;
+    if (!Number.isFinite(skin(0, y))) throw RangeError('Napkins need the skin of an adult face');
+    return y;
+  }
+  return { skin, lips: peak(-1.11 * tall, -.89 * tall), nose: peak(-.79 * tall, -.22 * tall), width,
+    frame: () => ({ origin: head.localToWorld(local.clone()), turn: turn() }) };
+}
+
+export function lapOf(human, origin, turn, scale, paper) {
+  const back = turn.clone().invert(), local = p => p.sub(origin).applyQuaternion(back);
+  const high = depth(human, p => {
+    const { x, y, z } = local(p);
+    return v(x, z, y);
+  }, /^(thigh|calf|pelvis|spine_01)/, name => name === 'Human_skin' || name.startsWith('Garment_'));
+  const knees = ['l', 'r'].map(s => local(at(human.bones['calf_' + s])));
+  const far = Math.min(...knees.map(p => p.z)) * .96, near = .41 * far;
+  const half = clamp(Math.max(...knees.map(p => Math.abs(p.x))) + .079 * scale, .195 * scale, .245 * scale);
+  // A row under tension bridges the gap between the thighs. Relax the slope
+  // over unsupported edges too, with a stiffer bend for a sheet of paper.
+  const rows = [], dx = 2 * half / ACROSS;
+  for (let j = 0; j <= DOWN; j++) {
+    const z = near + (far - near) * j / DOWN, floor = [];
+    for (let i = 0; i <= ACROSS; i++) {
+      const x = i * dx - half;
+      floor.push(Math.max(.02 * scale, high(x, z)) + .002 * scale);
+    }
+    const row = floor.slice();
+    for (let i = 1; i <= ACROSS; i++) row[i] = Math.max(row[i], row[i - 1] - dx);
+    for (let i = ACROSS - 1; i >= 0; i--) row[i] = Math.max(row[i], row[i + 1] - dx);
+    for (let pass = 0; pass < (paper ? 80 : 40); pass++) {
+      const copy = row.slice();
+      for (let i = 1; i < ACROSS; i++) row[i] = Math.max(floor[i], (copy[i - 1] + copy[i + 1]) / 2 - .00012);
+    }
+    rows.push(row);
+  }
+  return { near, far, half, high, rows };
+}
