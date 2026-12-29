@@ -129,13 +129,16 @@ for (const family of ['male', 'female']) {
   });
 
   // One stitch of the hem went along with the thigh and the next one did not.
-  check('the hem of a T-shirt has no tooth on a seat', async () => {
-    const { figure } = await wear(['basic_top', 'trousers']), [shirt] = slot(figure, 'Garment_top'), stand = placed(shirt).slice();
-    const height = i => Math.hypot(stand[3 * i], stand[3 * i + 2]) < .3 ? stand[3 * i + 1] : Infinity, all = Array.from({ length: stand.length / 3 }, (_, i) => i), low = min(...all.map(height));
+  check('the hem of a T-shirt and the waistband under it have no tooth on a seat', async () => {
+    const { figure } = await wear(['basic_top', 'trousers']), worn = [['Garment_top', 1], ['Garment_bottom', -1]].map(([name, up]) => [name, up, slot(figure, name)[0]]);
+    const stood = worn.map(([, , mesh]) => placed(mesh).slice());
     figure.setPose(chair);
     figure.root.updateMatrixWorld(true);
-    const now = placed(shirt), { off, t } = ragged(all.filter(i => height(i) < low + .006).map(i => ({ side: 1, t: Math.atan2(stand[3 * i], stand[3 * i + 2]) * 2 / Math.PI, by: now[3 * i + 1] - stand[3 * i + 1] })), .15);
-    assert.ok(off < .003, `${(1e3 * off).toFixed(1)} mm out of line at ${t.toFixed(2)}`);
+    worn.forEach(([name, up, mesh], k) => {
+      const stand = stood[k], height = i => Math.hypot(stand[3 * i], stand[3 * i + 2]) < .3 ? up * stand[3 * i + 1] : Infinity, all = Array.from({ length: stand.length / 3 }, (_, i) => i), edge = min(...all.map(height));
+      const now = placed(mesh), { off, t } = ragged(all.filter(i => height(i) < edge + .006).map(i => ({ side: 1, t: Math.atan2(stand[3 * i], stand[3 * i + 2]) * 2 / Math.PI, by: now[3 * i + 1] - stand[3 * i + 1] })), .15);
+      assert.ok(off < .003, `${name} ${(1e3 * off).toFixed(1)} mm out of line at ${t.toFixed(2)}`);
+    });
     figure.dispose();
   });
 
