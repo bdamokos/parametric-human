@@ -1751,16 +1751,16 @@ for (const file of folder ? await readdir(folder) : []) {
     // long as nothing jolts it.
     const member = crowd.add(person, { position: [0, 0, -2.5], clip: 'walk' }), skirt = human.lod[0].find(mesh => mesh.material.name === 'Garment_bottom').geometry.attributes.position;
     crowd.promote(member, human);
-    const show = (from, to, wait) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080, wait }); return skirt.array.slice(); };
-    let at = 60;
+    let at = 60, late = 0;
+    const show = (from, to, wait) => { for (let f = from; f < to; f++) crowd.update(camera, late + f / 60, { height: 1080, wait }); return skirt.array.slice(); };
     show(0, at);
     assert.ok(!member.hero.shown && crowd.stats.preparing === 1);
     while (!member.hero.shown && at < 1200) show(at, ++at);
     // Solved twice, a skirt hangs up to two centimetres apart where it swings
-    // widest, so look at the same moment of the stride however soon it shows.
-    const start = at / 60, stride = 60 * clips.walk.duration, on = at + Math.round(((100 - at) % stride + stride) % stride);
-    show(at, on);
-    at = on;
+    // widest, so look at the very same moment of the stride however soon it shows.
+    const start = at / 60, { duration } = clips.walk, on = 100 / 60 + Math.ceil((start - 100 / 60) / duration) * duration;
+    for (; at < Math.floor(60 * on); at++) show(at, at + 1);
+    late = on - at / 60;
     const [before, taped] = [show(at, at + 99), show(at + 99, at + 100)], { solved } = member.hero;
     assert.ok(!member.hero.waits && solved < start, `shown after ${start} s and solved until ${solved} s`);
     const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), exact = show(at + 99, at + 100, true);

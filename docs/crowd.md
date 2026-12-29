@@ -123,12 +123,7 @@ The folds and the swing of every clip with `settle` then come along in the file,
 
 Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it.
 
-Without it a full figure solves its own cloth the first time it goes through a clip. This is `crowd.update` with 300 people, five of whom walk up and become full figures, on a laptop (Apple M3):
-
-| Per frame | With `cloth: true` | Without |
-| --- | --- | --- |
-| The first round of a clip, six seconds for all five | 3 ms, longest 10 ms | 9 ms, longest 31 ms |
-| Later rounds | 3 ms, longest 10 ms | 5 ms, longest 10 ms |
+Without it a full figure works out its own cloth behind its double, a few milliseconds per picture, and takes over when that is done. See [a walk through a mixed crowd](#a-walk-through-a-mixed-crowd).
 
 ## Draw them
 
@@ -239,3 +234,16 @@ crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0 }); ret
 ```
 
 `release()` hands the member back to the crowd. `await prepareHuman(base, recipe)` assembles a dressed figure while the page goes on drawing. `promote` takes up to one more second, or several if it has to solve the poses of `clips`, and the page waits for it, so do it before the walk begins.
+
+### A walk through a mixed crowd
+
+The camera walks for 16 seconds through 300 people, 93 of them different: office clothes, coats, dresses and sportswear, two wheelchair users, a rollator, a stick, crutches, a pram and children. It ends in front of a woman who comes towards it and stops. She and ten people who pass close by are promoted, none of them with cloth from the bake, and the walk begins after a loading screen of 7 seconds, while most of them still work theirs out. Chrome 159 on integrated graphics (Intel Arc, Core Ultra 9 laptop chip) at 1920 × 1080 and 60 Hz, with one shadow map of 2048 pixels:
+
+| | Median | 95th percentile | 99th percentile | Longest |
+| --- | --- | --- | --- | --- |
+| From one frame to the next | 16.7 ms | 16.7 ms | 16.7 ms | 16.7 ms |
+| `crowd.update` | 6 ms | 10 ms | 14 ms | 22 ms |
+
+No frame is dropped. With other programs busy on the same machine the longest gap was 50 to 100 ms in four more walks.
+
+The woman and four of the others become full figures at 701 to 707 pixels, right after the change is due at 700. Six passers-by leave the picture before their turn comes and stay doubles. Bake such people with `cloth: true` if they should change as well.
