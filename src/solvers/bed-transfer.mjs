@@ -1,8 +1,9 @@
 // A transfer is timed in seconds from the back to the side and then the edge.
 // Entry runs that path the other way, with its own descent to the seat.
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
+import { handModel } from '../shared/hand-model.mjs';
 import { createSurfaceReader } from '../shared/worn-surface.mjs';
 import { bodyCapsules } from './body-capsules.mjs';
 import { clamp, other, sign } from './footstep-plan.mjs';
@@ -136,7 +137,18 @@ export function planBedTransfer(human, options = {}) {
     standAt(back ? chair.duration : 0);
     sitting = hip();
     sit = snapshot(skeleton.bones.filter(b => !sides.some(side => arms[side].includes(b) || hands[side].includes(b))));
-    lap = Object.fromEntries(sides.map(side => [side, snapshot([...arms[side], ...hands[side]])]));
+    // A hand comes down into the lap from above, so that it clears the thigh.
+    lap = Object.fromEntries(sides.map(side => {
+      const s = side[0], hand = bones['hand_' + s], palm = handModel(skeleton, side).palm;
+      const down = arms[side].map(b => b.quaternion.clone()), fingers = snapshot(hands[side]);
+      solveHandChain(skeleton, side, { position: at(hand).add(new Vector3(-.1 * dir, .38, 0).multiplyScalar(L)),
+        palmNormal: palm.normal.clone().transformDirection(hand.matrixWorld), fingerDir: palm.along.clone().transformDirection(hand.matrixWorld) }, { spine: false });
+      const over = arms[side].map(b => b.quaternion.clone()), q = new Quaternion();
+      return [side, w => {
+        arms[side].forEach((b, i) => b.quaternion.slerp(over[i], w).slerp(q.copy(over[i]).slerp(down[i], w * w), w));
+        fingers(w);
+      }];
+    }));
   }
 
   // The elbow moves on a circle about the line from shoulder to wrist.
@@ -145,11 +157,11 @@ export function planBedTransfer(human, options = {}) {
   const rests = {}, leaving = {}, chain = armChain.rig(skeleton);
   function plant(side, up) {
     const near = side === lower, s = side[0];
-    const wrist = near ? point(.092, .05, -.60) : point(.193, .035, -.32);
-    const target = { position: wrist, palmNormal: new Vector3(0, -1, 0), fingerDir: new Vector3(dir, 0, near ? -.65 : .7) };
+    const wrist = near ? point(.092, .05, -.60) : point(.15, .035, -.3);
+    const target = { position: wrist, palmNormal: new Vector3(0, -1, 0), fingerDir: new Vector3(dir, 0, near ? -.65 : .9) };
     if (!near) {
       target.elbowFixed = true;
-      target.elbowPole = point(.45, .32, -.08);
+      target.elbowPole = point(.14, .48, -.3);
       for (let i = 0; i < 2; i++) {
         solveHandChain(skeleton, side, target, { spine: false });
         wrist.y += surface - bottom('hand_' + s).bed;
@@ -197,7 +209,7 @@ export function planBedTransfer(human, options = {}) {
   // follows the pelvis, with the lower arm already clear of the rolling hip.
   function transfer(t, fitting = false) {
     const turn = ramp(t, .55, lateral), pelvis = ramp(t, .42, lateral - .14);
-    const draw = ramp(t, .06, 1.28), reach = ramp(t, .08, 1.36);
+    const draw = ramp(t, .06, 1.28);
     const lift = ramp(t, lateral + .28, 4.12), lapTime = ramp(t, 3.35, seated);
     const advance = ramp(t, lateral, 3.83), load = ramp(t, .98, lateral);
     const rollAngle = 90 * turn, initial = start?.joints ?? {};
@@ -208,7 +220,7 @@ export function planBedTransfer(human, options = {}) {
       const first = initial[name] ?? {};
       joints[name] = Object.fromEntries(Object.keys({ ...first, ...to }).map(k => [k, mix(first[k] ?? 0, to[k] ?? 0, w)]));
     };
-    blend('spine', { lean: 6 + 8 * Math.sin(lift * Math.PI), twist: 0, side: -dir * 2.8 * (1 - lift) }, turn);
+    blend('spine', { lean: 6 + 8 * Math.sin(lift * Math.PI), twist: dir * 10 * (1 - lift), side: -dir * 2.8 * (1 - lift) }, turn);
     joints.pelvis = { twist: dir * (90 * pelvis - rollAngle) };
     blend('head', { pitch: 8, yaw: dir * 16 * (1 - turn), tilt: dir * (20 * (1 - lift) - 16 * Math.sin(lift * Math.PI)) }, draw);
     for (const side of sides) {
@@ -218,7 +230,11 @@ export function planBedTransfer(human, options = {}) {
       blend('hip_' + s, { raise: mix(near ? 24 : 47, 86, sweep), abduct: mix(near ? 3.6 : -21, 0, sweep), twist: 0 }, bend);
       blend('knee_' + s, { flex: mix(near ? 35 : 76, 69 + 17 * lift, sweep) }, bend);
       blend('ankle_' + s, { flex: mix(near ? 37 : 27, 8, sweep) }, bend);
-      blend('shoulder_' + s, near ? { raise: 56, abduct: -12, twist: 8 } : { raise: 37, abduct: -19, twist: -36 }, reach);
+      // The near arm leads. Each hand rises beside the hip before it crosses.
+      const first = near ? .08 : .3, reach = ramp(t, first, first + 1.28), cross = ramp(t, first + .4, first + 1.5);
+      const { raise = 0, abduct = 0, twist = 0 } = initial['shoulder_' + s] ?? {};
+      joints['shoulder_' + s] = { raise: mix(raise, near ? 56 : 37, reach), twist: mix(twist, near ? 8 : -36, cross),
+        abduct: mix(abduct, near ? -12 : -19, cross) + 15 * reach * (1 - cross) };
       blend('elbow_' + s, { flex: near ? 43 : 69 }, reach);
       blend('wrist_' + s, {}, reach);
       fingers[side] = handShape(reach);
@@ -240,7 +256,7 @@ export function planBedTransfer(human, options = {}) {
     function brace() {
       for (const side of sides) {
         const near = side === lower, off = stop[side];
-        const release = ramp(t, off - .05, near ? 4.25 : 3.93);
+        const release = ramp(t, off - .05, seated);
         if (t >= lateral && t < off + .16) {
           plant(side, lift);
           if (fitting && t === lateral) rests[side] = snapshot(arms[side]);

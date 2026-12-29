@@ -35,6 +35,28 @@ function gaps(human, plan) {
   return { bed, floor };
 }
 
+// How far the elbow, forearm, wrist and knuckles are from the clothed trunk
+// and thighs. Below zero the middle of the arm is inside the body.
+function armClearance(human, side) {
+  const axes = { chest: ['pelvis', 'neck_01'], pelvis: ['pelvis', 'neck_01'], thigh_l: ['thigh_l', 'calf_l'], thigh_r: ['thigh_r', 'calf_r'] };
+  for (const [part, [from, to]] of Object.entries(axes)) axes[part] = { from: at(human, from), along: at(human, to).sub(at(human, from)).normalize() };
+  const elbow = at(human, 'lowerarm_' + side), wrist = at(human, 'hand_' + side);
+  const arm = Object.entries({ elbow, forearm: elbow.clone().lerp(wrist, .5), wrist, knuckles: at(human, 'middle_01_' + side) })
+    .map(([name, p]) => ({ name, p, d: Infinity, q: new Vector3() }));
+  eachWornPoint(human, (part, x, y, z) => {
+    if (!axes[part]) return;
+    for (const a of arm) {
+      const d = Math.hypot(x - a.p.x, y - a.p.y, z - a.p.z);
+      if (d < a.d) { a.d = d; a.part = part; a.q.set(x, y, z); }
+    }
+  });
+  return arm.map(({ name, p, d, part, q }) => {
+    const { from, along } = axes[part], out = q.clone().sub(from);
+    out.addScaledVector(along, -out.dot(along));
+    return { name, part, d: p.clone().sub(q).dot(out) < 0 ? -d : d };
+  });
+}
+
 const folder = process.env.HUMAN_BASES;
 const real = { skip: !folder && 'Set HUMAN_BASES to the adult bases' };
 const cases = [
@@ -76,6 +98,14 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
       const { bed } = gaps(human, plan);
       assert.ok(bed['hand_' + upper] < .012, 'palm unsupported');
       assert.ok(Math.min(bed['forearm_' + lower], bed['hand_' + lower]) < .015, 'lower arm unsupported');
+    }
+  });
+
+  await t.test('the arms go round the chest and over the thighs, not through them', () => {
+    for (const time of [.4, .6, 1.2, 1.6, side, side + .35, side + .65, side + .95, side + 1.15, side + 1.35, side + 1.6, side + 1.8, seat]) {
+      see(time);
+      for (const s of ['l', 'r']) for (const { name, part, d } of armClearance(human, s))
+        assert.ok(d > -.005, `${name}_${s} inside the ${part} at ${time}s by ${-d} m`);
     }
   });
 
