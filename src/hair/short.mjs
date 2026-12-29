@@ -372,10 +372,11 @@ function cut({ field: reshape = field => field, ...spec }) {
   const build = function* ({ crown, lengths, fit, low, studio, figure, options }) {
     const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
     const { length, edge = a => .23 + .12 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
+    const combed = (figure.recipe.accessories ?? []).filter(item => item.hairCover === 'over').map(({ socket }) => (socket === 'ear_r') === Boolean(options.mirror) ? 1 : -1);
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside,
       // A few coarse cards would leave it bare on the clipped sides, a smooth plate
-      // with an edge. The skin carries follicles there.
-      sides: a => spec.temples ? -1 : .47 - .12 * max(0, cos(a)) - lowered(a) + .03 * sin(7 * a + 1) + .02 * sin(17 * a) } : {
+      // with an edge. The skin carries follicles there. Hair combed over an implant keeps it.
+      sides: a => spec.temples || combed.some(side => side * sin(a) > 0) ? -1 : .47 - .12 * max(0, cos(a)) - lowered(a) + .03 * sin(7 * a + 1) + .02 * sin(17 * a) } : {
       edge: spec.solid ?? (() => .05),
       temples: spec.temples,
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
