@@ -321,9 +321,9 @@ function draw(plan, rig) {
 }
 
 // The body comes down in good time for a long step: it is as low as it has to be
-// within a quarter of a second, and that changes evenly.
+// within a fifth of a second, and that changes evenly.
 function settle(plan, rig) {
-  const step = 1 / 60, near = 14, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
+  const step = 1 / 60, near = 12, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
   // Who holds on goes down against the push, by the share that the hands take of
   // what they can.
   const hangs = plan.hold?.type === 'strap', most = plan.holds.reduce((sum, h) => sum + h.most.x, 0) * (hangs ? HANG.soon : 1), down = lows.map((_, i) => !most ? 0 : (hangs ? HANG.down : BRACE) * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most) * (STAYS + (1 - STAYS) * plan.life.give(Math.min(plan.duration, i * step))));
