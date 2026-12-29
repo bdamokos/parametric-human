@@ -67,13 +67,18 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       if (t < move.end) {
         const time = (t - move.start) / (move.end - move.start);
         // A foot that `lands` comes up first, and is over its place before it comes down.
-        return { from, to: move.to, move, u: ease(move.lands ? (time - .05) / .8 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(2 * Math.min(time, 1 - time)) };
+        return { from, to: move.to, move, u: ease(move.lands ? (time - .04) / .84 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(2 * Math.min(time, 1 - time)) };
       }
       from = move.to;
     }
     return { from, to: from, u: 0 };
   }
   const seated = t => sits.some(([a, b]) => t >= a && t <= b);
+  // A shin on the floor keeps its length as its ends rise and sink.
+  function keep(knee, ankle, long) {
+    const flat = ankle.clone().sub(knee), run = Math.sqrt(Math.max(0, long * long - flat.y ** 2)) / Math.hypot(flat.x, flat.z);
+    return ankle.set(knee.x + flat.x * run, ankle.y, knee.z + flat.z * run);
+  }
 
   function stanceAt(t, fix) {
     const place = Object.fromEntries(axes.map(axis => [axis, curves[axis](t)])), pins = [], legs = {};
@@ -99,14 +104,17 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       const knee = from.knee.clone().lerp(to.knee, u);
       if (from.down && to.down && stays) {
         knee.y += raise.knee;
-        // The shin keeps its length as its ends rise and sink.
-        const flat = own.ankle.clone().sub(knee), run = Math.sqrt(Math.max(0, b * b - flat.y ** 2)) / Math.hypot(flat.x, flat.z);
-        own.ankle.set(knee.x + flat.x * run, own.ankle.y, knee.z + flat.z * run);
+        keep(knee, own.ankle, b);
         pins.push({ leg, to: knee, length: a });
         own.knee = knee;
       } else {
         // Where the knee leaves the floor and meets it, at the height measured there.
-        own.ends = [from, to].map(end => end.down ? { ...end, knee: end.knee.clone().setY(end.knee.y + raise.knee) } : end);
+        own.ends = [from, to].map((end, i) => {
+          if (!end.down) return end;
+          const knee = end.knee.clone().setY(end.knee.y + raise.knee), lain = end.ankle.clone().setY(end.ankle.y + (end.on ? 0 : raise.ankle)), ankle = keep(knee, lain.clone(), b);
+          own.ankle.addScaledVector(lain.sub(ankle), i ? -u : u - 1);
+          return { ...end, knee, ankle };
+        });
         const last = own.ends[u < .5 ? 0 : 1].knee, far = hips[leg].distanceTo(last), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
         if (down && grip) pins.push({ leg, to: last, length: mix(far, a, ease(grip)), slack: .3 * (1 - Math.sqrt(grip)) });
         // A straight leg holds the hips back, less and less once its foot is in the air.

@@ -45,6 +45,7 @@ export function createFloorCloth(human, floorY) {
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
   let kept = [], shots = [];
   function undo() {
+    if (state?.floor === own) state.floor = null;
     for (const net of nets) net.undo();
     if (!kept.length) return;
     worn.quietly(() => {
@@ -278,6 +279,6 @@ export function createFloorCloth(human, floorY) {
       }
     });
   }
-  const own = { nets, lap, follow, wayOut, bed, lay, undo, dispose() { undo(); if (state?.floor === own) state.floor = null; } };
+  const own = { nets, lap, follow, wayOut, bed, lay, undo, dispose: undo };
   return own;
 }
