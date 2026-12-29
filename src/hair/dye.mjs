@@ -112,8 +112,8 @@ const COVER = {
     return 1 - smoothstep(off, .5 * width - 3, .5 * width + 3);
   })),
   split: ({ side }) => s => +(s.side === side),
-  // Below parted hair the roots stay hidden, so none show through where a lock lies on top.
-  under: ({ height }) => ({ low, falls }, d) => (1 - smoothstep(low, height - .03, height + .03)) * (falls ? smoothstep(d, 50, 110) : 1),
+  // Parted hair hides the first ten centimetres or so, so none of them show between the locks on top.
+  under: ({ height }) => ({ low, falls }, d, long) => (1 - smoothstep(low, height - .03, height + .03)) * (falls ? smoothstep(d, min(90, .4 * long), min(150, .7 * long)) : 1),
 };
 
 // Bleached hair, which a bright colour washes back to.
