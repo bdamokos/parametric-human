@@ -110,7 +110,7 @@ const safetyGlasses = part('safety_glasses', ['head'], function* ({ local, surfa
   const ears = skin[0].vertices.filter(p => p.z < 26 && p.z > -45 && p.y < y0 + 28 && p.y > y0 - 50 && abs(p.x) > skull(p.z, p.y) + 2.5);
   const top = min(y0 + 24, ears.reduce((y, p) => max(y, p.y), y0 + 6)), back = ears.reduce((z, p) => min(z, p.z), -16);
   const start = plan(.93, hinge - 3, thick + .9), level = top + 2.6, corner = clamp(back + 4, -23, -14);
-  const way = [start, v(0, lerp(start.y, level, .5), lerp(start.z, corner, .4)), v(0, level, lerp(start.z, corner, .78)), v(0, level - .8, corner + 3), v(0, level - 7, corner - 6), v(0, level - 21, corner - 14)];
+  const way = [start, v(0, lerp(start.y, level, .5), lerp(start.z, corner, .4)), v(0, level, lerp(start.z, corner, .78)), v(0, level - .8, corner + 3), v(0, level - 7, corner - 6), v(0, level - 17.5, corner - 12)];
   const drawn = new CatmullRomCurve3(way, false, 'centripetal'), stations = range(0, 1, 40).map(t => drawn.getPoint(t));
   const half = t => lerp(6.4, 2.5, smoothstep(t, .02, .62)) - .6 * smoothstep(t, .8, 1);
   const gauge = t => lerp(1.7, .95, smoothstep(t, 0, .6));
