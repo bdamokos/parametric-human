@@ -441,17 +441,19 @@ export function shoulderWork() {
         if (!(yield* clean()) && kept.length) continue;
         if (fabric.carried) {
           press();
-          // Where the sheet would meet itself it goes less far.
-          const from = now.slice(), much = new Float64Array(size).fill(1);
-          bow();
-          const to = now.slice();
-          for (let round = 0; round < 9; round++) {
-            const crossed = tangled(now, index);
-            if (!crossed.size) break;
-            for (const n of crossed) much[n] = 0;
-            for (let ring = 0; ring < 8; ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) much[n] = min(much[n], much[m] + .12);
-            for (let i = 0; i < count; i++) now[i] = from[i] + (round < 8 && smoothstep(much[floor(i / 3)], 0, 1)) * (to[i] - from[i]);
-            yield;
+          // Where the sheet would meet itself it goes less far, and a little further each time.
+          for (let turn = 0; turn < 6; turn++) {
+            const from = now.slice(), much = new Float64Array(size).fill(1);
+            bow();
+            const to = now.slice();
+            for (let round = 0; round < 9; round++) {
+              const crossed = tangled(now, index);
+              if (!crossed.size) break;
+              for (const n of crossed) much[n] = 0;
+              for (let ring = 0; ring < 8; ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) much[n] = min(much[n], much[m] + .2);
+              for (let i = 0; i < count; i++) now[i] = from[i] + (round < 8 && smoothstep(much[floor(i / 3)], 0, 1)) * (to[i] - from[i]);
+              yield;
+            }
           }
         }
         return { shape: now, part };
