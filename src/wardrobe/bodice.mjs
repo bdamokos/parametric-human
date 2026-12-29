@@ -94,8 +94,8 @@ function patternMesh() {
 
 // Ease the sleeve head into its shorter armhole. Relax over several
 // rows on either side of the seam while keeping the neckline pinned. At the bottom of
-// an armhole, where front, back, side and sleeve meet, the seam eases along itself:
-// what lies round it there is not even, and would draw the curve to a point.
+// an armhole, where front, back, side and sleeve meet, the seam eases mostly along
+// itself: what lies round it there is not even, and would draw the curve to a point.
 function easeShoulder(geometry, inset, pit, level, wrap, full, rings = []) {
   const pos = geometry.attributes.position, tri = geometry.index.array;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(pos, i));
@@ -118,7 +118,7 @@ function easeShoulder(geometry, inset, pit, level, wrap, full, rings = []) {
   for (const ring of rings) {
     const foot = ring.reduce((low, i) => min(low, points[i].y), Infinity);
     ring.forEach((i, k) => {
-      const stitch = patch.get(i), low = 1 - smoothstep(points[i].y - foot, .02, .06);
+      const stitch = patch.get(i), low = .6 * (1 - smoothstep(points[i].y - foot, .02, .06));
       if (stitch && low) stitch.seam = { low, beside: [points[ring.at(k - 1)], points[ring[(k + 1) % ring.length]]] };
     });
   }
@@ -185,7 +185,7 @@ export function* bodice(ctx, cover) {
   if (stretch) yield* relaxingJersey(rows, ctx.spec.weave);
   // The armhole of a soft top is cut round at the bottom. Draw the cloth up where the
   // edges of the front and the back would meet in a point above the side seam.
-  const { setIn, raglan, weave } = ctx.spec, tailored = weave === 'hopsack', round = setIn || tailored ? 0 : .006;
+  const { setIn, raglan, weave } = ctx.spec, tailored = weave === 'hopsack', round = setIn || tailored ? 0 : .009;
   const curve = (amount, h) => (hypot(h, round) - h) * smoothstep(amount, .78, 1);
   for (const course of rows.reverse()) {
     const next = [];
@@ -253,8 +253,7 @@ export function* bodice(ctx, cover) {
         // the armhole shallow at the front and leave room for the blade.
         const hollow = fitted ? .021 : .023 + .006 * heavy;
         const scoop = setIn ? .009 : hollow;
-        // The arm presses the lower end of the armhole in with the side of the chest.
-        const sideX = lerp(last.width, radius, t) - scoop * arch - (round && .0035 * (1 - smoothstep(t, 0, .2)));
+        const sideX = lerp(last.width, radius, t) - scoop * arch;
         const crown = tailored ? .082 : close ? .073 : (ctx.spec.long ? .080 : .082) + .010 * heavy;
         const edgeShare = setIn ? smoothstep(amount, .58, 1) : 0;
         const progression = sin(amount * PI / 2);
