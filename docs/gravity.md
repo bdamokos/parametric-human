@@ -49,9 +49,11 @@ function advance(t, dt) {
 }
 ```
 
-With a positive downward component, `planFootsteps` uses that component for its speed and stride timing. Floors and sole contacts stay in world space. A tilted field adds a bounded upstream lean. In weightlessness the plan has `kind: 'float'` and no steps. The start and target may include a Y offset from the pelvis's upright height. `speed` sets the translation speed in m/s and defaults to 0.25. For a float in place, omit `targetPos`. Plan from a new starting point to change the drift direction.
+With a positive downward component, `planFootsteps` uses that component for its speed and stride timing. Floors and sole contacts stay in world space. A tilted field adds a bounded upstream lean. In weightlessness the plan has `kind: 'float'` and no steps, and a `mood` changes nothing. The start and target may include a Y offset from the pelvis's upright height. `speed` sets the translation speed in m/s and defaults to 0.25. For a float in place, omit `targetPos`. Plan from a new starting point to change the drift direction.
 
 For a seek or cut, pose the skeleton first, then call `cloth.settle()`, `hair.settle()` and `jewellery.settle()`. Dispose these controllers when finished. Cloth and hair keep their attachments, and the jewellery retains its joint and link constraints.
+
+Four parts use Earth's gravity in any field: skirts spread on the floor, jumps and throws, scooters, and the fall of a front worn open.
 
 ## Individual loads
 

@@ -25,7 +25,7 @@ import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
-import { createChannelMixer, createIdleLife, planFluid, shiver } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, evaluatePassenger, planFluid, planPassenger, shiver } from 'parametric-human/solvers';
 import { fitCarDriver } from 'parametric-human/solvers/driving';
 import { planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
 import { fitScooterRider } from 'parametric-human/solvers/scooter';
@@ -40,6 +40,7 @@ import { planFixture } from 'parametric-human/solvers/fixtures';
 import { createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { planGesture } from 'parametric-human/solvers/gestures-physio';
 import { planHabit } from 'parametric-human/solvers/habits';
+import { planSitting } from 'parametric-human/solvers';
 import { planLounging } from 'parametric-human/solvers/lounging';
 import { planLying } from 'parametric-human/solvers/lying';
 import { createQueueActor, describeQueuer, planClip } from 'parametric-human/solvers/queue';
@@ -178,6 +179,11 @@ const mixed = ill => [
   createIdleLife({ seed: 3 }).sample(1, { face: { expressions: ill.morphs } }).pose,
   shiver(ill, 1),
 ];
+let gestured;
+const gestures = () => gestured ??= ['yawn', 'cough', 'sneeze', 'stretch'].map(kind => {
+  const plan = planGesture(assembleHuman(syntheticHuman(), { level: 'crowd' }), { kind, ...kind !== 'stretch' && { cover: false } });
+  return { kind, pose: plan.pose(.5 * plan.duration) };
+});
 const refusesReflexes = figure => {
   const refusal = { name: 'RangeError', message: /^The reflex \w+ is for adult figures only/ };
   for (const kind of Object.keys(REFLEXES)) {
@@ -188,6 +194,12 @@ const refusesReflexes = figure => {
     for (const t of [plan.start, plan.end, plan.end + 1]) figure.setPose({ morphs: withReflex({}, plan, t).morphs });
     assert.throws(() => figure.updateControls(pose), refusal, kind);
     assert.throws(() => figure.updateOptics(pose), refusal, kind);
+  }
+  // What an adult's yawn or sneeze returns, whole or in parts.
+  for (const { kind, pose, pose: { fingers, ...rest } } of gestures()) for (const entry of [pose, JSON.parse(JSON.stringify(pose)), { morphs: pose.morphs }, { joints: pose.joints }, ...mixed(rest)]) {
+    const before = figure.skeleton.bones.map(({ quaternion, position }) => [...quaternion.toArray(), ...position.toArray()]);
+    assert.throws(() => figure.setPose(entry), refusal, kind);
+    assert.deepEqual(figure.skeleton.bones.map(({ quaternion, position }) => [...quaternion.toArray(), ...position.toArray()]), before, kind + ' moved the figure');
   }
   const { morphs, joints } = sampleReflex(retching, sick);
   for (const pose of [{ morphs }, { joints }]) assert.throws(() => planManipulation(figure, OBJECTS.lever, { pose }), refusal);
@@ -292,6 +304,29 @@ for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'c
     figure.dispose();
   });
 }
+
+for (const id of ['child_10', 'child_15_female', 'baby']) test(id + ' sits with crossed legs and folded hands, and says why no hand lies on the knee', { skip: without(id) }, async t => {
+  const baby = id === 'baby', base = await (baby ? loadBaby : loadChild)(file(id)), figure = (baby ? assembleBaby : +id.slice(6, 8) > 13 ? assembleTeenager : assembleChild)(base);
+  t.after(() => figure.dispose());
+  for (const legs of ['knee_over_knee', 'ankle_over_knee']) {
+    const plan = planSitting(figure, { seat: .35, legs });
+    assert.ok(['clasp', 'crossed'].includes(plan.hands), plan.hands);
+    figure.setPose(plan.pose);
+    assert.throws(() => planSitting(figure, { seat: .35, legs, hands: 'thighs' }), { name: 'RangeError', message: /^This figure has no skin under its clothes.*'clasp' or 'crossed'/ });
+  }
+});
+
+test('a seated child refuses reflexes supplied as joints alone', { skip: without('child_10') }, async t => {
+  const child = assembleChild(await loadChild(file('child_10')), { level: 'crowd' });
+  t.after(() => child.dispose());
+  const plan = planPassenger({ human: child, seat: 'wheelchair', motion: { duration: 2, at: () => ({}) } });
+  for (const kind of ['cough', 'sneeze', 'vomit']) {
+    const reflex = planReflex(kind), time = reflex.start + .4 * reflex.duration;
+    const { joints } = sampleReflex(reflex, time);
+    assert.throws(() => evaluatePassenger(child, plan, 1, { pose: { joints } }),
+      { name: 'RangeError', message: new RegExp('^The reflex ' + kind + ' is for adult figures only') });
+  }
+});
 
 test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s', { skip: without('female_base') }, async () => {
   const base = await loadHuman(file('female_base')), figure = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }), shirt = figure.lod[0].find(mesh => mesh.material.name.startsWith('Garment_'));

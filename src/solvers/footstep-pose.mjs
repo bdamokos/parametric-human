@@ -8,6 +8,7 @@ import { resolveGravity } from './gravity.mjs';
 import { planFreeFloat, sampleFreeFloat, poseFreeFloat } from './free-float.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
+import { SPINE } from './walking-mood.mjs';
 import { mixGait } from './walking-profile.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
@@ -552,8 +553,6 @@ function clearBelly(turn, front) {
   for (let i = 0; i < 4; i++) forward = clamp(forward + (front - turn(forward).z) / .4, 0, 1.1);
   return forward;
 }
-// The pelvis stays level, so the chest turns this much for each degree between hips and shoulders.
-const SPINE = 1.5;
 
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.

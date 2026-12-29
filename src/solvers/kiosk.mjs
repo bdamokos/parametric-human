@@ -181,8 +181,9 @@ export function createKioskReach(human, options = {}) {
   const localGeometry = device ? transformPoints(geometry, grip.quaternion, grip.position.clone().multiplyScalar(scale)) : localTip;
   const endpoint = reader.clone().addScaledVector(faceNormal, clearance);
   const candidates = wristCandidates(mode, model, grip, wrist);
+  // Every presentation, the most comfortable first.
   function fitWrist(lean) {
-    let best;
+    const fits = [];
     for (const candidate of candidates) {
       const quaternion = candidate.clone().premultiply(facing);
       const cloud = transformPoints(localGeometry, quaternion, ZERO);
@@ -200,9 +201,9 @@ export function createKioskReach(human, options = {}) {
         + 4 * arm.positionError + 2 * arm.orientationError
         + .055 * Math.abs(arm.wristFlex) + .11 * Math.abs(arm.wristDeviation)
         + .035 * Math.abs(arm.pronation) + .025 * quaternion.angleTo(restingTurn);
-      if (!best || cost < best.cost) best = { lean, goal, quaternion, elbow: arm.elbow, cost };
+      fits.push({ lean, goal, quaternion, elbow: arm.elbow, cost });
     }
-    return best;
+    return fits.sort((a, b) => a.cost - b.cost);
   }
 
   let disposed = false;
@@ -280,16 +281,16 @@ export function createKioskReach(human, options = {}) {
   // bring the shoulder forward before the wrist can turn without the fingers
   // striking the reader. Fit the smallest additional hinge once, then use
   // the same posture throughout the reach, including out-of-order samples.
-  let presentation = fitWrist(reachLean);
-  if (seated && mode === 'watch' && !solve(duration / 2, presentation).contact) {
-    for (let lean = reachLean + 4; lean <= 20; lean += 4) {
+  // Whoever still falls short turns the wrist another way.
+  const reaches = fit => solve(duration / 2, fit).contact, fits = fitWrist(reachLean);
+  let presentation = fits[0];
+  if (!reaches(presentation)) {
+    let other;
+    for (let lean = reachLean + 4; seated && mode === 'watch' && !other && lean <= 20; lean += 4) {
       pose(1, 1, lean);
-      const trial = fitWrist(lean);
-      if (solve(duration / 2, trial).contact) {
-        presentation = trial;
-        break;
-      }
+      other = fitWrist(lean).slice(0, 1).find(reaches);
     }
+    presentation = other ?? fits.slice(1, 12).find(reaches) ?? presentation;
   }
 
   function sample(seconds) {

@@ -9,7 +9,7 @@ import { oxfordStand } from './coat-lapel-shirt.mjs';
 import { turndown } from './coat-lapel-oxford.mjs';
 import { sew } from './notions.mjs';
 import { opening } from './shirt-collars.mjs';
-import { has } from './patterns.mjs';
+import { has, includePatterns } from './patterns.mjs';
 import { upper } from './upper.mjs';
 import { seatedRise } from './pants-block.mjs';
 import { pantsPattern } from './pants.mjs';
@@ -225,7 +225,7 @@ function rollCollar(ctx, at) {
   return { edge, turn, shadow, thickness: .0022 };
 }
 
-export const adaptive = {
+export const adaptive = includePatterns({
   magnetic_shirt: upper({
     magnetic: true, collared: true, color: '#91bfb9', tone: 1, weave: 'cotton',
     long: true, sleeve: .93, ease: .019, neck: -.017,
@@ -260,7 +260,7 @@ export const adaptive = {
     riseAt: seatedRise,
     band: seatedBand, finish: seatedTrim, fold: seatedFold,
   }),
-};
+});
 
 const registered = new WeakSet();
 

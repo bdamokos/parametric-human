@@ -62,6 +62,16 @@ test('moods mix and fade without a jump', () => {
   assert.ok(Object.values(all).every(Number.isFinite) && all.head < 45);
 });
 
+// Tired and loaded, the trunk used to bend by both leans in full, like somebody hurt.
+test('somebody tired under a pack leans further than from either alone, and stays on their feet', () => {
+  const pack = { carrying: { share: .3 } }, trunk = (mood, more) => gait(plan(mood, more)).trunk;
+  const plain = trunk(), tired = trunk('tired'), loaded = trunk(undefined, pack), both = trunk('tired', pack);
+  assert.ok(both > Math.max(tired, loaded) + 1 && both < tired + loaded - plain - 4, [plain, tired, loaded, both].map(a => a.toFixed(1)).join());
+  // Leans the other way still take from each other, and a light load only adds a little.
+  assert.ok(trunk('confident', pack) < loaded - 2 && trunk('tired', { carrying: { share: .3, behind: -.22 } }) < tired);
+  assert.ok(Math.abs(trunk('tired', { carrying: { share: .01 } }) - tired) < .5);
+});
+
 test('the feet stay where they land in every mood, for any walker and on stairs', () => {
   const walkers = [undefined, { age: 82, balance: .5 }, { weaker: { side: 'left', strength: .5 } }];
   for (const [mood, walker, ground] of [...Object.keys(WALKING_MOODS).map((name, i) => [name, walkers[i % 3]]), [{ tired: 1, cold: 1 }, walkers[2]],

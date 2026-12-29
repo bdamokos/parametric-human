@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createIdleLife, measureLegs, planArmMotion, planStanding } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, measureLegs, planArmMotion, planRecovery, planStanding, sampleRecovery } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
 import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -304,6 +304,20 @@ if (bases) test('people of any build fold their arms one way or another, elbows 
     human.dispose();
   }
   assert.ok(seen.size > 1, [...seen].join());
+});
+
+// Folded arms ride on the ribs. Where the hang of a spent body rides with them,
+// the trunk bends by 37 degrees and swings by 17 with every breath.
+if (bases) test('somebody out of breath with folded arms hangs forward a little and does not pump', async () => {
+  for (const family of ['female', 'male']) {
+    const human = assembleHuman(await loadHuman(join(bases, family + '_base.glb')), { level: 'crowd', wardrobe: ['basic_top', 'joggers', 'court_sneaker'] });
+    const standing = planStanding(human, { seed: 4, uses: ['crossed'] }), idle = createIdleLife({ seed: 4, standing, way: 1 }), recovery = planRecovery({ exertion: .95, seed: 7 });
+    const lean = breath => t => idle.sample(t, { pose: { surfaceY: 0 }, ...breath && { breath: sampleRecovery(recovery, t) } }).pose.joints.spine.lean;
+    const over = f => Array.from({ length: 41 }, (_, i) => f(i / 10)), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+    const spent = over(lean(true)), hang = mean(spent) - mean(over(lean(false))), swing = Math.max(...spent) - Math.min(...spent);
+    assert.ok(hang > 4 && hang < 12 && swing < 9, `${family}: hangs by ${hang.toFixed(1)} degrees and swings by ${swing.toFixed(1)}`);
+    human.dispose();
+  }
 });
 
 // A skirt in front of the lap hangs on the legs, and hands planned on the trunk

@@ -1,18 +1,17 @@
 // Bare feet that give way: the arch sinks under weight and rises when the toes bend
 // back, the pads of heel, ball and toes press flat and go out to the sides, and toes
-// grip, lift and fan out. Optional, for adults without shoes. See docs/foot-biomechanics.md.
+// grip, lift and fan out. Optional, for adult feet. See docs/foot-biomechanics.md.
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
-import { dents, mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, dents, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
+import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { upload } from '../shared/upload.mjs';
 import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
 
-// The figures whose feet give way.
-const soft = new WeakSet();
 const { max, min, hypot, atan2, PI } = Math, DEG = PI / 180;
 const inside = (value, low, high, name) => {
   if (!Number.isFinite(value) || value < low || value > high) throw new RangeError(`Expected ${name} from ${low} to ${high}`);
@@ -67,17 +66,19 @@ function surface(mesh, tables, follow) {
   for (const p of place) members[p]++;
   points.forEach(({ table, o }, n) => { for (let k = 0; k < 3; k++) (table.area ??= new Float64Array(3 * table.count))[o + k] = before[3 * place[n] + k] / 6 / members[place[n]]; });
   // The normals as drawn, with those of the shape of this person.
-  const drawn = new Float64Array(3 * points.length), P = new Float64Array(3 * points.length), N = new Float64Array(3 * points.length);
+  const drawn = new Float64Array(3 * points.length);
   points.forEach(({ i }, n) => { for (let k = 0; k < 3; k++) {
-    P[3 * n + k] = position.getComponent(i, k);
-    drawn[3 * n + k] = N[3 * n + k] = normal.getComponent(i, k);
+    drawn[3 * n + k] = normal.getComponent(i, k);
     source.morphAttributes.normal?.forEach((target, m) => { drawn[3 * n + k] += (mesh.morphTargetInfluences?.[m] ?? 0) * target.getComponent(i, k); });
   } });
   // Runs of vertices, with small gaps closed, so that little is sent.
   const ids = points.map(({ i }) => i).sort((a, b) => a - b), ranges = [];
   for (const i of ids) { const last = ranges.at(-1); if (last && 3 * i - last[0] - last[1] < 600) last[1] = 3 * i + 3 - last[0]; else ranges.push([3 * i, 3]); }
-  const write = key => {
+  let key;
+  const drawShape = (key, fromSource = false) => {
+    if (fromSource) copyShape(geometry, source);
     const { position: to, normal: turned } = geometry.attributes, after = key && at(key);
+    const { position, normal } = source.attributes;
     // Triangles that bones fold against each other are not the ones of the bind pose.
     const skin = key && !tables[0].nails;
     if (skin) for (const table of tables) posedAs(table, table.frame);
@@ -86,15 +87,23 @@ function surface(mesh, tables, follow) {
       const s = signs[tables.indexOf(table)];
       let mx = 0, my = 0, mz = 0;
       if (key) { mx = s * (table.moved[o] - table.rest[o]) / 1e3; my = (table.moved[o + 1] - table.rest[o + 1]) / 1e3; mz = (table.moved[o + 2] - table.rest[o + 2]) / 1e3; }
-      to.setXYZ(i, P[3 * n] + mx, P[3 * n + 1] + my, P[3 * n + 2] + mz);
-      let [x, y, z] = [N[3 * n], N[3 * n + 1], N[3 * n + 2]];
+      to.setXYZ(i, position.getX(i) + mx, position.getY(i) + my, position.getZ(i) + mz);
+      let x = normal.getX(i), y = normal.getY(i), z = normal.getZ(i);
       if (key) {
         const q = 3 * place[n], a = hypot(before[q], before[q + 1], before[q + 2]);
         let nx = after[q], ny = after[q + 1], nz = after[q + 2], b = hypot(nx, ny, nz);
         const near = table.nails ? 0 : smooth(.34, .46, table.t[o / 3]);
         if (near && b) {
           const back = wayBack(table, table.frame, o / 3, folded[q], folded[q + 1], folded[q + 2]), c = hypot(...back);
-          if (c) { nx += near * (b * back[0] / c - nx); ny += near * (b * back[1] / c - ny); nz += near * (b * back[2] / c - nz); b = hypot(nx, ny, nz); }
+          if (c) {
+            // Reflecting the right table reverses its triangle winding. Match
+            // that winding before blending in the normal from the posed skin.
+            const area = s * b;
+            nx += near * (area * back[0] / c - nx);
+            ny += near * (area * back[1] / c - ny);
+            nz += near * (area * back[2] / c - nz);
+            b = hypot(nx, ny, nz);
+          }
         }
         if (a && b) {
           // The table is mirrored on one side, which turns its triangles over.
@@ -107,16 +116,25 @@ function surface(mesh, tables, follow) {
       }
       turned.setXYZ(i, x, y, z);
     });
-    upload(to, ranges);
-    upload(turned, ranges);
-    if (mesh.geometry === geometry) follow(mesh, position, key ? to : undefined);
+    upload(to, fromSource ? undefined : ranges);
+    upload(turned, fromSource ? undefined : ranges);
   };
-  mountGeometry(mesh, geometry, source);
-  return { write, dispose() {
-    const shown = mesh.geometry === geometry;
-    releaseShared(geometry, source);
-    if (shown) follow(mesh);
-  } };
+  mountGeometry(mesh, geometry, source, active => {
+    drawShape(active ? key : undefined, true);
+    if (mesh.geometry === geometry) follow(mesh);
+  });
+  return {
+    write(next) {
+      key = next;
+      drawShape(key);
+      shapeChanged(geometry);
+      follow(mesh);
+    },
+    dispose() {
+      releaseShared(geometry, source);
+      follow(mesh);
+    },
+  };
 }
 
 // How far the toes are bent back at the joint of the skeleton, in degrees.
@@ -169,24 +187,29 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   for (const foot of Object.values(sides)) for (const table of foot.tables) findPads(foot, table);
   // Walks measure the soles once, as they are in stance.
   rigFor(skeleton);
-  const follow = (mesh, before, after) => {
-    for (const hook of figure.plugins?.values() ?? []) hook.followFootFit?.(mesh, before, after);
+  const follow = mesh => {
+    const { geometry } = mesh, base = baseGeometry(geometry);
+    for (const hook of figure.plugins?.values() ?? []) {
+      hook.followFootFit?.(mesh, base.attributes.position, geometry === base ? undefined : geometry.attributes.position);
+    }
   };
   const surfaces = [...meshes].map(([mesh, tables]) => surface(mesh, tables, follow));
   for (const foot of Object.values(sides)) for (const table of foot.tables) if (table.near) hangRound(table);
   dents.get(figure)?.press();
   const m = new Matrix4(), p = new Vector3();
-  let last, report;
+  let last, lastBeds, request, report;
   // A pose is set down on the feet as modelled.
   const { setPose } = figure, posed = entry => {
     settle();
     return setPose(entry);
   };
   figure.setPose = posed;
-  soft.add(figure);
+  const refit = () => request && apply(request);
+  footMotion.set(figure, refit);
   function settle() {
     if (!last) return;
     last = undefined;
+    request = undefined;
     dents.get(figure)?.lift();
     for (const one of surfaces) one.write();
     dents.get(figure)?.press();
@@ -205,7 +228,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       }
     });
     const under = level ? () => 1e3 * ground / unit : (x, z) => 1e3 * heights.height(x * unit / 1e3, z * unit / 1e3) / unit;
-    return level ? Object.assign(under, { level: ground }) : under;
+    return { floor: level ? Object.assign(under, { level: ground }) : under, unit };
   }
   // Who stands leans on each foot as far as the body is over it.
   function shareOf(contact) {
@@ -214,17 +237,38 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     return { l: most * own.l / (sum || 1), r: most * own.r / (sum || 1) };
   }
 
+  function followShoes() {
+    if (figure.disposed) return;
+    const beds = footbeds.get(figure);
+    if (beds?.entry === figure.entry) beds?.follow?.(beds);
+  }
+
   function update(state = {}) {
     if (!surfaces.length) throw new Error('These feet are disposed');
     for (const side of Object.keys(state)) if (!SIDES.includes(side)) throw new RangeError('Expected feet l and r, not ' + side);
-    const asked = Object.fromEntries(SIDES.map(side => [side, readState(state[side], side)])), under = measure();
+    const before = report;
+    const next = apply(Object.fromEntries(SIDES.map(side => [side, readState(state[side], side)])));
+    if (next !== before) followShoes();
+    return next;
+  }
+
+  function apply(asked) {
+    const { floor, unit } = measure(), contact = footbeds.get(figure);
+    const beds = contact?.entry === figure.entry ? contact : undefined;
     const key = JSON.stringify([asked, [...frames.l, ...frames.r].map(v => Math.round(1e7 * v))]);
-    if (level && key === last) return report;
+    if (level && key === last && beds === lastBeds) return report;
     last = key;
-    const resting = Object.fromEntries(SIDES.map(side => { const [finest] = sides[side].tables; return [side, restingOn(finest, finest.rest, frames[side], under)]; })), touch = Object.fromEntries(SIDES.map(side => [side, touching(resting[side])]));
+    lastBeds = beds;
+    request = asked;
+    const grounds = Object.fromEntries(SIDES.map(side => {
+      const bed = beds?.[side === 'l' ? 'left' : 'right'];
+      return [side, bed ? (x, z) => max(floor(x, z), 1e3 * bed.height(x * unit / 1e3, z * unit / 1e3) / unit) : floor];
+    }));
+    const resting = Object.fromEntries(SIDES.map(side => { const [finest] = sides[side].tables; return [side, restingOn(finest, finest.rest, frames[side], grounds[side])]; })), touch = Object.fromEntries(SIDES.map(side => [side, touching(resting[side])]));
     const loads = shareOf(Object.fromEntries(SIDES.map(side => [side, max(...Object.values(touch[side]))])));
     report = {};
     for (const side of SIDES) {
+      const under = grounds[side];
       const foot = sides[side], own = { ...asked[side], load: asked[side].load ?? loads[side] }, bent = bentBack(skeleton, foot.bones[1], foot.bones[2]);
       const turns = toesOf(foot, own, frames[side], under), toes = bent + .5 * own.lift[0] + .1 * (own.lift[1] + own.lift[2] + own.lift[3] + own.lift[4]), by = archUnder({ ...own, toes }, foot.arch);
       for (const table of foot.tables) bendFoot(foot, table, by, turns, bent);
@@ -245,12 +289,14 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     dispose() {
       if (!surfaces.length) return;
       if (figure.setPose === posed) figure.setPose = setPose;
-      soft.delete(figure);
+      if (footMotion.get(figure) === refit) footMotion.delete(figure);
       last = undefined;
+      request = undefined;
       dents.get(figure)?.lift();
       for (const one of surfaces.splice(0)) one.dispose();
       dents.get(figure)?.press();
       for (const hook of figure.plugins?.values() ?? []) hook.follow?.();
+      followShoes();
     },
   };
 }
@@ -272,7 +318,7 @@ export function raiseHeels(figure, { l = 0, r = 0 } = {}) {
   const body = heading(rig.pelvis), legs = [['left', l], ['right', r]].map(([side, angle]) => {
     const leg = rig[side], pitch = -angle * DEG, yaw = heading(leg.foot), sole = bend => leg.sole ? leg.sole(pitch, bend).height : leg.ball.y - rolled.y, rolled = leg.ball.clone().applyQuaternion(rotation(X, -pitch));
     // A ball that gives way stays flat under the joint of the toes, and is pressed by all the weight.
-    const up = soft.has(figure) ? leg.ball.y - rolled.y - .002 * leg.ball.z / .12 * Math.sin(min(1, angle / 35) * PI / 2) : sole(-pitch) - (leg.sole ? leg.height : 0);
+    const up = footMotion.has(figure) ? leg.ball.y - rolled.y - .002 * leg.ball.z / .12 * Math.sin(min(1, angle / 35) * PI / 2) : sole(-pitch) - (leg.sole ? leg.height : 0);
     const rise = new Vector3(0, up, leg.ball.z - rolled.z);
     return { leg, pitch, toeBend: -pitch, yaw, rise, ankle: leg.foot.b.getWorldPosition(new Vector3()).add(rise.clone().applyQuaternion(face(yaw))) };
   });

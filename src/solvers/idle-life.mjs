@@ -5,7 +5,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { joinBody, restlessnessOf, sampleAbout, sampleKept, sampleWays, settled, solveStanding, stepAtRest, strideOf } from './standing.mjs';
+import { REST, joinBody, restlessnessOf, sampleAbout, sampleKept, sampleWays, settled, solveStanding, stepAtRest, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -134,13 +134,6 @@ const EARLY = { hips: .14, chest: .06 };
 // way. `bend` moves them by a share of the leg's length for each degree, and
 // `side` moves the head past the chest.
 const LATE = .16, CHEST = .34, HEAD = .4, BEND = .0022, SIDE = .009;
-
-// Nobody balances with the hips right above the ankles. People at ease hang
-// forward on their calves with the trunk upright: the centre of mass is 4.8 cm
-// ahead of the ankles, the hips 6.2 cm (Hasegawa 2017, 136 adults on a force
-// plate). The flesh of these bodies already is 2 to 3 cm ahead. The hips go the
-// rest of the way, a share of the leg's length.
-const REST = .046;
 
 // A free arm never hangs still. It wanders by a centimetre at the hand, swings
 // against the start and stop of a shift (`push`, in g to the left) and is
@@ -317,7 +310,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       }
     }
     // Every burst of a laugh tosses the shoulders and bends the trunk forward.
-    const jolt = finite(breath.jolt ?? 0), slump = rides * finite(breath.slump ?? 0);
+    const jolt = finite(breath.jolt ?? 0), slump = finite(breath.slump ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
       joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (rides * finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] + (mood ? minds * mood.lift : 0),

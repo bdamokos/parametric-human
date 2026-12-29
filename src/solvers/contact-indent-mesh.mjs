@@ -1,5 +1,6 @@
 import { Float32BufferAttribute, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
-import { releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { upload } from '../shared/upload.mjs';
 import { extendGeometry, refine } from './contact-indent-refine.mjs';
 
 export function sample(mesh, fields = []) {
@@ -27,7 +28,7 @@ function copy(source, old) {
       for (let k = 0; k < source.itemSize; k++) target.array[i * source.itemSize + k] = source.getComponent(i, k);
     }
   }
-  target.needsUpdate = true;
+  upload(target);
   return target;
 }
 
@@ -102,6 +103,41 @@ function prepare(geometry, source, painted, previous) {
   return colorBuffer;
 }
 
+// Preserve the contact's change as its source moves. New vertices take the
+// same interpolated source position and normal as they did when refined.
+function followSource(geometry, source, edges) {
+  const nested = baseGeometry(source) !== source;
+  const channels = ['position', 'normal', 'color'].filter(name =>
+    source.attributes[name] && geometry.attributes[name] !== source.attributes[name]);
+  const layers = channels.map(name => {
+    const target = geometry.attributes[name], size = target.itemSize;
+    let delta, rest;
+    function read() {
+      const current = source.attributes[name];
+      rest ??= new Float32Array(target.count * size);
+      for (let i = 0; i < current.count; i++) {
+        for (let k = 0; k < size; k++) rest[i * size + k] = current.getComponent(i, k);
+      }
+      for (let e = 0, i = current.count; e < edges.length; e += 2, i++) {
+        for (let k = 0; k < size; k++) rest[i * size + k] = .5 * (rest[edges[e] * size + k] + rest[edges[e + 1] * size + k]);
+      }
+    }
+    if (nested) {
+      read();
+      delta = Float32Array.from(rest, (value, n) => target.getComponent(Math.floor(n / size), n % size) - value);
+    }
+    return active => {
+      read();
+      for (let i = 0; i < target.count; i++) for (let k = 0; k < size; k++) {
+        const n = i * size + k;
+        target.setComponent(i, k, rest[n] + (active ? delta?.[n] ?? 0 : 0));
+      }
+      upload(target);
+    };
+  });
+  return active => { for (const lay of layers) lay(active); };
+}
+
 export function paint({ mesh, before, points, index, shadow, refinement }, previous) {
   const source = mesh.geometry, base = source.attributes;
   const { moved, around } = changes(before, points, index);
@@ -164,7 +200,8 @@ export function paint({ mesh, before, points, index, shadow, refinement }, previ
     }
     geometry.boundingBox = geometry.boundingSphere = null;
     if (previous && !reuse) releaseShared(previous.geometry, previous.source);
-    return { mesh, source, geometry, colorBuffer, refined: !!refinement };
+    return { mesh, source, geometry, colorBuffer, refined: !!refinement,
+      refresh: followSource(geometry, source, refinement?.edges ?? []) };
   } catch (error) {
     if (geometry !== previous?.geometry) releaseShared(geometry, source);
     throw error;
