@@ -18,7 +18,7 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
   for (let j = 0; j <= DOWN; j++) {
     const y = j / DOWN, settle = ease(land * (1 + y * .48)), angle = settle * PI / 2;
     const laid = mix(settle, 1, release), trail = sin(PI * y);
-    const length = (far - near) * mix(.65, 1, open);
+    const length = (far - near) * mix(.48, 1, open);
     for (let i = 0; i <= ACROSS; i++) {
       const x = i / ACROSS, side = 2 * x - 1;
       const folded = x < 1 / 3 ? 3 * x : x < 2 / 3 ? 2 - 3 * x : 3 * x - 2;
@@ -35,7 +35,9 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
       const contact = laid * (1 - tent * (1 - release));
       p.x = mix(p.x, side * half, contact);
       p.z = mix(p.z, mix(near, far, y), contact);
-      p.y = mix(p.y, rows[j][i] + scale * (.0025 * (1 + crease) + .002 * sin(9 * x + 5 * y)), contact);
+      const loose = (.003 + .008 * y ** 3) * (paper ? .5 : 1);
+      const wrinkle = .002 * (1 + crease) + loose * (.68 + sin(17 * x + 4 * y) * cos(10 * x - 5 * y));
+      p.y = mix(p.y, rows[j][i] + scale * Math.max(0, wrinkle), contact);
       p.y = Math.max(p.y, high(p.x, p.z) + .0045 * scale);
       p.applyQuaternion(turn).add(origin).toArray(positions, offset(i, j));
     }
@@ -45,42 +47,51 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
 
 // The short flap doubles back over the pads. Its working edge follows the
 // lips, nostrils or lower lid. The loose end hangs down on the other side of
-// the pinch. As it is folded away the bottom edge turns up into the hand.
-export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pull, across, normal, down, wipe }) {
+// the pinch. As it is folded away the outside wing folds over the other.
+export function gathered({ grip, turn, scale, kind, contact, fold, side, sway, box, pull, across, normal, down, wipe }) {
   const tissue = kind === 'tissue', paper = kind === 'paper_napkin', positions = buffer();
   const p = v(), free = v(), slot = v(), dir = v(0, 0, 1).applyQuaternion(turn);
   const bunch = tissue ? contact.reach : 0;
-  const width = tissue ? .056 - .013 * bunch : .065, length = tissue ? .111 - .033 * bunch : .139;
+  const width = tissue ? .052 : .064, length = tissue ? .105 : .128;
+  const press = wipe ? contact.reach : 0;
   for (let j = 0; j <= DOWN; j++) {
     const y = (j - GRIP) / (DOWN - GRIP), flap = Math.max(0, -3 * y), end = Math.max(0, y);
     for (let i = 0; i <= ACROSS; i++) {
       const x = 2 * i / ACROSS - 1, at = offset(i, j);
-      const furrow = paper ? abs(sin(PI * 3 * x)) - .5 : sin(10 * x + 2 * y) + .4 * cos(18 * x - 4 * y);
+      const bias = x * side, off = x + .19 * y * y - .12 * y * x * x;
+      const furrow = paper ? abs(sin(PI * (2.6 * off + .13 * y))) - .5
+        : sin(9 * off + 2 * y) + .4 * cos(15 * off - 4 * y);
       const crinkle = tissue ? .0016 * sin(22 * x - 9 * y) * cos(6 * x + 16 * y) : 0;
-      const wide = .023 + end * (width - .023) - .014 * fold * end;
-      const depth = (.006 * furrow + crinkle) * (abs(x) + end)
-        + .011 * bunch * end * sin(5 * x + 7 * y);
-      const corner = sin(PI * end) * fold;
-      p.copy(grip).addScaledVector(across, x * wide * scale);
-      p.addScaledVector(normal, scale * (depth + .019 * corner + .009 * x * x));
+      const wide = .023 + (width - .023) * sin(1.63 * end) * (1 - .16 * bunch);
+      const depth = (.006 * furrow + crinkle) * (abs(x) + end) * (1 - .74 * press)
+        + .008 * bunch * end * sin(5 * x + 7 * y);
+      // Fold the outside wing across the hanging sheet along a diagonal
+      // crease. The hem keeps its length when the free corner turns over.
+      const wing = Math.max(0, bias - .27 + .34 * end) * wide;
+      const angle = fold * (2.58 + .28 * end);
+      const dx = x * wide + side * (wing * (cos(angle) - 1) + end * (.016 * sin(PI * end) - .024 * end));
+      p.copy(grip).addScaledVector(across, dx * scale);
+      p.addScaledVector(normal, scale * (depth + wing * sin(angle) + .008 * x * x));
       if (flap) {
         const edge = contact.edge(x, flap);
         if (contact.face) {
           // Carry the width of the grip through the start of the crease.
-          edge.addScaledVector(across, x * wide * scale * (1 - ease(flap / .6)));
-          p.copy(edge).addScaledVector(normal, scale * depth * (1 - ease(flap / .6)));
+          const base = 1 - mix(flap, Math.min(1, flap / .7), ease((contact.reach - .79) / .21));
+          edge.addScaledVector(across, dx * scale * base);
+          p.copy(edge).addScaledVector(normal, scale * base * (depth + wing * sin(angle) + .008 * x * x));
         } else p.lerp(edge, flap).addScaledVector(normal, .008 * scale * sin(PI * flap) * (1 + .35 * furrow));
       } else if (wipe) {
         // Turn over the palm and towards the heel before draping down.
         // Leave the short flap to run over the pads in the other direction.
-        const reach = 1 - Math.exp(-5 * end);
-        const rest = .036 * reach + .012 * end, hang = length * end * (1 - .66 * fold * end);
-        p.addScaledVector(down, scale * mix(hang, rest, contact.reach));
-        p.addScaledVector(normal, -scale * end * (.026 + .059 * contact.reach));
+        const rest = .043 * (1 - Math.exp(-7 * end)) + .014 * end;
+        const hang = end * (length - .016 * x * x + .011 * bias);
+        p.addScaledVector(down, scale * mix(hang, rest, press));
+        p.addScaledVector(normal, -scale * end * (.018 + .069 * press));
       } else {
-        const drop = length * end * (1 - .66 * fold * end) + .009 * bunch * end * sin(6 * x + 4 * y);
-        p.addScaledVector(down, scale * (drop + end * (.009 * sin(5 * x + 1) - .01 * x * x)));
-        p.addScaledVector(dir, scale * end * (.025 + .04 * sway));
+        const hem = .012 * sin(4 * off + 1) - .018 * bias - .013 * x * x;
+        const drop = end * (length + hem - .012 * bunch + .006 * bunch * sin(6 * x + 4 * y));
+        p.addScaledVector(down, scale * drop);
+        p.addScaledVector(dir, scale * end * (.025 + .033 * sway + .014 * sin(5 * y + 2 * x)));
       }
       if (box && pull < 1) {
         // Only the part between the slot and the pinch is visible at first.

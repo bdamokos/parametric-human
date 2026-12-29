@@ -135,7 +135,9 @@ for (const [family, build, hand] of [['female', 'lean', 'right'], ['male', 'broa
         }
         if (action === 'hand_wipe' || action === 'mouth_wipe') {
           const start = napkinAt(contact), mid = napkinAt((contact + release) / 2);
-          const edge = state => vertex(state, ACROSS / 2, action === 'hand_wipe' ? 0 : 4);
+          // The point of greatest pressure moves within the short flap.
+          const edge = state => Array.from({ length: GRIP }, (_, j) => vertex(state, ACROSS / 2, j))
+            .reduce((a, b) => a.distanceToSquared(state.target) < b.distanceToSquared(state.target) ? a : b);
           for (const state of [start, mid]) assert.ok(edge(state).distanceTo(state.target) < .01, 'the working fold floats away');
           assert.ok(edge(start).distanceTo(edge(mid)) > (action === 'hand_wipe' ? .05 : .015), 'the wipe stays in one place');
         }
@@ -154,7 +156,12 @@ for (const [family, build, hand] of [['female', 'lean', 'right'], ['male', 'broa
         assert.ok(vertex(last, ACROSS / 2, DOWN).y > box.root.position.y);
         box.dispose();
       }
-      napkinAt(duration);
+      const lowered = napkinAt(duration);
+      if (!lap && action !== 'tissue_pull') {
+        const grip = vertex(lowered, ACROSS / 2, GRIP);
+        const hem = vertex(lowered, ACROSS / 2, DOWN);
+        assert.ok(grip.y - hem.y > .075, 'the hanging hem retracts into the hand when folded');
+      }
       napkinAt(.127);
       const again = napkinAt(time);
       assert.ok(again.positions.every((x, i) => x === first.positions[i]), action + ' depends on playback order');

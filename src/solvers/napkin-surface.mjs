@@ -122,18 +122,19 @@ export function lapOf(human, origin, turn, scale, paper) {
     return v(x, z, y);
   }, /^(thigh|calf|pelvis|spine_01)/, name => name === 'Human_skin' || name.startsWith('Garment_'));
   const knees = ['l', 'r'].map(s => local(at(human.bones['calf_' + s])));
-  const far = Math.min(...knees.map(p => p.z)) * .98;
-  if (far < .21 * scale) throw RangeError('Lap placement needs a seat with the knees in front');
+  const knee = Math.min(...knees.map(p => p.z));
+  const far = knee + (paper ? .088 : .101) * scale;
+  if (knee < .21 * scale) throw RangeError('Lap placement needs a seat with the knees in front');
   // A shirt or the abdomen can project farther than the hip. Begin beyond
   // the last such overhang so the rear hem cannot catch on it on the way down.
-  let near = .4 * far;
-  for (let z = near; z < .69 * far; z += .003 * scale) {
+  let near = .4 * knee;
+  for (let z = near; z < .69 * knee; z += .003 * scale) {
     for (let i = -16; i <= 16; i++) if (high(i * .01 * scale, z) > .166 * scale) {
       near = z + .012 * scale;
       break;
     }
   }
-  const half = clamp(Math.max(...knees.map(p => Math.abs(p.x))) + .079 * scale, .195 * scale, .245 * scale);
+  const half = clamp(Math.max(...knees.map(p => Math.abs(p.x))) + .105 * scale, .216 * scale, .262 * scale);
   // A row under tension bridges the gap between the thighs. Relax the slope
   // over unsupported edges too, with a stiffer bend for a sheet of paper.
   const rows = [], dx = 2 * half / ACROSS;
@@ -141,7 +142,7 @@ export function lapOf(human, origin, turn, scale, paper) {
     const z = near + (far - near) * j / DOWN, floor = [];
     for (let i = 0; i <= ACROSS; i++) {
       const x = i * dx - half;
-      floor.push(Math.max(.02 * scale, high(x, z)) + .0045 * scale);
+      floor.push(Math.max(-.04 * scale, high(x, z)) + .0045 * scale);
     }
     const row = floor.slice();
     for (let i = 1; i <= ACROSS; i++) row[i] = Math.max(row[i], row[i - 1] - dx);
@@ -151,6 +152,13 @@ export function lapOf(human, origin, turn, scale, paper) {
       for (let i = 1; i < ACROSS; i++) row[i] = Math.max(floor[i], (copy[i - 1] + copy[i + 1]) / 2 - .00012);
     }
     rows.push(row);
+  }
+  // Beyond the knees the hem can hang. Carry the weight across the
+  // front of each knee and limit the bend at the last supported row.
+  const dz = (far - near) / DOWN;
+  for (let i = 0; i <= ACROSS; i++) {
+    for (let j = 1; j <= DOWN; j++) rows[j][i] = Math.max(rows[j][i], rows[j - 1][i] - 1.45 * dz);
+    for (let j = DOWN - 1; j >= 0; j--) rows[j][i] = Math.max(rows[j][i], rows[j + 1][i] - dz);
   }
   for (let pass = 0; pass < 12; pass++) {
     for (let i = 0; i <= ACROSS; i++) {
