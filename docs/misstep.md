@@ -26,7 +26,7 @@ All calls are for adult figures only. Lengths are in metres, times in seconds, a
 
 | `kind` | What happens |
 | --- | --- |
-| `heel_clip` | A trailing step or misstep clips the back of the heel mid-stride: immediate ankle dorsiflexion catch, quick protective micro-hop and shorter recovery stride, torso pitch-check, arm counter-swing, head glance back toward the heel, and smooth return to steady gait. |
+| `heel_clip` | A trailing step or misstep clips the back of the heel mid-stride: immediate ankle dorsiflexion catch, quick protective micro-hop and slightly shorter recovery stride, torso pitch-check, arm counter-swing, head glance back toward the heel, and smooth return to steady gait. |
 | `toe_catch` | The swinging toe scuffs a lip or curb (`lipHeight`, 0.005–0.06 m): brief foot stall, rapid hip and knee lift over the lip, forward trunk lean check, contralateral arm flare, wider recovery step, and return to walk. |
 | `suitcase_clip` | Pulling a wheeled suitcase (`trolleyCase`, `spinnerCase`, or a custom luggage record) during a slowdown or slight turn: the bag nose or wheel clips the trailing heel, triggering suitcase jolt and damped yaw wobble, pulling-arm tug with wrist compliance, a side-step clear of the bag, a glance back, and smooth re-alignment. |
 
@@ -47,7 +47,7 @@ All calls are for adult figures only. Lengths are in metres, times in seconds, a
 | `suitcase` | Luggage record (`trolleyCase`, `spinnerCase`, or compatible object) | `trolleyCase` |
 | `turn` | Subtle turn angle in radians for `suitcase_clip` | `-0.14 * sign(hand)` |
 | `lipHeight` | Curb or lip height in metres for `toe_catch` | `0.025` |
-| `settleToStance` | Settle into a standing stance after recovery | `false` |
+| `settleToStance` | Stop soon after the recovery: the planned walk is 3.8 m unless you give `distance` | `false` |
 | `surfaceY` | Floor height in metres | `0` |
 | `seed` | Deterministic variation seed | `1` |
 

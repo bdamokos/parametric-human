@@ -239,17 +239,18 @@ function measurePullGeometry(skeleton, suitcase) {
     const r = suitcase.wheels.fixed.r;
     const reach = 0.92 * (arms.upper + arms.fore) + 0.78 * arms.palm;
     const back = 0.22 * reach;
-    const targetGripY = clamp(shoulderY - Math.sqrt(Math.max(0.04, reach * reach - back * back)), 0.55, 0.95);
+    // Outboard offset keeps the suitcase clear of the leg; the arm slants out to it.
+    const steadyAside = hipHalf + 0.09 + w * 0.5;
+    const out = steadyAside - (shoulderBone ? Math.abs(worldPos(shoulderBone).x - worldPos(rig.pelvis.b).x) : hipHalf);
+    const targetGripY = clamp(shoulderY - Math.sqrt(Math.max(0.04, reach * reach - back * back - out * out)), 0.55, 0.95);
     const along = Math.max(0.25, pull.length - r);
     const tilt = Math.acos(clamp((targetGripY - r) / along, 0.35, 0.92));
-    // Outboard offset keeps suitcase well clear of leg during steady walk.
-    const steadyAside = hipHalf + 0.14 + w * 0.5;
     const steadyBehind = back + along * Math.sin(tilt) + 0.05;
     return { isFixed: true, r, w, h, d, along, tilt, steadyAside, steadyBehind, armReach, shoulderY, hipHalf, arms };
   }
   const r = suitcase.wheels.casters.r;
-  const steadyAside = hipHalf + 0.14 + w * 0.5;
-  const steadyBehind = 0.18;
+  const steadyAside = hipHalf + 0.12 + w * 0.5;
+  const steadyBehind = 0.13;
   return { isFixed: false, r, w, h, d, along: pull.length, tilt: 0, steadyAside, steadyBehind, armReach, shoulderY, hipHalf, arms };
 }
 
@@ -312,7 +313,7 @@ function rawSuitcasePose(plan, t, pelvisPos, yaw) {
     // Trailing person pulls suitcase back and swerves it outboard on contact.
     const swerve = pulse(tau, 0.02, 0.32, 1.35, 2.05);
     const pullBack = pulse(tau, 0.0, 0.24, 1.20, 1.95);
-    aside += hk * 0.14 * s * swerve;
+    aside += hk * 0.09 * s * swerve;
     behind += 0.16 * s * pullBack;
     wobbleYaw = -hk * 0.18 * s * swerve;
     jolt = pullBack;
@@ -325,7 +326,7 @@ function rawSuitcasePose(plan, t, pelvisPos, yaw) {
     const decay = tau > 0 ? Math.exp(-3.2 * tau) * Math.sin(13.5 * tau) : 0;
     const wobbleEnv = rise(tau, 0.0, 0.06) * (1 - rise(tau, 1.25, 1.80));
 
-    aside += -hk * 0.16 * s * creep + hk * 0.14 * s * swerveOut;
+    aside += -hk * 0.16 * s * creep + hk * 0.08 * s * swerveOut;
     behind += -0.20 * s * creep + 0.12 * s * joltPulse;
     wobbleYaw = hk * 0.28 * s * decay * wobbleEnv - hk * 0.12 * s * swerveOut;
     wobbleRoll = -hk * 0.075 * s * decay * wobbleEnv;
@@ -510,12 +511,13 @@ function enforceSuitcaseClearance(skeleton, plan, pose, leftVec, ahead, tau) {
   let info = measureLegSuitcaseClearance(skeleton, suitcase, bounds, xform.position, xform.quaternion);
 
   // Smoothly push outboard + slightly aft if closer than desiredGap.
-  for (let pass = 0; pass < 4; pass++) {
+  const [out, aft] = plan.pullGeo.isFixed ? [0.65, 0.76] : [0.96, 0.28];
+  for (let pass = 0; pass < 6; pass++) {
     const deficit = smoothExcess(desiredGap - info.minClearance, 0.008);
     if (deficit <= 1e-6) break;
-    // Push mainly outboard (65%) and aft (76%) for smooth, natural separation.
-    adjusted.x += leftVec.x * (hk * 0.65 * deficit) - ahead.x * (0.76 * deficit);
-    adjusted.z += leftVec.z * (hk * 0.65 * deficit) - ahead.z * (0.76 * deficit);
+    // A case behind the walker gives way aft and outboard, one beside them mostly outboard.
+    adjusted.x += leftVec.x * (hk * out * deficit) - ahead.x * (aft * deficit);
+    adjusted.z += leftVec.z * (hk * out * deficit) - ahead.z * (aft * deficit);
     xform = composeSuitcaseTransform(adjusted, suitcase);
     info = measureLegSuitcaseClearance(skeleton, suitcase, bounds, xform.position, xform.quaternion);
   }
@@ -538,68 +540,62 @@ function posePullingArm(skeleton, plan, suitcaseState, yaw, tau) {
   const gripLocal = new Vector3(0, pull.length, pull.z);
   const grip = gripLocal.clone().applyQuaternion(suitcaseState.quaternion).add(suitcaseState.position);
 
-  // If jolt/side-step pulls handle near full arm reach, let suitcase yield slightly
-  // toward the shoulder reach sphere (without violating leg clearance).
-  const maxReach = 0.93 * (pullGeo.arms.upper + pullGeo.arms.fore) + 0.78 * pullGeo.arms.palm;
-  const span = grip.clone().sub(shoulder);
-  const dist = span.length();
-  const over = smoothExcess(dist - maxReach, 0.015);
-  if (over > 1e-5 && dist > 1e-5) {
-    // Move suitcase horizontally toward shoulder by the smooth excess.
-    const pullDir = span.clone().divideScalar(dist);
-    const dx = -pullDir.x * over;
-    const dz = -pullDir.z * over;
-    const trialPos = suitcaseState.position.clone().add(new Vector3(dx, 0, dz));
-    const trialClear = measureLegSuitcaseClearance(skeleton, suitcase, plan.bounds, trialPos, suitcaseState.quaternion);
-    const clearBlend = rise(trialClear.minClearance, 0.004, 0.018);
-    if (clearBlend > 1e-6) {
-      suitcaseState.position.x += dx * clearBlend;
-      suitcaseState.position.z += dz * clearBlend;
-      suitcaseState.pose.x += dx * clearBlend;
-      suitcaseState.pose.z += dz * clearBlend;
-      const updated = measureLegSuitcaseClearance(skeleton, suitcase, plan.bounds, suitcaseState.position, suitcaseState.quaternion);
-      suitcaseState.minClearance = updated.minClearance;
-      grip.copy(gripLocal).applyQuaternion(suitcaseState.quaternion).add(suitcaseState.position);
-    }
-  }
-
   // Smooth pulling-arm tug & wrist compliance pulse on impact.
   const tug = pulse(tau, 0.0, 0.18, 0.30, 0.72) * strength;
   const complianceAngle = 14 * DEG * tug;
 
-  const barOut = new Vector3(1, 0, 0).applyQuaternion(suitcaseState.quaternion).normalize();
-  const toGrip = grip.clone().sub(shoulder);
-  const dir = toGrip.lengthSq() > 1e-6 ? toGrip.normalize() : new Vector3(0, -1, 0);
-
-  let fingerDir;
-  let palmNormal;
-  if (pullGeo.isFixed) {
-    // Hook hand over tilted handle bar from behind/above, with smooth compliance pitch.
-    fingerDir = dir.clone();
-    palmNormal = barOut.clone().cross(fingerDir).normalize();
-    if (palmNormal.y > 0.6) palmNormal.negate();
-    if (complianceAngle) {
-      const compQ = new Quaternion().setFromAxisAngle(barOut, complianceAngle);
-      fingerDir.applyQuaternion(compQ).normalize();
-      palmNormal.applyQuaternion(compQ).normalize();
-    }
-  } else {
-    // Upright spinner handle held from above.
-    const turned = v => v.applyAxisAngle(UP, -yaw);
-    fingerDir = turned(new Vector3(0.24 * hk, -0.72, 0.65).normalize());
-    palmNormal = turned(new Vector3(0, -0.86, -0.50));
-    palmNormal.addScaledVector(fingerDir, -palmNormal.dot(fingerDir)).normalize();
-    if (complianceAngle) {
-      const compQ = new Quaternion().setFromAxisAngle(barOut, -complianceAngle);
-      fingerDir.applyQuaternion(compQ).normalize();
-      palmNormal.applyQuaternion(compQ).normalize();
-    }
-  }
-
   const palmLen = pullGeo.arms.palm;
-  const wristPos = grip.clone()
-    .addScaledVector(fingerDir, -0.84 * palmLen)
-    .addScaledVector(palmNormal, -(pull.radius + 0.017));
+  const barOut = new Vector3(1, 0, 0).applyQuaternion(suitcaseState.quaternion).normalize();
+  // Where the wrist, palm and fingers go for a grip at `at`.
+  const hold = (at) => {
+    let fingerDir, palmNormal;
+    if (pullGeo.isFixed) {
+      // Hook hand over tilted handle bar from behind/above, with smooth compliance pitch.
+      const toGrip = at.clone().sub(shoulder);
+      fingerDir = toGrip.lengthSq() > 1e-6 ? toGrip.normalize() : new Vector3(0, -1, 0);
+      palmNormal = barOut.clone().cross(fingerDir).normalize();
+      if (palmNormal.y > 0.6) palmNormal.negate();
+    } else {
+      // Upright spinner handle held from above.
+      const turned = v => v.applyAxisAngle(UP, -yaw);
+      fingerDir = turned(new Vector3(0.24 * hk, -0.72, 0.65).normalize());
+      palmNormal = turned(new Vector3(0, -0.86, -0.50));
+      palmNormal.addScaledVector(fingerDir, -palmNormal.dot(fingerDir)).normalize();
+    }
+    if (complianceAngle) {
+      const give = new Quaternion().setFromAxisAngle(barOut, pullGeo.isFixed ? complianceAngle : -complianceAngle);
+      fingerDir.applyQuaternion(give).normalize();
+      palmNormal.applyQuaternion(give).normalize();
+    }
+    const wrist = at.clone()
+      .addScaledVector(fingerDir, -0.84 * palmLen)
+      .addScaledVector(palmNormal, -(pull.radius + 0.017));
+    return { wrist, fingerDir, palmNormal };
+  };
+
+  // The suitcase rolls after the hand before the arm is straight, so the elbow
+  // keeps a slight bend and the hand never leaves the bar. The legs come first.
+  let held = hold(grip);
+  const longest = 0.975 * (pullGeo.arms.upper + pullGeo.arms.fore);
+  for (let pass = 0; pass < 3; pass++) {
+    const x = held.wrist.x - shoulder.x, z = held.wrist.z - shoulder.z, y = held.wrist.y - shoulder.y;
+    const flat = Math.hypot(x, z);
+    const over = smoothExcess(flat - Math.sqrt(Math.max(1e-4, longest * longest - y * y)), 0.02);
+    if (over <= 1e-5 || flat <= 1e-5) break;
+    const dx = -x / flat * over, dz = -z / flat * over;
+    const trial = suitcaseState.position.clone().add(new Vector3(dx, 0, dz));
+    const clear = measureLegSuitcaseClearance(skeleton, suitcase, plan.bounds, trial, suitcaseState.quaternion);
+    const share = rise(clear.minClearance, 0.004, 0.018);
+    if (share <= 1e-6) break;
+    suitcaseState.position.x += dx * share;
+    suitcaseState.position.z += dz * share;
+    suitcaseState.pose.x += dx * share;
+    suitcaseState.pose.z += dz * share;
+    grip.x += dx * share;
+    grip.z += dz * share;
+    held = hold(grip);
+  }
+  const { wrist: wristPos, fingerDir, palmNormal } = held;
 
   const elbowPole = shoulder.clone().add(
     new Vector3(0.20 * hk, -0.32, -0.42).applyAxisAngle(UP, -yaw),
@@ -995,7 +991,7 @@ function reactionProfile(plan, t, tWalk) {
     feet[side].dPitch = 20 * DEG * s * earlySnap;
     feet[side].dy = 0.072 * s * variation.lift * swingBell * (1 + 0.30 * (1 - clipU));
     feet[side].dx = k * 0.052 * s * holdSide;
-    feet[side].dz = -0.075 * s * holdSide + 0.035 * s * swingBell;
+    feet[side].dz = -0.045 * s * holdSide + 0.035 * s * swingBell;
 
     // 2. Quick protective micro-hop on stance leg strictly while airborne,
     // returning its small forward advance smoothly during its own next swing.

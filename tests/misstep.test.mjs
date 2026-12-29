@@ -129,6 +129,7 @@ test('suitcase_clip keeps zero suitcase-through-calf penetration, wobbles bag, t
     let maxJolt = 0;
     let maxGlance = 0;
     let maxPelvisShift = 0;
+    let lastElbow = null;
 
     for (let t = 0; t <= actor.duration; t += 1 / 60) {
       const f = actor.sample(t);
@@ -136,6 +137,14 @@ test('suitcase_clip keeps zero suitcase-through-calf penetration, wobbles bag, t
       moveAid(mesh, f.thing);
       assert.ok(f.contact.minGroundClearance >= -1e-6, `${hand}/${record.id} ground penetration`);
       assert.ok(f.contact.minSuitcaseClearance > 0, `${hand}/${record.id} suitcase penetrates leg at t=${t.toFixed(3)}: ${f.contact.minSuitcaseClearance}`);
+      // Catches an arm that locks straight behind the case, snaps in and out of it, or lets go of the bar.
+      human.root.updateMatrixWorld(true);
+      const elbow = f.arms[hand].elbowFlexion;
+      const bar = new Vector3(0, record.pull.length, record.pull.z).applyQuaternion(f.thing.quaternion).add(f.thing.position);
+      assert.ok(elbow > 8, `${hand}/${record.id} pulling arm locks straight at t=${t.toFixed(3)}: ${elbow.toFixed(1)}`);
+      assert.ok(lastElbow === null || Math.abs(elbow - lastElbow) < 14, `${hand}/${record.id} pulling elbow snaps at t=${t.toFixed(3)}`);
+      assert.ok(worldOf(human, `middle_01_${hand[0]}`).distanceTo(bar) < 0.06, `${hand}/${record.id} hand leaves the handle at t=${t.toFixed(3)}`);
+      lastElbow = elbow;
       minBagClearance = Math.min(minBagClearance, f.contact.minSuitcaseClearance);
       maxWobblePos = Math.max(maxWobblePos, f.thing.wobbleYaw);
       maxWobbleNeg = Math.min(maxWobbleNeg, f.thing.wobbleYaw);
