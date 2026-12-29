@@ -20,8 +20,9 @@ export function neighbours(at, cell, most) {
 
 // Skin a fixed list of vertices to world space through the bones they use.
 export function skinner(mesh, ids) {
-  const { skeleton, geometry } = mesh, n = ids.length;
-  const { position, skinIndex, skinWeight } = wornLevels.get(skeleton)?.quietly(() => ({ ...geometry.attributes })) ?? geometry.attributes;
+  const { skeleton } = mesh, n = ids.length;
+  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const worn = wornLevels.get(skeleton), positions = () => mesh.geometry.attributes.position;
   const used = [], starts = new Uint32Array(n + 1), joints = [], weights = [], points = new Float32Array(3 * n);
   const slot = new Map();
   // How far the weights of a point are from one in all.
@@ -41,12 +42,15 @@ export function skinner(mesh, ids) {
   });
   const links = Uint16Array.from(joints), shares = Float32Array.from(weights);
   const m = new Float64Array(12 * used.length), rest = new Float64Array(3 * n);
-  // Cloth moves between calls. A shape made of morphs only changes with them.
+  // Cloth moves between calls. A touch can also give the skin its own copy
+  // of the positions. The knuckles then round out on that copy alone.
   let shape = null, groups = null, stale = true;
   const read = () => {
+    const position = worn ? worn.quietly(positions) : positions();
     const now = mesh.morphTargetInfluences ?? [], morphs = now.some(Boolean);
-    if (morphs && shape?.every((v, i) => v === now[i])) return;
-    shape = morphs ? [...now] : null;
+    if (morphs && shape?.position === position && shape.version === position.version &&
+      shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;
+    shape = morphs ? { position, version: position.version, weights: [...now] } : null;
     if (morphs) {
       for (let i = 0; i < n; i++) Mesh.prototype.getVertexPosition.call(mesh, ids[i], morphed).toArray(rest, 3 * i);
       stale = true;
