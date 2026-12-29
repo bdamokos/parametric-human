@@ -1,4 +1,4 @@
-import { Color, Matrix3, MeshPhysicalMaterial, Vector2, Vector4 } from 'three';
+import { Color, MathUtils, Matrix3, MeshPhysicalMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { softShadow } from '../soft-shadow.mjs';
 import { eyeGLSL, eyeUniforms, IOR } from './anatomy.mjs';
 import { HEIGHT, LOWEST, TILES, WIDTH } from './caustic.mjs';
@@ -280,6 +280,20 @@ function patch(shader) {
     .replace('void main() {', () => (layers.length ? lighting.replace(/ *\/\/@(\w+)\n/g, (_, name) => text(name)) : lighting) + 'void main() {')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       eyeSurface( normal, isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition ) );`);
+}
+
+// What `eyeSurface` works out for the shade of brow, lids and lashes, for a
+// picture that is painted once: the mean of what is left of the sky and of a
+// lamp, at a direction in the frame of the eye.
+const turned = new Vector3();
+export function lidShade({ eyeA, eyeTurn, eyeSpan, eyeLids, eyeRim, eyeYoung }, side, direction) {
+  const { x, y, z } = turned.copy(direction).normalize().applyMatrix3(eyeTurn[side]), { x: left, y: width } = eyeSpan[side], { lerp } = MathUtils;
+  const inward = x * eyeA.x - left, u = MathUtils.clamp(inward / width, 0, 1) * (COLUMNS - 1), i = Math.min(Math.floor(u), COLUMNS - 2), keys = side ? ['z', 'w'] : ['x', 'y'];
+  const [upper, lower] = keys.map(key => lerp(eyeLids[i][key], eyeLids[i + 1][key], u - i)), elevation = Math.atan2(y, Math.max(1e-4, z));
+  const gaps = [upper - elevation, elevation - lower].map(gap => Math.max(1e-5, gap * eyeA.x)), corner = Math.min(Math.max(0, inward), Math.max(0, width - inward));
+  const open = [eyeRim.x, eyeRim.y].reduce((sum, rim, k) => sum + .5 * gaps[k] / Math.hypot(gaps[k], Math.max(0, rim - gaps[k] ** 2 / (2 * eyeA.x))), 0);
+  const shade = [[gaps[0], .80, .64, .0042, .0026], [gaps[1], .28, .22, .0014, .0008], [corner, .50, .34, .0040, .0034]].reduce((left, [gap, most, least, far, near]) => left * (1 - lerp(most, least, eyeYoung) * Math.exp(-gap / lerp(far, near, eyeYoung))), 1);
+  return shade * (1 + Math.max(.04, open) * lerp(.78, .88, eyeYoung)) / 2;
 }
 
 export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0, young = false } = {}) {

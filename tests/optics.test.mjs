@@ -7,6 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { eyeShape, IOR } from '../src/optics/anatomy.mjs';
 import { causticMap, HEIGHT, LOWEST, TILES, WIDTH } from '../src/optics/caustic.mjs';
+import { eyeMaterial, lidShade } from '../src/optics/material.mjs';
 import { irisTone } from '../src/optics/pigment.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -80,6 +81,18 @@ test('the cornea passes the light it does not reflect and throws it across the i
   // A lamp level with the iris, from +x, lights the -x side.
   const side = spread(Math.round(-LOWEST / (1 - LOWEST) * (TILES - 1)));
   assert.ok(side.x < -.12, 'side light centred at ' + side.x);
+});
+
+test('a painted eye is darker under the upper lid and in its corners', () => {
+  // Crowd bakes paint the eye once. With a white as bright at its edge as in the
+  // middle, everybody stared until the full figure took over.
+  const eye = eyeMaterial(eyeShape({ radius: .012, irisAngle: .5 }), irisTone('#3b2417'), {}).userData.eye, at = (yaw, pitch) => lidShade(eye, 0, new Vector3(Math.sin(yaw), Math.tan(pitch) * Math.cos(yaw), Math.cos(yaw)));
+  eye.eyeSpan[0].set(-.010, .020);
+  for (const row of eye.eyeLids) row.set(.25, -.4, .25, -.4);
+  const middle = at(0, -.05), upper = at(0, .24), lower = at(0, -.39), corner = at(.95, -.05);
+  assert.ok(middle > .5 && middle < 1, `the middle gets ${middle} of the light`);
+  assert.ok(upper < .4 * middle, `the edge below the upper lid gets ${upper}, the middle ${middle}`);
+  assert.ok(corner < .8 * middle && lower < middle && lower > upper, `corner ${corner}, lower edge ${lower}`);
 });
 
 test('iris colours stay within the range of living eyes', () => {

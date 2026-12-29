@@ -3,7 +3,7 @@ import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { MAGNIFIED } from './anatomy.mjs';
 import { tracedLight } from './caustic.mjs';
 import { filmEye } from './film.mjs';
-import { eyeMaterial } from './material.mjs';
+import { eyeMaterial, lidShade } from './material.mjs';
 import { paintedEye } from './painted.mjs';
 import { holdTexture, irisMap, irisTone, whiteMap } from './pigment.mjs';
 import { pigments } from '../skin/tone.mjs';
@@ -153,11 +153,15 @@ export function* fitGlobe(figure, recipe, mesh, shape, traced, { own, release })
   mesh.userData.film = { hidden: true, meshes: film.meshes };
   // Other programs can't run the shader, so files hold a picture of the eye.
   mesh.userData.plain = own(paintedEye(mesh, shape, live, figure.atLeast('eyes', 'fine') ? 1024 : 512)).plain;
-  // A crowd bake asks for the colour per vertex, which includes the mean shade
-  // of the lids and lashes.
-  const { eyeSpace } = mesh.geometry.attributes, colours = [0, 1].map(() => flatColours(shape, tone, .8)), at = new Vector3();
-  mesh.userData.tintEye = (side, tone, lens) => { colours[side === 'l' ? 0 : 1] = flatColours(shape, tone, .8, lens); };
-  mesh.userData.colorAt = i => colours[eyeSpace.getW(i) > .5 ? 1 : 0](at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
+  // A crowd bake asks for the colour per vertex, in the shade of the lids and
+  // lashes as they are. A white as bright at its edge as in the middle makes
+  // people stare.
+  const { eyeSpace } = mesh.geometry.attributes, colours = [0, 1].map(() => flatColours(shape, tone)), at = new Vector3();
+  mesh.userData.tintEye = (side, tone, lens) => { colours[side === 'l' ? 0 : 1] = flatColours(shape, tone, 1, lens); };
+  mesh.userData.colorAt = i => {
+    const side = eyeSpace.getW(i) > .5 ? 1 : 0, colour = colours[side](at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
+    return colour.clone().multiplyScalar(lidShade(live.userData.eye, side, at));
+  };
   release(() => {
     delete mesh.userData.film;
     delete mesh.userData.colorAt;
