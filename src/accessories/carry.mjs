@@ -8,6 +8,8 @@ import {
 } from 'three';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
+import { motionStates, wornLevels } from '../shared/cloth.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { hangCharm } from './charm.mjs';
 import { dressedSurfaces, gold, point, tau } from './kit.mjs';
@@ -873,18 +875,26 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
 const hung = ['crossbody_bag', 'messenger_bag'];
 const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
 
+// The side names the hip. The strap crosses to the other shoulder.
+function hipSide(id, side) {
+  if (side === 'l' || side === 1 || hung.includes(id) && side === 'left') return 1;
+  if (side === 'r' || side === -1 || hung.includes(id) && side === 'right') return -1;
+  throw new RangeError(hung.includes(id) ? 'Expected side left (l) or right (r)' : 'Expected side l or r');
+}
+
 // A bag for the library. `design(kit)` adds solid groups and straps in short steps
 // and returns fit(body, map), which places them on the wearer in the current pose.
 function bag(id, sockets, design) {
   return {
     sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
+      const side = hipSide(id, options.side ?? (socket.endsWith('_r') ? 'r' : 'l'));
       const { skeleton } = figure, body = yield* wearer(figure), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
       let charm = null;
       const kit = {
-        side: options.side ?? (socket.endsWith('_r') ? -1 : 1), color: options.color,
+        side, color: options.color,
         finish(name, { swatch: weave, kind, ...settings }) {
           const look = weaves[weave], map = look && figure.atLeast('trim', 'fitted') ? own(swatch(weave)) : null;
           const material = own(new MeshStandardMaterial({
@@ -915,7 +925,6 @@ function bag(id, sockets, design) {
           if (options.charm !== undefined && options.charm !== null) charm = { bag, rings, at, box };
         },
       };
-      if (![1, -1].includes(kit.side = { l: 1, r: -1 }[kit.side] ?? kit.side)) throw new RangeError('Expected side l or r');
       const fit = yield* design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point();
       yield;
       body.pose();
@@ -1005,7 +1014,7 @@ function bag(id, sockets, design) {
       }
       yield;
       write();
-      return { contact: true, dispose: () => charm?.dispose(), * afterPose() {
+      function* afterPose() {
         body.pose();
         yield;
         const map = contour(body);
@@ -1013,7 +1022,15 @@ function bag(id, sockets, design) {
         fit(body, map);
         yield;
         write();
-      } };
+      }
+      // Walking moves the thigh after setPose. Rest the pouch on the new
+      // trouser surface and carry the ends of the strap along with it.
+      if (id === 'crossbody_bag') wornLevels.get(skeleton).afterWalk = () => {
+        if (figure.level.parts.motion === 'joints') return;
+        motionStates.get(figure).follow(0);
+        finish(afterPose());
+      };
+      return { contact: true, dispose: () => charm?.dispose(), afterPose };
     },
   };
 }

@@ -727,7 +727,11 @@ function restingArms(skeleton, plan, t) {
   return rests;
 }
 
-export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, plan, t);
+export function evaluateLocomotionPose(skeleton, plan, t) {
+  const frame = poseWalk(skeleton, plan, t);
+  wornLevels.get(skeleton)?.afterWalk?.();
+  return frame;
+}
 
 // `arms: false` leaves the swinging arms where they are and does not rest them
 // against the clothes. That is most of the cost of a pose.
