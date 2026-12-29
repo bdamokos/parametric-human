@@ -11,6 +11,14 @@ import { runs, upload } from './upload.mjs';
 
 export const kneeSkin = new WeakMap();
 
+// Put the knees back as they are cut, until the joints are followed again. A solver
+// that looks for a pose has to measure the same skin in each one it tries, not the
+// fold of the one before.
+export function unfoldKnees(skeleton) {
+  kneeSkin.get(skeleton)?.forEach(patch => patch.unfold());
+  kneeSkin.delete(skeleton);
+}
+
 const { abs, hypot } = Math, { smoothstep } = MathUtils;
 const v = new Vector3(), edge = new Vector3(), delta = new Vector3();
 // The fullest fitted legs first meet above 73°. Leave a margin for
@@ -124,6 +132,12 @@ function legOf(bones, { rest, straighten }, side, mm) {
       levels = patches.map(p => p.points);
       front = kneecap(levels);
       solve = pads;
+      patches[0].unfold = () => {
+        if (!patches[0].pressure) return;
+        for (const p of patches) p.apply(0);
+        patches[0].pressure = 0;
+        for (const { last } of turns) last.set(0, 0, 0, 0);
+      };
       return patches[0];
     },
     pose(prepare) {

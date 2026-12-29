@@ -2,6 +2,7 @@
 // standing. Metres, seconds, radians, +Y up. See docs/floor-postures.md.
 import { Vector3 } from 'three';
 import { isAdult } from '../shared/grown.mjs';
+import { unfoldKnees } from '../shared/knees.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
 import { createFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
@@ -50,13 +51,18 @@ function specOf(posture, set) {
 function stage(human, set) {
   human.setPose({ surfaceY: set.origin.y });
   const body = createFloorBody(human, set), hands = createFloorHands(body);
+  // The hands look for their places on the knees that `body.pose` leaves.
+  const dress = () => {
+    body.worn?.lay();
+    unfoldKnees(human.skeleton);
+  };
   function fit(spec) {
     for (let pass = 0; ; pass++) {
       let stance = fitStance(body, spec), frames = body.pose(stance);
-      body.worn?.lay();
+      dress();
       if (!pass && body.press(stance) > .001) {
         frames = body.pose(stance = fitStance(body, spec));
-        body.worn?.lay();
+        dress();
       }
       stance.holds = {};
       for (const hand of ['near', 'far']) stance.holds[hand] = hands.find(hand, spec.hands?.[hand], stance, frames);
