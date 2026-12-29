@@ -370,11 +370,16 @@ function addRings(part, roots, far) {
 export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, structure, mirrored }) {
   const { centre, radii } = fit, size = (radii.x + radii.y + radii.z) / 3, paint = layers.map(given => layer(natural, given));
   const p = new Vector3(), d = new Vector3(), at = (positions, i, out = d) => out.fromArray(positions, 3 * i).sub(centre).divide(radii);
-  const line = crown.parting?.map(q => q.clone().sub(centre).divide(radii).normalize()), nearest = d => line.reduce((best, q) => q.dot(d) > best.dot(d) ? q : best);
+  const line = crown.parting?.map(q => q.clone().sub(centre).divide(radii).normalize()), nearest = (d, points = line) => points.reduce((best, q) => q.dot(d) > best.dot(d) ? q : best);
   const field = crown.ties && gathered(crown.ties, height, crown.flow, line && (d => d.x > nearest(d).x), line);
   const spans = new Map([crown, lengths].map(hair => [hair, hair.guides.map(({ points, count }) => points.reduce((sum, q, i) => sum + (i && q.distanceTo(points[i - 1]) / count), 0))]));
   // How long the hair is that hangs free, or that is wound up in a knot.
   const free = [crown, lengths].reduce((most, hair) => hair.marks.reduce((most, { guide, tie }) => guide >= 0 && (tie || !field) ? max(most, spans.get(hair)[guide]) : most, most), 0);
+  // Long curls fall to both sides without a parting, so their roots show along the middle.
+  const front = asin(height(0)), seam = line ?? (free && !field && structure === 'curly' ? Array.from({ length: 16 }, (_, k) => {
+    const up = lerp(front, 1.9, k / 15);
+    return new Vector3(0, sin(up), cos(up));
+  }) : null);
   const sideOf = (root, bearing) => {
     if (crown.ties?.length === 2) return field(root).tie.x > 0 ? 'left' : 'right';
     if (field || free || !line) return sin(bearing) > 0 ? 'left' : 'right';
@@ -484,13 +489,13 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
         const { tie, reach, turnOf } = field(d), turn = turnOf(d), all = reach(turn) * size;
         return [max(0, all - acos(clamp(tie.dot(d), -1, 1)) * size), all + free];
       }
-      if (line) return [d.divideScalar(r).angleTo(nearest(d)) * size, free || 90];
+      if (seam) return [d.divideScalar(r).angleTo(nearest(d, seam)) * size, free || 90];
       return null;
     };
     // Locks start beside the parting, under hair that grew at it, or run across it from
     // the other side. So near the parting all of them count from there.
     const along = (i, distance) => {
-      if (field || !line) return distance;
+      if (field || !seam) return distance;
       const [near] = lying(i);
       return lerp(near, max(distance, min(45, near)), smoothstep(near, 15, 45));
     };
@@ -537,7 +542,7 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
           strand.turn = field(d).lineOf(d);
         }
         // Beside the parting short cards lie every way, so they too count from it.
-        visit(card, strand, field || free && line ? lying : standing ? i => [standing(i), 90] : i => [runs[floor((i - start) / across)], max(length, free)]);
+        visit(card, strand, field || free && seam ? lying : standing ? i => [standing(i), 90] : i => [runs[floor((i - start) / across)], max(length, free)]);
       }
     }
     if (part.uv) {
@@ -563,7 +568,7 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       });
       if (cuts.size) addRows(part, cards, cuts, mirrored);
     }
-    if (part === lengths && free && line && !field && layers.some(({ roots }) => roots)) addRings(part, max(...layers.map(({ roots }) => roots || 0)), i => lying(i)[0]);
+    if (part === lengths && free && seam && !field && layers.some(({ roots }) => roots)) addRings(part, max(...layers.map(({ roots }) => roots || 0)), i => lying(i)[0]);
     const { positions, bind, source } = part, count = positions.length / 3, dyed = part.dyed = new Float32Array(3 * count), covered = part.covered = new Float32Array(count), foils = part.uv && woven >= 0 ? part.foil = new Float32Array(2 * count) : null;
     const put = (i, strand, distance, long) => {
       covered[i] = mix(strand, distance, long);
