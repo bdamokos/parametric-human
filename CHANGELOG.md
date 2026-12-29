@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue and loads, with a free-float posture at zero gravity.
+- [Skin](docs/skin.md): palms and soles of dark hands have the pigment of real ones, on the palm side alone, and patches of uneven tone keep the hue of the skin. Highlights no longer change with distance. In offline renders light spreads further in fair skin than in dark skin.
+- [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
+- Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
+- Teeth, gums and tongue shine once, at their film of saliva.
+- [Upper lids](docs/anthropometry.md) differ a little between the eyes, and the wet line follows both. Polite smiles pull to one side as much as felt ones.
+- A deep breath moves belly and ribs alike, and the breath keeps its phase while `exertion` or `arousal` change over time.
+- Old people can hold hands, loose fingers follow the [wrist](docs/hands.md), and a tapping finger draws its neighbours along.
+- Nail beds redden and pale under [the force of a finger](docs/hands.md) (`fingerForce`), on phones and on what a hand holds.
+- [Walkers](docs/walking.md) lean over a load (`carrying`).
+- Eyes stay on their target through an idle turn of the head, laughing lids move without jumps, the head tips back as the jaw opens for food, and a pen slows down in the bends.
+- [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more.
+- Older [hands](docs/ageing.md) are thinner: the back sinks between the bones and beside the thumb, and tendons, middle joints and the end of the ulna stand out.
+- Short coils keep the head round as they thin with age. The skin over knuckles, elbows and knees has its tone and lines in the right place on figures that stoop or have other proportions.
+- Bare feet of adults [give way](docs/foot-biomechanics.md): the arch sinks under weight and rises when the toes bend back, heel, ball and toes press flat on the ground, and toes grip, lift and fan out (`parametric-human/solvers/foot-biomechanics`). `raiseHeels` rolls a posed figure onto the balls of its feet.
+- Bare [heels, soles, arches and ankles](docs/feet.md) of adults are drawn round from `live` up, with skin edges of about 5 mm instead of 15 to 20. Shoes, socks and `crowd` stay as they were.
 Everyday life:
 
 - Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).

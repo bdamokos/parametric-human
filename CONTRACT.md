@@ -366,7 +366,7 @@ The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figur
 | `feet` | [Arch, order of the toes, bunions and swelling](docs/feet.md), such as `{ arch: .3, toes: 'greek', bunion: { r: .4 } }`. Even `{}` lets the toes rest on the floor. Adults only |
 | `bodyFat` | [Where the body carries its fat, and loose skin](docs/body-fat.md): `{ distribution, loose_arms, belly_fold, neck }`. Adults only |
 | `glutes` | [Form of the buttocks](docs/body-fat.md#the-buttocks): `{ fullness, lift, width, fold, cleft }`, each from −1 to 1. Adults only |
-| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
+| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }`. For adults, `eyes` names [a shape of the eyes](docs/anthropometry.md#eyes-and-lids) or several with strengths: `{ eyes: { almond: .7 } }` |
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance, chest }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |

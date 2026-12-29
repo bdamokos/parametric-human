@@ -156,7 +156,10 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow speech stress and pauses.
 - **Expressions.** The [expression engine](docs/facial-expression.md) blends emotions over time, such as worry behind a polite smile above.
 - **Photographs.** A [studio](docs/photo-studio.md) with five kinds of light refines the picture on the canvas while nothing moves: soft shadows of real lamps, light inside the skin and through the ears.
+- **Eyes.** Adults have [nine named shapes](docs/anthropometry.md#eyes-and-lids), from `almond` to `prominent`, and upper lids with a high crease, a low one or none, a hood or an inner fold.
 - **Gaze.** [Eyes and head](docs/ocular-gaze.md) shift, read and track targets; [pupils](docs/optics.md) react to light.
+
+![Nine pairs of adult eyes: almond, round, hooded, without a crease, with a low crease, upturned, downturned, deep set and prominent](docs/media/eyes.webp)
 
 ![The same eye with the pupil at 22, 45 and 72 per cent of the visible iris](docs/media/optics.webp)
 
