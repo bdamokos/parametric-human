@@ -72,6 +72,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     const foot = 1 - smoothstep(p.y, ankle.y - .025, ankle.y + .015);
     const pocket = toes[leg.side];
     const reinforced = pocket && p.y < ankle.y ? smoothstep(p.z, pocket.cut - .020, pocket.cut + .018) : 0;
+    if (pocket && p.y < ankle.y && p.z > pocket.cut - pocket.reach) pocket.instep.push({ i: made.size, normal: n.clone(), z: p.z });
     const clearance = lerp(.00038, pocket ? .0013 : nails ? .0023 : .00055, foot);
     position.push(...p.addScaledVector(n, clearance + roll).toArray());
     rolls.push(roll);
@@ -141,7 +142,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   const caps = toes.flatMap((box, side) => {
     if (!box || box.seam.size < 3) return [];
     const first = position.length / 3;
-    const fit = box.knit({ position, faces, stitch(joint, depth) {
+    const cap = box.knit({ position, faces, stitch(joint, depth) {
       position.push(0, 0, 0);
       joints.push(joint, 0, 0, 0);
       weights.push(1, 0, 0, 0);
@@ -152,7 +153,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     } });
     const { ankle } = legs[side];
     for (let i = 3 * first; i < position.length; i += 3) radial.push(position[i] - ankle.x, position[i + 2] - ankle.z);
-    return [fit];
+    return [cap];
   });
   if (!faces.length) throw new RangeError('Legwear covers no part of the body');
   const geometry = new BufferGeometry()
@@ -166,7 +167,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   geometry.computeVertexNormals();
   const bind = seat.length && geometry.attributes.position.array.slice(), influence = seat.map(() => NaN);
   const fit = [], restored = [], pointsOf = geometry.attributes.position;
-  const fitToes = caps.length ? mesh => { for (const cap of caps) cap(pointsOf.array, mesh); } : null;
+  const fitToes = caps.length ? mesh => caps.reduce((moved, cap) => cap.fit(pointsOf.array, mesh) || moved, false) : null;
   return { geometry, welt, made, fitToes, shapeSeat() {
     if (!seat.some(({ target }, j) => influence[j] !== body.morphTargetInfluences[target])) return;
     const { position } = geometry.attributes;
@@ -191,10 +192,11 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
       p.add(offset);
       pointsOf.setXYZ(i, p.x, p.y, p.z);
     }
-    fitToes?.(mesh);
-    return restored.length > 0 || !!fitToes;
+    const refitted = fitToes?.(mesh);
+    return restored.length > 0 || !!refitted;
   }, restoreFeet() {
     const moved = restored.length > 0;
+    for (const cap of caps) cap.release(pointsOf.array);
     for (const { i, point } of restored) pointsOf.setXYZ(i, point.x, point.y, point.z);
     restored.length = 0;
     return moved;

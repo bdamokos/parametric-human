@@ -78,7 +78,7 @@ function part(id, pattern) {
             });
             if (shell.fitToes) {
               const refit = () => {
-                shell.fitToes(mesh);
+                if (!shell.fitToes(mesh)) return;
                 redraw();
                 stretch();
               };

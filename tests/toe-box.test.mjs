@@ -271,3 +271,49 @@ if (folder) test('a stocking cannot pull the flip-flop post up through a full to
   feet.update({ l: { lift: 45 } });
   assert.ok(tip() > held + .012, 'taking the flip-flop off frees the toes');
 });
+
+if (folder) test('the toe of opaque tights runs on from the instep without a step across the ball', async t => {
+  registerLegwear();
+  for (const family of ['female', 'male']) {
+    const { figure, feet } = await setup(t, family, ['basic_top', 'basic_shorts', 'opaque_tights']);
+    const knit = figure.lod[0].find(m => m.material.name === 'Garment_legwear_opaque_tights');
+    const ball = new Vector3(), p = new Vector3();
+    feet.update();
+    figure.root.updateMatrixWorld(true);
+    figure.bones.ball_l.getWorldPosition(ball);
+    const faces = [];
+    eachFace(knit, face => { if (face.some(v => v.distanceTo(ball) < .09)) faces.push(face.map(v => v.clone())); }, true);
+    // Follow the top of the knit forwards and compare neighbouring slopes.
+    for (const across of [0, .01, .02]) {
+      const top = [];
+      for (let z = -.045; z <= .035; z += .002) {
+        const ray = new Ray(new Vector3(ball.x + across, ball.y + .12, ball.z + z), new Vector3(0, -1, 0));
+        let high = -Infinity;
+        for (const face of faces) if (ray.intersectTriangle(...face, false, p)) high = Math.max(high, p.y);
+        top.push(high);
+      }
+      assert.ok(top.every(Number.isFinite));
+      for (let i = 4; i < top.length; i++) {
+        const turn = Math.abs(top[i] - 2 * top[i - 2] + top[i - 4]);
+        assert.ok(turn < .0023, `${family} steps by ${turn} m, ${across} m across the foot`);
+      }
+    }
+  }
+});
+
+if (folder) test('posing a figure in opaque tights does not stall on the fit over the toes', async t => {
+  registerLegwear();
+  const cost = async denier => {
+    const { figure } = await setup(t, 'female', ['basic_top', 'basic_shorts', { id: 'opaque_tights', denier }], false);
+    const times = Array.from({ length: 9 }, (_, i) => {
+      const from = performance.now();
+      figure.setPose({ surfaceY: 0, arms: i % 2 });
+      return performance.now() - from;
+    });
+    return times.sort((a, b) => a - b)[4];
+  };
+  // The sheer end of the range has no fitted toe. Comparing the two on the
+  // same machine leaves out its speed.
+  const sheer = await cost(40), opaque = await cost(100);
+  assert.ok(opaque < 8 * sheer, `${opaque} ms against ${sheer} ms`);
+});
