@@ -1,10 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Ray, Sphere, Triangle, Vector3 } from 'three';
+import { Ray, Raycaster, Sphere, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+
+// An empty chest pocket needs room behind the snap, but the outside
+// corner of the flap should fall back against the cloth. A flap as
+// deep at the side as at the snap looks like a box in profile.
+for (const [id, x, y] of [['denim_jacket', .114, .315], ['field_jacket', .120, .287]]) {
+  test(id + ' chest flap lies close at its outside corners', () => {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id], level: 'live' });
+    release(figure);
+    const at = name => figure.bones[name].getWorldPosition(new Vector3());
+    const belt = at('spine_01').y + .012;
+    const sx = at('upperarm_l').x / .18, sy = (at('neck_01').y - belt) / .47;
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      const coat = meshes.filter(m => m.material.name === 'Garment_outerwear');
+      for (const side of [-1, 1]) {
+        const origin = new Vector3(side * x * sx, belt + y * sy, .5);
+        const hits = new Raycaster(origin, new Vector3(0, 0, -1)).intersectObjects(coat, false);
+        const shell = hits.find(h => !h.object.userData.coatInsert);
+        assert.ok(shell && hits[0].object.userData.coatInsert, 'missing flap');
+        const depth = shell.distance - hits[0].distance;
+        assert.ok(depth < .013, 'flap stands off by ' + depth);
+      }
+    }
+  });
+}
 
 // Probe the finished garment, including the flap, snaps, yoke and any
 // seams crossing behind the pocket. The lowest pair rides on the tails.

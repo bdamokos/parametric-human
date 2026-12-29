@@ -4,6 +4,7 @@ import { Color, MathUtils, Ray, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
+import { smoothSkin } from './collar-skin.mjs';
 import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
 import { sew } from './notions.mjs';
@@ -19,7 +20,21 @@ function* line(ctx, insert, weave) {
   const shell = ctx.mesh.material;
   if (!linings.has(shell)) linings.set(shell, yield* textileInSteps('outerwear', ctx.own, ctx.simple, weave));
   insert.material = withHardware(insert.geometry, linings.get(shell));
+  // Keep the insert and the storm collar on the same bones as the
+  // shoulders roll forward. The stand above the seam follows the neck.
+  if (ctx.spec.weave === 'melton' && !ctx.parts) {
+    const { joints, weights } = yield* smoothSkin(ctx.geometry, insert.geometry, ctx.neck, ctx.shoulder);
+    insert.geometry.attributes.skinIndex.array.set(joints);
+    insert.geometry.attributes.skinWeight.array.set(weights);
+  }
   fitStand(ctx, insert);
+}
+
+// The shirt and ribbing both run under the turned edge of the storm
+// collar, which curves away from the straight continuation of the V.
+function tuck(cut, p) {
+  if (p.y >= cut.belt + cut.sy * cut.gorge) cut.rolls.get(Math.sign(p.x))?.(p, .0015);
+  return p;
 }
 
 // Above the seam, the nearest part of the coat is often the shoulder.
@@ -56,7 +71,7 @@ function bib(ctx, cut, dye, trim) {
     const t = (y - start) / (end - start);
     const slack = sin(PI * t) * sin(173 * x + 24 * t + sin(71 * y));
     const ease = .0008 * slack * smoothstep(abs(x), .011, .04);
-    return face(x, y, .0034 + ease + h);
+    return tuck(cut, face(x, y, .0034 + ease + h));
   };
   grid(level ? 10 : 18, rows, (u, v) => {
     const y = lerp(throat - .004, end, v);
@@ -152,7 +167,8 @@ export function standPattern({ body, neck }, at, frontHeight) {
   };
 }
 
-function collar(ctx, { at, face, low, sx, sy, belt, hand }, dye, trim) {
+function collar(ctx, cut, dye, trim) {
+  const { at, face, low, sx, sy, belt, hand } = cut;
   const { grid, level, simple } = ctx;
   const fine = !level && !simple, cols = fine ? 44 : 24, rows = fine ? 20 : 10;
   const stand = standPattern(ctx, at);
@@ -197,7 +213,8 @@ function collar(ctx, { at, face, low, sx, sy, belt, hand }, dye, trim) {
         const floor = face(p.x / sx, y, .0054 + .007 * sin(PI * w)).z;
         p.z += Math.max(0, floor - p.z) * front * smoothstep(low - y, .005, .020);
       }
-      return p.addScaledVector(radial(s * (a + spread * w)), h + lerp(.001, .0036, front) * sin(PI * w));
+      p.addScaledVector(radial(s * (a + spread * w)), h + lerp(.001, .0036, front) * sin(PI * w));
+      return front ? tuck(cut, p) : p;
     }
     grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
       shade(dye, !u || v === 1 ? .86 : 1 + .051 * sin(PI * v)));
@@ -262,23 +279,30 @@ export function* oxford(ctx, cut, cuffs) {
 
 // A narrow fisherman's rib fills the opening under the storm collar.
 // Keep the wales parallel on the chest and turn them around the neck.
-export function* ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
+export function* ribInsert(ctx, cut) {
+  const { at, face, low, start, opening, gorge, throat } = cut;
   const dye = new Color(linen(ctx, true)), ribs = ctx.level || ctx.simple ? 36 : 58;
+  const stand = cut.closed && standPattern(ctx, at);
   const insert = yield* sew(ctx, ({ grid }) => {
     const wale = x => cos(2 * PI * x / .0065);
     grid(ctx.level ? 26 : 54, ctx.level ? 13 : 26, (u, v) => {
       const y = lerp(throat - .004, low - .003, v);
       const x = (2 * u - 1) * (Math.max(0, opening((y - start) / (gorge - start))) + .005);
-      return face(x, y, .004 + .00048 * wale(x));
+      const rise = stand ? .003 * smoothstep(y, gorge, low - .018) : 0;
+      return tuck(cut, face(x, y, .004 + rise + .00048 * wale(x)));
     }, u => shade(dye, .79 + .18 * sin(PI * u)));
     const curve = [[.022, .004, 0], [.019, .008, 0], [.006, .009, .004], [.002, .008, .016],
       [.001, .007, .019], [.001, .004, .019], [.001, .003, .015], [.001, .002, .003]];
     grid(2 * ribs, curve.length - 1, (u, v) => {
       const a = PI * (2 * u - 1), [d, lift, h] = curve[Math.round(v * (curve.length - 1))];
-      const p = at(a, d, lift + .00066 * cos(2 * PI * ribs * u));
+      const ridge = .00066 * cos(2 * PI * ribs * u);
+      const p = at(a, d, lift + ridge);
       p.y += h;
       p.z += .22 * h;
-      return p;
+      // The seam follows the coat opening. The turn at the top
+      // sits against the neck, inside the heavier wool collar.
+      if (stand && h) p.lerp(stand(a, 1, lift + ridge - .005), smoothstep(h, 0, .018));
+      return abs(a) < PI / 2 ? tuck(cut, p) : p;
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));
   });
   yield* line(ctx, insert, 'rib');

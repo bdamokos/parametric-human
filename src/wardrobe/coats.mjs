@@ -51,7 +51,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         position.setXYZ(i, p.x, p.y, p.z);
       }
     },
-    decorate: ctx => decorate(details(ctx), ctx),
+    decorate: ctx => decorate(details(ctx, ctx.spec.setIn && !ctx.parts && !ctx.open), ctx),
     * finishDetails(mesh, ctx) {
       mesh.userData.padding = padding;
       yield* easingCollar(ctx, mesh);

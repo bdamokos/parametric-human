@@ -20,13 +20,13 @@ function courses(length, count, seams, extra = []) {
 
 // Use the same graded pattern coordinates on the bodice and the moving
 // skirt of the field coat. The latter is cut in arcs around the hip.
-export function patchPocket({ grid, face, stud, main, trim, fine },
+export function patchPocket({ grid, face, stud, main, trim, fine, pressed, vertexCount, facings },
   { x, top, width, height, style, thread, metal }) {
   const field = style === 'field', western = style === 'western', denim = style === 'denim';
   const camp = style === 'camp', knit = style === 'knit', flap = !!metal, hand = Math.sign(x);
   const allowance = flap ? .016 : 0, depth = height - allowance;
-  const gusset = field ? .009 : denim ? .004 : .0027;
-  const fullness = field ? .011 : denim || camp ? .0115 : .010;
+  const gusset = field ? (pressed ? .004 : .009) : denim ? (pressed ? .0028 : .004) : .0027;
+  const fullness = field ? .011 : denim && pressed ? .012 : denim || camp ? .0115 : .010;
   const cloth = shade(main, 1.035), edge = shade(main, .70);
   const folds = field ? [.35, .375, .39, .61, .625, .65].map(t => t * width) : [];
   const across = courses(width, fine ? 16 : 10, [.0025, width - .0025], folds);
@@ -51,7 +51,7 @@ export function patchPocket({ grid, face, stud, main, trim, fine },
     const Y = lerp(bottom, mouth, b.t);
     // The box pleat opens out below the facing. Its two folds run
     // through the front, tapering into the stitched foot.
-    const pleat = field ? .0045 * (1 - smoothstep(s, .22, .30)) *
+    const pleat = field ? (pressed ? .002 : .0045) * (1 - smoothstep(s, .22, .30)) *
       smoothstep(b.t, .02, .17) * (1 - smoothstep(b.t, .68, .94)) : 0;
     const ease = fullness * (1 - s ** 2.4) * (.85 + .15 * b.t) * sin(PI / 2 * Math.min(b.t / .26, 1));
     const lift = gusset + ease + pleat + a.relief + b.relief;
@@ -70,7 +70,7 @@ export function patchPocket({ grid, face, stud, main, trim, fine },
   // out. There is deliberately no fourth return across the opening.
   function wall(u, v, t) {
     const { X, Y, lift } = panel(u, v);
-    const tuck = (field ? .0035 : .00055) * sin(PI * t);
+    const tuck = (field ? (pressed ? .00155 : .0035) : .00055) * sin(PI * t);
     return face(X + (x - X) * 2 * tuck / width, Y + tuck * (1 - row(v).t),
       lerp(-.00025, lift, t));
   }
@@ -104,25 +104,75 @@ export function patchPocket({ grid, face, stud, main, trim, fine },
     const end = abs(r) ** (field ? 5 : 1);
     const down = (length - drop * end) * (1 - b.t);
     const X = x + r * (width / 2 + .002 - .002 * (1 - b.t) ** 12);
-    const seat = gusset + fullness * (1 - r * r) + (field ? .004 : 0);
-    const arch = .0045 * smoothstep(b.t, .28, .63) + .007 * r * r;
     // The trucker's twin vertical seams pass underneath the hinge.
     const hinge = denim ? .005 : .0016;
+    // Keep room for entry from the centre front, but press the
+    // outside corner and the lower edge back against the patch.
+    const arch = pressed ? smoothstep(b.t, .33, .74)
+      * (.0035 + .008 * r * r * (1 - smoothstep(hand * r, -.5, .6)))
+      : .0045 * smoothstep(b.t, .28, .63) + .007 * r * r;
+    const seat = gusset + fullness * (1 - abs(r) ** (pressed ? 2.4 : 2))
+      + (field ? (pressed ? .002 : .004) : 0);
     const lift = lerp(hinge, seat + arch + .0025, smoothstep(down, 0, .009));
     const thickness = lerp(hinge + .00025, .0018, smoothstep(down, 0, .002));
     return { X, Y: top - down, lift: lift + a.relief + b.relief - thickness * back };
   }
   const outer = western ? trim : shade(main, 1.11);
+  const first = pressed && vertexCount();
   grid(cols, last, (u, v) => place(leaf(u, v)),
     (u, v) => stitched(col(u), flapRow(v)) ? thread : outer);
-  grid(cols, last, (u, v) => place(leaf(u, 1 - v, 1)), edge);
+  // Both layers bend across the same diagonal when the arm pulls
+  // the chest sideways. Keep corresponding stitches in the same row.
+  function lining(u, v, back) {
+    if (pressed) facings.push(first + round(v * last) * (cols + 1) + round(u * cols), vertexCount());
+    return place(leaf(u, v, back));
+  }
+  grid(cols, last, (u, v) => lining(u, pressed ? v : 1 - v, 1), edge, { under: !!pressed });
   for (const end of [0, 1]) {
-    grid(1, last, (u, v) => place(leaf(end, v, end ? u : 1 - u)), edge);
-    grid(cols, 1, (u, v) => place(leaf(u, end, end ? v : 1 - v)), edge);
+    grid(1, last, (u, v) => lining(end, v, end ? u : 1 - u), edge);
+    grid(cols, 1, (u, v) => lining(u, end, end ? v : 1 - v), edge);
   }
   const snap = leaf(.5, flapRows.findIndex(b => b.d === .015) / last);
   const radius = western ? .0056 : .0065;
   stud(snap.X, snap.Y, radius, metal, snap.lift + .0013, western ? .18 : .73);
+}
+
+// A lifted arm can draw two nearby layers towards different folds.
+// The facing and the edge binding are sewn to the same stitches as
+// the flap. Give each pair the same bones and keep its cut thickness
+// after the chest cloth moves. Restore the free cloth between poses.
+export function flapLining(mesh, pairs) {
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const count = pairs.length / 2, saved = new Float32Array(3 * count);
+  const thickness = new Float32Array(count);
+  for (let j = 0; j < count; j++) {
+    const face = pairs[2 * j], back = pairs[2 * j + 1];
+    thickness[j] = position.getZ(face) - position.getZ(back);
+    skinIndex.copyAt(back, skinIndex, face);
+    skinWeight.copyAt(back, skinWeight, face);
+  }
+  let laid = false;
+  return {
+    lay() {
+      for (let j = 0; j < count; j++) {
+        const face = pairs[2 * j], back = pairs[2 * j + 1];
+        saved[3 * j] = position.getX(back);
+        saved[3 * j + 1] = position.getY(back);
+        saved[3 * j + 2] = position.getZ(back);
+        position.setXYZ(back, position.getX(face), position.getY(face), position.getZ(face) - thickness[j]);
+      }
+      position.needsUpdate = true;
+      laid = true;
+    },
+    release() {
+      if (!laid) return;
+      for (let j = 0; j < count; j++) {
+        position.setXYZ(pairs[2 * j + 1], saved[3 * j], saved[3 * j + 1], saved[3 * j + 2]);
+      }
+      position.needsUpdate = true;
+      laid = false;
+    },
+  };
 }
 
 // The pouch across the front of a hoodie, open on both sides. Metres on a .36 m

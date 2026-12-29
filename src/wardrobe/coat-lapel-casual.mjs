@@ -51,27 +51,34 @@ export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
     return p.addScaledVector(radial(a), .002 * v);
   }
   grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
-  for (const s of [-1, 1]) {
-    function leaf(u, v, lift = 0) {
-      const t = u * (.51 + .49 * u), a = s * lerp(start, PI, t);
-      const front = 1 - smoothstep(Math.abs(a), .69, 1.49);
-      const bend = at(a + s * .23 * front, .012, .012);
-      const edge = at(a + s * .43 * front, .045, .0036);
-      if (front) {
-        const x = lerp(tip[0], .103, 1 - (1 - t) ** 9);
-        const y = lerp(tip[1], low - .021, 1 - (1 - t) ** 8);
-        edge.lerp(face(s * x, y, .0045), front);
-      }
-      const p = stand(a, 1).lerp(bend, v).lerp(bend.lerp(edge, v), v);
-      const y = .47 * (p.y - belt) / (neck.y - belt);
-      if (front && y < low) {
-        const z = face(.18 * p.x / shoulder.x, y, .0045 + .005 * sin(PI * v)).z;
-        p.z += Math.max(0, z - p.z) * front * smoothstep(low - y, 0, .018);
-      }
-      return p.addScaledVector(radial(a), lift + .0021 * sin(PI * v));
+  function fall(s, u, v, lift = 0) {
+    const t = u * (.51 + .49 * u), a = s * lerp(start, PI, t);
+    const front = 1 - smoothstep(Math.abs(a), .69, 1.49);
+    const bend = at(a + s * .23 * front, .012, .012);
+    const edge = at(a + s * .43 * front, .045, .0036);
+    if (front) {
+      const x = lerp(tip[0], .103, 1 - (1 - t) ** 9);
+      const y = lerp(tip[1], low - .021, 1 - (1 - t) ** 8);
+      edge.lerp(face(s * x, y, .0045), front);
     }
-    grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
-      shade(cloth, !u || v === 1 ? .84 : 1 + .091 * sin(PI * v)));
+    const p = stand(a, 1).lerp(bend, v).lerp(bend.lerp(edge, v), v);
+    const y = .47 * (p.y - belt) / (neck.y - belt);
+    if (front && y < low) {
+      const z = face(.18 * p.x / shoulder.x, y, .0045 + .005 * sin(PI * v)).z;
+      p.z += Math.max(0, z - p.z) * front * smoothstep(low - y, 0, .018);
+    }
+    return p.addScaledVector(radial(a), lift + .0021 * sin(PI * v));
+  }
+  // One continuous fall across the nape, so a highlight on the
+  // leather can cross the centre back without a break in the normal.
+  const whole = ctx.spec.weave === 'leather' && !ctx.parts && !ctx.open;
+  const dye = (u, v) => shade(cloth, !u || v === 1 ? .84 : 1 + .091 * sin(PI * v));
+  if (whole) grid(2 * cols, rows,
+    (u, v) => fall(u < .5 ? -1 : 1, 1 - Math.abs(2 * u - 1), v),
+    (u, v) => dye(1 - Math.abs(2 * u - 1), v));
+  for (const s of [-1, 1]) {
+    const leaf = (u, v, lift) => fall(s, u, v, lift);
+    if (!whole) grid(cols, rows, leaf, dye);
     grid(2, rows, (u, v) => leaf(0, v, -.0032 * u), u => shade(cloth, 1 - .51 * u), { under: true });
     grid(cols, 2, (u, v) => leaf(u, 1, -.0032 * v), (_, v) => shade(cloth, 1 - .51 * v), { under: true });
     if (fine) {

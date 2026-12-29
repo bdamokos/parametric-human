@@ -15,6 +15,9 @@ test('the pale backing of the jacket zip does not zigzag across the dark tape', 
     for (let k = 0; k < index.count; k += 3) for (let j = 0; j < 3; j++) {
       const a = index.getX(k + j), b = index.getX(k + (j + 1) % 3);
       if (color.getX(a) < .6 || color.getX(b) > .1) continue;
+      // The two capsules of the synthetic torso also meet inside
+      // the chest. Only the outer surface carries the visible zip.
+      if (Math.min(position.getZ(a), position.getZ(b)) < .06) continue;
       const x = (position.getX(a) + position.getX(b)) / 2;
       edges[Number(x > 0)].push(Math.abs(x));
     }

@@ -58,6 +58,7 @@ function draft(ctx, face, peak) {
   while (opening(cross) < 0) cross += .005;
   const at = collarEdge(ctx), stand = peak ? null : oxfordStand(ctx, at, low);
   return { face, sx, sy, belt, low, at, stand, peak, single, start, gorge, opening, rolls: new Map(),
+    closed: !ctx.open && !ctx.parts,
     hand: overlapSide(ctx), cross, throat: lerp(start, gorge, cross) };
 }
 
@@ -94,8 +95,10 @@ function lapel(ctx, cut, s) {
     const y = lerp(start, lerp(top, tip, u), v);
     const turn = smoothstep(v, 0, .34);
     const roll = .0105 * sin(PI * u ** .54) * (1 - .63 * u);
-    // The underlap stays pressed until it emerges from under the roll.
-    const free = s === hand || parted ? 1 : peak ? smoothstep(v, cross - .055, cross) : smoothstep(v, cross - .04, cross + .10);
+    // Let the underlap rise gradually out of the fastening. Bringing
+    // it up to the full roll at the crossing leaves a ledge in profile.
+    const free = s === hand || parted ? 1 : cut.closed ? smoothstep(v, cross - .07, cross + .16)
+      : peak ? smoothstep(v, cross - .055, cross) : smoothstep(v, cross - .04, cross + .10);
     const profile = peak ? .0032 + (.0042 + roll) * (1 - u)
       + .0019 * sin(PI * u) - .0019 * smoothstep(u, .93, 1)
       : .0017 + (.0084 + 1.41 * roll) * max(0, 1 - u) ** 1.88 + .0013 * sin(PI * u)
@@ -178,11 +181,21 @@ function collar(ctx, cut, s, leaf) {
   // The free edge spans the shoulder between coarse stations. Rest it on the
   // cloth it actually crosses rather than on the pattern line beneath.
   const top = crown(ctx.geometry);
-  function upper(u, v, h = 0) {
+  function supported(u, v, h) {
     const p = laid(u, v, h), over = smoothstep(v, .22, .36) * (1 - smoothstep(v, .72, .9)) * smoothstep(u, .15, .5);
     const y = over && top(p.x, p.z);
     if (y) p.y += over * MathUtils.clamp(y + .0042 - p.y, 0, .008);
     return p;
+  }
+  // Ease the change of pitch where the front joins the back. Carry
+  // the edge past individual high spots on the shoulder seam.
+  function upper(u, v, h = 0) {
+    const p = supported(u, v, h);
+    if (!cut.closed || Math.abs(v - .5) >= .2) return p;
+    const t = smoothstep(u, .15, .65) * (1 - smoothstep(Math.abs(v - .5), .1, .2));
+    if (!t) return p;
+    const chord = supported(u, v - .05, h).lerp(supported(u, v + .05, h), .5);
+    return p.lerp(chord, .5 * t);
   }
   function laid(u, v, h) {
     if (v >= .5) return back(u, 2 * v - 1, h);
@@ -204,16 +217,16 @@ function collar(ctx, cut, s, leaf) {
     }
     return p.addScaledVector(radial(angle(u, 0) * t), h);
   }
-  const facing = !peak && facedPanel(cut, s, cols, rows / 2, (u, t) => upper(u, t / 2));
+  const facing = (!peak || cut.closed) && facedPanel(cut, s, cols, rows / 2, (u, t) => upper(u, t / 2));
   grid(cols, rows, (u, v) => facing && v <= .5 ? facing(u, v * 2) : upper(u, v), (u, v) =>
     shade(cloth, !v ? .77 : 1 + .095 * sin(PI * u) - .08 * smoothstep(u, .94, 1)));
-  if (!peak) {
+  if (facing) {
     // Continue the turned inner edge of the lapel to the shoulder.
     // The shirt below follows this same line, including on coarse cuts.
     const rim = Array.from({ length: rows / 2 + 1 }, (_, i) => upper(0, i / rows));
     grid(6, rows / 2, (u, v) => {
       const p = rim[Math.round(v * rows / 2)].clone();
-      p.x += s * (.0025 * u - .0048 * sin(PI * u)) * (1 - v);
+      p.x += s * (.0025 * u - (peak ? .0017 : .0048) * sin(PI * u)) * (1 - v);
       p.z -= .013 * u ** 1.35 * (1 - v * v);
       return p;
     }, u => shade(cloth, 1 - .64 * u), { under: true });
@@ -358,7 +371,7 @@ export function dart({ grid, main, level }, surface, s, back) {
 // Past the ends of the shirt front and down inside its collar the coat itself
 // shows, so there it takes the colour of the shirt. A face that reaches out from
 // under the collar of the coat keeps its own.
-function* lined(ctx, { at, belt, sx, sy, start, gorge, opening, peak }) {
+function* lined(ctx, { at, belt, sx, sy, start, gorge, opening, peak, closed }) {
   const { geometry: { index, attributes: { position, color } }, neck } = ctx;
   const dye = shade(new Color(linen(ctx, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
   // The storm collar turns away from the sloping peacoat shoulder.
@@ -369,8 +382,16 @@ function* lined(ctx, { at, belt, sx, sy, start, gorge, opening, peak }) {
     const t = ((p.y - belt) / sy - start) / (gorge - start), x = p.x - neck.x, z = p.z - neck.z;
     if (t < 0) return Infinity;
     const seam = at(Math.atan2(x, z), 0, 0), out = Math.hypot(x, z) - Math.hypot(seam.x - neck.x, seam.z - neck.z);
-    const down = Math.hypot(max(0, out), max(0, seam.y - p.y));
-    if (z > 0 && Math.abs(p.x) < sx * opening(min(1, t)) - .010) beneath[i] = 2;
+    // At the shoulder the wool rolls away from the seam. The upper
+    // sleeve showing in the gap must keep the coat colour.
+    const shoulder = closed ? smoothstep(Math.abs(p.x) / sx, .053, .081) : 0;
+    const down = Math.hypot(max(0, out), max(0, seam.y - p.y)) + shoulder * (covers - .006);
+    // Continue the lining up the open throat of the storm collar.
+    // When the wearer bends forward the rib compresses against this
+    // part of the shell, well above the end of the lapel.
+    const storm = peak && closed ? smoothstep(t, .84, 1) : 0;
+    const inside = lerp(sx * opening(min(1, t)) - .010, sx * opening(min(1.52, t)), storm);
+    if (z > 0 && Math.abs(p.x) < inside) beneath[i] = 2;
     else if (down < covers) beneath[i] = 1;
     return down;
   };
