@@ -487,9 +487,13 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       if (line) return [d.divideScalar(r).angleTo(nearest(d)) * size, free || 90];
       return null;
     };
-    // A lock that starts beside the parting comes out from under hair that grew at it, so
-    // near the parting both count from there.
-    const along = (i, distance) => !field && line ? max(distance, min(45, lying(i)[0])) : distance;
+    // Locks start beside the parting, under hair that grew at it, or run across it from
+    // the other side. So near the parting all of them count from there.
+    const along = (i, distance) => {
+      if (field || !line) return distance;
+      const [near] = lying(i);
+      return lerp(near, max(distance, min(45, near)), smoothstep(near, 15, 45));
+    };
     // A coil is about twice as long as it stands.
     const standing = structure === 'coily' ? i => 2 * max(0, at(part.positions, i).length() - 1) * size : null;
     // The strand and the place along it of each vertex.
@@ -532,7 +536,8 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
           at(positions, start + floor(rows / 2) * across).normalize();
           strand.turn = field(d).lineOf(d);
         }
-        visit(card, strand, field ? lying : standing ? i => [standing(i), 90] : i => [runs[floor((i - start) / across)], max(length, free)]);
+        // Beside the parting short cards lie every way, so they too count from it.
+        visit(card, strand, field || free && line ? lying : standing ? i => [standing(i), 90] : i => [runs[floor((i - start) / across)], max(length, free)]);
       }
     }
     if (part.uv) {

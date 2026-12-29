@@ -95,6 +95,26 @@ test('a stripe on short hair is one band from front to back', () => {
   }
 });
 
+// Undyed specks would lie scattered over dyed hair, and dyed ones over the roots.
+test('grown-out roots end at one distance from the parting', () => {
+  for (const id of ['bob', 'long_waves']) {
+    const human = wear(id, { kind: 'full', color: blue, roots: 15 }), seen = { near: [0, 0], far: [0, 0] };
+    for (const { geometry: { attributes: { position, color } }, material } of hairOf(human, 0)) {
+      // The hair on the head counts from the neck, the lengths from the floor.
+      if (position.getY(0) > 1) continue;
+      for (let i = 0; i < position.count; i++) {
+        const off = Math.abs(position.getX(i)), part = position.getY(i) < .17 || position.getZ(i) < .02 ? null : off < .006 ? seen.near : off > .035 ? seen.far : null;
+        if (!part) continue;
+        part[0]++;
+        part[1] += blueness([0, 1, 2].map(k => color.getComponent(i, k) * material.color.toArray()[k])) > 2;
+      }
+    }
+    const [near, far] = [seen.near, seen.far].map(([all, dyed]) => dyed / all);
+    assert.ok(near < .15 && far > .95, id + ' ' + near.toFixed(3) + ' ' + far.toFixed(3) + ' of ' + seen.near[0] + ' ' + seen.far[0]);
+    human.dispose();
+  }
+});
+
 // The colour would lie on top of the head, over the hair that should hide it.
 test('an under layer stays below the top hair', () => {
   for (const id of ['half_up', 'ponytail', 'long_waves', 'long_curls']) {
