@@ -68,6 +68,10 @@ test('a drop turns towards the eye, and a film of water leaves dark skin dark', 
   const side = (sweatDark, sweatWet) => Function('mix', 'sweatDark', 'sweatWet', 'sweatBead', 'return ' + veil)(blend, sweatDark, sweatWet, 0), bead = ring => Function('mix', 'dropRing', 'sweatDark', 'return ' + glint)(blend, ring, 0);
   assert.ok(side(1, 0) === 1 && side(1, 1) < .2 && side(0, 1) > .5, [side(1, 0), side(1, 1), side(0, 1)].join());
   assert.ok(bead(1) > 1.5 * bead(0) && bead(0) > .04, [bead(0), bead(1)].join());
+  // Straight ahead the film mirrors half as much there, and lies level over veins that would break its gleam into pale patches.
+  const [, film] = /vec3 sweatFilm = (.+?), sweatGlint/.exec(plain), ahead = dark => Function('mix', 'vec3', 'sweatDark', 'return ' + film)((a, b, t) => a.map((v, i) => blend(v, b[i], t)), (...v) => v.length > 1 ? v : [v[0], v[0], v[0]], dark);
+  assert.ok(Math.max(...ahead(1)) < .5 * Math.min(...ahead(0)), [ahead(0), ahead(1)].join());
+  assert.match(surface, /normal = normalize\(mix\(normal, nonPerturbedNormal, [\d.]+ \* dark\)\)/);
   // A thread that ran through a gleam as smooth as a drop would cut a dark slit into it.
   const [, rough] = /sweatRough = ([^;]+);/.exec(surface), gleam = (drops, thread) => Function('mix', 'smoothstep', 'sqrt', 'film', 'drops', 'thread', 'dropLost', 'dropTurn', 'return ' + rough)((a, b, t) => a + (b - a) * t, smoothstep, Math.sqrt, .7, drops, thread, 0, .1);
   assert.ok(gleam(1, 0) < .5 * gleam(0, 0) && gleam(1, 1) > .8 * gleam(0, 0), [gleam(0, 0), gleam(1, 0), gleam(1, 1)].join());

@@ -158,6 +158,10 @@ const looks = {
   diffuseColor.rgb *= 1.0 - .07 * wetFilm;
   roughnessFactor = mix( roughnessFactor, .3, .78 * wetFilm );
   #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
+    // On dark skin the film lies level over small relief, or its gleam would break into pale patches along every vein.
+    float wetLevel = wetFilm * smoothstep( .4, .05, dot( diffuseColor.rgb, vec3( .2126, .7152, .0722 ) ) );
+    normal = normalize( mix( normal, nonPerturbedNormal, .6 * wetLevel ) );
+    roughnessFactor = mix( roughnessFactor, .25, .8 * wetLevel );
     normal = normalize( mix( normal, wetTop, .5 * wetOn ) );
     roughnessFactor = mix( roughnessFactor, .18, wetOn * ( 1.0 - wetTrail ) );
   #endif
@@ -177,7 +181,7 @@ const drops = `
   // The film mirrors as little as water does, and less from the side than still water. On dark skin more would
   // show as a grey veil and as a pale line along the jaw.
   float wetPale = smoothstep( .05, .4, dot( diffuseColor.rgb, vec3( .2126, .7152, .0722 ) ) );
-  vec3 wetMirror = vec3( mix( 1.0, mix( .02, .034, wetPale ), wetFilm ) );
+  vec3 wetMirror = mix( vec3( 1.0 ), mix( vec3( .015, .0125, .011 ), vec3( .034 ), wetPale ), wetFilm );
   // Beads of sweat keep their gleam.
   float wetBare = 1.0 - WET_BEADS;
   material.specularColor = mix( material.specularColor, min( material.specularColor, wetMirror ), wetBare ); material.specularColorBlended = mix( material.specularColorBlended, min( material.specularColorBlended, wetMirror ), wetBare );

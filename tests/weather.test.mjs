@@ -127,6 +127,7 @@ test('drops of rain are clear water over the colour of the skin, and run along a
   const [, veil] = /material\.specularF90 = (min\([^;]+);/.exec(fragmentShader), mix = (a, b, t) => a + (b - a) * t, smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const side = (tone, wetFilm) => Function('min', 'mix', 'material', 'wetPale', 'wetFilm', 'wetBare', 'return ' + veil)(Math.min, mix, { specularF90: 1 }, smoothstep(.05, .4, tone), wetFilm, 1);
   assert.ok(side(.03, 0) === 1 && side(.03, 1) < .2 && side(.5, 1) > .5, [side(.03, 0), side(.03, 1), side(.5, 1)].join());
+  assert.match(fragmentShader, /normal = normalize\( mix\( normal, nonPerturbedNormal, [\d.]+ \* wetLevel \) \)/, 'veins break the gleam of dark skin into patches');
   // Sweat sets the same coat, and the drops of rain lie on top of it.
   const sweat = fragmentShader.indexOf('material.clearcoat = sweatCoat'), rain = fragmentShader.indexOf('material.clearcoat = mix( material.clearcoat, 1.0, wetOn )');
   assert.ok(sweat > 0 && rain > sweat && fragmentShader.search(/#include <lights_fragment_begin>|vec3 geometryPosition/) > rain, 'sweat, rain, then the lights');

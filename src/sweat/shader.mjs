@@ -172,7 +172,10 @@ const surface = `
       // Without a coat of their own, beads of a pixel or two would glitter, so they melt into the film.
       tiny = 0.9 * smoothstep(0.08, 0.25, dropTurn);
       // A dull film would spread its gleam all over dark skin and turn it ashen.
-      roughnessFactor = mix(mix(roughnessFactor, max(sweatRough, 0.34 * tiny), 0.8 * sweatCoat), 0.3, 0.8 * smoothstep(0.0, 0.5, film) * smoothstep(0.0, 0.8, skinWet.w / 0.028) * (1.0 - drops * (1.0 - tiny)));
+      float dark = smoothstep(0.0, 0.5, film) * smoothstep(0.0, 0.8, skinWet.w / 0.028) * (1.0 - drops * (1.0 - tiny));
+      roughnessFactor = mix(mix(roughnessFactor, max(sweatRough, 0.34 * tiny), 0.8 * sweatCoat), 0.25, 0.8 * dark);
+      // It lies level over small relief, or the gleam would break into pale patches along every vein.
+      normal = normalize(mix(normal, nonPerturbedNormal, 0.6 * dark));
     #endif
     // A bead gathers the light on the side away from the lamp.
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops) * (1.0 - tiny)));
@@ -203,7 +206,7 @@ export const sweatLayer = uniforms => ({
   // Skin without a coat of its own mirrors as little as water does where it is wet, least under much melanin.
   float sweatDark = smoothstep(0.0, 0.8, skinWet.w / 0.028), sweatWet = smoothstep(0.0, 0.5, vSkinMoist.x), sweatBead = dropCover * (1.0 - 0.9 * smoothstep(0.08, 0.25, dropTurn));
   // A bead gleams at its rim, or it would show as a brown dot. Its flat middle does so little, or it would lie there as a pale flake in the shade.
-  vec3 sweatFilm = vec3(mix(0.034, 0.02, sweatDark)), sweatGlint = vec3(mix(0.05, 0.13, dropRing) * mix(1.0, 0.6, sweatDark));
+  vec3 sweatFilm = mix(vec3(0.034), vec3(0.015, 0.0125, 0.011), sweatDark), sweatGlint = vec3(mix(0.05, 0.13, dropRing) * mix(1.0, 0.6, sweatDark));
   material.specularColor = mix(mix(material.specularColor, sweatFilm, sweatWet), sweatGlint, sweatBead); material.specularColorBlended = mix(mix(material.specularColorBlended, sweatFilm, sweatWet), sweatGlint, sweatBead);
   material.specularF90 = mix(mix(1.0, mix(0.55, 0.06, sweatDark), sweatWet), mix(0.6, 0.3, sweatDark), sweatBead);
 #endif
