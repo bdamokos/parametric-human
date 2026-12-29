@@ -121,7 +121,7 @@ export function fitter(rest, { joints: ids, weights }, count, hold = .02) {
 // `parents` receives the joint each new one starts from. `clips` says how many
 // of the targets belong to each clip: cloth that is off in one of them counts
 // in full, however long the others are.
-export function freeJoints({ position, index }, targets, weights, limit, count, solve, parents, { enough = .004, spread = .3, clips = [targets.length] } = {}) {
+export function freeJoints({ position, index }, targets, weights, limit, count, solve, parents, { enough = .004, spread = .3, apart = false, clips = [targets.length] } = {}) {
   const n = position.length / 3, area = new Float32Array(n), near = Array.from({ length: n }, () => new Set());
   if (!targets.length) return 0;
   for (let k = 0; k < index.length; k += 3) {
@@ -129,6 +129,19 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
     for (const [v, u, w] of [[a, b, c], [b, c, a], [c, a, b]]) { area[v] += size; near[v].add(u).add(w); }
   }
   const at = v => position.subarray(3 * v, 3 * v + 3), gap = (v, u) => Math.hypot(position[3 * v] - position[3 * u], position[3 * v + 1] - position[3 * u + 1], position[3 * v + 2] - position[3 * u + 2]);
+  // How far each point is from one of them, up to `spread`. Fronts that swing
+  // `apart` are measured along the surface: one has nothing to do with the leg
+  // beneath it, nor with the other front that it lies on.
+  const from = seed => {
+    if (!apart) return Float32Array.from({ length: n }, (_, v) => gap(v, seed));
+    const way = new Float32Array(n).fill(Infinity), next = [seed];
+    way[seed] = 0;
+    for (const v of next) for (const u of near[v]) {
+      const to = way[v] + gap(v, u);
+      if (to < way[u] - 1e-6 && to < spread) { way[u] = to; next.push(u); }
+    }
+    return way;
+  };
   const clipOf = clips.flatMap((frames, c) => Array(frames).fill(c));
   // Lone points that slid onto something else are not worth a joint.
   const stray = new Uint8Array(n);
@@ -147,7 +160,7 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
     });
     const left = each[0].map((_, v) => Math.max(...each.map(off => off[v])));
     // The place where a patch of cloth is off most, not a single point.
-    let seed = -1, most = 0, patch = [];
+    let seed = -1, most = 0, patch = [], way;
     const search = () => {
       seed = -1;
       most = 0;
@@ -158,7 +171,8 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
         if (sum / all > most) [most, seed] = [sum / all, v];
       }
       if (seed < 0 || Math.sqrt(most) < enough) return false;
-      patch = Array.from({ length: n }, (_, v) => v).filter(v => gap(v, seed) < spread / 3 && !stray[v] && !Number.isNaN(targets[0][3 * v]) && left[v] > most / 6);
+      way = from(seed);
+      patch = Array.from({ length: n }, (_, v) => v).filter(v => way[v] < spread / 3 && !stray[v] && !Number.isNaN(targets[0][3 * v]) && left[v] > most / 6);
       if (patch.length < 6) stray[seed] = 1;
       return true;
     };
@@ -174,7 +188,7 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
     // How much of the new joint brings each vertex closest over all frames.
     let share = new Float32Array(n);
     for (let v = 0; v < n; v++) {
-      const far = gap(v, seed) / spread;
+      const far = way[v] / spread;
       if (far >= 1) continue;
       const [x, y, z] = at(v);
       let along = 0, square = 1e-9;

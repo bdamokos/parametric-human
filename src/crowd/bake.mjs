@@ -298,7 +298,7 @@ export function bakePerson(human, { reference = openPose, things = [], ...option
 
 function derive(human, things, { side, restore, turning }, reference, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
   const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], [...things, ...turning], loose), rays = createRays(soup), accept = stopper(soup), body = human.skeleton.bones.length, bones = [...human.skeleton.bones, ...things, ...turning];
-  const { kept, stand } = reduceJoints(bones, body, things.length, soup, .012), own = kept.length, limit = own + extra, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
+  const { kept, stand } = reduceJoints(bones, body, things.length, soup, .012), own = kept.length, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
   const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
   const eyePatches = eyeSurfaces(human.bones, soup, rays);
   // That is all the reference pose is needed for. What a clip doesn't move stays
@@ -320,6 +320,8 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   soup.base = baseOf(soup, bones);
   let sheets = null;
   const slitOf = mesh => (sheets = partSheets(soup, rays, mesh, glance(human, things, clips)))?.slit, whole = shell(soup, rays, accept, { size, aside: side - .02, slitOf: soup.layer.some(l => l > 1) ? slitOf : null }), dense = sheets ? unsew(soup, rays, whole, sheets) : whole;
+  // Two fronts that swing apart need more joints than a coat in one piece.
+  const limit = own + extra + (sheets ? 4 : 0);
   human.setPose(reference);
   restore();
   let height = 0, radius = 0;
@@ -392,7 +394,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     return frames.map(frame => { const out = prior(frame.joints, count); frame.miss = fit(frame.target, out); return out; });
   };
   const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
-  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads, { clips: watched.map(([, w]) => w.frames.length) });
+  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads, { apart: !!sheets, clips: watched.map(([, w]) => w.frames.length) });
   let solved = frames.length ? solve(count) : [];
   for (let pass = 0; pass < 3 && frames.length; pass++) {
     shareAnew(surface, frames.map(f => f.target), solved, weights, limit, count);

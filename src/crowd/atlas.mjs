@@ -43,7 +43,7 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
   const finish = [0, 1].map(() => new Float32Array(4 * position.length / 3));
   const rgba = [0, 0, 0, 0], tallies = [new Float64Array(4), new Float64Array(4)];
   // The shell closes openings such as a hem with a lid that no surface
-  // backs. It shows the nearest cloth around it, dark as an inside is.
+  // backs. It shows the nearest cloth around it, a little darker.
   function inside(x, y, z) {
     let best = null;
     for (let i = 0; i < 8; i++) {
@@ -98,7 +98,7 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
           sample(look.map, fw * M[2 * A] + fu * M[2 * C] + fv * M[2 * D], fw * M[2 * A + 1] + fu * M[2 * C + 1] + fv * M[2 * D + 1], mu * mesh.metres, rgba);
           cr *= rgba[0]; cg *= rgba[1]; cb *= rgba[2];
         }
-        const lit = found.open ? .25 : 1;
+        const lit = found.open ? .6 : 1;
         r += lit * (cr + look.fuzz[0]); g += lit * (cg + look.fuzz[1]); bl += lit * (cb + look.fuzz[2]); n++;
         // Roughness is green and metalness blue, as in the materials.
         const M = soup.uv, place = [fw * M[2 * A] + fu * M[2 * C] + fv * M[2 * D], fw * M[2 * A + 1] + fu * M[2 * C + 1] + fv * M[2 * D + 1]];

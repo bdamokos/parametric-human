@@ -151,8 +151,10 @@ export function unsew(soup, rays, mesh, { upper, lower, own, close, slit }) {
       }
     }
   }
-  const cut = new Set(mixed);
+  // Nothing closes the hem of a coat that falls open.
+  const cut = new Set(mixed), top = Math.max(...slit.map(p => p[1])) + band, gone = t => mesh.lid[t] && layer[I[3 * t]] === own && D[3 * I[3 * t] + 1] < top;
   for (let t = 0; t < I.length / 3; t++) {
+    if (gone(t)) continue;
     const own = corners(t), lies = own.map(v => (side[v] === 1 ? way[v] <= lap ? beneath(v) : -1 : v));
     if (!cut.has(t)) {
       index.push(...own);
@@ -176,7 +178,6 @@ export function unsew(soup, rays, mesh, { upper, lower, own, close, slit }) {
   side.forEach((s, v) => { if (s) out.shows[v] = s === 1 ? over : below; });
   for (const t of mixed) for (const v of corners(t)) out.wall[v] = 1;
   // Through the slit and between the legs one sees the inside of the back.
-  const top = Math.max(...slit.map(p => p[1])) + band;
   out.layer.forEach((l, v) => { if (l === own && out.position[3 * v + 1] < top) out.wall[v] = 1; });
   out.laps = new Set(twins.values());
   return out;

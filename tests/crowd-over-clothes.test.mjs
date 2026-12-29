@@ -59,6 +59,8 @@ test('a figure in a coat has it laid before it shows, and shows it from then on'
   t.after(() => crowd.dispose());
   crowd.promote(member, human, { clips });
   const over = motionStates.get(human).over ?? {}, { laying } = over;
+  // The figure shows as soon as its cloth is ready, so look from the next stride on.
+  const { duration } = person.clips.walk;
   let since = NaN, laid = 0;
   over.laying = level => { laid += member.hero.shown; return laying(level); };
   t.after(() => { over.laying = laying; });
@@ -66,10 +68,8 @@ test('a figure in a coat has it laid before it shows, and shows it from then on'
     if (f === since + 70) member.clip = 'bow';
     crowd.update(camera, f / 60, { height: 1080 });
     assert.ok(f < 3000, 'the figure never shows');
-    if (member.hero.shown) {
-      since = Number.isNaN(since) ? f : since;
-      if (f % 9 === 0) off.push(fresh(human));
-    }
+    if (member.hero.shown && Number.isNaN(since) && f / 60 % duration < 1 / 60) since = f;
+    if ((f - since) % 9 === 0) off.push(fresh(human));
     await new Promise(done => setImmediate(done));
   }
   assert.equal(laid, 0, 'pictures that lay the coat');
