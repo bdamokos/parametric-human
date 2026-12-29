@@ -390,7 +390,7 @@ export function createPocketHands(figure, options = {}) {
   }
 
   // Lay the arms, and open the clothes for the hands unless they stay `shut`.
-  function put(shut = false) {
+  function put(shut = figure.level?.parts.motion === 'joints') {
     restoreBones();
     figure.root.updateMatrixWorld(true);
     const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
