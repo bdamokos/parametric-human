@@ -40,7 +40,7 @@ Changes to existing calls:
 
 - `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
 - Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
-- All of `parametric-human` takes SIZE KB with gzip in place of 964 KB, and `parametric-human/core` 132 KB in place of 131 KB.
+- All of `parametric-human` takes 990 KB with gzip in place of 964 KB, and `parametric-human/core` 132 KB in place of 131 KB.
 
 ## 0.3.3
 
