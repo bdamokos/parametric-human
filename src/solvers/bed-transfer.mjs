@@ -1,9 +1,9 @@
 // A transfer is timed in seconds from the back to the side and then the edge.
 // Entry runs that path the other way, with its own descent to the seat.
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
-import { skinner } from '../shared/posed-points.mjs';
+import { createSurfaceReader } from '../shared/worn-surface.mjs';
 import { bodyCapsules } from './body-capsules.mjs';
 import { clamp, other, sign } from './footstep-plan.mjs';
 import { armChain, solveHandChain } from './hand-ik.mjs';
@@ -39,31 +39,35 @@ function read(options) {
 
 // Retain the indices, not a snapshot of the fabric. The skin and the hem can
 // exchange which one is lowest as the hips turn.
-function surfaces(human) {
-  const parts = human.skeleton.bones.map(b => partOf(b.name));
-  const surfaces = [];
+function surfaces(human, { width, length }) {
+  const reader = createSurfaceReader(human), world = new Matrix4(), patches = [];
   for (const mesh of human.lod[0]) {
     if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^(Human_skin$|Garment_)/.test(mesh.material.name)) continue;
+    const parts = mesh.skeleton.bones.map(b => partOf(b.name));
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    const groups = new Map();
+    const groups = { body: [], hand_l: [], hand_r: [], all: [] };
     for (let i = 0; i < skinIndex.count; i++) {
       let k = 0;
       for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j;
       const part = parts[skinIndex.getComponent(i, k)];
       if (!part) continue;
-      const name = /^(hand|fingers)/.test(part) ? 'hand_' + part.at(-1) : /^(forearm|upperarm)/.test(part) ? 'arm_' + part.at(-1) : 'body';
-      if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push(i);
+      groups.all.push(3 * i);
+      if (/^(hand|fingers)/.test(part)) groups['hand_' + part.at(-1)].push(3 * i);
+      else if (!/^(forearm|upperarm)/.test(part)) groups.body.push(3 * i);
     }
-    for (const [name, ids] of groups) surfaces.push({ name, patch: skinner(mesh, ids) });
+    patches.push({ mesh, groups });
   }
-  return (name, edge = Infinity, direction = 1) => {
-    let y = Infinity;
-    for (const piece of surfaces) if (piece.name === name) {
-      const p = piece.patch.pose();
-      for (let i = 0; i < p.length; i += 3) if (p[i + 1] < y && direction * p[i] <= edge) y = p[i + 1];
+  return (name = 'all') => {
+    let bed = Infinity, floor = Infinity;
+    for (const { mesh, groups } of patches) {
+      if (!groups[name].length) continue;
+      const p = reader.points(mesh, world);
+      for (const i of groups[name]) {
+        if (p[i + 1] < floor) floor = p[i + 1];
+        if (p[i + 1] < bed && Math.abs(p[i]) <= width / 2 && Math.abs(p[i + 2]) <= length / 2) bed = p[i + 1];
+      }
     }
-    return y;
+    return { bed, floor };
   };
 }
 
@@ -89,7 +93,7 @@ export function planBedTransfer(human, options = {}) {
   if (surface < .38 * L || surface > .85 * L || width < L || length < 2 * L)
     throw RangeError('Bed dimensions out of range for this figure');
   const radius = bodyCapsules(human).find(p => p.part === 'pelvis').radius;
-  const bottom = surfaces(human);
+  const bottom = surfaces(human, bed);
   const start = posture === 'supine' ? planLying(human, { arms: 'sides', eyesClosed: false, pillow: false, softness: 0 }).pose : null;
   const point = (inset, y, z) => new Vector3(dir * (edge - inset * L), surface + y * L, z * L);
   const hip = () => at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
@@ -148,7 +152,7 @@ export function planBedTransfer(human, options = {}) {
       target.elbowPole = point(.45, .32, -.08);
       for (let i = 0; i < 2; i++) {
         solveHandChain(skeleton, side, target, { spine: false });
-        wrist.y += surface - bottom('hand_' + s, edge, dir);
+        wrist.y += surface - bottom('hand_' + s).bed;
       }
       solveHandChain(skeleton, side, target, { spine: false });
       return;
@@ -182,13 +186,12 @@ export function planBedTransfer(human, options = {}) {
     const place = () => armChain.place(g, elbow(), []);
     place();
     for (let i = 0; i < 2; i++) {
-      g.position.y += surface - bottom('hand_' + s, edge, dir);
+      g.position.y += surface - bottom('hand_' + s).bed;
       place();
     }
   }
 
   const stop = { [lower]: 3.04, [upper]: 2.77 };
-  const lowest = () => Math.min(...['hand_l', 'hand_r', 'arm_l', 'arm_r', 'body'].map(name => bottom(name, edge, dir)));
 
   // The farther knee comes up before the pelvis turns. The shoulder girdle
   // follows the pelvis, with the lower arm already clear of the rolling hip.
@@ -226,8 +229,11 @@ export function planBedTransfer(human, options = {}) {
     if (advance) pos.lerp(point(.17, 0, 0).lerp(sitting, ramp(t, 3, 3.83)), advance);
     move(pos.sub(hip()));
     if (lapTime) settle();
-    const contact = surface - bottom('body', edge, dir);
-    move(new Vector3(0, contact * (1 - lapTime), 0));
+    const body = bottom('body');
+    // Keep weight on the mattress until the soles can take it. Allow the
+    // seated fit its own contact clearance at the very end.
+    const contact = (surface - body.bed) * (1 - ramp(t, 4.2, seated));
+    move(new Vector3(0, Math.max(contact, -body.floor), 0));
 
     // The wrists are fixed in the room while loaded. As the shoulder
     // passes the hand, carry the last reachable arm pose along with it.
@@ -235,11 +241,13 @@ export function planBedTransfer(human, options = {}) {
       for (const side of sides) {
         const near = side === lower, off = stop[side];
         const release = ramp(t, off - .05, near ? 4.25 : 3.93);
-        if (t >= lateral && t <= off) {
+        if (t >= lateral && t < off + .16) {
           plant(side, lift);
           if (fitting && t === lateral) rests[side] = snapshot(arms[side]);
           if (fitting && t === off) leaving[side] = snapshot(arms[side]);
-          if (leaving[side]) leaving[side](ramp(t, off - .15, off));
+          // Start carrying the hand only after unloading. Blending towards
+          // a later pose too soon would push it down through the mattress.
+          if (t > off) leaving[side](ramp(t, off, off + .16));
         } else if (load && t < lateral) rests[side](load);
         else if (t > off) leaving[side](1);
         if (release) lap[side](release);
@@ -249,11 +257,11 @@ export function planBedTransfer(human, options = {}) {
     brace();
     // Turning an arm also moves its shoulder cap. Settle again under
     // load so raising the shoulder doesn't lift the palm with it.
-    let gap = lowest() - surface;
+    let gap = bottom().bed - surface;
     if (t >= lateral && t < stop[upper] && gap < 0) {
       move(new Vector3(0, -gap, 0));
       brace();
-      gap = lowest() - surface;
+      gap = bottom().bed - surface;
     }
     if (gap < 0) move(new Vector3(0, -gap, 0));
   }
@@ -268,7 +276,10 @@ export function planBedTransfer(human, options = {}) {
   const times = { side: when(lateral), ...!roll && { seat: when(seated) }, ...stand && { chair: when(rise) } };
   function evaluate(seconds) {
     if (!Number.isFinite(seconds)) throw TypeError('Expected finite seconds');
-    const time = clamp(seconds, 0, duration), t = back ? b - time : a + time;
+    const time = clamp(seconds, 0, duration);
+    // Subtracting a reverse seek from the duration can miss a named
+    // instant by one floating-point step and pick the adjacent phase.
+    const t = time === times.side ? lateral : time === times.seat ? seated : time === times.chair ? rise : back ? b - time : a + time;
     let phase;
     if (t >= rise) {
       const state = standAt(back ? b - t : t - rise);

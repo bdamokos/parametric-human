@@ -79,6 +79,19 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
     }
   });
 
+  await t.test('letting go with the lower hand does not bounce the hips off the mattress', () => {
+    let previous, velocity;
+    for (let frame = 0; frame <= 18; frame++) {
+      const { pelvis } = plan.evaluate(side + .55 + frame / 30);
+      if (previous) {
+        const next = (pelvis.y - previous.y) * 30;
+        if (velocity !== undefined) assert.ok(Math.abs(next - velocity) * 30 < 9.81, 'hips jolted on release');
+        velocity = next;
+      }
+      previous = pelvis;
+    }
+  });
+
   await t.test('clothes and limbs clear the mattress during the swing and soles meet the floor on landing', () => {
     for (const time of [0, .6, 1.35, 1.7, side, side + .25, side + .55, side + .8, side + 1.1, side + 1.4, seat - .4, seat, chair, chair + .5, plan.duration]) {
       see(time);
@@ -134,4 +147,9 @@ test('entry from a seat reaches the same lateral pose as a roll, which can run e
   pose(human).forEach(({ p }, i) => assert.ok(p.distanceTo(turning[i].p) < 1e-5));
   reverse.evaluate(reverse.duration);
   assert.ok(Math.abs(at(human, 'upperarm_l').y - at(human, 'upperarm_r').y) < .04);
+
+  const full = planBedTransfer(human, { motion: 'bed_entry', bed });
+  assert.equal(full.evaluate(full.times.seat).phase, 'seated');
+  assert.equal(full.evaluate(full.times.side).phase, 'lateral');
+  pose(human).forEach(({ p }, i) => assert.ok(p.distanceTo(onSide[i].p) < 1e-5));
 });
