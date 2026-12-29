@@ -159,6 +159,15 @@ real('a hand finds the thin shin of somebody tall and lean', async t => {
   assert.equal(planSitting(human, { seed: 1, legs: 'ankle_over_knee', cross: 'left', hands: 'thighs' }).hands, 'thighs');
 });
 
+// Planned as over two legs side by side, the forearms go through the one that lies across.
+real('hands that are asked for between crossed knees lie on them', async t => {
+  const human = await figure(t, 'male', {});
+  for (const [legs, more] of [['knee_over_knee', {}], ['ankle_over_knee', { backrest: { lean: 12, behind: .2 } }]]) {
+    const [asked, usual] = ['between', 'thighs'].map(hands => planSitting(human, { seed: 1, legs, cross: 'left', hands, ...more }));
+    assert.deepEqual(asked, usual, legs);
+  }
+});
+
 real('both hips stay on the seat under crossed legs', async t => {
   for (const [family, cross] of [['female', 'left'], ['male', 'right']]) {
     const human = await figure(t, family, {}), seat = .45;

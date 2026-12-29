@@ -268,7 +268,9 @@ function tripod({ skin, scale, side, spec }, fitted = false) {
   const { values } = planHandshape(model.skeleton, side, shape, { tries: fitted ? 2 : 1 });
   relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
   const point = name => patchPoint(skin, patch(skin, name));
-  const mid = point('thumb.pad').lerp(point('index.pad').lerp(point('middle.pad'), .5), .5);
+  // The shaft runs where the three fingertips meet. A little further back a
+  // thin one goes into the middle finger.
+  const mid = point('thumb.pulp.pad').lerp(point('index.pulp.pad').lerp(point('middle.pulp.pad'), .5), .5);
   // From the pads towards the web of the thumb. The shaft continues past
   // the pinch in both directions, so the palm and tucked fingers count too.
   const { normal, radial, along } = model.palm;
