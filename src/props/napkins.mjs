@@ -1,11 +1,13 @@
 // MIT code · CC0 1.0 procedural geometry. The box origin is its dispensing slot.
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, Mesh, MeshStandardMaterial, Shape, ShapeGeometry, Path } from 'three';
+import { addGrain, GRAIN } from './aid-grain.mjs';
 import { ACROSS, DOWN, count, sheets } from '../shared/napkin.mjs';
 
 function carton(root, color) {
   const board = new MeshStandardMaterial({ color: color ?? 0x528584, roughness: .8, side: DoubleSide });
-  const piece = (x, y, z, w, h, d) => {
-    const part = new Mesh(new BoxGeometry(w, h, d), board);
+  const trim = new MeshStandardMaterial({ color: 0xe7d9bb, roughness: .88 });
+  const piece = (x, y, z, w, h, d, material = board) => {
+    const part = new Mesh(new BoxGeometry(w, h, d), material);
     part.position.set(x, y, z);
     root.add(part);
   };
@@ -13,6 +15,10 @@ function carton(root, color) {
   for (const s of [-1, 1]) {
     piece(0, -.042, s * .056, .224, .084, .002);
     piece(s * .111, -.042, 0, .002, .084, .111);
+    for (const y of [-.064, -.071]) {
+      piece(0, y, s * .057, .224, .0025, .0005, trim);
+      piece(s * .112, y, 0, .0005, .0025, .114, trim);
+    }
   }
   const lid = new Shape();
   lid.moveTo(-.112, -.057);
@@ -41,6 +47,11 @@ function sheet(kind, color) {
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colours), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: woven ? .96 : .88, side: DoubleSide });
+  if (woven) {
+    material.name = 'Thing_fabric';
+    addGrain([material]);
+    material.normalMap.repeat.set(.42 / GRAIN, .25 / GRAIN);
+  }
   return new Mesh(geometry, material);
 }
 
@@ -59,7 +70,10 @@ export function createNapkin(kind = 'cloth_napkin', { color } = {}) {
   return { kind, root, mesh, dispose() {
     root.removeFromParent();
     for (const part of root.children) part.geometry.dispose();
-    for (const material of materials) material.dispose();
+    for (const material of materials) {
+      material.normalMap?.dispose();
+      material.dispose();
+    }
   } };
 }
 

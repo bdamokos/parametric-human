@@ -5,11 +5,12 @@ import { adultsOnly } from '../shared/grown.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { sheets } from '../shared/napkin.mjs';
+import { sampleBreathing } from './breathing.mjs';
 import { handTurn } from './control-grip.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planHandshape } from './handshapes.mjs';
 import { gathered, spread } from './napkin-folds.mjs';
-import { faceOf, lapOf } from './napkin-surface.mjs';
+import { faceOf, lapOf, palmOf } from './napkin-surface.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { clamp, finite, handSide, smoothstep as ease } from './vectors.mjs';
 
@@ -28,7 +29,7 @@ function armOf(human, hand, frame, offered = false) {
   poseSkin(skin, values);
   const point = name => patchPoint(skin, patch(skin, name)).multiplyScalar(root.scale.x);
   const anchor = offered ? point('palm') : point('thumb.pad').lerp(point('index.pad'), .5);
-  const end = offered && point('middle.pad');
+  const end = offered && point('middle.pad'), surface = offered && palmOf(skin, root.scale.x);
   const direction = (x, y, z) => v(s * x, y, z).applyQuaternion(turn);
   const rotation = (f, n) => handTurn(model, direction(...f), direction(...n));
   const low = rotation([-.46, .22, .86], [-1, -.32, 0]);
@@ -54,7 +55,7 @@ function armOf(human, hand, frame, offered = false) {
     if (rest) bones.forEach((b, i) => b.quaternion.slerp(free[i], rest));
     model.hand.updateWorldMatrix(true, true);
     const world = p => p.clone().applyQuaternion(arm.quaternion).add(arm.position);
-    return { point: world(anchor), end: end && world(end), pronation: arm.pronation, flex: arm.wristFlex, deviation: arm.wristDeviation, elbow: arm.elbow };
+    return { point: world(anchor), ...offered && { end: world(end), keep: surface(arm.position, arm.quaternion) }, pronation: arm.pronation, flex: arm.wristFlex, deviation: arm.wristDeviation, elbow: arm.elbow };
   };
 }
 
@@ -91,7 +92,9 @@ function lay(ctx) {
 function expression(pose, side, action, reach, phase) {
   const blow = action === 'nose_blow', eye = action === 'eye_dab';
   const effort = blow ? rise(phase, 0, .19) * (1 - rise(phase, .48, .88)) : 0;
-  const inhale = blow ? rise(phase, -.65, -.08) * (1 - rise(phase, 0, .36)) : 0;
+  const inhale = blow ? sampleBreathing(phase, {
+    breathPhase: .38 * rise(phase, -.65, -.08) + .55 * rise(phase, 0, .44), breathCue: { sigh: effort },
+  }).inflation : 0;
   const blink = eye ? rise(phase, -.1, .02) * (1 - rise(phase, .11, .33)) : .65 * effort;
   const joints = { ...pose.joints };
   joints.head = plus(joints.head, { pitch: 5 * reach + 4 * effort, tilt: side * (eye ? 4 : 1.3) * reach });
@@ -137,7 +140,7 @@ function oneHand(ctx, action, hand, pull) {
   const wipe = action === 'hand_wipe', only = action === 'tissue_pull', s = sign(hand), other = s === 1 ? 'right' : 'left';
   const hold = armOf(human, hand, frame), offer = wipe && armOf(human, other, frame, true);
   const face = !wipe && !only && faceOf(human);
-  const box = pull && { position: world(s * .195 * scale, .274 * scale, .385 * scale), quaternion: frame.turn.clone() };
+  const box = pull && { position: world(s * .23 * scale, .274 * scale, .424 * scale), quaternion: frame.turn.clone() };
   const start = pull ? 1 : 0, contact = start + 1.08, release = contact + (action === 'nose_blow' ? 1.15 : wipe ? 1.25 : action.endsWith('dab') ? .42 : .8);
   const duration = only ? 1.95 : release + 1.15;
   const across = v(1, 0, 0).applyQuaternion(frame.turn), normal = v(0, 0, 1).applyQuaternion(frame.turn), down = v(0, -1, 0);
@@ -149,7 +152,13 @@ function oneHand(ctx, action, hand, pull) {
     human.setPose(expression(pose, s, action, reach, phase));
     const home = world(s * .128 * scale, (pose.seat ? .256 : .184) * scale, .293 * scale);
     const from = pull ? box.position.clone().add(v(0, (.058 + take * .164) * scale, 0)) : home.clone();
-    if (pull) from.lerp(home, only ? rise(t, 1, duration) : away);
+    if (pull) {
+      // Draw the hem clear of the carton before the hand descends.
+      const back = only ? rise(t, start, duration) : away;
+      from.lerp(home, back);
+      from.addScaledVector(normal, -.077 * scale * 4 * back * (1 - back));
+      from.y += .079 * scale * 4 * back * (1 - back);
+    }
     const held = {}, goal = from.clone();
     let touch;
     if (face) {
@@ -157,10 +166,11 @@ function oneHand(ctx, action, hand, pull) {
       const above = touch.target.clone().add(v(s * .012, -.025, .04).multiplyScalar(scale).applyQuaternion(touch.turn));
       goal.lerp(above, reach).addScaledVector(normal, .107 * scale * 4 * reach * (1 - reach));
     } else if (wipe) {
-      const palm = held[other] = offer(world(-s * .054 * scale, (.274 + .028 * reach) * scale, .287 * scale));
-      const target = palm.point.clone().lerp(palm.end, .1 + .83 * sweep);
+      const { keep, ...palm } = offer(world(-s * .054 * scale, (.274 + .028 * reach) * scale, .287 * scale));
+      held[other] = palm;
+      const target = keep(palm.point.clone().lerp(palm.end, .1 + .83 * sweep).addScaledVector(down, .005));
       const along = palm.end.clone().sub(palm.point).normalize();
-      touch = { target, edge: u => target.clone().addScaledVector(along, .02 * u).addScaledVector(down, -.002) };
+      touch = { target, keep, edge: u => target.clone().addScaledVector(along, .022 * u).addScaledVector(normal, .007) };
       goal.copy(world(s * .136 * scale, .387 * scale, .31 * scale)).lerp(target.clone().add(v(0, .043 * scale, 0)), reach);
     }
     const arm = held[hand] = hold(goal, { face: face ? reach : 0, palm: wipe ? 1 : 0 });
@@ -168,10 +178,11 @@ function oneHand(ctx, action, hand, pull) {
     const grip = arm.point;
     const edge = u => {
       const loose = grip.clone().addScaledVector(across, .032 * scale * u).addScaledVector(down, -.032 * scale).addScaledVector(normal, -.009 * scale);
+      if (wipe) loose.addScaledVector(normal, .038 * scale).addScaledVector(down, .05 * scale);
       return touch ? loose.lerp(touch.edge(u), reach) : loose;
     };
     const positions = gathered({ grip, turn: frame.turn, scale, kind, contact: { edge, keep: touch?.keep }, fold,
-      sway: Math.sin(t * 6) * (1 - reach), box, pull: take, across, normal, down });
+      wipe, sway: Math.sin(t * 6) * (1 - reach), box, pull: take, across, normal, down });
     return { ...held, positions, box: box || undefined, target: touch?.target, held: true };
   } };
 }

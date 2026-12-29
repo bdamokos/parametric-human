@@ -36,7 +36,7 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
       p.x = mix(p.x, side * half, contact);
       p.z = mix(p.z, mix(near, far, y), contact);
       p.y = mix(p.y, rows[j][i] + scale * (.0025 * (1 + crease) + .002 * sin(9 * x + 5 * y)), contact);
-      if (p.y < .21 * scale) p.y = Math.max(p.y, high(p.x, p.z) + .002 * scale);
+      p.y = Math.max(p.y, high(p.x, p.z) + .0035 * scale);
       p.applyQuaternion(turn).add(origin).toArray(positions, offset(i, j));
     }
   }
@@ -46,7 +46,7 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
 // The short flap doubles back over the pads. Its working edge follows the
 // lips, nostrils or lower lid. The loose end hangs down on the other side of
 // the pinch. As it is folded away the bottom edge turns up into the hand.
-export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pull, across, normal, down }) {
+export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pull, across, normal, down, wipe }) {
   const tissue = kind === 'tissue', paper = kind === 'paper_napkin', positions = buffer();
   const p = v(), free = v(), slot = v(), dir = v(0, 0, 1).applyQuaternion(turn);
   const width = tissue ? .056 : .065, length = tissue ? .111 : .139;
@@ -64,6 +64,12 @@ export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pu
       if (flap) {
         const edge = contact.edge(x);
         p.lerp(edge, flap).addScaledVector(normal, .008 * scale * sin(PI * flap) * (1 + .35 * furrow));
+      } else if (wipe) {
+        // Turn over the palm and towards the heel before draping down.
+        // Leave the short flap to run over the pads in the other direction.
+        const reach = 1 - Math.exp(-5 * end);
+        p.addScaledVector(down, scale * (.036 * reach + .012 * end - .009 * fold * end));
+        p.addScaledVector(normal, -scale * (.085 * end - .015 * fold * end * end));
       } else {
         const drop = length * end * (1 - .66 * fold * end);
         p.addScaledVector(down, scale * (drop + end * (.009 * sin(5 * x + 1) - .01 * x * x)));

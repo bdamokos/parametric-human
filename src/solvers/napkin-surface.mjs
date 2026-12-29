@@ -10,17 +10,9 @@ const at = b => b.getWorldPosition(v());
 const bin = x => Math.floor(x * 100);
 const key = (i, j) => i + j * 1024;
 
-function depth(human, project, joint, accept) {
-  const bins = new Map(), use = human.skeleton.bones.map(b => joint.test(b.name));
-  for (const mesh of human.lod[0]) {
-    const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry;
-    if (!index || !skinIndex || mesh.skeleton !== human.skeleton || !accept(mesh.material.name)) continue;
-    const points = [], corners = index.array;
-    for (let i = 0; i < skinIndex.count; i++) {
-      let sum = 0;
-      for (let k = 0; k < 4; k++) if (use[skinIndex.getComponent(i, k)]) sum += skinWeight.getComponent(i, k);
-      if (sum > .1) points[i] = project(mesh.getVertexPosition(i, v()).applyMatrix4(mesh.matrixWorld));
-    }
+function projection() {
+  const bins = new Map();
+  function add(points, corners) {
     for (let k = 0; k < corners.length; k += 3) {
       const a = points[corners[k]], b = points[corners[k + 1]], c = points[corners[k + 2]];
       if (!a || !b || !c) continue;
@@ -35,13 +27,47 @@ function depth(human, project, joint, accept) {
         }
     }
   }
-  return (x, y) => {
+  function sample(x, y) {
     let high = -Infinity;
     for (const { a, u, w, area } of bins.get(key(bin(x), bin(y))) ?? []) {
       const s = ((x - a.x) * w.y - (y - a.y) * w.x) / area, t = ((y - a.y) * u.x - (x - a.x) * u.y) / area;
       if (s >= 0 && t >= 0 && s + t <= 1) high = Math.max(high, a.z + s * u.z + t * w.z);
     }
     return high;
+  }
+  return { add, sample };
+}
+
+function depth(human, project, joint, accept) {
+  const { add, sample } = projection(), use = human.skeleton.bones.map(b => joint.test(b.name));
+  for (const mesh of human.lod[0]) {
+    const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry;
+    if (!index || !skinIndex || mesh.skeleton !== human.skeleton || !accept(mesh.material.name)) continue;
+    const points = [], corners = index.array;
+    for (let i = 0; i < skinIndex.count; i++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) if (use[skinIndex.getComponent(i, k)]) sum += skinWeight.getComponent(i, k);
+      if (sum > .1) points[i] = project(mesh.getVertexPosition(i, v()).applyMatrix4(mesh.matrixWorld));
+    }
+    add(points, corners);
+  }
+  return sample;
+}
+
+// Project the offered palm in its own frame. Unlike a plane through one
+// knuckle, this lets the paper slide off the fingertips and fall past the heel.
+export function palmOf(skin, scale) {
+  const { add, sample } = projection(), { along, normal, radial } = skin.model.palm;
+  const project = p => v(p.dot(along), p.dot(radial), p.dot(normal)).multiplyScalar(scale);
+  add(Array.from({ length: skin.count }, (_, i) => project(v().fromArray(skin.posed, 3 * i))), skin.corners);
+  return (position, quaternion) => {
+    const back = quaternion.clone().invert(), up = normal.clone().applyQuaternion(quaternion);
+    return p => {
+      const q = project(p.clone().sub(position).applyQuaternion(back).divideScalar(scale));
+      const height = sample(q.x, q.y);
+      if (q.z < height + .002) p.addScaledVector(up, height + .002 - q.z);
+      return p;
+    };
   };
 }
 
@@ -74,7 +100,17 @@ export function lapOf(human, origin, turn, scale, paper) {
     return v(x, z, y);
   }, /^(thigh|calf|pelvis|spine_01)/, name => name === 'Human_skin' || name.startsWith('Garment_'));
   const knees = ['l', 'r'].map(s => local(at(human.bones['calf_' + s])));
-  const far = Math.min(...knees.map(p => p.z)) * .96, near = .41 * far;
+  const far = Math.min(...knees.map(p => p.z)) * .98;
+  if (far < .21 * scale) throw RangeError('Lap placement needs a seat with the knees in front');
+  // A shirt or the abdomen can project farther than the hip. Begin beyond
+  // the last such overhang so the rear hem cannot catch on it on the way down.
+  let near = .4 * far;
+  for (let z = near; z < .69 * far; z += .003 * scale) {
+    for (let i = -16; i <= 16; i++) if (high(i * .01 * scale, z) > .166 * scale) {
+      near = z + .012 * scale;
+      break;
+    }
+  }
   const half = clamp(Math.max(...knees.map(p => Math.abs(p.x))) + .079 * scale, .195 * scale, .245 * scale);
   // A row under tension bridges the gap between the thighs. Relax the slope
   // over unsupported edges too, with a stiffer bend for a sheet of paper.
@@ -83,7 +119,7 @@ export function lapOf(human, origin, turn, scale, paper) {
     const z = near + (far - near) * j / DOWN, floor = [];
     for (let i = 0; i <= ACROSS; i++) {
       const x = i * dx - half;
-      floor.push(Math.max(.02 * scale, high(x, z)) + .002 * scale);
+      floor.push(Math.max(.02 * scale, high(x, z)) + .0035 * scale);
     }
     const row = floor.slice();
     for (let i = 1; i <= ACROSS; i++) row[i] = Math.max(row[i], row[i - 1] - dx);
@@ -93,6 +129,12 @@ export function lapOf(human, origin, turn, scale, paper) {
       for (let i = 1; i < ACROSS; i++) row[i] = Math.max(floor[i], (copy[i - 1] + copy[i + 1]) / 2 - .00012);
     }
     rows.push(row);
+  }
+  for (let pass = 0; pass < 12; pass++) {
+    for (let i = 0; i <= ACROSS; i++) {
+      const strip = rows.map(row => row[i]);
+      for (let j = 1; j < DOWN; j++) rows[j][i] = Math.max(strip[j], (strip[j - 1] + strip[j + 1]) / 2 - .00015);
+    }
   }
   return { near, far, half, high, rows };
 }
