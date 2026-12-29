@@ -137,7 +137,7 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
   const map = own(texture('Scalp_cover', data, size));
   // Seen through skin, even black hair is a little warm. Fair roots stay fair.
   const hair = new Color(color), fair = lightness(hair);
-  const tint = hair.multiplyScalar(.7 + .2 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
+  const tint = hair.multiplyScalar(.7 + .6 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
   const material = own(new MeshStandardMaterial({
     name: 'Human_scalp', color: tint, map, vertexColors: true, roughness: 1, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,

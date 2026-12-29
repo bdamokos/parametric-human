@@ -8,7 +8,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { triangleCells } from '../shared/closest.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
+import { cap, defineStyle as define, fringe, fringeBands, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 import { measureSkin } from './short.mjs';
@@ -29,8 +29,8 @@ const defineStyle = (id, build, options) => define(id, build, { ...options, * fo
   const cover = hairlineCover(angle => {
     const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI);
     return lerp(hairlineHeight(angle), roots(angle), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
-  }, { soft: d => lerp(.16, .06, beside(d)) }), { inside } = cover;
-  cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.13, .045, beside(d)) });
+  }, { soft: d => lerp(.12, .06, beside(d)) }), { inside } = cover;
+  cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.22, .045, beside(d)) });
   return Object.assign(cover, { stroke: 6, reach: 2.5 });
 } });
 
@@ -742,8 +742,10 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   }
   const grownFrom = hair.cards.positions.length / 3;
   yield* grown();
-  // Short fine hairs pulled back along the whole hairline, a few escaped.
-  yield* fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
+  // Short fine hairs pulled back along the hairline, a few escaped. Behind an ear
+  // they would stand off the hair above, and shine by themselves.
+  const { ear, ...bands } = fringeBands;
+  yield* fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5, bands });
   hair.cards.fine.start = grownFrom;
 }
 

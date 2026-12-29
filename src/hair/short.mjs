@@ -457,7 +457,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     // What the scissors or clippers grade to nothing thins out hair by hair.
     cover.inside = Object.assign(d => field.inside(d), { deep: spec.graded ?? (d => .13 + .28 * nape(d)), apart(d) {
       const rim = field.inside(d);
-      return lerp(spec.bare ? lerp(.6, .88, smoothstep(rim, .08, .35)) : .76, 1, smoothstep(spec.length(d, rim), 6, 22));
+      return lerp(spec.clipped ? lerp(.6, .92, smoothstep(rim, .08, .35)) : spec.bare ? .6 : .76, 1, smoothstep(spec.length(d, rim), 6, 22));
     } });
     return spec.beside ? partedCover(cover, spec.beside) : cover;
   };
@@ -496,9 +496,10 @@ const buzz = cut({
 const shaved = {
   options: ['length'],
   build() {},
-  follicles({ options: { length = 1 } }) {
+  * follicles({ fit, figure, options: { length = 1 } }) {
     if (!(length >= 0 && length <= 3)) throw new RangeError('Expected the length of shaved hair from 0 to 3 mm');
-    return Object.assign(hairlineCover(hairlineHeight, { depth: .2 + .55 * (1 - exp(-length / 1.4)), soft: .2 }), { stroke: .5 + .6 * length, reach: .3 * length });
+    const { roots, close } = yield* measureSkin(figure, fit);
+    return Object.assign(hairlineCover(roots, { depth: .2 + .55 * (1 - exp(-length / 1.4)), soft: d => lerp(.2, .07, close(atan2(d.x, d.z))) }), { stroke: .5 + .6 * length, reach: .3 * length });
   },
 };
 

@@ -201,7 +201,9 @@ function partingOf(spec) {
 // Where hair is tucked back, its roots follow the ear itself.
 const scalpOf = spec => ({ figure, fit }) => {
   const near = spec.tuck && skinOf(figure, fit).outline;
-  return partedCover(hairlineCover(near ? a => sin(a) * spec.tuck > 0 ? near(a) : hairlineHeight(a) : hairlineHeight), partingOf(spec).beside);
+  const cover = partedCover(hairlineCover(near ? a => lerp(hairlineHeight(a), near(a), sin(a) * spec.tuck > 0 ? smoothstep(abs(a), .95, 1.15) : 0) : hairlineHeight), partingOf(spec).beside);
+  if (near) Object.assign(cover.inside, { back: d => d.x * spec.tuck > .5, deep: d => d.x * spec.tuck > .5 ? .22 : .13 });
+  return cover;
 };
 
 // One cut. `spec` is

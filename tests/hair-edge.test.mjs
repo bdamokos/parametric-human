@@ -127,10 +127,10 @@ for (const file of bases) test('a crop keeps its texture and its tone from furth
 });
 
 // A wide bare strip round the ear, or hair painted on the ear itself.
-for (const file of bases) test('hair pulled back grows a few millimetres from the ear on ' + file, async () => {
+for (const file of bases) test('shaved hair and hair pulled back grow a few millimetres from the ear on ' + file, async () => {
   const base = await loadHuman(join(folder, file));
-  for (const id of ['bun', 'low_ponytail']) {
-    const human = assembleHuman(base, { hair: id, level: 'live' }), { skeleton, bones } = human;
+  for (const hair of [{ id: 'bun' }, { id: 'low_ponytail' }, { id: 'shaved', length: 3 }]) {
+    const human = assembleHuman(base, { hair, level: 'live' }), { id } = hair, { skeleton, bones } = human;
     const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin), roots = human.lod[0].find(m => m.material.userData.follicles);
     const head = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.head)].clone().invert());
     const over = [], on = [], p = new Vector3();

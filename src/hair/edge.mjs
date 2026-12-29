@@ -70,7 +70,7 @@ export function* feather(part, { inside, skin, fit, free, blended }) {
         const span = inside.deep?.(d) ?? deep, line = smoothstep(rim + ragged + shift, -.02, span), own = max(open, min(1, way / (min(run * min(1, span / deep), .4 * long) * late)));
         // Once started, a hair goes on, also out over the skin again.
         // Long ones that follow the line are complete soon.
-        share = max(share, lerp(lerp(first, 1, line ** 1.4) * own, 1, max(over, smoothstep(way, ...free || inside.beside && !inside.apart ? grown.free : grown.held))));
+        share = max(share, lerp(lerp(first, 1, line ** 1.4) * own, 1, max(over, smoothstep(way, ...free || inside.beside && !inside.apart && !inside.back?.(d) ? grown.free : grown.held))));
         if (inside.apart && !free) left = (blended ? inside.apart(d) : .5 + .5 * inside.apart(d)) * (1 - .8 * smoothstep(ragged + shift - rim, 0, .08) * smoothstep(way, .3 * long, long));
       }
       const edge = !blended ? 0 : alone || wisp ? 1 : 1 - smoothstep(share, .8, 1);
