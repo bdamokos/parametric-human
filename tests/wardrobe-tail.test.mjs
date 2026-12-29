@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Ray, Vector3 } from 'three';
+import { Ray, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
@@ -20,6 +20,25 @@ function outfit(...wardrobe) {
   release(figure);
   return figure;
 }
+
+// Just below the waist the placket continues on the moving tail.
+// Seen in profile there must be no daylight under the button stand.
+test('the field jacket closes both edges of the placket below the waist', () => {
+  const figure = outfit('field_jacket');
+  const belt = figure.bones.spine_01.getWorldPosition(new Vector3()).y + .012;
+  for (const level of [0, 1]) {
+    figure.setLOD(level);
+    const mesh = tail(figure, level);
+    const start = new Vector3(0, belt - .016, .5);
+    const [stand] = new Raycaster(start, new Vector3(0, 0, -1)).intersectObject(mesh, false);
+    // Sight along a thread just inside the front, between snaps.
+    start.z = stand.point.z - .002;
+    for (const side of [-1, 1]) {
+      const ray = new Raycaster(start, new Vector3(side, 0, 0), 0, .035);
+      assert.ok(ray.intersectObject(mesh, false).length, 'open side of button stand');
+    }
+  }
+});
 
 // Follow paired stitches, including the little corners of the irregular
 // upper cut. An opening here can expose a void where skin was removed.
