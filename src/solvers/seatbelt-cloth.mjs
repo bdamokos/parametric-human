@@ -6,6 +6,9 @@ import { impressions, sample } from './contact-indent-mesh.mjs';
 
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
+// How much of the upper arm supports the strap at the shoulder.
+export const shoulderRadius = (left, right) => .45 * left.distanceTo(right) / 2;
+
 export function liftBelt(human) {
   motionStates.get(human)?.belt?.clear();
 }
@@ -19,9 +22,11 @@ export function pressBelt(human, width, bands) {
   const p = new Vector3(), v = new Vector3(), move = new Vector3();
   const sleeves = ['l', 'r'].map(side => {
     const joint = name => human.bones[name + '_' + side].getWorldPosition(new Vector3());
-    return { arm: new Line3(joint('lowerarm'), joint('hand')), points: [] };
+    const elbow = joint('lowerarm');
+    return { upper: new Line3(joint('upperarm'), elbow), lower: new Line3(elbow, joint('hand')), points: [] };
   });
-  const forearm = human.skeleton.bones.map(b => sleeves[['lowerarm_l', 'lowerarm_r'].indexOf(b.name)]);
+  const radius = shoulderRadius(sleeves[0].upper.start, sleeves[1].upper.start);
+  const arms = human.skeleton.bones.map(b => /^(lowerarm|upperarm)_/.test(b.name) && sleeves[b.name.endsWith('_l') ? 0 : 1]);
   const segments = bands.flatMap(([core, line]) => line.slice(1).map((b, i) => {
     const a = line[i], d = b.clone().sub(a), n = core.from(a.clone().lerp(b, .5)).way;
     return { a, d, length: d.lengthSq(), n: n.projectOnPlane(d).normalize() };
@@ -31,12 +36,16 @@ export function pressBelt(human, width, bands) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
     for (let i = 0; i < points.length; i += 3) {
       // A sleeve lies on the other side of the webbing from the trunk.
-      let sleeve;
-      for (let j = 0; j < 4; j++) if (skinWeight.getComponent(i / 3, j) > .3 && forearm[skinIndex.getComponent(i / 3, j)]) {
-        sleeve = forearm[skinIndex.getComponent(i / 3, j)];
-      }
-      if (sleeve) { sleeve.points.push({ surface, i }); continue; }
       p.fromArray(points, i);
+      let sleeve, share = 0;
+      for (let j = 0; j < 4; j++) {
+        const arm = arms[skinIndex.getComponent(i / 3, j)], weight = skinWeight.getComponent(i / 3, j);
+        if (arm && weight) { sleeve = arm; share += weight; }
+      }
+      if (share > .4 && p.distanceTo(sleeve.upper.start) > radius) {
+        sleeve.points.push({ surface, i });
+        continue;
+      }
       let pressure = 0;
       for (const { a, d, length, n } of segments) {
         v.subVectors(p, a);
@@ -53,17 +62,19 @@ export function pressBelt(human, width, bands) {
     surfaces.push(surface);
   }
   cloth.apply(surfaces);
-  // Now that the strap is in place, let a sleeve resting on the lap
-  // give towards its forearm. One contact plane per point of webbing,
+  // A sleeve rests on the lap or sweeps over the diagonal in a turn.
+  // Let it give towards the arm. One contact plane per point of webbing,
   // fading away from its edges, keeps the cuff and its lining together.
   return strips => {
     let changed = false;
-    for (const { arm, points } of sleeves) {
+    for (const { upper, lower, points } of sleeves) {
       if (!points.length) continue;
       const planes = [];
       for (const { rows } of strips) for (const row of rows) for (const q of row) {
-        const n = arm.closestPointToPoint(q, true, new Vector3()).sub(q);
-        if (n.lengthSq() < .1 ** 2) planes.push({ q, n: n.normalize() });
+        const n = lower.closestPointToPoint(q, true, new Vector3()).sub(q);
+        upper.closestPointToPoint(q, true, v).sub(q);
+        if (v.lengthSq() < n.lengthSq()) n.copy(v);
+        if (n.lengthSq() < .13 ** 2) planes.push({ q, n: n.normalize() });
       }
       if (!planes.length) continue;
       for (const { surface, i } of points) {

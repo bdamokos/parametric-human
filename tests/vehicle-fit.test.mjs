@@ -96,6 +96,21 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     assert.ok(behind > .4 * rider.reach[rider.rear], `foot only swung back ${behind} m`);
   });
 
+  test(`${file}: turning the wheel keeps the diagonal between the raised sleeve and the coat front`, () => {
+    const human = person({ build: female ? 'soft' : 'broad', age: female ? 48 : 38,
+      wardrobe: [{ id: 'oxford_shirt', tuck: 'out' }, 'peacoat', 'chinos', 'court_sneaker'] });
+    const driver = fitCarDriver(human), belt = fitSeatbelt(driver), plan = planDriving(driver, { turns: [{ time: .5, angle: 270 }] });
+    const coat = human.lod[0].filter(m => m.isSkinnedMesh && m.material.name === 'Garment_outerwear');
+    for (const t of [1.35, 1.4, 1.5]) {
+      const { belt: worn } = evaluateDriving(driver, plan, t, { belt });
+      const hit = firstCrossing([createSeatbelt(worn).getObjectByName('shoulder')], coat);
+      assert.ok(!hit, `diagonal crossed the peacoat at ${t} s near ${hit?.point.toArray()}`);
+      // A ray from the raised shoulder used to count the lap as a fold on the chest.
+      const { through } = checkSeatbelt(driver, worn);
+      assert.ok(through < .001, `body protruded by ${through} m at ${t} s`);
+    }
+  });
+
   const looks = female ? [['soft', 'peacoat', 'out'], ['lean', 'cardigan', null]] : [[undefined, null, 'out'], ['broad', 'blazer', 'in']];
   for (const [build, coat, tuck] of looks) test(`${file}: belt clears and compresses the ${coat ?? 'Oxford placket'} ${tuck ? 'with shirt tucked ' + tuck : 'on the passenger'}`, () => {
     const human = person({ age: coat ? 42 : 71, build, wardrobe: [...tuck ? [{ id: 'oxford_shirt', tuck }] : [], ...coat ? [coat] : [], 'chinos', 'court_sneaker'] });

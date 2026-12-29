@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { contactSurfaces, drapes, simpleSurfaces } from '../shared/cloth.mjs';
 import { hand } from '../shared/vehicle.mjs';
 import { kindOf } from '../shared/worn-surface.mjs';
-import { liftBelt, pressBelt } from './seatbelt-cloth.mjs';
+import { liftBelt, pressBelt, shoulderRadius } from './seatbelt-cloth.mjs';
 
 const at = b => b.getWorldPosition(new Vector3());
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -16,15 +16,13 @@ const SAG = .012;
 // Columns across the band, and stations along it after the last refinement.
 const ACROSS = [-1, -.5, 0, .5, 1], ALONG = { shoulder: 8, lap: 6 }, ROUNDS = 4, ROWS = { shoulder: 101, lap: 81 };
 const CELL = .03, REACH = .42;
-// How far from its joint an upper arm counts as shoulder, by half the width between both.
-const SHOULDER = .45;
 
 // The triangles of skin and clothes on trunk, shoulders and thighs as they are
 // posed now, sorted into cells. A ray asks for the last one it goes through.
 export function outermost({ skeleton }) {
   const skip = skeleton.bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky|head|foot|ball|calf)/.test(b.name)), arm = skeleton.bones.map(b => /^upperarm/.test(b.name)), corners = [], p = new Vector3();
   // The arms move in front of the band, so only their root counts as shoulder.
-  const roots = ['l', 'r'].map(s => at(skeleton.bones.find(b => b.name === `upperarm_${s}`))), root = SHOULDER * roots[0].distanceTo(roots[1]) / 2;
+  const roots = ['l', 'r'].map(s => at(skeleton.bones.find(b => b.name === `upperarm_${s}`))), root = shoulderRadius(...roots);
   const surfaces = drapes.get(skeleton)?.level() ? simpleSurfaces : contactSurfaces;
   for (const mesh of surfaces.get(skeleton) ?? []) {
     const kind = kindOf(mesh), { geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes;
@@ -112,8 +110,17 @@ function coreOf({ bones }) {
   const root = neck.clone().addScaledVector(front, .01 * size).addScaledVector(up, -.05 * size), tip = p => p.clone().addScaledVector(up, -.045 * size).lerp(root, .12);
   const lines = [[hl, hr], [hl, kl], [hr, kr], [hips.clone().addScaledVector(up, .03 * size), waist], [waist, chest], [chest, root], [root, tip(al)], [root, tip(ar)]].map(([a, b]) => ({ a, d: b.clone().sub(a), dd: b.distanceToSquared(a) }));
   const near = new Vector3(), spot = new Vector3(), core = { gap: .06, front, up, left, size, hips, neck, chest, shoulders: { left: al, right: ar }, from(p) {
+    // At the armpit the chest takes over from the shoulder. Otherwise
+    // a ray from a raised arm can run down the coat to the lap, reporting
+    // the thigh as cloth protruding through the diagonal.
+    const shoulder = clamp((near.subVectors(p, neck).dot(up) / size + .22) / .11, 0, 1);
     let least = Infinity;
-    for (const { a, d, dd } of lines) { near.copy(a).addScaledVector(d, clamp(p.clone().sub(a).dot(d) / dd, 0, 1)); const far = near.distanceToSquared(p); if (far < least) { least = far; spot.copy(near); } }
+    for (const { a, d, dd } of lines) {
+      const t = clamp(near.subVectors(p, a).dot(d) / dd, 0, a === root ? shoulder : 1);
+      near.copy(a).addScaledVector(d, t);
+      const far = near.distanceToSquared(p);
+      if (far < least) { least = far; spot.copy(near); }
+    }
     const way = p.clone().sub(spot), far = way.length();
     return { from: spot.clone(), way: far > 1e-6 ? way.divideScalar(far) : front.clone(), far };
   } };
@@ -231,7 +238,7 @@ function band(core, ray, line, width, count, ends) {
   const rows = mid.map((p, i) => ACROSS.map(s => p.clone().addScaledVector(need[i].across, s * width / 2).addScaledVector(normals[i], rise[i] + lean[i] * s * width / 2)));
   // Lift a whole row at a time so a button does not pull a point out
   // of the webbing. Spread the pressure into the neighbouring rows.
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 12; pass++) {
     const lift = clearance(ray, rows, normals);
     if (!lift.some(h => h > .0001)) break;
     for (let i = 1; i < last; i++) {
