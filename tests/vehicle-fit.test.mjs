@@ -82,6 +82,12 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
         forearm.at(j / 12, p);
         assert.ok(thigh.closestPointToPoint(p, true, q).distanceTo(p) > .12, `arm in thigh at ${t} s`);
       }
+      // The stowed belt hangs beside the seat, behind the elbow.
+      const strap = new Line3(new Vector3(...car.belt.guide), new Vector3(...car.belt.anchor));
+      for (const [a, b] of [[at(human.bones.upperarm_l), elbow], [elbow, at(human.bones.hand_l)]]) for (let j = 0; j <= 12; j++) {
+        p.lerpVectors(a, b, j / 12);
+        assert.ok(strap.closestPointToPoint(p, true, q).distanceTo(p) > .1, `arm in the hanging belt at ${t} s`);
+      }
       // The foot can land beyond the sill with the knee still inside the car.
       for (const side of ['l', 'r']) {
         const knee = at(human.bones['calf_' + side]), ankle = at(human.bones['foot_' + side]);

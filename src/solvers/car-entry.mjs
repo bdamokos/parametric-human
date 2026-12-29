@@ -89,7 +89,7 @@ function seatFirst(m, duck) {
       outer: { ankle: through([[0, down(hip.z + .02 - wide)], [1.4, down(hip.z + .02 - wide)], [1.82, [m.edge + .255, sill - .23, .005]], [2.12, [m.edge + .23, sill - .102, .14]], [2.39, [m.edge + .14, sill + .114, .31]], [2.61, [m.edge - .07, sill + .125, .45]], [2.9, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .14]], [3.2, m.end.outer]]),
         pitch: through([[0, 0], [1.95, 0], [2.35, 4], [3.2, m.end.pitch.outer]]), yaw: through([[0, -86], [2, -80], [2.6, -42], [3.2, m.end.yaw.outer]]), knee: through([[0, -84], [1.8, -78], [2.6, -30], [3.2, m.end.knee.outer]]) },
     },
-    hands: { inner: [{ to: .85, is: 'frame', via: { swing: .7 } }, { from: 1.2, to: 1.72, is: 'pull', swing: .6, via: { by: [0, -.02, .05], swing: .7 } }, { from: 2.27, to: 2.35, is: 'rim', hour: 40 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: .1, is: 'free' }, { from: .55, to: 1.6, is: 'thigh', back: .04, via: { by: [.12, .14, 0], swing: 1.5 } }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
+    hands: { inner: [{ to: .85, is: 'frame', via: { swing: .7 } }, { from: 1.2, to: 1.72, is: 'pull', swing: .6, via: { by: [0, -.02, .05], swing: .7 } }, { from: 2.27, to: 2.35, is: 'rim', hour: 40 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: .1, is: 'free' }, { from: .55, to: 1.6, is: 'thigh', wing: [.15, -.05], via: { by: [.12, .14, 0], swing: 1.5 } }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [3.62, 0], [4.37, 1]]),
   };
 }
@@ -227,7 +227,7 @@ function hang({ bones }, side, wrist, swing) {
 }
 
 // What a hand does on the way: where the hold is now, in the frame of the car.
-function hold(plan, side, { is, hour, swing, back: behind, lift = 0 }, open) {
+function hold(plan, side, { is, hour, swing, wing, lift = 0 }, open) {
   const { driver, grips, k } = plan, own = driver.hands[side], { car } = driver;
   if (is === 'free') {
     const { bones } = driver.human, s = '_' + side[0], hand = bones['hand' + s];
@@ -238,8 +238,9 @@ function hold(plan, side, { is, hour, swing, back: behind, lift = 0 }, open) {
   if (is === 'thigh') {
     // The elbow points out and back, or only back where the rear pillar is in the way.
     const { bones } = driver.human, goal = onBar(grip, grip.thigh.localToWorld(grip.spot.clone()), grip.thigh.getWorldQuaternion(new Quaternion()).multiply(grip.turn)), shoulder = at(bones['upperarm_' + side[0]]), out = shoulder.clone().sub(at(bones['upperarm_' + (side === 'left' ? 'r' : 'l')])).normalize(), back = at(grip.thigh).sub(at(bones['calf_' + side[0]])).normalize();
-    const w = Math.abs(out.x);
-    return { ...goal, values: grip.held.values, open: grip.open, elbow: shoulder.lerp(goal.position, .5).addScaledVector(out, mix(.06, .17, w)).addScaledVector(back, behind ?? mix(.25, .2, w)) };
+    // `wing` keeps it in front of the pillar and the belt that hangs there.
+    const w = Math.abs(out.x), [aside, behind] = wing ?? [mix(.06, .17, w), mix(.25, .2, w)];
+    return { ...goal, values: grip.held.values, open: grip.open, elbow: shoulder.lerp(goal.position, .5).addScaledVector(out, aside).addScaledVector(back, behind) };
   }
   const pull = is === 'pull', [along, y] = pull ? car.door.pull : [side === plan.inner ? .5 : .66, Math.max(...car.opening.map(p => p[1])) - .022], inward = car.door.thick + (pull ? .035 : 0), spot = vec(onDoor(car, open, [along, y, inward]));
   // From below the window the fingers curl over the top, with the
