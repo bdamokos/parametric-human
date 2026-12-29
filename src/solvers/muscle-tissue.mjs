@@ -98,6 +98,23 @@ export function forearmTwistProfile(t, angle = 0) {
   return { share, twist: angle * share };
 }
 
+// The skin takes up the bend of the wrist over this share of the forearm's length on
+// each side of the joint. Its middle line is a curve that leaves along the forearm and
+// arrives along the hand, so neither side folds to an edge.
+const WRIST_BEND = 0.15;
+
+// How far the skin at station `t` has turned with the hand, in radians. `shift` receives
+// how far that turn about the wrist still leaves it from the curve.
+function bendWrist(t, { bend, forearmAxis, handAxis, length }, shift) {
+  const u = clamp((t - 1) / (2 * WRIST_BEND) + 0.5, 0, 1), reach = WRIST_BEND * length;
+  shift.set(0, 0, 0);
+  if (u === 0 || u === 1) return u * bend;
+  shift.addScaledVector(forearmAxis, 1 - u).addScaledVector(handAxis, u).normalize();
+  const angle = forearmAxis.angleTo(shift);
+  shift.multiplyScalar((1 - 2 * u) * reach).addScaledVector(forearmAxis, -((1 - u) ** 2) * reach).addScaledVector(handAxis, u * u * reach);
+  return angle;
+}
+
 // Measure current pronation/supination axial twist across upperarm -> lowerarm -> hand
 // from any posing path (setPose, hand-ik, lap-hands, arm-motion, touch).
 export function measureForearmTwist(skeleton, side) {
@@ -150,6 +167,8 @@ export function measureForearmTwist(skeleton, side) {
   const wristSwing = new Quaternion().setFromUnitVectors(forearmAxis, handAxis);
   const wristTwistQ = wristSwing.clone().invert().multiply(wristRel).normalize();
   const wrist = twistAngle(wristTwistQ, forearmAxis);
+  const bend = forearmAxis.angleTo(handAxis);
+  const bendAxis = new Vector3(wristSwing.x, wristSwing.y, wristSwing.z).normalize();
 
   // Measure actual axial twist of every helper/twist bone on this forearm
   // (never assume whether driveHelpers/turnFolds ran after hand-ik or lap-hands).
@@ -178,6 +197,8 @@ export function measureForearmTwist(skeleton, side) {
     wristPos,
     forearmAxis,
     handAxis,
+    bend,
+    bendAxis,
     length,
     helperTwists,
   };
@@ -628,7 +649,7 @@ function isTargetMesh(mesh, skeleton) {
 // Precompute sparse bind-pose anatomical weights for one skinned mesh.
 function analyzeMesh(mesh, anatomy) {
   const { geometry, bindMatrix } = mesh;
-  const { position, skinIndex, skinWeight } = geometry.attributes;
+  const { position, normal, skinIndex, skinWeight } = geometry.attributes;
   const { limbs, boneRole, pelvis, spine3, torsoLen } = anatomy;
   const isCloth = mesh.material?.name !== 'Human_skin';
   const count = position.count;
@@ -694,7 +715,7 @@ function analyzeMesh(mesh, anatomy) {
         const r = radVec.length();
         // Exclude loose outerwear far from the forearm; include skin + fitted sleeves.
         const maxR = isCloth ? 0.145 : 0.13;
-        if (t >= -0.15 && t <= 1.25 && r < maxR && (wLower > 0.001 || t <= 1.0)) {
+        if (t >= -0.15 && t <= 1.25 && r < maxR && (wLower > 0.001 || t <= 1 + WRIST_BEND)) {
           const clothMask = isCloth ? 1 - smoothstep(r, 0.085, 0.14) : 1;
           if (clothMask > 0.01) forearmVerts[sideIdx].push({ i, t, mask: clothMask });
         }
@@ -894,10 +915,35 @@ function analyzeMesh(mesh, anatomy) {
     if (activeSet[a] || activeSet[b] || activeSet[c]) activeTris.push(a, b, c);
   }
 
+  // Points on both sides of a texture seam count as one, or the light would show the seam.
+  const weld = Uint32Array.from({ length: count }, (_, i) => i), first = new Map();
+  for (const i of new Set(activeTris)) {
+    const key = [
+      ...[position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)),
+      ...[normal.getX(i), normal.getY(i), normal.getZ(i)].map(x => Math.round(1e3 * x)),
+    ].join();
+    if (!first.has(key)) first.set(key, i);
+    weld[i] = first.get(key);
+  }
+
+  // Which way the surface of the forearm faces in the bind pose, before skinning.
+  const inForearm = new Uint8Array(count), restFacing = new Float64Array(3 * count);
+  for (const list of forearmVerts) for (const v of list) inForearm[weld[v.i]] = 1;
+  const corner = [new Vector3(), new Vector3(), new Vector3()];
+  for (let f = 0; f < activeTris.length; f += 3) {
+    const ids = [0, 1, 2].map(k => weld[activeTris[f + k]]);
+    if (!ids.some(i => inForearm[i])) continue;
+    corner.forEach((c, k) => Mesh.prototype.getVertexPosition.call(mesh, activeTris[f + k], c));
+    const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
+    for (const i of ids) for (let k = 0; k < 3; k++) restFacing[3 * i + k] += face.getComponent(k);
+  }
+
   return {
     mesh,
     isCloth,
     count,
+    weld,
+    restFacing,
     forearmVerts,
     muscleVerts,
     seatVerts,
@@ -1028,7 +1074,7 @@ export function createMuscleTissue(figure, options = {}) {
     const twistEnabled = twistOpt !== false;
     const twistSides = typeof twistOpt === 'object' && Array.isArray(twistOpt.sides) ? twistOpt.sides : ['left', 'right'];
     const twistData = twistEnabled ? distributeForearmTwist(skeleton, { sides: twistSides }) : null;
-    const twistActive = twistEnabled && twistData && Object.values(twistData).some(d => Math.abs(d.total) > 0.015 || Math.abs(d.elbow) > 0.015);
+    const twistActive = twistEnabled && twistData && Object.values(twistData).some(d => Math.abs(d.total) > 0.015 || Math.abs(d.elbow) > 0.015 || d.bend > 0.015);
 
     // 2. Muscle tension activations
     const muscleOpt = state.muscleTension;
@@ -1121,15 +1167,15 @@ export function createMuscleTissue(figure, options = {}) {
     const vDir = new Vector3(), vDelta = new Vector3(), vOrig = new Vector3();
     const vA = new Vector3(), vB = new Vector3(), vC = new Vector3();
     const vNormA = new Vector3(), vNormB = new Vector3(), vPosedN = new Vector3(), vRotN = new Vector3();
+    const vRestN = new Vector3(), vRestF = new Vector3(), nBone = new Vector3(), fBone = new Vector3(), vShift = new Vector3();
     const turnQ = new Quaternion();
     const skinMat = new Matrix3(), invSkin = new Matrix3(), invWorld = new Matrix3();
     const normWorld = new Matrix3(), invNormWorld = new Matrix3();
-    const boneRot3 = new Matrix3();
 
     let meshesUpdated = 0;
 
     for (const entry of analyzed) {
-      const { mesh, isCloth, count, forearmVerts, muscleVerts, seatVerts, backVerts, activeTris } = entry;
+      const { mesh, isCloth, count, weld, restFacing, forearmVerts, muscleVerts, seatVerts, backVerts, activeTris } = entry;
       const source = mesh.geometry;
       const { position, normal, skinIndex, skinWeight } = source.attributes;
       mesh.updateMatrixWorld(true);
@@ -1149,57 +1195,97 @@ export function createMuscleTissue(figure, options = {}) {
         before[3 * i + 2] = after[3 * i + 2] = vPosed.z;
       };
 
+      const weights = mesh.morphTargetInfluences ?? [];
+      const posBase = baseInfluence(source, weights, 'position');
+      const normBase = baseInfluence(source, weights, 'normal');
+      const morphNorms = source.morphAttributes.normal ?? [];
+      const restNormal = (i, target) => {
+        target.fromBufferAttribute(normal, i).multiplyScalar(normBase);
+        for (let n = 0; n < morphNorms.length; n++) {
+          if (weights[n]) target.addScaledVector(vDelta.fromBufferAttribute(morphNorms[n], i), weights[n]);
+        }
+        return target;
+      };
+      // Pinched skin is also lit wrongly. Where the forearm is turned back, `lit` and
+      // `facing` carry the light and the surface of the bind pose through the turned joints.
+      const lit = new Map();
+
       // --- Stage 1: Forearm pronation/supination twist redistribution ---
       if (twistActive) {
         const { boneRole } = anatomy;
+        // The hand keeps its skin round for the wrist as the joints alone would pinch it.
+        // Take the points between two others as they are at rest, or that shape would stay.
+        const { sourceEdges = [], sourceVertexCount = count } = source.userData, resting = new Map();
+        const restPoint = i => {
+          let p = resting.get(i);
+          if (p) return p;
+          p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3());
+          const edge = sourceEdges[i - sourceVertexCount];
+          if (edge) {
+            const [a, b] = edge.map(restPoint), [m, n] = edge.map(k => restNormal(k, new Vector3()));
+            const sag = clamp(b.clone().sub(a).dot(n.clone().sub(m)) / 8, -0.001, 0.001);
+            const between = a.clone().lerp(b, 0.5).addScaledVector(m.add(n).normalize(), sag);
+            // Anything farther off is a shape of its own.
+            if (between.distanceTo(p) < 0.003) p = between;
+          }
+          resting.set(i, p);
+          return p;
+        };
         for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
           const sideName = sideIdx === 0 ? 'left' : 'right';
           const info = twistData[sideName];
           const verts = forearmVerts[sideIdx];
           if (!info || !verts.length) continue;
-          if (Math.abs(info.total) < 0.015 && Math.abs(info.elbow) < 0.015) continue;
+          if (Math.abs(info.total) < 0.015 && Math.abs(info.elbow) < 0.015 && info.bend < 0.015) continue;
 
-          const { total, elbow, elbowPos, wristPos, forearmAxis, handAxis, helperTwists } = info;
+          const { total, elbow, elbowPos, wristPos, forearmAxis, handAxis, bend, bendAxis, helperTwists } = info;
           const s = sideIdx === 0 ? 'l' : 'r';
-          const halfTwist = helperTwists['lowerarm_half_' + s] ?? 0;
-          const foldTwist = helperTwists['lowerarm_fold_' + s] ?? 0;
-          const twist01 = helperTwists['lowerarm_twist_01_' + s] ?? 0;
-          const twist02 = helperTwists['lowerarm_twist_02_' + s] ?? 0;
+          // The turn that each kind of joint carries now, by `forearmKind`.
+          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
 
           for (const { i, t, mask } of verts) {
             ensureSampled(i);
-            const targetTwist = forearmTwistProfile(t, total).twist;
+            const targetTwist = forearmTwistProfile(t, total).twist, bent = bendWrist(t, info, vShift);
 
             // Morphed local vertex position before skinning (matches SkinnedMesh.getVertexPosition).
-            Mesh.prototype.getVertexPosition.call(mesh, i, vBind);
+            if (isCloth || t < 0.8) Mesh.prototype.getVertexPosition.call(mesh, i, vBind);
+            else vBind.copy(restPoint(i));
 
             vTarget.set(0, 0, 0);
-            let wSum = 0;
+            restNormal(i, vRestN);
+            vRestF.fromArray(restFacing, 3 * weld[i]);
+            const light = new Vector3(), facing = new Vector3();
+            let wSum = 0, inArm = 0, turned = 0;
             for (let k = 0; k < 4; k++) {
               const b = skinIndex.getComponent(i, k);
               const w = skinWeight.getComponent(i, k);
               if (!w) continue;
               wSum += w;
               qBone.copy(vBind).applyMatrix4(worldMats[b]);
+              nBone.copy(vRestN).transformDirection(worldMats[b]);
+              fBone.copy(vRestF).transformDirection(worldMats[b]);
               if (boneRole.forearmSide[b] === sideIdx) {
-                const kind = boneRole.forearmKind[b];
-                if (kind === 1) {
-                  rotateAroundAxis(qBone, elbowPos, forearmAxis, targetTwist - elbow);
-                } else if (kind === 2) {
-                  rotateAroundAxis(qBone, wristPos, handAxis, targetTwist - total);
-                } else if (kind === 3) {
-                  rotateAroundAxis(qBone, elbowPos, forearmAxis, targetTwist - halfTwist);
-                } else if (kind === 6) {
-                  rotateAroundAxis(qBone, elbowPos, forearmAxis, targetTwist - foldTwist);
-                } else if (kind === 4) {
-                  rotateAroundAxis(qBone, elbowPos, forearmAxis, targetTwist - twist01);
-                } else if (kind === 5) {
-                  rotateAroundAxis(qBone, elbowPos, forearmAxis, targetTwist - twist02);
-                }
+                const kind = boneRole.forearmKind[b], ofHand = kind === 2;
+                const angle = targetTwist - carried[kind], axis = ofHand ? handAxis : forearmAxis;
+                rotateAroundAxis(qBone, ofHand ? wristPos : elbowPos, axis, angle);
+                nBone.applyAxisAngle(axis, angle);
+                fBone.applyAxisAngle(axis, angle);
+                inArm += w;
+                const swing = ofHand ? bent - bend : bent;
+                rotateAroundAxis(qBone, wristPos, bendAxis, swing);
+                nBone.applyAxisAngle(bendAxis, swing);
+                fBone.applyAxisAngle(bendAxis, swing);
+                turned += w * (Math.abs(angle) + Math.abs(swing));
               }
               vTarget.addScaledVector(qBone, w);
+              light.addScaledVector(nBone, w);
+              facing.addScaledVector(fBone, w);
+            }
+            if (light.lengthSq() > 1e-8 && facing.lengthSq() > 1e-8) {
+              lit.set(i, { light: light.normalize(), facing: facing.normalize(), share: mask * smoothstep(turned, 0, 0.1) });
             }
             if (wSum > 0) vTarget.divideScalar(wSum);
+            vTarget.addScaledVector(vShift, inArm / (wSum || 1));
             // Blend by mask (1.0 across the forearm shaft & wrist, smooth fade at boundary).
             after[3 * i] = lerp(after[3 * i], vTarget.x, mask);
             after[3 * i + 1] = lerp(after[3 * i + 1], vTarget.y, mask);
@@ -1378,17 +1464,13 @@ export function createMuscleTissue(figure, options = {}) {
       const normTo = new Float64Array(3 * count);
       for (let f = 0; f < touchedTris.length; f += 3) {
         const a = touchedTris[f], b = touchedTris[f + 1], c = touchedTris[f + 2];
-        vA.fromArray(before, 3 * a);
-        vB.fromArray(before, 3 * b).sub(vA).cross(vC.fromArray(before, 3 * c).sub(vA));
-        normFrom[3 * a] += vB.x; normFrom[3 * a + 1] += vB.y; normFrom[3 * a + 2] += vB.z;
-        normFrom[3 * b] += vB.x; normFrom[3 * b + 1] += vB.y; normFrom[3 * b + 2] += vB.z;
-        normFrom[3 * c] += vB.x; normFrom[3 * c + 1] += vB.y; normFrom[3 * c + 2] += vB.z;
-
-        vA.fromArray(after, 3 * a);
-        vB.fromArray(after, 3 * b).sub(vA).cross(vC.fromArray(after, 3 * c).sub(vA));
-        normTo[3 * a] += vB.x; normTo[3 * a + 1] += vB.y; normTo[3 * a + 2] += vB.z;
-        normTo[3 * b] += vB.x; normTo[3 * b + 1] += vB.y; normTo[3 * b + 2] += vB.z;
-        normTo[3 * c] += vB.x; normTo[3 * c + 1] += vB.y; normTo[3 * c + 2] += vB.z;
+        for (const [points, sums] of [[before, normFrom], [after, normTo]]) {
+          vA.fromArray(points, 3 * a);
+          vB.fromArray(points, 3 * b).sub(vA).cross(vC.fromArray(points, 3 * c).sub(vA));
+          for (const i of [weld[a], weld[b], weld[c]]) {
+            sums[3 * i] += vB.x; sums[3 * i + 1] += vB.y; sums[3 * i + 2] += vB.z;
+          }
+        }
       }
 
       // Reuse or allocate owned geometry sharing all other attributes & indices.
@@ -1412,11 +1494,6 @@ export function createMuscleTissue(figure, options = {}) {
       invWorld.setFromMatrix4(mesh.matrixWorld.clone().invert());
       normWorld.getNormalMatrix(mesh.matrixWorld);
       invNormWorld.copy(normWorld).invert();
-      const weights = mesh.morphTargetInfluences ?? [];
-      const posBase = baseInfluence(source, weights, 'position');
-      const normBase = baseInfluence(source, weights, 'normal');
-      const morphNorms = source.morphAttributes.normal ?? [];
-
       for (let i = 0, k = 0; i < count; i++, k += 3) {
         if (!around[i]) continue;
         skinLinearAt(skinIndex, skinWeight, localLin, i, skinMat);
@@ -1429,18 +1506,20 @@ export function createMuscleTissue(figure, options = {}) {
           posAttr.setXYZ(i, posAttr.getX(i) + vDelta.x, posAttr.getY(i) + vDelta.y, posAttr.getZ(i) + vDelta.z);
         }
 
-        vNormA.set(normFrom[k], normFrom[k + 1], normFrom[k + 2]);
-        vNormB.set(normTo[k], normTo[k + 1], normTo[k + 2]);
+        vNormA.fromArray(normFrom, 3 * weld[i]);
+        vNormB.fromArray(normTo, 3 * weld[i]);
         if (vNormA.lengthSq() > 1e-16 && vNormB.lengthSq() > 1e-16 && Math.abs(normBase) > 1e-8) {
-          turnQ.setFromUnitVectors(vNormA.normalize(), vNormB.normalize());
-          vOrig.fromBufferAttribute(normAttr, i);
-          vPosedN.copy(vOrig).multiplyScalar(normBase);
-          for (let n = 0; n < morphNorms.length; n++) {
-            if (weights[n]) vPosedN.addScaledVector(vDelta.fromBufferAttribute(morphNorms[n], i), weights[n]);
+          vNormB.normalize();
+          restNormal(i, vPosedN).applyMatrix3(skinMat).applyMatrix3(normWorld);
+          vRotN.copy(vPosedN).applyQuaternion(turnQ.setFromUnitVectors(vNormA.normalize(), vNormB));
+          const bright = lit.get(i);
+          if (bright) {
+            const size = vRotN.length();
+            bright.light.applyQuaternion(turnQ.setFromUnitVectors(bright.facing, vNormB)).multiplyScalar(size);
+            vRotN.lerp(bright.light, bright.share).setLength(size);
           }
-          vPosedN.applyMatrix3(skinMat).applyMatrix3(normWorld);
-          vRotN.copy(vPosedN).applyQuaternion(turnQ).sub(vPosedN);
-          vOrig.add(vRotN.applyMatrix3(invNormWorld).applyMatrix3(invSkin).multiplyScalar(1 / normBase)).normalize();
+          vRotN.sub(vPosedN).applyMatrix3(invNormWorld).applyMatrix3(invSkin).multiplyScalar(1 / normBase);
+          vOrig.fromBufferAttribute(normAttr, i).add(vRotN).normalize();
           normAttr.setXYZ(i, vOrig.x, vOrig.y, vOrig.z);
         }
       }
