@@ -972,7 +972,9 @@ function clearElbow(plan, i, side, t, now, hung) {
     cost += 36 * Math.max(0, deep - .009);
     if (!best || cost < best.cost) best = { k, cost, pole, deep, along: wrist.clone().sub(elbow).normalize() };
   };
-  const sweep = plan.kind === 'dance_hold' ? 12 : 9;
+  // A near quarter-turn can clear the ribs while leaning forward but pull
+  // the helper's elbow into them as the torso straightens under the grip.
+  const sweep = plan.kind === 'dance_hold' ? 12 : plan.kind === 'assisted_rise' ? 6 : 9;
   for (let k = -sweep; k <= sweep; k++) tryElbow(k);
   const coarse = best.k;
   for (const step of [-.75, -.5, -.25, .25, .5, .75]) tryElbow(coarse + step);
