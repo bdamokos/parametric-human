@@ -249,6 +249,37 @@ function partingOf({ part = 0, fringe, seed }) {
   };
 }
 
+// On a deep side part the two falls leave the scalp at very different
+// angles. Cut the roots along the same line on both sides, then let each
+// bundle turn into its fall. The ends lie under the longer strands.
+function* roots(crown, fit, rootAt, seed) {
+  const { cards } = crown, random = generator(seed + 23), count = cards.studio ? 90 : 60;
+  for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
+    if (!(i % 16)) yield;
+    const u = (i + .2 + .6 * random()) / count, root = rootAt(u);
+    const line = fit.offset(rootAt(u + .01), 0).sub(fit.offset(rootAt(u - .01), 0)).normalize();
+    const angle = lerp(.84, 2.3, u ** .92), end = v(side * sin(angle), .08, cos(angle));
+    const width = 3 + random(), lift = 6.2 + .8 * random(), from = 2.1 + .6 * random();
+    const { uv } = cards, start = uv.length;
+    root.x += side * (.006 + .01 * random());
+    cards.ribbon(12, i % 2, t => {
+      const f = .6 * t, d = root.clone().lerp(end, f);
+      d.y += .115 * sin(PI * f);
+      const distance = abs(d.clone().normalize().x - root.x) * fit.radii.x;
+      const p = fit.offset(d, lerp(from, lift, smoothstep(distance, 0, 14)) - 2 * smoothstep(t, .5, 1));
+      const tangent = end.clone().sub(root);
+      tangent.y += PI * .115 * cos(PI * f);
+      const across = d.cross(tangent).normalize();
+      if (across.dot(line) < 0) across.negate();
+      across.lerp(line, 1 - smoothstep(t, 0, .45)).normalize();
+      return x => p.clone().addScaledVector(across, x * width);
+    });
+    // At a part the strands emerge together. A long translucent start
+    // would leave alternating patches of bare scalp and dark backing.
+    for (let j = start + 1; j < uv.length; j += 2) uv[j] = lerp(.19, 1, uv[j]);
+  }
+}
+
 // The loose lengths. Locks combed down both sides from the parting, a fan
 // from the crown over the back of the head, and two longer layers rooted
 // under them. `look` holds the cut: `part` is the sideways shift of the
@@ -282,7 +313,9 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
     crown.parting = Array.from({ length: 25 }, (_, i) => fit.offset(rootAt(i / 24), 0));
     // Lay the short undercoat in the same fan as the lengths. A radial
     // comb from the centre of the crown would cut across the parting.
-    if (crown.cards) {
+    if (crown.cards && !low && look === looks.long_layers) {
+      yield* roots(crown, fit, rootAt, look.seed);
+    } else if (crown.cards) {
       const toss = generator(look.seed + 23), count = low ? 24 : studio ? 78 : 48;
       // At the forehead, finer roots start across the mouth of the
       // part. Stagger them in depth as well as across the hairline.

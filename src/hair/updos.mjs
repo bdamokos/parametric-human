@@ -581,6 +581,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   // Dense cards root well inside the edge, thinner ones at it and wisps
   // outside it, and finer baby hairs cross it.
   const random = generator(seed), roll = generator(seed + 57), slant = () => .4 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
+  const lowTie = !low && ties[0].y < 0;
   const laid = [];
   for (let i = 0; i < edge; i++) {
     // Neither the roots nor the widths of neighbouring cards line up.
@@ -590,8 +591,14 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     const lift = wispy ? 3 : .5 + 1.8 * random(), half = 85 * tau / edge * (wispy ? .5 : 1.2) * (.7 + .6 * random());
     if (!wispy) laid.push({ angle, half });
     // A broad root on the exposed nape would read as a square tuft.
-    const base = wispy ? .1 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
-    yield* card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
+    const temple = lowTie && cos(angle) > .3 && abs(sin(angle)) > .45;
+    const base = wispy ? .1 : temple ? .22 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
+    // At a low tie the comb runs almost horizontally over the temples.
+    // Bring it up from the skin gradually so its starts don't stand proud
+    // of the fine hair underneath.
+    const [curve, rest] = temple ? grow(flow(root, tie, start), tie, 1 - end, 1.4, 24)
+      : [sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal];
+    yield* card(hair.cards, curve, rest, low ? 7 : studio ? 16 : 12, zone,
       t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, slant());
     if (low || (cos(angle) < .24 && i % 3)) continue;
     yield* card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
@@ -730,6 +737,23 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     }
   };
   if (low) return yield* grown();
+  // Fine locks comb back from the sideburn along the upper rim of the
+  // ear. Follow the measured arch so they meet the hair behind the ear
+  // without cutting across the shell.
+  if (lowTie && wide) {
+    const { scalp } = skin, edge = scalp.ear, part = generator(seed + 159);
+    for (const side of [-1, 1]) for (let i = 0; i < 32; i++) {
+      const start = edge.front - .18 + .12 * part(), height = .1 * part(), reach = .5 + .25 * part();
+      const curve = new CatmullRomCurve3(Array.from({ length: 10 }, (_, j) => {
+        const t = j / 9, a = side * (start + reach * t);
+        const y = edge.upper + height + .07 * smoothstep(t, .2, 1);
+        const p = scalp.at(aim(a, y), 1.8 + 2.4 * sin(PI * t));
+        return skin.settle(p, 1.8);
+      }));
+      yield* card(hair.cards, curve, seat(() => 1.4), 10, i % 3, t => 1.5 * (.3 + .7 * sin(PI * t)),
+        t => .6 * sin(PI * t), t => .6 * sin(i + 5 * t));
+    }
+  }
   // Loose hairs bow off the combed surface part of the way to the tie.
   for (let i = 0; i < 48; i++) {
     const angle = tau * random(), root = aim(angle, lerp(hairlineHeight(angle) + .04, .95, random()));

@@ -1,7 +1,7 @@
 // Curly and coily hair: an afro, short curls, a curly bob, long ringlets,
 // locs and a twist-out. The curl is in the geometry, as bands wound around
 // the centreline of each lock, and in the fibres of its own strand atlas.
-import { CatmullRomCurve3, Color, MathUtils } from 'three';
+import { CatmullRomCurve3, Color, MathUtils, Quaternion } from 'three';
 import { eyewearIds, frameParts, wearsGlasses } from '../accessories/eyewear-ids.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { worldPoint } from '../math.mjs';
@@ -76,7 +76,7 @@ const plain = ({ cards }) => !!cards && !cards.studio;
 // inner bundle of a hanging lock, visible through the gaps between turns.
 function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = false, lane = 0, facets = 6 }) {
   // Without the fine detail one broad band stands for all the strands of a curl.
-  const broad = bands > 1 && !low && plain(hair) ? trail ? 1.5 : 1.25 : 1;
+  const broad = bands > 1 && !low && plain(hair) ? 1.25 : 1;
   if (broad > 1) bands = trail ? 1 : bands - 1;
   const guide = key === undefined ? -1 : hair.guide(key, path), solid = !hair.cards;
   const open = t => stretch ? .45 + .55 * smoothstep(t, .02, stretch) : 1;
@@ -84,7 +84,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
   const turns = length / pitch * wound[samples];
-  const spiral = solid ? (low ? 8 : 9) : low ? 9 : plain(hair) ? 11 : 17;
+  const spiral = solid ? (low ? 8 : 9) : low ? 9 : plain(hair) ? 20 : 26;
   const steps = trail ? spiral : low ? 5 : plain(hair) ? min(facets, 6) : facets;
   const n = max(4, Math.ceil(turns * steps));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
@@ -111,16 +111,27 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
       const aside = (k - (count - 1) / 2) * 1.3 * band * (1 - open(t));
       return { t, radial, centre: p.clone().addScaledVector(radial, (1 - .1 * stray) * radius * girth(t)).addScaledVector(binormal, aside) };
     });
-    // Let a hanging lock roll slowly around its own tangent. Winding the
-    // wide face once per turn would expose a staircase of flat cut edges.
+    // Ease the short, tight bends where the guide crosses the crown or
+    // rests on the shoulder. Leave the root and the tip on the guide.
+    if (trail && !low && !solid) {
+      const points = centres.map(({ centre }) => centre);
+      for (let i = 1; i < n; i++) centres[i].centre = points[i].clone().multiplyScalar(.5)
+        .addScaledVector(points[i - 1], .25).addScaledVector(points[i + 1], .25);
+    }
+    // Transport the section along the curl itself. Projecting the broad
+    // face from the guide at every row pinches and flips it wherever the
+    // hair turns nearly across the guide.
+    const rotation = new Quaternion();
+    let up = frames[0].normal, last = frames[0].tangent;
     return centres.map(({ t, radial, centre }, i) => {
       const course = centres[min(i + 1, n)].centre.clone().sub(centres[max(i - 1, 0)].centre).normalize();
       if (trail) {
+        up = up.clone().applyQuaternion(rotation.setFromUnitVectors(last, course));
+        last = course;
         const roll = .95 * k + .65 * sin(wander[0] + t * length / 36) + t * 1.5;
-        radial = frames[i].normal.clone().multiplyScalar(cos(roll)).addScaledVector(frames[i].binormal, sin(roll));
-        radial.addScaledVector(course, -course.dot(radial)).normalize();
+        radial = up.clone().applyAxisAngle(course, roll);
       }
-      const across = course.cross(radial).normalize().multiplyScalar(slim * half(t));
+      const across = v().crossVectors(course, radial).normalize().multiplyScalar(slim * half(t));
       return { t, radial, centre, across };
     });
   }
@@ -141,7 +152,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   // through its centre would show through every loop beside the cheek.
   const inner = first.flatMap(({ t, centre, radial, across }, i) => {
     if (i % 2 && i !== n) return [];
-    return [{ t, centre: centre.lerp(frames[i].p, .52), across: radial.multiplyScalar(.72 * across.length()) }];
+    return [{ t, centre: centre.lerp(frames[i].p, .36), across: radial.multiplyScalar(.82 * across.length()) }];
   });
   // The tint of an inner strand must not change the path or guide of
   // the next lock. Reuse this curl's phase for its colour variation.
@@ -642,7 +653,9 @@ function behindEars(hair, fit, body, low, random) {
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
 function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
-  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.5;
+  // A chord across one turn of a ringlet shows even at arm's length.
+  if (hair.cards) hair.cards.slack = .28;
+  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.4 : hair.cards ? 1 : 1.5;
   if (!hair.cards) hair.round = .34;
   let index = 0;
   for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]), low || !hair.cards)) {
@@ -656,7 +669,7 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
         volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray), clear: close * (16 + 1.3 * size), rest: (low || !hair.cards ? 1 : 1.3) * size + 5,
       });
       ringlet(hair, low, random, path, {
-        length, radius: size, pitch: 4.9 * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
+        length, radius: size, pitch: (low || !hair.cards ? 4.9 : 6.1) * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
         key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .24, core: !stray, lane: 2 * stray,
       });
     }

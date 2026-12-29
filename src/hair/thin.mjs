@@ -114,7 +114,7 @@ export function simplify(part) {
   };
   for (const { start, across, rows } of cardsOf(uv)) {
     // A single wisp in front of the face shows every corner.
-    loose = temples.some(([from, to]) => start >= from && start < to) ? .12 * slack : slack;
+    loose = temples.some(([from, to]) => start >= from && start < to) ? .12 * slack : part.slack ?? slack;
     const last = across - 1, at = [0], free = bind[2 * start] >= 0;
     const fits = (from, to) => {
       const a = start + from * across, b = start + to * across, t = uv[2 * a + 1], whole = uv[2 * b + 1] - t;
