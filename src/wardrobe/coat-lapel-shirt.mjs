@@ -309,17 +309,20 @@ export function* ribInsert(ctx, cut) {
         const nape = smoothstep(abs(a), .68, 1.32);
         const turn = smoothstep(h, 0, .018);
         p.lerp(top, turn);
-        // Beside the neck the lower courses would otherwise follow
-        // the wider shoulder seam out through the wool as the head lifts.
-        const side = .85 * smoothstep(abs(a), .92, 1.42) * (1 - smoothstep(abs(a), 1.88, 2.45));
-        p.x = lerp(p.x, top.x, side);
-        p.z = lerp(p.z, top.z, side);
+        // The lower courses spread across the shoulder to meet the
+        // inside of the coat. Keep the top course snug against the neck.
+        const outer = v < .5;
+        if (outer && h < .016 && nape) {
+          const seam = at(a, .33 * d, lift + ridge - .002);
+          seam.y += h;
+          p.lerp(seam, nape * (1 - smoothstep(h, 0, .009)));
+        }
         if (h < 0) {
           p.x = lerp(top.x, p.x, .14);
           p.z = lerp(top.z, p.z, .14);
           p.addScaledVector(radial(a), -.014 * smoothstep(-h, 0, .028));
         }
-        p.addScaledVector(radial(a), -.005 * nape);
+        p.addScaledVector(radial(a), -.005 * nape * (outer ? turn : 1));
       }
       return abs(a) < PI / 2 ? tuck(cut, p) : p;
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));
