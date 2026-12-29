@@ -41,7 +41,7 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
       const lean = up.angleTo(up.clone().applyQuaternion(turn(bones.spine_03).multiply(rest))) / degree;
       assert.ok(lean < 50, `chest tipped ${lean}° at ${t} s`);
       assert.ok(headRoom(human, driver) > 0, `head in the frame at ${t} s`);
-      for (const hand of Object.values(hands)) if (hand.held) assert.ok(hand.positionError < .003, `missed ${hand.on} at ${t} s`);
+      for (const hand of Object.values(hands)) if (hand.held) assert.ok(hand.positionError < .003, `missed ${hand.on} by ${hand.positionError} m at ${t} s`);
     }
   });
 
