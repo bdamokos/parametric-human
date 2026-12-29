@@ -973,11 +973,12 @@ function* fitDanceElbows(plan, t, now) {
       const parts = readers[j].around('spine_03', v(), .72, j === i ? named(human, armNames, headNames) : new Set(), soft);
       return { into: readers[j].space('spine_03'), parts, scale: human.root.scale.x };
     });
-    const measure = () => {
+    // How deep the elbow is, if deeper than `least`.
+    const measure = least => {
       const shoulder = at(human.bones['upperarm_' + s]), line = at(human.bones['lowerarm_' + s]).sub(shoulder);
       const p = v(), q = v(), n = v(), world = new Matrix4();
       const fields = sheets.map(read => read());
-      let depth = 0;
+      let depth = least;
       for (const { mesh, points } of meshes) {
         const skin = reader.points(mesh, world);
         for (const k of points) {
@@ -998,17 +999,21 @@ function* fitDanceElbows(plan, t, now) {
     return [{ i, side, s, anchor, human, measure }];
   });
   // How deep each of these elbows is in somebody at the three moments, and what the arms pay for it.
-  const assess = function* (list) {
+  // Both only grow from moment to moment: where `lost` says that they are too much already, nothing comes back.
+  const assess = function* (list, lost = () => false) {
     const seen = list.map(() => ({ depth: 0, effort: 0 }));
+    if (lost(0)) return null;
     for (const time of times) {
       const shown = pose(time);
       yield;
       const miss = Math.max(shown.a.hands.right.positionError, shown.b.hands.left.positionError);
       for (const [n, { i, side, measure }] of list.entries()) {
-        const { elbow, shoulder } = shown[who[i]].hands[side];
-        seen[n].depth = Math.max(seen[n].depth, measure());
-        seen[n].effort = Math.max(seen[n].effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
+        const { elbow, shoulder } = shown[who[i]].hands[side], so = seen[n];
+        so.effort = Math.max(so.effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
+        if (lost(so.depth + so.effort)) return null;
+        so.depth = measure(so.depth);
         yield;
+        if (lost(so.depth + so.effort)) return null;
       }
     }
     return seen.map(({ depth, effort }) => ({ depth, cost: depth + effort }));
@@ -1028,8 +1033,8 @@ function* fitDanceElbows(plan, t, now) {
     let best = { pole, ...first };
     for (const angle of [-7, 7, -16, 16, -28, 28, -43, 43, -63, 63]) {
       anchor.pole = pole.clone().add(radial.clone().applyAxisAngle(axis, angle * degree).sub(radial).applyQuaternion(back));
-      const [{ depth, cost: strain }] = yield* assess([arm]), cost = strain + .00002 * Math.abs(angle);
-      if (cost < best.cost) best = { pole: anchor.pole, depth, cost };
+      const turn = .00002 * Math.abs(angle), [{ depth, cost: strain }] = (yield* assess([arm], paid => paid + turn >= best.cost)) ?? [{}];
+      if (strain + turn < best.cost) best = { pole: anchor.pole, depth, cost: strain + turn };
     }
     anchor.pole = best.pole;
     anchor.deep = best.depth;
