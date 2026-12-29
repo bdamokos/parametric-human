@@ -2,7 +2,8 @@
 // to each other. Both follow the build: a lean body keeps a gap below the crotch, on a
 // soft one the thighs touch. It is written into the points of the figure, since
 // nothing of it changes once the figure is made.
-import { MathUtils, Quaternion, Vector3 } from 'three';
+import { Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three';
+import { CLOTHED } from '../garment.mjs';
 import { plain, turnedNormals } from '../geometry.mjs';
 import { DOWN } from '../math.mjs';
 import { ownMesh } from '../mouth/fitted.mjs';
@@ -107,18 +108,24 @@ export function* shapeThighs({ root, bones, meshes }, meta, identity, { bodyFat 
   root.updateMatrixWorld(true);
   const place = jointPlaces(bones, meta, identity), { all, finest } = skinMeshes(meshes), start = pointsNow(finest, identity), marks = landmarksOf(finest, start, place, meta.family);
   yield;
-  const { size, crotch, male } = marks, soft = softness(identity, bodyFat?.distribution), groin = chain(groinSteps(soft, bodyFat?.belly_fold ?? 0, marks), marks), out = [0, 0, 0];
+  const { size, crotch, male } = marks, soft = softness(identity, bodyFat?.distribution), steps = groinSteps(soft, bodyFat?.belly_fold ?? 0, marks), out = [0, 0, 0], lain = [0, 0, 0];
+  // Cloth lies across the fold.
+  const groin = chain(steps, marks), across = chain(steps.slice(0, -1), marks);
   const shaped = from => {
-    const by = new Float32Array(from.length), to = Float64Array.from(from);
+    const by = new Float32Array(from.length), to = Float64Array.from(from), way = new Float32Array(from.length);
     for (let i = 0; i < from.length; i += 3) {
       groin(from[i], from[i + 1], from[i + 2], out);
-      for (let k = 0; k < 3; k++) to[i + k] += by[i + k] = out[k];
+      across(from[i], from[i + 1], from[i + 2], lain);
+      for (let k = 0; k < 3; k++) {
+        to[i + k] += by[i + k] = out[k];
+        way[i + k] = lain[k] - out[k];
+      }
     }
-    return { by, to };
+    return { by, to, way };
   };
   let close;
   for (const mesh of [finest, ...all.filter(mesh => mesh !== finest)]) {
-    const from = mesh === finest ? start : pointsNow(mesh, identity), { by, to } = shaped(from), stand = standing(mesh, to, place);
+    const from = mesh === finest ? start : pointsNow(mesh, identity), { by, to, way } = shaped(from), stand = standing(mesh, to, place);
     yield;
     close ??= closing(stand, plain(mesh.geometry.userData.fullIndex ?? mesh.geometry.index), marks, gapOf(soft, male));
     for (let i = 0; i < stand.length / 2; i++) {
@@ -131,7 +138,9 @@ export function* shapeThighs({ root, bones, meshes }, meta, identity, { bodyFat 
     yield;
     const [tilt] = turnedNormals(mesh, from, [by], identity);
     ownMesh(mesh, own);
-    const { position, normal } = mesh.geometry.attributes, { fullPosition } = mesh.geometry.userData;
+    const { position, normal, [CLOTHED]: known } = mesh.geometry.attributes, { fullPosition } = mesh.geometry.userData;
+    if (known) plain(known).forEach((v, k) => { way[k] += v; });
+    mesh.geometry.setAttribute(CLOTHED, new Float32BufferAttribute(way, 3));
     for (let i = 0; i < position.count; i++) if (by[3 * i] || by[3 * i + 1] || by[3 * i + 2] || tilt[3 * i] || tilt[3 * i + 1] || tilt[3 * i + 2]) {
       position.setXYZ(i, position.getX(i) + by[3 * i], position.getY(i) + by[3 * i + 1], position.getZ(i) + by[3 * i + 2]);
       if (fullPosition && fullPosition !== position) fullPosition.setXYZ(i, fullPosition.getX(i) + by[3 * i], fullPosition.getY(i) + by[3 * i + 1], fullPosition.getZ(i) + by[3 * i + 2]);
