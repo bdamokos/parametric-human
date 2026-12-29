@@ -558,6 +558,7 @@ import { definePlugin } from 'parametric-human/plugin';
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
+  stages: ['adult'],                          // optional, default ['adult']; valid: 'adult', 'child', 'baby'
   needs: [],                                  // features it builds on, such as 'skin'. Without them it throws
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
@@ -578,6 +579,8 @@ export const hat = definePlugin({
   skin({ figure, recipe, meta }) { return []; }, // patches of paint and relief on the skin of an adult
 });
 ```
+
+`stages` defaults to `['adult']` and accepts any non-empty subset of `'adult'`, `'child'` and `'baby'`. Assembly refuses a plugin on any stage outside its `stages` before `recipe`, `paint`, `skin`, `refineEdges` or `install` runs. Even when a plugin opts into `'child'` or `'baby'`, `skin`, `refineEdges`, `figure.reshape` and `figure.finer` remain refused on non-adult figures.
 
 `install` runs in declaration order after `rebind` and before the first pose. `update`, `afterPose` and `setLOD` follow the same order. `dispose` runs in reverse. Register disposable resources with `own(resource)`.
 

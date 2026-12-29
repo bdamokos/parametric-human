@@ -121,7 +121,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     meta: native, adult, family: native.family, recipe: r, given, identity, form, library, detail, scene,
     years: null, paints: [], living: rgb => rgb, use: id => states.get(id), own: release => void cleanup.push(release),
   };
-  const features = installable.filter(feature => feature.applies?.(facts) ?? true), active = new Set(features.map(({ id }) => id));
+  const features = installable.filter(feature => Boolean(feature.applies ? feature.applies(facts) : adult)), active = new Set(features.map(({ id }) => id));
   checkFields(r, installable, active, adult);
   for (const { id } of features) states.set(id, {});
   for (const { id, run } of steps(features, 'read')) states.set(id, run(r, facts) ?? states.get(id));
