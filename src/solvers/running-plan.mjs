@@ -1,8 +1,7 @@
 import { Vector3 } from 'three';
 import { clamp, degree, left, other, sign, smooth } from './footstep-plan.mjs';
-import { resolveGravity } from './gravity.mjs';
+import { EARTH_GRAVITY as G, resolveGravity } from './gravity.mjs';
 import { readGround } from './ground.mjs';
-import { EARTH_GRAVITY as G } from './segment-mass.mjs';
 import { REFERENCE_LEG, runningProfile } from './running-profile.mjs';
 
 const mix = (a, b, t) => a + (b - a) * t;

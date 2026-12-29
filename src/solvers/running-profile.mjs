@@ -1,7 +1,7 @@
 // Speed at a reference leg, in m/s. Fits to Fukuchi et al. (2017), Table 4,
 // and the stance/swing sequence in Novacheck (1998), Figs. 3 and 6.
 import { clamp, smooth } from './footstep-plan.mjs';
-import { EARTH_GRAVITY } from './segment-mass.mjs';
+import { EARTH_GRAVITY } from './gravity.mjs';
 import { walkingProfile } from './walking-profile.mjs';
 
 export const REFERENCE_LEG = .82;

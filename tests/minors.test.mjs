@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Group, Mesh } from 'three';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { assembleHuman, library } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, prepareChild } from 'parametric-human/children';
@@ -26,9 +28,9 @@ import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
 import { createChannelMixer, createIdleLife, evaluatePassenger, planFluid, planPassenger, shiver } from 'parametric-human/solvers';
-import { fitCarDriver } from 'parametric-human/solvers/driving';
-import { planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
-import { fitScooterRider } from 'parametric-human/solvers/scooter';
+import { evaluateDriving, fitCarDriver, planDriving } from 'parametric-human/solvers/driving';
+import { evaluateGuiding, planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
+import { evaluateScooterRide, fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
 import { crying } from 'parametric-human/tears';
 import { fitOrthotics, orthotics } from 'parametric-human/accessories/orthotics';
 import { variety as accessoriesVariety } from 'parametric-human/accessories/variety';
@@ -52,6 +54,8 @@ import { parts as headwraps } from '../src/accessories/headwraps.mjs';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { createHangingMotion } from '../src/solvers/hanging-motion.mjs';
+import { createLean } from '../src/solvers/lean.mjs';
 import { planManipulation } from 'parametric-human/solvers/manipulation';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { legwear } from 'parametric-human/wardrobe/legwear';
@@ -180,18 +184,36 @@ const refusesFeatures = (kind, base) => {
 const refusal = { name: 'RangeError', message: /adult figures only/ };
 const drop = () => createFluidMesh(planFluid({ fluid: 'water', at: [0, 1, 0], speed: 1, duration: .05, settle: .1 }));
 const retching = planReflex('vomit', { strength: 1 }), sick = retching.bursts[0].t + .05;
+// What a renderer asks of each mesh before it draws it.
+const drawn = object => object.traverse(mesh => mesh.isMesh && mesh.material.onBeforeRender(null, null, null, mesh.geometry, mesh, null));
+const posing = figure => ({ ...figure, meta: { ...figure.meta, stage: 'adult' } });
 const refusesFluids = (figure, base) => {
   assert.throws(() => figureOpenings(figure), refusal);
   assert.throws(() => figureSurface(figure), refusal);
   // Posing as an adult, as a mesh by itself, and as one whose owner nobody knows.
-  assert.throws(() => figureSurface({ ...figure, meta: { ...figure.meta, stage: 'adult' } }), refusal);
+  assert.throws(() => figureSurface(posing(figure)), refusal);
   const loaded = [];
   base.scene.traverse(object => object.isMesh && loaded.push(object));
   for (const mesh of [...new Set(figure.lod.flat())].flatMap(mesh => [mesh, mesh.clone()]).concat(loaded)) assert.throws(() => figureSurface(mesh), refusal, mesh.name);
-  for (const part of [figure.root, figure.bones.head]) {
-    const { object, update, dispose } = drop();
-    part.add(object);
+  for (const part of [figure.root, figure.bones.head, figure.root.clone(), cloneSkeleton(figure.root), base.scene]) {
+    const { object, update, dispose } = drop(), [mesh] = object.children, group = new Group();
+    update(0);
+    // Put on after the last update: by itself, one mesh of it, a copy, and in a group that is only then hung on somebody.
+    for (const piece of [object, mesh]) {
+      assert.throws(() => part.add(piece), refusal);
+      assert.equal(piece.parent, null);
+    }
+    for (const piece of [object.add(mesh), object.clone()]) {
+      group.add(piece);
+      drawn(group);
+      part.add(group);
+      assert.throws(() => drawn(group), refusal);
+      group.removeFromParent().remove(piece);
+    }
+    group.add(object);
+    part.add(group);
     assert.throws(() => update(0), refusal);
+    group.removeFromParent();
     dispose();
   }
 };
@@ -235,12 +257,50 @@ const refusesReflexes = figure => {
   figure.setPose({ morphs: { blink: .5 } });
 };
 
-const refusesTasks = figure => {
-  const adult = { ...figure, meta: { ...figure.meta, stage: 'adult' } }, points = [{ x: 0, z: 0 }, { x: 0, z: 4 }];
-  for (const task of [fitCarDriver, fitScooterRider]) assert.throws(() => task(figure), refusal, task.name);
-  for (const pair of [[figure, adult], [adult, figure]]) {
-    assert.throws(() => planHandshake(...pair), refusal);
-    assert.throws(() => planGuiding(...pair, { points }), refusal);
+// An adult with a drive, a ride and a walk of their own. Nobody else takes over their place in them.
+let adults;
+const grown = () => adults ??= loadHuman(file('female_base')).then(base => {
+  const [adult, friend] = [1, 2].map(() => assembleHuman(base, { level: 'crowd' })), driver = fitCarDriver(adult), rider = fitScooterRider(adult);
+  const drive = planDriving(driver, { duration: 1 }), ride = planScooterRide(rider, { duration: 1 }), walk = planGuiding(adult, friend, { points });
+  return { adult, friend, driver, rider, drive, ride, walk };
+});
+const points = [{ x: 0, z: 0 }, { x: 0, z: 4 }];
+const refusesTasks = async figure => {
+  const { adult, friend, driver, rider, drive, ride, walk } = await grown(), says = posing(figure);
+  // What else a copy may borrow from an adult: the root, the skeleton or the meshes, but not all of them.
+  const borrowed = [{ root: adult.root }, { skeleton: adult.skeleton }, { lod: adult.lod }].map(part => ({ ...says, ...part }));
+  const nobody = { ...says, root: new Group(), skeleton: {}, lod: [] };
+  for (const human of [figure, says, ...borrowed, nobody]) {
+    for (const task of [fitCarDriver, fitScooterRider]) assert.throws(() => task(human), refusal, task.name);
+    for (const pair of [[human, adult], [adult, human]]) {
+      assert.throws(() => planHandshake(...pair), refusal);
+      assert.throws(() => planGuiding(...pair, { points }), refusal);
+    }
+    for (const begin of [createLean, createFloorPosture, createTerrainStance, createHangingMotion, createLandmarkContact, planLying, planLounging, planClosePose.bind(null, adult)]) assert.throws(() => begin(human), /adult/, begin.name);
+    driver.human = rider.human = walk.follow.human = human;
+    assert.throws(() => evaluateDriving(driver, drive, .5), refusal);
+    assert.throws(() => evaluateScooterRide(rider, ride, .5), refusal);
+    assert.throws(() => evaluateGuiding(walk, .5), refusal);
+    // With nobody but adults it goes on.
+    driver.human = rider.human = adult;
+    walk.follow.human = friend;
+    evaluateDriving(driver, drive, .5);
+    evaluateScooterRide(rider, ride, .5);
+    evaluateGuiding(walk, .5);
+  }
+};
+// Last of all, on the figure itself and on its base.
+const refusesAfterwards = figure => {
+  const { meta } = figure, { stage } = meta;
+  figure.meta = Object.assign(meta, { stage: 'adult' });
+  try {
+    figure.root.userData[contract.asset.userDataKey].stage = 'adult';
+    assert.throws(() => fitCarDriver(figure), refusal);
+    assert.throws(() => figure.setPose({ fingerForce: { right: { index: 1 } } }), /Nail force.*adult/i);
+    assert.throws(() => figure.setPose(withReflex({}, retching, sick)), refusal);
+    assert.throws(() => figure.root.clone().add(drop().object), refusal);
+  } finally {
+    meta.stage = stage;
   }
 };
 
@@ -345,7 +405,7 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async t => {
 });
 
 for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'child_15_female', 'child_15_male', 'child_17_female', 'child_17_male', 'baby']) {
-  test('no liquids, reflexes, injuries, vehicles or handshakes for ' + id, { skip: without(id) }, async () => {
+  test('no liquids, reflexes, injuries, vehicles or handshakes for ' + id, { skip: without(id) || without('female_base') }, async () => {
     const baby = id === 'baby', base = await (baby ? loadBaby : loadChild)(file(id)), assemblers = baby ? [assembleBaby] : +id.slice(6, 8) > 13 ? [assembleChild, assembleTeenager] : [assembleChild];
     for (const assemble of [...assemblers, assembleHuman, createAssembler({ features: adultFeatures }).assemble]) {
       for (const mark of ['bruise', 'scrape', 'cut']) assert.throws(() => assemble(base, { level: 'crowd', skin: { marks: [{ id: mark, days: 2 }] } }), baby ? /^RangeError: Unknown skin|of an adult/ : /adult/, mark);
@@ -355,7 +415,8 @@ for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'c
     const figure = assemblers.at(-1)(base, { level: 'crowd', ...!baby && { skin: { marks: [{ id: 'plaster', at: 'forearm' }] } } });
     refusesFluids(figure, base);
     refusesReflexes(figure);
-    refusesTasks(figure);
+    await refusesTasks(figure);
+    refusesAfterwards(figure);
     figure.dispose();
   });
 }
@@ -386,12 +447,18 @@ test('a seated child refuses reflexes supplied as joints alone', { skip: without
 test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s', { skip: without('female_base') }, async () => {
   const base = await loadHuman(file('female_base')), figure = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }), shirt = figure.lod[0].find(mesh => mesh.material.name.startsWith('Garment_'));
   assert.ok(figureOpenings(figure).mouth.at[1] > 1.3 && figureSurface(figure).faces.length && figureSurface(shirt).faces.length);
-  assert.throws(() => figureSurface(shirt.clone()), refusal);
+  assert.ok(figureSurface(shirt.clone()).faces.length);
+  assert.throws(() => figureSurface(new Mesh(shirt.geometry, shirt.material)), refusal);
   base.scene.traverse(object => object.isMesh && assert.throws(() => figureSurface(object), refusal));
-  const { object, update, dispose } = drop();
-  figure.bones.head.add(object);
-  update(0);
-  dispose();
+  for (const part of [figure.bones.head, figure.root.clone(), cloneSkeleton(figure.root), base.scene, new Group()]) {
+    const { object, update, dispose } = drop();
+    part.add(object);
+    update(0);
+    drawn(object);
+    dispose();
+  }
+  // A copy, and one whose root is a clone.
+  for (const human of [{ ...figure }, { ...figure, root: figure.root.clone() }]) assert.ok(fitCarDriver(human).knob);
   figure.setPose(withReflex({}, retching, sick));
   assert.ok(figure.entry.joints.spine.lean > 20);
   for (const pose of mixed(withReflex({}, retching, sick))) figure.setPose(pose);

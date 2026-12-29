@@ -4,6 +4,7 @@
 // +X its left, +Y up, +Z ahead, yaw positive to the right, lean positive
 // forward, tip positive to the left. Method: docs/terrain-athletic.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { weightOf } from '../shared/gravity.mjs';
 import { handSkin, patch, patchPoint, poseSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
@@ -42,14 +43,13 @@ const basis = (x, y, z) => new Quaternion().setFromRotationMatrix(new Matrix4().
 // The same arm on the other side of the body.
 const mirrored = q => new Quaternion(q.x, -q.y, -q.z, q.w);
 
-export { EARTH_GRAVITY as G } from './segment-mass.mjs';
 export const REST = { upper: [.13, -1, -.05], fore: [.08, -1, .27], roll: 8 };
 const point = b => b.getWorldPosition(new Vector3());
 
 // Where the body of `human` stands and how it is posed. `position` is the mark
 // on the ground, `yaw` in radians, positive to the right.
 export function createBody(human, { position = {}, yaw = 0, terrain = null } = {}) {
-  const { skeleton } = adult(human);
+  const { skeleton } = adult(human), g = weightOf(human);
   known(position, ['x', 'z'], 'The position');
   finite(yaw, 'yaw');
   const ground = terrain ? readTerrain(terrain) : FLOOR, facing = face(yaw), inverse = facing.clone().invert();
@@ -281,7 +281,7 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
     dress(human);
     if (gaze) human.updateOptics?.({ gaze: { headWeight: 0, ...gaze } });
   };
-  return { human, rig, L, ground, origin, facing, yaw, local, plant, placeOf, hands, pose, wristFor, measureHanging, finish: finishPose,
+  return { human, rig, L, g, ground, origin, facing, yaw, local, plant, placeOf, hands, pose, wristFor, measureHanging, finish: finishPose,
     point: name => point(skeleton.getBoneByName(name)) };
 }
 

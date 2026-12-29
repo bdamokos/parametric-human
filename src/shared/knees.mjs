@@ -7,7 +7,7 @@ import { kneePads } from './knee-pads.mjs';
 import { kneecap } from './kneecap.mjs';
 import { skinner } from './posed-points.mjs';
 import { straightLegs } from './seated.mjs';
-import { upload, ranges } from './upload.mjs';
+import { runs, upload } from './upload.mjs';
 
 export const kneeSkin = new WeakMap();
 
@@ -76,7 +76,7 @@ function legOf(bones, { rest, straighten }, side, mm) {
     // x runs outwards on both legs.
     if (sign < 0) triangles.reverse();
     const skin = skinner(mesh, ids, cut);
-    const spans = ranges(ids);
+    const spans = runs(ids, 64);
     let nearest;
     function pose(scale) {
       const world = skin.pose();

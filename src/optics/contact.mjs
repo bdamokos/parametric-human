@@ -1,6 +1,6 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
 import { finish } from '../shared/pose-grid.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
 import { eyeShape } from './anatomy.mjs';
 import { COLUMNS } from './material.mjs';
@@ -89,17 +89,6 @@ function compile(rows, slots) {
     start[i + 1] = slot.length;
   });
   return { count: rows.length, start, slot: Uint16Array.from(slot), weight: Float64Array.from(weight) };
-}
-
-// Runs of neighbouring vertices, so that a pose uploads a few kilobytes.
-function runs(ids, gap) {
-  const out = [];
-  for (const i of [...ids].sort((a, b) => a - b)) {
-    const last = out.at(-1);
-    if (last && i - last[1] < gap) last[1] = i;
-    else out.push([i, i]);
-  }
-  return out.map(([a, b]) => [3 * a, 3 * (b - a + 1)]);
 }
 
 // Values at rest stay, and these are the buffers to write to. A buffer that somebody

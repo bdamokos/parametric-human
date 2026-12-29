@@ -4,7 +4,8 @@ import { toesUnder } from '../shared/sole-profile.mjs';
 import { track, mix } from './motion-track.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, carryArm, face, legGeometry, poseLeg, rigFor, rotation, setWorld } from './locomotion-rig.mjs';
-import { EARTH_GRAVITY as G, MASS } from './segment-mass.mjs';
+import { EARTH_GRAVITY as G } from './gravity.mjs';
+import { MASS } from './segment-mass.mjs';
 import { hipsOver, lower, pivoted } from './terrain-feet.mjs';
 
 const prepared = new WeakMap();
