@@ -335,6 +335,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     const off = x - centre, past = max(0, abs(off) - half);
     return centre + drawn * Math.sign(off) * (abs(off) - (1 - FOLD) * full * past * past / (past + 2));
   };
+  const wide = min(...[0, COLUMNS - 1].map(j => abs(profile[slot(0, j, SEAM)] - centre))), ends = drawnAt(centre + wide) - centre;
   // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
   // Straight sides would come to a point in the middle of the lower lip.
   const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (.65 - .1 * full), oval = j => ellipse(profile[slot(0, j, SEAM)]);
@@ -440,6 +441,9 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
         shift[q] = near * (to - points[q]);
         // What folds in comes forward along the teeth.
         shift[q + 1] -= near * ARCH * ((drawn * (points[q] - centre)) ** 2 - (to - centre) ** 2);
+        // The red gets thinner towards the corners, or folding would leave it with upright sides.
+        const thinner = full * smooth(1, .8, abs(points[q] - centre) / wide) * (1 - max(0, 1 - (.95 * (to - centre) / ends) ** 2) ** .5);
+        shift[q + 2] += near * thinner * min(9, max(0, d[v])) * (w > .5 ? -.45 : .8);
       }
     }
     // What still touches a tooth or a gum is moved on its own.
