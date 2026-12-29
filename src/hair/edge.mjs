@@ -44,7 +44,7 @@ export function* feather(part, { inside, skin, fit, free, blended }) {
     // Single hairs laid out as such are few enough. Wisps beside the face are
     // combed out of a lock, so each holds a part of its hairs only.
     const alone = within(single, start), wisp = within(temples, start), sleeve = across > 3;
-    let share = 0, way = 0, long = 0, open = 1, left = 1, mat = false;
+    let share = 0, way = 0, long = 0, open = 1, left = 1, parting = 0, mat = false;
     if (!alone && !wisp && !sleeve) for (let row = 1; row < rows; row++) long += middle(row, p).distanceTo(middle(row - 1, before));
     for (let row = 0; row < rows; row++) {
       if (sleeve) {
@@ -65,9 +65,12 @@ export function* feather(part, { inside, skin, fit, free, blended }) {
         const reach = d.length(), over = smoothstep(reach - (skin?.(d.normalize())?.reach ?? 1), ...free ? high : knot);
         const angle = atan2(d.x, d.z), ragged = .014 * sin(19 * angle + 5 * d.y) + .01 * sin(43 * angle + 2), rim = inside(d);
         // A row of cards that starts further in shows its roots as well.
-        // At a parting the skin between two rows shows as it is.
-        if (!row) open = max(over, smoothstep(rim, ...bared), inside.beside ? smoothstep(rim, -.05, 0) * (1 - smoothstep(inside.beside(d), .1, .2)) : 0);
-        const span = inside.deep?.(d) ?? deep, line = smoothstep(rim + ragged + shift, -.02, span), own = max(open, min(1, way / (min(run * min(1, span / deep), .4 * long) * late)));
+        // At a parting the skin between two rows shows as it is, up to its front end.
+        if (!row) {
+          parting = inside.beside ? smoothstep(rim, -.05, 0) * (1 - smoothstep(inside.beside(d), .14, .24)) : 0;
+          open = max(over, smoothstep(rim, ...bared), parting);
+        }
+        const span = inside.deep?.(d) ?? deep, line = max(parting, smoothstep(rim + ragged + shift, -.02, span)), own = max(open, min(1, way / (min(run * min(1, span / deep), .4 * long) * late)));
         // Once started, a hair goes on, also out over the skin again.
         // Long ones that follow the line are complete soon.
         share = max(share, lerp(lerp(first, 1, line ** 1.4) * own, 1, max(over, smoothstep(way, ...free || inside.beside && !inside.apart && !inside.back?.(d) ? grown.free : grown.held))));

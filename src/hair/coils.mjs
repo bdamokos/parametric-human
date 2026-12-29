@@ -925,11 +925,18 @@ function waves(studio, low) {
   return { ...cards, hairline };
 }
 
-const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95, haze: true };
+// Curls hold their hairs together from the skin on, so they thin out over a
+// shorter way than combed hair, or the roots would lie bare in front of them.
+const curled = cover => {
+  const { inside } = cover;
+  return Object.assign(cover, { inside: Object.assign(d => inside(d), { deep: () => .05 }) });
+};
+const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95, haze: true,
+  follicles: () => curled(hairlineCover(hairlineHeight, { soft: .16 })) };
 // A coily hairline is dense to its edge. The hair is cut close where it meets
 // the ears and the neck.
 const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, haze: true,
-  * follicles({ figure, fit }) { return hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 }); } };
+  * follicles({ figure, fit }) { return curled(hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 })); } };
 
 const frameMaterials = new Set(eyewearIds.flatMap(id => frameParts.map(part => 'Accessory_' + id + '_' + part)));
 
