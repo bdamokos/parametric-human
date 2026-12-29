@@ -7,6 +7,7 @@ import { expectOptions } from '../shared/options.mjs';
 import { easyElbow } from './easy-arm.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { createIdleLife } from './idle-life.mjs';
+import { REST } from './standing.mjs';
 import { planStanding } from './ways-to-stand.mjs';
 
 const { clamp, lerp } = MathUtils, DEG = Math.PI / 180;
@@ -41,9 +42,11 @@ export const lengthOfArm = ({ bones }, side) => {
   return shoulder.distanceTo(elbow) + elbow.distanceTo(hand);
 };
 
-// Somebody who stands on a spot { x, z, yaw } in a way of their own.
+// Somebody who stands on a spot { x, z, yaw } in a way of their own. The hips are
+// over the spot. The feet are a little behind it, as people hang forward.
 export function createStander(human, { x, z, yaw }, { seed = 0, standing = planStanding(human, { seed, uses: 0 }) } = {}) {
-  const { bones, skeleton, setPose } = human, idle = createIdleLife({ seed, standing, way: 0, seekable: true }), root = { x, z, yaw }, drive = createHelperDriver(human);
+  const { legs } = standing, back = typeof legs === 'object' ? REST * (legs.thigh + legs.shank) : 0;
+  const { bones, skeleton, setPose } = human, idle = createIdleLife({ seed, standing, way: 0, seekable: true }), root = { x: x - back * Math.sin(yaw), z: z - back * Math.cos(yaw), yaw }, drive = createHelperDriver(human);
   const joints = side => [...chain.map(name => bones[name + '_' + side[0]]), ...fingers(side)];
   const fingers = side => DIGITS.flatMap(digit => handModel(skeleton, side).digits[digit].map(({ bone }) => bone));
   const eyes = () => bones.eye_l ? place(bones.eye_l).lerp(place(bones.eye_r), .5) : place(bones.head).add(new Vector3(0, .06, 0));
