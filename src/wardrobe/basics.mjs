@@ -106,10 +106,10 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel }, near);
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
         if (slot === 'top' && !simple) evenHem(figure.skeleton, geometry, interior);
-        // Only the edge at the waist: the hems of the legs go with one thigh each.
+        // The front of the waist: the hems of the legs go with one thigh each, and at the back the shirt hangs from the hips.
         if (slot === 'bottom' && !simple) {
           const { position } = geometry.attributes, low = waist(figure) - .08;
-          evenHem(figure.skeleton, geometry, interior.map((d, i) => position.getY(i) > low ? d : 1));
+          evenHem(figure.skeleton, geometry, interior.map((d, i) => position.getY(i) > low ? d : 1), worldPoint(figure.bones.thigh_l).z - .02);
         }
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
