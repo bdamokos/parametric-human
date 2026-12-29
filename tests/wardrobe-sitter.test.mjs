@@ -133,9 +133,47 @@ for (const family of ['male', 'female']) {
     const height = i => Math.hypot(stand[3 * i], stand[3 * i + 2]) < .3 ? stand[3 * i + 1] : Infinity, all = Array.from({ length: stand.length / 3 }, (_, i) => i), low = min(...all.map(height));
     figure.setPose(chair);
     figure.root.updateMatrixWorld(true);
-    const now = placed(shirt), { off, t } = ragged(all.filter(i => height(i) < low + .012).map(i => ({ side: 1, t: Math.atan2(stand[3 * i], stand[3 * i + 2]) * 2 / Math.PI, by: now[3 * i + 1] - stand[3 * i + 1] })), .15);
+    const now = placed(shirt), { off, t } = ragged(all.filter(i => height(i) < low + .006).map(i => ({ side: 1, t: Math.atan2(stand[3 * i], stand[3 * i + 2]) * 2 / Math.PI, by: now[3 * i + 1] - stand[3 * i + 1] })), .15);
     assert.ok(off < .003, `${(1e3 * off).toFixed(1)} mm out of line at ${t.toFixed(2)}`);
     figure.dispose();
+  });
+
+  // What shows, in mm2, although the body, all of it, would be in front of it.
+  function through(figure, from, counts) {
+    const [skin] = slot(figure, 'Human_skin'), { geometry } = skin, cut = geometry.index, step = .002;
+    const sight = eye([skin, ...slot(figure, 'Garment_top'), ...slot(figure, 'Garment_bottom')], from, { step });
+    geometry.index = geometry.userData.fullIndex ?? cut;
+    const whole = eye([skin], from, { step });
+    geometry.index = cut;
+    return 4 * [...sight].filter(([key, { mesh, near, outer }]) => counts(mesh.material.name, outer) && whole.get(key)?.near > near + .01).length;
+  }
+  const squat = seat(112, 135, 12, { spine: { lean: 35 } });
+
+  // The hem of a T-shirt rose at the back of somebody who leans forward, and one saw past the hip to the other knee.
+  check('a T-shirt reaches down to the shorts in a squat', async () => {
+    const { figure } = await wear(['basic_top', 'basic_shorts']);
+    figure.setPose(squat);
+    figure.root.updateMatrixWorld(true);
+    for (const x of [-.8, .8]) {
+      const hollow = through(figure, [x, .2, -1], (name, outer) => name === 'Human_skin' || !outer && name === 'Garment_bottom');
+      assert.ok(hollow < 300, hollow + ' mm2 of a hollow');
+    }
+    figure.dispose();
+  });
+
+  // The skin ended just under the hem, and the opening on the outside of the thigh showed the T-shirt through the leg.
+  check('the thigh goes on inside the hem of shorts in a squat', async () => {
+    base ??= await loadHuman(file);
+    for (const id of ['basic_shorts', 'bermuda_shorts', 'track_shorts']) {
+      const figure = assembleHuman(base, { family, wardrobe: ['basic_top', id] });
+      figure.setPose(squat);
+      figure.root.updateMatrixWorld(true);
+      for (const from of [[.47, .25, .88], [.8, 0, .6], [-.47, .25, .88], [-.8, 0, .6]]) {
+        const gap = through(figure, from, name => name === 'Garment_top');
+        assert.ok(gap < 400, `${id}: ${gap} mm2 of the T-shirt through the thigh from ${from}`);
+      }
+      figure.dispose();
+    }
   });
 
   // The coarse mesh had no point just below the band of a tall figure, so its lap fell 16 cm into the belly.

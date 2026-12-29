@@ -17,7 +17,7 @@ import { bared, slim } from './cuff-rest.mjs';
 import { closeFork, hangSeat } from './seat-hang.mjs';
 import { plainLap } from './plain-lap.mjs';
 import { evenHem } from './even-hem.mjs';
-import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, outsideThigh, underNeck, waist, watchedWrists } from './patterns.mjs';
 
 // Fit folds to the finished outfit, including the layers over each garment.
 function later(make) {
@@ -120,11 +120,12 @@ function bottom(full) {
     // The top and bottom meet on the very same edges. A skin triangle
     // straddling this line lies under the outfit but neither part alone.
     const paired = hasTop(recipe), low = dip(figure, worn);
-    const underBelt = new Uint8Array(body.geometry.attributes.position.count);
+    const underBelt = new Uint8Array(body.geometry.attributes.position.count), kept = full || figure.meta.stage !== 'adult' ? null : new Float32Array(underBelt.length), hip = worldPoint(figure.bones.thigh_l);
     function cover(p, i) {
       if (onArm(i)) return -1;
       const edge = low ? belt - low(p) : belt;
       if (Math.abs(edge - p.y) < .08) underBelt[i] = 1;
+      else if (kept) kept[i] = .09 * outsideThigh(p.x, p.z, hip);
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);
@@ -135,9 +136,9 @@ function bottom(full) {
     // lower corner immediately dents the belly above the cloth, and rounding
     // the open edge can leave a gap. Keep a row of skin inside the band.
     if (!paired && figure.atLeast('skin', 'mapped')) {
-      return { cover, reserve: i => underBelt[i] ? .03 : 0, settle: full, panel };
+      return { cover, reserve: i => underBelt[i] ? .03 : kept?.[i] ?? 0, settle: full, panel };
     }
-    return { cover, underBelt: paired ? underBelt : null, settle: full, panel };
+    return { cover, underBelt: paired ? underBelt : null, reserve: i => kept?.[i] ?? 0, settle: full, panel };
   };
 }
 

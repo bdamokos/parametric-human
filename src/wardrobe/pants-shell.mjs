@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, clothedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { armTest, has } from './patterns.mjs';
+import { armTest, has, outsideThigh } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, beltTurn, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock, frontPocket } from './pants-trim.mjs';
@@ -155,7 +155,8 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     // The wide opening of a sitter shows the top and the outside of the thigh further up,
     // but what is under the lap of a soft one who leans forward comes through at the waistband.
     const [up, from] = spec.elastic ? [.035, .08] : [.055, .04];
-    const seen = up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), from, from + .04);
+    const x = points[3 * i], outside = spec.elastic ? 0 : .09 * outsideThigh(x, points[3 * i + 2], hip);
+    const seen = Math.max(outside, up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(x), from, from + .04));
     return length - .010 - raised - pull - seen - p.dot(axisOf(legOf(i)));
   };
   const dispose = hideCovered(body, i => {

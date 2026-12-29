@@ -276,6 +276,10 @@ export function limbLength({ bones }, from, to, share) {
   };
 }
 
+// How much a point on the skin belongs to the outside of the thigh, from 0 to 1. The opening of a
+// short leg stands wide there, and a squat shows the skin nearly a hand's breadth up it.
+export const outsideThigh = (x, z, hip) => MathUtils.smoothstep(Math.abs(x) - Math.abs(hip.x), .02, .06) * MathUtils.smoothstep(z - hip.z, -.045, -.015);
+
 // The wrists that carry a watch, which a sleeve leaves free.
 export const watchedWrists = ({ accessories }) => new Set((accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
 
