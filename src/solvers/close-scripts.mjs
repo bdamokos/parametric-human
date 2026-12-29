@@ -123,21 +123,20 @@ function assistedRise({ duration: D, seed, H, seatHeight }) {
   const from = .3 * D, to = .82 * D, key = keyOf(seed, 9), late = .01 * draw(key, 0), up = t => soft(t, from + .3 * (to - from), from + .85 * (to - from));
   const toes = .1, hold = [.17 * D, .31 * D];
   const script = { order: [1, 0], contact: .45 * D, contactAt: t => t > hold[1] };
-  // From below and from outside, with the thumb over the top, so that the hand of
-  // `b` has the sleeve before the elbow of `a` to hold. The two forearms run side
-  // by side, those of `b` on the inside from the seat to the end.
+  // Support the sitter from below, just outside their arm. Keep the helper's
+  // elbows low so the sitter can reach over the sleeve with the thumb inside.
   const under = side => ({ arm: side === 'left' ? 'right' : 'left', world(plan) {
     const { human } = plan.people[1], s = side === 'left' ? 'r' : 'l', elbow = v().setFromMatrixPosition(human.bones['lowerarm_' + s].matrixWorld), wrist = v().setFromMatrixPosition(human.bones['hand_' + s].matrixWorld), axis = elbow.clone().sub(wrist).normalize();
     const middle = v().setFromMatrixPosition(human.bones.spine_03.matrixWorld), aside = elbow.clone().sub(middle).setY(0);
     aside.addScaledVector(axis, -aside.dot(axis)).normalize();
-    const out = v(0, -1, 0).addScaledVector(aside, .8);
+    const out = v(0, -1, 0).addScaledVector(aside, .4);
     out.addScaledVector(axis, -out.dot(axis)).normalize();
     return { bone: 'lowerarm_' + s, from: elbow.clone().lerp(wrist, .66), out,
-      fingers: axis.clone().addScaledVector(aside, -1.4),
+      fingers: axis.clone().addScaledVector(aside, -.7),
       only: sleeve(s), wide: .15, shape: 'round', press: -.003 };
   } });
   const arm = i => side => {
-    const s = side === 'left' ? 1 : -1, rest = { own: [s * .14, -.02, .04], pole: [s * .3, -.5, -1] }, ready = { own: [s * .11, .12, .2], pole: [s * 2.8, -1, 0] };
+    const s = side === 'left' ? 1 : -1, rest = { own: [s * .14, -.02, .04], pole: [s * .3, -.5, -1] }, ready = { own: [s * .11, .12, .2], pole: [s * (i ? 2.8 : 1.2), -1, 0] };
     const motion = { raise: t => soft(t, .06 * D + late * i * D, .2 * D), lie: t => soft(t, ...hold),
       keys: [{ t: 0, ...rest }, { t: .06 * D, ...rest }, { t: .2 * D, ...ready }, { t: D, ...ready, rest: true }] };
     if (!i) return { ...motion, on: under(side) };
@@ -153,23 +152,24 @@ function assistedRise({ duration: D, seed, H, seatHeight }) {
         const aside = v().crossVectors(line, v(0, 1, 0)).multiplyScalar(side === 'left' ? -1 : 1);
         const position = centre.clone().addScaledVector(line, (.004 - .040 * rise - .032 * pull) * plan.height)
           .addScaledVector(aside, .002 * plan.height).add(v(0, .046 * plan.height, 0));
-        const palm = v(0, -1, 0).addScaledVector(aside, .3).normalize();
-        const fingers = line.clone().addScaledVector(aside, .5).normalize();
+        const palm = v(0, -1, 0).addScaledVector(aside, -.3).normalize();
+        const fingers = line.clone().addScaledVector(aside, .5).projectOnPlane(palm).normalize();
         return { position, turn: plan.turn(me, side, fingers, palm), pole: mine.clone().addScaledVector(line, -.05).addScaledVector(aside, .08).setY(centre.y - .15 + .085 * pull) };
       },
       // The second palm closes over the first person's sleeve. Keep the
       // wrist in line with its forearm as it comes around from above.
-      restOn(plan, share, outer) {
+      restOn(plan, share) {
         const { human } = plan.people[0], me = plan.people[1].human, s = side === 'left' ? 'r' : 'l';
         const at = b => v().setFromMatrixPosition(human.bones[b + '_' + s].matrixWorld);
         const elbow = at('lowerarm'), wrist = at('hand'), axis = elbow.clone().sub(wrist).normalize();
-        const away = v(s === 'l' ? -1 : 1, 0, 0).applyAxisAngle(v(0, 1, 0), plan.at.yaw * Math.PI / 180);
-        const out = v(0, 1, 0).addScaledVector(away, outer).projectOnPlane(axis).normalize();
-        // Along the sleeve and over the top of it.
-        const over = v(0, 1, 0).multiplyScalar(outer).addScaledVector(away, -1).projectOnPlane(axis).normalize();
+        const away = v(s === 'l' ? 1 : -1, 0, 0).applyAxisAngle(v(0, 1, 0), plan.at.yaw * Math.PI / 180);
+        const out = v(0, 1, 0).addScaledVector(away, .05).projectOnPlane(axis).normalize();
+        // From the inside, reach across the crown of the sleeve. Tilting the
+        // palm towards the wrist instead would put the thumb underneath.
+        const over = away.clone().projectOnPlane(out).normalize();
         // The hand goes on from its own forearm as far as the sleeve lets it.
         const own = v().setFromMatrixPosition(me.bones['hand_' + side[0]].matrixWorld).sub(v().setFromMatrixPosition(me.bones['lowerarm_' + side[0]].matrixWorld)).projectOnPlane(out).normalize();
-        const fingers = axis.clone().addScaledVector(over, 1.6).normalize().lerp(own, .2);
+        const fingers = axis.clone().addScaledVector(over, 1.4).normalize().lerp(own, .2);
         return { bone: 'lowerarm_' + s, from: elbow.lerp(wrist, share), out, fingers,
           only: sleeve(s), shape: 'round', wide: .16 };
       } };

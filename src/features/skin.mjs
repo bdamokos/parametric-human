@@ -3,6 +3,7 @@ import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { defineFeature } from '../plugins.mjs';
 import { movingArmShaft } from '../shared/arm-shaft.mjs';
+import { whatIsLeft } from '../shared/own-geometry.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { installSkin, personOf, skinTraits } from '../skin.mjs';
 import { askPatches } from '../skin/extra.mjs';
@@ -31,7 +32,8 @@ export const skin = defineFeature({
   surface: {
     // The skin of a free upper arm rolls with the shaft. This is ready before the
     // hooks of the other features and goes last, so clothes that changed
-    // this copy have undone that by then.
+    // this copy have undone that by then. The skin that clothes hid before is
+    // back as well.
     * arms(figure, { adult }) {
       if (!adult || figure.level.parts.motion === 'joints') return;
       const undo = [];
@@ -48,7 +50,7 @@ export const skin = defineFeature({
             const release = shoulderGirdle(figure.skeleton).fitShaft(shaft.update);
             undo.push(() => {
               release();
-              if (mesh.geometry === geometry) mesh.geometry = source;
+              if (mesh.geometry === geometry) mesh.geometry = whatIsLeft(source);
               releaseShared(geometry, source);
             });
             yield;
