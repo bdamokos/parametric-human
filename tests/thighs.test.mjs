@@ -28,14 +28,22 @@ function cut({ at, index }, axis, value, visit) {
   }
 }
 
-// The gap between the thighs at some depths below the crotch of somebody who stands, in millimetres.
-function gaps(figure, depths, level = 0) {
-  const skin = skinOf(figure, level), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), size = figure.nativeHeight / 1.745;
+const sizeOf = figure => figure.nativeHeight / 1.745, hipOf = figure => figure.bones.thigh_l.getWorldPosition(new Vector3()).y;
+
+// How far the crotch lies below the hips, on a body whose thighs do not touch. Pressed ones cross the middle further down.
+function crotchOf(figure) {
+  const hip = hipOf(figure), size = sizeOf(figure);
   let crotch = Infinity;
-  cut(skin, 0, 0, (_, y) => { if (y > hip.y - .2 * size) crotch = min(crotch, y); });
+  cut(skinOf(figure, 0), 0, 0, (_, y) => { if (y > hip - .2 * size) crotch = min(crotch, y); });
+  return (hip - crotch) / size;
+}
+
+// The gap between the thighs at some depths below the crotch of somebody who stands, in millimetres.
+function gaps(figure, crotch, depths, level = 0) {
+  const skin = skinOf(figure, level), size = sizeOf(figure), top = hipOf(figure) - crotch * size;
   return depths.map(depth => {
     let left = Infinity, right = Infinity;
-    cut(skin, 1, crotch - depth * size, x => { if (abs(x) < .15) x < 0 ? right = min(right, -x) : left = min(left, x); });
+    cut(skin, 1, top - depth * size, x => { if (abs(x) < .15) x < 0 ? right = min(right, -x) : left = min(left, x); });
     return 1000 * (left + right) / size;
   });
 }
@@ -98,8 +106,9 @@ for (const file of folder ? await readdir(folder) : []) {
 
   // Fault: every build stood with the same gap of 23 to 31 mm right below the crotch, like an upside-down U.
   test(file + ' has thighs that touch on a heavy body and stand apart on a lean one', () => {
+    const crotch = crotchOf(make(LEAN));
     for (const level of [0, 1]) {
-      const [lean, usual, heavy] = [LEAN, {}, HEAVY].map(recipe => gaps(make(recipe), [.01, .02, .03, .05], level));
+      const [lean, usual, heavy] = [LEAN, {}, HEAVY].map(recipe => gaps(make(recipe), crotch, [.01, .02, .03, .05], level));
       assert.ok(max(...heavy) < 4, `heavy, level ${level}: ${heavy}`);
       assert.ok(usual[0] < 14 && usual[3] > 8 && usual[3] < 28, `usual, level ${level}: ${usual}`);
       assert.ok(lean[3] > 25, `lean, level ${level}: ${lean}`);

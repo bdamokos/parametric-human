@@ -95,7 +95,7 @@ function closing(stand, index, { crotch, hip, size }, gap) {
   for (let k = ABOVE; k < ROWS; k++) {
     const d = (k - ABOVE) * ROW, open = gap / 2 + .32 * .02 * log(1 + exp((d - lerp(.10, .055, smoothstep(gap, 0, .03))) / .02));
     // Narrow at the top, and from there down as near as the build brings them. Soft thighs press a little, so that no light falls between them.
-    const want = max(-.002, least(even[k], open, .003)) * lerp(.3, 1, smoothstep(d, 0, .035));
+    const want = max(-.002, least(even[k], open, .003)) * lerp(.3, 1, smoothstep(d, 0, .035)) - .0005 * (1 - smoothstep(gap, 0, .003)) * (1 - smoothstep(d, .03, .07));
     if (inner[k] < .15) by[k] = (inner[k] - want) * (1 - smoothstep(d, .2, .3));
   }
   return { inner, by, row };
