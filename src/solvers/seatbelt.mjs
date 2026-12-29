@@ -237,8 +237,11 @@ function band(core, ray, line, width, count, ends) {
     for (let lean = -.45; lean <= .4501; lean += .05) { const rise = Math.max(...rises.map((r, j) => r - lean * ACROSS[j] * width / 2)), cost = Math.max(0, rise) + .004 * lean * lean; if (cost < best.cost) best = { cost, lean, rise: Math.max(0, rise) }; }
     return { across, ...best };
   });
-  // The rise of the neighbours as well, so that the band stays smooth and clear.
-  const lean = soften(need.map(n => n.lean), 6), high = need.map((n, i) => Math.max(...[-1, 0, 1].map(d => { const m = need[clamp(i + d, 0, last)]; return m.rise + Math.abs(m.lean - lean[clamp(i + d, 0, last)]) * width / 2; }))), rise = soften(high.map((_, i) => Math.max(...[-1, 0, 1].map(d => high[clamp(i + d, 0, last)]))), 3);
+  // Smoothing the lean lowers one edge. Allow for that at each row.
+  // Carrying the highest seam across several rows would bridge the
+  // cloth on both sides. The face check below lifts just what touches.
+  const lean = soften(need.map(n => n.lean), 6);
+  const rise = soften(need.map((n, i) => n.rise + Math.abs(n.lean - lean[i]) * width / 2), 3);
   rise[0] = rise[last] = 0;
   const rows = mid.map((p, i) => ACROSS.map(s => p.clone().addScaledVector(need[i].across, s * width / 2).addScaledVector(normals[i], rise[i] + lean[i] * s * width / 2)));
   // Lift a whole row at a time so a button does not pull a point out
