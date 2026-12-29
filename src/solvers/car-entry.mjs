@@ -208,9 +208,9 @@ function body({ driver, k, inner, outer, style }, course, t) {
       // knees on the way to the door and keep the outside elbow clear
       // of the seat back.
       const pivot = style === 'seat_first' ? smooth(t / .95) : 0;
-      const outside = s === outer[0], extend = smooth((t - .88) / .78);
-      const raise = outside ? mix(14, 82, extend) : 64;
-      const flex = outside ? mix(76, 44, extend) : 48;
+      const outside = s === outer[0], extend = smooth((t - .88) / .78), lift = smooth((t - 1.55) / .53);
+      const raise = outside ? mix(14, mix(48, 80, lift), extend) : 64;
+      const flex = outside ? mix(76, mix(48, 44, lift), extend) : 48;
       return [['shoulder_' + s, { raise: mix(.6 * Math.max(0, spine) + 6, spine + raise, pivot), abduct: 9 + 5 * pivot }], ['elbow_' + s, { flex: mix(24, flex, pivot) }]];
     })) } });
   return { feet, knees };
