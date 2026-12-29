@@ -2156,6 +2156,9 @@
       "readDoor",
       "createDoor"
     ],
+    "./solvers/bed-transfer": [
+      "planBedTransfer"
+    ],
     "./solvers/lying": [
       "LYING_WAYS",
       "planLying"
