@@ -16,6 +16,7 @@ import { straighten } from './cut-basics.mjs';
 import { bared, slim } from './cuff-rest.mjs';
 import { closeFork, hangSeat } from './seat-hang.mjs';
 import { plainLap } from './plain-lap.mjs';
+import { evenHem } from './even-hem.mjs';
 import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
 // Fit folds to the finished outfit, including the layers over each garment.
@@ -69,6 +70,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         }
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
+        if (slot === 'top' && !simple) evenHem(figure.skeleton, geometry, interior);
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });

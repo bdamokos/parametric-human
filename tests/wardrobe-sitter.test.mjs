@@ -23,6 +23,16 @@ function skinNear(figure, bone, reach) {
   return q => min(...faces.map(face => face.closestPointToPoint(q, p).distanceTo(q)));
 }
 
+// Points along an edge, each at `t`, rose `by` so much: how far the worst of them leaves the
+// straight run of those around it.
+function ragged(edge, reach = .3) {
+  return edge.map(a => {
+    const near = edge.filter(b => b.side === a.side && abs(b.t - a.t) < reach), mean = key => near.reduce((sum, b) => sum + b[key], 0) / near.length, t = mean('t'), by = mean('by');
+    const slope = near.reduce((sum, b) => sum + (b.t - t) * (b.by - by), 0) / max(1e-9, near.reduce((sum, b) => sum + (b.t - t) ** 2, 0));
+    return { t: a.t, off: abs(a.by - by - slope * (a.t - t)) };
+  }).reduce((a, b) => b.off > a.off ? b : a);
+}
+
 for (const family of ['male', 'female']) {
   const file = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, family + '_base.glb');
   const check = (name, run) => test(`${family} ${name}`, { skip: !file }, run);
@@ -111,12 +121,20 @@ for (const family of ['male', 'female']) {
     for (const [edge, points] of [['upper', belt.filter(s => s.d < .006)], ['lower', stitches.filter(s => s.d < top)]]) {
       const stand = lie({}, points), rise = new Map();
       lie(chair, points).forEach((s, i) => rise.set(s.side + ' ' + s.t.toFixed(2), { side: s.side, t: s.t, by: s.at.y - stand[i].at.y }));
-      for (const a of rise.values()) {
-        const near = [...rise.values()].filter(b => b.side === a.side && abs(b.t - a.t) < .3), mean = key => near.reduce((sum, b) => sum + b[key], 0) / near.length, t = mean('t'), by = mean('by');
-        const slope = near.reduce((sum, b) => sum + (b.t - t) * (b.by - by), 0) / max(1e-9, near.reduce((sum, b) => sum + (b.t - t) ** 2, 0)), off = abs(a.by - by - slope * (a.t - t));
-        assert.ok(off < .003, `${edge} edge ${(1e3 * off).toFixed(1)} mm out of line at ${a.t.toFixed(2)}`);
-      }
+      const { off, t } = ragged([...rise.values()]);
+      assert.ok(off < .003, `${edge} edge ${(1e3 * off).toFixed(1)} mm out of line at ${t.toFixed(2)}`);
     }
+    figure.dispose();
+  });
+
+  // One stitch of the hem went along with the thigh and the next one did not.
+  check('the hem of a T-shirt has no tooth on a seat', async () => {
+    const { figure } = await wear(['basic_top', 'trousers']), [shirt] = slot(figure, 'Garment_top'), stand = placed(shirt).slice();
+    const height = i => Math.hypot(stand[3 * i], stand[3 * i + 2]) < .3 ? stand[3 * i + 1] : Infinity, all = Array.from({ length: stand.length / 3 }, (_, i) => i), low = min(...all.map(height));
+    figure.setPose(chair);
+    figure.root.updateMatrixWorld(true);
+    const now = placed(shirt), { off, t } = ragged(all.filter(i => height(i) < low + .012).map(i => ({ side: 1, t: Math.atan2(stand[3 * i], stand[3 * i + 2]) * 2 / Math.PI, by: now[3 * i + 1] - stand[3 * i + 1] })), .15);
+    assert.ok(off < .003, `${(1e3 * off).toFixed(1)} mm out of line at ${t.toFixed(2)}`);
     figure.dispose();
   });
 
