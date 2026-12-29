@@ -14,8 +14,8 @@ const { abs, clamp: _unused, max, min, PI, sqrt } = Math;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const clamp01 = x => clamp(x, 0, 1);
 
-const MAX_JAW_RAD = 0.58; // ~33 degrees anatomical wide opening
-const MAX_OPENING_M = 0.052; // ~52 mm inter-lip clearance at full jaw drop
+const MAX_JAW_RAD = 0.48; // ~27.5 degrees natural wide opening (avoids chin collapse)
+const MAX_OPENING_M = 0.036; // ~36 mm natural inter-lip clearance at full jaw opening
 const SIDE_LIMIT_MM = 6;
 
 function finite(value, name) {
@@ -35,10 +35,10 @@ export const APERTURE_PRESETS = Object.freeze({
     jawAngle: 0,
   }),
   sip_straw: Object.freeze({
-    radius: 0.0038,
-    seal: 0.65,
-    rounding: 0.85,
-    cheekDistension: -0.25,
+    radius: 0.0032,
+    seal: 0.78,
+    rounding: 0.95,
+    cheekDistension: -0.22,
     tongue: { back: 0.35 },
   }),
   sip_cup: Object.freeze({
@@ -49,56 +49,56 @@ export const APERTURE_PRESETS = Object.freeze({
     tongue: { low: 0.25 },
   }),
   spoon: Object.freeze({
-    radius: 0.011,
+    radius: 0.010,
     seal: 0.1,
     rounding: 0.25,
     cheekDistension: 0,
     tongue: { low: 0.5 },
   }),
   bite: Object.freeze({
-    radius: 0.017,
+    radius: 0.014,
     seal: 0,
     rounding: 0.1,
     cheekDistension: 0,
     tongue: { low: 0.6 },
   }),
   speech_open: Object.freeze({
-    radius: 0.013,
+    radius: 0.011,
     seal: 0,
     rounding: 0.15,
     cheekDistension: 0,
     tongue: { low: 0.7 },
   }),
   speech_round: Object.freeze({
-    radius: 0.006,
+    radius: 0.0055,
     seal: 0,
-    rounding: 0.85,
+    rounding: 0.88,
     cheekDistension: 0,
     tongue: { back: 0.75 },
   }),
   flute: Object.freeze({
-    radius: 0.0042,
-    seal: 0.55,
-    rounding: 0.45,
-    spread: 0.32,
-    cheekDistension: 0.08,
+    radius: 0.0034,
+    seal: 0.62,
+    rounding: 0.42,
+    spread: 0.28,
+    cheekDistension: 0.06,
     tongue: { palatal: 0.3 },
   }),
   trumpet: Object.freeze({
-    radius: 0.003,
-    seal: 0.82,
-    rounding: 0.6,
+    radius: 0.0026,
+    seal: 0.85,
+    rounding: 0.65,
     press: 0.45,
     cheekDistension: 0.22,
     tongue: { alveolar: 0.2 },
   }),
   dental_exam: Object.freeze({
-    radius: 0.023,
+    radius: 0.0155,
     seal: 0,
-    rounding: 0,
-    spread: 0.25,
+    rounding: 0.08,
+    spread: 0.16,
     cheekDistension: 0,
-    tongue: { low: 0.9 },
+    tongue: { low: 0.75 },
   }),
 });
 
@@ -376,21 +376,21 @@ export function aperturePose(request = {}) {
     targetHeight = (a / MAX_JAW_RAD) * MAX_OPENING_M;
   }
 
-  // Map target vertical clearance to jaw_open + expr_jaw_drop + lip shaping.
+  // Map target vertical clearance cleanly onto jaw_open without double-stacking
+  // expr_jaw_drop or pulling the lower lip off the chin on wide openings.
   const openFrac = clamp01(targetHeight / MAX_OPENING_M);
-  // Keep a small jaw opening underneath when sealing around a straw/mouthpiece.
-  const jawOpen = clamp01(openFrac * 1.15 + (targetHeight > 0.001 ? 0.06 * seal : 0));
-  const jawDrop = clamp01(max(0, openFrac - 0.25) * 0.9);
-  const lipPart = targetHeight > 0.001 ? clamp01(openFrac * 1.4 * (1 - 0.8 * seal)) : 0;
-  const lowerDepress = clamp01(max(0, openFrac - 0.35) * 0.55 * (1 - rounding));
+  const jawOpen = clamp01(openFrac * 0.92 + (targetHeight > 0.001 ? 0.04 * seal : 0));
+  const jawDrop = clamp01(max(0, openFrac - 0.75) * 0.35);
+  const lipPart = targetHeight > 0.001 ? clamp01(openFrac * 0.9 * (1 - 0.85 * seal)) : 0;
+  const lowerDepress = clamp01(max(0, openFrac - 0.65) * 0.22 * (1 - rounding));
 
   const morphs = {
     jaw_open: jawOpen,
     expr_jaw_drop: jawDrop,
     expr_lip_part: lipPart,
-    [SEAL]: targetHeight <= 1e-4 ? seal : seal * 0.35,
-    expr_lip_pucker: clamp01(rounding * (1 - 0.45 * openFrac)),
-    expr_lip_funnel: clamp01(rounding * (0.35 + 0.55 * openFrac)),
+    [SEAL]: targetHeight <= 1e-4 ? seal : seal * 0.52,
+    expr_lip_pucker: clamp01(rounding * (1 - 0.35 * openFrac)),
+    expr_lip_funnel: clamp01(rounding * (0.28 + 0.52 * openFrac)),
     expr_lip_stretch: spread,
     expr_lip_press: targetHeight <= 0.006 ? press : press * 0.3,
     expr_lower_lip_depress: lowerDepress,
@@ -470,12 +470,12 @@ export function driveMouthAperture(figure, request = {}, options = {}) {
       const err = targetHeight - measured.opening.height;
       if (abs(err) <= 0.0012) break;
       const delta = err / MAX_OPENING_M;
-      gain = clamp(gain + delta * 1.35, 0.15, 2.2);
+      gain = clamp(gain + delta * 1.15, 0.2, 1.45);
       const tuned = {
         ...entry.morphs,
-        jaw_open: clamp01(entry.morphs.jaw_open * gain + max(0, delta * 0.5)),
-        expr_jaw_drop: clamp01(entry.morphs.expr_jaw_drop * gain + max(0, delta * 0.45)),
-        [SEAL]: targetHeight > 0.002 ? clamp01(entry.morphs[SEAL] * (err > 0 ? 0.6 : 1.0)) : entry.morphs[SEAL],
+        jaw_open: clamp01(min(0.95, entry.morphs.jaw_open * gain + max(0, delta * 0.35))),
+        expr_jaw_drop: clamp01(min(0.2, entry.morphs.expr_jaw_drop * gain)),
+        [SEAL]: targetHeight > 0.002 ? clamp01(entry.morphs[SEAL] * (err > 0 ? 0.72 : 1.05)) : entry.morphs[SEAL],
       };
       applyWithMorphs(tuned);
       measured = measureMouthAperture(figure);

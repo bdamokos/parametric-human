@@ -130,13 +130,13 @@ function compilePins(model, pins, snapA, snapB) {
     if (fadeIn < 0 || fadeOut < 0) throw new RangeError('Expected nonnegative pin fadeIn/fadeOut');
     const weight = finite(raw.weight ?? 1, 'pin.weight');
     if (!(weight >= 0 && weight <= 1)) throw new RangeError('Expected pin.weight in [0, 1]');
-    const orientationWeight = finite(raw.orientationWeight ?? (raw.orientation ? 0.5 : 0), 'pin.orientationWeight');
+    const orientationWeight = finite(raw.orientationWeight ?? (raw.orientation ? 0.6 : 0), 'pin.orientationWeight');
     if (orientationWeight < 0) throw new RangeError('Expected nonnegative pin.orientationWeight');
     const priority = raw.priority ?? 0;
     if (!Number.isInteger(priority) || priority < 0) throw new RangeError('Expected pin.priority as a nonnegative integer');
 
     let targetPos = raw.target ? toVector3(raw.target, 'pin.target') : null;
-    let targetQuat = raw.orientation ? toQuaternion(raw.orientation, 'pin.orientation') : null;
+    let targetQuat = raw.orientation && raw.orientation !== true ? toQuaternion(raw.orientation, 'pin.orientation') : null;
     let surface = null;
     if (raw.surface) {
       const s = raw.surface;
@@ -470,9 +470,9 @@ export function createTransitionSolver(human, options = {}) {
             }
             if (pin.targetQuat && pin.orientationWeight > 0 && rows + 3 <= ws.maxRows) {
               quatLogError(pin.worldQuat, pin.targetQuat, _v0);
-              const ow = w * pin.orientationWeight;
+              const ow = w * pin.orientationWeight * 0.25;
               const ang = _v0.length();
-              if (ang * ow * 0.25 > maxResidual) maxResidual = ang * ow * 0.25;
+              if (ang * ow > maxResidual) maxResidual = ang * ow;
               rows = writeOrientationRows(rows, pin.site, _v0.x, _v0.y, _v0.z, ow);
             }
           }
