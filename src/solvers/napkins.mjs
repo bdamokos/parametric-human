@@ -135,7 +135,7 @@ function againstFace(face, action, s, phase, scale) {
   const wipe = rise(phase, action === 'nose_blow' ? .64 : .04, action === 'nose_blow' ? 1.09 : .71);
   const x = eye ? s * face.width * 1.21 : nose ? 0 : s * (action === 'mouth_wipe' ? mix(-.02, .02, wipe) : .014) * scale;
   const y = eye ? -.022 * scale : nose ? face.nose - (.006 + wipe * .015) * scale : face.lips;
-  const forward = face.skin(x, y);
+  const forward = face.skin(x, y), peak = nose ? face.skin(0, face.nose) : 0;
   const target = world(x, y, forward);
   const width = eye ? .014 : nose ? .041 : .034;
   // The crease faces the skin. Beyond it a narrow return curls back towards
@@ -147,9 +147,10 @@ function againstFace(face, action, s, phase, scale) {
     const rim = (nose ? .019 : eye ? .004 : .013) + .0025 * Math.sin(7 * u);
     const b = y + scale * (rim * tip - (eye ? .012 : .009) * u * u);
     const skin = face.skin(a, b), wrap = nose ? .024 : .012;
+    const bridge = nose ? peak - .55 * Math.hypot(a, b - face.nose) : -Infinity;
     const pleat = .003 * (1 + Math.cos(11 * u + 2 * flap));
     const roll = .0025 + .004 * u * u + curl * (.004 + pleat) + .005 * Math.max(0, -tip);
-    return world(a, b, Math.max(skin, forward - scale * wrap) + scale * roll);
+    return world(a, b, Math.max(skin, bridge, forward - scale * wrap) + scale * roll);
   };
   const keep = p => {
     const q = p.clone().sub(origin).applyQuaternion(back);
@@ -186,36 +187,43 @@ function oneHand(ctx, action, hand, pull) {
       from.y += .079 * scale * 4 * back * (1 - back);
     }
     const held = {}, goal = from.clone();
-    let touch;
+    let touch, pressedAt;
     if (face) {
       touch = againstFace(face, action, s, phase, scale);
       const space = action === 'eye_dab' ? .036 : .026;
-      const above = touch.target.clone().add(v(s * .012, -.025, space).multiplyScalar(scale).applyQuaternion(touch.turn));
-      goal.lerp(above, reach).addScaledVector(normal, .107 * scale * 4 * reach * (1 - reach));
+      pressedAt = touch.target.clone().add(v(s * .012, -.025, space).multiplyScalar(scale).applyQuaternion(touch.turn));
+      goal.lerp(pressedAt, reach).addScaledVector(normal, .107 * scale * 4 * reach * (1 - reach));
     } else if (wipe) {
       const { keep, ...palm } = offer(world(-s * .054 * scale, (.274 + .028 * reach) * scale, .287 * scale));
       held[other] = palm;
       const target = keep(palm.point.clone().lerp(palm.end, .1 + .83 * sweep).addScaledVector(down, .005));
       const along = palm.end.clone().sub(palm.point).normalize();
       touch = { target, keep, edge: u => target.clone().addScaledVector(along, .022 * u).addScaledVector(normal, .007) };
-      goal.copy(world(s * .136 * scale, .387 * scale, .31 * scale)).lerp(target.clone().add(v(0, .032 * scale, 0)), reach);
+      if (!pull) goal.copy(world(s * .136 * scale, .387 * scale, .31 * scale));
+      pressedAt = target.clone().add(v(0, .038 * scale, 0));
+      goal.lerp(pressedAt, reach);
     }
-    const arm = held[hand] = hold(goal, { face: face ? reach : 0, palm: wipe ? 1 : 0 });
+    const arm = held[hand] = hold(goal, { face: face ? reach : 0, palm: wipe ? pull ? take : 1 : 0 });
     helpers();
     const grip = arm.point;
+    // Carry the short fold in the pinch on approach and withdrawal. Let
+    // the skin shape it only in the last part of the movement.
+    const carry = touch && grip.clone().sub(pressedAt).multiplyScalar(1 - rise(reach, .97, 1));
     const edge = (u, flap) => {
       const loose = grip.clone().addScaledVector(across, .032 * scale * u).addScaledVector(down, -.032 * scale).addScaledVector(normal, -.009 * scale);
       if (wipe) loose.addScaledVector(normal, .038 * scale).addScaledVector(down, .05 * scale);
+      if (!touch) return loose;
+      const crease = touch.edge(u, flap).add(carry);
       if (face) {
         loose.lerpVectors(grip, loose, flap);
-        const pressed = grip.clone().lerp(touch.edge(u, flap), ease(flap / .6));
+        const pressed = grip.clone().lerp(crease, ease(flap / .6));
         return loose.lerp(pressed, reach);
       }
-      return touch ? loose.lerp(touch.edge(u), reach) : loose;
+      return loose.lerp(crease, reach);
     };
-    const positions = gathered({ grip, turn: frame.turn, scale, kind, contact: { edge, keep: touch?.keep, face: Boolean(face) }, fold,
+    const positions = gathered({ grip, turn: frame.turn, scale, kind, contact: { edge, keep: touch?.keep, face: Boolean(face), reach }, fold,
       wipe, sway: Math.sin(t * 6) * (1 - reach), box, pull: take, across, normal, down });
-    return { ...held, positions, box: box || undefined, target: touch?.target, held: true };
+    return { ...held, positions, box: box ? { position: box.position.clone(), quaternion: box.quaternion.clone() } : undefined, target: touch?.target, held: true };
   } };
 }
 

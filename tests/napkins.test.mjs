@@ -125,10 +125,19 @@ for (const [family, build, hand] of [['female', 'lean', 'right'], ['male', 'broa
         assert.deepEqual(end.positions, napkinAt(duration - .18).positions);
       } else {
         const skin = checkGrip(human, first, hand, vertex(first, ACROSS / 2, GRIP));
-        if (action !== 'hand_wipe' && action !== 'tissue_pull') checkFace(human, faceOf(human), first, skin);
+        if (action !== 'hand_wipe' && action !== 'tissue_pull') {
+          checkFace(human, faceOf(human), first, skin);
+          for (const t of [contact - .22, release + .4]) {
+            const frame = napkinAt(t);
+            const reach = vertex(frame, ACROSS / 2, 0).distanceTo(vertex(frame, ACROSS / 2, GRIP));
+            assert.ok(reach < .09, 'the short flap stretches into a ribbon on the way to or from the face');
+          }
+        }
         if (action === 'hand_wipe' || action === 'mouth_wipe') {
-          const start = napkinAt(contact).target;
-          assert.ok(start.distanceTo(napkinAt((contact + release) / 2).target) > (action === 'hand_wipe' ? .05 : .015));
+          const start = napkinAt(contact), mid = napkinAt((contact + release) / 2);
+          const edge = state => vertex(state, ACROSS / 2, action === 'hand_wipe' ? 0 : 4);
+          for (const state of [start, mid]) assert.ok(edge(state).distanceTo(state.target) < .01, 'the working fold floats away');
+          assert.ok(edge(start).distanceTo(edge(mid)) > (action === 'hand_wipe' ? .05 : .015), 'the wipe stays in one place');
         }
       }
       if (pull) {

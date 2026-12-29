@@ -59,13 +59,35 @@ function depth(human, project, joint, accept) {
 export function palmOf(skin, scale) {
   const { add, sample } = projection(), { along, normal, radial } = skin.model.palm;
   const project = p => v(p.dot(along), p.dot(radial), p.dot(normal)).multiplyScalar(scale);
-  add(Array.from({ length: skin.count }, (_, i) => project(v().fromArray(skin.posed, 3 * i))), skin.corners);
+  const points = Array.from({ length: skin.count }, (_, i) => project(v().fromArray(skin.posed, 3 * i)));
+  add(points, skin.corners);
+  // A taut fold bridges the webs. Bound the slope across the palm so that
+  // a material point cannot drop into a gap and snap up at the next finger.
+  const step = .0025 * scale;
+  const low = points.reduce((a, p) => a.min(p), points[0].clone()), high = points.reduce((a, p) => a.max(p), points[0].clone());
+  const nx = Math.ceil((high.x - low.x) / step) + 1, ny = Math.ceil((high.y - low.y) / step) + 1;
+  const h = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[i + nx * j] = sample(low.x + i * step, low.y + j * step);
+  const raise = (k, from) => { h[k] = Math.max(h[k], h[from] - .48 * step); };
+  for (let j = 0; j < ny; j++) {
+    for (let i = 1; i < nx; i++) raise(i + j * nx, i - 1 + j * nx);
+    for (let i = nx - 2; i >= 0; i--) raise(i + j * nx, i + 1 + j * nx);
+  }
+  for (let k = nx; k < h.length; k++) raise(k, k - nx);
+  for (let k = h.length - nx - 1; k >= 0; k--) raise(k, k + nx);
+  const cover = p => {
+    const x = (p.x - low.x) / step, y = (p.y - low.y) / step;
+    const a = clamp(x, 0, nx - 1), b = clamp(y, 0, ny - 1);
+    const i = Math.min(nx - 2, Math.floor(a)), j = Math.min(ny - 2, Math.floor(b));
+    const row = k => h[i + k * nx] * (1 - a + i) + h[i + 1 + k * nx] * (a - i);
+    return row(j) * (1 - b + j) + row(j + 1) * (b - j) - .48 * step * (Math.abs(x - a) + Math.abs(y - b));
+  };
   return (position, quaternion) => {
     const back = quaternion.clone().invert(), up = normal.clone().applyQuaternion(quaternion);
     return p => {
       const q = project(p.clone().sub(position).applyQuaternion(back).divideScalar(scale));
-      const height = sample(q.x, q.y);
-      if (q.z < height + .002) p.addScaledVector(up, height + .002 - q.z);
+      const height = cover(q) + .0035;
+      if (q.z < height) p.addScaledVector(up, height - q.z);
       return p;
     };
   };

@@ -49,7 +49,8 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
 export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pull, across, normal, down, wipe }) {
   const tissue = kind === 'tissue', paper = kind === 'paper_napkin', positions = buffer();
   const p = v(), free = v(), slot = v(), dir = v(0, 0, 1).applyQuaternion(turn);
-  const width = tissue ? .056 : .065, length = tissue ? .111 : .139;
+  const bunch = tissue ? contact.reach : 0;
+  const width = tissue ? .056 - .013 * bunch : .065, length = tissue ? .111 - .033 * bunch : .139;
   for (let j = 0; j <= DOWN; j++) {
     const y = (j - GRIP) / (DOWN - GRIP), flap = Math.max(0, -3 * y), end = Math.max(0, y);
     for (let i = 0; i <= ACROSS; i++) {
@@ -57,7 +58,8 @@ export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pu
       const furrow = paper ? abs(sin(PI * 3 * x)) - .5 : sin(10 * x + 2 * y) + .4 * cos(18 * x - 4 * y);
       const crinkle = tissue ? .0016 * sin(22 * x - 9 * y) * cos(6 * x + 16 * y) : 0;
       const wide = .023 + end * (width - .023) - .014 * fold * end;
-      const depth = (.006 * furrow + crinkle) * (abs(x) + end);
+      const depth = (.006 * furrow + crinkle) * (abs(x) + end)
+        + .011 * bunch * end * sin(5 * x + 7 * y);
       const corner = sin(PI * end) * fold;
       p.copy(grip).addScaledVector(across, x * wide * scale);
       p.addScaledVector(normal, scale * (depth + .019 * corner + .009 * x * x));
@@ -72,10 +74,11 @@ export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pu
         // Turn over the palm and towards the heel before draping down.
         // Leave the short flap to run over the pads in the other direction.
         const reach = 1 - Math.exp(-5 * end);
-        p.addScaledVector(down, scale * (.036 * reach + .012 * end - .009 * fold * end));
-        p.addScaledVector(normal, -scale * (.085 * end - .015 * fold * end * end));
+        const rest = .036 * reach + .012 * end, hang = length * end * (1 - .66 * fold * end);
+        p.addScaledVector(down, scale * mix(hang, rest, contact.reach));
+        p.addScaledVector(normal, -scale * end * (.026 + .059 * contact.reach));
       } else {
-        const drop = length * end * (1 - .66 * fold * end);
+        const drop = length * end * (1 - .66 * fold * end) + .009 * bunch * end * sin(6 * x + 4 * y);
         p.addScaledVector(down, scale * (drop + end * (.009 * sin(5 * x + 1) - .01 * x * x)));
         p.addScaledVector(dir, scale * end * (.025 + .04 * sway));
       }
@@ -84,7 +87,7 @@ export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pu
         // Release each row as it clears the opening, with no topology swap.
         const exposed = .36 + 1.12 * pull, t = Math.min(1, end / exposed);
         slot.copy(grip).lerp(box.position, t).addScaledVector(across, x * (.018 + .035 * t));
-        slot.addScaledVector(dir, (.006 * furrow + crinkle) * (abs(x) + t));
+        slot.addScaledVector(dir, (.003 * furrow + crinkle) * (abs(x) + t));
         if (flap) slot.y += flap * scale * (.024 + .012 * sin(4 * x));
         if (end > exposed) slot.y -= .032 * (end - exposed);
         free.copy(slot).lerp(p, ease((pull - .48) / .52));
