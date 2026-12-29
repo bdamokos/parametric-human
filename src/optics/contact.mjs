@@ -102,14 +102,18 @@ function runs(ids, gap) {
   return out.map(([a, b]) => [3 * a, 3 * (b - a + 1)]);
 }
 
+// Values at rest stay, and these are the buffers to write to. A buffer that somebody
+// else made for this figure stays in place, because they write to it as well.
+function lend(part, geometry) {
+  const own = {}, lent = {};
+  for (const key of ['position', 'normal']) if (lent[key] = geometry.attributes[key] !== part.source[key]) own[key] = geometry.attributes[key];
+  return Object.assign(part, { geometry, own, lent, solved: [false, false] });
+}
+
 function bindMesh(mesh, eyes, lines, size) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   if (geometry.userData[REST]?.position.count !== position.count) geometry.userData[REST] = { position, normal };
-  // Values at rest, and the buffers to write to. A buffer that somebody else
-  // made for this figure stays in place, because they write to it as well.
-  const source = geometry.userData[REST], own = {};
-  if (position !== source.position) own.position = position;
-  if (normal !== source.normal) own.normal = normal;
+  const source = geometry.userData[REST];
   const { slots, ids, from, owner } = gather(mesh, source.position, eyes, size), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
   // Subdivision adds the middle of every edge. Those follow both ends.
   const middles = [0, 1].map(e => Int32Array.from((sourceEdges ?? []).flatMap(([a, b], k) => {
@@ -149,18 +153,18 @@ function bindMesh(mesh, eyes, lines, size) {
   const seats = Int32Array.from([...ids, ...middles.flatMap(list => [...list.filter((_, k) => k % 3 === 0)])], i => 3 * i);
   const pick = attribute => Float32Array.from({ length: 3 * seats.length }, (_, k) => attribute.array[seats[Math.floor(k / 3)] + k % 3]);
   const flat = () => new Float32Array(3 * n);
-  return {
-    mesh, geometry, source, slots, ids, from, owner, n, influences, targets, base, baseNormal, weld, welded,
+  return lend({
+    mesh, source, slots, ids, from, owner, n, influences, targets, base, baseNormal, weld, welded,
     faces: [0, 1].map(e => Uint16Array.from(inside.filter(face => owner[face[0]] === e).flat())),
-    own, lent: { position: !!own.position, normal: !!own.normal }, middles, seats, ranges: runs(Array.from(seats, i => i / 3), 64),
+    middles, seats, ranges: runs(Array.from(seats, i => i / 3), 64),
     still: { position: pick(source.position), normal: pick(source.normal) }, set: { position: new Float32Array(3 * seats.length), normal: new Float32Array(3 * seats.length) },
-    solved: [false, false], placed: false, blend: flat(), lift: new Float32Array(n), shut: flat(), shutLift: new Float32Array(n), raw: flat(), posed: flat(),
+    placed: false, blend: flat(), lift: new Float32Array(n), shut: flat(), shutLift: new Float32Array(n), raw: flat(), posed: flat(),
     posedNormal: flat(), rawNormal: flat(), across: new Float64Array(n), sum: new Float32Array(3 * welded), push: new Float32Array(welded), gap: new Float32Array(n), moved: new Uint8Array(n),
     curves: lines.map(line => ['upper', 'lower'].map(key => {
       const curve = compile(line[key], slots);
       return { ...curve, x: new Float64Array(curve.count), v: new Float64Array(curve.count) };
     })),
-  };
+  }, geometry);
 }
 
 // `meshes()` lists the skins, LOD0 first. `lines` holds the rim of each eye on
@@ -504,6 +508,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
   function* ready() {
     if (bound?.every(({ mesh, geometry }) => mesh.geometry === geometry)) return;
     if (bound) restore();
+    // A copy of the same skin at rest, with its faces and shapes, keeps all that was
+    // worked out for it: only the buffers that the lids write to are other ones.
+    if (bound?.every(({ mesh: { geometry: copy }, geometry, source }) => copy.userData[REST] === source && copy.index === geometry.index && copy.morphAttributes === geometry.morphAttributes)) {
+      for (const part of bound) lend(part, part.mesh.geometry);
+      stale = true;
+      return;
+    }
     bound = undefined;
     yield* bind();
   }

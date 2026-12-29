@@ -7,6 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { kneePads } from '../src/shared/knee-pads.mjs';
 import { capDents, leftKnee } from './support/knee.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { workOf } from './support/work.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const pose = flex => ({ joints: { hip_l: { raise: 74, abduct: 12 }, knee_l: { flex }, ankle_l: { flex: -30 } } });
@@ -60,6 +61,22 @@ test('a short hem follows the bend and returns to the same cut', t => {
   assert.deepEqual(read(0), straight);
   assert.deepEqual(read(129), bent);
 });
+
+// Catches work of the size of binding the eyelids anew in the frame where a knee
+// first bends past 70 degrees. The knee takes points of its own then, so the skin
+// is a copy, and lids that take the copy for another skin work all of it out again:
+// three and a half million vector operations where fifty thousand do, and a page
+// misses frames. Counted, so that no machine changes it.
+for (const family of folder ? ['male', 'female'] : []) {
+  test(`the first deep bend of a ${family} knee is no long frame`, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
+    t.after(() => human.dispose());
+    human.setPose({ ...pose(60), morphs: { blink: .6 } });
+    const { work } = workOf(() => human.setPose(pose(75)));
+    t.diagnostic(work + ' vector operations');
+    assert.ok(work < 200000, work + ' vector operations in the first bend');
+  });
+}
 
 // Check the outline and individual stitches. A single dent in the
 // front of the knee is invisible to the test of the outline alone.
