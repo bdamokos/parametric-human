@@ -241,6 +241,8 @@ function cut(spec, weigh) {
       return v(sin(angle) * (radii.x + w + ear - inward), y, centre.z + cos(angle) * (radii.z + .82 * w - inward));
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
+    const round = cards && !low && wave.round;
+    if (round) lengths.cards.slack = .55;
     // Its own weight draws a lock straight between the places it rests on, the
     // side of the head and the ear, so it never follows the skin into a hollow:
     // from point `a` to `b` its distance from the axis of the head is convex.
@@ -331,6 +333,14 @@ function cut(spec, weigh) {
         for (let pass = 0; pass < 4; pass++) for (let i = 3; i < Math.min(9, curve.length - 1); i++) curve[i].multiplyScalar(.5).addScaledVector(curve[i - 1], .25).addScaledVector(curve[i + 1], .25);
         for (let i = 3; i < Math.min(9, curve.length - 1); i++) m.clear(curve[i], thickness + (i < 5 ? 5 : 13));
         taut(curve, 3, curve.length - 1);
+        // Keep the crest of a short wave round where it turns in at
+        // the jaw. Wide sections otherwise make a fold across the bob.
+        if (round) {
+          steps = Math.ceil(1.2 * steps);
+          for (let pass = 0; pass < 2; pass++) for (let i = 6; i < curve.length - 1; i++) {
+            curve[i].multiplyScalar(.5).addScaledVector(curve[i - 1], .25).addScaledVector(curve[i + 1], .25);
+          }
+        }
       }
       const curve3 = new CatmullRomCurve3(curve, false, 'centripetal'), path = t => curve3.getPoint(t), spots = spaced(path);
       // Lean each section on its neighbour like a shingle, so their edges
@@ -566,7 +576,7 @@ const specs = {
     ],
   },
   wavy_bob: {
-    seed: 37, part: .3, volume: 16, wave: { length: 104, depth: 10, phase: .8 },
+    seed: 37, part: .3, volume: 16, wave: { length: 104, depth: 10, phase: .8, round: true },
     layers: [
       { ...under, hem: (a, m) => m.chin + 8, taper: .4, turn: .15, ragged: 8, volume: 9.5, feather: 12, steps: 18, bend: .8 },
       { count: 18, hem: (a, m) => m.chin + 10, width: 11, taper: .5, turn: .2, ragged: 12, feather: 14, steps: 28, sweep: .16, overlap: true,

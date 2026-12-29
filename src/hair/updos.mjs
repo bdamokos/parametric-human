@@ -582,6 +582,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   // outside it, and finer baby hairs cross it.
   const random = generator(seed), roll = generator(seed + 57), slant = () => .4 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
   const lowTie = !low && ties[0].y < 0;
+  const atTemple = angle => lowTie && cos(angle) > .3 && abs(sin(angle)) > .45;
   const laid = [];
   for (let i = 0; i < edge; i++) {
     // Neither the roots nor the widths of neighbouring cards line up.
@@ -591,12 +592,12 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     const lift = wispy ? 3 : .5 + 1.8 * random(), half = 85 * tau / edge * (wispy ? .5 : 1.2) * (.7 + .6 * random());
     if (!wispy) laid.push({ angle, half });
     // A broad root on the exposed nape would read as a square tuft.
-    const temple = lowTie && cos(angle) > .3 && abs(sin(angle)) > .45;
+    const temple = atTemple(angle);
     const base = wispy ? .1 : temple ? .22 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
     // At a low tie the comb runs almost horizontally over the temples.
     // Bring it up from the skin gradually so its starts don't stand proud
     // of the fine hair underneath.
-    const [curve, rest] = temple ? grow(flow(root, tie, .025 + .42 * start), tie, 1 - end, 1.4, 32)
+    const [curve, rest] = temple ? grow(flow(root, tie, .046 + .42 * start), tie, 1 - end, 1.4, 32)
       : [sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal];
     yield* card(hair.cards, curve, rest, low ? 7 : studio ? 16 : 12, zone,
       t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, slant());
@@ -610,13 +611,22 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   // so a horizontal sweep cannot leave teeth between them.
   if (lowTie) {
     const mix = generator(seed + 151);
-    for (const side of [-1, 1]) for (let i = 0; i < 80; i++) {
-      const a = side * (.56 + .61 * (i + mix()) / 80), height = Math.max(line(a), skin.scalp.outline(a)) + .05 * mix();
-      const root = aim(a, height), tie = tieOf(root), phase = tau * mix();
-      const [curve, rest] = grow(root, tie, .16 + .14 * mix(), 1.2, 22, .6);
-      const width = .8 + .8 * mix();
-      yield* card(hair.cards, curve, rest, 7, 1 + i % 3,
-        t => width * (.3 + .7 * sin(PI * t)), t => .5 * sin(PI * t), t => sin(phase + 3 * t));
+    for (const side of [-1, 1]) {
+      // The line falls nearly vertically for several centimetres in
+      // front of the ear. Space the tufts by distance along it, since
+      // even spacing around the head leaves gaps on this steep stretch.
+      const roots = new CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => {
+        const a = side * lerp(.5, 1.2, i / 40);
+        return aim(a, skin.scalp.outline(a));
+      }));
+      for (let i = 0; i < 144; i++) {
+        const root = roots.getPointAt((i + mix()) / 144).normalize();
+        const tie = tieOf(root), phase = tau * mix();
+        const [curve, rest] = grow(flow(root, tie, .028 * mix()), tie, .15 + .12 * mix(), 1.2, 24, .3);
+        const width = 1 + .6 * mix();
+        yield* card(hair.cards, curve, rest, 7, 1 + i % 3,
+          t => width * (.55 + .45 * sin(PI * t)), t => .5 * sin(PI * t), t => sin(phase + 3 * t));
+      }
     }
   }
 
@@ -636,7 +646,11 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     if (open < 1 || open > 40) continue;
     for (let k = 0; k < count; k++) {
       const middle = angle + turn * (k + 1) / (count + 1), root = aim(middle, Math.max(line(middle), hairlineHeight(middle)) + .012 * more()), phase = tau * more(), end = .15 + .3 * more(), broad = 3.4 + 1.6 * more();
-      yield* card(hair.cards, sweepTo(root, tieOf(root), t => lerp(.01, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, 0,
+      // Tuck a gap filler under the same fine roots as the locks it joins.
+      const tie = tieOf(root), temple = atTemple(middle);
+      const [curve, rest] = temple ? grow(flow(root, tie, .055), tie, 1 - end, 1.4, 32)
+        : [sweepTo(root, tie, t => lerp(.01, 1 - end, t), 9), normal];
+      yield* card(hair.cards, curve, rest, low ? 7 : studio ? 16 : 12, 0,
         t => broad * lerp(.24, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .2 + .8 * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, .4 * (more() - .5));
     }
   }
@@ -682,7 +696,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     for (const m of low ? [0] : [-1, 0, 1]) {
       yield* card(hair.cards, curve, rest, low ? 6 : 13, m ? 1 : 0,
         t => (low ? 2.4 : 1) * wide * (.1 + .9 * smoothstep(t, .05, .45)) * (1 - .92 * smoothstep(t, .55, 1)),
-        t => rise * sin(PI * t) + .4 * abs(m),
+        t => (lowTie ? .48 : 1) * rise * sin(PI * t) + .4 * abs(m),
         t => m * 1.7 * wide * (1 - .85 * smoothstep(t, .35, 1)) + .8 * sin(phase + 5 * t), undefined, slant());
     }
   }
@@ -715,9 +729,9 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
       const lift = lerp(gap, loft(d, volume) - .2, smoothstep(d.y - hairlineHeight(Math.atan2(d.x, d.z)), -.03, .08)), p = lie(d, lift);
       // It passes over the ear, never through it.
       const over = p.z < front + 8 && p.z > back - 12 ? shore(p.z, 0) + .5 : -Infinity;
-      return p.y < over ? skin.settle(p.setY(over).setX(mirror * (wide + lift + 3)), lift) : p;
+      return p.y < over ? skin.settle(p.setY(over).setX(mirror * (wide + lift + (lowTie ? .5 : 3))), lift) : p;
     }));
-    yield* card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (.45 + .55 * smoothstep(t, 0, .15)) * (1 - .6 * smoothstep(t, .6, 1)),
+    yield* card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (lowTie ? lerp(.12, 1, smoothstep(t, 0, .28)) : lerp(.45, 1, smoothstep(t, 0, .15))) * (1 - .6 * smoothstep(t, .6, 1)),
       t => .3 + bow * sin(PI * t), t => 1.2 * sin(phase + 4 * t) * t);
   }
   yield;
