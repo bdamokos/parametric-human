@@ -81,12 +81,12 @@ export function gathered({ grip, turn, scale, kind, contact, fold, side, sway, b
           p.copy(edge).addScaledVector(normal, scale * base * (depth + wing * sin(angle) + .008 * x * x));
         } else p.lerp(edge, flap).addScaledVector(normal, .008 * scale * sin(PI * flap) * (1 + .35 * furrow));
       } else if (wipe) {
-        // Turn over the palm and towards the heel before draping down.
-        // Leave the short flap to run over the pads in the other direction.
+        // Lie over the palm ahead of the pinch, under the wiping fingers,
+        // before draping off the tips. The short flap runs back to the heel.
         const rest = .043 * (1 - Math.exp(-7 * end)) + .014 * end;
         const hang = end * (length - .016 * x * x + .011 * bias);
         p.addScaledVector(down, scale * mix(hang, rest, press));
-        p.addScaledVector(normal, -scale * end * (.018 + .069 * press));
+        p.addScaledVector(normal, scale * end * (.018 + .069 * press));
       } else {
         const hem = .012 * sin(4 * off + 1) - .018 * bias - .013 * x * x;
         const drop = end * (length + hem - .012 * bunch + .006 * bunch * sin(6 * x + 4 * y));

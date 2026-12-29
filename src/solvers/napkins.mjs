@@ -134,7 +134,7 @@ function againstFace(face, action, s, phase, scale) {
   const world = (x, y, z) => v(x, y, z).applyQuaternion(turn).add(origin);
   const eye = action === 'eye_dab', nose = action.startsWith('nose');
   const wipe = rise(phase, action === 'nose_blow' ? .64 : .04, action === 'nose_blow' ? 1.09 : .71);
-  const x = eye ? s * face.width * 1.21 : nose ? 0 : s * (action === 'mouth_wipe' ? mix(-.02, .02, wipe) : .014) * scale;
+  const x = eye ? s * face.width * 1.21 : nose ? 0 : s * (action === 'mouth_wipe' ? mix(-.02, .02, wipe) : .008) * scale;
   const y = eye ? -.022 * scale : nose ? face.nose - (.006 + wipe * .015) * scale : face.lips;
   const forward = face.skin(x, y), peak = nose ? face.skin(0, face.nose) : 0;
   const target = world(x, y, forward);
@@ -142,7 +142,7 @@ function againstFace(face, action, s, phase, scale) {
   // thumb stays clear of them at either corner of the mouth.
   let front = forward;
   if (!eye && !nose) for (let i = -8; i <= 8; i++) front = Math.max(front, face.skin(x + i * .003 * scale, y));
-  const width = eye ? .014 : nose ? .029 : .027;
+  const width = eye ? .014 : nose ? .029 : .031;
   const pressure = rise(phase, -.1, .14) * (1 - rise(phase, nose ? .5 : .18, nose ? .9 : .42));
   // A soft edge rests on the ridge of the lips or nose. Leave the sides
   // free to fall, closing the fold towards the face under pressure.
@@ -197,7 +197,7 @@ function oneHand(ctx, action, hand, pull) {
     if (face) {
       touch = againstFace(face, action, s, phase, scale);
       // The thumb and index press the fold home, clear of the skin behind it.
-      const [low, space] = action === 'eye_dab' ? [.025, .036] : action.startsWith('nose') ? [.011, .021] : [.011, action === 'mouth_wipe' ? .0155 : .012];
+      const [low, space] = action === 'eye_dab' ? [.025, .036] : action.startsWith('nose') ? [.011, .021] : [.016, action === 'mouth_wipe' ? .0155 : .012];
       pressedAt = touch.target.clone().add(v(s * .012, -low, space).multiplyScalar(scale).setZ(space * scale + touch.proud).applyQuaternion(touch.turn));
       goal.lerp(pressedAt, reach).addScaledVector(normal, .107 * scale * 4 * reach * (1 - reach));
     } else if (wipe) {
@@ -205,7 +205,7 @@ function oneHand(ctx, action, hand, pull) {
       held[other] = palm;
       const target = keep(palm.point.clone().lerp(palm.end, .1 + .83 * sweep).addScaledVector(down, .005));
       const along = palm.end.clone().sub(palm.point).normalize();
-      touch = { target, keep, edge: u => target.clone().addScaledVector(along, .022 * u).addScaledVector(normal, .007) };
+      touch = { target, keep, edge: u => target.clone().addScaledVector(along, .022 * u).addScaledVector(normal, -.007) };
       if (!pull) goal.copy(world(s * .145 * scale, .384 * scale, .365 * scale));
       pressedAt = target.clone().add(v(0, .038 * scale, 0));
       goal.lerp(pressedAt, reach);
@@ -218,7 +218,7 @@ function oneHand(ctx, action, hand, pull) {
     const carry = touch && grip.clone().sub(pressedAt).multiplyScalar(1 - rise(reach, .97, 1));
     const edge = (u, flap) => {
       const loose = grip.clone().addScaledVector(across, .032 * scale * u).addScaledVector(down, -.032 * scale).addScaledVector(normal, -.009 * scale);
-      if (wipe) loose.addScaledVector(normal, .038 * scale).addScaledVector(down, .05 * scale);
+      if (wipe) loose.addScaledVector(normal, -.02 * scale).addScaledVector(down, .05 * scale);
       if (!touch) return loose;
       const crease = touch.edge(u, flap).add(carry);
       if (face) {
