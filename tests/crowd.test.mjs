@@ -1561,14 +1561,15 @@ test('a coat buttoned to the hips opens below the last button in a stride', () =
     install({ addMesh, own, figure }) {
       const wool = own(new MeshStandardMaterial({ name: 'Coat', side: DoubleSide }));
       for (const way of [1, -1]) addMesh(new SkinnedMesh(own(half(way, figure.skeleton.bones)), wool));
-      addMesh(new Mesh(own(new CylinderGeometry(.16, .16, .7, 48, 24).translate(0, .8, 0)), own(new MeshStandardMaterial({ name: 'Trousers' }))), { bone: 'pelvis', space: 'template' });
+      const cloth = own(new MeshStandardMaterial({ name: 'Trousers' }));
+      for (const x of [-.09, .09]) addMesh(new Mesh(own(new CylinderGeometry(.07, .07, .7, 48, 24).translate(x, .8, 0)), cloth), { bone: 'pelvis', space: 'template' });
     },
   });
   const human = assembleHuman(syntheticHuman(), {}, { plugins: [coat] }), step = { duration: 1, frames: 4, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 80 * t } } }) };
   const { levels: [{ position, index, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], triangles: 9000, texels: 128, size: .016 }], clips: { step } }), size = data.length / frames;
   human.dispose();
   const place = v => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
-  const front = v => Math.abs(position[3 * v]) < .08 && position[3 * v + 2] > .17 && Math.abs(position[3 * v + 1] - .58) < .08, still = v => position.subarray(3 * v, 3 * v + 3), long = (a, b, at) => { const [p, q] = [at(a), at(b)]; return Math.hypot(...p.map((x, k) => x - q[k])); };
+  const front = v => Math.abs(position[3 * v]) < .08 && position[3 * v + 2] > .17 && Math.abs(position[3 * v + 1] - .58) < .1, still = v => position.subarray(3 * v, 3 * v + 3), long = (a, b, at) => { const [p, q] = [at(a), at(b)]; return Math.hypot(...p.map((x, k) => x - q[k])); };
   let most = 0, apart = 0, edges = 0;
   for (let k = 0; k < index.length; k++) {
     const [a, b] = [index[k], index[k % 3 === 2 ? k - 2 : k + 1]];
@@ -1579,6 +1580,10 @@ test('a coat buttoned to the hips opens below the last button in a stride', () =
   }
   assert.ok(edges > 30 && apart > .06, `${edges} edges in front, the leg moves them ${apart} m`);
   assert.ok(most < .02, `triangles between the fronts grow by ${most} m`);
+  // Under a closed coat nobody sees between the legs, and what filled that ended
+  // the leg in the slit with a cut.
+  const legs = createRays({ position, index }), inner = Array.from({ length: 6 }, (_, i) => .5 + .04 * i).filter(y => ![-1, 1].every(way => legs.cast(0, y, 0, way, 0, 0, .08, () => true)));
+  assert.deepEqual(inner, [], 'heights at which the legs have no inner side');
   // What lies behind the slit goes all the way up, or the sky shows through it.
   const at = Float32Array.from({ length: position.length }, (_, i) => place(Math.floor(i / 3))[i % 3]), rays = createRays({ position: at, index }), gaps = [];
   for (const turn of [-.8, -.4, 0, .4, .8]) for (let y = .51; y < .75; y += .02) for (let x = -.1; x <= .1; x += .01) {

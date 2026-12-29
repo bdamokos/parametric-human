@@ -423,6 +423,8 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
     zone = stepsTo(voxelise(soup, size, t => layerOf(t) !== 1 && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
     grids[0].solid = grids[0].solid.map((v, i) => v | hair.solid[i] & zone[i]);
   }
+  let slit = [];
+  const parted = at => { const [x, y, z] = [at % dims[0], Math.floor(at / dims[0]) % dims[1], Math.floor(at / dims[0] / dims[1])].map((c, k) => grids[0].lo[k] + (c + .5) * size); return slit.some(p => Math.abs(p[1] - y) < open && Math.hypot(p[0] - x, p[2] - z) < 2 * open); };
   // `over` lists the clothes that lie on this layer. What they hide of the body
   // and of what stays on it counts as solid, or one would look down into the
   // trousers of somebody without a chest. It is open under their hems, and up to
@@ -431,6 +433,7 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
   // over a shirt between the two that is loose as well. A coat
   // under the strap of a bag stays as hollow as any other. A jacket alone has
   // more openings than one that somebody wears, so air must follow close below.
+  // Behind the slit of a coat one sees between the legs, so nothing fills that.
   const volume = (grid, over) => {
     const dark = grid.solid.slice(), inside = new Uint8Array(dark.length), [nx, ny, nz] = dims;
     if (over.length && !grid.layer) {
@@ -438,7 +441,7 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
       const cell = v => [2, 1, 0].reduce((at, k) => at * dims[k] + Math.floor((P[3 * v + k] + 2 * size * N[3 * v + k] - grid.lo[k]) / size), 0), covered = soup.part.map((_, t) => +((layerOf(t) === grid.layer || layerOf(t) > 2) && [0, 1, 2].some(k => free[cell(index[3 * t + k])])));
       for (let out = size; out <= gap; out += size) voxelise(soup, size, t => covered[t], out).solid.forEach((yes, i) => { if (yes) front[i] = free[i]; });
       const steps = stepsTo(united(over), dims, Math.round(2 * gap / size), front);
-      for (let i = 0; i < dark.length; i++) if (free[i] && steps[i] === 255) dark[i] = 1;
+      for (let i = 0; i < dark.length; i++) if (free[i] && steps[i] === 255 && !parted(i)) dark[i] = 1;
     }
     const exposure = look(dark), open = at => {
       if (!worn) return true;
@@ -455,8 +458,6 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
     lower(inside, cave, dims, wide);
     return { ...grid, inside, cave, wide };
   };
-  let slit = [];
-  const parted = at => { const [x, y, z] = [at % dims[0], Math.floor(at / dims[0]) % dims[1], Math.floor(at / dims[0] / dims[1])].map((c, k) => grids[0].lo[k] + (c + .5) * size); return slit.some(p => Math.abs(p[1] - y) < open && Math.hypot(p[0] - x, p[2] - z) < 2 * open); };
   const over = clothes.reduce((list, grid) => [...list, volume(grid, list)], []), volumes = [volume(grids[0], over), ...hair ? [volume(hair, [])] : [], ...over];
   const wrap = (volume, l) => {
     const layer = layers[l], mesh = net(volume), others = volumes.filter(other => other !== volume);
@@ -512,7 +513,9 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
   };
   const meshes = volumes.map(wrap), closed = join(meshes, layers);
   slit = slitOf?.(closed) ?? slit;
-  return slit.length ? join([wrap(volumes[0], 0), ...meshes.slice(1)], layers) : closed;
+  if (!slit.length) return closed;
+  volumes[0] = volume(grids[0], over);
+  return join([wrap(volumes[0], 0), ...meshes.slice(1)], layers);
 }
 
 // Does a line in the direction x, y, z run along the strands of this triangle more than across them?
