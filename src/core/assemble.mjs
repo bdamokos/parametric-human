@@ -37,7 +37,7 @@ const ORDER = {
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
   surface: ['arms', 'skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
-  finish: ['mouth', 'hands'],
+  finish: ['body-fat', 'mouth', 'hands'],
 };
 
 // Whose a root or a mesh is, on the object itself and under a name that every copy

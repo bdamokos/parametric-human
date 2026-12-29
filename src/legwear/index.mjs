@@ -45,6 +45,7 @@ function part(id, pattern) {
       own(material);
       const legs = cutLines(figure, pattern), layers = [], onFootFit = new Map();
       return {
+        fitsKneeSkin: pattern.top !== 'calf',
         * ready() {
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -53,7 +54,7 @@ function part(id, pattern) {
             const nailed = meshes.some(mesh => mesh.name.endsWith('_toenails'));
             const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed);
             const relief = pattern.compress && compressBand(body, shell, legs);
-            const coversKnee = pattern.top !== 'calf';
+            const coversKnee = this.fitsKneeSkin;
             if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));
             if (relief) Object.assign(body.geometry.attributes, relief);
             const mesh = new SkinnedMesh(own(shell.geometry), material);

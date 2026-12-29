@@ -20,3 +20,14 @@ export function upload(attribute, ranges) {
   }
   attribute.needsUpdate = true;
 }
+
+// The array ranges that hold the given points, joined across small gaps.
+export function ranges(ids) {
+  const list = [];
+  for (const id of ids.toSorted((a, b) => a - b)) {
+    const last = list.at(-1);
+    if (last && id - last[1] < 64) last[1] = id;
+    else list.push([id, id]);
+  }
+  return list.map(([from, to]) => [3 * from, 3 * (to - from + 1)]);
+}
