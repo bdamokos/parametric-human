@@ -1284,6 +1284,10 @@ export default {
       "splay",
       "pectoral"
     ],
+    "print": [
+      0,
+      1
+    ],
     "sides": [
       "left",
       "right",

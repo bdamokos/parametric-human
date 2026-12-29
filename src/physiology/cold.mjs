@@ -43,6 +43,7 @@ export const cold = () => definePlugin({
     return {
       update(entry) {
         const { goosebumps, pallor, cyanosis } = readCold(entry?.cold);
+        figure.chest?.print?.chill(goosebumps);
         if (!figure.skin?.zones || !(drawn || goosebumps || pallor || cyanosis)) return;
         if (!drawn) {
           drawn = true;
