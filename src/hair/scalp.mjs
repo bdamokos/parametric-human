@@ -72,7 +72,7 @@ function texture(name, data, size, repeat) {
 const strokes = `
 uniform sampler2D follicles;
 uniform vec2 patches;
-float strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
+vec2 strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
   float angle = .3927 * way + .25;
   mat2 turn = mat2( cos( angle ), sin( angle ), - sin( angle ), cos( angle ) );
   vec2 place = turn * chart * patches + .37 * mod( way, 16.0 );
@@ -85,7 +85,8 @@ float strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
   float far = smoothstep( .08, .30, step ), soft = mix( .07, .6, far );
   float hairs = smoothstep( rank - soft - .05, rank + soft - .05, share ) * smoothstep( .0, .05, share );
   float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
-  return mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), far );
+  // Where they hide the skin, they still differ in how much light they get.
+  return vec2( mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), far ), mix( .5 - rank, tufts, .3 + .7 * far ) );
 }
 `;
 
@@ -103,7 +104,9 @@ function compile(shader) {
       float ways = atan( chart.x, chart.y ) / .3927, way = floor( ways );
       float tuft = textureGrad( follicles, .31 * chart * patches, .31 * dx * patches, .31 * dy * patches ).r;
       float next = smoothstep( tuft - .06, tuft + .06, smoothstep( .05, .95, ways - way ) );
-      diffuseColor.a = .94 * mix( strokesOf( way, share, chart, dx, dy ), strokesOf( way + 1.0, share, chart, dx, dy ), next );
+      vec2 drawn = mix( strokesOf( way, share, chart, dx, dy ), strokesOf( way + 1.0, share, chart, dx, dy ), next );
+      diffuseColor.a = .94 * drawn.x;
+      diffuseColor.rgb *= 1.0 + .9 * drawn.y * share;
       if ( diffuseColor.a < .004 ) discard;`);
 }
 
@@ -140,7 +143,7 @@ export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
   if (!any) return;
   // Seen through skin, even black hair is a little warm. Fair roots stay fair.
   const hair = new Color(color), fair = lightness(hair);
-  const tint = hair.multiplyScalar(.7 + .2 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
+  const tint = hair.multiplyScalar(.7 + .6 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
   // The picture can only darken. Where some hairs are white, the others take their colour from it.
   if (pale) {
     const light = ['r', 'g', 'b'].map(c => max(tint[c], .8 * WHITE[c])), dark = ['r', 'g', 'b'].map((c, k) => tint[c] / light[k]);
@@ -220,9 +223,11 @@ export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
         grows[4 * i + 3] = 0;
         if (!(reach < 1.6)) continue;
         const [x, z] = chart(p.divideScalar(reach)), envelope = offset(out.copy(p).multiply(radii), 0).sub(centre).divide(radii).length();
-        // An ear stands off the head. Nothing grows on it.
         at.set([(x / rim + 1) / 2, (z / rim + 1) / 2], 2 * i);
-        grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4)));
+        // An ear stands off the head, and its rim faces up where it leaves it.
+        // Nothing grows on it.
+        const beside = smoothstep(abs(p.x), .7, .85) * (1 - smoothstep(p.y, .25, .4)), facing = out.fromBufferAttribute(normal, i).dot(p);
+        grows[4 * i + 3] = 255 * (1 - smoothstep(reach / envelope, 1.04 - .03 * beside, 1.1 - .05 * beside) * (1 - smoothstep(p.y, .25, .4))) * (1 - beside * (1 - smoothstep(facing, .8, .95)));
       }
       yield;
       const raised = new Float32Array(3 * position.count);
@@ -313,13 +318,14 @@ export function insideDistance(line) {
 }
 
 // The usual hairline: `outline(angle)` is its elevation around the head. The
-// skin darkens over the first centimetre and stays a little open under hair.
+// skin darkens over the first centimetre, or over `soft` at each direction, and
+// stays a little open under hair.
 export const hairlineCover = (outline, { depth = .8, soft = .085, seed = 5 } = {}) => {
   const random = generator(seed), phase = [0, 0, 0].map(() => 2 * PI * random()), inside = insideDistance(outline);
-  return d => {
+  return Object.assign(d => {
     const a = atan2(d.x, d.z), inset = inside(d);
     if (inset < -.1) return 0;
     const ragged = .012 * sin(23 * a + phase[0]) + .009 * sin(47 * a + phase[1]) + .006 * sin(101 * a + phase[2]);
-    return depth * smoothstep(inset + ragged, -.03, soft) ** 1.3 * (1 - .15 * abs(ragged) / .027);
-  };
+    return depth * smoothstep(inset + ragged, -.03, soft.call ? soft(d) : soft) ** 1.3 * (1 - .15 * abs(ragged) / .027);
+  }, { inside });
 };
