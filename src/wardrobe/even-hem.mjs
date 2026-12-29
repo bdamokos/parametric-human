@@ -6,8 +6,8 @@ import { MathUtils } from 'three';
 
 const TRUNK = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_half_l', 'thigh_half_r', 'thigh_l', 'thigh_r'], N = TRUNK.length, REACH = .035, THIGHS = TRUNK.indexOf('thigh_half_l');
 
-// `inset` is the way from each vertex to the nearest hem.
-export function evenHem({ bones }, { attributes: { position: { array: at }, skinIndex, skinWeight } }, inset) {
+// `inset` is the way from each vertex to the nearest hem, `from` how far forward the change of joints starts.
+export function evenHem({ bones }, { attributes: { position: { array: at }, skinIndex, skinWeight } }, inset, from = -Infinity) {
   const slots = bones.map(({ name }) => TRUNK.indexOf(name)), joints = TRUNK.map(name => Math.max(0, bones.findIndex(bone => bone.name === name)));
   const cells = new Map(), cell = v => Math.floor(v / REACH) + 128, hem = [], shares = new Float64Array(N * inset.length);
   for (let i = 0; i < inset.length; i++) {
@@ -26,7 +26,7 @@ export function evenHem({ bones }, { attributes: { position: { array: at }, skin
   }
   const even = new Float64Array(N), rise = new Float64Array(N);
   for (const i of hem) {
-    const near = 1 - MathUtils.smoothstep(inset[i], .025, .065), [x, y, z] = [at[3 * i], at[3 * i + 1], at[3 * i + 2]];
+    const [x, y, z] = [at[3 * i], at[3 * i + 1], at[3 * i + 2]], near = (1 - MathUtils.smoothstep(inset[i], .025, .065)) * MathUtils.smoothstep(z, from, from + .05);
     if (!near) continue;
     even.fill(0), rise.fill(0);
     let all = 0, up = 0, square = 0;
