@@ -181,7 +181,9 @@ function tieWork({ around, pick, smoothstep }) {
       const long = 1 / (hypot(lx, ly, lz) || 1);
       // What lies thick on the back, as a hood does, moves along but does not
       // tilt. The neckline and a collar on it go with the skin.
-      const top = y > low + .2, within = top ? smoothstep(inside, -.01, .04) : 1, lies = top ? (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1, worn = within * lies;
+      // An open front stands off as well, and its edge runs on down to the waist without a step.
+      const top = smoothstep(y, low + .06, low + .26), mix = share => 1 - top * (1 - share);
+      const within = mix(smoothstep(inside, -.01, .04)), lies = mix((1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3))), worn = within * lies;
       ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
       band.push(within * (1 - lies) * smoothstep(side * x, 0, .04));
       shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free); creased.push(crease); flush.push(even);

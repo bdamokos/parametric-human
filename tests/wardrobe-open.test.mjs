@@ -220,6 +220,29 @@ test('a front opened part of the way is shut below the slider', { skip: !folder 
   }
 });
 
+// What follows a raised arm fully at the waist and what only moves along with the chest
+// met in a step of 1.5 cm in the edge of the front.
+for (const family of ['female', 'male']) {
+  test(`the edge of an open cardigan runs down to the waist of the ${family} figure without a step`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: 'cardigan', open: 1 }, 'breton', 'chinos'], 'live', 34);
+    t.after(() => figure.dispose());
+    figure.setPose({ surfaceY: 0, joints: { shoulder_l: { abduct: 85 }, shoulder_r: { abduct: 85 } } });
+    const mesh = figure.lod[0].find(m => m.material.name === 'Garment_outerwear'), { index, attributes: { position } } = mesh.geometry;
+    const belt = figure.skeleton.bones.find(bone => bone.name === 'spine_01').getWorldPosition(new Vector3()).y;
+    for (const side of [1, -1]) {
+      const edge = new Array(24).fill(Infinity);
+      for (const i of index.array) {
+        const x = side * position.getX(i), row = Math.floor((position.getY(i) - belt - .06) / .0125);
+        if (x > 0 && position.getZ(i) > .05 && row in edge) edge[row] = Math.min(edge[row], x);
+      }
+      edge.slice(1).forEach((x, row) => {
+        const jump = Math.abs(x - edge[row]);
+        assert.ok(jump < .008, `${side > 0 ? 'left' : 'right'}, ${(1.25 * row + 7).toFixed(0)} cm above the waist: ${(100 * jump).toFixed(1)} cm`);
+      });
+    }
+  });
+}
+
 test('an open front needs a garment that opens and a top beneath it', { skip: !folder }, async () => {
   await assert.rejects(dress('female', [{ id: 'basic_top', open: 1 }, 'jeans']), /open/);
   await assert.rejects(dress('female', [{ id: 'cardigan', open: 1 }, 'jeans']), /top/);
