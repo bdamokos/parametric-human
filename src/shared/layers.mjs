@@ -1570,10 +1570,17 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // How much of the lap each stitch of a top takes on, and how much of that a trunk
   // bent forward takes away again. The back begins at `behind`.
   const chest = skeleton.bones.indexOf(bones.spine_03), behind = pattern.reduce((sum, v, k) => k % 3 === 2 ? sum + v : sum, 0) / size - (coated ? coatSide : 0);
-  const [taken, slack] = [(high, back) => lapShare(high, back, coated ? 1 : undefined), (high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high))].map(share => skirt ? null : parts.map(({ mesh, ids }) => {
+  const lapWeights = share => skirt ? null : parts.map(({ mesh, ids }) => {
     const y = cut.get(mesh);
     return Float32Array.from(ids, i => share(y[3 * i + 1] - belt, behind - y[3 * i + 2]));
-  }));
+  });
+  const taken = lapWeights((high, back) => lapShare(high, back, coated ? 1 : undefined));
+  const slack = lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high)));
+  // A deep forward bend traps the doubled front in the crease above
+  // the thighs. Let both layers tuck together there, or the tail folds
+  // back over the buttons and sticks out through the waist.
+  const double = !partedFront && panels.some(p => p.kind === 'lapels' && p.data.peak);
+  const tuck = double && lapWeights(lapTucked);
   function drawn() {
     const e = setMatrix(joint, matrices, 12 * chest).premultiply(bind).elements;
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
@@ -1589,13 +1596,15 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
+        const fold = tuck && .85 * smoothstep(taut, .5, 1);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
             const { points: a, normals: b } = moved[m];
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
-              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * slack[m][v]));
+              const give = fold ? Math.max(slack[m][v], fold * tuck[m][v]) : skirt ? 0 : slack[m][v];
+              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * give));
               for (const end = q + 3; q < end; q++) { p[i + q % 3] += w * a[q]; n[i + q % 3] += w * b[q]; }
             }
           }

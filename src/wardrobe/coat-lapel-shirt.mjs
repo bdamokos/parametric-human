@@ -301,7 +301,16 @@ export function* ribInsert(ctx, cut) {
       p.z += .22 * h;
       // The seam follows the coat opening. The turn at the top
       // sits against the neck, inside the heavier wool collar.
-      if (stand && h) p.lerp(stand(a, 1, lift + ridge - .005), smoothstep(h, 0, .018));
+      if (stand) {
+        const top = stand(a, 1, lift + ridge - .005);
+        const turn = smoothstep(h, 0, .018);
+        p.lerp(top, turn);
+        // Beside the neck the lower courses would otherwise follow
+        // the wider shoulder seam out through the wool as the head lifts.
+        const side = .85 * smoothstep(abs(a), .92, 1.42) * (1 - smoothstep(abs(a), 1.88, 2.45));
+        p.x = lerp(p.x, top.x, side);
+        p.z = lerp(p.z, top.z, side);
+      }
       return abs(a) < PI / 2 ? tuck(cut, p) : p;
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));
   });
