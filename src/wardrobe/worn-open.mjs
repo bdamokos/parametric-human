@@ -474,7 +474,8 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
     const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
-      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, low, low + .06);
+      // It begins in the gap: arms held out in front draw the edge of the coat over that.
+      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.030, edge ? -.012 : -.010) * MathUtils.smoothstep(p.y, low, low + .06);
       if (!share || arm[i] > .9) continue;
       const far = hypot(p.x, p.z - neck.z);
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);

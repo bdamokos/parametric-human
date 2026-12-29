@@ -106,16 +106,16 @@ for (const [family, coat, top] of [['female', 'peacoat', 'breton'], ['male', 'de
 
 // Raised arms draw the coat up over the hips and the armholes. A top that lay too
 // close beneath it there showed in patches above the pockets and on the chest.
-for (const [family, top] of [['female', 'breton'], ['female', 'oxford_shirt'], ['female', 'camp_shirt'], ['male', 'cable_sweater']]) {
-  test(`${top} stays beneath the open cardigan of the ${family} figure with raised arms`, { skip: !folder }, async t => {
-    const figure = await dress(family, [{ id: 'cardigan', open: 1 }, top, 'chinos', 'derby'], 'live', 34);
+for (const [family, coat, top] of [['female', 'cardigan', 'breton'], ['female', 'cardigan', 'oxford_shirt'], ['female', 'cardigan', 'camp_shirt'], ['male', 'cardigan', 'cable_sweater'], ['male', 'denim_jacket', 'magnetic_shirt']]) {
+  test(`${top} stays beneath the open ${coat} of the ${family} figure with raised arms`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: coat, open: 1 }, top, 'chinos', 'derby'], 'live', 34);
     t.after(() => figure.dispose());
     const both = turn => ({ shoulder_l: turn, shoulder_r: turn });
-    for (const [name, joints] of Object.entries({ 'out to the side': both({ abduct: 85 }), 'to the front': both({ raise: 90 }), 'one hand up': { shoulder_r: { raise: 60 }, elbow_r: { flex: 120 } } })) {
+    for (const [name, joints] of Object.entries({ 'out to the side': both({ abduct: 85 }), 'to the front': both({ raise: 100 }), 'one hand up': { shoulder_r: { raise: 60 }, elbow_r: { flex: 120 } } })) {
       figure.setPose({ surfaceY: 0, joints });
       for (const turn of [0, 35, -35, 60, -60]) {
         const { through } = sight(figure, turn);
-        assert.ok(through < 6, `${name}, from ${turn}°: ${through.toFixed(1)} cm² of the ${top} comes through`);
+        assert.ok(through < 5, `${name}, from ${turn}°: ${through.toFixed(1)} cm² of the ${top} comes through`);
       }
     }
   });
