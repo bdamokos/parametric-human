@@ -215,6 +215,7 @@ test('what cannot be caught is refused with a reason', () => {
   assert.throws(() => plan({ type: 'trip', at: 2, side: 'left' }), /side/);
   assert.throws(() => plan({ type: 'trip' }), /the second `at`/);
   assert.throws(() => plan(), /list with a trip, a slip or a push/);
+  assert.throws(() => planBalanceRecovery({ skeleton: human.skeleton, route: { ...route, kind: 'run', knots: undefined }, events: [{ type: 'trip', at: 2 }] }), /somebody who walks/);
   const stairs = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, ground: groundStairs({ rise: .17, run: .29, count: 6, start: 1 }) });
   assert.throws(() => planBalanceRecovery({ skeleton: human.skeleton, route: stairs, events: [shove('behind', 200, { at: 3 })] }), /on a step or an edge/);
 });

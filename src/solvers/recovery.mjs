@@ -72,7 +72,7 @@ const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')
 export function planBalanceRecovery(options) {
   const { skeleton, route, events, person, seed = 0 } = options;
   expectOptions(options, ['skeleton', 'route', 'events', 'person', 'seed'], 'option for a recovery');
-  if (!route?.steps?.length) throw new TypeError('Expected a route with steps, such as planFootsteps() returns');
+  if (!route?.steps?.length || !route.knots) throw new TypeError('Expected the route of somebody who walks, such as planFootsteps() returns');
   if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push, or a wait');
   grownUp(skeleton, events);
   const rig = rigFor(skeleton), L = rig.legLength, height = CENTRE * L + rig.left.height, flat = v => ({ x: v.x, z: v.z });
