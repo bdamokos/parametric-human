@@ -10,6 +10,7 @@ import { patchPocket } from './pockets.mjs';
 import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
 import { tails } from './coat-tails.mjs';
 import { upper } from './upper.mjs';
+import { styling } from './styling-hooks.mjs';
 import { sewn } from './sewn/garment.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { breton, bretonFolds } from './shirt-breton.mjs';
@@ -167,7 +168,7 @@ const waist = (depth, tail) => ({ ways: ['in', 'front', 'out'], depth, tail });
 const oxford = upper({
   waist: waist(.021),
   extend: tails('oxford'),
-  collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012, worn: { turned: true },
+  collared: true, popCollar: true, buttonCuff: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012, worn: { turned: true },
   neck: -.017, vee: .065, veeWidth: .045,
   * decorate(ctx) {
     const { belt, neck, shoulder, options, main, trim } = ctx;
@@ -206,13 +207,17 @@ export const shirts = includePatterns({
     },
   }),
   pique_polo: upper({
-    collared: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
+    collared: true, popCollar: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
     waist: waist(.013), extend: tails('jersey'),
     decorate(ctx) {
-      poloCollar(ctx);
+      if (ctx.options.collar === 'up') styling.poppedPoloCollar(ctx);
+      else poloCollar(ctx);
       placket(ctx, { dye: ctx.main, count: 2, length: .116 });
     },
-    finishDetails: fitPolo,
+    finishDetails(mesh, ctx) {
+      if (ctx.options.collar === 'up') styling.fitPoppedCollar(mesh, ctx);
+      else fitPolo(mesh, ctx);
+    },
   }),
   oxford_shirt: sewn('shirt', { weave: 'oxford', color: '#a7c7df', long: true }, oxford),
   pintuck_blouse: upper({
@@ -230,13 +235,17 @@ export const shirts = includePatterns({
     },
   }),
   western_shirt: upper({
-    collared: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, worn: { turned: true }, ease: .009, neck: -.012, vee: .012, tucked: true, waist: waist(.018, tails('western')),
+    collared: true, popCollar: true, buttonCuff: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, worn: { turned: true }, ease: .009, neck: -.012, vee: .012, tucked: true, waist: waist(.018, tails('western')),
     decorate(ctx) {
       const at = neckline(ctx, true);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });
-      collar(ctx, at, { dye: ctx.trim, start: .13, spread: .40, length: .079 });
+      if (ctx.options.collar === 'up') styling.poppedShirtCollar(ctx, at, { dye: ctx.trim, start: .13 });
+      else collar(ctx, at, { dye: ctx.trim, start: .13, spread: .40, length: .079 });
       yoke(ctx, true);
       for (const side of [-1, 1]) pocket(ctx, side, true);
+    },
+    finishDetails(mesh, ctx) {
+      if (ctx.options.collar === 'up') styling.fitPoppedCollar(mesh, ctx);
     },
   }),
   breton: upper({

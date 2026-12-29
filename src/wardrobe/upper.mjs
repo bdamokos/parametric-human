@@ -36,15 +36,18 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(cut) {
   const { slot = 'top' } = cut;
   return {
-    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
+    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', 'wear', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : [], ...cut.popCollar ? ['collar'] : [], ...cut.buttonCuff ? ['cuff'] : []],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
       if (cut.adult || cut.magnetic) adultsOnly(figure, 'This garment');
-      const styled = options.open || options.sleeves !== undefined || options.tuck !== undefined;
+      const styled = options.open || options.sleeves !== undefined || options.tuck !== undefined || options.collar !== undefined || options.cuff !== undefined || options.wear !== undefined;
       if (styled) {
         adultsOnly(figure, 'Wardrobe styling');
         if (!styling.wornUp) throw new RangeError('Call enableWardrobeStyling() from parametric-human/wardrobe/styling');
       }
-      const spec = styled ? styling.tucked(styling.wornUp(cut, options), options) : cut;
+      if (options.collar !== undefined) styling.readCollar(options);
+      if (options.cuff !== undefined) styling.readCuff(options);
+      const wear = options.wear !== undefined ? styling.readWear(options) : 0;
+      const spec = styled ? styling.unbuttonedCuff(styling.tucked(styling.wornUp(cut, options), options), options) : cut;
       const { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
@@ -123,6 +126,7 @@ export function upper(cut) {
         yield;
         const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
         const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
+        if (wear) styling.wearUpper(ctx, geometry, { inset: interior, belt, long, rolled: Boolean(spec.up), weave: spec.weave, tucked: Boolean(spec.tucked || spec.half), slot });
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
         if (open && !level) parted = { top: neckOpening({ geometry, inset: interior, neck }), rim: collarEdge({ geometry, inset: interior, neck }) };

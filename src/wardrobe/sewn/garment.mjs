@@ -6,11 +6,13 @@ import { contract } from '../../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
 import { worldPoint } from '../../math.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
+import { adultsOnly } from '../../shared/grown.mjs';
 import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
 import { armTest, castWrists, hasCoat, waist, watchedWrists } from '../patterns.mjs';
 import { maternity } from '../maternity.mjs';
+import { styling } from '../styling-hooks.mjs';
 import { textileInSteps } from '../textiles.mjs';
 import { trunkFit } from '../trunk-fit.mjs';
 import { cuffs, drawBack } from './cuffs.mjs';
@@ -105,15 +107,17 @@ function overPockets(figure, { mesh, rest, seam, parts }) {
   };
 }
 
-function* install({ figure, options, own }, source, { slot, weave, color, long, worn }) {
-  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut, worn === 'relaxed'), garment = long ? closeElbows(figure, drawBack(figure, hung)) : hung, { rest, restNormal, index, parts, cloth } = garment;
+function* install({ figure, options, own }, source, { slot, weave, color, long, worn, wear = 0 }) {
+  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut, worn === 'relaxed'), garment = long ? closeElbows(figure, drawBack(figure, hung)) : hung;
   const dye = new Color(options.color ?? color), edge = trimColor(dye, options, { tone: .7 });
-  const geometry = own(new BufferGeometry()), colors = new Float32Array(rest.length);
+  const geometry = own(new BufferGeometry()), colors = new Float32Array(garment.rest.length);
   for (let i = 0; i < colors.length; i += 3) dye.toArray(colors, i);
-  for (const part of parts) {
+  for (const part of garment.parts) {
     const tint = part.dye ? new Color(...part.dye) : part.name === 'stitch' ? edge : null;
-    if (tint) for (let k = part.start; k < part.start + part.count; k++) tint.toArray(colors, 3 * index[k]);
+    if (tint) for (let k = part.start; k < part.start + part.count; k++) tint.toArray(colors, 3 * garment.index[k]);
   }
+  if (wear) styling.wearSewn(figure, garment, wear, weave, colors);
+  const { rest, restNormal, index, parts } = garment;
   geometry.setIndex(new BufferAttribute(index, 1));
   for (const [name, array, size] of [['position', rest.slice(), 3], ['normal', restNormal.slice(), 3], ['uv', garment.uv, 2], ['color', colors, 3], ['skinIndex', garment.joints, 4], ['skinWeight', garment.weights, 4]]) {
     geometry.setAttribute(name, new BufferAttribute(array, size));
@@ -193,8 +197,15 @@ export const sewn = (name, spec, tailored) => ({
   ...tailored,
   install: Object.assign(context => {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
+    if (options.collar !== undefined || options.cuff !== undefined || options.wear !== undefined) {
+      adultsOnly(figure, 'Wardrobe styling');
+      if (!styling.wearSewn) throw new RangeError('Call enableWardrobeStyling() from parametric-human/wardrobe/styling');
+    }
+    const collar = options.collar !== undefined ? styling.readCollar(options) : 'down';
+    const cuff = options.cuff !== undefined ? styling.readCuff(options) : 'buttoned';
+    const wear = options.wear !== undefined ? styling.readWear(options) : 0;
     const slot = tailored.slots[0], worn = maternity(figure, slot, options.maternity, { usual: 'relaxed' });
-    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && options.sleeves === undefined && (options.tuck ?? 'out') === 'out' && !hasCoat(recipe) && !watchedWrists(recipe).size && !castWrists(recipe).size && figure.atLeast('cloth', 'woven');
-    return hangs ? install(context, source, { slot, ...spec, worn }) : tailored.install(context);
+    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && options.sleeves === undefined && (options.tuck ?? 'out') === 'out' && collar === 'down' && cuff === 'buttoned' && !hasCoat(recipe) && !watchedWrists(recipe).size && !castWrists(recipe).size && figure.atLeast('cloth', 'woven');
+    return hangs ? install(context, source, { slot, ...spec, worn, wear }) : tailored.install(context);
   }, { dye: spec.color }),
 });

@@ -3,6 +3,7 @@ import { pressStud, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { buttonhole, cuff } from './coat-lapel-buttons.mjs';
 import { opening } from './shirt-collars.mjs';
+import { styling } from './styling-hooks.mjs';
 
 const { cos, sin, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -41,6 +42,7 @@ export function strap(ctx, side, stud, thread, denim = false) {
 // A two-piece collar. The points are pressed down, the roll is free and
 // a second seam holds the narrow band to the back neck.
 export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
+  if (ctx.options.collar === 'up') return styling.poppedCasualCollar(ctx, { start, tip, cloth, thread, snap });
   const { grid, level, simple, button, shoulder, belt, neck } = ctx;
   const fine = !level && !simple, cols = fine ? 32 : 18, rows = fine ? 12 : 7;
   const at = collarEdge(ctx), low = throat(ctx);

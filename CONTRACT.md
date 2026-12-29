@@ -618,7 +618,7 @@ For close-fitting clothes, `cutGarment(bodyMesh, cover, { thickness, ease })` re
 
 For triangles crossing the hem, `hideCovered(bodyMesh, covered, { tuck: i => metres })` can draw the covered end inward without moving the exposed end. The [wardrobe guide](docs/wardrobe.md) covers layering and fit checks.
 
-Options for how a garment is worn: `open` (a share from 0 to 1, `true` or `false`) on [pieces that fasten in front](docs/wardrobe.md#open-fronts), `sleeves` (`forearm`, `elbow`) and `tuck` (`in`, `front`, `out`) on [shirts and knits](docs/styling.md).
+Options for how a garment is worn: `open` (a share from 0 to 1, `true` or `false`) on [pieces that fasten in front](docs/wardrobe.md#open-fronts), `sleeves` (`forearm`, `elbow`), `tuck` (`in`, `front`, `out`), `collar` (`up`, `down`), `cuff` (`buttoned`, `unbuttoned`) and `wear` (`0` to `1`) on [styled garments](docs/styling.md).
 
 Allow for garment thickness plus 6 to 8 mm when solving a hand onto a clothed body.
 
