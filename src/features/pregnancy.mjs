@@ -5,6 +5,7 @@ import { PREGNANT, applyPregnancy, readPregnancy, setPregnancy } from '../pregna
 /** The body of an adult at any week of a pregnancy, and in the year after a birth. */
 export const pregnancy = defineFeature({
   id: 'pregnancy', fields: ['pregnancy', 'postpartum'], needs: ['chest', 'proportions'],
+  refuse: 'Only an adult can be pregnant or postpartum',
   read(recipe, { meta }) {
     const weeks = readPregnancy(recipe.pregnancy, { family: meta.family, kind: meta.kind, stage: meta.stage, age: recipe.age });
     const recovery = recipe.postpartum === undefined ? null : readPostpartum(recipe.postpartum, meta, recipe.age);

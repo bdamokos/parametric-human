@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readdir, readFile } from 'node:fs/promises';
 import { ShaderLib, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, definePlugin } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild } from 'parametric-human/children';
 import { finishes, makeup, makeupProducts, readMakeup } from 'parametric-human/makeup';
@@ -37,7 +37,7 @@ test('nobody under 18 gets makeup', async () => {
   const adult = syntheticHuman();
   for (const age of [2, 13, 17, 17.99]) assert.throws(() => assembleHuman(adult, { age, level: 'crowd' }, { plugins: [makeup()] }), /18 years/);
   // Also when a plugin after it makes the person young, or it is handed the meta of another base.
-  const later = { id: 'younger', families: null, targets: { identity: [], signed: [], expression: [] }, recipe: recipe => ({ ...recipe, age: 16 }) };
+  const later = definePlugin({ id: 'younger', recipe: recipe => ({ ...recipe, age: 16 }) });
   assert.throws(() => assembleHuman(adult, { level: 'crowd' }, { plugins: [makeup({ chapped: 1 }), later] }), /18/);
   for (const meta of [{ stage: 'child' }, { stage: 'adult', kind: 'child' }, {}]) for (const hook of ['recipe', 'install']) assert.throws(() => makeup({ balm: 1 })[hook](hook === 'recipe' ? {} : { meta, recipe: {}, figure: {} }, { meta }), RangeError);
   assembleHuman(adult, { age: 18, level: 'crowd' }, { plugins: [makeup()] }).dispose();

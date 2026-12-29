@@ -54,7 +54,7 @@ import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact
 import { planManipulation } from 'parametric-human/solvers/manipulation';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { legwear } from 'parametric-human/wardrobe/legwear';
-import { createAssembler, definePlugin } from '../src/core/index.mjs';
+import { createAssembler, defineFeature, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
 import { adultFeatures } from '../src/features/adult.mjs';
 import { createLibrary } from '../src/library/create.mjs';
@@ -124,27 +124,55 @@ function refusesOtherFigures(young) {
   }
 }
 
-// Every plugin of the package. The young assemblers take none, and each of these also refuses a base that isn't an adult's.
-const plugins = [cold(), makeup(), makeup({ mascara: true }), dentition({}), dentition({ gap: .5 }), braces({}), eyeConditions({ bloodshot: .5 }), crying(), earShape({ size: .5 }),
-  earShape({ stretched: { l: 8 } }), handDetails({ calluses: .5 }), babyHairs(), sweating(), sunburn(),
-  { ...bodyHair({ bodyHair: { legs: .5 } }), families: null },
-  definePlugin({ id: 'patches', skin: () => [] }), definePlugin({ id: 'finer', refineEdges: () => null }),
-  definePlugin({ id: 'reshape', install({ figure }) { figure.reshape.push(function* () {}); } }), definePlugin({ id: 'pits', install({ figure }) { figure.finer.push({ edges: () => () => () => false, shape() {} }); } })];
+// Plugins opt into non-adult stages explicitly; core still forbids skin and mesh changes on minors.
 const refusesPlugins = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
-  for (const plugin of plugins) {
-    const refusal = { name: 'RangeError', message: /adult|18 years/ }, common = { library: createLibrary(), registry, form: childForm, plugins: [plugin] };
-    for (const features of [childFeatures, adultFeatures]) assert.throws(() => finish(assembling(kind, base, {}, { ...common, features })), refusal, plugin.id);
+  const touched = () => assert.fail('A refused plugin hook ran on a ' + stage + ' base');
+  const common = { library: createLibrary(), registry, form: childForm };
+  const blocked = [
+    definePlugin({ id: 'default-adult', recipe: touched, paint: touched, install: touched }),
+    { id: 'without-stages', targets: { identity: [], signed: [], expression: [] }, recipe: touched, install: touched },
+  ];
+  for (const plugin of blocked) {
+    for (const features of [childFeatures, adultFeatures]) assert.throws(() => finish(assembling(kind, base, {}, { ...common, features, plugins: [plugin] })), { name: 'RangeError', message: /adult|stages/ }, plugin.id);
     assert.throws(() => createAssembler({ features: adultFeatures, plugins: [plugin] }).assemble(base), { name: 'TypeError', message: /of an adult/ }, plugin.id);
   }
+  let seen = 0;
+  const optedIn = definePlugin({ id: 'child-ok', stages: ['adult', 'child'], recipe: r => (seen++, r), install: () => void seen++ });
+  if (stage === 'child') {
+    const figure = finish(assembling(kind, base, { level: 'crowd' }, { ...common, features: childFeatures, plugins: [optedIn] }));
+    assert.equal(seen, 2);
+    figure.dispose();
+  } else {
+    assert.throws(() => finish(assembling(kind, base, {}, { ...common, features: childFeatures, plugins: [definePlugin({ id: 'child-only', stages: ['adult', 'child'], recipe: touched, paint: touched, install: touched })] })), { name: 'RangeError', message: /adult, child.*baby/ });
+  }
+  const forbidden = [
+    definePlugin({ id: 'patches', stages: ['adult', 'child', 'baby'], recipe: touched, skin: () => [] }),
+    definePlugin({ id: 'finer', stages: ['adult', 'child', 'baby'], recipe: touched, refineEdges: () => null }),
+    definePlugin({ id: 'reshape', stages: ['adult', 'child', 'baby'], install({ figure }) { figure.reshape.push(function* () {}); } }),
+    definePlugin({ id: 'pits', stages: ['adult', 'child', 'baby'], install({ figure }) { figure.finer.push({ edges: () => () => () => false, shape() {} }); } }),
+  ];
+  for (const plugin of forbidden) {
+    assert.throws(() => finish(assembling(kind, base, { level: 'crowd' }, { ...common, features: childFeatures, plugins: [plugin] })), { name: 'RangeError', message: /adult/ }, plugin.id);
+  }
 };
-// And the features of adults refuse their fields, should an assembler with them ever get such a base.
+// And features opt into minors explicitly: adult features refuse their fields and custom defaults stay inactive.
 const refusesFeatures = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
-  const adults = { ageing: {}, chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
+  const common = { library: createLibrary(), registry, form: childForm };
+  const adults = { ageing: {}, chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, postpartum: { weeks: 4 }, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
   for (const [field, given] of [...Object.entries(adults), ...['healed_self_harm_scars', 'bruise', 'scrape', 'cut'].map(id => ['skin', { marks: [{ id }] }]), ['skin', { tattoos: [{ art: 'rose' }] }]]) {
-    assert.throws(() => finish(assembling(kind, base, { [field]: given }, { features: adultFeatures, library: createLibrary(), registry, form: childForm })), { name: 'RangeError', message: /adult/i }, field);
+    assert.throws(() => finish(assembling(kind, base, { [field]: given }, { ...common, features: adultFeatures })), { name: 'RangeError', message: /adult/i }, field);
   }
+  const touched = () => assert.fail('A default adult-only feature ran on a ' + stage + ' base');
+  const adultDefault = defineFeature({ id: 'custom-adult', fields: ['navel'], read: touched, surface: touched });
+  assert.throws(() => finish(assembling(kind, base, { navel: { depth: .5 } }, { ...common, features: [adultDefault] })), { name: 'RangeError', message: /adult/i });
+  let ran = 0;
+  const optedIn = defineFeature({ id: 'custom-young', applies: () => true, read() { ran++; } });
+  const figure = finish(assembling(kind, base, { level: 'crowd' }, { ...common, features: [adultDefault, optedIn] }));
+  assert.equal(ran, 1);
+  assert.ok(!figure.features.has('custom-adult') && figure.features.has('custom-young'));
+  figure.dispose();
 };
 
 // Water, blood and reflexes, on whatever a caller can take hold of.
@@ -215,6 +243,29 @@ const refusesTasks = figure => {
   }
 };
 
+test('definePlugin and defineFeature opt into minors explicitly, and built-in adult plugins default to adult only', () => {
+  const plain = definePlugin({ id: 'plain' }), withChild = definePlugin({ id: 'with-child', stages: ['adult', 'child'] });
+  assert.deepEqual(plain.stages, ['adult']);
+  assert.ok(Object.isFrozen(plain.stages));
+  assert.deepEqual(withChild.stages, ['adult', 'child']);
+  assert.ok(Object.isFrozen(withChild.stages));
+  for (const bad of [null, 'child', 123, {}]) assert.throws(() => definePlugin({ id: 'x', stages: bad }), TypeError, String(bad));
+  for (const bad of [[], ['teenager'], ['adult', 'other'], [1]]) assert.throws(() => definePlugin({ id: 'x', stages: bad }), RangeError, JSON.stringify(bad));
+  assert.throws(() => defineFeature({ id: 'x', applies: true }), TypeError);
+  const feature = defineFeature({ id: 'x', fields: ['navel'] });
+  assert.equal(feature.applies({ adult: false }), false);
+  assert.equal(feature.applies({ adult: true }), true);
+  // Every built-in adult plugin and adult library part defaults to stages: ['adult'].
+  const builtIn = [
+    cold(), makeup(), makeup({ mascara: true }), dentition({}), braces({}), eyeConditions({ bloodshot: .5 }),
+    crying(), earShape({ size: .5 }), earShape({ stretched: { l: 8 } }), handDetails({ calluses: .5 }),
+    babyHairs(), sweating(), sunburn(), bodyHair({ bodyHair: { legs: .5 } }),
+    ...library.resolve({ wardrobe: ['basic_top'], hair: 'short', accessories: ['stud'] }),
+  ];
+  for (const plugin of builtIn) assert.deepEqual(plugin.stages, ['adult'], plugin.id);
+  assert.throws(() => earShape({ stretched: { l: 8 } }).install({ figure: { meta: { stage: 'adult' }, recipe: { age: 17 } } }), /18/);
+});
+
 test('the fields that the young may have are all fields of adults', () => {
   assert.deepEqual([...forYoung, ...forBabies].filter(name => !recipe.includes(name)), []);
   assert.ok(['plugins', 'library', 'registry'].every(name => options.includes(name)));
@@ -269,8 +320,9 @@ for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing
   await assert.rejects((teenager ? prepareTeenager : prepareChild)(base, { bodyHair: 1 }), RangeError);
   if (!teenager) assert.throws(() => assembleTeenager(base), { name: 'RangeError', message: /parametric-human\/children/ });
   else assert.throws(() => assembleTeenager(base, { lostTooth: 'left' }), RangeError);
-  // Hands and feet swell at any age.
-  const figure = assemblers.at(-1)(base, { level: 'crowd', swelling: { hands: .5 } });
+  // Hands and feet swell at any age, and allowlisted hair and headwear opt in cleanly.
+  const figure = assemblers.at(-1)(base, { level: 'crowd', hair: 'textured_crop', headwear: 'beanie', swelling: { hands: .5 } });
+  assert.ok(figure.plugins.has('hair/textured_crop') && figure.plugins.has('accessories/beanie@head'));
   noMakeup(figure);
   refusesAdultControllers(figure);
   await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
@@ -283,6 +335,8 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async t => {
   refusesFeatures('baby', base);
   refusesTheRest([assembleBaby], base, forBabies);
   const figure = assembleBaby(base, { level: 'crowd' });
+  assert.equal(figure.plugins.size, 0);
+  assert.throws(() => assembleBaby(base, {}, { plugins: [definePlugin({ id: 'baby-ok', stages: ['adult', 'child', 'baby'] })] }), /Unknown plugins/);
   noMakeup(figure);
   refusesAdultControllers(figure);
   await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));

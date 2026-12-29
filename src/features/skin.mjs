@@ -12,7 +12,7 @@ import { living } from '../skin/tone.mjs';
 
 /** Pores, lines, blood, marks and veins in the skin. */
 export const skin = defineFeature({
-  id: 'skin', fields: ['skin'],
+  id: 'skin', fields: ['skin'], applies: () => true,
   read: {
     marks({ skin, age }, { adult }) {
       const mark = (Array.isArray(skin?.marks) ? skin.marks : []).find(mark => isAdultMark(mark?.id));
