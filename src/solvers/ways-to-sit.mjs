@@ -73,7 +73,7 @@ export function settleBack(human, pose, { lean, behind, top = .6 }, rests) {
 
 // Fold the hands of somebody who sits in `pose`, `way` as in planHandUse. Clasped
 // hands lie `raised` tenths of a metre above where they rest in the lap.
-export function foldHands(human, pose, way, { over, raised = 0, scale, length }) {
+export function foldHands(human, pose, way, { over, raised = 0, scale, length, crossed = false }) {
   const { joints } = pose, at = name => human.bones[name].getWorldPosition(new Vector3());
   // How high folded hands lie in the lap, against the belly: their lower edge
   // rests on whatever clothes are there.
@@ -82,9 +82,12 @@ export function foldHands(human, pose, way, { over, raised = 0, scale, length })
     human.root.updateMatrixWorld(true);
     const hip = at('thigh_l').lerp(at('thigh_r'), .5), body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false }), p = new Vector3(0, hip.y + .1 * scale, hip.z + .17 * scale), n = new Vector3();
     for (let pass = 0; pass < 4; pass++) p.z += clamp(.035 * scale - body.distance(outline, p, n), -.05, .05);
-    const above = clothedBody(human.skeleton).thigh(p.clone().setY(hip.y), new Vector3(0, 1, 0), length);
-    const gaps = [-.07, -.035, 0, .035, .07].map(x => above.over(p.x + x * scale, p.y, p.z)).filter(Number.isFinite).sort((a, b) => a - b);
-    return clamp(gaps.length ? (p.y - gaps[gaps.length >> 1] - hip.y) / scale + .045 : .1, 0, .25) * 10 - .1;
+    // The lap slopes over crossed legs, up to where one feel for it does not reach, and the
+    // hands lie where it is high.
+    const clothes = clothedBody(human.skeleton), laps = (crossed ? [0, .12] : [0]).map(up => clothes.thigh(p.clone().setY(hip.y + up * scale), new Vector3(0, 1, 0), length));
+    const gaps = [-.07, -.035, 0, .035, .07].map(x => Math.min(...laps.map(({ over }) => over(p.x + x * scale, p.y, p.z)))).filter(Number.isFinite).sort((a, b) => a - b);
+    const gap = crossed ? gaps[0] + .012 * scale : gaps[gaps.length >> 1];
+    return clamp(gaps.length ? (p.y - gap - hip.y) / scale + .045 : .1, 0, crossed ? .3 : .25) * 10 - .1;
   }
   // The arms go with the trunk, so they are planned where it faces ahead.
   const { joints: arms, fingers, body, strain } = planHandUse(human, way, { side: over, height: way === 'clasp' ? folded({ ...pose, root: {} }) + raised : 0, pose: (_, body) => human.setPose({ ...pose, root: {}, joints: joinBody(joints, body, 1) }), scale, seated: true });
@@ -233,7 +236,7 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   const rest = (channel, sign) => ({ along: clamp(usual + sign * apart + vary(channel, 0, .04, -.08, .08), .46, .8), inward: vary(channel + 1, .004, .018, -.015, .045) * scale, turn: vary(channel + 2, 14, 13, -6, 44) });
   const over = chance(18) < .5 ? 'left' : 'right', under = over === 'left' ? 'right' : 'left';
   const together = way => {
-    const { strain, ...folded } = foldHands(human, pose, way, { over, raised: way === 'clasp' ? vary(33, .1, .1, 0, .3) : 0, scale, length: thigh + shank });
+    const { strain, ...folded } = foldHands(human, pose, way, { over, raised: way === 'clasp' ? vary(33, .1, .1, 0, .3) : 0, scale, length: thigh + shank, crossed: Boolean(legsOver) });
     // Not everybody's arms go round the chest.
     if (way === 'crossed' && !hands && strain > .03) return together('clasp');
     // The trunk goes along with the arms, and takes the hips with it.

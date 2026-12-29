@@ -1,6 +1,7 @@
 // What a viewer sees of the body through the cloth over it. Looks from the front,
-// the back and both sides, one ray for every 3 mm.
-const step = .003, views = [[0, 1, 2, 1], [0, 1, 2, -1], [2, 1, 0, 1], [2, 1, 0, -1]];
+// the back and both sides, or from one side, one ray for every 3 mm.
+export const sides = { left: [2, 1, 0, 1], right: [2, 1, 0, -1] };
+const step = .003, views = [[0, 1, 2, 1], [0, 1, 2, -1], sides.left, sides.right];
 
 export function placed(mesh) {
   const point = mesh.position.clone(), out = new Float32Array(3 * mesh.geometry.attributes.position.count);
@@ -33,10 +34,10 @@ function scan(points, index, [u, v, d, sign], use, beyond) {
 // The area in square centimetres where `body` stands out of `cloth` by .7 to 30 mm.
 // `parts` gives a vertex the part of the body it belongs to, from 1: an arm in
 // front of the cloth hides it without coming through, and so does a hand, 0.
-export function showing(cloth, body, parts) {
+export function showing(cloth, body, parts, from = views) {
   let count = 0;
   const top = placed(cloth), under = body.map(placed);
-  for (const view of views) {
+  for (const view of from) {
     const over = scan(top, cloth.geometry.index.array, view, () => true);
     for (const [i, mesh] of body.entries()) for (const [key, { depth, id }] of scan(under[i], mesh.geometry.index.array, view, j => parts(mesh, j), over)) {
       const sheet = over.get(key), out = (depth - sheet.depth) * sheet.front;

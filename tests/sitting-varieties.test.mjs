@@ -14,7 +14,8 @@ import { daily, posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
-import { placed, showing } from './support/showing.mjs';
+import { placed, showing, sides } from './support/showing.mjs';
+import { sinking } from './support/sinking.mjs';
 
 enableSeatedFolds();
 registerLegwear();
@@ -203,6 +204,22 @@ real('a skirt covers the tights at the hips of crossed legs', async t => {
     const p = placed(tights), [left, right] = ['thigh_l', 'thigh_r'].map(name => at(human, name)), hip = i => (p[3 * i] > left.x || p[3 * i] < right.x) && p[3 * i + 1] > left.y - .05 && p[3 * i + 2] < left.z + .15;
     const out = showing(worn('Garment_bottom'), [tights], (mesh, i) => mesh !== tights || hip(i) ? 1 : 0);
     assert.ok(out < 1, `${out} cm² of the tights show through the ${skirt} with the ${cross} leg on top`);
+  }
+});
+
+// The front of a coat was laid on each thigh by itself. Over crossed legs it sank into
+// the skirt, folded in under the upper knee and let the forearms into the lap.
+real('a coat lies over crossed legs, and the arms on it', async t => {
+  for (const [family, cross, wardrobe] of [
+    ['male', 'right', ['oxford_shirt', 'trousers', 'blazer', 'derby']], ['male', 'left', ['trousers', 'peacoat', 'chelsea_boot']],
+    ['female', 'right', ['trousers', 'peacoat', 'chelsea_boot']], ['female', 'left', ['pleated_skirt', 'peacoat', 'chelsea_boot']],
+  ]) {
+    const human = await figure(t, family, { wardrobe }), worn = kind => human.lod[0].find(mesh => mesh.material.name.startsWith(kind)), what = `${wardrobe.join(', ')} with the ${cross} leg on top`;
+    show(human, planSitting(human, { seat: .45, seed: 5, legs: 'knee_over_knee', cross, hands: 'clasp' }).pose);
+    // Seen from where the upper knee points to. Some of that knee stands before the hem.
+    const out = showing(worn('Garment_outerwear'), [worn('Garment_bottom')], () => 1, [sides[cross === 'right' ? 'left' : 'right']]), { sleeves } = sinking(human);
+    assert.ok(out < 10, `${what}: ${out.toFixed(1)} cm² of what is worn below come through the coat`);
+    assert.ok(sleeves < .04, `${what}: a forearm lies ${mm(sleeves)} deep in the lap`);
   }
 });
 
