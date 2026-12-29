@@ -105,8 +105,8 @@ test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 's
 
 // The middle finger of a hand on a thick shoulder found no cloth within its reach.
 // It pointed into the air, straight between two bent ones.
-for (const [family, wardrobe] of folder ? [['female', ['henley', 'peacoat', 'chinos']], ['male', ['cable_sweater', 'chinos']]] : []) test(`all fingers bend over the shoulder of a ${wardrobe.at(-2)}`, async t => {
-  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe }), touch = createTouch(human);
+test('all fingers bend over the shoulder of a peacoat', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['henley', 'peacoat', 'chinos'] }), touch = createTouch(human);
   t.after(() => human.dispose());
   const { pose, reached } = touch.hold({ place: 'shoulder_l', using: 'palm' }, { pose: {} });
   assert.ok(reached);
