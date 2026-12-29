@@ -7,7 +7,7 @@ import { sampleMotorNoise } from './motor-variability.mjs';
 import { farthest, outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
-import { handsOf, peekAt, shiftAt, stepAt, waitAt } from './waiting.mjs';
+import { handsOf, peekAt, shiftAt, stepAt, swayAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
 export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes }) => ({
@@ -113,6 +113,8 @@ export function trackAt(track, t) {
     state.head = state.chest ?? state.yaw;
     state.chest = state.head + peek.turn;
     state.tilt = peek.tilt;
+    state.x += peek.aside * Math.cos(state.yaw);
+    state.z += peek.aside * Math.sin(state.yaw);
   }
   const shift = shiftAt(track, t);
   if (shift) {
@@ -120,7 +122,9 @@ export function trackAt(track, t) {
     state.z += shift.x * Math.sin(state.yaw);
     state.tilt = (state.tilt ?? 0) + shift.tilt;
   }
-  if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? bagAt(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
+  if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? (track.person.place ?? bagAt)(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
+  // Whoever is taken by surprise moves otherwise than planned for a moment.
+  track.react?.(state, t);
   if (track.person.bag) state.lean = Math.max(state.lean ?? 0, STOOP * bent(bagAt(track, t)));
   return state;
 }
@@ -177,10 +181,22 @@ export function outlineAt(track, k) {
         ? about([[a.x, a.z, b.x, b.z, .05, .2, 1.5]], (a.x + b.x) / 2, (a.z + b.z) / 2) : null);
     } else {
       const state = trackAt(track, k * TICK);
-      placed.set(k, state && about(placeOutline(track.person.outline, state), state.x, state.z));
+      placed.set(k, state && Object.assign(about(placeOutline(track.person.outline, state), state.x, state.z), { state }));
     }
   }
   return placed.get(k);
+}
+
+// The same with the hips where the weight takes them. Half a tick further on in
+// `placed`, so that both are forgotten together.
+export function swayingAt(track, k) {
+  const { placed, person, walks } = track, rests = outlineAt(track, k);
+  if (!rests?.state || !walks || person.outline.rides) return rests;
+  if (!placed.has(k + .5)) {
+    const { state } = rests, { x, z } = swayAt(track, k * TICK), c = Math.cos(state.yaw), s = Math.sin(state.yaw), moved = { ...state, x: state.x + x * c - z * s, z: state.z + x * s + z * c };
+    placed.set(k + .5, x || z ? about(placeOutline(person.outline, moved), moved.x, moved.z) : rests);
+  }
+  return placed.get(k + .5);
 }
 const about = (parts, x, z) => Object.assign(parts, { x, z, far: farthest(parts, x, z) });
 // Whether two outlines can be closer to each other than `gap`.
@@ -191,7 +207,7 @@ export const mayMeet = (a, b, gap) => {
 
 // Add a walk, and forget what was placed after its start.
 export function append(track, walk) {
-  for (const k of track.placed.keys()) if (k * TICK > walk.start - (track.person.bag ? HANDLING : 0)) track.placed.delete(k);
+  for (const k of track.placed.keys()) if (k * TICK > walk.start - (track.person.bag || track.person.place ? HANDLING : 0)) track.placed.delete(k);
   track.walks.push(walk);
 }
 

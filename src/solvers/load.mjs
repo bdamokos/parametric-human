@@ -228,7 +228,8 @@ export function assessLoad({ motion, parts = [], load = {}, strength = {}, conta
     throw RangeError('Expected 1–10000 steps per segment');
   const path = motionPath(motion);
   const settings = loadSettings(load, parts, motion.type, path, strength);
-  const hands = prepareContacts(contacts), field = gravity === undefined ? null : resolveGravity(gravity).vector.toArray();
+  const hands = prepareContacts(contacts), resolved = resolveGravity(gravity);
+  const field = resolved.earth ? null : resolved.vector.toArray();
   const { edges, detents } = path;
   const sample = (i, u, mode) => evaluate(edges[i], edges[i].at(u), settings, hands, mode, (i + u) / edges.length, field);
   function at(t, mode) {

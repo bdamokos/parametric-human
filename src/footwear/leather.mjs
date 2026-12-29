@@ -52,7 +52,9 @@ export function* loafer(ctx, colors) {
     const x = 2 * u - 1;
     return [x * (.655 + .265 * t), lerp(3.21 + .98 * x ** 4, 9.84 - 1.46 * x ** 2, t)];
   };
-  panel(apron, 20, 12, hide, .0016);
+  panel(apron, 20, ctx.simple ? 12 : 30, hide, .0016);
+  // The seam round it is as thick as a cord and creases less than the leather.
+  (ctx.last.firm ??= []).push((theta, row) => .6 * Math.exp(-(((Math.abs(theta) - .7) / .16) ** 2)) * MathUtils.smoothstep(row, 2.9, 3.6));
   const moccasin = t => t < .3 ? apron(0, 1 - t / .3)
     : t > .7 ? apron(1, (t - .7) / .3) : apron((t - .3) / .4, 0);
   cord(moccasin, 70, main, .00175, .00203);

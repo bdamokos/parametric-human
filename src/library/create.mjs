@@ -58,9 +58,10 @@ function list(value, name) {
 
 export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, accessories = {} } = {}) {
   const library = {
-    wardrobe: createRegistry('garment', ({ slots, ...rest }, label) => {
+    // A garment can take different slots depending on how it is worn.
+    wardrobe: createRegistry('garment', ({ slots, worn, ...rest }, label) => {
       only(rest, [], label);
-      return { slots: subset(slots, wardrobeSlots, label + ' slots') };
+      return { slots: subset(slots, wardrobeSlots, label + ' slots'), worn };
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
     facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
@@ -86,12 +87,12 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
           }),
         }));
       };
-      // Over a belly the top is laid on the waistband, so what has one goes on before it.
-      const worn = [...list(recipe.wardrobe, 'wardrobe')], late = ({ id }) => +(library.wardrobe.get(id).slots.join() !== 'bottom');
-      if (recipe.pregnancy > 0) worn.sort((a, b) => late(a) - late(b));
+      // Fit the bottoms before tops over a belly, and open coats after the clothes they show.
+      const late = ({ id, options }) => options.open ? 2 : +(recipe.pregnancy > 0 && library.wardrobe.get(id).slots.join() !== 'bottom');
+      const worn = [...list(recipe.wardrobe, 'wardrobe')].sort((a, b) => late(a) - late(b));
       for (const { id, options } of worn) {
         const part = library.wardrobe.get(id);
-        for (const slot of part.slots) {
+        for (const slot of part.worn?.(options) ?? part.slots) {
           if (taken.has(slot)) throw new RangeError('Garments ' + taken.get(slot) + ' and ' + id + ' both use slot ' + slot);
           taken.set(slot, id);
         }
@@ -117,8 +118,13 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     // Tell the parts which cuts they go with: a coat covers a top.
     select: recipe => selectPatterns(recipe, library.wardrobe),
   };
-  for (const [kind, parts] of Object.entries({ wardrobe, hair, facialHair, accessories })) {
+  addParts(library, { wardrobe, hair, facialHair, accessories });
+  return Object.freeze(library);
+}
+
+export function addParts(library, groups) {
+  for (const [kind, parts] of Object.entries(groups)) {
     for (const [id, part] of Object.entries(parts)) library[kind].register(id, part);
   }
-  return Object.freeze(library);
+  return library;
 }

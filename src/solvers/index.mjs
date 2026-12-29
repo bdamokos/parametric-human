@@ -23,6 +23,7 @@ export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './g
 export { footprintsAt, pressFootprints } from './footprints.mjs';
 export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
 export { typicalWalker } from './walker.mjs';
+export { WALKING_MOODS } from './walking-mood.mjs';
 export { measureOutline, withThings, riderOutline, outlineGap } from './outline.mjs';
 export { trackAt } from './track.mjs';
 export { planQueue, closestPair } from './queue.mjs';
@@ -40,7 +41,7 @@ export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
 export { readSpeaking, SPEAKING } from '../shared/speaking.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
-export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
+export { breathingRate, planRecovery, sampleBreathing, sampleRecovery, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export { planSweating } from './sweating.mjs';
 export { sampleShivering, shiver } from './shivering.mjs';
@@ -48,7 +49,6 @@ export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, solveChestMotion, createTissueMotion,
 } from './soft-tissue.mjs';
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
-export { createFootBiomechanics, raiseHeels, sampleToes } from './foot-biomechanics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { planSitting } from './ways-to-sit.mjs';
@@ -70,7 +70,6 @@ export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { createTouch } from './touch.mjs';
-export { createLandmarkContact, LANDMARKS, LANDMARK_ACTIONS } from './landmark-contact.mjs';
 export { claimSigning, createSigner } from './signing.mjs';
 export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
 export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
@@ -108,5 +107,3 @@ export { createUmbrellaHold } from './rain.mjs';
 export { FLUIDS, describeImpact, describeJet, flightAt, planFluid, playFluidEvents, readFluid, sampleFilm, sampleFluid, sampleStrand, viscosityAt } from './biofluids.mjs';
 export { meshSurface, planeSurface } from './fluid-surface.mjs';
 export { BLEEDS, arterialPressure, bloodLook, bloodOf, bloodStage, bruiseAbsorption, bruisePigments, planBleeding, woundFlow, woundStage } from './bleeding.mjs';
-
-export { createContactIndent } from './contact-indent.mjs';

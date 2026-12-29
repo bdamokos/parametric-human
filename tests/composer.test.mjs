@@ -11,6 +11,17 @@ const base = syntheticHuman();
 const at = bone => bone.getWorldPosition(new Vector3());
 const turn = bone => bone.getWorldQuaternion(new Quaternion());
 
+test('motion composition refuses floating locomotion before using a grounded stance seam', t => {
+  const human = assembleHuman(base);
+  t.after(() => human.dispose());
+  const floating = planFootsteps({ skeleton: human.skeleton, targetPos: { y: .5, z: 2 }, gravity: 0 });
+  for (const locomotion of [floating, { plan: floating }, [floating]]) {
+    assert.throws(() => createMotionComposer(human, { locomotion }), /grounded footstep plan/);
+  }
+  const composer = createMotionComposer(human, { locomotion: () => ({ plan: floating }) });
+  assert.throws(() => composer.pose(.25), /grounded footstep plan/);
+});
+
 test('arbitrates priorities with C2 activation and preserves rocker positions through a pelvic shift', () => {
   const human = assembleHuman(base);
   try {

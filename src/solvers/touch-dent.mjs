@@ -229,8 +229,8 @@ export function createDents(figure) {
     if (plan?.geometry === state.geometry) return plan;
     const { position, skinIndex, skinWeight } = state.geometry.attributes, { ids, offsets } = onMesh(part, state.geometry), place = new Map(ids.map((i, k) => [i, k]));
     const corners = [], faces = [];
-    // Flat hair and glasses keep their shading.
-    if (!part.push && !part.front) {
+    // Hair and glasses keep their shading, and so do parts that ask for it with `plain`.
+    if (!part.push && !part.front && !part.plain) {
       let ring = rings.get(state.geometry);
       if (!ring) rings.set(state.geometry, ring = ringsOf(state.geometry));
       const near = new Set();
@@ -308,7 +308,7 @@ export function createDents(figure) {
     }
     if (!state.ranges.includes(plan.ranges)) state.ranges.push(plan.ranges);
     upload(position, state.whole ? undefined : plan.ranges);
-    if (part.push || part.front) return;
+    if (part.push || part.front || part.plain) return;
     // Turn the normals with the faces: add what the faces gain.
     gather(plan, P, after);
     for (let k = 0; k < ids.length; k++) {

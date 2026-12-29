@@ -9,7 +9,7 @@ import { motionStates } from '../../shared/cloth.mjs';
 import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
-import { armTest, castWrists, coversTop, waist, watchedWrists } from '../patterns.mjs';
+import { armTest, castWrists, hasCoat, waist, watchedWrists } from '../patterns.mjs';
 import { maternity } from '../maternity.mjs';
 import { textileInSteps } from '../textiles.mjs';
 import { trunkFit } from '../trunk-fit.mjs';
@@ -194,7 +194,7 @@ export const sewn = (name, spec, tailored) => ({
   install: Object.assign(context => {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
     const slot = tailored.slots[0], worn = maternity(figure, slot, options.maternity, { usual: 'relaxed' });
-    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && !coversTop(recipe) && !watchedWrists(recipe).size && !castWrists(recipe).size && figure.atLeast('cloth', 'woven');
+    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && options.sleeves === undefined && (options.tuck ?? 'out') === 'out' && !hasCoat(recipe) && !watchedWrists(recipe).size && !castWrists(recipe).size && figure.atLeast('cloth', 'woven');
     return hangs ? install(context, source, { slot, ...spec, worn }) : tailored.install(context);
   }, { dye: spec.color }),
 });

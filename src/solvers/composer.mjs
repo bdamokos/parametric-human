@@ -172,6 +172,11 @@ function easeClock(time, duration) {
   return time;
 }
 
+function groundedPlan(plan) {
+  if (plan?.kind === 'float') throw new RangeError('Motion composition needs a grounded footstep plan');
+  return plan;
+}
+
 function sharedFeet(a, b) {
   return sides.every(side => {
     const p = a.feet[side], q = b.feet[side];
@@ -189,6 +194,7 @@ function walkSequence(human, walks) {
   const sections = [];
   let start = 0;
   for (const plan of walks) {
+    groundedPlan(plan);
     const end = start + plan.duration;
     sections.push({ plan, start, end });
     start = end + seam;
@@ -224,6 +230,7 @@ function walkSequence(human, walks) {
 export function createMotionComposer(human, { locomotion, base, tasks = [], corridor } = {}) {
   const { skeleton } = human;
   const sequence = Array.isArray(locomotion) ? walkSequence(human, locomotion) : null;
+  if (!sequence) groundedPlan(locomotion?.plan ?? locomotion);
   const ordered = tasks.map(readTask).sort(byPriority);
   const plans = Object.fromEntries(channels.map(channel => [channel, ordered.filter(task => task.channel === channel)]));
   // Follow the arms on both sides of a fade so the shoulder cap doesn't
@@ -242,7 +249,7 @@ export function createMotionComposer(human, { locomotion, base, tasks = [], corr
     const entry = sample(base, { time, human }) ?? {};
     human.setPose(entry);
     const walk = !sequence && sample(locomotion, { time, human });
-    const walking = sequence ? sequence(time, entry) : walk && poseWalk(skeleton, walk.plan ?? walk, walk.time ?? time);
+    const walking = sequence ? sequence(time, entry) : walk && poseWalk(skeleton, groundedPlan(walk.plan ?? walk), walk.time ?? time);
     const pelvis = skeleton.getBoneByName('pelvis'), origin = at(pelvis);
     const frame = {
       time, human, walking,

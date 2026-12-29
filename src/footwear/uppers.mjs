@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 
 const { PI, sin, cos } = Math;
-const { lerp } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 const mirrored = [-1, 1];
 
 // A separate tongue under the quarters. Keep both ends of each lace
@@ -10,7 +10,9 @@ export function laceUp(ctx, colors, { eyes, stay, tongue, laces, metal, bars, ho
   const { last, panel, stitches, cord, eyelet, simple } = ctx;
   const { thread, shade } = colors;
   const low = eyes[0][1] - .54, high = eyes.at(-1)[1] + .46;
-  const narrow = bars ? .118 : .15;
+  const narrow = bars ? .118 : .15, side = eyes[0][0] + narrow;
+  // The lace stays are doubled. They bend with the vamp and hardly crease.
+  (last.firm ??= []).push((theta, row) => .75 * (1 - smoothstep(Math.abs(theta), side, side + .3)) * smoothstep(row, low - .35, low + .25));
   const tongueCut = (u, t) => [
     (2 * u - 1) * lerp(eyes[0][0] + .08, eyes.at(-1)[0] + .07, t),
     lerp(low - .17, last.rows - .04 - .23 * (2 * u - 1) ** 4, t),

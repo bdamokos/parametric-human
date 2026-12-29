@@ -876,6 +876,7 @@
     "sweat",
     "cold",
     "tears",
+    "reflex",
     "pupilSize",
     "hands",
     "handForce",
@@ -1039,6 +1040,7 @@
       "assessRoute",
       "ROUTE_REFERENCES",
       "typicalWalker",
+      "WALKING_MOODS",
       "planHandrail",
       "evaluateHandrail",
       "plateauSpeed",
@@ -1065,7 +1067,9 @@
       "spell",
       "SPELLED_LANGUAGES",
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing",
       "stepBloodFlow",
       "sampleShivering",
@@ -1083,9 +1087,6 @@
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
-      "createFootBiomechanics",
-      "raiseHeels",
-      "sampleToes",
       "sampleMotorNoise",
       "samplePosturalSway",
       "sampleStance",
@@ -1125,10 +1126,6 @@
       "createSigner",
       "claimSigning",
       "createTouch",
-      "createContactIndent",
-      "createLandmarkContact",
-      "LANDMARKS",
-      "LANDMARK_ACTIONS",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
       "prepareClothes",
@@ -1243,6 +1240,11 @@
       "writeVRM",
       "writeVRMA"
     ],
+    "./accessories/orthotics": [
+      "orthotics",
+      "registerOrthotics",
+      "fitOrthotics"
+    ],
     "./sweat": [
       "sweating",
       "readSweat",
@@ -1312,10 +1314,23 @@
     "./examples/tattoo": [
       "tattoo"
     ],
+    "./accessories/variety": [
+      "variety"
+    ],
+    "./props/street": [
+      "createStreet",
+      "streetWear"
+    ],
+    "./wardrobe/variety": [
+      "wardrobeVariety"
+    ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/everyday": [
+      "createEveryday"
     ],
     "./props/dining": [
       "diningObject"
@@ -1345,6 +1360,7 @@
     "./props/luggage": [
       "createTravelPack",
       "createTrolleyCase",
+      "spinnerCase",
       "travelPack",
       "trolleyCase",
       "moveAid"
@@ -1368,9 +1384,29 @@
       "planSitToStand",
       "evaluateSitToStandPose"
     ],
+    "./solvers/terrain": [
+      "SURFACES",
+      "readTerrain",
+      "createTerrainWalk",
+      "createTerrainStance"
+    ],
+    "./solvers/athletic": [
+      "createThrow",
+      "createCatch",
+      "createJump",
+      "createStepDown",
+      "createStretch"
+    ],
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
       "samplePhoneGesture"
+    ],
+    "./solvers/queue": [
+      "closestPair",
+      "createQueueActor",
+      "describeQueuer",
+      "planClip",
+      "planQueue"
     ],
     "./solvers/corridor": [
       "sampleCorridor",
@@ -1399,7 +1435,9 @@
     ],
     "./solvers/breathing": [
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing"
     ],
     "./solvers/soft-tissue": [
@@ -1769,6 +1807,16 @@
     "./library/adult": [
       "library"
     ],
+    "./wardrobe/adaptive": [
+      "adaptive",
+      "registerAdaptive"
+    ],
+    "./wardrobe/seated-folds": [
+      "enableSeatedFolds"
+    ],
+    "./wardrobe/styling": [
+      "enableWardrobeStyling"
+    ],
     "./wardrobe/basics": [
       "basics"
     ],
@@ -1792,6 +1840,7 @@
     ],
     "./wardrobe/footwear": [
       "footwear",
+      "enableFootwearResponse",
       "createFootwear",
       "openShoes"
     ],
@@ -1834,7 +1883,10 @@
     "./accessories/headwear": [
       "headwear",
       "headwearCatalog",
-      "headwearFabrics"
+      "headwearFabrics",
+      "headwraps",
+      "headwrapsCatalog",
+      "registerHeadwraps"
     ],
     "./accessories/hairpieces": [
       "hairpieces",
@@ -2086,6 +2138,57 @@
       "reflexFluids",
       "sampleReflex",
       "withReflex"
+    ],
+    "./solvers/fixtures": [
+      "FIXTURES",
+      "planFixture"
+    ],
+    "./solvers/gestures-physio": [
+      "PHYSIO_GESTURES",
+      "planGesture"
+    ],
+    "./solvers/doors": [
+      "planDoor",
+      "evaluateDoor"
+    ],
+    "./props/doors": [
+      "doorAt",
+      "readDoor",
+      "createDoor"
+    ],
+    "./solvers/lying": [
+      "LYING_WAYS",
+      "planLying"
+    ],
+    "./solvers/interaction-mesh": [
+      "buildInteractionMesh",
+      "deformInteractionMesh"
+    ],
+    "./solvers/close-pose": [
+      "planClosePose",
+      "evaluateClosePose"
+    ],
+    "./solvers/habits": [
+      "HABITS",
+      "planHabit"
+    ],
+    "./solvers/desk-work": [
+      "planDeskWork"
+    ],
+    "./solvers/lounging": [
+      "planLounging"
+    ],
+    "./props/desk": [
+      "createDesk"
+    ],
+    "./solvers/floor-postures": [
+      "FLOOR_POSTURES",
+      "FLOOR_SUPPORTS",
+      "KNEEL_TASKS",
+      "FLOOR_LIMITS",
+      "createFloorPosture",
+      "floorToStand",
+      "standToFloor"
     ]
   },
   "presets": {

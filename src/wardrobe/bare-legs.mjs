@@ -1,10 +1,10 @@
 // A long skirt leaves out the legs above its hem. Over one raised knee the hem
-// comes up on the other leg too, and shows more of it.
+// comes up on the other leg too, and shows more of it. Crossed legs show both.
 import { BufferAttribute } from 'three';
 import { upload } from '../shared/upload.mjs';
 
 // low(i) tells whether a vertex may show: +1 on the left leg, -1 on the right
-// one and 0 anywhere else. The result shows one leg, or neither for 0.
+// one and 0 anywhere else. The result shows one leg, both for 2, or neither for 0.
 export function bareLegs(body, low, nearHem) {
   let made, shown = 0;
   function make(geometry) {
@@ -19,11 +19,11 @@ export function bareLegs(body, low, nearHem) {
       whole.set(faces, index.count);
       return { index: new BufferAttribute(whole, 1), inset, at: inset.flatMap(i => Array.from(position.array.subarray(3 * i, 3 * i + 3))) };
     }
-    const legs = [1, -1].map(side => {
+    const legs = [1, -1, 2].map(side => {
       const faces = [];
       for (let k = 0; k < fullIndex.count; k += 3) {
         const face = Array.from(fullIndex.array.subarray(k, k + 3));
-        if (face.every(i => low(i) === side) && !drawn.has(key(face, 0))) faces.push(...face);
+        if (face.every(i => low(i) === side || side === 2 && low(i)) && !drawn.has(key(face, 0))) faces.push(...face);
       }
       return { side, ...build(faces) };
     });
@@ -40,7 +40,7 @@ export function bareLegs(body, low, nearHem) {
     if (side !== 'both') return made.legs.find(leg => leg.side === side);
     if (!made.both) {
       const faces = [];
-      for (const { index } of made.legs) {
+      for (const { side, index } of made.legs) if (side !== 2) {
         for (let k = made.index.count; k < index.count; k += 3) {
           const face = index.array.subarray(k, k + 3);
           if (face.every(nearHem)) faces.push(...face);
@@ -64,10 +64,10 @@ export function bareLegs(body, low, nearHem) {
     made.geometry.setIndex(leg.index);
   }
   return Object.assign(show, {
-    // When the whole hem floats up, both legs can come into view.
+    // When the whole hem floats up, both legs can come into view. Over crossed legs they already do.
     both() {
       const previous = shown;
-      show('both');
+      if (shown !== 2) show('both');
       return () => show(previous);
     },
     faces(side) {

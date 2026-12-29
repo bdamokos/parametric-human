@@ -75,6 +75,13 @@ export function comeToRest(figure, garment, belt) {
   }
   // How far the more bent hip is on the way from standing to a lap.
   let bent = 0;
+  const sides = ['_l', '_r'].map(side => {
+    const thigh = joint('thigh' + side), calf = joint('calf' + side);
+    return { thigh: 12 * thigh, calf: 12 * calf, pelvis: 12 * joint('pelvis'), down: place(calf).map((v, a) => v - place(thigh)[a]), sign: side === '_l' ? left : -left, across: 0 };
+  });
+  // When the shin lies across the lap, the front of that thigh faces sideways.
+  // The shirt still lifts towards the waist, clear of the leg.
+  const up = ({ thigh, pelvis, across }, a) => MathUtils.lerp(bones[thigh + 6 + a], bones[pelvis + 3 + a], across);
   const layers = [layer(garment, bones, trousers, {
     gap: .0045,
     facing: .35,
@@ -88,8 +95,8 @@ export function comeToRest(figure, garment, belt) {
       const pelvis = 12 * joint('pelvis') + 6, ahead = way[o] * bones[pelvis] + way[o + 1] * bones[pelvis + 1] + way[o + 2] * bones[pelvis + 2];
       const low = 1 - MathUtils.smoothstep(rest[3 * i + 1], belt, high), much = 1.6 * Math.max(0, ahead) * low, front = low * MathUtils.smoothstep(rest[3 * i + 2] - middle, .02, .07);
       if (!much) return bent * front;
-      const l = 12 * joint('thigh_l') + 6, r = 12 * joint('thigh_r') + 6, share = MathUtils.smoothstep(left * rest[3 * i], -.05, .05);
-      for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
+      const share = MathUtils.smoothstep(left * rest[3 * i], -.05, .05);
+      for (let a = 0; a < 3; a++) way[o + a] += much * (share * up(sides[0], a) + (1 - share) * up(sides[1], a));
       return bent * Math.max(front, Math.min(1, much));
     },
     beneath: i => own.getY(i) > knee && own.getY(i) < high + .03,
@@ -107,22 +114,27 @@ export function comeToRest(figure, garment, belt) {
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
-  const sides = ['_l', '_r'].map(side => {
-    const thigh = joint('thigh' + side);
-    return { thigh: 12 * thigh, pelvis: 12 * joint('pelvis'), down: place(joint('calf' + side)).map((v, a) => v - place(thigh)[a]), sign: side === '_l' ? left : -left };
-  });
   const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides, sleeve), tuck = tail(garment, bones, trousers, belt, middle, sides);
   return function settle() {
     palette(figure, bones);
-    bent = MathUtils.smoothstep(Math.max(...['thigh_l', 'thigh_r'].map(name => bend(bones, 12 * joint('pelvis'), 12 * joint(name)))), .15, .7);
+    const angles = sides.map(({ pelvis, thigh }) => bend(bones, pelvis, thigh)), least = Math.min(...angles), seated = MathUtils.smoothstep(least, .5, .9);
+    bent = MathUtils.smoothstep(Math.max(...angles), .15, .7);
+    // Both thighs raised, and the ankle swung inwards across the pelvis.
+    for (const side of sides) {
+      const { calf, pelvis, sign } = side;
+      let inward = 0;
+      for (let a = 0; a < 3; a++) inward += bones[calf + 3 + a] * bones[pelvis + a];
+      side.across = seated * MathUtils.smoothstep(sign * inward, .62, .9);
+    }
+    const across = Math.max(sides[0].across, sides[1].across);
     hang();
-    spread();
+    spread(across);
     // The folds of a bent trunk are finer than the net of nodes. They keep further
     // off the trousers and are laid twice.
     const leans = MathUtils.smoothstep(turn(bones, 12 * joint('pelvis'), 12 * joint('spine_03')), .05, .3);
     for (const lay of layers) lay(1, leans * folded);
     if (leans) layers[0](leans, leans * folded);
-    tuck();
+    tuck(least, across);
   };
 }
 
@@ -194,18 +206,20 @@ function carried({ mesh }, bones, names) {
 // for its length.
 const slide = .52;
 function lap({ mesh, rest }, bones, belt, middle, sides, sleeve) {
-  const ids = [], out = [], part = [], share = [], top = belt + .05, front = z => MathUtils.smoothstep(z - middle, 0, .08);
+  const ids = [], out = [], part = [], back = [], share = [], top = belt + .05, front = z => MathUtils.smoothstep(z - middle, 0, .08);
   let low = belt;
   for (let i = 0; i < rest.length; i += 3) if (front(rest[i + 2]) > .8) low = Math.min(low, rest[i + 1]);
   for (let i = 0; i < rest.length / 3; i++) {
     const [x, y, z] = rest.subarray(3 * i, 3 * i + 3), much = front(z) * MathUtils.smoothstep(top - y, 0, .2 * (top - low));
-    if (much < .002 || sleeve(i)) continue;
+    const rear = (1 - front(z)) * MathUtils.smoothstep(belt - y, .04, .16);
+    if (Math.max(much, rear) < .002 || sleeve(i)) continue;
     ids.push(i);
     out.push(slide * (top - y));
-    part.push(much);
+    part.push(much < .002 ? 0 : much);
+    back.push(rear);
     share.push(MathUtils.smoothstep(sides[0].sign * x, -.06, .06));
   }
-  return function spread() {
+  return function spread(across) {
     const { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
     const [l, r] = sides.map(({ thigh, pelvis, down: [x, y, z] }) => {
       const way = [0, 1, 2].map(a => bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z);
@@ -215,11 +229,15 @@ function lap({ mesh, rest }, bones, belt, middle, sides, sleeve) {
     if (!l.much && !r.much) return;
     const { pelvis } = sides[0], d = [0, 0, 0];
     for (let k = 0; k < ids.length; k++) {
+      // The tail hangs from the belt instead of winding under a turned-out
+      // thigh. In front the hem stops short of the shin across its path.
+      const held = back[k] * MathUtils.lerp(sides[1].across, sides[0].across, share[k]);
+      if (!held && !part[k]) continue;
       const i = ids[k], q = 3 * i, m = blended(bones, joints, weights, i), x = p[q], y = p[q + 1], z = p[q + 2];
       // From where the joints take the cloth to where it hangs from the belt.
       for (let a = 0; a < 3; a++) d[a] = (bones[pelvis + a] - m[a]) * x + (bones[pelvis + 3 + a] - m[3 + a]) * y + (bones[pelvis + 6 + a] - m[6 + a]) * z + bones[pelvis + 9 + a] - m[9 + a];
-      const far = ({ way, much }, share) => share * part[k] * much * (d[0] * way[0] + d[1] * way[1] + d[2] * way[2] + out[k]), s = far(l, share[k]), t = far(r, 1 - share[k]);
-      shift(p, q, m, s * l.way[0] + t * r.way[0], s * l.way[1] + t * r.way[1], s * l.way[2] + t * r.way[2]);
+      const far = ({ way, much }, share) => share * part[k] * much * (d[0] * way[0] + d[1] * way[1] + d[2] * way[2] + out[k] * (1 - .15 * across)), s = far(l, share[k]), t = far(r, 1 - share[k]);
+      shift(p, q, m, s * l.way[0] + t * r.way[0] + held * d[0], s * l.way[1] + t * r.way[1] + held * d[1], s * l.way[2] + t * r.way[2] + held * d[2]);
     }
   };
 }
@@ -233,14 +251,16 @@ function tail({ mesh, rest }, bones, under, belt, middle, sides) {
   const first = source(), buttocks = thin(first, .012, i => first[3 * i + 1] < belt && first[3 * i + 1] > belt - .3 && first[3 * i + 2] < middle + .03, first.length / 3, i => -first[3 * i + 2]);
   const { pelvis } = sides[0], ahead = [0, 0, 0], up = [0, 0, 0];
   const height = (m, x, y, z) => { let sum = 0; for (let a = 0; a < 3; a++) sum += up[a] * (m[a] * x + m[3 + a] * y + m[6 + a] * z + m[9 + a]); return sum; };
-  return function tuck() {
-    const much = MathUtils.smoothstep(Math.min(...sides.map(({ thigh }) => bend(bones, pelvis, thigh))), .8, 1.3);
+  return function tuck(least, across) {
+    const much = MathUtils.lerp(MathUtils.smoothstep(least, .8, 1.3), 1, across);
     if (!much) return;
     // The seat runs along the thighs, under the lowest point of the trousers.
     for (let a = 0; a < 3; a++) ahead[a] = sides.reduce((sum, { thigh, down: [x, y, z] }) => sum + bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z, 0);
+    // A knee raised to carry the ankle no longer gives the slope of the seat.
+    ahead[1] *= 1 - across;
     unit(ahead, 0);
     const along = ahead[0] * bones[pelvis + 3] + ahead[1] * bones[pelvis + 4] + ahead[2] * bones[pelvis + 5];
-    for (let a = 0; a < 3; a++) up[a] = bones[pelvis + 3 + a] - along * ahead[a];
+    for (let a = 0; a < 3; a++) up[a] = MathUtils.lerp(bones[pelvis + 3 + a] - along * ahead[a], +(a === 1), across);
     unit(up, 0);
     const q = source(), { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
     let seat = Infinity;

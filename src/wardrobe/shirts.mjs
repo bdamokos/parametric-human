@@ -12,7 +12,7 @@ import { tails } from './coat-tails.mjs';
 import { upper } from './upper.mjs';
 import { sewn } from './sewn/garment.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
-import { breton } from './shirt-breton.mjs';
+import { breton, bretonFolds } from './shirt-breton.mjs';
 
 const { lerp, smoothstep } = MathUtils;
 const { sin, PI, abs } = Math;
@@ -161,9 +161,13 @@ function pintucks(ctx) {
   for (let i = 0; i < 3; i++) button(front(0, start - .009 - i * .031, .004), .0045, pearl);
 }
 
+// How a shirt can be worn at the waist, and how far it blouses over it.
+const waist = (depth, tail) => ({ ways: ['in', 'front', 'out'], depth, tail });
+
 const oxford = upper({
+  waist: waist(.021),
   extend: tails('oxford'),
-  collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
+  collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012, worn: { turned: true },
   neck: -.017, vee: .065, veeWidth: .045,
   * decorate(ctx) {
     const { belt, neck, shoulder, options, main, trim } = ctx;
@@ -190,11 +194,11 @@ const oxford = upper({
 
 export const shirts = includePatterns({
   contrast_v_neck: upper({
-    color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070, extend: tails('jersey'),
+    color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070, waist: waist(.013), extend: tails('jersey'),
     decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
   }),
   henley: upper({
-    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .95, ease: .008, neck: -.018, extend: tails('jersey'),
+    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .95, worn: { depth: .009 }, ease: .008, neck: -.018, waist: waist(.013), extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
       binding(ctx, at, .018);
@@ -203,7 +207,7 @@ export const shirts = includePatterns({
   }),
   pique_polo: upper({
     collared: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
-    extend: tails('jersey'),
+    waist: waist(.013), extend: tails('jersey'),
     decorate(ctx) {
       poloCollar(ctx);
       placket(ctx, { dye: ctx.main, count: 2, length: .116 });
@@ -212,11 +216,11 @@ export const shirts = includePatterns({
   }),
   oxford_shirt: sewn('shirt', { weave: 'oxford', color: '#a7c7df', long: true }, oxford),
   pintuck_blouse: upper({
-    color: '#994f69', trim: '#75384e', weave: 'satin', long: true, sleeve: .64, ease: .016, neck: -.023, vee: .015, tucked: true,
+    color: '#994f69', trim: '#75384e', weave: 'satin', long: true, sleeve: .64, ease: .016, neck: -.023, vee: .015, tucked: true, waist: waist(.019, tails('blouse')),
     shape: gather, decorate: pintucks,
   }),
   camp_shirt: upper({
-    extend: tails('camp'),
+    waist: waist(.019), extend: tails('camp'),
     collared: true, color: '#bf724f', trim: '#985236', weave: 'linen', sleeve: .77, ease: .016, neck: -.022, vee: .071,
     decorate(ctx) {
       const at = neckline(ctx, true);
@@ -226,7 +230,7 @@ export const shirts = includePatterns({
     },
   }),
   western_shirt: upper({
-    collared: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
+    collared: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, worn: { turned: true }, ease: .009, neck: -.012, vee: .012, tucked: true, waist: waist(.018, tails('western')),
     decorate(ctx) {
       const at = neckline(ctx, true);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });
@@ -236,7 +240,7 @@ export const shirts = includePatterns({
     },
   }),
   breton: upper({
-    color: '#f3eddb', trim: '#152e50', weave: 'knit', long: true, sleeve: .50, ease: .014, neck: -.025, extend: tails('jersey'),
+    color: '#f3eddb', trim: '#152e50', weave: 'knit', long: true, sleeve: .50, worn: { depth: .009, finish: bretonFolds }, ease: .014, neck: -.025, waist: waist(.013), extend: tails('jersey'),
     decorate: breton,
   }),
 });

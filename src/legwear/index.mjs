@@ -1,8 +1,9 @@
 import { SkinnedMesh } from 'three';
 import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
-import { library as standardLibrary } from '../library/default-wardrobe.mjs';
+import { library as standardLibrary } from '../library/default.mjs';
 import { worldPoint } from '../math.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
 import { kneeFold } from './knee.mjs';
@@ -37,7 +38,7 @@ function part(id, pattern) {
     slots: Object.freeze(['legwear']),
     options: Object.freeze(['denier', 'color', 'sheen']),
     install({ figure, recipe, meta, options, own, addMesh }) {
-      if (meta.kind !== 'body' || meta.stage !== 'adult' || (recipe.age ?? 18) < 18 || (meta.age ?? 18) < 18) {
+      if (!isAdult(figure) || meta.kind !== 'body' || meta.stage !== 'adult' || (recipe.age ?? 18) < 18 || (meta.age ?? 18) < 18) {
         throw new RangeError('Legwear requires an adult base and an age of at least 18');
       }
       const { material, denier } = legwearMaterial(id, options, pattern);

@@ -17,17 +17,19 @@ import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
 import bsl from 'parametric-human/signs/bsl';
 import {
-  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createFootBiomechanics, createGroupActor, createIdleLife, createMeetingActor,
+  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
   createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTongueMotion, createTouch, createUmbrellaHold, createWeather, describeRider, describeWalker,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
-  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, raiseHeels, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
+  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleToes, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
+  samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
+import { FLOOR_POSTURES, FLOOR_SUPPORTS, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
 import { random, twister, utter } from './support/speech.mjs';
@@ -69,6 +71,15 @@ for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuou
     const plan = planSitToStand({ skeleton, direction, assistance });
     smooth(direction + ' ' + assistance, posed(t => evaluateSitToStandPose(skeleton, plan, t)), { to: plan.duration, ...touching });
   }
+});
+
+test('the way up from the floor and down to it is continuous with every support', () => {
+  for (const posture of FLOOR_POSTURES) for (const support of posture === 'deep_squat' ? ['none'] : FLOOR_SUPPORTS.slice(1)) {
+    const up = floorToStand(human, { from: posture, support });
+    smooth(`${posture} ${support}`, posed(t => up.sample(t)), { to: up.duration, step: 1 / 30, ...touching });
+  }
+  const down = standToFloor(human, { to: 'cross_legged', support: 'floor' });
+  smooth('down', posed(t => down.sample(t)), { to: down.duration, step: 1 / 30, ...touching });
 });
 
 // A joystick, and a tiller that goes to its stops, with a look over the shoulder.
@@ -452,16 +463,18 @@ test('every export is checked for continuity or has a reason not to be', async (
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion solveChestMotion stepBloodFlow stepBreathing',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
+    'models breath recovery, with continuity checked in breathing.test.mjs': 'planRecovery sampleRecovery',
+    'moves a built figure, habits.test.mjs and sitting-varieties.test.mjs check it': 'planDeskWork planHabit planLounging',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
-    'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
+    'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
     'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
-    'a relation between two quantities, or a measurement': `armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
+    'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
-    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
+    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `createDoor readDoor babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createDesk createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

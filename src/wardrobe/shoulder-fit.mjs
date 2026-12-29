@@ -2,6 +2,7 @@ import { Box3, MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { finish, poseGrid, shared, together, unsolved } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
+import { foldRelaxation } from './fold-relax.mjs';
 import { around, face, held, pick, raise, shoulderCrew, shoulderShell, skinned, tangled } from './shoulder-shell.mjs';
 import { lattice, tieCrew, ties } from './shoulder-ties.mjs';
 
@@ -124,7 +125,7 @@ function frames(points, index) {
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
 // detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
-export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, lifted = 0 }) {
+export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, long, lifted = 0 }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
   solveArmClearance(skeleton, { left: 0, right: 0 });
@@ -432,8 +433,9 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       // The arm goes up ahead of the body and outwards, as one lifts it.
       const { start } = source, end = reachable(corner, !side), spin = (end[2] - start[2] + 540) % 360 - 180, level = wanted;
       const way = part => source.turn([start[0] + part * (end[0] - start[0]), start[1] + part * (end[1] - start[1]), start[2] + part * spin]);
-      const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
-        ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part))));
+      const rise = fabric.relaxedSquash ? source.along.clone().applyQuaternion(way(1)).y : 1;
+      const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, rise, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
+        ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part)), rise));
       const joints = source.frames(way(far)), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
       function* lay(level) { moved[level] = yield* bakeAll(tied[level], solved, plain, joints, work.points); }
       yield* lay(level);
@@ -450,13 +452,14 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
         wanted = level;
         grid.around(turn, () => {});
       },
-      hang(level, lift) {
+      hang(level, lift, raised) {
         wanted = level;
-        parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) => part(mesh, ids, true, slips, points));
+        parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) =>
+          part(mesh, ids, true, slips, points, long && mesh === levels[level][0] && source.joint));
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape(level), lift * weight]));
         const plain = source.frames(source.turn(at));
-        parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), plain));
+        parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), plain, raised));
       },
       clear(level, wall) { for (const part of parts[level]) part.clear(wall); },
       release(level) { for (const part of parts[level] ?? []) part.release(); },
@@ -479,7 +482,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   // Hold a set of vertices, and store displacements against the chest in the
   // pattern by undoing the blend that will skin them. A shape lists for each
   // vertex how far it goes and, on a shaded part, how its normal changes.
-  function part(mesh, ids, shaded, slips, points) {
+  function part(mesh, ids, shaded, slips, points, joint) {
     const { geometry } = mesh;
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
@@ -491,6 +494,16 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     });
     const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 12);
     const D = new Float64Array(row * ids.length);
+    let soften;
+    if (joint) {
+      const p = new Vector3(), shares = new Map();
+      for (const i of ids) {
+        p.fromBufferAttribute(position, i);
+        const w = (1 - smoothstep(p.distanceTo(joint), .12, .20)) * smoothstep(p.x * sign(joint.x), .04, .09);
+        if (w) shares.set(i, w);
+      }
+      soften = foldRelaxation(mesh, shares.keys(), i => shares.get(i), .016);
+    }
     // How much of each vertex goes with the arm above the elbow.
     const upper = Float32Array.from(ids, i => smoothstep([0, 1, 2, 3].reduce((sum, j) => sum + (limb[joints[4 * i + j]] ? weights[4 * i + j] : 0), 0), .2, .6));
     function copy(from, to, back) {
@@ -501,7 +514,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       }
     }
     return {
-      hang(near, plain) {
+      hang(near, plain, raised) {
         const a = position.array, b = normal.array;
         copy(a, saved);
         if (shaded) copy(b, light);
@@ -542,6 +555,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
         }
         position.needsUpdate = true;
         if (shaded) normal.needsUpdate = true;
+        soften?.(raised);
       },
       // Move what lies past the middle of a closed elbow back to it.
       clear({ at, over, out, across, divide, closed, forearm }) {
@@ -661,7 +675,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
       fresh.fill(0);
       for (const [arm, side, rise] of up(level)) {
-        arm.hang(level, smoothstep(rise, -.86, -.42));
+        arm.hang(level, smoothstep(rise, -.86, -.42), smoothstep(rise, .16, .68));
         active[level].push([arm, side, smoothstep(rise, -.12, .12)]);
       }
     },

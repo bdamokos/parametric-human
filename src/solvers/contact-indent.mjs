@@ -2,9 +2,10 @@ import { readField, project, deform } from './contact-indent-field.mjs';
 import { cheekMobility } from './contact-indent-face.mjs';
 import { limitLayers } from './contact-indent-layers.mjs';
 import { paint, sample } from './contact-indent-mesh.mjs';
-import { releaseShared } from '../shared/own-geometry.mjs';
+import { acceptsFigureObject, knownFigure, mountGeometry, releaseShared, unmountGeometry } from '../shared/own-geometry.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 
-function readContact(contact) {
+function readContact(figure, contact) {
   const { mesh, under = [], clearance = .00025 } = contact;
   if (!Array.isArray(under)) throw new TypeError('Contact under must be a list of meshes, outermost first');
   const meshes = [mesh, ...under];
@@ -13,6 +14,9 @@ function readContact(contact) {
     const attrs = layer?.geometry?.attributes;
     if (!layer?.isMesh || !attrs?.position || !attrs.normal || attrs.position.count !== attrs.normal.count) {
       throw new TypeError('Contact needs triangle meshes with positions and normals');
+    }
+    if (!acceptsFigureObject(figure, layer) || layer.isSkinnedMesh && layer.skeleton !== figure.skeleton) {
+      throw new RangeError('Contact needs this figure’s own meshes or loose props with no figure owner');
     }
   }
   if (!Number.isFinite(clearance) || clearance < 0) throw new RangeError('Invalid contact clearance');
@@ -53,15 +57,15 @@ function indent({ meshes, field, clearance, shadow }, state, refinement, figure)
 
 // Draw after posing and remove the owned geometry before updating the pose again.
 export function createContactIndent(figure) {
-  if (figure?.meta?.stage !== 'adult' || (figure.recipe?.age ?? 18) < 18) {
+  if (!isAdult(figure) || !knownFigure(figure) || figure.disposed) {
     throw new RangeError('Contact indentation needs an adult figure');
   }
   const cache = new Map(), active = [];
   let disposed = false;
 
   function clear() {
-    for (const { mesh, source, geometry, box, sphere, culling } of active.splice(0)) {
-      if (mesh.geometry === geometry) mesh.geometry = source;
+    for (const { mesh, geometry, box, sphere, culling } of active.splice(0)) {
+      unmountGeometry(geometry);
       mesh.frustumCulled = culling;
       if (mesh.isSkinnedMesh) {
         mesh.boundingBox = box;
@@ -73,7 +77,7 @@ export function createContactIndent(figure) {
   return {
     apply(contacts) {
       if (disposed || figure.disposed) throw new Error('Contact indentation has been disposed');
-      const plan = contacts.map(readContact);
+      const plan = contacts.map(contact => readContact(figure, contact));
       clear();
       const state = new Map(), refinement = new Map(), ready = [];
       for (const { meshes: [mesh], field } of plan) {
@@ -95,9 +99,9 @@ export function createContactIndent(figure) {
         }
       }
       for (const posing of ready) {
-        const { mesh, geometry } = posing;
+        const { mesh, geometry, source, refresh } = posing;
         active.push({ ...posing, box: mesh.boundingBox, sphere: mesh.boundingSphere, culling: mesh.frustumCulled });
-        mesh.geometry = geometry;
+        mountGeometry(mesh, geometry, source, refresh);
         mesh.frustumCulled = false;
         if (mesh.isSkinnedMesh) mesh.boundingBox = mesh.boundingSphere = null;
       }

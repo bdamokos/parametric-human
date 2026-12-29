@@ -22,9 +22,9 @@ import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
 import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
-import { dents } from '../shared/own-geometry.mjs';
+import { dents, rememberFigure } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
-import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
+import { checkNailForce, expectNames, reflexOf } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
 
 const { asset } = contract;
@@ -35,10 +35,21 @@ const { asset } = contract;
 const ORDER = {
   read: ['chest', 'marks', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
-  surface: ['skin', 'optics', 'nails', 'feet', 'body-fat'],
+  surface: ['arms', 'skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
   finish: ['mouth', 'hands'],
 };
+
+// Whose a root or a mesh is, on the object itself and under a name that every copy
+// of this library knows. A clone does not take it along. shared/grown.mjs reads it.
+const STAGE = Symbol.for('parametric-human.stage');
+function claimParts(root, lod, stage) {
+  for (const part of [root, ...lod.flat()]) if (!part[STAGE]) Object.defineProperty(part, STAGE, { value: stage });
+}
+function refuseReflex(entry, { stage }) {
+  const kind = reflexOf(entry);
+  if (kind !== undefined && stage !== 'adult') throw new RangeError('The reflex ' + kind + ' is for adult figures only, and this one is a ' + stage);
+}
 
 // The steps of a phase as `{ id, run }` in their order. A feature gives one function, or several under names of their own.
 function steps(features, phase) {
@@ -100,6 +111,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  refuseReflex(r.pose ?? {}, native);
   const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
   if (!adult && gravity !== undefined) throw new RangeError('Configurable gravity is for adult figures');
   const worldGravity = gravity === undefined ? undefined : Object.freeze(resolveGravity(gravity).vector);
@@ -178,6 +190,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     }
   });
   for (const object of remove) object.removeFromParent();
+  claimParts(root, lod, native.stage);
   yield;
   const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
@@ -278,6 +291,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   };
   const uneven = steps(features, 'expression');
   function shapeFace(entry) {
+    refuseReflex(entry, native);
     let frame = { ...resting };
     // A played expression goes on top of the one the person has at rest.
     for (const [name, value] of Object.entries(entry.morphs ?? {})) {
@@ -457,11 +471,14 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     show(0);
     if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics), stance = Object.assign({}, ...steps(features, 'stand').map(({ id, run }) => run(facts, states.get(id))));
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, ...stance }, yield* restingHands(figure));
+    const fitted = { ...fit, heightScale: r.heightScale * scale, ...stance };
+    const pose = createPoseBridge(figure, fitted, yield* restingHands(figure));
+    for (const { id, run } of steps(features, 'poseBridge')) run(figure, fitted, states.get(id));
     // Aim the eyes of a posed figure and leave the rest as it is.
     figure.look = pose.look;
     posing = function* (entry) {
       checkNailForce(figure, entry);
+      refuseReflex(entry, native);
       const start = performance.now();
       figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
@@ -522,6 +539,8 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield* shapeLast();
     yield;
     motion.guard();
+    rememberFigure(figure);
+    claimParts(root, lod, native.stage);
     done = true;
     return figure;
   } finally {

@@ -49,7 +49,7 @@ The means follow published averages for African, Chinese, European, Korean, Kurd
 
 Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. Where a muscle ends in the skin, as in the smile fold and the frown, its pull adds to that. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
 
-Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner. From about 50 on fine lines spread over the whole face. They run with the smile fold on the cheeks and lie level on the forehead.
+Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. The smile fold bends round the corner of the mouth and fades beside the fold below it. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner. From about 50 on fine lines spread over the whole face. They run with the smile fold on the cheeks and lie level on the forehead.
 
 `human.skin.strain()` returns the same measure on the processor, one `Float32Array` for each LOD0 skin mesh. It holds three values for each vertex: pressure on lines across the face, pressure on lines that run down it, and the change of area.
 
@@ -145,9 +145,9 @@ const human = assembleHuman(base, {
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
-| `bruise` | 46 mm | Red, then blue and purple, then green and yellow, [by its age](fluids.md#bruises-grazes-and-cuts-over-days) |
-| `scrape` | 26 mm | Graze: fresh, crusted or healing |
-| `cut` | 24 mm | Shallow cut: fresh, crusted or healing |
+| `bruise` | 46 mm | For adults only. Red, then blue and purple, then green and yellow, [by its age](fluids.md#bruises-grazes-and-cuts-over-days) |
+| `scrape` | 26 mm | For adults only. Graze: fresh, crusted or healing |
+| `cut` | 24 mm | For adults only. Shallow cut: fresh, crusted or healing |
 | `callus` | 11 mm | Skin thickened by a tool or a pen: low, pale amber and uneven, with an edge towards the finger that runs out into the palm. [`handDetails`](hands.md#worn-joints-and-calluses) places a whole set |
 | `swollen_joint` | 17 mm | Tight, shiny, reddened skin over a finger joint |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |

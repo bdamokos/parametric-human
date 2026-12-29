@@ -155,6 +155,10 @@ export function* bodice(ctx, cover) {
     v.p.y = belt;
     return { a, ...v };
   }) : hem;
+  if (ctx.rise) for (const v of waist) {
+    v.p.y = belt + ctx.rise(v.p.z);
+    v.skin = spine[0];
+  }
   for (const v of waist) v.id = vertex(v.p, v.skin, 0);
   let row = waist;
   const lower = 24;
@@ -181,6 +185,7 @@ export function* bodice(ctx, cover) {
         p.lerp(seam.p.setY(h + belt), 1 - free);
         skin = mix(seam.skin, skin, free);
       }
+      if (ctx.rise) p.y += ctx.rise(p.z) * (1 - smoothstep(h, 0, .18));
       if (ctx.belly) {
         if (ctx.dip) p.y -= ctx.dip(p) * (1 - smoothstep(h, 0, .2));
         ctx.belly.clear(p, ctx.worn === 'ruched' ? ruche(a, p.y) * free : 0, ctx.spec.extend ? 1 : max(.1, free));
@@ -194,13 +199,14 @@ export function* bodice(ctx, cover) {
   // Sew the front and back across each shoulder. Each outside edge is
   // half of an armhole. Its lowest point coincides with the side seam.
   const sides = ['r', 'l'], armholes = [[], []], shoulderSeam = new Map();
+  const { setIn } = ctx.spec;
   const tailored = ctx.spec.weave === 'hopsack';
   // Carry the canvas as far as the sleeve head. With a soft shoulder
   // the cloth begins to roll onto the deltoid slightly before the seam.
   const fitted = tailored && isFitted(ctx);
   yield;
   const skinBelow = nearestSkin(ctx.body, .06);
-  const radius = shoulder.x + (fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
+  const radius = shoulder.x + (fitted ? .046 : setIn ? .040 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
   const top = span + (fitted ? .071 : tailored ? .062 : .050 + .006 * heavy);
   const last = section(pit);
   const split = .375;
@@ -229,13 +235,17 @@ export function* bodice(ctx, cover) {
         // Each section sweeps smoothly from the side seam into the
         // armscye. Preserve the full circumference of the first row
         // rather than flattening every transverse line at the chest.
+        // A coat carries the yoke out to the point of the shoulder. Keep
+        // the armhole shallow at the front and leave room for the blade.
         const hollow = fitted ? .021 : .023 + .006 * heavy;
-        const sideX = lerp(last.width, radius, t) - hollow * arch;
+        const scoop = setIn ? .009 : hollow;
+        const sideX = lerp(last.width, radius, t) - scoop * arch;
         const crown = tailored ? .082 : close ? .073 : (ctx.spec.long ? .080 : .082) + .010 * heavy;
+        const edgeShare = setIn ? smoothstep(amount, .58, 1) : 0;
         const progression = sin(amount * PI / 2);
         const turn = 1 - cos(amount * PI / 2) * (1 + (.25 + .135 * heavy) * progression ** 2);
-        const sideZ = lerp(mid, shoulder.z, t) + face * crown * arch;
-        p.x -= sign * arch * hollow * progression;
+        const sideZ = lerp(mid, shoulder.z, t) + face * lerp(crown, face > 0 ? .062 : .074, edgeShare) * arch;
+        p.x -= sign * arch * lerp(hollow, scoop, edgeShare) * progression;
         p.x = lerp(p.x, sign * sideX * amount, .35 * arch);
         const centre = lerp(base.p.z, seam.z, t ** 1.65);
         p.z = centre + turn * (sideZ - lerp(mid, shoulder.z, t ** 1.65));

@@ -143,7 +143,10 @@ test('the worn colliders follow what the figure wears, on the joints that carry 
     const human = assembleHuman(base, { hair: 'long', ...outfits[outfit] });
     const worn = extractWornColliders(human), all = extractHairColliders(human);
     // A renamed material or a lost socket transform would drop or misplace these.
-    for (const kind of kinds) assert.ok(worn.some(c => c.kind === kind), outfit + ' gives a ' + kind);
+    for (const kind of kinds) {
+      const parts = worn.filter(c => c.kind === kind);
+      assert.ok(parts.length && parts.every(c => c.thin), outfit + ' gives a swept ' + kind);
+    }
     assert.deepEqual(all.filter(c => c.kind).map(c => c.name), worn.map(c => c.name), 'extractHairColliders includes them');
     for (const c of worn) {
       assert.ok(human.bones[c.bone] && [...c.a, ...c.b].every(Number.isFinite) && c.radius > .004 && c.radius < .05, outfit + ' ' + c.name);

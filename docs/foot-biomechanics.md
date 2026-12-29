@@ -20,7 +20,7 @@ Call `update()` after everything else that moves the figure. It is a function of
 
 | | Effect |
 | --- | --- |
-| `createFootBiomechanics(human, { ground = 0 })` | `ground` is a height in metres, a callback `(x, z)` or an object with `height`, as for [walking](walking.md). Shoes, socks and children are refused |
+| `createFootBiomechanics(human, { ground = 0 })` | `ground` is a height in metres, a callback `(x, z)` or an object with `height`, as for [walking](walking.md). The figure must be an adult with visible toes. With [open footwear](open-footwear.md), the toes use the insole of each fitted shoe as support. |
 | `update({ l, r })` | Shapes both feet and returns a report for each |
 | `dispose()` | Gives the figure its feet back as modelled. Call it before `human.dispose()` |
 

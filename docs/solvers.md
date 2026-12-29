@@ -19,6 +19,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
+| `planRecovery`, `sampleRecovery` | [Getting the breath back](life.md#getting-the-breath-back) after an effort |
 | `sampleBreathing`, `stepBreathing`, `solveSoftTissue`, `createTissueMotion` | [Respiration, compression profiles and reversible motion](life.md) |
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
@@ -32,7 +33,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
 | `createTouch(human)` | [Touch, rest, press or stroke](touch.md) on named places of the face, body, clothes and the other hand |
 | `slingArm(figure, { side, height }, pose)` | The pose of [an arm in a sling](sling.md#the-pose) |
-| `createLandmarkContact(human)` | [Touch, press, brush or hold a landmark](landmark-contact.md) by name, with a hand that suits it and a report of the contact |
+| `createLandmarkContact(human)` | [Touch, press, brush or hold a landmark](landmark-contact.md) by name, with a hand that suits it and a report of the contact. From `parametric-human/solvers/landmark-contact` |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |
@@ -40,7 +41,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking), on a level floor or on [real ground](walking.md). |
-| `createFootBiomechanics(human, { ground })`, `raiseHeels`, `sampleToes` | [Bare feet that give way](foot-biomechanics.md): the arch under weight, pads that press flat, heels that rise and toes that grip |
+| `createFootBiomechanics(human, { ground })`, `raiseHeels`, `sampleToes` | [Bare feet that give way](foot-biomechanics.md): the arch under weight, pads that press flat, heels that rise and toes that grip. From `parametric-human/solvers/foot-biomechanics` |
 | `createArrival(human, { route, seed })` | A walk that [ends in a stance](life.md#arrive-and-stand) and goes on as idle motion |
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
@@ -149,6 +150,7 @@ function walk(seconds) {
 
 - `speed` is the desired cruise speed in m/s. Short routes and tight bends slow the figure down. The default is `sqrt(0.22 × 9.81 × L)`, where `L` is the measured hip-to-ankle length. Pass `legLength` in place of `skeleton` to plan offline. Replan after a scale change.
 - `walker` says what the person can do: `{ age: 80 }`, a comfortable speed, leg strength, stiff joints, caution or one weaker side. See [the walker](walking.md#the-walker).
+- `mood` walks tired, hurried, cold, relaxed, confident or sad, or a mix of them. See [moods](walking.md#moods).
 - `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement). A number from 0 for a child to 1 for an adult gives the walk of a teenager.
@@ -171,6 +173,41 @@ The phase sequence follows [Perry’s description of normal gait](https://www.oa
 - [Fukuchi, Fukuchi and Duarte (2018)](https://doi.org/10.7717/peerj.4640) provide [normalised joint angles](https://doi.org/10.6084/m9.figshare.5722711). Across the 42 available comfortable overground records, averaging the two sides gives about 15° knee flexion at 15% of the stride and 62° at 75%.
 - [Schreiber and Moissenet (2019)](https://doi.org/10.1038/s41597-019-0124-4) provide [whole-body marker trajectories](https://doi.org/10.6084/m9.figshare.7734767). The usual-speed trials informed the lateral shift, vertical excursion and opposing shoulder and pelvic rotations. The breadth adjustment is an animation choice informed by [whole-body gait variation](https://pubmed.ncbi.nlm.nih.gov/25548119/).
 - [Walking on real ground](walking.md#compared-with-recorded-people) compares the current figure with recorded stops, stairs, ramps and ages, and lists those sources.
+
+## White cane navigation
+
+`createCaneWalk` layers a mobility cane over an adult walking route. Give it the prop factory, add `prop` to the scene and sample the controller in seconds. Blind and low-vision travellers use the cane to read the surface ahead as they walk. The travel technique and which hand holds the cane are choices for the character.
+
+```js
+import { createWhiteCane } from 'parametric-human/props/white-cane';
+import { createCaneWalk } from 'parametric-human/solvers/white-cane';
+
+function caneRoute(human, scene) {
+  const walk = createCaneWalk(human, {
+    createProp: createWhiteCane,
+    side: 'left',
+    technique: 'constant-contact',
+    cane: { variant: 'folding', tip: 'roller' },
+    targetPos: { x: 0, z: 4 },
+    ground: (x, z) => z < 1.8 ? 0 : .12,
+    tactile: (x, z) => Math.abs(x) < .7 && z >= 2.8 && z < 3.25,
+  });
+  scene.add(walk.prop);
+  return walk;
+}
+```
+
+- **Travel.** The default `technique: 'two-point'` taps at opposite heel strikes and brings the tip to centre for pivots and stops. `'constant-contact'` sweeps along the surface, just outside the shoulders, with the opposite foot landing at each reversal. The wrist guides the sweep. The roller turns around the cane shaft in proportion to the part of the sweep it can roll through. It can slide forward as the traveller advances. The cane is fitted to the figure's stance height and reach. Use `length` in metres for a specified fit.
+- **Prop.** `createWhiteCane` accepts `variant: 'rigid'` or `'folding'`, and `tip: 'roller'`, `'pencil'` or `'ball'`. Set `lod` to 0 for close-up, 1 for mid-distance or 2 for distant views. The explicit variants have a rubber grip, wrist loop and white and red visibility tape. The folding cane has four sections and can be created with `folded: true` for carrying or storage. The origin is at the grip and the open shaft runs down local −Y. Use the open cane for walking. Calling the factory without variant or tip options gives the telescoping-collar cane with its rounded nylon tip.
+- **Surface changes.** Constant contact checks sharp rises and drops in `ground` by default. Supply `tactile(x, z)` to mark detectable paving. The walker comes to double support and feels the change with the tip before stepping on. `detect` overrides the default feature checks. The solver reads a height field and a tactile footprint. Use a foot-traversable route and keep a carried bag beside the opposite hand.
+- **Time.** `sample(seconds)` can seek in any order. Sample times, `duration`, and the times in `taps` and `events` include pauses. The underlying footstep `plan` and the sample's `walkTime` use the walking clock. Each event gives the surface kind, world-space point, and `found`, `pause` and `resume` times. `dispose()` removes and releases the cane.
+
+### Orientation and mobility references
+
+- [Able Australia's orientation and mobility guide, page 6](https://ableaustralia.org.au/wp-content/uploads/2020/11/Deafblind-Orientation-and-Mobility-Best_Practice_Principles-Leaflet-Updated-20-11-2020.pdf#page=6) describes alternating the cane with foot contact for both techniques and keeping the arc just outside the shoulders. The constant-contact arc here extends 2.5 cm past each shoulder, the allowance in the [ESC Region 17 guide to basic O&M techniques](https://www.esc17.net/upload/page/0179/Basic%20O%20and%20M%20Guide%20Techniques.pdf#page=3).
+- The [study of cane tips and drop-off detection](https://pmc.ncbi.nlm.nih.gov/articles/PMC3013374/) describes the contact and release cues behind drop-off detection and compares techniques and tips. [Kim and colleagues' cane-length and arc-width study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5737748/) discusses fitting the cane to the traveller and the effect of exaggerated sweep widths.
+- [APH ConnectCenter's guide to cane tips](https://aphconnectcenter.org/familyconnect/education/ecc/orientation-and-mobility/om-whats-in-a-tip-a-cane-tip-that-is/) describes the rounded marshmallow roller and the uses of pencil and ball tips. [The Carroll Center for the Blind](https://carroll.org/product/ambutech-marshmallow-roller-tip/) describes the bearing aligned with the shaft.
+- [A study of guided-touch instruction](https://link.springer.com/article/10.1007/s10746-023-09690-6) documents feeling the face of a rising kerb and drawing the tip up it. [Sauerburger](https://www.sauerburger.org/JVIBcane.html) describes extending the cane over a descending kerb to feel the change at the wrist. The 0.72 s check is an animation choice. [Lighthouse Guild](https://lighthouseguild.org/news/detectable-warning-surfaces-and-their-importance-to-pedestrians-everywhere/) describes using tactile paving as a route cue.
 
 ## Chair transfers
 

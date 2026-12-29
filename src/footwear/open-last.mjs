@@ -2,7 +2,8 @@
 import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { shareGeometry, releaseShared } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { upload } from '../shared/upload.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -230,25 +231,30 @@ export function contours(points, last, seat, ankleTop) {
     ankles.set(key, value);
     return value;
   }
-  // The toe web is concave, unlike the saddle above it. Find a narrow
-  // channel through the actual toe walls for the flexible post.
-  function toeSlot(x, z, floor, ceiling) {
-    let best = { x, z }, nearest = Infinity;
-    for (const advance of [0, .0015, -.0015, .003, -.003, .005, -.005, .008]) {
-      const station = z + advance, spans = [];
-      for (const cut of [station - .0006, station, station + .0006]) {
-        const crosses = acrossAt(cut);
-        for (let i = 0; i < crosses.length; i += 2) {
-          const a = crosses[i], b = crosses[i + 1];
-          const lo = a.y < b.y ? a : b, hi = lo === a ? b : a;
-          if (hi.y < floor || lo.y > ceiling || Math.min(a.x, b.x) > x + .008 || Math.max(a.x, b.x) < x - .008) continue;
-          const span = Math.max(.000001, hi.y - lo.y);
-          const start = lerp(lo.x, hi.x, unit((floor - lo.y) / span));
-          const end = lerp(lo.x, hi.x, unit((ceiling - lo.y) / span));
-          spans.push([Math.min(start, end) - .0007, Math.max(start, end) + .0007]);
-        }
+  // The web is concave, so use the actual toe walls instead of a hull.
+  const normalSteps = [0, .0015, -.0015, .003, -.003, .005, -.005, .008];
+  function toeWalls(x, station, floor, ceiling, reach, pad) {
+    const spans = [];
+    for (const cut of [station - pad, station, station + pad]) {
+      const crosses = acrossAt(cut);
+      for (let i = 0; i < crosses.length; i += 2) {
+        const a = crosses[i], b = crosses[i + 1];
+        const lo = a.y < b.y ? a : b, hi = lo === a ? b : a;
+        if (hi.y < floor || lo.y > ceiling || Math.min(a.x, b.x) > x + reach + .0025 ||
+            Math.max(a.x, b.x) < x - reach - .0025) continue;
+        const span = Math.max(.000001, hi.y - lo.y);
+        const start = lerp(lo.x, hi.x, unit((floor - lo.y) / span));
+        const end = lerp(lo.x, hi.x, unit((ceiling - lo.y) / span));
+        spans.push([Math.min(start, end) - pad, Math.max(start, end) + pad]);
       }
-      spans.sort((a, b) => a[0] - b[0]);
+    }
+    return spans.sort((a, b) => a[0] - b[0]);
+  }
+  function toeSlot(x, z, floor, ceiling) {
+    let best, nearest = Infinity;
+    const reach = .0055;
+    for (const advance of normalSteps) {
+      const station = z + advance, spans = toeWalls(x, station, floor, ceiling, reach, .0007);
       let low = Infinity, high = -Infinity, next = x;
       for (const [left, right] of spans) {
         if (left > high) {
@@ -259,14 +265,96 @@ export function contours(points, last, seat, ankleTop) {
       }
       if (x >= low && x <= high) next = Math.abs(x - low) < Math.abs(x - high) ? low : high;
       const score = Math.hypot((next - x) * 1.25, advance);
-      if (Math.abs(next - x) > .0055 || score >= nearest) continue;
+      if (Math.abs(next - x) > reach || score >= nearest) continue;
       best = { x: next, z: station };
       nearest = score;
       if (score === 0) break;
     }
-    return best;
+    return best ?? { x, z };
   }
-  return { section, rear, ankle, toeSlot };
+  // Fit a flat post in the gaps between actual cross-section walls. Its
+  // endpoint belongs to the strap junction, so only the shaft can bow forward.
+  function toePath(x, z, base, fork, rings, radius) {
+    const slices = new Map(), widths = new Map(), reach = .009;
+    const cuts = [-1, -.87, -.5, 0, .5, .87, 1]
+      .map(t => [radius.z * t, .00018 + radius.x * Math.sqrt(1 - t * t)]);
+    function walls(y, station) {
+      const key = Math.round(y * 1e6);
+      if (!slices.has(key)) {
+        const edges = horizontal(y, 0), nearby = [];
+        for (let i = 0; i < edges.length; i += 2) {
+          const a = edges[i], b = edges[i + 1];
+          if (Math.max(a.z, b.z) >= z - .007 && Math.min(a.z, b.z) <= z + .021) nearby.push(a, b);
+        }
+        slices.set(key, nearby);
+      }
+      const edges = slices.get(key), hits = [];
+      for (let i = 0; i < edges.length; i += 2) {
+        const a = edges[i], b = edges[i + 1];
+        if ((a.z >= station) !== (b.z >= station)) hits.push(lerp(a.x, b.x, (station - a.z) / (b.z - a.z)));
+      }
+      return hits.sort((a, b) => a - b).filter((value, i, sorted) => !i || value - sorted[i - 1] > 1e-7);
+    }
+    function blocked(y, station) {
+      const key = Math.round(y * 1e6) + '/' + Math.round(station * 1e6);
+      if (widths.has(key)) return widths.get(key);
+      const spans = [];
+      for (const [advance, pad] of cuts) {
+        const hits = walls(y, station + advance);
+        for (let i = 0; i + 1 < hits.length; i += 2) spans.push([hits[i] - pad, hits[i + 1] + pad]);
+      }
+      spans.sort((a, b) => a[0] - b[0]);
+      widths.set(key, spans);
+      return spans;
+    }
+    const clear = (x, y, z) => !blocked(y, z).some(([a, b]) => x > a && x < b);
+    const straight = Array.from({ length: rings + 1 }, (_, j) => ({ x, y: lerp(base, fork, j / rings), z }));
+    const between = (from, x, y, z) => [.25, .5, .75].every(t => clear(lerp(from.x, x, t),
+      lerp(from.y, y, t), lerp(from.z, z, t)));
+    if (straight.every(({ x, y, z }, i) => clear(x, y, z) &&
+      (!i || between(straight[i - 1], x, y, z)))) return straight;
+    const root = { x, y: base, z, cost: 0 };
+    let row = [root];
+    for (let j = 1; j <= rings; j++) {
+      const y = lerp(base, fork, j / rings), next = [];
+      function join(here, station) {
+        const cost = .2 * ((here - x) ** 2 + (station - z) ** 2);
+        let best;
+        if (!clear(here, y, station)) return;
+        for (const previous of row) {
+          const turn = (here - previous.x) ** 2 + (station - previous.z) ** 2;
+          if (turn > .005 ** 2) continue;
+          const total = previous.cost + cost + 3 * turn;
+          if (best && total >= best.cost) continue;
+          if (!between(previous, here, y, station)) continue;
+          best = { x: here, y, z: station, cost: total, previous };
+        }
+        if (best) next.push(best);
+      }
+      if (j === rings) join(x, z);
+      else for (let mm = -4; mm <= 18; mm++) {
+        const station = z + .001 * mm;
+        let low = x - reach;
+        const spans = blocked(y, station);
+        for (const [left, right] of [...spans, [Infinity, Infinity]]) {
+          const high = Math.min(x + reach, left);
+          if (low < high) {
+            const here = clamp(x, low, high), middle = (low + high) / 2;
+            join(here, station);
+            if (high - low < .003 && Math.abs(here - middle) > .0001) join(middle, station);
+          }
+          low = Math.max(low, right);
+          if (low >= x + reach) break;
+        }
+      }
+      if (!next.length) return;
+      row = next;
+    }
+    const path = [];
+    for (let ring = row[0]; ring; ring = ring.previous) path.push(ring);
+    return path.reverse();
+  }
+  return { section, rear, ankle, toeSlot, toePath };
 }
 
 export function sampleSkin(last) {
@@ -344,10 +432,13 @@ function heelRelief(source, vertices, lasts) {
 // skin weights and nail meshes intact, even while the shoe is detached.
 export function skinFit(figure, lasts) {
   const left = lasts.left, right = lasts.right, copies = new Map();
-  const meshList = figure.lod.flat().filter(mesh => mesh === skinMesh([mesh]) || mesh.name.endsWith('_toenails'));
+  const meshList = new Set(figure.lod.flat().filter(mesh => mesh === skinMesh([mesh]) || mesh.name.endsWith('_toenails')));
   let past = [];
-  function follow(mesh, before, after) {
-    for (const worn of figure.plugins.values()) worn.followFootFit?.(mesh, before, after);
+  function follow(mesh) {
+    const { geometry } = mesh, base = baseGeometry(geometry);
+    for (const worn of figure.plugins.values()) {
+      worn.followFootFit?.(mesh, base.attributes.position, geometry === base ? undefined : geometry.attributes.position);
+    }
   }
   function own(mesh) {
     const source = mesh.geometry, geometry = shareGeometry(source);
@@ -382,35 +473,51 @@ export function skinFit(figure, lasts) {
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
         tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
     }
-    mesh.geometry = geometry;
-    const result = { source, geometry, changes };
-    copies.set(mesh, result);
-    return result;
+    const copy = { source, geometry, changes };
+    mountGeometry(mesh, geometry, source, active => {
+      drawShape(copy, active);
+      if (mesh.geometry === geometry) follow(mesh);
+    });
+    copies.set(mesh, copy);
+    return copy;
+  }
+
+  function versions({ source: { attributes: { position, normal } } }) {
+    return [position.data?.version ?? position.version, normal.data?.version ?? normal.version];
+  }
+
+  function drawShape(copy, active) {
+    const { source, geometry, changes } = copy, { position, normal } = geometry.attributes;
+    copyShape(geometry, source);
+    if (active) for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
+      const f = past[side], t = past[side + 2];
+      position.setXYZ(i, position.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
+        position.getY(i) + f * dy + (heel?.delta.y ?? 0), position.getZ(i) + t * tendon + (heel?.delta.z ?? 0));
+      p.fromBufferAttribute(normal, i);
+      if (heel) p.add(heel.normal).sub(heel.axis);
+      p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
+      normal.setXYZ(i, p.x, p.y, p.z);
+    }
+    upload(position);
+    upload(normal);
+    copy.versions = versions(copy);
   }
 
   function apply(fit, tension) {
     const next = [fit.left, fit.right, tension.left, tension.right];
-    if (next.every((v, i) => v === past[i])) return;
+    const sameFit = next.every((v, i) => v === past[i]);
     past = next;
-    for (const mesh of new Set(meshList)) {
-      const { source, geometry, changes } = copies.get(mesh) ?? own(mesh);
-      const { position, normal } = geometry.attributes, a = source.attributes.position, b = source.attributes.normal;
-      for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
-        const f = next[side], t = next[side + 2];
-        position.setXYZ(i, a.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
-          a.getY(i) + f * dy + (heel?.delta.y ?? 0), a.getZ(i) + t * tendon + (heel?.delta.z ?? 0));
-        if (heel) p.copy(heel.normal);
-        else p.fromBufferAttribute(b, i);
-        p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
-        normal.setXYZ(i, p.x, p.y, p.z);
-      }
-      position.needsUpdate = normal.needsUpdate = true;
-      follow(mesh, a, position);
+    for (const mesh of meshList) {
+      const copy = copies.get(mesh) ?? own(mesh);
+      if (sameFit && copy.versions && versions(copy).every((v, i) => v === copy.versions[i])) continue;
+      drawShape(copy, true);
+      shapeChanged(copy.geometry);
+      follow(mesh);
     }
   }
+
   function dispose() {
     for (const [mesh, { source, geometry }] of copies) {
-      if (mesh.geometry === geometry) mesh.geometry = source;
       releaseShared(geometry, source);
       follow(mesh);
     }

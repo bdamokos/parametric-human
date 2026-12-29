@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { Bone, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
+import { rememberFigure } from '../src/shared/own-geometry.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
-const adult = { meta: { stage: 'adult' }, recipe: { age: 38 } };
+const adult = assembleHuman(syntheticHuman(), { level: 'crowd' });
+after(() => adult.dispose());
 const v = (x, y, z) => new Vector3(x, y, z);
 const close = (a, b, epsilon = 1e-6) => assert.ok(Math.abs(a - b) <= epsilon, a + ' differs from ' + b);
 
@@ -103,7 +107,12 @@ test('a deep fabric press limits the shoulder while preserving a curved crown an
 
 test('a cheek press stays within a fingertip footprint and reverses its small shear fold', () => {
   const mesh = patch(), source = mesh.geometry, control = createContactIndent(adult);
-  const face = mark(mesh, { kind: 'face', radii: [.031, .035], tangent: [1, 0, 0], penetration: .003 });
+  const eye = adult.bones.eye_l.getWorldPosition(v()), mouth = adult.bones.tongue_04.getWorldPosition(v());
+  // Centre the patch in the mobile cheek, below the eye and above the jaw.
+  const cheek = v(eye.x, eye.y + .8 * (mouth.y - eye.y), mouth.z);
+  mesh.position.copy(cheek);
+  mesh.updateMatrixWorld(true);
+  const face = mark(mesh, { kind: 'face', point: cheek, radii: [.031, .035], tangent: [1, 0, 0], penetration: .003 });
   const [result] = control.apply([{ ...face, shear: .8 }]);
   assert.equal(result.scale, 1);
   const positive = mesh.geometry.attributes.position.array.slice(), center = 24 * 49 + 24;
@@ -122,7 +131,7 @@ test('a cheek press stays within a fingertip footprint and reverses its small sh
   close(negative.getX(center), -positive[3 * center]);
   close(negative.getZ(left), positive[3 * right + 2]);
   control.apply([{ ...face, presser: 'pillow', shear: 0 }]);
-  assert.ok(heightAt(mesh, .02, 0) < -.0005, 'a pillow has a broader compression footprint');
+  assert.ok(heightAt(mesh, cheek.x + .02, cheek.y) - cheek.z < -.0005, 'a pillow has a broader compression footprint');
   control.dispose();
 });
 
@@ -137,7 +146,9 @@ test('facial contact leaves the orbital rim and mandibular border still', () => 
   const scene = new Group(), mesh = patch();
   scene.add(head, mesh);
   scene.updateMatrixWorld(true);
-  const skeleton = new Skeleton(Object.values(bones)), control = createContactIndent({ ...adult, bones, skeleton });
+  const skeleton = new Skeleton(Object.values(bones)), figure = { meta: adult.meta, root: scene, bones, skeleton };
+  rememberFigure(figure);
+  const control = createContactIndent(figure);
   const point = [.035, .003, 0];
   const face = mark(mesh, { kind: 'face', point, tangent: [0, 1, 0], penetration: .0026, shear: .7 });
   const [cheek] = control.apply([face]);
@@ -188,7 +199,9 @@ test('posed displacement and normals pass through a two-bone blend and a morph',
   const center = 12 * 25 + 12, world = i => mesh.getVertexPosition(i, v()).applyMatrix4(mesh.matrixWorld);
   const origin = world(center), tangent = world(center + 1).sub(origin).normalize();
   const normal = tangent.clone().cross(world(center - 25).sub(origin)).normalize();
-  const control = createContactIndent(adult);
+  const figure = { meta: adult.meta, root: parent, skeleton: mesh.skeleton };
+  rememberFigure(figure);
+  const control = createContactIndent(figure);
   const [result] = control.apply([mark(mesh, { point: origin, normal, tangent, kind: 'skin' })]);
   assert.ok(result.depth > .002);
   assert.ok(world(center).distanceTo(origin.clone().addScaledVector(normal, -result.depth)) < 1e-7);
@@ -204,4 +217,22 @@ test('posed displacement and normals pass through a two-bone blend and a morph',
 test('minor figures are rejected before mesh access', () => {
   for (const stage of ['baby', 'child', 'teen']) assert.throws(() => createContactIndent({ meta: { stage } }), /adult/);
   assert.throws(() => createContactIndent({ ...adult, recipe: { age: 17 } }), /adult/);
+});
+
+test('contact checks every layer before applying it and refuses foreign or ownerless skin', t => {
+  const stranger = assembleHuman(syntheticHuman(), { level: 'crowd' }), control = createContactIndent(adult);
+  t.after(() => { control.dispose(); stranger.dispose(); });
+  const room = new Group(), cushion = patch(), ownerless = new SkinnedMesh(cushion.geometry, cushion.material);
+  room.add(cushion);
+  const [outside, inside] = stranger.lod.map(level => level.find(mesh => mesh.isSkinnedMesh));
+  const local = adult.lod[1].find(mesh => mesh.isSkinnedMesh);
+  const source = cushion.geometry;
+  assert.throws(() => control.apply([mark(cushion), mark(outside)]), /own meshes/);
+  assert.throws(() => control.apply([mark(cushion, { under: [inside] })]), /own meshes/);
+  assert.throws(() => control.apply([mark(ownerless)]), /own meshes/);
+  assert.equal(cushion.geometry, source);
+  inside.removeFromParent();
+  assert.throws(() => control.apply([mark(inside)]), /own meshes/);
+  control.apply([mark(local, { penetration: 0 }), mark(cushion)]);
+  assert.notEqual(cushion.geometry, source);
 });

@@ -363,10 +363,10 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       return palmOff(skeleton, side, wrap);
     };
     const far = ([deep, ...turned]) => Math.hypot(deep, ...turned.map(x => .04 * x));
-    let laid = palmOff(skeleton, side, wrap), off = press(laid);
-    for (let pass = 0; pass < 6 && far(off) > .002; pass++) {
-      const next = laid.map((x, i) => clamp(x + .7 * off[i], i ? -.5 : -.05, i ? .5 : .05)), left = press(next);
-      if (far(left) < far(off)) [laid, off] = [next, left]; else break;
+    let laid = [0, 0, 0], off = press(laid), step = .7;
+    for (let pass = 0; pass < 6 && far(off) > .001; pass++) {
+      const next = laid.map((x, i) => clamp(x + step * off[i], i ? -.5 : -.05, i ? .5 : .05)), left = press(next);
+      if (far(left) < far(off)) [laid, off] = [next, left]; else step /= 2;
     }
     press(laid);
     start();
@@ -647,7 +647,7 @@ function layOn(skeleton, side, shape) {
   }
 }
 // How far a finger that holds on presses into a sleeve, in metres.
-const PRESS = .001;
+const PRESS = .0005;
 // Each finger closes link by link until it lies on that sleeve. An arm that is
 // held at a slant is nearer to some fingers than to others.
 function laidRound(skeleton, side, shape, loose) {
@@ -661,19 +661,24 @@ function laidRound(skeleton, side, shape, loose) {
   const bent = () => shape.map((value, i) => { const { digit, control } = model.angles[i], f = FINGERS.indexOf(digit), l = links.indexOf(control); return f < 0 || l < 0 ? value : value * closed[f][l]; });
   // A link stops once it or a further one lies on the cloth, and the next goes on.
   const beyond = [['proximal.pad', 'middle.pad', 'pad', 'tip'], ['middle.pad', 'pad', 'tip'], ['pad', 'tip']];
-  const going = FINGERS.map(() => 0);
-  for (let pass = 0; pass < 60 && going.some(l => l < 3); pass++) {
-    const last = closed.map(x => [...x]);
-    going.forEach((l, f) => { for (let i = l; i < 3; i++) closed[f][i] += .08; });
-    poseSkin(skin, bent());
-    going.forEach((l, f) => {
-      if (l > 2) return;
-      const lies = beyond[l].some(name => { const p = at(place(FINGERS[f] + '.' + name)); return p.along > 0 && p.along < 1 && p.out < p.sleeve - give(p) - PRESS; });
-      if (lies) { closed[f] = last[f]; going[f]++; } else if (closed[f][l] > 1.7) going[f]++;
-    });
-  }
-  // Neighbours lie side by side.
+  const close = going => {
+    for (let pass = 0; pass < 60 && going.some(l => l < 3); pass++) {
+      const last = closed.map(x => [...x]);
+      going.forEach((l, f) => { for (let i = l; i < 3; i++) closed[f][i] += .08; });
+      poseSkin(skin, bent());
+      going.forEach((l, f) => {
+        if (l > 2) return;
+        const lies = beyond[l].some(name => { const p = at(place(FINGERS[f] + '.' + name)); return p.along > 0 && p.along < 1 && p.out < p.sleeve - give(p) - PRESS; });
+        if (lies) { closed[f] = last[f]; going[f]++; } else if (closed[f][l] > 1.7) going[f]++;
+      });
+    }
+  };
+  close(FINGERS.map(() => 0));
+  // Neighbours lie side by side. One that opens for its neighbour at the knuckle
+  // comes back to the cloth with its further links.
+  const knuckles = closed.map(([first]) => first);
   for (const f of [1, 2, 3, 2, 1, 0]) for (const g of [f - 1, f + 1]) if (g in closed) for (let l = 0; l < 3; l++) closed[f][l] = Math.min(closed[f][l], closed[g][l] + .35);
+  close(closed.map(([first], f) => first < knuckles[f] ? 1 : 3));
   // The thumb lies beside them, opened as far as the sleeve asks.
   shape = bent();
   const open = { abduct: -32, flex: -6, roll: 0, mcp: 0, ip: 0 }, thumb = u => shape.map((value, i) => { const { digit, control } = model.angles[i]; return digit !== 'thumb' ? value : loose[i] + u * ((open[control] ?? 0) / degrees - loose[i]); });

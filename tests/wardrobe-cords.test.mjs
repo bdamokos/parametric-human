@@ -8,6 +8,9 @@ import { cordMotion } from '../src/solvers/garment-cords.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+import { enableFootwearResponse } from 'parametric-human/wardrobe/footwear';
+
+enableFootwearResponse();
 
 const cords = figure => motionPanels(figure).filter(p => p.kind === 'cords');
 const ring = (c, i) => c.start + c.sides * i;
@@ -66,7 +69,9 @@ for (const id of ['runner', 'derby']) {
     const standing = position.array.slice();
     motion.step(1 / 60);
     figure.setPose({ joints: { ankle_l: { flex: 18 } } });
-    assert.deepEqual(position.array, base);
+    // A pose puts the laces back. It also lets the foam of a raised sole swell.
+    const posed = position.array.slice();
+    for (const c of data) for (let i = c.start; i < ring(c, c.rings); i++) assert.equal(shift(position, base, i).length(), 0);
     motion.step(1 / 60);
     const free = new Set();
     for (const foot of [1, -1]) for (const loop of [true, false]) {
@@ -82,10 +87,10 @@ for (const id of ['runner', 'derby']) {
       }
     }
     for (let i = 0; i < position.count; i++) {
-      if (!free.has(i)) assert.equal(shift(position, base, i).length(), 0, 'fixed lace or shoe moved');
+      if (!free.has(i)) assert.equal(shift(position, posed, i).length(), 0, 'fixed lace or shoe moved');
     }
     motion.reset();
-    assert.deepEqual(position.array, base);
+    assert.deepEqual(position.array, posed);
   });
 }
 

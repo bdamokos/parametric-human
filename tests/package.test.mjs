@@ -28,6 +28,7 @@ test('the tables of the contract page name every export and field, and nothing t
   const table = heading => page.split('\n' + heading + '\n')[1].match(/(?:^\|.*\n)+/m)[0].trim().split('\n').slice(2).map(row => row.split('|').slice(1, -1));
   const names = cell => [...cell.matchAll(/`([\w$]+)(?=[`(:.])/g)].map(([, name]) => name);
   const paths = Object.fromEntries(table('## Package exports').map(([path, cell]) => [path.trim().replace(/^`parametric-human(.*)`$/, '.$1'), names(cell)]));
+  // Some solvers have an entry of their own only, so that nobody loads them by accident.
   for (const [path, list] of Object.entries(exports)) if (path.startsWith('./solvers/')) paths['./solvers'].push(...list.filter(name => exports['./solvers'].includes(name)));
   for (const [path, list] of Object.entries(exports)) assert.deepEqual([...new Set(paths[path])].sort(), [...list].sort(), path);
   for (const [heading, fields] of [['## Assembling a human', recipe], ['### Pose entries', poseEntry]]) {
@@ -86,7 +87,9 @@ body-envelope
 body-zones
 cloth
 cloth-shading
+door-geometry
 fingertips
+grown
 gravity
 hair-motion
 hair-surface
@@ -103,8 +106,8 @@ hinge-fold
 hung
 lap-hands
 limb-rig
-lowest
 lip-edge
+lowest
 nail-reach
 object-fields
 options

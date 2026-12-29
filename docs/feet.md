@@ -54,7 +54,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-The big nail is about 14 mm wide, the little one 5 to 6 mm. Past an [age](ageing.md) of 60 the plates turn thicker, yellower and duller, with coarser ridges. The nails are drawn at the detailed level of a figure with skin maps, so not at `crowd`. Wardrobe shoes omit the nails. With [open footwear](open-footwear.md) the plates stay on the toes. With `toenails` the ends of the toes are also drawn finer and round, with an even fold round every nail. With `feet` alone they keep the coarser shape of the base. At the `live` [level](levels.md) the finer toes raise the triangles of the skin from about 121,000 to 156,000 and take about 25 MB of memory, and `feet` takes 2 MB.
+The big nail is about 14 mm wide, the little one 5 to 6 mm. Past an [age](ageing.md) of 60 the plates turn thicker, yellower and duller, with coarser ridges. The nails are drawn at the detailed level of a figure with skin maps, so not at `crowd`. Wardrobe shoes omit the nails. With [open footwear](open-footwear.md) the plates stay on the toes. With `toenails` the ends of the toes are also drawn finer and round, with an even fold round every nail. At the `live` [level](levels.md), the full skin mesh on the standard adult bases has about 138,000 triangles, or 168,000 to 170,000 with `toenails`. This counts the skin before clothing hides covered triangles.
 
 From `live` up the heel, sole, arch and ankle of every bare foot are drawn round, with edges of about 5 mm on the sole. That takes 16,000 to 18,000 triangles for each person and about 11 MB for each base, shared by everybody on it. At `crowd` and in shoes the feet keep the triangles of the base.
 

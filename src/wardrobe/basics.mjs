@@ -15,10 +15,22 @@ import { readCut } from './cut.mjs';
 import { straighten } from './cut-basics.mjs';
 import { bared, slim } from './cuff-rest.mjs';
 import { closeFork, hangSeat } from './seat-hang.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
+import { armShaftWeights } from '../shared/arm-shaft.mjs';
+import { closeDrapes, closeElbow, limbWeights } from './elbow-fit.mjs';
+import { rollRoom } from './roll-room.mjs';
+import { close } from './sleeve-fabric.mjs';
+import { sleeveData } from './sleeve-pattern.mjs';
 import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
+// Fit folds to the finished outfit, including the layers over each garment.
+function later(make) {
+  let fit;
+  return { update: () => (fit ??= make()).update(), afterPose: state => (fit ??= make()).afterPose(state) };
+}
+
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
-function garment(slot, color, pattern, { trim, length = [] } = {}) {
+function garment(slot, color, pattern, { trim, length = [], long = false } = {}) {
   return {
     slots: [slot], options: ['color', 'cut', 'maternity', ...trim ? ['trim'] : [], ...length],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
@@ -33,12 +45,37 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trimColor(main, trim ? options : {}, { color, trim });
-      const restore = [], fits = [[], []], arms = [[], []];
+      const restore = [], fits = [[], []], arms = [[], []], elbows = [[], []], rooms = [[], []];
+      const spec = { long, slot, weave: slot === 'outerwear' ? 'canvas' : 'knit', sleeve: slot === 'outerwear' ? .97 : .95 };
+      const lines = !simple && long && figure.meta.stage === 'adult' ? sleeveData(figure, spec) : [];
+      if (lines.length) {
+        const watches = watchedWrists(recipe);
+        for (const arm of lines) if (watches.has('wrist_' + arm.side)) arm.cuff = .83 * arm.length;
+      }
+      // Over a cast the sleeve ends above the elbow.
+      const casts = castWrists(recipe), whole = lines.filter(arm => !casts.has('wrist_' + arm.side));
+      const room = lines.length ? sleeveRoom(figure.skeleton.bones, lines, slot === 'outerwear') : undefined;
+      // Folds need finer stitches around the elbow and the jacket's sleeve head.
+      const shoulders = lines.length && slot === 'outerwear'
+        ? lines.map(({ elbow, upper, upperLength }) => elbow.clone().addScaledVector(upper, -upperLength)) : null;
+      const near = lines.length ? p => {
+        const side = p.x < 0 ? 1 : 0, distance = p.distanceTo(lines[side].elbow);
+        const joint = shoulders ? Math.min(distance, p.distanceTo(shoulders[side])) : distance;
+        return MathUtils.lerp(.0062, .016, MathUtils.smoothstep(joint, .12, .15));
+      } : undefined;
+      let drapes;
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
-        const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
+        const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease, room });
+        if (room) {
+          const shaft = armShaftWeights(geometry.attributes, figure.skeleton, geometry.attributes.position.array);
+          if (shaft) {
+            geometry.setAttribute('skinIndex', shaft.joints);
+            geometry.setAttribute('skinWeight', shaft.weights);
+          }
+        }
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe), slot === 'top' ? clings(figure) : 0);
         if (straight) straighten(figure, geometry, inset, slot);
         if (slot !== 'bottom' && figure.pregnancy > 0) {
@@ -60,16 +97,25 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
           }
           geometry.computeVertexNormals();
         }
-        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
+        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel }, near);
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
+        if (lines.length) {
+          limbWeights(figure.skeleton, geometry.attributes, lines);
+          drapes ??= closeDrapes(figure, mesh, whole, close);
+          const room = rollRoom(figure, mesh);
+          elbows[level] = closeElbow(mesh, whole, drapes, level, room);
+          motionPanel(figure, mesh, 'sleeve', elbows[level]);
+          rooms[level].push(room);
+          yield;
+        }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
-        if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
+        if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior, { long: Boolean(room), jacket: Boolean(shoulders) })));
         fits[level].push(...hung);
-        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
+        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(later(() => panelFit(figure, mesh, interior, slot)));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
@@ -83,13 +129,49 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         // The seat is measured on the detailed level.
         sit() { for (const fit of fits[0]) fit.sit?.(); },
         drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
+        // Ask for the folds of the present pose without laying them.
+        ask(level) { for (const arm of elbows[level]) arm.ask(); },
         sleeves: {
-          hang(level) { for (const fit of arms[level]) fit.afterPose(); },
-          release(level) { for (const fit of arms[level]) fit.update(); },
+          hang(level) {
+            for (const fit of arms[level]) fit.afterPose();
+            for (const room of rooms[level]) room.hang();
+            for (const arm of elbows[level]) arm.hang(0);
+          },
+          release(level) {
+            for (const arm of elbows[level].slice().reverse()) arm.release();
+            for (const room of rooms[level]) room.release();
+            for (const fit of arms[level]) fit.update();
+          },
+          *ahead(level) { for (const arm of elbows[level]) yield* arm.ahead(); },
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     }, { dye: color }),
+  };
+}
+
+// A close cuff follows the wrist. Ease is added gradually towards the
+// elbow and joins the room in the shoulder and trunk at the sleeve head.
+function sleeveRoom(bones, lines, jacket) {
+  const limb = bones.map(({ name }) => /^(?:upperarm|lowerarm|hand)_/.test(name));
+  const p = new Vector3(), { smoothstep, lerp } = MathUtils;
+  return (vertex, skin) => {
+    const arm = skin.reduce((sum, [joint, weight]) => sum + (limb[joint] ? weight : 0), 0);
+    if (!jacket && arm <= .35) return 1;
+    const { elbow, upper, upperLength, axis, cuff } = lines[vertex.x < 0 ? 1 : 0];
+    p.copy(vertex).sub(elbow);
+    const lower = p.dot(upper) + p.dot(axis) > 0;
+    const t = p.dot(lower ? axis : upper);
+    const shaft = smoothstep(t / upperLength, -.96, -.64) * smoothstep(arm, .35, .76);
+    const forearm = smoothstep(t, cuff - .13, cuff - .025);
+    const fitted = lerp(jacket ? .56 : .40, jacket ? .38 : .32, forearm);
+    // Allow room for the wrist to turn beneath the band.
+    const wrist = jacket ? fitted : lerp(fitted, .44, smoothstep(t, cuff - .086, cuff - .044));
+    // A zipped coat keeps the chest allowance in the body. The sleeve
+    // needs just its lining over the deltoid, even at the shoulder seam.
+    const across = Math.abs(vertex.x) - Math.abs(elbow.x - upper.x * upperLength);
+    const head = jacket ? 1 - .5 * smoothstep(across, -.042, .010) * (1 - smoothstep(t / upperLength, -.80, -.54)) : 1;
+    return lerp(head, wrist, shaft);
   };
 }
 
@@ -182,7 +264,7 @@ export const basics = includePatterns({
   shoes,
   basic_shorts: garment('bottom', '#2f3b4c', bottom(false), { length: ['leg'] }),
   basic_top: garment('top', '#8fa3b5', top(false), { length: ['sleeve'] }),
-  long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932' }),
+  long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932', long: true }),
   trousers: garment('bottom', '#24334c', bottom(true), { trim: '#172135' }),
-  jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931' }),
+  jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931', long: true }),
 });

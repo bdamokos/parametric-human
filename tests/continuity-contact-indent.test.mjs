@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { assembleHuman } from 'parametric-human';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
+import { syntheticHuman } from './support/synthetic.mjs';
 
-test('contact can be sampled out of order and returns smoothly to the unloaded surface', () => {
+test('contact can be sampled out of order and returns smoothly to the unloaded surface', t => {
   const mesh = new Mesh(new PlaneGeometry(.12, .12, 24, 24), new MeshStandardMaterial());
-  const controller = createContactIndent({ meta: { stage: 'adult' } });
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
+  t.after(() => human.dispose());
+  const controller = createContactIndent(human);
   const source = mesh.geometry, center = 12 * 25 + 12;
   const contacts = { mesh, point: [0, 0, 0], normal: [0, 0, 1], radii: [.025, .023], kind: 'skin' };
   const at = force => {

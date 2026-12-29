@@ -32,6 +32,30 @@ function reader(figure) {
   for (let f = 0; f < index.count; f += 3) { const own = [0, 1, 2].map(k => corner.get(index.getX(f + k))); if (own.every(n => n !== undefined)) faces.push(own); }
   return { foot: l, skin, faces, points: (n = 0) => read(l.tables[n]) };
 }
+
+function inwardCorners({ mesh, ids }) {
+  const { geometry, morphTargetInfluences: weights } = mesh;
+  const { index, attributes: { normal }, morphAttributes } = geometry;
+  const base = geometry.morphTargetsRelative ? 1 : 1 - weights.reduce((sum, weight) => sum + weight, 0);
+  const positions = new Map(), normals = new Map(), scratch = new Vector3(), origin = new Vector3(), face = new Vector3();
+  for (const i of ids) {
+    positions.set(i, mesh.getVertexPosition(i, new Vector3()));
+    const n = new Vector3().fromBufferAttribute(normal, i).multiplyScalar(base);
+    morphAttributes.normal?.forEach((target, m) => n.addScaledVector(scratch.fromBufferAttribute(target, i), weights[m] ?? 0));
+    // Skin the direction with the same bone blend as the vertex, with no translation.
+    normals.set(i, mesh.applyBoneTransform(i, n).sub(mesh.applyBoneTransform(i, origin.setScalar(0))));
+  }
+  let inward = 0, total = 0;
+  for (let f = 0; f < index.count; f += 3) {
+    const corners = [index.getX(f), index.getX(f + 1), index.getX(f + 2)];
+    const [a, b, c] = corners.map(i => positions.get(i));
+    if (!a || !b || !c) continue;
+    Triangle.getNormal(a, b, c, face);
+    for (const i of corners) if (face.dot(normals.get(i)) < 0) inward++;
+    total += 3;
+  }
+  return { inward, total, share: inward / total };
+}
 const lowest = points => min(...points.map(p => p[1]));
 const furthest = (a, b) => max(...a.map((p, i) => hypot(...p.map((v, k) => v - b[i][k]))));
 // The free height under the inner edge, and the back of the foot at half its length.
@@ -129,6 +153,33 @@ test('someone who stands on both feet has them as modelled, and gets them back a
     assert.ok(furthest(foot.points(), was) < 1e-6);
     figure.dispose();
   }
+}));
+
+test('skin normals face outward on both feet at rest, lifted and gripping', { skip }, t => both(async sex => {
+  await t.test(sex, async t => {
+    const figure = await standing(sex, {}, { level: 'live' });
+    const { sides: { l, r } } = readBareFeet(figure);
+    const check = name => {
+      const [left, right] = [l, r].map(foot => inwardCorners(foot.tables[0]));
+      const label = `${name}: left ${left.inward}/${left.total}, right ${right.inward}/${right.total} inward`;
+      t.diagnostic(label);
+      // Allow for sharply folded triangles and authored normal splits on both feet.
+      assert.ok(left.share < .05 && right.share < .05 && abs(left.share - right.share) < .02, label);
+    };
+    const feet = createFootBiomechanics(figure);
+    try {
+      check('before update');
+      feet.update({});
+      check('standing');
+      for (const [name, state] of [['lifted', { lift: 25 }], ['gripping', { grip: .8 }]]) {
+        feet.update({ l: state, r: state });
+        check(name);
+      }
+    } finally {
+      feet.dispose();
+      figure.dispose();
+    }
+  });
 }));
 
 test('no state goes through the floor, and what bears weight lies on it, on every level of detail', { skip }, () => both(async sex => {

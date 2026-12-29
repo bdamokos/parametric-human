@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
-import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Ray, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Quaternion, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity } from 'parametric-human/solvers/gravity';
 import {
   assessLoad, assessPush, createChainSolver, createClothSim, createGarmentMotion, createHangingSolver,
-  evaluateLocomotionPose, planFootsteps, solveChestMotion, solveSoftTissue,
+  evaluateLocomotionPose, planFootsteps, solveChestMotion, solveSoftTissue, typicalWalker,
 } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { crossingTest } from './support/clearance.mjs';
@@ -51,6 +54,77 @@ test('walking keeps Froude-scaled steps and a free-float plan has no contacts', 
   assert.equal(last.doubleSupport, false);
   assert.ok(Object.values(last.feet).every(foot => !foot.planted && foot.kneeFlex > .5));
   assert.deepEqual(at(0).feet, first.feet);
+});
+
+test('the walking plan applies lunar gravity once to an age-derived pace', () => {
+  const options = { legLength: .85, targetPos: { x: 0, z: 8 }, variability: 0, gravity: 'moon' };
+  const expected = planFootsteps({ ...options, walker: { age: 75 } });
+  const stated = planFootsteps({ ...options, walker: { age: 75, gravity: 'moon' } });
+  assert.equal(stated.walker.speed, expected.walker.speed);
+  assert.equal(stated.duration, expected.duration);
+});
+
+test('a lunar walker speed is used once and can be reused without changing the plan', () => {
+  const options = { legLength: .85, targetPos: { x: 0, z: 8 }, variability: 0, gravity: 'moon' };
+  const record = plan => [JSON.stringify(plan), plan.steps.map(({ arc }) => [0, .5, 1].map(arc))];
+  for (const walker of [undefined, typicalWalker({ legLength: options.legLength, gravity: options.gravity })]) {
+    const plan = planFootsteps({ ...options, walker });
+    if (walker) near(plan.speed, walker.speed);
+    const repeat = planFootsteps({ ...options, walker: plan.walker });
+    assert.deepEqual(record(repeat), record(plan));
+  }
+});
+
+// A corner past a right angle starts from the one before it, which has to face the same way.
+test('a skirt under sideways gravity stays whole over a deep lap and one raised knee', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }, { gravity: [-3, -9, 1] });
+  release(human);
+  const [skirt] = human.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom');
+  for (const [left, right] of [[110, 110], [75, 0]]) {
+    human.setPose({ joints: { hip_l: { raise: left }, hip_r: { raise: right }, knee_l: { flex: 90 }, knee_r: { flex: 90 } } });
+    assert.ok(skirt.geometry.attributes.position.array.every(Number.isFinite), left + '°, ' + right + '°');
+  }
+});
+
+if (process.env.HUMAN_BASES) test('a sandal and a slipper stay finite on feet without grounded gait fields', async t => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'));
+  const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }, { gravity: 0 });
+  const footwear = createFootwear(human);
+  t.after(() => { footwear.dispose(); human.dispose(); });
+  const shoes = [footwear.makeShoe('sandal', 'left'), footwear.makeShoe('slipper', 'right')];
+  for (const shoe of shoes) footwear.wear(shoe);
+  const plan = planFootsteps({ skeleton: human.skeleton, targetPos: { y: .5, z: 1 }, gravity: 0 });
+  for (const time of [0, plan.duration / 2, plan.duration]) {
+    const walk = evaluateLocomotionPose(human.skeleton, plan, time);
+    assert.ok(Object.values(walk.feet).every(foot => foot.pitch === undefined && !foot.planted));
+    const { feet } = footwear.update({ walk });
+    for (const shoe of shoes) {
+      assert.ok([...feet[shoe.side].ankle, feet[shoe.side].shoeFloor].every(Number.isFinite));
+      shoe.root.traverse(object => {
+        if (object.isMesh) assert.ok(object.geometry.attributes.position.array.every(Number.isFinite), object.name);
+      });
+    }
+  }
+});
+
+if (process.env.HUMAN_BASES) test('an open shoe strap falls in the figure’s gravity and rests in zero gravity', async t => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'));
+  function strap(gravity) {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }, { gravity });
+    const footwear = createFootwear(human);
+    t.after(() => { footwear.dispose(); human.dispose(); });
+    const shoe = footwear.makeShoe('mary_jane', 'left');
+    footwear.setDown(shoe, { position: [.2, 0, .3], rotation: new Quaternion(), fasten: 0 });
+    const tongue = shoe.root.getObjectByName('Instep tongue');
+    assert.ok(tongue?.isMesh);
+    return tongue.geometry.attributes.position.array.slice();
+  }
+  const earth = strap(), left = strap([-9.81, 0, 0]), right = strap([9.81, 0, 0]), weightless = strap(0);
+  assert.deepEqual(earth, strap('earth'));
+  for (const shape of [left, right, weightless]) assert.ok(shape.every(Number.isFinite));
+  assert.notDeepEqual(left, right);
+  assert.notDeepEqual(left, weightless);
+  assert.notDeepEqual(right, weightless);
 });
 
 test('static tissue load follows the world direction and spring history converges to zero', () => {
