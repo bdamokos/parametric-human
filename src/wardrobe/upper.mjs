@@ -78,7 +78,7 @@ export function upper(spec) {
           return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, worn, belly, dip, parts: Boolean(parts) };
-        const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
+        const { geometry, depth, inset, seam, rings, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
         Object.assign(ctx, { geometry, inset, full });
@@ -87,7 +87,7 @@ export function upper(spec) {
           geometry.computeVertexNormals();
         }
         // The plain net before any colour is cut into it.
-        if (level) net = { attributes: geometry.clone().attributes, index: geometry.index.array.slice(), inset: inset.slice() };
+        if (level) net = { attributes: geometry.clone().attributes, index: geometry.index.array.slice(), inset: inset.slice(), rings };
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
