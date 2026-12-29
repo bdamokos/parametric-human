@@ -162,6 +162,18 @@ test('trim and full beard reach the temple behind the cheek band, with finer hai
   }
 });
 
+test('trim and full beard taper at the temple while keeping roots against the scalp hair', () => {
+  const normal = new Vector3(.94, 0, .34).normalize();
+  for (const id of ['trim', 'full_beard']) {
+    const at = (down, z = -43) => beardHair(new Vector3(61, -down, z), normal, false, { id });
+    const [top, middle, bottom] = [0, 14, 32].map(down => at(down));
+    assert.ok(top.growth > 0 && top.growth < .65 * bottom.growth, id);
+    assert.ok(top.growth < middle.growth && middle.growth < bottom.growth, id);
+    assert.ok(top.length < .7 * bottom.length && top.length < middle.length, id);
+    assert.ok(at(0, -54).growth > top.growth, id);
+  }
+});
+
 test('moustache ends have less growth and shorter hairs than the middle', () => {
   const normal = new Vector3(.2, .3, .92).normalize();
   for (const id of ['moustache', 'goatee', 'full_beard']) {

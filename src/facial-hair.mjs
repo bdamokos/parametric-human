@@ -134,6 +134,19 @@ const fringe = (edge, inside) => {
   const growth = smoothstep(edge, -9, 15);
   return { growth, cover: inside, taper: lerp(.48, 1, growth) };
 };
+// Keep the cheek fringe continuous through the bend below the sideburn.
+// Higher up, use fewer, finer and shorter tufts where it meets temple hair.
+function sideburnFringe(spot, edge, cover) {
+  const { x, down, z, temple } = spot;
+  const cheek = smoothstep(x, 41, 54) * smoothstep(-z, 6, 20) * (1 - smoothstep(-z, 36, 52))
+    * smoothstep(down, 34, 47) * (1 - smoothstep(down, 68, 84));
+  const feather = temple * (1 - smoothstep(down, -22, 38));
+  // The rear of the fringe overlaps the short scalp hairs. Keep some fine
+  // roots there while the exposed edge in front tapers back to skin.
+  const overlap = smoothstep(x, 52, 62) * smoothstep(-z, 39, 57) * (1 - smoothstep(down, 4, 33));
+  const growth = smoothstep(edge + 4.5 * cheek + 4 * overlap, -9, 15) * (1 - .72 * feather + .24 * overlap);
+  return { growth, cover, taper: lerp(.48, 1, growth) * (1 - .3 * feather), feather };
+}
 const cards = (near, far) => [{ shape: 'card', density: near, radius: .001 }, { shape: 'flat', density: far, radius: .0023 }];
 
 // `lods` sets the strand shape, strands per square millimetre and half width
@@ -147,7 +160,7 @@ const profiles = {
       const { x, down } = spot, look = { stray: .8, lift: [.1, .26], width: [.4, .5], shade: 1 + .1 * wave(spot, .7) };
       if (onLip(x, down)) return { growth: smoothstep(lip(spot), -2, 3), length: 7, sweep: lipSweep(x), ...look };
       const edge = Math.min(jaw(spot), down + 15);
-      return { ...fringe(edge, 1), length: (5.5 + 4 * smoothstep(down, 68, 105)) * (1 - .22 * spot.temple), sweep: jawSweep(x), ...look };
+      return { ...sideburnFringe(spot, edge, 1), length: (5.5 + 4 * smoothstep(down, 68, 105)) * (1 - .22 * spot.temple), sweep: jawSweep(x), ...look };
     },
   },
   stubble: {
@@ -199,7 +212,7 @@ const profiles = {
       const edge = Math.min(jaw(spot, sideburnLine), down + 17, z + 72 - 40 * smoothstep(down, 82, 108));
       const low = smoothstep(down, 50, 104), chin = low * smoothstep(z, -8, 18);
       return {
-        ...fringe(edge, .52),
+        ...sideburnFringe(spot, edge, .52),
         length: (8.5 + 6.5 * low + 8 * chin) * (1 + .14 * wave(spot, .5)) * (1 - .35 * spot.temple),
         sweep: -.3 * smoothstep(x, 4, 40) + .22 * wave(spot, .45), comb: -.3 + .5 * chin, stray: .85,
         lift: [.09, .26], width: [.46, .5], shade: 1 + .13 * wave(spot, .6),
@@ -342,7 +355,7 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
     lift: lift[0] + lift[1] * random(),
     width: (narrow + wide * random()) * finer * (.24 + .76 * growth),
     front: (1 - smoothstep(spot.x, 13, 26)) * smoothstep(spot.z, -14, 2),
-    temple: spot.temple,
+    feather: hair.feather ?? 0,
     tone: shade * (.55 + .96 * random()), warm: 1, bend: 0, roll: 0,
   };
   // Cards bow sideways, twist and thin out towards the edge of the beard.
@@ -422,15 +435,16 @@ function bindHair(mesh, body, meta, profile, lod, grey, pigment, skin, lost, amo
       strand.shade = tint.map((value, k) => lerp(value, silver[k] * light, pale));
     }
   }
-  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, whole, temple, shade: [red, green, blue] = [1, 1, 1] } of strands) {
+  const silver = smoothstep(grey, .03, .37) * (1 - .5 * smoothstep(grey, .65, 1));
+  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, whole, feather, shade: [red, green, blue] = [1, 1, 1] } of strands) {
     const first = colors.length / 3;
     // A card shows as much of the atlas lane as it is wide, so that fibres
     // keep one thickness and few cards share a pattern.
     const span = whole ? 1 : clamp(width * radius / .0013, .25, 1), centre = .5 + (slice - .5) * (1 - span);
-    // At the temple silver facial hairs catch the light beside the sideburns.
-    const light = map ? tone * (1 + .46 * temple * smoothstep(grey, .04, .52)) : tone;
+    // At the temple the wispy ends are lighter and cooler as grey comes in.
+    const pale = feather * silver, light = tone * (1 + 1.65 * pale), warmth = warm * (1 - .14 * pale);
     for (const [t, side, , shade] of points) {
-      colors.push(light * shade * warm * red, light * shade * green, light * shade / warm * blue);
+      colors.push(light * shade * warmth * red, light * shade * green, light * shade / warmth * blue);
       if (mesh.material.map) uv.push((lane + centre + (flip ? -.5 : .5) * span * Math.sign(side)) / 4, t);
     }
     for (const i of faces) indices.push(first + i);
