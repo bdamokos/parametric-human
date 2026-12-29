@@ -33,16 +33,11 @@ export function createThroat(mesh, positions, { neck, head }, family, unit) {
   const still = new WeakSet();
   let normals;
   return amount => {
-    const { position, normal: shared } = mesh.geometry.attributes;
+    const { position, normal } = mesh.geometry.attributes, n = new Vector3();
     if (!ids.length || !amount && (!normals || still.has(position))) return;
     if (amount) still.delete(position);
     else still.add(position);
-    if (!normals) {
-      const rest = shared.clone();
-      mesh.geometry.setAttribute('normal', rest);
-      normals = Float32Array.from(ids.flatMap(i => [0, 1, 2].map(c => rest.array[3 * i + c])));
-    }
-    const { normal } = mesh.geometry.attributes, n = new Vector3();
+    normals ??= Float32Array.from(ids.flatMap(i => [0, 1, 2].map(c => normal.array[3 * i + c])));
     ids.forEach((i, k) => {
       const x = at[3 * k], h = at[3 * k + 1], share = amount * at[3 * k + 2], a = h - RISE * amount;
       const bump = share * height * Math.exp(-.5 * ((x / WIDE) ** 2 + (a / TALL) ** 2));
