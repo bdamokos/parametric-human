@@ -73,10 +73,10 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     assert.ok(behind > .4 * rider.reach[rider.rear], `foot only swung back ${behind} m`);
   });
 
-  const looks = female ? [['soft', 'peacoat', 'out'], ['lean', 'cardigan', 'in']] : [[undefined, null, 'out'], ['broad', 'blazer', 'in']];
-  for (const [build, coat, tuck] of looks) test(`${file}: belt clears and compresses the ${coat ?? 'Oxford placket'} with shirt tucked ${tuck}`, () => {
-    const human = person({ age: coat ? 42 : 71, build, wardrobe: [{ id: 'oxford_shirt', tuck }, ...coat ? [coat] : [], 'chinos', 'court_sneaker'] });
-    const passenger = tuck === 'in', driver = fitCarDriver(human, { drive: passenger ? 'right' : 'left' }), belt = fitSeatbelt(driver);
+  const looks = female ? [['soft', 'peacoat', 'out'], ['lean', 'cardigan', null]] : [[undefined, null, 'out'], ['broad', 'blazer', 'in']];
+  for (const [build, coat, tuck] of looks) test(`${file}: belt clears and compresses the ${coat ?? 'Oxford placket'} ${tuck ? 'with shirt tucked ' + tuck : 'on the passenger'}`, () => {
+    const human = person({ age: coat ? 42 : 71, build, wardrobe: [...tuck ? [{ id: 'oxford_shirt', tuck }] : [], ...coat ? [coat] : [], 'chinos', 'court_sneaker'] });
+    const passenger = tuck !== 'out', driver = fitCarDriver(human, { drive: passenger ? 'right' : 'left' }), belt = fitSeatbelt(driver);
     if (passenger) {
       // The opposite seat, hands at rest instead of on a wheel.
       const pose = seated(driver);
