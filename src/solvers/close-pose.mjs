@@ -484,7 +484,9 @@ function sleeveGripsAt(plan, u, last, still = false) {
         let gap = free = .06;
         for (const part of parts) {
           const met = nearest(part, p.x, p.y, p.z, .06 / scale);
-          free = Math.min(free, found.far * scale);
+          // Room is known in front of a face, and where none is in reach. Behind a
+          // sheet and beside its rim a small step can change what the point meets.
+          free = (met ? found.gap < 0 : found.face >= 0) ? 0 : Math.min(free, found.far * scale);
           if (met && trusted(part, p, scale)) gap = Math.min(gap, found.gap * scale);
         }
         return gap;

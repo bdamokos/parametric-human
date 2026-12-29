@@ -269,7 +269,8 @@ function ballsOf({ faces, points: P }) {
 
 // The nearest face of one region: signed gap (negative inside), the point and
 // the outward normal. Returns false when nothing is within reach.
-// `far` is a distance that certainly holds no surface, also when it fails.
+// `far` is a distance that certainly holds no surface, also when it fails, and
+// `face` is then -1, or the face beside whose rim the point lies.
 // `hint` is a face that is probably near.
 export const found = { far: 0, gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
 export function nearest(part, x, y, z, reach, hint = -1) {
@@ -321,6 +322,7 @@ export function nearest(part, x, y, z, reach, hint = -1) {
     }
   }
   found.far = Math.sqrt(least);
+  found.face = face;
   if (face < 0) return false;
   const a = faces[3 * face], b = faces[3 * face + 1], c = faces[3 * face + 2], l = Math.hypot(nx, ny, nz) || 1;
   found.x = u * P[3 * a] + v * P[3 * b] + w * P[3 * c];
@@ -331,7 +333,6 @@ export function nearest(part, x, y, z, reach, hint = -1) {
   const rim = open[face] && (open[face] & 1 && w < 1e-6 || open[face] & 2 && u < 1e-6 || open[face] & 4 && v < 1e-6);
   if (rim && Math.abs(height) < .8 * distance) return false;
   found.gap = height < 0 ? -distance : distance;
-  found.face = face;
   found.nx = nx / l; found.ny = ny / l; found.nz = nz / l;
   found.u = u; found.v = v; found.w = w;
   return true;
