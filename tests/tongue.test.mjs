@@ -139,6 +139,9 @@ for (const family of ['female', 'male']) {
     readout.clear('lowered');
     assert.ok(up.tip.x > out.tip.x + .008 && down.tip.x < out.tip.x - .008);
     assert.ok(up.tip.y - down.tip.y > .012);
+    // People who concentrate hold the tongue between their lips, with the mouth hardly open.
+    const wide = name => (motion.gesture(name, .5), h.bones.jaw.quaternion.angleTo(jaw));
+    assert.ok(wide('concentration') < .65 * wide('playful'), 'gapes in concentration');
     for (const name of ['upper', 'lower', 'playful', 'concentration']) {
       const samples = [];
       for (const phase of [.14, .32, .5, .68]) {
