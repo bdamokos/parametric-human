@@ -72,12 +72,34 @@ export function standingCollar(ctx, { height, throat = height, dye, edge, gap = 
   const line = (v, width, color) => grid(cols, 1, (u, w) => lay(whole ? across(u) : lerp(.012, .988, across(u)), v + width * (w - .5), .0017), color);
   if (edge) for (const v of [.20, .80]) line(v, .14, edge);
   else if (fine) for (const v of [.10, .90]) line(v, .024, shade(dye, .84));
+  steadyFront(ctx.mesh, ctx.figure, mid);
   collars.set(ctx.body, { from: first, to: ctx.vertexCount(), height, mid });
   return { point, mid };
 }
 
+// A turn of the head takes the skin of the throat along. The cloth there is held by
+// the chest instead, so that a placket stays straight up to the collar. `loose` is the
+// share by which a vertex may still follow the neck.
+function steadyFront({ geometry }, figure, mid, loose = () => 0) {
+  const { position, skinIndex, skinWeight } = geometry.attributes, { bones } = figure.skeleton;
+  const neck = [figure.bones.neck_01, figure.bones.head].map(bone => bones.indexOf(bone)), chest = bones.indexOf(figure.bones.spine_03);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) - mid.x, z = position.getZ(i) - mid.z, held = .9 * smoothstep(z / Math.hypot(x, z), .1, .8) * (1 - loose(i));
+    if (!held) continue;
+    const slots = [0, 1, 2, 3], is = j => skinIndex.getComponent(i, j), w = j => skinWeight.getComponent(i, j);
+    const moving = slots.filter(j => neck.includes(is(j)) && w(j) > 0);
+    const to = slots.find(j => is(j) === chest && w(j) > 0) ?? slots.find(j => !w(j));
+    if (!moving.length || to == null) continue;
+    let taken = 0;
+    for (const j of moving) { taken += held * w(j); skinWeight.setComponent(i, j, (1 - held) * w(j)); }
+    skinIndex.setComponent(i, to, chest);
+    skinWeight.setComponent(i, to, w(to) + taken);
+  }
+}
+
 // The skin under the band goes with the neck, the shoulders and the back by turns.
-// Even that out round the neck and give more of the upper edge to the neck itself.
+// Even that out round the neck and give more of the upper edge to the neck itself,
+// under the throat a little less.
 export function holdCollar(mesh, { figure, body }) {
   const { from, to, height, mid } = collars.get(body), { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const bins = 36, joint = figure.skeleton.bones.indexOf(figure.bones.neck_01), shares = Array.from({ length: bins }, () => new Map());
@@ -92,13 +114,15 @@ export function holdCollar(mesh, { figure, body }) {
   for (const share of shares) { const sum = [...share.values()].reduce((a, b) => a + b, 0); for (const [bone, w] of share) share.set(bone, w / sum); }
   const lowest = shares.map(() => Infinity);
   for (let i = from; i < to; i++) { const k = Math.round(turn(i)) % bins; lowest[k] = Math.min(lowest[k], position.getY(i)); }
+  const lift = new Float32Array(position.count);
   for (let i = from; i < to; i++) {
     const t = turn(i), k = Math.floor(t), f = t - k, a = shares[k % bins], b = shares[(k + 1) % bins], mix = new Map();
-    const rise = .5 * smoothstep(position.getY(i) - lerp(lowest[k % bins], lowest[(k + 1) % bins], f), 0, height);
+    const rise = .5 * (lift[i] = smoothstep(position.getY(i) - lerp(lowest[k % bins], lowest[(k + 1) % bins], f), 0, height));
     for (const [bone, w] of a) mix.set(bone, (1 - rise) * (1 - f) * w);
     for (const [bone, w] of b) mix.set(bone, (mix.get(bone) ?? 0) + (1 - rise) * f * w);
     mix.set(joint, (mix.get(joint) ?? 0) + rise);
     const most = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = most.reduce((total, [, w]) => total + w, 0);
     for (let j = 0; j < 4; j++) { skinIndex.setComponent(i, j, most[j]?.[0] ?? 0); skinWeight.setComponent(i, j, (most[j]?.[1] ?? 0) / sum); }
   }
+  steadyFront(mesh, figure, mid, i => .8 * lift[i]);
 }

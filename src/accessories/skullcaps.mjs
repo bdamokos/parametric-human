@@ -63,7 +63,7 @@ const kippah = hat('kippah', a => cos(reach(a)), ({ over, nap, color, options, f
     return place(tau * s, .055 * sin(PI / 2 * min(1, 1.1 * t)), 1.2 + 2.2 * cos(PI / 2 * t), target);
   }, { tiles: 2, pitch: 9 });
   finish('button', band, [button], 0, .9, fabric('felt'));
-}, { adult: true, options: ['style', 'trim'] });
+}, { adult: true, room: 11, options: ['style', 'trim'] });
 
 // A cap with an upright side and a nearly flat top, above the ears.
 const seat = a => .16 + .19 * cos(a) - .035 * cos(2 * a);

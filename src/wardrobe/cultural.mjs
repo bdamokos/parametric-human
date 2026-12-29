@@ -39,7 +39,7 @@ const thobe = skirt({
   cut: 'robe', color: '#ece8dd', tone: 1, trim: '#d9d2c1', weave: 'crepe',
   length: 1.90, flare: .062, folds: 7, amplitude: .012, band: .018, loose: true,
   bodice: {
-    long: true, sleeve: .95, ease: .017, neck: .006, collared: true, whole: true, finishDetails: holdCollar,
+    long: true, sleeve: .95, ease: .017, neck: -.014, collared: true, whole: true, finishDetails: holdCollar,
     decorate(ctx) {
       const { main } = ctx, { strip, face } = details(ctx);
       standingCollar(ctx, { height: .031, throat: .019, dye: main });
@@ -54,7 +54,7 @@ const thobe = skirt({
 });
 
 const kurta = upper({
-  color: '#7c93a0', trim: '#e6dcc4', weave: 'linen', long: true, sleeve: .94, ease: .017, neck: .004, collared: true, whole: true,
+  color: '#7c93a0', trim: '#e6dcc4', weave: 'linen', long: true, sleeve: .94, ease: .017, neck: -.014, collared: true, whole: true,
   extend: tails('kurta', {
     pattern: { drop: .86, ease: .006, softness: .74, bias: .42, thin: true, facing: .03, vents: [-1.70, 1.70].map(a => ({ a, start: .52, width: .040 })) },
   }),

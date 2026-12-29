@@ -277,10 +277,65 @@ function paddle(figure, side) {
   };
 }
 
-export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, moving) {
-  const { length, hip, thigh, rise, lift: seam = 0 } = fit, top = hips + seam;
+// A robe hangs from the chest, not from a waistband. In front it spans the
+// hollow above a thigh that swings forward and falls almost straight from the
+// knee. Seated, its sides stay beside the shins. `posed` holds the solved
+// points of the grid, one ring after the other.
+function hanging({ nodes, around }, fit) {
+  const rings = nodes.length / around, knee = fit.rise + fit.thigh;
+  const calf = clamp(fit.leg - fit.hip.x, .065, .085) + .026;
+  const share = nodes.map(({ stitch, front }) => stitch ? smoothstep(front, -.05, .55) : 0);
+  function fall(posed, weight) {
+    const z = k => posed[3 * k + 2], y = k => posed[3 * k + 1];
+    for (let i = 0; i < around; i++) {
+      const at = j => j * around + i;
+      // The leg lifts the cloth and pushes it out, but never into a shelf.
+      for (let j = 1; j < rings; j++) {
+        const k = at(j), length = nodes[k].stitch ? nodes[k].stitch.d - nodes[at(j - 1)].stitch.d : 0, most = weight * share[k];
+        if (!length) continue;
+        const down = y(at(j - 1)) - .82 * length, fallen = nodes[k].stitch.d - nodes[i].stitch.d, out = z(i) + .42 * fallen;
+        const sign = Math.sign(nodes[k].side), wide = sign * (posed[3 * k] - posed[3 * i]) - .20 * fallen - .004;
+        posed[3 * k] -= weight * nodes[k].side ** 2 * sign * max(0, wide);
+        posed[3 * k + 1] -= most * max(0, y(k) - down);
+        posed[3 * k + 2] -= most * max(0, z(k) - out);
+      }
+      let crest = 0;
+      for (let j = 1; j < rings; j++) if (nodes[at(j)].stitch && z(at(j)) > z(at(crest))) crest = j;
+      // Taut from one point it rests on to the next, down to the crest.
+      for (let j = 0; j < crest;) {
+        let next = crest, steep = -Infinity;
+        for (let k = j + 1; k <= crest; k++) {
+          const slope = (z(at(k)) - z(at(j))) / max(.004, y(at(j)) - y(at(k)));
+          if (slope > steep) [next, steep] = [k, slope];
+        }
+        for (let k = j + 1; k < next; k++) {
+          const line = z(at(j)) + steep * max(0, y(at(j)) - y(at(k)));
+          posed[3 * at(k) + 2] += weight * share[at(k)] * max(0, line - z(at(k)));
+        }
+        j = next;
+      }
+      for (let j = crest + 1; j < rings; j++) {
+        const least = z(at(j - 1)) - .26 * max(0, y(at(j - 1)) - y(at(j)));
+        posed[3 * at(j) + 2] += weight * share[at(j)] * max(0, least - z(at(j)));
+      }
+    }
+  }
+  function tuck(posed, legs, weight) {
+    for (const [i, { stitch, side }] of nodes.entries()) {
+      if (!stitch || i < around) continue;
+      const below = stitch.d - knee, { hip, thigh, shin } = legs[side > 0 ? 0 : 1];
+      const x = hip.x + thigh.x + clamp(below / fit.shin, 0, 1) * shin.x, sign = Math.sign(side);
+      const over = sign * (posed[3 * i] - x) - calf;
+      if (over > 0) posed[3 * i] -= sign * over * weight * smoothstep(below, -.10, .06);
+    }
+  }
+  return { fall, tuck };
+}
+
+export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, whole }, moving) {
+  const { length, hip, thigh, rise, lift: seam = 0 } = fit, top = whole ? .066 : hips + seam;
   const positions = mesh.geometry.attributes.position.array;
-  const { nodes, offsets, apply, around } = lattice(cloth, length, moving, flared, top);
+  const grid = lattice(cloth, length, moving, flared, top), { nodes, offsets, apply, around } = grid;
   const map = skin(mesh), left = leg(figure, 'l', fit), right = leg(figure, 'r', fit);
   const hands = [paddle(figure, 'l'), paddle(figure, 'r')];
   const ties = tails.map(tail => beltTail(tail, positions, map));
@@ -326,6 +381,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     node.reach = .055 + max(0, d - rise - thigh);
     node.depth = node.stitch.lift - node.trough;
   }
+  const robe = whole && hanging(grid, fit), solved = robe && new Float64Array(offsets.length);
   return frame => {
     const { gravity, acceleration, turn, air, gravityRatio = 1, microgravity, alternateGravity = false } = frame;
     const light = 1 - gravityRatio;
@@ -472,8 +528,29 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
         p.fromArray(positions, id * 3).applyMatrix4(transform);
         delta.sub(p);
       }
+      if (robe) {
+        p.fromArray(positions, id * 3).applyMatrix4(transform).add(delta).toArray(solved, 3 * i);
+        continue;
+      }
       map.unskin(delta, transform, .32 + .65 * drape);
       delta.toArray(offsets, i * 3);
+    }
+    if (robe && !relief) {
+      for (let i = 0; i < around; i++) {
+        const { stitch, parts } = nodes[i];
+        if (stitch) p.fromArray(positions, 3 * stitch.id).applyMatrix4(map.matrix(parts)).toArray(solved, 3 * i);
+      }
+      const ahead = smoothstep(max(left.thigh.z, right.thigh.z) / thigh, .05, .24) * (1 - laid);
+      if (ahead) robe.fall(solved, ahead);
+      if (lap) robe.tuck(solved, [left, right], lap);
+      for (let i = around; i < nodes.length; i++) {
+        const { stitch, parts } = nodes[i];
+        if (!stitch) continue;
+        const transform = map.matrix(parts);
+        p.fromArray(positions, 3 * stitch.id).applyMatrix4(transform);
+        map.unskin(delta.fromArray(solved, 3 * i).sub(p), transform, .32 + .65 * drape);
+        delta.toArray(offsets, 3 * i);
+      }
     }
     if (relief) {
       // Keep the first row fixed at the yoke. Restore clearance after the

@@ -14,9 +14,10 @@ import { part, steel, tau } from './kit.mjs';
 const { sin, cos, abs, acos, sqrt, PI } = Math, { clamp, lerp, smoothstep, euclideanModulo } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 
-// Hair under a hat keeps `room` millimetres over the scalp, and the hat a
-// `gap` over the hair and the skin. Loose fibres stand `fuzz` off the locks.
-const room = 4, gap = 1.2, fuzz = 4;
+// Hair under a hat keeps so many millimetres over the scalp when it is `pressed`,
+// or the `room` that the hat leaves it, and the hat a `gap` over the hair and the
+// skin. Loose fibres stand `fuzz` off the locks.
+const pressed = 4, gap = 1.2, fuzz = 4;
 const steps = 48, stride = 2 * steps + 1;
 
 // Values measured at even turns round the head, widened to their neighbours
@@ -36,7 +37,7 @@ function around(share) {
 // and brow that the envelope leaves out, and the pressed hair. `turn` runs
 // from the front over the left ear and `polar` down from the top, both in the
 // unit directions of the fit.
-function measure(figure, surfaces, rim) {
+function measure(figure, surfaces, rim, room) {
   const fit = scalp(figure), { centre, radii } = fit;
   const reach = new Float32Array((steps + 1) * stride), lift = new Float32Array(reach.length), loose = new Float32Array(reach.length);
   const u = v(), q = v(), n = v();
@@ -69,8 +70,8 @@ function measure(figure, surfaces, rim) {
     // Hair that hangs out below the hat is not in the way of its crown, and
     // the cover has pressed the hair under it to within its room.
     if (hair && u.y < rim(Math.atan2(u.x, u.z)) - .12) return;
-    const pressed = hair ? Math.min(excess, room) + fuzz : excess;
-    for (const k of [0, 1, stride, stride + 1]) lift[i * stride + j + k] = Math.max(lift[i * stride + j + k], pressed);
+    const height = hair ? Math.min(excess, room) + fuzz : excess;
+    for (const k of [0, 1, stride, stride + 1]) lift[i * stride + j + k] = Math.max(lift[i * stride + j + k], height);
   }
   for (const { vertices } of surfaces) for (const p of vertices) raise(p, false);
   for (const mesh of new Set(figure.lod.flat())) {
@@ -292,7 +293,7 @@ export function fabric(name) {
 // The cover starts `blend` below the edge of the hat, so the hair is flat by
 // the time it gets there and flares out again below it.
 // Behind the ears a brim that hangs down presses the hair `tuck` further.
-export function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options = [], adult = false } = {}) {
+export function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options = [], adult = false, room = pressed } = {}) {
   // The rolled edge hangs below the seat. A bill also presses on the
   // temples at its corners, or behind the ears when worn backward.
   const press = (seat, bill) => angle => seat(angle) - blend - .04
@@ -301,7 +302,7 @@ export function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, o
   return part(id, ['head'], function* (context) {
     const { backward: reversed = false } = context.options;
     if (typeof reversed !== 'boolean') throw new TypeError('Expected backward to be a boolean');
-    const seat = reversed ? backward : rim, head = measure(context.figure, context.surfaces, seat);
+    const seat = reversed ? backward : rim, head = measure(context.figure, context.surfaces, seat, room);
     yield;
     // Rotate the pattern on the measured head, not the finished mesh. The
     // brow and ears still belong to the same side of the scalp.
