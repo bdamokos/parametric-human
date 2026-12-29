@@ -2,6 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribut
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
 import { armTest } from '../wardrobe/patterns.mjs';
+import { toeBox } from './toes.mjs';
 
 const { lerp, smoothstep } = MathUtils;
 const hump = (value, peak, width) => 1 - smoothstep(Math.abs(value - peak), 0, width);
@@ -41,19 +42,21 @@ export function bandCover(meshes, height) {
   };
 }
 
-function clothGeometry(points, normals, triangles, body, legs, pattern, outer, exposed, hasNails) {
+function clothGeometry(points, normals, triangles, body, legs, pattern, outer, exposed, nails, denier) {
   const position = [], joints = [], weights = [], colors = [], welt = [], radial = [], rolls = [], faces = [], made = new Map();
   const seat = ['seat_l', 'seat_r'].flatMap(name => {
     const target = body.morphTargetDictionary?.[name];
     return target === undefined ? [] : [{ target, source: body.geometry.morphAttributes.position[target], delta: [] }];
   });
   const skin = skinBlender(body.geometry.attributes);
+  const toes = !pattern.footless && !exposed && denier >= 60 ? legs.map(leg => toeBox(body, leg, points, nails)) : [];
   const p = new Vector3(), q = new Vector3(), n = new Vector3();
   const shoeStitches = [];
-  function vertex(a, b, y, leg) {
-    const key = a === b ? a : a + '/' + b + '/' + y;
+  function vertex(a, b, y, leg, cut) {
+    const key = a === b ? a : a + '/' + b + '/' + (cut ? 'toe' : y);
     if (made.has(key)) return made.get(key);
-    const t = a === b ? 0 : (y - points[3 * a + 1]) / (points[3 * b + 1] - points[3 * a + 1]);
+    const t = a === b ? 0 : cut ? (cut.cut - points[3 * a + 2]) / (points[3 * b + 2] - points[3 * a + 2])
+      : (y - points[3 * a + 1]) / (points[3 * b + 1] - points[3 * a + 1]);
     p.fromArray(points, 3 * a).lerp(q.fromArray(points, 3 * b), t);
     n.fromArray(normals, 3 * a).lerp(q.fromArray(normals, 3 * b), t).normalize();
     const { hip, knee, ankle } = leg, toward = p.y > knee.y ? hip : ankle;
@@ -67,7 +70,9 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     const roll = width && !outer[leg.side]?.(p, leg.centre)
       ? .00075 * hump(depth, .0015, .004) + .00035 * hump(depth, width - .001, .0025) : 0;
     const foot = 1 - smoothstep(p.y, ankle.y - .025, ankle.y + .015);
-    const clearance = lerp(.00038, hasNails ? .0023 : .00055, foot);
+    const pocket = toes[leg.side];
+    const reinforced = pocket && p.y < ankle.y ? smoothstep(p.z, pocket.cut - .020, pocket.cut + .018) : 0;
+    const clearance = lerp(.00038, pocket ? .0013 : nails ? .0023 : .00055, foot);
     position.push(...p.addScaledVector(n, clearance + roll).toArray());
     rolls.push(roll);
     for (const { source, delta } of seat) {
@@ -77,14 +82,14 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     const binding = hump(depth, .0015, .0025) + hump(depth, width - .001, .0025);
     const shade = 1 - (.13 + .09 * binding) * weltWeight;
     colors.push(shade, shade, shade, 1);
-    welt.push(weltWeight);
+    welt.push(Math.max(weltWeight, reinforced));
     const blend = skin(a === b ? [[a, 1]] : [[a, 1 - t], [b, t]]);
     for (let j = 0; j < 4; j++) {
       joints.push(blend[j]?.[0] ?? 0);
       weights.push(blend[j]?.[1] ?? 0);
     }
     const i = made.size;
-    if (y < ankle.y + .17) shoeStitches.push({ i, a, b, t });
+    if (cut || y < ankle.y + .17) shoeStitches.push({ i, a, b, t });
     made.set(key, i);
     return i;
   }
@@ -113,11 +118,42 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     if (low >= leg.top || high <= leg.hem || onArm(a) || onArm(b) || onArm(c)) continue;
     if (exposed && high < leg.ankle.y + .072 && !exposed.has(a + '/' + b + '/' + c)) continue;
     const ids = [a, b, c];
+    const box = toes[leg.side];
+    if (box && high < leg.ankle.y && ids.some(i => points[3 * i + 2] > box.cut)) {
+      ring.length = 0;
+      for (let j = 0; j < 3; j++) {
+        const u = ids[j], v = ids[(j + 1) % 3], keep = points[3 * u + 2] <= box.cut;
+        if (keep) ring.push(vertex(u, u, heights[j], leg));
+        if (keep !== (points[3 * v + 2] <= box.cut)) {
+          const i = vertex(Math.min(u, v), Math.max(u, v), null, leg, box);
+          box.seam.add(i);
+          ring.push(i);
+        }
+      }
+      for (let i = 2; i < ring.length; i++) faces.push(ring[0], ring[i - 1], ring[i]);
+      continue;
+    }
     for (let j = 1; j < leg.rows.length; j++) {
       const from = leg.rows[j - 1], to = leg.rows[j];
       if (high > from && low < to) panel(ids, heights, from, to, leg);
     }
   }
+  const caps = toes.flatMap((box, side) => {
+    if (!box || box.seam.size < 3) return [];
+    const first = position.length / 3;
+    const fit = box.knit({ position, faces, stitch(joint, depth) {
+      position.push(0, 0, 0);
+      joints.push(joint, 0, 0, 0);
+      weights.push(1, 0, 0, 0);
+      colors.push(1, 1, 1, 1);
+      welt.push(smoothstep(depth, -.020, .018));
+      rolls.push(0);
+      for (const { delta } of seat) delta.push(0, 0, 0);
+    } });
+    const { ankle } = legs[side];
+    for (let i = 3 * first; i < position.length; i += 3) radial.push(position[i] - ankle.x, position[i + 2] - ankle.z);
+    return [fit];
+  });
   if (!faces.length) throw new RangeError('Legwear covers no part of the body');
   const geometry = new BufferGeometry()
     .setAttribute('position', new Float32BufferAttribute(position, 3))
@@ -130,7 +166,8 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   geometry.computeVertexNormals();
   const bind = seat.length && geometry.attributes.position.array.slice(), influence = seat.map(() => NaN);
   const fit = [], restored = [], pointsOf = geometry.attributes.position;
-  return { geometry, welt, made, shapeSeat() {
+  const fitToes = caps.length ? mesh => { for (const cap of caps) cap(pointsOf.array, mesh); } : null;
+  return { geometry, welt, made, fitToes, shapeSeat() {
     if (!seat.some(({ target }, j) => influence[j] !== body.morphTargetInfluences[target])) return;
     const { position } = geometry.attributes;
     position.array.set(bind);
@@ -147,14 +184,15 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
       p.set(...[0, 1, 2].map(c => lerp(change(a, c), change(b, c), t)));
       if (p.lengthSq()) fit.push({ i, offset: p.clone() });
     }
-  }, deformFeet() {
+  }, deformFeet(mesh) {
     for (const { i, offset } of fit) {
       p.fromBufferAttribute(pointsOf, i);
       restored.push({ i, point: p.clone() });
       p.add(offset);
       pointsOf.setXYZ(i, p.x, p.y, p.z);
     }
-    return restored.length > 0;
+    fitToes?.(mesh);
+    return restored.length > 0 || !!fitToes;
   }, restoreFeet() {
     const moved = restored.length > 0;
     for (const { i, point } of restored) pointsOf.setXYZ(i, point.x, point.y, point.z);
@@ -163,7 +201,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   } };
 }
 
-export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails) {
+export function fittedShell(body, pattern, legs, outerMeshes, shod, nails, denier) {
   const { geometry } = body, fitted = fittedPositions(body);
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
@@ -181,7 +219,7 @@ export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails) {
     const face = geometry.index.array.subarray(3 * k, 3 * k + 3);
     return Array.from(face, i => ids[i]).join('/');
   })) : null;
-  const { made, ...shell } = clothGeometry(fitted, normals, triangles.map(i => ids[i]), body, legs, pattern, outer, visible, hasNails);
+  const { made, ...shell } = clothGeometry(fitted, normals, triangles.map(i => ids[i]), body, legs, pattern, outer, visible, nails, denier);
   const stitches = Int32Array.from(ids, i => made.get(i) ?? -1);
   return { ...shell, fitted, normals, ids, outer, stitches };
 }

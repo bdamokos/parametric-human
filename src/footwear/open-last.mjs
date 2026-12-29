@@ -118,8 +118,29 @@ export function measureLast(figure, side, scale) {
     const a = ordinal.get(index[i]), b = ordinal.get(index[i + 1]), c = ordinal.get(index[i + 2]);
     if (a != null && b != null && c != null) triangles.push([a, b, c]);
   }
-  return { mesh, side, scale, ids, points, outline, length, origin, ankle, ball: ball.z, joint: ball, heelX: 0,
+  const knit = figure.lod[0].find(m => m.material.name?.startsWith('Garment_legwear_'));
+  const cover = knit && footCover(knit, s, scale, origin.y + ankle.y);
+  return { mesh, cover, side, scale, ids, points, outline, length, origin, ankle, ball: ball.z, joint: ball, heelX: 0,
     heelContact: Number.isFinite(heelContact) ? heelContact : .09 * length, toePost, toeTip, webIndex, triangles };
+}
+
+// Clothing supports the upper. Keep it separate from the bare last, whose
+// pads stand on the sole and whose toe web locates the flip-flop post.
+function footCover(mesh, sign, scale, height) {
+  const { attributes: { position }, index } = mesh.geometry;
+  const ids = [], triangles = [], order = new Int32Array(position.count).fill(-1);
+  let foot = false;
+  for (let i = 0; i < position.count; i++) {
+    if (sign * position.getX(i) <= 0 || position.getY(i) * scale > height + .14) continue;
+    if (position.getY(i) * scale < height - .02) foot = true;
+    order[i] = ids.push(i) - 1;
+  }
+  if (!foot) return;
+  for (let i = 0; i < index.count; i += 3) {
+    const a = order[index.getX(i)], b = order[index.getX(i + 1)], c = order[index.getX(i + 2)];
+    if (a >= 0 && b >= 0 && c >= 0) triangles.push([a, b, c]);
+  }
+  return { mesh, ids, triangles };
 }
 
 // Intersect the live skin triangles with the strip's cutting plane.
@@ -153,15 +174,15 @@ function cutsOf(points, faces, axis, step) {
 
 // Bounds across each width of a strap. Build the rear and transverse cuts
 // from the entire swept skin band, including the space between skin samples.
-export function contours(points, last, seat, ankleTop) {
+export function contours(points, last, seat, ankleTop, cover) {
   const step = .004 * last.scale, across = new Map(), behind = new Map(), sections = new Map(), backs = new Map(), ankles = new Map();
-  let acrossSurface, behindSurface;
+  let acrossSurface, behindSurface, acrossKnit, behindKnit;
   function add(map, value, point) {
     const k = Math.round(value / step);
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(point);
   }
-  for (const p of points) {
+  for (const p of cover ? points.concat(cover) : points) {
     add(across, p.z, p);
     add(behind, p.y, p);
   }
@@ -173,14 +194,17 @@ export function contours(points, last, seat, ankleTop) {
     return list;
   }
   function horizontal(y, width) {
-    return width ? band(behind, y, width)
-      : (behindSurface ??= cutsOf(points, last.triangles, 'y', step))(y);
+    if (width) return band(behind, y, width);
+    const slice = (behindSurface ??= cutsOf(points, last.triangles, 'y', step))(y);
+    if (cover) slice.push(...(behindKnit ??= cutsOf(cover, last.cover.triangles, 'y', step))(y));
+    return slice;
   }
   const acrossAt = z => (acrossSurface ??= cutsOf(points, last.triangles, 'z', step))(z);
   function section(z, width = .005, headroom = 0) {
     const key = Math.round(z * 2000) + '/' + Math.round(width * 2000) + '/' + Math.round(headroom * 2000);
     if (sections.has(key)) return sections.get(key);
     const samples = width ? band(across, z, width) : acrossAt(z);
+    if (cover && !width) samples.push(...(acrossKnit ??= cutsOf(cover, last.cover.triangles, 'z', step))(z));
     const list = samples.filter(p => p.y < ankleTop + headroom), floor = seat(z);
     const fallback = last.outline.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b);
     const minX = list.length ? Math.min(...list.map(p => p.x)) : fallback.x - .002;
@@ -232,6 +256,23 @@ export function contours(points, last, seat, ankleTop) {
     return value;
   }
   // The web is concave, so use the actual toe walls instead of a hull.
+  // The fork sits in the dip between the first two toes. Measure the
+  // roof under that narrow patch, including slopes between mesh vertices.
+  function webHeight(x, z) {
+    let high = -Infinity;
+    for (const cut of [z - .0025, z, z + .0025]) {
+      const strip = acrossAt(cut);
+      if (cover) strip.push(...(acrossKnit ??= cutsOf(cover, last.cover.triangles, 'z', step))(cut));
+      for (let i = 0; i < strip.length; i += 2) {
+        const a = strip[i], b = strip[i + 1], lo = a.x < b.x ? a : b, hi = lo === a ? b : a;
+        if (hi.x < x - .004 || lo.x > x + .004) continue;
+        const edge = hi.y > lo.y ? x + .004 : x - .004;
+        const t = hi.x === lo.x ? +(hi.y > lo.y) : unit((edge - lo.x) / (hi.x - lo.x));
+        high = Math.max(high, lerp(lo.y, hi.y, t));
+      }
+    }
+    return high;
+  }
   const normalSteps = [0, .0015, -.0015, .003, -.003, .005, -.005, .008];
   function toeWalls(x, station, floor, ceiling, reach, pad) {
     const spans = [];
@@ -354,7 +395,7 @@ export function contours(points, last, seat, ankleTop) {
     for (let ring = row[0]; ring; ring = ring.previous) path.push(ring);
     return path.reverse();
   }
-  return { section, rear, ankle, toeSlot, toePath };
+  return { section, rear, ankle, webHeight, toeSlot, toePath };
 }
 
 export function sampleSkin(last) {

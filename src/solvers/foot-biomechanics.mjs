@@ -3,6 +3,7 @@
 // grip, lift and fan out. Optional, for adult feet. See docs/foot-biomechanics.md.
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
+import { motionStates } from '../shared/cloth.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
 import { baseGeometry, copyShape, dents, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
@@ -92,7 +93,7 @@ function surface(mesh, tables, follow) {
       if (key) {
         const q = 3 * place[n], a = hypot(before[q], before[q + 1], before[q + 2]);
         let nx = after[q], ny = after[q + 1], nz = after[q + 2], b = hypot(nx, ny, nz);
-        const near = table.nails ? 0 : smooth(.34, .46, table.t[o / 3]);
+        const near = table.nails ? 0 : Math.max(smooth(.34, .46, table.t[o / 3]), table.share?.[o / 3] ?? 0);
         if (near && b) {
           const back = wayBack(table, table.frame, o / 3, folded[q], folded[q + 1], folded[q + 2]), c = hypot(...back);
           if (c) {
@@ -270,6 +271,13 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     for (const side of SIDES) {
       const under = grounds[side];
       const foot = sides[side], own = { ...asked[side], load: asked[side].load ?? loads[side] }, bent = bentBack(skeleton, foot.bones[1], foot.bones[2]);
+      // A closed toe box limits active extension. Move the toes and
+      // nails together up to that limit, leaving push-off independent.
+      const room = beds?.[side === 'l' ? 'left' : 'right']?.toeRoom;
+      if (room) own.lift = own.lift.map((angle, k) => {
+        const limit = atan2(room, foot.toes[k].reach) / DEG;
+        return angle > 0 ? limit * Math.tanh(angle / limit) : angle;
+      });
       const turns = toesOf(foot, own, frames[side], under), toes = bent + .5 * own.lift[0] + .1 * (own.lift[1] + own.lift[2] + own.lift[3] + own.lift[4]), by = archUnder({ ...own, toes }, foot.arch);
       for (const table of foot.tables) bendFoot(foot, table, by, turns, bent);
       const low = restingOn(foot.tables[0], foot.tables[0].moved, frames[side], under), give = pressedBy(own.load, touching(low));
@@ -331,6 +339,9 @@ export function raiseHeels(figure, { l = 0, r = 0 } = {}) {
     poseLeg(leg, { hip, ankle, pitch, toeBend, yaw }, body);
   }
   figure.root.updateMatrixWorld(true);
+  const cloth = motionStates.get(figure);
+  if (cloth) cloth.quietly(() => cloth.follow(cloth.level()));
+  figure.followJoints?.();
 }
 
 // What idle toes do: how much each lifts in degrees, and how far they curl.

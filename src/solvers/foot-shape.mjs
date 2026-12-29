@@ -54,11 +54,21 @@ export function archUnder({ load, toes, grip }, arch) {
 }
 
 // Turn a point about a level axis through `at`, across the way [x, z]: down for positive angles, and to the outside by `aside`.
-function hinge(p, at, [ax, az], down, aside) {
+function hinge(p, at, [ax, az], down, aside, lift = 0) {
   const x = p[0] - at[0], up = p[1] - at[1], z = p[2] - at[2], c = cos(down * RAD), s = sin(down * RAD);
   let along = x * ax + z * az, side = x * az - z * ax;
-  const high = up * c - along * s;
+  const forward = along;
+  let high = up * c - along * s;
   along = along * c + up * s;
+  // The upper skin is far enough from the axis to buckle if turned in
+  // place. Round the inside of the bend between the two tangents, as on
+  // a raised heel. The pad below the joint still rolls on the ground.
+  if (lift && up > 0 && abs(forward) < REACH[1]) {
+    const u = .5 + forward / (2 * REACH[1]), near = up * Math.tan(lift / 2);
+    const radius = REACH[1] - near, over = smooth(0, 7, up);
+    high = lerp(high, up + radius * u * u * sin(lift), over);
+    along = lerp(along, radius * (u * u * cos(lift) - (1 - u) ** 2) - near, over);
+  }
   if (aside) {
     const d = cos(aside * RAD), e = sin(aside * RAD);
     [along, side] = [along * d - side * e, side * d + along * e];
@@ -78,7 +88,7 @@ function curl(p, toe, s, k, { bends, first, aside }) {
     if (share) hinge(p, toe.points[j], toe.ways[j], bends[j - 1] * share, 0);
   }
   const share = smooth(...REACH, s);
-  if (share) hinge(p, toe.points[0], toe.ways[0], first * share, aside * smooth(...ASIDE, s));
+  if (share || first < 0) hinge(p, toe.points[0], toe.ways[0], first * share, aside * smooth(...ASIDE, s), max(0, -first) * RAD);
 }
 
 // How far the underside of a toe stands over the ground, as its joints and the last bone carry it.
@@ -155,7 +165,7 @@ export function bendFoot(foot, table, by, turns, bent) {
       const w = toe[5 * n + k];
       if (w < 1e-4) continue;
       q[0] = x; q[1] = y; q[2] = z;
-      if (along[5 * n + k] > -9) curl(q, foot.toes[k], along[5 * n + k], k, turns[k]);
+      if (along[5 * n + k] > -REACH[1] - 5) curl(q, foot.toes[k], along[5 * n + k], k, turns[k]);
       p[0] += w * q[0]; p[1] += w * q[1]; p[2] += w * q[2];
       apart += w * APART[k];
       keep += w * smooth(...NARROW, along[5 * n + k]);
@@ -262,6 +272,20 @@ export function hangRound(table) {
 // So is skin over the joint of the toes when they bend back: it goes some of the way to the
 // middle of its neighbours, and a little further out again so that the foot stays as big as it is.
 const ROUNDS = [.6, -.55, .6, -.55, .6, -.5];
+// The back of the heel shortens as the ankle points. Spread that loss
+// over the tendon instead of concentrating it in one row of skin weights.
+function easeHeel(table, frame, n, bend) {
+  const { moved, rest, t, bone } = table, o = 3 * n, h = rest[o + 1];
+  const share = bend * (1 - smooth(.06, .16, t[n])) * smooth(25, 50, h) * (1 - smooth(95, 125, h));
+  if (!share) return;
+  const change = share * (smooth(20, 145, h) - bone[o]);
+  const delta = k => (frame[k] - frame[k + 12]) * moved[o] + (frame[k + 3] - frame[k + 15]) * moved[o + 1]
+    + (frame[k + 6] - frame[k + 18]) * moved[o + 2] + frame[k + 9] - frame[k + 21];
+  placed(frame, table, n);
+  undo(delta(0), delta(1), delta(2));
+  for (let k = 0; k < 3; k++) moved[o + k] += change * back[k];
+}
+
 export function roundOff(table, give, bent, frame) {
   const { rest, moved, whose, near, from, round, t: at, count } = table, folded = sin(clamp(bent, 0, 60) * RAD);
   if (!near) return;
@@ -270,13 +294,16 @@ export function roundOff(table, give, bent, frame) {
     const by = (whose[4 * n] * free[0] + whose[4 * n + 1] * free[1]) / (whose[4 * n] + whose[4 * n + 1] || 1);
     if (by) for (let k = 3 * n; k < 3 * n + 3; k++) moved[k] += by * round[k];
   }
-  if (folded < 1e-3) return;
+  if (folded < 1e-3) { share.fill(0); return; }
+  for (let n = 0; n < count; n++) if (at[n] < .16) easeHeel(table, frame, n, smooth(0, 40, bent));
   let [now, next] = table.rounds ??= [new Float64Array(3 * count), new Float64Array(3 * count)];
   const was = poseInto(table, frame, table.posed ??= new Float64Array(3 * count));
   now.set(was);
   for (let n = 0; n < count; n++) {
     const y = rest[3 * n + 1], sole = 1 - smooth(10, 20, y);
-    share[n] = from[n + 1] > from[n] ? folded * smooth(.48, .56, at[n]) * (1 - smooth(lerp(.78, .62, sole), lerp(.86, .68, sole), at[n])) : 0;
+    const heel = (1 - smooth(.06, .16, at[n])) * smooth(25, 50, y) * (1 - smooth(95, 125, y));
+    const ball = smooth(.48, .56, at[n]) * (1 - smooth(lerp(.78, .62, sole), lerp(.86, .68, sole), at[n]));
+    share[n] = from[n + 1] > from[n] ? folded * (heel + ball) : 0;
   }
   for (const round of ROUNDS) {
     for (let n = 0; n < count; n++) for (let k = 0; k < 3; k++) {

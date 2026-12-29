@@ -417,7 +417,7 @@ function flipFlop(kit) {
     }
     return (lo + hi) / 2;
   };
-  return ({ section, clearance, seat, web = last.toePost, toeSlot, toePath, tip: lag = 0, worn = 0, entry = 0 }) => {
+  return ({ section, clearance, seat, web = last.toePost, webHeight, toeSlot, toePath, tip: lag = 0, worn = 0, entry = 0 }) => {
     // Keep both branches at the toe web. The flat post below can bend into
     // the cleft independently as the gap changes shape.
     const x = web.x + sign * .00092, z = web.z - .00086;
@@ -428,7 +428,8 @@ function flipFlop(kit) {
     const rise = liveTip ? Math.max(0, liveTip.contour(through(liveTip, x)).y - restY) : 0;
     const seated = worn > .99 && !entry;
     const forkCut = seated ? section(z, .0025) : tip;
-    const forkY = Math.max(restY + rise, ...[x - .003, x, x + .003].map(at => forkCut.contour(through(forkCut, at)).y)) + .0016;
+    const top = Math.max(restY + rise, ...[x - .003, x, x + .003].map(at => forkCut.contour(through(forkCut, at)).y)) + .0016;
+    const forkY = seated ? clamp(webHeight(x, z) + .0013, top - .0045, top) : top;
     const base = seat(z) - .0002, height = forkY - base, halfStep = height / (2 * postRings - 2);
     const path = toePath?.(x, z, base, forkY, postRings, postRadius);
     for (let j = 0; j <= postRings; j++) {
@@ -463,18 +464,21 @@ function flipFlop(kit) {
           p.y += .0013 * smoothstep(v, 0, .39) + .0013 * round * sin(PI * v)
             + rise * smoothstep(v, .69, 1) + Math.max(0, seat(p.z) - floor);
         }
-        rails[i][28].y = forkY;
+        // Let the inside corners settle over the cleft. The wider edges
+        // still run over the round shoulders of the neighbouring toes.
+        const end = rails[i][28];
+        end.y = seated ? lerp(forkY, Math.max(forkY, end.y - .0006), smoothstep(Math.abs(end.x - x), 0, .006)) : forkY;
         fair(rails[i], 5);
         if (round) fair(rails[i], 3, round);
         for (let j = 1; j < 28; j++) {
-          fitInstep(rails[i][j], strapSection, seat, smoothstep(j / 28, 0, seated ? .065 : .12), room);
+          fitInstep(rails[i][j], strapSection, seat, smoothstep(j / 28, 0, seated ? .065 : .12), seated ? lerp(room, .0014, smoothstep(j, 20, 28)) : room);
         }
         if (seated) {
           // Fair the fitted strap as well as its guide, then keep the lining
           // outside the skin at each station.
           fair(rails[i], 6);
           for (let j = 1; j < 28; j++) {
-            fitInstep(rails[i][j], section, seat, smoothstep(j / 28, 0, .065), .0025);
+            fitInstep(rails[i][j], section, seat, smoothstep(j / 28, 0, .065), lerp(.0025, .001, smoothstep(j, 20, 28)));
           }
         }
       }

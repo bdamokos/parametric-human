@@ -50,8 +50,8 @@ function part(id, pattern) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
             const bottoms = pattern.compress ? meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_bottom')) : [];
             const shod = meshes.some(mesh => [mesh.material].flat().some(m => m.name === 'Garment_feet'));
-            const nailed = meshes.some(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed);
+            const nails = meshes.find(mesh => mesh.name.endsWith('_toenails'));
+            const shell = fittedShell(body, pattern, legs, bottoms, shod, nails, denier);
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = pattern.top !== 'calf';
             if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));
@@ -72,13 +72,18 @@ function part(id, pattern) {
             onFootFit.set(body, (before, after) => {
               const returned = shell.restoreFeet();
               shell.readFootFit(before, after);
-              if (shell.deformFeet() || returned) redraw();
+              if (shell.deformFeet(mesh) || returned) redraw();
+              stretch();
+            });
+            if (nails && shell.fitToes) onFootFit.set(nails, () => {
+              shell.fitToes(mesh);
+              redraw();
               stretch();
             });
             layers.push(() => {
               const returned = shell.restoreFeet();
               const restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply();
-              if (shell.deformFeet() || returned || restored || seated || bent) redraw();
+              if (shell.deformFeet(mesh) || returned || restored || seated || bent) redraw();
               stretch();
             });
             yield;
@@ -88,7 +93,7 @@ function part(id, pattern) {
           for (const update of layers) update();
         },
         followFootFit(body, before, after) {
-          onFootFit.get(body)?.(before, after);
+          if (!figure.disposed) onFootFit.get(body)?.(before, after);
         },
       };
     },

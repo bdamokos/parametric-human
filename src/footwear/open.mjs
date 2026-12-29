@@ -71,7 +71,7 @@ function supportOf(model, q, entire) {
   return low;
 }
 
-function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle, gravity, seat = shoe.bed.seat, flex = 0 }) {
+function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle, gravity, seat = shoe.bed.seat, flex = 0, cover }) {
   const drawn = shoe.drawn;
   if (!points && drawn && !drawn.live && drawn.fasten === fasten && drawn.worn === worn && drawn.entry === entry &&
       drawn.bed === shoe.bed && drawn.flex === flex && drawn.buckle === buckle && drawn.gravity.equals(gravity)) return;
@@ -86,7 +86,10 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
   const on = smoothstep(worn, .63, .99);
   const live = points && on ? points.map((p, i) => shoe.rest.points[i].clone().lerp(p, on)) : null;
   const ankleTop = lerp(shoe.rest.ankleTop, (ankleY ?? shoe.rest.ankleTop) + .019, on);
-  const fit = live ? contours(live, last, seat, ankleTop) : shoe.rest.fit;
+  // During entry let the extra thickness grow from inside the last.
+  // An approaching ankle must not pull the empty shoe out of shape.
+  if (cover && on < 1) for (const p of cover) p.lerp(shoe.rest.points[last.webIndex], 1 - on);
+  const fit = live ? contours(live, last, seat, ankleTop, cover) : shoe.rest.fit;
   const section = fit.section;
   // Open rear straps move around their shoe anchors as the foot approaches.
   // Guide them onto the live heel only as it enters and the strap closes.
@@ -111,7 +114,7 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
     z: last.toePost.z + toe.z - last.points[last.webIndex].z,
   } : undefined;
   const toeEnd = live ? Math.max(...live.filter(p => p.y < soleHeight + .039 * last.scale).map(p => p.z)) : last.length;
-  model.update({ soleHeight, heelHeight, seat, flex, section, clearance, rear, ankle, web, toeSlot, toePath, fasten, worn, tip, toeEnd, entry, buckle, gravity });
+  model.update({ soleHeight, heelHeight, seat, flex, section, clearance, rear, ankle, web, webHeight: fit.webHeight, toeSlot, toePath, fasten, worn, tip, toeEnd, entry, buckle, gravity });
   shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, flex, buckle, gravity };
 }
 
@@ -119,8 +122,9 @@ function renderFitted(frame, points, ankle, gravity) {
   const { shoe, origin, q, fasten, contact } = frame, inverse = q.clone().invert();
   const worn = frame.conformity ?? contact;
   const local = worn > .63 ? points.map(point => point.clone().sub(origin).applyQuaternion(inverse)) : null;
+  const cover = local && shoe.last.cover && sampleSkin(shoe.last.cover).map(p => p.sub(origin).applyQuaternion(inverse));
   const ankleY = ankle.clone().sub(origin).applyQuaternion(inverse).y;
-  render(shoe, local, { fasten, worn, ankleY, tip: frame.tip, entry: frame.entry,
+  render(shoe, local, { fasten, worn, ankleY, cover, tip: frame.tip, entry: frame.entry,
     buckle: frame.prop?.buckle, seat: frame.seat, flex: frame.flex, gravity });
 }
 
@@ -162,6 +166,9 @@ function supportedBed({ shoe, origin, q, flex, seat = shoe.bed.seat }, previous)
   }
   return {
     profile: shoe.bed, origin, q, flex,
+    // Millimetres the vamp can give at the tips. The quilted slipper
+    // yields further than leather. Sandals leave the tips free.
+    toeRoom: { slipper: 7, mule: 4, mary_jane: 4, slingback: 4 }[shoe.style],
     height(x, z) {
       if (up.y < .3) return -Infinity;
       local.set(x - origin.x, 0, z - origin.z).applyQuaternion(inverse);
