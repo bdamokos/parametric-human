@@ -103,6 +103,21 @@ test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 's
   assert.ok(throat.reached && !hidden.length, `behind the scarf: ${hidden.map(bone => bone.name).join(', ')}`);
 });
 
+// The middle finger of a hand on a thick shoulder found no cloth within its reach.
+// It pointed into the air, straight between two bent ones.
+for (const [family, wardrobe] of folder ? [['female', ['henley', 'peacoat', 'chinos']], ['male', ['cable_sweater', 'chinos']]] : []) test(`all fingers bend over the shoulder of a ${wardrobe.at(-2)}`, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe }), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const { pose, reached } = touch.hold({ place: 'shoulder_l', using: 'palm' }, { pose: {} });
+  assert.ok(reached);
+  human.setPose(pose);
+  human.root.updateMatrixWorld(true);
+  const at = name => human.bones[name + '_r'].getWorldPosition(new Vector3());
+  const bends = ['index', 'middle', 'ring', 'pinky'].map(digit => at(digit + '_01').sub(at('hand')).angleTo(at(digit + '_03').sub(at(digit + '_02'))) * 180 / Math.PI);
+  t.diagnostic('bent by ' + bends.map(Math.round).join(', ') + ' degrees');
+  for (let i = 1; i < 4; i++) assert.ok(Math.abs(bends[i] - bends[i - 1]) < 30, `neighbours bend ${Math.round(bends[i - 1])} and ${Math.round(bends[i])} degrees`);
+});
+
 // Glasses stood still while a finger pushed at them, and a pulled collar let
 // the fingers slide off it.
 test('glasses and a pinched collar go with the fingers and come back', { skip: !folder && 'set HUMAN_BASES' }, async t => {
