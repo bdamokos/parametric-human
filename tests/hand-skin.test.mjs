@@ -344,6 +344,25 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
+  // Catches a pale patch with a straight edge on the ball of the thumb, where the photographs of palm and back meet.
+  if (/^(fe)?male_base/.test(file)) test(file + ' runs from the palm to the back of the hand in one colour', async () => {
+    const mesh = skinOf(assembleHuman(await loadHuman(join(folder, file)), { level: 'live' })), { sourceVertexCount } = mesh.geometry.userData, { position, uv, skinIndex, skinWeight } = mesh.geometry.attributes, { width, height, data } = mesh.material.map.image, places = new Map(), steps = [];
+    const colour = i => {
+      const x = uv.getX(i) * width - .5, y = uv.getY(i) * height - .5, a = Math.floor(x), b = Math.floor(y), at = (u, v, c) => data[4 * ((b + v) * width + a + u) + c];
+      return [0, 1, 2].map(c => (at(0, 0, c) * (a + 1 - x) + at(1, 0, c) * (x - a)) * (b + 1 - y) + (at(0, 1, c) * (a + 1 - x) + at(1, 1, c) * (x - a)) * (y - b));
+    };
+    for (let i = 0; i < sourceVertexCount; i++) {
+      const name = mesh.skeleton.bones[skinIndex.getX(i)].name;
+      if (skinWeight.getX(i) < .5 || !/^(hand|thumb|index|middle|ring|pinky)/.test(name)) continue;
+      const key = [position.getX(i), position.getY(i), position.getZ(i)].map(v => v.toFixed(5)).join(), other = places.get(key);
+      if (other === undefined) places.set(key, i);
+      else if (Math.hypot(uv.getX(i) - uv.getX(other), uv.getY(i) - uv.getY(other)) > .004) { const from = colour(other); steps.push(Math.max(...colour(i).map((v, c) => Math.abs(v - from[c])))); }
+    }
+    steps.sort((a, b) => a - b);
+    assert.ok(steps.length > 100, `${steps.length} points on the seam`);
+    assert.ok(steps[Math.floor(.9 * steps.length)] < 8, `one point in ten steps by ${steps[Math.floor(.9 * steps.length)].toFixed(1)} of 255 or more`);
+  });
+
   test(file + ' folds its skin with the joints and shares one relief', async () => {
     const base = await loadHuman(join(folder, file)), a = assembleHuman(base), b = assembleHuman(base);
     release(a);
