@@ -44,14 +44,17 @@ function through(keys) {
 // mirror image. `inner` is the leg and the arm beside the middle of the car. Times
 // are shares of a middling entry, in seconds. `duck` scales what clears the roof.
 function legsFirst(m, duck) {
-  const { stand, hip, sill, floor, foot, k, driver } = m, x = m.ground, low = .3 * (duck - .8), pelvis = through([[0, [stand.x, stand.y, stand.z]], [.45, [stand.x + .03, stand.y - .012, stand.z]], [1.1, [m.edge + .315, mix(stand.y, hip.y, .72 + low), stand.z - .3]], [1.55, [m.edge - .2, mix(stand.y, hip.y, .915 + low), hip.z - .07]], [2.05, [.24, hip.y + .03, hip.z + .005]], [2.45, [.012, hip.y + .004, hip.z + .004]], [3, [0, hip.y, hip.z]]]);
+  // Lower on the leg outside before the head travels inwards. Make room
+  // with the knees and the hips before asking the back to bend further.
+  const { stand, hip, sill, floor, foot } = m, x = m.ground, low = .12 * (duck - .8);
+  const pelvis = through([[0, [stand.x, stand.y, stand.z]], [.45, [stand.x + .03, stand.y - .012, stand.z]], [1.06, [m.edge + .31, Math.min(.6, hip.y) - low, -.27]], [1.55, [m.edge - .2, hip.y + .015, hip.z - .12]], [2.05, [.24, hip.y + .03, hip.z + .005]], [2.45, [.012, hip.y + .004, hip.z + .004]], [3, [0, hip.y, hip.z]]]);
   const step = [.02, floor + foot, .65 * m.size];
   return {
     length: 4.5, sits: 2, passes: [.8, 2.1], pelvis,
     yaw: through([[0, 6], [.8, 2], [1.6, -4], [2.6, 0], [3, 0]]),
-    spine: through([[0, 3], [.5, 8], [1.1, 62 * duck], [1.55, 22 * duck], [2, 25 * duck], [2.6, -4], [3.2, m.back.spine]]),
-    tip: through([[0, 0], [.5, 3], [1.1, 14], [1.55, 10], [2, -10], [2.6, m.back.pelvis + 2], [3.2, m.back.pelvis]]),
-    side: through([[0, 0], [.5, 7], [1.05, -18 * duck], [1.5, -24 * duck], [2, -21 * duck], [2.7, 0], [3, 0]]),
+    spine: through([[0, 3], [.5, 8], [1.16, 28 + 12 * duck], [1.55, 22 + 7 * duck], [2, 23 * duck], [2.6, -4], [3.2, m.back.spine]]),
+    tip: through([[0, 0], [.5, 3], [1.13, 30], [1.55, 16], [2, -10], [2.6, m.back.pelvis + 2], [3.2, m.back.pelvis]]),
+    side: through([[0, 0], [.5, 7], [1.05, -10 * duck], [1.5, -16 * duck], [2, -18 * duck], [2.7, 0], [3, 0]]),
     duck: through([[0, 0], [.7, 0], [1.3, 1], [2.05, 1], [2.5, 0]]),
     feet: {
       inner: { ankle: through([[0, x.inner], [.4, x.inner], [.72, [x.inner[0] - .02, sill + .17, .15]], [.95, [m.edge - .04, sill + .19, .33]], [1.25, [.2, floor + foot + .12, .54]], [1.55, step], [2.25, step], [2.55, [mix(step[0], m.end.inner[0], .5), mix(step[1], m.end.inner[1], .5) + .035, mix(step[2], m.end.inner[2], .5)]], [2.8, m.end.inner]]),
@@ -59,7 +62,7 @@ function legsFirst(m, duck) {
       outer: { ankle: through([[0, x.outer], [1.75, x.outer], [2.02, [x.outer[0] - .03, x.outer[1] + .07, x.outer[2] + .03]], [2.3, [m.edge + .02, sill + .175, .34 * m.size]], [2.52, [m.edge - .1, sill + .185, .5 * m.size]], [2.8, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .12]], [3.05, m.end.outer]]),
         pitch: through([[0, 0], [1, 0], [1.45, -20], [1.85, -26], [2.3, -20], [2.55, -13], [2.8, 4], [3.05, m.end.pitch.outer]]), yaw: through([[0, 6], [1.8, 6], [2.4, 14], [3.05, m.end.yaw.outer]]), knee: through([[0, 5], [1.4, 16], [2.3, 26], [3.05, m.end.knee.outer]]) },
     },
-    hands: { inner: [{ to: .35, is: 'free' }, { from: 1.05, to: 2.35, is: 'rim', hour: -48 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.2, is: 'frame' }, { from: 1.7, to: 2.3, is: 'thigh' }, { from: 3.15, to: 3.95, is: 'pull' }, { from: 4.4, is: 'rim', hour: -90 }] },
+    hands: { inner: [{ to: .35, is: 'free' }, { from: 1.2, to: 2.35, is: 'rim', hour: -21 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.2, is: 'frame' }, { from: 1.7, to: 2.3, is: 'thigh' }, { from: 3.15, to: 3.95, is: 'pull' }, { from: 4.4, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [.6, 0], [1.5, .3], [1.9, .34], [3.2, .34], [3.92, 1]]),
   };
 }
@@ -69,11 +72,13 @@ function seatFirst(m, duck) {
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
     length: 5, sits: 1.2, passes: [.4, 2.7],
-    pelvis: through([[0, [m.edge + .25, stand.y, hip.z + .02]], [.45, [m.edge + .19, stand.y - .1, hip.z + .02]], [1.2, [.185, hip.y + .008, hip.z - .1]], [1.75, [.11, hip.y - .002, hip.z - .1]], [2.5, [.03, hip.y + .002, hip.z]], [3.2, [0, hip.y, hip.z]]]),
-    yaw: through([[0, 84], [1.5, 80], [2.15, 38], [2.7, 18], [3.2, 0]]),
-    spine: through([[0, 4], [.45, 36], [1.15, 45], [1.6, 60], [2.05, 32 * duck], [2.5, 18], [3.3, m.back.spine]]),
-    tip: through([[0, 0], [.5, 18], [1.2, 8], [1.7, 4], [2.5, -20], [3.3, m.back.pelvis]]),
-    side: through([[0, 0], [1.2, 0], [1.9, -2], [2.6, 0], [3, 0]]),
+    pelvis: through([[0, [m.edge + .25, stand.y, hip.z + .02]], [.45, [m.edge + .19, stand.y - .1, hip.z + .02]], [1.2, [.185, hip.y + .008, hip.z - .1]], [1.72, [-.055, hip.y - .002, hip.z - .1]], [2.25, [-.045, hip.y + .002, hip.z - .08]], [2.75, [0, hip.y + .002, hip.z]], [3.2, [0, hip.y, hip.z]]]),
+    // Turn the shoulders away from the rising knee. Hinge from the hips
+    // through the opening, with no second fold as the foot clears the sill.
+    yaw: through([[0, 84], [1.3, 83], [2, 45], [2.7, 12], [3.2, 0]]),
+    spine: through([[0, 4], [.55, 30], [1.23, 36 * duck], [1.9, 35 * duck], [2.27, 27 * duck], [2.56, 23], [3.3, m.back.spine]]),
+    tip: through([[0, 0], [.55, 16], [1.2, 21], [1.7, 21], [2.5, -10], [3.3, m.back.pelvis]]),
+    side: through([[0, 0], [1.2, 0], [1.75, 3], [2.6, 0], [3, 0]]),
     duck: through([[0, 0], [.5, .4], [1.2, 1], [2.2, 1], [2.9, 0]]),
     feet: {
       inner: { ankle: through([[0, down(hip.z + .02 + wide)], [1.45, down(hip.z + .02 + wide)], [1.8, [m.edge + .16, sill + .13, .27]], [2.05, [m.edge - .05, sill + .17, .42]], [2.4, step], [2.6, step], [3, m.end.inner]]),
@@ -115,7 +120,7 @@ export function planCarEntry(driver, options = {}) {
   for (const duck of [.8, 1, 1.15, 1.3, 1.45, 1.6]) {
     const course = STYLES[style](m, duck), [a, b] = course.passes;
     let least = Infinity;
-    for (let i = 0; i <= 14; i++) { body(plan, course, mix(a, b, i / 14)); least = Math.min(least, headRoom(human, m) - CLEAR, trunkRoom(human, m)); }
+    for (let i = 0; i <= 30; i++) { body(plan, course, mix(a, b, i / 30)); least = Math.min(least, headRoom(human, m) - CLEAR, trunkRoom(human, m)); }
     if (least > best) { best = least; plan.course = course; plan.duck = duck; plan.clearance = least + CLEAR; }
     if (least > 0) break;
   }
