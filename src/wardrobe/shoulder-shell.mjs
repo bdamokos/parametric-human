@@ -137,9 +137,10 @@ export function shoulderWork() {
   // body the skin it was cut over, lift how much of the rise of the armpit each
   // stitch of the side panel shares, worn the room for what is under it, and
   // high how far lapels and pockets stand up from it, which a sleeve minds.
-  // patches lists the stitches under each crest or pocket, which stiffens them.
+  // patches lists the stitches under each crest or pocket, which stiffens them, and
+  // armhole those along its seam, one after the other all the way round.
   // sewn marks the seam round the armhole of a lined coat.
-  function shoulderShell({ points, patches, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric, sewn }) {
+  function shoulderShell({ points, patches, armhole, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric, sewn }) {
     // A stitch that is held yields less to its neighbours.
     const count = points.length, size = count / 3, carry = skinned(skin, [...hold.keys()]), flesh = skinned(body.skin, Array.from({ length: body.points.length / 3 }, (_, n) => n));
     const free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
@@ -181,6 +182,14 @@ export function shoulderWork() {
   const beneath = Float64Array.from(hold, (_, n) => (1 - smoothstep(seam.reduce((d, m) => min(d, far(n, m)), 1), .03, .08)) * (1 - smoothstep(points[3 * n + 1] - foot, .4 * tall, .7 * tall)));
     const weight = Float64Array.from(hold, (_, n) => 1 - fabric.carried * (1 - smoothstep(points[3 * n + 1] - foot, .25 * tall, .7 * tall)) * (sleeve[n] || smoothstep(points[3 * n + 1] - foot, -.14, -.04)));
     const crown = Float64Array.from(hold, (h, n) => (1 - h) * (1 - smoothstep(seam.reduce((d, m) => min(d, far(n, m)), 1), .05, .11)) * smoothstep(points[3 * n + 1] - foot, .6 * tall, .85 * tall));
+    // The stitches that follow the lower half of that seam, and how much each of
+    // those on it counts for them.
+    const along = armhole.length ? [...hold.keys()].flatMap(n => {
+      const d = armhole.map(m => far(n, m)), least = d.reduce((a, b) => min(a, b)), all = free[n] ? 1 - smoothstep(least, 0, .07) : 0;
+      if (!all) return [];
+      const near = d.map(v => 1 / (v + 1e-4) ** 2), sum = near.reduce((a, b) => a + b);
+      return [{ n, all, share: near.map(v => v / sum) }];
+    }) : [];
     // Taut cloth hangs from the armpit. A pull travels one stitch at a time in
     // the loop below, so raise the side panel as a whole.
     const panel = [...lift.keys()].filter(n => lift[n] > 0), crest = panel.filter(n => lift[n] > .999);
@@ -417,6 +426,46 @@ export function shoulderWork() {
           if (pass % 4 === 3) clear(true, false);
         }
       }
+      // The front, the back, the side and the sleeve all meet in one stitch at the
+      // bottom of the armhole, which the pull draws to a point. The seam goes round
+      // there in a curve: slide it along the cloth, with what lies beside it. Where
+      // that takes the cloth through itself, go less far.
+      function round() {
+        const far = new Float64Array(size).fill(1);
+        for (let slide = 0; slide < 3; slide++) {
+          const flat = now.slice();
+          curve();
+          const bent = now.slice();
+          for (let again = 0; ; again++) {
+            const crossed = tangled(now, index);
+            if (!crossed.size) break;
+            if (again === 4) { now.set(flat); return; }
+            for (let ring = 0; ring < 2; ring++) for (const n of [...crossed]) for (const m of beside[n]) crossed.add(m);
+            for (const n of crossed) far[n] *= .5;
+            for (let i = 0; i < count; i++) now[i] = flat[i] + far[floor(i / 3)] * (bent[i] - flat[i]);
+          }
+        }
+      }
+      function curve() {
+        const long = armhole.length, line = new Float64Array(3 * long), next = new Float64Array(3 * long);
+        armhole.forEach((n, r) => { for (let a = 0; a < 3; a++) line[3 * r + a] = now[3 * n + a]; });
+        for (let pass = 0; pass < 4; pass++) {
+          for (let r = 0; r < long; r++) for (let a = 0; a < 3; a++) {
+            const p = line[3 * r + a];
+            next[3 * r + a] = p + .5 * beneath[armhole[r]] * ((line[3 * ((r + 1) % long) + a] + line[3 * ((r + long - 1) % long) + a]) / 2 - p);
+          }
+          line.set(next);
+        }
+        armhole.forEach((n, r) => { for (let a = 0; a < 3; a++) line[3 * r + a] -= now[3 * n + a]; });
+        face(now, index, normal);
+        for (const { n, share, all } of along) {
+          const i = 3 * n;
+          let x = 0, y = 0, z = 0;
+          for (let r = 0; r < long; r++) { x += share[r] * line[3 * r]; y += share[r] * line[3 * r + 1]; z += share[r] * line[3 * r + 2]; }
+          const off = x * normal[i] + y * normal[i + 1] + z * normal[i + 2], much = all * (1 - hold[n]);
+          now[i] += much * (x - off * normal[i]); now[i + 1] += much * (y - off * normal[i + 1]); now[i + 2] += much * (z - off * normal[i + 2]);
+        }
+      }
       const kept = [];
       for (let k = 0; k < raise; k++) {
         step(k);
@@ -456,6 +505,7 @@ export function shoulderWork() {
             }
           }
         }
+        if (armhole.length) round();
         return { shape: now, part };
       }
     };

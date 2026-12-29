@@ -83,23 +83,26 @@ export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
 }
 
 // The flight jacket rib tapers to zero height beside the zipper. On the
-// down jacket the padded binding swells towards the back of the neck.
+// down jacket the padded binding swells towards the back of the neck. The hem
+// of the rib is sewn down into the coat, so that it stays closed over a raised
+// shoulder. It stands up beside the neck as it does behind it, where the coat
+// itself lies almost level.
 export function neckBand(ctx, padded = false) {
   const { grid, level, simple, trim } = ctx;
   const at = collarEdge(ctx), ribs = level || simple ? 38 : 68;
-  const profile = [[.031, .002], [.028, .003], [.024, .004], [.014, .006],
+  const profile = [...padded ? [[.031, .002], [.028, .003]] : [[.034, -.007], [.031, .003]], [.024, .004], [.014, .006],
     [.005, .006], [.001, .005], [0, .004], [0, .002]];
   grid(ribs * 2, profile.length - 1, (u, v) => {
     const a = (2 * u - 1) * PI, turn = smoothstep(Math.abs(a), .045, 1);
     const [d, h] = profile[Math.round(v * (profile.length - 1))];
-    const loft = padded ? .0055 * sin(PI * v) : .00055 * cos(2 * PI * ribs * u);
+    const loft = padded ? .0055 * sin(PI * v) : v && .003 * sin(a) ** 2 * (1 - smoothstep(v, .2, .6)) - .00055 * cos(2 * PI * ribs * u);
     const p = at(a, d, h + loft * turn);
     if (!padded) {
-      const rise = turn * smoothstep(v, .3, .88);
-      p.y += .0055 * rise;
-      p.x += .005 * sin(a) * rise;
+      const rise = turn * smoothstep(v, .1, .88), side = sin(a) ** 2;
+      p.y += (.0055 + .009 * side + .004 * smoothstep(Math.abs(a), 1.6, 2.6)) * rise;
+      p.x += (.005 - .004 * side) * sin(a) * rise;
       p.z += .005 * cos(a) * rise;
     }
     return p;
-  }, (u, v) => shade(trim, !v || v === 1 ? .63 : padded ? 1 : .98 + .092 * cos(2 * PI * ribs * u)));
+  }, (u, v) => shade(trim, !v || v === 1 ? .63 : padded ? 1 : .98 - .092 * cos(2 * PI * ribs * u)));
 }

@@ -144,7 +144,7 @@ const bomber = coat({
       strip([s * .052, .179], [s * .112, .081], .031, dark);
       strip([s * .048, .176], [s * .108, .078], .026, shade(main, 1.14), .005);
       stud(s * .078, .127, .0068, trim, .01);
-      strip([0, .334], [s * .136, .298], .004, shade(main, .65), .003, reverse);
+      strip([0, .334], [s * .121, .302], .004, shade(main, .65), .0018, reverse);
     }
     // Orient the utility pocket along the left upper arm in bind pose.
     const elbow = worldPoint(figure.bones.lowerarm_l);

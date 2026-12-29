@@ -140,8 +140,9 @@ function ridge([back, x0, y0, x1, y1, high], x, y, z) {
 
 // The cloth of a top round each shoulder in a raised arm, solved at fixed
 // turns of the shoulder as one sheet and blended between them. cut is that
-// sheet, a plain net of the whole pattern. levels holds, for each level of
-// detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
+// sheet, a plain net of the whole pattern, with the stitches round the armholes of a
+// soft top as rings. levels holds, for each level of detail, the shell and then every
+// mesh sewn to it. grips tells that the hem stays on the waist.
 export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, long, lifted = 0 }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
@@ -246,7 +247,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       return over < 0 || collar[over] || sleeved(sheet.ids[over]) > .2 ? -1 : over;
     }, joint, side).map(list => [...new Set(list.flatMap(v => [v, ...beside[v]]))].filter(v => !collar[v]));
     yield;
-    const shell = { points, patches, index: sheet.index, skin: held(attributes, sheet.ids), hold, collar, lift, worn, high, sleeve: onSleeve, fabric, sewn: Uint8Array.from(sheet.ids, i => cut.seam ? cut.seam[i] === 0 : 0),
+    const slot = new Map(sheet.ids.map((i, n) => [i, n])), armhole = (cut.rings?.find(([i]) => side * P[3 * i] > 0) ?? none).map(i => slot.get(i));
+    const shell = { points, patches, armhole: armhole.includes(undefined) ? none : armhole, index: sheet.index, skin: held(attributes, sheet.ids), hold, collar, lift, worn, high, sleeve: onSleeve, fabric, sewn: Uint8Array.from(sheet.ids, i => cut.seam ? cut.seam[i] === 0 : 0),
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: held(skin.attributes, body.ids) } };
     const { normal, first, second } = frame, least = seam.reduce((least, n) => points[3 * n + 1] < points[3 * least + 1] ? n : least, seam[0]);
     const creases = fabric.drag ? gather({ points, first, second }, points.subarray(3 * least, 3 * least + 3), side) : null;
