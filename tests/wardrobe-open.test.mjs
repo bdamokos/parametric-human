@@ -106,7 +106,7 @@ for (const [family, coat, top] of [['female', 'peacoat', 'breton'], ['male', 'de
 
 // Raised arms draw the coat up over the hips and the armholes. A top that lay too
 // close beneath it there showed in patches above the pockets and on the chest.
-for (const [family, top] of [['female', 'breton'], ['female', 'oxford_shirt'], ['female', 'camp_shirt'], ['male', 'breton']]) {
+for (const [family, top] of [['female', 'breton'], ['female', 'oxford_shirt'], ['female', 'camp_shirt'], ['male', 'cable_sweater']]) {
   test(`${top} stays beneath the open cardigan of the ${family} figure with raised arms`, { skip: !folder }, async t => {
     const figure = await dress(family, [{ id: 'cardigan', open: 1 }, top, 'chinos', 'derby'], 'live', 34);
     t.after(() => figure.dispose());

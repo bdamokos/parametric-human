@@ -481,9 +481,9 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       // Deeper in it lies further back, so that it stays under a coat that moves.
       // It goes back slowly, or a ledge shows in the gap. Near the shoulder a raised
       // arm draws the layers together, and it goes back at once.
-      const deep = .036 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.080, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      const deep = .036 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.055, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
       // A raised arm draws the inner layer forward near the shoulder.
-      const shoulderRoom = .016 * MathUtils.smoothstep(p.y, shoulder.y - .24, shoulder.y - .10);
+      const shoulderRoom = .026 * MathUtils.smoothstep(p.y, shoulder.y - .28, shoulder.y - .16);
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
       // because a raised arm drapes the two layers differently.
       const hole = smoothstep(arm[i], .02, .25);
