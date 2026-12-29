@@ -40,7 +40,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
-| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking), on a level floor or on [real ground](walking.md). |
+| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | Seekable [walking](#walking) on [real ground](walking.md) and [running](walking.md#running-on-the-level) on the level. |
 | `createFootBiomechanics(human, { ground })`, `raiseHeels`, `sampleToes` | [Bare feet that give way](foot-biomechanics.md): the arch under weight, pads that press flat, heels that rise and toes that grip. From `parametric-human/solvers/foot-biomechanics` |
 | `createArrival(human, { route, seed })` | A walk that [ends in a stance](life.md#arrive-and-stand) and goes on as idle motion |
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |

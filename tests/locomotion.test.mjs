@@ -316,3 +316,142 @@ test('a load slows and shortens the walk only where it is, and its hips can be r
   }
   for (const wrong of [{ pace: 0 }, { maxStep: .1 }, { both: .5 }, { ahead: 1 }]) assert.throws(() => planFootsteps({ ...options, load: () => wrong }), RangeError);
 });
+
+async function runningAdult(family) {
+  const bases = process.env.HUMAN_BASES;
+  const source = bases ? await loadHuman(join(bases, family + '_base.glb')) : syntheticHuman({ family });
+  return assembleHuman(source, { wardrobe: ['runner'] });
+}
+
+function pointsOf(human, names) {
+  return names.map(name => at(human.bones[name]));
+}
+
+test('running floats at Earth gravity and the supporting knee stays within the loading range', async t => {
+  // Fukuchi et al. (2017), Table 4. Cadences are converted to footfalls/min.
+  // Novacheck (1998), Fig. 3, shows roughly 45° at peak stance loading.
+  const measured = [
+    { pace: 2.5, cadence: [161.64, 9.26], hip: [43.75, 6.06], knee: [93.52, 10.36], loading: [40, 55] },
+    { pace: 3.5, cadence: [171.36, 10.54], hip: [52.76, 5.75], knee: [108.68, 10.65], loading: [40, 55] },
+    { pace: 4.5, cadence: [183.48, 13.38], hip: [60.50, 6.06], knee: [119.12, 10.37], loading: [45, 55] },
+  ];
+  for (const family of ['female', 'male']) await t.test(family, async () => {
+    const human = await runningAdult(family);
+    try {
+      const { skeleton, bones } = human, L = measureLegLength(skeleton), scale = Math.sqrt(L / .82);
+      const targetPos = { x: 0, z: 26 * L / .82 };
+      const pose = (plan, time) => evaluateLocomotionPose(skeleton, plan, time);
+      let previous = { cadence: 0, duty: 1 };
+      for (const { pace, cadence, hip, knee, loading } of measured) {
+        const plan = planFootsteps({ skeleton, targetPos, gait: 'auto', speed: pace * scale });
+        assert.equal(plan.kind, 'run');
+        const cruise = plan.steps.filter(step => step.speed >= .999 * plan.cruise && step.kind === 'stride'
+          && plan.at(step.end).speed >= .999 * plan.cruise);
+        assert.ok(cruise.length >= 4);
+        for (const step of cruise) {
+          const interval = step.end - step.takeoff;
+          assert.ok(interval > 0 && step.flight > 0);
+          const poses = [.25, .75, .50].map(u => pose(plan, step.takeoff + interval * u));
+          for (const p of poses) {
+            assert.ok(p.airborne && !p.doubleSupport);
+            for (const foot of Object.values(p.feet)) assert.ok(!foot.planted && foot.clearance > 0);
+          }
+          const [a, b, middle] = poses.map(p => p.mass), dt = interval / 4;
+          const acceleration = a.clone().add(b).addScaledVector(middle, -2).divideScalar(dt * dt);
+          assert.ok(acceleration.distanceTo(new Vector3(0, -9.81, 0)) < .002, acceleration.toArray().join(', '));
+        }
+        const start = cruise[1], end = cruise[3], span = end.land - start.land;
+        const actualCadence = 120 * scale / span, duty = (start.takeoff - start.land) / span;
+        assert.ok(actualCadence > previous.cadence && duty < previous.duty && duty < .5);
+        assert.ok(Math.abs(actualCadence - cadence[0]) <= cadence[1], 'cadence ' + actualCadence);
+        previous = { cadence: actualCadence, duty };
+        const key = start.side[0], left = start.side === 'left' ? 1 : -1;
+        let hipMax = 0, kneeMax = 0, loadedMax = 0, armFront = -Infinity, armBack = Infinity;
+        const restPelvis = new Quaternion();
+        skeleton.boneInverses[skeleton.bones.indexOf(bones.pelvis)].clone().invert().decompose(new Vector3(), restPelvis, new Vector3());
+        restPelvis.invert();
+        for (let i = 0; i <= 120; i++) {
+          const p = pose(plan, start.land + span * i / 120);
+          const [h, k, f, u, e, w] = pointsOf(human, ['thigh_', 'calf_', 'foot_', 'upperarm_', 'lowerarm_', 'hand_'].map(n => n + key));
+          const thigh = k.sub(h), shin = f.sub(at(bones['calf_' + key]));
+          const hipTurn = bones.pelvis.getWorldQuaternion(new Quaternion()).multiply(restPelvis);
+          const flex = thigh.clone().applyQuaternion(hipTurn.invert());
+          hipMax = Math.max(hipMax, Math.atan2(flex.z, -flex.y) * deg);
+          const flexion = thigh.angleTo(shin) * deg;
+          if (p.feet[start.side].planted) loadedMax = Math.max(loadedMax, flexion);
+          else kneeMax = Math.max(kneeMax, flexion);
+          const upper = e.sub(u), fore = w.sub(at(bones['lowerarm_' + key]));
+          const elbow = upper.angleTo(fore) * deg;
+          assert.ok(elbow >= 85 && elbow <= 100, 'elbow ' + elbow);
+          if (!i) assert.ok(left * p.pelvisYaw > 0 && p.pelvisYaw * p.chestYaw < 0 && upper.z < 0);
+          armFront = Math.max(armFront, upper.z);
+          armBack = Math.min(armBack, upper.z);
+        }
+        assert.ok(Math.abs(hipMax - hip[0]) <= hip[1], 'peak hip flexion ' + hipMax);
+        assert.ok(Math.abs(kneeMax - knee[0]) <= knee[1], 'peak swing knee flexion ' + kneeMax);
+        assert.ok(loadedMax >= loading[0] && loadedMax <= loading[1], 'peak stance knee flexion ' + loadedMax + ' at ' + pace + ' m/s');
+        assert.ok(armFront - armBack > .24 * L);
+      }
+    } finally { human.dispose(); }
+  });
+});
+
+test('a run says what it cannot carry out, instead of running as if nobody had asked', () => {
+  const run = { legLength: .82, targetPos: { x: 0, z: 18 }, gait: 'auto', speed: 3.5 };
+  assert.equal(planFootsteps({ ...run, gravity: 'earth' }).kind, 'run');
+  assert.throws(() => planFootsteps({ ...run, carrying: { share: .2 } }), /does not support carrying/);
+  assert.throws(() => planFootsteps({ ...run, gravity: 'moon' }), /gravity of the Earth/);
+});
+
+test('both gait changes preserve 60 Hz joint motion and a seekable stand-to-stand route', async t => {
+  for (const family of ['female', 'male']) await t.test(family, async () => {
+    const human = await runningAdult(family);
+    try {
+      const { skeleton } = human, L = measureLegLength(skeleton);
+      const speed = 3.5 * Math.sqrt(L / .82), targetPos = { x: 0, z: 18 };
+      const plan = planFootsteps({ skeleton, targetPos, speed, gait: 'auto' });
+      const pose = time => evaluateLocomotionPose(skeleton, plan, time);
+      const start = pose(0), stop = pose(plan.duration);
+      assert.ok(start.doubleSupport && stop.doubleSupport);
+      assert.ok(Math.abs(stop.feet.left.ankle.clone().lerp(stop.feet.right.ankle, .5).z - targetPos.z) < 1e-8);
+      const joints = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'hand_l', 'hand_r'];
+      const snap = time => {
+        const p = pose(time);
+        return { ...p, joints: pointsOf(human, joints) };
+      };
+      const samples = [];
+      for (let frame = 0; frame / 60 <= plan.duration; frame++) samples.push(snap(frame / 60));
+      const threshold = Math.sqrt(.5 * 9.81 * L);
+      const borders = samples.filter((p, i) => i && (p.speed > threshold) !== (samples[i - 1].speed > threshold));
+      assert.equal(borders.length, 2);
+      assert.ok(samples.some(p => p.time > plan.apa.end && p.time < borders[0].time && p.doubleSupport));
+      assert.ok(samples.some(p => p.time > borders[1].time && p.time < plan.arrival.feet && p.doubleSupport));
+      for (const { time } of borders) {
+        const section = samples.filter(p => Math.abs(p.time - time) <= .66);
+        assert.ok(section.some(p => p.airborne) && section.some(p => !p.airborne));
+        for (let i = 2; i < section.length; i++) {
+          const [a, b, c] = section.slice(i - 2, i + 1);
+          assert.ok(c.pelvis.z > b.pelvis.z, 'frozen or backwards frame at ' + c.time);
+          for (const [j, joint] of c.joints.entries()) {
+            const velocityChange = joint.clone().add(a.joints[j]).addScaledVector(b.joints[j], -2).multiplyScalar(60);
+            assert.ok(velocityChange.length() < 5.6 * L, joints[j] + ' accelerated abruptly at ' + c.time + ': ' + velocityChange.length());
+          }
+        }
+        for (const step of plan.steps) for (const event of [step.lift, step.land]) {
+          if (Math.abs(event - time) > .40) continue;
+          const dt = 1e-4, a = snap(event - dt), b = snap(event), c = snap(event + dt);
+          for (const [j, joint] of c.joints.entries()) {
+            const change = joint.clone().add(a.joints[j]).addScaledVector(b.joints[j], -2).divideScalar(dt);
+            assert.ok(change.length() < .35 * L, joints[j] + ' changed velocity at ' + event + ': ' + change.length());
+          }
+        }
+        const at = time + .017, a = snap(at);
+        snap(.13);
+        const repeated = snap(at);
+        assert.ok(a.joints.every((v, j) => v.distanceTo(repeated.joints[j]) < 1e-9));
+      }
+      const walk = planFootsteps({ skeleton, targetPos, speed });
+      for (let i = 0; i * .013 <= walk.duration; i++) assert.ok(Object.values(evaluateLocomotionPose(skeleton, walk, i * .013).feet).some(foot => foot.planted));
+    } finally { human.dispose(); }
+  });
+});
