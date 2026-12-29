@@ -277,7 +277,10 @@ export function limbLength({ bones }, from, to, share) {
 }
 
 // The wrists that carry a watch, which a sleeve leaves free.
-export const watchedWrists = ({ accessories }) => new Set((accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
+const wristsWith = ({ accessories }, worn) => new Set((accessories ?? []).filter(a => worn.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
+export const watchedWrists = recipe => wristsWith(recipe, /watch$|^fitness_band$/);
+// The wrists with anything on them that a cuff has to go over.
+export const adornedWrists = recipe => wristsWith(recipe, /(watch|bracelet)$|^fitness_band$/);
 
 // A belt over the clothes holds the hem of a top in.
 export const belted = ({ accessories }) => (accessories ?? []).some(a => (a.id ?? a) === 'belt');
