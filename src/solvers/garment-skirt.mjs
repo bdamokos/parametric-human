@@ -279,26 +279,30 @@ function paddle(figure, side) {
 
 // A robe hangs from the chest, not from a waistband. In front it spans the
 // hollow above a thigh that swings forward and falls almost straight from the
-// knee. Seated, its sides stay beside the shins. `posed` holds the solved
+// knee, and behind it does the same over the calf of the other leg. Seated, its sides stay beside the shins. `posed` holds the solved
 // points of the grid, one ring after the other.
 function hanging({ nodes, around }, fit) {
   const rings = nodes.length / around, knee = fit.rise + fit.thigh;
   const calf = clamp(fit.leg - fit.hip.x, .065, .085) + .026;
-  const share = nodes.map(({ stitch, front }) => stitch ? smoothstep(front, -.05, .55) : 0);
-  function fall(posed, weight) {
-    const z = k => posed[3 * k + 2], y = k => posed[3 * k + 1];
+  const facing = [1, -1].map(way => nodes.map(({ stitch, front }) => stitch ? smoothstep(way * front, -.05, .55) : 0));
+  // The leg lifts the front and pushes it out, but never into a shelf.
+  function cap(posed, weight) {
+    for (let k = around; k < nodes.length; k++) {
+      const { stitch, side } = nodes[k], before = nodes[k - around].stitch, i = k % around;
+      if (!stitch || !before) continue;
+      const most = weight * facing[0][k], sign = Math.sign(side), length = stitch.d - before.d, fallen = stitch.d - nodes[i].stitch.d;
+      const down = posed[3 * (k - around) + 1] - .82 * length, out = posed[3 * i + 2] + .42 * fallen;
+      const wide = sign * (posed[3 * k] - posed[3 * i]) - .20 * fallen - .004;
+      posed[3 * k] -= weight * side ** 2 * sign * max(0, wide);
+      posed[3 * k + 1] -= most * max(0, posed[3 * k + 1] - down);
+      posed[3 * k + 2] -= most * max(0, posed[3 * k + 2] - out);
+    }
+  }
+  // `way` is 1 for the front and -1 for the back.
+  function fall(posed, weight, way) {
+    const share = facing[way > 0 ? 0 : 1], z = k => way * posed[3 * k + 2], y = k => posed[3 * k + 1];
     for (let i = 0; i < around; i++) {
       const at = j => j * around + i;
-      // The leg lifts the cloth and pushes it out, but never into a shelf.
-      for (let j = 1; j < rings; j++) {
-        const k = at(j), length = nodes[k].stitch ? nodes[k].stitch.d - nodes[at(j - 1)].stitch.d : 0, most = weight * share[k];
-        if (!length) continue;
-        const down = y(at(j - 1)) - .82 * length, fallen = nodes[k].stitch.d - nodes[i].stitch.d, out = z(i) + .42 * fallen;
-        const sign = Math.sign(nodes[k].side), wide = sign * (posed[3 * k] - posed[3 * i]) - .20 * fallen - .004;
-        posed[3 * k] -= weight * nodes[k].side ** 2 * sign * max(0, wide);
-        posed[3 * k + 1] -= most * max(0, y(k) - down);
-        posed[3 * k + 2] -= most * max(0, z(k) - out);
-      }
       let crest = 0;
       for (let j = 1; j < rings; j++) if (nodes[at(j)].stitch && z(at(j)) > z(at(crest))) crest = j;
       // Taut from one point it rests on to the next, down to the crest.
@@ -310,13 +314,13 @@ function hanging({ nodes, around }, fit) {
         }
         for (let k = j + 1; k < next; k++) {
           const line = z(at(j)) + steep * max(0, y(at(j)) - y(at(k)));
-          posed[3 * at(k) + 2] += weight * share[at(k)] * max(0, line - z(at(k)));
+          posed[3 * at(k) + 2] += way * weight * share[at(k)] * max(0, line - z(at(k)));
         }
         j = next;
       }
       for (let j = crest + 1; j < rings; j++) {
         const least = z(at(j - 1)) - .26 * max(0, y(at(j - 1)) - y(at(j)));
-        posed[3 * at(j) + 2] += weight * share[at(j)] * max(0, least - z(at(j)));
+        posed[3 * at(j) + 2] += way * weight * share[at(j)] * max(0, least - z(at(j)));
       }
     }
   }
@@ -329,7 +333,7 @@ function hanging({ nodes, around }, fit) {
       if (over > 0) posed[3 * i] -= sign * over * weight * smoothstep(below, -.10, .06);
     }
   }
-  return { fall, tuck };
+  return { cap, fall, tuck };
 }
 
 export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, whole }, moving) {
@@ -541,7 +545,12 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, wh
         if (stitch) p.fromArray(positions, 3 * stitch.id).applyMatrix4(map.matrix(parts)).toArray(solved, 3 * i);
       }
       const ahead = smoothstep(max(left.thigh.z, right.thigh.z) / thigh, .05, .24) * (1 - laid);
-      if (ahead) robe.fall(solved, ahead);
+      if (ahead) {
+        robe.cap(solved, ahead);
+        robe.fall(solved, ahead, 1);
+      }
+      const behind = smoothstep(-min(...[left, right].map(leg => leg.thigh.z + leg.shin.z)) / thigh, .08, .45) * (1 - laid);
+      if (behind) robe.fall(solved, behind, -1);
       if (lap) robe.tuck(solved, [left, right], lap);
       for (let i = around; i < nodes.length; i++) {
         const { stitch, parts } = nodes[i];
