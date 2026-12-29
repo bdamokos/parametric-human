@@ -5,6 +5,7 @@ import { mixSeed } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
 import { HANDLING } from './bag.mjs';
 import { outlineGap } from './outline.mjs';
+import { REST } from './standing.mjs';
 import { mayMeet, outlineAt, swayingAt, TICK, walkAt } from './track.mjs';
 import { known, smoothstep as ease } from './vectors.mjs';
 
@@ -299,17 +300,17 @@ export function weightAt({ shuffles }, t) {
 }
 
 // Where the hips of somebody who stands are, to the left of the middle between
-// the feet (x) and ahead of it (z), in metres. The weight goes from one leg to
-// the other as in `createIdleLife`, forward and back by as much as the feet
-// are apart that way.
+// the feet (x) and ahead of it (z), in metres. People hang forward, and the
+// weight goes from one leg to the other, both as in `createIdleLife`: forward
+// and back by as much as the feet are apart that way.
 const SIDEWAYS = .25, AHEAD = .4, SETTLE = .5, LEAVE = .7;
 export function swayAt(track, t) {
-  const { person: { seed = 0, restlessness, stanceWidth = .18 }, walks } = track, walk = walkAt(track, t), { start, plan, late } = walk, next = walks[walks.indexOf(walk) + 1];
+  const { person: { seed = 0, restlessness, stanceWidth = .18, legLength = .82 }, walks } = track, walk = walkAt(track, t), { start, plan, late } = walk, next = walks[walks.indexOf(walk) + 1];
   const still = (start === -Infinity ? 1 : ease((t - start - plan.duration - (late?.(t) ?? 0)) / SETTLE)) * (next ? ease((next.start - t) / LEAVE) : 1);
   if (!still) return { x: 0, z: 0 };
   // Hips go little further than over one foot.
   const load = sampleStance(t, { seed, restlessness }).load + .55 / SIDEWAYS * weightAt(track, t), over = Math.max(0, Math.abs(load) - 1), much = still * (load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)));
-  return { x: SIDEWAYS * stanceWidth * much, z: AHEAD * (plan.apart ?? 0) * much };
+  return { x: SIDEWAYS * stanceWidth * much, z: still * REST * legLength + AHEAD * (plan.apart ?? 0) * much };
 }
 
 // How long the head takes for a turn of an angle, in seconds, for somebody in
