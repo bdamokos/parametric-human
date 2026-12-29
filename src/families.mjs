@@ -50,6 +50,14 @@ export const adultForm = Object.freeze({
   // How far `eye_opening` moves the upper and the lower lid, down to a slit and up from
   // rest, in millimetres. `gap` closes eyes that a tall face pulls open.
   lids: Object.freeze({ gap: 1, upper: Object.freeze([.85, .7]), lower: Object.freeze([.7, .35]) }),
+  // How much further the ends of the traits reach than their middle says: the tilt of the
+  // eyes in degrees, the lift of the upper and the drop of the lower lid of a wide open
+  // eye, and how far a full eye stands out and a deep one lies back, in millimetres. With
+  // `temple` that runs out slowly towards the side of the face. `root` is how far in front of
+  // the middle of the eye the lowest root of the nose lies.
+  eyeEnds: Object.freeze({ tilt: 3, open: Object.freeze([.7, .35]), depth: Object.freeze([1.2, 1.5]), temple: 1, root: 18 }),
+  // Whether the skin of the lids makes folds of its own.
+  lidsFolded: true,
   // Whether the lower lip has two lobes, with a small hollow beside the corners.
   lipsLobed: true,
   // Whether ear lobes end round, or as the base has them.

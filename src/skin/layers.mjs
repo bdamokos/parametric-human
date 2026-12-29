@@ -16,6 +16,8 @@ export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 export const HORN = [-.04, .05, .42];
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
 const SLOPE = .8, STEEPEST = 3;
+// Metres between the samples of paint on a coarse body.
+const SAMPLE = .0035;
 
 /** The fitted skin in its bind pose: points, smooth normals, joints and what each bone holds. */
 export const skinSurface = (mesh, skeleton) => finish(readSurface(mesh, skeleton));
@@ -51,7 +53,7 @@ export function* readSurface(mesh, skeleton) {
   };
   /** Name and weight of the bones that carry a vertex. */
   const bonesOf = i => [0, 1, 2, 3].filter(k => skinWeight.getComponent(i, k) > 0).map(k => [names[skinIndex.getComponent(i, k)], skinWeight.getComponent(i, k)]);
-  return { points, normals, joints, held, bonesOf, uv, index, position };
+  return { points, normals, joints, held, bonesOf, uv, index, position, same };
 }
 
 // A ray in the middle plane runs along the edges there and must not slip between two triangles.
@@ -224,14 +226,65 @@ function tiles(boxes, faces, uv) {
   return best;
 }
 
-/** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
-export function vertexPaint({ points, normals }, items, colour, tint, filter) {
-  const out = new Float64Array(9);
-  for (const { spots, paint } of items) for (let i = 0; i < points.length; i += 3) {
-    if (!spots.some(([x, y, z, reach]) => (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 <= reach * reach)) continue;
-    out.fill(0);
-    paint(points.subarray(i, i + 3), normals.subarray(i, i + 3), out);
-    for (let c = 0; c < 3; c++) colour[i + c] *= exp(-out[0] * filter[c] - out[1] * BLOOD[c] - out[2] * tint[c] - out[7] * HORN[c]);
+/**
+ * The colour factor of the paint at every vertex, for a body too coarse for pictures of its own.
+ * A patch is often smaller than the triangles there. So each triangle is sampled all over, and the
+ * vertices take the values whose blend across it comes closest to the samples: the patch keeps
+ * its place, its size and its strength, whichever vertices happen to lie in it.
+ */
+export function vertexPaint(surface, items, colour, tint, filter) {
+  const { points, normals, index, same } = surface, out = new Float64Array(9), p = new Float64Array(3), n = new Float64Array(3);
+  const pull = new Map(), blends = [], at = i => {
+    if (!pull.has(i)) pull.set(i, { all: 0, sum: [0, 0, 0], value: [0, 0, 0], low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity] });
+    return pull.get(i);
+  };
+  const far = (i, j) => hypot(points[3 * i] - points[3 * j], points[3 * i + 1] - points[3 * j + 1], points[3 * i + 2] - points[3 * j + 2]);
+  for (let f = 0; f < index.count; f += 3) {
+    const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], [a, b, c] = t, edge = max(far(a, b), far(b, c), far(c, a));
+    const near = [], [x0, y0, z0] = [0, 1, 2].map(k => (points[3 * a + k] + points[3 * b + k] + points[3 * c + k]) / 3);
+    for (const { spots, paint } of items) {
+      const close = [];
+      for (let i = 0; i < spots.length; i++) if ((x0 - spots[i][0]) ** 2 + (y0 - spots[i][1]) ** 2 + (z0 - spots[i][2]) ** 2 <= (spots[i][3] + .67 * edge) ** 2) close.push(i);
+      if (close.length) near.push({ spots, paint, close });
+    }
+    if (!near.length) continue;
+    const u = [0, 1, 2].map(k => points[3 * b + k] - points[3 * a + k]), v = [0, 1, 2].map(k => points[3 * c + k] - points[3 * a + k]);
+    const many = max(2, min(8, ceil(edge / SAMPLE))), share = hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / many ** 2, corners = t.map(i => at(same[i]));
+    // The middles of the small triangles that it falls into.
+    for (let i = 0; i < many; i++) for (let j = 0; j < 2 * (many - i) - 1; j++) {
+      const flip = j % 2, w1 = (i + (flip ? 2 : 1) / 3) / many, w2 = ((j >> 1) + (flip ? 2 : 1) / 3) / many, w = [1 - w1 - w2, w1, w2];
+      for (let k = 0; k < 3; k++) {
+        p[k] = w[0] * points[3 * a + k] + w[1] * points[3 * b + k] + w[2] * points[3 * c + k];
+        n[k] = w[0] * normals[3 * a + k] + w[1] * normals[3 * b + k] + w[2] * normals[3 * c + k];
+      }
+      out.fill(0);
+      for (const { spots, paint, close } of near) if (close.some(i => (p[0] - spots[i][0]) ** 2 + (p[1] - spots[i][1]) ** 2 + (p[2] - spots[i][2]) ** 2 <= spots[i][3] ** 2)) paint(p, n, out, close, 1000 * edge / many);
+      const seen = [0, 1, 2].map(k => exp(-out[0] * filter[k] - out[1] * BLOOD[k] - out[2] * tint[k] - out[7] * HORN[k]));
+      corners.forEach((corner, j) => {
+        corner.all += share * w[j];
+        for (let k = 0; k < 3; k++) {
+          corner.sum[k] += share * w[j] * seen[k];
+          corner.low[k] = min(corner.low[k], seen[k]);
+          corner.high[k] = max(corner.high[k], seen[k]);
+        }
+      });
+    }
+    blends.push([corners, share * many ** 2]);
+  }
+  const all = [...pull.values()];
+  for (const one of all) one.value = one.sum.map(x => x / max(one.all, 1e-30));
+  // The mean round a vertex alone would wash a patch out. A few steps towards the least square error bring its edge back.
+  for (let step = 0; step < 6; step++) {
+    for (const one of all) one.left = [...one.sum];
+    for (const [corners, size] of blends) for (let k = 0; k < 3; k++) {
+      const sum = corners[0].value[k] + corners[1].value[k] + corners[2].value[k];
+      for (const corner of corners) corner.left[k] -= size * (sum + corner.value[k]) / 12;
+    }
+    for (const one of all) for (let k = 0; k < 3; k++) one.value[k] = max(one.low[k], min(one.high[k], one.value[k] + one.left[k] / max(one.all, 1e-30)));
+  }
+  for (let i = 0; i < same.length; i++) {
+    const one = pull.get(same[i]);
+    if (one) for (let k = 0; k < 3; k++) colour[3 * i + k] *= one.value[k];
   }
 }
 

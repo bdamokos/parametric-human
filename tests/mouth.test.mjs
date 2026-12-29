@@ -31,6 +31,15 @@ const faces = [
   { age: 65, morphs: { face_narrow: .5, height_delta: -1 }, proportions: { thigh: 1.1 } },
 ];
 // Little skin lies between the edge of the gums and this chin.
+// The first swallow moved the skin of the throat, but the light on it stayed until the second.
+if (files.length) test('the first swallow of a person is shaded like the next', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, files[0])), { level: 'live', wardrobe: ['basic_top', 'trousers'] });
+  const normals = () => (human.setPose({ mouth: { swallow: .5 } }), human.lod[0].find(mesh => mesh.material.name === 'Human_skin').geometry.attributes.normal.array.slice());
+  const first = normals(), next = normals();
+  assert.ok(first.every((x, i) => x === next[i]));
+  human.dispose();
+});
+
 const thinChin = { face: { jaw_width: -.74, chin_width: -.54, chin_height: -.65, chin_projection: -.28, chin_side: -.27, mouth_width: .97, mouth_projection: .61, mouth_tilt: .5, lips: -.23, lip_balance: .54, lip_seam: .93, cheekbones: -.29, jowls: -.3 } };
 
 for (const file of files) {

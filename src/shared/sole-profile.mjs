@@ -4,6 +4,11 @@ import { Mesh, Vector3 } from 'three';
 import { DEG } from '../math.mjs';
 import { contactSurfaces } from './cloth.mjs';
 
+// Footwear supplies the current beds in world metres. The toe controller
+// can refit its last request when footwear repositions a leg.
+export const footbeds = new WeakMap();
+export const footMotion = new WeakMap();
+
 // How far the toes bend back under a lifting heel. Up to about twenty degrees
 // they stay flat. Then they give less and less, and the foot rolls on over
 // their tips, which raises the ankle further before it leaves the floor.

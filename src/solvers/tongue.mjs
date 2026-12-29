@@ -4,6 +4,7 @@
 import { CubicBezierCurve3, Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, finite, handSide, known, smoothstep, triple } from './vectors.mjs';
 import { prepareLick } from './lick.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { nearLips } from '../shared/lip-edge.mjs';
 
 const vec = (x, y, z) => new Vector3(x, y, z);
@@ -240,7 +241,7 @@ function settle(points, lip, amount, front, shy) {
 }
 
 export function createTongueMotion(figure) {
-  if (!figure?.mouth || figure.meta.stage !== 'adult') throw TypeError('Expected an assembled adult with a mouth');
+  if (!figure?.mouth || !isAdult(figure)) throw TypeError('Expected an assembled adult with a mouth');
   const body = figure.lod[0].find(m => m.material.name === 'Human_skin');
   const { skeleton, bones } = figure, inverse = skeleton.boneInverses[skeleton.bones.indexOf(bones.head)];
   const toHead = inverse.clone().multiply(body.material.userData.mouth.toMouth.clone().invert());

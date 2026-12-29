@@ -1,14 +1,14 @@
 // Swing for whatever hangs loose on a figure: earrings, charms, tags. Pose or
 // move the figure first, by any means, then call update(dt) once a frame.
-import { hangingOf, settleHanging } from '../shared/hung.mjs';
-import { createHangingSolver } from '../shared/hanging.mjs';
+import { isAdult } from '../shared/grown.mjs';
+import { createHangingSolver, hangingOf, settleHanging } from '../shared/hanging.mjs';
 
 export { settleHanging };
 
 // `extra` are more pendulums for the same clock, as shared/hanging.mjs
 // describes them, such as a tag on something that the figure carries.
 export function createHangingMotion(figure, { extra = [], gravity = figure?.gravity } = {}) {
-  if (figure?.meta?.stage !== 'adult') throw new RangeError('Hanging motion is for adult figures');
+  if (!isAdult(figure)) throw new RangeError('Hanging motion is for adult figures');
   const record = hangingOf(figure), solver = record?.solver, more = extra.length ? createHangingSolver({ gravity }) : null;
   if (record?.moving) throw new Error('This figure already has a hanging motion');
   for (const body of extra) more.add(body);

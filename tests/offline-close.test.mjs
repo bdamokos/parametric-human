@@ -1,11 +1,12 @@
 // What film.py draws only in close-ups: threads and fibres of woven cloth, and
-// the single hairs of stubble. Runs in Blender.
+// the single hairs of stubble. Then the hairs that a figure folder brings. Runs in Blender.
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { writeFigure } from '../src/node/export.mjs';
 import { needsBlender, runBlender } from './support/blender.mjs';
 
 const studio = fileURLToPath(new URL('../scripts/studio', import.meta.url));
@@ -77,4 +78,47 @@ test('close-ups draw threads, fibres and beard hairs where they belong', needsBl
   assert.ok(r.near && r.far && r.knit && r.check);
   for (const value of r.grey) assert.ok(Math.abs(value - .3) < .001);
   assert.ok(r.fibres > 1000 && r.astray > -.008, `${r.fibres} fibres from ${r.astray}`);
+});
+
+// A share of the hairs of a set is drawn, each with its own shape. Mixed up, they
+// would have the shape of a neighbour, a wrong thickness or shine from a wrong side.
+test('hairs from a folder are round, or oval the way their owner says', needsBlender, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'hairs-')), out = join(folder, 'out.json'), count = 9;
+  t.after(() => rm(folder, { recursive: true }));
+  const each = make => Float32Array.from({ length: count }, (_, i) => make(i)), points = Float32Array.from({ length: 9 * count }, (_, k) => [(k / 9 | 0) * .001, .01 * (k / 3 % 3 | 0), k % 9 > 5 ? .001 : 0][k % 3]);
+  const round = { points, counts: new Uint32Array(count).fill(3), radius: 4e-5, color: [.2, .1, .05] };
+  const strands = [round, { ...round, aspect: each(i => (i + 1) / 10), across: Float32Array.from({ length: 3 * count }, (_, k) => [Math.cos(k / 3 | 0), 0, Math.sin(k / 3 | 0)][k % 3]) }, { ...round, aspect: .25 }];
+  writeFigure(folder, { format: 'parametric-human/figure', version: 1, meshes: [{ material: 0, position: new Float32Array(9), normal: new Float32Array(9), strands }], materials: [{}], textures: [] });
+  runBlender(`
+import json, sys
+sys.path.insert(0, sys.argv[-3])
+import numpy as np
+import film
+folder, sets = film.Folder(sys.argv[-2]), []
+for strands in folder.frame(0)['meshes'][0]['strands']:
+    curves = film.grown(folder, 'Hair', strands, 5).data
+    layers = curves.attributes
+    sets.append(dict(layers=sorted(layer.name for layer in layers), model=next(n.model for n in curves.materials[0].node_tree.nodes if n.type == 'BSDF_HAIR_PRINCIPLED'),
+                     radius=[v.value for v in layers['radius'].data], root=[v.vector[0] for v in layers['position'].data][::3],
+                     aspect=[v.value for v in layers['aspect'].data] if 'aspect' in layers else None, wide=[list(v.vector) for v in layers['custom_normal'].data] if 'custom_normal' in layers else None))
+with open(sys.argv[-1], 'w') as file:
+    json.dump(sets, file)
+`, [studio, folder, out], { label: 'hairs' });
+  const [plain, own, one] = JSON.parse(await readFile(out, 'utf8')), thick = 4e-5 * Math.sqrt(count / 5), near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, a + ' is not ' + b);
+  assert.deepEqual([plain.model, plain.layers], ['CHIANG', ['position', 'radius', 'tint']]);
+  assert.equal(own.root.length, 5);
+  for (const r of plain.radius) near(r, thick, 1e-9);
+  own.root.forEach((x, k) => {
+    const i = Math.round(x * 1000);
+    near(own.aspect[k], (i + 1) / 10);
+    // The area of the section stays: wide times narrow is the square of the radius.
+    near(own.radius[3 * k] ** 2 * own.aspect[k] / thick ** 2, 1, 1e-4);
+    // Blender keeps Z up.
+    for (const wide of own.wide.slice(3 * k, 3 * k + 3)) [Math.cos(i), -Math.sin(i), 0].forEach((v, c) => near(wide[c], v));
+  });
+  assert.deepEqual([own.model, one.model], ['HUANG', 'HUANG']);
+  for (const r of one.radius) near(r, 2 * thick, 1e-9);
+  // Without a direction hairs lie every way round, but always across themselves.
+  assert.ok(new Set(one.wide.map(v => v[0].toFixed(3))).size > 3);
+  for (const wide of one.wide) near(Math.hypot(...wide), 1, 1e-5);
 });

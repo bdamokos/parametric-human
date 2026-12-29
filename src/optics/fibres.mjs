@@ -146,7 +146,7 @@ function tapered(root, tone) {
 // some long, some straight, with a gap between one tip and the next. Lashes
 // are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
-const LID = .028;                   // length of a margin, near enough to space the roots
+export const LID = .028;                   // length of a margin, near enough to space the roots
 // Wet lashes stick together in fine points of two to five, with single ones left dry between them.
 // They fan out over the round eye, so to meet they lean in by `drawn` times the way their roots are apart.
 function gather(strands) {
@@ -206,7 +206,7 @@ export function lashes(upper, random, density, fine = 1) {
 }
 
 // All lashes in one draw. `frames` returns the place and the axes of a root:
-// along the lid towards the temple, up, and out of the eye.
+// along the lid towards the temple, up, and out of the eye, then how much of its size a lash has.
 export function plant(add, material, strands, steps, sides, frame) {
   const stride = (steps + 1) * sides, count = strands.length * stride, index = [];
   const geometry = new BufferGeometry(), make = size => new Float32BufferAttribute(new Float32Array(count * size), size);
@@ -258,7 +258,7 @@ export function plant(add, material, strands, steps, sides, frame) {
   for (const [name, attribute] of Object.entries({ position, normal, color, strand })) geometry.setAttribute(name, attribute);
   const mesh = add(geometry, material, 'head');
   matchViewport(mesh);
-  const axes = new Float64Array(12), p = position.array, q = normal.array;
+  const axes = new Float64Array(13).fill(1), p = position.array, q = normal.array;
   // `moved` tells which eyes have new lids.
   return { mesh, trace(moved, wet = 0) {
     // Dry lashes never need to know which of them would stick together.
@@ -270,9 +270,9 @@ export function plant(add, material, strands, steps, sides, frame) {
     for (let i = 0; i < strands.length; i++) {
       if (!moved[strands[i].e]) continue;
       frame(strands[i], axes);
-      const x = axes[0], y = axes[1], z = axes[2], ax = axes[3], ay = axes[4], az = axes[5], ux = axes[6], uy = axes[7], uz = axes[8], ox = axes[9], oy = axes[10], oz = axes[11];
+      const x = axes[0], y = axes[1], z = axes[2], ax = axes[3], ay = axes[4], az = axes[5], ux = axes[6], uy = axes[7], uz = axes[8], ox = axes[9], oy = axes[10], oz = axes[11], size = axes[12];
       for (let k = 3 * i * stride, end = k + 3 * stride; k < end; k += 3) {
-        const px = restPosition[k], py = restPosition[k + 1], pz = restPosition[k + 2], nx = restNormal[k], ny = restNormal[k + 1], nz = restNormal[k + 2];
+        const px = size * restPosition[k], py = size * restPosition[k + 1], pz = size * restPosition[k + 2], nx = restNormal[k], ny = restNormal[k + 1], nz = restNormal[k + 2];
         p[k] = x + px * ax + py * ux + pz * ox;
         p[k + 1] = y + px * ay + py * uy + pz * oy;
         p[k + 2] = z + px * az + py * uz + pz * oz;

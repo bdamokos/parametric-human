@@ -35,6 +35,8 @@ const blend = [.13, .24];
 // Sewn clothes come to rest on their own.
 const isGarment = mesh => mesh.isSkinnedMesh && !mesh.userData.sewn && mesh.material.name?.startsWith('Garment_');
 const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin';
+// A bare lap has skin on it, or tights, which stand a little off that.
+const isBare = mesh => isSkin(mesh) || isGarment(mesh) && mesh.material.name.startsWith('Garment_legwear_');
 const slotOf = mesh => mesh.material.name.slice(8);
 
 // The corners of the triangles. A garment without an index repeats them, so
@@ -601,7 +603,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   const top = skirt ? [skirt.mesh] : garments.filter(m => slotOf(m) === outside && !shirts.has(m));
   const inner = skirt ? [] : garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
   // With nothing worn below, the lap is bare.
-  if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isSkin));
+  if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isBare));
   const belt = skirt ? skirt.data.fit.belt - (skirt.data.fit.lift ?? 0) : new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
   const fade = skirt ? [-.065, -.02] : blend;
   const limb = skeleton.bones.map(b => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
@@ -639,7 +641,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
   // detail lies as the fine one does.
-  const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
+  const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isBare(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
   yield;
   const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => partedFront && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
@@ -1568,10 +1570,20 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // How much of the lap each stitch of a top takes on, and how much of that a trunk
   // bent forward takes away again. The back begins at `behind`.
   const chest = skeleton.bones.indexOf(bones.spine_03), behind = pattern.reduce((sum, v, k) => k % 3 === 2 ? sum + v : sum, 0) / size - (coated ? coatSide : 0);
-  const [taken, slack] = [(high, back) => lapShare(high, back, coated ? 1 : undefined), (high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high))].map(share => skirt ? null : parts.map(({ mesh, ids }) => {
+  const lapWeights = share => skirt ? null : parts.map(({ mesh, ids }) => {
     const y = cut.get(mesh);
     return Float32Array.from(ids, i => share(y[3 * i + 1] - belt, behind - y[3 * i + 2]));
-  }));
+  });
+  const taken = lapWeights((high, back) => lapShare(high, back, coated ? 1 : undefined));
+  const slack = lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high)));
+  // A deep forward bend traps the buttoned front in the crease above
+  // the thighs. Carry the tuck farther down around the sides where a
+  // long coat has room to fall beside the legs.
+  const fastened = !partedFront && panels.some(p => p.kind === 'tails' && p.data.fastenedCoat && top.includes(p.mesh));
+  const tuck = fastened && lapWeights((high, back) => {
+    const side = smoothstep(back, -.14, -.04) * (1 - smoothstep(back, 0, .075));
+    return lapTucked(high + side * .058);
+  });
   function drawn() {
     const e = setMatrix(joint, matrices, 12 * chest).premultiply(bind).elements;
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
@@ -1587,13 +1599,15 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
+        const fold = tuck && .85 * smoothstep(taut, .5, 1);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
             const { points: a, normals: b } = moved[m];
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
-              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * slack[m][v]));
+              const give = fold ? Math.max(slack[m][v], fold * tuck[m][v]) : skirt ? 0 : slack[m][v];
+              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * give));
               for (const end = q + 3; q < end; q++) { p[i + q % 3] += w * a[q]; n[i + q % 3] += w * b[q]; }
             }
           }

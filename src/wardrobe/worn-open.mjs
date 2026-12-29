@@ -131,7 +131,7 @@ const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
-export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
+export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1, settleBand = false }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
@@ -231,7 +231,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   const shells = [...pocketsOf(figure).flatMap(p => p.shells), ...hangingOf(figure)];
   const spline = t => [.5 * (.5 - t) ** 2, .75 - t * t, .5 * (.5 + t) ** 2];
   const from = new Vector3(), to = new Vector3(), p = new Vector3(), q = new Vector3(), n = new Vector3(), turn = new Quaternion(), still = new Quaternion();
-  const gaps = Array.from({ length: rows + 1 }, (_, r) => [points[r * (cols + 1)].x, points[r * (cols + 1) + cols].x]);
+  const rims = Array.from({ length: rows + 1 }, (_, r) => [points[r * (cols + 1)], points[r * (cols + 1) + cols]]), gaps = rims.map(pair => pair.map(p => p.x));
   function hang(geometry, tags) {
     const { side, cuts, grow } = part(geometry, line, y => edge ? max(0, edge(y) - .004) : 0, axis, tags), { position, normal } = geometry.attributes, arms = sleeves(figure, geometry);
     for (let i = 0; i < position.count; i++) {
@@ -268,6 +268,9 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       const r = round((high - position.getY(i)) / pitch), x = s * position.getX(i);
       if (r >= 0 && r <= rows && position.getZ(i) > axis && x > 0) at[r] = min(at[r], x);
     }
+    // A front that dips at the top of its piece leaves only the side of it up there.
+    // The edge goes on from below.
+    for (let r = rows; r--;) if (abs(at[r] - at[r + 1]) > .03 || !isFinite(at[r])) at[r] = at[r + 1];
     return y => {
       const v = clamp((high - y) / pitch, 0, rows), a = floor(v), b = min(rows, a + 1);
       return isFinite(at[a]) && isFinite(at[b]) ? lerp(at[a], at[b], v - a) : NaN;
@@ -299,6 +302,21 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     blendEdge(tail.mesh, () => 1);
     blendEdge(mesh, y => 1 - smoothstep(y, belt, belt + .06));
   }
+  // The ribbed band settles against the cloth where it ends at the waist.
+  function layBand({ geometry: { attributes: { position } } }, { mesh: { geometry: tail } }) {
+    const rim = tail.attributes.position, depth = [-Infinity, -Infinity];
+    for (const i of tail.index.array) {
+      if (abs(rim.getY(i) - belt) > .016) continue;
+      const side = Number(rim.getX(i) < 0);
+      depth[side] = max(depth[side], rim.getZ(i));
+    }
+    for (let i = 0; i < position.count; i++) {
+      const z = position.getZ(i), side = Number(position.getX(i) < 0), stop = depth[side] + .002;
+      if (!isFinite(stop) || z <= stop) continue;
+      const settle = 1 - smoothstep(position.getY(i), belt + .002, belt + .026);
+      position.setZ(i, z - settle * min(z - stop, .025));
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
@@ -306,6 +324,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
       join({ mesh, details, tail });
+      if (settleBand && details) layBand(details, tail);
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -313,20 +332,67 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   // The coat as it hangs now, for whatever is worn beneath.
   const face = points.flatMap((p, n) => n % (cols + 1) === cols ? [] : [0, .25, .5, .75].flatMap(t => p.clone().lerp(points[n + 1], t).toArray()));
   const shape = reach([{ points: face, arms: new Uint8Array(face.length / 3) }], { ...place, pick: 0 });
+  const profile = (meshes, pick) => reach(meshes.map(mesh => ({ points: fittedPositions(mesh), arms: sleeves(figure, mesh.geometry) })), { ...place, pick });
+  // Around the armhole and on the shoulder the coat has no one distance from the axis.
+  const hole = [], { position: sewn, normal: facing } = fine.mesh.geometry.attributes;
+  sleeves(figure, fine.mesh.geometry).forEach((arm, i) => {
+    if (arm > .01 && arm < .95 || sewn.getY(i) > shoulder.y - .06 && abs(sewn.getX(i)) > .05 && arm < .95) hole.push([sewn.getX(i), sewn.getY(i), sewn.getZ(i), facing.getX(i), facing.getY(i), facing.getZ(i)]);
+  });
+  let laid = wall, shown = null;
   return {
     hem,
+    // Once what is beneath has been pressed: how far round one can look at it through
+    // the gap, by height and side, from up to 68° to either side, or could with the
+    // fronts standing off 5 cm further. The wearer hides what lies behind the plane
+    // that touches there.
+    settle(meshes) {
+      laid = profile(meshes, 2);
+      const reached = rims.map((pair, r) => pair.map((rim, k) => {
+        const y = height(r), s = k ? -1 : 1, from = rim.x + s * (edge ? edge(y) : 0);
+        let turn = 0;
+        for (; turn < PI / 2; turn += .04) {
+          const d = laid(s * turn, y), x = d * sin(turn), z = axis + d * cos(turn), bend = (laid(s * (turn + .15), y) - laid(s * (turn - .15), y)) / .3;
+          const across = x - s * from, out = rim.z + .05 - z;
+          if (across > 0 && (across > 2.5 * out || out * (d * cos(turn) + bend * sin(turn)) < across * (d * sin(turn) - bend * cos(turn)))) break;
+        }
+        return turn;
+      }));
+      // The arms move the coat up and down.
+      shown = reached.map((_, r) => [0, 1].map(k => .06 + max(...reached.slice(max(0, r - 3), r + 4).map(pair => pair[k]))));
+    },
+    seen({ x, y, z }) {
+      const turn = atan2(x, z - axis), v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)), k = Number(x < 0);
+      return abs(turn) < lerp(shown[r][k], shown[r + 1][k], v - r);
+    },
+    profile,
     // How far a point lies inside the coat from the edges of the gap.
     inside({ x, y, z }) {
       if (z < axis) return .2;
       const [left, right] = gaps[clamp(round((top - y) / pitch), 0, rows)];
       return (x > 0 ? x - left : right - x) - (edge ? edge(y) : 0);
     },
-    // How far the coat stands off a point beneath it.
-    room: ({ x, y, z }) => shape(atan2(x, z - axis), y) - hypot(x, z - axis),
-    // Draw a point in to within this distance of the coat over it.
-    press(p, room, share) {
-      const z = p.z - axis, d = hypot(p.x, z), to = lerp(d, within(d, shape(atan2(p.x, z), p.y) - room), share) / d;
+    // Draw a point in to within this distance of the coat over it. What is sewn to a
+    // `base` goes along with that and keeps its relief as far as there is room.
+    press(p, room, share, base) {
+      const z = p.z - axis, d = hypot(p.x, z), turn = atan2(p.x, z), coat = shape(turn, p.y), under = base ? min(d, base(turn, p.y)) : d;
+      const to = lerp(d, within(d - under + within(under, coat - room), coat - room + (base ? .007 : 0), base ? .004 : .012), share) / d;
       p.set(p.x * to, p.y, axis + z * to);
+    },
+    // Take a point there in under the cloth nearest to it.
+    tuck(p, room) {
+      let near = Infinity, sum = 0, off = 0;
+      const away = ([x, y, z]) => (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2;
+      for (const at of hole) near = min(near, away(at));
+      n.setScalar(0);
+      for (const at of hole) {
+        const w = Math.exp((near - away(at)) / .012 ** 2);
+        if (w < .01) continue;
+        const [x, y, z, a, b, c] = at;
+        sum += w;
+        off += w * ((p.x - x) * a + (p.y - y) * b + (p.z - z) * c);
+        n.x += w * a; n.y += w * b; n.z += w * c;
+      }
+      return sum ? p.addScaledVector(n.normalize(), min(0, -room - off / sum)) : p;
     },
   };
 }
@@ -335,48 +401,121 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
 // before it, and keeps its order.
 export const within = (d, limit, soft = .012) => d < limit - soft ? d : limit - soft * Math.exp((limit - soft - d) / soft);
 
+// How far the skin that is drawn around the neck reaches from its axis at a turn
+// and height, and 0 where none is.
+function shownNeck(figure, neck) {
+  const far = new Map(), turns = 48, row = .008, key = (c, r) => (c + turns) % turns + turns * r;
+  for (const mesh of figure.lod[0]) if (mesh.material.name === 'Human_skin') {
+    const points = fittedPositions(mesh), arm = armTest(figure, mesh);
+    for (const i of new Set(mesh.geometry.index.array)) {
+      const x = points[3 * i], y = points[3 * i + 1], z = points[3 * i + 2] - neck.z;
+      if (abs(y - neck.y) > .16 || arm(i)) continue;
+      const c = round(atan2(x, z) / (2 * PI) * turns), r = round((y - neck.y) / row) + 100;
+      for (const [a, b, own] of [[c, r, 1], [c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) {
+        const cell = far.get(key(a, b));
+        // A cell without skin of its own takes that of its neighbours.
+        if (own ? !cell?.own || cell.d < hypot(x, z) : !cell?.own && !(cell?.d >= hypot(x, z))) far.set(key(a, b), { d: hypot(x, z), own });
+      }
+    }
+  }
+  return (turn, y) => {
+    const u = turn / (2 * PI) * turns, v = (y - neck.y) / row + 100, c = floor(u), r = floor(v);
+    let sum = 0, total = 0;
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const cell = far.get(key(c + a, r + b)), w = (a ? u - c : 1 - u + c) * (b ? v - r : 1 - v + r);
+      if (cell) { sum += w * cell.d; total += w; }
+    }
+    return total ? sum / total : 0;
+  };
+}
+
+// Whether what is beneath ends under the edge of the coat beside and behind the
+// neck: `sunk` is 1 there then. A collar that rises too little to show whole, or from
+// too far down, is turned in. `turnedIn` tells which points belong to it.
+function sunken(meshes, neck, rim) {
+  const turns = 24, at = new Vector3(), over = [0, 1].map(() => new Float64Array(turns).fill(-Infinity));
+  // The collar begins in front, at the foot of the neckline.
+  let foot = -Infinity;
+  for (const { geometry: { index, attributes: { position } }, userData: { coatInsert } } of meshes) for (const i of new Set(index.array)) {
+    at.fromBufferAttribute(position, i);
+    const x = at.x, z = at.z - neck.z, c = (round(atan2(x, z) / (2 * PI) * turns) + turns) % turns;
+    if (hypot(x, z) < .14) for (const high of coatInsert ? [over[1]] : over) high[c] = max(high[c], at.y - rim(c / turns * 2 * PI, 0, 0).y);
+    if (!coatInsert && z > 0 && abs(x) < .006) foot = max(foot, at.y);
+  }
+  const [neckline, all] = over.map(high => high.slice(4, -3).sort());
+  if (neckline[8] > -.006 && all[4] > .0005) return { sunk: () => 0, turnedIn: () => false };
+  return {
+    sunk: turn => smoothstep(abs(turn), .6, .8),
+    turnedIn: ({ x, y, z }) => y > foot - .005 && hypot(x, z - neck.z) < .20,
+  };
+}
+
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
-  const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const { line, edge, settleBand } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
   const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
+  const { inside, seen, settle, profile, press, tuck, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, settleBand, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
-  const p = new Vector3(), undo = [];
+  const p = new Vector3(), q = new Vector3(), r = new Vector3(), undo = [], bare = shownNeck(figure, neck);
+  const shells = beneath(0).filter(mesh => !mesh.userData.coatInsert), base = profile(shells, 0), { sunk, turnedIn } = sunken(beneath(0), neck, rim);
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
-    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
-    undo.push(hideCovered(mesh, i => {
-      if (arm(i)) return true;
-      p.fromBufferAttribute(position, i);
-      // One can look further in where the coat stands off. It lies close on the
-      // upper chest, where a raised arm draws the one layer through the other.
-      const look = MathUtils.lerp((edge ? .050 : .022) + 1.3 * Math.max(0, room(p)), .026, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
-      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > look;
-      const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
-      return p.y < seam.y && inside(p) > .030 && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
-    }));
+    // The shell lies further in than the collar and the pockets that are sewn to it.
+    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
-      if (!share || arm(i)) continue;
+      if (!share || arm[i] > .9) continue;
+      const far = hypot(p.x, p.z - neck.z);
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.
-      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
+      // It goes back slowly, or a ledge shows in the gap. Near the shoulder a raised
+      // arm draws the layers together, and it goes back at once.
+      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.080, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
       // A raised arm draws the inner layer forward near the shoulder.
-      const shoulderRoom = .009 * MathUtils.smoothstep(p.y, shoulder.y - .16, shoulder.y - .035);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom, share * (1 - above));
+      const shoulderRoom = .016 * MathUtils.smoothstep(p.y, shoulder.y - .24, shoulder.y - .10);
+      // At the armhole it stays right under the coat, or the top would tear open there; so deep
+      // because a raised arm drapes the two layers differently.
+      const hole = smoothstep(arm[i], .02, .25);
+      if (hole) tuck(q.copy(p), .026 + layer);
+      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom + layer, share * (1 - above), layer ? null : base);
       if (above) {
-        // Around the neck it stays inside the collar of the coat.
-        // From there the coat runs down the chest or out to the shoulder.
-        const z = p.z - neck.z, d = Math.hypot(p.x, z), turn = Math.atan2(p.x, z), seam = rim(turn, 0, 0);
-        const slope = MathUtils.lerp(.3, 1.6, MathUtils.smoothstep(Math.abs(turn), .4, 1.2));
-        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 - deep + slope * Math.max(0, seam.y - .008 - p.y);
-        const to = MathUtils.lerp(d, within(d, limit), share * above * (1 - MathUtils.smoothstep(p.y, seam.y + .022, seam.y + .045))) / d;
-        p.x *= to;
-        p.z = neck.z + z * to;
+        // Around the neck it goes in under the edge of the coat, and a collar rises
+        // out of that. Where the neckline is wider than that of the coat, it goes down
+        // under the coat, or it would crumple beside the neck.
+        for (let pass = sunk(atan2(p.x, p.z - neck.z)) ? 3 : 0; pass >= 0; pass--) {
+          const z = p.z - neck.z, d = hypot(p.x, z), turn = atan2(p.x, z), seam = rim(turn, 0, 0), under = seam.y - p.y;
+          // How far out the coat lies there. It passes its edge upright, for a wide face
+          // would cut across a bend, and runs down the chest or out to the shoulder.
+          const fall = lerp(.3, 1.6, smoothstep(abs(turn), .4, 1.2)), edgeAt = hypot(seam.x, seam.z - neck.z) + (under < 0 ? -.8 : fall) * (under - clamp(under, -.008, .008));
+          // It keeps between that and the skin, which an open collar shows far down in front.
+          const low = .070 * smoothstep(cos(turn), .5, .85), least = bare(turn, p.y) * (1 - smoothstep(under, .008 + low, .018 + low)) + .002;
+          const limit = max(min(edgeAt - .002, least + .008), edgeAt - .006 - deep * smoothstep(under, -.002, .014) - 1.5 * shoulderRoom * smoothstep(under, .015, .040)) - .7 * layer;
+          const over = (pass ? max(0, d - limit) * sunk(turn) : d - within(d, limit, clamp(limit - least, .002, .012))) * share * above * smoothstep(under, -.045, -.022);
+          const down = pass && fall, to = 1 - over / (1 + down * down) / d;
+          p.set(p.x * to, p.y - down * over / (1 + down * down), neck.z + z * to);
+        }
       }
+      // The chest that an open neck leaves bare stays beneath the cloth around it.
+      const slope = smoothstep(p.y, shoulder.y - .04, shoulder.y) * smoothstep(abs(p.x), .05, .08) * (1 - above) * (1 - hole);
+      if (slope) p.lerp(tuck(r.copy(p), .024 + layer), slope * share);
+      const z = p.z - neck.z, d = hypot(p.x, z), turn = atan2(p.x, z), least = min(far, bare(turn, p.y) + .001);
+      if (layer && d < least && cos(turn) > .5) p.set(p.x * lerp(1, least / d, smoothstep(cos(turn), .5, .8)), p.y, neck.z + z * lerp(1, least / d, smoothstep(cos(turn), .5, .8)));
+      if (hole) p.lerp(q, hole * share);
       position.setXYZ(i, p.x, p.y, p.z);
     }
+  }
+  settle(beneath(0));
+  for (const level of [0, 1]) for (const mesh of beneath(level)) {
+    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes;
+    undo.push(hideCovered(mesh, i => {
+      p.fromBufferAttribute(position, i);
+      // A sleeve would come through that of the coat.
+      if (arm[i] > .35) return true;
+      if (mesh.userData.coatInsert && turnedIn(p)) return true;
+      // The arms move the coat, and the top must not end in the gap then either.
+      return p.y > Math.min(belt, hem) + .06 && p.y < rim(Math.atan2(p.x, p.z - neck.z), 0, 0).y - .015 && !seen(p);
+    }));
   }
   return undo;
 }

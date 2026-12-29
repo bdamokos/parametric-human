@@ -103,6 +103,21 @@ test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 's
   assert.ok(throat.reached && !hidden.length, `behind the scarf: ${hidden.map(bone => bone.name).join(', ')}`);
 });
 
+// The middle finger of a hand on a thick shoulder found no cloth within its reach.
+// It pointed into the air, straight between two bent ones.
+test('all fingers bend over the shoulder of a peacoat', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['henley', 'peacoat', 'chinos'] }), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const { pose, reached } = touch.hold({ place: 'shoulder_l', using: 'palm' }, { pose: {} });
+  assert.ok(reached);
+  human.setPose(pose);
+  human.root.updateMatrixWorld(true);
+  const at = name => human.bones[name + '_r'].getWorldPosition(new Vector3());
+  const bends = ['index', 'middle', 'ring', 'pinky'].map(digit => at(digit + '_01').sub(at('hand')).angleTo(at(digit + '_03').sub(at(digit + '_02'))) * 180 / Math.PI);
+  t.diagnostic('bent by ' + bends.map(Math.round).join(', ') + ' degrees');
+  for (let i = 1; i < 4; i++) assert.ok(Math.abs(bends[i] - bends[i - 1]) < 30, `neighbours bend ${Math.round(bends[i - 1])} and ${Math.round(bends[i])} degrees`);
+});
+
 // Glasses stood still while a finger pushed at them, and a pulled collar let
 // the fingers slide off it.
 test('glasses and a pinched collar go with the fingers and come back', { skip: !folder && 'set HUMAN_BASES' }, async t => {
@@ -146,7 +161,7 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   for (let i = 0; i < hand.count; i++) if (hand.model.hinges[hand.link[i]]?.name === 'index_03') box.expandByPoint(new Vector3().fromArray(hand.posed, 3 * i));
   const { min, max } = box;
   for (let x = 0; x <= 1; x += .1) for (let z = 0; z <= 1.4; z += .1) for (let up = -.004; up < .007; up += .001) if (up > 0 || z > 1) spots.push(min.x + x * (max.x - min.x), max.y + up, min.z + z * (max.z - min.z));
-  meet(hand, [{ kind: 'spots', faces: [], points: spots, vertices: spots.slice(0, spots.length / 3).map((_, i) => i), cells: new Map(), seen: [] }], { p: new Vector3(), q: new Quaternion() }, 0, (part, gap) => inside.push(gap));
+  meet(hand, [{ kind: 'spots', faces: [], points: spots, vertices: spots.slice(0, spots.length / 3).map((_, i) => i), grid: { x0: 0, y0: 0, z0: 0, sx: 0, sy: 0, sz: 0, start: [0], list: [] }, seen: [] }], { p: new Vector3(), q: new Quaternion() }, 0, (part, gap) => inside.push(gap));
   assert.equal(inside.length, 0, 'points in front of a fingertip count as inside it');
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;

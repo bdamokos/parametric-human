@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Group, Mesh } from 'three';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { assembleHuman, library } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, prepareChild } from 'parametric-human/children';
@@ -26,9 +28,9 @@ import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
 import { createChannelMixer, createIdleLife, evaluatePassenger, planFluid, planPassenger, shiver } from 'parametric-human/solvers';
-import { fitCarDriver } from 'parametric-human/solvers/driving';
-import { planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
-import { fitScooterRider } from 'parametric-human/solvers/scooter';
+import { evaluateDriving, fitCarDriver, planDriving } from 'parametric-human/solvers/driving';
+import { evaluateGuiding, planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
+import { evaluateScooterRide, fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
 import { crying } from 'parametric-human/tears';
 import { fitOrthotics, orthotics } from 'parametric-human/accessories/orthotics';
 import { variety as accessoriesVariety } from 'parametric-human/accessories/variety';
@@ -39,7 +41,9 @@ import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
 import { planFixture } from 'parametric-human/solvers/fixtures';
 import { createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { planGesture } from 'parametric-human/solvers/gestures-physio';
+import { planPacketOpening } from 'parametric-human/solvers/packets';
 import { planHabit } from 'parametric-human/solvers/habits';
+import { planSitting } from 'parametric-human/solvers';
 import { planLounging } from 'parametric-human/solvers/lounging';
 import { planLying } from 'parametric-human/solvers/lying';
 import { createQueueActor, describeQueuer, planClip } from 'parametric-human/solvers/queue';
@@ -50,10 +54,12 @@ import { parts as headwraps } from '../src/accessories/headwraps.mjs';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { createHangingMotion } from '../src/solvers/hanging-motion.mjs';
+import { createLean } from '../src/solvers/lean.mjs';
 import { planManipulation } from 'parametric-human/solvers/manipulation';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { legwear } from 'parametric-human/wardrobe/legwear';
-import { createAssembler, definePlugin } from '../src/core/index.mjs';
+import { createAssembler, defineFeature, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
 import { adultFeatures } from '../src/features/adult.mjs';
 import { createLibrary } from '../src/library/create.mjs';
@@ -87,7 +93,7 @@ const noMakeup = figure => {
   figure.setPose({ expression: {} });
 };
 const refusesAdultControllers = figure => {
-  for (const controller of [createContactIndent, createLandmarkContact, createFootwear, createFootBiomechanics]) {
+  for (const controller of [planPacketOpening, createContactIndent, createLandmarkContact, createFootwear, createFootBiomechanics]) {
     assert.throws(() => controller(figure), /adult/i, controller.name);
   }
   assert.throws(() => raiseHeels(figure, { l: 12 }), /adult/i);
@@ -123,45 +129,91 @@ function refusesOtherFigures(young) {
   }
 }
 
-// Every plugin of the package. The young assemblers take none, and each of these also refuses a base that isn't an adult's.
-const plugins = [cold(), makeup(), makeup({ mascara: true }), dentition({}), dentition({ gap: .5 }), braces({}), eyeConditions({ bloodshot: .5 }), crying(), earShape({ size: .5 }),
-  earShape({ stretched: { l: 8 } }), handDetails({ calluses: .5 }), babyHairs(), sweating(), sunburn(),
-  { ...bodyHair({ bodyHair: { legs: .5 } }), families: null },
-  definePlugin({ id: 'patches', skin: () => [] }), definePlugin({ id: 'finer', refineEdges: () => null }),
-  definePlugin({ id: 'reshape', install({ figure }) { figure.reshape.push(function* () {}); } }), definePlugin({ id: 'pits', install({ figure }) { figure.finer.push({ edges: () => () => () => false, shape() {} }); } })];
+// Plugins opt into non-adult stages explicitly; core still forbids skin and mesh changes on minors.
 const refusesPlugins = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
-  for (const plugin of plugins) {
-    const refusal = { name: 'RangeError', message: /adult|18 years/ }, common = { library: createLibrary(), registry, form: childForm, plugins: [plugin] };
-    for (const features of [childFeatures, adultFeatures]) assert.throws(() => finish(assembling(kind, base, {}, { ...common, features })), refusal, plugin.id);
+  const touched = () => assert.fail('A refused plugin hook ran on a ' + stage + ' base');
+  const common = { library: createLibrary(), registry, form: childForm };
+  const blocked = [
+    definePlugin({ id: 'default-adult', recipe: touched, paint: touched, install: touched }),
+    { id: 'without-stages', targets: { identity: [], signed: [], expression: [] }, recipe: touched, install: touched },
+  ];
+  for (const plugin of blocked) {
+    for (const features of [childFeatures, adultFeatures]) assert.throws(() => finish(assembling(kind, base, {}, { ...common, features, plugins: [plugin] })), { name: 'RangeError', message: /adult|stages/ }, plugin.id);
     assert.throws(() => createAssembler({ features: adultFeatures, plugins: [plugin] }).assemble(base), { name: 'TypeError', message: /of an adult/ }, plugin.id);
   }
+  let seen = 0;
+  const optedIn = definePlugin({ id: 'child-ok', stages: ['adult', 'child'], recipe: r => (seen++, r), install: () => void seen++ });
+  if (stage === 'child') {
+    const figure = finish(assembling(kind, base, { level: 'crowd' }, { ...common, features: childFeatures, plugins: [optedIn] }));
+    assert.equal(seen, 2);
+    figure.dispose();
+  } else {
+    assert.throws(() => finish(assembling(kind, base, {}, { ...common, features: childFeatures, plugins: [definePlugin({ id: 'child-only', stages: ['adult', 'child'], recipe: touched, paint: touched, install: touched })] })), { name: 'RangeError', message: /adult, child.*baby/ });
+  }
+  const forbidden = [
+    definePlugin({ id: 'patches', stages: ['adult', 'child', 'baby'], recipe: touched, skin: () => [] }),
+    definePlugin({ id: 'finer', stages: ['adult', 'child', 'baby'], recipe: touched, refineEdges: () => null }),
+    definePlugin({ id: 'reshape', stages: ['adult', 'child', 'baby'], install({ figure }) { figure.reshape.push(function* () {}); } }),
+    definePlugin({ id: 'pits', stages: ['adult', 'child', 'baby'], install({ figure }) { figure.finer.push({ edges: () => () => () => false, shape() {} }); } }),
+  ];
+  for (const plugin of forbidden) {
+    assert.throws(() => finish(assembling(kind, base, { level: 'crowd' }, { ...common, features: childFeatures, plugins: [plugin] })), { name: 'RangeError', message: /adult/ }, plugin.id);
+  }
 };
-// And the features of adults refuse their fields, should an assembler with them ever get such a base.
+// And features opt into minors explicitly: adult features refuse their fields and custom defaults stay inactive.
 const refusesFeatures = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
-  const adults = { ageing: {}, chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
+  const common = { library: createLibrary(), registry, form: childForm };
+  const adults = { ageing: {}, chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, postpartum: { weeks: 4 }, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
   for (const [field, given] of [...Object.entries(adults), ...['healed_self_harm_scars', 'bruise', 'scrape', 'cut'].map(id => ['skin', { marks: [{ id }] }]), ['skin', { tattoos: [{ art: 'rose' }] }]]) {
-    assert.throws(() => finish(assembling(kind, base, { [field]: given }, { features: adultFeatures, library: createLibrary(), registry, form: childForm })), { name: 'RangeError', message: /adult/i }, field);
+    assert.throws(() => finish(assembling(kind, base, { [field]: given }, { ...common, features: adultFeatures })), { name: 'RangeError', message: /adult/i }, field);
   }
+  const touched = () => assert.fail('A default adult-only feature ran on a ' + stage + ' base');
+  const adultDefault = defineFeature({ id: 'custom-adult', fields: ['navel'], read: touched, surface: touched });
+  assert.throws(() => finish(assembling(kind, base, { navel: { depth: .5 } }, { ...common, features: [adultDefault] })), { name: 'RangeError', message: /adult/i });
+  let ran = 0;
+  const optedIn = defineFeature({ id: 'custom-young', applies: () => true, read() { ran++; } });
+  const figure = finish(assembling(kind, base, { level: 'crowd' }, { ...common, features: [adultDefault, optedIn] }));
+  assert.equal(ran, 1);
+  assert.ok(!figure.features.has('custom-adult') && figure.features.has('custom-young'));
+  figure.dispose();
 };
 
 // Water, blood and reflexes, on whatever a caller can take hold of.
 const refusal = { name: 'RangeError', message: /adult figures only/ };
 const drop = () => createFluidMesh(planFluid({ fluid: 'water', at: [0, 1, 0], speed: 1, duration: .05, settle: .1 }));
 const retching = planReflex('vomit', { strength: 1 }), sick = retching.bursts[0].t + .05;
+// What a renderer asks of each mesh before it draws it.
+const drawn = object => object.traverse(mesh => mesh.isMesh && mesh.material.onBeforeRender(null, null, null, mesh.geometry, mesh, null));
+const posing = figure => ({ ...figure, meta: { ...figure.meta, stage: 'adult' } });
 const refusesFluids = (figure, base) => {
   assert.throws(() => figureOpenings(figure), refusal);
   assert.throws(() => figureSurface(figure), refusal);
   // Posing as an adult, as a mesh by itself, and as one whose owner nobody knows.
-  assert.throws(() => figureSurface({ ...figure, meta: { ...figure.meta, stage: 'adult' } }), refusal);
+  assert.throws(() => figureSurface(posing(figure)), refusal);
   const loaded = [];
   base.scene.traverse(object => object.isMesh && loaded.push(object));
   for (const mesh of [...new Set(figure.lod.flat())].flatMap(mesh => [mesh, mesh.clone()]).concat(loaded)) assert.throws(() => figureSurface(mesh), refusal, mesh.name);
-  for (const part of [figure.root, figure.bones.head]) {
-    const { object, update, dispose } = drop();
-    part.add(object);
+  for (const part of [figure.root, figure.bones.head, figure.root.clone(), cloneSkeleton(figure.root), base.scene]) {
+    const { object, update, dispose } = drop(), [mesh] = object.children, group = new Group();
+    update(0);
+    // Put on after the last update: by itself, one mesh of it, a copy, and in a group that is only then hung on somebody.
+    for (const piece of [object, mesh]) {
+      assert.throws(() => part.add(piece), refusal);
+      assert.equal(piece.parent, null);
+    }
+    for (const piece of [object.add(mesh), object.clone()]) {
+      group.add(piece);
+      drawn(group);
+      part.add(group);
+      assert.throws(() => drawn(group), refusal);
+      group.removeFromParent().remove(piece);
+    }
+    group.add(object);
+    part.add(group);
     assert.throws(() => update(0), refusal);
+    group.removeFromParent();
     dispose();
   }
 };
@@ -178,6 +230,11 @@ const mixed = ill => [
   createIdleLife({ seed: 3 }).sample(1, { face: { expressions: ill.morphs } }).pose,
   shiver(ill, 1),
 ];
+let gestured;
+const gestures = () => gestured ??= ['yawn', 'cough', 'sneeze', 'stretch'].map(kind => {
+  const plan = planGesture(assembleHuman(syntheticHuman(), { level: 'crowd' }), { kind, ...kind !== 'stretch' && { cover: false } });
+  return { kind, pose: plan.pose(.5 * plan.duration) };
+});
 const refusesReflexes = figure => {
   const refusal = { name: 'RangeError', message: /^The reflex \w+ is for adult figures only/ };
   for (const kind of Object.keys(REFLEXES)) {
@@ -189,19 +246,86 @@ const refusesReflexes = figure => {
     assert.throws(() => figure.updateControls(pose), refusal, kind);
     assert.throws(() => figure.updateOptics(pose), refusal, kind);
   }
+  // What an adult's yawn or sneeze returns, whole or in parts.
+  for (const { kind, pose, pose: { fingers, ...rest } } of gestures()) for (const entry of [pose, JSON.parse(JSON.stringify(pose)), { morphs: pose.morphs }, { joints: pose.joints }, ...mixed(rest)]) {
+    const before = figure.skeleton.bones.map(({ quaternion, position }) => [...quaternion.toArray(), ...position.toArray()]);
+    assert.throws(() => figure.setPose(entry), refusal, kind);
+    assert.deepEqual(figure.skeleton.bones.map(({ quaternion, position }) => [...quaternion.toArray(), ...position.toArray()]), before, kind + ' moved the figure');
+  }
   const { morphs, joints } = sampleReflex(retching, sick);
   for (const pose of [{ morphs }, { joints }]) assert.throws(() => planManipulation(figure, OBJECTS.lever, { pose }), refusal);
   figure.setPose({ morphs: { blink: .5 } });
 };
 
-const refusesTasks = figure => {
-  const adult = { ...figure, meta: { ...figure.meta, stage: 'adult' } }, points = [{ x: 0, z: 0 }, { x: 0, z: 4 }];
-  for (const task of [fitCarDriver, fitScooterRider]) assert.throws(() => task(figure), refusal, task.name);
-  for (const pair of [[figure, adult], [adult, figure]]) {
-    assert.throws(() => planHandshake(...pair), refusal);
-    assert.throws(() => planGuiding(...pair, { points }), refusal);
+// An adult with a drive, a ride and a walk of their own. Nobody else takes over their place in them.
+let adults;
+const grown = () => adults ??= loadHuman(file('female_base')).then(base => {
+  const [adult, friend] = [1, 2].map(() => assembleHuman(base, { level: 'crowd' })), driver = fitCarDriver(adult), rider = fitScooterRider(adult);
+  const drive = planDriving(driver, { duration: 1 }), ride = planScooterRide(rider, { duration: 1 }), walk = planGuiding(adult, friend, { points });
+  return { adult, friend, driver, rider, drive, ride, walk };
+});
+const points = [{ x: 0, z: 0 }, { x: 0, z: 4 }];
+const refusesTasks = async figure => {
+  const { adult, friend, driver, rider, drive, ride, walk } = await grown(), says = posing(figure);
+  // What else a copy may borrow from an adult: the root, the skeleton or the meshes, but not all of them.
+  const borrowed = [{ root: adult.root }, { skeleton: adult.skeleton }, { lod: adult.lod }].map(part => ({ ...says, ...part }));
+  const nobody = { ...says, root: new Group(), skeleton: {}, lod: [] };
+  for (const human of [figure, says, ...borrowed, nobody]) {
+    for (const task of [fitCarDriver, fitScooterRider]) assert.throws(() => task(human), refusal, task.name);
+    for (const pair of [[human, adult], [adult, human]]) {
+      assert.throws(() => planHandshake(...pair), refusal);
+      assert.throws(() => planGuiding(...pair, { points }), refusal);
+    }
+    for (const begin of [createLean, createFloorPosture, createTerrainStance, createHangingMotion, createLandmarkContact, planLying, planLounging, planClosePose.bind(null, adult)]) assert.throws(() => begin(human), /adult/, begin.name);
+    driver.human = rider.human = walk.follow.human = human;
+    assert.throws(() => evaluateDriving(driver, drive, .5), refusal);
+    assert.throws(() => evaluateScooterRide(rider, ride, .5), refusal);
+    assert.throws(() => evaluateGuiding(walk, .5), refusal);
+    // With nobody but adults it goes on.
+    driver.human = rider.human = adult;
+    walk.follow.human = friend;
+    evaluateDriving(driver, drive, .5);
+    evaluateScooterRide(rider, ride, .5);
+    evaluateGuiding(walk, .5);
   }
 };
+// Last of all, on the figure itself and on its base.
+const refusesAfterwards = figure => {
+  const { meta } = figure, { stage } = meta;
+  figure.meta = Object.assign(meta, { stage: 'adult' });
+  try {
+    figure.root.userData[contract.asset.userDataKey].stage = 'adult';
+    assert.throws(() => fitCarDriver(figure), refusal);
+    assert.throws(() => figure.setPose({ fingerForce: { right: { index: 1 } } }), /Nail force.*adult/i);
+    assert.throws(() => figure.setPose(withReflex({}, retching, sick)), refusal);
+    assert.throws(() => figure.root.clone().add(drop().object), refusal);
+  } finally {
+    meta.stage = stage;
+  }
+};
+
+test('definePlugin and defineFeature opt into minors explicitly, and built-in adult plugins default to adult only', () => {
+  const plain = definePlugin({ id: 'plain' }), withChild = definePlugin({ id: 'with-child', stages: ['adult', 'child'] });
+  assert.deepEqual(plain.stages, ['adult']);
+  assert.ok(Object.isFrozen(plain.stages));
+  assert.deepEqual(withChild.stages, ['adult', 'child']);
+  assert.ok(Object.isFrozen(withChild.stages));
+  for (const bad of [null, 'child', 123, {}]) assert.throws(() => definePlugin({ id: 'x', stages: bad }), TypeError, String(bad));
+  for (const bad of [[], ['teenager'], ['adult', 'other'], [1]]) assert.throws(() => definePlugin({ id: 'x', stages: bad }), RangeError, JSON.stringify(bad));
+  assert.throws(() => defineFeature({ id: 'x', applies: true }), TypeError);
+  const feature = defineFeature({ id: 'x', fields: ['navel'] });
+  assert.equal(feature.applies({ adult: false }), false);
+  assert.equal(feature.applies({ adult: true }), true);
+  // Every built-in adult plugin and adult library part defaults to stages: ['adult'].
+  const builtIn = [
+    cold(), makeup(), makeup({ mascara: true }), dentition({}), braces({}), eyeConditions({ bloodshot: .5 }),
+    crying(), earShape({ size: .5 }), earShape({ stretched: { l: 8 } }), handDetails({ calluses: .5 }),
+    babyHairs(), sweating(), sunburn(), bodyHair({ bodyHair: { legs: .5 } }),
+    ...library.resolve({ wardrobe: ['basic_top'], hair: 'short', accessories: ['stud'] }),
+  ];
+  for (const plugin of builtIn) assert.deepEqual(plugin.stages, ['adult'], plugin.id);
+  assert.throws(() => earShape({ stretched: { l: 8 } }).install({ figure: { meta: { stage: 'adult' }, recipe: { age: 17 } } }), /18/);
+});
 
 test('the fields that the young may have are all fields of adults', () => {
   assert.deepEqual([...forYoung, ...forBabies].filter(name => !recipe.includes(name)), []);
@@ -257,8 +381,9 @@ for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing
   await assert.rejects((teenager ? prepareTeenager : prepareChild)(base, { bodyHair: 1 }), RangeError);
   if (!teenager) assert.throws(() => assembleTeenager(base), { name: 'RangeError', message: /parametric-human\/children/ });
   else assert.throws(() => assembleTeenager(base, { lostTooth: 'left' }), RangeError);
-  // Hands and feet swell at any age.
-  const figure = assemblers.at(-1)(base, { level: 'crowd', swelling: { hands: .5 } });
+  // Hands and feet swell at any age, and allowlisted hair and headwear opt in cleanly.
+  const figure = assemblers.at(-1)(base, { level: 'crowd', hair: 'textured_crop', headwear: 'beanie', swelling: { hands: .5 } });
+  assert.ok(figure.plugins.has('hair/textured_crop') && figure.plugins.has('accessories/beanie@head'));
   noMakeup(figure);
   refusesAdultControllers(figure);
   await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
@@ -271,6 +396,8 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async t => {
   refusesFeatures('baby', base);
   refusesTheRest([assembleBaby], base, forBabies);
   const figure = assembleBaby(base, { level: 'crowd' });
+  assert.equal(figure.plugins.size, 0);
+  assert.throws(() => assembleBaby(base, {}, { plugins: [definePlugin({ id: 'baby-ok', stages: ['adult', 'child', 'baby'] })] }), /Unknown plugins/);
   noMakeup(figure);
   refusesAdultControllers(figure);
   await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
@@ -278,7 +405,7 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async t => {
 });
 
 for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'child_15_female', 'child_15_male', 'child_17_female', 'child_17_male', 'baby']) {
-  test('no liquids, reflexes, injuries, vehicles or handshakes for ' + id, { skip: without(id) }, async () => {
+  test('no liquids, reflexes, injuries, vehicles or handshakes for ' + id, { skip: without(id) || without('female_base') }, async () => {
     const baby = id === 'baby', base = await (baby ? loadBaby : loadChild)(file(id)), assemblers = baby ? [assembleBaby] : +id.slice(6, 8) > 13 ? [assembleChild, assembleTeenager] : [assembleChild];
     for (const assemble of [...assemblers, assembleHuman, createAssembler({ features: adultFeatures }).assemble]) {
       for (const mark of ['bruise', 'scrape', 'cut']) assert.throws(() => assemble(base, { level: 'crowd', skin: { marks: [{ id: mark, days: 2 }] } }), baby ? /^RangeError: Unknown skin|of an adult/ : /adult/, mark);
@@ -288,10 +415,22 @@ for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'c
     const figure = assemblers.at(-1)(base, { level: 'crowd', ...!baby && { skin: { marks: [{ id: 'plaster', at: 'forearm' }] } } });
     refusesFluids(figure, base);
     refusesReflexes(figure);
-    refusesTasks(figure);
+    await refusesTasks(figure);
+    refusesAfterwards(figure);
     figure.dispose();
   });
 }
+
+for (const id of ['child_10', 'child_15_female', 'baby']) test(id + ' sits with crossed legs and folded hands, and says why no hand lies on the knee', { skip: without(id) }, async t => {
+  const baby = id === 'baby', base = await (baby ? loadBaby : loadChild)(file(id)), figure = (baby ? assembleBaby : +id.slice(6, 8) > 13 ? assembleTeenager : assembleChild)(base);
+  t.after(() => figure.dispose());
+  for (const legs of ['knee_over_knee', 'ankle_over_knee']) {
+    const plan = planSitting(figure, { seat: .35, legs });
+    assert.ok(['clasp', 'crossed'].includes(plan.hands), plan.hands);
+    figure.setPose(plan.pose);
+    assert.throws(() => planSitting(figure, { seat: .35, legs, hands: 'thighs' }), { name: 'RangeError', message: /^This figure has no skin under its clothes.*'clasp' or 'crossed'/ });
+  }
+});
 
 test('a seated child refuses reflexes supplied as joints alone', { skip: without('child_10') }, async t => {
   const child = assembleChild(await loadChild(file('child_10')), { level: 'crowd' });
@@ -308,12 +447,18 @@ test('a seated child refuses reflexes supplied as joints alone', { skip: without
 test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s', { skip: without('female_base') }, async () => {
   const base = await loadHuman(file('female_base')), figure = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }), shirt = figure.lod[0].find(mesh => mesh.material.name.startsWith('Garment_'));
   assert.ok(figureOpenings(figure).mouth.at[1] > 1.3 && figureSurface(figure).faces.length && figureSurface(shirt).faces.length);
-  assert.throws(() => figureSurface(shirt.clone()), refusal);
+  assert.ok(figureSurface(shirt.clone()).faces.length);
+  assert.throws(() => figureSurface(new Mesh(shirt.geometry, shirt.material)), refusal);
   base.scene.traverse(object => object.isMesh && assert.throws(() => figureSurface(object), refusal));
-  const { object, update, dispose } = drop();
-  figure.bones.head.add(object);
-  update(0);
-  dispose();
+  for (const part of [figure.bones.head, figure.root.clone(), cloneSkeleton(figure.root), base.scene, new Group()]) {
+    const { object, update, dispose } = drop();
+    part.add(object);
+    update(0);
+    drawn(object);
+    dispose();
+  }
+  // A copy, and one whose root is a clone.
+  for (const human of [{ ...figure }, { ...figure, root: figure.root.clone() }]) assert.ok(fitCarDriver(human).knob);
   figure.setPose(withReflex({}, retching, sick));
   assert.ok(figure.entry.joints.spine.lean > 20);
   for (const pose of mixed(withReflex({}, retching, sick))) figure.setPose(pose);

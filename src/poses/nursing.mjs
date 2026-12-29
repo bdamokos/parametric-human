@@ -4,6 +4,7 @@ import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { DEG, DOWN, X, Y, Z, turn, worldPoint } from '../math.mjs';
 import { asCut } from '../shared/cloth.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { armTest } from '../wardrobe/patterns.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { clavicleDelta, scapulaDelta } from '../shared/scapulohumeral.mjs';
@@ -153,7 +154,7 @@ function fitWrap(figure, origin, k, centre, axis, outward, shoulder) {
  * Side is the adult's side supporting the head (the lower side when lying). */
 export function nursingHold(figure, options = {}) {
   const { meta, recipe, skeleton, bones, lod } = figure;
-  if (meta?.kind !== 'body' || meta.stage !== 'adult' || [figure.age, recipe?.age, meta.age].some(age => age !== undefined && !(Number.isFinite(age) && age >= 18))) {
+  if (meta?.kind !== 'body' || !isAdult(figure) || [figure.age, recipe?.age, meta.age].some(age => age !== undefined && !(Number.isFinite(age) && age >= 18))) {
     throw new RangeError('Nursing holds require an adult figure aged 18 or older');
   }
   expectOptions(options, ['hold', 'side'], 'nursing option');

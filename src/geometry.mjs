@@ -34,14 +34,15 @@ export const plain = attribute => !attribute.normalized && !attribute.isInterlea
 
 // How the normals of a mesh turn when its points move, read from its triangles, for
 // each of the `moves`.
-export function turnedNormals({ geometry, morphTargetDictionary }, points, moves, identity) {
+export function turnedNormals({ geometry, morphTargetDictionary }, points, moves, identity, wholeSeams = false) {
   const { attributes: { normal }, index } = geometry, count = points.length / 3, corners = index ? plain(index) : null, total = index?.count ?? count;
   // Only the triangles that something moves count.
   const stirred = new Uint8Array(count), faces = [], known = new Map(), own = new Int32Array(count).fill(-1), some = [];
   for (const moved of moves) for (let i = 0; i < count; i++) if (moved[3 * i] || moved[3 * i + 1] || moved[3 * i + 2]) stirred[i] = 1;
-  const weld = i => {
+  const weld = (i, near) => {
     if (own[i] >= 0) return;
     const key = Math.round(1e6 * points[3 * i]) + ',' + Math.round(1e6 * points[3 * i + 1]) + ',' + Math.round(1e6 * points[3 * i + 2]);
+    if (near && !known.has(key)) return;
     if (!known.has(key)) known.set(key, known.size);
     own[i] = known.get(key);
     some.push(i);
@@ -52,6 +53,9 @@ export function turnedNormals({ geometry, morphTargetDictionary }, points, moves
     faces.push(a, b, c);
     weld(a), weld(b), weld(c);
   }
+  // Body targets turn the other side of a seam too, even when only
+  // one side has a triangle that moved.
+  if (wholeSeams) for (let i = 0; i < count; i++) weld(i, true);
   // The sums of the triangles round each point.
   const around = moved => {
     const sum = new Float64Array(3 * known.size), at = (i, k) => points[3 * i + k] + (moved ? moved[3 * i + k] : 0);

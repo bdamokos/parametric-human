@@ -170,6 +170,7 @@ export function registerMotion(figure, clothes) {
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly, fine: () => ['still', 'film'].includes(figure.level?.name) });
+  const jointDriven = () => figure.level?.parts.motion === 'joints';
 
   // The built-in clothes fold on the level that is read or displayed. The other
   // stays as it was cut until it is shown. What hangs from the trunk and the
@@ -257,7 +258,7 @@ export function registerMotion(figure, clothes) {
       for (const name of ['position', 'normal']) {
         let attribute = mesh.geometry.attributes[name];
         Object.defineProperty(mesh.geometry.attributes, name, { enumerable: true, configurable: true, set(value) { attribute = value; }, get() {
-          if (!busy && !(draped.has(level) && sleeved.has(level) && layers.settled(level))) quietly(() => {
+          if (!busy && !jointDriven() && !(draped.has(level) && sleeved.has(level) && layers.settled(level))) quietly(() => {
             drape(level);
             sleeves(level);
           });
@@ -269,6 +270,7 @@ export function registerMotion(figure, clothes) {
   // A solver can move the bones after the pose. Bring the clothes up to date.
   function follow(level) {
     driveHelpers();
+    if (jointDriven()) return;
     if (!sleeved.has(level) || trunk.turned()) lay(level, false);
     else if (arms.turned()) release();
     sleeves(level);
@@ -288,7 +290,7 @@ export function registerMotion(figure, clothes) {
   // Trousers as the seat presses them in this pose, or as they were cut. With joints
   // alone nothing presses them, and the figure sits on them as they lie.
   function sit(pressed = true) {
-    if (figure.level?.parts.motion === 'joints') return;
+    if (jointDriven()) return;
     for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
   }
   // The folds that a pose needs and that are not solved yet. The figure takes it
@@ -373,6 +375,7 @@ export function registerMotion(figure, clothes) {
   }
   // Folds solved at fixed poses in short steps: those of some poses, or all.
   function* ahead(level, poses) {
+    if (jointDriven()) return;
     if (poses) {
       // Hands on a lap move the arms, so one fold can call for another.
       const [first, ...others] = poses, looks = [], find = function* (look) {
@@ -395,13 +398,14 @@ export function registerMotion(figure, clothes) {
   }
   const quiet = work => (...values) => quietly(() => work(...values));
   drapes.set(skeleton, { level: state.level, lay: quiet((level = shownLevel(figure), arms) => {
-    if (figure.level?.parts.motion === 'joints') return level;
+    if (jointDriven()) return level;
     return lay(level, arms);
   }), sleeves: quiet(() => {
-    if (figure.level?.parts.motion === 'joints') return;
+    if (jointDriven()) return;
     driveHelpers();
     sleeves(shownLevel(figure));
   }), outline: quiet((side, towards) => {
+    if (jointDriven()) return held.outline(shownLevel(figure), side, towards);
     const level = lay();
     sleeves(level);
     held.release(level);
@@ -409,7 +413,7 @@ export function registerMotion(figure, clothes) {
     held.hang(level);
     return outline;
   }), sit: quiet(() => {
-    if (figure.level?.parts.motion === 'joints') return;
+    if (jointDriven()) return;
     state.owner?.restore();
     driveHelpers();
     restore();
@@ -434,6 +438,8 @@ export function registerMotion(figure, clothes) {
         if (step.done) return;
       }
     },
+    // Keep the clothes and the skin as they were cut. A first pose may bend both.
+    prepare: () => layers.prepare(),
     // A pose of a figure in the making, which `laying` takes up in short steps:
     // over and over from where it stands, until every fold of it is solved.
     * first(laying) {
