@@ -82,7 +82,7 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
       const pose = seated(driver);
       for (const joint of ['shoulder_l', 'shoulder_r', 'elbow_l', 'elbow_r']) delete pose.joints[joint];
       human.setPose(pose);
-      placeFeet(driver, null);
+      placeFeet(driver);
       dressUp(driver);
     } else {
       const plan = planDriving(driver, { turns: [{ time: .5, angle: 270 }] });
