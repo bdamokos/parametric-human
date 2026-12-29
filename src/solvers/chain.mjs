@@ -382,7 +382,8 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
       const from = link.start + link.duration;
       things[grip.holds].carried = { side, from };
       taken.push({ hand: side, from, by: grip.holds });
-      carries.push({ side, grip, from, task: { channel: side + 'Hand', start: from, fadeIn: 1e-3, contact: true, priority: FIRST,
+      // It carries in full from the first moment, or the object would show where it was taken.
+      carries.push({ side, grip, from, task: { channel: side + 'Hand', start: from - 1e-3, fadeIn: 1e-3, contact: true, priority: FIRST,
         goal({ walking }) {
           const heading = face(walking.yaw), position = grip.reach.clone().applyQuaternion(heading).add(at(rig[side].arm.b)), quaternion = heading.multiply(grip.facing);
           return { position, quaternion, transform: {

@@ -269,6 +269,11 @@ if (folder) for (const family of ['female', 'male']) test('walk, sit down, take 
     before = hips;
     mugBefore = place;
   }
+  // Not for one frame does it show on the table again once it is in the hand.
+  for (const late of [0, 2e-4]) {
+    const { mug } = chain.pose(taken + late).objects;
+    assert.ok(new Vector3(...mug.position).distanceTo(new Vector3(...mugOn)) > .1, 'the mug is back on the table ' + late + ' s after it was taken');
+  }
   t.diagnostic(family + ' ' + JSON.stringify(worst, (key, value) => typeof value === 'number' ? +value.toFixed(4) : value)
     + ' links ' + chain.links.map(link => link.name + ' ' + link.start.toFixed(2) + '+' + link.duration.toFixed(2)).join(', '));
   assert.ok(worst.slide < .0005, 'a foot slides ' + (1000 * worst.slide).toFixed(1) + ' mm under the sitter');
