@@ -18,6 +18,7 @@ const turnOf = (along, normal) => {
   return new Quaternion().setFromRotationMatrix(basis.makeBasis(V().crossVectors(y, z), y, z));
 };
 const fingersOf = turn => V(0, 1, 0).applyQuaternion(turn), palmOf = turn => V(0, 0, 1).applyQuaternion(turn);
+const smooth = v => { const u = Math.min(1, Math.max(0, v)); return u * u * (3 - 2 * u); };
 const floor = new Matrix4(), one = V(1, 1, 1);
 // Half the width and the depth of a dressed trunk and the arm beside it, in leg lengths.
 const WAIST = [.26, .2];
@@ -46,14 +47,17 @@ export function createFloorHands(body, lap = { feel: () => clothedBody(body.skel
   }
   // The shoulder as the chest carries it, before the collarbone moves. From
   // there an elbow hangs on one side of the arm: its angle round the line to
-  // the wrist, from out and back of an arm that hangs down. An arm nearly straight has it there.
+  // the wrist, from out and back of an arm that hangs down. An arm nearly straight has it
+  // there, and so has one whose hold is out of its reach by now.
   const chest = rig.spine.at(-1).b, ownBind = b => skeleton.boneInverses[skeleton.bones.indexOf(b)], shoulders = Object.fromEntries(Object.entries(names).map(([hand, name]) =>
     [hand, new Vector3().setFromMatrixPosition(ownBind(rig[name].arm.b).clone().invert()).applyMatrix4(ownBind(chest))]));
   const aside = Object.fromEntries(Object.keys(names).map(hand => [hand, V(k * body.legs[hand].sign * .6, 0, -.8)]));
   const round = (hand, axis) => { const x = aside[hand].clone().applyQuaternion(body.facing).applyQuaternion(new Quaternion().setFromUnitVectors(DOWN, axis)); return [x, V().crossVectors(axis, x)]; };
   function reachOf(hand, hold) {
     const { wrist, elbow, turn, fingers } = place(hold), from = shoulders[hand].clone().applyMatrix4(chest.matrixWorld), way = wrist.clone().sub(from), far = way.length();
-    const [x, y] = round(hand, way.divideScalar(far)), out = elbow.sub(from).projectOnPlane(way), bent = Math.min(1, out.length() / (.12 * L));
+    const [x, y] = round(hand, way.divideScalar(far)), out = elbow.sub(from).projectOnPlane(way);
+    out.multiplyScalar(smooth(8 * (1 - far / (arms[hand].a + arms[hand].b))));
+    const bent = Math.min(1, out.length() / (.12 * L));
     out.addScaledVector(x, .1 * L * (1 - bent * bent * (3 - 2 * bent)));
     return { from, way, far, swivel: Math.atan2(out.dot(y), out.dot(x)), turn, fingers, wrist };
   }
@@ -73,11 +77,12 @@ export function createFloorHands(body, lap = { feel: () => clothedBody(body.skel
       return out + elbow.dot(aside) - WAIST[0] * L * Math.sqrt(Math.max(0, 1 - deep * deep));
     };
     if (room(swivel) >= 0) return swivel;
+    // It turns further the deeper it would be, and not at all on an arm that is straight.
+    const most = Math.atan2(y.dot(aside), x.dot(aside)) - swivel, by = Math.min(1, off / (.08 * L)) * Math.atan2(Math.sin(most), Math.cos(most));
     let low = 0, high = 1;
-    const most = Math.atan2(y.dot(aside), x.dot(aside)) - swivel, by = Math.atan2(Math.sin(most), Math.cos(most));
     for (let pass = 0; pass < 12; pass++) {
       const share = (low + high) / 2;
-      if (room(swivel + share * by) < 0) low = share; else high = share;
+      if (room(swivel + share * by) + .03 * L * share < 0) low = share; else high = share;
     }
     return swivel + high * by;
   }
