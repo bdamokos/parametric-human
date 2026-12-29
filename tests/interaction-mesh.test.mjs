@@ -273,11 +273,21 @@ function palmContact(human, reader, side, partner, other) {
 // then lie on the surface of an earlier pose.
 test('a surface that is read again is the surface as it stands now', { skip }, () => couple(...cast[0], a => {
   const kept = createSurfaceReader(a), centre = new Vector3(0, 0, .08);
-  const read = (reader, bone, wanted) => reader.around(bone, centre, .3, new Set(), wanted).map(({ kind, faces, vertices, points }) => [kind, faces.length, Array.from(vertices, k => [points[3 * k], points[3 * k + 1], points[3 * k + 2]])]);
+  const read = (reader, bone, wanted) => reader.around(bone, centre, .3, new Set(), wanted).map(({ kind, faces, vertices, points }) => [kind, faces.length, Array.from(vertices, k => [points[3 * k], points[3 * k + 1], points[3 * k + 2]]).flat()]);
+  // The first difference in a few words: a whole surface is too much to print.
+  const differs = (one, two) => {
+    if (one.length !== two.length) return `${one.length} parts against ${two.length}`;
+    for (const [n, [kind, faces, at]] of one.entries()) {
+      const [kind2, faces2, at2] = two[n], i = at.findIndex((value, i) => value !== at2[i]);
+      if (kind !== kind2 || faces !== faces2 || at.length !== at2.length) return `part ${n}: ${kind} of ${faces} faces and ${at.length / 3} points against ${kind2} of ${faces2} and ${at2.length / 3}`;
+      if (i >= 0) return `part ${n}, ${kind}: point ${i / 3 | 0} at ${at[i]} against ${at2[i]}`;
+    }
+    return '';
+  };
   const same = (bone, when) => {
     const now = read(createSurfaceReader(a), bone);
     assert.ok(now.some(([kind, faces]) => kind === 'skin' && faces > 300), `skin round ${bone} ${when}`);
-    assert.deepEqual(read(kept, bone), now, `round ${bone} ${when}`);
+    assert.equal(differs(read(kept, bone), now), '', `round ${bone} ${when}`);
   };
   a.setPose({ surfaceY: 0 });
   same('spine_03', 'at first');
@@ -292,7 +302,7 @@ test('a surface that is read again is the surface as it stands now', { skip }, (
   same('upperarm_l', 'after an arm turned by hand');
   same('spine_03', 'beside that arm');
   const skin = kind => kind === 'skin';
-  assert.deepEqual(read(kept, 'spine_03', skin), read(createSurfaceReader(a), 'spine_03').filter(([kind]) => skin(kind)), 'only the kind that is asked for');
+  assert.equal(differs(read(kept, 'spine_03', skin), read(createSurfaceReader(a), 'spine_03').filter(([kind]) => skin(kind))), '', 'only the kind that is asked for');
 }));
 
 for (const [one, two] of cast) test(`a hug of ${one[1]} and ${two[1]} touches with hands and chests and goes into nobody`, { skip }, check => couple(one, two, (a, b) => {
