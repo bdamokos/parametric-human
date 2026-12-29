@@ -25,17 +25,12 @@ const combedStrands = (id, color, dense, own) => strandMaterial(id, color, dense
 // elsewhere. It is soft at the brow and the temples. Over an ear and behind it,
 // hair is thick a few millimetres from its edge.
 const defineStyle = (id, build, options) => define(id, build, { ...options, * follicles({ figure, fit }) {
-  const { outline, ear } = yield* measureSkin(figure, fit), turn = angle => abs(MathUtils.euclideanModulo(angle + PI, tau) - PI);
-  const close = d => {
-    const a = turn(Math.atan2(d.x, d.z));
-    return smoothstep(a, ear.front - .04, ear.front + .08) * (1 - smoothstep(a, ear.back + .1, ear.back + .3));
-  };
+  const { roots, close } = yield* measureSkin(figure, fit), beside = d => close(Math.atan2(d.x, d.z));
   const cover = hairlineCover(angle => {
-    const a = turn(angle);
-    return lerp(hairlineHeight(angle), outline(angle) - lerp(.044, .018, smoothstep(a, ear.back - .1, ear.back + .1)) * close(aim(angle, 0)), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
-  }, { soft: d => lerp(.16, .06, close(d)) });
-  const { inside } = cover;
-  cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.13, .045, close(d)) });
+    const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI);
+    return lerp(hairlineHeight(angle), roots(angle), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
+  }, { soft: d => lerp(.16, .06, beside(d)) }), { inside } = cover;
+  cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.13, .045, beside(d)) });
   return Object.assign(cover, { stroke: 6, reach: 2.5 });
 } });
 

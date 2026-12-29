@@ -91,7 +91,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
     const foot = lerp(burn, level, smoothstep(a, front, back));
     const line = lerp(y, next, smoothstep(a, start, end));
-    const cut = max(line, foot + (upper + .032 - foot) * sqrt(max(0, 1 - x * x)));
+    const cut = max(line, foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
     // Let the hair below a wrap follow the nape past the arch of the ear.
     // Leave room between the ends of the fine hairs and the moving neck.
     return wrapped ? lerp(cut, max(line, -.62), smoothstep(a, back + .1, back + .65)) : cut;
@@ -142,6 +142,16 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
   };
   field.outline.blend = .16;
   field.inside = insideDistance(field.outline);
+  // 1 over an ear and behind it. The skin there grows hair closer to the ear
+  // than cards can hang without touching it.
+  field.close = angle => {
+    const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau));
+    return smoothstep(a, front - .04, front + .08) * (1 - smoothstep(a, back + .1, back + .3));
+  };
+  field.roots = Object.assign(angle => {
+    const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau));
+    return field.outline(angle) - lerp(.062, .02, smoothstep(a, back - .1, back + .1)) * field.close(angle);
+  }, field.outline);
   return known[sideburn] = field;
 }
 
@@ -443,7 +453,7 @@ function cut({ field: reshape = field => field, ...spec }) {
   };
   const follicles = function* ({ fit, figure, options }) {
     const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn));
-    const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.outline, { depth: .92 }));
+    const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.roots, { depth: .92 }));
     // What the scissors or clippers grade to nothing thins out hair by hair.
     cover.inside = Object.assign(d => field.inside(d), { deep: spec.graded ?? (d => .13 + .28 * nape(d)), apart: d => lerp(spec.bare ? .6 : .76, 1, smoothstep(spec.length(d, field.inside(d)), 6, 22)) });
     return spec.beside ? partedCover(cover, spec.beside) : cover;

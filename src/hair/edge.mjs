@@ -66,7 +66,7 @@ export function* feather(part, { inside, skin, fit, free, blended }) {
         const angle = atan2(d.x, d.z), ragged = .014 * sin(19 * angle + 5 * d.y) + .01 * sin(43 * angle + 2), rim = inside(d);
         // A row of cards that starts further in shows its roots as well.
         // At a parting the skin between two rows shows as it is.
-        if (!row) open = max(over, smoothstep(rim, ...bared), inside.beside ? smoothstep(rim, -.01, .05) * (1 - smoothstep(inside.beside(d), .1, .2)) : 0);
+        if (!row) open = max(over, smoothstep(rim, ...bared), inside.beside ? smoothstep(rim, -.05, 0) * (1 - smoothstep(inside.beside(d), .1, .2)) : 0);
         const span = inside.deep?.(d) ?? deep, line = smoothstep(rim + ragged + shift, -.02, span), own = max(open, min(1, way / (min(run * min(1, span / deep), .4 * long) * late)));
         // Once started, a hair goes on, also out over the skin again.
         // Long ones that follow the line are complete soon.
