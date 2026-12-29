@@ -5,7 +5,7 @@ import { Matrix4, Triangle, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
-import { hangingFor } from '../shared/hung.mjs';
+import { hangingFor } from '../shared/hanging.mjs';
 import { skinner } from '../shared/posed-points.mjs';
 import { wearsChain } from './chains.mjs';
 import { trunkContact } from './trunk.mjs';

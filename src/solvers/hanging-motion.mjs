@@ -1,8 +1,7 @@
 // Swing for whatever hangs loose on a figure: earrings, charms, tags. Pose or
 // move the figure first, by any means, then call update(dt) once a frame.
 import { isAdult } from '../shared/grown.mjs';
-import { hangingOf, settleHanging } from '../shared/hung.mjs';
-import { createHangingSolver } from '../shared/hanging.mjs';
+import { createHangingSolver, hangingOf, settleHanging } from '../shared/hanging.mjs';
 
 export { settleHanging };
 
