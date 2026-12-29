@@ -15,6 +15,23 @@ const middle = (human, name) => at(human, name + '_l').lerp(at(human, name + '_r
 const human = assembleHuman(syntheticHuman());
 const plans = Array.from({ length: 24 }, (_, seed) => planSitting(human, { seed, hands: 'thighs' }));
 
+test('crossing the knees warns once for skirts and dresses without seated folds', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const base = syntheticHuman();
+  const sit = wardrobe => {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe });
+    try { planSitting(human, { seat: .45, legs: 'knee_over_knee', cross: 'left' }); }
+    finally { human.dispose(); }
+  };
+
+  sit(['breton', 'chinos', 'court_sneaker']);
+  assert.equal(warn.mock.callCount(), 0);
+  sit(['breton', 'pencil_skirt']);
+  sit(['shirt_dress']);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /enableSeatedFolds\(\).*parametric-human\/wardrobe\/seated-folds/);
+});
+
 test('everybody sits in a way of their own, with no two hands alike', () => {
   assert.deepEqual(planSitting(human, { seed: 7, hands: 'thighs' }), plans[7]);
   assert.equal(new Set(plans.map(p => JSON.stringify(p.pose.joints))).size, plans.length);

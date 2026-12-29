@@ -3,6 +3,7 @@
 // Method: docs/passengers.md.
 import { Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { reflexOf } from '../shared/pose-names.mjs';
 import { X, Y, Z, rigFor, rotation } from './locomotion-rig.mjs';
 import { RADIUS, besideSeat, holdTarget } from './hand-holds.mjs';
 import { parkThing } from './parked.mjs';
@@ -44,7 +45,8 @@ export function evaluateSeated(human, plan, time, { position, quaternion, pose, 
   const { head, spine } = seated.joints, late = time - HEAD.lag;
   head.pitch = -spine.lean + .1 * fit.pose.joints.spine.lean + HEAD.follow * ride.lean(late) / degree;
   head.tilt = -spine.side - HEAD.follow * ride.side(late) / degree;
-  const entry = { ...pose, ...seated, joints: { ...seated.joints, ...Object.fromEntries(given) } }, result = {};
+  const reflex = reflexOf(pose);
+  const entry = { ...pose, ...seated, joints: { ...seated.joints, ...Object.fromEntries(given) }, ...reflex !== undefined && { reflex } }, result = {};
   const targets = ({ bones }) => {
     const out = rideHands(fit, ride, time);
     for (const side of ['left', 'right']) if (pose.joints?.['shoulder_' + side[0]]) delete out[side];

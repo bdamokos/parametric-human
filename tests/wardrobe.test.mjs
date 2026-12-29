@@ -26,8 +26,10 @@ test('wardrobe fit, occlusion and disposal do not depend on recipe order', () =>
   for (const level of [0, 1]) {
     const meshes = first.lod[level], reverse = other.lod[level];
     assert.deepEqual(skin(meshes).geometry.index.array, skin(reverse).geometry.index.array);
-    const whole = fittedPositions(skin(bare.lod[level]));
-    assert.ok(fittedPositions(skin(meshes)).every((v, i) => v === whole[i]), 'clothes changed the body under them');
+    // Bare feet have more points than feet in shoes, so points count by where they lie.
+    const places = mesh => { const p = fittedPositions(mesh); return Array.from({ length: p.length / 3 }, (_, i) => p.slice(3 * i, 3 * i + 3).join()); };
+    const whole = new Set(places(skin(bare.lod[level])));
+    assert.ok(places(skin(meshes)).every(place => whole.has(place)), 'clothes changed the body under them');
     assert.equal(clothes(meshes).length, 3); // the closed jacket hides the inner shirt
     for (const mesh of clothes(meshes)) {
       const match = reverse.find(m => m.material.name === mesh.material.name);

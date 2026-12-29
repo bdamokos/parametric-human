@@ -7,6 +7,13 @@ import { tilt as lay } from './ground.mjs';
 const degrees = 180 / Math.PI;
 const straight = { thigh: .49, shank: .51 };
 
+// Nobody balances with the hips right above the ankles. People at ease hang
+// forward on their calves with the trunk upright: the centre of mass is 4.8 cm
+// ahead of the ankles, the hips 6.2 cm (Hasegawa 2017, 136 adults on a force
+// plate). The flesh of these bodies already is 2 to 3 cm ahead. The hips go the
+// rest of the way, a share of the leg's length.
+export const REST = .046;
+
 // A pelvis-frame offset after `trunk` controls { lean, twist, side }.
 function tilt([x, y, z], { lean = 0, twist = 0, side = 0 }) {
   const s = sin(-side / degrees), c = cos(side / degrees), x1 = x * c - y * s, y1 = x * s + y * c;
