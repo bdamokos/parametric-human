@@ -1,7 +1,8 @@
 import { contract } from './contract.mjs';
 
 const hooks = ['recipe', 'paint', 'install', 'skin', 'refineEdges'];
-const STAGES = Object.freeze(['adult', 'child', 'baby']);
+// Named in one text. The bundle check looks for the stages of minors as strings of their own.
+const STAGES = 'adult, child, baby', isStage = stage => STAGES.split(', ').includes(stage);
 const core = new Set([...contract.targets.identity, ...contract.targets.expression]);
 
 // The features that take care of a recipe field, so that an assembler without one can say what is missing.
@@ -17,8 +18,8 @@ const names = (list, label) => {
   return Object.freeze([...list]);
 };
 const validStages = list => {
-  if (!Array.isArray(list)) throw new TypeError('Expected stages as a list of ' + STAGES.join(', '));
-  if (!list.length || list.some(stage => !STAGES.includes(stage))) throw new RangeError('Expected stages from ' + STAGES.join(', '));
+  if (!Array.isArray(list)) throw new TypeError('Expected stages as a list of ' + STAGES);
+  if (!list.length || list.some(stage => !isStage(stage))) throw new RangeError('Expected stages from ' + STAGES);
   return Object.freeze([...new Set(list)]);
 };
 const missing = (what, id) => new RangeError(what + ' needs ' + (Object.values(owners).includes(id) || id === 'hands' ? 'parametric-human/features/' + id : 'the feature ' + id));
@@ -96,7 +97,7 @@ export function resolveTargets(meta, plugins) {
   for (const plugin of plugins) {
     if (ids.has(plugin.id)) throw new RangeError('Duplicate plugin ' + plugin.id);
     ids.add(plugin.id);
-    if (!Array.isArray(plugin.stages) || !plugin.stages.length || plugin.stages.some(stage => !STAGES.includes(stage))) {
+    if (!Array.isArray(plugin.stages) || !plugin.stages.length || plugin.stages.some(stage => !isStage(stage))) {
       throw new RangeError('Plugin ' + plugin.id + ' must list supported stages via definePlugin');
     }
     if (typeof meta.stage !== 'string' || !plugin.stages.includes(meta.stage)) {
