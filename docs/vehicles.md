@@ -80,7 +80,7 @@ In hand over hand, the outer hand pushes the rim up while the other lets go, cro
 
 `fitSeatbelt(driver)` gives a three-point belt with two answers. `lay()` puts it over the body as it is posed now, and `stow()` hangs it on the pillar. Lay it after each pose or change of detail level, or pass it as `belt` and draw what comes back in `state.belt`.
 
-On figures with moving cloth, the webbing presses a shallow channel into shirts, coats and trousers. The cloth springs back when you stow the belt or change the pose. Laying the belt again at the same pose leaves the same impression.
+On figures with moving cloth, the webbing presses a shallow channel into shirts, coats and trousers. The cloth springs back when you stow the belt or change the pose. Laying the belt again at the same pose leaves the same impression. For a passenger, rest the palms near the knees so that the wrists clear the lap strap. The belt adapts to the clothes and leaves the joints where you set them.
 
 The band runs from the guide over the collarbone and breastbone to the buckle, and low across the hips to the anchor. It is as short as the body lets it be, so it goes between or over the breasts, over a coat and under a belly, and bridges the hollows between. It lies on the outermost layer, so it follows breath, turns and [chest shapes](chest.md). `checkSeatbelt(driver, worn)` measures the fit: `through` is how far the body stands out in front of the band, and `touching` the share of the band that lies on something.
 
@@ -105,7 +105,7 @@ function getIn(seconds) {
 | `seconds` | how long it takes |
 | `open` | how far the door stands open, from 45 degrees |
 
-The driver bends the knees and tips forward at the hips to clear the roof rail. The planner checks the head and chest against the opening as the driver turns. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. One hand braces against the door frame or the rim. The other rests on the thigh in a legs-first entry and swings ahead of the knees in a seat-first turn. The last frame is the first frame of `evaluateDriving`.
+The driver bends the knees and tips forward at the hips to clear the roof rail. The planner checks the head and chest against the opening as the driver turns. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. One hand braces against the door frame or the rim. The other rests on the thigh in a legs-first entry and swings over the knees in a seat-first turn. The last frame is the first frame of `evaluateDriving`.
 
 ## Ride an e-scooter
 

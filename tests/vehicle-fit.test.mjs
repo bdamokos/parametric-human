@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { Line3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
@@ -58,16 +58,24 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
-  test(`${file}: the elbow clears the seat back and the shins clear the sill as the driver pivots out`, () => {
+  test(`${file}: the outside arm clears the seat back and raised knee while the shins pass the sill`, () => {
     const human = person(female ? { build: 'soft' } : { build: 'lean', heightScale: 1.07 });
     const driver = fitCarDriver(human), { car, setting, back } = driver;
     const plan = planCarEntry(driver, { style: 'seat_first', direction: 'out' });
     const seat = new Vector3(...hipOf(car, setting)), front = new Vector3(0, Math.sin(back * degree), Math.cos(back * degree));
-    for (let t = 3; t < 4.25; t += .04) {
+    for (let t = 2.64; t < 4.25; t += .04) {
       evaluateCarEntry(driver, plan, t);
       // The centre of the backrest is 115 mm behind the seat reference point.
-      const elbow = at(human.bones.lowerarm_l).sub(seat);
-      if (Math.abs(elbow.x) < car.seat.width / 2) assert.ok(elbow.dot(front) + .115 > .04, `elbow in seat at ${t} s`);
+      const elbow = at(human.bones.lowerarm_l), local = elbow.clone().sub(seat);
+      if (Math.abs(local.x) < car.seat.width / 2) assert.ok(local.dot(front) + .115 > .04, `elbow in seat at ${t} s`);
+      // The knee can pass through the middle of the forearm even when
+      // the elbow itself is clear on the far side.
+      const thigh = new Line3(at(human.bones.thigh_l), at(human.bones.calf_l));
+      const forearm = new Line3(elbow, at(human.bones.hand_l)), p = new Vector3(), q = new Vector3();
+      for (let j = 0; j <= 12; j++) {
+        forearm.at(j / 12, p);
+        assert.ok(thigh.closestPointToPoint(p, true, q).distanceTo(p) > .12, `arm in thigh at ${t} s`);
+      }
       // The foot can land beyond the sill with the knee still inside the car.
       for (const side of ['l', 'r']) {
         const knee = at(human.bones['calf_' + side]), ankle = at(human.bones['foot_' + side]);

@@ -88,7 +88,7 @@ function seatFirst(m, duck) {
       outer: { ankle: through([[0, down(hip.z + .02 - wide)], [1.23, down(hip.z + .02 - wide)], [1.53, [m.edge + .195, sill - .11, hip.z - .05]], [1.89, [m.edge + .19, sill + .027, .08]], [2.2, [m.edge + .15, sill + .13, .22]], [2.5, [m.edge - .02, sill + .17, .4]], [2.9, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .14]], [3.2, m.end.outer]]),
         pitch: through([[0, 0], [1.95, 0], [2.35, 4], [3.2, m.end.pitch.outer]]), yaw: through([[0, -86], [2, -80], [2.6, -42], [3.2, m.end.yaw.outer]]), knee: through([[0, -84], [1.8, -78], [2.6, -30], [3.2, m.end.knee.outer]]) },
     },
-    hands: { inner: [{ to: .85, is: 'frame' }, { from: 1.4, to: 2.35, is: 'rim', hour: -25 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.74, is: 'free' }, { from: 2.5, to: 3, is: 'rim', hour: -90 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
+    hands: { inner: [{ to: .85, is: 'frame' }, { from: 1.4, to: 2.35, is: 'rim', hour: -25 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.9, is: 'free' }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [3.62, 0], [4.37, 1]]),
   };
 }
@@ -204,12 +204,12 @@ function body({ driver, k, inner, outer, style }, course, t) {
   }
   hipsAt(driver, hips, { seat: t > course.sits, root: { yaw: yaw * degree }, joints: { pelvis: { lean: course.tip(t), side: .3 * side }, spine: { lean: spine, side, twist: 0 }, head: { pitch: -.92 * spine + 34 * duck * Math.max(0, spine) / 40, tilt: -.6 * side * (1 - 1.2 * duck), yaw: 0 }, ...legsTo(driver, hips, yaw, feet),
     ...Object.fromEntries(['l', 'r'].flatMap(s => {
-      // When pivoting on the seat, carry the outside forearm ahead
-      // of the knee. Pinning the hand to the rising thigh would push
-      // the elbow through the seat back.
+      // Extend the outside arm over the rising knee. Keep the elbow
+      // out to the side until the foot is clear of the sill.
       const pivot = style === 'seat_first' && s === outer[0] ? smooth(t / .95) : 0;
-      const raise = mix(.6 * Math.max(0, spine) + 6, spine + 14, pivot);
-      return [['shoulder_' + s, { raise, abduct: 9 + 4 * pivot }], ['elbow_' + s, { flex: mix(24, 76, pivot) }]];
+      const extend = smooth((t - .88) / .78);
+      const raise = mix(.6 * Math.max(0, spine) + 6, spine + mix(14, 82, extend), pivot);
+      return [['shoulder_' + s, { raise, abduct: 9 + 5 * pivot }], ['elbow_' + s, { flex: mix(24, mix(76, 44, extend), pivot) }]];
     })) } });
   return { feet, knees };
 }
@@ -226,13 +226,13 @@ function onThigh(human, side) {
 }
 
 // What a hand does on the way: where the hold is now, in the frame of the car.
-function hold(plan, side, { is, hour }, open) {
+function hold(plan, side, { is, hour, lift = 0 }, open) {
   const { driver, grips, k } = plan, own = driver.hands[side], { car } = driver;
   if (is === 'free') {
     const { bones } = driver.human, s = '_' + side[0], hand = bones['hand' + s];
     return { position: at(hand), quaternion: hand.getWorldQuaternion(new Quaternion()), values: plan.relaxed[side], elbow: at(bones['lowerarm' + s]) };
   }
-  if (is === 'rim') { const h = k * hour * degree; return { ...own.at(h), swing: own.swing(h) }; }
+  if (is === 'rim') { const h = k * hour * degree; return { ...own.at(h), swing: own.swing(h) + lift * degree }; }
   const grip = grips[side][is];
   if (is === 'thigh') {
     // The elbow points out and back, or only back where the rear pillar is in the way.
