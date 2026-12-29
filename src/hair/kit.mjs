@@ -236,7 +236,7 @@ export function surface(cards, marks = null) {
     chain.count++;
     if (marks) {
       mark(path(0), path(.35));
-      marks.at(-1).guide = index;
+      Object.assign(marks.at(-1), { guide: index, path: Array.from({ length: 13 }, (_, i) => path(i / 12)) });
     }
     return index;
   }
@@ -788,7 +788,7 @@ function mirror(part) {
     for (const p of parting ?? []) p.x *= -1;
   }
   for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
-  for (const p of [...part.ties ?? [], ...(part.marks ?? []).flatMap(({ from, ahead, tie }) => [from, ahead, tie])]) if (p) p.x *= -1;
+  for (const p of [...part.ties ?? [], ...(part.marks ?? []).flatMap(({ from, ahead, tie, path = [] }) => [from, ahead, tie, ...path])]) if (p) p.x *= -1;
 }
 
 // Writes down for each vertex which mark speaks for it, before any of them go.
