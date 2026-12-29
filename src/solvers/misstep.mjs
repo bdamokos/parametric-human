@@ -3,7 +3,6 @@
 // Metres, seconds, radians (+Y up, +Z forward, +X left, positive yaw right).
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
-import { motionStates } from '../shared/cloth.mjs';
 import { adultParents, adultsOnly } from '../shared/grown.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { handModel } from '../shared/hand-model.mjs';
@@ -1104,12 +1103,12 @@ function reactionProfile(plan, t, tWalk) {
   // Clipped foot snaps up and side-steps cleanly AWAY from the suitcase (-hk).
   feet[side].dPitch = 18 * DEG * s * earlySnap;
   feet[side].dy = 0.068 * s * variation.lift * swingBell;
-  feet[side].dx = -hk * 0.125 * s * holdSide;
+  feet[side].dx = -hk * 0.085 * s * holdSide;
   feet[side].dz = 0.035 * s * swingBell;
 
   // Other foot follows the side-step clear of the bag on its own next swing,
   // then smoothly realigns onto the original line on the subsequent swing.
-  feet[otherSide].dx = -hk * 0.095 * s * holdOther;
+  feet[otherSide].dx = -hk * 0.105 * s * holdOther;
 
   const sideShift = pulse(tau, 0.06, 0.36, 1.05, 1.75);
   const check = pulse(tau, 0.03, 0.22, 0.44, 0.92);
@@ -1168,7 +1167,8 @@ export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } =
   const tWalk = plan.timeWarp(time);
   const rig = rigFor(skeleton);
 
-  // Lift the clothes off the last pose, or their folds add up from frame to frame.
+  // Lift the clothes off the last pose. They lie in the new one once somebody
+  // reads them; laying them here as well adds folds from frame to frame.
   human?.setPose({ surfaceY: 0, ...pose });
 
   // 1. Evaluate clean underlying walk at tWalk (resets all body joints deterministically).
@@ -1388,14 +1388,6 @@ export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } =
   }
 
   pelvisBone.updateWorldMatrix(true, true);
-
-  // Settle worn cloth on assembled figures at live+ level.
-  if (human) {
-    const cloth = motionStates.get(human);
-    if (cloth && human.level?.parts?.motion === 'settled') {
-      cloth.follow(cloth.level());
-    }
-  }
 
   const telemetry = measureJointTelemetry(skeleton);
 
