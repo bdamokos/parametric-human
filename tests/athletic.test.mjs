@@ -82,7 +82,7 @@ test('a throw too slow for its target says how fast it has to be', needs, async 
 });
 
 for (const [family, options] of [['female', { hands: 'two' }], ['male', { hands: 'two', at: { x: .1, y: .8, z: .45 } }], ['male', { hands: 'left' }], ['female', { hands: 'right', from: { x: -1, y: 1.4, z: 7 } }]])
-  test('a catch with ' + options.hands + ' waits for the ball and goes back with it', needs, async t => {
+  test(`a catch of the ${family} figure with ${options.hands} waits for the ball and goes back with it`, needs, async t => {
     const human = await adult(t, family), caught = createCatch(human, options), used = options.hands === 'two' ? sides : [options.hands];
     const palms = s => { const { ball } = caught.sample(s); return used.map(side => at(human, 'middle_01_' + side[0]).distanceTo(ball.position) - ball.radius); };
     // The hands are open, close to the place, before the ball is.
