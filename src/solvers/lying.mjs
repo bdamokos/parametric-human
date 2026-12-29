@@ -175,8 +175,8 @@ function measureBed(human, ground, local) {
 //   pillow          { x, z, yaw, height, length, width, angle } or false
 //   support         { part: gap to what the part rests on } in metres
 export function planLying(human, options = {}) {
-  adultsOnly(human, 'Lying poses');
   const o = read(options), { way, side, softness, angle, surface, root } = o;
+  adultsOnly(human, 'Lying poses');
   const onSide = ['lateral', 'curled'].includes(way);
   const noise = channel => sampleMotorNoise(0, { seed: 'lie ' + o.seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));
   let channel = 20;

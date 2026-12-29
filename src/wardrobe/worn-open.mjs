@@ -131,7 +131,7 @@ const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
-export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
+export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1, settleBand = false }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
@@ -276,18 +276,42 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   // A band that is sewn on reaches past the cloth of the front. The skirt of the
   // coat begins where that band ends and runs out into its own line from there.
   let onward = null;
-  function join({ details, tail }) {
+  function join({ mesh, details, tail }) {
     if (!line(belt) || !details || !tail) return;
-    const { position } = tail.mesh.geometry.attributes, long = .11 * scale;
+    const long = .11 * scale;
     onward ??= [1, -1].map(s => {
       const band = edgeOf(details.geometry, s, belt + .05, belt, .05)(belt), own = edgeOf(tail.mesh.geometry, s, belt, belt - long), end = own(belt - long);
       return y => [lerp(end, band, smoothstep(y, belt - long, belt)), own(y)];
     });
+    // Carry the cut across the waist on both pieces of the shell.
+    function blendEdge({ geometry: { attributes: { position } } }, share) {
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i), y = position.getY(i), side = x < 0 ? -1 : 1;
+        if (y < belt - long) continue;
+        const weight = share(y) * smoothstep(position.getZ(i), axis, axis + .035);
+        if (!weight) continue;
+        const [to, from] = onward[side < 0 ? 1 : 0](y);
+        if (!isFinite(to - from)) continue;
+        const shifted = side * max(to, side * x + (to - from) * (1 - smoothstep(side * x - from, .03, .10)));
+        position.setX(i, lerp(x, shifted, weight));
+      }
+    }
+    blendEdge(tail.mesh, () => 1);
+    blendEdge(mesh, y => 1 - smoothstep(y, belt, belt + .06));
+  }
+  // The ribbed band settles against the cloth where it ends at the waist.
+  function layBand({ geometry: { attributes: { position } } }, { mesh: { geometry: tail } }) {
+    const rim = tail.attributes.position, depth = [-Infinity, -Infinity];
+    for (const i of tail.index.array) {
+      if (abs(rim.getY(i) - belt) > .016) continue;
+      const side = Number(rim.getX(i) < 0);
+      depth[side] = max(depth[side], rim.getZ(i));
+    }
     for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i), y = position.getY(i), s = x < 0 ? -1 : 1;
-      if (y < belt - long || position.getZ(i) < axis) continue;
-      const [to, from] = onward[s < 0 ? 1 : 0](y);
-      if (isFinite(to - from)) position.setX(i, s * max(to, s * x + (to - from) * (1 - smoothstep(s * x - from, .03, .10))));
+      const z = position.getZ(i), side = Number(position.getX(i) < 0), stop = depth[side] + .002;
+      if (!isFinite(stop) || z <= stop) continue;
+      const settle = 1 - smoothstep(position.getY(i), belt + .002, belt + .026);
+      position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
   for (const { mesh, details, tail } of levels) {
@@ -296,7 +320,8 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (foot !== null) continue;
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
-      join({ details, tail });
+      join({ mesh, details, tail });
+      if (settleBand && details) layBand(details, tail);
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -329,9 +354,9 @@ export const within = (d, limit, soft = .012) => d < limit - soft ? d : limit - 
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
-  const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const { line, edge, settleBand } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
   const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
+  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, settleBand, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
   const p = new Vector3(), undo = [];
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
@@ -353,7 +378,9 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.
       const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep, share * (1 - above));
+      // A raised arm draws the inner layer forward near the shoulder.
+      const shoulderRoom = .009 * MathUtils.smoothstep(p.y, shoulder.y - .16, shoulder.y - .035);
+      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom, share * (1 - above));
       if (above) {
         // Around the neck it stays inside the collar of the coat.
         // From there the coat runs down the chest or out to the shoulder.

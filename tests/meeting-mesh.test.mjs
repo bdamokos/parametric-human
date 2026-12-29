@@ -10,7 +10,7 @@ import { createAid, moveAid } from 'parametric-human/props/aids';
 import { createPhone } from 'parametric-human/props/phones';
 import { closestPair, createMeetingActor, describeRider, describeWalker, measureOutline, outlineGap, planPassing, planQueue, trackAt } from 'parametric-human/solvers';
 import { placeBars, placeOutline } from '../src/solvers/outline.mjs';
-import { outlineAt, TICK } from '../src/solvers/track.mjs';
+import { outlineAt, swayingAt, TICK } from '../src/solvers/track.mjs';
 import { crossingTest } from './support/clearance.mjs';
 
 const bases = process.env.HUMAN_BASES, wear = { female: { hair: 'bob', wardrobe: ['pintuck_blouse', 'jeans', 'court_sneaker'] }, male: { hair: 'short', wardrobe: ['oxford_shirt', 'pleated_trousers', 'derby'] } };
@@ -137,18 +137,23 @@ test('sixty people in a queue and sixty in a corridor never touch', options, asy
     queue: planQueue({ people: crowd(i => i > 39 && { arrive: 4 * (i - 39) }), path: [{ x: 0, z: 0 }, { x: 0, z: -9 }, { x: 1.6, z: -9 }, { x: 1.6, z: 0 }, { x: 3.2, z: 0 }, { x: 3.2, z: -20 }], exit: [{ x: -1.2, z: .2 }, { x: -6, z: -1 }], entrance: [{ x: 6, z: -22 }, { x: 3.2, z: -21 }], service: 5, duration: 120 }),
   };
   for (const [name, plan] of Object.entries(plans)) {
-    // The moment at which each two come closest, and the closest of those on figures.
-    const closest = new Map();
-    for (let k = 0; k < plan.duration / TICK; k++) for (let i = 0; i < 60; i++) for (let j = 0; j < i; j++) {
-      const a = outlineAt(plan.people[i], k), b = a && outlineAt(plan.people[j], k);
-      if (!b || Math.hypot(a.x - b.x, a.z - b.z) > 1.2) continue;
-      const gap = outlineGap(a, b, closest.get(60 * i + j)?.gap);
-      if (gap < (closest.get(60 * i + j)?.gap ?? Infinity)) closest.set(60 * i + j, { gap, k, i, j });
+    // The moment at which each two come closest, over the middle between their
+    // feet and with the weight on the foot it is on, and the closest on figures.
+    const drawn = new Map();
+    for (const place of [outlineAt, swayingAt]) {
+      const closest = new Map();
+      for (let k = 0; k < plan.duration / TICK; k++) for (let i = 0; i < 60; i++) for (let j = 0; j < i; j++) {
+        const a = place(plan.people[i], k), b = a && place(plan.people[j], k);
+        if (!b || Math.hypot(a.x - b.x, a.z - b.z) > 1.2) continue;
+        const gap = outlineGap(a, b, closest.get(60 * i + j)?.gap);
+        if (gap < (closest.get(60 * i + j)?.gap ?? Infinity)) closest.set(60 * i + j, { gap, k, i, j });
+      }
+      const list = [...closest.values()].sort((a, b) => a.gap - b.gap);
+      assert.ok(list.length > 50, `only ${list.length} pairs of the ${name} come close`);
+      if (place === outlineAt) assert.ok(list[0].gap > 0, `${list[0].i} and ${list[0].j} of the ${name} touch at ${list[0].k * TICK} s`);
+      for (const pair of list.slice(0, 5)) drawn.set([pair.i, pair.j, pair.k].join(), pair);
     }
-    const list = [...closest.values()].sort((a, b) => a.gap - b.gap);
-    assert.ok(list.length > 50, `only ${list.length} pairs of the ${name} come close`);
-    assert.ok(list[0].gap > 0, `${list[0].i} and ${list[0].j} of the ${name} touch at ${list[0].k * TICK} s`);
-    for (const { k, i, j } of list.slice(0, 5)) {
+    for (const { k, i, j } of drawn.values()) {
       const pair = [humans[i % 2], humans[2 + j % 2]];
       [i, j].forEach((n, m) => {
         createMeetingActor(pair[m], plan.people[n], { people: plan.people })(k * TICK);

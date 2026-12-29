@@ -2,6 +2,8 @@
 
 Jets, drops, runs and puddles of water, juice, saliva, tears, mucus and blood, and the everyday reflexes that send some of them out. Use them for a drink that spills, a sneeze, first-aid training or a film. Everything is planned once and can then be read at any second, forwards or backwards. Units are metres, seconds and m³ (1 ml is 1e-6 m³).
 
+Liquids, bleeding, reflexes and injuries are for adult figures. Children, teenagers and babies refuse them with a `RangeError`.
+
 Nothing here touches the skin or its shader. The liquid has meshes of its own, and a figure without any costs the same as before.
 
 ## A drink that runs down the chin
@@ -27,7 +29,7 @@ function spill(seconds) {
 }
 ```
 
-`figureSurface` takes the skin as it is posed now. The plan is made for that pose. Later the film moves with the skin if you pass `skin.read()` to `update`. Leave it out for a figure that stays still. Dispose of the liquid with `liquid.dispose()`.
+`figureSurface` takes the skin of an adult as it is posed now, or one mesh of the figure, such as a shirt. For a table or a cup give the triangles to `meshSurface`. The plan is made for that pose. Later the film moves with the skin if you pass `skin.read()` to `update`. Leave it out for a figure that stays still. Dispose of the liquid with `liquid.dispose()`.
 
 `figureOpenings` gives `{ at, direction }` for `mouth`, `mouth_l`, `mouth_r`, `nostril_l`, `nostril_r`, `eye_l` and `eye_r`, where a tear leaves the lower lid.
 
@@ -122,7 +124,7 @@ function react(seconds) {
 | `vomit` | Pale, bent forward, dry heaves, then gushes. `times` | A thick stream |
 | `flatulence` | A small shift of weight | Sound and gas only |
 
-`sampleReflex(plan, t)` returns the `morphs`, the `joints` in degrees, a `breathCue` for `sampleBreathing`, the `flow` of air and the `effort` of the belly muscles. `withReflex` adds them to a pose. The events carry the `sound` with a `frequency`, `duration` and `loudness`, and each `breath` with its volume in litres and speed, for your own audio.
+`sampleReflex(plan, t)` returns the `morphs`, the `joints` in degrees, a `breathCue` for `sampleBreathing`, the `flow` of air and the `effort` of the belly muscles. `withReflex` adds them to a pose, which only an adult takes. The events carry the `sound` with a `frequency`, `duration` and `loudness`, and each `breath` with its volume in litres and speed, for your own audio.
 
 `breathCloud` is the puff of air by itself. Large drops fall within a metre or two; the small ones stay in the cloud.
 

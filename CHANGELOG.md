@@ -10,11 +10,12 @@
 - `seated_trousers` with a raised back, longer legs and a thigh pocket within reach while seated, and a `magnetic_shirt` with a shorter front and a concealed fastening.
 - [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip.
 - Legs cross knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). Hands, trousers and skirts lie over the crossed legs. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`). See [sitting](docs/sitting.md).
+- Legs cross knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). Call `enableSeatedFolds()` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts, dresses and trousers over crossed legs. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`). See [sitting](docs/sitting.md).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear (`planHabit`). See [habits](docs/habits.md).
 - Shirts and knits with the sleeves rolled or pushed up (`sleeves`) and tucked in, half tucked or out (`tuck`). See [styling](docs/styling.md).
 - Jackets, the peacoat, cardigan, hoodie and track top hang open over the top beneath, or part of the way (`open`). See [open fronts](docs/wardrobe.md#open-fronts).
-- Seated trousers fold across the groin, over the lap and behind the knee, their waistband stays even and their hems lie on the shoe without teeth.
-- Shoes crease over the ball as the heel comes up, and foam soles give under the weight.
+- `enableSeatedFolds()` also adds folds across the groin, over the lap and behind the knee of long trousers in seated poses. The waistband stays even and the hems lie on the shoe without teeth.
+- Call `enableFootwearResponse()` from `parametric-human/wardrobe/footwear` before assembling the figure to crease shoes over the ball as the heel comes up and compress foam soles under the weight.
 - Hands stay alive while they hold a sign. The British letters B, H, S, V and W and the French F touch and change more cleanly.
 - [Waiting in line](docs/queue.md) with luggage, through `parametric-human/solvers/queue`: a case on four casters (`spinnerCase`) that rolls along beside its owner, a bag taken up and set down for a step, a deeper lean to look past the line, and `planClip` for a heel clipped by a foot or a case, with both people reacting.
 - People [lie](docs/lying.md) on their back, front or side, curl up or lean back in bed. Body, head and limbs settle on the mattress and the pillow, which give way (`planLying`).
@@ -35,16 +36,16 @@
 
 - [Workwear, uniforms and protective equipment](docs/workwear.md) for adults (`parametric-human/wardrobe/workwear`): safety vest, hard hat, bicycle helmet, safety glasses, work boots, lab coat, scrubs, aprons, tool belt and ID badge. They load only when a page imports them.
 - Adults [drive a car and ride an e-scooter](docs/vehicles.md): getting in and out, steering, pedals, gears, a three-point belt over any body and clothes, kicks, bends and stops, with a car and a scooter to draw (`parametric-human/props/vehicle`, `solvers/driving`, `solvers/scooter`).
-- [One gusty wind](docs/weather.md) for hair, coat tails, skirts, cords and scarves, and rain that soaks cloth, wets skin and hair and falls as drops (`createWeather`, `createWetLook`, `createRainfall`). Stick and compact umbrellas open and close (`createUmbrella`), and an adult holds them over any hat or hair and leans them into the rain (`createUmbrellaHold`).
+- [One gusty wind](docs/weather.md) for hair, coat tails, skirts, cords and scarves, and rain that soaks cloth, wets skin and hair and falls as drops (`createWeather`, `createWetLook`, `createRainfall`). Stick and compact umbrellas open and close (`createUmbrella`), and whoever stands or walks holds them over any hat or hair and leans them into the rain (`createUmbrellaHold`).
 - [Two people together](docs/encounters.md) shake hands, pass something from one to the other, or walk as a sighted guide and the person who holds the arm (`planHandshake`, `planHandover`, `planGuiding`).
 - [Dog walks, two-handed box lifts and cycling](docs/activities.md) with a leash, cardboard box and bicycle that follow the figure.
 - [Adults crouch, kneel and pick things up from the floor](CONTRACT.md#everyday-movement), lean on walls and counters, walk with a white cane, and press buttons or tap cards at a reader, standing or from a manual wheelchair.
 - [Liquids](docs/fluids.md) (`planFluid`, `createFluidMesh`): jets that break into drops, sprays, splashes, runs that follow the skin, and puddles, for water, juice, saliva, tears, mucus and blood, with events for sound and contact.
-- [Bleeding](docs/fluids.md#bleeding) for first-aid training and film (`planBleeding`): arteries that spurt with the heart, veins, grazes and nosebleeds. Blood clots, dries and turns brown. [Bruises, grazes and cuts](docs/fluids.md#bruises-grazes-and-cuts-over-days) change by the day on every skin tone, and `cut` is a new skin mark.
+- [Bleeding](docs/fluids.md#bleeding) for first-aid training and film (`planBleeding`): arteries that spurt with the heart, veins, grazes and nosebleeds. Blood clots, dries and turns brown. [Bruises, grazes and cuts](docs/fluids.md#bruises-grazes-and-cuts-over-days) change by the day on every skin tone, and `cut` is a new skin mark. Liquids on a body, bleeding, injuries and reflexes are for adult figures.
 - [Reflexes](docs/fluids.md#reflexes) (`parametric-human/physiology/reflexes`): spitting, drooling, coughing, sneezing, belching, vomiting and flatulence as poses, breath, sound events and liquid.
 - People [get up from a seat and sit down](docs/solvers.md#who-gets-up) as their strength and the height of the seat ask: hands on the thighs or the armrests, a deeper lean, more time (`walker` in `planSitToStand`, and by age in `chairTransfer`). A `seed` gives somebody the same habits on every chair.
 - Walkers rise and fall as much as measured, with a knee that stretches early in the step. Behind a pram, wheelchair or rollator the pelvis tips forward with the trunk, and on crutches or a walking frame the trunk turns less than in a free walk.
-- People change footing during long waits. Groups greet newcomers, nod while they listen and close the ring after a farewell. People in a queue shift their weight, and walkers make room in narrow passages.
+- People change footing during long waits. Groups greet newcomers, nod while they listen and close the ring after a farewell. People in a queue shift their weight and keep their hands clear of whoever stands next, and the line goes on when somebody finds no room in it. Walkers make room in narrow passages.
 - A breadstick joins the foods, a drink pauses at the lips, hands turn a key by its bow, and the last twist begins to lift the lid of a jar.
 - [Manual wheelchair strokes](docs/wheelchair.md) ease into a climb. [Passengers](docs/passengers.md) answer a moving vehicle with the head and trunk, and the carrycot of a parked pram rocks with the baby in it.
 - [Crowd bakes](docs/crowd.md) can resume from saved people. Eyes get more of the atlas, and crossbody straps keep a surface of their own.
@@ -52,6 +53,7 @@
 
 Changes to existing calls:
 
+- Children and teenagers refuse the skin marks `bruise` and `scrape`. A `plaster` stays.
 - `planPropel` rolls at 1.07 m/s on level ground without a `speed`, where it took 0.9 m/s. Slopes keep 0.9 m/s.
 - `promote` of a crowd refuses a figure whose hairstyle differs from the baked one.
 - The npm package takes 5.5 MB in place of 10.2 MB. It no longer has the tests and the pictures of the docs.

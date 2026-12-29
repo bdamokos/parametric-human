@@ -7,7 +7,7 @@ import { sampleMotorNoise } from './motor-variability.mjs';
 import { farthest, outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
-import { handsOf, peekAt, shiftAt, stepAt, waitAt } from './waiting.mjs';
+import { handsOf, peekAt, shiftAt, stepAt, swayAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
 export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes }) => ({
@@ -181,10 +181,22 @@ export function outlineAt(track, k) {
         ? about([[a.x, a.z, b.x, b.z, .05, .2, 1.5]], (a.x + b.x) / 2, (a.z + b.z) / 2) : null);
     } else {
       const state = trackAt(track, k * TICK);
-      placed.set(k, state && about(placeOutline(track.person.outline, state), state.x, state.z));
+      placed.set(k, state && Object.assign(about(placeOutline(track.person.outline, state), state.x, state.z), { state }));
     }
   }
   return placed.get(k);
+}
+
+// The same with the hips where the weight takes them. Half a tick further on in
+// `placed`, so that both are forgotten together.
+export function swayingAt(track, k) {
+  const { placed, person, walks } = track, rests = outlineAt(track, k);
+  if (!rests?.state || !walks || person.outline.rides) return rests;
+  if (!placed.has(k + .5)) {
+    const { state } = rests, { x, z } = swayAt(track, k * TICK), c = Math.cos(state.yaw), s = Math.sin(state.yaw), moved = { ...state, x: state.x + x * c - z * s, z: state.z + x * s + z * c };
+    placed.set(k + .5, x || z ? about(placeOutline(person.outline, moved), moved.x, moved.z) : rests);
+  }
+  return placed.get(k + .5);
 }
 const about = (parts, x, z) => Object.assign(parts, { x, z, far: farthest(parts, x, z) });
 // Whether two outlines can be closer to each other than `gap`.

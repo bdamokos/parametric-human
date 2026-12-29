@@ -16,9 +16,11 @@ import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
 import { cold } from 'parametric-human/physiology';
 import { sunburn } from 'parametric-human/sunburn';
 import { sweating } from 'parametric-human/sweat';
+import { createWeather, createWetLook } from 'parametric-human/solvers/weather';
 import { crying } from 'parametric-human/tears';
 import { divideOf, isSealed, skinFields } from '../src/skin/fields.mjs';
 import { budgetOf, compile } from './support/shader-budget.mjs';
+import { doubledNames } from './support/shader-names.mjs';
 
 const folder = process.env.HUMAN_BASES;
 for (const level of ['live', 'preview']) test('the fullest skin fits every graphics card at ' + level, { skip: !folder && 'Set HUMAN_BASES' }, async () => {
@@ -42,6 +44,13 @@ for (const level of ['live', 'preview']) test('the fullest skin fits every graph
   assert.equal(two.attributes.length, attributes.length);
   assert.ok(two.vectors.length <= 14, two.vectors.map(names => names.join('+')).join());
   assert.ok(two.textures.fragment.length <= 13, two.textures.fragment.join());
+  // Rain comes on top of it all, on the skin, the hair and the clothes.
+  const rain = createWetLook(human, createWeather({ rain: 4, wetness: .7 }));
+  rain.update();
+  const wet = budgetOf(material);
+  assert.ok(compile(material).uniforms.wetAmount && wet.vectors.length <= 14 && wet.attributes.length === attributes.length && wet.textures.fragment.length === textures.fragment.length, wet.vectors.map(names => names.join('+')).join());
+  for (const material of new Set(human.lod.flat().flatMap(mesh => mesh.material))) if (material.isMeshStandardMaterial) assert.deepEqual(doubledNames(material), [], material.name);
+  rain.dispose();
   human.dispose();
 });
 
