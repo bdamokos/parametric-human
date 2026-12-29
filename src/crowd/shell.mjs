@@ -278,15 +278,14 @@ function pieces(faces, index, n) {
 // Leave the inner faces of walls out, unless they are a patch too small for an
 // opening, with the crumbs that come off them. `wall` marks the vertices of
 // the outer faces, which are seen from both sides, and `under` those of nothing
-// but a `lid`, which marks such faces. Objects from `aside` on have crumbs of their own.
+// but a lid. Objects from `aside` on have crumbs of their own.
 function openUp({ position, index, kinds, veiled, shows }, size, aside) {
   const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
   inner.forEach((t, i) => { if (sizes[i] * size * size / 2 < .0032) kinds[t] = 0; });
-  const kept = kinds.flatMap((kind, t) => (kind === 2 || kind === 4 ? [] : t)), whole = pieces(kept, index, n), kind = t => +(position[3 * index[3 * t]] >= aside), all = [0, 0], map = new Int32Array(n).fill(-1), points = [], faces = [], lid = [], wall = [], under = [], hidden = [], lies = [];
+  const kept = kinds.flatMap((kind, t) => (kind === 2 || kind === 4 ? [] : t)), whole = pieces(kept, index, n), kind = t => +(position[3 * index[3 * t]] >= aside), all = [0, 0], map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], under = [], hidden = [], lies = [];
   for (const t of kept) all[kind(t)]++;
   kept.forEach((t, i) => {
     if (whole[i] < .004 * all[kind(t)]) return;
-    lid.push(+(kinds[t] === 3));
     for (const v of index.subarray(3 * t, 3 * t + 3)) {
       if (map[v] < 0) {
         map[v] = wall.push(0) - 1;
@@ -300,7 +299,7 @@ function openUp({ position, index, kinds, veiled, shows }, size, aside) {
       faces.push(map[v]);
     }
   });
-  return { position: Float32Array.from(points), index: Uint32Array.from(faces), lid: Uint8Array.from(lid), wall: Uint8Array.from(wall), under: Float32Array.from(under), veiled: Uint8Array.from(hidden), shows: Uint8Array.from(lies) };
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), under: Float32Array.from(under), veiled: Uint8Array.from(hidden), shows: Uint8Array.from(lies) };
 }
 
 // What another layer hides stays only a little way along the surface from what
@@ -527,14 +526,13 @@ function along({ position: P, index, part, parts }, t, x, y, z) {
 
 function join(meshes, layers) {
   const total = key => meshes.reduce((sum, mesh) => sum + mesh[key].length, 0), n = total('wall'), each = ['wall', 'under', 'veiled', 'shows'];
-  const out = { position: new Float32Array(3 * n), index: new Uint32Array(total('index')), lid: new Uint8Array(total('index') / 3), layer: new Uint8Array(n), ...Object.fromEntries(each.map(key => [key, new meshes[0][key].constructor(n)])) };
+  const out = { position: new Float32Array(3 * n), index: new Uint32Array(total('index')), layer: new Uint8Array(n), ...Object.fromEntries(each.map(key => [key, new meshes[0][key].constructor(n)])) };
   let v = 0, k = 0;
   meshes.forEach((mesh, l) => {
     out.position.set(mesh.position, 3 * v);
     for (const key of each) out[key].set(mesh[key], v);
     out.layer.fill(layers[l], v, v + mesh.wall.length);
     out.index.set(mesh.index.map(i => i + v), k);
-    out.lid.set(mesh.lid, k / 3);
     v += mesh.wall.length;
     k += mesh.index.length;
   });

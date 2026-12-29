@@ -151,8 +151,13 @@ export function unsew(soup, rays, mesh, { upper, lower, own, close, slit }) {
       }
     }
   }
-  // Nothing closes the hem of a coat that falls open.
-  const cut = new Set(mixed), top = Math.max(...slit.map(p => p[1])) + band, gone = t => mesh.lid[t] && layer[I[3 * t]] === own && D[3 * I[3 * t] + 1] < top;
+  // Nothing closes the hem of a coat that falls open: a face that looks down
+  // goes when there is no cloth of the coat above it.
+  const cut = new Set(mixed), top = Math.max(...slit.map(p => p[1])) + band, gone = t => {
+    if (layer[I[3 * t]] !== own || D[3 * I[3 * t] + 1] > top) return false;
+    const [a, b, c] = corners(t).map(spot), u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]), way = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], long = Math.hypot(...way) || 1;
+    return way[1] < -.7 * long && !look(a.map((x, k) => (x + b[k] + c[k]) / 3), way.map(x => x / long), i => soup.layer[i] === own);
+  };
   for (let t = 0; t < I.length / 3; t++) {
     if (gone(t)) continue;
     const own = corners(t), lies = own.map(v => (side[v] === 1 ? way[v] <= lap ? beneath(v) : -1 : v));

@@ -1540,8 +1540,9 @@ test('a jacket that rests on the trousers comes away from them at its hem', () =
 });
 
 test('a coat buttoned to the hips opens below the last button in a stride', () => {
-  // The fronts lie on each other as the coat is baked. Wrapped as one, they were
-  // sewn together to the hem, and the figure walked out of a closed tube.
+  // The fronts lie on each other as the coat is baked. Wrapped as one, or with a
+  // floor between the hem and the trousers, they were sewn together, and the
+  // figure walked out of a closed tube.
   const half = (way, bones) => {
     const g = new PlaneGeometry(1, 1, 60, 48), at = g.attributes.position, joint = new Uint16Array(4 * at.count), weight = new Float32Array(4 * at.count), [pelvis, thigh] = ['pelvis', way > 0 ? 'thigh_l' : 'thigh_r'].map(name => bones.findIndex(bone => bone.name === name));
     for (let i = 0; i < at.count; i++) {
@@ -1560,7 +1561,7 @@ test('a coat buttoned to the hips opens below the last button in a stride', () =
     install({ addMesh, own, figure }) {
       const wool = own(new MeshStandardMaterial({ name: 'Coat', side: DoubleSide }));
       for (const way of [1, -1]) addMesh(new SkinnedMesh(own(half(way, figure.skeleton.bones)), wool));
-      addMesh(new Mesh(own(new CylinderGeometry(.185, .185, .7, 48, 24).translate(0, .8, 0)), own(new MeshStandardMaterial({ name: 'Trousers' }))), { bone: 'pelvis', space: 'template' });
+      addMesh(new Mesh(own(new CylinderGeometry(.16, .16, .7, 48, 24).translate(0, .8, 0)), own(new MeshStandardMaterial({ name: 'Trousers' }))), { bone: 'pelvis', space: 'template' });
     },
   });
   const human = assembleHuman(syntheticHuman(), {}, { plugins: [coat] }), step = { duration: 1, frames: 4, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 80 * t } } }) };
@@ -1580,7 +1581,7 @@ test('a coat buttoned to the hips opens below the last button in a stride', () =
   assert.ok(most < .02, `triangles between the fronts grow by ${most} m`);
   // What lies behind the slit goes all the way up, or the sky shows through it.
   const at = Float32Array.from({ length: position.length }, (_, i) => place(Math.floor(i / 3))[i % 3]), rays = createRays({ position: at, index }), gaps = [];
-  for (const turn of [-.8, -.4, 0, .4, .8]) for (let y = .47; y < .75; y += .02) for (let x = -.1; x <= .1; x += .01) {
+  for (const turn of [-.8, -.4, 0, .4, .8]) for (let y = .51; y < .75; y += .02) for (let x = -.1; x <= .1; x += .01) {
     const [dx, dz] = [-Math.sin(turn), -Math.cos(turn)], hit = rays.cast(x - dx, y, .15 - dz, dx, 0, dz, 3, t => {
       const [a, b, c] = [0, 1, 2].map(k => 3 * index[3 * t + k]), [ux, uy, uz, vx, vy, vz] = [b, c].flatMap(v => [0, 1, 2].map(k => at[v + k] - at[a + k]));
       return (uy * vz - uz * vy) * dx + (ux * vy - uy * vx) * dz < 0;

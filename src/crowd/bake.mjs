@@ -321,7 +321,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   let sheets = null;
   const slitOf = mesh => (sheets = partSheets(soup, rays, mesh, glance(human, things, clips)))?.slit, whole = shell(soup, rays, accept, { size, aside: side - .02, slitOf: soup.layer.some(l => l > 1) ? slitOf : null }), dense = sheets ? unsew(soup, rays, whole, sheets) : whole;
   // Two fronts that swing apart need more joints than a coat in one piece.
-  const limit = own + extra + (sheets ? 4 : 0);
+  const limit = own + extra + (sheets ? 6 : 0);
   human.setPose(reference);
   restore();
   let height = 0, radius = 0;
