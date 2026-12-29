@@ -197,6 +197,17 @@ test('what somebody leans against or wears on a crutch is not sunk into the clot
   human.dispose();
 });
 
+test('the cuff of a crutch is drawn where it is, in front of the sleeve inside it', () => {
+  // The inside of a cuff faces the back of its other side, like a thigh under a
+  // coat. The bake drew the whole cuff 6 cm farther away, and the sleeve hid it.
+  const human = assembleHuman(syntheticHuman()), wing = (x, z, w, d) => new Mesh(new BoxGeometry(w, .05, d).translate(x, 0, z), new MeshStandardMaterial({ name: 'Aid' })), cuff = new Group().add(wing(0, 0, .074, .004), wing(-.035, .035, .004, .07), wing(.035, .035, .004, .07));
+  const worn = { duration: 1, frames: 4, pose(h, t) { nod.pose(h, t); cuff.position.set(.5, 1, 0); } };
+  const { joints, levels: [{ surface, joints: led }] } = bakePerson(human, { levels: [{ triangles: 6000, texels: 256, reach: .03, samples: 1 }], clips: { worn }, things: [cuff] });
+  human.dispose();
+  const back = Array.from({ length: led.length / 4 }, (_, v) => v).filter(v => joints[led[4 * v]] === 'thing_0').map(v => surface[4 * v + 3]);
+  assert.ok(back.length > 20 && Math.max(...back) === 0, `${back.length} points of the cuff, up to ${Math.max(...back)} of 255 farther away`);
+});
+
 test('a full figure goes through a baked clip again with its things, without solving a pose', () => {
   const human = assembleHuman(syntheticHuman()), scene = new Group(), solid = () => new Mesh(new BoxGeometry(.2, .3, .2), new MeshStandardMaterial()), cart = new Group().add(solid()), bag = new Group().add(solid());
   scene.position.x = .3;
@@ -1513,6 +1524,47 @@ test('a jacket that rests on the trousers comes away from them at its hem', () =
   for (let v = 0; v < position.length / 3; v++) if (inLeg(v) && Math.hypot(place(v)[1] - position[3 * v + 1], place(v)[2] - position[3 * v + 2]) > .05) top = Math.max(top, position[3 * v + 1]);
   assert.ok(most < .02, `triangles at the hem grow by ${most} m`);
   assert.ok(top > .75, `the leg ends at ${top} m, the jacket at .7 m`);
+});
+
+test('a coat buttoned to the hips opens below the last button in a stride', () => {
+  // The fronts lie on each other as the coat is baked. Wrapped as one, they were
+  // sewn together to the hem, and the figure walked out of a closed tube.
+  const half = (way, bones) => {
+    const g = new PlaneGeometry(1, 1, 60, 48), at = g.attributes.position, joint = new Uint16Array(4 * at.count), weight = new Float32Array(4 * at.count), [pelvis, thigh] = ['pelvis', way > 0 ? 'thigh_l' : 'thigh_r'].map(name => bones.findIndex(bone => bone.name === name));
+    for (let i = 0; i < at.count; i++) {
+      // From the back around one side and .04 m past the middle of the front,
+      // where the left one lies 6 mm above the right one and goes with the leg.
+      const s = .5 - way * at.getX(i), turn = way * (Math.PI - s * (Math.PI + .2)), r = .2 + (way > 0 ? .006 * s : 0), y = .775 + .65 * at.getY(i), led = .4 * s * Math.min(1, Math.max(0, (.95 - y) / .2));
+      at.setXYZ(i, r * Math.sin(turn), y, r * Math.cos(turn));
+      joint.set([pelvis, thigh], 4 * i);
+      weight.set([1 - led, led], 4 * i);
+    }
+    g.computeVertexNormals();
+    return g.setAttribute('skinIndex', new BufferAttribute(joint, 4)).setAttribute('skinWeight', new BufferAttribute(weight, 4));
+  };
+  const coat = definePlugin({
+    id: 'coat',
+    install({ addMesh, own, figure }) {
+      const wool = own(new MeshStandardMaterial({ name: 'Coat', side: DoubleSide }));
+      for (const way of [1, -1]) addMesh(new SkinnedMesh(own(half(way, figure.skeleton.bones)), wool));
+      addMesh(new Mesh(own(new CylinderGeometry(.185, .185, .7, 48, 24).translate(0, .8, 0)), own(new MeshStandardMaterial({ name: 'Trousers' }))), { bone: 'pelvis', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [coat] }), step = { duration: 1, frames: 4, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { raise: 80 * t } } }) };
+  const { levels: [{ position, index, joints, weights }], clips: { step: { data, frames } } } = bakePerson(human, { levels: [{ ...small[0], triangles: 9000, texels: 128, size: .016 }], clips: { step } }), size = data.length / frames;
+  human.dispose();
+  const place = v => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
+  const front = v => Math.abs(position[3 * v]) < .08 && position[3 * v + 2] > .17 && Math.abs(position[3 * v + 1] - .58) < .08, still = v => position.subarray(3 * v, 3 * v + 3), long = (a, b, at) => { const [p, q] = [at(a), at(b)]; return Math.hypot(...p.map((x, k) => x - q[k])); };
+  let most = 0, apart = 0, edges = 0;
+  for (let k = 0; k < index.length; k++) {
+    const [a, b] = [index[k], index[k % 3 === 2 ? k - 2 : k + 1]];
+    if (!front(a) || !front(b)) continue;
+    edges++;
+    most = Math.max(most, long(a, b, place) - long(a, b, still));
+    apart = Math.max(apart, Math.hypot(...place(a).map((x, i) => x - position[3 * a + i])));
+  }
+  assert.ok(edges > 30 && apart > .06, `${edges} edges in front, the leg moves them ${apart} m`);
+  assert.ok(most < .02, `triangles between the fronts grow by ${most} m`);
 });
 
 test('the buckle on a strap swings with the strap, the buttons of the same metal stay on the dress', () => {

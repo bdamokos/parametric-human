@@ -7,7 +7,14 @@ import { sample } from './soup.mjs';
 // that come away show on their own mesh alone, or the dress would keep a print of
 // the strap that slides over it.
 export const anyLayer = 255;
-export const onLayer = (layer, shows) => (shows === anyLayer ? layer < 2 : layer === shows);
+// Two sheets of one garment that part from each other, by one of these on top of
+// its layer. What shows one of them never shows the other, but may go on in the
+// rest of the garment, and what shows neither lies on either.
+export const sheets = { upper: 128, lower: 64 };
+const garment = layer => layer & ~(sheets.upper | sheets.lower);
+export const onLayer = (layer, shows) => (shows === anyLayer ? layer < 2 : layer === shows || garment(layer) === garment(shows) && (layer === garment(layer) || shows === garment(shows)));
+// What a point shows that stands for both of these.
+export const shared = (a, b) => (a === b || a === anyLayer || b === anyLayer ? Math.min(a, b) : Math.min(garment(a), garment(b)));
 
 function directions(count) {
   const out = [];
@@ -358,8 +365,10 @@ function smooth({ position, index }, passes, share) {
 
 // Mark what a garment hangs over, such as the thighs behind a long jacket: a
 // line outwards meets the back of a thin layer. An arm beside the body or the
-// other leg shows its front first and is thicker than `thin`.
-function cover(mesh, soup, rays, accept, { reach = .09, thin = .02 } = {}) {
+// other leg shows its front first and is thicker than `thin`. Objects from
+// `aside` on cover nothing: the cuff of a crutch faces its own other side, and
+// drawn farther away it would sink into the sleeve.
+function cover(mesh, soup, rays, accept, aside, { reach = .09, thin = .02 } = {}) {
   const { position, under } = mesh, normal = vertexNormals(mesh), { position: P, index, part, parts } = soup;
   let x, y, z, side;
   const faces = (t, u, v) => {
@@ -369,6 +378,7 @@ function cover(mesh, soup, rays, accept, { reach = .09, thin = .02 } = {}) {
     return side * (x * (uy * vz - uz * vy) + y * (uz * vx - ux * vz) + z * (ux * vy - uy * vx)) > 0 && accept(t, u, v);
   };
   for (let i = 0; i < position.length; i += 3) {
+    if (position[i] >= aside) continue;
     [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]];
     const meet = (way, far) => { side = way; return rays.cast(position[i] + .006 * x, position[i + 1] + .006 * y, position[i + 2] + .006 * z, x, y, z, far, faces)?.t; };
     const back = meet(1, reach);
@@ -400,8 +410,10 @@ function stepsTo(solid, [nx, ny], most, free) {
 // They come as one list of triangles. Every vertex has its `layer`, `veiled`
 // where another layer covers it, and `shows`: the layer it lies on, or `anyLayer`
 // where it stands for body and hair. Objects that stand beside the person begin
-// at `aside` metres.
-export function shell(soup, rays, accept, { size = .008, aside = Infinity, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05 } = {}) {
+// at `aside` metres. `slitOf(mesh)` may tell the points where a coat falls open:
+// what is beneath it there goes all the way up, and nothing closes the room
+// between.
+export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05, open = .25 } = {}) {
   const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
   let zone = null;
@@ -442,8 +454,10 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, lines
     lower(inside, cave, dims, wide);
     return { ...grid, inside, cave, wide };
   };
+  let slit = [];
+  const parted = at => { const [x, y, z] = [at % dims[0], Math.floor(at / dims[0]) % dims[1], Math.floor(at / dims[0] / dims[1])].map((c, k) => grids[0].lo[k] + (c + .5) * size); return slit.some(p => Math.hypot(p[0] - x, p[1] - y, p[2] - z) < open); };
   const over = clothes.reduce((list, grid) => [...list, volume(grid, list)], []), volumes = [volume(grids[0], over), ...hair ? [volume(hair, [])] : [], ...over];
-  const meshes = volumes.map((volume, l) => {
+  const wrap = (volume, l) => {
     const layer = layers[l], mesh = net(volume), others = volumes.filter(other => other !== volume);
     // Where a cell holds both, the one that a line inwards meets first hides the
     // other. Near what the loose layer grows from, only the first mesh shows.
@@ -459,6 +473,7 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, lines
     const stays = (front, back) => {
       if (layer === 1) return reach;
       if (!clad(front)) return Infinity;
+      if (!layer && parted(front)) return own(front, back) ? Infinity : 0;
       return own(front, back) ? below : rim;
     };
     accept.layer = null;
@@ -487,12 +502,14 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, lines
     // Only what lies farther out covers clothes that come away. The dress behind
     // a strap doesn't, or both would step back alike.
     if (!layer) {
-      cover(open, soup, rays, accept);
+      cover(open, soup, rays, accept, aside);
       open.veiled.forEach((yes, v) => { if (yes) open.under[v] = 1; });
-    } else if (layer > 1) cover(open, soup, rays, (t, ...at) => layerOf(t) > 0 && layerOf(t) < layer && accept(t, ...at));
+    } else if (layer > 1) cover(open, soup, rays, (t, ...at) => layerOf(t) > 0 && layerOf(t) < layer && accept(t, ...at), aside);
     return open;
-  });
-  return join(meshes, layers);
+  };
+  const meshes = volumes.map(wrap), closed = join(meshes, layers);
+  slit = slitOf?.(closed) ?? slit;
+  return slit.length ? join([wrap(volumes[0], 0), ...meshes.slice(1)], layers) : closed;
 }
 
 // Does a line in the direction x, y, z run along the strands of this triangle more than across them?

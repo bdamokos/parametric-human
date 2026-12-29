@@ -13,9 +13,10 @@ import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { overClothes } from './over.mjs';
 import { createRays } from './rays.mjs';
-import { anyLayer, onLayer, shell, vertexNormals } from './shell.mjs';
+import { anyLayer, onLayer, shared, shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
 import { gather } from './soup.mjs';
+import { partSheets, unsew } from './unsew.mjs';
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 // Limbs apart, so that arms and legs come out as separate tubes.
@@ -317,7 +318,10 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   human.setPose(reference);
   restore();
   soup.base = baseOf(soup, bones);
-  const dense = shell(soup, rays, accept, { size, aside: side - .02 });
+  let sheets = null;
+  const slitOf = mesh => (sheets = partSheets(soup, rays, mesh, glance(human, things, clips)))?.slit, whole = shell(soup, rays, accept, { size, aside: side - .02, slitOf: soup.layer.some(l => l > 1) ? slitOf : null }), dense = sheets ? unsew(soup, rays, whole, sheets) : whole;
+  human.setPose(reference);
+  restore();
   let height = 0, radius = 0;
   for (let i = 0; i < dense.position.length; i += 3) {
     height = Math.max(height, dense.position[i + 1]);
@@ -338,7 +342,8 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   // Clothes that come away lie elsewhere in the clips. They keep the points that
   // they bend with there, and what they slide over counts as covered too: a
   // strap across the chest would sink into the dress where only the way it lay
-  // before is drawn farther away. So would the cuff of a crutch into the sleeve.
+  // before is drawn farther away. So would the cuff of a crutch into the sleeve,
+  // however loose that is: nothing that somebody uses counts as covered.
   dense.poses = [];
   const { layer } = dense, loosened = layer.some(l => l > 1), held = new Set(), isThing = v => D[3 * v] >= side - .02, grips = v => { point.fromArray(D, 3 * v); return hands.some(h => h && point.distanceTo(h) < .1 * scale); };
   if (loosened || things.length) {
@@ -347,13 +352,13 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
       const at = track();
       if (things.length) coverIn(at, dense.index, { over: isThing, may: v => !held.has(v) && !isThing(v) && D[3 * v + 1] > .15 * scale && !grips(v) }, v => held.add(v));
       if (!loosened) continue;
-      coverIn(at, dense.index, { over: u => layer[u] > 1, on: (v, u) => !layer[v] || layer[u] < layer[v], may: v => layer[v] !== 1 && !dense.under[v] && free(v) }, v => { dense.under[v] = 1; });
+      coverIn(at, dense.index, { over: u => layer[u] > 1, on: (v, u) => !layer[v] || layer[u] < layer[v], may: v => layer[v] !== 1 && !dense.under[v] && !isThing(v) && free(v) }, v => { dense.under[v] = 1; });
       dense.poses.push(at.map((x, i) => (layer[Math.floor(i / 3)] > 1 ? x : NaN)));
     }
     human.setPose(reference);
     restore();
   }
-  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => (held.has(v) ? Math.max(u, .25) : u)), { weights, label } = carry(dense, soup, rays, stand, limit);
+  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => Math.max(u, held.has(v) ? .25 : dense.laps?.has(v) ? .1 : 0)), { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),
@@ -366,7 +371,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
       walls[to] |= wall[v];
       layers[to] = source.layer[v];
       veils[to] &= veiled[v];
-      shows[to] = Math.min(shows[to], source.shows[v]);
+      shows[to] = shared(shows[to], source.shows[v]);
       unders[to] += under[v];
       n[to]++;
     });
@@ -425,7 +430,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
     // A shoulder must not show the hair that lies on it, or it stays when the
     // hair swings away.
-    const layerOf = (...corners) => Math.min(...corners.map(v => light.shows[mesh.source[v]]));
+    const layerOf = (...corners) => corners.map(v => light.shows[mesh.source[v]]).reduce(shared);
     const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples, layerOf });
     // Cloth around an opening shows its inside as well: the same triangles once
     // more, facing the other way.

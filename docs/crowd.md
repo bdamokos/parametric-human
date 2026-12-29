@@ -97,7 +97,7 @@ A double has the folds of the pose it was baked in, `reference`, which is standi
 
 Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Its materials are those whose name starts with `Hair_`; name others that hang loose with `loose: material => …`.
 
-A coat or a cardigan gets a surface of its own as well when the clips move it away from what it lies on by more than 25 millimetres. The bake finds such clothes by itself. Trousers and shirts go on a little way below them, so the hem can swing without pulling them along.
+A coat or a cardigan gets a surface of its own as well when the clips move it away from what it lies on by more than 25 millimetres. The bake finds such clothes by itself. Trousers and shirts go on a little way below them, so the hem can swing without pulling them along. Where its two fronts part below the last button, as those of a lab coat do in a stride, they get an edge each and open as they do on the full figure.
 
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result: per vertex with `mesh.userData.colorAt = index => color`, or as a texture for the mesh's `uv` with `mesh.userData.wholeColour = width => texture`.
 
