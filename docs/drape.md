@@ -102,7 +102,7 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 - On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. The static fit already shortens the cuff on a wrist wearing a watch.
 - A rolled lapel follows the shirt front underneath it. Reaching lifts the roll near the armhole. A hand beside the hip pulls on the lower part of the lapel.
 - The [trouser break](wardrobe.md#fit-and-movement) follows the shoe upper and laces. Lifting a knee takes up slack. The fold returns as the foot lands.
-- The A-line and maxi skirts span the advancing and trailing legs, bending over the knee while the fabric between the legs hangs lower. A coat worn over a skirt follows the moving fabric underneath.
+- Skirts and dresses fall over the lifted thigh and hang plumb from its knee, in a walk, in a run and on one leg. Between the legs the cloth takes the shortest way, folds draw flat where it goes taut, and a short hem slips off a calf that swings up behind. A coat worn over a skirt follows the moving fabric underneath.
 
 ### Undo a jacket
 

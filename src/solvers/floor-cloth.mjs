@@ -31,6 +31,7 @@ export function createFloorCloth(human, floorY) {
   const tails = worn ? motionPanels(human).filter(({ kind, mesh }) => kind === 'tails' && mesh.isSkinnedMesh) : [], coat = tails.length ? worn.quietly(() => createFloorCoat(human, tails, skinOf)) : null;
   let kept = [], shots = [];
   function undo() {
+    if (state?.floor === own) state.floor = null;
     skirt?.undo();
     if (!kept.length) return;
     worn.quietly(() => {
@@ -116,6 +117,6 @@ export function createFloorCloth(human, floorY) {
       }
     });
   }
-  const own = { skirt: Boolean(skirt), follow, wayOut, lay, undo, dispose() { undo(); if (state?.floor === own) state.floor = null; } };
+  const own = { skirt: Boolean(skirt), follow, wayOut, lay, undo, dispose: undo };
   return own;
 }

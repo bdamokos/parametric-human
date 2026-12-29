@@ -111,7 +111,9 @@ function legFit(figure, fit) {
       hip.y - s + (x * side - hip.x) * dx + z * dz,
       lerp(hip.z, knee.z, t) + u * (ankle.z - knee.z) + z,
     );
-    if (anchor) p.lerp(anchor.p, 1 - free);
+    // Where it hangs over two legs side by side.
+    const rest = new Vector3(x, hip.y - s, hip.z + z);
+    if (anchor) for (const at of [p, rest]) at.lerp(anchor.p, 1 - free);
     const weights = new Map();
     const add = (i, w) => { if (w > 0) weights.set(i, (weights.get(i) ?? 0) + w); };
     for (const [i, w] of anchor?.skin ?? []) add(i, w * (1 - free));
@@ -123,7 +125,7 @@ function legFit(figure, fit) {
     const skin = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const sum = skin.reduce((total, [, w]) => total + w, 0);
     for (const joint of skin) joint[1] /= sum;
-    return { p, skin };
+    return { p, skin, rest };
   };
 }
 
@@ -257,9 +259,9 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
       }
     }
     const placed = bind(belly ? { ...v, x, z } : v, anchor);
-    if (low && !anchor) placed.p.y -= dipped(placed.p, d);
+    if (low && !anchor) for (const at of [placed.p, placed.rest]) at.y -= dipped(at, d);
     const id = vertex(placed, color);
-    if (d > .063) cloth.push({ id, a, d, lift, x, z, flare: v.flare });
+    if (d > .063) cloth.push({ id, a, d, lift, x, z, rest: placed.rest.toArray(), flare: v.flare });
     return id;
   }
   // A soft knitted panel over the bump, sewn to the cloth below it.
