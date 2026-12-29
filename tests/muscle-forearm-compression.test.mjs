@@ -356,6 +356,26 @@ for (const family of ['male', 'female']) {
     assert.ok(afterLap[9].mean >= 0.97, `${family} lap-hands wrist ratio ${afterLap[9].mean}`);
   });
 
+  test(`${family} adult: thighs in trousers rest on the seat, and the cloth behind the knee hangs free`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'chinos'] });
+    const tissue = createMuscleTissue(human);
+    t.after(() => { tissue.dispose(); human.dispose(); });
+    const trousers = human.lod[0].find(m => m.material.name === 'Garment_bottom'), p = new Vector3();
+    const at = name => new Vector3().setFromMatrixPosition(human.bones[name].matrixWorld);
+    human.setPose({ seat: true, surfaceY: .45, joints: { hip_l: { raise: 84 }, hip_r: { raise: 84 }, knee_l: { flex: 84 }, knee_r: { flex: 84 } } });
+    human.root.updateMatrixWorld(true);
+    const hip = at('thigh_l'), knee = at('calf_l'), where = i => trousers.getVertexPosition(i, new Vector3()).applyMatrix4(trousers.matrixWorld);
+    const start = Array.from({ length: trousers.geometry.attributes.position.count }, (_, i) => where(i)), share = z => (z - hip.z) / (knee.z - hip.z);
+    const gap = points => Math.min(...points.filter(q => q.x > 0 && share(q.z) > .4 && share(q.z) < .55).map(q => q.y)) - .464;
+    assert.ok(gap(start) > .02, `${family}: the pose alone should leave the thigh off the seat, ${gap(start)}`);
+    tissue.apply({ seat: { surfaceY: .464 } });
+    human.root.updateMatrixWorld(true);
+    const end = start.map((_, i) => where(i));
+    assert.ok(gap(end) < .5 * gap(start), `${family}: thigh still ${(1000 * gap(end)).toFixed(1)} of ${(1000 * gap(start)).toFixed(1)} mm above the seat`);
+    const lifted = Math.max(...end.map((q, i) => start[i].x > 0 && share(start[i].z) > .85 && start[i].y < .44 ? q.distanceTo(start[i]) : 0));
+    assert.ok(lifted < .004, `${family}: cloth behind the knee moved ${(1000 * lifted).toFixed(1)} mm`);
+  });
+
   test(`${family} adult: muscle tension stays within anatomical volume bounds and seated compression never penetrates seat plane`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     const human = assembleHuman(base, { level: 'live', build: 'athletic', wardrobe: ['basic_top', 'basic_shorts'] });

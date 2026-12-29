@@ -1347,6 +1347,8 @@ export function createMuscleTissue(figure, options = {}) {
         // seat plane while flattening & spreading glute/thigh soft tissue (strictly >= surfaceY!).
         const prePenetration = Math.max(0, seatSurfaceY - lowestSeatVertexY);
         const relaxAllowance = Math.max(0, depth * 0.85 - prePenetration);
+        // The flesh under a thigh sinks until the seat carries it.
+        const settle = Math.max(1e-4, 2.6 * depth);
 
         for (const { i, weight } of seatVerts) {
           ensureSampled(i);
@@ -1357,10 +1359,12 @@ export function createMuscleTissue(figure, options = {}) {
 
           const frontFade = 1 - smoothstep(along, frontLimit - 0.04 * thighLen, frontLimit + 0.05 * thighLen);
           const backFade = smoothstep(along, backLimit - 0.05 * thighLen, backLimit + 0.05 * thighLen);
-          const zoneW = weight * seatedShare * frontFade * backFade;
+          const h = py - seatSurfaceY;
+          // Behind the knee the skin and cloth of the lower leg hang past the seat.
+          const hanging = smoothstep(along, frontLimit - 0.25 * thighLen, frontLimit - 0.1 * thighLen) * smoothstep(-h, 0.006, 0.02);
+          const zoneW = weight * seatedShare * frontFade * backFade * (1 - hanging);
           if (zoneW < 1e-4) continue;
 
-          const h = py - seatSurfaceY;
           const xCoord = px * leftAxis.x + pz * leftAxis.z;
           // Distance from this thigh's own centerline (anterior) or pelvis midline (posterior glutes).
           const inThigh = smoothstep(along - hipZ, 0.02 * thighLen, 0.14 * thighLen);
@@ -1372,13 +1376,14 @@ export function createMuscleTissue(figure, options = {}) {
 
           // Posterior thigh gentle gravitational settle toward seat plane (clamped strictly >= 0)
           // PLUS monotonic C^1 flattening against y = seatSurfaceY (strictly >= seatSurfaceY!).
-          const thighDrop = relaxAllowance * inThigh * smoothstep(h, 0.002, 0.018) * (1 - smoothstep(h, 0.032, 0.085)) * 0.65;
+          const underThigh = 1 - smoothstep(along, frontLimit - 0.35 * thighLen, frontLimit - 0.08 * thighLen);
+          const thighDrop = h > 0 ? 0.85 * settle * Math.tanh(h / settle) * inThigh * underThigh * (1 - smoothstep(h, 0.04, 0.11)) : 0;
           const hSettled = h - thighDrop;
           const hFlat = flattenHeight(hSettled, softness, contactBand);
 
           // Blend vertical result; enforce strict zero seat-plane penetration when inside seat zone!
           let newH = lerp(h, hFlat, zoneW);
-          if (h < 0 && frontFade > 0.2 && weight > 0.45) {
+          if (h < 0 && frontFade > 0.2 && weight > 0.45 && hanging < 0.01) {
             newH = Math.max(0, newH);
           }
           const dy = newH - h;
