@@ -514,6 +514,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'models breath recovery, with continuity checked in breathing.test.mjs': 'planRecovery sampleRecovery',
     'moves a built figure, habits.test.mjs and sitting-varieties.test.mjs check it': 'planDeskWork planHabit planLounging',
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createDockingSolver createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveDocking solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
+    'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
