@@ -87,3 +87,5 @@ const busy = planChain(human, stages, { tasks: [
 ] });
 busy.report[2];   // { id: 'strap', outcome: 'later', hand: 'right', start: 3, end: 4, delay: 1 }
 ```
+
+The goals here only show who gets which hand. A hand that goes to the body, such as the one on the strap, also needs an `elbowPole` out at its own side, or the forearm takes the short way through the trunk.
