@@ -62,6 +62,49 @@ function measureBandRatios(human, body, verts, side = 'l') {
   return bins.map(b => ({ mean: b.n ? b.sum / b.n : 1, min: b.n ? b.min : 1, n: b.n }));
 }
 
+// Goes over the skin from the elbow to the heel of the left hand in the current pose:
+// degrees between the light and the surface at the points, and between faces that share an edge.
+function surfaceOf(human, body) {
+  const { bones, boneInverses } = human.skeleton, g = body.geometry, { normal, skinIndex, skinWeight } = g.attributes, faces = g.index.array;
+  const rest = name => new Vector3().setFromMatrixPosition(boneInverses[bones.indexOf(human.bones[name])].clone().invert());
+  const elbow = rest('lowerarm_l'), along = rest('hand_l').sub(elbow), length = along.length(), p = new Vector3(), points = new Map(), ids = new Map(), edges = new Map();
+  along.divideScalar(length);
+  human.root.updateMatrixWorld(true);
+  const turns = bones.map((bone, i) => bone.matrixWorld.clone().multiply(boneInverses[i]));
+  const point = i => {
+    if (ids.has(i)) return ids.get(i);
+    Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+    const key = p.toArray().map(x => Math.round(1e5 * x)).join(), t = p.clone().sub(elbow).dot(along) / length;
+    const near = t > .1 && t < 1.15 && p.x > 0 && p.sub(elbow).addScaledVector(along, -t * length).length() < .07;
+    const found = !near ? null : points.get(key) ?? { t, at: body.getVertexPosition(i, new Vector3()).applyMatrix4(body.matrixWorld), facing: new Vector3(), light: new Vector3() };
+    ids.set(i, found);
+    if (!found || points.has(key)) return found;
+    points.set(key, found);
+    for (let k = 0; k < 4; k++) found.light.addScaledVector(p.fromBufferAttribute(normal, i).transformDirection(turns[skinIndex.getComponent(i, k)]), skinWeight.getComponent(i, k));
+    return found;
+  };
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => point(faces[f + k]));
+    if (!a || !b || !c) continue;
+    const face = b.at.clone().sub(a.at).cross(c.at.clone().sub(a.at));
+    if (face.length() < 1e-9) continue;
+    for (const [m, n] of [[a, b], [b, c], [c, a]]) {
+      const other = edges.get(n)?.get(m);
+      if (other) other.push(face);
+      else {
+        if (!edges.has(m)) edges.set(m, new Map());
+        edges.get(m).set(n, [face]);
+      }
+      m.facing.add(face);
+    }
+  }
+  const top = list => list.sort((a, b) => a - b)[Math.floor(.98 * list.length)] / DEG;
+  return {
+    light: top([...points.values()].filter(q => q.facing.lengthSq() && (q.t < .3 || q.t > .85)).map(q => q.light.angleTo(q.facing))),
+    fold: top([...edges.values()].flatMap(m => [...m]).filter(([n, pair]) => pair.length > 1 && n.t > .85).map(([, [a, b]]) => a.angleTo(b))),
+  };
+}
+
 test('forearm twist profile is smooth, monotonic and free of endpoint kinks across -85..+85 deg', () => {
   for (const deg of [-85, -45, 0, 45, 85]) {
     const rad = deg * DEG;
@@ -204,6 +247,24 @@ test('determinism, reversibility, shader attribute invariance and disposal on sy
 });
 
 for (const family of ['male', 'female']) {
+  test(`${family} adult: a bent wrist has no edge at the heel of the hand, and a turned forearm is lit by its shape`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live' });
+    const tissue = createMuscleTissue(human);
+    t.after(() => { tissue.dispose(); human.dispose(); });
+    const body = human.lod[0].find(m => m.material.name === 'Human_skin');
+    for (const wrist of [{ twist: -30, abduct: 30 }, { twist: 85 }, { twist: -85 }, { twist: -60, flex: 60 }]) {
+      tissue.clear();
+      human.setPose({ joints: { elbow_l: { flex: 80 }, wrist_l: wrist } });
+      const before = surfaceOf(human, body);
+      tissue.apply({ forearmTwist: true });
+      const after = surfaceOf(human, body);
+      const label = `${family} ${JSON.stringify(wrist)}`;
+      assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      assert.ok(after.light < 16, `${label}: light ${after.light.toFixed(1)} degrees off the surface`);
+      assert.ok(after.fold < 19, `${label}: faces fold by ${after.fold.toFixed(1)} degrees`);
+    }
+  });
+
   test(`${family} adult: forearm twist prevents wrist and elbow candy-wrapper collapse across setPose, hand-ik and lap-hands`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     const human = assembleHuman(base, { level: 'live', build: 'athletic' });

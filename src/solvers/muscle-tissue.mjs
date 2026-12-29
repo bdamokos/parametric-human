@@ -1,7 +1,7 @@
 // Runtime secondary anatomical deformations:
 // 1. Smooth forearm pronation/supination twist redistribution across elbow -> wrist
 //    for all posing paths (setPose, hand-ik, lap-hands) without wrist candy-wrapper
-//    pinching or elbow silhouette distortion.
+//    pinching or elbow silhouette distortion, with the bend of the wrist on a curve.
 // 2. Load- and pose-driven muscle tension (biceps, triceps, forearm flexors, deltoid,
 //    trapezius, sternocleidomastoid, quadriceps, gastrocnemius), modulated by build.
 // 3. Volume-preserving seated thigh/glute and backrest soft-tissue compression against
