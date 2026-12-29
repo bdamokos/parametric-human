@@ -261,7 +261,11 @@ export function fitSeatbelt(driver) {
         const ahead = p => p.clone().sub(neck).dot(front) - deep * size, i = line.findIndex((p, i) => i && ahead(p) >= 0);
         // With the trunk turned the pillar is ahead of the shoulder, and nothing holds the belt back.
         if (i < 1 || ahead(line[0]) >= 0) continue;
-        const [a, b] = [ahead(line[i - 1]), ahead(line[i])], d = line[i - 1].clone().lerp(line[i], a / (a - b)).sub(neck), far = d.dot(aside), most = share * room * wide, out = Math.min(0, most - far), low = Math.max(0, drop * Math.min(far, most) - under * size - d.dot(up));
+        const [a, b] = [ahead(line[i - 1]), ahead(line[i])], d = line[i - 1].clone().lerp(line[i], a / (a - b)).sub(neck);
+        // Keep the inside edge away from the neck as the arm rises.
+        const far = d.dot(aside), inside = d.dot(up) > -.09 * size ? .35 * wide : 0;
+        const across = clamp(far, inside, share * room * wide);
+        const out = across - far, low = Math.max(0, drop * across - under * size - d.dot(up));
         for (const j of [i - 1, i]) if (j && j < line.length - 1) line[j].addScaledVector(aside, out).addScaledVector(up, low);
       }
     };
@@ -273,13 +277,16 @@ export function fitSeatbelt(driver) {
     // the compressed clothes. Both tracks share one impression at the buckle.
     const tracks = () => [tighten(core, ray, start, ROUNDS, 14), tighten(core.lap, ray, low, ROUNDS, 14)];
     let [shoulder, lap] = tracks();
-    if (pressBelt(human, belt.width, [[core, shoulder], [core.lap, lap]])) {
+    const sleeves = pressBelt(human, belt.width, [[core, shoulder], [core.lap, lap]]);
+    if (sleeves) {
       ray = outermost(human);
       [shoulder, lap] = tracks();
     }
     const side = new Vector3(k, 0, 0), inner = side.clone().negate();
     const pelvis = band(core.lap, ray, lap, belt.width, ROWS.lap, [inner, side]);
-    return { width: belt.width, thick: belt.thick, tongue: { position: end.clone(), up: slot.clone(), across: pelvis.rows[0].at(-1).clone().sub(pelvis.rows[0][0]) }, shoulder: band(core, ray, shoulder, belt.width, ROWS.shoulder, [new Vector3(0, .5, .86), inner]), lap: pelvis };
+    const diagonal = band(core, ray, shoulder, belt.width, ROWS.shoulder, [new Vector3(0, .5, .86), inner]);
+    sleeves?.([pelvis, diagonal]);
+    return { width: belt.width, thick: belt.thick, tongue: { position: end.clone(), up: slot.clone(), across: pelvis.rows[0].at(-1).clone().sub(pelvis.rows[0][0]) }, shoulder: diagonal, lap: pelvis };
   }
   // The belt as it hangs beside an empty seat.
   const stow = () => {
