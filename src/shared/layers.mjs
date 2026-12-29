@@ -1580,13 +1580,21 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // the thighs. Carry the tuck farther down around the sides where a
   // long coat has room to fall beside the legs.
   const fastened = !partedFront && panels.some(p => p.kind === 'tails' && p.data.fastenedCoat && top.includes(p.mesh));
-  const tuck = fastened && lapWeights((high, back) => {
-    const side = smoothstep(back, -.14, -.04) * (1 - smoothstep(back, 0, .075));
-    return lapTucked(high + side * .058);
-  });
+  const [tuck, wide] = [0, .058].map(more => fastened && lapWeights((high, back) =>
+    lapTucked(high + more * smoothstep(back, -.14, -.04) * (1 - smoothstep(back, 0, .075)))));
   function drawn() {
     const e = setMatrix(joint, matrices, 12 * chest).premultiply(bind).elements;
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
+  }
+  // Somebody who squats has the thighs up beside the belly. They leave no room for
+  // a tuck at the sides, and half as much in front.
+  const thigh = new Vector3(), shin = new Vector3();
+  function squats() {
+    const [left, right] = [1, 3].map(k => {
+      thigh.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k]), 1);
+      return MathUtils.radToDeg(thigh.angleTo(shin.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k + 1]), 1)));
+    });
+    return smoothstep(Math.min(left, right), 112, 128);
   }
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
@@ -1599,14 +1607,14 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
-        const fold = tuck && .85 * smoothstep(taut, .5, 1);
+        const beside = tuck && 1 - squats(), fold = tuck && .425 * smoothstep(taut, .5, 1) * (1 + beside);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
             const { points: a, normals: b } = moved[m];
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
-              const give = fold ? Math.max(slack[m][v], fold * tuck[m][v]) : skirt ? 0 : slack[m][v];
+              const give = fold ? Math.max(slack[m][v], fold * lerp(tuck[m][v], wide[m][v], beside)) : skirt ? 0 : slack[m][v];
               const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * give));
               for (const end = q + 3; q < end; q++) { p[i + q % 3] += w * a[q]; n[i + q % 3] += w * b[q]; }
             }
