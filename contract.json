@@ -2189,6 +2189,42 @@
       "createFloorPosture",
       "floorToStand",
       "standToFloor"
+    ],
+    "./solvers/transition": [
+      "TRANSITION_JOINT_LIMITS",
+      "TRANSITION_PIN_SITES",
+      "clampSwingTwist",
+      "createTransitionSolver",
+      "minJerk",
+      "minJerkDerivative",
+      "minJerkSecondDerivative",
+      "swingTwistDecompose"
+    ],
+    "./solvers/cyclical": [
+      "CYCLICAL_PRESETS",
+      "clampedMinJerkWave",
+      "coupleBreathPhase",
+      "createCyclicalDriver",
+      "createTriplePoleFilter",
+      "stepExactSpring",
+      "stepExactSpringQuat",
+      "stepExactSpringVec3",
+      "stepTriplePole"
+    ],
+    "./mouth/aperture": [
+      "APERTURE_PRESETS",
+      "aperturePose",
+      "createMouthAperture",
+      "driveMouthAperture",
+      "measureMouthAperture"
+    ],
+    "./solvers/docking": [
+      "DOCKING_SITES",
+      "composeSiteFrame",
+      "createDockingSolver",
+      "readSiteFrame",
+      "relativeSiteError",
+      "solveDocking"
     ]
   },
   "presets": {
