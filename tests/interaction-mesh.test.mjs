@@ -129,6 +129,27 @@ test('the nearest face is found without a walk through empty room', () => {
   assert.ok(work < 3000, work + ' steps for four questions');
 });
 
+// Catches a wrong answer to "does only this face use this edge", which is counted when a
+// search asks. Along a seam of the texture the vertices are there twice, a fraction of a
+// micrometre apart at most, and here the two halves of a ridge fall into different cells of
+// the search: called open, the ridge would be a rim, and a hand over it would meet nothing.
+test('a seam is no rim, and a rim is one', () => {
+  // A roof of two faces, 60 degrees steep. Its ridge runs along y at x = 2 cm, which is where two cells meet.
+  const tiny = 4e-7, drop = .02 * Math.sqrt(3);
+  const points = [.02 - tiny, 0, 0, .02 - tiny, .04, 0, 0, .02, -drop, .02 + tiny, 0, 0, .02 + tiny, .04, 0, .04, .02, -drop];
+  const roof = surfaceOf(Float64Array.from(points), [0, 1, 2, 3, 5, 4]);
+  // A centimetre over the ridge: nearer to the left half by less than a micrometre, and far off its plane.
+  const over = () => nearest(roof, .02 - tiny, .02, .01, .05), gap = () => `${found.gap} from face ${found.face}`;
+  assert.ok(over(), 'the ridge is taken for a rim');
+  assert.ok(Math.abs(found.gap - .01) < 1e-9 && found.face === 0, 'over the ridge: ' + gap());
+  // Beside the slanting edge of the left half, in the plane of that half: a sheet has no inside and no outside there.
+  const beside = () => nearest(roof, .008, .004, -.6 * drop, .05);
+  assert.equal(beside(), false, 'the edge of the roof is not taken for a rim: ' + gap());
+  assert.equal(found.face, 0);
+  // Asked again, the answers are the ones that were kept.
+  assert.ok(over() && !beside(), 'the second time');
+});
+
 // Catches a shortcut that calls a point outside a finger when it is in it. The
 // test of a point in a sheet of skin first looks for a plane that parts the two,
 // and only without one adds up how much of the sky the sheet takes. A finger is

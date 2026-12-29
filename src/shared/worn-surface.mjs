@@ -189,41 +189,17 @@ function region(r, kind, { centre, radius, skip, axes }) {
     if (normals[3 * f] * ox + normals[3 * f + 1] * oy + normals[3 * f + 2] * oz < -.25 * Math.hypot(ox, oy, oz)) keep[f] = 0;
   }
   // The points of the faces that stay, each once, in the order the faces name them.
-  // Below nothing marks one of them, as long as no point stands for it.
-  const id = new Int32Array(r.count), used = [];
-  for (let k = 0; k < faces.length; k++) if (keep[Math.floor(k / 3)] && !id[faces[k]]) {
-    id[faces[k]] = -1;
+  const taken = new Uint8Array(r.count), used = [];
+  for (let k = 0; k < faces.length; k++) if (keep[Math.floor(k / 3)] && !taken[faces[k]]) {
+    taken[faces[k]] = 1;
     used.push(faces[k]);
   }
   const part = { kind, mesh, points, faces: Uint32Array.from(faces), normals, keep, vertices: Uint32Array.from(used) };
   if (kind === 'hair') return part;
-  // Edges that only one face uses. Vertices split by a seam in the texture
-  // count as one: the first that has their place, to a micrometre.
-  const mask = 2 ** Math.ceil(Math.log2(2 * used.length + 2)) - 1, slots = new Int32Array(mask + 1).fill(-1);
-  const micro = k => Math.round(points[k] * 1e6);
-  const same = i => {
-    if (id[i] >= 0) return id[i];
-    const x = micro(3 * i), y = micro(3 * i + 1), z = micro(3 * i + 2);
-    let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & mask;
-    for (let j; (j = slots[slot]) >= 0; slot = slot + 1 & mask) if (micro(3 * j) === x && micro(3 * j + 1) === y && micro(3 * j + 2) === z) return id[i] = j;
-    slots[slot] = i;
-    return id[i] = i;
-  };
-  // Where an edge is counted, whichever way round it is named: a table of its own, since a Map is slow with numbers this large.
-  const most = 2 ** Math.ceil(Math.log2(6 * count + 2)) - 1, ends = new Float64Array(most + 1).fill(-1), uses = new Uint8Array(most + 1);
-  const edge = (a, b) => {
-    a = same(a); b = same(b);
-    const low = Math.min(a, b), high = Math.max(a, b), key = low * 4194304 + high;
-    let slot = (Math.imul(low, 73856093) ^ Math.imul(high, 19349663)) & most;
-    while (ends[slot] !== key && ends[slot] >= 0) slot = slot + 1 & most;
-    ends[slot] = key;
-    return slot;
-  };
-  for (let f = 0; f < count; f++) if (keep[f]) for (let k = 0; k < 3; k++) uses[edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])]++;
+  // Which edges only one face uses is found when it is asked: see `alone`.
   const open = new Uint8Array(count), box = new Int32Array(6 * count), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let f = 0; f < count; f++) {
     if (!keep[f]) continue;
-    for (let k = 0; k < 3; k++) if (uses[edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])] === 1) open[f] |= 1 << k;
     for (let k = 0; k < 3; k++) {
       const x = points[3 * faces[3 * f] + k], y = points[3 * faces[3 * f + 1] + k], z = points[3 * faces[3 * f + 2] + k];
       const lo = box[6 * f + k] = Math.floor(Math.min(x, y, z) / CELL), hi = box[6 * f + 3 + k] = Math.floor(Math.max(x, y, z) / CELL);
@@ -256,15 +232,42 @@ function region(r, kind, { centre, radius, skip, axes }) {
 // Skin given by its points and faces alone, as one such region.
 export const surfaceOf = (points, faces) => region({ points, index: faces, count: points.length / 3 }, 'skin', { centre: { x: 0, y: 0, z: 0 }, radius: Infinity });
 
-// The middle of every face and how far its corners are from it.
-function ballsOf({ faces, points: P }) {
-  const count = faces.length / 3, balls = new Float64Array(4 * count);
-  for (let f = 0; f < count; f++) {
-    const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2];
-    const x = balls[4 * f] = (P[a] + P[b] + P[c]) / 3, y = balls[4 * f + 1] = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = balls[4 * f + 2] = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
-    balls[4 * f + 3] = Math.max(Math.hypot(P[a] - x, P[a + 1] - y, P[a + 2] - z), Math.hypot(P[b] - x, P[b + 1] - y, P[b + 2] - z), Math.hypot(P[c] - x, P[c + 1] - y, P[c + 2] - z)) + 1e-6;
+// The middle of a face and how far its corners are from it, worked out when the face is first looked at.
+function ballOf({ faces, points: P, balls }, f) {
+  const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2];
+  const x = balls[4 * f] = (P[a] + P[b] + P[c]) / 3, y = balls[4 * f + 1] = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = balls[4 * f + 2] = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+  balls[4 * f + 3] = Math.max(Math.hypot(P[a] - x, P[a + 1] - y, P[a + 2] - z), Math.hypot(P[b] - x, P[b + 1] - y, P[b + 2] - z), Math.hypot(P[c] - x, P[c + 1] - y, P[c + 2] - z)) + 1e-6;
+}
+
+// Does only this face use its edge `k`? Vertices split by a seam in the texture count as
+// one: those that have the same place, to a micrometre. Few edges are ever asked about, so
+// each is counted when it is, among the faces of the cells where its first end can lie.
+function alone(part, f, k) {
+  const { open, faces, points: P, keep, seen, grid: { x0, y0, z0, sx, sy, sz, start, list } } = part, bit = 1 << k;
+  // A face that is left out of the region has no edges to it.
+  if (open[f] & 8 * bit || !keep[f]) return open[f] & bit;
+  const stamp = ++part.stamp;
+  const a = 3 * faces[3 * f + k], b = 3 * faces[3 * f + (k + 1) % 3], micro = i => Math.round(P[i] * 1e6);
+  const is = (p, q) => micro(p) === micro(q) && micro(p + 1) === micro(q + 1) && micro(p + 2) === micro(q + 2);
+  const cell = (i, d) => Math.floor((P[a + i] + d) / CELL);
+  let uses = 0;
+  for (let x = Math.max(cell(0, -2e-6) - x0, 0), xEnd = Math.min(cell(0, 2e-6) - x0, sx - 1); x <= xEnd; x++) {
+    for (let y = Math.max(cell(1, -2e-6) - y0, 0), yEnd = Math.min(cell(1, 2e-6) - y0, sy - 1); y <= yEnd; y++) {
+      for (let z = Math.max(cell(2, -2e-6) - z0, 0), zEnd = Math.min(cell(2, 2e-6) - z0, sz - 1); z <= zEnd; z++) {
+        for (let c = (x * sy + y) * sz + z, n = start[c]; n < start[c + 1]; n++) {
+          const g = list[n];
+          if (seen[g] === stamp) continue;
+          seen[g] = stamp;
+          for (let e = 0; e < 3; e++) {
+            const p = 3 * faces[3 * g + e], q = 3 * faces[3 * g + (e + 1) % 3];
+            if (is(p, a) && is(q, b) || is(p, b) && is(q, a)) uses++;
+          }
+        }
+      }
+    }
   }
-  return balls;
+  open[f] |= 8 * bit | (uses === 1 && bit);
+  return open[f] & bit;
 }
 
 // The nearest face of one region: signed gap (negative inside), the point and
@@ -274,14 +277,15 @@ function ballsOf({ faces, points: P }) {
 // `hint` is a face that is probably near.
 export const found = { far: 0, gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
 export function nearest(part, x, y, z, reach, hint = -1) {
-  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, normals, open, seen } = part, stamp = ++part.stamp;
+  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, normals, seen } = part, stamp = ++part.stamp;
   // Fine skin has hundreds of faces in a cell. Most are ruled out by the ball
   // around them, and more so when the search starts from a face close by.
-  const balls = part.balls ??= ballsOf(part);
+  const balls = part.balls ??= new Float64Array(4 * faces.length / 3);
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), cz = Math.floor(z / CELL), rings = Math.ceil(reach / CELL);
   let least = reach * reach, near = reach, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
   const look = f => {
     seen[f] = stamp;
+    if (!balls[4 * f + 3]) ballOf(part, f);
     const k = 4 * f, bx = balls[k] - x, by = balls[k + 1] - y, bz = balls[k + 2] - z, wide = near + balls[k + 3];
     if (bx * bx + by * by + bz * bz > wide * wide) return;
     const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
@@ -330,8 +334,7 @@ export function nearest(part, x, y, z, reach, hint = -1) {
   found.z = u * P[3 * a + 2] + v * P[3 * b + 2] + w * P[3 * c + 2];
   const height = ((x - found.x) * nx + (y - found.y) * ny + (z - found.z) * nz) / l, distance = Math.sqrt(least);
   // Beside the rim of an open sheet there is no inside.
-  const rim = open[face] && (open[face] & 1 && w < 1e-6 || open[face] & 2 && u < 1e-6 || open[face] & 4 && v < 1e-6);
-  if (rim && Math.abs(height) < .8 * distance) return false;
+  if (Math.abs(height) < .8 * distance && (w < 1e-6 && alone(part, face, 0) || u < 1e-6 && alone(part, face, 1) || v < 1e-6 && alone(part, face, 2))) return false;
   found.gap = height < 0 ? -distance : distance;
   found.nx = nx / l; found.ny = ny / l; found.nz = nz / l;
   found.u = u; found.v = v; found.w = w;
