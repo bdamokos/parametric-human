@@ -181,11 +181,32 @@ for (const style of Object.keys(openShoes)) for (const family of ['female', 'mal
       const upper = shoe.root.children.filter(mesh => mesh.material?.name === 'Upper');
       const local = new Vector3(), low = openShoes[style].soleHeight + .004;
       const includeB = (_mesh, _ids, face) => face.every(p => shoe.root.worldToLocal(local.copy(p)).y > low);
-      return { side, heel, ball, tip, upper, sampleSkin, includeB };
+      const post = shoe.root.getObjectByName('Toe post');
+      function checkPost(label) {
+        if (!post) return;
+        const { position, uv } = post.geometry.attributes;
+        let front = -Infinity, back = Infinity, forkZ = 0, count = 0;
+        for (let i = 0; i < uv.count; i++) {
+          const z = position.getZ(i);
+          if (uv.getY(i) === .5) {
+            front = Math.max(front, z);
+            back = Math.min(back, z);
+          }
+          if (uv.getY(i) === 1) {
+            forkZ += z;
+            count++;
+          }
+        }
+        last.mesh.getVertexPosition(last.ids[last.webIndex], vertex).applyMatrix4(last.mesh.matrixWorld);
+        const liveWeb = shoe.root.worldToLocal(vertex).z + last.toePost.z - last.points[last.webIndex].z;
+        assert.ok(Math.abs(forkZ / count - liveWeb) < .006, `${label}: ${side} strap junction stays by the toe web`);
+        assert.ok(front - back > .0045 && front - back < .0055, `${label}: ${side} post width is about 5 mm`);
+      }
+      return { side, heel, ball, tip, upper, sampleSkin, includeB, checkPost };
     });
     let minimum = Infinity, maximum = -Infinity;
     function check(label) {
-      for (const { side, heel, ball, tip, sampleSkin, upper, includeB } of shoes) {
+      for (const { side, heel, ball, tip, sampleSkin, upper, includeB, checkPost } of shoes) {
         for (const [pad, gap] of [['heel', heel()], ['ball', ball()]]) {
           minimum = Math.min(minimum, gap);
           maximum = Math.max(maximum, gap);
@@ -195,6 +216,7 @@ for (const style of Object.keys(openShoes)) for (const family of ['female', 'mal
         assert.ok(toeGap > -.001, `${label}: ${side} toe pad gap is ${(1e3 * toeGap).toFixed(2)} mm`);
         const hit = firstCrossing([sampleSkin()], upper, { includeB });
         assert.ok(!hit, `${label}: ${side} ${hit?.meshB.name} intersects the skin at ${hit?.point.toArray()}`);
+        checkPost(label);
       }
     }
 
