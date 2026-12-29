@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Adults have a fold at the [groin](docs/body-fat.md#groin-and-inner-thighs) and inner thighs that follow the build: a gap on a lean body, thighs that touch on a heavy one. Heavy bodies walk with their feet further apart.
+- Tights and leggings keep the skin covered at the waistband of someone who sits, and behind the knee after they get up.
 - An arm raised overhead holds its shape better when it turns, and its sleeve keeps its width. Fitted tops and zip jackets gather in the crook of a bent elbow like sewn sleeves. A seated shirt sleeve is round at the elbow. Folded hands lie on the sleeve in every reach.
 - Adults [sit, kneel and squat on the floor](docs/floor-postures.md), get up from it over one knee and come down again, with a hand on the knee or the floor when age or strength asks for it (`parametric-human/solvers/floor-postures`).
 - Walking moods `tired`, `hurried`, `cold`, `relaxed`, `confident` and `sad`, in any mixture and strength, together with age, balance and a weaker side.

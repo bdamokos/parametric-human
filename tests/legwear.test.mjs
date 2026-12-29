@@ -6,8 +6,9 @@ import { assembleHuman, contract, createLibrary, library } from 'parametric-huma
 import { describeFigure } from 'parametric-human/export';
 import { legwear, registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { loadHuman } from 'parametric-human/node';
-import { planSitting } from 'parametric-human/solvers';
-import { firstCrossing } from './support/clearance.mjs';
+import { evaluateLocomotionPose, planFootsteps, planSitting } from 'parametric-human/solvers';
+import { createCard } from './support/card.mjs';
+import { crossings, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -148,6 +149,41 @@ test('seated knit clears the skin behind both knees at both detail levels', { sk
       const moved = array.findIndex((value, i) => value !== before[i] &&
         knees.some(y => Math.abs(before[3 * Math.floor(i / 3) + 1] - y) < .09));
       assert.equal(moved, -1, 'Standing skin at ' + family + ' ' + level);
+    }
+    figure.dispose();
+  }
+});
+
+// Fault: the skin tucked under the knit of a bent knee stayed on screen after standing up, as a torn
+// band of bare skin behind the knee. The points were right, but only those of the feet were sent.
+test('skin behind the knee reaches the screen again after sitting', { skip }, async () => {
+  registerLegwear();
+  const figure = make(await loadHuman(join(folder, 'female_base.glb')), { level: 'live', build: 'soft', wardrobe: ['basic_top', 'leggings'] });
+  const card = createCard([skin(figure, 0), worn(figure, 0)]);
+  for (const pose of [planSitting(figure, { seat: .45, seed: 3 }).pose, {}]) {
+    figure.setPose(pose);
+    assert.equal(card.draw(), 0);
+  }
+  const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 6 } });
+  evaluateLocomotionPose(figure.skeleton, plan, plan.duration / 2);
+  figure.root.updateMatrixWorld(true);
+  figure.followJoints();
+  assert.equal(card.draw(), 0);
+  figure.dispose();
+});
+
+// Fault: the points along the edges of the waistband sank into the bent hip, and patches of skin lay over the knit.
+test('the waistband stays over the skin of a bent hip', { skip }, async () => {
+  registerLegwear();
+  for (const family of ['female', 'male']) {
+    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', build: 'soft', wardrobe: ['leggings'] });
+    figure.setPose(planSitting(figure, { seat: .45, seed: 3 }).pose);
+    const { a: hip, b: side } = { a: figure.bones.thigh_l.getWorldPosition(new Vector3()), b: figure.bones.thigh_r.getWorldPosition(new Vector3()) };
+    for (const level of [0, 1]) {
+      // The outer side of the hips, where the belly does not lie on the thigh.
+      const beside = (_, ids, face) => face.every(corner => (corner.x > hip.x + .05 || corner.x < side.x - .05) && corner.y > hip.y + .02);
+      const through = crossings([skin(figure, level)], [worn(figure, level)], { includeA: beside, includeB: beside });
+      assert.equal(through.length, 0, family + ' ' + level);
     }
     figure.dispose();
   }
