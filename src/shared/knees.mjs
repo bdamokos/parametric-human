@@ -2,6 +2,7 @@
 // bind space so a pose can be revisited without undoing a previous bend.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
+import { plain } from '../geometry.mjs';
 import { kneePads } from './knee-pads.mjs';
 import { kneecap } from './kneecap.mjs';
 import { skinner } from './posed-points.mjs';
@@ -44,13 +45,14 @@ function legOf(bones, { rest, straighten }, side, mm) {
     const { attributes: { position, normal, skinIndex, skinWeight }, userData: { fullIndex, fullPosition = position } } = geometry;
     const belongs = skeleton.bones.map(b => b.name.endsWith('_' + side) && /^(thigh|calf)_/.test(b.name));
     const points = [], map = new Int32Array(position.count).fill(-1), ids = [], triangles = [], cut = [];
-    const straight = new Quaternion();
+    const straight = new Quaternion(), joints = plain(skinIndex), weights = plain(skinWeight);
+    // Nearly every point of a skin belongs to another limb: its two first joints say so at once.
     for (let i = 0; i < position.count; i++) {
-      if (!belongs[skinIndex.getX(i)] && !belongs[skinIndex.getY(i)]) continue;
+      if (!belongs[joints[4 * i]] && !belongs[joints[4 * i + 1]]) continue;
       v.fromArray(fitted, 3 * i).applyMatrix4(bindMatrix).sub(origin).divideScalar(mm);
       if (abs(v.y) > 283 || abs(v.x) > 180 || abs(v.z) > 165) continue;
       let weight = 0;
-      for (let k = 0; k < 4; k++) if (belongs[skinIndex.getComponent(i, k)]) weight += skinWeight.getComponent(i, k);
+      for (let k = 4 * i; k < 4 * i + 4; k++) if (belongs[joints[k]]) weight += weights[k];
       if (weight < .5) continue;
       // The exported rig is slightly bowed. Measure depth with the leg straight.
       v.applyQuaternion(straight.slerpQuaternions(down, up, smoothstep(v.y, -40, 40)));
