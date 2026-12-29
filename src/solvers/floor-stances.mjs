@@ -149,7 +149,7 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
       { kind: 'at', at: at(across + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
     pick_up: { trunk: { lean: 16, bend: 56, nod: 46, side: -12, twist: -4 }, hands: { near: { kind: 'thigh', along: .8, out: .5 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
     // Upright, the head level with somebody on a chair.
-    speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: -35, out: .1 } } },
+    speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: 35, out: .1 } } },
   }[task];
   return { name: 'half_kneel',
     trunk: { x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk },

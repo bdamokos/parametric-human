@@ -46,7 +46,7 @@ A knee, foot or hand that bears weight stays where it is until it is lifted. Cal
 
 ## Clothes
 
-Skin, soles, trousers and coats are measured in every stance, so a thick coat sits higher than thin trousers. Coat tails lie over the legs, and hems that would hang below the floor lie on it. Skirts and dresses move over the legs from standing on, spread on the floor and ride up as far as their cut makes them. That takes the movement from its start, so a plan needs a few seconds before the first `sample`.
+Skin, soles, trousers and coats are measured in every stance, so a thick coat sits higher than thin trousers. Skirts, dresses and the tails of long coats move over the legs from standing on, each layer on the one it is worn over. They fold in the lap, spread on the floor, part at their vents and ride up as far as their cut makes them. Short jackets and shirts go round the thighs. Hems that would hang below the floor lie on it, and hands rest on the cloth and press it down. All this takes the movement from its start, so a plan needs a few seconds before the first `sample`, and more with a skirt under a coat.
 
 ## How far joints go
 

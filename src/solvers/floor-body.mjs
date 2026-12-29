@@ -65,12 +65,16 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
     return Math.abs(one) < Math.abs(two) ? one : two;
   }
 
-  // A sole on the floor: the ankle over a heel that has come up by `lift`.
+  // A sole on the floor: the ankle over a heel that has come up by `lift`. Below
+  // zero the foot stands on its heel, with the toes up.
   function sole(leg, { x, z, turn, lift = 0 }) {
-    const { sole: profile } = rig[names[leg]], bend = toesUnder(lift), { height, forward } = profile(-lift, bend);
+    const { sole: profile } = rig[names[leg]], bend = lift > 0 ? toesUnder(lift) : 0, { height, forward } = profile(-lift, bend);
     const ankle = V(x + Math.sin(turn) * forward / L, height / L, z + Math.cos(turn) * forward / L);
     return { ankle, foot: rotation(Y, k * turn).multiply(rotation(X, lift)), toe: -bend };
   }
+
+  // A foot in its place in a stance, but only on its heel.
+  const onHeel = (leg, { on, ...at }, up) => ({ ...at, ...sole(leg, { ...on, lift: -up }), on: { ...on, lift: -up } });
 
   // Limb frame from its own direction and the axis its knee turns about.
   function limb(from, to, hinge) {
@@ -176,5 +180,5 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
     origin.copy(to).sub(V(k * from.x, 0, from.z).multiplyScalar(L).applyQuaternion(facing));
   }
 
-  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, overSole, sole, pose, low, press, worn: drapes.get(skeleton) };
+  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, overSole, sole, onHeel, pose, low, press, worn: drapes.get(skeleton) };
 }

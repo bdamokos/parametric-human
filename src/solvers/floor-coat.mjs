@@ -1,15 +1,111 @@
-// Coats on the floor. A coat follows the hips, so a thigh that opens, folds
-// under or rises beside the chest comes through it. Here its tails are laid over
-// the legs: cloth inside a leg moves out the way it hangs, and takes the cloth
-// round it along.
+// Coats, jackets and shirts on the floor. Tails that reach the thighs are nets of
+// their own, which open at their vents and fall over the legs and over what is
+// worn below them. A short one follows the hips, and where a thigh comes through
+// it the cloth moves out the way it hangs, and takes the cloth round it along.
 import { Matrix3, Vector3 } from 'three';
-import { asCut } from '../shared/cloth.mjs';
-import { limbs } from './floor-skirt.mjs';
+import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
+import { AROUND, createNet, ease } from './floor-net.mjs';
 
+const { atan2 } = Math;
+// Tails longer than this are nets, which start so far below the waist and are sewn
+// to it down to here, in metres. An open front is measured in steps of the last.
+const LONG = .17, TOP = .03, SEWN = .05, EDGE = .02;
+// The pull of the hands that spread the tails, in m/s².
+const SPREAD = 30;
 // Metres between trousers and coat, how far cloth is moved at most, and how near
 // its neighbours are on the hanger. How often it is evened out in each round.
 const ROOM = .007, FAR = .13, NEAR = .016, PASSES = [10, 4, 2, 1];
-const ease = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+const tailsOf = human => wornLevels.get(human.skeleton) ? motionPanels(human).filter(({ kind, mesh }) => kind === 'tails' && mesh.isSkinnedMesh) : [];
+// What is worn on top of what.
+const ORDER = ['Garment_top', 'Garment_outerwear'], orderOf = ({ mesh }) => ORDER.indexOf(mesh.material.name);
+
+// Every stitch of a tail by its angle from the front and its depth below the waist.
+// A coat that hangs open goes round from one of its edges to the other, by `turn`.
+const angleOf = ({ side, face }) => atan2(side, face / (1 + .4 * side * side));
+function clothOf({ mesh, data: { stitches, sides, tucks, belt, centre } }, turn) {
+  const p = asCut(mesh) ?? mesh.geometry.attributes.position.array, shown = turn && new Set(mesh.geometry.index.array), angles = new Map(stitches.map(stitch => [stitch.i, angleOf(stitch)])), cloth = [];
+  for (let id = 0; id < p.length / 3; id++) {
+    const x = p[3 * id], d = belt - p[3 * id + 1], z = p[3 * id + 2] - centre;
+    if (d > .8 * TOP && !(turn && !shown.has(id))) cloth.push({ id, a: turn?.(x, d, z) ?? angles.get(id) ?? atan2(x, z), d, x, z, front: turn ? sideOf(x) : sides[id] ?? 0, tucked: tucks.has(id) });
+  }
+  return cloth;
+}
+const sideOf = x => x < 0 ? -1 : 1;
+
+// How far round from the edge of an open front a point is, on its own side, as an
+// angle: 0 at the edges, PI at the back.
+function roundFrom({ mesh, data: { belt, centre, length } }) {
+  const p = asCut(mesh) ?? mesh.geometry.attributes.position.array, count = Math.ceil(length / EDGE), edges = [-1, 1].map(() => Array(count + 1).fill(Infinity));
+  for (const id of mesh.geometry.index.array) {
+    const x = p[3 * id], z = p[3 * id + 2] - centre, own = edges[x < 0 ? 0 : 1], row = Math.round((belt - p[3 * id + 1]) / EDGE);
+    if (z > 0 && row >= 0 && row <= count) own[row] = Math.min(own[row], Math.abs(atan2(x, z)));
+  }
+  // A row without a stitch in it has the edge of the one above.
+  for (const own of edges) own.forEach((a, n) => { if (a === Infinity) own[n] = n ? own[n - 1] : own.find(Number.isFinite); });
+  return (x, d, z) => {
+    const own = edges[x < 0 ? 0 : 1], v = Math.min(count, Math.max(0, d / EDGE)), n = Math.min(count - 1, Math.floor(v)), edge = own[n] + (own[n + 1] - own[n]) * (v - n);
+    return sideOf(x) * Math.PI * Math.max(0, Math.abs(atan2(x, z)) - edge) / (Math.PI - edge);
+  };
+}
+
+// Wool is stiffer than a skirt, and does not hold together below a vent.
+const threads = ({ rows, held }) => (k, j, i, thread) => {
+  if (j >= held) {
+    thread(0, 0, 1, 0, 1.04 + .14 * j / rows, .92, .95, .2);
+    thread(0, 0, 2, 0, 9, .8, 0, .3);
+  }
+  thread(0, 0, 1, 1, 1.05, .85, .3, .1); thread(1, 0, 0, 1, 1.05, .85, .3, .1);
+  thread(0, 0, 0, 1, 1, .985, .95, .9);
+  thread(0, 0, 0, 2, 9, .85, 0, .5);
+  thread(0, 0, 0, 3, 9, .75, 0, .3);
+};
+
+// Who sits down low spreads the tails over the thighs and out behind the seat.
+function spreading(net, body, floorY) {
+  const { p, count, sewn, rows } = net;
+  let tall = 0;
+  function spread(dt) {
+    const { here } = body.rods[0], x = here[0] + here[3] * here[4] / 2, z = here[2] + here[3] * here[6] / 2, low = 1 - ease((here[1] + here[3] * here[5] / 2 - floorY) / tall, .2, .34);
+    if (!low) return;
+    for (let n = sewn; n < count; n++) {
+      const k = 3 * n, dx = p[k] - x, dz = p[k + 2] - z, pull = SPREAD * low * Math.floor(n / AROUND) / rows * dt * dt / (Math.hypot(dx, dz) + 1e-6);
+      p[k] += pull * dx; p[k + 2] += pull * dz;
+    }
+  }
+  return { ...net, begin() { tall = body.rods.reduce((sum, { leg, is }) => leg ? sum + is[3] / 2 : sum, 0); net.begin(); }, step: (dt, u, first) => net.step(dt, u, first, spread) };
+}
+
+// The vents of a tail. An open front is one from top to bottom, and the others are
+// where it has taken them.
+function ventsOf({ mesh, data: { vents, stitches, belt, centre } }, turn) {
+  if (!turn) return vents;
+  const p = asCut(mesh) ?? mesh.geometry.attributes.position.array;
+  return [{ a: 0, start: 0 }, ...vents.filter(({ a }) => a).map(({ a, start }) => {
+    if (Math.abs(a) > 3) return { a, start };
+    const lips = stitches.map(stitch => [stitch.i, Math.abs(angleOf(stitch) - a)]).filter(([i, off]) => off < .1 && belt - p[3 * i + 1] >= start);
+    return { a: lips.reduce((sum, [i]) => sum + turn(p[3 * i], belt - p[3 * i + 1], p[3 * i + 2] - centre), 0) / lips.length, start };
+  })];
+}
+
+// The meshes that tails are sewn to: they have stitches in the same places.
+function seamsOf(human, panels) {
+  return panels.flatMap(({ mesh, data: { level } }) => {
+    const spots = m => { const p = asCut(m) ?? m.geometry.attributes.position.array; return Array.from({ length: p.length / 3 }, (_, n) => [0, 1, 2].map(a => Math.round(p[3 * n + a] * 2000)).join()); }, own = new Set(spots(mesh));
+    return human.lod[level].filter(m => m !== mesh && m.isSkinnedMesh && m.material.name === mesh.material.name && spots(m).some(k => own.has(k))).map(mesh => ({ mesh, level }));
+  });
+}
+
+// The nets of all long tails, each on those before it, the first on `below`.
+export function createFloorCoats(human, body, floorY, below) {
+  const nets = [], long = tailsOf(human).filter(({ data }) => data.length > LONG), worn = wornLevels.get(human.skeleton);
+  for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
+    const panels = long.filter(p => orderOf(p) === order), main = panels.find(p => p.data.level === 0) ?? panels[0], turn = main.data.open && worn.quietly(() => roundFrom(main));
+    nets.push(spreading(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
+      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads }), body, floorY));
+  }
+  return nets;
+}
 
 // The stitches round each stitch on the hanger, through both sides of the cloth.
 function neighbours(rest) {
@@ -25,11 +121,16 @@ function neighbours(rest) {
   return { start, found: Uint32Array.from(found) };
 }
 
-export function createFloorCoat(human, panels, skinOf) {
-  const legs = limbs(human, /^(Human_skin|Garment_bottom|Garment_feet)$/), p = new Vector3(), way = new Vector3(), near = new Vector3(), axis = new Vector3(), dir = new Vector3(), turn = new Matrix3();
+// Short tails over the `legs` as they are drawn.
+export function createShortTails(human, legs, skinOf) {
+  const panels = tailsOf(human).filter(({ data }) => data.length <= LONG);
+  if (!panels.length) return null;
+  const p = new Vector3(), way = new Vector3(), near = new Vector3(), axis = new Vector3(), dir = new Vector3(), up = new Vector3(), turn = new Matrix3(), [hips, chest] = ['pelvis', 'spine_02'].map(name => human.skeleton.getBoneByName(name));
   const coats = panels.map(({ mesh, data: { belt, centre } }) => {
+    // Nothing else lays the front of a shirt under a coat on the lap.
+    const lap = mesh.material.name === ORDER[0] && human.lod.some(level => level.includes(mesh) && level.some(m => m.material.name === ORDER[1])), front = (x, z) => lap ? 1 - ease(Math.abs(atan2(x, z)), 1.1, 1.9) : 0;
     const rest = Float32Array.from(asCut(mesh) ?? mesh.geometry.attributes.position.array), count = rest.length / 3;
-    return { mesh, count, rest, round: neighbours(rest), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
+    return { mesh, count, rest, round: neighbours(rest), front: Float32Array.from({ length: count }, (_, n) => front(rest[3 * n], rest[3 * n + 2] - centre)), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
       loose: Float32Array.from({ length: count }, (_, n) => ease(belt - rest[3 * n + 1], .02, .10)), ids: Array.from({ length: count }, (_, n) => n), now: new Float32Array(3 * count), add: new Float32Array(3 * count), move: new Float32Array(3 * count), next: new Float32Array(3 * count) };
   });
   // How a point gets out of this leg: across it, the way the cloth hangs, or
@@ -49,14 +150,14 @@ export function createFloorCoat(human, panels, skinOf) {
     lay(level, put) {
       const worn = coats.filter(({ mesh }) => human.lod[level].includes(mesh));
       if (!worn.length) return;
-      legs.begin();
       // On straight legs a coat hangs as it does in any other pose.
       const bent = 1 - ease(Math.min(...legs.rods.filter(rod => rod.leg).map(({ is }) => -is[5])), .92, .985);
       if (!bent) return;
-      for (const { mesh, count, round, out, loose, now, move, add, next, ids } of worn) {
+      for (const { mesh, count, round, front, out, loose, now, move, add, next, ids } of worn) {
+        up.setFromMatrixPosition(chest.matrixWorld).sub(p.setFromMatrixPosition(hips.matrixWorld)).normalize();
         for (const n of ids) {
           mesh.getVertexPosition(n, p).applyMatrix4(mesh.matrixWorld).toArray(now, 3 * n);
-          way.fromArray(out, 3 * n).applyMatrix3(turn.copy(skinOf(mesh, n))).normalize().toArray(next, 3 * n);
+          way.fromArray(out, 3 * n).applyMatrix3(turn.copy(skinOf(mesh, n))).normalize().lerp(up, front[n]).toArray(next, 3 * n);
         }
         const ways = next.slice();
         move.fill(0);
