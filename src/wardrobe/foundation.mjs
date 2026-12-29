@@ -88,7 +88,7 @@ function support(form, female, span, pregnant) {
   } };
 }
 
-export function foundation({ figure, options, body, belt, shoulder, spec }) {
+export function foundation({ figure, options, body, belt, shoulder, spec, open, parts }) {
   const span = shoulder.y - belt, heavy = weight(spec), female = figure.meta.family === 'female';
   const taken = isFitted({ figure, options });
   const tailored = spec.weave === 'hopsack', soft = spec.weave === 'cashmere';
@@ -113,6 +113,13 @@ export function foundation({ figure, options, body, belt, shoulder, spec }) {
       : shaped ? .005 * bell((h - .108) / .078) : cut > 0 ? .009 * bell((h - .104) / .076) : 0;
     const ease = lerp(widthAt(h), block, bridge(h, shaped ? .13 : .30 + .63 * heavy, .12 + .30 * heavy)) - dart;
     const arm = shoulder.x - (tailored && taken ? .015 : .024) + .047 * (1 - smoothstep(h, .026, .175));
+    // At a broad waist the widening side seam meets the inward
+    // curve below the arm at an angle. Round the join over the
+    // neighbouring courses, ending before the armhole.
+    if (spec.slot === 'outerwear' && spec.setIn && !open && !parts) {
+      const round = max(0, .022 - abs(ease - arm));
+      return min(ease, arm) - round * round / .088 * (1 - smoothstep(h, .14, .18));
+    }
     return min(ease, arm);
   };
   // Large panels fall in a straight line from chest to hip. A fine

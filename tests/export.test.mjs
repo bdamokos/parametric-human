@@ -154,6 +154,34 @@ test('strands arrive as given in world space and follow the skin from the bind p
   assert.ok(skin.distanceTo(new Vector3().fromArray(riding.points)) < .002);
 });
 
+// An offline renderer would light the hair of a turned head from the wrong side,
+// or draw round hair where its owner gave none of this, as older figures do.
+test('oval strands keep their shape and turn their wide side with the skin', () => {
+  const human = assembleHuman(syntheticHuman());
+  let body;
+  human.root.traverseVisible(m => { if (m.name === 'LOD0_body') body = m; });
+  const { position, skinIndex, skinWeight } = body.geometry.attributes, wrist = body.skeleton.bones.indexOf(human.bones.hand_l);
+  const root = Array.from({ length: position.count }, (_, i) => i).find(i => skinIndex.getX(i) === wrist && skinWeight.getX(i) === 1);
+  const from = [...position.array.slice(3 * root, 3 * root + 3)], hair = Array.from({ length: 5 }, (_, i) => [from[0] + .0025 * i, from[1], from[2]]).flat();
+  const joints = { skinIndex: skinIndex.array.slice(4 * root, 4 * root + 4), skinWeight: skinWeight.array.slice(4 * root, 4 * root + 4) };
+  const given = { space: 'bind', points: Float32Array.from(hair), counts: [5], radius: 4e-5 };
+  const describe = set => {
+    body.userData.film = { strands: () => set };
+    return find(describeFigure(human), 'LOD0_body').strands[0];
+  };
+  human.setPose({ joints: { shoulder_l: { abduct: 80 }, elbow_l: { flex: 70 } } });
+  assert.deepEqual(Object.keys(describe(given)), ['points', 'counts', 'radius']);
+  // The hair itself runs along x, so its other end shows where a direction along x goes.
+  for (const carried of [joints, {}]) for (const across of [[2, 0, 0], Array.from({ length: 15 }, (_, k) => k % 3 ? 0 : 2)]) {
+    const out = describe({ ...given, ...carried, aspect: [.6], across }), [a, b] = [0, 12].map(i => new Vector3().fromArray(out.points, i));
+    assert.ok(Math.abs(b.sub(a).normalize().x) < .9, 'the pose turns this hair');
+    assert.equal(out.aspect[0], Math.fround(.6));
+    assert.equal(out.across.length, across.length);
+    for (let i = 0; i < across.length; i += 3) assert.ok(b.distanceTo(new Vector3().fromArray(out.across, i)) < .001);
+  }
+  for (const wrong of [{ aspect: 1.4 }, { aspect: 0 }, { aspect: [.5, .5] }, { aspect: .5, across: [1, 0, 0, 1] }]) assert.throws(() => describe({ ...given, ...wrong }), RangeError);
+});
+
 test('a texture that never loaded is reported with the mesh that wears it', () => {
   const human = assembleHuman(syntheticHuman()), badge = new Mesh(new BoxGeometry(.05, .05, .01), new MeshPhysicalMaterial({ name: 'Enamel', map: new Texture() }));
   badge.name = 'badge';

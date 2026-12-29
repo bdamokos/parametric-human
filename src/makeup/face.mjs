@@ -133,14 +133,17 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
       let on = 0;
       // Thin at the inner corner, full over the outer third, and down on the edge between the lashes.
       const wide = w * mix(.35, 1, smooth(.05, .7, u)) * (1 + .08 * uneven);
+      // Beside the corners the lower lid lies as close, and stays free of it.
+      const mine = mix(1, smooth(.2, -.2, above.d - below.d) * smooth(.3, -.1, under), inner ? smooth(-3, -1, ox) : 1);
       // Its edge follows the rows of the map, which stay even where the lid bends.
-      if (ox <= .3) on = over >= 0 ? smooth(wide + spread, wide - spread, mix(max(0, 1.9 * rim), over, smooth(-3, .3, ox))) : inner ? smooth(-2.2, -1.6, over) : smooth(-1.3, -.7, over);
-      if (ox <= .3) on *= smooth(.01, .1, u);
+      if (ox <= .3) on = over >= 0 ? smooth(wide + spread, wide - spread, mix(max(0, 1.9 * rim), over, smooth(-3, .3, ox))) : mine * (inner ? smooth(-2.2, -1.6, over) : smooth(-1.3, -.7, over));
+      // It ends at the inner corner. On the flat map the same row runs on over the nose.
+      if (ox <= .3) on *= smooth(.01, .1, u) * smooth(1.5, 0, ix);
       if (long > .3) {
         const from = -3, a = (ox - from) * way[0] + (oy - from * .12) * way[1], b = -(ox - from) * way[1] + (oy - from * .12) * way[0], full = long - from, t = a / full;
         if (t > 0 && t < 1 && ox > -3) on = max(on, smooth(spread, -spread, abs(b - .1 * w) - .46 * w * (1 - t) ** .8) * smooth(1, .93, t) * (ox > 0 || over > -.2 ? 1 : 0));
       }
-      if (eyeliner.lower && ox < .5) on = max(on, eyeliner.lower * .85 * (under >= 0 ? smooth(.35 + .9 * eyeliner.lower + spread, .1, under) : smooth(-.8, -.2, under)) * smooth(.12, .45, below.u));
+      if (eyeliner.lower && ox < .8) on = max(on, eyeliner.lower * .85 * smooth(.8, -1.5, ox) * (under >= 0 ? smooth(.35 + .9 * eyeliner.lower + spread, .1, under) : smooth(-.8, -.2, under)) * smooth(.12, .45, below.u));
       lay(out, line, min(.96, eyeliner.amount * on * (1 - .35 * wear * smooth(-.3, .5, uneven + .4 * fine))));
       polish(out, .5, .7 * eyeliner.amount * on);
     }

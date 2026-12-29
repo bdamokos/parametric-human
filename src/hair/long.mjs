@@ -447,7 +447,7 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
     yield;
     const s = 1.25 * (i / 6 - 1) + jitter(.07), x = .5 * s + .03 * fuller, low = .08 + .1 * s * s + jitter(.05);
     locks.push({ ...sized({ width: 8, thickness: 2.4 }), key: 'fringe', wispy: true, core: false, steps: 14,
-      spec: { root: direction(.62 * x, .75 - .07 * abs(s) + jitter(.015)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
+      spec: { root: direction(.62 * x, .75 - .07 * abs(s) - [0, .11, .05][i % 3] + jitter(.015)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
         lifts: [3, 7, 7 + jitter(1)], tip: from => v(from.x * 1.04, from.y - 28 - 24 * s * s + jitter(4), from.z + 5) } });
   }
   function* draw({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) {

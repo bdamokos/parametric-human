@@ -271,7 +271,7 @@ test('Every side of the cloth starts its shadow test off the side that is seen',
     const geometry = new BufferGeometry();
     geometry.setAttribute('metalness', new Float32BufferAttribute([1], 1));
     for (const seen of [material, withHardware(geometry, material)]) {
-      const shader = { vertexShader: ShaderLib[seen.isMeshPhysicalMaterial ? 'physical' : 'standard'].vertexShader };
+      const { vertexShader, fragmentShader } = ShaderLib[seen.isMeshPhysicalMaterial ? 'physical' : 'standard'], shader = { vertexShader, fragmentShader };
       seen.onBeforeCompile(shader);
       const [before, after] = shader.vertexShader.split('#include <shadowmap_vertex>');
       assert.ok(before.indexOf('faceforward(transformedNormal') > before.indexOf('#include <project_vertex>'), seen.name);

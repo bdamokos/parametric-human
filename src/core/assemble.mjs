@@ -17,12 +17,13 @@ import { rebind } from '../rebind.mjs';
 import { calibrate } from '../shared/arm-clearance.mjs';
 import { registerMotion } from '../shared/cloth.mjs';
 import { onHand } from '../shared/fingertips.mjs';
+import { markStage } from '../shared/grown.mjs';
 import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
-import { restHanging } from '../shared/hung.mjs';
+import { restHanging } from '../shared/hanging.mjs';
 import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
-import { dents, rememberFigure } from '../shared/own-geometry.mjs';
+import { dents, faces, rememberFigure } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
 import { checkNailForce, expectNames, reflexOf } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
@@ -37,16 +38,10 @@ const ORDER = {
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
   surface: ['arms', 'skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
-  finish: ['mouth', 'hands'],
+  finish: ['body-fat', 'mouth', 'hands'],
 };
 
-// Whose a root or a mesh is, on the object itself and under a name that every copy
-// of this library knows. A clone does not take it along. shared/grown.mjs reads it.
-const STAGE = Symbol.for('parametric-human.stage');
-function claimParts(root, lod, stage) {
-  for (const part of [root, ...lod.flat()]) if (!part[STAGE]) Object.defineProperty(part, STAGE, { value: stage });
-}
-function refuseReflex(entry, { stage }) {
+function refuseReflex(entry, stage) {
   const kind = reflexOf(entry);
   if (kind !== undefined && stage !== 'adult') throw new RangeError('The reflex ' + kind + ' is for adult figures only, and this one is a ' + stage);
 }
@@ -111,8 +106,10 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
-  refuseReflex(r.pose ?? {}, native);
-  const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
+  // Whoever writes in the metadata later does not change whose the figure is.
+  const { stage } = native, claim = parts => { for (const part of parts) markStage(part, stage); };
+  refuseReflex(r.pose ?? {}, stage);
+  const adult = stage === 'adult', identity = {}, states = new Map(), cleanup = [];
   if (!adult && gravity !== undefined) throw new RangeError('Configurable gravity is for adult figures');
   const worldGravity = gravity === undefined ? undefined : Object.freeze(resolveGravity(gravity).vector);
   // What the features read and what they tell each other. `use(id)` is what
@@ -121,7 +118,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     meta: native, adult, family: native.family, recipe: r, given, identity, form, library, detail, scene,
     years: null, paints: [], living: rgb => rgb, use: id => states.get(id), own: release => void cleanup.push(release),
   };
-  const features = installable.filter(feature => feature.applies?.(facts) ?? true), active = new Set(features.map(({ id }) => id));
+  const features = installable.filter(feature => Boolean(feature.applies ? feature.applies(facts) : adult)), active = new Set(features.map(({ id }) => id));
   checkFields(r, installable, active, adult);
   for (const { id } of features) states.set(id, {});
   for (const { id, run } of steps(features, 'read')) states.set(id, run(r, facts) ?? states.get(id));
@@ -190,7 +187,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     }
   });
   for (const object of remove) object.removeFromParent();
-  claimParts(root, lod, native.stage);
+  claim([root, ...lod.flat()]);
   yield;
   const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
@@ -203,6 +200,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   }
   const { meta } = facts;
   const joints = meshes[0]?.skeleton, skeleton = rebind(parts, meta.jointOffsets, identity);
+  claim([skeleton]);
   cleanup.push(() => skeleton.dispose());
   setWeights(meshes, { ...identity, ...resting });
 
@@ -243,7 +241,10 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const spent = [];
   // Take up a pose, or whatever else lays the clothes. Workers solve their folds
   // for a figure in the making, unless somebody waits for it.
-  const settled = laying => hurried() ? laying() : motion.first(laying);
+  const settled = laying => {
+    motion.prepare();
+    return hurried() ? laying() : motion.first(laying);
+  };
   function* lay(level) {
     yield* motion.draping(level);
     yield;
@@ -291,7 +292,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   };
   const uneven = steps(features, 'expression');
   function shapeFace(entry) {
-    refuseReflex(entry, native);
+    refuseReflex(entry, stage);
     let frame = { ...resting };
     // A played expression goes on top of the one the person has at rest.
     for (const [name, value] of Object.entries(entry.morphs ?? {})) {
@@ -345,6 +346,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
+      faces.set(figure, () => figure.updateOptics(entry, gaze));
       dents.get(figure)?.lift();
       const frame = shapeFace(entry);
       const state = optics?.update(entry);
@@ -478,7 +480,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     figure.look = pose.look;
     posing = function* (entry) {
       checkNailForce(figure, entry);
-      refuseReflex(entry, native);
+      refuseReflex(entry, stage);
       const start = performance.now();
       figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
@@ -486,6 +488,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        faces.set(figure, () => figure.updateOptics(entry, figure.state.gaze));
         ground = root.position.y;
         figure.followJoints();
         yield;
@@ -540,7 +543,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield;
     motion.guard();
     rememberFigure(figure);
-    claimParts(root, lod, native.stage);
+    claim(lod.flat());
     done = true;
     return figure;
   } finally {

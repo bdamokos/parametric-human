@@ -1,7 +1,8 @@
 import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { expectPoseNames, isAdult, reflexOf } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
+import { expectPoseNames, reflexOf } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite, pinned } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';

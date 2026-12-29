@@ -784,7 +784,7 @@ function rope(hair, low, random, section, path, length, radius, key, middle, sea
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = stops[max(0, i)], run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .42 : .3, low ? 4 : 2.6) : i === -1 ? base(angle, low ? .32 : .22, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .42 : .68, low ? 4 : 2) : i === -1 ? base(angle, low ? .32 : .4, low ? 6 : 3.4) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((.1 + .8 * (flip ? 1 - at : at)) / 4, .16 + .56 * fold);
@@ -965,15 +965,22 @@ function waves(studio, low) {
   const cards = strandCards(studio, low);
   const hairline = (point, centre) => cards.hairline((angle, t) => point(
     angle + .09 * smoothstep(t, .05, .3) * sin(20 * t + 3 * sin(4 * angle)),
-    min(t, .975 + .02 * sin(9 * angle) + .015 * sin(23 * angle + 1))), centre);
+    min(t, .975 + .02 * sin(9 * angle) + .015 * sin(23 * angle + 1))), centre, { fine: false });
   return { ...cards, hairline };
 }
 
-const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95, haze: true };
+// Curls hold their hairs together from the skin on, so they thin out over a
+// shorter way than combed hair, or the roots would lie bare in front of them.
+const curled = cover => {
+  const { inside } = cover;
+  return Object.assign(cover, { inside: Object.assign(d => inside(d), { deep: () => .05 }) });
+};
+const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95, haze: true,
+  follicles: () => curled(hairlineCover(hairlineHeight, { soft: .16 })) };
 // A coily hairline is dense to its edge. The hair is cut close where it meets
 // the ears and the neck.
 const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, haze: true,
-  * follicles({ figure, fit }) { return hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 }); } };
+  * follicles({ figure, fit }) { return curled(hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 })); } };
 
 const frameMaterials = new Set(eyewearIds.flatMap(id => frameParts.map(part => 'Accessory_' + id + '_' + part)));
 
@@ -1188,7 +1195,7 @@ const locsStyle = defineStyle('locs', function* ({ lengths, fit, low, figure }) 
   return Object.assign(d => {
     const share = line(d);
     return share && share * cover(d);
-  }, { reach: 2.2 });
+  }, { reach: 2.2, inside: line.inside });
 } });
 
 export const styles = { afro, short_curls: shortCurls, twist_out: twistOut, curly_bob: curlyBob, long_curls: longCurls, locs: locsStyle };

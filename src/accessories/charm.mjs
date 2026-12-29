@@ -2,6 +2,7 @@
 // ball. The bag is placed again for every pose, so the charm hangs from a mount
 // that goes along with it, and rests against its side.
 import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, Object3D, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { hangs } from './hang.mjs';
 import { tau } from './kit.mjs';
 
@@ -49,7 +50,7 @@ function boxContact(mount, bag, [w, h, d]) {
 // the bags. `place(ring, bag, bone)` puts the mount where they are now, both in
 // the space of the figure's root and in millimetres.
 export function hangCharm(figure, { kind, box, id, socket, own, finishes, tile, shapes: { plate, cord, outline, beads }, at: [x, y, z] }) {
-  if (figure.meta.stage !== 'adult') throw new RangeError('Charms are for the bags of adult figures');
+  adultsOnly(figure, 'A charm on a bag');
   if (!charms.includes(kind)) throw new RangeError('Expected a charm: ' + charms.join(' or '));
   const mount = new Object3D(), bag = new Matrix4();
   mount.name = 'socket_charm';

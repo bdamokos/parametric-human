@@ -2,7 +2,6 @@
 // turned eye, a drooping lid, a clouded lens, red eyes and dark circles.
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { darkCircles } from './conditions/circles.mjs';
 import { wholeGlint } from './conditions/glint.mjs';
 import { otherIris } from './conditions/iris.mjs';
@@ -93,7 +92,6 @@ export function eyeConditions(options) {
       return { ...recipe, morphs: { ...recipe.morphs, [name]: had + (1 - had) * droop(ptosis.amount) } };
     },
     install({ figure, recipe, own }) {
-      adultsOnly(figure, 'eyeConditions');
       const undo = [], live = liveEyes(figure);
       if (live && (heterochromia || strabismus || ptosis || cataract || bloodshot || circles)) undo.push(layEye(live.material, wholeGlint));
       if (heterochromia || cataract) {
