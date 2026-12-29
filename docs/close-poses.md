@@ -16,7 +16,7 @@ evaluateClosePose(hug, 3); // poses both, any second, in any order
 
 The plan measures both figures as they are dressed. Plan again after a change of clothes or of proportions.
 
-With the release bases on a four-core AMD EPYC machine, planning took 7 to 9 seconds for an embrace, 8 to 14 seconds for a dance hold and 20 to 26 seconds for an assisted rise, depending on the two figures. Plan these movements ahead of playback.
+With the release bases on a four-core AMD EPYC machine, planning took 7 to 9 seconds for an embrace, 7 to 12 seconds for a dance hold and 19 to 28 seconds for an assisted rise, depending on the two figures. Plan these movements ahead of playback.
 
 `prepareClosePose` makes the same plan between the frames of a page:
 
