@@ -42,5 +42,8 @@ export function roundLobes(mesh, { landmarks }, own) {
   Object.assign(geometry.attributes, shared);
   if (source.userData.fullPosition === position) geometry.userData.fullPosition = shared.position;
   // The buffers stay for the next figure of this base.
-  own(() => releaseShared(geometry, { index: source.index, attributes: { ...source.attributes, ...shared } }));
+  own(() => {
+    mesh.geometry = source;
+    releaseShared(geometry, { index: source.index, attributes: { ...source.attributes, ...shared } });
+  });
 }

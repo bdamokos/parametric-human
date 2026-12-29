@@ -46,6 +46,7 @@ for (const variant of ['female', 'male']) test(variant + ' lobes end round and n
   }
   assert.ok(nostrils(human) < .5, nostrils(human));
   human.dispose();
+  assert.ok(skin.geometry.attributes.position, 'the mesh has its points back');
 });
 
 test('a child keeps the lobes and the nostrils of its base', { skip: without('child_07') }, async () => {
