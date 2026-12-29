@@ -229,12 +229,19 @@ function girth(fit) {
   const calf = clamp(fit.leg - fit.hip.x, .065, .085) + .019;
   return { calf, cap: calf + .002, thick: clamp(fit.front - .032, .097, .127) };
 }
+// The front of the toes and the back of the heel in the pattern, from the ankle out.
+function sole({ bones, skeleton }, side = 'l') {
+  const rest = bone => new Vector3().setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[skeleton.bones.indexOf(bone)]).invert());
+  const ankle = rest(bones['foot_' + side]), { y, z } = rest(bones['ball_' + side]).sub(ankle);
+  return { ankle, toe: [0, y + .02, z + .035], heel: [0, y - .012, .017 - .62 * z] };
+}
 
 function leg(figure, side, fit) {
   const hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
   const thigh = new Vector3(), shin = new Vector3(), normal = new Vector3();
   const upper = figure.bones['thigh_' + side], lower = figure.bones['calf_' + side], foot = figure.bones['foot_' + side];
-  const { calf, cap, thick } = girth(fit);
+  const { calf, cap, thick } = girth(fit), toe = new Vector3(), heel = new Vector3(), rest = sole(figure, side);
+  const inverse = figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(foot)], tips = [[toe, rest.toe], [heel, rest.heel]].map(([p, by]) => [p, new Vector3(...by).add(rest.ankle).applyMatrix4(inverse)]);
   // Skinning can carry the bridge right through the opposite shin during
   // a turn. Find the capsule's support plane from a point outside the
   // pattern, then measure the actual stitch against that same plane.
@@ -266,11 +273,12 @@ function leg(figure, side, fit) {
     if (correction > 0) delta.addScaledVector(normal, correction);
   }
   return {
-    ankle, thigh, hip, shin, joints: { a: hip, b: knee, f: ankle },
+    ankle, thigh, hip, shin, joints: { a: hip, b: knee, f: ankle, toe, heel },
     update(toPattern) {
       hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(toPattern);
       knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(toPattern);
       ankle.setFromMatrixPosition(foot.matrixWorld).applyMatrix4(toPattern);
+      for (const [p, own] of tips) p.copy(own).applyMatrix4(foot.matrixWorld).applyMatrix4(toPattern);
       thigh.subVectors(knee, hip);
       shin.subVectors(ankle, knee);
     },
@@ -308,7 +316,7 @@ function paddle(figure, side) {
 export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, moving) {
   const { length, hip, thigh, rise, lift: seam = 0 } = fit, top = hips + seam;
   const positions = mesh.geometry.attributes.position.array, state = motionStates.get(figure);
-  const hang = skirtHang(fit, cloth, girth(fit)), place = new Vector3();
+  const hang = skirtHang(fit, cloth, { ...girth(fit), ...sole(figure) }), place = new Vector3();
   const { nodes, offsets, apply, around } = lattice(cloth, fit, hang, moving, flared, top);
   const map = skin(mesh), left = leg(figure, 'l', fit), right = leg(figure, 'r', fit);
   const hands = [paddle(figure, 'l'), paddle(figure, 'r')];
@@ -376,7 +384,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     const [low, high] = [left, right].map(leg => MathUtils.radToDeg(Math.atan2(leg.thigh.z, -leg.thigh.y))).sort((a, b) => a - b);
     const sits = max(smoothstep(high, 96, 116), smoothstep(high, 62, 86) * smoothstep(low, 20, 40), smoothstep(low, 42, 62),
       smoothstep(low, ...lapOnset) * (1 - smoothstep(split2, .12 ** 2, .3 ** 2)));
-    const laid = microgravity ? 0 : state?.floor ? 1 : sits;
+    const laid = frame.laid = microgravity ? 0 : state?.floor ? 1 : sits;
     const walking = split2 / (.11 ** 2 + split2) * (1 - laid), hung = microgravity ? 0 : walking;
     if (hung > 1e-6 && !frame.hidden) {
       const plumb = max(5, -gravity.y);

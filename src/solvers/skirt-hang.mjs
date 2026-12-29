@@ -13,6 +13,8 @@ const out = Array.from({ length: around }, (_, k) => [sin(k * angle - PI), cos(k
 // A thigh gets thinner toward the knee, with the quads ahead of the bone. A calf
 // has its belly behind the shin.
 const upper = [.42, .6, .8, 1], lower = [.12, .3, .55, .8, 1];
+// A foot in its shoe goes on from the ankle to the toes and to the heel.
+const feet = [{ t: .45, r: .046 }, { t: 1, r: .047 }, { t: 1, r: .055, heel: true }];
 function limbs({ thick, cap, calf }) {
   return [
     ...upper.map(t => {
@@ -23,6 +25,7 @@ function limbs({ thick, cap, calf }) {
       const belly = smoothstep(t, 0, .24), taper = smoothstep(t, .38, 1);
       return { t: 1 + t, r: lerp(cap, calf, belly) - .025 * taper, ahead: -.026 * belly + .015 * taper };
     }),
+    ...feet.map(({ t, r, heel }) => ({ t: 2 + t, r, heel, ahead: 0 })),
   ];
 }
 
@@ -56,9 +59,9 @@ export function skirtHang(fit, cloth, legs) {
   // limb, a straight way from the yoke.
   function place(places) {
     let n = 0;
-    for (const { a, b, f } of places) {
+    for (const { a, b, f, toe, heel } of places) {
       const to = atan2(f.x, f.z - hip.z), k = (to + PI) / angle, i = Math.floor(k), from = lerp(still[i % around], still[(i + 1) % around], k - i);
-      const sx = from * sin(to), sz = hip.z + from * cos(to), joints = [a, b, f];
+      const sx = from * sin(to), sz = hip.z + from * cos(to), joints = [a, b, f, toe];
       const span = (p, q) => {
         const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, px = p.x - sx, py = p.y - top, pz = p.z - sz;
         const A = dx * dx + dy * dy + dz * dz, B = px * dx + py * dy + pz * dz, D = px * px + py * py + pz * pz - whole * whole;
@@ -67,9 +70,13 @@ export function skirtHang(fit, cloth, legs) {
       // A calf that swings up behind slips out under a hem that is hardly past the knee.
       let end = span(a, b);
       if (end === 1) end += min(span(b, f), 2.5 * (whole - hypot(b.x - sx, b.y - top, b.z - sz)) / shin);
-      for (const { t: at, r, ahead } of spheres) {
-        const t = at <= 1 ? at * min(1, end) : 1 + (at - 1) * max(0, end - 1), i = t > 1 ? 1 : 0, u = t - i;
-        const p = joints[i], q = joints[i + 1], long = hypot(q.y - p.y, q.z - p.z) || 1;
+      // Toes and a heel that come up into the skirt take the hem along. Under it they go free.
+      const up = p => smoothstep(p.y + .045 - belt + length, -.1, .05);
+      const on = end < 2 ? 0 : span(f, toe) * up(toe), back = smoothstep(end, 1.75, 2) * up(heel);
+      for (const { t: at, r, ahead, heel: behind } of spheres) {
+        const t = at <= 1 ? at * min(1, end) : at <= 2 ? 1 + (at - 1) * max(0, end - 1) : min(2, end) + (at - 2) * (behind ? back : on);
+        const i = t > 2 ? 2 : t > 1 ? 1 : 0, u = t - i;
+        const p = joints[i], q = i === 2 && behind ? heel : joints[i + 1], long = hypot(q.y - p.y, q.z - p.z) || 1;
         X[n] = lerp(p.x, q.x, u);
         Y[n] = lerp(p.y, q.y, u) + ahead * (q.z - p.z) / long;
         Z[n] = lerp(p.z, q.z, u) - ahead * (q.y - p.y) / long - hip.z;
@@ -142,7 +149,8 @@ export function skirtHang(fit, cloth, legs) {
   // What the limbs of someone who stands straight already stick out is in the pattern.
   place([-1, 1].map(side => {
     const down = by => ({ x: side * hip.x, y: hip.y - by, z: hip.z });
-    return { a: down(0), b: down(thigh), f: down(thigh + shin) };
+    const f = down(thigh + shin), from = ([x, y, z]) => ({ x: f.x + side * x, y: f.y + y, z: f.z + z });
+    return { a: down(0), b: down(thigh), f, toe: from(legs.toe), heel: from(legs.heel) };
   }));
   for (let k = 0; k < around; k++) thread(k, extra);
   for (let i = 0; i < size; i++) extra[i] = max(0, extra[i] - still[i]);
@@ -182,7 +190,7 @@ export function skirtHang(fit, cloth, legs) {
   // cloth hanging plumb, as `x` and `z` for each metre down.
   function pose(joints, x, z) {
     Object.assign(lean, { x, z });
-    place(joints.map(({ a, b, f }) => ({ a: upright(a), b: upright(b), f: upright(f) })));
+    place(joints.map(({ a, b, f, toe, heel }) => ({ a: upright(a), b: upright(b), f: upright(f), toe: upright(toe), heel: upright(heel) })));
     for (let k = 0; k < around; k++) thread(k, reach);
     now.set(still.subarray(0, around));
     for (let j = 1; j <= rows; j++) {
