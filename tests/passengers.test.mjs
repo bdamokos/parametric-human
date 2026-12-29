@@ -7,6 +7,8 @@ import { loadHuman } from 'parametric-human/node';
 import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
 import { aids, createAid, moveAid } from 'parametric-human/props/aids';
 import { createHold, moveHold } from 'parametric-human/props/holds';
+import { createPhone } from 'parametric-human/props/phones';
+import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = b => b.getWorldPosition(new Vector3()), smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
@@ -277,6 +279,34 @@ test('the head turns to the hold before the hand goes back to it', () => {
   const rest = turned().invert(), off = t => { const { hold: { point } } = evaluatePassenger(human, plan, t); return new Vector3(0, 0, 1).applyQuaternion(turned().multiply(rest)).angleTo(point.clone().sub(at(head))) * 180 / Math.PI; };
   const before = off(reach - .7), then = [reach, (reach + hold) / 2, hold].map(off);
   assert.ok(before > 45 && then.every(x => x < 32), `the hold is ${before}° off the face, and then ${then.map(Math.round)}°`);
+});
+
+// Catches an arm that swings down from its strap and up again stretched out like a gate, and somebody who
+// lifts the foot in front while the body still hangs ahead of the other one's toes, with nothing to hold on to.
+test('an arm without its hold bends on the way, and the body comes back before the last step does', () => {
+  const plan = planPassenger({ human, motion: slanted(-3.6, 0, 2.4), hold: highStrap() }), [{ lift, reach, hold }] = plan.releases, { bones } = human;
+  const elbow = t => { evaluatePassenger(human, plan, t); const [a, b, c] = ['upperarm_r', 'lowerarm_r', 'hand_r'].map(name => at(bones[name])); return b.clone().sub(a).angleTo(c.sub(b)) * 180 / Math.PI; };
+  const most = (from, to) => Math.max(...Array.from({ length: 13 }, (_, i) => elbow(from + (to - from) * i / 12))), [down, up] = [most(lift, lift + .75), most(reach, hold)];
+  assert.ok(down > 75 && up > 75, `the elbow bends ${down}° on the way down and ${up}° on the way up`);
+  const last = plan.steps.filter(s => s.lift < reach).at(-1), { feet } = (evaluatePassenger(human, plan, last.lift), { feet: at(bones['ball_' + (last.side === 'left' ? 'r' : 'l')]) }), past = at(bones.pelvis).z - feet.z;
+  assert.ok(last.back && past < .06, `the hips are ${past} m past the toes that stay`);
+});
+
+// Catches a phone that stays where it was in a jolt while the reader's face comes down on it.
+test('a phone goes along with the reader in a jolt', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const reader = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { level: 'live' }), phone = createPhone('smartphone');
+  const plan = planPassenger({ human: reader, motion: slanted(-3.5, 0, .6), hold: 'strap', seed: 2 });
+  let now = 0;
+  const reading = createPhoneInteraction({ ...reader, setPose: pose => evaluatePassenger(reader, plan, now, { pose }) }, phone, { hand: 'left', mode: 'scroll', freeHand: 'busy' }), { head, neck_01: neck, upperarm_l: arm, lowerarm_l: fore } = reader.bones;
+  let near, elbow = -Infinity;
+  for (now = .5; now < 3.5; now += .05) {
+    const { centre } = reading.sample(now), nose = at(head).lerp(at(neck), -.6), far = nose.distanceTo(centre);
+    near = Math.min(near ?? far, far); elbow = Math.max(elbow, at(fore).y - at(arm).y);
+    if (now < .6) assert.ok(far > .2, `${far} m between face and phone at rest`);
+  }
+  assert.ok(near > .3, `the phone comes to ${near} m from the face`);
+  assert.ok(elbow < -.1, `the elbow goes up to ${elbow} m from the shoulder`);
+  reader.dispose(); phone.dispose();
 });
 
 // Catches a rider who stands like a statue as long as no push comes, and one whom a

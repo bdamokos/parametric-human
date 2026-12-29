@@ -547,10 +547,15 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
     const world = p => p.clone().applyQuaternion(q).add(centre);
     // The phone is held before the chest. The head turns to it once the body
     // has taken up its pose.
+    const trunk = () => at(bones.neck_01).sub(at(bones.pelvis)).applyQuaternion(root.getWorldQuaternion(new Quaternion()).invert()).normalize();
+    let upright;
     const lookAtPhone = () => {
       const reach = (bones.hand_r.position.length() + bones.lowerarm_r.position.length()) * root.scale.x;
-      rotation = root
-        .getWorldQuaternion(new Quaternion())
+      // How far the trunk has gone over since the look.
+      upright ??= trunk();
+      const frame = root.getWorldQuaternion(new Quaternion()).multiply(new Quaternion().setFromUnitVectors(upright, trunk()));
+      rotation = frame
+        .clone()
         .multiply(turn(X, camera ? 0.09 : 0.59 - 0.14 * Math.sin((Math.PI * plan.openAngle) / 180)))
         .multiply(turn(Y, Math.PI))
         .multiply(turn(Z, roll));
@@ -559,17 +564,19 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
           both || pointing ? 0 : -signOf(holder) * 0.115,
           plan.filming ? -0.02 : camera ? 0.155 : -0.28,
           camera ? 0.815 : (options.distance ?? 0.755)
-        ).applyQuaternion(root.getWorldQuaternion(new Quaternion())),
+        ).applyQuaternion(frame),
         reach
       );
       // The hand that holds it is alive. A second hand steadies it.
       const hold = sampleHandTremor(t, { seed: defaults.seed, side: holder, load: 0.2, support: both || pointing ? 0.4 : 0 });
-      centre.add(V(...hold.position).applyQuaternion(root.getWorldQuaternion(new Quaternion())));
+      centre.add(V(...hold.position).applyQuaternion(frame));
       q = rotation.clone().multiply(turn(Z, landscape ? (signOf(active) * Math.PI) / 2 : 0));
       return world(phone.screenPoint(0.5, 0.5 + 0.25 * (1 - plan.openAngle / 180)));
     };
     pose.gaze = { target: lookAtPhone, headShare: 0.69 };
     figure.setPose(pose);
+    // In a tram, say, the figure moves its body once more. The phone goes along with the trunk.
+    lookAtPhone();
     const goals = {};
     for (const [side, tap] of Object.entries(plan.taps)) {
       const normal = (cameraButton ? X : Z).clone().applyQuaternion(q);

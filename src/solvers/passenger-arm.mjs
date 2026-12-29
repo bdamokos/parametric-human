@@ -17,8 +17,9 @@ const ANGLES = 36, OUT = [0, .08, .16, .24], HZ = 30;
 // seconds even out a change of mind.
 const LOOK = 1 / 3, TURN = .05, SLIDE = 6, ASIDE = 9, EVEN = .22;
 // Seconds in which an arm that lost its hold comes down, in which the way it was going
-// dies out, and in which its fingers open.
-const FALL = 1, ALONG = .07, OPEN = .12;
+// dies out, and in which its fingers open. How far the elbow bends more on the way down
+// and up again, in radians: a hand passes close to the body, not on a wide arc.
+const FALL = .75, ALONG = .07, OPEN = .12, FOLD = 1.1;
 // A strap that nobody holds swings like a pendulum, with this damping.
 const SWING = .16;
 
@@ -105,8 +106,8 @@ const quintic = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u -
 // then. `fingers` close last, and `open` spreads them on the way.
 export function graspAt(releases, t) {
   for (const now of releases) if (t > now.lift && !(now.hold && t >= now.hold)) {
-    const { lift, reach, hold } = now, u = reach === null ? 0 : clamp((t - reach) / (hold - reach)), gone = t - lift;
-    return { held: false, from: now, up: 1 - smooth(gone / FALL), gone, trunk: quintic(u), arm: quintic(u / .92), fingers: Math.max(1 - smooth(gone / OPEN), smooth((u - .78) / .22)), open: Math.max(smooth(gone / OPEN) * (1 - smooth(gone / FALL)) * .6, smooth(u / .35) * (1 - smooth((u - .78) / .22))), way: u };
+    const { lift, reach, hold } = now, u = reach === null ? 0 : clamp((t - reach) / (hold - reach)), gone = t - lift, up = 1 - smooth(gone / FALL), arm = quintic(u / .92);
+    return { held: false, from: now, up, gone, fold: 4 * FOLD * (up * (1 - up) * (1 - arm) + arm * (1 - arm)), trunk: quintic(u), arm, fingers: Math.max(1 - smooth(gone / OPEN), smooth((u - .78) / .22)), open: Math.max(smooth(gone / OPEN) * (1 - smooth(gone / FALL)) * .6, smooth(u / .35) * (1 - smooth((u - .78) / .22))), way: u };
   }
   return { held: true, arm: 1, trunk: 1 };
 }
@@ -132,7 +133,7 @@ export const readArm = (skeleton, side) => { const { arm, fingers } = chainOf(sk
 // Between the free arm `free`, as `readArm` gives it, the arm as it lost its hold, which
 // goes on for a moment the way it went, and the arm with its hold, as the figure has it
 // now. `lost` is what `readArm` gave then, and `step` seconds before.
-export function blendArm(skeleton, side, free, { lost, before, step }, { arm: share, up, gone, fingers, open }) {
+export function blendArm(skeleton, side, free, { lost, before, step }, { arm: share, up, gone, fold, fingers, open }) {
   const chain = chainOf(skeleton, side), q = new Quaternion(), turn = new Quaternion(), on = ALONG * (1 - Math.exp(-gone / ALONG)) / step;
   chain.arm.forEach((b, i) => {
     turn.copy(lost[0][i]).multiply(q.copy(before[0][i]).invert());
@@ -141,6 +142,10 @@ export function blendArm(skeleton, side, free, { lost, before, step }, { arm: sh
     turn.set(turn.x * size, turn.y * size, turn.z * size, Math.cos(half * on)).normalize().multiply(lost[0][i]);
     b.quaternion.copy(q.copy(free[0][i]).slerp(turn, up).slerp(b.quaternion, share));
   });
+  // The elbow bends the way it does in both poses.
+  const k = chain.arm.findIndex(b => b.name.startsWith('lowerarm_') && b.name.length === 10), fore = chain.arm[k], along = fore.position.clone().normalize(), hand = chain.arm.find(b => b.name === 'hand_' + side[0]).position.clone().normalize();
+  const hinge = [free, lost].reduce((sum, list) => sum.add(along.clone().cross(hand.clone().applyQuaternion(list[0][k]))), new Vector3());
+  if (hinge.lengthSq() > 1e-6) fore.quaternion.premultiply(q.setFromAxisAngle(hinge.normalize(), fold));
   chain.fingers.forEach((b, i) => { b.quaternion.copy(q.copy(free[1][i]).slerp(chain.rest.get(b), .8 * open).slerp(share ? b.quaternion : lost[1][i], fingers)); });
   chain.arm[0].updateWorldMatrix(false, true);
 }

@@ -44,7 +44,7 @@ const ANKLE = { from: 24 * degree, soft: .1, near: 5 };
 // Who takes hold again looks for the hold first: the eyes go there so many seconds before
 // the hand, then the head, by `share` of the way and up to so many degrees to the side and
 // up. The eyes do the rest, and both stay for `after` seconds.
-const SEEK = { eyes: .6, head: .52, turn: .36, share: .8, yaw: 52, up: 36, side: 24, roll: 20, after: .15, back: .6 };
+const SEEK = { eyes: .6, head: .5, turn: .4, share: .78, yaw: 52, up: 33, side: 24, roll: 24, after: .05, back: .55 };
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .9;
 // How far the knees let the body down while the hands take load, as a share of the
