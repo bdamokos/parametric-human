@@ -100,10 +100,15 @@ The last five columns are triangle counts on the female base, rounded to the nea
 `color` is the hair as it grows. `dye` puts colour over it, on every style except `shaved`:
 
 ```js
-hair: { id: 'long_waves', color: '#4a2f22', dye: { kind: 'balayage' } }
-hair: { id: 'ponytail', color: '#4a2f22', dye: { kind: 'highlights', color: ['#b8946c', '#9c7650'], share: .4 } }
-hair: { id: 'bob', color: '#6d4a2f', dye: { kind: 'full', color: '#c4568c', fade: .4, roots: 25 } }
-hair: { id: 'long_layers', color: '#231a15', dye: [{ kind: 'ombre', color: '#8a5f3a' }, { kind: 'stripes', color: '#3f7fae' }] }
+import { assembleHuman } from 'parametric-human';
+
+const looks = [
+  { id: 'long_waves', color: '#4a2f22', dye: { kind: 'balayage' } },
+  { id: 'ponytail', color: '#4a2f22', dye: { kind: 'highlights', color: ['#b8946c', '#9c7650'], share: .4 } },
+  { id: 'bob', color: '#6d4a2f', dye: { kind: 'full', color: '#c4568c', fade: .4, roots: 25 } },
+  { id: 'long_layers', color: '#231a15', dye: [{ kind: 'ombre', color: '#8a5f3a' }, { kind: 'stripes', color: '#3f7fae' }] },
+];
+const dyed = looks.map(hair => assembleHuman(base, { hair }));
 ```
 
 | `kind` | Look | Options and their defaults |
@@ -127,7 +132,8 @@ A list puts one dye over the other. The colour belongs to the strands: it goes t
 For any other pattern, `dye` takes a function that returns `#rrggbb` or nothing for each place on a strand:
 
 ```js
-dye: ({ root, side, angle, strand, distance, length }) => distance > length - 40 && strand < .5 ? '#2f6f8f' : null
+const dye = ({ root, side, angle, strand, distance, length }) => distance > length - 40 && strand < .5 ? '#2f6f8f' : null;
+const tipped = assembleHuman(base, { hair: { id: 'long_straight', dye } });
 ```
 
 `root` is the direction from the middle of the head to where the strand grows (x to the left of the figure, y up, z to the front), `angle` its bearing in degrees, `strand` a number from 0 to 1 that stays with the strand, and `distance` and `length` are millimetres from the scalp.
