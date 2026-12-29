@@ -122,7 +122,7 @@ function placeOf(plan, skeleton, rig, t) {
     const leg = rig[side], foot = feet[side];
     // A foot that comes down short or to the side lands flatter. The toes stay down
     // under a heel that comes up.
-    const heel = (foot.planted || foot.pitch < 0) && read[side].off(t) < .5 && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
+    const heel = read[side].off(t) < .5 && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
     const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch * (foot.pitch > 0 ? read[side].flat(t) : roll) - heel, bend = roll * foot.toeBend + .9 * heel;
     const ankle = foot.ankle.clone(), planted = foot.planted && read[side].off(t) < .5;
     if (pitch !== foot.pitch) {
@@ -131,7 +131,9 @@ function placeOf(plan, skeleton, rig, t) {
     }
     ankle.x += moved[side].x; ankle.z += moved[side].z; ankle.y += read[side].up(t);
     if (plan.rises) ankle.y += plan.rises[side](t);
-    now[side] = { ...foot, planted, pitch: pitch - (!planted && plan.hang ? plan.hang[side](t) : 0), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
+    // The toes of a foot in the air hang down, and no longer so as it meets the ground.
+    const free = planted || !plan.hang ? 0 : Math.max(0, ankle.y - (route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(leg, pitch, bend).height);
+    now[side] = { ...foot, planted, pitch: pitch - (free && Math.min(plan.hang[side](t), free / .18)), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
   return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, alarm: read.alarm(t) };
 }
