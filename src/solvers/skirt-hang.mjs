@@ -71,8 +71,8 @@ export function skirtHang(fit, cloth, legs) {
       let end = span(a, b);
       if (end === 1) end += min(span(b, f), 2.5 * (whole - hypot(b.x - sx, b.y - top, b.z - sz)) / shin);
       // Toes and a heel that come up into the skirt take the hem along. Under it they go free.
-      const up = p => smoothstep(p.y + .045 - belt + length, -.1, .05);
-      const near = smoothstep(end, 1.4, 2), on = near * span(f, toe) * up(toe), back = near * up(heel);
+      const up = (p, from, to) => smoothstep(p.y - belt + length, from, to);
+      const near = smoothstep(end, 1.4, 2), on = near * min(span(f, toe), up(toe, -.15, 0)), back = near * up(heel, -.1, .1);
       for (const { t: at, r, ahead, heel: behind } of spheres) {
         const t = at <= 1 ? at * min(1, end) : at <= 2 ? 1 + (at - 1) * max(0, end - 1) : min(2, end) + (at - 2) * (behind ? back : on);
         const i = t > 2 ? 2 : t > 1 ? 1 : 0, u = t - i;
