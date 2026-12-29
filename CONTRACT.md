@@ -59,6 +59,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
 | `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
+| `parametric-human/solvers/packets` | `planPacketOpening`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
 | `parametric-human/solvers/terrain` | `SURFACES`, `readTerrain`, `createTerrainWalk`, `createTerrainStance`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/athletic` | `createThrow`, `createCatch`, `createJump`, `createStepDown`, `createStretch`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
@@ -129,6 +130,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
+| `parametric-human/props/packets` | `createPacketProp`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/props/desk` | `createDesk`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |

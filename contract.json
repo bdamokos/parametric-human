@@ -2178,6 +2178,12 @@
     "./solvers/lounging": [
       "planLounging"
     ],
+    "./props/packets": [
+      "createPacketProp"
+    ],
+    "./solvers/packets": [
+      "planPacketOpening"
+    ],
     "./props/desk": [
       "createDesk"
     ],

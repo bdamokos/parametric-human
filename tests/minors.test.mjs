@@ -39,6 +39,7 @@ import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
 import { planFixture } from 'parametric-human/solvers/fixtures';
 import { createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { planGesture } from 'parametric-human/solvers/gestures-physio';
+import { planPacketOpening } from 'parametric-human/solvers/packets';
 import { planHabit } from 'parametric-human/solvers/habits';
 import { planSitting } from 'parametric-human/solvers';
 import { planLounging } from 'parametric-human/solvers/lounging';
@@ -88,7 +89,7 @@ const noMakeup = figure => {
   figure.setPose({ expression: {} });
 };
 const refusesAdultControllers = figure => {
-  for (const controller of [createContactIndent, createLandmarkContact, createFootwear, createFootBiomechanics]) {
+  for (const controller of [planPacketOpening, createContactIndent, createLandmarkContact, createFootwear, createFootBiomechanics]) {
     assert.throws(() => controller(figure), /adult/i, controller.name);
   }
   assert.throws(() => raiseHeels(figure, { l: 12 }), /adult/i);

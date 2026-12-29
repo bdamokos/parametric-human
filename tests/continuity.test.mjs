@@ -13,6 +13,8 @@ import { followTrack, glance, towards } from 'parametric-human/crowd';
 import { assembleBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, fitBabyInPram, planBabyHold, planBabySling, wearCarrier } from 'parametric-human/babies';
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
+import { createPacketProp } from 'parametric-human/props/packets';
+import { planPacketOpening } from 'parametric-human/solvers/packets';
 import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
@@ -207,6 +209,19 @@ test('strokes on a phone are continuous', () => {
     const { taps, openAngle } = samplePhoneGesture(t, options);
     return { openAngle, ...Object.fromEntries(Object.entries(taps).flatMap(([side, tap]) => ['u', 'v', 'lift'].map(key => [side + ' ' + key, tap[key] ?? 0]))) };
   }, { to: 3 });
+});
+
+test('a failed tug, change of grip and tear at the teeth have no jump on a backwards seek', { skip: !process.env.HUMAN_BASES }, async t => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { level: 'crowd' });
+  const plan = planPacketOpening(figure, { difficulty: .9, tryHandsFirst: true }), prop = createPacketProp(plan.packet);
+  t.after(() => { prop.dispose(); figure.dispose(); });
+  const strip = prop.root.getObjectByName('front_strip');
+  const moved = posing(figure)(t => prop.apply(plan.sample(t)));
+  smooth('opening a packet', t => {
+    const body = moved(t);
+    const corner = new Vector3().fromBufferAttribute(strip.geometry.attributes.position, 0);
+    return { ...body, foil: strip.localToWorld(corner) };
+  }, { to: plan.duration, step: 1 / 30, ...daily });
 });
 
 // The grip needs the skin of real fingertips.
