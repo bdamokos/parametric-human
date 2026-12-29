@@ -23,7 +23,7 @@ test('wrong bed dimensions, sides and motion options cannot silently pick a diff
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
 const pose = human => ['pelvis', 'head', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r']
-  .map(name => ({ p: at(human, name), q: human.bones[name].getWorldQuaternion(new Quaternion()) }));
+  .map(name => ({ name, p: at(human, name), q: human.bones[name].getWorldQuaternion(new Quaternion()).normalize() }));
 
 function gaps(human, plan) {
   const bed = {}, floor = {}, { length, width } = plan.bed;
@@ -97,9 +97,9 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
     see(plan.duration);
     see(.7);
     const again = see(side + .33);
-    saved.forEach(({ p, q }, i) => {
-      assert.ok(p.distanceTo(again[i].p) < 1e-6);
-      assert.ok(q.angleTo(again[i].q) < 1e-5);
+    saved.forEach(({ name, p, q }, i) => {
+      assert.ok(p.distanceTo(again[i].p) < 1e-6, name + ' moved on a repeated seek');
+      assert.ok(q.angleTo(again[i].q) < 1e-5, name + ' turned on a repeated seek by ' + q.angleTo(again[i].q));
     });
     for (const time of [side, seat, chair]) {
       const dt = .001, left = see(time - dt), middle = see(time), right = see(time + dt);
