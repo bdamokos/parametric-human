@@ -1,5 +1,6 @@
 import { Float32BufferAttribute, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { baseGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { upload } from '../shared/upload.mjs';
 import { extendGeometry, refine } from './contact-indent-refine.mjs';
 
 export function sample(mesh, fields = []) {
@@ -27,7 +28,7 @@ function copy(source, old) {
       for (let k = 0; k < source.itemSize; k++) target.array[i * source.itemSize + k] = source.getComponent(i, k);
     }
   }
-  target.needsUpdate = true;
+  upload(target);
   return target;
 }
 
@@ -131,7 +132,7 @@ function followSource(geometry, source, edges) {
         const n = i * size + k;
         target.setComponent(i, k, rest[n] + (active ? delta?.[n] ?? 0 : 0));
       }
-      target.needsUpdate = true;
+      upload(target);
     };
   });
   return active => { for (const lay of layers) lay(active); };

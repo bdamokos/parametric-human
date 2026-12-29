@@ -1,6 +1,6 @@
 # Wearing a top
 
-Most tops can be worn with the sleeves up, tucked in, half tucked or hanging out. Both are options on the garment, chosen when the figure is assembled.
+Most tops can be worn with the sleeves up, tucked in, half tucked or hanging out. Both are options on an adult's garment, chosen when the figure is assembled. Children, teenagers and babies wear [outfits](children.md) without them.
 
 ```js
 import { assembleHuman } from 'parametric-human';
