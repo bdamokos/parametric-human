@@ -1,6 +1,7 @@
 import { BODY_FAT, applyBodyFat, checkBodyFat, followHips } from '../body-fat/index.mjs';
-import { shapeThighs } from '../body-fat/thighs.mjs';
+import { shapeThighs, softness, stepRoom } from '../body-fat/thighs.mjs';
 import { defineFeature } from '../plugins.mjs';
+import { setStepRoom } from '../shared/step-room.mjs';
 
 /** Where an adult carries fat, the form of the buttocks and skin that has lost its hold. */
 export const bodyFat = defineFeature({
@@ -18,6 +19,8 @@ export const bodyFat = defineFeature({
       yield* shapeThighs(parts, meta, identity, recipe, own);
     },
   },
+  // Thighs that touch need feet further apart to pass each other.
+  rig: ({ skeleton }, { meta, identity, recipe }) => { if (meta.mouth) setStepRoom(skeleton, stepRoom(softness(identity, recipe.bodyFat?.distribution))); },
   * surface(figure, { own }, { shaped }) {
     return shaped ? yield* followHips(figure, own) : null;
   },

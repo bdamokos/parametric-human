@@ -26,6 +26,10 @@ export const gapOf = (soft, male) => {
   return soft < 0 ? lerp(usual, lean, -soft) : usual * max(0, 1 - soft / touching);
 };
 
+// Obese men put their feet .16 m apart and others .08 m (Spyropoulos et al. 1991).
+/** How much further apart the feet of a walker with such thighs go, in metres. */
+export const stepRoom = soft => .06 * smoothstep(soft, .1, .6);
+
 // The groin from the inner thigh up to the hip bone, seen from the front.
 const LOW = .03, HIGH = .125, line = u => 1.2 * (u - LOW);
 function groinSteps(soft, apron, { crotch }) {

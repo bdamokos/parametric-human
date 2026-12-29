@@ -37,7 +37,7 @@ Every adult has a soft fold from the lower belly to the front of the thigh, and 
 | `curvy: 1` | 3 to 12 mm |
 | Soft and heavy | None. The thighs touch from the crotch to about 6 cm below it |
 
-On a heavy body that walks, the thighs press on each other as they pass. Clothes are cut on the finished shape. The sizes are estimates.
+A heavy body walks with its feet up to 6 cm further apart, so that the thighs only press on each other as they pass. [Obese men](https://www.bisp-surf.de/Record/PU199305056034) step twice as wide as others. Set `stepWidth` in [`planFootsteps`](solvers.md#walking) for another width. Clothes are cut on the finished shape. The sizes are estimates.
 
 ## Loose skin
 

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { planSitting } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, planFootsteps, planSitting } from 'parametric-human/solvers';
 import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { gapOf, softness } from '../src/body-fat/thighs.mjs';
 import { release } from './support/release.mjs';
@@ -38,6 +38,31 @@ function gaps(figure, depths, level = 0) {
     cut(skin, 1, crotch - depth * size, x => { if (abs(x) < .15) x < 0 ? right = min(right, -x) : left = min(left, x); });
     return 1000 * (left + right) / size;
   });
+}
+
+// How deep the inner side of one thigh lies in the other, in millimetres, on a grid of 4 mm seen from the side.
+function pressed(figure) {
+  const { at, index } = skinOf(figure, 0), { geometry: { attributes: { skinIndex, skinWeight } } } = figure.lod[0].find(({ material }) => material.name === contract.asset.materials.skin), cell = .004;
+  const names = figure.skeleton.bones.map(({ name }) => name), side = i => {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) if (/^thigh/.test(names[skinIndex.getComponent(i, k)])) sum += skinWeight.getComponent(i, k) * (names[skinIndex.getComponent(i, k)].endsWith('l') ? 1 : -1);
+    return abs(sum) > .5 ? Math.sign(sum) : 0;
+  };
+  const sides = Int8Array.from({ length: at.length / 3 }, (_, i) => side(i)), reach = new Map();
+  for (let f = 0; f < index.length; f += 3) {
+    const which = sides[index[f]], [a, b, c] = [0, 1, 2].map(k => [at[3 * index[f + k] + 2] / cell, at[3 * index[f + k] + 1] / cell, at[3 * index[f + k]]]);
+    const whole = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (!which || !whole || [1, 2].some(k => sides[index[f + k]] !== which)) continue;
+    for (let z = Math.ceil(min(a[0], b[0], c[0])); z <= max(a[0], b[0], c[0]); z++) for (let y = Math.ceil(min(a[1], b[1], c[1])); y <= max(a[1], b[1], c[1]); y++) {
+      const u = ((z - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / whole, v = ((b[0] - a[0]) * (y - a[1]) - (z - a[0]) * (b[1] - a[1])) / whole;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const key = z + ',' + y, x = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
+      if (!reach.has(key)) reach.set(key, { left: Infinity, right: -Infinity });
+      const both = reach.get(key);
+      if (which > 0) both.left = min(both.left, x); else both.right = max(both.right, x);
+    }
+  }
+  return 1000 * max(...[...reach.values()].map(({ left, right }) => right - left));
 }
 
 const HEAVY = { morphs: { weight: .8, body_fat_soft: .6 } }, LEAN = { morphs: { weight: -.8 } };
@@ -95,6 +120,18 @@ for (const file of folder ? await readdir(folder) : []) {
     squat.pose();
     assert.ok(apart() > -4, `squatting ${apart()} mm`);
     squat.dispose();
+  });
+
+  // Fault: feet as close as those of a lean walker drew the full thighs 10 to 13 mm through each other at every step.
+  test(file + ' walks with thighs that press on each other without passing through', () => {
+    const figure = make(HEAVY), plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 5 } });
+    for (let k = 0; k < 14; k++) {
+      evaluateLocomotionPose(figure.skeleton, plan, plan.duration / 2 + .085 * k);
+      figure.root.updateMatrixWorld(true);
+      figure.followJoints();
+      const deep = pressed(figure);
+      assert.ok(deep < 6, `${deep} mm at moment ${k}`);
+    }
   });
 }
 
