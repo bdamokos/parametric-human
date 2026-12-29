@@ -47,6 +47,13 @@ function skinPoint(skin, i) {
   return skin.mesh.getVertexPosition(skin.sources[i], new Vector3()).applyMatrix4(skin.mesh.matrixWorld);
 }
 
+function pads(skin) {
+  return ['thumb', 'index'].map(digit => {
+    const { ids, weight } = patch(skin, digit + '.pulp.pad');
+    return ids.reduce((p, i, j) => p.addScaledVector(skinPoint(skin, i), weight[j]), new Vector3());
+  });
+}
+
 function checkPinch(human, prop, frame, side, working) {
   const { method, contacts } = frame.packet;
   const skin = handSkin(human.skeleton, side);
@@ -65,10 +72,7 @@ function checkPinch(human, prop, frame, side, working) {
   const face = method === 'peel' && !working ? 'back' : 'front';
   const strip = method === 'peel' || working && (method === 'tear');
   const mesh = prop.root.getObjectByName(method === 'peel_lid' ? 'foil' : face + (strip ? '_strip' : '_panel'));
-  const pts = ['thumb', 'index'].map(digit => {
-    const { ids, weight } = patch(skin, digit + '.pulp.pad');
-    return ids.reduce((p, i, j) => p.addScaledVector(skinPoint(skin, i), weight[j]), new Vector3());
-  });
+  const pts = pads(skin);
   const centre = pts[0].clone().lerp(pts[1], .5);
   assert.ok(centre.distanceTo(vector(contacts[side].point)) < .001, side + ' loses its grip');
   for (const p of pts) assert.ok(nearest(mesh, p) < .0016, side + ' pad misses ' + mesh.name);
@@ -163,13 +167,23 @@ if (folder) for (const sex of ['female', 'male']) {
     assert.equal(arrive.pose.joints.knee_r.flex, 7);
     assert.equal(arrive.packet.clamp, 0);
     assert.equal(plan.sample(plan.reset).packet.opening, 0);
-    for (const time of [plan.bite - .12, plan.bite, plan.bite + .18, plan.pop, plan.release, plan.release + .18]) {
+    const change = plan.reset + .3;
+    for (const time of [change, plan.bite - .12, plan.bite, plan.bite + .18, plan.pop, plan.release, plan.release + .18]) {
       const frame = plan.sample(time);
       helpers();
       human.root.updateMatrixWorld(true);
       prop.apply(frame);
-      for (const side of ['left', 'right']) checkPinch(human, prop, frame, side, side === hand);
-      const { upper, lower, inward } = lips(), middle = upper.lerp(lower, .5);
+      for (const side of ['left', 'right']) {
+        assert.equal(frame.packet.contacts[side].held, side !== hand || time !== change);
+        checkPinch(human, prop, frame, side, side === hand);
+      }
+      if (time === change) {
+        const [thumb, index] = pads(handSkin(human.skeleton, hand));
+        assert.ok(thumb.distanceTo(index) > .01, 'closed fingers slide along the wrapper during the regrip');
+      }
+      const { upper, lower, inward } = lips();
+      assert.ok(upper.distanceTo(lower) < .016, 'the jaw opens for a mouthful instead of a foil corner');
+      const middle = upper.lerp(lower, .5);
       faceClearance(human, middle);
       if (time < plan.bite + .18 || time > plan.release) continue;
       const tip = vector(frame.packet.corner);

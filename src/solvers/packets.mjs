@@ -24,7 +24,13 @@ const signOf = side => side === 'right' ? -1 : 1;
 function pinch(human, side) {
   const skin = handSkin(human.skeleton, side);
   if (!skin) throw TypeError('Opening a packet requires fitted hands');
-  const { model, values } = planHandshape(human.skeleton, side, 'pad_pinch');
+  const { model, values: initial } = planHandshape(human.skeleton, side, 'pad_pinch');
+  // Curl the free fingertips back from the crimp, the little finger most.
+  const values = anglesOf(model, {
+    middle: { mcp: 29, pip: 54, dip: 28 },
+    ring: { mcp: 29, pip: 58, dip: 34 },
+    pinky: { mcp: 27, pip: 65, dip: 36 },
+  }, initial);
   const scale = model.hand.getWorldScale(new Vector3()).x;
   const a = 'thumb.pulp.pad', b = 'index.pulp.pad';
   relax(skin, values, values.slice(), [{ a, b, gap: .001 / scale, slide: .4, face: 1 }],
@@ -70,7 +76,7 @@ function timing(method, difficulty, retry) {
       const lift = teeth ? ramp(start, 1.05) * (1 - ramp(release, .95)) : 0;
       const fold = teeth ? ramp(start - .04, .81) * (1 - ramp(release + .16, .86)) : 0;
       const clamp = teeth ? ramp(bite, .16) * (1 - ramp(release, .11)) : 0;
-      const gape = teeth ? ramp(bite - .42, .3) * (1 - ramp(release + .1, .34)) : 0;
+      const gape = teeth ? ramp(bite - .29, .22) * (1 - ramp(release, .21)) : 0;
       const adjust = retry ? ramp(reset + .11, .38) : 1;
       return { t, strain, effort, kick, opening, lower, lift, fold, clamp, gape, adjust,
         raise: ramp(.01, .46) * (1 - lower), regrip: teeth ? 4 * adjust * (1 - adjust) : 0 };
@@ -94,10 +100,12 @@ function posture(base, sign, m) {
   for (const name of ['clavicle_l', 'clavicle_r']) add(name, { lift: 3 * effort + 310 * breath.lift });
   const force = { thumb: 2 + 9 * effort, index: 2 + 9 * effort };
   return { ...base, joints, fingerForce: { left: force, right: force },
-    eyes: { pitch: 19 + 3 * lift + life.eyes.pitch, yaw: sign * (3 - 4 * lift) + life.eyes.yaw },
-    morphs: { ...base.morphs, blink: Math.max(base.morphs?.blink ?? 0, life.blink),
-      expr_brow_furrow: .1 + .55 * effort, expr_lid_tighten: .42 * effort, expr_neck_strain: .28 * effort,
-      jaw_open: .39 * gape - .34 * clamp, expr_lip_part: .42 * gape - .28 * clamp,
+    eyes: { pitch: 19 + 3 * lift + life.eyes.pitch, yaw: sign * (3 + 5 * m.regrip - 4 * lift) + life.eyes.yaw },
+    morphs: { ...base.morphs, blink: Math.max(base.morphs?.blink ?? 0, life.blink, .34 * lift * kick),
+      expr_brow_furrow: .1 + .55 * effort, expr_lid_tighten: .42 * effort + .22 * lift, expr_neck_strain: .28 * effort,
+      // Only a corner of thin film passes between the incisors.
+      jaw_open: .13 * (gape - clamp) + .028 * clamp, expr_lip_part: .12 * gape,
+      expr_lip_funnel: .04 * (gape - clamp), expr_lip_pucker: .022 * (gape - clamp),
       expr_lip_press: .25 * effort * (1 - gape), expr_jaw_clench: .46 * clamp } };
 }
 
@@ -157,7 +165,7 @@ export function planPacketOpening(human, options = {}) {
     human.setPose(pose);
     const state = { type, method, sign, strain, opening, kick, fold, lift };
     const position = new Vector3(sign * (.01 - .024 * opening), -.14 + .058 * raise - .025 * lower + .012 * kick,
-      reach * .73 + .018 * strain - .021 * lower).applyQuaternion(yaw).add(centre);
+      reach * .76 + .018 * strain - .021 * lower).applyQuaternion(yaw).add(centre);
     const turn = yaw.clone().multiply(rotate(X, cover ? 0 : -.40 - .11 * raise - .38 * fold + .15 * lower));
     if (teeth) {
       const { upper, lower, inward } = read();
@@ -186,7 +194,7 @@ export function planPacketOpening(human, options = {}) {
         rotation.multiply(rotate(Y, yaw)).multiply(rotate(Z, s * (rear ? .16 : -.16)));
       }
       state.contacts[side] = { point: at.toArray(), held: !active || regrip === 0 };
-      const elbowPole = new Vector3(s * (.38 + .068 * strain), -.36, .084).applyQuaternion(yaw).add(centre);
+      const elbowPole = new Vector3(s * (.25 + .068 * strain), -.40, .01).applyQuaternion(yaw).add(centre);
       targets[side] = { position: fit.wrist.clone().applyQuaternion(rotation).add(at),
         quaternion: rotation.multiply(fit.turn), elbowPole, elbowFixed: true };
     }
