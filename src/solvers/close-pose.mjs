@@ -928,23 +928,21 @@ function wornTrunks(people) {
 function* fitDanceElbows(plan, t, now) {
   const pose = (time = t) => evaluateClosePose(plan, time);
   const times = [t, .49 * plan.duration, .525 * plan.duration];
-  pose();
-  for (const [i, side] of ['right', 'left'].entries()) {
+  // One reader of each dancer for both elbows: asked again in the same pose, it has its points.
+  const readers = plan.people.map(({ human }) => createSurfaceReader(human));
+  const arms = ['right', 'left'].flatMap((side, i) => {
     const anchor = plan.anchors[i][side], { human, reader } = plan.people[i], s = side[0];
-    if (!anchor) continue;
+    if (!anchor) return [];
     const arm = new RegExp(`^(upperarm|lowerarm).*_${s}$`), names = human.skeleton.bones.map(b => arm.test(b.name));
     const meshes = human.lod[0].filter(mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin').map(mesh => {
       const { skinIndex, skinWeight } = mesh.geometry.attributes, points = [];
       for (let k = 0; k < skinIndex.count; k += 4) if (skinWeight.getX(k) > .5 && names[skinIndex.getX(k)]) points.push(k);
       return { mesh, points };
     });
-    if (!meshes.some(({ points }) => points.length)) continue;
-    const sheets = plan.people.map(({ human }, j) => {
-      const read = createSurfaceReader(human);
-      return () => {
-        const parts = read.around('spine_03', v(), .72, j === i ? named(human, armNames, headNames) : new Set());
-        return { into: read.space('spine_03'), parts: parts.filter(p => p.kind === 'skin' || p.kind === 'cloth'), scale: human.root.scale.x };
-      };
+    if (!meshes.some(({ points }) => points.length)) return [];
+    const sheets = plan.people.map(({ human }, j) => () => {
+      const parts = readers[j].around('spine_03', v(), .72, j === i ? named(human, armNames, headNames) : new Set(), soft);
+      return { into: readers[j].space('spine_03'), parts, scale: human.root.scale.x };
     });
     const measure = () => {
       const shoulder = at(human.bones['upperarm_' + s]), line = at(human.bones['lowerarm_' + s]).sub(shoulder);
@@ -968,23 +966,31 @@ function* fitDanceElbows(plan, t, now) {
       }
       return depth;
     };
-    const assess = function* () {
-      let depth = 0, effort = 0;
-      for (const time of times) {
-        const shown = pose(time);
-        yield;
+    return [{ i, side, s, anchor, human, measure }];
+  });
+  // How deep each of these elbows is in somebody at the three moments, and what the arms pay for it.
+  const assess = function* (list) {
+    const seen = list.map(() => ({ depth: 0, effort: 0 }));
+    for (const time of times) {
+      const shown = pose(time);
+      yield;
+      const miss = Math.max(shown.a.hands.right.positionError, shown.b.hands.left.positionError);
+      for (const [n, { i, side, measure }] of list.entries()) {
         const { elbow, shoulder } = shown[who[i]].hands[side];
-        depth = Math.max(depth, measure());
-        const miss = Math.max(shown.a.hands.right.positionError, shown.b.hands.left.positionError);
-        effort = Math.max(effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
+        seen[n].depth = Math.max(seen[n].depth, measure());
+        seen[n].effort = Math.max(seen[n].effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
         yield;
       }
-      return { depth, cost: depth + effort };
-    };
-    const pole = anchor.pole, first = yield* assess();
+    }
+    return seen.map(({ depth, effort }) => ({ depth, cost: depth + effort }));
+  };
+  // Both elbows are looked at in the same three poses, as long as neither has moved since.
+  for (let seen; arms.length;) {
+    seen ??= yield* assess(arms);
+    const arm = arms.shift(), first = seen.shift(), { i, side, s, anchor, human } = arm, pole = anchor.pole;
     anchor.deep = first.depth;
-    pose();
     if (first.depth <= .013) continue;
+    pose();
     const { hip, yaw, lean, side: sway, elbow } = now[i], { bones } = human;
     const chest = turned(yaw, lean, 0, sway), back = chest.clone().invert();
     const base = hip.clone().setY(.5 * (at(bones.thigh_l).y + at(bones.thigh_r).y));
@@ -993,13 +999,14 @@ function* fitDanceElbows(plan, t, now) {
     let best = { pole, ...first };
     for (const angle of [-7, 7, -16, 16, -28, 28, -43, 43, -63, 63]) {
       anchor.pole = pole.clone().add(radial.clone().applyAxisAngle(axis, angle * degree).sub(radial).applyQuaternion(back));
-      const { depth, cost: strain } = yield* assess(), cost = strain + .00002 * Math.abs(angle);
+      const [{ depth, cost: strain }] = yield* assess([arm]), cost = strain + .00002 * Math.abs(angle);
       if (cost < best.cost) best = { pole: anchor.pole, depth, cost };
     }
     anchor.pole = best.pole;
     anchor.deep = best.depth;
-    pose();
+    seen = null;
   }
+  pose();
 }
 
 // Swing the elbow round the line from shoulder to wrist until the arm is clear
