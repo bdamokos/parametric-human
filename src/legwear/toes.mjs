@@ -2,7 +2,7 @@
 // Cut across the ball and stretch rings of stitches over the supporting
 // planes of the toes. The rings and their neighbours stay the same as the
 // points touching the cloth change, including when a toe lifts or curls.
-import { Matrix4, Vector3 } from 'three';
+import { MathUtils, Matrix4, Vector3 } from 'three';
 
 const { PI, sin, cos, min, max } = Math;
 const rings = 29, around = 72;
@@ -37,7 +37,32 @@ export function toeBox(body, leg, points, nails) {
   const into = new Matrix4(), centre = new Vector3(), p = new Vector3();
   const bounds = new Float64Array(planes.length);
   const end = new Vector3(), ray = new Vector3(), axis = new Vector3();
+  const web = new Vector3(), along = new Vector3(), fold = new Vector3();
   const rays = [];
+
+  // The post draws a fold down the first web and round the front of
+  // the pocket. Stop it against the toe pads and nails. A paraboloid
+  // around each sample lets the yarn slide smoothly past grazing contact.
+  function drawFold(pull) {
+    const across = Math.abs(p.x - web.x);
+    if (across >= .014) return;
+    fold.subVectors(p, web).setX(0);
+    const t = fold.dot(along);
+    if (t <= -.012) return;
+    fold.addScaledVector(along, -min(t, .022)).normalize();
+    // The part against the footbed stays under the load of the toes.
+    const free = MathUtils.smoothstep(fold.y, -.3, .5);
+    if (!free) return;
+    const radius = .0024;
+    let travel = .009 * pull * free * MathUtils.smoothstep(t, -.012, .004)
+      * (1 - MathUtils.smoothstep(across, 0, .014)) ** 2;
+    for (const v of surface) {
+      const d = max(0, ray.subVectors(p, v).dot(fold));
+      if (d >= travel + radius) continue;
+      travel = min(travel, d - radius + (ray.lengthSq() - d * d) / (2 * radius));
+    }
+    p.addScaledVector(fold, -max(0, travel));
+  }
 
   function knit({ position, faces, stitch }) {
     const rim = Array.from(seam, i => ({ i, p: new Vector3().fromArray(position, 3 * i) }));
@@ -101,6 +126,13 @@ export function toeBox(body, leg, points, nails) {
       }
       end.divideScalar(count).sub(centre);
       end.multiplyScalar((tip - cut) / end.length());
+      const post = leg.post;
+      if (post) {
+        post.mesh.getVertexPosition(post.index, web).applyMatrix4(into).sub(centre);
+        web.x += post.dx;
+        web.z += post.dz;
+        along.set(0, end.y, end.z).normalize();
+      }
       // The nail plates are rigidly attached to the toe bone.
       for (let j = 0; j < plates.length; j++) surface[ids.length + j].fromBufferAttribute(nails.geometry.attributes.position, plates[j]);
       for (const v of surface) v.sub(centre);
@@ -130,6 +162,7 @@ export function toeBox(body, leg, points, nails) {
           for (const v of surface) distance = min(distance, p.distanceToSquared(v));
           const give = max(0, Math.sqrt(distance) - .0028) * .64;
           p.addScaledVector(ray.normalize(), -give * min(1, (depth - .20) / .33));
+          if (post) drawFold(post.pull);
         }
         p.add(centre).toArray(raw, i * 3);
         p.toArray(out, (start + i) * 3);

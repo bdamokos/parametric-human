@@ -56,6 +56,7 @@ function vamp(kit) {
   const { grid, seam, last, style, materials: m, plan } = kit;
   const { length } = last;
   const slipper = style === 'slipper', mule = style === 'mule', twoTone = style === 'slingback';
+  const leatherCap = mule || style === 'mary_jane';
   const base = length * (slipper ? .445 : mule ? .47 : .51);
   const neck = length * (slipper ? .53 : mule ? .65 : .735);
   const depth = slipper ? .0045 : .0025;
@@ -123,9 +124,8 @@ function vamp(kit) {
     trim.push(seam(leather, 'Toe cap piping', m.edge, t => [t, v], 52, .0011),
       seam(leather, 'Toe cap topstitch', m.thread, t => [t, v - .031], 45, .00031, true));
   }
-  // Fair the closed toe box over the individual toe sections. Work in
-  // each transverse plane, keeping the raw fit as a lower bound in both
-  // height and half-width. The edge sewn to the sole does not move.
+  // Fair the closed toe box over the individual toe sections. The edge
+  // sewn to the sole does not move.
   const shell = pattern.map(() => new Vector3());
   const curvature = pattern.map(() => new Vector3());
   function fairCap() {
@@ -144,22 +144,25 @@ function vamp(kit) {
         point.fitY = p.y;
       }
     }
-    // Fair the surface with a biharmonic filter. Its discrete Laplacian
-    // is zero on the fixed perimeter.
+    // Fair the stiffer leather across several toe sections first, then
+    // smooth out the stitches. Keep enough clearance for the inner face.
+    const give = leatherCap ? .00055 : 0;
+    if (leatherCap) for (const q of curvature) q.setScalar(0);
     for (let pass = 0; pass < 42; pass++) {
-      for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
+      const step = leatherCap && pass < 14 ? 2 : 1, row = step * stride;
+      for (let j = step; j <= rows - step; j++) for (let i = step; i <= cols - step; i++) {
         const k = j * stride + i, p = shell[k];
-        const a = shell[k - 1], b = shell[k + 1], c = shell[k - stride], d = shell[k + stride];
+        const a = shell[k - step], b = shell[k + step], c = shell[k - row], d = shell[k + row];
         curvature[k].set(.25 * (a.x + b.x + c.x + d.x) - p.x, .25 * (a.y + b.y + c.y + d.y) - p.y, 0);
       }
-      for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
+      for (let j = step; j <= rows - step; j++) for (let i = step; i <= cols - step; i++) {
         const k = j * stride + i, p = shell[k], point = pattern[k], q = curvature[k];
         if (!point.round) continue;
-        const a = curvature[k - 1], b = curvature[k + 1], c = curvature[k - stride], d = curvature[k + stride];
+        const a = curvature[k - step], b = curvature[k + step], c = curvature[k - row], d = curvature[k + row];
         const x = p.x + .39 * (q.x - .25 * (a.x + b.x + c.x + d.x));
         const y = p.y + .39 * (q.y - .25 * (a.y + b.y + c.y + d.y));
-        p.x = i < cols / 2 ? Math.min(point.fitX, x) : Math.max(point.fitX, x);
-        p.y = Math.max(point.fitY, y);
+        p.x = i < cols / 2 ? Math.min(point.fitX + give, x) : Math.max(point.fitX - give, x);
+        p.y = Math.max(point.fitY - give, y);
       }
     }
     for (let k = 0; k < pattern.length; k++) {
@@ -263,6 +266,10 @@ function instep(kit) {
     const z = last.length * .525 + .031 * smoothstep(heelHeight, .015, .077);
     const cut = section(z, 0);
     const floor = Math.max(seat(z - width / 2), seat(z + width / 2));
+    // Lay the full width along the slope of the instep. A horizontal
+    // strip would have to turn sharply up at the edge facing the ankle.
+    const rise = section(z - width / 2, 0).maxY - section(z + width / 2, 0).maxY;
+    const slope = clamp(Math.atan2(rise, width), 0, PI / 3);
     for (let i = 0; i <= 80; i++) {
       const t = 1 - i / 80;
       line[i].copy(cut.contour(t));
@@ -270,8 +277,13 @@ function instep(kit) {
     }
     fair(line, 6);
     const centre = new Vector3((cut.minX + cut.maxX) / 2, floor, z);
-    bands.update(frame, line, 40 - 16 * sign, centre, null,
-      (p, weight) => fitInstep(p, section, seat, weight, .0021));
+    bands.update(frame, line, 40 - 16 * sign, centre, null, (p, weight) => {
+      const tilt = slope * weight * smoothstep(p.y - floor, .012, cut.maxY - floor);
+      const across = p.z - z;
+      p.y -= across * sin(tilt);
+      p.z = z + across * cos(tilt);
+      fitInstep(p, section, seat, weight, .0021);
+    });
   };
 }
 

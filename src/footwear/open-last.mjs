@@ -261,13 +261,16 @@ export function contours(points, last, seat, ankleTop, cover) {
   // roof under that narrow patch, including slopes between mesh vertices.
   function webHeight(x, z) {
     let high = -Infinity;
+    // Let the fork settle in the fold. The wider shoulders of the knit
+    // support the two branches, not the narrow base of the junction.
+    const half = cover && last.cover.mesh.userData.joinedToes ? .0016 : .004;
     for (const cut of [z - .0025, z, z + .0025]) {
       const strip = acrossAt(cut);
       if (cover) strip.push(...(acrossKnit ??= cutsOf(cover, last.cover.triangles, 'z', step))(cut));
       for (let i = 0; i < strip.length; i += 2) {
         const a = strip[i], b = strip[i + 1], lo = a.x < b.x ? a : b, hi = lo === a ? b : a;
-        if (hi.x < x - .004 || lo.x > x + .004) continue;
-        const edge = hi.y > lo.y ? x + .004 : x - .004;
+        if (hi.x < x - half || lo.x > x + half) continue;
+        const edge = hi.y > lo.y ? x + half : x - half;
         const t = hi.x === lo.x ? +(hi.y > lo.y) : unit((edge - lo.x) / (hi.x - lo.x));
         high = Math.max(high, lerp(lo.y, hi.y, t));
       }

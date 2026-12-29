@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { readBareFeet } from '../src/shared/bare-feet.mjs';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
@@ -147,6 +148,30 @@ if (folder) test('lifting the toes inside a closed front does not stretch the va
   }
 });
 
+if (folder) test('the Mary Jane strap does not flare to a peak over the instep in swing', async t => {
+  const { figure, feet } = await setup(t, 'female', ['basic_top', 'basic_shorts']);
+  const shoes = createFootwear(figure);
+  t.after(shoes.dispose);
+  const shoe = shoes.makeShoe('mary_jane', 'left');
+  shoes.wear(shoe);
+  const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 3.2 }, speed: 1.14 });
+  const step = plan.steps.filter(s => s.side === 'left')[2];
+  const walk = evaluateLocomotionPose(figure.skeleton, plan, step.lift + .30 * (step.land - step.lift), { arms: false });
+  feet.update();
+  shoes.update({ walk });
+  // Follow each crosswise strip of leather from one finished edge to the other.
+  const { position, uv } = shoe.root.getObjectByName('Instep tongue').geometry.attributes;
+  const strips = new Map();
+  for (let i = 0; i < position.count / 2; i++) {
+    const u = uv.getX(i);
+    if (!strips.has(u)) strips.set(u, []);
+    strips.get(u).push(new Vector3().fromBufferAttribute(position, i));
+  }
+  const widths = [...strips.values()].map(row => row.slice(1).reduce((w, p, i) => w + p.distanceTo(row[i]), 0));
+  widths.sort((a, b) => a - b);
+  assert.ok(widths.at(-1) < 1.15 * widths[Math.floor(widths.length / 2)], 'strap stretches across the instep');
+});
+
 if (folder) test('the flip-flop fork rests against the toes with no toe controller', async t => {
   for (const family of ['male', 'female']) {
     const { figure, foot } = await setup(t, family, ['basic_top', 'basic_shorts'], false);
@@ -171,6 +196,48 @@ if (folder) test('the flip-flop fork rests against the toes with no toe controll
     }
     assert.ok(fork.y - top < .004, family + ' fork gap ' + (fork.y - top));
   }
+});
+
+if (folder) test('a flip-flop draws a local fold in opaque knit that releases with the post', async t => {
+  registerLegwear();
+  const { figure } = await setup(t, 'female', ['basic_top', 'basic_shorts', 'opaque_tights'], false);
+  const shoes = createFootwear(figure);
+  t.after(shoes.dispose);
+  const shoe = shoes.makeShoe('flip_flop', 'left');
+  shoes.wear(shoe);
+  shoes.update();
+  const knit = figure.lod[0].find(m => m.material.name === 'Garment_legwear_opaque_tights');
+  const { position, uv } = shoe.root.getObjectByName('Toe post').geometry.attributes;
+  const fork = new Vector3(), p = new Vector3();
+  let count = 0;
+  for (let i = 0; i < uv.count; i++) if (uv.getY(i) === 1) {
+    fork.add(p.fromBufferAttribute(position, i));
+    count++;
+  }
+  fork.divideScalar(count);
+  // Sample the top of the knit ahead of the fork and over the next toes.
+  const rays = [0, .023].map(x => new Ray(fork.clone().add(new Vector3(x, .04, .013)),
+    new Vector3(0, -1, 0)).applyMatrix4(shoe.root.matrixWorld));
+  function depths() {
+    const depth = [Infinity, Infinity];
+    eachFace(knit, face => rays.forEach((ray, i) => {
+      if (ray.intersectTriangle(...face, false, p)) depth[i] = Math.min(depth[i], ray.origin.distanceTo(p));
+    }), true);
+    assert.ok(depth.every(Number.isFinite));
+    return depth;
+  }
+  const pressed = depths();
+  const near = (_, ids, face) => face.some(v => v.distanceTo(rays[0].origin) < .080 && v.z > rays[0].origin.z - .020);
+  for (const level of figure.lod) {
+    const toes = level.filter(m => m.material.name === 'Human_skin' || m.name.endsWith('_toenails'));
+    const cover = level.find(m => m.material.name === 'Garment_legwear_opaque_tights');
+    const hit = firstCrossing(toes, [cover], { includeA: near, includeB: near });
+    assert.ok(!hit, cover.name + ' crosses the toes at ' + hit?.point.toArray());
+  }
+  shoes.remove(shoe);
+  const free = depths();
+  assert.ok(pressed[0] - free[0] > .001, 'fabric stays flat at the post');
+  assert.ok(Math.abs(pressed[1] - free[1]) < .0005, 'pull spreads to the other toes');
 });
 
 if (folder) test('a stocking cannot pull the flip-flop post up through a full toe lift', async t => {
