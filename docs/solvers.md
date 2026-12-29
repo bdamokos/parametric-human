@@ -353,6 +353,83 @@ Set `load.friction` directly or choose `load.surface` from `frictionPresets`. Al
 
 Compare `required` with `direct` (normal force alone) and `available` (including friction). Status is `within-limit`, `friction-dependent` or `over-limit`. `utilization` is `null` for positive demand with zero capacity.
 
+## Keyframe transitions
+
+`createTransitionSolver` interpolates between two pose entries or captured snapshots along a quintic minimum-jerk curve (`minJerk`, `10t³ − 15t⁴ + 6t⁵`) with hierarchical nullspace damped least-squares (DLS) IK across the articulated skeleton, swing-twist anatomical ROM clamping (`TRANSITION_JOINT_LIMITS`), contact pins (`TRANSITION_PIN_SITES`), and capsule self-collision avoidance (`bodyCapsules`).
+
+```js
+import { createTransitionSolver } from 'parametric-human/solvers/transition';
+
+const seated = { surfaceY: 0, joints: { spine: { lean: 12 }, hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { flex: 85 }, knee_r: { flex: 85 } } };
+const standing = { surfaceY: 0, joints: { spine: { lean: 0 } } };
+const transition = createTransitionSolver(human, {
+  from: seated,
+  to: standing,
+  duration: 2,
+  pins: [
+    { site: 'foot_l', start: 0, end: 1 },
+    { site: 'foot_r', start: 0, end: 1 },
+  ],
+});
+
+const mid = transition.sample(1); // stateless and deterministic at any time in [0, duration]
+```
+
+Each pin accepts `site` (`'foot_l'`, `'foot_r'`, `'ball_l'`, `'ball_r'`, `'knee_l'`, `'knee_r'`, `'hand_l'`, `'hand_r'`, `'palm_l'`, `'palm_r'`, `'pelvis'`, `'back'`, or any bone name), an explicit `target` or `surface` plane (`{ y, normal }` or `{ point, normal }`), optional `orientation`, `start`/`end` window in `[0, 1]`, `fadeIn`/`fadeOut` smooth ramps, `weight`, and `priority`. When `target` is omitted, the site locks to its world position in `from` or `to`.
+
+## Cyclical motion and secondary followers
+
+`createCyclicalDriver` drives smooth rhythmic motion for everyday exercise (`squat`, `pushup`, `rowing`), walking, running, dancing, rocking, and breathing (`CYCLICAL_PRESETS`).
+
+- Online changes to `frequency`, `amplitude`, `phaseBias`, and `exertion` pass through an exact C² triple-pole filter (`createTriplePoleFilter`, `stepTriplePole`) so speed or amplitude changes never click or spike velocity.
+- Phase advances by the exact closed-form integral of the filtered frequency and evaluates a bounded minimum-jerk wave (`clampedMinJerkWave`) with smooth zero-velocity turnarounds and optional top/bottom dwells, matching across single large steps and fine substeps.
+- Secondary followers use exact matrix-exponential damped springs (`stepExactSpring`, `stepExactSpringVec3`, `stepExactSpringQuat`) for scalar, vector, and quaternion channels across under-, critically-, and over-damped regimes, unconditionally stable for any `dt >= 0`.
+- `coupleBreathPhase` ties exertion and stroke phase to [`breathing.mjs`](life.md#getting-the-breath-back) for locomotor-respiratory entrainment.
+
+```js
+import { createCyclicalDriver } from 'parametric-human/solvers/cyclical';
+
+const cycle = createCyclicalDriver({
+  preset: 'squat',
+  followers: {
+    headNod: { type: 'scalar', frequency: 3.5, dampingRatio: 0.8, gain: 0.15 },
+    torsoTilt: { type: 'quat', frequency: 3, dampingRatio: 0.85, gain: 0.12, axis: [1, 0, 0] },
+  },
+});
+
+cycle.setTarget({ frequency: 0.65, amplitude: 0.9 });
+const cycleFrame = cycle.step(1 / 60);
+```
+
+## Site-frame docking
+
+`solveDocking` and `createDockingSolver` align named anatomical or prop 6-DoF site frames (`DOCKING_SITES`, `readSiteFrame`, `composeSiteFrame`, `relativeSiteError`) between one or more figures and props or fixtures—such as hand-to-cup, cheek-to-violin, mouth-to-instrument, clinical stethoscope placement, forehead-to-shoulder lean, or a two-person dance hold.
+
+```js
+import { Group } from 'three';
+import { createDockingSolver, readSiteFrame } from 'parametric-human/solvers/docking';
+
+human.setPose({ surfaceY: 0 });
+const chest = readSiteFrame(human, 'chest');
+const cup = new Group();
+cup.position.set(chest.position.x - 0.15, chest.position.y - 0.05, chest.position.z + 0.30);
+cup.userData.sites = { handle: { position: [0, 0, -0.03], quaternion: [0, 0, 0, 1] } };
+
+const docker = createDockingSolver({ iterations: 20 });
+const docked = docker.solve(
+  { person: { figure: human, rootMode: 'fixed' }, cup },
+  [{
+    source: { body: 'person', site: 'palm_r' },
+    target: { body: 'cup', site: 'handle' },
+    distanceOffset: 0.01,
+    positionWeight: 1,
+    orientationWeight: 0.4,
+  }],
+);
+```
+
+Constraints support `priority` tiers, `compliance`/`softness`, `distanceOffset` (scalar along target axis or local `[x, y, z]`), `relativeRotation`, `alignAxis`, and per-body `rootMode` (`'fixed'`, `'grounded'`, `'free'`) and `mobility` weights, alongside anatomical swing-twist ROM clamping and inter-body trunk capsule separation.
+
 ## Sources and limits
 
 - **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°). [Shoulders](shoulder.md) lists what sets the values beyond.
