@@ -208,7 +208,8 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
     const side = specOf('side_sit', set), tips = solver.tip('near', seat.holds.near, fit({ ...side, hands: { near: { ...side.hands.near, tips: 64 } } }).holds.near);
     move(hold.near, tips, sat + .1 * (over - sat), sat + .7 * (over - sat), { roll: true, sure: sat + .7 * (over - sat) });
     move(hold.near, kneel.holds.near, over, up + .12, { lift: .04 });
-    move(hold.far, kneel.holds.far, sat + .3 * (over - sat), up, { lift: .05 });
+    // The other one leaves the thigh before the cloth there moves, or lands once it lies.
+    move(hold.far, kneel.holds.far, sat - .3 * (over - sat), up, { lift: .05 });
   } else {
     kneel = fit(specOf(from, set));
     Object.assign(first, kneel);

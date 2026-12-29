@@ -277,6 +277,32 @@ test('legs that swing stay in a pleated skirt, and a hand that leaves the thigh 
   }
 });
 
+// How far the nearest cloth is straight over a point, and straight under it.
+function beside(cloth, faces, x, y, z) {
+  let over = Infinity, under = Infinity;
+  for (let k = 0; k < faces.length; k += 3) {
+    const [a, b, c] = [3 * faces[k], 3 * faces[k + 1], 3 * faces[k + 2]], bx = cloth[b] - cloth[a], bz = cloth[b + 2] - cloth[a + 2], cx = cloth[c] - cloth[a], cz = cloth[c + 2] - cloth[a + 2], area = bx * cz - cx * bz, X = x - cloth[a], Z = z - cloth[a + 2], u = (X * cz - Z * cx) / area, v = (Z * bx - X * bz) / area;
+    if (!(u >= 0 && v >= 0 && u + v <= 1)) continue;
+    const high = cloth[a + 1] + u * (cloth[b + 1] - cloth[a + 1]) + v * (cloth[c + 1] - cloth[a + 1]) - y;
+    if (high > 0) over = Math.min(over, high); else under = Math.min(under, -high);
+  }
+  return { over, under };
+}
+
+// It went under the skirt on its way to the thigh, and came out again.
+test('a hand comes down on the skirt over a thigh and stays on it', { skip }, async () => {
+  const human = await figure('female', { wardrobe: ['basic_top', 'pleated_skirt', 'court_sneaker'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { index, attributes: { skinIndex } } = skin.geometry, points = [...new Set(index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_.*l$/.test(human.skeleton.bones[skinIndex.getX(i)].name)).filter((_, n) => !(n % 7));
+  const down = standToFloor(human, { to: 'cross_legged' });
+  for (let time = 3.3; time < 4; time += .1) {
+    down.sample(time);
+    human.root.updateMatrixWorld(true);
+    const cloth = placed(skirt), body = placed(skin), covered = points.filter(i => beside(cloth, skirt.geometry.index.array, ...body.subarray(3 * i, 3 * i + 3)).over < .1);
+    assert.ok(covered.length < .05 * points.length, `${covered.length} of ${points.length} points of the hand are under the skirt at ${time} s`);
+  }
+  down.dispose();
+});
+
 test('hands lie on a skirt, not in it and not above it', { skip }, async () => {
   const human = await figure('female', { wardrobe: ['basic_top', 'pleated_skirt', 'court_sneaker'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   const { index, attributes: { skinIndex } } = skin.geometry, bone = i => human.skeleton.bones[skinIndex.getX(i)].name, points = [...new Set(index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(bone(i))).filter((_, n) => !(n % 7));
@@ -290,13 +316,8 @@ test('hands lie on a skirt, not in it and not above it', { skip }, async () => {
       // The nearest cloth straight over and under each point.
       for (const i of all) {
         const [x, y, z] = body.subarray(3 * i, 3 * i + 3);
-        let over = Infinity;
-        for (let k = 0; k < faces.length; k += 3) {
-          const [a, b, c] = [3 * faces[k], 3 * faces[k + 1], 3 * faces[k + 2]], bx = cloth[b] - cloth[a], bz = cloth[b + 2] - cloth[a + 2], cx = cloth[c] - cloth[a], cz = cloth[c + 2] - cloth[a + 2], area = bx * cz - cx * bz, X = x - cloth[a], Z = z - cloth[a + 2], u = (X * cz - Z * cx) / area, v = (Z * bx - X * bz) / area;
-          if (!(u >= 0 && v >= 0 && u + v <= 1)) continue;
-          const high = cloth[a + 1] + u * (cloth[b + 1] - cloth[a + 1]) + v * (cloth[c + 1] - cloth[a + 1]) - y;
-          if (high > 0) over = Math.min(over, high); else gap = Math.min(gap, -high);
-        }
+        const { over, under } = beside(cloth, faces, x, y, z);
+        gap = Math.min(gap, under);
         if (over < .015) sunk++;
       }
       assert.ok(sunk < .06 * all.length, `${label}: ${sunk} of ${all.length} points of the ${side} hand are just under the skirt`);
