@@ -23,7 +23,7 @@ import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
 import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
-import { dents, rememberFigure } from '../shared/own-geometry.mjs';
+import { dents, faces, rememberFigure } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
 import { checkNailForce, expectNames, reflexOf } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
@@ -343,6 +343,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
+      faces.set(figure, () => figure.updateOptics(entry, gaze));
       dents.get(figure)?.lift();
       const frame = shapeFace(entry);
       const state = optics?.update(entry);
@@ -484,6 +485,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        faces.set(figure, () => figure.updateOptics(entry, figure.state.gaze));
         ground = root.position.y;
         figure.followJoints();
         yield;

@@ -29,11 +29,14 @@ export function createThroat(mesh, positions, { neck, head }, family, unit) {
   }
   const { position } = mesh.geometry.attributes, base = Float32Array.from(ids.flatMap(i => [0, 1, 2].map(c => position.array[3 * i + c])));
   const height = HEIGHT[family] ?? HEIGHT.female, first = Math.min(...ids), last = Math.max(...ids);
-  let normals, still = true;
+  // Buffers with the throat at rest. A layer may give the mesh a copy of another.
+  const still = new WeakSet();
+  let normals;
   return amount => {
-    if (!ids.length || !amount && still) return;
-    still = !amount;
     const { position, normal: shared } = mesh.geometry.attributes;
+    if (!ids.length || !amount && (!normals || still.has(position))) return;
+    if (amount) still.delete(position);
+    else still.add(position);
     if (!normals) {
       const rest = shared.clone();
       mesh.geometry.setAttribute('normal', rest);

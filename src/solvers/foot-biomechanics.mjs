@@ -4,10 +4,10 @@
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { isAdult } from '../shared/grown.mjs';
-import { baseGeometry, copyShape, dents, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, dents, faces, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
@@ -71,12 +71,11 @@ function surface(mesh, tables, follow) {
     drawn[3 * n + k] = normal.getComponent(i, k);
     source.morphAttributes.normal?.forEach((target, m) => { drawn[3 * n + k] += (mesh.morphTargetInfluences?.[m] ?? 0) * target.getComponent(i, k); });
   } });
-  // Runs of vertices, with small gaps closed, so that little is sent.
-  const ids = points.map(({ i }) => i).sort((a, b) => a - b), ranges = [];
-  for (const i of ids) { const last = ranges.at(-1); if (last && 3 * i - last[0] - last[1] < 600) last[1] = 3 * i + 3 - last[0]; else ranges.push([3 * i, 3]); }
+  // Small gaps are closed, so that little is sent.
+  const ranges = runs(points.map(({ i }) => i), 200);
   let key;
-  const drawShape = (key, fromSource = false) => {
-    if (fromSource) copyShape(geometry, source);
+  const drawShape = (key, below) => {
+    if (below) copyShape(geometry, source, below);
     const { position: to, normal: turned } = geometry.attributes, after = key && at(key);
     const { position, normal } = source.attributes;
     // Triangles that bones fold against each other are not the ones of the bind pose.
@@ -116,18 +115,18 @@ function surface(mesh, tables, follow) {
       }
       turned.setXYZ(i, x, y, z);
     });
-    upload(to, fromSource ? undefined : ranges);
-    upload(turned, fromSource ? undefined : ranges);
+    for (const attribute of [to, turned]) for (const list of [ranges, below ?? []]) upload(attribute, list);
   };
-  mountGeometry(mesh, geometry, source, active => {
-    drawShape(active ? key : undefined, true);
+  mountGeometry(mesh, geometry, source, (active, below) => {
+    drawShape(active ? key : undefined, below);
     if (mesh.geometry === geometry) follow(mesh);
+    return [...ranges, ...below];
   });
   return {
     write(next) {
       key = next;
       drawShape(key);
-      shapeChanged(geometry);
+      shapeChanged(geometry, ranges);
       follow(mesh);
     },
     dispose() {
@@ -295,6 +294,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       dents.get(figure)?.lift();
       for (const one of surfaces.splice(0)) one.dispose();
       dents.get(figure)?.press();
+      if (!figure.disposed) faces.get(figure)?.();
       for (const hook of figure.plugins?.values() ?? []) hook.follow?.();
       followShoes();
     },
