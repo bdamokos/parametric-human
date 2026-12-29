@@ -73,21 +73,27 @@ function pressed(figure) {
   return 1000 * max(...[...reach.values()].map(({ left, right }) => right - left));
 }
 
-// How far a surface dips along the groin below the straight line across it, in millimetres.
-function dip(figure, material) {
-  const mesh = figure.lod[0].find(m => m.material.name === material), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()).y, size = figure.nativeHeight / 1.745, base = hip - .081 * size;
-  const point = new Vector3(), at = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).toArray()), ids = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array;
-  const front = (x, y) => {
-    let z = -Infinity;
+// The depth of every layer of a surface that faces the viewer in front, from the nearest on, at one place.
+function layersOf(figure, material) {
+  const mesh = figure.lod[0].find(m => m.material.name === material), ids = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array;
+  const point = new Vector3(), at = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).toArray());
+  return (x, y) => {
+    const depths = [];
     for (let f = 0; f < ids.length; f += 3) {
       const [a, b, c] = [0, 1, 2].map(k => at[ids[f + k]]), whole = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      if (!(whole > 1e-12)) continue;
       const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / whole, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / whole;
-      if (u >= 0 && v >= 0 && u + v <= 1) z = max(z, a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
+      if (u >= 0 && v >= 0 && u + v <= 1) depths.push(a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
     }
-    return z;
+    return depths.sort((a, b) => b - a);
   };
+}
+
+// How far a surface dips along the groin below the straight line across it, in millimetres.
+function dip(figure, material) {
+  const layers = layersOf(figure, material), size = sizeOf(figure), base = hipOf(figure) - .081 * size;
   const all = [.05, .06, .07].flatMap(u => [-1, 1].map(side => {
-    const beside = d => front(side * size * (u + .768 * d), base + size * (1.2 * (u - .03) - .64 * d));
+    const beside = d => layers(side * size * (u + .768 * d), base + size * (1.2 * (u - .03) - .64 * d))[0];
     return 1000 * ((beside(-.03) + beside(.03)) / 2 - beside(0));
   }));
   return all.reduce((sum, by) => sum + by) / all.length;
@@ -124,6 +130,19 @@ for (const file of folder ? await readdir(folder) : []) {
     const skin = dip(figure, contract.asset.materials.skin), cloth = dip(figure, 'Garment_bottom');
     assert.ok(skin > 8, `the skin dips ${skin} mm`);
     assert.ok(cloth < 3, `the cloth dips ${cloth} mm`);
+  });
+
+  // Fault: cloth cut on so narrow a fork folded over itself there, and a dark slit showed at every step.
+  test(file + ' keeps loose shorts in one layer at the fork', () => {
+    const figure = make({ ...HEAVY, level: 'live', wardrobe: ['basic_shorts'] });
+    figure.root.updateMatrixWorld(true);
+    const layers = layersOf(figure, 'Garment_bottom'), fork = hipOf(figure) - .088 * sizeOf(figure);
+    let twice = 0;
+    for (let i = 0; i < 15; i++) for (let j = 0; j < 15; j++) {
+      const [near, next] = layers(-.0295 + .0042 * i, fork - .0295 + .0042 * j);
+      if (near - next > .0005) twice++;
+    }
+    assert.ok(twice < 20, `double at ${twice} of 225 places`);
   });
 
   // Fault: the middle of the pelvis fell back behind the thighs, and left a shelf below the belly.

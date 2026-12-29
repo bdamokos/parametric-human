@@ -14,6 +14,10 @@ import { Y, Z, before, bell, chain } from './steps.mjs';
 const { abs, ceil, exp, floor, log, max, min } = Math, { clamp, lerp, smoothstep } = MathUtils;
 // Heights below the crotch, in metres of a body with size one.
 const ROW = .005, ABOVE = 6, ROWS = 76;
+// Where cloth is cut on open legs, from full to not at all, in metres below the crotch.
+const OPEN = [.015, .06];
+// How near to the middle a thigh may come in the bind pose, in metres.
+const HAIR = .00002;
 // How far into a thigh its inner side carries the flesh along.
 const REACH = .12;
 
@@ -109,8 +113,8 @@ export function* shapeThighs({ root, bones, meshes }, meta, identity, { bodyFat 
   const place = jointPlaces(bones, meta, identity), { all, finest } = skinMeshes(meshes), start = pointsNow(finest, identity), marks = landmarksOf(finest, start, place, meta.family);
   yield;
   const { size, crotch, male } = marks, soft = softness(identity, bodyFat?.distribution), steps = groinSteps(soft, bodyFat?.belly_fold ?? 0, marks), out = [0, 0, 0], lain = [0, 0, 0];
-  // Cloth lies across the fold.
-  const groin = chain(steps, marks), across = chain(steps.slice(0, -1), marks);
+  // Cloth lies across the fold, and spans most of the hollow between the belly and the thighs by itself.
+  const groin = chain(steps, marks), [[axis, middle], gather] = steps, across = chain([[axis, (u, v, w) => .4 * middle(u, v, w)], gather], marks);
   const shaped = from => {
     const by = new Float32Array(from.length), to = Float64Array.from(from), way = new Float32Array(from.length);
     for (let i = 0; i < from.length; i += 3) {
@@ -133,7 +137,12 @@ export function* shapeThighs({ root, bones, meshes }, meta, identity, { bodyFat 
       if (!(at > ABOVE - 4 && at < ROWS - 1)) continue;
       const k = max(ABOVE + 1, floor(at)), t = clamp(at - k, 0, 1), inner = lerp(close.inner[k], close.inner[k + 1], t), move = lerp(close.by[k], close.by[k + 1], t) * smoothstep(at, ABOVE - 4, ABOVE + 1);
       const u = abs(stand[2 * i]) / size, share = u < inner ? u / inner : 1 - smoothstep(u, inner, inner + REACH);
-      if (Number.isFinite(share)) by[3 * i] -= Math.sign(stand[2 * i]) * size * move * share;
+      if (!Number.isFinite(share)) continue;
+      // No point of one thigh goes over into the other.
+      const side = Math.sign(stand[2 * i]), x = side * to[3 * i], inwards = side * (max(x - size * move * share, min(x, HAIR * size)) - x);
+      by[3 * i] += inwards;
+      // Cloth has no room to turn round so narrow a fork. Its legs close by themselves there (`closeFork`).
+      way[3 * i] -= inwards * (1 - smoothstep((at - ABOVE) * ROW, ...OPEN));
     }
     yield;
     const [tilt] = turnedNormals(mesh, from, [by], identity);
