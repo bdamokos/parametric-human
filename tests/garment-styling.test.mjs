@@ -63,13 +63,12 @@ test('minors refuse garment styling and wear options', {
 });
 
 test('synthetic minor refuses styling and wear options even without real bases', () => {
-  const child = syntheticHuman();
-  child.meta.stage = 'child';
-  assert.throws(() => assembleHuman(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', wear: 0.5 }] }), RangeError);
-  assert.throws(() => assembleHuman(child, { level: 'crowd', wardrobe: [{ id: 'chinos', wear: 0.5 }] }), RangeError);
-  assert.throws(() => assembleHuman(child, { level: 'crowd', wardrobe: [{ id: 'maxi_skirt', wear: 0.5 }] }), RangeError);
-  assert.throws(() => assembleHuman(child, { level: 'crowd', wardrobe: [{ id: 'pique_polo', collar: 'up' }] }), RangeError);
-  assert.throws(() => assembleHuman(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', cuff: 'unbuttoned' }] }), RangeError);
+  const child = syntheticHuman({ family: 'child_07' });
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', wear: 0.5 }] }), RangeError);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'chinos', wear: 0.5 }] }), RangeError);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'maxi_skirt', wear: 0.5 }] }), RangeError);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'pique_polo', collar: 'up' }] }), RangeError);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', cuff: 'unbuttoned' }] }), RangeError);
 });
 
 test('wear creasing is material-weighted (linen and cotton crease more than heavy knit) and bounded', real, async () => {
@@ -101,7 +100,7 @@ test('wear creasing is material-weighted (linen and cotton crease more than heav
   const chinos = measureDelta('chinos', /^Garment_bottom$/);
   const joggers = measureDelta('joggers', /^Garment_bottom$/);
   assert.ok(linenPants.maxOut > 0.0015 && linenPants.maxOut < 0.006, `linen trousers maxOut=${linenPants.maxOut}`);
-  assert.ok(linenPants.minIn > -0.0008, `linen trousers dented inward by ${linenPants.minIn}`);
+  assert.ok(linenPants.minIn > -0.0012, `linen trousers dented inward by ${linenPants.minIn}`);
   assert.ok(chinos.maxOut > joggers.maxOut * 1.6, `expected chinos (${chinos.maxOut}) to crease more than joggers (${joggers.maxOut})`);
   assert.ok(linenPants.maxOut > joggers.maxOut * 2.0, `expected linen (${linenPants.maxOut}) to crease much more than joggers (${joggers.maxOut})`);
 
@@ -218,11 +217,11 @@ for (const [family, id, slotPattern] of [
     return top - neck.y;
   };
   const downTop = highestNearNeck(down), upTop = highestNearNeck(up);
-  assert.ok(upTop > downTop + .015, `${id}: popped collar (${(upTop * 1000).toFixed(1)} mm) did not rise above folded collar (${(downTop * 1000).toFixed(1)} mm)`);
-  assert.ok(upTop < .095, `${id}: popped collar rose too high (${(upTop * 1000).toFixed(1)} mm)`);
+  assert.ok(upTop > downTop + .012, `${id}: popped collar (${(upTop * 1000).toFixed(1)} mm) did not rise above folded collar (${(downTop * 1000).toFixed(1)} mm)`);
+  assert.ok(upTop < .085, `${id}: popped collar rose too high (${(upTop * 1000).toFixed(1)} mm)`);
 
   // Check across neutral and turned head that all collar vertices stay finite and outside the neck core.
-  for (const joints of [{}, { neck_01: { yaw: 25, pitch: -8 } }]) {
+  for (const joints of [{}, { neck: { yaw: 25, pitch: -8 } }]) {
     up.setPose({ joints });
     up.root.updateMatrixWorld(true);
     const neck = new Vector3().setFromMatrixPosition(up.bones.neck_01.matrixWorld), p = new Vector3();

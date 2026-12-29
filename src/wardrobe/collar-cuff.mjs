@@ -2,7 +2,7 @@
 // `enableWardrobeStyling()` so the default bundle stays unchanged.
 import { Color, MathUtils, Vector3 } from 'three';
 import { made } from '../shared/pose-grid.mjs';
-import { shade, pressStud } from './coat-details.mjs';
+import { pressStud, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
 import { neckRadius } from './coat-lapel-shirt.mjs';
@@ -48,9 +48,19 @@ export function fitPoppedCollar(mesh, { figure, neck }) {
   }
 }
 
-// Popped ribbed polo collar: stands up around the back and sides of the neck,
-// flaring softly outward clear of the throat and jaw, with the pale tipping
-// stripe near the upper rim and both inner and outer faces.
+// Natural radial profile for a turned-up collar: follows the neck cylinder
+// closely at back and sides with a gentle convex roll and slight inward turn
+// at the rim, opening softly outward only near the front collar points.
+function collarFlare(v, front, a, baseFlare = .0025, frontFlare = .0075) {
+  const backRoll = baseFlare * sin(PI * v) + .0016 * v * (1 - .55 * v * v);
+  const tipOpen = frontFlare * front * v ** 1.15;
+  const wave = .0008 * sin(3 * a + .5) * sin(PI * v);
+  return backRoll + tipOpen + wave;
+}
+
+// Popped ribbed polo collar: stands up cleanly around the back and sides of the
+// neck, keeping the pale tipping stripe near the upper rim with both inner and
+// outer faces.
 export function poppedPoloCollar(ctx) {
   const { grid, level, neck, trim } = ctx;
   const at = neckline(ctx), radius = neckRadius(ctx), half = level ? 24 : 40;
@@ -58,10 +68,10 @@ export function poppedPoloCollar(ctx) {
     const side = i < half ? -1 : 1, t = 1 - abs(i - half) / half;
     const a = side * lerp(.055, PI, t), out = radial(a);
     const base = at(a, .005, .001), seam = at(a, 0, 0);
-    const rise = .009 * smoothstep(abs(a), 0, .6);
+    const rise = .008 * smoothstep(abs(a), 0, .6);
     const origin = neck.clone().setY(seam.y + rise);
-    const room = lerp(.009, level ? .007 : .005, smoothstep(abs(a), .85, 1.32));
-    const reach = min(hypot(seam.x, seam.z - neck.z) + .004, radius(origin, out) + room);
+    const room = lerp(.008, level ? .0065 : .0045, smoothstep(abs(a), .85, 1.32));
+    const reach = min(hypot(seam.x, seam.z - neck.z) + .003, radius(origin, out) + room);
     const top = origin.addScaledVector(out, reach);
     return { base, top, out, a, t, side };
   });
@@ -71,17 +81,16 @@ export function poppedPoloCollar(ctx) {
       stations[i].top = prev[i].clone().lerp(prev[i - 1].clone().lerp(prev[i + 1], .5), .5);
     }
   }
-  const rows = level ? 8 : 12, depth = .0024;
+  const rows = level ? 8 : 12, depth = .0022;
   const edge = shade(trim, .70), inside = shade(trim, .78);
   function point(u, v, h = 0) {
     const { base, top, out, a, t, side } = stations[Math.round(u * 2 * half)];
     if (v <= .15) return base.clone().lerp(top, v / .15).addScaledVector(out, h);
     const w = (v - .15) / .85;
-    // Slightly higher at sides/back (~4.6 cm), tapering gently toward the front tips.
-    const asym = .0016 * side * (1 - t);
-    const tall = lerp(.033, .047, smoothstep(t, 0, .52)) + asym;
-    // Gentle outward flare + subtle organic wave so the rim clears the jaw cleanly.
-    const flare = (.006 + .013 * (1 - t) ** 1.45) * w ** 1.3 + .0026 * sin(PI * w) + .0014 * sin(3 * a + .6) * w;
+    const front = 1 - smoothstep(abs(a), .12, .95);
+    const asym = .0010 * side * front;
+    const tall = lerp(.026, .038, smoothstep(t, 0, .48)) + asym;
+    const flare = collarFlare(w, front, a, .0024, .0065);
     const p = top.clone();
     p.y += tall * w;
     p.addScaledVector(out, flare + h);
@@ -95,24 +104,23 @@ export function poppedPoloCollar(ctx) {
 }
 
 // Popped Oxford shirt collar leaf: continues upward from the neckband stand
-// with gentle outward flare and subtle left/right lived-in asymmetry.
+// cleanly around the neck with soft outward turn at the front points.
 export function poppedOxfordLeaf(ctx, cut, pattern, dye, trim) {
   const { grid, level, simple } = ctx;
-  const { s, start, join } = pattern;
+  const { s, start, join, closed } = pattern;
   const fine = !level && !simple, cols = fine ? 48 : 24, rows = fine ? 14 : 8;
-  const depth = .0016;
+  const depth = .0015;
   function leaf(u, v, h = 0) {
     const t = u * (.52 + .48 * u), a = lerp(start, PI, t), angle = s * a;
     const dir = radial(angle), root = join(a);
-    const front = 1 - smoothstep(a, start, 1.15);
-    const asym = s > 0 ? .0014 : -.0010;
-    const tall = lerp(.036, .039, smoothstep(a, start, 1.35)) + asym * front;
-    const flare = (.006 + .015 * front) * v ** 1.3 + .0024 * sin(PI * v) + .0013 * sin(3 * angle + .45 * s) * v;
+    const front = 1 - smoothstep(a, start, 1.05);
+    const asym = s > 0 ? .0010 : -.0008;
+    const tall = lerp(.025, .029, smoothstep(a, start, 1.25)) + asym * front;
+    const flare = collarFlare(v, front, angle, .0020, closed ? .0045 : .0078);
     const p = root.clone();
     p.y += tall * v;
     p.addScaledVector(dir, flare + h);
-    // Ease the leading point slightly forward along the open throat.
-    p.x += s * .0025 * front * v;
+    if (!closed) p.x += s * .0020 * front * v;
     return p;
   }
   grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
@@ -129,11 +137,11 @@ export function poppedShirtCollar(ctx, at, { dye, start }) {
   const edge = shade(dye, .69), inside = shade(dye, .80);
   for (const side of [-1, 1]) {
     const leaf = (t, v, h = 0) => {
-      const u = t * (.48 + .52 * t), angle = side * lerp(start, PI, u);
+      const u = t * (.48 + .52 * t), a = lerp(start, PI, u), angle = side * a;
       const root = at(angle, .003, .003), dir = radial(angle);
-      const front = 1 - smoothstep(u, 0, .42);
-      const tall = lerp(.039, .050, smoothstep(u, 0, .42)) + (side > 0 ? .0014 : -.0010) * front;
-      const flare = (.007 + .016 * front) * v ** 1.25 + .0025 * sin(PI * v) + .0014 * sin(3 * angle + .5) * v;
+      const front = 1 - smoothstep(a, start, 1.0);
+      const tall = lerp(.029, .038, smoothstep(u, 0, .45)) + (side > 0 ? .0010 : -.0008) * front;
+      const flare = collarFlare(v, front, angle, .0024, .0075);
       const p = root.clone();
       p.y += tall * v;
       p.addScaledVector(dir, flare + h);
@@ -150,7 +158,7 @@ export function poppedShirtCollar(ctx, at, { dye, start }) {
 export function poppedCasualCollar(ctx, { start, cloth, thread }) {
   const { grid, level, simple } = ctx;
   const fine = !level && !simple, cols = fine ? 32 : 18, rows = fine ? 12 : 7;
-  const at = collarEdge(ctx), depth = .0032;
+  const at = collarEdge(ctx), depth = .0030;
   function stand(a, v) {
     const p = at(a, .018 * (1 - v), .0038);
     p.y += .007 * v;
@@ -159,17 +167,17 @@ export function poppedCasualCollar(ctx, { start, cloth, thread }) {
   grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
   for (const s of [-1, 1]) {
     const leaf = (u, v, h = 0) => {
-      const t = u * (.50 + .50 * u), a = s * lerp(start, PI, t), dir = radial(a);
-      const front = 1 - smoothstep(abs(a), .55, 1.35);
-      const tall = lerp(.042, .053, smoothstep(t, 0, .42)) + (s > 0 ? .0016 : -.0012) * front;
-      const flare = (.009 + .018 * front) * v ** 1.25 + .0028 * sin(PI * v) + .0016 * sin(3 * a + .4) * v;
-      const p = stand(a, 1);
+      const t = u * (.50 + .50 * u), a = lerp(start, PI, t), angle = s * a, dir = radial(angle);
+      const front = 1 - smoothstep(a, start, 1.05);
+      const tall = lerp(.032, .041, smoothstep(t, 0, .45)) + (s > 0 ? .0012 : -.0009) * front;
+      const flare = collarFlare(v, front, angle, .0032, .0090);
+      const p = stand(angle, 1);
       p.y += tall * v;
       p.addScaledVector(dir, flare + h);
       return p;
     };
     grid(cols, rows, (u, v) => leaf(u, v, 0), (u, v) =>
-      shade(cloth, !u || v === 1 ? .84 : 1 + .08 * sin(PI * v)));
+      shade(cloth, !u || v === 1 ? .84 : 1 + .075 * sin(PI * v)));
     grid(cols, rows, (u, v) => leaf(u, v, -depth), shade(cloth, .76), { under: true });
     grid(cols, 2, (u, v) => leaf(u, 1, -depth * v), (_, v) => shade(cloth, .94 - .36 * v));
     grid(2, rows, (u, v) => leaf(0, v, -depth * u), u => shade(cloth, .94 - .36 * u));
@@ -181,13 +189,15 @@ export function poppedCasualCollar(ctx, { start, cloth, thread }) {
 }
 
 // Unbuttoned barrel cuffs on long-sleeve woven shirts and jackets:
-// relaxes and widens the wrist opening asymmetrically (widest at the ulnar
-// vent) and sews an open parted cuff band with button and buttonhole.
+// shortens the sleeve shell to the cuff seam and sews a single clean, parted
+// barrel cuff band with inner lining, button, and buttonhole (zero double ring).
 export function unbuttonedCuff(spec, options) {
   const state = readCuff(options);
   if (state !== 'unbuttoned' || options.sleeves !== undefined) return spec;
   const { shape, decorate } = spec;
-  const width = .052, denim = spec.weave === 'denim', canvas = spec.weave === 'canvas';
+  const fullSleeve = spec.sleeve ?? .95;
+  const shortSleeve = max(.68, fullSleeve - .145);
+  const denim = spec.weave === 'denim', canvas = spec.weave === 'canvas';
   const studColor = denim ? new Color(0xb77b49) : canvas ? new Color(0x544e3e) : null;
 
   function armFrame(arm) {
@@ -198,34 +208,37 @@ export function unbuttonedCuff(spec, options) {
 
   return {
     ...spec,
+    sleeve: shortSleeve,
     unbuttonedCuff: true,
     shape(ctx) {
       shape?.(ctx);
       const { position } = ctx.geometry.attributes;
-      const arms = sleeveData(ctx.figure, spec).map(armFrame);
+      const arms = sleeveData(ctx.figure, { ...spec, sleeve: shortSleeve }).map(armFrame);
       const p = new Vector3(), rel = new Vector3();
       for (const arm of arms) {
-        const { sign, elbow, axis, across, front, cuff } = arm;
+        const { sign, elbow, axis, across, front, cuff: seamAt } = arm;
         const ventAngle = sign > 0 ? -1.15 : 1.15;
-        const asym = sign > 0 ? 1.06 : .94;
+        const asym = sign > 0 ? 1.05 : .95;
         for (let i = 0; i < position.count; i++) {
           p.fromBufferAttribute(position, i);
           if (p.x * sign <= 0) continue;
           rel.subVectors(p, elbow);
           const t = rel.dot(axis);
-          const d = cuff - t;
-          if (d < -.015 || d > .095) continue;
+          const d = seamAt - t;
+          if (d < -.012 || d > .075) continue;
           const x = rel.dot(across), z = rel.dot(front), r = hypot(x, z);
           if (r < .01 || r > .11) continue;
           const q = atan2(z, x);
-          const end = 1 - smoothstep(d, .005, .090);
-          // Flare widest near the outer/ulnar placket slit where the cuff unfastens.
+          const nearSeam = 1 - smoothstep(d, .002, .070);
+          // Relax the lower forearm slightly just above the cuff seam so cloth
+          // transitions smoothly into the parted cuff without pinching.
           const vent = .5 + .5 * cos(q - ventAngle);
-          const flare = (.006 + .0085 * vent ** 1.4) * asym * end;
-          const droop = .0038 * asym * (.5 - .5 * sin(q)) * end;
-          const scale = (r + flare) / r;
+          const ease = (.0025 + .0040 * vent) * asym * nearSeam;
+          // Tuck the very rim cleanly inside the top seam of the barrel cuff.
+          const tuckIn = -.0018 * (1 - smoothstep(d, 0, .012));
+          const scale = (r + ease + tuckIn) / r;
           p.copy(elbow)
-            .addScaledVector(axis, t + droop)
+            .addScaledVector(axis, t)
             .addScaledVector(across, x * scale)
             .addScaledVector(front, z * scale);
           position.setXYZ(i, p.x, p.y, p.z);
@@ -235,23 +248,27 @@ export function unbuttonedCuff(spec, options) {
     * decorate(ctx) {
       yield* made(decorate?.(ctx));
       const { grid, level, simple, main, trim } = ctx;
-      const fine = !level && !simple, cols = fine ? 36 : 20, rows = fine ? 6 : 4;
-      const arms = sleeveData(ctx.figure, spec).map(armFrame);
+      const fine = !level && !simple, cols = fine ? 40 : 22, rows = fine ? 8 : 5;
+      const shortArms = sleeveData(ctx.figure, { ...spec, sleeve: shortSleeve }).map(armFrame);
+      const fullArms = sleeveData(ctx.figure, { ...spec, sleeve: fullSleeve });
       const { position } = ctx.geometry.attributes;
       const p = new Vector3(), rel = new Vector3();
 
-      for (const arm of arms) {
-        const { sign, elbow, axis, across, front, cuff } = arm;
+      for (let aIdx = 0; aIdx < shortArms.length; aIdx++) {
+        const arm = shortArms[aIdx], targetCuff = fullArms[aIdx].cuff;
+        const { sign, elbow, axis, across, front, cuff: seamAt } = arm;
         const ventAngle = sign > 0 ? -1.15 : 1.15;
         const asym = sign > 0 ? 1.05 : .95;
-        // Measure the relaxed sleeve radius around the cuff zone.
-        const bins = 24, rad = new Float64Array(bins).fill(.038);
+
+        // Measure the sleeve perimeter right at the cuff seam so the barrel cuff
+        // joins seamlessly onto the sleeve with zero step or gap.
+        const bins = 24, rad = new Float64Array(bins).fill(.036);
         for (let i = 0; i < position.count; i++) {
           p.fromBufferAttribute(position, i);
           if (p.x * sign <= 0) continue;
           rel.subVectors(p, elbow);
-          const t = rel.dot(axis), d = cuff - t;
-          if (d < -.01 || d > width + .015) continue;
+          const t = rel.dot(axis), d = seamAt - t;
+          if (d < -.008 || d > .028) continue;
           const x = rel.dot(across), z = rel.dot(front), r = hypot(x, z);
           if (r > .11) continue;
           const b = ((Math.round((atan2(z, x) / (2 * PI) + 1) * bins)) % bins + bins) % bins;
@@ -263,28 +280,37 @@ export function unbuttonedCuff(spec, options) {
           return lerp(smooth[i % bins], smooth[(i + 1) % bins], w);
         };
 
-        // Open barrel cuff wrapping from one side of the parted vent around to the
-        // other, with the upper tab flaring gently outward at the open corner.
-        const gap = .16; // angular parting at the vent
+        // Single clean barrel cuff from just above seamAt down to targetCuff,
+        // parting naturally at the ulnar vent with flared outer corner.
+        const startT = seamAt - .009;
+        const endT = targetCuff + .004;
+        const gap = .20;
         const span = 2 * PI - gap;
+        const depth = .0022;
         const cuffPoint = (u, v, h = 0) => {
           const q = ventAngle + gap * .5 + u * span;
-          // Both open ends flare gently away from the wrist, upper end slightly more.
-          const openStart = 1 - smoothstep(u, 0, .14);
-          const openEnd = smoothstep(u, .84, 1);
-          const lift = .0024 + (.0065 * openEnd + .0032 * openStart) * asym * (.35 + .65 * v) + h;
-          const t = cuff - width * (1 - v) + .003 * asym * openEnd * v;
-          const r = radiusAt(q) + lift;
+          const openStart = 1 - smoothstep(u, 0, .16);
+          const openEnd = smoothstep(u, .82, 1);
+          // Snug at the top seam (v=0), opening and flaring gently toward the wrist rim (v=1).
+          const flare = (.0020 + (.0075 + .0085 * openEnd + .0038 * openStart) * v ** 1.15) * asym;
+          const droop = .0032 * asym * (.5 - .5 * sin(q)) * v + .0022 * asym * openEnd * v;
+          const t = lerp(startT, endT, v) + droop;
+          const r = radiusAt(q) + flare + h;
           return elbow.clone()
             .addScaledVector(axis, t)
             .addScaledVector(across, r * cos(q))
             .addScaledVector(front, r * sin(q));
         };
-        const cuffDye = main.clone().lerp(trim, .08), inside = shade(cuffDye, .74), rim = shade(cuffDye, .82);
+
+        const cuffDye = main.clone().lerp(trim, .06), inside = shade(cuffDye, .74), rim = shade(cuffDye, .84);
         grid(cols, rows, (u, v) => cuffPoint(u, v, 0), (u, v) =>
           v === 0 || v === 1 || u === 0 || u === 1 ? rim : cuffDye);
-        grid(cols, rows, (u, v) => cuffPoint(u, v, -.0020), inside, { under: true });
-        grid(cols, 2, (u, v) => cuffPoint(u, 1, -.0020 * v), (_, v) => shade(cuffDye, .92 - .25 * v));
+        grid(cols, rows, (u, v) => cuffPoint(u, v, -depth), inside, { under: true });
+        // Close the wrist rim and both open-vent end edges so the cuff has real cloth thickness.
+        grid(cols, 2, (u, v) => cuffPoint(u, 1, -depth * v), (_, v) => shade(cuffDye, .92 - .24 * v));
+        for (const endU of [0, 1]) {
+          grid(2, rows, (u, v) => cuffPoint(endU, v, -depth * u), u => shade(cuffDye, .90 - .22 * u));
+        }
 
         // Button on the inner open tab, buttonhole on the outer flared tab.
         const atTab = (u0, v0) => (dx, dy, h = 0) => {
@@ -296,11 +322,11 @@ export function unbuttonedCuff(spec, options) {
           return o.addScaledVector(du, dx).addScaledVector(dv, dy).addScaledVector(n, h);
         };
         if (studColor) {
-          pressStud(ctx, atTab(.06, .52), .0058, studColor);
+          pressStud(ctx, atTab(.06, .56), .0056, studColor);
         } else {
-          sewButton(ctx, atTab(.06, .52), .0048, 'pearl', sign * .4);
+          sewButton(ctx, atTab(.06, .56), .0046, 'pearl', sign * .4);
         }
-        buttonhole(ctx, atTab(.94, .52), cuffDye, .012, .0018);
+        buttonhole(ctx, atTab(.94, .56), cuffDye, .012, .0018);
         yield;
       }
     },

@@ -114,11 +114,11 @@ function cuffCrease(left, d, q, phase, crisp) {
 
 // Waistband / lower-torso gathers and subtle lived-in drape asymmetry.
 function torsoCrease(x, h, z, frontZ, width, tucked, phase, crisp) {
-  if (h < .012 || h > .26) return [0, 0];
+  if (h < .024 || h > .27) return [0, 0];
   const w = 1 - .22 * crisp;
   const nx = x / max(.12, width);
-  const waistFade = smoothstep(h, .012, .034) * (1 - smoothstep(h, .11, .21));
-  const midFade = smoothstep(h, .06, .11) * (1 - smoothstep(h, .18, .26));
+  const waistFade = smoothstep(h, .024, .054) * (1 - smoothstep(h, .12, .22));
+  const midFade = smoothstep(h, .06, .11) * (1 - smoothstep(h, .19, .27));
   const frontMask = smoothstep(z - frontZ, -.06, .04);
   const backMask = smoothstep(frontZ - z, .02, .10);
   // Leave the placket centre and armhole flanks undisturbed.
@@ -164,7 +164,7 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
   const phase = seedOf(weave, slot);
   const frontZ = ctx.shoulder.z, width = ctx.shoulder.x;
   const p = new Vector3(), n = new Vector3(), rel = new Vector3();
-  const maxLift = .0033 * strength, shadeAmp = .095 * wear * tone;
+  const maxLift = .0038 * strength, shadeAmp = .125 * wear * tone;
   let moved = false;
 
   for (let i = 0; i < position.count; i++) {
@@ -241,7 +241,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
   });
   const phase = seedOf(weave, 'top');
   const p = new Vector3(), rel = new Vector3();
-  const maxLift = .0030 * strength, shadeAmp = .090 * wear * tone;
+  const maxLift = .0038 * strength, shadeAmp = .130 * wear * tone;
   const moved = new Uint8Array(cloth);
 
   for (let i = 0; i < cloth; i++) {
@@ -398,7 +398,7 @@ export function wearTrouserPoint(spec, fit, wear, left, t, d, s, h, drop) {
 
   const mask = waistFade * hemFade;
   return {
-    fullness: clamp(mask * .0034 * strength * lift, -.0004, .0052),
+    fullness: clamp(mask * .0034 * strength * lift, -.0002, .0052),
     light: clamp(1 + mask * .095 * wear * tone * shade, .84, 1.08),
   };
 }
