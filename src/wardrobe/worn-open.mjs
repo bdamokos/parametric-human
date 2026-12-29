@@ -459,25 +459,28 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
   const p = new Vector3(), q = new Vector3(), r = new Vector3(), undo = [], bare = shownNeck(figure, neck);
   const shells = beneath(0).filter(mesh => !mesh.userData.coatInsert), base = profile(shells, 0), { sunk, turnedIn } = sunken(beneath(0), neck, rim);
+  // Raised arms draw a long coat up over the hips. Under the hem of a short one the top
+  // comes out as it is, over the trousers.
+  const low = max(belt - .05, min(belt + .02, hem + .05));
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
     // The shell lies further in than the collar and the pockets that are sewn to it.
     const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
-      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
+      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, low, low + .06);
       if (!share || arm[i] > .9) continue;
       const far = hypot(p.x, p.z - neck.z);
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.
       // It goes back slowly, or a ledge shows in the gap. Near the shoulder a raised
       // arm draws the layers together, and it goes back at once.
-      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.080, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      const deep = .036 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.080, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
       // A raised arm draws the inner layer forward near the shoulder.
       const shoulderRoom = .016 * MathUtils.smoothstep(p.y, shoulder.y - .24, shoulder.y - .10);
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
       // because a raised arm drapes the two layers differently.
       const hole = smoothstep(arm[i], .02, .25);
-      if (hole) tuck(q.copy(p), .026 + layer);
+      if (hole) tuck(q.copy(p), .034 + layer);
       if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom + layer, share * (1 - above), layer ? null : base);
       if (above) {
         // Around the neck it goes in under the edge of the coat, and a collar rises

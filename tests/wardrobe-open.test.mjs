@@ -12,7 +12,7 @@ import { placed } from './support/showing.mjs';
 enableWardrobeStyling();
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 480;
-const dress = async (family, wardrobe, level = 'preview') => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level });
+const dress = async (family, wardrobe, level = 'preview', age) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level, ...age && { age } });
 
 // How much of the top comes through the coat, in cm², seen from `turn` degrees
 // to the wearer's left: where it is in front and the outer side of the coat
@@ -98,6 +98,23 @@ for (const [family, coat, top] of [['female', 'peacoat', 'breton'], ['male', 'de
     for (const turn of [0, 35, -35, 65, -65]) {
       const { cut } = sight(figure, turn);
       assert.ok(cut < 8, `from ${turn}°: ${cut.toFixed(0)} cm of cut edge in sight`);
+    }
+  });
+}
+
+// Raised arms draw the coat up over the hips and the armholes. A top that lay too
+// close beneath it there showed in patches above the pockets and on the chest.
+for (const [family, top] of [['female', 'breton'], ['female', 'oxford_shirt'], ['female', 'camp_shirt'], ['male', 'breton']]) {
+  test(`${top} stays beneath the open cardigan of the ${family} figure with raised arms`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: 'cardigan', open: 1 }, top, 'chinos', 'derby'], 'live', 34);
+    t.after(() => figure.dispose());
+    const both = turn => ({ shoulder_l: turn, shoulder_r: turn });
+    for (const [name, joints] of Object.entries({ 'out to the side': both({ abduct: 85 }), 'to the front': both({ raise: 90 }), 'one hand up': { shoulder_r: { raise: 60 }, elbow_r: { flex: 120 } } })) {
+      figure.setPose({ surfaceY: 0, joints });
+      for (const turn of [0, 35, -35, 60, -60]) {
+        const { through } = sight(figure, turn);
+        assert.ok(through < 6, `${name}, from ${turn}°: ${through.toFixed(1)} cm² of the ${top} comes through`);
+      }
     }
   });
 }
