@@ -1416,6 +1416,10 @@
     "./solvers/composer": [
       "createMotionComposer"
     ],
+    "./solvers/chain": [
+      "ChainError",
+      "planChain"
+    ],
     "./solvers/scapulohumeral": [
       "shoulderYield",
       "SHOULDER_STRETCH",
