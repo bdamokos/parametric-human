@@ -35,7 +35,24 @@ function reader(mesh) {
 const m = new Matrix4(), n = new Matrix4();
 // Points of a mesh in the space `into` gives, with morphs and skinning.
 export function readPoints(r, into) {
-  const { mesh, geometry, count, joints, weights, bones, points } = r, { array, itemSize } = geometry.attributes.position;
+  const { mesh, geometry, count, joints, weights, bones, points } = r, { array, itemSize, version } = geometry.attributes.position;
+  if (bones) {
+    const { skeleton } = mesh, rows = r.rows ??= new Float64Array(12 * bones.length), shape = version + ' ' + (mesh.morphTargetInfluences ?? '');
+    // Asked again in the shape it had, with every joint where it was, a mesh has the points it had.
+    // Whoever moves its points says so with `needsUpdate`, which counts the version up.
+    let moved = r.shape !== shape || r.array !== array;
+    r.shape = shape;
+    r.array = array;
+    // The mesh hangs in the figure's root, so its own matrix cancels out.
+    bones.forEach((bone, b) => {
+      const e = m.multiplyMatrices(into, bone.matrixWorld).multiply(n.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix)).elements;
+      for (let k = 0; k < 3; k++) for (let c = 0, at = 12 * b + 4 * k; c < 4; c++, at++) {
+        if (rows[at] !== e[4 * c + k]) moved = true;
+        rows[at] = e[4 * c + k];
+      }
+    });
+    if (!moved) return points;
+  }
   if (itemSize === 3 && array.length === 3 * count) points.set(array);
   else for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) points[3 * i + k] = geometry.attributes.position.getComponent(i, k);
   (geometry.morphAttributes.position ?? []).forEach((target, t) => {
@@ -54,12 +71,7 @@ export function readPoints(r, into) {
     }
     return points;
   }
-  const { skeleton } = mesh, rows = r.rows ??= new Float64Array(12 * bones.length);
-  // The mesh hangs in the figure's root, so its own matrix cancels out.
-  bones.forEach((bone, b) => {
-    const e = m.multiplyMatrices(into, bone.matrixWorld).multiply(n.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix)).elements;
-    for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) rows[12 * b + 4 * k + c] = e[4 * c + k];
-  });
+  const { rows } = r;
   for (let i = 0; i < count; i++) {
     const x = points[3 * i], y = points[3 * i + 1], z = points[3 * i + 2];
     let a = 0, b = 0, c = 0;

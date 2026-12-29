@@ -268,6 +268,33 @@ function palmContact(human, reader, side, partner, other) {
   return { gap, angle };
 }
 
+// A reader keeps the points of a mesh that stands as it stood. This fails when it
+// keeps them although a joint, the face or the space has changed: hands would
+// then lie on the surface of an earlier pose.
+test('a surface that is read again is the surface as it stands now', { skip }, () => couple(...cast[0], a => {
+  const kept = createSurfaceReader(a), centre = new Vector3(0, 0, .08);
+  const read = (reader, bone, wanted) => reader.around(bone, centre, .3, new Set(), wanted).map(({ kind, faces, vertices, points }) => [kind, faces.length, Array.from(vertices, k => [points[3 * k], points[3 * k + 1], points[3 * k + 2]])]);
+  const same = (bone, when) => {
+    const now = read(createSurfaceReader(a), bone);
+    assert.ok(now.some(([kind, faces]) => kind === 'skin' && faces > 300), `skin round ${bone} ${when}`);
+    assert.deepEqual(read(kept, bone), now, `round ${bone} ${when}`);
+  };
+  a.setPose({ surfaceY: 0 });
+  same('spine_03', 'at first');
+  same('spine_03', 'again, with nothing moved');
+  same('head', 'from another joint');
+  a.setPose({ surfaceY: 0, joints: { spine: { lean: 25 } } });
+  same('spine_03', 'after a bow');
+  a.setPose({ surfaceY: 0, joints: { spine: { lean: 25 } }, morphs: { smile: .5, blink: .9 } });
+  same('head', 'after a smile');
+  a.bones.upperarm_l.rotateZ(.4);
+  a.root.updateMatrixWorld(true);
+  same('upperarm_l', 'after an arm turned by hand');
+  same('spine_03', 'beside that arm');
+  const skin = kind => kind === 'skin';
+  assert.deepEqual(read(kept, 'spine_03', skin), read(createSurfaceReader(a), 'spine_03').filter(([kind]) => skin(kind)), 'only the kind that is asked for');
+}));
+
 for (const [one, two] of cast) test(`a hug of ${one[1]} and ${two[1]} touches with hands and chests and goes into nobody`, { skip }, check => couple(one, two, (a, b) => {
   const plan = planClosePose(a, b, { kind: 'embrace', at: { x: 1, z: -2, yaw: 70 } }), readers = [a, b].map(createSurfaceReader);
   const failures = [], mm = n => (1000 * n).toFixed(1);
