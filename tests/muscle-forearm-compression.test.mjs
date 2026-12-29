@@ -217,6 +217,28 @@ for (const family of ['male', 'female']) {
     const ref = measureBandRatios(human, body, verts, 'l');
 
     // 1. setPose across -85..+85 deg: wrist radius collapse must be eliminated (surviving updateMatrixWorld!)
+    //    and the distal carpal blend zone (t in [1.00, 1.12]) must stay continuous with no step ridge.
+    const idx = new Map(human.skeleton.bones.map((b, i) => [b.name, i]));
+    const atBind = name => new Vector3().setFromMatrixPosition(human.skeleton.boneInverses[idx.get(name)].clone().invert());
+    const elbowB = atBind('lowerarm_l'), wristB = atBind('hand_l');
+    const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
+    const lowerI = idx.get('lowerarm_l');
+    const carpalVerts = [];
+    {
+      const { position, skinIndex, skinWeight } = body.geometry.attributes;
+      const p = new Vector3();
+      for (let i = 0; i < position.count; i++) {
+        Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+        const rel = p.clone().sub(elbowB);
+        const t = rel.dot(dirB) / lenB;
+        const r = rel.clone().addScaledVector(dirB, -t * lenB).length();
+        if (t >= 1.0 && t <= 1.12 && r < 0.12 && p.x > 0) {
+          let wl = 0;
+          for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === lowerI) wl += skinWeight.getComponent(i, k);
+          if (wl > 0.05) carpalVerts.push({ i, rBind: r });
+        }
+      }
+    }
     for (const deg of [-85, -45, 45, 85]) {
       tissue.clear();
       human.setPose({ joints: { elbow_l: { flex: 80 }, wrist_l: { twist: deg } } });
@@ -229,6 +251,19 @@ for (const family of ['male', 'female']) {
       assert.ok(after[9].mean >= 0.985, `${family} setPose ${deg} deg wrist mean ratio ${after[9].mean}`);
       assert.ok(after[9].min >= 0.96, `${family} setPose ${deg} deg wrist min ratio ${after[9].min}`);
       assert.ok(Math.abs(after[0].mean - ref[0].mean) < 0.025, `${family} elbow silhouette drifted at ${deg} deg`);
+      if (carpalVerts.length) {
+        const eW = new Vector3().setFromMatrixPosition(human.bones.lowerarm_l.matrixWorld);
+        const wW = new Vector3().setFromMatrixPosition(human.bones.hand_l.matrixWorld);
+        const dW = wW.clone().sub(eW).normalize();
+        const p = new Vector3();
+        let sum = 0;
+        for (const v of carpalVerts) {
+          body.getVertexPosition(v.i, p).applyMatrix4(body.matrixWorld);
+          const rel = p.sub(eW);
+          sum += rel.addScaledVector(dW, -rel.dot(dW)).length() / v.rBind;
+        }
+        assert.ok(sum / carpalVerts.length >= 0.96, `${family} carpal blend zone stepped at ${deg} deg: ${sum / carpalVerts.length}`);
+      }
     }
 
     // 2. hand-ik extreme pronation (+85 deg): proximal elbow pinch eliminated

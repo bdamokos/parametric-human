@@ -654,15 +654,20 @@ function analyzeMesh(mesh, anatomy) {
     // Bind-pose position after identity morphs, before skinning.
     Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(bindMatrix);
 
-    let wForeL = 0, wForeR = 0, wUpperL = 0, wUpperR = 0, wShoulderL = 0, wShoulderR = 0;
+    let wForeL = 0, wForeR = 0, wLowerL = 0, wLowerR = 0, wUpperL = 0, wUpperR = 0, wShoulderL = 0, wShoulderR = 0;
     let wNeck = 0, wThighL = 0, wThighR = 0, wCalfL = 0, wCalfR = 0, wSeat = 0, wBack = 0;
 
     for (let k = 0; k < 4; k++) {
       const b = skinIndex.getComponent(i, k);
       const w = skinWeight.getComponent(i, k);
       if (!w) continue;
-      if (boneRole.forearmSide[b] === 0) wForeL += w;
-      else if (boneRole.forearmSide[b] === 1) wForeR += w;
+      if (boneRole.forearmSide[b] === 0) {
+        wForeL += w;
+        if (boneRole.forearmKind[b] !== 2) wLowerL += w;
+      } else if (boneRole.forearmSide[b] === 1) {
+        wForeR += w;
+        if (boneRole.forearmKind[b] !== 2) wLowerR += w;
+      }
       if (boneRole.upperArmSide[b] === 0) wUpperL += w;
       else if (boneRole.upperArmSide[b] === 1) wUpperR += w;
       if (boneRole.shoulderSide[b] === 0) wShoulderL += w;
@@ -676,20 +681,22 @@ function analyzeMesh(mesh, anatomy) {
       if (boneRole.back[b]) wBack += w;
     }
 
-    // 1. Forearm twist vertices (elbow -> wrist)
+    // 1. Forearm twist vertices (elbow -> wrist, extending across the entire
+    //    lowerarm-to-hand blend zone so no cutoff ridge can form at the wrist crease)
     for (const [sideIdx, [s]] of SIDES.entries()) {
       const wFore = sideIdx === 0 ? wForeL : wForeR;
+      const wLower = sideIdx === 0 ? wLowerL : wLowerR;
       const seg = limbs[s].forearm;
-      if (wFore > 0.05 && seg) {
+      if ((wLower > 0.001 || wFore > 0.05) && seg) {
         rel.subVectors(p, seg.start);
         const t = rel.dot(seg.along) / seg.len;
         radVec.copy(rel).addScaledVector(seg.along, -t * seg.len);
         const r = radVec.length();
         // Exclude loose outerwear far from the forearm; include skin + fitted sleeves.
-        const maxR = isCloth ? 0.145 : 0.12;
-        if (t >= -0.05 && t <= 1.05 && r < maxR) {
+        const maxR = isCloth ? 0.145 : 0.13;
+        if (t >= -0.15 && t <= 1.25 && r < maxR && (wLower > 0.001 || t <= 1.0)) {
           const clothMask = isCloth ? 1 - smoothstep(r, 0.085, 0.14) : 1;
-          if (clothMask > 0.01) forearmVerts[sideIdx].push({ i, t, mask: smoothstep(wFore, 0.05, 0.25) * clothMask });
+          if (clothMask > 0.01) forearmVerts[sideIdx].push({ i, t, mask: clothMask });
         }
       }
     }
