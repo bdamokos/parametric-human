@@ -816,23 +816,38 @@ function close(skeleton, { key, radius, size, rail }, target) {
     const at = chain.map(b => b.getWorldPosition(new Vector3()));
     const bones = [at[1].clone().sub(at[0]), at[2].clone().sub(at[1])];
     bones.push(bones[1].clone().multiplyScalar(.85));
-    const joint = at[0].clone();
-    let sum = 0;
-    return bones.map((bone, j) => {
-      const touch = radius + (j ? .15 : .155) * size, most = [80, 95, 60][j] / DEG, turned = new Vector3();
-      const near = angle => Math.min(...[.45, .75, 1].map(u => depth(turned.copy(bone).applyAxisAngle(axis, sum + angle).multiplyScalar(u).add(joint)))), meets = angle => near(angle) < touch;
-      let angle = 0;
-      while (angle < most && !meets(angle)) angle += .03;
-      // A finger that passes beside the rail stops where it is closest to it.
-      if (angle >= most) {
-        let least = touch + .03;
-        angle = [40, 50, 30][j] / DEG;
-        for (let a = 0; a <= most; a += .06) { const d = near(a); if (d < least) { least = d; angle = a; } }
-      }
-      sum += angle;
-      joint.add(turned.copy(bone).applyAxisAngle(axis, sum));
-      return angle;
-    });
+    const wrap = (knuckle = Infinity) => {
+      const joint = at[0].clone(), turned = new Vector3();
+      let sum = 0, widest = 0;
+      const angles = bones.map((bone, j) => {
+        const touch = radius + (j ? .15 : .155) * size, most = [80, 95, 60][j] / DEG;
+        const near = angle => Math.min(...[.45, .75, 1].map(u => depth(turned.copy(bone).applyAxisAngle(axis, sum + angle).multiplyScalar(u).add(joint))));
+        let angle = 0;
+        while (angle < most && near(angle) >= touch) angle += .03;
+        // A finger that passes beside the rail stops where it is closest to it.
+        if (angle >= most) {
+          let least = touch + .03;
+          angle = [40, 50, 30][j] / DEG;
+          for (let a = 0; a <= most; a += .06) { const d = near(a); if (d < least) { least = d; angle = a; } }
+        }
+        if (!j) angle = Math.min(angle, knuckle);
+        sum += angle;
+        joint.add(turned.copy(bone).applyAxisAngle(axis, sum));
+        widest = Math.max(widest, depth(joint) - radius);
+        return angle;
+      });
+      return { angles, widest };
+    };
+    // At a shallow angle to the rail the first joint can touch so soon
+    // that the fingertip points away. Give the knuckle a little room and
+    // let the next two joints take up the bend, keeping the same palm.
+    let best = wrap();
+    const first = best.angles[0];
+    for (let give = .03; best.widest > .21 * size && give <= Math.min(first, .18); give += .03) {
+      const next = wrap(first - give);
+      if (next.widest < best.widest) best = next;
+    }
+    return best.angles;
   });
   const hand = frame(fingerDir, palmNormal);
   const kept = q => hand.clone().invert().multiply(q).multiply(hand);

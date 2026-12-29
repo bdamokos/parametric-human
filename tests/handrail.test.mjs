@@ -192,7 +192,8 @@ for (const base of ['female', 'male']) {
         return p.distanceTo(line[i].clone().addScaledVector(d, u));
       }));
       const [upper, lower] = ['upperarm_' + k, 'lowerarm_' + k];
-      let before, speed = 0, bent, snap = 0, back = 0, off = 0, wide = 0, low = Infinity, tight = Infinity;
+      const tight = new Map();
+      let before, speed = 0, bent, snap = 0, back = 0, off = 0, wide = 0, low = Infinity;
       const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
       for (let s = 0; s < route.duration; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);
@@ -210,7 +211,7 @@ for (const base of ['female', 'male']) {
             assert.ok(gap > .005, name + ' is ' + gap + ' m off the rail at ' + s);
             widest = Math.max(widest, gap);
           }
-          tight = Math.min(tight, widest);
+          tight.set(r.hold, Math.min(tight.get(r.hold) ?? Infinity, widest));
           if (widest < .022) closed.set(r.hold, (closed.get(r.hold) ?? 0) + 1);
         }
         // Reaching, moving on and letting go, no finger passes through the rail.
@@ -237,7 +238,12 @@ for (const base of ['female', 'male']) {
       assert.ok(snap < 400, 'the fingers snap at ' + snap + ' degrees a second');
       assert.equal(holds.size, rail.holds.length);
       // Every hold lasts long enough to be seen, with all four fingers round the rail.
-      for (const [i, { from, until }] of rail.holds.entries()) assert.ok(until - from > .25 && closed.get(i) >= 4, `hold ${i} lasts ${until - from} s, closed for ${closed.get(i)} frames, at best ${tight} m from the rail`);
+      for (const [i, { from, until, slant }] of rail.holds.entries()) {
+        assert.ok(until - from > .25 && closed.get(i) >= 4, `hold ${i} lasts ${until - from} s, closed for ${closed.get(i) ?? 0} frames, at best ${tight.get(i)} m from the rail`);
+        // Along the rail the middle fingertip could still stand away even
+        // when the joints nearer the palm were already pressed against it.
+        if (slant < Math.PI / 4) assert.ok(tight.get(i) < .02, `hold ${i} leaves a finger ${tight.get(i)} m off the rail`);
+      }
       for (const { from, move } of rail.holds.slice(1)) {
         const alone = route.steps.reduce((sum, step) => sum + Math.max(0, Math.min(from, step.land) - Math.max(from - move, step.lift)), 0);
         // Someone who needs the rail is back on it before long.
