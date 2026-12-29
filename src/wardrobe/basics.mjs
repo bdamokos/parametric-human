@@ -22,7 +22,9 @@ import { closeDrapes, closeElbow, limbWeights } from './elbow-fit.mjs';
 import { rollRoom } from './roll-room.mjs';
 import { close } from './sleeve-fabric.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { plainLap } from './plain-lap.mjs';
+import { evenHem } from './even-hem.mjs';
+import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, outsideThigh, underNeck, waist, watchedWrists } from './patterns.mjs';
 
 // Fit folds to the finished outfit, including the layers over each garment.
 function later(make) {
@@ -103,6 +105,7 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         }
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel }, near);
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
+        if (slot === 'top' && !simple) evenHem(figure.skeleton, geometry, interior);
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
@@ -116,10 +119,13 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
           yield;
         }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
-        for (const part of hung) lapShapes.set(mesh, part.lap);
+        for (const part of hung) {
+          lapShapes.set(mesh, part.lap);
+          if (!(figure.pregnancy > 0)) part.settleOn(plainLap(figure, body, mesh, length.length > 0, recipe));
+        }
         if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior, { long: Boolean(room), jacket: Boolean(shoulders) })));
         // Full trousers already hide the skin beneath the entire knee.
-        if (slot === 'bottom' && !settle && figure.meta.stage === 'adult') fits[level].push(followKnees(mesh));
+        if (slot === 'bottom' && !settle && figure.meta.stage === 'adult') hung.push(followKnees(mesh, hung.pop()));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(later(() => panelFit(figure, mesh, interior, slot)));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);
@@ -197,11 +203,13 @@ function bottom(full) {
     // The top and bottom meet on the very same edges. A skin triangle
     // straddling this line lies under the outfit but neither part alone.
     const paired = hasTop(recipe), low = dip(figure, worn);
-    const underBelt = new Uint8Array(body.geometry.attributes.position.count);
+    const underBelt = new Uint8Array(body.geometry.attributes.position.count), kept = full || figure.meta.stage !== 'adult' ? null : new Float32Array(underBelt.length), hip = worldPoint(figure.bones.thigh_l);
     function cover(p, i) {
       if (onArm(i)) return -1;
       const edge = low ? belt - low(p) : belt;
       if (Math.abs(edge - p.y) < .08) underBelt[i] = 1;
+      // The lap of a sitter who leans far forward, or who has a fold at the belly, sinks into the front of the thigh further up.
+      else if (kept) kept[i] = MathUtils.lerp(.09, .035, MathUtils.smoothstep(p.z - hip.z, .03, .08)) * outsideThigh(p.x, p.z, hip);
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);
@@ -212,9 +220,9 @@ function bottom(full) {
     // lower corner immediately dents the belly above the cloth, and rounding
     // the open edge can leave a gap. Keep a row of skin inside the band.
     if (!paired && figure.atLeast('skin', 'mapped')) {
-      return { cover, reserve: i => underBelt[i] ? .03 : 0, settle: full, panel };
+      return { cover, reserve: i => underBelt[i] ? .03 : kept?.[i] ?? 0, settle: full, panel };
     }
-    return { cover, underBelt: paired ? underBelt : null, settle: full, panel };
+    return { cover, underBelt: paired ? underBelt : null, reserve: i => kept?.[i] ?? 0, settle: full, panel };
   };
 }
 

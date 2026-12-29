@@ -4,7 +4,8 @@ import { Vector3 } from 'three';
 import { kneeSkin } from '../shared/knees.mjs';
 import { shader } from '../shared/shade-again.mjs';
 
-export function followKnees(mesh) {
+// `under` is the fit that lays the cloth first.
+export function followKnees(mesh, under) {
   const { geometry, skeleton } = mesh, { position, normal } = geometry.attributes;
   const cut = position.array.slice(), point = new Vector3(), shift = new Vector3();
   let active = false, stitches, shade, normals;
@@ -26,37 +27,48 @@ export function followKnees(mesh) {
     }
     shade = shader(geometry, stitches.map(s => s.i));
   }
+  function release() {
+    if (!active) return;
+    for (const { i, at } of stitches) at.toArray(position.array, 3 * i);
+    normal.array.set(normals);
+    active = false;
+    position.needsUpdate = normal.needsUpdate = true;
+  }
+  function lift() {
+    const legs = kneeSkin.get(skeleton);
+    if (!legs) return;
+    if (!stitches) fit(legs);
+    normals.set(normal.array);
+    for (const { i, weights, a, b, c, out, gap, margin, at } of stitches) {
+      at.fromBufferAttribute(position, i);
+      shift.copy(a).multiplyScalar(weights.x).addScaledVector(b, weights.y).addScaledVector(c, weights.z);
+      // Blend through the last few millimetres of clearance. The
+      // linear part leaves room for the edge of a coarse triangle.
+      const rise = shift.dot(out) - gap;
+      if (rise <= -margin) continue;
+      const by = rise < 0 ? (rise + margin) ** 2 / (2 * margin) : rise + margin / 2;
+      point.copy(at).addScaledVector(out, by).toArray(position.array, 3 * i);
+      active = true;
+    }
+    if (active) {
+      position.needsUpdate = true;
+      shade();
+    }
+  }
   return {
     update() {
-      if (!active) return;
-      for (const s of stitches) {
-        s.at.toArray(position.array, 3 * s.i);
-      }
-      normal.array.set(normals);
-      active = false;
-      position.needsUpdate = normal.needsUpdate = true;
+      release();
+      under?.update();
     },
-    sit() { this.update(); this.afterPose(); },
+    sit() {
+      release();
+      under?.sit();
+      lift();
+    },
     afterPose() {
-      const legs = kneeSkin.get(skeleton);
-      if (!legs || active) return;
-      if (!stitches) fit(legs);
-      normals.set(normal.array);
-      for (const { i, weights, a, b, c, out, gap, margin, at } of stitches) {
-        at.fromBufferAttribute(position, i);
-        shift.copy(a).multiplyScalar(weights.x).addScaledVector(b, weights.y).addScaledVector(c, weights.z);
-        // Blend through the last few millimetres of clearance. The
-        // linear part leaves room for the edge of a coarse triangle.
-        const lift = shift.dot(out) - gap;
-        if (lift <= -margin) continue;
-        const by = lift < 0 ? (lift + margin) ** 2 / (2 * margin) : lift + margin / 2;
-        point.copy(at).addScaledVector(out, by).toArray(position.array, 3 * i);
-        active = true;
-      }
-      if (active) {
-        position.needsUpdate = true;
-        shade();
-      }
+      release();
+      under?.afterPose();
+      lift();
     },
   };
 }
