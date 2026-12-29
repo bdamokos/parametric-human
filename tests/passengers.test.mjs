@@ -9,6 +9,7 @@ import { aids, createAid, moveAid } from 'parametric-human/props/aids';
 import { createHold, moveHold } from 'parametric-human/props/holds';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
+import { posing, smooth as even } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = b => b.getWorldPosition(new Vector3()), smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
@@ -113,6 +114,15 @@ test('the hand stays on its hold, the soles on the floor, and nothing jumps', ()
     if (!plan.steps.length) assert.ok(bent < 30, `${type}: the wrist bends ${bent}° sideways`);
     assert.ok(slide < .001, `${type}: a foot slides by ${slide}`);
     assert.ok(sharpest < 75, `${type}: a joint jerks at ${sharpest} m/s²`);
+  }
+});
+
+// Catches a knee that flicks for a frame as a foot lands at the end of a stretched leg, or steps
+// again before its heel has settled.
+test('steps that catch the body and lead back to the hold go without jumps', () => {
+  for (const [size, seconds, hold] of [[-4.2, .6, highStrap()], [-3.6, 2.4, highStrap()], [-3, 1, null]]) {
+    const plan = planPassenger({ human, motion: slanted(size, 0, seconds), hold });
+    even(`${size} m/s² for ${seconds} s`, posing(human)(t => evaluatePassenger(human, plan, t)), { from: 1, to: seconds + 6, step: 1 / 30, fastest: 9, jump: 1e-3 });
   }
 });
 

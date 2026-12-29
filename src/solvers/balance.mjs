@@ -539,7 +539,7 @@ function footAt(steps, side, first, t) {
     if (s.side !== side || !s.to || t <= s.lift) continue;
     if (t >= s.land) { at = { ...s.to, up: 0, planted: true, swing: 0, since: t - s.land }; continue; }
     const u = (t - s.lift) / (s.land - s.lift), w = u * u * u * (10 + u * (6 * u - 15)), mix = key => s.from[key] + (s.to[key] - s.from[key]) * w;
-    at = { x: mix('x'), z: mix('z'), yaw: mix('yaw'), up: (.03 + .06 * Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z)) * Math.sin(Math.PI * u) ** 2, planted: false, swing: u, back: s.back };
+    at = { x: mix('x'), z: mix('z'), yaw: mix('yaw'), up: (.03 + .06 * Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z)) * Math.sin(Math.PI * u) ** 2, planted: false, swing: u, back: s.back, since: at.since - t + s.lift };
   }
   return at;
 }

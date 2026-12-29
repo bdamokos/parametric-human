@@ -289,7 +289,7 @@ function legs(plan, rig, t) {
     const up = () => ankle.y - hip.y + Math.sqrt(Math.max(.05, most * most - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2));
     // The heel of a foot that stays far behind comes up, and the ball keeps its place.
     // Evenly so, from the landing on and into the next step.
-    const rise = HEEL.most * smooth((HEEL.from * most + leg.height - up()) / (HEEL.over * most)) * (f.planted ? smooth(f.since / HEEL.within) : 1 - smooth(f.swing / .6));
+    const rise = HEEL.most * smooth((HEEL.from * most + leg.height - up()) / (HEEL.over * most)) * smooth(f.since / HEEL.within) * (f.planted ? 1 : 1 - smooth(f.swing / .6));
     if (rise > 1e-4) {
       const { ball } = leg;
       ankle.add(ball.clone().sub(ball.clone().applyQuaternion(rotation(X, rise))).applyQuaternion(face(f.yaw)));
@@ -350,7 +350,8 @@ function stand(plan, rig, t) {
     const { hip, ankle, planted } = body[side], most = .998 * (rig[side].a + rig[side].b);
     hip.y += y;
     const far = ankle.distanceTo(hip), over = far - most;
-    if (!feet[side].planted && !planted && over > -.01) ankle.lerp(hip, .5 * (over + .01) ** 2 / Math.max(.02, over + .01) / far + Math.max(0, .5 * over / far));
+    // A leg that is nearly straight in the air takes its foot up a little, but not where the foot leaves the floor or lands.
+    if (!feet[side].planted && !planted && over > -.01) ankle.lerp(hip, smooth(feet[side].swing / .2) * smooth((1 - feet[side].swing) / .2) * (.5 * (over + .01) ** 2 / Math.max(.02, over + .01) / far + Math.max(0, .5 * over / far)));
   }
   return { now, feet: body, orient, lean: backAt(plan, t), pelvis: base.setY(y).sub(middle.clone().applyQuaternion(orient)) };
 }
