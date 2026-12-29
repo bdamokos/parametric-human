@@ -95,10 +95,12 @@ function lapel(ctx, cut, s) {
     const y = lerp(start, lerp(top, tip, u), v);
     const turn = smoothstep(v, 0, .34);
     const roll = .0105 * sin(PI * u ** .54) * (1 - .63 * u);
-    // Let the underlap rise gradually out of the fastening. Bringing
-    // it up to the full roll at the crossing leaves a ledge in profile.
-    const free = s === hand || parted ? 1 : cut.closed ? smoothstep(v, cross - .07, cross + .16)
-      : peak ? smoothstep(v, cross - .055, cross) : smoothstep(v, cross - .04, cross + .10);
+    // The underlap stays pressed until it emerges from under the roll.
+    // Ease the outside corner into the chest over a longer run. Keep
+    // the original turn inside the wide double-breasted fastening.
+    const tucked = peak ? smoothstep(v, cross - .055, cross) : smoothstep(v, cross - .04, cross + .10);
+    const free = s === hand || parted ? 1 : !cut.closed ? tucked
+      : lerp(tucked, smoothstep(v, cross - .07, cross + .16), peak ? smoothstep(u, .3, .9) : 1);
     const profile = peak ? .0032 + (.0042 + roll) * (1 - u)
       + .0019 * sin(PI * u) - .0019 * smoothstep(u, .93, 1)
       : .0017 + (.0084 + 1.41 * roll) * max(0, 1 - u) ** 1.88 + .0013 * sin(PI * u)

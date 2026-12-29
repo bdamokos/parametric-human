@@ -396,13 +396,17 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
     // A close parallel row confines the transition from rib to body dye
     // to the actual stitch width, even on a large coarse triangle.
     edges.push([rib + .0009]);
+    // At the raglan collar a long triangle leads from the last
+    // stitch onto the shoulder. Keep a second course of plain cloth
+    // here so that pulling on the shoulder cannot widen the stitch.
+    if (zip && ring.some(throat)) edges.push([rib + .0018]);
     stripes(ring, v => v.rim, edges, panel);
   }
   const { array } = geometry.index;
   for (let i = 0; i < array.length; i += 3) {
     if (!(i % 3072)) yield;
     let ring = [vertices[array[i]], vertices[array[i + 1]], vertices[array[i + 2]]];
-    if (zip && ring.every(v => v.p.z > .025) && ring.some(v => v.p.x < .0099) && ring.some(v => v.p.x > -.009)) {
+    if (zip && ring.every(v => v.p.z > .025) && ring.some(v => v.p.x < .009) && ring.some(v => v.p.x > -.009)) {
       // The first strip to touch a shared edge dyes it. Confine the
       // transition on both sides of the teeth to a stitch, or their
       // pale backing bleeds as far as the next corner of the tape.
