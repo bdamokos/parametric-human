@@ -297,10 +297,11 @@ function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1
 function plait(hair, low, frame, key, { width = 8, turns = 6, tie = .87, studio = false, seed = 9 } = {}) {
   hair.tie = frame(0).p;
   const random = generator(seed), chain = hair.guide(key, t => frame(t).p);
-  // One strand comes from the top of the head and one from each side.
-  const from = i => {
-    const { p, side, out } = frame(0);
-    hair.mark(p.addScaledVector(out, i ? -.4 : 1).addScaledVector(side, [0, 1, -1][i]));
+  // One strand comes from the top of the head and one from each side. The hair at
+  // `angle` round a strand is from one part of its third, so that all of it shows on top.
+  const grows = (i, angle) => {
+    const { p, side, out } = frame(0), all = angle === undefined, a = tau / 3 * ([0, 1, -1][i] + (all ? 0 : .42 * sin(angle)));
+    hair.mark(p.addScaledVector(out, cos(a)).addScaledVector(side, sin(a)), undefined, tau / 3 * (all ? 1 : .2));
   };
   const taper = t => 1 - .42 * smoothstep(t, .2, tie), rate = tau * turns;
   const turn = t => rate * (t + .2 * t * t), turned = a => (Math.sqrt(1 + .8 * a / rate) - 1) / .4;
@@ -328,7 +329,7 @@ function plait(hair, low, frame, key, { width = 8, turns = 6, tie = .87, studio 
   // The core is the visible plait without cards and the shadow under them.
   rails.forEach((rail, i) => {
     const rows = low ? 44 : 110, count = hair.cards ? (low ? 5 : 7) : low ? 8 : 12, tone = .96 + .06 * cos(2.1 * i);
-    from(i);
+    grows(i);
     for (let k = 0; k <= rows; k++) {
       const t = k / rows, end = k === 0 || k === rows;
       hair.follow(chain, t);
@@ -345,13 +346,13 @@ function plait(hair, low, frame, key, { width = 8, turns = 6, tie = .87, studio 
   const ring = low ? 5 : studio ? 10 : 7, last = turn(tie - .03);
   rails.forEach((rail, i) => {
     const cuts = [0];
-    from(i);
     for (let a = PI * (4.25 + 2 * i) - tau * i / 3; a < last - 2 * PI; a += 6 * PI) cuts.push(turned(a));
     cuts.forEach((from, k) => {
       const to = k + 1 < cuts.length ? turned(turn(cuts[k + 1]) + PI) : tie + .012;
       for (let j = 0; j < ring; j++) {
         const angle = tau * (j + .4 * random()) / ring, drift = .5 * (random() - .5), phase = tau * random();
         const reach = (low ? 1.05 : 1.3) * PI / ring * (.9 + .25 * random()), lift = 1 + .1 * random();
+        grows(i, angle);
         hair.cards.ribbon(low ? 26 : 72, 0, s => {
           const t = lerp(from, to, s), a = angle + drift * s + .12 * sin(phase + 9 * s);
           const { across, up, wide, deep } = rail(t);
@@ -364,6 +365,7 @@ function plait(hair, low, frame, key, { width = 8, turns = 6, tie = .87, studio 
     // Looser, uneven hair below the tie.
     for (let j = 0; j < (low ? 3 : 8); j++) {
       const angle = tau * random(), splay = .6 + .9 * random(), end = 1 - .22 * random();
+      grows(i, angle);
       hair.cards.ribbon(low ? 8 : 28, 1 + j % 2, s => {
         const t = lerp(tie - .015, end, s), { across, wide } = rail(t);
         const centre = around(rail, t, angle, (.5 + splay * smoothstep(s, .15, 1)) * (1 - .5 * s));
@@ -376,7 +378,7 @@ function plait(hair, low, frame, key, { width = 8, turns = 6, tie = .87, studio 
   for (let i = 0; i < 60; i++) {
     const rail = rails[i % 3], t0 = .03 + (tie - .09) * random(), span = .03 + .05 * random();
     const angle = PI * (random() - .5), bow = 2.5 + 7 * random(), lean = random() - .5;
-    from(i % 3);
+    grows(i % 3, angle);
     hair.cards.ribbon(6, i % 4 ? 3 : 2, s => {
       const t = t0 + span * s, { across, up, wide } = rail(t);
       const p = around(rail, t, angle, 1.05).addScaledVector(up, bow * s ** 1.4).addScaledVector(across, 3 * lean * s);

@@ -218,9 +218,10 @@ export function surface(cards, marks = null) {
   }
 
   // Notes for the vertices from here on where their hair grows, for its dye: from
-  // `from`, on its way to `ahead`, or out of the knot at `hair.tie`.
-  function mark(from, ahead = from) {
-    marks?.push({ from: from.clone(), ahead: ahead.clone(), tie: hair.tie?.clone(), guide: marks.at(-1)?.guide ?? -1, solid: positions.length / 3, card: (cards?.positions.length ?? 0) / 3 });
+  // `from`, on its way to `ahead`, or out of the knot at `hair.tie`, where it comes from
+  // `spread` radians of the hairline.
+  function mark(from, ahead = from, spread = 0) {
+    marks?.push({ from: from.clone(), ahead: ahead.clone(), spread, tie: hair.tie?.clone(), guide: marks.at(-1)?.guide ?? -1, solid: positions.length / 3, card: (cards?.positions.length ?? 0) / 3 });
   }
 
   // Guide chains for motion. Locks that share a key swing together on the
