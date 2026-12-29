@@ -206,22 +206,23 @@ for (const [name, from, support] of [['jeans', 'cross_legged', 'floor'], ['coat'
   assert.ok(at(human, 'head').y > 1.35);
 });
 
+// Whether a point is in a cloth: seen from there it fills more than half of the view.
+const a = new Vector3(), b = new Vector3(), c = new Vector3();
+function wrapped(cloth, faces, point) {
+  let view = 0;
+  for (let k = 0; k < faces.length; k += 3) {
+    a.subVectors(cloth[faces[k]], point); b.subVectors(cloth[faces[k + 1]], point); c.subVectors(cloth[faces[k + 2]], point);
+    const [x, y, z] = [a.length(), b.length(), c.length()];
+    view += 2 * Math.atan2(a.dot(q.crossVectors(b, c)), x * y * z + a.dot(b) * z + b.dot(c) * x + c.dot(a) * y);
+  }
+  return Math.abs(view) > 2 * Math.PI;
+}
+
 test('a skirt starts down as it hangs, with the hands outside', { skip }, async () => {
   const human = await figure(...PEOPLE.skirt), down = standToFloor(human, { to: 'cross_legged' });
   const skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { array } = skirt.geometry.index, { skinIndex } = skin.geometry.attributes;
   const points = () => Array.from({ length: skirt.geometry.attributes.position.count }, (_, i) => skirt.getVertexPosition(i, new Vector3()).applyMatrix4(skirt.matrixWorld));
   const palms = [...new Set(skin.geometry.index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(human.skeleton.bones[skinIndex.getX(i)].name)).filter((_, n) => !(n % 8));
-  // Seen from inside the cloth fills more than half of the view.
-  const a = new Vector3(), b = new Vector3(), c = new Vector3();
-  function wrapped(cloth, point) {
-    let view = 0;
-    for (let k = 0; k < array.length; k += 3) {
-      a.subVectors(cloth[array[k]], point); b.subVectors(cloth[array[k + 1]], point); c.subVectors(cloth[array[k + 2]], point);
-      const [x, y, z] = [a.length(), b.length(), c.length()];
-      view += 2 * Math.atan2(a.dot(q.crossVectors(b, c)), x * y * z + a.dot(b) * z + b.dot(c) * x + c.dot(a) * y);
-    }
-    return Math.abs(view) > 2 * Math.PI;
-  }
   let hem, first;
   for (const time of [0, .1, .2, down.duration / 22, down.duration / 11]) {
     down.sample(time);
@@ -231,8 +232,27 @@ test('a skirt starts down as it hangs, with the hands outside', { skip }, async 
     const high = hem.map(i => cloth[i].y).sort((a, b) => a - b)[hem.length >> 1];
     first ??= high;
     if (time <= .2) assert.ok(high < first + .005, `the hem jumps up by ${1000 * (high - first)} mm in ${time} s`);
-    const caught = palms.filter(i => wrapped(cloth, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld)));
+    const caught = palms.filter(i => wrapped(cloth, array, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld)));
     assert.equal(caught.length, 0, `${caught.length} of ${palms.length} points of the hands are in the skirt at ${time} s`);
+  }
+});
+
+test('legs that swing stay in a pleated skirt, and a hand that leaves the thigh stays out of it', { skip }, async () => {
+  const human = await figure('male', { wardrobe: ['basic_top', 'pleated_skirt', 'court_sneaker'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { index, attributes: { skinIndex } } = skin.geometry, bone = i => human.skeleton.bones[skinIndex.getX(i)].name, leg = Uint8Array.from({ length: skinIndex.count }, (_, i) => /^(pelvis|thigh|calf)/.test(bone(i)) ? 1 : 0);
+  const palms = [...new Set(index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(bone(i))).filter((_, n) => !(n % 9));
+  for (const [name, plan] of [['up', floorToStand(human, { from: 'cross_legged' })], ['down', standToFloor(human, { to: 'cross_legged' })]]) {
+    for (let time = .7; time < 5; time += .1) {
+      plan.sample(time);
+      human.root.updateMatrixWorld(true);
+      const out = showing(skirt, [skin], (mesh, i) => mesh === skin ? leg[i] : 1);
+      assert.ok(out < 20, `${name} at ${time} s: ${out} cm² of the legs show through the skirt`);
+      if (name === 'down' || time < 2.45 || time > 3.4) continue;
+      const cloth = Array.from({ length: skirt.geometry.attributes.position.count }, (_, i) => skirt.getVertexPosition(i, new Vector3()).applyMatrix4(skirt.matrixWorld));
+      const caught = palms.filter(i => wrapped(cloth, skirt.geometry.index.array, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld)));
+      assert.ok(caught.length < .1 * palms.length, `${name} at ${time} s: ${caught.length} of ${palms.length} points of the hands are in the skirt`);
+    }
+    plan.dispose();
   }
 });
 

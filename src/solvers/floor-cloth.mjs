@@ -133,11 +133,11 @@ export function createFloorCloth(human, floorY) {
   // of a skirt the short way, and from under a coat to its own side.
   const coated = nets.some(net => net !== skirt), wayOut = nets.length ? at => {
     spread(between(at));
-    const { c, s } = frame(), sign = { left: 1, right: -1 };
-    return (points, side, along) => {
-      const aside = along?.length() ? along : coated ? new Vector3(sign[side] * c, 0, sign[side] * s) : undefined;
+    const { c, s } = frame(), sign = { left: 1, right: -1 }, own = side => new Vector3(sign[side] * c, 0, sign[side] * s);
+    return Object.assign((points, side, along) => {
+      const aside = along?.length() ? along : coated ? own(side) : undefined;
       return nets.map(net => net.wayOut(points, aside)).reduce((most, way) => way.lengthSq() > most.lengthSq() ? way : most);
-    };
+    }, { own });
   } : null;
   // How a hand on the floor comes to lie on the cloth: away from the leg until none
   // falls over it, and up by what is under it.
@@ -242,7 +242,7 @@ export function createFloorCloth(human, floorY) {
           net.clear(drawn, level);
         }
         press();
-        for (const net of nets) net.posed.fit(net.nodes, 4);
+        for (const net of nets) { net.posed.fit(net.nodes, 4); net.clear(drawn, level, true); }
         nets.forEach((net, k) => net.wear(level, a[k], b[k]));
       }
       short?.lay(level, (mesh, ids, move) => {

@@ -9,7 +9,7 @@ import { X, Z, rotation } from './locomotion-rig.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'], CLEAR = .03, POINT = .79, ASIDE = .21, GIVES = .1, SOFT = .93, FURTHEST = .15, bump = u => Math.sin(Math.PI * u) ** 2;
+const LEGS = ['near', 'far'], CLEAR = .03, POINT = .79, ASIDE = .21, GIVES = .1, SOFT = .93, FURTHEST = .15, UPWARDS = .5, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -272,14 +272,16 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
           const t = move.start + n / count * span;
           pose(t);
           const out = wayOut(t / duration), { from, to, u } = on(hands[hand], t), lands = Math.min(from.thigh ? ease(5 * u) : 1, to.thigh ? ease(5 - 5 * u) : 1);
-          if (lands) visit(n, lands, by => { solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, by); return out(solver.skinOf(hand), body.names[hand], way); });
+          if (lands) visit(n, lands, out, by => { solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, by); return out(solver.skinOf(hand), body.names[hand], way); });
         }
       };
-      const ways = V();
-      each((n, lands, out) => ways.addScaledVector(out(null), lands));
+      const ways = V(), own = V();
+      each((n, lands, cloth, out) => { ways.addScaledVector(out(null), lands); own.addScaledVector(cloth.own(body.names[hand]), lands); });
       if (!(ways.length() > 0)) continue;
+      // The short way, but never across the body: a fold may face either way.
       way.copy(ways).normalize();
-      each((n, lands, out) => {
+      if (way.dot(own.normalize()) < 0) way.copy(own).setY(UPWARDS).normalize();
+      each((n, lands, cloth, out) => {
         for (let pass = 0; pass < 8 && need[n] < FURTHEST; pass++) {
           const far = out(way.clone().multiplyScalar(need[n])).length();
           if (far < .001) break;

@@ -350,7 +350,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       if (a >= 0 && b >= 0) all[level] = max(all[level] ?? 1, ceil((AROUND / 2 - abs(abs(a - b) - AROUND / 2)) / 2));
     }
     return all;
-  }, []), aside = new Float32Array(4 * count), other = [0, 0, 0];
+  }, []), aside = new Float32Array(4 * count), squeezed = new Uint8Array(count), other = [0, 0, 0];
   // In the fold between trunk and thigh the waist holds the cloth, not the leg.
   const free = Float32Array.from({ length: rows + 1 }, (_, j) => .08 + .92 * ease(top + j * high, sewnTo + .015, sewnTo + .165));
 
@@ -703,7 +703,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         nodes[4 * n] += raised[3 * n] = c * X - s * Z; nodes[4 * n + 1] += raised[3 * n + 1] = a[k + 1] + (b[k + 1] - a[k + 1]) * u; nodes[4 * n + 2] += raised[3 * n + 2] = s * X + c * Z;
       }
       posed.fit(nodes, 4);
-      hands = [];
+      hands = []; squeezed.fill(0);
     },
     mix: (a, b, by) => a.map((v, k) => v + (b[k] - v) * by),
     // How thick the cloth is so far below the waist, pressed flat on a leg.
@@ -746,6 +746,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         thickest = max(thickest, thick(n));
         const by = (deepest + above + proudAt(2) * proud[n]) * way[3];
         if (!(by > 0)) continue;
+        squeezed[n] = 1;
         for (let e = 0; e < 3; e++) point[e] = nodes[k + e] + by * way[e];
         outside(legs, .5 * ROOM + deepAt(2) * deep[n]);
         nodes[k] = point[0]; nodes[k + 1] = max(floorY + OVER, point[1]); nodes[k + 2] = point[2];
@@ -799,11 +800,12 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
     // The surface cuts the corners of its nodes over a knee, and the wide faces of a
     // pleat those of the surface. Where that takes them into a leg as it is drawn, the
     // nodes round there go out as far.
-    clear(drawn, level) {
+    // Or only those that a hand has moved.
+    clear(drawn, level, moved = false) {
       const wide = broad[level] ?? 1;
       for (let pass = 0; pass < CLEAR; pass++) {
         aside.fill(0);
-        for (let n = sewn; n < count; n++) for (const reach of [0, wide]) {
+        for (let n = sewn; n < count; n++) if (!moved || squeezed[n]) for (const reach of [0, wide]) {
           const j = floor(n / AROUND), i = n % AROUND, l = j * AROUND + wrap(i - reach), r = j * AROUND + wrap(i + reach);
           if (reach && (parted(i, reach, j) || parted(i, -reach, j))) continue;
           posed.mid(posed.of(l), point);
@@ -835,9 +837,10 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           if (r < near) { near = r; node = n; }
         }
         if (node < 0) continue;
-        const o = of(node), off = (q.x - nodes[4 * node]) * out[o] + (q.y - nodes[4 * node + 1]) * out[o + 1] + (q.z - nodes[4 * node + 2]) * out[o + 2] - proud[node];
-        if (off >= AIR || near - (off + proud[node]) ** 2 >= .0006) continue;
-        if (aside) far = max(far, (AIR - off) / max(SLANT, aside.x * out[o] + aside.y * out[o + 1] + aside.z * out[o + 2]));
+        // Along `aside` it goes beyond the cloth, whichever face that turns to it.
+        const o = of(node), onto = aside ? aside.x * out[o] + aside.y * out[o + 1] + aside.z * out[o + 2] : 1, face = onto < 0 ? -1 : 1, off = face * ((q.x - nodes[4 * node]) * out[o] + (q.y - nodes[4 * node + 1]) * out[o + 1] + (q.z - nodes[4 * node + 2]) * out[o + 2]) - (face < 0 ? deep : proud)[node];
+        if (off >= AIR || near - (off + (face < 0 ? deep : proud)[node]) ** 2 >= .0006) continue;
+        if (aside) far = max(far, (AIR - off) / max(SLANT, abs(onto)));
         else if (off < least) { least = off; way.set(out[o], out[o + 1], out[o + 2]).multiplyScalar(AIR - off); }
       }
       return aside ? way.copy(aside).multiplyScalar(far) : way;
@@ -922,7 +925,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         const by = (depthIn(hand, x, y, z, at[9], at[10], at[11], .5 * UNDER, way) + hand.above) * way[3];
         if (!(by > 0)) continue;
         point[0] = x + by * way[0]; point[1] = y + by * way[1]; point[2] = z + by * way[2];
-        outside(hand.legs, .25 * ROOM);
+        outside(hand.legs, .5 * ROOM);
         [x, y, z] = point;
       }
       if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
