@@ -8,9 +8,9 @@ import { definePlugin } from '../plugins.mjs';
 import { finite } from '../math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { coldShares } from './cold-map.mjs';
-import { chill, coldLayer, lossSeen } from './cold-shader.mjs';
+import { chill, coldLayer } from './cold-shader.mjs';
 import { skinFields } from '../skin/fields.mjs';
-import { nailBed, palmar } from '../skin/tone.mjs';
+import { lossSeen, nailBed, palmar } from '../skin/tone.mjs';
 
 const fields = ['level', 'goosebumps', 'pallor', 'cyanosis'], { max, min } = Math;
 const ramp = (from, to, x) => max(0, min(1, (x - from) / (to - from)));

@@ -15,6 +15,7 @@ export const DEEP = 2;    // millimetres that a full scale height stands for
 export const SOFT = 1.8;   // millimetres over which a fold down a relaxed face is rounded
 export const FULL = 2.2;   // how much deeper such a valley is drawn, since rounding takes from its depth
 export const NARROW = [.56, .78]; // opening at which it begins to draw in, and at which it is a narrow line
+export const DEEPER = .8;  // how much further than at rest a pressed line of the oldest skin opens
 const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
@@ -35,8 +36,21 @@ export const isFirm = lines => !(lines?.smile >= .25);
 const led = ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'];
 const smilePull = { smile: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 };
 const frownPull = { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } };
+// The muscle round the eye draws the skin beside its outer corner into a fan and gathers the
+// lower lid, though on the model that skin glides along whole. Only a felt smile does so, no
+// polite one. The muscle of the chin dimples the pad that it lifts and spreads.
+const eyePulls = [
+  { layer: across, path: [[.172, .347], [.235, .352]], reach: [.066, .03], by: { smile: .05, expr_smile_duchenne: .11, expr_laugh: .05, expr_lid_tighten: .17, expr_nose_wrinkle: .02 } },
+  { layer: across, path: [[.086, .374], [.114, .388], [.145, .388]], reach: [.034, .016], by: { expr_lid_tighten: .15 }, led: ['expr_lid_tighten'] },
+];
+const chinPull = { layer: across, path: [[0, .674], [.026, .68]], reach: [.05, .032], by: { expr_chin_frown: .22, expr_lip_pout_bite: .06 }, led: ['expr_chin_frown'] };
+// The brow lifts the whole forehead against the scalp, so its folds reach further than the brow's own way.
+const frontPulls = [
+  { layer: across, path: [[0, .195], [.1, .195]], reach: [.062, .034], by: { expr_brow_raise: .06 } },
+  { layer: across, path: [[0, .195], [.03, .195]], reach: [.062, .034], by: { expr_inner_brow_raise: .05 } },
+];
 const PULLS = {
-  adult: [{ path: SMILE, from: .72, to: .64, by: { ...smilePull, expr_smile_duchenne: .13, expr_smile_social: .11 }, led }, frownPull],
+  adult: [{ path: SMILE, from: .72, to: .64, by: { ...smilePull, expr_smile_duchenne: .13, expr_smile_social: .11 }, led }, frownPull, ...frontPulls, ...eyePulls, chinPull],
   young: [{ path: SMILE_YOUNG, from: .62, to: .56, by: { ...smilePull, expr_smile_duchenne: .09, expr_smile_social: .08 }, led }, frownPull],
 };
 
@@ -60,20 +74,20 @@ export function foldShade(s, y) {
 }
 
 /**
- * Pressure across the lines that run down the face which a target adds to what
- * the surface shows, and the share of the surface's own that it replaces.
+ * Pressure across the lines of one layer, by default those that run down the face, which a
+ * target adds to what the surface shows, and the share of the surface's own that it replaces.
  */
-export function foldPull(name, s, y, adult = true) {
+export function foldPull(name, s, y, adult = true, layer = down) {
   const [, whole, side] = /^(.+?)(_[lr])?$/.exec(name);
   if (side && (side === '_l') !== s > 0) return [0, 0];
   let sum = 0, instead = 0;
-  for (const { path, reach = [.05, .02], from, to, by, led } of adult ? PULLS.adult : PULLS.young) if (by[whole]) {
+  for (const { layer: on = down, path, reach = [.05, .02], from, to, by, led } of adult ? PULLS.adult : PULLS.young) if (on === layer && by[whole]) {
     let near = Infinity;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], t = max(0, min(1, ((abs(s) - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
       near = min(near, hypot(abs(s) - a - t * (c - a), y - b - t * (d - b)));
     }
-    sum += by[whole] * smooth(...reach, near) * smooth(from, to, y);
+    sum += by[whole] * smooth(...reach, near) * (to ? smooth(from, to, y) : 1);
     if (led?.includes(whole)) instead = max(instead, smooth(...reach, near));
   }
   return [sum, instead];
@@ -161,9 +175,9 @@ function anatomy(firm, adult) {
   }
   // The edges of the flat muscle of the throat, where it tenses. At rest an old neck has them in its shape.
   line(down, .7, 2.6, [[.034, .735], [.04, .78], [.05, .85]], { ends: [.3, .2] });
-  // Chin: the bow under the lower lip and the cobbles of a tensed chin.
+  // Chin: the bow under the lower lip. A grown chin that tenses dimples in `pits` instead of lines.
   line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });
-  for (let i = 0; i < 26; i++) {
+  if (!adult) for (let i = 0; i < 26; i++) {
     const s = .088 * (next() - .5), y = .662 + .045 * next(), a = 2 * PI * next(), r = .004 + .004 * next();
     line(across, .14 + .12 * next(), 1.6, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
   }
@@ -208,21 +222,38 @@ function noise(x, y) {
   return (p + (table[o + 157 & 4095] - p) * u) * (1 - v) + (q + (table[o + 1170 & 4095] - q) * u) * v;
 }
 // Where fine lines show: all over the face but for the lips, the nose and most of the chin.
-const lined = (d, y) => smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .25, d) * (1 - bell(y, .582, .034) * smooth(.1, .07, d)) * (1 - smooth(.085, .05, d) * smooth(.3, .34, y) * smooth(.5, .47, y)) * (1 - .5 * smooth(.6, .66, y));
+const lined = (d, y) => smooth(.08, .13, y) * smooth(.73, .69, y) * smooth(.285, .2, d) * (1 - bell(y, .582, .034) * smooth(.1, .07, d)) * (1 - smooth(.085, .05, d) * smooth(.3, .34, y) * smooth(.5, .47, y)) * (1 - .5 * smooth(.6, .66, y));
 
 // Old skin is finely lined all over. The lines are the levels of a noise that is
 // long one way and short the other, so they wander, part and meet again. One set
-// runs with the smile fold, the other crosses it and lies level on the forehead.
+// runs with the smile fold, soft enough not to look scratched, the other crosses it and lies level on the forehead.
 function crepe(s, y) {
   const d = abs(s);
   const face = lined(d, y);
   if (!face) return [0, 0];
   const cheek = smooth(.3, .42, y), stray = .012 * noise(40 * s + 9, 34 * y) + .004 * noise(130 * s, 120 * y + 5);
-  const line = (across, along, near, long, seed) => {
+  const line = (across, along, near, long, seed, soft = 1) => {
     const wide = noise(across / near + seed, along / long + seed), fine = noise(across / near * 2.3 + seed + 31, along / long * 1.7 + seed), much = .35 + .9 * noise(across * 22 + seed, along * 22 + 3);
-    return -much * (exp(-(((wide - .5) / .075) ** 2)) + .5 * exp(-(((fine - .5) / .1) ** 2)));
+    return -much * (exp(-(((wide - .5) / (.075 * soft)) ** 2)) + .5 / soft ** 2 * exp(-(((fine - .5) / (.1 * soft)) ** 2)));
   };
-  return [face * .062 * line(y + .3 * cheek * d + stray, s, .0066, .05, 7), face * cheek * .068 * line(d - .42 * (y - .45) + stray, y, .0056, .045, s < 0 ? 57 : 19)];
+  return [face * .062 * line(y + .3 * cheek * d + stray, s, .0066, .05, 7), face * cheek * smooth(.27, .15, d) * .038 * line(d - .42 * (y - .45) + stray, y, .0072, .045, s < 0 ? 57 : 19, 1.5)];
+}
+
+// Soft hollows of a tensed chin, no two alike: some long and shallow, some small, about 5 mm apart.
+// Each is `[s, y, depth, length, width, cos, sin]` in millimetres.
+const pits = (next => Array.from({ length: 35 }, (_, i) => {
+  const row = floor(i / 7), s = UNIT * .015 * (i % 7 - 3 + .5 * (row & 1) + 1.2 * (next() - .5)), y = UNIT * (.656 + .013 * (row + 1.2 * (next() - .5)));
+  const width = .9 + .8 * next(), angle = 1.4 * (next() - .5);
+  return [s, y, (.1 + .24 * next()) * onPad(s / UNIT, y / UNIT), width * (1.1 + 1.3 * next()), width, cos(angle), sin(angle)];
+}))(random(29));
+/** How far a place lies on the pad of the chin. */
+function onPad(s, y) { return smooth(.066, .022, hypot(s, 1.25 * (y - .682))); }
+function dimpled(s, y) {
+  if (hypot(s, y - .682) > .08) return 0;
+  return -pits.reduce((sum, [a, b, depth, length, width, c, d]) => {
+    const p = s * UNIT - a, q = y * UNIT - b;
+    return sum + depth * exp(-.5 * (((p * c + q * d) / length) ** 2 + ((q * c - p * d) / width) ** 2));
+  }, 0);
 }
 
 const drawn = [];
@@ -299,9 +330,12 @@ function* measuredCreases(size, firm) {
       nearest[o] = Infinity;
     }
   }
-  if (!firm) yield* rows(size, j => {
+  yield* rows(size, j => {
     for (let i = 0; i < size; i++) {
-      const o = j * size + i, [s, y] = chartAt(WINDOW.u + (i + .5) / size * WINDOW.size, WINDOW.v + (j + .5) / size * WINDOW.size), fine = crepe(s, y);
+      const o = j * size + i, [s, y] = chartAt(WINDOW.u + (i + .5) / size * WINDOW.size, WINDOW.v + (j + .5) / size * WINDOW.size);
+      layers[0][o] += dimpled(s, y);
+      if (firm) continue;
+      const fine = crepe(s, y);
       // The floor of a deep line has no room for finer ones.
       layers[0][o] += fine[0] * smooth(-.5, 0, layers[0][o]);
       layers[1][o] += fine[1] * smooth(-.5, 0, layers[1][o]);
@@ -416,9 +450,9 @@ export function lasting(s, y, age, own = () => 1, adult = true) {
   const beside = smile && own(.108 * side, .53), below = bracket && own(.088 * side, .64);
   // The deeper lines have places of their own.
   const fine = L.mouth * lined(d, y) * (.5 + .5 * here) * (1 - max(front, outer, socket, frown, chin));
-  const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
+  const throat = smooth(.725, .765, y) * smooth(.24, .18, d), pad = adult ? 1 - .5 * onPad(s, y) : 1;
   return [
-    min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .78 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
+    pad * min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .78 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
     min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + below * .72 * L.mouth * bracket + min(.51, .04 + beside * (.31 * L.smile + .19 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.1 * L.lips * around + .15 * all) * (1 - throat)),
   ];
 }

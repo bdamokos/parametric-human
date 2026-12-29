@@ -3,7 +3,7 @@
 // the face as it is posed at that moment. Each is made when an exporter reads it.
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
 import { chartAt, random, WINDOW } from './chart.mjs';
-import { creaseHeights, foldShade, FULL, METRES, NARROW, SOFT } from './creases.mjs';
+import { creaseHeights, DEEPER, foldShade, FULL, METRES, NARROW, SOFT } from './creases.mjs';
 import { HORN } from './layers.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
@@ -28,8 +28,8 @@ function image(data, width, format, type) {
 export function openings(strain, creases, give) {
   const count = strain.length / 3, out = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) for (let k = 0; k < 2; k++) {
-    const press = strain[3 * i + k], rest = creases.get(i, k);
-    out[2 * i + k] = min(1.25 + .5 * give.w, (1 + give.w) * rest * exp(-9 * max(0, -press)) + (1 - .6 * rest) * give.z * step(give.x, give.y, press));
+    const press = strain[3 * i + k], rest = creases.get(i, k), fold = step(give.x, give.y, press);
+    out[2 * i + k] = min(1.25 + .5 * give.w + DEEPER * give.w * fold, min(1.25 + .5 * give.w, (1 + give.w) * rest * exp(-9 * max(0, -press))) + (1 - (.6 - .35 * give.w) * rest) * give.z * fold);
   }
   return out;
 }
@@ -166,7 +166,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   // Paint through the hem on the full mesh, including its refined edges.
   const { attributes, index, userData } = mesh.geometry, { uv } = attributes;
   const source = readTexture(mesh.material.map), size = source.channels.length, data = new Uint8Array(4 * width * width);
-  const { skinBlood: { value: blood }, skinLook: { value: look }, skinSeed: { value: seed }, skinShow: { value: show } } = uniforms;
+  const { skinBlood: { value: blood }, skinLook: { value: look }, skinSeed: { value: seed }, skinShow: { value: show }, skinRise: { value: rise } } = uniforms;
   const linear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
   const code = Uint8Array.from({ length: 4097 }, (_, i) => round(255 * ((i /= 4096) ** 2 <= .0031308 ? 12.92 * i * i : 1.055 * i ** (1 / 1.2) - .055)));
   const encode = v => code[round(4096 * Math.sqrt(min(1, v)))], colour = mesh.material.color.toArray();
@@ -187,7 +187,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   ink?.scan({ u: 0, v: 0, size: 1 }, width, (at, out) => {
     for (let c = 0; c < 4; c++) inked[4 * at + c] = round(255 * Math.sqrt(max(0, min(1, out[c]))));
   });
-  const shade = besideSmile(), much = SHADE * (1 - .6 * step(.3, 1.7, tone.melanin));
+  const more = rise.toArray(), shade = besideSmile(), much = SHADE * (1 - .6 * step(.3, 1.7, tone.melanin));
   const q = new Float64Array(V), tile = new Float64Array(4);
   const project = (axis, share) => {
     const turn = .37 * Math.sign(q[3 + axis]);
@@ -205,7 +205,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     if (share < 1) project(mid, 1 - share);
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
     const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0), uneven = (tile[2] - .5) * look.z;
-    const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w + q[10];
+    const risen = blood.x * q[6] + blood.y * q[7] + q[10], red = (tile[3] - .5) * look.w - blood.z * (.55 + .45 * q[7]);
     const s = ((at % width + .5) / width - WINDOW.u) / WINDOW.size;
     const r = ((floor(at / width) + .5) / width - WINDOW.v) / WINDOW.size;
     const lit = q[11] > 0 && min(s, r) > 0 && max(s, r) < 1 ? 1 - much * q[11] * shade(s, r) : 1;
@@ -213,7 +213,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     for (let c = 0, k = from(at); c < 3; c++) {
       let light = linear[source.data[k + c]] * (whole ? q[12 + c] : 1);
       if (cover) light = light * (1 - cover) + over[c] * (inked[4 * at + c] / 255) ** 2 / max(colour[c], .002);
-      data[4 * at + c] = encode(light * exp(-melanin * MELANIN[c] - uneven * cloud[c] - red * BLOOD[c]) * own[c] * lit);
+      data[4 * at + c] = encode(light * exp(-melanin * MELANIN[c] - uneven * cloud[c] - red * BLOOD[c] - risen * more[c]) * own[c] * lit);
     }
   });
   // The scan passes some texels twice, first beside a triangle and then inside the next.
