@@ -684,13 +684,13 @@ function bringTogether(plan, t, press) {
 }
 
 // How deep the thumb sits in the fingers or the palm of its own hand, from the
-// middle of its second bone on, where the web ends: about `most` points of the posed skin.
-function thumbInHand(skin, most = Infinity) {
+// middle of its second bone on, where the web ends. Less than `least` comes back as `least`.
+function thumbInHand(skin, least = 0) {
   const { posed: P, members, model: { bind } } = skin;
   const free = skin.thumbEnd ??= (() => {
     const root = bind.thumb_02.p, along = bind.thumb_03.p.clone().sub(root), p = v();
     return members[0].filter(k => p.fromArray(skin.rest, 3 * k).sub(root).dot(along) > .5 * along.lengthSq());
-  })(), every = Math.max(1, Math.floor(free.length / most));
+  })();
   // A ball round each finger and round the palm. A point over 3 cm outside it has no skin of theirs that near.
   const balls = [1, 2, 3, 4, 5].map(digit => {
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -700,15 +700,20 @@ function thumbInHand(skin, most = Infinity) {
     for (const k of members[digit]) wide = Math.max(wide, (P[3 * k] - x) ** 2 + (P[3 * k + 1] - y) ** 2 + (P[3 * k + 2] - z) ** 2);
     return [x, y, z, Math.sqrt(wide) + .030001];
   });
-  let deep = 0;
-  for (let n = 0; n < free.length; n += every) {
-    const x = P[3 * free[n]], y = P[3 * free[n] + 1], z = P[3 * free[n] + 2];
+  const off = (k, x, y, z) => (P[3 * k] - x) ** 2 + (P[3 * k + 1] - y) ** 2 + (P[3 * k + 2] - z) ** 2;
+  let deep = least;
+  for (const point of free) {
+    const x = P[3 * point], y = P[3 * point + 1], z = P[3 * point + 2];
     for (const digit of [1, 2, 3, 4, 5]) {
-      const [bx, by, bz, reach] = balls[digit - 1];
+      const [bx, by, bz, reach] = balls[digit - 1], theirs = members[digit], floor = deep * deep;
       if ((bx - x) ** 2 + (by - y) ** 2 + (bz - z) ** 2 > reach * reach) continue;
-      let near = Infinity;
-      for (const k of members[digit]) near = Math.min(near, (P[3 * k] - x) ** 2 + (P[3 * k + 1] - y) ** 2 + (P[3 * k + 2] - z) ** 2);
-      if (near > deep ** 2 && near < .03 ** 2 && encloses(skin, digit, x, y, z)) deep = Math.sqrt(near);
+      // The first skin within 3 cm says that the digit is near. Which skin is the nearest
+      // matters only to a point inside the digit, and not once some is nearer than the deepest so far.
+      let near = Infinity, n = 0;
+      for (; n < theirs.length && near >= .03 ** 2 && near > floor; n++) near = Math.min(near, off(theirs[n], x, y, z));
+      if (!(near > floor && near < .03 ** 2) || !encloses(skin, digit, x, y, z)) continue;
+      for (; n < theirs.length && near > floor; n++) near = Math.min(near, off(theirs[n], x, y, z));
+      if (near > floor) deep = Math.sqrt(near);
     }
   }
   return deep;
@@ -784,7 +789,7 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
     if (known.off >= limit) return known.off;
     if (known.inHand === undefined) {
       if (!fresh) poseSkin(skin, values);
-      known.inHand = thumbInHand(skin);
+      known.inHand = thumbInHand(skin, .001);
     }
     return known.off + 20 * Math.max(0, known.inHand - .001);
   };
