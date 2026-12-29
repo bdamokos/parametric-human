@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
@@ -46,6 +46,21 @@ function through(figure, level, turn) {
 const seated = { joints: Object.fromEntries(['l', 'r'].flatMap(s => [['hip_' + s, { raise: 88 }], ['knee_' + s, { flex: 88 }]])) };
 const raised = { joints: { shoulder_l: { raise: 80, abduct: 12 }, elbow_l: { flex: 30 }, shoulder_r: { abduct: 60 }, elbow_r: { flex: 60 } } };
 
+function joinedAtWaist(figure) {
+  const camera = new PerspectiveCamera(47, 1440 / 1080, .05, 40), ray = new Raycaster();
+  camera.position.set(0, .88, 2.08);
+  camera.lookAt(0, .88, 0);
+  camera.updateMatrixWorld();
+  figure.root.updateMatrixWorld(true);
+  const layers = figure.lod[0].filter(mesh => /^Garment_(outerwear|bottom)$/.test(mesh.material.name));
+  // Sample the join above the pocket, where the jeans showed through the raised cardigan.
+  for (const [x, y] of [[777, 471], [784, 472], [801, 474]]) {
+    ray.setFromCamera(new Vector2(2 * (x + .5) / 1440 - 1, 1 - 2 * (y + .5) / 1080), camera);
+    const [hit] = ray.intersectObjects(layers, false);
+    assert.equal(hit?.object.material.name, 'Garment_outerwear', 'the open cardigan separates at the waist');
+  }
+}
+
 // Were the coat to lie on the shirt without room, the shirt would come through
 // it in patches, and an unstable net leaves the hems at different heights.
 for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], ['male', 'denim_jacket', 'oxford_shirt'], ['female', 'puffer_jacket', 'breton'], ['male', 'bomber_jacket', 'camp_shirt'], ['female', 'cardigan', 'basic_top'], ['male', 'hoodie', 'henley'], ['female', 'track_top', 'basic_top'], ['female', 'peacoat', 'breton']]) {
@@ -56,6 +71,7 @@ for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], [
       figure.setPose(pose);
       motion.reset();
       motion.settle();
+      if (coat === 'cardigan' && pose === raised) joinedAtWaist(figure);
       for (const level of [0, 1]) {
         figure.setLOD(level);
         for (const turn of [0, -40, 40]) {

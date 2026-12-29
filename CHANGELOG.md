@@ -31,7 +31,7 @@ Clothes and accessories:
 - [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch.
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
 - Shirts and knits with the [sleeves rolled or pushed up, tucked in, half tucked or out](docs/styling.md) (`sleeves`, `tuck`). Jackets, the peacoat, cardigan, hoodie and track top [hang open](docs/wardrobe.md#open-fronts) over the top beneath, or part of the way (`open`). Call `enableWardrobeStyling` first.
-- Skirts, dresses and trousers lie over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee, after a call of [`enableSeatedFolds`](docs/wardrobe.md). Shoes crease over the ball as the heel comes up, and foam soles give under the weight, after a call of `enableFootwearResponse`.
+- After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee. An open coat can still [crumple over them](docs/sitting.md#crossed-legs). Shoes crease over the ball as the heel comes up, and foam soles give under the weight, after a call of `enableFootwearResponse`.
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
 - A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
 - [Face masks, braces and an insulin pump](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint and a pump with tubing. They fit any pose, face and build, over and under clothes.
@@ -63,7 +63,7 @@ Changes to existing calls:
 - `crotchHeight` in the [measurements](docs/anthropometry.md#dimensions) is where an upward probe meets the surface of the trunk.
 - `thumb.roll` of a hand goes up to 80°, in place of 55°.
 - A bare adult has about 187,000 triangles at `live` and 290,000 from `preview` up, in place of 170,000 and 280,000. Shoes, socks and `crowd` stay as they were.
-- All of `parametric-human` takes 964 KB with gzip in place of 940 KB, and `parametric-human/core` 131 KB in place of 127 KB.
+- All of `parametric-human` takes 964 KB with gzip in place of 940 KB, and `parametric-human/core` 131 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet, older hands and a choice of gravity.
 
 ## 0.3.2 (28 December 2026)
 

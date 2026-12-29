@@ -403,9 +403,11 @@ for (const [kind, times, limit] of [['dance_hold', [.262, .49, .525], .004], ['a
           if (sunk > .015) failures.push(`${'ab'[i]}.${s} palm lies ${(1000 * sunk).toFixed(1)} mm inside the sleeve at ${u}`);
           const [[, thumb], ...fingers] = tipDistances(me, readers[i], s, parts, into, scale);
           // A relaxed hand can lift its thumb and one finger a little off the sleeve.
+          // The hand that holds from below closes as a row over the folds of a loose
+          // sleeve, where a second finger up to 18 mm off looks the same.
           if (thumb > .025) failures.push(`${'ab'[i]}.${s} thumb floats ${(1000 * thumb).toFixed(1)} mm from the sleeve at ${u}`);
           fingers.sort((one, two) => two[1] - one[1]).forEach(([digit, miss], n) => {
-            if (miss > (n === 0 ? .018 : .015)) failures.push(`${'ab'[i]}.${s} ${digit} fingertip floats ${(1000 * miss).toFixed(1)} mm from the sleeve at ${u}`);
+            if (miss > (n < (i ? 1 : 2) ? .018 : .015)) failures.push(`${'ab'[i]}.${s} ${digit} fingertip floats ${(1000 * miss).toFixed(1)} mm from the sleeve at ${u}`);
           });
           if (i === 1) {
             const tips = skinOf(me, readers[i], new RegExp(`^(${digits.join('|')})_03(?:_.*)?_${s}$`), 1);

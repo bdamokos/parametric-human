@@ -6,7 +6,7 @@ import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
 import { EARTH_GRAVITY, floorGravity, resolveGravity } from './gravity.mjs';
 import { planArrival } from './walk-arrival.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
-import { moodyGait, readMood } from './walking-mood.mjs';
+import { moodyGait, readMood, sharedLean, SPINE } from './walking-mood.mjs';
 import { plainSole, readGround, restSole } from './ground.mjs';
 import { findFootholds, lastStep, standingShift, surveyRoute } from './footstep-route.mjs';
 import { grownShare, legOf, typicalWalker } from './walker.mjs';
@@ -428,12 +428,19 @@ export function buildPlan({
     || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 * small && stanceWidth <= legLength * .55))
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   const mood = readMood(feeling), variability = varied ?? Math.min(3, mood?.uneven ?? 1);
+  let borne = carriedLean(carrying, legLength);
+  if (mood) {
+    const share = sharedLean(mood.lean, SPINE * borne / degree);
+    mood.lean *= share;
+    borne *= share;
+  }
   if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
   const field = resolveGravity(gravity);
   const paceScale = Math.sqrt(floorGravity(field.vector) / EARTH_GRAVITY);
   if (paceScale < 1e-3) throw RangeError('Grounded walking requires gravity into the floor');
-  const typical = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
+  // The plan sets the gravity for an age-derived speed.
+  const typical = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities, gravity: undefined });
   const walker = paceScale !== 1 && abilities?.speed == null ? { ...typical, speed: typical.speed * paceScale } : typical;
   // The calibrated shape and timing laws use Earth-equivalent speed. Measure
   // the route in metres and scale its clock after building the step geometry.
@@ -810,7 +817,7 @@ export function buildPlan({
   if (ground && steps.some(s => Math.abs(s.ledge) > .06)) stairPosture(steps, knots, seed, variability);
   const arrival = steps.length ? planArrival({ steps, knots, legLength, paceScale, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
-  return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
+  return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: borne,
     ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale },
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };

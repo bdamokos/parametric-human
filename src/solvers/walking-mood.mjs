@@ -58,6 +58,15 @@ export function readMood(mood) {
   return sum;
 }
 
+// The pelvis stays level, so the upper back leans this much for each degree by
+// which a load leans the whole trunk.
+export const SPINE = 1.5;
+
+// Whoever hangs forward already is over part of the load, so both together lean
+// less than their sum. `mood` and `load` are the leans of the upper back. Returns
+// what is left of either.
+export const sharedLean = (mood, load) => mood * load > 0 ? Math.hypot(mood, load) / Math.abs(mood + load) : 1;
+
 // The profile of a walk in a mood.
 export function moodyGait(gait, mood) {
   if (!mood) return gait;

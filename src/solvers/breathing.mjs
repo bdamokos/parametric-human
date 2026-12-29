@@ -200,7 +200,7 @@ export function sampleRecovery({ exertion, at, slower, breaths, end }, t) {
   // Above a third of the most, air goes through the mouth too: wider on the way in.
   const open = ease((work - .22) / .5), sigh = breath.sigh ? 1 : 0, way = out.inflation;
   // Somebody spent hangs forward and straightens a little with every breath in.
-  const slump = ease((work - .2) / .7) * (1 - .45 * way);
+  const slump = ease((work - .2) / .7) * (1 - .2 * way);
   return { ...out, exertion: work, slump, sigh: Boolean(sigh),
     morphs: { expr_jaw_drop: open * (.1 + .16 * way) + sigh * (1 - open) * .1 * way, expr_nostril_flare: .45 * ease(work / .5) * way } };
 }

@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand } from 'parametric-human/solvers';
+import { registerHeadwraps } from 'parametric-human/accessories/headwear';
 import { fitOrthotics, orthotics, registerOrthotics } from 'parametric-human/accessories/orthotics';
+import { placed } from './support/showing.mjs';
 import { specks } from './support/specks.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -113,6 +115,39 @@ for (const file of bases) test(file + ' a mask lies clear of the lips and the ch
     assert.ok(Math.abs(lowest() - shut) < 1e-4, id + ' returns');
     human.dispose();
   }
+});
+
+// The loops once went round a scarf or the brim of a hat and showed on the outside.
+for (const file of bases) test(file + ' the loops of a mask run beneath a scarf, a hat and headphones', async () => {
+  registerOrthotics();
+  registerHeadwraps();
+  const base = await loadHuman(join(folder, file)), ray = new Raycaster(), side = new Vector3(), at = new Vector3(), wrong = [];
+  for (const hat of ['hijab', 'turban', 'bucket_hat', 'headphones_everyday']) for (const mask of ['surgical_mask', 'respirator']) {
+    const human = assembleHuman(base, { hair: null, wardrobe: ['basic_top', 'jeans'], accessories: ['glasses', hat, mask], level: 'live' });
+    human.setPose({ joints: { head: { yaw: 25 } }, morphs: { jaw_open: .5 } });
+    human.root.updateMatrixWorld(true);
+    const over = human.lod[0].filter(m => m.material.name.startsWith('Accessory_' + hat));
+    const loops = placed(human.lod[0].find(m => m.material.name === 'Accessory_' + mask + '_loops'));
+    side.copy(human.socket('ear_l').getWorldPosition(side)).sub(human.socket('ear_r').getWorldPosition(at)).normalize();
+    const middle = human.bones.head.getWorldPosition(new Vector3());
+    assert.ok(over.length, hat);
+    let outside = 0;
+    const solids = over.map(mesh => new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(placed(mesh), 3)).setIndex(mesh.geometry.index), new MeshBasicMaterial({ side: DoubleSide })));
+    for (let k = 0; k < loops.length; k += 15) {
+      at.fromArray(loops, k);
+      const across = at.clone().sub(middle).dot(side), way = side.clone().multiplyScalar(Math.sign(across)), hits = () => ray.intersectObjects(solids).length;
+      // What lies over the loop is on its outside alone. A soft cushion may close round it.
+      ray.far = Math.max(0, Math.abs(across) - .045);
+      ray.set(at, way.clone().negate());
+      if (!hits()) continue;
+      ray.far = .2;
+      ray.set(at, way);
+      if (!hits()) outside++;
+    }
+    if (outside) wrong.push(`${outside} points of the ${mask} lie outside the ${hat}`);
+    human.dispose();
+  }
+  assert.deepEqual(wrong, []);
 });
 
 for (const file of bases) test(file + ' clothes gathered under a strap come out as they were, however often it is fitted', async () => {

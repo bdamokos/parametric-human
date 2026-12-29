@@ -922,8 +922,8 @@ function ease({ holds }, i, time) {
 function opening({ holds, loads }, i, time, late) {
   const now = holds[i], still = h => h.slant !== undefined, soon = h => holds.at(-1) === h ? .22 : clamp(.28 * (h.until - h.from), .15, .2);
   const gone = h => smooth((time - h.until) / soon(h) + 1), shut = h => smooth((time - h.from + .1 - late) / .15);
-  // A short hold stays closed for all of it.
-  const rest = h => still(h) ? .15 * smooth((h.until - h.from - .4) / .2) : 1;
+  // Only loosen a resting grip if the hold still has time before its release.
+  const rest = h => still(h) ? .15 * smooth((h.until - h.from - soon(h) - .4) / .2) : 1;
   const slack = loads.reduce((free, load) => free * (1 - press(load, time - late)), 1);
   let closed = 1 - rest(now) * slack;
   if (still(now)) closed *= now.line ? now.firm(time - late) : shut(now);
