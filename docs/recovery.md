@@ -26,7 +26,7 @@ Lengths are in metres, forces in newtons and times in seconds. `evaluateBalanceR
 
 | `type` | What happens | Options |
 | --- | --- | --- |
-| `'trip'` | The toe of the foot in the air catches. With both feet on the floor it waits for the next swing. | `way`: `'over'` or `'down'` in place of the choice that fits the moment |
+| `'trip'` | The toe of the foot in the air catches. With both feet on the floor it waits for the next swing. | `way`: `'over'` or `'down'` in place of the choice that fits the moment. `'down'` holds the body only near the end of the swing, and is refused before that |
 | `'slip'` | The next heel that lands slides ahead. | `friction` of the floor under it, 0 to 0.25, by default 0.05 |
 | `'push'` | Somebody or something shoves the upper body. | `force`: `{ x, z }` to the left and ahead of the walker. `seconds`, 0.05 to 1, by default 0.25. `height` of the push, by default at the shoulder blades |
 | `'wait'` | The next heel that lands is the last one for now. The other foot comes beside it, and the person stands on both soles. | `seconds` on both feet, from 0.2, by default 2 |
