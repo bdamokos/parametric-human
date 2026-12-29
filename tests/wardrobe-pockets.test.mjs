@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Ray, Raycaster, Sphere, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { eachFace } from './support/clearance.mjs';
+import { loadHuman } from 'parametric-human/node';
+import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { pieceOf } from './support/loose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
 
@@ -29,6 +33,38 @@ for (const [id, x, y] of [['denim_jacket', .114, .315], ['field_jacket', .120, .
       }
     }
   });
+}
+
+// Find both layers just outside the snap while the arm is down. Follow
+// those two pieces when the shoulder pulls the corner of the flap up.
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  const base = await loadHuman(join(folder, file));
+  for (const [id, height] of [['denim_jacket', .315], ['field_jacket', .297]]) {
+    test(file + ' ' + id + ' keeps the dark lining behind the flap on a reach', () => {
+      const figure = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', id, 'trousers'] });
+      release(figure);
+      figure.setLOD(0);
+      const at = name => figure.bones[name].getWorldPosition(new Vector3());
+      const belt = at('spine_01').y + .012;
+      const x = -.096 * at('upperarm_l').x / .18, y = belt + height * (at('neck_01').y - belt) / .47;
+      const ray = new Raycaster(new Vector3(x, y, .5), new Vector3(0, 0, -1));
+      const [face, back] = ray.intersectObjects(figure.lod[0].filter(m => m.userData.coatInsert), false);
+      const mesh = face.object, piece = pieceOf(mesh);
+      assert.equal(mesh, back.object);
+      const outer = piece(face.face.a), lining = piece(back.face.a);
+      assert.notEqual(outer, lining);
+      for (const shoulder_r of [{ raise: 90, abduct: 14 }, { abduct: 90 }]) {
+        figure.setPose({ joints: { shoulder_r, elbow_r: { flex: 10 } } });
+        const hit = firstCrossing([mesh], [mesh], {
+          includeA: (_, [i]) => piece(i) === outer,
+          includeB: (_, [i]) => piece(i) === lining,
+        });
+        assert.ok(!hit, 'lining breaks through the flap at ' + hit?.point.toArray());
+      }
+    });
+  }
 }
 
 // Probe the finished garment, including the flap, snaps, yoke and any
