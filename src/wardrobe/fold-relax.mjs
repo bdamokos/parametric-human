@@ -32,15 +32,20 @@ export function foldRelaxation(mesh, ids, weight, limit, surface = posedPatch(me
   const shading = surface.around(lit, lit.map(i => freedom[place[i]]));
   const start = new Float64Array(3 * groups.length), now = start.slice(), next = start.slice();
   const loose = new Float32Array(groups.length), wider = loose.slice();
-  return amount => {
+  return (amount, lined = false) => {
     if (!amount || !lit.length) return;
     surface.refresh();
     groups.forEach(([i], v) => surface.read(i, start, 3 * v));
     now.set(start);
     let moved = false;
     for (let attempt = 0; attempt < 4; attempt++) {
-      loose.fill(0);
-      for (const i of tangled(now, faces)) if (freedom[i]) loose[i] = 1;
+      // A lining spreads the pull over the whole bend before we let
+      // individual stitches give way where the cloth still crosses.
+      if (lined && !attempt) loose.fill(1);
+      else {
+        loose.fill(0);
+        for (const i of tangled(now, faces)) if (freedom[i]) loose[i] = 1;
+      }
       if (!loose.includes(1)) break;
       moved = true;
       for (let ring = 0; ring < 3; ring++) {

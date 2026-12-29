@@ -19,7 +19,7 @@ import { motionPanel } from '../shared/cloth.mjs';
 import { armShaftWeights } from '../shared/arm-shaft.mjs';
 import { closeDrapes, closeElbow, limbWeights } from './elbow-fit.mjs';
 import { rollRoom } from './roll-room.mjs';
-import { close } from './sleeve-fabric.mjs';
+import { close, lined } from './sleeve-fabric.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
@@ -107,9 +107,10 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (lines.length) {
           limbWeights(figure.skeleton, geometry.attributes, lines);
-          drapes ??= closeDrapes(figure, mesh, whole, close);
+          const jacket = slot === 'outerwear';
+          drapes ??= closeDrapes(figure, mesh, whole, jacket ? lined : close);
           const room = rollRoom(figure, mesh);
-          elbows[level] = closeElbow(mesh, whole, drapes, level, room);
+          elbows[level] = closeElbow(mesh, whole, drapes, level, room, jacket);
           motionPanel(figure, mesh, 'sleeve', elbows[level]);
           rooms[level].push(room);
           yield;
