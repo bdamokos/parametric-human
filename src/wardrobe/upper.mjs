@@ -23,6 +23,7 @@ import { styling } from './styling-hooks.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { flapLining } from './pockets.mjs';
 import { bump, dipBelow, gathered, maternity } from './maternity.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
 import { openFront, slit } from './open-front.mjs';
@@ -133,7 +134,8 @@ export function upper(cut) {
         if (tail) fits[level].push(tail);
         yield;
         if (seatedTuck) ctx.belt -= .017;
-        const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
+        const facings = [];
+        const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh, facings }, spec.decorate));
         if (details) yield* made(spec.finishDetails?.(details, ctx));
         if (parts) yield* openFront({ ...ctx, mesh, inset: interior }, { mesh, details, tail: tail && { mesh: tail.mesh, ...tail.front } }, { ...parts, top: belt + parts.top * (shoulder.y - belt) });
         if (details) trimPockets(figure, slot, level, details);
@@ -143,7 +145,9 @@ export function upper(cut) {
           motionPanel(figure, mesh, 'sleeve', motion);
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
-        levels.push({ mesh, tail, body, details, skin: fittedPositions(body), whole });
+        const lining = facings.length ? flapLining(details, facings) : null;
+        const stays = spec.stays?.(ctx, mesh, details);
+        levels.push({ mesh, tail, body, details, lining, stays, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
         // One worn up lies close, and the skin under it ends below the crook.
         const reserve = i => spec.up ? spec.up.lined : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
@@ -173,13 +177,17 @@ export function upper(cut) {
         hang(level) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
+          levels[level].stays?.take();
           web.hang(level);
+          levels[level].stays?.press();
           for (const room of rooms[level]) room.hang();
           for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
           web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());
           for (const cuff of cuffs[level]) cuff.hang();
+          levels[level].lining?.lay();
         },
         release(level) {
+          levels[level].lining?.release();
           for (const cuff of cuffs[level]) cuff.release();
           for (const arm of arms[level]) arm.release();
           for (const room of rooms[level]) room.release();

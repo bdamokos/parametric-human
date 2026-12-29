@@ -50,7 +50,7 @@ export function pressStud({ grid, level, simple }, at, radius, dye, metalness = 
 
 // Draft in metres on a .36 m shoulder span, .47 m waist-to-neck block.
 // Grade the cut with the wearer, keeping the depth of folds and hardware.
-export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure, options }) {
+export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure, options, vertexCount, facings }, pressed = false) {
   const fine = !level && !simple, sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const face = (x, y, z) => front(x * sx, belt + y * sy, z);
   const reverse = (x, y, z) => back(x * sx, belt + y * sy, z);
@@ -60,10 +60,26 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
   // A welt or seam follows the finished shell, including its waist folds.
   function strip([x, y], [X, Y], width, dye, lift = .003, surface = face, metalness = 0) {
     const dx = X - x, dy = Y - y, length = Math.hypot(dx, dy), roll = Math.min(.002, width * .13);
-    grid(width < .005 ? 1 : 2 * Math.ceil(width / .028), steps(length), (u, v) => {
+    const flat = pressed && !metalness;
+    const cols = width < .005 ? 1 : 2 * Math.ceil(width / (flat ? .018 : .028));
+    const rows = flat ? Math.ceil(length / (fine ? .006 : .009)) : steps(length);
+    const at = (u, v, h) => {
       const offset = (u - .5) * width / length;
-      return surface(x + dx * v + dy * offset, y + dy * v - dx * offset, lift + roll * Math.sin(Math.PI * u));
-    }, dye, { metalness });
+      // The short ends of a back tab are caught into the jacket.
+      // Where a yoke continues across the spine, keep the full height.
+      if (flat && surface === reverse) {
+        const end = Math.min(x ? v : 1, X ? 1 - v : 1);
+        h *= lerp(.12, 1, MathUtils.smoothstep(end * length, 0, .012));
+      }
+      return surface(x + dx * v + dy * offset, y + dy * v - dx * offset, h);
+    };
+    const edge = pressed ? lift * (metalness ? .56 : .45) : lift;
+    grid(cols, rows, (u, v) => at(u, v, edge + (flat ? .4 : 1) * roll * Math.sin(Math.PI * u)), dye, { metalness });
+    // Both selvages of an applied band turn under. In profile the
+    // thickness of the cloth fills the space down to the jacket.
+    if (flat && width >= .005) for (const end of [0, 1]) {
+      grid(1, rows, (u, v) => at(end, v, u ? edge : -.0002), shade(dye, .74));
+    }
   }
 
   // Turn a narrow rim down to the shell. Give it its own row of vertices
@@ -86,15 +102,22 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
     }, u => shade(dye, 1 + .14 * Math.cos(u * Math.PI)));
   }
 
-  const stud = (x, y, radius, dye, lift = .008, metalness = .73) => pressStud({ grid, level, simple },
-    (dx, dy, h) => face(x + dx / sx, y + dy / sy, lift + h), radius, dye, metalness);
+  // The posts down the centre shorten with the pressed placket.
+  function stud(x, y, radius, dye, lift = .008, metalness = .73) {
+    const height = pressed && x === 0 ? lift * .58 : lift;
+    pressStud({ grid, level, simple },
+      (dx, dy, h) => face(x + dx / sx, y + dy / sy, height + h), radius, dye, metalness);
+  }
 
   // Metal teeth between two strips of zip tape. Keep the pull open even
   // on the small pocket zips so it casts a separate shadow on the tape.
   function zip([x, y], [X, Y], metal, pull = metal, small = false, surface = face) {
     const dx = X - x, dy = Y - y, length = Math.hypot(dx, dy), size = small ? .68 : 1;
+    // Sink the edges of the tape into leather. Keep the teeth, slider
+    // and pull together at the same height above the centre of the tape.
+    const sewn = pressed && surface === face;
     const at = (across, down, lift) => surface(X + (dy * across - dx * down) * size / length,
-      Y - (dx * across + dy * down) * size / length, lift);
+      Y - (dx * across + dy * down) * size / length, lift - (sewn ? .0025 : 0));
     const rows = Math.ceil(length / (fine ? .00225 * size : .007));
     const width = [-.010, -.004, -.0033, -.0028, -.0003, .0003, .0028, .0033, .004, .010];
     const phase = v => Math.round(v * rows) % 2 ? 1 : -1;
@@ -103,7 +126,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
     // from side to side and the free end catches a narrow highlight.
     grid(9, rows, (u, v) => {
       const gap = Math.abs(u - .5), x = width[Math.round(9 * u)];
-      const crest = gap < .25 ? .0064 + .0007 * tooth(u, v) : .004;
+      const crest = gap < .25 ? .0064 + .0007 * tooth(u, v) : sewn && gap > .4 ? .0027 : .004;
       return at(x + (gap < .1 ? .00092 * phase(v) : 0), length * (1 - v) / size, crest);
     }, (u, v) => tooth(u, v) ? shade(metal, .83 + .23 * tooth(u, v)) : trim,
     { metalness: u => u > .2 && u < .8 ? .78 : 0 });
@@ -129,7 +152,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
   // A pointed patch pocket for denim, or a box pleat and a heavier
   // bellows flap for canvas. Sew down the sides but leave the flap free.
   function pocket(side, x, top, width, height, thread, metal, pleated = false) {
-    patchPocket({ grid, face, stud, main, trim, fine }, {
+    patchPocket({ grid, face, stud, main, trim, fine, pressed, vertexCount, facings }, {
       x: side * x, top, width, height, thread, metal, style: pleated ? 'field' : 'denim',
     });
   }

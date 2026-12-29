@@ -455,6 +455,7 @@ function* panel(ctx, style, extras) {
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
   const data = { free: new Float32Array(free), raised: new Float32Array(raised), softness: pattern.softness, flare: fit.flare,
+    fastenedCoat: ctx.spec.slot === 'outerwear' && ctx.spec.setIn && !ctx.parts && !ctx.open,
     held: fit.half && ((x, y, z) => fit.half.held(fit.angle(x, z)) * (1 - smoothstep(y - belt, .02, .06))),
     level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang };
   motionPanel(figure, cloth, 'tails', data);
