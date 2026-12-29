@@ -1,6 +1,7 @@
-// The lower hem of a plain top. Its joints come from the skin, where a point keeps no more than
-// four: one stitch over the groin moves with the thigh and the next one does not, which draws the
-// hem of a sitter into a tooth. Here the joints change evenly from stitch to stitch.
+// The lower hem of a plain top, and the waistband of plain trousers under it. Their joints come from
+// the skin, where a point keeps no more than four: one stitch over the groin moves with the thigh and
+// the next one does not, which draws the edge into a tooth on a sitter. Here the joints change evenly
+// from stitch to stitch.
 import { MathUtils } from 'three';
 
 const TRUNK = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_half_l', 'thigh_half_r', 'thigh_l', 'thigh_r'], N = TRUNK.length, REACH = .035, THIGHS = TRUNK.indexOf('thigh_half_l');
