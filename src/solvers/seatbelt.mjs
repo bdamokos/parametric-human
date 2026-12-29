@@ -226,7 +226,7 @@ function band(core, ray, line, width, count, ends) {
     return { across, ...best };
   });
   // The rise of the neighbours as well, so that the band stays smooth and clear.
-  const lean = soften(need.map(n => n.lean), 6), high = need.map((n, i) => Math.max(...[-1, 0, 1].map(d => { const m = need[clamp(i + d, 0, last)]; return m.rise + Math.abs(m.lean - lean[clamp(i + d, 0, last)]) * width / 2; }))), rise = soften(high.map((_, i) => Math.max(...[-2, -1, 0, 1, 2].map(d => high[clamp(i + d, 0, last)]))), 3);
+  const lean = soften(need.map(n => n.lean), 6), high = need.map((n, i) => Math.max(...[-1, 0, 1].map(d => { const m = need[clamp(i + d, 0, last)]; return m.rise + Math.abs(m.lean - lean[clamp(i + d, 0, last)]) * width / 2; }))), rise = soften(high.map((_, i) => Math.max(...[-1, 0, 1].map(d => high[clamp(i + d, 0, last)]))), 3);
   rise[0] = rise[last] = 0;
   const rows = mid.map((p, i) => ACROSS.map(s => p.clone().addScaledVector(need[i].across, s * width / 2).addScaledVector(normals[i], rise[i] + lean[i] * s * width / 2)));
   // Lift a whole row at a time so a button does not pull a point out
@@ -262,9 +262,7 @@ export function fitSeatbelt(driver) {
         // With the trunk turned the pillar is ahead of the shoulder, and nothing holds the belt back.
         if (i < 1 || ahead(line[0]) >= 0) continue;
         const [a, b] = [ahead(line[i - 1]), ahead(line[i])], d = line[i - 1].clone().lerp(line[i], a / (a - b)).sub(neck);
-        // Keep the inside edge away from the neck as the arm rises.
-        const far = d.dot(aside), inside = d.dot(up) > -.09 * size ? .35 * wide : 0;
-        const across = clamp(far, inside, share * room * wide);
+        const far = d.dot(aside), across = Math.min(far, share * room * wide);
         const out = across - far, low = Math.max(0, drop * across - under * size - d.dot(up));
         for (const j of [i - 1, i]) if (j && j < line.length - 1) line[j].addScaledVector(aside, out).addScaledVector(up, low);
       }
@@ -275,7 +273,19 @@ export function fitSeatbelt(driver) {
     const crease = hips.clone().addScaledVector(up, .075 * size).addScaledVector(front, .16 * size), low = evenly([end, hips.clone().lerp(end, .7).setY(crease.y).addScaledVector(front, .12), crease, hips.clone().lerp(anchor, .7).setY(crease.y).addScaledVector(front, .12), anchor], ALONG.lap + 1);
     // Find the narrow tracks under tension, then settle the full width on
     // the compressed clothes. Both tracks share one impression at the buckle.
-    const tracks = () => [tighten(core, ray, start, ROUNDS, 14), tighten(core.lap, ray, low, ROUNDS, 14)];
+    const tracks = () => {
+      const line = tighten(core, ray, start, ROUNDS, 14);
+      // A tight string can ride right up to the neck. Give the inner
+      // edge of the full-width strap space as it crosses the clavicle.
+      const collar = at(human.bones[k > 0 ? 'clavicle_l' : 'clavicle_r']);
+      for (const p of line) {
+        const d = p.clone().sub(neck), high = clamp((p.y - near.y + .09 * size) / (.09 * size), 0, 1);
+        const along = (p.z - collar.z) / (.12 * size);
+        const out = Math.max(0, .34 * wide - d.dot(aside)) * high * Math.max(0, 1 - along * along) ** 2;
+        if (out > 0) p.addScaledVector(aside, out);
+      }
+      return [line, tighten(core.lap, ray, low, ROUNDS, 14)];
+    };
     let [shoulder, lap] = tracks();
     const sleeves = pressBelt(human, belt.width, [[core, shoulder], [core.lap, lap]]);
     if (sleeves) {

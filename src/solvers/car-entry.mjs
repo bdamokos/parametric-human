@@ -125,6 +125,7 @@ export function planCarEntry(driver, options = {}) {
     if (least > 0) break;
   }
   if (best < -CLEAR) throw Object.assign(RangeError(`This head does not fit through the opening: ${Math.round((-best - CLEAR) * 1000)} mm too low`), { reason: 'clearance' });
+  if (style === 'legs_first') brace(plan);
   // How far the trunk has to follow the outer hand out to the pull of the door.
   const { from, to } = plan.course.hands.outer.find(h => h.is === 'pull'), spot = vec(onDoor(car, open * (1 - plan.course.door(from)), [car.door.pull[0], car.door.pull[1] + .03, car.door.thick + .1]));
   for (let lean = 0; lean <= 44; lean += 2) {
@@ -141,6 +142,28 @@ export function planCarEntry(driver, options = {}) {
   plan.duration = seconds;
   human.setPose({});
   return plan;
+}
+
+// Keep one grip all the way down. A rim within reach at the door can
+// come closer than a bent elbow allows as the shoulder moves past it.
+function brace(plan) {
+  const { driver, course, inner, k } = plan, { human } = driver;
+  const grip = course.hands.inner.find(h => h.is === 'rim'), own = driver.hands[inner];
+  const options = [-90, -70, -48, -21, -110].map(hour => {
+    const angle = k * hour * degree;
+    return { hour, ...own.at(angle), swing: own.swing(angle), miss: 0 };
+  });
+  for (let i = 0; i <= 24; i++) {
+    body(plan, course, mix(grip.from, grip.to, i / 24));
+    const shoulder = at(human.bones['upperarm_' + inner[0]]);
+    for (const option of options) {
+      const { position, quaternion, swing } = option;
+      const elbowPole = elbowAt(shoulder, position, swing, sign(inner));
+      const hand = solveHandChain(human.skeleton, inner, { position, quaternion, elbowPole, elbowFixed: true }, { spine: false });
+      option.miss = Math.max(option.miss, hand.positionError);
+    }
+  }
+  grip.hour = (options.find(o => o.miss < .001) ?? options.sort((a, b) => a.miss - b.miss)[0]).hour;
 }
 
 // How far some capsules of the body stay from the frame of the opening and, inside,
