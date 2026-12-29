@@ -193,9 +193,10 @@ export function contours(points, last, seat, ankleTop, cover) {
     }
     return list;
   }
+  const skinAt = y => (behindSurface ??= cutsOf(points, last.triangles, 'y', step))(y);
   function horizontal(y, width) {
     if (width) return band(behind, y, width);
-    const slice = (behindSurface ??= cutsOf(points, last.triangles, 'y', step))(y);
+    const slice = skinAt(y);
     if (cover) slice.push(...(behindKnit ??= cutsOf(cover, last.cover.triangles, 'y', step))(y));
     return slice;
   }
@@ -322,7 +323,7 @@ export function contours(points, last, seat, ankleTop, cover) {
     function walls(y, station) {
       const key = Math.round(y * 1e6);
       if (!slices.has(key)) {
-        const edges = horizontal(y, 0), nearby = [];
+        const edges = skinAt(y), nearby = [];
         for (let i = 0; i < edges.length; i += 2) {
           const a = edges[i], b = edges[i + 1];
           if (Math.max(a.z, b.z) >= z - .007 && Math.min(a.z, b.z) <= z + .021) nearby.push(a, b);

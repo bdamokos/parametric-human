@@ -429,9 +429,18 @@ function flipFlop(kit) {
     const seated = worn > .99 && !entry;
     const forkCut = seated ? section(z, .0025) : tip;
     const top = Math.max(restY + rise, ...[x - .003, x, x + .003].map(at => forkCut.contour(through(forkCut, at)).y)) + .0016;
-    const forkY = seated ? clamp(webHeight(x, z) + .0013, top - .0045, top) : top;
-    const base = seat(z) - .0002, height = forkY - base, halfStep = height / (2 * postRings - 2);
-    const path = toePath?.(x, z, base, forkY, postRings, postRadius);
+    const base = seat(z) - .0002;
+    // At full extension the toes pull the strap taut. Keep the extra
+    // length of the post then, or when the shorter path cannot fit.
+    const taut = smoothstep((top - base) / last.scale, .041, .053);
+    const snug = seated ? clamp(webHeight(x, z) + .0013, top - .0045, top) : top;
+    let forkY = seated ? lerp(snug, top, taut) : top;
+    let path = toePath?.(x, z, base, forkY, postRings, postRadius);
+    if (!path && forkY < top) {
+      forkY = top;
+      path = toePath(x, z, base, forkY, postRings, postRadius);
+    }
+    const halfStep = (forkY - base) / (2 * postRings - 2);
     for (let j = 0; j <= postRings; j++) {
       const y = lerp(base, forkY, j / postRings);
       const slot = path?.[j] ?? (j && j < postRings && toeSlot?.(x, z, y - halfStep, y + halfStep));
