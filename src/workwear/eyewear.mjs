@@ -115,9 +115,9 @@ const safetyGlasses = part('safety_glasses', ['head'], function* ({ local, surfa
   const half = t => lerp(6.4, 2.5, smoothstep(t, .02, .62)) + 1.1 * smoothstep(t, .8, .95), gauge = t => lerp(1.7, 1.25, smoothstep(t, 0, .6));
   let side = stations.map((p, i) => max(...[-1, 0, 1].map(k => skull(p.z, p.y + k * half(i / 40)))) + gauge(i / 40) + .7);
   side = side.map((_, i) => max(...side.slice(max(0, i - 2), i + 3)));
-  // Straight from the hinge to the widest place, level past it, then along the skull.
-  const slopes = side.slice(4, 26).map((x, i) => (x - start.x) / (i + 4)), splay = max(0, ...slopes), widest = 4 + max(0, slopes.indexOf(splay));
-  side = side.map((x, i) => i <= 26 ? max(start.x + splay * min(i, widest), i > min(20, widest) ? x : 0) : x);
+  // Straight from the hinge past the widest place, then along the skull.
+  const splay = max(0, ...side.slice(4, 26).map((x, i) => (x - start.x) / (i + 4)));
+  side = side.map((x, i) => i <= 26 ? max(start.x + splay * i, i > 20 ? x : 0) : x);
   for (let i = 27; i <= 40; i++) side[i] = max(side[i], side[i - 1] - 1.8);
   stations.forEach((p, i) => { p.x = i ? side[i] : start.x; });
   const arms = [], pins = [];
