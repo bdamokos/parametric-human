@@ -65,6 +65,12 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     const seat = new Vector3(...hipOf(car, setting)), front = new Vector3(0, Math.sin(back * degree), Math.cos(back * degree));
     for (let t = 2.64; t < 4.25; t += .04) {
       evaluateCarEntry(driver, plan, t);
+      // When the inside foot is high over the sill, the outside leg
+      // should already be dropping, not kicking out alongside it.
+      if (t > 3.25 && t < 3.5) {
+        const lead = at(human.bones.foot_r).y - at(human.bones.foot_l).y;
+        assert.ok(lead > .15, `feet swung out together at ${t} s`);
+      }
       // The centre of the backrest is 115 mm behind the seat reference point.
       const elbow = at(human.bones.lowerarm_l), local = elbow.clone().sub(seat);
       if (Math.abs(local.x) < car.seat.width / 2) assert.ok(local.dot(front) + .115 > .04, `elbow in seat at ${t} s`);
@@ -109,8 +115,18 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
       wardrobe: [{ id: 'oxford_shirt', tuck: 'out' }, 'peacoat', 'chinos', 'court_sneaker'] });
     const driver = fitCarDriver(human), belt = fitSeatbelt(driver), plan = planDriving(driver, { turns: [{ time: .5, angle: 270 }] });
     const coat = human.lod[0].filter(m => m.isSkinnedMesh && m.material.name === 'Garment_outerwear');
-    for (const t of [1.35, 1.4, 1.5]) {
+    let previous;
+    for (const t of [1.35, 1.4, 1.45, 1.5]) {
       const { belt: worn } = evaluateDriving(driver, plan, t, { belt });
+      // A steering hand travelling across the body must not make
+      // the diagonal jump sideways by half its width in one frame.
+      const neck = at(human.bones.neck_01);
+      const track = worn.shoulder.rows.map(row => row[2].clone().sub(neck));
+      if (previous) {
+        const jump = Math.max(...track.map((p, i) => p.distanceTo(previous[i])));
+        assert.ok(jump < worn.width / 2, `diagonal jumped ${jump} m at ${t} s`);
+      }
+      previous = track;
       const hit = firstCrossing([createSeatbelt(worn).getObjectByName('shoulder')], coat);
       assert.ok(!hit, `diagonal crossed the peacoat at ${t} s near ${hit?.point.toArray()}`);
       // A ray from the raised shoulder used to count the lap as a fold on the chest.

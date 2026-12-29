@@ -220,6 +220,11 @@ function clearance(ray, rows, normals) {
 // that it rests on what stands out most, and no point of the body comes through.
 function band(core, ray, line, width, count, ends) {
   const mid = evenly(line, count), last = count - 1;
+  // The string can turn on a single seam. Round that turn over a few
+  // centimetres before finding the facing and clearance of the full band.
+  for (let pass = 0; pass < 12; pass++) for (let i = 1; i < last; i++) {
+    mid[i].lerp(mid[i - 1].clone().lerp(mid[i + 1], .5), .64);
+  }
   const way = mid.map((_, i) => mid[Math.min(last, i + 1)].clone().sub(mid[Math.max(0, i - 1)]).normalize());
   let out = mid.map((p, i) => { const { way: n, by } = lifted(core, ray, p); return { n: n.projectOnPlane(way[i]).normalize(), on: by > -.02 }; });
   // Where the band hangs free it turns evenly from one end to the other.
@@ -261,15 +266,22 @@ export function fitSeatbelt(driver) {
     // It stays above the shoulder and inside the arm, wherever that goes: how far
     // ahead of the neck, by how much of the way to the joint, and how far down.
     const outwards = near.clone().sub(neck).projectOnPlane(front), wide = outwards.length(), aside = outwards.projectOnPlane(up).normalize(), drop = near.clone().sub(neck).dot(up) / near.clone().sub(neck).dot(aside);
-    // An arm that is lifted level pushes it in towards the neck.
-    const raised = clamp((at(human.bones[k > 0 ? 'lowerarm_l' : 'lowerarm_r']).sub(near).normalize().y + .36) / .2, 0, 1), room = 1 - .35 * raised * raised * (3 - 2 * raised);
     core.keep = line => {
-      for (const [deep, share, under] of [[-.03, 1, 0], [.03, .92, .05], [.08, .84, .13]]) {
+      // Guide the strap across the collarbone towards the breastbone.
+      // As the elbow rises and falls, the strap must not switch from
+      // one side of the lapel to the other. Let go below the shoulder.
+      for (let i = 1; i < line.length - 1; i++) {
+        const d = line[i].clone().sub(neck), high = d.dot(up), deep = d.dot(front);
+        const hold = clamp((high / size + .235) / .13, 0, 1) * clamp((deep / size + .14) / .1, 0, 1);
+        const across = .65 * wide - .54 * deep + .39 * high;
+        line[i].addScaledVector(aside, (across - d.dot(aside)) * hold / 3);
+      }
+      for (const [deep, share, under] of [[-.03, .75, 0], [.03, .69, .05], [.08, .63, .13]]) {
         const ahead = p => p.clone().sub(neck).dot(front) - deep * size, i = line.findIndex((p, i) => i && ahead(p) >= 0);
         // With the trunk turned the pillar is ahead of the shoulder, and nothing holds the belt back.
         if (i < 1 || ahead(line[0]) >= 0) continue;
         const [a, b] = [ahead(line[i - 1]), ahead(line[i])], d = line[i - 1].clone().lerp(line[i], a / (a - b)).sub(neck);
-        const far = d.dot(aside), across = Math.min(far, share * room * wide);
+        const far = d.dot(aside), across = Math.min(far, share * wide);
         const out = across - far, low = Math.max(0, drop * across - under * size - d.dot(up));
         for (const j of [i - 1, i]) if (j && j < line.length - 1) line[j].addScaledVector(aside, out).addScaledVector(up, low);
       }

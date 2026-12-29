@@ -53,7 +53,7 @@ function legsFirst(m, duck) {
     length: 4.5, sits: 2, passes: [.8, 2.1], pelvis,
     yaw: through([[0, 6], [.8, 2], [1.6, -4], [2.6, 0], [3, 0]]),
     spine: through([[0, 3], [.5, 8], [1.16, 28 + 12 * duck], [1.55, 22 + 7 * duck], [2, 23 * duck], [2.6, -4], [3.2, m.back.spine]]),
-    tip: through([[0, 0], [.5, 3], [1.13, 30], [1.55, 16], [2, -10], [2.6, m.back.pelvis + 2], [3.2, m.back.pelvis]]),
+    tip: through([[0, 0], [.5, 3], [1.13, 12], [1.55, 6], [2, -10], [2.6, m.back.pelvis + 2], [3.2, m.back.pelvis]]),
     side: through([[0, 0], [.5, 7], [1.05, -10 * duck], [1.5, -16 * duck], [2, -18 * duck], [2.7, 0], [3, 0]]),
     duck: through([[0, 0], [.7, 0], [1.3, 1], [2.05, 1], [2.5, 0]]),
     feet: {
@@ -72,23 +72,23 @@ function seatFirst(m, duck) {
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
     length: 5, sits: 1.2, passes: [.4, 2.7],
-    pelvis: through([[0, [m.edge + .25, stand.y, hip.z + .02]], [.45, [m.edge + .19, stand.y - .1, hip.z + .02]], [1.2, [.207, hip.y + .008, Math.max(.035, hip.z - .01)]], [1.77, [-.01, hip.y - .002, Math.max(.012, hip.z - .03)]], [2.13, [-.052, hip.y + .002, hip.z - .08]], [2.75, [0, hip.y + .002, hip.z]], [3.2, [0, hip.y, hip.z]]]),
+    pelvis: through([[0, [m.edge + .25, stand.y, hip.z + .02]], [.45, [m.edge + .19, stand.y - .1, hip.z + .02]], [1.2, [.207, hip.y + .008, Math.max(.035, hip.z - .01)]], [1.77, [.13, hip.y - .002, Math.max(.012, hip.z - .03)]], [2.13, [.011, hip.y + .002, hip.z - .08]], [2.75, [0, hip.y + .002, hip.z]], [3.2, [0, hip.y, hip.z]]]),
     // Turn the shoulders away from the rising knee. Hinge from the hips
     // through the opening, with no second fold as the foot clears the sill.
     yaw: through([[0, 84], [1.3, 83], [1.71, 72], [2.12, 42], [2.7, 12], [3.2, 0]]),
-    spine: through([[0, 4], [.55, 30], [1.23, 36 * duck], [1.9, 35 * duck], [2.27, 27 * duck], [2.56, 23], [3.3, m.back.spine]]),
-    tip: through([[0, 0], [.55, 16], [1.2, 21], [1.7, 21], [2.5, -10], [3.3, m.back.pelvis]]),
+    spine: through([[0, 4], [.55, 30], [1.23, 36 * duck], [1.9, 32 * duck], [2.27, 27 * duck], [2.56, 23], [3.3, m.back.spine]]),
+    tip: through([[0, 0], [.55, 16], [1.2, 9], [1.7, 2], [2.5, -10], [3.3, m.back.pelvis]]),
     side: through([[0, 0], [1.2, 0], [1.75, 3], [2.6, 0], [3, 0]]),
     duck: through([[0, 0], [.5, .4], [1.2, 1], [2.2, 1], [2.9, 0]]),
-    // Both heels have to rise as the hips slide in. Leaving the outer
-    // foot on the road until the turn would draw the shin into the sill.
+    // Bring in the inner foot first. The other heel trails low outside
+    // until the knee turns towards the sill, then rises to cross it.
     feet: {
-      inner: { ankle: through([[0, down(hip.z + .02 + wide)], [1.2, down(hip.z + .02 + wide)], [1.43, [m.edge + .17, sill - .052, hip.z + .155]], [1.72, [m.edge + .16, sill + .13, .27]], [2.05, [m.edge - .05, sill + .17, .42]], [2.4, step], [2.6, step], [3, m.end.inner]]),
+      inner: { ankle: through([[0, down(hip.z + .02 + wide)], [1.2, down(hip.z + .02 + wide)], [1.42, [m.edge + .18, sill - .11, hip.z + .16]], [1.68, [m.edge + .15, sill + .105, .31]], [1.97, [m.edge - .06, sill + .13, .51]], [2.38, step], [2.6, step], [3, m.end.inner]]),
         pitch: through([[0, 0], [1.4, 0], [1.8, 6], [2.4, 0], [2.6, 0], [3, m.end.pitch.inner]]), yaw: through([[0, -80], [1.45, -80], [2.05, -46], [2.5, -10], [3, m.end.yaw.inner]]), knee: through([[0, -84], [1.45, -80], [2.2, -46], [3, m.end.knee.inner]]) },
-      outer: { ankle: through([[0, down(hip.z + .02 - wide)], [1.23, down(hip.z + .02 - wide)], [1.53, [m.edge + .195, sill - .11, hip.z - .05]], [1.89, [m.edge + .19, sill + .027, .08]], [2.2, [m.edge + .15, sill + .13, .22]], [2.5, [m.edge - .02, sill + .17, .4]], [2.9, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .14]], [3.2, m.end.outer]]),
+      outer: { ankle: through([[0, down(hip.z + .02 - wide)], [1.4, down(hip.z + .02 - wide)], [1.82, [m.edge + .255, sill - .23, .005]], [2.12, [m.edge + .23, sill - .102, .14]], [2.39, [m.edge + .14, sill + .114, .31]], [2.61, [m.edge - .07, sill + .125, .45]], [2.9, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .14]], [3.2, m.end.outer]]),
         pitch: through([[0, 0], [1.95, 0], [2.35, 4], [3.2, m.end.pitch.outer]]), yaw: through([[0, -86], [2, -80], [2.6, -42], [3.2, m.end.yaw.outer]]), knee: through([[0, -84], [1.8, -78], [2.6, -30], [3.2, m.end.knee.outer]]) },
     },
-    hands: { inner: [{ to: .85, is: 'frame' }, { from: 1.4, to: 2.35, is: 'rim', hour: -25 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.9, is: 'free' }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
+    hands: { inner: [{ to: .85, is: 'frame' }, { from: 1.37, to: 1.76, is: 'free' }, { from: 2.27, to: 2.35, is: 'rim', hour: -55 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.9, is: 'free' }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [3.62, 0], [4.37, 1]]),
   };
 }
@@ -204,12 +204,14 @@ function body({ driver, k, inner, outer, style }, course, t) {
   }
   hipsAt(driver, hips, { seat: t > course.sits, root: { yaw: yaw * degree }, joints: { pelvis: { lean: course.tip(t), side: .3 * side }, spine: { lean: spine, side, twist: 0 }, head: { pitch: -.92 * spine + 34 * duck * Math.max(0, spine) / 40, tilt: -.6 * side * (1 - 1.2 * duck), yaw: 0 }, ...legsTo(driver, hips, yaw, feet),
     ...Object.fromEntries(['l', 'r'].flatMap(s => {
-      // Extend the outside arm over the rising knee. Keep the elbow
-      // out to the side until the foot is clear of the sill.
-      const pivot = style === 'seat_first' && s === outer[0] ? smooth(t / .95) : 0;
-      const extend = smooth((t - .88) / .78);
-      const raise = mix(.6 * Math.max(0, spine) + 6, spine + mix(14, 82, extend), pivot);
-      return [['shoulder_' + s, { raise, abduct: 9 + 5 * pivot }], ['elbow_' + s, { flex: mix(24, mix(76, 44, extend), pivot) }]];
+      // Release the rim before turning away from it. Reach over the
+      // knees on the way to the door and keep the outside elbow clear
+      // of the seat back.
+      const pivot = style === 'seat_first' ? smooth(t / .95) : 0;
+      const outside = s === outer[0], extend = smooth((t - .88) / .78);
+      const raise = outside ? mix(14, 82, extend) : 64;
+      const flex = outside ? mix(76, 44, extend) : 48;
+      return [['shoulder_' + s, { raise: mix(.6 * Math.max(0, spine) + 6, spine + raise, pivot), abduct: 9 + 5 * pivot }], ['elbow_' + s, { flex: mix(24, flex, pivot) }]];
     })) } });
   return { feet, knees };
 }
