@@ -271,7 +271,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     for (const side of SIDES) {
       const under = grounds[side];
       const foot = sides[side], own = { ...asked[side], load: asked[side].load ?? loads[side] }, bent = bentBack(skeleton, foot.bones[1], foot.bones[2]);
-      // A closed toe box limits active extension. Move the toes and
+      // The upper limits active extension. Move the toes and
       // nails together up to that limit, leaving push-off independent.
       const room = beds?.[side === 'l' ? 'left' : 'right']?.toeRoom;
       if (room) own.lift = own.lift.map((angle, k) => {

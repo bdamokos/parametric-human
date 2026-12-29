@@ -32,7 +32,7 @@ export function columns(coarse, pressed) {
   return list.sort((a, b) => a - b);
 }
 
-export function courses({ fork, cap, hem }, spec, coarse) {
+export function courses({ fork, cap, hem, stack }, spec, coarse) {
   const { waist, cuff, turnup, elastic, style, shorts } = spec;
   const rows = [];
   function row(d, lift = 0, tone = 1, stitch = false) { rows.push({ d, lift, tone, stitch }); }
@@ -66,7 +66,9 @@ export function courses({ fork, cap, hem }, spec, coarse) {
     run(cap + .092, style === 'seated' ? .006 : .009);
     run(hem - cuff - .118, .020);
   }
-  run(hem - cuff - .004, .008);
+  // Unstacked denim has narrow folds above the turned edge. Give
+  // each ridge enough courses to round over before the next hollow.
+  run(hem - cuff - .004, style === 'denim' && !stack && !shorts ? .0035 : .008);
   if (turnup) {
     row(hem - cuff - .001, -.0015, .54);
     row(hem - cuff, .0025, .79);
@@ -288,7 +290,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       // one shallow break where the trouser rests on the vamp.
       crumple = (denim ? .83 : pressed ? .46 : .77) * knee;
       fullness += (denim ? .83 : pressed ? .46 : .77) * hipLine + crumple
-        + (boots ? .55 : pressed ? 1 : denim ? .77 : .83) * breakLine;
+        + (boots ? .55 : pressed ? 1 : denim ? .52 : .83) * breakLine;
       if (denim) {
         // The raised parts of worn twill fade faster than the hollows.
         wash = abrasion(left, t, (d - fork) / (cap - fork), s) * smoothstep(drop, .016, .102)

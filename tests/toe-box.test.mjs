@@ -172,3 +172,35 @@ if (folder) test('the flip-flop fork rests against the toes with no toe controll
     assert.ok(fork.y - top < .004, family + ' fork gap ' + (fork.y - top));
   }
 });
+
+if (folder) test('a stocking cannot pull the flip-flop post up through a full toe lift', async t => {
+  registerLegwear();
+  const { figure, feet, foot } = await setup(t, 'female', ['basic_top', 'basic_shorts', 'opaque_tights']);
+  const shoes = createFootwear(figure);
+  t.after(shoes.dispose);
+  const shoe = shoes.makeShoe('flip_flop', 'left');
+  shoes.wear(shoe);
+  feet.update();
+  shoes.update();
+  const { geometry } = shoe.root.getObjectByName('Toe post');
+  const height = () => {
+    geometry.computeBoundingBox();
+    return geometry.boundingBox.max.y - geometry.boundingBox.min.y;
+  };
+  const [skin] = foot.tables, p = new Vector3();
+  const tip = () => {
+    let high = -Infinity;
+    for (const [n, id] of skin.ids.entries()) if (skin.t[n] > .95) {
+      high = Math.max(high, skin.mesh.getVertexPosition(id, p).applyMatrix4(skin.mesh.matrixWorld).y);
+    }
+    return high - figure.bones.ball_l.getWorldPosition(p).y;
+  };
+  const rest = height(), standing = tip();
+  feet.update({ l: { lift: 45 } });
+  const held = tip();
+  assert.ok(held > standing + .003, 'toes still move inside the strap');
+  assert.ok(height() < rest + .012, 'the toe post grew by ' + (height() - rest) + ' m');
+  shoes.remove(shoe);
+  feet.update({ l: { lift: 45 } });
+  assert.ok(tip() > held + .012, 'taking the flip-flop off frees the toes');
+});

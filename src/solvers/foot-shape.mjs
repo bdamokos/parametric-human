@@ -284,6 +284,9 @@ function easeHeel(table, frame, n, bend) {
   placed(frame, table, n);
   undo(delta(0), delta(1), delta(2));
   for (let k = 0; k < 3; k++) moved[o + k] += change * back[k];
+  // The tendon still spans the inside of the bend. Fill the hollow
+  // above the calcaneus, fading across the two sides of the ankle.
+  moved[o + 2] -= share * 6 * bell((h - 81) / 18) * (1 - smooth(.025, .115, t[n]));
 }
 
 export function roundOff(table, give, bent, frame) {

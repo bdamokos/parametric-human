@@ -7,8 +7,8 @@ import { Matrix4, Vector3 } from 'three';
 const { PI, sin, cos, min, max } = Math;
 const rings = 29, around = 72;
 const planes = [];
-for (let j = -3; j <= 9; j++) {
-  const pitch = j * PI / 18, count = Math.max(1, Math.round(32 * cos(pitch)));
+for (let j = -4; j <= 12; j++) {
+  const pitch = j * PI / 24, count = Math.max(1, Math.round(48 * cos(pitch)));
   for (let i = 0; i < count; i++) {
     const turn = 2 * PI * i / count;
     planes.push(new Vector3(cos(turn) * cos(pitch), sin(turn) * cos(pitch), sin(pitch)));
@@ -76,7 +76,7 @@ export function toeBox(body, leg, points, nails) {
       else faces.push(a, b, a + around, b, b + around, a + around);
     }
 
-    const smooth = new Float64Array(3 * rays.length);
+    const smooth = new Float64Array(3 * rays.length), raw = new Float64Array(smooth.length);
     // Work in the frame of the toes. Skin at the cut can be carried partly
     // by the foot, while every new stitch travels with the toe bone.
     function fit(out, mesh) {
@@ -108,7 +108,7 @@ export function toeBox(body, leg, points, nails) {
         const normal = planes[i];
         let limit = 0;
         for (const v of surface) limit = max(limit, v.dot(normal));
-        bounds[i] = limit + .00155;
+        bounds[i] = limit + .00235;
       }
       for (let i = 0; i < rays.length; i++) {
         // Advance the centre of each ring along the toes so the end
@@ -121,26 +121,41 @@ export function toeBox(body, leg, points, nails) {
           const plane = planes[j];
           inverse = max(inverse, ray.dot(plane) / max(.001, bounds[j] - axis.dot(plane)));
         }
-        p.copy(ray).multiplyScalar(1 / inverse).add(axis).add(centre);
+        p.copy(ray).multiplyScalar(1 / inverse).add(axis);
+        // Between points of contact the yarn yields inwards. A rolling
+        // radius larger than a toe leaves a suggestion of individual pads
+        // without following the walls of the gaps between them.
+        let distance = .017 ** 2;
+        for (const v of surface) distance = min(distance, p.distanceToSquared(v));
+        const give = max(0, distance - .003 ** 2) / .052;
+        p.addScaledVector(ray.normalize(), -give);
+        // Feather the change of thickness at the join onto the foot.
+        if (depth < .20) {
+          const fraction = depth / .20;
+          p.lerp(edge.v, .42 * (1 - fraction) ** 2);
+        }
+        p.add(centre).toArray(raw, i * 3);
         p.toArray(out, (start + i) * 3);
       }
       // Ease the knit over the ridges where two supporting planes meet.
-      // Keep at least a millimetre of the allowance over the skin.
+      // Bound the cumulative change, including at the first row of stitches.
       const last = rays.length - 1;
-      for (let i = around; i < last; i++) {
-        const col = i % around;
-        const a = i - (col ? 1 : 1 - around), b = i + (col === around - 1 ? 1 - around : 1);
-        for (let k = 0; k < 3; k++) {
-          const at = 3 * start + k;
-          smooth[3 * i + k] = .25 * (out[at + 3 * a] + out[at + 3 * b]
-            + out[at + 3 * (i - around)] + out[at + 3 * min(last, i + around)]);
+      for (let pass = 0; pass < 5; pass++) {
+        for (let i = 0; i < last; i++) {
+          const col = i % around;
+          const a = i - (col ? 1 : 1 - around), b = i + (col === around - 1 ? 1 - around : 1);
+          for (let k = 0; k < 3; k++) {
+            const at = 3 * start + k;
+            const behind = i < around ? centre.getComponent(k) + edge[i].v.getComponent(k) : out[at + 3 * (i - around)];
+            smooth[3 * i + k] = .25 * (out[at + 3 * a] + out[at + 3 * b]
+              + behind + out[at + 3 * min(last, i + around)]);
+          }
         }
-      }
-      for (let i = around; i < last; i++) {
-        const at = 3 * (start + i);
-        p.fromArray(out, at);
-        ray.fromArray(smooth, 3 * i).sub(p).clampLength(0, .00055);
-        p.add(ray).toArray(out, at);
+        for (let i = 0; i < last; i++) {
+          p.fromArray(raw, 3 * i);
+          ray.fromArray(smooth, 3 * i).sub(p).clampLength(0, .00135);
+          p.add(ray).toArray(out, 3 * (start + i));
+        }
       }
     }
     fit(position, false);

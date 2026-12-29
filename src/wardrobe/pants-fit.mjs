@@ -174,7 +174,7 @@ function freeHem({ skeleton, geometry }, legs) {
       const by = (1 - smoothstep(p.y, .025, .134)) * smoothstep(-p.z, -.016, .054);
       if (by) hem.push({ i, by });
     }
-    return { calf, foot, hem, shift: new Vector3(0, .023, -.006).applyQuaternion(lower) };
+    return { calf, foot, hem, shift: new Vector3(0, .026, -.009).applyQuaternion(lower) };
   });
   const a = new Matrix4(), b = new Matrix4();
   return {

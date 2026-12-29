@@ -59,6 +59,7 @@ function part(id, pattern) {
             const mesh = new SkinnedMesh(own(shell.geometry), material);
             mesh.name = 'LOD' + level + '_' + id;
             mesh.userData.garment = 'wardrobe/' + id;
+            if (shell.fitToes) mesh.userData.joinedToes = true;
             mesh.receiveShadow = true;
             mesh.frustumCulled = false;
             addMesh(mesh, { lod: level });

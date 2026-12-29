@@ -166,9 +166,11 @@ function supportedBed({ shoe, origin, q, flex, seat = shoe.bed.seat }, previous)
   }
   return {
     profile: shoe.bed, origin, q, flex,
-    // Millimetres the vamp can give at the tips. The quilted slipper
-    // yields further than leather. Sandals leave the tips free.
-    toeRoom: { slipper: 7, mule: 4, mary_jane: 4, slingback: 4 }[shoe.style],
+    // Available travel at the tips in millimetres. A thong holds the
+    // web close to the sole. A joined knit catches on the post sooner
+    // than bare toes, which can slide up on either side of it.
+    toeRoom: shoe.style === 'flip_flop' ? (shoe.last.cover?.mesh.userData.joinedToes ? 9 : 22)
+      : { slipper: 7, mule: 4, mary_jane: 4, slingback: 4 }[shoe.style],
     height(x, z) {
       if (up.y < .3) return -Infinity;
       local.set(x - origin.x, 0, z - origin.z).applyQuaternion(inverse);
