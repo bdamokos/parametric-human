@@ -201,6 +201,17 @@ test('trailing role arrests stride, shifts weight back, swerves suitcase and rai
   assert.ok(handRaisedY > handRestY + 0.14, `expected raised apologetic palm on free hand, delta ${(handRaisedY - handRestY).toFixed(3)} m`);
   assert.ok(peak.contact.minSuitcaseClearance > 0, 'trailing suitcase must stay clear of legs');
   assert.ok(before.time < peak.time);
+  // Catches a foot that hovers and creeps forward while the person apologises.
+  for (const speed of [0.9, 1.35, 1.7]) {
+    const stop = planMisstep({ human, kind: 'heel_clip', role: 'trailing', speed, strength: 0.6 });
+    const feet = tau => {
+      const f = evaluateMisstep(human, stop, stop.at + tau);
+      assert.ok(f.feet.left.clearance < 0.012 && f.feet.right.clearance < 0.012, `a foot hangs in the air ${tau.toFixed(2)} s after the bump at ${speed} m/s`);
+      return ['ball_l', 'ball_r'].map(name => worldOf(human, name));
+    };
+    const stood = feet(0.3);
+    for (let tau = 0.4; tau <= 1.3; tau += 0.1) feet(tau).forEach((p, i) => assert.ok(p.distanceTo(stood[i]) < 0.012, `a foot creeps ${tau.toFixed(1)} s after the bump at ${speed} m/s`));
+  }
   human.dispose();
 });
 

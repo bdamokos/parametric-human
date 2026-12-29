@@ -148,7 +148,8 @@ function buildTimeWarp(walkDuration, atWalk, kind, role, strength) {
   // First locate wall-clock `at` so that tWalk(at) == atWalk cleanly.
   const rateOf = (tau) => {
     if (role === 'trailing') {
-      return 1 - 0.86 * clamp(strength, 0.2, 1.1) * pulse(tau, -0.04, 0.16, 1.35, 1.95);
+      // They stop, however light the bump. A walk that only slows leaves a foot in the air.
+      return 1 - 0.985 * pulse(tau, -0.04, 0.16, 1.35, 1.95);
     }
     if (kind === 'suitcase_clip') {
       return 1 - 0.34 * clamp(strength, 0.2, 1.15) * pulse(tau, -0.62, -0.14, 0.18, 0.72);
@@ -852,11 +853,16 @@ export function planMisstep(options = {}) {
   const otherReturnStepIndex = otherStepIndex >= 0 ? findNextStep(otherStepIndex, otherSide) : -1;
 
   // Canonical contact time inside walk clock.
-  const atWalk = options.at !== undefined
-    ? clamp(options.at, Math.max(0.2, clipStep.lift - 0.05), Math.min(walk.duration - 0.4, clipStep.land - 0.04))
-    : kind === 'toe_catch'
-      ? clipStep.lift + 0.34 * (clipStep.land - clipStep.lift)
-      : clipStep.lift + 0.04 * (clipStep.land - clipStep.lift);
+  // Whoever walks into somebody stops with both feet on the floor: the walk comes to
+  // a halt 0.06 s of its own time after the contact, early in the double support.
+  const footfall = walk.steps[clipStepIndex - 1]?.land ?? clipStep.lift - 0.1;
+  const atWalk = role === 'trailing'
+    ? Math.max(0.2, footfall + 0.4 * (clipStep.lift - footfall) - 0.062)
+    : options.at !== undefined
+      ? clamp(options.at, Math.max(0.2, clipStep.lift - 0.05), Math.min(walk.duration - 0.4, clipStep.land - 0.04))
+      : kind === 'toe_catch'
+        ? clipStep.lift + 0.34 * (clipStep.land - clipStep.lift)
+        : clipStep.lift + 0.04 * (clipStep.land - clipStep.lift);
 
   const warp = buildTimeWarp(walk.duration, atWalk, kind, role, strength);
   const at = warp.at;

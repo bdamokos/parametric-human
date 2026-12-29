@@ -40,7 +40,7 @@ All calls are for adult figures only. Lengths are in metres, times in seconds, a
 | `side` | Affected foot (`'left'` or `'right'`) | `hand` for `suitcase_clip`, else `'right'` |
 | `hand` | Pulling hand for `suitcase_clip` (`'left'` or `'right'`) | `'right'` |
 | `role` | `'clipped'` (front/affected walker) or `'trailing'` (companion stride arrest, backward weight shift, bag swerve, and apologetic palm-up gesture) | `'clipped'` |
-| `at` | Incident contact time in seconds within the walk | Mid-stride (~38% of walk) |
+| `at` | Incident contact time in seconds within the walk. It moves to the nearest moment that suits the incident: a swing of `side`, or for `'trailing'` the double support before one | Mid-stride (~38% of walk) |
 | `strength` | Reaction intensity above 0 up to 1.2 | `1` |
 | `walk` | Existing plan from `planFootsteps` to layer onto | Planned automatically |
 | `distance`, `speed`, `startPos`, `targetPos`, `startYaw`, `targetYaw`, `walker`, `mood` | Walk parameters used when `walk` is omitted | 6 m straight walk (gentle turn for `suitcase_clip`) |
