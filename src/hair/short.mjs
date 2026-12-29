@@ -455,7 +455,10 @@ function cut({ field: reshape = field => field, ...spec }) {
     const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn));
     const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.roots, { depth: .92 }));
     // What the scissors or clippers grade to nothing thins out hair by hair.
-    cover.inside = Object.assign(d => field.inside(d), { deep: spec.graded ?? (d => .13 + .28 * nape(d)), apart: d => lerp(spec.bare ? .6 : .76, 1, smoothstep(spec.length(d, field.inside(d)), 6, 22)) });
+    cover.inside = Object.assign(d => field.inside(d), { deep: spec.graded ?? (d => .13 + .28 * nape(d)), apart(d) {
+      const rim = field.inside(d);
+      return lerp(spec.bare ? lerp(.6, .88, smoothstep(rim, .08, .35)) : .76, 1, smoothstep(spec.length(d, rim), 6, 22));
+    } });
     return spec.beside ? partedCover(cover, spec.beside) : cover;
   };
   return { build, follicles, options: ['sideburn'] };
