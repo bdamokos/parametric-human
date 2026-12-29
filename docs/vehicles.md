@@ -105,7 +105,7 @@ function getIn(seconds) {
 | `seconds` | how long it takes |
 | `open` | how far the door stands open, from 45 degrees |
 
-The driver bends the knees and tips forward at the hips to clear the roof rail. The planner checks the head and chest against the opening as the driver turns. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. On the way one hand holds the frame of the door or the rim, and the other rests on the thigh until it pulls the door shut. The last frame is the first frame of `evaluateDriving`.
+The driver bends the knees and tips forward at the hips to clear the roof rail. The planner checks the head and chest against the opening as the driver turns. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. One hand braces against the door frame or the rim. The other rests on the thigh in a legs-first entry and swings ahead of the knees in a seat-first turn. The last frame is the first frame of `evaluateDriving`.
 
 ## Ride an e-scooter
 

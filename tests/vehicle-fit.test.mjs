@@ -10,6 +10,7 @@ import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { createSeatbelt } from 'parametric-human/props/vehicle';
 import { checkSeatbelt, evaluateCarEntry, evaluateDriving, fitCarDriver, fitSeatbelt, planCarEntry, planDriving } from 'parametric-human/solvers/driving';
 import { evaluateScooterRide, fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
+import { hipOf } from '../src/shared/vehicle.mjs';
 import { headRoom } from '../src/solvers/car-entry.mjs';
 import { dressUp, placeFeet, seated } from '../src/solvers/car-seat.mjs';
 import { firstCrossing } from './support/clearance.mjs';
@@ -54,6 +55,28 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
       const fold = turn(bones.spine_03).multiply(rest).angleTo(turn(bones.pelvis)) / degree;
       assert.ok(fold < 43, `back folded ${fold}° at ${t} s`);
       assert.ok(headRoom(human, driver) > 0, `head in the frame at ${t} s`);
+    }
+  });
+
+  test(`${file}: the elbow clears the seat back and the shins clear the sill as the driver pivots out`, () => {
+    const human = person(female ? { build: 'soft' } : { build: 'lean', heightScale: 1.07 });
+    const driver = fitCarDriver(human), { car, setting, back } = driver;
+    const plan = planCarEntry(driver, { style: 'seat_first', direction: 'out' });
+    const seat = new Vector3(...hipOf(car, setting)), front = new Vector3(0, Math.sin(back * degree), Math.cos(back * degree));
+    for (let t = 3; t < 4.25; t += .04) {
+      evaluateCarEntry(driver, plan, t);
+      // The centre of the backrest is 115 mm behind the seat reference point.
+      const elbow = at(human.bones.lowerarm_l).sub(seat);
+      if (Math.abs(elbow.x) < car.seat.width / 2) assert.ok(elbow.dot(front) + .115 > .04, `elbow in seat at ${t} s`);
+      // The foot can land beyond the sill with the knee still inside the car.
+      for (const side of ['l', 'r']) {
+        const knee = at(human.bones['calf_' + side]), ankle = at(human.bones['foot_' + side]);
+        for (let j = 0; j <= 20; j++) {
+          const { x, y } = knee.clone().lerp(ankle, j / 20);
+          const distance = Math.hypot(Math.max(0, car.half - x, x - car.half - car.sill.deep), Math.max(0, y - car.sill.top));
+          assert.ok(distance > .055, `${side} shin in sill at ${t} s`);
+        }
+      }
     }
   });
 
