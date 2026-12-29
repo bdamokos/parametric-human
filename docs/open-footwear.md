@@ -34,7 +34,7 @@ Pass `{ soleHeight, heelHeight, colors: { upper, sole, hardware }, upperOpacity 
 
 Call `update()` after the standing pose, or `update({ walk })` after evaluating a [walk](walking.md), passing the locomotion frame returned by `evaluateLocomotionPose`. The legs adapt to the height of each shoe, including a bare foot alongside a raised heel. The shoe follows the forefoot while the heel lifts away on push-off. The flip-flop sole flexes under the toes, and open backs lag farther during swing than buckled insteps. The optional `coupling` value scales this relative motion from 0 to 1. The returned `feet.left` and `feet.right` report ankle and knee positions, plantarflexion and toe bend in radians, heel gap in metres, and Achilles tension from 0 to 1.
 
-When you use [foot biomechanics](foot-biomechanics.md), sandals leave the toes free to lift. The flip-flop strap limits the rise of the toes, especially when a stocking spans the post. A closed front leaves less room. The quilted slipper gives more than the leather mule, Mary Jane or slingback.
+When you use [foot biomechanics](foot-biomechanics.md), sandals leave the toes free to lift. The flip-flop strap limits the rise of the toes. A closed front leaves less room. The quilted slipper gives more than the leather mule, Mary Jane or slingback.
 
 ## Put on or take off a shoe
 

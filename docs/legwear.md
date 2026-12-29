@@ -31,6 +31,4 @@ All cuts accept denier from 10 to 120, including fractional values. Try 15–20 
 
 The knit follows the adult build, including [body fat and glutes](body-fat.md) and [foot shape and toenails](feet.md). As a joint bends, stretched fabric reveals more skin. The knit eases across the back of a bent knee and keeps the covered skin inside the fold. Grazing angles darken the cloth, and elastic welts have a ribbed knit. Stocking welts add slight compression to exposed skin at the band. Trousers and skirts over the band suppress that compression according to their coverage in the standing cut.
 
-At 60 denier and above, the fabric across the toes forms a single reinforced pocket. It stretches over the moving toe tips and nails when the toes lift or grip. [Open footwear](open-footwear.md) fits over the knit.
-
 The catalogue requires an adult base and an age of at least 18. The [Cycles renderer](offline.md) uses the posed vertex opacity and the same grazing-angle response. GLB exports carry the vertex opacity at export time.

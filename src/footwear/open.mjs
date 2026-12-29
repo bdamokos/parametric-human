@@ -167,10 +167,8 @@ function supportedBed({ shoe, origin, q, flex, seat = shoe.bed.seat }, previous)
   return {
     profile: shoe.bed, origin, q, flex,
     // Available travel at the tips in millimetres. A thong holds the
-    // web close to the sole. A joined knit catches on the post sooner
-    // than bare toes, which can slide up on either side of it.
-    toeRoom: shoe.style === 'flip_flop' ? (shoe.last.cover?.mesh.userData.joinedToes ? 9 : 22)
-      : { slipper: 7, mule: 4, mary_jane: 4, slingback: 4 }[shoe.style],
+    // web close to the sole, and the toes slide up on either side of it.
+    toeRoom: { flip_flop: 22, slipper: 7, mule: 4, mary_jane: 4, slingback: 4 }[shoe.style],
     height(x, z) {
       if (up.y < .3) return -Infinity;
       local.set(x - origin.x, 0, z - origin.z).applyQuaternion(inverse);
@@ -237,19 +235,6 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     figure.root.updateWorldMatrix(true, true);
   }
   const snapshot = () => joints.map(b => [b.position.clone(), b.quaternion.clone()]);
-  // The knit follows the same moving web as the post, including toe
-  // updates between footwear samples. Only entry and removal change the pull.
-  function pressWeb(side, frame) {
-    const last = lasts[side];
-    if (!last.cover?.mesh.userData.joinedToes || figure.disposed) return;
-    const pull = frame?.shoe.style === 'flip_flop' ? smoothstep(frame.contact, .65, 1) : 0;
-    if ((last.press?.pull ?? 0) === pull && (!pull || last.press.shoe === frame.shoe)) return;
-    last.press = pull ? { shoe: frame.shoe, pull } : null;
-    const { mesh, webIndex, ids, points, toePost, scale } = last;
-    const post = pull ? { mesh, index: ids[webIndex], pull,
-      dx: (toePost.x - points[webIndex].x) / scale, dz: (toePost.z - points[webIndex].z) / scale } : null;
-    for (const part of figure.plugins.values()) part.followToePost?.(side, post);
-  }
   function forgetBed(side) {
     const beds = footbeds.get(figure);
     if (beds?.owner !== owned) return;
@@ -318,7 +303,6 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     const at = position == null ? originOf(shoe.last, leg) : vec(position, 'shoe position');
     const flat = yaw == null ? leg.heading : rotation(Y, yaw);
     const q = turn ? turn.clone().normalize() : flat.clone();
-    if (shoe.last.press?.shoe === shoe) pressWeb(side);
     if (worn[side] === shoe) {
       delete worn[side];
       delete landed[side];
@@ -665,7 +649,6 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     let buckle;
     for (const side of sides) {
       const target = targets[side], frame = frames[side], last = lasts[side];
-      pressWeb(side, frame);
       const points = sampleSkin(last);
       let gap = 0;
       if (frame) {
@@ -700,7 +683,6 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
 
   function remove(handle) {
     const shoe = get(handle);
-    if (shoe.last.press?.shoe === shoe) pressWeb(handle.side);
     if (worn[handle.side] === shoe) {
       delete worn[handle.side];
       delete landed[handle.side];
@@ -714,7 +696,6 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (disposed) return;
     if (!figure.disposed) {
       restore();
-      for (const side of sides) pressWeb(side);
       hems?.(false);
       followClothes(false);
     }

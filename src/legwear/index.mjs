@@ -43,15 +43,15 @@ function part(id, pattern) {
       }
       const { material, denier } = legwearMaterial(id, options, pattern);
       own(material);
-      const legs = cutLines(figure, pattern), layers = [], onFootFit = new Map(), refitToes = [];
+      const legs = cutLines(figure, pattern), layers = [], onFootFit = new Map();
       return {
         * ready() {
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
             const bottoms = pattern.compress ? meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_bottom')) : [];
             const shod = meshes.some(mesh => [mesh.material].flat().some(m => m.name === 'Garment_feet'));
-            const nails = meshes.find(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, bottoms, shod, nails, denier);
+            const nailed = meshes.some(mesh => mesh.name.endsWith('_toenails'));
+            const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed);
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = pattern.top !== 'calf';
             if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));
@@ -59,7 +59,6 @@ function part(id, pattern) {
             const mesh = new SkinnedMesh(own(shell.geometry), material);
             mesh.name = 'LOD' + level + '_' + id;
             mesh.userData.garment = 'wardrobe/' + id;
-            if (shell.fitToes) mesh.userData.joinedToes = true;
             mesh.receiveShadow = true;
             mesh.frustumCulled = false;
             addMesh(mesh, { lod: level });
@@ -73,22 +72,13 @@ function part(id, pattern) {
             onFootFit.set(body, (before, after) => {
               const returned = shell.restoreFeet();
               shell.readFootFit(before, after);
-              if (shell.deformFeet(mesh) || returned) redraw();
+              if (shell.deformFeet() || returned) redraw();
               stretch();
             });
-            if (shell.fitToes) {
-              const refit = () => {
-                if (!shell.fitToes(mesh)) return;
-                redraw();
-                stretch();
-              };
-              refitToes.push(refit);
-              if (nails) onFootFit.set(nails, refit);
-            }
             layers.push(() => {
               const returned = shell.restoreFeet();
               const restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply();
-              if (shell.deformFeet(mesh) || returned || restored || seated || bent) redraw();
+              if (shell.deformFeet() || returned || restored || seated || bent) redraw();
               stretch();
             });
             yield;
@@ -98,11 +88,7 @@ function part(id, pattern) {
           for (const update of layers) update();
         },
         followFootFit(body, before, after) {
-          if (!figure.disposed) onFootFit.get(body)?.(before, after);
-        },
-        followToePost(side, post) {
-          legs[side === 'left' ? 0 : 1].post = post;
-          for (const refit of refitToes) refit();
+          onFootFit.get(body)?.(before, after);
         },
       };
     },
