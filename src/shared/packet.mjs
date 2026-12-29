@@ -27,14 +27,16 @@ export function wrapper(state) {
   // The working edge comes up first. The foil folds flatter over the last
   // few millimetres at the incisors, leaving the full pouch below the chin.
   function plane(x, d, strip) {
-    const turn = strip ? twist * ease((x - pivot) / .025) : 0;
+    const turn = !peel && strip ? twist * ease((x - pivot) / .025) : 0;
     const dx = x - pivot, dy = hinge - d;
     const u = pivot + dx * cos(turn) - dy * sin(turn), v = dx * sin(turn) + dy * cos(turn) - hinge;
     return new Vector3(sign * (u * cos(bank) - v * sin(bank)), u * sin(bank) + v * cos(bank), 0);
   }
-  const tip = plane(half, 0, true);
+  const tip = plane(half, 0, true), notch = cut(half, half);
   return function point(x, d, face = 0, strip = false) {
-    const p = plane(x, d, strip);
+    // Both sides of the slit meet at the point of a V-shaped cutout.
+    const inset = peel ? 0 : .004 * ease((x - half + .009) / .009) * Math.max(0, 1 - Math.abs(d - notch) / .005);
+    const p = plane(x - inset, d, strip);
     const edge = half - Math.abs(x), bottom = height - d;
     const fullness = ease((edge - .017) / (half * .52)) * ease((bottom - .009) / .039);
     const crease = .0015 * sin(x * 237 + d * 87) * cos(x * 92 - d * 55) + .0007 * sin(451 * x + d * 66);
@@ -44,7 +46,8 @@ export function wrapper(state) {
       // out, leaving the two side seams and the bottom crimp intact.
       const rise = ease((.040 - d) / .026), weld = ease((d - .038) / .044);
       const open = opening * ease((edge - .003) / .034);
-      p.z = face * (gap * rise + (1 - rise) * (bulk * weld + .047 * open * (1 - weld)));
+      const lips = gap - .017 * (1 - opening) * ease((edge - .017) / .032);
+      p.z = face * (lips * rise + (1 - rise) * (bulk * weld + .047 * open * (1 - weld)));
       p.x *= 1 + .024 * strain - .075 * opening * rise;
     } else {
       const sealed = ease((d - .029) / .03);
@@ -58,6 +61,11 @@ export function wrapper(state) {
         p.z -= lift * .3 * h * h / .064;
       }
     }
+    // Ridges fan out from the pinch. Bend the two layers together at the
+    // crimp, keeping the points under the pads flat as the tension rises.
+    const run = Math.max(0, edge - .013);
+    const fan = ease(run / .012) * ease((.046 - run) / .025) * ease((.075 - d) / .045);
+    p.z += .0017 * fan * sin((d - .009 - run) / (.002 + .16 * run)) * (1 - .5 * strain);
     p.z += face * .00024;
     return p;
   };

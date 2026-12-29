@@ -94,6 +94,23 @@ function faceClearance(human, lip) {
   }
 }
 
+if (folder) test('a short seated adult can lower a large bag after biting without losing the far grip', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
+    level: 'crowd', build: 'lean', stature: 'short',
+  });
+  const plan = planPacketOpening(human, { method: 'teeth', hand: 'left', difficulty: 1, seat: .45 });
+  const prop = createPacketProp(plan.packet), helpers = createHelperDriver(human);
+  t.after(() => { prop.dispose(); human.dispose(); });
+  for (const delay of [.46, .54, .62, .7, .78, .86]) {
+    const frame = plan.sample(plan.release + delay);
+    helpers();
+    human.root.updateMatrixWorld(true);
+    prop.apply(frame);
+    checkPinch(human, prop, frame, 'right', false);
+    checkPinch(human, prop, frame, 'left', true);
+  }
+});
+
 if (folder) for (const sex of ['female', 'male']) {
   const load = () => loadHuman(join(folder, sex + '_base.glb'));
   test(sex + ' keeps both grips as a standing bag, seated sachet and cup yield and recoil', async t => {

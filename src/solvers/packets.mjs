@@ -158,7 +158,7 @@ export function planPacketOpening(human, options = {}) {
     const state = { type, method, sign, strain, opening, kick, fold, lift };
     const position = new Vector3(sign * (.01 - .024 * opening), -.14 + .058 * raise - .025 * lower + .012 * kick,
       reach * .73 + .018 * strain - .021 * lower).applyQuaternion(yaw).add(centre);
-    const turn = yaw.clone().multiply(rotate(X, cover ? 0 : -.40 - .11 * raise - .57 * fold + .15 * lower));
+    const turn = yaw.clone().multiply(rotate(X, cover ? 0 : -.40 - .11 * raise - .38 * fold + .15 * lower));
     if (teeth) {
       const { upper, lower, inward } = read();
       // Slope of the lip line in the frame of the posed head, allowing
