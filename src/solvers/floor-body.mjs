@@ -3,7 +3,6 @@
 // ankle lie. +Z is forward, +Y up. Across, plus is the side that leans on a hand.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes, motionPanels, wornLevels } from '../shared/cloth.mjs';
-import { unfoldKnees } from '../shared/knees.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
 import { X, Y, Z, rotation, face, rigFor, setWorld } from './locomotion-rig.mjs';
@@ -94,7 +93,6 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
   }
 
   function pose(stance) {
-    unfoldKnees(skeleton);
     const { trunk } = stance, turn = frame(trunk), at = point(V(trunk.x, trunk.y, trunk.z));
     pelvis.position.copy(pelvis.parent.worldToLocal(at.clone().sub(middle.clone().applyQuaternion(turn))));
     setWorld(rig.pelvis, turn);

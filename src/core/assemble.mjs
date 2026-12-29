@@ -241,7 +241,10 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const spent = [];
   // Take up a pose, or whatever else lays the clothes. Workers solve their folds
   // for a figure in the making, unless somebody waits for it.
-  const settled = laying => hurried() ? laying() : motion.first(laying);
+  const settled = laying => {
+    motion.prepare();
+    return hurried() ? laying() : motion.first(laying);
+  };
   function* lay(level) {
     yield* motion.draping(level);
     yield;
