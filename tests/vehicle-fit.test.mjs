@@ -94,6 +94,26 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
+  // Both hands used to hang in the air ahead of the driver, past the face,
+  // and the elbow flew up beside the shoulder on the way down from the door.
+  test(`${file}: hands hold the door and lie on the leg while the driver turns in the seat`, () => {
+    const human = person(female ? { build: 'soft' } : { build: 'lean', heightScale: 1.07 }), { bones } = human;
+    const driver = fitCarDriver(human), out = planCarEntry(driver, { style: 'seat_first', direction: 'out' });
+    const rest = turn(bones.head).invert(), face = new Vector3(0, .06, .09);
+    for (let t = 2.64; t < 4.05; t += .04) {
+      const { hands } = evaluateCarEntry(driver, out, t);
+      const nose = face.clone().applyQuaternion(turn(bones.head).multiply(rest)).add(at(bones.head));
+      for (const s of ['l', 'r']) assert.ok(at(bones['hand_' + s]).distanceTo(nose) > .15, `${s} hand in the face at ${t} s`);
+      if (t > 3.7) for (const hand of Object.values(hands)) assert.ok(hand.held && hand.positionError < .003, `hand on nothing at ${t} s`);
+    }
+    const enter = planCarEntry(driver);
+    for (let t = 1.42; t < 2.2; t += .04) {
+      evaluateCarEntry(driver, enter, t);
+      const drop = at(bones.upperarm_l).y - at(bones.lowerarm_l).y;
+      assert.ok(drop > .12, `elbow out beside the shoulder at ${t} s, ${drop} m below it`);
+    }
+  });
+
   test(`${file}: a running kick follows through behind the hip without a stoop or a nod`, () => {
     const human = person({ build: female ? 'broad' : 'lean' }), { bones } = human;
     const rider = fitScooterRider(human, {}, { front: female ? 'right' : 'left' });
