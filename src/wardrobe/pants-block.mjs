@@ -12,7 +12,7 @@ const { clamp, lerp, smoothstep } = MathUtils;
 
 // Hem to ankle joint. A clean fall just meets the instep. Anything
 // longer has to fold on it, while the back drops down the counter.
-const lengths = { none: -.012, half: -.032, single: -.0515 };
+const lengths = { none: -.012, half: -.032, single: -.0512 };
 // A longer hem slants further from the counter to the vamp. Cut the
 // opening deeper towards the front so that it can reach.
 const slants = { none: 0, half: .001, single: .004 };

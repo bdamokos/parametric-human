@@ -8,6 +8,7 @@ import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
 import { backRoom, clothedBody } from '../shared/seat-contact.mjs';
+import { seatedExtras } from '../shared/seated.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { layHands, spotsOn } from './knee-hands.mjs';
 import { CROSSED, crossLegs } from './leg-cross.mjs';
@@ -18,6 +19,7 @@ import { bendLeg, joinBody } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x)), degrees = 180 / Math.PI;
 const sides = [['left', 'l', 1], ['right', 'r', -1]];
+let warnedCrossedSkirt = false;
 
 // How the legs are placed: how far each foot is ahead of its knee, as a share
 // of the shank, and how far the thighs are open.
@@ -118,6 +120,10 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests || crossed || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
   const use = upright ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
+  if (skirt && crossed && !seatedExtras.crossed && !warnedCrossedSkirt) {
+    warnedCrossedSkirt = true;
+    console.warn('Crossed knees can come through a skirt or dress. Call enableSeatedFolds() from parametric-human/wardrobe/seated-folds before assembling the figure');
+  }
   const manner = legs ?? pick(Object.fromEntries(fit.filter(name => !(skirt && ['wide', 'ankles'].includes(name)) && !(big && ['together', 'ankles'].includes(name))).map(name => [name, LEGS[name].likely * (skirt && name === 'together' ? 3 : 1)])), chance(1));
 
   // Standing tells how high the ankles are in these shoes.
