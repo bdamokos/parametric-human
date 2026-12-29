@@ -416,7 +416,7 @@ function flipFlop(kit) {
     }
     return (lo + hi) / 2;
   };
-  return ({ section, clearance, seat, web = last.toePost, toeSlot, tip: lag = 0 }) => {
+  return ({ section, clearance, seat, web = last.toePost, toeSlot, toePath, tip: lag = 0, worn = 0, entry = 0 }) => {
     // The cleft runs just lateral to the web. A flat webbing post can
     // pass between the two toes without widening the gap.
     const nominalX = web.x + sign * .00092, nominalZ = web.z - .00086;
@@ -425,13 +425,37 @@ function flipFlop(kit) {
     const tip = section(nominalZ, 0), restY = tip.contour(through(tip, nominalX)).y;
     const liveTip = clearance?.(nominalZ, .012);
     const rise = liveTip ? Math.max(0, liveTip.contour(through(liveTip, nominalX)).y - restY) : 0;
-    const forkY = restY + rise + .0013;
+    let forkY = restY + rise + .0013;
     const base = seat(nominalZ), height = forkY - base;
-    const halfStep = height / (2 * postRings - 2);
+    const seated = worn > .99 && !entry;
+    // Keep each seated ring clear across the segment it shares with its neighbours.
+    const halfStep = height / (seated ? postRings : 2 * postRings - 2);
     for (let j = 0; j <= postRings; j++) {
       const y = lerp(base, forkY, j / postRings);
       const slot = j && toeSlot ? toeSlot(nominalX, nominalZ, y - halfStep, y + halfStep) : null;
       webbing[j].set(slot?.x ?? nominalX, y, slot?.z ?? nominalZ);
+    }
+    // Independent slices can choose opposite sides of a toe wall. Once the shoe
+    // is on, find a single channel through the full web before joining the rings.
+    if (toeSlot && seated) {
+      const bend = Math.min(forkY, base + .006);
+      const crown = Math.max(forkY, section(nominalZ, .020).maxY + .0035);
+      const channel = toeSlot(nominalX, nominalZ, bend, crown, true);
+      if (channel) {
+        if (channel.x !== nominalX || channel.z !== nominalZ) forkY = crown;
+        for (const [j, p] of webbing.entries()) {
+          p.y = lerp(base, forkY, j / postRings);
+          const by = smoothstep(p.y, base, bend);
+          p.x = lerp(nominalX, channel.x, by);
+          p.z = lerp(nominalZ, channel.z, by);
+        }
+      } else {
+        const path = toePath(nominalX, nominalZ, base, forkY, postRings);
+        if (path) {
+          forkY = path.at(-1).y;
+          for (const [j, p] of webbing.entries()) p.copy(path[j]);
+        }
+      }
     }
     const { x, z } = webbing.at(-1);
     post.update((p, u, v, i, j) => {
@@ -463,11 +487,11 @@ function flipFlop(kit) {
         if (round) fair(rails[i], 3, round);
         for (let j = 1; j < 28; j++) {
           const v = j / 28, p = rails[i][j], floor = seat(p.z);
-          const cut = clearance ? clearance(p.z, .008) : section(p.z, 0);
+          const cut = clearance ? clearance(p.z, .008) : section(p.z, seated ? .0025 : 0);
           const x = (cut.minX + cut.maxX) / 2;
           const dx = p.x - x, dy = Math.max(.0001, p.y - floor);
-          const r = Math.hypot(dx, dy), margin = cut.radial(x, dx / r, dy / r, clearance ? .0045 : .002);
-          const give = Math.max(0, margin - r) / r * smoothstep(v, 0, .12);
+          const r = Math.hypot(dx, dy), margin = cut.radial(x, dx / r, dy / r, clearance ? .0045 : seated ? .0038 : .002);
+          const give = Math.max(0, margin - r) / r * smoothstep(v, 0, seated ? .065 : .12);
           p.x += dx * give;
           p.y += dy * give;
         }
@@ -494,7 +518,7 @@ export function buildOpenShoe(style, last, colors = {}) {
     if (style === 'mary_jane' || style === 'slingback') parts.push(back(kit, toe.leather));
     if (style === 'mary_jane') parts.push(instep(kit));
   }
-  return { root: kit.root, contact: kit.contact ?? (() => null), updateSole, update(frame) {
+  return { root: kit.root, plan: kit.plan, contact: kit.contact ?? (() => null), updateSole, update(frame) {
     updateSole(frame);
     for (const move of parts) move(frame);
   }, dispose: kit.dispose };

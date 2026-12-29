@@ -86,6 +86,8 @@ test('a hand comes to the face and leaves it without a jump', options, async () 
   for (const kind of PHYSIO_GESTURES) {
     const plan = planGesture(human, { kind, pose: { surfaceY: 0 } });
     assert.ok(plan.reached !== false, kind + ' does not get there');
+    // By this name the young refuse the pose.
+    assert.equal(plan.pose(plan.duration / 2).reflex, kind);
     smooth(kind, posing(human)(t => human.setPose(plan.pose(t))), { to: plan.duration + .05, step: 1 / 20, ...touching, fastest: 5 });
   }
   const rub = planGesture(human, { kind: 'rub_eyes', pose: { surfaceY: 0 } });
