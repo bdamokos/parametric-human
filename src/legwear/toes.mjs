@@ -122,38 +122,34 @@ export function toeBox(body, leg, points, nails) {
           inverse = max(inverse, ray.dot(plane) / max(.001, bounds[j] - axis.dot(plane)));
         }
         p.copy(ray).multiplyScalar(1 / inverse).add(axis);
-        // Between points of contact the yarn yields inwards. A rolling
-        // radius larger than a toe leaves a suggestion of individual pads
-        // without following the walls of the gaps between them.
-        let distance = .017 ** 2;
-        for (const v of surface) distance = min(distance, p.distanceToSquared(v));
-        const give = max(0, distance - .003 ** 2) / .052;
-        p.addScaledVector(ray.normalize(), -give);
-        // Feather the change of thickness at the join onto the foot.
-        if (depth < .20) {
-          const fraction = depth / .20;
-          p.lerp(edge.v, .42 * (1 - fraction) ** 2);
+        // Between points of contact the yarn yields inwards. Leave a
+        // hint of the toe pads without tracing the walls of each cleft.
+        // The first rows must still bridge the bend at the ball.
+        if (depth > .20) {
+          let distance = .012 ** 2;
+          for (const v of surface) distance = min(distance, p.distanceToSquared(v));
+          const give = max(0, Math.sqrt(distance) - .0028) * .64;
+          p.addScaledVector(ray.normalize(), -give * min(1, (depth - .20) / .33));
         }
         p.add(centre).toArray(raw, i * 3);
         p.toArray(out, (start + i) * 3);
       }
       // Ease the knit over the ridges where two supporting planes meet.
-      // Bound the cumulative change, including at the first row of stitches.
+      // Keep the first row at the join and bound the cumulative change.
       const last = rays.length - 1;
       for (let pass = 0; pass < 5; pass++) {
-        for (let i = 0; i < last; i++) {
+        for (let i = around; i < last; i++) {
           const col = i % around;
           const a = i - (col ? 1 : 1 - around), b = i + (col === around - 1 ? 1 - around : 1);
           for (let k = 0; k < 3; k++) {
             const at = 3 * start + k;
-            const behind = i < around ? centre.getComponent(k) + edge[i].v.getComponent(k) : out[at + 3 * (i - around)];
             smooth[3 * i + k] = .25 * (out[at + 3 * a] + out[at + 3 * b]
-              + behind + out[at + 3 * min(last, i + around)]);
+              + out[at + 3 * (i - around)] + out[at + 3 * min(last, i + around)]);
           }
         }
-        for (let i = 0; i < last; i++) {
+        for (let i = around; i < last; i++) {
           p.fromArray(raw, 3 * i);
-          ray.fromArray(smooth, 3 * i).sub(p).clampLength(0, .00135);
+          ray.fromArray(smooth, 3 * i).sub(p).clampLength(0, .00135 * min(1, Math.floor(i / around) / 4));
           p.add(ray).toArray(out, 3 * (start + i));
         }
       }
