@@ -763,18 +763,6 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
   // The ends of a tie lie on top of the lap, clear of what they cross.
   const tie = new Uint8Array(count);
   if (skirt?.data.tails.length) parts[0].ids.forEach((i, v) => { tie[v] = +(i >= skirt.data.tails[0].start); });
-  // How high the hem of a coat hangs in the pattern on this side, with none in an opening.
-  function hemAt(x, z) {
-    const last = size - cols, turnOf = c => Math.atan2(pattern[3 * (last + c)], pattern[3 * (last + c) + 2] - middle), a = Math.atan2(x, z - middle), way = b => MathUtils.euclideanModulo(b - a + Math.PI, 2 * Math.PI) - Math.PI;
-    for (let c = 0; c < cols; c++) {
-      const i = 3 * (last + c), j = 3 * (last + (c + 1) % cols), before = way(turnOf(c)), after = way(turnOf((c + 1) % cols));
-      if (before > 0 || after <= 0 || after - before > 1) continue;
-      return span(pattern, i, j) > .045 ? Infinity : lerp(pattern[i + 1], pattern[j + 1], -before / (after - before));
-    }
-    return Infinity;
-  }
-  const middle = pattern.reduce((sum, v, k) => k % 3 === 2 ? sum + v : sum, 0) / size;
-  const roofed = skirt && above && Float32Array.from({ length: count }, (_, i) => smoothstep(rest[3 * i + 1] - above.hemAt(rest[3 * i], rest[3 * i + 2]), 0, .04));
   let seated = 0, pressed = false;
   function carry(i, behind) {
     const o = 3 * i, q = 9 * i, laid = seated * lapped[i];
@@ -797,8 +785,9 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
     // Room behind the face on the lap, in the order the layers were sewn.
     if (laid && height < 0) height = lerp(height, 1.5 * Math.max(height, -thin) - flat * (1 - Math.exp(Math.min(0, height + thin) / flat)), laid);
     if (laid && tie[i]) height += .004 * laid;
-    // A coat over crossed legs lies on the pleats and presses them flat.
-    if (pressed && laid && height > 0) height = lerp(height, thin * (1 - Math.exp(-height / thin)), laid * roofed[i]);
+    // Pleats lie flat over crossed legs, where a coat rests on them and where they bunch
+    // up under the knee.
+    if (pressed && laid && height > 0) height = lerp(height, thin * (1 - Math.exp(-height / thin)), laid);
     // An allowance folds away beneath them, under the face it belongs to.
     const spread = 1 - behind * laid;
     x *= spread; y *= spread; z *= spread;
@@ -1219,7 +1208,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
       knots[21 * j + 12 + 3 * c + r] = sum;
     }
     seated = 1;
-    pressed = above && solved.at[3] > 1;
+    pressed = skirt && solved.at[3] > 1;
     for (let n = 0; n < laid.length; n++) place(laid[n]);
     if (fronts) order();
     const most = above && press(solved);
@@ -1227,7 +1216,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
     pressed = false;
     mount(joints);
     const lying = !skirt || solved.at[3] === undefined ? null : { shape: now.slice(), shares: lap.lying(shape, solved.at),
-      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] > 1 ? 2 : solved.at[3] ? 1 : -1, raise: solved.at[0] };
+      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] > 1 ? solved.at[3] : solved.at[3] ? 1 : -1, raise: solved.at[0] };
     const moved = buffer();
     for (let n = 0; n < laid.length; n++) {
       const o = laid[n], m = meshOf[o], v = o - offsets[m], q = 3 * o, t = 9 * o, k = 3 * v, fade = smoothstep(lapped[o], 0, .6);
@@ -1709,7 +1698,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
         if (skirt) show(0);
       },
     };
-  }, { over, lap, hemAt, ask: baked.ask, ahead: baked.ahead });
+  }, { over, lap, ask: baked.ask, ahead: baked.ahead });
 }
 
 // A level is settled once in each pose, when it is shown or read.

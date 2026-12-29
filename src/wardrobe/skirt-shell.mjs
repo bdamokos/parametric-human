@@ -333,9 +333,12 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // Leave the upper thighs covered where they may cross the skirt in flexion.
   const floatOpening = opening - .15;
   let shoes;
-  const bare = bareLegs(body, i => {
+  const bare = bareLegs(body, (i, over) => {
     shoes ??= Math.max(-Infinity, ...figure.lod[level].filter(m => m.material.name === 'Garment_feet').map(m => highest(m.geometry.attributes.position.array)));
-    return depth(i) > fit.rise + fit.thigh - .22 && points[3 * i + 1] > shoes && !arm(i) ? Math.sign(points[3 * i]) : 0;
+    // The front of the upper one of two crossed thighs stays under the cloth, and would
+    // stand out behind the band.
+    const side = Math.sign(points[3 * i]), above = side === over && points[3 * i + 2] > fit.hip.z ? .18 : .22;
+    return depth(i) > fit.rise + fit.thigh - above && points[3 * i + 1] > shoes && !arm(i) ? side : 0;
   }, i => depth(i) > floatOpening);
   yield;
   motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), bare });
