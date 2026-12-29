@@ -402,8 +402,11 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
   for (let i = 0; i < array.length; i += 3) {
     if (!(i % 3072)) yield;
     let ring = [vertices[array[i]], vertices[array[i + 1]], vertices[array[i + 2]]];
-    if (zip && ring.every(v => v.p.z > .025) && ring.some(v => v.p.x < .009) && ring.some(v => v.p.x > -.009)) {
-      for (const [x, color] of [[-.009], [-.0081, 2], [-.002, 2], [.002, 3], [.009, 2], [.0099]]) {
+    if (zip && ring.every(v => v.p.z > .025) && ring.some(v => v.p.x < .0099) && ring.some(v => v.p.x > -.009)) {
+      // The first strip to touch a shared edge dyes it. Confine the
+      // transition on both sides of the teeth to a stitch, or their
+      // pale backing bleeds as far as the next corner of the tape.
+      for (const [x, color] of [[-.009], [-.0081, 2], [-.0029, 2], [-.002, 3], [.002, 3], [.0029, 2], [.009, 2], [.0099]]) {
         const [left, right] = split(ring, v => v.p.x - x);
         if (color == null) bands(left);
         else paint(left, color);
