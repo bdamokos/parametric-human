@@ -206,7 +206,7 @@ export const sweatLayer = uniforms => ({
   // Skin without a coat of its own mirrors as little as water does where it is wet, least under much melanin.
   float sweatDark = smoothstep(0.0, 0.8, skinWet.w / 0.028), sweatWet = smoothstep(0.0, 0.5, vSkinMoist.x), sweatBead = dropCover * (1.0 - 0.9 * smoothstep(0.08, 0.25, dropTurn));
   // A bead gleams at its rim, or it would show as a brown dot. Its flat middle does so little, or it would lie there as a pale flake in the shade.
-  vec3 sweatFilm = mix(vec3(0.034), vec3(0.015, 0.0125, 0.011), sweatDark), sweatGlint = vec3(mix(0.05, 0.13, dropRing) * mix(1.0, 0.6, sweatDark));
+  vec3 sweatFilm = mix(vec3(0.034), vec3(0.015, 0.0125, 0.011), sweatDark), sweatGlint = vec3(mix(mix(0.05, 0.012, sweatDark), mix(0.13, 0.09, sweatDark), dropRing));
   material.specularColor = mix(mix(material.specularColor, sweatFilm, sweatWet), sweatGlint, sweatBead); material.specularColorBlended = mix(mix(material.specularColorBlended, sweatFilm, sweatWet), sweatGlint, sweatBead);
   material.specularF90 = mix(mix(1.0, mix(0.55, 0.06, sweatDark), sweatWet), mix(0.6, 0.3, sweatDark), sweatBead);
 #endif

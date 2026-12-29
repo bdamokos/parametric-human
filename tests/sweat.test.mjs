@@ -65,9 +65,11 @@ test('a drop turns towards the eye, and a film of water leaves dark skin dark', 
   for (const melanin of [0, 1]) assert.equal(mirror(melanin, 1), 1);
   // Skin that is drawn without a clear coat keeps the same veil away, and a bead on it still gleams at its rim.
   const plain = light.split('#else')[1], [, veil] = /material\.specularF90 = ([^;]+);/.exec(plain), [, glint] = /sweatGlint = vec3\(([^;]+)\);/.exec(plain), blend = (a, b, t) => a + (b - a) * t;
-  const side = (sweatDark, sweatWet) => Function('mix', 'sweatDark', 'sweatWet', 'sweatBead', 'return ' + veil)(blend, sweatDark, sweatWet, 0), bead = ring => Function('mix', 'dropRing', 'sweatDark', 'return ' + glint)(blend, ring, 0);
+  const side = (sweatDark, sweatWet) => Function('mix', 'sweatDark', 'sweatWet', 'sweatBead', 'return ' + veil)(blend, sweatDark, sweatWet, 0), bead = (ring, dark = 0) => Function('mix', 'dropRing', 'sweatDark', 'return ' + glint)(blend, ring, dark);
   assert.ok(side(1, 0) === 1 && side(1, 1) < .2 && side(0, 1) > .5, [side(1, 0), side(1, 1), side(0, 1)].join());
   assert.ok(bead(1) > 1.5 * bead(0) && bead(0) > .04, [bead(0), bead(1)].join());
+  // On dark skin its middle is as clear as the film, or it would look like a flake of dry skin.
+  assert.ok(bead(0, 1) < .02 && bead(1, 1) > .06, [bead(0, 1), bead(1, 1)].join());
   // Straight ahead the film mirrors half as much there, and lies level over veins that would break its gleam into pale patches.
   const [, film] = /vec3 sweatFilm = (.+?), sweatGlint/.exec(plain), ahead = dark => Function('mix', 'vec3', 'sweatDark', 'return ' + film)((a, b, t) => a.map((v, i) => blend(v, b[i], t)), (...v) => v.length > 1 ? v : [v[0], v[0], v[0]], dark);
   assert.ok(Math.max(...ahead(1)) < .5 * Math.min(...ahead(0)), [ahead(0), ahead(1)].join());

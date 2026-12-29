@@ -196,7 +196,7 @@ const drops = `
   material.specularColor *= 1.0 - .8 * wetOn; material.specularColorBlended *= 1.0 - .8 * wetOn; material.specularF90 *= 1.0 - .8 * wetOn;
 #else
   // Skin without a coat gleams more there itself, most along the far edge of a drop.
-  vec3 wetGlint = vec3( mix( .045 + mix( .07, .2, wetPale ) * clamp( - wetLens, 0.0, 1.0 ) + .08 * smoothstep( .05, .5, 1.0 - dot( wetTop, normal ) ), .045, wetTrail ) * mix( .7, 1.0, wetPale ) );
+  vec3 wetGlint = vec3( mix( mix( .027, .045, wetPale ) + mix( .07, .2, wetPale ) * clamp( - wetLens, 0.0, 1.0 ) + .08 * smoothstep( .05, .5, 1.0 - dot( wetTop, normal ) ), .045, wetTrail ) * mix( .7, 1.0, wetPale ) );
   material.specularColor = mix( material.specularColor, wetGlint, wetOn ); material.specularColorBlended = mix( material.specularColorBlended, wetGlint, wetOn );
   material.specularF90 = mix( material.specularF90, mix( .3, .6, wetPale ), wetOn * ( 1.0 - wetTrail ) );
 #endif
