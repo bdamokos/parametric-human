@@ -339,3 +339,32 @@ for (const [family, build, top, bottom] of [
     }
   }
 });
+
+test('popped collar on an open denim or field jacket parts cleanly without front throat spikes', real, async () => {
+  for (const [family, id] of [['female', 'denim_jacket'], ['male', 'field_jacket']]) {
+    const figure = await load(family, { wardrobe: [{ id, open: 1, collar: 'up', wear: 0.7 }, 'pique_polo', 'jeans'] });
+    release(figure);
+    figure.root.updateMatrixWorld(true);
+    const neck = new Vector3().setFromMatrixPosition(figure.bones.neck_01.matrixWorld);
+    const a = new Vector3(), b = new Vector3();
+    for (const mesh of named(figure, 0, /^Garment_outerwear$/)) {
+      const { index, attributes: { position } } = mesh.geometry;
+      for (let i = 0; i < position.count; i++) {
+        mesh.getVertexPosition(i, a).applyMatrix4(mesh.matrixWorld);
+        if (a.y > neck.y - .015 && a.y < neck.y + .08 && a.z > neck.z + .035) {
+          assert.ok(abs(a.x) > .012, `${id}: stray front-centre collar vertex at x=${(a.x * 1000).toFixed(1)} mm`);
+        }
+      }
+      for (let k = 0; k < index.count; k += 3) {
+        const ids = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
+        for (let e = 0; e < 3; e++) {
+          mesh.getVertexPosition(ids[e], a).applyMatrix4(mesh.matrixWorld);
+          mesh.getVertexPosition(ids[(e + 1) % 3], b).applyMatrix4(mesh.matrixWorld);
+          if (a.y > neck.y - .02 && hypot(a.x, a.z - neck.z) < .14) {
+            assert.ok(a.distanceTo(b) < .035, `${id}: stretched collar triangle edge ${(a.distanceTo(b) * 1000).toFixed(1)} mm`);
+          }
+        }
+      }
+    }
+  }
+});

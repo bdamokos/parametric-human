@@ -133,17 +133,19 @@ export function poppedOxfordLeaf(ctx, cut, pattern, dye, trim) {
 // Popped shirt collar for western_shirt (replaces turn-down collar in shirt-collars.mjs).
 export function poppedShirtCollar(ctx, at, { dye, start }) {
   const { grid, level } = ctx;
-  const rows = level ? 6 : 10, cols = level ? 16 : 28, depth = .0020;
+  const rows = level ? 7 : 11, cols = level ? 16 : 28, depth = .0020;
   const edge = shade(dye, .69), inside = shade(dye, .80);
   for (const side of [-1, 1]) {
     const leaf = (t, v, h = 0) => {
       const u = t * (.48 + .52 * t), a = lerp(start, PI, u), angle = side * a;
-      const root = at(angle, .003, .003), dir = radial(angle);
+      const base = at(angle, .012, .0004), seam = at(angle, .003, .0024), dir = radial(angle);
+      if (v <= .14) return base.lerp(seam, v / .14).addScaledVector(dir, h);
+      const w = (v - .14) / .86;
       const front = 1 - smoothstep(a, start, 1.0);
       const tall = lerp(.029, .038, smoothstep(u, 0, .45)) + (side > 0 ? .0010 : -.0008) * front;
-      const flare = collarFlare(v, front, angle, .0024, .0075);
-      const p = root.clone();
-      p.y += tall * v;
+      const flare = collarFlare(w, front, angle, .0024, .0075);
+      const p = seam.clone();
+      p.y += tall * w;
       p.addScaledVector(dir, flare + h);
       return p;
     };
@@ -158,14 +160,20 @@ export function poppedShirtCollar(ctx, at, { dye, start }) {
 export function poppedCasualCollar(ctx, { start, cloth, thread }) {
   const { grid, level, simple } = ctx;
   const fine = !level && !simple, cols = fine ? 32 : 18, rows = fine ? 12 : 7;
-  const at = collarEdge(ctx), depth = .0030;
+  const at = collarEdge(ctx), depth = .0030, parted = Boolean(ctx.open);
   function stand(a, v) {
     const p = at(a, .018 * (1 - v), .0038);
     p.y += .007 * v;
     return p.addScaledVector(radial(a), .002 * v);
   }
-  grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
-  for (const s of [-1, 1]) {
+  const emit = (side, fn) => parted && ctx.on ? ctx.on(side, fn) : fn();
+  if (!parted) {
+    grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
+  }
+  for (const s of [-1, 1]) emit(s, () => {
+    if (parted) {
+      grid(cols, 5, (u, v) => stand(s * lerp(start, PI, u), v), (_, v) => shade(cloth, !v ? .68 : .91));
+    }
     const leaf = (u, v, h = 0) => {
       const t = u * (.50 + .50 * u), a = lerp(start, PI, t), angle = s * a, dir = radial(angle);
       const front = 1 - smoothstep(a, start, 1.05);
@@ -185,7 +193,7 @@ export function poppedCasualCollar(ctx, { start, cloth, thread }) {
       grid(cols, 1, (u, v) => leaf(.02 + .98 * u, .92 + .018 * v, .0007), thread);
       grid(1, rows, (u, v) => leaf(.018 + .005 * u, .93 * v, .0007), thread);
     }
-  }
+  });
 }
 
 // Unbuttoned barrel cuffs on long-sleeve woven shirts and jackets:
