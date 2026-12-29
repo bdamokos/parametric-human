@@ -8,12 +8,13 @@ const X = new Vector3(1, 0, 0), sides = ['l', 'r'];
 
 // Knee over knee, in degrees in the frame of the pelvis: the thigh on top is
 // raised, comes across and turns so that its shank hangs aside. The lower one is
-// raised less by `below`. A leg that comes up further also comes further across, by
-// `more` for each degree. A sitter with crossed legs leans back a little. The cloth of
-// this one pose follows the legs of others: between two of them it would lie on neither.
-export const crossed = { raise: 86, over: { inward: 36, turn: 24, flex: 75 }, under: { inward: 5, turn: 1, flex: 68 }, below: 31, more: { inward: .45, flex: .4, below: .15 }, lean: -16 };
-// Trousers keep the thighs further from each other, and turn with the flesh in them by
-// `slack` less than the knee does.
+// raised less by `below`. The flesh of a thigh turns by its `slack` less than the
+// knee does. A leg that comes up further also comes further across, by `more` for
+// each degree. A sitter with crossed legs leans back a little. The cloth of this one
+// pose follows the legs of others: between two of them it would lie on neither.
+export const crossed = { raise: 86, over: { inward: 36, turn: 24, flex: 75, slack: 3 }, under: { inward: 5, turn: 1, flex: 68, slack: -1.5 }, below: 31, more: { inward: .45, flex: .4, below: .15 }, lean: -16 };
+// Trousers keep the thighs further from each other and turn with the flesh in them. A
+// skirt that did would leave the hip bare at its band.
 export const padded = { ...crossed, over: { ...crossed.over, slack: 16 }, under: { ...crossed.under, slack: -9 }, below: 39, more: { ...crossed.more, inward: .35 } };
 // An ankle on the other knee: the thigh falls out and turns until its shank lies across.
 export const across = { raise: 80, over: { inward: -27, turn: 88, flex: 117 }, under: { inward: 2, turn: 5, flex: 70 }, below: 24, lean: -20 };
