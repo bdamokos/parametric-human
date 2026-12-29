@@ -53,7 +53,7 @@ All calls are for adult figures only. Lengths are in metres, times in seconds, a
 
 ## Frame output and anatomical limits
 
-`evaluateMisstep(human, plan, t)` poses the figure in place and returns:
+`evaluateMisstep(human, plan, t, { pose })` and `actor.sample(t, { pose })` pose the figure in place. They call `setPose` themselves, so pass a face or gaze as `pose` instead of setting it first. Given a skeleton alone, they move only its bones. Both return:
 
 - `time`, `incidentTime` (`t - plan.at`), `phase` (`'approach'`, `'contact'`, `'catch'`, `'recover'`, or `'steady'`), and `reactionWeight` (0–1).
 - `feet.left` and `feet.right`: `ankle`, `yaw`, `pitch`, `toeBend`, `clearance` (metres above floor, always `>= 0`), `planted`, `kneeFlexion`, and `ankleAngle` (degrees).

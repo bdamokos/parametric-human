@@ -1155,8 +1155,10 @@ function classifyPhase(plan, t) {
  * Deterministically evaluate a misstep plan at time `t` (seconds), in any call
  * order. Poses `figureOrSkeleton` in-place and returns kinematics, foot/ground
  * clearance, joint telemetry, and (for `suitcase_clip`) `thing` for `moveAid`.
+ * `pose` is what the rest of the figure does meanwhile, as for `setPose`.
  */
-export function evaluateMisstep(figureOrSkeleton, plan, t) {
+export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } = {}) {
+  known(others, [], 'evaluateMisstep');
   if (!Number.isFinite(t)) throw new TypeError('Expected finite time `t` in seconds');
   if (!plan || !plan.walk || !MISSTEP_KINDS.includes(plan.kind)) {
     throw new TypeError('Expected a valid plan from planMisstep');
@@ -1165,6 +1167,9 @@ export function evaluateMisstep(figureOrSkeleton, plan, t) {
   const time = clamp(t, 0, plan.duration);
   const tWalk = plan.timeWarp(time);
   const rig = rigFor(skeleton);
+
+  // Lift the clothes off the last pose, or their folds add up from frame to frame.
+  human?.setPose({ surfaceY: 0, ...pose });
 
   // 1. Evaluate clean underlying walk at tWalk (resets all body joints deterministically).
   const base = evaluateLocomotionPose(skeleton, plan.walk, tWalk);
@@ -1450,9 +1455,9 @@ export function createMisstepActor(human, options = {}) {
   return {
     plan,
     duration: plan.duration,
-    sample(seconds) {
+    sample(seconds, { pose } = {}) {
       if (disposed) throw new Error('This misstep actor has been disposed');
-      return evaluateMisstep(human, plan, seconds);
+      return evaluateMisstep(human, plan, seconds, { pose });
     },
     dispose() {
       disposed = true;

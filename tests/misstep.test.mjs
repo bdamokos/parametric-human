@@ -271,3 +271,20 @@ test('real dressed adult bases across builds stay clear of floor and suitcase wi
     human.dispose();
   }
 });
+
+test('clothes lie the same whether the frames before were played or skipped', { skip: !bases && 'set HUMAN_BASES to adult bases' }, async () => {
+  // Catches folds that pile up from frame to frame until the top hangs to the knees.
+  const human = assembleHuman(await loadHuman(join(bases, 'male_base.glb')), { build: 'athletic', wardrobe: ['hoodie', 'jeans', 'derby'], level: 'live' });
+  const actor = createMisstepActor(human, { kind: 'suitcase_clip', hand: 'right', suitcase: spinnerCase, seed: 10 });
+  const tops = human.lod[0].filter(mesh => mesh.material.name === 'Garment_top');
+  const shape = () => tops.map(mesh => mesh.geometry.attributes.position.array.slice());
+  const at = actor.plan.at + 0.5;
+  actor.sample(at);
+  const alone = shape();
+  for (let i = 15; i >= 0; i--) actor.sample(at - i / 30);
+  let worst = 0;
+  shape().forEach((played, m) => played.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - alone[m][i])); }));
+  assert.ok(worst < 0.01, `the top moved ${(worst * 1000).toFixed(1)} mm because of the frames before`);
+  actor.dispose();
+  human.dispose();
+});
