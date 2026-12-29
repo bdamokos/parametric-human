@@ -145,6 +145,17 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(twice < 20, `double at ${twice} of 225 places`);
   });
 
+  // Fault: right below the seam the legs of trousers stood apart, and light fell through a hole of some millimetres.
+  test(file + ' lets no light through trousers right below the seam', () => {
+    for (const recipe of [{}, LEAN, { morphs: { curvy: .8 } }]) {
+      const figure = make({ ...recipe, level: 'live', wardrobe: ['trousers'] });
+      figure.root.updateMatrixWorld(true);
+      const layers = layersOf(figure, 'Garment_bottom'), size = sizeOf(figure), open = [];
+      for (let depth = .085; depth < .125; depth += .001) for (const x of [-.0007, .0001, .0009]) if (!layers(x, hipOf(figure) - depth * size).length) open.push(depth.toFixed(3));
+      assert.deepEqual(open, [], JSON.stringify(recipe));
+    }
+  });
+
   // Fault: the middle of the pelvis fell back behind the thighs, and left a shelf below the belly.
   test(file + ' goes on from the belly to the crotch without a shelf', () => {
     const figure = make({}), skin = skinOf(figure, 0), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), size = figure.nativeHeight / 1.745;

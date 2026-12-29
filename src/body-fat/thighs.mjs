@@ -15,7 +15,7 @@ const { abs, ceil, exp, floor, log, max, min } = Math, { clamp, lerp, smoothstep
 // Heights below the crotch, in metres of a body with size one.
 const ROW = .005, ABOVE = 6, ROWS = 76;
 // Where cloth is cut on open legs, from full to not at all, in metres below the crotch.
-const OPEN = [.015, .06];
+const OPEN = [.015, .08];
 // How near to the middle a thigh may come in the bind pose, in metres.
 const HAIR = .00002;
 // How far into a thigh its inner side carries the flesh along.
