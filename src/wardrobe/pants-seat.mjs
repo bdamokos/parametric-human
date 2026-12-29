@@ -160,12 +160,14 @@ export function onThigh(m, hip, { base, start, slide, lies }, far, share, out) {
 // On a sitter it stays in front of the body: the fly runs down to it from the waistband,
 // and from there the seam between the legs goes back to the seat. `along` and `up` say where
 // each point of that seam comes to lie from between the hip joints, by the way of the thighs.
-export function groinOf({ fork }, waist, { t, x, d, z }) {
+// `behind` is how far forward the end at the seat stays: further back, the seam would dip in
+// under the fly and the cloth of the seat bulge out below it.
+export function groinOf({ fork, behind = .165 }, waist, { t, x, d, z }) {
   // How deep the seam between the legs is cut below the end of the fly at this wale.
   const inside = Math.sin(((t + 5) % 4 - 1) * Math.PI / 2), saddle = .032 * smoothstep(-inside * Math.SQRT2, .42, 1) + .019 * smoothstep(-inside, .71, 1);
   const share = (1 - smoothstep(abs(x), .006, .056)) * smoothstep(z, -.080, -.030) * smoothstep(d, waist, waist + .03) * (z < .08 ? smoothstep(d, fork - .05, fork) : 1) * (1 - smoothstep(d - fork - saddle, -.005, .095));
   const down = clamp((d - waist) / (fork - waist), 0, 1), front = clamp(z / .115, -.7, 1.2);
-  return { share, down: down ** 1.15, out: .014 * Math.sin(Math.PI * down), along: .138 + .031 * front, up: -.048 + .054 * max(0, front) ** 1.5 };
+  return { share, down: down ** 1.15, out: .014 * Math.sin(Math.PI * down), along: lerp(behind, .169, front), up: -.048 + .054 * max(0, front) ** 1.5 };
 }
 
 // The side seam. A blend of joints swings what lies above the hip joint back, and the seam

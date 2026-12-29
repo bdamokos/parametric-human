@@ -101,6 +101,16 @@ for (const family of ['male', 'female']) {
     figure.dispose();
   });
 
+  // It was pulled in under the fly, and the cloth of the seat stood out below as a small bulge between the thighs.
+  check('the seam between the legs of a sitter has no dent under the fly', async () => {
+    for (const id of ['jeans', 'chinos']) {
+      const { figure, fit: { fork }, stitches, lie } = await wear([id]), seam = stitches.filter(s => abs(s.x) < .003 && s.z < .09 && s.z > -.08 && s.d > fork - .03);
+      const run = lie(chair, seam).sort((a, b) => b.at.y - a.at.y).map(s => s.at.z), dent = max(...run.map((z, i) => min(max(...run.slice(0, i + 1)), max(...run.slice(i))) - z));
+      assert.ok(run.length > 9 && dent < .016, `${id}: ${round(1e3 * dent)} mm deep, ${run.length} stitches`);
+      figure.dispose();
+    }
+  });
+
   // It ran back over the hip and forward again in a loop, and took the pocket along.
   check('the side seam of a sitter turns forward at the hip', async () => {
     for (const id of ['jeans', 'chinos']) {

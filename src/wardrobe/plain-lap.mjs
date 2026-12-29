@@ -49,7 +49,7 @@ export function plainLap(figure, body, mesh, shorts, recipe) {
     const under = shorts ? clamp(z - drape(x, rise - d) - outside[side](abs(x) - hip.x, d - rise), -.007, 0) * smoothstep(d, hem - .05, hem - .03) * smoothstep(z, 0, .03) : 0, face = z - under;
     const low = shorts ? .068 * smoothstep(d, hem - .16, hem - .04) : 0;
     const lap = smoothstep(face, .008 - low, .076 + .2 * low) * smoothstep(d, BAND, .085) * (shorts ? 1 - smoothstep(-t, 0, .55) * smoothstep(d, hem - .22, hem - .06) : 1 - smoothstep(d, near, reach));
-    const stitch = { t, x, d, z: face }, groin = groinOf({ fork }, BAND, stitch);
+    const stitch = { t, x, d, z: face }, groin = groinOf({ fork, behind: .138 }, BAND, stitch);
     if (!(lap || groin.share)) continue;
     const end = min(.445, cap - .06), u = clamp((d - BAND) / (end - BAND), 0, 1), slide = .62 * u + .38 * u * u, start = front + .012 - .026 * (x / hip.x) ** 2;
     const lies = min(face - drape(x, rise - d), tops[side](abs(x) - hip.x, lerp(start, far, slide)) + (shorts ? .013 : .010)) + under;
