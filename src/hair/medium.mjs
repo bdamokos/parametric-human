@@ -340,6 +340,13 @@ function cut(spec, weigh) {
           for (let pass = 0; pass < 2; pass++) for (let i = 6; i < curve.length - 1; i++) {
             curve[i].multiplyScalar(.5).addScaledVector(curve[i - 1], .25).addScaledVector(curve[i + 1], .25);
           }
+          // All locks leave the head at one height. A corner there would
+          // catch the light as a line right across the back.
+          // Beside the ears they still have to pass the rim.
+          const ease = .25 * smoothstep(abs(angle), 2.15, 2.5);
+          if (ease) for (let pass = 0; pass < 8; pass++) for (let i = 4; i < Math.min(11, curve.length - 1); i++) {
+            m.clear(curve[i].multiplyScalar(1 - 2 * ease).addScaledVector(curve[i - 1], ease).addScaledVector(curve[i + 1], ease), thickness + 9);
+          }
         }
       }
       const curve3 = new CatmullRomCurve3(curve, false, 'centripetal'), path = t => curve3.getPoint(t), spots = spaced(path);

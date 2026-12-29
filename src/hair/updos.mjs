@@ -596,8 +596,9 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     const base = wispy ? .1 : temple ? .22 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
     // At a low tie the comb runs almost horizontally over the temples.
     // Bring it up from the skin gradually so its starts don't stand proud
-    // of the fine hair underneath.
-    const [curve, rest] = temple ? grow(flow(root, tie, .046 + .42 * start), tie, 1 - end, 1.4, 32)
+    // of the fine hair underneath, each at its own depth, so that the
+    // starts of its neighbours don't line up like the teeth of a comb.
+    const [curve, rest] = temple ? grow(flow(root, tie, .046 + .42 * start + .025 * phase / tau), tie, 1 - end, 1.4, 32)
       : [sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal];
     yield* card(hair.cards, curve, rest, low ? 7 : studio ? 16 : 12, zone,
       t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, slant());
@@ -619,13 +620,15 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
         const a = side * lerp(.5, 1.2, i / 40);
         return aim(a, skin.scalp.outline(a));
       }));
-      for (let i = 0; i < 144; i++) {
-        const root = roots.getPointAt((i + mix()) / 144).normalize();
+      // Many thin ones close to the line: a few broad ones at scattered
+      // depths would stand out as spikes themselves.
+      for (let i = 0; i < 230; i++) {
+        const root = roots.getPointAt((i + mix()) / 230).normalize();
         const tie = tieOf(root), phase = tau * mix();
-        const [curve, rest] = grow(flow(root, tie, .028 * mix()), tie, .15 + .12 * mix(), 1.2, 24, .3);
-        const width = 1 + .6 * mix();
+        const [curve, rest] = grow(flow(root, tie, .016 * mix() ** 2), tie, .15 + .13 * mix(), 1.2, 24, .3);
+        const width = .6 + .4 * mix();
         yield* card(hair.cards, curve, rest, 7, 1 + i % 3,
-          t => width * (.55 + .45 * sin(PI * t)), t => .5 * sin(PI * t), t => sin(phase + 3 * t));
+          t => width * lerp(.3, 1, smoothstep(t, 0, .3)) * (1 - .5 * smoothstep(t, .6, 1)), t => .5 * sin(PI * t), t => sin(phase + 3 * t));
       }
     }
   }
