@@ -9,10 +9,12 @@ import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
-import { X, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
+import { X, Y, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
 import { HZ, planCatch } from './recovery-plan.mjs';
 import { table } from './rolling.mjs';
+import { samplePosturalSway, sampleStance } from './motor-variability.mjs';
+import { lookAround } from './waiting.mjs';
 
 const sign = side => side === 'left' ? 1 : -1;
 const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clone().invert());
@@ -34,8 +36,14 @@ const FADE = .15;
 const ANKLE = 27 * degree;
 // Furthest that a knee turns out for the other leg to pass.
 const KNEE = 37 * degree;
+// Who waits for longer puts the weight on one leg and then on the other, `changes` times
+// as often as once in 20 seconds. The hips go there by `shift` of the leg, the free side of them drops by
+// `drop` and turns ahead by `turn`, and the shoulders tilt the other way by the share `back`. The eyes go
+// to a side about `every` so many seconds, the head after them by the share `head`, and they turn no further
+// in it than `eyes`.
+const WAITS = { changes: 5, shift: .05, drop: 6 * degree, turn: 3 * degree, back: .35, every: 3.6, head: .72, eyes: 26 * degree };
 
-const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'], wait: ['type', 'at', 'seconds'] };
+const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'], wait: ['type', 'at', 'seconds', 'looks'] };
 function readEvent(event, L) {
   const legal = TYPES[event?.type];
   if (!legal) throw new RangeError('Expected an event of type ' + Object.keys(TYPES).join(', '));
@@ -48,8 +56,9 @@ function readEvent(event, L) {
     return { ...event, friction };
   }
   if (event.type === 'wait') {
-    const { seconds = 2 } = event;
+    const { seconds = 2, looks = true } = event;
     if (!(seconds >= .2 && Number.isFinite(seconds))) throw new RangeError('Expected a wait of 0.2 seconds or more');
+    if (typeof looks !== 'boolean') throw new TypeError('Expected `looks`, true or false');
     return { ...event, seconds };
   }
   if (event.type === 'push') {
@@ -86,6 +95,7 @@ export function planBalanceRecovery(options) {
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
+  plan.waits = found.events.filter(e => e.stands).map(({ i, stands }) => ({ stands, looks: events[i].looks !== false, seed: seed + i }));
   if (route.ground) plan.rises = climbs(plan, skeleton);
   settle(plan, skeleton, rig, found.slips);
   // Where each one happened, for a kerb, a puddle or somebody who pushes.
@@ -103,6 +113,20 @@ function rolled(leg, pitch, bend) {
   return { height: leg.height + offset.y, forward: offset.z };
 }
 
+// How somebody who waits stands at time t: `x` and `z`, how far the hips are from the middle, `load`,
+// from the right leg (-1) to the left one (1), and where the head and the eyes in it look,
+// in radians to the left and down. Even again before the walk goes on.
+function waitAt({ waits, legLength }, t) {
+  const wait = waits.find(({ stands: [from, until] }) => t > from && t < until);
+  if (!wait) return null;
+  const { stands: [from, until], looks, seed } = wait, u = t - from, share = smooth(u / 1.2) * smooth(until - t), long = smooth((until - from - 1) / 2), load = share * long * sampleStance(u, { seed, restlessness: WAITS.changes, stays: 0 }).load;
+  const sway = samplePosturalSway(t, { seed, fastest: 1 }), look = looks && lookAround({ person: { seed }, attention: { every: WAITS.every, chance: .9 } }, u), seen = long * smooth(u / .6) * smooth((until - t) / .6), turned = seen * WAITS.head * look?.weight;
+  const eyes = angle => clamp(-(seen * look.eyes - turned) * angle, -WAITS.eyes, WAITS.eyes);
+  return { load, x: share * sway.x + WAITS.shift * legLength * load, z: share * sway.z, ...look && { head: { yaw: -turned * look.yaw, pitch: -turned * look.pitch }, eyes: { yaw: eyes(look.yaw), pitch: eyes(look.pitch) } } };
+}
+// The hips over one leg: the free side drops and comes ahead a little.
+const hipshot = (waits, yaw, share) => { const load = share * (waits?.load ?? 0); return face(yaw).multiply(rotation(Y, -WAITS.turn * load)).multiply(rotation(Z, WAITS.drop * load)).multiply(face(-yaw)); };
+
 // The body and the feet at time t, before the hips come down for the legs.
 function placeOf(plan, skeleton, rig, t) {
   const { read, route, height } = plan, clock = read.clock(t), { p, feet, center, orient } = frameOfWalk(skeleton, route, clock), now = {};
@@ -116,8 +140,10 @@ function placeOf(plan, skeleton, rig, t) {
   }
   // The body leans as it goes away from its feet, and the trunk beyond that.
   const lean = Object.fromEntries(['x', 'z'].map(key => [key, turn[key] + .3 * (e[key] - (moved.left[key] + moved.right[key]) / 2) / height]));
-  const middle = center.clone(), tilted = tip(lean, HIPS).multiply(orient);
+  const waits = waitAt(plan, t), tilted = tip(lean, HIPS).multiply(hipshot(waits, p.yaw, 1)).multiply(orient), middle = center.clone();
   for (const key of ['x', 'z']) middle[key] += e[key] - AWAY * height * turn[key];
+  // The hip over the leg that stands gets no higher, so that this leg reaches the floor.
+  if (waits) middle.add(new Vector3(waits.x, -.8 * Math.abs(waits.load * WAITS.drop * rig.left.offset.x), waits.z).applyQuaternion(face(p.yaw)));
   for (const side of sides) {
     const leg = rig[side], foot = feet[side];
     // A foot that comes down short or to the side lands flatter. The toes stay down
@@ -135,7 +161,7 @@ function placeOf(plan, skeleton, rig, t) {
     const free = planted || !plan.hang ? 0 : Math.max(0, ankle.y - (route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(leg, pitch, bend).height);
     now[side] = { ...foot, planted, pitch: pitch - (free && Math.min(plan.hang[side](t), free / .18)), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
-  return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, alarm: read.alarm(t) };
+  return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, waits, alarm: read.alarm(t) };
 }
 
 // How much higher or lower than in the walk each foot is over time. In the air it
@@ -222,12 +248,15 @@ function settle(plan, skeleton, rig, slips) {
 // Nothing gives way before it happens.
 const begun = (plan, t) => smooth((t - plan.from) / .12);
 
+const eyesOf = waits => ({ yaw: (waits?.eyes?.yaw ?? 0) / degree, pitch: (waits?.eyes?.pitch ?? 0) / degree });
+
 // Where the walk is at time t, without posing anything: `clock`, the second of
 // the route, `alarm`, 0 to 1, how badly the balance is lost, for a face or a cry,
+// `eyes`, where somebody who waits looks beyond the turn of the head, for a pose,
 // `away`, how far the hips are from the route, and `planted`.
 export function sampleBalanceRecovery(plan, t) {
   const time = clamp(t, 0, plan.duration), { read, route } = plan, clock = read.clock(time);
-  return { time, clock, still: clamp(read.still(time)), alarm: clamp(read.alarm(time)), away: { x: read.ex(time), z: read.ez(time) }, turn: { x: read.turnX(time), z: read.turnZ(time) },
+  return { time, clock, still: clamp(read.still(time)), alarm: clamp(read.alarm(time)), eyes: eyesOf(waitAt(plan, time)), away: { x: read.ex(time), z: read.ez(time) }, turn: { x: read.turnX(time), z: read.turnZ(time) },
     planted: Object.fromEntries(sides.map(side => [side, read[side].off(time) < .5 && !route.steps.some(s => s.side === side && clock > s.lift && clock < s.land)])) };
 }
 
@@ -240,17 +269,17 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   const stands = time > plan.from && read.still(time) > 0 && standing(plan, skeleton, rig);
   const walked = poseWalk(skeleton, route, read.clock(time)), told = sampleBalanceRecovery(plan, time);
   if (time <= plan.from) return { ...walked, ...told };
-  const now = placeOf(plan, skeleton, rig, time), { p, feet, center, lean, still, alarm } = now, { pelvis, spine, neck, head } = rig, links = linksOf(rig), before = links.map(aim), rests = q => face(p.yaw).multiply(q);
+  const now = placeOf(plan, skeleton, rig, time), { p, feet, center, lean, still, waits, alarm } = now, { pelvis, spine, neck, head } = rig, links = linksOf(rig), before = links.map(aim), rests = q => face(p.yaw).multiply(q);
   if (stands) before.forEach((q, i) => q.slerp(rests(stands.links[i]), still));
   const down = plan.drop(time) * begun(plan, time) + GIVE * rig.legLength * read.low(time);
   center.y -= down;
   pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
-  setWorld(pelvis, tip(lean, HIPS).multiply(stands ? aim(pelvis).slerp(rests(stands.pelvis), still) : aim(pelvis)));
+  setWorld(pelvis, tip(lean, HIPS).multiply(hipshot(waits, p.yaw, 1)).multiply(stands ? aim(pelvis).slerp(rests(stands.pelvis), still) : aim(pelvis)));
   for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * KNEE * Math.tanh(read[side].knee(time) / KNEE)); }
-  spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(before[i])));
+  spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(hipshot(waits, p.yaw, 1 - (1 + WAITS.back) * (i + 1) / spine.length)).multiply(before[i])));
   // The head steadies itself a little late, and bows to look for the floor.
   if (neck && head) {
-    const old = Math.max(0, time - LATE), late = { x: read.turnX(old), z: read.turnZ(old) }, ahead = face(p.yaw), nod = rotation(X, read.nod(time));
+    const old = Math.max(0, time - LATE), late = { x: read.turnX(old), z: read.turnZ(old) }, ahead = face(p.yaw), nod = rotation(Y, waits?.head?.yaw ?? 0).multiply(rotation(X, read.nod(time) + (waits?.head?.pitch ?? 0)));
     for (const [link, back, share, frame] of [[neck, NECK, .4, before[3]], [head, HEAD, 1, before[4]]]) {
       const left = { x: lean.x - back * late.x, z: lean.z - back * late.z }, bow = ahead.clone().multiply(new Quaternion().slerp(nod, share)).multiply(ahead.clone().invert());
       setWorld(link, tip(left, 1).multiply(bow).multiply(frame));

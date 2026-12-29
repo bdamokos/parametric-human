@@ -1,11 +1,12 @@
 import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Bone, Object3D, Vector3 } from 'three';
+import { Bone, Object3D, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, groundCobbles, groundSlope, groundStairs, planFootsteps } from 'parametric-human/solvers';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const human = assembleHuman(syntheticHuman()), sides = ['left', 'right'];
@@ -144,7 +145,11 @@ test('who waits closes the feet, stands on both soles and then walks on along th
       assert.ok(Math.abs(ahead) < .12 && apart > .07 && apart < .4, `one foot is ${ahead} ahead of the other, ${apart} apart`);
       still ??= balls;
       for (const i of [0, 1]) assert.ok(still[i].distanceTo(balls[i]) < .002, 'a foot slides while waiting');
-      if (t > from + .4 && last) assert.ok(Math.hypot(x - last.x, z - last.z) < .002, 'the hips move on at ' + t);
+      // The weight goes from leg to leg, but not on along the way.
+      if (t > from + .4 && last) {
+        const way = (feet.left.yaw + feet.right.yaw) / 2, on = (x - last.x) * -Math.sin(way) + (z - last.z) * Math.cos(way), aside = Math.hypot(x - last.x, z - last.z);
+        assert.ok(Math.abs(on) < .002, `the hips move on by ${on} m at ${t}`); assert.ok(aside < .02, `the hips go ${aside} m aside at ${t}`);
+      }
       last = { x, z };
     }
     // Read backwards it is the same.
@@ -162,6 +167,39 @@ test('who waits closes the feet, stands on both soles and then walks on along th
   assert.throws(() => plan({ type: 'wait', at: 2.2 }, shove('left', 80, { at: 3.5 })), /stands/);
   assert.throws(() => plan({ type: 'wait', at: 2.2, seconds: 0 }), RangeError);
   assert.throws(() => plan({ type: 'wait', at: route.duration }), RangeError);
+});
+
+// The fault: somebody who waits for long stands like a statue, or slides, tips or jumps while the weight goes over.
+test('who waits for long changes legs and looks to both sides', () => {
+  const event = { type: 'wait', at: 2.2, seconds: 9 }, turn = () => human.bones.head.getWorldQuaternion(new Quaternion());
+  human.setPose({}); human.root.updateMatrixWorld(true);
+  const front = new Vector3(0, 0, 1).applyQuaternion(turn().invert());
+  for (const seed of [1, 2, 3]) {
+    const p = planBalanceRecovery({ skeleton: human.skeleton, route, events: [event], seed }), [{ stands: [from, until] }] = p.events, seen = { aside: [], turned: [], level: [], eyes: [] };
+    let still;
+    for (let t = from + 1.2; t < until - 1; t += .1) {
+      const { feet, eyes } = pose(human, p, t), balls = sides.map(s => at(human, 'ball_' + s[0])), hips = at(human, 'pelvis'), { yaw } = feet.left, apart = feet.left.ankle.clone().sub(feet.right.ankle), wide = apart.length();
+      seen.aside.push(hips.clone().sub(feet.right.ankle).dot(apart) / wide ** 2);
+      const nose = front.clone().applyQuaternion(turn()), was = Math.atan2(nose.x, nose.z);
+      seen.turned.push((was + yaw) * 180 / Math.PI); seen.level.push(at(human, 'thigh_l').y - at(human, 'thigh_r').y); seen.eyes.push(eyes.yaw);
+      still ??= balls;
+      assert.ok(balls.every((b, i) => b.distanceTo(still[i]) < .002) && sides.every(s => Math.abs(feet[s].pitch) < .01), `a foot moves at ${t}`);
+    }
+    const [aside, turned, level, eyes] = Object.values(seen).map(list => [Math.min(...list), Math.max(...list)]);
+    assert.ok(aside[1] - aside[0] > .15 && aside[0] > .1 && aside[1] < .9, `the hips go from ${aside[0]} to ${aside[1]} of the way between the feet`);
+    assert.ok(level[1] - level[0] > .01, `the hips tilt by ${level[1] - level[0]} m`);
+    assert.ok(turned[1] - turned[0] > 25 && Math.max(...turned.map(Math.abs)) < 65, `the head turns from ${turned[0]} to ${turned[1]}°`);
+    assert.ok(Math.max(...eyes.map(Math.abs)) < 30, `the eyes roll from ${eyes[0]} to ${eyes[1]}°`);
+  }
+  // The shortest and longer waits, whatever the eyes are about to do when they begin and end.
+  for (const [seed, seconds] of [[1, 9], [2, 3], [3, .4], [4, 1.8], [5, 5]]) {
+    const p = planBalanceRecovery({ skeleton: human.skeleton, route, events: [{ ...event, seconds }], seed }), [{ stands: [from, until] }] = p.events;
+    smooth(`waits ${seconds} s`, posing(human)(t => evaluateBalanceRecovery(human.skeleton, p, t)), { from: from - .2, to: until + .5, step: 1 / 30, fastest: 8 });
+    smooth(`eyes in ${seconds} s`, t => { const { eyes } = sampleBalanceRecovery(p, t); return [eyes.yaw, eyes.pitch]; }, { from: from - .2, to: until + .2, jump: .01 });
+  }
+  const ahead = plan({ ...event, looks: false }), [{ stands: [from, until] }] = ahead.events;
+  for (let t = from; t < until; t += .2) assert.equal(sampleBalanceRecovery(ahead, t).eyes.yaw, 0);
+  assert.throws(() => plan({ ...event, looks: 'left' }), TypeError);
 });
 
 // The fault: a planner that takes a bare skeleton lets a child fall about.

@@ -29,7 +29,7 @@ Lengths are in metres, forces in newtons and times in seconds. `evaluateBalanceR
 | `'trip'` | The toe of the foot in the air catches. With both feet on the floor it waits for the next swing. | `way`: `'over'` or `'down'` in place of the choice that fits the moment. `'down'` holds the body only near the end of the swing, and is refused before that |
 | `'slip'` | The next heel that lands slides ahead. | `friction` of the floor under it, 0 to 0.25, by default 0.05 |
 | `'push'` | Somebody or something shoves the upper body. | `force`: `{ x, z }` to the left and ahead of the walker. `seconds`, 0.05 to 1, by default 0.25. `height` of the push, by default at the shoulder blades |
-| `'wait'` | The next heel that lands is the last one for now. The other foot comes beside it, and the person stands on both soles. | `seconds` on both feet, from 0.2, by default 2 |
+| `'wait'` | The next heel that lands is the last one for now. The other foot comes beside it, and the person stands on both soles. | `seconds` on both feet, from 0.2, by default 2. `looks: false` keeps the head still |
 
 Other options of `planBalanceRecovery`:
 
@@ -55,9 +55,9 @@ A push that nobody could catch raises a `RangeError` that says when the person f
 - `plan.duration`: until the walk has settled. A fright takes up to about a second more or less than `route.duration`, and a wait adds its seconds.
 - `plan.end`: how far from the end of the route the person comes to stand, `{ x, z }`.
 
-`sampleBalanceRecovery(plan, t)` tells without a pose where the walk is: `clock`, the second of the route, `alarm`, `away`, how far the hips are from the route, `turn` of the trunk in radians to the left and ahead, `still`, 1 for somebody who stands and waits, and `planted`, `{ left, right }`. `evaluateBalanceRecovery` returns the same with the feet and the pelvis of the pose.
+`sampleBalanceRecovery(plan, t)` tells without a pose where the walk is: `clock`, the second of the route, `alarm`, `away`, how far the hips are from the route, `turn` of the trunk in radians to the left and ahead, `still`, 1 for somebody who stands and waits, `eyes`, `{ yaw, pitch }` in degrees for the `eyes` of a pose, and `planted`, `{ left, right }`. `evaluateBalanceRecovery` returns the same with the feet and the pelvis of the pose.
 
-A face that fits comes before it, since `setPose` poses the whole figure:
+A face that fits, and eyes that look about during a wait, come before it, since `setPose` poses the whole figure:
 
 ```js
 import { planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
@@ -66,8 +66,8 @@ import { sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
 const fright = sampleFacialExpression(planFacialExpression({ emotion: 'startled_shock' }), 1.2, 400).expressions;
 
 function show(seconds) {
-  const { alarm } = sampleBalanceRecovery(plan, seconds);
-  human.setPose({ morphs: Object.fromEntries(Object.entries(fright).map(([key, weight]) => [key, alarm * weight])) });
+  const { alarm, eyes } = sampleBalanceRecovery(plan, seconds);
+  human.setPose({ eyes, morphs: Object.fromEntries(Object.entries(fright).map(([key, weight]) => [key, alarm * weight])) });
   draw(seconds);
 }
 ```
@@ -88,7 +88,7 @@ function show(seconds) {
 
    The fingers spread and the wrists bend back. As soon as the feet have the body again the arms sink back into the swing of the walk, which takes about a second.
 7. **Body.** A foot on the floor keeps its place. Only the shoe on a slippery floor slides. The hips come down so that both legs reach the floor, and further after a slip or a push from the front, the heel behind comes up before the ankle bends too far, and the head bows to look for the floor, least after a push in the back. On a slope and over a kerb a foot that lands elsewhere finds the height and the tilt of the floor there.
-8. **Waiting.** The walk slows down a little for the last step. The other foot comes beside the one in front in half a second, and the body comes to rest over both. The person sets off with the foot whose turn it is, and is on the route again when that foot lands.
+8. **Waiting.** The walk slows down a little for the last step. The other foot comes beside the one in front in half a second, and the body comes to rest over both. In a wait of more than a second the weight then goes over to one leg and every few seconds to the other: the hips move by up to 5% of the leg, their free side drops by up to 6° and that knee bends, and the shoulders tilt back a little. The eyes look to one side or the other about every 3.6 seconds, and the head goes after them. A second before the end the weight is between the feet again. The person sets off with the foot whose turn it is, and is on the route again when that foot lands.
 
 A person of average build catches a trip and a slip at any moment of a step. A shove of a quarter of a second is caught at any moment up to 110 N from the side, 140 N from the front and 200 N from behind. At 200 N from the side the moment decides, and about half of the shoves are refused.
 
