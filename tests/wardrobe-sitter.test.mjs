@@ -120,6 +120,19 @@ for (const family of ['male', 'female']) {
     figure.dispose();
   });
 
+  // The coarse mesh had no point just below the band of a tall figure, so its lap fell 16 cm into the belly.
+  check('plain cloth lies on a seat at the same place on both levels', async () => {
+    base ??= await loadHuman(file);
+    for (const id of ['trousers', 'basic_shorts']) {
+      const figure = assembleHuman(base, { build: 'muscular', stature: 'tall', wardrobe: [id] });
+      figure.setPose(chair);
+      const [fine, coarse] = figure.lod.map(meshes => { const points = placed(meshes.find(m => m.material.name === 'Garment_bottom')); return Array.from({ length: points.length / 3 }, (_, i) => new Vector3().fromArray(points, 3 * i)); });
+      const off = max(...coarse.map(p => min(...fine.map(q => p.distanceTo(q)))));
+      assert.ok(off < .04, `${id}: ${round(1e3 * off)} mm apart`);
+      figure.dispose();
+    }
+  });
+
   // The thighs rose out of plain cloth and left a deep slit on either side of the belly, down to the fork.
   check('plain trousers and shorts run from the belly to the thighs without a slit on a low sofa', async () => {
     base ??= await loadHuman(file);

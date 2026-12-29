@@ -29,8 +29,12 @@ export function plainLap(figure, body, mesh, shorts) {
     const d = belt - cloth[k + 1];
     hem = max(hem, d);
     if (abs(cloth[k]) < .005 && d < rise + .2) fork = max(fork, d);
-    if (abs(cloth[k]) < .05 && d > BAND && d < BAND + .02) front = max(front, cloth[k + 2] - hip.z);
   }
+  // The coarse mesh has few points below the band, so look along the edges.
+  index.array.forEach((a, k, { [k % 3 === 2 ? k - 2 : k + 1]: b }) => {
+    const [t, u] = [a, b].map(i => belt - cloth[3 * i + 1] - BAND - .02), [x, z] = [0, 2].map(j => lerp(cloth[3 * a + j], cloth[3 * b + j], t / (t - u)));
+    if (t * u < 0 && abs(x) < .05) front = max(front, z - hip.z);
+  });
   // The deepest point of the seam between the legs lies this much below the end of the fly.
   fork -= .045;
   const cap = rise + thigh, reach = shorts ? hem : min(.445, cap - .06), near = .259 * reach / .445, far = min(.445, cap - .06) - rise, points = [];
@@ -45,7 +49,7 @@ export function plainLap(figure, body, mesh, shorts) {
     const lap = smoothstep(face, .008 - low, .076 + .2 * low) * smoothstep(d, BAND, .085) * (shorts ? 1 - smoothstep(-t, 0, .55) * smoothstep(d, hem - .22, hem - .06) : 1 - smoothstep(d, near, reach));
     const stitch = { t, x, d, z: face }, groin = groinOf({ fork }, BAND, stitch);
     if (!(lap || groin.share)) continue;
-    const end = min(.445, cap - .06), u = clamp((d - BAND) / (end - BAND), 0, 1), slide = .62 * u + .38 * u * u, start = front + .006 - .026 * (x / hip.x) ** 2;
+    const end = min(.445, cap - .06), u = clamp((d - BAND) / (end - BAND), 0, 1), slide = .62 * u + .38 * u * u, start = front + .012 - .026 * (x / hip.x) ** 2;
     const lies = min(face - drape(x, rise - d), tops[side](abs(x) - hip.x, lerp(start, far, slide)) + (shorts ? .013 : .010)) + under;
     points.push({ id, x, base: x, lap, groin, start, slide, lies, turn: smoothstep(d - BAND, 0, shorts ? .169 : .238),
       across: lerp(smoothstep(x, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)) });
