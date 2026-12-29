@@ -114,7 +114,7 @@ hair: { id: 'long_layers', color: '#231a15', dye: [{ kind: 'ombre', color: '#8a5
 | `ombre` | One change along the length. `soft: 0` gives dipped tips | `start: .5`, `soft: .3` |
 | `stripes` | Broad strands at these angles from the middle of the forehead, positive to the left of the figure. In parted hair 45 is the first lock beside the face | `at: [-45, 45]` degrees, `width: 30` mm |
 | `split` | One half of the head, along the parting | `side: 'left'` or `'right'` |
-| `under` | The layer below the top hair, seen where it falls open or is tied up | `height: .5`, from ear to crown |
+| `under` | The layer below the top hair, seen where it falls open. In hair that is tied up, the nape and behind the ears, or all of the hair that is left loose | `height: .5`, from ear to crown |
 
 `color` is `#rrggbb` or a list of up to four tones that the strands share out. `highlights`, `balayage` and `ombre` lighten the hair by a few levels when you leave it out. `start` is a share of the length. Every kind also takes:
 

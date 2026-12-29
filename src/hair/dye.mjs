@@ -99,8 +99,9 @@ const COVER = {
   },
   balayage: ({ share, start, seed }) => (s, d, long) => {
     const face = smoothstep(cos(s.bearing), .2, .8), from = start - .12 * face + .34 * (patchy(s.root, seed) - .5) + (s.many ? 0 : .22 * (drawn(s, seed) - .5));
-    const taken = min(1, share * (1 + .25 * face)), some = s.many ? taken : 1 - smoothstep(drawn(s, seed + 40), taken - .01, taken + .01);
-    return max(some, .25) * smoothstep(d / long, from, from + .42);
+    const taken = min(1, share * (1 + .25 * face)), some = s.many ? taken : 1 - smoothstep(drawn(s, seed + 40), taken - .12, taken + .12);
+    // The brush leaves some strands paler than others, and none quite as they were.
+    return lerp(.7 * taken, 1, some) * smoothstep(d / long, from, from + .42);
   },
   ombre: ({ start, soft, seed }) => (s, d, long) => {
     const from = start + (.04 + .1 * soft) * ((s.many ? patchy(s.root, seed) : drawn(s, seed)) - .5), half = max(.5 * soft, .004);
