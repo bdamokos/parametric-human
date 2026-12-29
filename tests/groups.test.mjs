@@ -11,6 +11,7 @@ import { pads } from '../src/solvers/hand-pads.mjs';
 import { closest, outlineAt, TICK } from '../src/solvers/track.mjs';
 import { loadHuman } from 'parametric-human/node';
 import { passersby } from './support/passersby.mjs';
+import { outside } from './support/pocket-fingers.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { man, woman, chair, pram } = passersby;
@@ -338,7 +339,7 @@ for (const [use, name] of [['hip', 'hands on the hips stay there'], ['pocket', '
   const human = use === 'pocket' ? assembleHuman(await loadHuman(`${process.env.HUMAN_BASES}/male_base.glb`), { wardrobe: ['oxford_shirt', 'chinos'] }) : assembleHuman(syntheticHuman());
   human.setPose({ surfaceY: 0 });
   const person = describeWalker(human, measureOutline(human)), people = [1, 2].map(seed => ({ ...person, seed })), plan = planGroup({ people, shape: 'side', duration: 12, seed: 4 });
-  const standing = { ...planStanding(human, { seed: 3, uses: [use] }), first: 1 }, draw = createGroupActor(human, plan, 0, { standing });
+  const standing = { ...planStanding(human, { seed: 4, uses: [use] }), first: 1 }, draw = createGroupActor(human, plan, 0, { standing });
   const { turned } = plan.people[0], wrist = side => human.bones.pelvis.worldToLocal(human.bones['hand_' + side[0]].getWorldPosition(new Vector3()));
   let far = 0;
   for (let t = 4; t < 11; t += .2) {
@@ -353,6 +354,12 @@ for (const [use, name] of [['hip', 'hands on the hips stay there'], ['pocket', '
     far = Math.max(far, Math.abs(trunk));
   }
   assert.ok(far > 5, `the shoulders turn by no more than ${far} degrees`);
+  // Fingers stay under the cloth, also while they bend to somebody who sits.
+  if (use === 'pocket') for (const [trunk, bow] of [[0, 0], [15, 0], [-15, 8]]) {
+    plan.people[0].turned = (...args) => ({ ...turned(...args), trunk, bow });
+    const out = 1000 * outside(human, Object.keys(draw(9).handUse.share)[0], 0);
+    assert.ok(out < 1, `the fingers come ${out.toFixed(1)} mm through the cloth with a turn of ${trunk} and a bend of ${bow} degrees`);
+  }
   human.dispose();
 });
 

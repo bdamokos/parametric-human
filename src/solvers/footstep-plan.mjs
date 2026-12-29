@@ -260,6 +260,11 @@ function turnOut(step, next) {
   if (step.kind === 'walk' && next?.kind === 'walk')
     step.to.yaw -= (sign(step.side) * 4 + (step.vary?.yaw ?? 0)) * degree * step.roll;
 }
+const outwards = ({ side, vary, roll }) => (4 + sign(side) * (vary?.yaw ?? 0)) * degree * roll;
+// The most one foot turns in towards the other, in walking and in a turn.
+const INWARDS = 10 * degree;
+// The most a foot opens beside the one that carries, in a bend.
+const OPEN = 88 * degree;
 
 // How the ground changes one step. `ledge` is the part of the climb that is a
 // real step up or down, and not a slope under the foot.
@@ -516,10 +521,16 @@ export function buildPlan({
   // trunk over it.
   const spared = walker.weaker && 1 - walker.weaker.strength;
   let side = opening ? open(opening) : weightBias < 0 ? 'left' : 'right';
+  let wide = Math.abs(heading - startYaw) > 65 * degree;
   // On the way ahead the foot behind goes first, or the first step gets too long.
   if (onward && distance && Math.abs(heading - startYaw) <= (micro ? 30 : 65) * degree) {
     const ahead = feet.left.position.clone().sub(feet.right.position).dot(new Vector3(-Math.sin(heading), 0, Math.cos(heading)));
-    if (Math.abs(ahead) > .06 * legLength) side = ahead > 0 ? 'right' : 'left';
+    const behind = ahead > 0 ? 'right' : 'left';
+    if (Math.abs(ahead) > .06 * legLength) {
+      // Unless it would have to turn in a lot, as the outer foot of a turn does.
+      if (sign(behind) * (micro ? turn : heading - startYaw) > INWARDS + 6 * degree + (feet[other(behind)].out ?? 0)) wide = !micro;
+      else side = behind;
+    }
   }
   let yaw = startYaw;
   const steps = [];
@@ -562,21 +573,29 @@ export function buildPlan({
       start: ground.height(origin.x, origin.z),
       legs: { left: able('left'), right: able('right') } });
   };
-  const worth = (s, hold) => {
-    const p = footAt(s, hold.side, hold.aside), rest = restSole(soles[hold.side], ground, p.x, p.z, p.yaw, { grow: .012 * legLength / .82 });
+  const worth = (s, hold, yaw) => {
+    const p = footAt(s, hold.side, hold.aside), rest = restSole(soles[hold.side], ground, p.x, p.z, yaw ?? p.yaw, { grow: .012 * legLength / .82 });
     return rest.held && rest.support > hold.rest.support - .03 && Math.abs(rest.height - hold.rest.height) < .03
       && Math.abs(rest.along - hold.rest.along) < .05 && Math.abs(rest.across - hold.rest.across) < .05;
   };
+  // How far a foot turns in against the one that carries. Feet that point at
+  // each other look like a stumble, so they stop at INWARDS. What turns either
+  // foot out later leaves more.
+  const inwards = (yaw, which) => sign(which) * (yaw - feet[other(which)].yaw);
+  const most = (which, own) => INWARDS + (feet[other(which)].out ?? (steps.at(-1)?.kind === 'walk' ? outwards(steps.at(-1)) : 0)) + own;
+  // How far out a foot points where the walk ends.
+  const stands = which => ends ? sign(which) * delta(finish - ends[which].yaw) : toeOut?.[which] ?? 0;
   const pivot = (center, facing, stop) => {
     const change = delta(facing - yaw);
     if (Math.abs(change) < 1e-7) return;
     side = open(change);
     const end = yaw + change;
+    // The foot on the side of the turn opens and the other one follows round
+    // it. No hip opens much past a right angle, so a wide turn takes two goes.
     if (Math.abs(change) > 90 * degree) {
-      // Clear space behind the old stance before the other foot comes round.
-      // Reserve the full length of the other sole as it turns through.
-      const radius = legLength * (.33 + .12 * smooth((Math.abs(change) / degree - 100) / 75));
-      place(plant(center, yaw + change * .5, side, radius), 'pivot');
+      const middle = yaw + change / 2;
+      place(plant(center, middle, side), 'pivot');
+      place(plant(center, middle, side), 'pivot');
     }
     if (stop && ends) {
       stand('pivot');
@@ -591,20 +610,31 @@ export function buildPlan({
     // When the goal is behind us, reorient before advancing. Preserve a
     // lateral adjustment as a single opening move and a gather.
     // With `onward` the turn is part of the walk: the foot on that side opens it
-    // with a step along the way, and the next ones come round.
+    // with a step along the way, and the other one goes past it. In a wider turn
+    // that one first comes round beside it, once or twice, and the first foot
+    // opens again. The hips never turn far over the foot that carries.
     let begun = 0;
-    if (!micro && Math.abs(heading - yaw) > 65 * degree) {
-      if (onward && !ground && distance > 1.4 * legLength) {
-        // In an about-face, open the first foot further. Otherwise the next
-        // foot still points across the way at push-off, pulling the pelvis
-        // down as the leg reaches its limit.
-        const change = heading - yaw, opening = 45 + 20 * smooth((Math.abs(change) / degree - 140) / 35);
-        const first = yaw + Math.sign(change) * opening * degree;
-        begun = .34 * legLength;
-        side = open(change);
-        place(plant(path.at(begun / distance).addScaledVector(left(first), sideShift(begun)), first, side, walkRadius(begun)), 'walk', begun, .2);
+    const round = step => { step.comes = Math.min(1, Math.abs(step.to.yaw - step.from.yaw) / (90 * degree)); };
+    if (!micro && wide) {
+      const angle = Math.abs(heading - yaw) / degree, rounds = angle > 72 ? Math.ceil(angle / 64) - 1 : 0;
+      if (onward && !ground && distance > (rounds > 1 ? 1.9 : 1.4) * legLength) {
+        const from = yaw, change = heading - yaw, way = Math.sign(change) * degree;
+        const opens = (to, which, advance, radius) => {
+          side = which;
+          begun += advance;
+          const yaw = from + to * way;
+          place(plant(path.at(begun / distance).addScaledVector(left(yaw), sideShift(begun)), yaw, side, radius ?? walkRadius(begun)), 'walk', advance, .2);
+          if (steps.length > 1) round(steps.at(-1));
+        };
+        const first = open(change);
+        for (let k = 1; k <= rounds; k++) {
+          const there = k * angle / (rounds + 1);
+          opens(there - 3, first, (k > 1 ? .5 : .34) * legLength);
+          opens(there + 3, other(first), 0, passingWidth + .02 * small - walkRadius(begun));
+        }
+        if (!rounds) opens(angle - 10, first, .34 * legLength);
         steps[0].opens = true;
-      } else pivot(origin, heading);
+      } else if (angle > 65) pivot(origin, heading);
     }
     let holds = ground && !micro ? choose() : null;
     if (holds) side = holds[0].side;
@@ -646,8 +676,23 @@ export function buildPlan({
       // Toes in only as far as a hip lets them.
       if (micro && Math.abs(turn) > (turn * steer >= 0 ? 65 : onward ? 12 : 45) * degree) angle = startYaw;
       angle = yaw + delta(angle - yaw);
-      // No leg turns further in than that against the foot on the floor.
-      if (begun) angle = feet[other(side)].yaw + clamp(angle - feet[other(side)].yaw, -72 * degree, 72 * degree);
+      const turns = to => { if (!hold || worth(s, hold, to)) angle = to; };
+      // A foot that would turn in too far goes as far as it may, and the next
+      // one opens. Before the last step the inner foot opens for it.
+      const wish = angle, leaves = i === lengths.length - 2 && !micro ? delta(finish - path.heading(1)) : 0;
+      const rolls = turned => outwards({ side, vary: vary[i], roll: clamp(lengths[i] / (preferred * (load?.(s - lengths[i] / 2).stride ?? 1))) * clamp(Math.cos(turned)) });
+      // The foot that ends the walk may go two degrees further, or it would step
+      // again for a hair.
+      const closes = Math.abs(delta(finish - wish)) < 1e-9;
+      const later = turned => last ? closes ? stands(side) + 2 * degree : 0 : micro ? 0 : rolls(turned);
+      const eased = INWARDS + stands(other(side)) + rolls(0);
+      if (Math.abs(leaves) > eased && Math.abs(leaves) <= 40 * degree && side === open(leaves)) turns(yaw + delta(finish - Math.sign(leaves) * eased - yaw));
+      if (inwards(angle, side) > most(side, later(0))) {
+        const nearly = feet[other(side)].yaw + sign(side) * most(side, 0);
+        turns(feet[other(side)].yaw + sign(side) * most(side, last ? 0 : later(nearly - tangent)));
+      }
+      if (!micro && inwards(angle, side) < -OPEN) turns(feet[other(side)].yaw - sign(side) * OPEN);
+      const held = last && Math.abs(angle - wish) > 1e-9;
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
       let radius = last || micro ? half : walkRadius(s, vary[i]?.width);
@@ -672,7 +717,7 @@ export function buildPlan({
         center.add(gap);
       }
       place(settles ? end(side) : plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
-      if (begun && i < 2) steps.at(-1).comes = Math.min(1, Math.abs(steps.at(-1).to.yaw - steps.at(-1).from.yaw) / (90 * degree));
+      if (begun && i < 2) round(steps.at(-1));
       if (stride !== 1) steps.at(-1).stride = stride;
       // In a small move aside the feet close after every step.
       if (micro && !last) place(plant(center, angle, side, half), 'close');
@@ -684,6 +729,13 @@ export function buildPlan({
         if (settles) {
           steps.at(-1).knot.yaw = finish;
           stand('close');
+        } else if (held) {
+          // The next foot opens to where this one could not turn yet, and this
+          // one follows. After a hairpin the feet come together first.
+          const opens = inwards(wish, side);
+          if (opens <= 0 && opens >= -OPEN) for (let k = 0; k < 2; k++) if (ends) stand('close'); else place(plant(goal, wish, side), 'close');
+          else place(plant(goal, angle, side), 'close');
+          pivot(goal, finish, true);
         } else {
           place(plant(gap ? goal.clone().sub(gap) : goal, angle, side), 'close');
           pivot(goal, finish, true);

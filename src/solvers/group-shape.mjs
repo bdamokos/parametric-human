@@ -16,7 +16,11 @@ const QUIET = 60, PARTY = 72, CLOSER = .01;
 const quieter = noise => CLOSER * (PARTY - max(QUIET, noise));
 // Two face to face stay this far apart at a party.
 const FACES = .8;
-export const faceToFace = ({ relation = 'friends', noise = QUIET } = {}) => FACES * RELATIONS[relation] + 2 * quieter(noise);
+// How far apart, hip to hip, somebody may like to stand in a quiet room.
+export const DISTANCES = [.5, 1.4];
+const louder = noise => 2 * CLOSER * (max(QUIET, noise) - QUIET);
+export const faceToFace = ({ relation = 'friends', noise = QUIET, distance } = {}) =>
+  distance ? max(DISTANCES[0], distance - louder(noise)) : FACES * RELATIONS[relation] + 2 * quieter(noise);
 // Nobody looks up or down more steeply at a face than this for long.
 const STEEP = tan(35 * PI / 180);
 // Room between a head and the line on which two others look at each other.
@@ -26,8 +30,11 @@ const AIR = .04, BEHIND = .12;
 // Half the width of somebody of middling build, elbows included.
 const SHOULDER = .26;
 
-export const ringRadius = (n, { relation = 'friends', noise = QUIET } = {}) =>
-  max(.8 * RING[2], RING[n] * RELATIONS[relation] + quieter(noise));
+export function ringRadius(n, { relation = 'friends', noise = QUIET, distance } = {}) {
+  // With a distance of their own the whole ring grows or shrinks like a pair.
+  if (distance) return (RING[n] + quieter(QUIET)) * faceToFace({ noise, distance }) / (2 * (RING[2] + quieter(QUIET)));
+  return max(.8 * RING[2], RING[n] * RELATIONS[relation] + quieter(noise));
+}
 
 // Point and distance to whatever keeps people away: a wall as a line with its
 // free side on the left of its direction, a round or square table, a way that
@@ -57,13 +64,14 @@ export function outOf({ from, to, wide = 0, x, z, radius, size, yaw = 0 }, p, ro
  * `behind`, the room their body takes to the side and to the back, `eyes`, the
  * height of the eyes, and `loose`, how much further out they like to stand than
  * the others, `deep`, the metres that their belly takes, and `wide`, their share
- * of the ring. Those who feel no pressure
+ * of the ring. `more` is what they need beyond that beside walls, tables and
+ * ways. Those who feel no pressure
  * stay where they are. `arc` is the part of the ring they use in radians, open
- * towards `open`, `fixed` holds the middle at a table, and `pair` is how close
+ * towards `open`, `sight` keeps faces in view of each other, `fixed` holds the middle at a table, and `pair` is how close
  * two come who face each other. Returns the middle and a place for each with the
  * yaw of the feet.
  */
-export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed = false, obstacles = [], clear = [], pair = 0, sharing = false, rounds = 240 }) {
+export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed = false, obstacles = [], clear = [], pair = 0, sharing = false, sight = false, rounds = 240 }) {
   const n = members.length, p = members.map(({ x, z }) => ({ x, z })), c = { ...middle }, whole = arc > 1.9 * PI;
   const share = whole ? 2 * PI / n : arc / max(1, n - 1), chord = 2 * radius * sin(min(PI, share) / 2);
   // Some take more of the ring than others.
@@ -106,9 +114,9 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
       add(i, dx / d * over, dz / d * over, .5);
       add(j, -dx / d * over, -dz / d * over, .5);
     }
-    // In a big ring nobody stands in the line between two others, unless they
+    // In a big or a flat ring nobody stands in the line between two others, unless they
     // are so small that the two look over them.
-    if (n > 5) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (n > 5 || sight) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const dx = p[j].x - p[i].x, dz = p[j].z - p[i].z, l = hypot(dx, dz) || 1e-6;
       for (let k = 0; k < n; k++) {
         if (k === i || k === j || members[k].eyes < .9 * min(members[i].eyes, members[j].eyes)) continue;
@@ -124,8 +132,9 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
       const ease = members[i].stays ? .04 : .5;
       q.x += ease * push[i][0];
       q.z += ease * push[i][1];
-      for (const [list, room] of [[obstacles, max(members[i].behind + BEHIND, members[i].half + .1)], [clear, members[i].half + .05]]) for (const thing of list) {
-        const out = outOf(thing, q, thing.table ? members[i].front + .13 : room);
+      const { behind, half, front, more = 0 } = members[i];
+      for (const [list, room] of [[obstacles, max(behind + BEHIND, half + .1)], [clear, half + .05]]) for (const thing of list) {
+        const out = outOf(thing, q, more + (thing.table ? front + .13 : room));
         if (out) (q.x += out[0], q.z += out[1]);
       }
     });
@@ -140,22 +149,36 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
 
 /**
  * The place where a newcomer goes in: the gap nearest to where they come from
- * that is wide enough or can be made so, as an angle around the middle.
+ * that is wide enough or can be made so, as an angle around the middle. With a
+ * `rank` it is the next best one, and so on. Where `shut(angle)` is true there is
+ * little room to come in.
  */
-export function gapFor(places, middle, { from, arc = 2 * PI, open = 0 }) {
+export function gapFor(places, middle, { from, arc = 2 * PI, open = 0, rank = 0, shut = () => false }) {
   const angles = places.map(q => atan2(q.x - middle.x, q.z - middle.z)).sort((a, b) => a - b), near = atan2(from.x - middle.x, from.z - middle.z);
   if (angles.length < 2) return near;
-  let best = null;
+  const gaps = [];
   angles.forEach((a, i) => {
     const wide = (angles[(i + 1) % angles.length] - a + 4 * PI) % (2 * PI) || 2 * PI, mid = a + wide / 2, through = arc < 1.9 * PI && (open - a + 4 * PI) % (2 * PI) < wide;
     // Not further to one side of the gap than a third of it. On the open side
     // of a shape they stand next to one of its ends.
     for (const to of through ? [a + min(.8, wide / 3), a + wide - min(.8, wide / 3)] : [mid + clamp(wrap(near - mid), -wide / 6, wide / 6)]) {
-      const cost = Math.abs(wrap(near - to)) - .9 * min(wide, 2.4);
-      if (!best || cost < best.cost) best = { cost, to };
+      gaps.push({ cost: Math.abs(wrap(near - to)) - .9 * min(wide, 2.4) + (shut(to) ? 2 : 0), to });
     }
   });
-  return best.to;
+  return gaps.sort((a, b) => a.cost - b.cost)[min(rank, gaps.length - 1)].to;
+}
+
+/**
+ * Whether person `k` stands so close to the line between two of the others that
+ * these don't see each other's face. Nobody hides those who look over them.
+ */
+export function hides(k, places, eyes, near = .1) {
+  const c = places[k];
+  return places.some((a, i) => i !== k && places.some((b, j) => {
+    if (j <= i || j === k || eyes[k] < .9 * min(eyes[i], eyes[j])) return false;
+    const dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz), u = ((c.x - a.x) * dx + (c.z - a.z) * dz) / (l * l);
+    return u > 0 && u < 1 && Math.abs((c.x - a.x) * dz - (c.z - a.z) * dx) / l < near;
+  }));
 }
 
 export const onRing = (middle, radius, angle) => ({ x: middle.x + radius * sin(angle), z: middle.z + radius * cos(angle) });

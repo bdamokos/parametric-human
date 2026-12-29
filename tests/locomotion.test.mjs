@@ -5,7 +5,8 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, measureLegLength, planFootsteps } from 'parametric-human/solvers';
-import { sampleHips } from '../src/solvers/footstep-pose.mjs';
+import { sampleHips, sampleWalk } from '../src/solvers/footstep-pose.mjs';
+import { buildPlan } from '../src/solvers/footstep-plan.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const base = syntheticHuman();
@@ -166,6 +167,48 @@ for (const [who, walker] of Object.entries(walkers)) test(`no knee snaps in smal
       });
       past.push(now);
       if (past.length > 2) past.shift();
+    }
+  }
+});
+
+// An outer foot that comes round too soon lands with its toes against the other
+// one, which looks like a stumble and lets the feet pass within a centimetre.
+test('feet never point at each other in a turn', () => {
+  const D = Math.PI / 180, to = (angle, far) => ({ x: -Math.sin(angle * D) * far, z: Math.cos(angle * D) * far });
+  const stand = ahead => ({ onward: true, toeOut: { left: .12, right: .1 }, leftFoot: { x: .1, z: ahead, yaw: -.12, out: .12 }, rightFoot: { x: -.1, z: -ahead, yaw: .1, out: .1 } });
+  const inwards = (plan, t) => {
+    const { left, right } = sampleWalk(plan, t).feet;
+    return Math.atan2(Math.sin(left.yaw - right.yaw), Math.cos(left.yaw - right.yaw)) / D;
+  };
+  const check = (name, options, turn, first = true) => {
+    const plan = buildPlan({ legLength: .84, seed: 5, ...options });
+    if (first) assert.equal(plan.startFoot, turn > 0 ? 'right' : 'left', name + ' does not open with the foot on that side');
+    for (let t = 0; t <= plan.duration; t += 1 / 30) assert.ok(inwards(plan, t) < 10.5, `${name}: toes turn in by ${inwards(plan, t).toFixed(0)} degrees at ${t.toFixed(2)} s`);
+    const { left, right } = plan.feet, end = (left.yaw + right.yaw) / 2 - ((right.out ?? 0) - (left.out ?? 0)) / 2, off = plan.targetYaw - end;
+    assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 1e-6, name + ' does not end facing its way');
+  };
+  for (const size of [30, 50, 70, 90, 110, 140, 179]) for (const turn of [size, -size]) {
+    check(`${turn} on the spot`, { targetPos: { x: 0, z: 0 }, targetYaw: turn * D }, turn);
+    for (const ahead of [0, .05, -.05]) {
+      check(`${turn} on the spot from a stance`, { ...stand(ahead), targetPos: { x: 0, z: 0 }, targetYaw: turn * D }, turn);
+      check(`leaving by ${turn}`, { ...stand(ahead), targetPos: to(turn, 3) }, turn);
+      check(`half a step and ${turn}`, { ...stand(ahead), targetPos: to(180, .3), targetYaw: turn * D }, turn, false);
+    }
+    check(`arriving with ${turn} to go`, { ...stand(0), targetPos: to(0, 3), targetYaw: turn * D }, turn, false);
+    check(`a corner of ${turn}`, { waypoints: [to(0, 1.5)], targetPos: { x: to(turn, 1.5).x, z: 1.5 + to(turn, 1.5).z } }, turn, false);
+  }
+});
+
+test('on a straight way and in a gentle bend each foot points along it', () => {
+  const D = Math.PI / 180, radius = 5, on = angle => ({ x: radius * (Math.cos(angle) - 1), z: radius * Math.sin(angle) });
+  for (const bend of [0, 1]) {
+    const waypoints = bend ? [.25, .5, .75].map(on) : [], targetPos = bend ? on(1) : { x: 0, z: 5 };
+    const { steps } = buildPlan({ legLength: .84, variability: 0, waypoints, targetPos, targetYaw: bend, onward: true });
+    let way = 0;
+    for (const { side, kind, to, advance, roll } of steps) if (kind === 'walk') {
+      way += advance;
+      const off = to.yaw - bend * way / radius + (side === 'left' ? 1 : -1) * 4 * D * roll * (to === steps.at(-2).to ? 0 : 1);
+      assert.ok(Math.abs(off) < 1.5 * D, `a foot points ${(off / D).toFixed(1)} degrees off the way after ${way.toFixed(1)} m`);
     }
   }
 });
