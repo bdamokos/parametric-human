@@ -66,8 +66,8 @@ export const LETTERS = {
     { thumb: { abduct: 36, flex: 14, roll: 68, mcp: 16, ip: 22 } }), contacts: [{ a: 'thumb.ball', b: 'index.ball', slide: .4, face: .4 }, { a: 'thumb.ball', b: 'middle.ball', slide: .4, face: .4 }],
     lie: [{ a: 'ring.distal.radial', b: 'middle.distal.ulnar', slide: .35, face: 0, weight: .2 }, { a: 'pinky.distal.radial', b: 'ring.distal.ulnar', slide: .3, face: 0, weight: .2 }] },
   S: clench,
-  T: { lead: ['thumb', 'middle', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(74, 70, 36, 8), thumb: { abduct: 26, flex: 6, roll: 14, mcp: 4, ip: 6 } }),
-    contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .2, face: .3, weight: .3 }], lie: [{ a: 'index.distal.ulnar', b: 'thumb.proximal.back', slide: .1, face: 0, weight: .1 }], press: wrap('index') },
+  T: { lead: ['thumb', 'middle', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(74, 70, 36, 8), thumb: { abduct: 8, flex: 16, roll: 14, mcp: 6, ip: 4 } }),
+    contacts: [{ a: 'thumb.pad', b: 'middle.middle.radial', slide: .2, face: .3, weight: .3 }], lie: [{ a: 'index.distal.ulnar', b: 'thumb.proximal.back', slide: .1, face: 0, weight: .1 }], press: wrap('index') },
   N: { lead: ['thumb', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: over, middle: over, thumb: { abduct: 22, flex: 30, roll: 20, mcp: 20, ip: 16 } }),
     contacts: [{ a: 'thumb.pad', b: 'ring.middle.back', slide: .2, face: .3, weight: .3 }], lie: [draped('index', 'proximal'), draped('middle', 'middle')], press: wrap('index', 'middle') },
   // The thumb lies along the palm and three fingers fold down over it.

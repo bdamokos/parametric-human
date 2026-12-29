@@ -242,6 +242,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       t.after(() => h.dispose());
       for (const name of ['T', 'F', 'O']) for (const { a, b, gap, distance } of planHandshape(h.skeleton, 'left', name).contacts)
         assert.ok(Math.abs(gap) < .001 && distance < .012, `${build} ${name}: ${a} is ${distance} from ${b}`);
+      // The end of the thumb of a T shows between index and middle finger. It lay
+      // across the middle finger, with a sharp bend.
+      const { model, values } = planHandshape(h.skeleton, 'left', 'T');
+      model.solve(values);
+      const [tip, middle] = ['thumb_03', 'middle_02'].map(joint => model.hinges.find(({ name }) => name === joint)), past = new Vector3(0, .025, 0).applyQuaternion(tip.q).add(tip.p).sub(middle.p).dot(model.palm.radial);
+      assert.ok(past > .004, `${build} T: the thumb ends ${past} before the middle finger`);
     }
   });
 
