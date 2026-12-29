@@ -60,11 +60,13 @@ for (const variant of ['female', 'male']) {
     const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'preview', wardrobe: [], hair: null });
     const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː'));
     // At most this wide in mm. The o is a small hole, and the open o of "or" a wider one.
-    for (const [name, pose, wide] of [['oo', long('uː'), 16], ['w', we, 16], ['o', long('oː'), 19], ['or', long('ɔː'), 32]]) {
+    for (const [name, pose, wide] of [['oo', long('uː'), 16], ['w', we, 16], ['o', long('oː'), 21], ['or', long('ɔː'), 34]]) {
       const m = of(pose), says = name + ' ' + JSON.stringify(m);
       assert.ok(m.tall > 1 && m.wide > 5 && m.wide < wide && m.wide < open.wide, says);
       assert.ok(m.turn < (name === 'or' ? 25 : 20), says);
       if (name !== 'or') assert.ok(m.wave < .5, says);
+      // Under a third of the lips' width it would look like a hole in shut lips.
+      if (name === 'o') assert.ok(m.wide > 17, says);
     }
     human.dispose();
   });
@@ -94,6 +96,7 @@ for (const variant of ['female', 'male']) {
     const [around, kept, more] = [/vec3 around = ([^;]+);/, /vec3 kept = ([^;]+);/, /kept \*= ([^;]+);/].map(rule => rule.exec(teeth)[1]);
     const colour = (seen, back, up, hole) => [0, 1, 2].map(channel => [around, kept, more].reduce((sum, rule) => sum * Function('seen', 'near', 'mouthPlane', 'vMouth', 'hole', 'mix', 'smoothstep', 'vec3', 'return ' + rule)(
       seen, Math.exp(-back / 17), { x: 0, z: hole }, { y: back, z: up }, hole, (x, y, t) => x + (y - x) * t, step, (...v) => v[channel] ?? v[0]), 1));
+    assert.ok(colour(.3, 12, -6, 1)[0] < .6 * colour(.3, 3, -6, 1)[0], 'a row of teeth stands in the dark behind rounded lips');
     for (const [seen, back, up] of [[.5, 14, 0], [.3, 20, -6], [.15, 28, -6], [.1, 34, 2]]) {
       const [r, g, b] = colour(seen, back, up, 0), says = [seen, back, up, '→', r.toFixed(3), g.toFixed(3), b.toFixed(3)].join(' ');
       assert.ok(r > g && g < 1.06 * b, 'olive teeth: ' + says);

@@ -114,7 +114,7 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
             // opening the row is lost in the dark, also behind that of an open o. A shine
             // would bring its fissures out again.
             float hole = max(smoothstep(0.0, 0.5, mouthPlane.z), smoothstep(17.5, 13.5, mouthOpening.z));
-            kept *= mix(vec3(1.0), mix(vec3(0.72, 0.56, 0.54), vec3(0.30, 0.13, 0.12), hole), smoothstep(mix(14.0, 6.0, hole), mix(34.0, 24.0, hole), vMouth.y - mouthPlane.x));` : ''}
+            kept *= mix(vec3(1.0), mix(vec3(0.68, 0.53, 0.52), vec3(0.26, 0.11, 0.10), hole), smoothstep(mix(9.0, 3.0, hole), mix(29.0, 17.0, hole), vMouth.y - mouthPlane.x));` : ''}
             reflectedLight.directDiffuse *= kept;
             reflectedLight.directSpecular *= kept${bright ? ' * kept' : ''};
             reflectedLight.indirectSpecular *= kept${bright ? ' * kept' : ''};
