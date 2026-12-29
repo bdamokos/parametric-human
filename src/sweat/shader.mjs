@@ -22,7 +22,8 @@ const vertexBody = `
     glaze += skinGlaze[z] * share;
   }
   float own = clamp(1.15 * zoneShare(${OUTPUT}) + 0.04, 0.0, 1.0);
-  vSkinMoist.x = max(glaze * min(1.0, own + 0.35), smoothstep(0.0, 0.75, wet * own));
+  // Lips, lids and ears hardly sweat, but what runs over them leaves a film.
+  vSkinMoist.x = max(glaze * min(1.0, own + 0.35), smoothstep(0.0, 0.75, wet * max(0.38, own)));
   vSkinMoist.y = wet * own;
   // Threads on an arm run along it. The sign tells them from those on the body, and none cross between.
   vSkinMoist.w = skinRunning * smoothstep(0.42, 1.0, wet) * zoneShare(${GATHER}) * (1.0 - 2.0 * zoneShare(${ARM}));
@@ -32,7 +33,7 @@ const vertexBody = `
 const fragmentHead = `
 uniform vec3 skinDrops, skinArm; // How many beads and threads, the seconds that threads have run; the way of the left arm
 float sweatCoat = 0.0, sweatRough = 0.3; vec3 sweatNormal;
-vec2 dropRise = vec2(0.0); float dropCover = 0.0, dropRing = 0.0, dropTurn = 0.0, dropLost = 0.0, dropBody = 0.0, runCover = 0.0, runNear = 0.0;
+vec2 dropRise = vec2(0.0); float dropCover = 0.0, dropRing = 0.0, dropTurn = 0.0, dropLost = 0.0, dropBody = 0.0, dropLit = 0.0, runCover = 0.0, runNear = 0.0;
 
 vec3 sweatChance(ivec2 cell, int k) {
   uvec3 v = uvec3(cell, k) * 1664525u + 1013904223u;
@@ -158,9 +159,11 @@ const surface = `
   float drops = max(dropCover, runCover), thread = clamp(runCover - dropCover, 0.0, 1.0);
   vec3 dome = sweatFacing(skinTurn(-vViewPosition, skinSmooth, dropRise, faceDirection)), lens = skinTurn(-vViewPosition, normal, -0.22 * dropRise, faceDirection);
   sweatNormal = normal;
+  // The upper edge of a bead catches the light.
+  dropLit = smoothstep(0.0, 0.8, dot(normalize(dome - skinSmooth + 1e-5), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
   if (film > 0.002) {
     // Water shows a little more of the colour below, since less light turns back at the surface.
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.905, 0.89), 0.8 * film) * (1.0 - (0.03 + 0.09 * dropBody) * dropRing * (1.0 - smoothstep(0.3, 1.0, dropTurn)));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.905, 0.89), 0.8 * film) * (1.0 - (0.03 + 0.09 * dropBody + 0.12 * (1.0 - dropLit)) * dropRing * (1.0 - smoothstep(0.3, 1.0, dropTurn)));
     roughnessFactor = mix(roughnessFactor, max(0.27, 0.74 * roughnessFactor), film);
     // Beads too small to see still scatter the gleam into a broad, bright sheen.
     float patchy = clamp(film * (0.55 + 1.4 * skinPatch + 0.25 * dropLost) + 0.8 * runNear * film, 0.0, 1.0);
@@ -206,7 +209,7 @@ export const sweatLayer = uniforms => ({
   // Skin without a coat of its own mirrors as little as water does where it is wet, least under much melanin.
   float sweatDark = smoothstep(0.0, 0.8, skinWet.w / 0.028), sweatWet = smoothstep(0.0, 0.5, vSkinMoist.x), sweatBead = dropCover * (1.0 - 0.9 * smoothstep(0.08, 0.25, dropTurn));
   // A bead gleams at its rim, or it would show as a brown dot. Its flat middle does so little, or it would lie there as a pale flake in the shade.
-  vec3 sweatFilm = mix(vec3(0.034), vec3(0.015, 0.0125, 0.011), sweatDark), sweatGlint = vec3(mix(mix(0.05, 0.012, sweatDark), mix(0.13, 0.09, sweatDark), dropRing));
+  vec3 sweatFilm = mix(vec3(0.034), vec3(0.015, 0.0125, 0.011), sweatDark), sweatGlint = vec3(mix(mix(0.05, 0.012, sweatDark), mix(0.13, 0.3 * dropLit + 0.02, sweatDark), dropRing));
   material.specularColor = mix(mix(material.specularColor, sweatFilm, sweatWet), sweatGlint, sweatBead); material.specularColorBlended = mix(mix(material.specularColorBlended, sweatFilm, sweatWet), sweatGlint, sweatBead);
   material.specularF90 = mix(mix(1.0, mix(0.55, 0.06, sweatDark), sweatWet), mix(0.6, 0.3, sweatDark), sweatBead);
 #endif
