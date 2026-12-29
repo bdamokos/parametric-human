@@ -391,20 +391,24 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   }
   // Draws stitches that pass through each other towards those around them, a
   // little further out each time, until they lie in order. The blend with the
-  // turns beside this one presses a crease less far, and stitches that cross
-  // there need the same. More rounds than it takes leave them room. Each stitch moves as
+  // turns beside this one presses a crease less far or further, and stitches that
+  // cross there need the same. More rounds than it takes leave them room. Each stitch moves as
   // far as it is `free`, and none goes in towards the skin against the normals `lit`.
   function* unfold(place, own, crossed, { faces, beside, twins }, free, lit) {
     const loose = new Float64Array(beside.length), next = new Float64Array(place.length), far = [];
     for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
-    for (let k = 0; k < next.length; k++) next[k] = own[k] + .8 * (place[k] - own[k]);
     const loosen = ids => {
       let any = false;
       for (const n of ids) if (free[n]) { loose[n] = 1; any = true; }
       return any;
     };
     let folded = loosen(crossed);
-    if (!loosen(tangled(next, far)) && !folded) return;
+    let close = false;
+    for (const share of [.7, .8, .9, 1.1]) {
+      for (let k = 0; k < next.length; k++) next[k] = own[k] + share * (place[k] - own[k]);
+      if (loosen(tangled(next, far))) close = true;
+    }
+    if (!close && !folded) return;
     next.set(place);
     const from = place.slice();
     for (let round = 0; round < 5 || round < 9 && folded; round++) {
