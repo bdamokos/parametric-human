@@ -280,6 +280,21 @@ function locate(point, normal, female, reach = 133) {
 }
 const COMB = -.28, swirl = spot => .2 * wave(spot, .085, 5);
 
+// Both bases use the same face chart. Keep roots off the lips and ears,
+// including individual hairs whose placement is evaluated separately.
+export function beardRootMask({ uv, uv1 }) {
+  if (!uv || !uv1) return;
+  return (a, b = a, c = a, u = 1, v = 0, w = 0) => {
+    const x = u * uv.getX(a) + v * uv.getX(b) + w * uv.getX(c);
+    const y = u * uv.getY(a) + v * uv.getY(b) + w * uv.getY(c);
+    if (!onHead(x, y)) return false;
+    const [across, down] = chartAt(x, y), side = Math.abs(across);
+    const lip = Math.max(0, 1 - (side / .072) ** 2) ** .6;
+    return down > .582 - .043 * lip && down < .582 + .036 * lip ||
+      Math.hypot((side - .478) / .05, (down - .375) / .085) < 1;
+  };
+}
+
 /** Whether a beard is so thin that its hairs show one by one. */
 export const standsSingly = ({ id, density = 1, patchy = 0 }) => Object.hasOwn(profiles, id) && id !== 'stubble' && (!!profiles[id].sparse || density < .97 || patchy > .03);
 
@@ -343,7 +358,7 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
 }
 
 function scatter(body, { eyes, family }, profile, { density, shape, radius }, { bald, white } = {}, lost, amount) {
-  const { index, attributes: { position, uv, uv1 } } = body.geometry;
+  const { index, attributes } = body.geometry, { position } = attributes, exclude = beardRootMask(attributes);
   const centre = new Vector3().fromArray(eyes.l).lerp(new Vector3().fromArray(eyes.r), .5);
   const face = new Triangle(), p = new Vector3(), normal = new Vector3();
   const corners = new Map(), patches = [], cheeks = [], around = new Map();
@@ -367,18 +382,7 @@ function scatter(body, { eyes, family }, profile, { density, shape, radius }, { 
       const strand = groom(p, normal, family === 'female', random, profile, fine, amount);
       // No hair grows through a scar, and an illness can take some or all of it.
       if (!strand || lost && random() < lost || bald?.(p.multiplyScalar(.001).add(centre), true)) continue;
-      // The face chart keeps roots off the lips and ear as the outlines
-      // follow the upper lip and temple on both bases.
-      if (uv && uv1 && face.a.y > -90) {
-        const x = u * uv.getX(a) + v * uv.getX(b) + w * uv.getX(c);
-        const y = u * uv.getY(a) + v * uv.getY(b) + w * uv.getY(c);
-        if (onHead(x, y)) {
-          const [across, down] = chartAt(x, y), side = Math.abs(across);
-          const lip = Math.max(0, 1 - (side / .072) ** 2) ** .6;
-          if (down > .582 - .043 * lip && down < .582 + .036 * lip) continue;
-          if (Math.hypot((side - .478) / .05, (down - .375) / .085) < 1) continue;
-        }
-      }
+      if (face.a.y > -90 && exclude?.(a, b, c, u, v, w)) continue;
       if (white) strand.pale = white(bald ? p : p.multiplyScalar(.001).add(centre), true);
       strands.push({ u, v, w, ...strand });
     }

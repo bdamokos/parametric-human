@@ -2,7 +2,7 @@
 // so the layer that draws the hair of the body draws them hair by hair.
 import { Color, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
-import { beardGrey, standsSingly } from '../facial-hair.mjs';
+import { beardGrey, beardRootMask, standsSingly } from '../facial-hair.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { thinBeard } from './grow.mjs';
 import { expectAdult, growHair } from './index.mjs';
@@ -19,7 +19,7 @@ export function singleBeard({ facialHair, hair }) {
       const { figure, meta } = context, grey = beardGrey(figure.years?.grey ?? 0), color = style.color ?? hair?.color ?? '#482f25';
       const eyes = new Vector3().fromArray(meta.eyes.l).lerp(new Vector3().fromArray(meta.eyes.r), .5);
       const growth = () => thinBeard({ style, eyes, female: meta.family === 'female', grey, lost: figure.hairLoss?.lost.beard ?? 0 });
-      const layer = growHair(context, { grow: growth(), color, name: 'beard', most: 36000 });
+      const layer = growHair(context, { grow: growth(), color, name: 'beard', most: 36000, rootMask: beardRootMask });
       if (!layer.ready) return {};
       let back;
       return {
@@ -30,7 +30,7 @@ export function singleBeard({ facialHair, hair }) {
           back = shade(body, figure.skeleton, beneath(new Color(color)), spot => {
             const hair = grow(spot);
             return hair ? below(hair) * (1 - .75 * grey) : 0;
-          });
+          }, beardRootMask(body.geometry.attributes));
         },
         afterPose() { layer.afterPose(); },
         dispose() {
