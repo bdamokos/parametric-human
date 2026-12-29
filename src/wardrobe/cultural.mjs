@@ -11,7 +11,7 @@ import { tails } from './coat-tails.mjs';
 import { pantsPattern } from './pants.mjs';
 import { includePatterns } from './patterns.mjs';
 import { opening } from './shirt-collars.mjs';
-import { skirt } from './skirts.mjs';
+import { skirt } from './skirt.mjs';
 import { upper } from './upper.mjs';
 
 const { PI, sin } = Math;
@@ -56,7 +56,7 @@ const thobe = skirt({
 const kurta = upper({
   color: '#7c93a0', trim: '#e6dcc4', weave: 'linen', long: true, sleeve: .94, ease: .017, neck: .004, collared: true, whole: true,
   extend: tails('kurta', {
-    pattern: { drop: .86, ease: .006, softness: .74, bias: .42, thin: true, facing: .03, vents: [-PI / 2, PI / 2].map(a => ({ a, start: .52, width: .040 })) },
+    pattern: { drop: .86, ease: .006, softness: .74, bias: .42, thin: true, facing: .03, vents: [-1.70, 1.70].map(a => ({ a, start: .52, width: .040 })) },
   }),
   finishDetails: holdCollar,
   decorate(ctx) {

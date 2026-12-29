@@ -23,27 +23,28 @@ const reach = a => {
   return atan2(back, up) + acos(cos(spread) / hypot(up, back));
 };
 const styles = ['knitted', 'velvet'];
-const kippah = hat('kippah', a => cos(reach(a)), ({ over, color, options, finish }) => {
+const kippah = hat('kippah', a => cos(reach(a)), ({ over, nap, color, options, finish }) => {
   const { style = 'knitted' } = options, knitted = style === 'knitted';
   if (!styles.includes(style)) throw new RangeError('Expected a kippah style from ' + styles.join(', '));
   const base = new Color(color ?? (knitted ? '#27364f' : '#17171b')), band = options.trim == null ? knitted ? new Color('#c9d3dc') : tone(base, .8) : new Color(options.trim);
-  const place = (turn, angle, distance, target) => {
+  const place = (turn, angle, distance, target, sink = 0) => {
     const x = sin(angle) * sin(turn), z = sin(angle) * cos(turn), y = cos(angle);
     const up = y * cos(tilt) + z * sin(tilt), front = z * cos(tilt) - y * sin(tilt);
-    return over(atan2(x, front), acos(clamp(up, -1, 1)), distance, target);
+    const way = atan2(x, front), polar = acos(clamp(up, -1, 1));
+    return over(way, polar, distance - (sink && sink * nap(way, polar)), target);
   };
   const columns = knitted ? 144 : 128, rows = knitted ? 32 : 26, stitches = 36;
-  // Over the turned edge and a little way back up inside.
+  // Over the turned edge, which sinks into the hair, and a little way back up inside.
   const hem = [[1.012, 1.3], [1.012, .5], [.99, 0], [.93, 0]];
   const seam = turn => abs(sin(2 * turn));
   const cap = sheet(columns, rows + hem.length, (s, k, target) => {
     const turn = tau * s;
-    if (k > rows) return place(turn, spread * hem[k - rows - 1][0], hem[k - rows - 1][1], target);
+    if (k > rows) return place(turn, spread * hem[k - rows - 1][0], hem[k - rows - 1][1], target, 1);
     const t = k / rows, edge = smoothstep(t, .93, 1);
     // Rounds of crochet, or four panels drawn in at their seams.
     const relief = knitted ? .34 * cos(PI * k) * (1 - edge) + .22 * cos(tau * stitches * s) * smoothstep(t, .2, .5)
       : 1.5 * smoothstep(seam(turn) * t, .0, .34) - 1.1 * bell(seam(turn) * t / .030) * smoothstep(t, .02, .1) - .5 * bell((t - .93) / .012);
-    return place(turn, spread * t, 1.7 + relief - .4 * edge, target);
+    return place(turn, spread * t, 1.7 + relief - .4 * edge, target, smoothstep(t, .45, 1));
   }, { tiles: stitches, pitch: 9 });
   const design = (s, k) => {
     if (k > rows) return tone(base, .8);

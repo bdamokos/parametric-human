@@ -104,6 +104,12 @@ function measure(figure, surfaces, rim) {
     n.copy(u).divide(radii).normalize();
     return target.copy(u).multiply(radii).normalize().multiplyScalar(length).add(centre).addScaledVector(n, gap + distance);
   }
+  // The loose hair between this point and the head, which a soft edge sinks into.
+  const haired = figure.lod.flat().some(mesh => mesh.material.name.startsWith('Hair_'));
+  function nap(turn, polar) {
+    u.set(sin(polar) * sin(turn), cos(polar), sin(polar) * cos(turn));
+    return haired ? Math.min(fuzz, lookup(lift)) : 0;
+  }
   // Push a free point of a brim or a blocked crown outside the same surface.
   function clear(p, distance = 0) {
     const length = q.copy(p).sub(centre).length();
@@ -131,7 +137,7 @@ function measure(figure, surfaces, rim) {
     });
     return around(share);
   }
-  return { over, clear, free, rest };
+  return { over, nap, clear, free, rest };
 }
 
 // A grid of quads through at(s, k, target): s runs from 0 to 1 across, around

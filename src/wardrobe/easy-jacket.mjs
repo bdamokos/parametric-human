@@ -11,7 +11,7 @@ const { round, PI, sin } = Math;
 const { lerp, smoothstep } = MathUtils;
 const nickel = new Color('#c3c7c8'), sides = [-1, 1];
 const fine = ({ level, simple }) => !level && !simple;
-const line = .088;
+const line = .072;
 
 // Tape and teeth along a path of stitches that lie on the cloth.
 const teeth = [-.0095, -.004, -.0033, -.0028, -.0003, .0003, .0028, .0033, .004, .0095];
@@ -63,7 +63,7 @@ function* decorate(ctx) {
     pull(ctx, (across, down, lift) => wall(across, .97 - down / (high.y - top.y), lift), loopColor(ctx));
     yield;
     // A slanted pocket on the front panel, up where a seated hand finds it.
-    const lip = (u, v, lift) => front(s * sx * (.030 + .036 * v + .011 * (u - .5)), belt + sy * (.150 - .098 * v + .005 * (u - .5)), lift);
+    const lip = (u, v, lift) => front(s * sx * (.022 + .030 * v + .011 * (u - .5)), belt + sy * (.150 - .098 * v + .005 * (u - .5)), lift);
     grid(4, fine(ctx) ? 14 : 8, (u, v) => lip(u, v, .0012 + .0030 * sin(PI * u)), u => shade(main, u ? 1.06 : .55));
     for (const v of [0, 1]) grid(3, 2, (u, w) => lip(1.3 * u - .15, v + .05 * (w - .5), .0046), shade(main, .8));
   }
@@ -72,7 +72,10 @@ function* decorate(ctx) {
 // Both zips open from below as well.
 function hem(ctx) {
   const { front, belt, length, shoulder } = ctx, x = line * shoulder.x / .18, reach = length - .004;
-  for (const s of sides) zipper(ctx, reach, (across, v, lift) => front(s * x + across, belt + .001 - (reach + .001) * v, lift));
+  for (const s of sides) zipper(ctx, reach, (across, v, lift) => {
+    const p = front(s * x + across, belt + .001 - (reach + .001) * v, lift);
+    return { ...p, atX: p.x };
+  });
 }
 
 export const easyJacket = coat({
