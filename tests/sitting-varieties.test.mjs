@@ -252,6 +252,18 @@ real('the hand stays on the mouse as it moves', async t => {
   }
 });
 
+// The thigh above sinks in and lifts the lower leg. Its foot stood up to 9 mm over the floor.
+real('the lower foot of crossed legs stands on the floor', async t => {
+  const human = await figure(t, 'female', { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+  for (const [seat, cross, seed, hands] of [[.48, 'left', 3, 'crossed'], [.42, 'right', 2, 'clasp']]) {
+    show(human, planSitting(human, { seat, legs: 'knee_over_knee', cross, seed, hands }).pose);
+    const lower = cross === 'left' ? 'r' : 'l';
+    let low = Infinity;
+    drawn(human, () => true, (p, bone) => { if (bone === 'foot_' + lower || bone === 'ball_' + lower) low = Math.min(low, p.y); });
+    assert.ok(Math.abs(low) < .001, `seat ${seat}: the sole is ${(1000 * low).toFixed(1)} mm off the floor`);
+  }
+});
+
 real('nobody floats over a sofa or goes through its backrest', async t => {
   const people = { 'a man': await figure(t, 'male', {}), 'a small woman': await figure(t, 'female', { age: 55, heightScale: .93 }) }, sofa = { seat: .43, depth: .56, lean: 14, give: .06, height: .42 }, slope = Math.tan(14 * Math.PI / 180);
   for (const [who, human] of Object.entries(people)) for (const [way, arms] of [['stretched', 'backrest'], ['ankles', 'belly'], ['ankle_over_knee', 'thighs']]) {
