@@ -1046,16 +1046,16 @@ function reactionProfile(plan, t, tWalk) {
   if (kind === 'toe_catch') {
     // 1. Brief foot stall as toe scuffs lip, then rapid elevating hip/knee lift
     // over the lip + quick wider recovery step.
-    const stallHump = hump(tau, -0.02, 0.24);
-    const liftHump = hump(tau, 0.06, 0.46);
+    const stallHump = hump(tau, -0.02, 0.21);
+    const liftHump = hump(tau, 0.01, 0.45);
     const clearDorsi = hump(tau, 0.08, 0.48);
 
     // Strictly keep foot stall/lift inside clipStep swing so planted foot never moves.
     const inAir = clipU > 0 && clipU < 1 ? Math.sin(Math.PI * clipU) ** 0.5 : 0;
-    feet[side].dz = -0.085 * s * stallHump * inAir + 0.065 * s * holdSide;
+    feet[side].dz = -0.115 * s * stallHump * inAir + 0.065 * s * holdSide;
     feet[side].dy = (0.075 + lipHeight) * s * variation.lift * liftHump * inAir;
     feet[side].dx = k * 0.065 * s * holdSide;
-    feet[side].dPitch = (-8 * DEG * hump(tau, -0.02, 0.16) + 20 * DEG * clearDorsi) * s * inAir;
+    feet[side].dPitch = (-4 * DEG * hump(tau, -0.02, 0.16) + 20 * DEG * clearDorsi) * s * inAir;
 
     // Stabilizing stance width on following step (strictly during its own swing).
     feet[otherSide].dx = -k * 0.025 * s * holdOther;
@@ -1241,7 +1241,9 @@ export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } =
 
     const minAnkleY = plan.surfaceY + soleHeight(leg, pitch, toeBend);
     // Strictly prevent ground penetration while staying C1 smooth.
-    const floorLift = smoothExcess(minAnkleY - targetAnkle.y, 0.002);
+    // The toe that catches scrapes over the top of the lip, however high it is.
+    const lip = plan.kind === 'toe_catch' && plan.role === 'clipped' && s === plan.side ? plan.lipHeight * pulse(react.tau, -0.12, 0, 0.14, 0.24) : 0;
+    const floorLift = smoothExcess(minAnkleY + lip - targetAnkle.y, 0.002);
     if (floorLift > 0) targetAnkle.y += floorLift;
 
     footTargets[s] = { ankle: targetAnkle, yaw: targetYaw, pitch, toeBend, minAnkleY };

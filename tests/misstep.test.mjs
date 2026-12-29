@@ -105,10 +105,19 @@ test('toe_catch stalls briefly, vaults cleanly over lipHeight, checks forward le
       const elR = worldOf(human, 'lowerarm_r');
       maxContraAbductDelta = Math.max(maxContraAbductDelta, shR.x - elR.x);
     }
+    // Catches a shoe that passes through the lip instead of over it.
+    if (t > plan.at + 0.02 && t < plan.at + 0.14) assert.ok(f.feet.left.clearance > 0.8 * plan.lipHeight, `foot sinks into the lip at ${(t - plan.at).toFixed(3)} s: ${(f.feet.left.clearance * 1000).toFixed(0)} mm`);
     maxTorsoLean = Math.max(maxTorsoLean, f.torso.pitch * 180 / Math.PI);
     maxHeadDown = Math.max(maxHeadDown, f.head.glancePitch * 180 / Math.PI);
   }
 
+  for (const [lipHeight, strength] of [[0.06, 1], [0.025, 0.3]]) {
+    const other = planMisstep({ human, kind: 'toe_catch', side: 'left', lipHeight, strength });
+    for (let tau = 0; tau < 0.14; tau += 1 / 60) {
+      const { clearance } = evaluateMisstep(human, other, other.at + tau).feet.left;
+      assert.ok(clearance > 0.95 * lipHeight, `foot sinks into a ${lipHeight} m lip at ${tau.toFixed(3)} s: ${(clearance * 1000).toFixed(0)} mm`);
+    }
+  }
   assert.ok(maxLift > plan.lipHeight + 0.05, `expected foot lift to clear lip (${plan.lipHeight}), got ${maxLift.toFixed(3)} m`);
   assert.ok(maxTorsoLean > 11, `expected forward trunk lean check, got ${maxTorsoLean.toFixed(1)} deg`);
   assert.ok(maxHeadDown > 18, `expected downward glance toward lip, got ${maxHeadDown.toFixed(1)} deg`);
