@@ -52,6 +52,8 @@ export const adultForm = Object.freeze({
   lids: Object.freeze({ gap: 1, upper: Object.freeze([.85, .7]), lower: Object.freeze([.7, .35]) }),
   // Whether the lower lip has two lobes, with a small hollow beside the corners.
   lipsLobed: true,
+  // Whether ear lobes end round, or as the base has them.
+  lobesRound: true,
   // Whether the cheeks and the lower lids bunch up into folds in a broad laugh.
   laughFolds: true,
   // Whether there is room between the teeth.
