@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
@@ -282,7 +282,8 @@ test('the head turns to the hold before the hand goes back to it', () => {
 });
 
 // Catches an arm that swings down from its strap and up again stretched out like a gate, and somebody who
-// lifts the foot in front while the body still hangs ahead of the other one's toes, with nothing to hold on to.
+// lifts the foot in front while the body still hangs ahead of the other one's toes, with nothing to hold on to,
+// or walks back to the hold bent forward over the toes, where everybody would topple.
 test('an arm without its hold bends on the way, and the body comes back before the last step does', () => {
   const plan = planPassenger({ human, motion: slanted(-3.6, 0, 2.4), hold: highStrap() }), [{ lift, reach, hold }] = plan.releases, { bones } = human;
   const elbow = t => { evaluatePassenger(human, plan, t); const [a, b, c] = ['upperarm_r', 'lowerarm_r', 'hand_r'].map(name => at(bones[name])); return b.clone().sub(a).angleTo(c.sub(b)) * 180 / Math.PI; };
@@ -290,6 +291,26 @@ test('an arm without its hold bends on the way, and the body comes back before t
   assert.ok(down > 75 && up > 75, `the elbow bends ${down}° on the way down and ${up}° on the way up`);
   const last = plan.steps.filter(s => s.lift < reach).at(-1), { feet } = (evaluatePassenger(human, plan, last.lift), { feet: at(bones['ball_' + (last.side === 'left' ? 'r' : 'l')]) }), past = at(bones.pelvis).z - feet.z;
   assert.ok(last.back && past < .06, `the hips are ${past} m past the toes that stay`);
+  const walk = plan.steps.filter(s => s.back && s.lift < reach);
+  for (let t = walk[0].lift; t < last.land; t += .05) {
+    evaluatePassenger(human, plan, t);
+    const [hips, neck, ...toes] = ['pelvis', 'neck_01', 'ball_l', 'ball_r'].map(name => at(bones[name]).z), front = Math.max(...toes);
+    assert.ok(hips < front + .03 && neck < front + .06, `the hips are ${hips - front} m and the neck ${neck - front} m past the toes in front at ${t} s`);
+  }
+});
+
+// Catches a rail at the height of the crown: in a brake the head goes through it.
+test('the head passes below a rail', () => {
+  human.setPose({});
+  const crown = human.bones.head.worldToLocal(at(human.bones.head).setY(new Box3().setFromObject(human.root, true).max.y));
+  for (const size of [-3.5, 3.5, -1.2]) {
+    const plan = planPassenger({ human, motion: slanted(size, 0, .6), hold: 'rail' });
+    for (let t = 0; t < 6; t += .05) {
+      evaluatePassenger(human, plan, t);
+      const room = plan.hold.at[1] - plan.hold.radius - human.bones.head.localToWorld(crown.clone()).y;
+      assert.ok(room > .03, `${room} m between the head and the rail at ${t} s`);
+    }
+  }
 });
 
 // Catches a phone that stays where it was in a jolt while the reader's face comes down on it.
