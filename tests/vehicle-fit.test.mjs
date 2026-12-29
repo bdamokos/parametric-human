@@ -1,0 +1,107 @@
+// Look at the posed triangles and joints, independently of the solver's targets.
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+import { createSeatbelt } from 'parametric-human/props/vehicle';
+import { checkSeatbelt, evaluateCarEntry, evaluateDriving, fitCarDriver, fitSeatbelt, planCarEntry, planDriving } from 'parametric-human/solvers/driving';
+import { evaluateScooterRide, fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
+import { headRoom } from '../src/solvers/car-entry.mjs';
+import { dressUp, placeFeet, seated } from '../src/solvers/car-seat.mjs';
+import { firstCrossing } from './support/clearance.mjs';
+import { release } from './support/release.mjs';
+
+enableWardrobeStyling();
+
+const folder = process.env.HUMAN_BASES, degree = Math.PI / 180;
+const at = bone => bone.getWorldPosition(new Vector3());
+const up = new Vector3(0, 1, 0), hips = bones => at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
+const turn = bone => bone.getWorldQuaternion(new Quaternion());
+
+for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male_base\.glb$/.test(f))) {
+  const female = file.startsWith('female'), base = await loadHuman(join(folder, file));
+  function person(recipe) {
+    const human = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'court_sneaker'], ...recipe });
+    release(human);
+    return human;
+  }
+
+  // The head used to dive between two raised arms. Check the actual pitch
+  // through the opening, including between the planner's clearance samples.
+  test(`${file}: a broad driver ducks under the rail without hanging from the door`, () => {
+    const human = person({ build: female ? 'soft' : 'broad', heightScale: female ? 1 : 1.07 });
+    const driver = fitCarDriver(human), plan = planCarEntry(driver), { bones } = human;
+    const rest = turn(bones.spine_03).invert();
+    for (let t = .85; t <= 2.1; t += .035) {
+      const { hands } = evaluateCarEntry(driver, plan, t);
+      const lean = up.angleTo(up.clone().applyQuaternion(turn(bones.spine_03).multiply(rest))) / degree;
+      assert.ok(lean < 50, `chest tipped ${lean}° at ${t} s`);
+      assert.ok(headRoom(human, driver) > 0, `head in the frame at ${t} s`);
+      for (const hand of Object.values(hands)) if (hand.held) assert.ok(hand.positionError < .003, `missed ${hand.on} at ${t} s`);
+    }
+  });
+
+  test(`${file}: the trunk does not double over the inner knee on a seat-first exit`, () => {
+    const human = person({ build: 'lean', heightScale: 1.07 }), driver = fitCarDriver(human);
+    const plan = planCarEntry(driver, { style: 'seat_first', direction: 'out' }), { bones } = human;
+    const rest = turn(bones.spine_03).invert().multiply(turn(bones.pelvis));
+    for (let t = 3; t < 4.25; t += .04) {
+      evaluateCarEntry(driver, plan, t);
+      const fold = turn(bones.spine_03).multiply(rest).angleTo(turn(bones.pelvis)) / degree;
+      assert.ok(fold < 43, `back folded ${fold}° at ${t} s`);
+      assert.ok(headRoom(human, driver) > 0, `head in the frame at ${t} s`);
+    }
+  });
+
+  test(`${file}: a running kick follows through behind the hip without a stoop or a nod`, () => {
+    const human = person({ build: female ? 'broad' : 'lean' }), { bones } = human;
+    const rider = fitScooterRider(human, {}, { front: female ? 'right' : 'left' });
+    const plan = planScooterRide(rider, { speed: 0, pushes: [.6, 1.7] }), rest = turn(bones.head).invert();
+    let behind = 0;
+    for (let t = 1.65; t < 2.65; t += .025) {
+      const s = evaluateScooterRide(rider, plan, t), hip = hips(bones), ankle = at(bones['foot_' + rider.rear[0]]);
+      const lean = at(bones.neck_01).sub(hip).angleTo(up) / degree;
+      const nod = Math.asin(new Vector3(0, 0, 1).applyQuaternion(turn(bones.head).multiply(rest)).y) / degree;
+      assert.ok(lean < 18 && Math.abs(nod) < 5, `lean ${lean}°, nod ${nod}° at ${t} s`);
+      if (t > plan.kicks[1].end) behind = Math.max(behind, hip.z - ankle.z);
+      for (const hand of Object.values(s.hands)) assert.ok(hand.positionError < .002, `missed grip at ${t} s`);
+    }
+    assert.ok(behind > .4 * rider.reach[rider.rear], `foot only swung back ${behind} m`);
+  });
+
+  const looks = female ? [['soft', 'peacoat', 'out'], ['lean', 'cardigan', 'in']] : [[undefined, null, 'out'], ['broad', 'blazer', 'in']];
+  for (const [build, coat, tuck] of looks) test(`${file}: belt clears and compresses the ${coat ?? 'Oxford placket'} with shirt tucked ${tuck}`, () => {
+    const human = person({ age: coat ? 42 : 71, build, wardrobe: [{ id: 'oxford_shirt', tuck }, ...coat ? [coat] : [], 'chinos', 'court_sneaker'] });
+    const passenger = tuck === 'in', driver = fitCarDriver(human, { drive: passenger ? 'right' : 'left' }), belt = fitSeatbelt(driver);
+    if (passenger) {
+      // The opposite seat, hands at rest instead of on a wheel.
+      const pose = seated(driver);
+      for (const joint of ['shoulder_l', 'shoulder_r', 'elbow_l', 'elbow_r']) delete pose.joints[joint];
+      human.setPose(pose);
+      placeFeet(driver, null);
+      dressUp(driver);
+    } else {
+      const plan = planDriving(driver, { turns: [{ time: .5, angle: 270 }] });
+      evaluateDriving(driver, plan, 1.35);
+    }
+    const clothes = human.lod[0].filter(m => m.isSkinnedMesh && m.material.name.startsWith('Garment_'));
+    const copy = () => clothes.map(m => m.geometry.attributes.position.array.slice());
+    const before = copy(), worn = belt.lay(), group = createSeatbelt(worn);
+    for (const name of ['lap', 'shoulder']) {
+      const hit = firstCrossing([group.getObjectByName(name)], clothes);
+      assert.ok(!hit, `${name} crossed ${hit?.meshB.material.name} at ${hit?.point.toArray()}`);
+    }
+    const { through, touching } = checkSeatbelt(driver, worn);
+    assert.ok(through < .001 && touching > .1, `through ${through}, touching ${touching}`);
+    const pressed = copy();
+    assert.ok(pressed.some((p, i) => p.some((v, j) => Math.abs(v - before[i][j]) > .001)), 'no pressure under the belt');
+    belt.lay();
+    assert.deepEqual(copy(), pressed, 'the impression deepened on a second lay');
+    belt.stow();
+    assert.deepEqual(copy(), before, 'the clothes stayed dented after unbuckling');
+  });
+}
