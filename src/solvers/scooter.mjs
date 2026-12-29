@@ -22,7 +22,7 @@ const KNEES = 17;
 // How far the pelvis drops on the side of the foot on the ground.
 const LIST = 9;
 // How far the hips go back over a bent knee, so that the arms have room.
-const SET = .1;
+const SET = .055;
 // A kick: the foot lands so far ahead of the middle of the deck, and so far to its
 // side. It drives for `drive` seconds at most, along `reach` of ground.
 const KICK = { ahead: .14, aside: .062, drive: .44, reach: .66, lift: .075, swing: .52 };
@@ -87,7 +87,7 @@ function leverGrip({ human, scooter }, own) {
 const still = rider => ({ hips: rider.hip.clone(), yaw: 17 * rider.k, lean: 5, side: 0, twist: 0, head: {}, feet: rider.deck });
 // The body over the deck, in the frame of the scooter.
 function poseRider(rider, { hips, yaw, lean, side, twist, head, feet, list = 0, gaze }) {
-  hipsAt(rider, hips, { root: { yaw: yaw * degree }, ...gaze && { gaze: { target: gaze, headWeight: 0 } }, joints: { pelvis: { lean: .55 * lean + 2, side: list }, spine: { lean, side, twist }, head: { pitch: -.8 * lean + (head.pitch ?? 0), yaw: head.yaw ?? 0, tilt: head.tilt ?? 0 }, ...legsTo(rider, hips, yaw, feet),
+  hipsAt(rider, hips, { root: { yaw: yaw * degree }, ...gaze && { gaze: { target: gaze, headWeight: 0 } }, joints: { pelvis: { lean: .55 * lean + 2, side: list }, spine: { lean, side, twist }, head: { pitch: -lean + (head.pitch ?? 0), yaw: head.yaw ?? 0, tilt: head.tilt ?? 0 }, ...legsTo(rider, hips, yaw, feet),
     ...Object.fromEntries(['l', 'r'].flatMap(s => [['shoulder_' + s, { raise: 38, abduct: 12 }], ['elbow_' + s, { flex: 55 }]])) } });
 }
 
@@ -194,8 +194,16 @@ function kickFoot(plan, t) {
     const w = smooth(u), arc = Math.sin(Math.PI * clamp(u, 0, 1));
     return { ankle: a.ankle.clone().lerp(b.ankle, w).add(new Vector3(k * wide * arc, high * arc, 0)), pitch: mix(a.pitch, b.pitch, w) - .25 * arc * (a.pitch < -.2 ? 1 : 0), yaw: mix(a.yaw, b.yaw, w), toeBend: mix(a.toeBend, b.toeBend, smooth(3 * u)), down: 0 };
   };
-  // After the push the leg swings on behind before it comes back.
-  const thrown = (a, u) => { const back = Math.sin(Math.PI * clamp(u / .8, 0, 1)) ** 2; a.ankle.z -= .13 * back; a.ankle.y += .07 * back; a.pitch -= .3 * back; return a; };
+  // Follow through behind the supporting hip. A push from rest covers less
+  // ground than a running kick. Let the knee fold on the return to the deck.
+  const thrown = (a, u) => {
+    const back = Math.sin(Math.PI * clamp(u / .8, 0, 1)) ** 2;
+    const reach = plan.rider.reach[rear], stride = mix(.29, .52, ramp(read.speed(before.to), .6, 1.6));
+    a.ankle.z = mix(a.ankle.z, Math.min(a.ankle.z, plan.rider.hip.z - stride * reach), back);
+    a.ankle.y += .045 * back;
+    a.pitch -= .3 * back;
+    return a;
+  };
   // From one kick straight to the next, or by way of the deck.
   if (before && after && after.from - before.to < 1.15) { const u = (t - before.to) / (after.from - before.to); return thrown(blend(ground(before, before.to), ground(after, after.from), u, KICK.lift, .015), u); }
   if (before && t < before.to + KICK.swing) { const u = (t - before.to) / KICK.swing, a = ground(before, before.to); return thrown(blend(a, on, u, .07, .03), u); }
@@ -206,7 +214,7 @@ function kickFoot(plan, t) {
 // How far the hips go down so that a foot reaches the ground.
 function lowering(plan, t) {
   const { rider } = plan, { rear, rig, hip, reach, k } = rider, foot = kickFoot(plan, t), leg = rig[rear], from = hip.x + k * .02 + leg.offset.x;
-  const flat = Math.hypot(foot.ankle.x - from, foot.ankle.z - hip.z + SET), high = foot.ankle.y + Math.sqrt(Math.max(.05, (.98 * reach[rear]) ** 2 - flat ** 2));
+  const flat = Math.hypot(foot.ankle.x - from, foot.ankle.z - hip.z + SET - .12 * plan.read.push(t)), high = foot.ankle.y + Math.sqrt(Math.max(.05, (.98 * reach[rear]) ** 2 - flat ** 2));
   return Math.max(0, hip.y - high - Math.abs(leg.offset.x) * Math.sin(LIST * degree));
 }
 
@@ -222,7 +230,7 @@ export function evaluateScooterRide(rider, plan, seconds) {
   const hips = hip.clone().add(new Vector3(k * .02 * away - Math.sin(roll) * .02, read.ride(t) - low - .035 * braking, -SET * away + .12 * pull - .085 * braking)), leg = rider.rig[front], span = hips.distanceTo(deck[front].ankle);
   if (span > .985 * (leg.a + leg.b)) hips.y -= span - .985 * (leg.a + leg.b);
   // The pelvis opens to the side of the foot behind and squares up for a kick.
-  const yaw = mix(17, 3, away) * k, lean = 5 + mix(5, 15, ramp(speed, 0, 1)) * away + 55 * pull + 4 * braking, ahead = -clamp(150 * curve, -26, 26);
+  const yaw = mix(17, 3, away) * k, lean = 5 + 4 * away + mix(55, 27, away) * pull + 4 * braking, ahead = -clamp(150 * curve, -26, 26);
   poseRider(rider, { hips, yaw, lean, side: k * away, list: LIST * k * away, twist: -.75 * yaw, feet, head: { yaw: ahead - .25 * yaw, pitch: 2, tilt: .6 * roll / degree }, gaze: hips.clone().add(new Vector3(9 * Math.sin(ahead * degree), .1, 9 * Math.cos(ahead * degree))) });
   placeFeet(rider, null, feet, { [front]: mix(9, 5, away), [rear]: mix(20, 6, away) });
   const hands = {};
