@@ -16,7 +16,7 @@ Each test file runs with a small recorder. It notes the functions that ran, the 
 - A pass counts only for the same Node version, processor type, packages, recorder and `HUMAN_*` settings.
 - Failures are never kept. Neither are tests that start another process or import a module by a computed name.
 - All exported modules are loaded first, so a broken one stops the run.
-- `--fresh` ignores earlier passes. Use it for a release.
+- `--fresh` ignores earlier passes and runs every test.
 - `node scripts/test.mjs audit` checks the bookkeeping itself. It repeats the tests that would be skipped, with every function throwing that their earlier pass did not enter. They must still pass.
 
 Passes are stored in `~/.cache/parametric-human-tests` and shared by all checkouts on the machine. `HUMAN_TEST_CACHE` moves them. Deleting the folder is safe.
@@ -61,12 +61,12 @@ A test process that hangs is stopped together with the programs it started, name
 
 | When | What runs |
 | --- | --- |
-| push to `main` | what the change can break; all other tests passed before on the same code |
+| push to `main`, or tag `v*` | what the change can break; all other tests passed before on the same code |
 | pull request | every test, on its newest state; if it changes documents alone, as on `main` |
-| tag `v*`, or by hand with **Run every test** | every test |
+| by hand with **Run every test** | every test |
 | by hand with **Run every test with the wide sweeps** | every test, on more bodies, clothes and poses: `HUMAN_SWEEP=1` |
 
-The passes of `main` go from one run to the next. Without them every test runs, and so it does after a change to the builder, the runner, the packages or the Node version. Up to sixteen machines share the work, one for every 20 minutes of it. The page of a run ends with the summary: what ran, which commits the other passes come from, and what was skipped and why. The command beside a failure repeats it on your own build.
+The passes of `main` go from one run to the next. Without them every test runs, and so it does after a change to the builder, the runner, the packages or the Node version. A tag reads them too, so tag a release when the run of its commit on `main` has finished: the tag then repeats only the tests whose passes are never kept. Up to sixteen machines share the work, one for every 20 minutes of it. The page of a run ends with the summary: what ran, which commits the other passes come from, and what was skipped and why. The command beside a failure repeats it on your own build.
 
 ## Writing a test
 
