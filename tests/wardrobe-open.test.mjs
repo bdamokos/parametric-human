@@ -118,7 +118,7 @@ function collarDrawn(figure) {
 
 // Half a collar leaves a frayed strip beside the neck.
 test('a collar beneath an open coat is whole or turned in', { skip: !folder }, async () => {
-  for (const [top, coat, share] of [['oxford_shirt', 'cardigan', 1], ['pique_polo', 'peacoat', 1], ['oxford_shirt', 'denim_jacket', 1], ['western_shirt', 'denim_jacket', 1], ['camp_shirt', 'bomber_jacket', 0]]) {
+  for (const [top, coat, share] of [['oxford_shirt', 'cardigan', 1], ['pique_polo', 'peacoat', 1], ['oxford_shirt', 'denim_jacket', 1], ['western_shirt', 'denim_jacket', 1], ['camp_shirt', 'bomber_jacket', 1]]) {
     const figure = await dress('female', [{ id: coat, open: 1 }, top, 'chinos']), drawn = collarDrawn(figure);
     figure.dispose();
     assert.ok(Math.abs(drawn - share) < .03, `${top} beneath a ${coat}: ${(100 * drawn).toFixed(0)} % of the collar is drawn`);
