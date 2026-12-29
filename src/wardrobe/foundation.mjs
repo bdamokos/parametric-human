@@ -182,7 +182,9 @@ export function foundation({ figure, options, body, belt, shoulder, spec }) {
     const z = .5 * (front - back) + (.5 * (front + back) + f) * contour - lift;
     return { x, z };
   }
-  const pit = span - .119 - heavy * .012 + (tailored ? .023 : shaped ? .018 : 0);
+  // A low armhole leaves a shelf of stiff leather against the ribs
+  // when the wearer leans forward to push up from a seat.
+  const pit = span - .119 - heavy * .012 + (tailored || spec.weave === 'leather' ? .023 : shaped ? .018 : 0);
   const mid = (section(pit).front - section(pit).back) * .5;
   return { panel, section, pit, mid, heavy, span, ease, full, half: PI / 2 };
 }
