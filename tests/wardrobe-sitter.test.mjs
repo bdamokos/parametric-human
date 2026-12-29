@@ -5,6 +5,7 @@ import { Matrix4, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitting, planSitToStand } from 'parametric-human/solvers';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { drafts } from '../src/wardrobe/pants-fit.mjs';
 import { eye } from './support/eye.mjs';
@@ -228,18 +229,41 @@ for (const family of ['male', 'female']) {
     }
   });
 
+  // The skin of the thighs that shows in front of the cloth, in mm2, from the direction `from`.
+  function bareThighs(figure, mesh) {
+    const [skin] = slot(figure, 'Human_skin'), worn = [mesh, ...slot(figure, 'Garment_top'), skin], { skinIndex, skinWeight } = skin.geometry.attributes;
+    const thigh = Uint8Array.from({ length: skinIndex.count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (/^(thigh|calf)/.test(skin.skeleton.bones[skinIndex.getComponent(i, k)].name) && skinWeight.getComponent(i, k)), 0) > .5);
+    return from => {
+      figure.root.updateMatrixWorld(true);
+      const cloth = eye([mesh], from);
+      return [...eye(worn, from, { use: (m, i) => m !== skin || thigh[i] })].filter(([key, { mesh: hit, near }]) => hit === skin && cloth.get(key)?.outer && near < cloth.get(key).near + .03).length * 9;
+    };
+  }
+
   // Somebody who leans forward on the way down pressed the thighs through the cloth.
   check('no thigh comes through shorts on the way down to a low sofa', async () => {
     for (const [id, build] of [['bermuda_shorts', 'soft'], ['bermuda_shorts'], ['track_shorts']]) {
-      const { figure, mesh } = await wear(['basic_top', id], build), [skin] = slot(figure, 'Human_skin'), worn = [mesh, ...slot(figure, 'Garment_top'), skin], { skinIndex, skinWeight } = skin.geometry.attributes;
-      const thigh = Uint8Array.from({ length: skinIndex.count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (/^(thigh|calf)/.test(skin.skeleton.bones[skinIndex.getComponent(i, k)].name) && skinWeight.getComponent(i, k)), 0) > .5);
+      const { figure, mesh } = await wear(['basic_top', id], build), seen = bareThighs(figure, mesh);
       const plan = planSitToStand({ skeleton: figure.skeleton, direction: 'sit', seatHeight: .35 });
       for (let time = 1.1; time < 2.1; time += .15) {
         evaluateSitToStandPose(figure.skeleton, plan, time);
-        figure.root.updateMatrixWorld(true);
-        const from = [0, 1, .8], cloth = eye([mesh], from);
-        const seen = [...eye(worn, from, { use: (m, i) => m !== skin || thigh[i] })].filter(([key, { mesh: hit, near }]) => hit === skin && cloth.get(key)?.outer && near < cloth.get(key).near + .03).length * 9;
-        assert.ok(seen < 120, `${id}: ${seen} mm2 of thigh at ${time.toFixed(2)} s`);
+        const bare = seen([0, 1, .8]);
+        assert.ok(bare < 120, `${id}: ${bare} mm2 of thigh at ${time.toFixed(2)} s`);
+      }
+      figure.dispose();
+    }
+  });
+
+  // The lap of a sitter was laid on thighs that open wide or on a single raised one, and the buttock
+  // or the inside of the thigh came through.
+  check('no thigh comes through shorts in a deep squat or on one knee', async () => {
+    const back = [0, .2, -1], left = [1, .1, .1], above = [-.7, .6, .5];
+    for (const [id, build, ...looks] of [['basic_shorts', undefined, ['deep_squat', back], ['one_knee', back]], ['track_shorts', 'soft', ['one_knee', left]], ['bermuda_shorts', undefined, ['one_knee', above]]]) {
+      const { figure, mesh } = await wear(['basic_top', id], build), seen = bareThighs(figure, mesh);
+      for (const [posture, from] of looks) {
+        createFloorPosture(figure, { posture, side: id === 'bermuda_shorts' ? 'left' : 'right' }).pose();
+        const bare = seen(from);
+        assert.ok(bare < 60, `${id}, ${posture}: ${bare} mm2 of thigh`);
       }
       figure.dispose();
     }

@@ -153,9 +153,9 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
       : MathUtils.smoothstep(-p.z, -.016, .074) * .07;
     const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
     // The wide opening of a sitter shows the top and the outside of the thigh further up,
-    // but what is under the lap of a soft one who leans forward comes through at the waistband.
-    const [up, from] = spec.elastic ? [.035, .08] : [.055, .04];
-    const x = points[3 * i], outside = spec.elastic ? 0 : .09 * outsideThigh(x, points[3 * i + 2], hip);
+    // but what is under the lap of a soft one who leans forward comes through at the waistband,
+    // and the inside of a thigh that is raised and drawn in comes through above the hem.
+    const x = points[3 * i], [up, from] = spec.elastic ? [.035, .08] : [MathUtils.lerp(.028, .055, MathUtils.smoothstep(Math.abs(x) - Math.abs(hip.x), -.035, 0)), .04], outside = spec.elastic ? 0 : .09 * outsideThigh(x, points[3 * i + 2], hip);
     const seen = Math.max(outside, up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(x), from, from + .04));
     return length - .010 - raised - pull - seen - p.dot(axisOf(legOf(i)));
   };

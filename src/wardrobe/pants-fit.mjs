@@ -136,13 +136,16 @@ function bendRegions(fit, spec, rim, stitches, belt, band) {
     const stitch = { t, x: base, d, z: front }, groin = groinOf(fit, waist, stitch), bend = sideOf(fit, waist, stitch);
     const even = band.get(id);
     if (!(lap || inner || separate || hike || press || fold || seatedFold || groin.share || bend.share || even)) continue;
+    // The front of shorts runs straight from the top of a raised thigh to the other leg that hangs. It
+    // lies on the thigh between them.
+    const lone = shorts ? .012 * smoothstep(d, fork - .03, fork + .03) * smoothstep(front, .02, .05) * smoothstep(abs(base) - hip.x, -.09, -.055) * (1 - smoothstep(abs(base) - hip.x, -.015, .03)) : 0;
     const drop = d - waist, turn = smoothstep(drop, 0, shorts ? .169 : .238), u = clamp(drop / (reach - waist), 0, 1);
     // The front leaves the waistband here and slides forward along the thigh, faster and
     // faster, until it goes with it. What hangs from the belly must not pile up on the lap:
     // the cloth settles on the leg that it finds there.
     const start = rim.front + .014 - .026 * (base / hip.x) ** 2 - hip.z, slide = .62 * u + .38 * u * u;
     const rests = shorts ? lerp(.010, .015, smoothstep(d, hem - .09, hem - .03)) : .010, lies = min(front - pleat - fit.drape(base, rise - d) - spare(side, d), fit.tops[side](abs(base) - hip.x, lerp(start, far, slide)) + rests) + raised + pleat;
-    regions.push({ id, side, x, base, across: lerp(smoothstep(base, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)), z, raised, aside, above: raised * (smoothstep(turn, 0, .35) - turn), start, slide, lies, d, turn, relief: relief * (1 - turn), overlap, flat: pleat * smoothstep(drop, .004, .045),
+    regions.push({ id, side, x, base, across: lerp(smoothstep(base, -.078, .078), 1 - side, smoothstep(d, fork - .01, fork + .06)), z, raised, aside, lone, above: raised * (smoothstep(turn, 0, .35) - turn), start, slide, lies, d, turn, relief: relief * (1 - turn), overlap, flat: pleat * smoothstep(drop, .004, .045),
       lap, inner, hike, separate, press, seatedFold, groin, bend, even, ...(fold && { fold: fold.map(v => keep * v), limbs: seatedExtras.turnOf(d, fit) }) });
   }
   // The upper part of the waistband only goes along with the hips.
@@ -357,6 +360,10 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
         p.x = lerp(p.x - lap * point.aside, place.x, lap * turn) - max(lap, flat && open) * overlap;
         p.z = lerp(p.z - left, lerp(hip.z + point.start, place.z, turn) + relief - left * (1 - turn), lap);
         p.y = lerp(p.y, lerp(hip.y + rise - waist - .009, place.y, turn) + point.above, lap);
+        if (point.lone) {
+          const lone = point.lone * max(0, lift[side] - lift[1 - side]);
+          p.y += lone * thighs[side][7]; p.z += lone * thighs[side][8];
+        }
       }
       if (turned) p.lerp(roundHip(thighs[side], legs[side].hip, point, place), turned);
       if (groin) {

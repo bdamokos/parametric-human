@@ -125,7 +125,8 @@ function bottom(full) {
       if (onArm(i)) return -1;
       const edge = low ? belt - low(p) : belt;
       if (Math.abs(edge - p.y) < .08) underBelt[i] = 1;
-      else if (kept) kept[i] = .09 * outsideThigh(p.x, p.z, hip);
+      // The lap of a sitter who leans far forward sinks into the front of the thigh further up.
+      else if (kept) kept[i] = MathUtils.lerp(.09, .065, MathUtils.smoothstep(p.z - hip.z, .03, .08)) * outsideThigh(p.x, p.z, hip);
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);

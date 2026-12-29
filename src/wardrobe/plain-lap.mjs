@@ -62,7 +62,10 @@ export function plainLap(figure, body, mesh, shorts) {
       let lift = [raise, raise].map(a => smoothstep(a, 35, 83)), toPelvis = null;
       if (!blends) {
         const { angles, ahead, open, ...now } = bends();
-        lift = angles.map((a, i) => min(ahead[i], open[i]) * smoothstep(a * MathUtils.RAD2DEG, 35, 83));
+        // The lap is a sitter's. A single raised thigh, or thighs that open wide in a deep squat, keep
+        // the cloth as the joints blend it.
+        const degrees = angles.map(a => a * MathUtils.RAD2DEG);
+        lift = degrees.map((a, i) => smoothstep(min(ahead[i], open[i]), .6, 1) * smoothstep(a, 35, 83) * smoothstep(degrees[1 - i], 15, 45));
         ({ toPelvis } = now);
       }
       if (!max(...lift)) return;
