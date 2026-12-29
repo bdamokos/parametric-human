@@ -768,14 +768,25 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
   // must not get clear of the cloth through its own hand.
   const thumb = skin.members[0].filter((_, k) => !(k % 6)), { low, high } = Object.fromEntries(['low', 'high'].map(name => [name, skin.model.angles.map(angle => angle[name])]));
   const find = control => skin.model.find['thumb.' + control].index;
+  // The search comes by the same place of the thumb more than once, and knows it then.
+  const tried = new Map();
   const offOf = (limit = Infinity) => {
-    poseSkin(skin, values);
-    // The nearest point of the thumb: one that cannot be nearer than the nearest so far is not asked.
-    let near = Infinity;
-    for (const k of thumb) if (!(least(k) >= near)) near = Math.min(near, gapOf(k));
-    const off = Math.abs(near - .001);
-    if (off >= limit) return off;
-    return off + 20 * Math.max(0, thumbInHand(skin) - .001);
+    const place = ['abduct', 'flex', 'mcp'].map(control => values[find(control)]).join();
+    let known = tried.get(place);
+    const fresh = !known;
+    if (fresh) {
+      poseSkin(skin, values);
+      // The nearest point of the thumb: one that cannot be nearer than the nearest so far is not asked.
+      let near = Infinity;
+      for (const k of thumb) if (!(least(k) >= near)) near = Math.min(near, gapOf(k));
+      tried.set(place, known = { off: Math.abs(near - .001) });
+    }
+    if (known.off >= limit) return known.off;
+    if (known.inHand === undefined) {
+      if (!fresh) poseSkin(skin, values);
+      known.inHand = thumbInHand(skin);
+    }
+    return known.off + 20 * Math.max(0, known.inHand - .001);
   };
   let off = offOf();
   // Small steps do not lead out of a thick arm.
