@@ -6,9 +6,12 @@ import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
-import { beardGrowth, facialHair as parts, facialHairCatalog as styles, standsSingly } from '../src/facial-hair.mjs';
+import { articulate } from 'parametric-human/solvers';
+import { singleBeard } from '../src/body-hair/beard.mjs';
+import { beardGrowth, beardHair, facialHair as parts, facialHairCatalog as styles, standsSingly } from '../src/facial-hair.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
-import { eachFace } from './support/clearance.mjs';
+import { crossingTest, eachFace } from './support/clearance.mjs';
+import { budgetOf } from './support/shader-budget.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const skin = level => level.find(m => m.material.name === contract.asset.materials.skin);
@@ -112,8 +115,54 @@ test('facial hair is for adults', () => {
   assert.throws(() => assembleHuman(base, { age: 17, facialHair: 'wisps' }), RangeError);
   for (const [stage, age] of [['child', undefined], ['adult', 17], [undefined, undefined]]) {
     assert.throws(() => parts.stubble.install({ options: {}, meta: { stage }, recipe: { age } }), /Facial hair is for adult figures/);
+    assert.throws(() => singleBeard({ facialHair: 'wisps' }).install({ meta: { stage }, recipe: { age } }), /adult/);
   }
   assembleHuman(base, { age: 18, facialHair: 'wisps' }).dispose();
+});
+
+test('facial hair thins and shortens gradually across the cheek and neckline', () => {
+  const normal = new Vector3(.65, 0, .76);
+  const sample = (id, x, z, downs) => downs.map(down => beardHair(new Vector3(x, -down, z), normal, false, { id }));
+  for (const [id, x, z, downs] of [
+    ['trim', 48, -7, [48, 53, 60, 67, 76]],
+    ['full_beard', 48, -7, [48, 53, 60, 67, 76]],
+    ['stubble', 48, -7, [32, 41, 49, 56, 76]],
+    ['goatee', 20, 12, [123, 118, 112, 105]],
+    ['full_beard', 8, -13, [125, 120, 114, 107]],
+  ]) {
+    const fringe = sample(id, x, z, downs), inner = fringe.at(-1), outer = fringe[0];
+    assert.ok(outer && inner && outer.growth > 0 && outer.growth < .3 * inner.growth, id);
+    assert.ok(outer.length < .7 * inner.length, id);
+    fringe.slice(1).forEach((hair, i) => assert.ok(hair.growth >= fringe[i].growth, id));
+  }
+});
+
+test('moustache and full beard grow across the philtrum and its recessed flanks', () => {
+  for (const id of ['moustache', 'full_beard']) {
+    for (const [point, normal] of [
+      [[0, -62.75, 31], [0, .69, .73]],
+      [[12, -55, 22], [.2, .3, .92]],
+      [[-12, -55, 22], [-.2, .3, .92]],
+    ]) {
+      const hair = beardHair(new Vector3(...point), new Vector3(...normal).normalize(), false, { id });
+      assert.ok(hair?.growth > .25, id + ' is bare at ' + point);
+    }
+    assert.equal(beardHair(new Vector3(0, -72, 29), new Vector3(0, -.57, .82), false, { id }), undefined);
+  }
+});
+
+test('beard layers leave the skin shader and vertex layout within the same budget', () => {
+  const base = syntheticHuman(), plain = assembleHuman(base), withHair = assembleHuman(base, { facialHair: 'stubble' });
+  try {
+    for (const [lod, level] of withHair.lod.entries()) {
+      const bare = skin(plain.lod[lod]), grown = skin(level);
+      assert.deepEqual(Object.keys(grown.geometry.attributes).sort(), Object.keys(bare.geometry.attributes).sort());
+      assert.deepEqual(budgetOf(grown.material), budgetOf(bare.material));
+    }
+  } finally {
+    withHair.dispose();
+    plain.dispose();
+  }
 });
 
 test('a razor finds hair over the beard and the upper neck, in the order in which it comes in', () => {
@@ -197,6 +246,40 @@ if (folder) test('the seeded greying trait changes the scalp and beard at the sa
     const early = greying(base, age, Math.max(...traits), id);
     assert.ok(early.scalp - late.scalp > .1 && early.beard - late.beard > .1, `${id}: ${JSON.stringify({ late, early })}`);
   }
+});
+
+if (folder) test('black stubble can turn silver, and the same bristles lighten as age increases', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  const stages = [25, 55, 65, 87].map(age => {
+    const human = assembleHuman(base, { age, facialHair: { id: 'stubble', color: '#000000' } });
+    const { material, geometry: { attributes: { color, spread } } } = beard(human.lod[0]);
+    const bristles = [];
+    for (let i = 2; i < color.count && !spread.getW(i); i += 3) bristles.push(material.color.r * color.getX(i));
+    human.dispose();
+    return bristles;
+  });
+  assert.ok(stages[0].length && stages[0].every(v => v === 0));
+  assert.ok(stages[1].some(v => v > 0) && stages[1].some(v => v === 0), 'midlife is salt and pepper');
+  for (let i = 1; i < stages.length; i++) {
+    assert.equal(stages[i].length, stages[0].length);
+    assert.ok(stages[i].every((v, j) => v >= stages[i - 1][j]), 'one bristle darkened with age');
+  }
+  assert.ok(stages.at(-1).filter(v => v > .25).length > .85 * stages[0].length);
+});
+
+if (folder) test('a smile in the initial pose cannot change where moustache tufts grow', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  const roots = pose => {
+    const human = assembleHuman(base, { pose, level: 'live', facialHair: 'moustache' });
+    try {
+      human.setPose({});
+      return human.lod.map(level => beard(level).geometry.attributes.position.array.slice());
+    } finally {
+      human.dispose();
+    }
+  };
+  const open = { morphs: { jaw_open: 1, expr_smile_duchenne: .85 } };
+  assert.deepEqual(roots(open), roots({}));
 });
 
 // Fails when stubble gets lighter or darker from further off, when its shade
@@ -344,6 +427,36 @@ const growth = {
   mouth: [[0, -72, 28], []],
   neck: [[20, -152, -46], []],
 };
+
+for (const file of folder ? (await readdir(folder)).filter(name => /^(female|male)_base.glb$/.test(name)) : []) {
+  test(file + ' keeps moustache cards out of the mouth through a smile, speech and an open jaw', async () => {
+    const base = await loadHuman(join(folder, file));
+    const poses = [
+      { morphs: { jaw_open: .38, expr_lip_part: .5, expr_smile_duchenne: .9 } },
+      articulate({ TH: 1 }),
+      articulate({ O: .85, I: .15 }, { expr_smile_duchenne: .8 }),
+      { morphs: { jaw_open: 1, expr_lip_stretch: .3 } },
+      { morphs: { jaw_open: .6, expr_upper_lip_raise_l: 1, expr_upper_lip_raise_r: 1 } },
+    ];
+    for (const id of ['moustache', 'full_beard']) {
+      const human = assembleHuman(base, { age: 33, level: 'live', facialHair: id, wardrobe: ['basic_top', 'jeans'] });
+      try {
+        for (const [lod, level] of human.lod.entries()) {
+          human.setLOD(lod);
+          const mesh = beard(level), inside = level.filter(m => /^Human_(teeth|gums|tongue|throat|mouth)$/.test(m.material.name));
+          assert.ok(inside.length && mesh.geometry.index.count);
+          for (const pose of poses) {
+            human.setPose(pose);
+            const hit = crossingTest(inside)([mesh]);
+            assert.ok(!hit, `${id} LOD${lod} crosses ${hit?.meshA.material.name} at ${hit?.point.toArray()} in ${JSON.stringify(pose)}`);
+          }
+        }
+      } finally {
+        human.dispose();
+      }
+    }
+  });
+}
 
 for (const file of folder ? (await readdir(folder)).filter(name => name === 'male_base.glb') : []) {
   test('each style grows in its own region, within budget and rooted in the posed skin', async () => {
