@@ -179,10 +179,13 @@ for (const base of ['female', 'male']) {
     const { skeleton } = human, bone = n => skeleton.getBoneByName(n), place = n => bone(n).getWorldPosition(new Vector3());
     const pose = () => skeleton.bones.map(b => b.quaternion.toArray()).flat();
     const same = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
-    // She climbs with the right hand. He descends with the left, sure of foot and with a weak leg.
-    for (const [rise, x, walker] of base === 'female' ? [[.17, -.36]] : [[-.17, .36], [-.17, .36, { age: 80, weaker: { side: 'left', strength: .4 } }]]) {
-      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, seed: 2, walker, ground: groundStairs({ rise, run: .29, count: 5, start: 1 }) });
-      const end = 2.16 + (rise < 0 ? .29 : 0), top = .9 + 5 * rise;
+    // On the longer descent the last hold can open again before the
+    // forefinger has caught up with the other three.
+    const weak = { age: 80, weaker: { side: 'left', strength: .4 } };
+    const routes = base === 'female' ? [[.17, -.36], [-.17, .36, weak, 7]] : [[-.17, .36], [-.17, .36, weak]];
+    for (const [rise, x, walker, count = 5] of routes) {
+      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 + (count - 5) * .29 }, seed: 2, walker, ground: groundStairs({ rise, run: .29, count, start: 1 }) });
+      const end = 1 + (count - (rise > 0 ? 1 : 0)) * .29, top = .9 + count * rise;
       const line = [[x, .9, .65], [x, .9 + Math.max(0, rise), 1], [x, top, end], [x, top, end + .4]].map(p => new Vector3(...p));
       const rail = planHandrail({ skeleton, route, points: line, grip: rise > 0 ? undefined : 'hold' }), k = rail.key, holds = new Map(), closed = new Map();
       assert.equal(rail.side, x > 0 ? 'left' : 'right');
@@ -193,6 +196,7 @@ for (const base of ['female', 'male']) {
       }));
       const [upper, lower] = ['upperarm_' + k, 'lowerarm_' + k];
       const tight = new Map();
+      const tip = end => bone(end).localToWorld(bone(end).position.clone().multiplyScalar(.8));
       let before, speed = 0, bent, snap = 0, back = 0, off = 0, wide = 0, low = Infinity;
       const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
       for (let s = 0; s < route.duration; s += 1 / 30) {
@@ -206,13 +210,19 @@ for (const base of ['female', 'male']) {
           // The middle joint, the last one and the tip of each finger lie outside
           // the rail. In a closed hand they are a finger's thickness from it.
           let widest = 0;
-          for (const [name, end] of bones.slice(1)) for (const p of [place(name), place(end), bone(end).localToWorld(bone(end).position.clone().multiplyScalar(.8))]) {
+          for (const [name, end] of bones.slice(1)) for (const p of [place(name), place(end), tip(end)]) {
             const gap = fromRail(p) - rail.radius;
             assert.ok(gap > .005, name + ' is ' + gap + ' m off the rail at ' + s);
             widest = Math.max(widest, gap);
           }
           tight.set(r.hold, Math.min(tight.get(r.hold) ?? Infinity, widest));
-          if (widest < .022) closed.set(r.hold, (closed.get(r.hold) ?? 0) + 1);
+          if (widest < .022) {
+            closed.set(r.hold, (closed.get(r.hold) ?? 0) + 1);
+            // Fingers can all touch yet fan apart along the rail like a claw.
+            const span = place('index_01_' + k).distanceTo(place('pinky_01_' + k));
+            const spread = tip('index_03_' + k).distanceTo(tip('pinky_03_' + k));
+            assert.ok(spread < 1.35 * span, `fingertips spread ${spread} m across a ${span} m hand at ${s}`);
+          }
         }
         // Reaching, moving on and letting go, no finger passes through the rail.
         else if (r.weight) for (const [a, b] of bones) for (const u of [0, .5, 1]) {
