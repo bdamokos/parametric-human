@@ -46,8 +46,9 @@ import { planLying } from 'parametric-human/solvers/lying';
 import { createQueueActor, describeQueuer, planClip } from 'parametric-human/solvers/queue';
 import { createTerrainStance, createTerrainWalk } from 'parametric-human/solvers/terrain';
 import { adaptive } from 'parametric-human/wardrobe/adaptive';
+import { cultural } from 'parametric-human/wardrobe/cultural';
 import { wardrobeVariety } from 'parametric-human/wardrobe/variety';
-import { parts as headwraps } from '../src/accessories/headwraps.mjs';
+import { headwraps } from 'parametric-human/accessories/headwear';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
@@ -255,7 +256,7 @@ for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting 
   assert.throws(() => evaluateDoor(figure, { own: { skeleton: figure.skeleton } }, 0), refusal);
   assert.throws(() => planClip({ people: [{ person }, { person: {} }] }, { front: 0, behind: 1 }), refusal);
 
-  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...wardrobeVariety };
+  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...cultural, ...wardrobeVariety };
   const fitting = { figure, options: {}, own: touched, addMesh: touched };
   for (const [id, part] of Object.entries(parts)) assert.throws(() => finish(part.install(fitting)), refusal, id);
   assert.throws(() => finish(library.wardrobe.get('peacoat').install({ ...fitting, options: { open: true } })), refusal);

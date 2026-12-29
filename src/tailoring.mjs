@@ -278,7 +278,7 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
   const { position, normal } = geometry.attributes, blend = skinBlender(geometry.attributes);
   const points = [], normals = [], colors = [], weights = [], joints = [], triangles = [], uv = [], depth = [];
   const palette = [main, trim, trim.clone().lerp(main, .4), main.clone().setHex(0xdacdb1),
-    main.clone().multiplyScalar(.62), main.clone().lerp(trim, .19), trim.clone().multiplyScalar(.54)];
+    main.clone().multiplyScalar(.62), finish?.whole ? main : main.clone().lerp(trim, .19), trim.clone().multiplyScalar(.54)];
   const vertices = Array.from({ length: position.count }, (_, i) => ({
     p: new Vector3().fromBufferAttribute(position, i), n: new Vector3().fromBufferAttribute(normal, i),
     depth: inset[i], rim: inset[i], parts: [[i, 1]], seam: finish?.seam?.[i],

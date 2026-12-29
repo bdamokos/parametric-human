@@ -124,7 +124,7 @@ function frames(points, index) {
 // The cloth of a top round each shoulder in a raised arm, solved at fixed
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
-// detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
+// detail, the shell and then every mesh sewn to it. grips is the height above the belt, in metres, from which a hem that stays on the waist gives way.
 export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, long, lifted = 0 }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
@@ -171,7 +171,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     const hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
-      if (y < belt + .1) h = max(h, (1 - sleeved(i)) * (grips ? 1 - smoothstep(y - belt, .02, .06) : .15));
+      if (y < belt + max(.1, grips || 0)) h = max(h, (1 - sleeved(i)) * (grips ? 1 - smoothstep(y - belt, grips < .1 ? .02 : 0, grips) : .15));
       // So close to the shoulders a lifted seam keeps the cloth between them.
       if (lifted) h = max(h, lifted * (1 - sleeved(i)) * (1 - smoothstep(y - belt, .05, .17)));
       if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), end - .08, end));
@@ -181,7 +181,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     // an arm that goes on where no solved turn can follow.
     const slip = Float64Array.from(sheet.ids, (i, n) => (1 - smoothstep(hold[n], .2, .8)) * (1 - sleeved(i) * smoothstep(down(i), .05, end - .06)));
     // The cloth of the side panel from the waist up to the armpit.
-    const pit = joint.y - .13, foot = grips ? 0 : .6;
+    const pit = joint.y - .13, foot = grips && grips < .1 ? 0 : .6;
     const lift = Float64Array.from(sheet.ids, i => {
       const x = side * P[3 * i], y = P[3 * i + 1];
       return y > pit ? 0 : (1 - sleeved(i)) * smoothstep(x, .02, .13) * (foot + (1 - foot) * min(1, max(0, y - belt) / (pit - .03 - belt)));

@@ -57,6 +57,8 @@ Socket `head`.
 | `headscarf` | Headscarf tied at the nape | Cotton |
 | `hijab` | Headscarf closed under the chin | Scarf |
 | `turban` | Eight turns of cloth crossed at the brow | Cloth |
+| `kippah` | Small round cap on the crown, knitted with a patterned rim or sewn from four velvet panels | Cloth |
+| `kufi` | Upright brimless cap with an embroidered band | Cloth |
 
 Set `fabric` to `twill`, `tweed`, `knit`, `felt` or `straw` for the main cloth. The seams, lining and hardware keep their own finishes. Use `trim` for the cap bill, beanie label, bucket brim or hat ribbon. The beanie takes `slouch` from 0 (fitted) to 1 (loose), with a default of 0.5.
 
@@ -269,6 +271,8 @@ Every colour option takes a Three.js colour.
 | `pattern` | `glasses`, `rectangle_acetate`, `cat_eye`, `browline`, `bold_acetate` | `solid`, `tortoise`, `crystal` or `matte`. The default is `tortoise` on `rectangle_acetate`, `crystal` on `cat_eye`, `matte` on `browline` and `solid` on the others. |
 | `style` | `hijab` | `draped` (default) brings one end across the chest to the opposite shoulder. `tucked` ends at the neckline. |
 | `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
+| `style` | `kippah` | `knitted` (default) or `velvet` |
+| `trim` | `kippah`, `kufi` | Colour of the pattern on the knitted rim or of the embroidery |
 | `volume` | `turban` | Fullness of the wrap, from 0 to 1. The default is 0.55. |
 | `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
 | `material` | `headband` | `satin` or `acetate` |
@@ -368,7 +372,7 @@ The smartwatches are `smart_watch` and `round_smart_watch`. The `orbit` face sho
 
 Hats and headphones press the [hair](hair.md) below them to within about 4 mm of the scalp, so a full style such as `afro` fits under a beanie. Hair below the rim keeps its shape. Only the first hat or pair of headphones in `accessories` does this, so wear one at a time.
 
-Import `registerHeadwraps` from `parametric-human/accessories/headwear` and call it once to add the hijab and turban to the library. The hijab covers all the hair. The turban leaves short cuts visible at the temples and nape and gathers longer styles inside. Both keep facial hair.
+Import `registerHeadwraps` from `parametric-human/accessories/headwear` and call it once to add the hijab, turban, kippah and kufi to the library. The hijab covers all the hair. The turban leaves short cuts visible at the temples and nape and gathers longer styles inside. The kippah lies on top of the hair and the kufi presses what is under it. All four keep facial hair and are for adults.
 
 Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
 

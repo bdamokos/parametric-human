@@ -1,0 +1,131 @@
+// The robe, the tunic with its trousers, the front-opening jacket and the two caps,
+// on lean, average and broad bodies, in the poses they are worn in.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Box3, Vector3 } from 'three';
+import { assembleHuman, library } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { registerHeadwraps } from 'parametric-human/accessories/headwear';
+import { walking } from 'parametric-human/export/formats';
+import { createAid, moveAid } from 'parametric-human/props/aids';
+import { evaluatePropel, planPropel, planSitting } from 'parametric-human/solvers';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
+import { cultural, registerCultural } from 'parametric-human/wardrobe/cultural';
+import { crossingTest } from './support/clearance.mjs';
+import { cover } from './support/cover.mjs';
+import { release } from './support/release.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+for (const id of Object.keys(cultural)) assert.ok(!library.wardrobe.has(id), id + ' is registered on demand');
+registerCultural();
+registerAdaptive();
+registerHeadwraps();
+
+const folder = process.env.HUMAN_BASES, on = { skip: !folder };
+const outfits = {
+  thobe: ['thobe', 'derby'], kurta: ['kurta', 'shalwar', 'derby'],
+  jacket: ['oxford_shirt', 'easy_jacket', 'seated_trousers', 'derby'], 'jacket over a tee': ['basic_top', 'easy_jacket', 'jeans', 'derby'],
+};
+const builds = { lean: { build: 'lean' }, average: {}, broad: { build: 'broad' }, soft: { build: 'soft' } };
+const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
+const arms = { 'arms up': { joints: both('shoulder', { raise: 150 }) }, 'arms out': { joints: { ...both('shoulder', { abduct: 90 }) } },
+  'one arm forward': { joints: { shoulder_l: { raise: 85, abduct: 10 }, elbow_l: { flex: 25 }, shoulder_r: { abduct: 12 } } } };
+// The robe and the tunic hang furthest from a thin body and lie closest on a wide one.
+const fixed = [{ outfit: 'thobe', build: 'lean' }, { outfit: 'kurta', build: 'broad' }, { outfit: 'jacket', build: 'soft', cut: undefined }];
+const clothes = /^Garment_(top|bottom|outerwear)$/;
+
+// Hands and wrists rest on the lap and brush past a skirt. What the clothes cover is the rest.
+const covered = (human, seated) => {
+  const rests = seated ? /^(lowerarm|hand|thumb|index|middle|ring|pinky)/ : /^(hand|thumb|index|middle|ring|pinky)/;
+  const hands = human.skeleton.bones.map(b => rests.test(b.name));
+  return ({ geometry: { attributes: { skinIndex, skinWeight } } }, ids) => !ids.some(i => {
+    let share = 0;
+    for (let j = 0; j < 4; j++) if (hands[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
+    return share > .05;
+  });
+};
+
+// Skin that comes through a sleeve, a side seam, a collar or a lap is the fault
+// that people see first. Each outfit meets every pose, the builds take turns.
+for (const family of ['female', 'male']) test('no skin comes through the robe, the tunic or the jacket: ' + family, on, async t => {
+  const base = await loadHuman(join(folder, family + '_base.glb')), chair = createAid('wheelchair'), faults = [];
+  t.after(() => chair.dispose?.());
+  for (const { outfit, build, cut } of cover({ outfit: Object.keys(outfits), build: Object.keys(builds), cut: [undefined, 'fitted'] }, { fixed })) {
+    const wardrobe = outfits[outfit].map((id, i) => !i && cut ? { id, cut } : id);
+    const human = assembleHuman(base, { ...builds[build], wardrobe }), motion = createGarmentMotion(human);
+    const check = (pose, lod = 0) => {
+      motion.settle();
+      human.setLOD(lod);
+      human.root.updateMatrixWorld(true);
+      const shown = human.lod[lod].filter(m => m.visible), cloth = shown.filter(m => clothes.test(m.material.name));
+      assert.ok(cloth.length >= 2, outfit + ' is worn');
+      const hit = crossingTest(shown.filter(m => m.material.name === 'Human_skin'), covered(human, pose === 'seated'))(cloth);
+      if (hit) faults.push([family, build, cut ?? '', outfit, pose, 'LOD' + lod, 'at', hit.point.toArray().map(v => v.toFixed(3)).join(' ')].join(' '));
+      human.setLOD(0);
+    };
+    human.setPose({ surfaceY: 0 });
+    for (const lod of [0, 1]) check('standing', lod);
+    for (const [name, pose] of Object.entries(arms)) { human.setPose(pose); check(name); }
+    const walk = walking(human);
+    walk.begin();
+    for (const phase of [.05, .55]) { walk.pose(phase * walk.duration); check('walking ' + phase); }
+    human.setPose(planSitting(human, { seat: .43, legs: 'even', seed: 4, hands: 'thighs' }).pose);
+    check('seated');
+    const plan = planPropel({ rider: human, chair: 'wheelchair', route: [[0, 0], [0, 4]] });
+    for (const time of [0, 1]) { moveAid(chair, evaluatePropel(human, plan, time).thing); check('wheelchair ' + time); }
+    motion.dispose();
+    human.dispose();
+  }
+  assert.deepEqual(faults, []);
+});
+
+// A cap that is cut too small lets the scalp or the ears through, or the hair
+// pressed under it. A kippah lies on the hair and hides only what is beneath it.
+for (const family of ['female', 'male']) test('the caps hold the hair and clear the head when it turns: ' + family, on, async () => {
+  const base = await loadHuman(join(folder, family + '_base.glb')), faults = [];
+  const heads = { average: {}, narrow: { morphs: { face_narrow: 1 } }, soft: { build: 'soft', morphs: { face_soft: 1 } }, lean: { build: 'lean' } };
+  const caps = { knitted: { id: 'kippah' }, velvet: { id: 'kippah', style: 'velvet' }, kufi: { id: 'kufi' } };
+  for (const { cap, head, hair } of cover({ cap: Object.keys(caps), head: Object.keys(heads), hair: ['none', 'short', 'long', 'bun'] }, { pairs: [['cap', 'hair']] })) {
+    const human = assembleHuman(base, { ...heads[head], wardrobe: ['kurta', 'shalwar'], hair: hair === 'none' ? undefined : hair, accessories: [caps[cap]] });
+    for (const lod of [0, 1]) for (const [pose, joints] of Object.entries({ ahead: {}, left: { head: { yaw: 55 } }, right: { head: { yaw: -55 } }, down: { head: { pitch: 28 } }, up: { head: { pitch: -28 } } })) {
+      human.setPose({ joints });
+      human.setLOD(lod);
+      human.root.updateMatrixWorld(true);
+      const shown = human.lod[lod].filter(m => m.visible), worn = shown.filter(m => /^Accessory_(kippah|kufi)_/.test(m.material.name));
+      assert.ok(worn.length, cap + ' is worn');
+      const hit = crossingTest(worn)(shown.filter(m => m.material.name === 'Human_skin' || clothes.test(m.material.name)));
+      if (hit) faults.push([family, head, cap, hair, pose, 'LOD' + lod, hit.meshB?.name ?? '', hit.point.toArray().map(v => v.toFixed(3)).join(' ')].join(' '));
+    }
+    human.dispose();
+  }
+  assert.deepEqual(faults, []);
+});
+
+// Where the pieces end on the synthetic figure. A robe that stops at the calf,
+// or a jacket long enough to be sat on, would be another garment.
+test('the robe reaches the ankles, the tunic the knees and the jacket stays off the seat', () => {
+  const low = (wardrobe, slot) => {
+    const human = assembleHuman(syntheticHuman(), { wardrobe });
+    release(human);
+    human.root.updateMatrixWorld(true);
+    const box = new Box3(), at = bone => human.bones[bone].getWorldPosition(new Vector3()).y;
+    for (const m of human.lod[0].filter(m => m.material.name === 'Garment_' + slot)) box.expandByObject(m, true);
+    return { y: box.min.y, hip: at('thigh_l'), knee: at('calf_l'), ankle: at('foot_l') };
+  };
+  const robe = low(['thobe'], 'bottom'), tunic = low(['kurta', 'shalwar'], 'top'), jacket = low(['basic_top', 'easy_jacket', 'seated_trousers'], 'outerwear');
+  assert.ok(robe.y < robe.ankle + .12 && robe.y > .02, 'robe ' + robe.y);
+  assert.ok(tunic.y < tunic.hip - .22 && tunic.y > tunic.knee - .08, 'tunic ' + tunic.y);
+  assert.ok(jacket.y > jacket.hip - .10 && jacket.y < jacket.hip + .10, 'jacket ' + jacket.y);
+});
+
+// A recipe that asks for a colour must not get the default one.
+test('the new pieces take the colours of the recipe', () => {
+  const color = '#ff0000', human = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe: [{ id: 'kurta', color }, { id: 'shalwar', color }, { id: 'easy_jacket', color }], accessories: [{ id: 'kufi', color }] });
+  release(human);
+  for (const name of ['Garment_bottom', 'Garment_outerwear', 'Accessory_kufi_']) {
+    const { color: dye } = human.lod[0].find(m => m.material.name.startsWith(name)).geometry.attributes;
+    assert.ok(dye.getX(0) > .4 && dye.getY(0) < .1, name);
+  }
+});

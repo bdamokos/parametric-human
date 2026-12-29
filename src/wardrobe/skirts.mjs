@@ -37,13 +37,13 @@ function shift(ctx) {
 // Straight skirts keep the width of the hip down to the hem. Fitted ones lie
 // closer over the seat and close in, unless they flare.
 function shapedSkirt(pattern, options) {
-  const { cut, flare } = pattern, shape = shaping({ options }), wide = ['aline', 'maxi', 'pleats'].includes(cut);
+  const { cut, flare } = pattern, shape = shaping({ options }), wide = ['aline', 'maxi', 'pleats', 'robe'].includes(cut);
   if (!shape) return pattern;
   return shape < 0 ? { ...pattern, shape, taper: 0, flare: wide ? .42 * flare : .5 * flare }
     : { ...pattern, shape, taper: cut === 'pencil' ? .024 : 0, flare: wide ? flare : .5 * flare };
 }
 
-function skirt(drawn) {
+export function skirt(drawn) {
   const cut = more => upper({ ...drawn.bodice, ...more, loose: drawn.loose, color: drawn.color, trim: drawn.trim, weave: drawn.weave });
   const bodice = drawn.bodice && cut();
   return {

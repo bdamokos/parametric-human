@@ -1,0 +1,85 @@
+// Dress from the Arab world and South Asia: an ankle-length robe, a long tunic
+// and the full trousers worn under it. The three are cut straight and share a
+// standing collar that is drafted on the measured neck.
+import { MathUtils } from 'three';
+import { library as standard } from '../library/default.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
+import { holdCollar, standingCollar } from './band-collar.mjs';
+import { buttonBand } from './button-band.mjs';
+import { details, shade } from './coat-details.mjs';
+import { tails } from './coat-tails.mjs';
+import { pantsPattern } from './pants.mjs';
+import { includePatterns } from './patterns.mjs';
+import { opening } from './shirt-collars.mjs';
+import { skirt } from './skirts.mjs';
+import { upper } from './upper.mjs';
+
+const { PI, sin } = Math;
+const { lerp } = MathUtils;
+
+// The placket ends in a point sewn flat to the chest.
+function placket(ctx, { length, count, width, dye, kind = 'pearl', edge }) {
+  const { grid, front, level, simple } = ctx, top = opening(ctx) - .003, bottom = top - length * (ctx.neck.y - ctx.belt) / .47;
+  buttonBand(ctx, { top, bottom, count, dye, width, half: true, kind });
+  if (edge) for (const s of [-1, 1]) grid(2, level || simple ? 14 : 30, (u, v) =>
+    front(s * (width / 2 + .0030 + .0045 * u), lerp(top - .003, bottom, v), .0014 + .0006 * sin(PI * u)), edge);
+  return { top, bottom };
+}
+
+// For adults, with the cut that it has unless the recipe asks for the other one.
+function grown(piece, name, cut) {
+  const { install } = piece;
+  return { ...piece, install: Object.assign(context => {
+    adultsOnly(context.figure, name);
+    return install(cut ? { ...context, options: { cut, ...context.options } } : context);
+  }, { dye: install.dye }) };
+}
+
+const thobe = skirt({
+  cut: 'robe', color: '#ece8dd', tone: 1, trim: '#d9d2c1', weave: 'crepe',
+  length: 1.90, flare: .062, folds: 7, amplitude: .012, band: .018, loose: true,
+  bodice: {
+    long: true, sleeve: .95, ease: .017, neck: .006, collared: true, whole: true, finishDetails: holdCollar,
+    decorate(ctx) {
+      const { main } = ctx, { strip, face } = details(ctx);
+      standingCollar(ctx, { height: .031, throat: .019, dye: main });
+      placket(ctx, { length: .235, count: 4, width: .030, dye: main });
+      // One patch pocket on the left of the chest, with a turned hem.
+      const seam = shade(main, .8), box = [[.052, .305], [.118, .305], [.118, .205], [.085, .192], [.052, .205]];
+      strip([.085, .305], [.085, .194], .066, shade(main, 1.01), .0016, face);
+      for (let i = 0; i < box.length; i++) strip(box[i], box[(i + 1) % box.length], .0016, seam, .0036);
+      strip([.052, .290], [.118, .290], .0014, seam, .0038);
+    },
+  },
+});
+
+const kurta = upper({
+  color: '#7c93a0', trim: '#e6dcc4', weave: 'linen', long: true, sleeve: .94, ease: .017, neck: .004, collared: true, whole: true,
+  extend: tails('kurta', {
+    pattern: { drop: .86, ease: .006, softness: .74, bias: .42, thin: true, facing: .03, vents: [-PI / 2, PI / 2].map(a => ({ a, start: .52, width: .040 })) },
+  }),
+  finishDetails: holdCollar,
+  decorate(ctx) {
+    standingCollar(ctx, { height: .030, throat: .018, dye: ctx.main, edge: ctx.trim });
+    placket(ctx, { length: .215, count: 4, width: .027, dye: ctx.main, edge: ctx.trim });
+  },
+});
+
+const shalwar = pantsPattern({
+  style: 'shalwar', weave: 'linen', color: '#e9e2d2', trim: '#cfc4ab', elastic: true,
+  waist: .042, cuff: .036, knee: .102, opening: .056, ease: .032, tapered: true,
+});
+
+export const cultural = includePatterns({
+  thobe: grown(thobe, 'A thobe', 'straight'), kurta: grown(kurta, 'A kurta', 'straight'), shalwar: grown(shalwar, 'A shalwar'),
+});
+
+const registered = new WeakSet();
+
+/** Add the thobe, kurta and shalwar to the built-in wardrobe or one of your own. */
+export function registerCultural(library = standard) {
+  if (registered.has(library)) return library;
+  for (const [id, piece] of Object.entries(cultural)) library.wardrobe.register(id, piece);
+  registered.add(library);
+  return library;
+}

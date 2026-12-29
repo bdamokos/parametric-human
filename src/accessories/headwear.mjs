@@ -138,7 +138,7 @@ function measure(figure, surfaces, rim) {
 // the head when the sheet is a loop, and k counts the rows, from the top down
 // on the outside. The cloth repeats `tiles` times across and every `pitch`
 // millimetres along, or by `rule(k)`.
-function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true, across } = {}) {
+export function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true, across } = {}) {
   const width = columns + 1, count = width * (rows + 1);
   const positions = new Float32Array(3 * count), normals = new Float32Array(3 * count), uvs = new Float32Array(2 * count);
   const indices = [], p = v(), q = v(), e = v(), f = v();
@@ -188,7 +188,7 @@ function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true, ac
 }
 
 // A light cord for seams, piping and edges, with a few sides only.
-function cord(points, radius, { closed = false, sides = 5, flat = 1 } = {}) {
+export function cord(points, radius, { closed = false, sides = 5, flat = 1 } = {}) {
   const n = points.length, side = v(), out = v(), tangent = v(), p = v();
   const rings = closed ? n + 1 : n;
   return sheet(sides, rings - 1, (s, k, target) => {
@@ -276,7 +276,7 @@ function cloth(name, bumpScale) {
 
 const relief = { knit: .0011, felt: .00035, straw: .0011, twill: .0005, tweed: .0008 };
 export const fabrics = Object.freeze(Object.keys(relief));
-function fabric(name) {
+export function fabric(name) {
   if (!fabrics.includes(name)) throw new RangeError('Expected a hat fabric from ' + fabrics.join(', '));
   return { kind: name === 'felt' || name === 'knit' ? name : 'fabric', ...cloth(name, relief[name]) };
 }
@@ -286,7 +286,7 @@ function fabric(name) {
 // The cover starts `blend` below the edge of the hat, so the hair is flat by
 // the time it gets there and flares out again below it.
 // Behind the ears a brim that hangs down presses the hair `tuck` further.
-function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options = [] } = {}) {
+export function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options = [], adult = false } = {}) {
   // The rolled edge hangs below the seat. A bill also presses on the
   // temples at its corners, or behind the ears when worn backward.
   const press = (seat, bill) => angle => seat(angle) - blend - .04
@@ -302,7 +302,7 @@ function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options 
     const orient = turn => reversed ? turn + PI : turn;
     const over = (turn, ...args) => head.over(orient(turn), ...args);
     yield* made(make({ ...context, ...head, over, edge: turn => acos(seat(orient(turn))) }));
-  }, { options: ['fabric', ...options] });
+  }, { options: ['fabric', ...options], adult });
 }
 
 // A band of leather or tape inside the rim, where the hat meets the brow.

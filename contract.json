@@ -1811,6 +1811,10 @@
       "adaptive",
       "registerAdaptive"
     ],
+    "./wardrobe/cultural": [
+      "cultural",
+      "registerCultural"
+    ],
     "./wardrobe/seated-folds": [
       "enableSeatedFolds"
     ],

@@ -39,7 +39,7 @@ export function clothContact({ p, old, plane }, mu) {
 // displacement so the high-resolution fold, hem and stitch relief survive.
 // Rows advance from the upper seam towards the hem. d grows downwards.
 function* settle(grid, weave, contact, tucked, returnWidth = 0, gravity) {
-  const material = cloth[weave], last = grid.length - 1, count = grid[0].length;
+  const material = cloth[weave] ?? cloth.linen, last = grid.length - 1, count = grid[0].length;
   const field = resolveGravity(gravity);
   // Cut on an upright form. The posed garment responds to lateral pull
   // and to the extra load above Earth gravity when it follows the figure.

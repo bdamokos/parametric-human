@@ -121,7 +121,7 @@ export function upper(cut) {
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
         yield;
-        const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked || spec.whole), collared: spec.collared, whole: spec.whole });
         const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
@@ -192,7 +192,7 @@ export function upper(cut) {
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
         // A top that lies pressed under an open coat makes no folds of its own at the shoulder.
-        web = slot === 'top' && hasCoat(recipe) && !coversTop(recipe) ? { hang() {}, release() {}, ask() {}, clear() {}, raised: () => 0, *ahead() {} } : yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, long, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = slot === 'top' && hasCoat(recipe) && !coversTop(recipe) ? { hang() {}, release() {}, ask() {}, clear() {}, raised: () => 0, *ahead() {} } : yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, long, grips: !spec.extend && (spec.whole ? .30 : .06), lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers. The sleeves

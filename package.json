@@ -111,6 +111,7 @@
     "./features/sunburn": "./src/features/sunburn.mjs",
     "./library/adult": "./src/library/adult.mjs",
     "./wardrobe/adaptive": "./src/wardrobe/adaptive.mjs",
+    "./wardrobe/cultural": "./src/wardrobe/cultural.mjs",
     "./wardrobe/seated-folds": "./src/wardrobe/seated-folds.mjs",
     "./wardrobe/styling": "./src/wardrobe/styling.mjs",
     "./wardrobe/basics": "./src/wardrobe/basics.mjs",
