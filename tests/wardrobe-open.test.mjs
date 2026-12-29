@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+import { sight } from './support/open-front.mjs';
 
 enableWardrobeStyling();
 
@@ -84,6 +85,44 @@ for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], [
     figure.dispose();
   });
 }
+
+// Were too much of the top left out where the coat covers it, someone who stands
+// beside the wearer would look through the gap at a ragged edge.
+for (const [family, coat, top] of [['female', 'peacoat', 'breton'], ['male', 'denim_jacket', 'basic_top'], ['female', 'cardigan', 'oxford_shirt']]) {
+  test(`${top} under an open ${coat} goes on as far as one can look in`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: coat, open: 1 }, top, 'chinos']), motion = createGarmentMotion(figure);
+    t.after(() => figure.dispose());
+    figure.setPose({});
+    motion.settle();
+    for (const turn of [0, 35, -35, 65, -65]) {
+      const { cut } = sight(figure, turn);
+      assert.ok(cut < 8, `from ${turn}°: ${cut.toFixed(0)} cm of cut edge in sight`);
+    }
+  });
+}
+
+// How much of a collar is drawn: the share of its faces near the neck.
+function collarDrawn(figure) {
+  const neck = new Vector3().setFromMatrixPosition(figure.bones.neck_01.matrixWorld);
+  let drawn = 0, whole = 0;
+  for (const { geometry: { index, attributes: { position }, userData: { fullIndex, fullPosition } }, userData, material } of figure.lod[0]) {
+    if (material.name !== 'Garment_top' || !userData.coatInsert) continue;
+    const at = fullPosition ?? position, near = i => at.getY(i) > neck.y && Math.hypot(at.getX(i), at.getZ(i) - neck.z) < .14;
+    const count = ({ array }) => { let n = 0; for (let k = 0; k < array.length; k += 3) n += near(array[k]); return n; };
+    drawn += count(index);
+    whole += count(fullIndex ?? index);
+  }
+  return drawn / whole;
+}
+
+// Half a collar leaves a frayed strip beside the neck.
+test('a collar beneath an open coat is whole or turned in', { skip: !folder }, async () => {
+  for (const [top, coat, share] of [['oxford_shirt', 'cardigan', 1], ['pique_polo', 'peacoat', 1], ['oxford_shirt', 'denim_jacket', 1], ['western_shirt', 'denim_jacket', 1], ['camp_shirt', 'bomber_jacket', 0]]) {
+    const figure = await dress('female', [{ id: coat, open: 1 }, top, 'chinos']), drawn = collarDrawn(figure);
+    figure.dispose();
+    assert.ok(Math.abs(drawn - share) < .03, `${top} beneath a ${coat}: ${(100 * drawn).toFixed(0)} % of the collar is drawn`);
+  }
+});
 
 test('a shirt under an open coat returns to its fitted hem after the first stride', { skip: !folder }, async t => {
   const figure = await dress('male', ['oxford_shirt', 'chinos', { id: 'peacoat', open: 1 }]);
