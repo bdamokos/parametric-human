@@ -99,7 +99,7 @@ test('wear creasing is material-weighted (linen and cotton crease more than heav
   const linenPants = measureDelta('wide_leg_trousers', /^Garment_bottom$/);
   const chinos = measureDelta('chinos', /^Garment_bottom$/);
   const joggers = measureDelta('joggers', /^Garment_bottom$/);
-  assert.ok(linenPants.maxOut > 0.0015 && linenPants.maxOut < 0.006, `linen trousers maxOut=${linenPants.maxOut}`);
+  assert.ok(linenPants.maxOut > 0.003 && linenPants.maxOut < 0.009, `linen trousers maxOut=${linenPants.maxOut}`);
   assert.ok(linenPants.minIn > -0.0012, `linen trousers dented inward by ${linenPants.minIn}`);
   assert.ok(chinos.maxOut > joggers.maxOut * 1.6, `expected chinos (${chinos.maxOut}) to crease more than joggers (${joggers.maxOut})`);
   assert.ok(linenPants.maxOut > joggers.maxOut * 2.0, `expected linen (${linenPants.maxOut}) to crease much more than joggers (${joggers.maxOut})`);
@@ -107,14 +107,42 @@ test('wear creasing is material-weighted (linen and cotton crease more than heav
   // Cotton oxford (tailored via cut) vs cashmere hoodie
   const oxford = measureDelta('camp_shirt', /^Garment_top$/);
   const hoodie = measureDelta('hoodie', /^Garment_top$/);
-  assert.ok(oxford.maxOut > 0.0015 && oxford.maxOut < 0.006, `camp_shirt maxOut=${oxford.maxOut}`);
+  assert.ok(oxford.maxOut > 0.003 && oxford.maxOut < 0.009, `camp_shirt maxOut=${oxford.maxOut}`);
   assert.ok(oxford.minIn > -0.0008, `camp_shirt dented inward by ${oxford.minIn}`);
   assert.ok(oxford.maxOut > hoodie.maxOut * 2.0, `expected linen camp_shirt (${oxford.maxOut}) to crease much more than hoodie (${hoodie.maxOut})`);
 
   // Linen maxi skirt wear creasing
   const skirt = measureDelta('maxi_skirt', /^Garment_bottom$/);
-  assert.ok(skirt.maxOut > 0.0012 && skirt.maxOut < 0.006, `maxi_skirt maxOut=${skirt.maxOut}`);
+  assert.ok(skirt.maxOut > 0.003 && skirt.maxOut < 0.009, `maxi_skirt maxOut=${skirt.maxOut}`);
   assert.ok(skirt.minIn > -0.0008, `maxi_skirt dented inward by ${skirt.minIn}`);
+});
+
+// A shirt creased only above the waist, or so faintly that nobody sees it, looks freshly pressed.
+test('worn cloth turns the light over the whole garment, also below the waist of a shirt', real, async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  const turned = (piece, pattern) => {
+    const [fresh, worn] = [0, .85].map(wear => assembleHuman(base, { family: 'male', level: 'live', wardrobe: [{ ...piece, wear }] }));
+    const pairs = named(fresh, 0, pattern).map(m => [m, worn.lod[0].find(o => o.material.name === m.material.name && o.geometry.attributes.position.count === m.geometry.attributes.position.count)]);
+    const belt = new Vector3().setFromMatrixPosition(fresh.bones.spine_01.matrixWorld).y;
+    const above = [], below = [];
+    for (const [a, b] of pairs) {
+      assert.ok(b, `${piece.id}: wear changed the number of points`);
+      const { position, normal } = a.geometry.attributes, other = b.geometry.attributes.normal;
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i) - belt;
+        if (abs(y) > .13 || abs(y) < .03) continue;
+        const dot = normal.getX(i) * other.getX(i) + normal.getY(i) * other.getY(i) + normal.getZ(i) * other.getZ(i);
+        (y > 0 ? above : below).push(Math.acos(min(1, max(-1, dot))) * 180 / PI);
+      }
+    }
+    fresh.dispose(); worn.dispose();
+    const mean = list => list.reduce((s, v) => s + v, 0) / list.length;
+    return [mean(above), mean(below)];
+  };
+  for (const piece of [{ id: 'oxford_shirt', buttoned: false }, { id: 'oxford_shirt' }, { id: 'camp_shirt' }]) {
+    const [above, below] = turned(piece, /^Garment_top$/);
+    assert.ok(above > 3 && below > 3, `${JSON.stringify(piece)}: normals turn ${above.toFixed(1)} deg above the waist and ${below.toFixed(1)} below it`);
+  }
 });
 
 test('wear creasing on the sewn Oxford leaves the cached base GLB untouched and is deterministic', real, async () => {

@@ -309,7 +309,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       fullness += .003 * bell(s / .069) * smoothstep(v, .04, .94);
     }
     if (fit.wear) {
-      const wornCrease = styling.wearTrouserPoint(spec, fit, fit.wear, left, t, d, s, h, drop);
+      const wornCrease = styling.wearTrouserPoint(spec, fit, fit.wear, left, t, d, s, h, drop, x, z);
       if (wornCrease) {
         fullness += wornCrease.fullness;
         light *= wornCrease.light;

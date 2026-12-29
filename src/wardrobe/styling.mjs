@@ -2,7 +2,7 @@ import { fitPoppedCollar, poppedCasualCollar, poppedOxfordLeaf, poppedPoloCollar
 import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { tucked } from './shirt-tuck.mjs';
 import { styling } from './styling-hooks.mjs';
-import { readWear, wearSewn, wearSkirt, wearTrouserPoint, wearUpper } from './wear-creases.mjs';
+import { readWear, wearSewn, wearSkirt, wearTail, wearTrouserPoint, wearUpper } from './wear-creases.mjs';
 import { frontZip, hemZip, openButtons, openCardigan, openZip, wearOpen } from './worn-open.mjs';
 
 /** Enable worn-open coats, turned sleeves, shirt tucks, popped collars, unbuttoned cuffs and wear creasing. */
@@ -11,6 +11,6 @@ export function enableWardrobeStyling() {
     wearOpen, openButtons, openCardigan, openZip, frontZip, hemZip,
     wornUp, thicken, tucked,
     readCollar, readCuff, fitPoppedCollar, poppedPoloCollar, poppedOxfordLeaf, poppedShirtCollar, poppedCasualCollar, unbuttonedCuff,
-    readWear, wearUpper, wearSewn, wearTrouserPoint, wearSkirt,
+    readWear, wearUpper, wearTail, wearSewn, wearTrouserPoint, wearSkirt,
   });
 }

@@ -64,9 +64,9 @@ const relaxed = assembleHuman(base, {
 
 ## Wear creasing
 
-Set `wear` from `0` (freshly pressed, default) to `1` on any tailored top, outerwear, trouser, short, skirt or dress to add persistent lived-in memory creases at elbow crooks, behind knees, across the lap and hip flex, and in waistband and cuff gathers.
+Set `wear` from `0` (freshly pressed, default) to `1` on any tailored top, outerwear, trouser, short, skirt or dress to add lasting creases at elbow crooks, behind knees, across the lap and hip flex, and in waistband and cuff gathers. Short creases also run over the whole garment, down to the hem of a shirt worn out.
 
-Crease strength follows the fabric weave: linen and crisp cotton/oxford/twill crease most clearly, denim and canvas hold structured creases, wool recovers more, and heavy knits and fleece stay soft. Patterns are deterministic and asymmetric across left and right limbs.
+Crease strength follows the fabric weave: linen, poplin, oxford and cotton crease most, twill, denim and canvas somewhat less, wool little, and heavy knits and fleece hardly at all. Patterns are deterministic and asymmetric across left and right limbs.
 
 Any unknown option value, or an option on a garment that does not take it, throws a `RangeError`.
 

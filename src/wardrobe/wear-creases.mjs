@@ -16,9 +16,9 @@ const bell = x => exp(-x * x);
 // each weave, how crisp their ridges are, and how much micro-shadowing they hold.
 const profiles = {
   linen:    { memory: 1.00, crisp: .86, tone: 1.00 },
-  poplin:   { memory: .86,  crisp: .78, tone: .85 },
-  oxford:   { memory: .82,  crisp: .74, tone: .82 },
-  cotton:   { memory: .78,  crisp: .70, tone: .78 },
+  poplin:   { memory: .94,  crisp: .78, tone: .85 },
+  oxford:   { memory: .92,  crisp: .74, tone: .82 },
+  cotton:   { memory: .86,  crisp: .70, tone: .78 },
   twill:    { memory: .76,  crisp: .68, tone: .78 },
   denim:    { memory: .72,  crisp: .72, tone: .86 },
   canvas:   { memory: .68,  crisp: .64, tone: .74 },
@@ -67,6 +67,29 @@ function creasePair(u, v, span, width, slope, bow, amp) {
   if (abs(q) > 3.5) return [0, 0];
   const env = bell(a), ridge = bell(q), trough = bell((q - 1.12) / .84);
   return [amp * env * (ridge - .22 * trough), amp * env * (.38 * ridge - .82 * trough)];
+}
+
+// Crumple all over: short creases in three directions that fade in and out, as
+// cloth keeps them after a day of sitting and leaning. It is a field in space,
+// so it runs on across seams. Returns the lift (0 to about 1.3) and its shade.
+const directions = [
+  { k: [.32, .92, .24], length: .050, offset: .4, mask: [11, 19, 14] },
+  { k: [-.55, .74, -.39], length: .061, offset: 2.1, mask: [-17, 12, 21] },
+  { k: [.78, .28, -.56], length: .073, offset: 4.4, mask: [15, -21, 9] },
+];
+const crest = x => (1 - abs(sin(x))) ** 3;
+function crumple(x, y, z, phase) {
+  const bend = .7 * sin(23 * x + 17 * y - 13 * z + 9 * phase) + .5 * sin(37 * y - 19 * x + 29 * z);
+  let lift = 0, shade = 0;
+  for (const { k, length, offset, mask } of directions) {
+    const run = smoothstep(sin(mask[0] * x + mask[1] * y + mask[2] * z + offset + 11 * phase), -.15, .75);
+    if (!run) continue;
+    const at = PI / length * (k[0] * x + k[1] * y + k[2] * z) + bend + offset + 7 * phase;
+    const ridge = run * crest(at);
+    lift += ridge;
+    shade += .55 * ridge - .75 * run * crest(at - .55);
+  }
+  return [lift, shade];
 }
 
 // Elbow crook memory folds: staggered oblique chevrons across the inner bend,
@@ -164,7 +187,7 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
   const phase = seedOf(weave, slot);
   const frontZ = ctx.shoulder.z, width = ctx.shoulder.x;
   const p = new Vector3(), n = new Vector3(), rel = new Vector3();
-  const maxLift = .0038 * strength, shadeAmp = .125 * wear * tone;
+  const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .20 * wear * tone;
   let moved = false;
 
   for (let i = 0; i < position.count; i++) {
@@ -202,13 +225,16 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
       shade += ts;
     }
 
+    const [cl, cs] = crumple(p.x, p.y, p.z, phase);
+    lift += all * cl;
+    shade += all * cs;
     if (abs(lift) < 1e-5 && abs(shade) < 1e-5) continue;
     moved = true;
-    const shift = clamp(edge * maxLift * lift, -.00035, .0048);
+    const shift = clamp(edge * maxLift * lift, -.0005, .0085);
     n.fromBufferAttribute(normal, i);
     position.setXYZ(i, p.x + n.x * shift, p.y + n.y * shift, p.z + n.z * shift);
     if (color) {
-      const mul = clamp(1 + edge * shadeAmp * shade, .84, 1.08);
+      const mul = clamp(1 + edge * shadeAmp * shade, .76, 1.1);
       color.setXYZ(i, min(1, color.getX(i) * mul), min(1, color.getY(i) * mul), min(1, color.getZ(i) * mul));
     }
   }
@@ -216,6 +242,42 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
     geometry.computeVertexNormals();
     position.needsUpdate = true;
     if (color) color.needsUpdate = true;
+  }
+}
+
+// The part of a top below the waist carries the same crumple on, down to the
+// hem. Returns how far a stitch comes out and the tone of its colour.
+export function wearTail({ wear, spec, shoulder }, { x, y, z }, d, gap) {
+  const { memory, tone } = creasingOf(spec.weave);
+  const edge = smoothstep(d, .002, .016) * smoothstep(gap, .012, .034);
+  if (!edge) return { lift: 0, light: 1 };
+  const [lift, shade] = crumple(x, y, z, seedOf(spec.weave, spec.slot ?? 'top'));
+  const front = smoothstep(z - shoulder.z, -.02, .05), placket = 1 - .7 * front * (1 - smoothstep(abs(x), .02, .05));
+  return {
+    lift: clamp(edge * placket * .0046 * wear * memory ** 2 * lift, 0, .0060),
+    light: clamp(1 + edge * placket * .116 * wear * memory * tone * shade, .8, 1.1),
+  };
+}
+
+// What is sewn on (placket, pocket, buttons, stitches) goes along with the cloth
+// beneath it. The points of the cloth come first in both arrays.
+function carry(fresh, rest, cloth) {
+  const size = .014, cells = new Map(), at = v => Math.floor(v / size) + 512, key = (x, y, z) => x + 1024 * y + 1048576 * z;
+  const home = i => [at(fresh[3 * i]), at(fresh[3 * i + 1]), at(fresh[3 * i + 2])];
+  for (let i = 0; i < cloth; i++) {
+    const k = key(...home(i));
+    if (cells.has(k)) cells.get(k).push(i);
+    else cells.set(k, [i]);
+  }
+  for (let i = cloth; i < rest.length / 3; i++) {
+    const [x, y, z] = home(i), move = [0, 0, 0];
+    let sum = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const j of cells.get(key(x + a, y + b, z + c)) ?? []) {
+      const far = hypot(fresh[3 * j] - fresh[3 * i], fresh[3 * j + 1] - fresh[3 * i + 1], fresh[3 * j + 2] - fresh[3 * i + 2]), share = max(0, 1 - far / size) ** 2 / (far + .001);
+      sum += share;
+      for (let k = 0; k < 3; k++) move[k] += share * (rest[3 * j + k] - fresh[3 * j + k]);
+    }
+    if (sum) for (let k = 0; k < 3; k++) rest[3 * i + k] = fresh[3 * i + k] + move[k] / sum;
   }
 }
 
@@ -228,6 +290,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
   const strength = wear * memory;
   if (strength < 1e-4) return;
 
+  const fresh = garment.rest;
   garment.rest = garment.rest.slice();
   garment.restNormal = garment.restNormal.slice();
   const { rest, restNormal, index, seam, inset, cloth, long } = garment;
@@ -241,7 +304,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
   });
   const phase = seedOf(weave, 'top');
   const p = new Vector3(), rel = new Vector3();
-  const maxLift = .0038 * strength, shadeAmp = .130 * wear * tone;
+  const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .20 * wear * tone;
   const moved = new Uint8Array(cloth);
 
   for (let i = 0; i < cloth; i++) {
@@ -272,17 +335,22 @@ export function wearSewn(figure, garment, wear, weave, colors) {
       shade += ts;
     }
 
+    const [cl, cs] = crumple(p.x, p.y, p.z, phase);
+    lift += all * cl;
+    shade += all * cs;
     if (abs(lift) < 1e-5 && abs(shade) < 1e-5) continue;
     moved[i] = 1;
-    const shift = clamp(edge * maxLift * lift, -.00035, .0044);
+    const shift = clamp(edge * maxLift * lift, -.0005, .0085);
     rest[3 * i] += restNormal[3 * i] * shift;
     rest[3 * i + 1] += restNormal[3 * i + 1] * shift;
     rest[3 * i + 2] += restNormal[3 * i + 2] * shift;
-    const mul = clamp(1 + edge * shadeAmp * shade, .85, 1.08);
+    const mul = clamp(1 + edge * shadeAmp * shade, .76, 1.1);
     colors[3 * i] = min(1, colors[3 * i] * mul);
     colors[3 * i + 1] = min(1, colors[3 * i + 1] * mul);
     colors[3 * i + 2] = min(1, colors[3 * i + 2] * mul);
   }
+
+  carry(fresh, rest, cloth);
 
   // Recompute smooth vertex normals on moved cloth vertices so crease ridges catch light.
   const sums = new Float32Array(3 * cloth);
@@ -312,7 +380,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
 // Persistent trouser wear creases evaluated per vertex in `pants-cut.mjs`:
 // behind-knee honeycombs, front hip-flex/lap whiskers, and waistband/cuff gathers.
 // Returns `{ fullness, light }` deltas (outward-biased, never dents into legs).
-export function wearTrouserPoint(spec, fit, wear, left, t, d, s, h, drop) {
+export function wearTrouserPoint(spec, fit, wear, left, t, d, s, h, drop, x, z) {
   if (!wear) return null;
   const { memory, crisp, tone } = creasingOf(spec.weave);
   const strength = wear * memory;
@@ -396,10 +464,16 @@ export function wearTrouserPoint(spec, fit, wear, left, t, d, s, h, drop) {
     shade += cuffFade * as;
   }
 
+  // 5. Crumple, deepest where a seated leg folds.
+  const seat = .55 + .45 * max(bell(hipDist / .17), spec.shorts ? 0 : bell(s / .15));
+  const [cl, cs] = crumple(left ? x : -x, d, z, seedOf(spec.weave, 'bottom'));
+  lift += .42 * memory * seat * cl;
+  shade += .42 * memory * seat * cs;
+
   const mask = waistFade * hemFade;
   return {
-    fullness: clamp(mask * .0034 * strength * lift, -.0002, .0052),
-    light: clamp(1 + mask * .095 * wear * tone * shade, .84, 1.08),
+    fullness: clamp(mask * .0064 * strength * lift, -.0004, .0085),
+    light: clamp(1 + mask * .16 * wear * tone * shade, .78, 1.1),
   };
 }
 
@@ -414,7 +488,7 @@ export function wearSkirt(figure, geometry, fit, pattern, wear) {
   const { belt, hip, rise, length, yoke } = fit;
   const phase = seedOf(pattern.weave, 'skirt');
   const w = 1 - .22 * crisp;
-  const maxLift = .0032 * strength, shadeAmp = .090 * wear * tone;
+  const maxLift = .0064 * strength, all = .42 * memory, shadeAmp = .16 * wear * tone;
   const p = new Vector3(), n = new Vector3();
   let moved = false;
 
@@ -455,13 +529,17 @@ export function wearSkirt(figure, geometry, fit, pattern, wear) {
       shade += bandFade * gs;
     }
 
+    const free = smoothstep(d, pattern.band + .008, pattern.band + .04) * (1 - smoothstep(d, length - .09, length - .03));
+    const [cl, cs] = crumple(p.x, p.y, p.z, phase);
+    lift += all * free * cl;
+    shade += all * free * cs;
     if (abs(lift) < 1e-5 && abs(shade) < 1e-5) continue;
     moved = true;
-    const shift = clamp(maxLift * lift, -.00035, .0048);
+    const shift = clamp(maxLift * lift, -.0005, .0085);
     n.fromBufferAttribute(normal, i);
     position.setXYZ(i, p.x + n.x * shift, p.y + n.y * shift, p.z + n.z * shift);
     if (color) {
-      const mul = clamp(1 + shadeAmp * shade, .85, 1.08);
+      const mul = clamp(1 + shadeAmp * shade, .78, 1.1);
       color.setXYZ(i, min(1, color.getX(i) * mul), min(1, color.getY(i) * mul), min(1, color.getZ(i) * mul));
     }
   }

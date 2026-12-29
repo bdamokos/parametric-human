@@ -10,6 +10,7 @@ import { hangOver } from '../shared/pocket-aside.mjs';
 import { hemDrop, ruche } from './maternity.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
+import { styling } from './styling-hooks.mjs';
 import { faceOut } from './notions.mjs';
 
 const { abs, sin, cos, hypot, PI, max, min } = Math;
@@ -227,6 +228,11 @@ function* panel(ctx, style, extras) {
     if (style === 'cardigan') {
       lift -= .003 * smoothstep(t, .78, .9);
       lift += .018 * smoothstep(t, .48, .89) * bell((abs(a) - .46) / .42);
+    }
+    if (ctx.wear) {
+      const worn = styling.wearTail(ctx, { x: side * width, y: belt - d, z: middle + face * depth }, d, gap);
+      lift += worn.lift;
+      color = shade(color, worn.light);
     }
     let x = atX ?? side * (width + lift), y = belt - d, z = middle + face * (depth + lift);
     if (ctx.belly) {
