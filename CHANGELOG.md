@@ -22,6 +22,7 @@ Walking and movement:
 - [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue and loads, with a free-float posture at zero gravity.
 - [White cane](docs/solvers.md#white-cane-navigation) travel with `technique: 'constant-contact'`, checks of kerbs and tactile paving before a step, a folding cane, and roller, pencil and ball tips.
 - [Waiting in line](docs/queue.md) with luggage (`parametric-human/solvers/queue`): a case on four casters that rolls along beside its owner (`spinnerCase`), a bag taken up and set down for a step, a deeper lean to look past the line, and a heel clipped by a foot or a case, with both people reacting (`planClip`).
+- [Pedestrian missteps and wheeled-suitcase heel clips](docs/misstep.md) (`parametric-human/solvers/misstep`): mid-stride heel-clip reactions (`heel_clip`), swing-foot toe catches over a curb or lip (`toe_catch`), and rolling-suitcase heel clips with bag wobble, pulling-arm tug, side-step clearance and glance back (`suitcase_clip`), plus companion trailing-person reactions.
 - [Corridor passing](docs/corridor-passing.md) samples local traffic and clearance to steer, turn shoulders and shorten steps. The [motion composer](docs/motion-composer.md) combines a grounded walk with torso, gaze and hand goals.
 - Breath, heartbeat, shoulders and the colour of the face [settle after effort](docs/life.md#getting-the-breath-back) at measured rates, with deep breaths in between (`planRecovery`, `sampleRecovery`).
 

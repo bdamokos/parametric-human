@@ -60,6 +60,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
 | `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
 | `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/misstep` | `MISSTEP_KINDS`, `MISSTEP_LIMITS`, `planMisstep`, `evaluateMisstep`, `createMisstepActor`. See [Missteps and suitcase heel-clips](docs/misstep.md) |
 | `parametric-human/solvers/terrain` | `SURFACES`, `readTerrain`, `createTerrainWalk`, `createTerrainStance`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/athletic` | `createThrow`, `createCatch`, `createJump`, `createStepDown`, `createStretch`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/floor` | `createFloorMotion` |

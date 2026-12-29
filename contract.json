@@ -2189,6 +2189,13 @@
       "createFloorPosture",
       "floorToStand",
       "standToFloor"
+    ],
+    "./solvers/misstep": [
+      "MISSTEP_KINDS",
+      "MISSTEP_LIMITS",
+      "createMisstepActor",
+      "evaluateMisstep",
+      "planMisstep"
     ]
   },
   "presets": {
