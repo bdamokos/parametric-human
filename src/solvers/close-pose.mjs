@@ -200,6 +200,17 @@ function stand(person, now, t) {
   return lean;
 }
 
+// Where every joint of a figure is, and all of them there again.
+const jointsOf = human => [human.root, ...human.skeleton.bones].flatMap(joint => [...joint.position.toArray(), ...joint.quaternion.toArray(), ...joint.scale.toArray()]);
+function putBack(human, joints) {
+  [human.root, ...human.skeleton.bones].forEach((joint, k) => {
+    joint.position.fromArray(joints, 10 * k);
+    joint.quaternion.fromArray(joints, 10 * k + 3);
+    joint.scale.fromArray(joints, 10 * k + 7);
+  });
+  human.root.updateMatrixWorld(true);
+}
+
 const armBones = (human, side) => human.skeleton.bones.filter(({ name }) => new RegExp('^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_.*' + side[0] + '$').test(name));
 
 // Keep the signed elbow direction from the track. Blend the anatomical wrist
@@ -1088,10 +1099,19 @@ function* planning(a, b, options) {
     yield;
   }
   const plan = { kind, duration, at: { x, z, yaw }, people, script, track, shift: [v(), v()], anchors: [{}, {}], values: [{}, {}], height: H };
-  const t = script.contact, bodies = function* () {
+  // The bodies at the moment of contact. One that is asked to stand as it stands
+  // already takes its arms back and keeps the rest, clothes and all.
+  const t = script.contact, stood = [], bodies = function* () {
     const now = read(plan, t);
     for (const [i, person] of people.entries()) {
-      stand(person, now[i], t);
+      const as = JSON.stringify(now[i]), { human } = person;
+      if (stood[i]?.as === as) {
+        putBack(human, stood[i].joints);
+        drapes.get(human.skeleton)?.sleeves();
+      } else {
+        stand(person, now[i], t);
+        stood[i] = { as, joints: jointsOf(human) };
+      }
       yield;
     }
     return now;
@@ -1288,18 +1308,8 @@ export function evaluateClosePose(plan, t) {
 function poseClose(plan, t, ahead = false, stood) {
   const time = clamp(t, 0, plan.duration), now = read(plan, time), hands = [{}, {}];
   const lean = stood?.lean ?? plan.people.map((person, i) => stand(person, now[i], time));
-  if (stood) {
-    const joints = plan.people.map(({ human }) => [human.root, ...human.skeleton.bones]);
-    if (stood.lean) joints.forEach((list, i) => {
-      list.forEach((joint, k) => {
-        joint.position.fromArray(stood.joints[i], 10 * k);
-        joint.quaternion.fromArray(stood.joints[i], 10 * k + 3);
-        joint.scale.fromArray(stood.joints[i], 10 * k + 7);
-      });
-      list[0].updateMatrixWorld(true);
-    });
-    else Object.assign(stood, { lean, joints: joints.map(list => list.flatMap(joint => [...joint.position.toArray(), ...joint.quaternion.toArray(), ...joint.scale.toArray()])) });
-  }
+  if (stood?.lean) plan.people.forEach(({ human }, i) => putBack(human, stood.joints[i]));
+  else if (stood) Object.assign(stood, { lean, joints: plan.people.map(({ human }) => jointsOf(human)) });
   const settle = (i, start, guide) => {
     const person = plan.people[i];
     for (const side of sides) {
