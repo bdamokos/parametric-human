@@ -3,7 +3,7 @@ import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
 import { accentColor } from '../shared/trim.mjs';
 import { upper } from './upper.mjs';
-import { foldedNeck } from './roll-neck.mjs';
+import { fitNeck, foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
 import { band as hemBand } from './knit-hem.mjs';
 import { includePatterns } from './patterns.mjs';
@@ -235,8 +235,8 @@ export const knits = includePatterns({
     ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
-    ease: .009, extend: tails('sweater'), decorate: foldedNeck,
+    collared: true, color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: -.002,
+    ease: .009, extend: tails('sweater'), decorate: foldedNeck, finishDetails: fitNeck,
   }),
   cardigan: upper({
     color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,

@@ -67,6 +67,8 @@ export function upper(spec) {
         yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = body.geometry.index.array.slice();
         const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
+        // Inside a deep opening one sees the skin at the front, `throat` metres further down.
+        const ahead = z => spec.throat ? MathUtils.smoothstep(z, 0, .03) : 0;
         function cover(p, i) {
           if (arm(i)) return length(p);
           const z = p.z - neck.z;
@@ -75,7 +77,7 @@ export function upper(spec) {
           if (collar > 0 && chin(i)) collar = -collar;
           // The sides of a V are steep: the same way under the cloth is a longer way down.
           const steep = plunge > 0 ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
-          atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
+          atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep + (spec.throat ?? 0) * ahead(z) ? 2 : 0;
           return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, worn, belly, dip, parts: Boolean(parts) };
@@ -115,6 +117,8 @@ export function upper(spec) {
         // One can look a long way into a cuff. A watch draws it back further.
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
+        // The skin seen in a deep opening stays closer to its place.
+        const share = i => atNeck[i] === 2 ? MathUtils.lerp(.5, .3, ahead(body.geometry.attributes.position.getZ(i) - neck.z)) : .5;
         yield;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           beneath: i => atNeck[i] === 2,
@@ -122,7 +126,7 @@ export function upper(spec) {
           // the crook. Tuck its covered end deeper under a long sleeve.
           // Skin that runs on under a neckline as far as a full upper chest
           // or a broad shoulder would come through the cloth there.
-          tuck: i => Math.min(depth[i] * .5, atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
+          tuck: i => Math.min(depth[i] * share(i), atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
             : level && long && arm(i) ? .028 : .015),
         }));
         if (long) slim(body, i => arm(i) ? depth[i] : 0);
