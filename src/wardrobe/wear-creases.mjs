@@ -73,11 +73,12 @@ function creasePair(u, v, span, width, slope, bow, amp) {
 // cloth keeps them after a day of sitting and leaning. It is a field in space,
 // so it runs on across seams. Returns the lift (0 to about 1.3) and its shade.
 const directions = [
-  { k: [.32, .92, .24], length: .050, offset: .4, mask: [11, 19, 14] },
-  { k: [-.55, .74, -.39], length: .061, offset: 2.1, mask: [-17, 12, 21] },
-  { k: [.78, .28, -.56], length: .073, offset: 4.4, mask: [15, -21, 9] },
+  { k: [.32, .92, .24], length: .068, offset: .4, mask: [11, 19, 14] },
+  { k: [-.55, .74, -.39], length: .083, offset: 2.1, mask: [-17, 12, 21] },
+  { k: [.78, .28, -.56], length: .097, offset: 4.4, mask: [15, -21, 9] },
 ];
-const crest = x => (1 - abs(sin(x))) ** 3;
+// Half a ridge is 10 to 15 mm wide, as fine as the net of a bodice can carry.
+const crest = x => bell(sin(x) / .48);
 function crumple(x, y, z, phase) {
   const bend = .7 * sin(23 * x + 17 * y - 13 * z + 9 * phase) + .5 * sin(37 * y - 19 * x + 29 * z);
   let lift = 0, shade = 0;
@@ -87,7 +88,7 @@ function crumple(x, y, z, phase) {
     const at = PI / length * (k[0] * x + k[1] * y + k[2] * z) + bend + offset + 7 * phase;
     const ridge = run * crest(at);
     lift += ridge;
-    shade += .55 * ridge - .75 * run * crest(at - .55);
+    shade += .55 * ridge - .6 * run * crest(at - .85);
   }
   return [lift, shade];
 }

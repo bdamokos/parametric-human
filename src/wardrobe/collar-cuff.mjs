@@ -2,7 +2,7 @@
 // `enableWardrobeStyling()` so the default bundle stays unchanged.
 import { Color, MathUtils, Vector3 } from 'three';
 import { made } from '../shared/pose-grid.mjs';
-import { pressStud, shade } from './coat-details.mjs';
+import { overlapSide, pressStud, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
 import { neckRadius } from './coat-lapel-shirt.mjs';
@@ -161,18 +161,25 @@ export function poppedCasualCollar(ctx, { start, cloth, thread }) {
   const { grid, level, simple } = ctx;
   const fine = !level && !simple, cols = fine ? 32 : 18, rows = fine ? 12 : 7;
   const at = collarEdge(ctx), depth = .0030, parted = Boolean(ctx.open);
-  function stand(a, v) {
+  function stand(a, v, inside = 0) {
     const p = at(a, .018 * (1 - v), .0038);
     p.y += .007 * v;
-    return p.addScaledVector(radial(a), .002 * v);
+    return p.addScaledVector(radial(a), .002 * v - inside);
   }
+  // Undone, the band runs on to the edge of each front. That lies to one side of
+  // the middle, as the fronts lap.
+  const lap = parted ? ctx.spec.fastening.line(.4, overlapSide(ctx)) * ctx.shoulder.x / .18 : 0;
+  const edge = parted ? atan2(lap, at(0, 0, 0).z - ctx.neck.z) : 0;
   const emit = (side, fn) => parted && ctx.on ? ctx.on(side, fn) : fn();
   if (!parted) {
     grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
   }
   for (const s of [-1, 1]) emit(s, () => {
     if (parted) {
-      grid(cols, 5, (u, v) => stand(s * lerp(start, PI, u), v), (_, v) => shade(cloth, !v ? .68 : .91));
+      const from = edge + s * .03;
+      grid(cols, 5, (u, v) => stand(lerp(from, s * PI, u), v), (_, v) => shade(cloth, !v ? .68 : .91));
+      grid(cols, 2, (u, v) => stand(lerp(from, s * PI, u), 1, depth * v), (_, v) => shade(cloth, .91 - .3 * v));
+      grid(2, 5, (u, v) => stand(from, v, depth * u), u => shade(cloth, .91 - .3 * u));
     }
     const leaf = (u, v, h = 0) => {
       const t = u * (.50 + .50 * u), a = lerp(start, PI, t), angle = s * a, dir = radial(angle);
