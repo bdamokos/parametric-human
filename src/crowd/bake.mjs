@@ -358,7 +358,8 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     human.setPose(reference);
     restore();
   }
-  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => Math.max(u, held.has(v) ? .25 : dense.laps?.has(v) ? .1 : 0)), { weights, label } = carry(dense, soup, rays, stand, limit);
+  // A shirt that is loose under a coat still lies before the chest.
+  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => Math.max(layer[v] > 2 ? .7 * u : u, held.has(v) ? .25 : dense.laps?.has(v) ? .1 : 0)), { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),

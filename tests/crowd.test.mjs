@@ -1499,6 +1499,19 @@ test('a leg counts as covered where a jacket hangs over it, and only there', () 
   assert.ok(Math.min(...seen) > 200, `${seen}`);
 });
 
+test('nothing of the body lies on a loose shirt under an open coat', () => {
+  // The dark surface that closes the body under a coat came out over the shirt
+  // between them, and showed as black patches beside the lapels.
+  const body = new CylinderGeometry(.13, .13, 1, 48, 40).translate(0, .5, 0), shirt = new CylinderGeometry(.15, .15, .6, 48, 24, true).translate(0, .6, 0), coat = new CylinderGeometry(.19, .19, .7, 48, 28, true, .5, 2 * Math.PI - 1).translate(0, .6, 0);
+  const position = [], normal = [], index = [], layer = [];
+  [[body, 0], [shirt, 3], [coat, 2]].forEach(([g, l]) => { const from = position.length / 3; position.push(...g.attributes.position.array); normal.push(...g.attributes.normal.array); index.push(...Array.from(g.index.array, v => v + from)); layer.push(...Array(g.index.count / 3).fill(l)); });
+  const soup = { position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index), layer: Uint8Array.from(layer), part: new Uint8Array(index.length / 3), parts: [{}] }, mesh = shell(soup, createRays(soup), stopper(soup), { size: .008 });
+  const out = [0, 0, 0, 0];
+  mesh.layer.forEach((l, v) => { const [x, y, z] = mesh.position.subarray(3 * v, 3 * v + 3); if (y > .4 && y < .8) out[l] = Math.max(out[l], Math.hypot(x, z)); });
+  assert.ok(out[3] > .14 && out[2] > .18, `shirt and coat reach ${out[3]} and ${out[2]} m from the middle`);
+  assert.ok(out[0] < .155, `the body reaches ${out[0]} m from the middle, the shirt .15 m`);
+});
+
 test('a jacket that rests on the trousers comes away from them at its hem', () => {
   // Shells that made one surface of both drew triangles 15 cm long from the hem
   // to the thigh as soon as the leg swung forward.
@@ -1565,6 +1578,16 @@ test('a coat buttoned to the hips opens below the last button in a stride', () =
   }
   assert.ok(edges > 30 && apart > .06, `${edges} edges in front, the leg moves them ${apart} m`);
   assert.ok(most < .02, `triangles between the fronts grow by ${most} m`);
+  // What lies behind the slit goes all the way up, or the sky shows through it.
+  const at = Float32Array.from({ length: position.length }, (_, i) => place(Math.floor(i / 3))[i % 3]), rays = createRays({ position: at, index }), gaps = [];
+  for (const turn of [-.8, -.4, 0, .4, .8]) for (let y = .47; y < .75; y += .02) for (let x = -.1; x <= .1; x += .01) {
+    const [dx, dz] = [-Math.sin(turn), -Math.cos(turn)], hit = rays.cast(x - dx, y, .15 - dz, dx, 0, dz, 3, t => {
+      const [a, b, c] = [0, 1, 2].map(k => 3 * index[3 * t + k]), [ux, uy, uz, vx, vy, vz] = [b, c].flatMap(v => [0, 1, 2].map(k => at[v + k] - at[a + k]));
+      return (uy * vz - uz * vy) * dx + (ux * vy - uy * vx) * dz < 0;
+    });
+    if (!hit) gaps.push([turn, x, y].map(v => v.toFixed(2)).join(' '));
+  }
+  assert.deepEqual(gaps, []);
 });
 
 test('the buckle on a strap swings with the strap, the buttons of the same metal stay on the dress', () => {

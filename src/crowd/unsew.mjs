@@ -93,7 +93,7 @@ export function partSheets(soup, rays, mesh, moments) {
  * marked in the layers of the `soup`, so that everything that looks for what
  * lies beneath a point finds its own sheet.
  */
-export function unsew(soup, rays, mesh, { upper, lower, own, close }) {
+export function unsew(soup, rays, mesh, { upper, lower, own, close, slit }) {
   const normal = vertexNormals(mesh), { position: D, index: I, layer } = mesh, n = layer.length, over = own | flags.upper, below = own | flags.lower;
   const look = (at, way, takes, from = start) => rays.cast(...at.map((x, k) => x + from * way[k]), ...way.map(x => -x), reach, takes), spot = v => Array.from(D.subarray(3 * v, 3 * v + 3)), wayOf = v => Array.from(normal.subarray(3 * v, 3 * v + 3));
   // 1 where the upper sheet lies outside, 2 where the lower one does.
@@ -175,6 +175,9 @@ export function unsew(soup, rays, mesh, { upper, lower, own, close }) {
   const out = { ...mesh, position: Float32Array.from([...D, ...added.position]), index: Uint32Array.from(index), ...Object.fromEntries(each.map(key => [key, mesh[key].constructor.from([...mesh[key], ...added[key]])])) };
   side.forEach((s, v) => { if (s) out.shows[v] = s === 1 ? over : below; });
   for (const t of mixed) for (const v of corners(t)) out.wall[v] = 1;
+  // Through the slit and between the legs one sees the inside of the back.
+  const top = Math.max(...slit.map(p => p[1])) + band;
+  out.layer.forEach((l, v) => { if (l === own && out.position[3 * v + 1] < top) out.wall[v] = 1; });
   out.laps = new Set(twins.values());
   return out;
 }
