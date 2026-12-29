@@ -105,8 +105,8 @@ const lip = spot => {
   const { x, down } = spot;
   return Math.min(down - (49 + .011 * x * x + 2 * (1 - smoothstep(x, 0, 7))), lipMargin(spot), 33 - x);
 };
-const jaw = ({ x, down, z }, line = cheekLine) => Math.min(down - line(z), x < 31 ? down - mouthLine(x) : Infinity,
-  123 - .009 * x * x - down, z + 26 + .48 * x, z + 59);
+const jaw = ({ x, down, z, temple }, line = cheekLine) => Math.min(down - line(z) + 8 * temple, x < 31 ? down - mouthLine(x) : Infinity,
+  123 - .009 * x * x - down, z + 26 + .48 * x + 7 * temple, z + 59 + 10 * temple);
 // Slow variation over the skin, from -1 to 1. It follows the signed position,
 // so the two sides of the face never match.
 const wave = ({ across, height, z }, scale, phase = 0) => (Math.sin((across + .4 * z) * scale + phase + 1.7 * Math.sin(height * scale * .61 + phase))
@@ -119,13 +119,13 @@ const jawSweep = x => -.25 * smoothstep(x, 0, 40);
 // Comb the tips sideways along the lower edge so the roots can reach up to
 // the lip without long tips lying across the opening.
 const longLip = (spot, length) => {
-  const { x } = spot, low = 1 - smoothstep(lipMargin(spot), 0, 7);
+  const { x } = spot, low = 1 - smoothstep(lipMargin(spot), 0, 7), corner = smoothstep(x, 17, 30);
   return {
-    growth: smoothstep(lip(spot), -1.5, 3),
-    length: length * (.86 + .14 * smoothstep(x, 1, 13)) * (1 + .14 * wave(spot, .6)) * (1 - .36 * low),
-    sweep: .09 + .85 * smoothstep(x, 1, 16) - .65 * smoothstep(x, 20, 32) + .64 * low,
+    growth: smoothstep(lip(spot), -1.5, 3) * (1 - .68 * corner),
+    length: length * (.86 + .14 * smoothstep(x, 1, 13)) * (1 + .14 * wave(spot, .6)) * (1 - .36 * low) * (1 - .53 * corner),
+    sweep: .09 + .85 * smoothstep(x, 1, 16) - .8 * corner + .64 * low * (1 - corner),
     stray: .7,
-    lift: [.09, .22], width: [.36, .36], shade: 1 + .12 * wave(spot, .9),
+    lift: [.09, .19], width: [.25, .38], shade: 1 + .15 * wave(spot, .9),
   };
 };
 // A broad fringe of progressively shorter, finer hairs, with skin showing
@@ -147,7 +147,7 @@ const profiles = {
       const { x, down } = spot, look = { stray: .8, lift: [.1, .26], width: [.4, .5], shade: 1 + .1 * wave(spot, .7) };
       if (onLip(x, down)) return { growth: smoothstep(lip(spot), -2, 3), length: 7, sweep: lipSweep(x), ...look };
       const edge = Math.min(jaw(spot), down + 15);
-      return { ...fringe(edge, 1), length: 5.5 + 4 * smoothstep(down, 68, 105), sweep: jawSweep(x), ...look };
+      return { ...fringe(edge, 1), length: (5.5 + 4 * smoothstep(down, 68, 105)) * (1 - .22 * spot.temple), sweep: jawSweep(x), ...look };
     },
   },
   stubble: {
@@ -164,7 +164,7 @@ const profiles = {
     },
   },
   moustache: {
-    lods: cards(3.2, .9),
+    lods: cards(2.45, .76),
     grow: spot => onLip(spot.x, spot.down) ? longLip(spot, 9.5) : undefined,
   },
   // A few long, soft hairs, most of them at the corners of the upper lip and under the chin.
@@ -200,7 +200,7 @@ const profiles = {
       const low = smoothstep(down, 50, 104), chin = low * smoothstep(z, -8, 18);
       return {
         ...fringe(edge, .52),
-        length: (8.5 + 6.5 * low + 8 * chin) * (1 + .14 * wave(spot, .5)),
+        length: (8.5 + 6.5 * low + 8 * chin) * (1 + .14 * wave(spot, .5)) * (1 - .35 * spot.temple),
         sweep: -.3 * smoothstep(x, 4, 40) + .22 * wave(spot, .45), comb: -.3 + .5 * chin, stray: .85,
         lift: [.09, .26], width: [.46, .5], shade: 1 + .13 * wave(spot, .6),
       };
@@ -261,14 +261,17 @@ export const facialHairCatalog = [
 function locate(point, normal, female, reach = 133) {
   const side = Math.sign(point.x), { x, y, z } = female ? onMale({ x: Math.abs(point.x), y: point.y, z: point.z }) : { x: Math.abs(point.x), y: point.y, z: point.z }, down = -y;
   const upper = onLip(x, down), facing = normal.x * side + normal.z;
+  // Follow the skin back to the temple. The short hairs there overlap the
+  // sideburn above it, before the edge sweeps down and forward on the cheek.
+  const temple = smoothstep(x, 47, 59) * smoothstep(-z, 26, 48) * (1 - smoothstep(down, 40, 77));
   // The skin between the philtrum and vermilion faces up as it rounds over
   // the lip. Further down, keep the separate test for the underside of the jaw.
-  if (down < -20 || down > reach || z < -60 || x > 73 ||
+  if (down < -20 - 8 * temple || down > reach || z < -60 - 10 * temple || x > 73 + 3 * temple ||
     (upper ? facing < .43 || z < Math.min(26, 27.5 - .61 * x) : facing - normal.y < .45)) return;
   // The mapped mouth corners are wider than the male outline. Leave room
   // for them on the female base, including when a beard is grown hair by hair.
   if (female && x < 29 && down > Math.min(70, 64.5 + .015 * x * x) && down < Math.max(76, 80 - .0125 * x * x)) return;
-  const spot = { x, down, z, across: female ? side * x : point.x, height: down };
+  const spot = { x, down, z, temple, across: female ? side * x : point.x, height: down };
   // Let the outline wander, more on the cheeks than around the mouth.
   const stroll = .9 + 3.3 * smoothstep(x, 24, 46);
   spot.down += stroll * (.7 * wave(spot, .13, 1) + .45 * wave(spot, .47, 2));
@@ -324,12 +327,13 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
     lift: lift[0] + lift[1] * random(),
     width: (narrow + wide * random()) * finer * (.24 + .76 * growth),
     front: (1 - smoothstep(spot.x, 13, 26)) * smoothstep(spot.z, -14, 2),
+    temple: spot.temple,
     tone: shade * (.55 + .96 * random()), warm: 1, bend: 0, roll: 0,
   };
   // Cards bow sideways, twist and thin out towards the edge of the beard.
   if (!fine) return strand;
   return {
-    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.96 + .56 * random()),
+    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.84 + .95 * random() ** 1.8),
     warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
     // The tufts between single hairs are small ones.
     lane: clamp(Math.floor(4 * (1 - growth * filled) + 1.3 * random()), Math.min(SINGLE - 1, Math.ceil(5 * thin)), full ? SINGLE : SINGLE - 1), slice: random(), flip: random() < .5,
@@ -363,14 +367,16 @@ function scatter(body, { eyes, family }, profile, { density, shape, radius }, { 
       const strand = groom(p, normal, family === 'female', random, profile, fine, amount);
       // No hair grows through a scar, and an illness can take some or all of it.
       if (!strand || lost && random() < lost || bald?.(p.multiplyScalar(.001).add(centre), true)) continue;
-      // Both bases carry the same lip border on the face chart. Use it at the
-      // roots, where the outline in millimetres can miss the corners.
-      if (uv && uv1 && face.a.y < -40 && face.a.y > -90) {
+      // The face chart keeps roots off the lips and ear as the outlines
+      // follow the upper lip and temple on both bases.
+      if (uv && uv1 && face.a.y > -90) {
         const x = u * uv.getX(a) + v * uv.getX(b) + w * uv.getX(c);
         const y = u * uv.getY(a) + v * uv.getY(b) + w * uv.getY(c);
         if (onHead(x, y)) {
-          const [across, down] = chartAt(x, y), lip = Math.max(0, 1 - (across / .072) ** 2) ** .6;
-          if (Math.abs(across) < .072 && down > .582 - .043 * lip && down < .582 + .036 * lip) continue;
+          const [across, down] = chartAt(x, y), side = Math.abs(across);
+          const lip = Math.max(0, 1 - (side / .072) ** 2) ** .6;
+          if (down > .582 - .043 * lip && down < .582 + .036 * lip) continue;
+          if (Math.hypot((side - .478) / .05, (down - .375) / .085) < 1) continue;
         }
       }
       if (white) strand.pale = white(bald ? p : p.multiplyScalar(.001).add(centre), true);
@@ -412,13 +418,15 @@ function bindHair(mesh, body, meta, profile, lod, grey, pigment, skin, lost, amo
       strand.shade = tint.map((value, k) => lerp(value, silver[k] * light, pale));
     }
   }
-  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, whole, shade: [red, green, blue] = [1, 1, 1] } of strands) {
+  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, whole, temple, shade: [red, green, blue] = [1, 1, 1] } of strands) {
     const first = colors.length / 3;
     // A card shows as much of the atlas lane as it is wide, so that fibres
     // keep one thickness and few cards share a pattern.
     const span = whole ? 1 : clamp(width * radius / .0013, .25, 1), centre = .5 + (slice - .5) * (1 - span);
+    // At the temple silver facial hairs catch the light beside the sideburns.
+    const light = map ? tone * (1 + .46 * temple * smoothstep(grey, .04, .52)) : tone;
     for (const [t, side, , shade] of points) {
-      colors.push(tone * shade * warm * red, tone * shade * green, tone * shade / warm * blue);
+      colors.push(light * shade * warm * red, light * shade * green, light * shade / warm * blue);
       if (mesh.material.map) uv.push((lane + centre + (flip ? -.5 : .5) * span * Math.sign(side)) / 4, t);
     }
     for (const i of faces) indices.push(first + i);

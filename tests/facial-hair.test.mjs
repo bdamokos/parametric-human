@@ -151,6 +151,26 @@ test('moustache and full beard grow across the philtrum and its recessed flanks'
   }
 });
 
+test('trim and full beard reach the temple behind the cheek band, with finer hair at the back', () => {
+  const normal = new Vector3(.94, 0, .34).normalize();
+  for (const id of ['trim', 'full_beard']) {
+    const at = (down, z) => beardHair(new Vector3(61, -down, z), normal, false, { id });
+    const front = at(34, -55), behind = at(29, -64);
+    assert.ok(behind?.growth > 0 && behind.growth < front.growth, id);
+    assert.ok(behind.length < front.length, id);
+    assert.equal(at(29, -72), undefined);
+  }
+});
+
+test('moustache ends have less growth and shorter hairs than the middle', () => {
+  const normal = new Vector3(.2, .3, .92).normalize();
+  for (const id of ['moustache', 'goatee', 'full_beard']) {
+    const middle = beardHair(new Vector3(12, -55, 22), normal, false, { id });
+    const end = beardHair(new Vector3(27, -63, 18), normal, false, { id });
+    assert.ok(end.growth < .6 * middle.growth && end.length < .7 * middle.length, id);
+  }
+});
+
 test('beard layers leave the skin shader and vertex layout within the same budget', () => {
   const base = syntheticHuman(), plain = assembleHuman(base), withHair = assembleHuman(base, { facialHair: 'stubble' });
   try {
