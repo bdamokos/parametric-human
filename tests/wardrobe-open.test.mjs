@@ -7,11 +7,12 @@ import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { sight } from './support/open-front.mjs';
+import { placed } from './support/showing.mjs';
 
 enableWardrobeStyling();
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 480;
-const dress = async (family, wardrobe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level: 'preview' });
+const dress = async (family, wardrobe, level = 'preview') => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level });
 
 // How much of the top comes through the coat, in cm², seen from `turn` degrees
 // to the wearer's left: where it is in front and the outer side of the coat
@@ -121,6 +122,23 @@ test('a collar beneath an open coat is whole or turned in', { skip: !folder }, a
     const figure = await dress('female', [{ id: coat, open: 1 }, top, 'chinos']), drawn = collarDrawn(figure);
     figure.dispose();
     assert.ok(Math.abs(drawn - share) < .03, `${top} beneath a ${coat}: ${(100 * drawn).toFixed(0)} % of the collar is drawn`);
+  }
+});
+
+// The front of the skirt can begin a little below the waist. Taken for the edge, the
+// side of the coat was drawn to the front there and hung torn from the waist.
+test('the front of an open cardigan runs on across the waist', { skip: !folder }, async () => {
+  for (const top of ['basic_top', 'western_shirt']) {
+    const figure = await dress('female', [{ id: 'cardigan', open: 1 }, top, 'chinos'], 'live');
+    const shell = figure.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear'), at = placed(shell), { array } = shell.geometry.index;
+    const waist = figure.bones.spine_01.matrixWorld.elements[13];
+    let longest = 0;
+    for (let k = 0; k < array.length; k++) {
+      const a = 3 * array[k], b = 3 * array[k % 3 < 2 ? k + 1 : k - 2];
+      if (Math.abs(at[a + 1] - waist) < .12) longest = Math.max(longest, Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]));
+    }
+    figure.dispose();
+    assert.ok(longest < .04, `over a ${top}: a thread ${(100 * longest).toFixed(1)} cm long`);
   }
 });
 

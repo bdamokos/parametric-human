@@ -268,6 +268,9 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       const r = round((high - position.getY(i)) / pitch), x = s * position.getX(i);
       if (r >= 0 && r <= rows && position.getZ(i) > axis && x > 0) at[r] = min(at[r], x);
     }
+    // A front that dips at the top of its piece leaves only the side of it up there.
+    // The edge goes on from below.
+    for (let r = rows; r--;) if (abs(at[r] - at[r + 1]) > .03 || !isFinite(at[r])) at[r] = at[r + 1];
     return y => {
       const v = clamp((high - y) / pitch, 0, rows), a = floor(v), b = min(rows, a + 1);
       return isFinite(at[a]) && isFinite(at[b]) ? lerp(at[a], at[b], v - a) : NaN;
