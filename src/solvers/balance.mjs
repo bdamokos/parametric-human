@@ -42,7 +42,8 @@ const EDGE = .035, LEAN = .07, HELD = .4, HANG = .12, FULL = .5, SETTLE = 1.5;
 // The most of a push that the hands take together.
 const MOST = .7;
 // A step comes when the body, as far as the person can feel it by now, would come to rest
-// `late` metres beyond the shoes, or without a hold as soon as the trunk is `bent`. Seconds
+// `late` metres beyond the shoes, or without a hold as soon as the trunk is `bent`. While
+// nothing pushes, a hand on its hold steadies the body up to `held` beyond them. Seconds
 // from the decision to lift-off, `soon` at least, and in the air, with so much more for each
 // metre. The foot lands
 // `past` the place where the body would come to rest, and never leaves the feet
@@ -51,7 +52,7 @@ const MOST = .7;
 // are, unless they are `wide` or `long` apart, or `still` metres further from each
 // other than at first when nothing pushes. While a push up to `lasting` goes on
 // evenly, one foot comes closer by the share `closer` of the way.
-const STEP = { ready: .28, soon: .08, air: .2, quick: .035, longer: .08, rest: 1, late: .02, bent: .15, most: .6, least: .08, past: .04, apart: .72, pushed: .4, wide: .42, long: .45, still: .24, lasting: 1.4, closer: .6, strong: [2, 3.2], fast: [.9, 1.4], stretch: [.1, .3, .3, .3], widen: .14, under: .38, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
+const STEP = { ready: .28, soon: .08, air: .2, quick: .035, longer: .08, rest: 1, late: .02, held: .05, bent: .15, most: .6, least: .08, past: .04, apart: .72, pushed: .4, wide: .42, long: .45, still: .24, lasting: 1.4, closer: .6, strong: [2, 3.2], fast: [.9, 1.4], stretch: [.1, .3, .3, .3], widen: .14, under: .38, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
 // Seconds in which the body goes over to where it stands from then on.
 const OVER = { step: .12, back: .5, walk: .12 };
 // Seconds in which an arm on a hold gets used to a new place.
@@ -330,6 +331,7 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
     const news = [0, 1].map(k => a[k] - known[k]), sudden = smooth((Math.hypot(...news) / DELAY - SUDDEN[0]) / (SUDDEN[1] - SUDDEN[0]));
     const told = move ? out.gap : against(stand, ...aim.map((q, k) => q + sudden * news[k] / w2)).gap;
     inner = out.gap;
+    const firmly = held && !off && Math.hypot(...felt) < .5;
     if (off) {
       const { arm } = holds[0], [x, z] = shoulder(holds[0], [c[0] - start[0], c[1] - start[1]], turn, base), far = Math.hypot(arm.x - x, arm.z - z);
       const steady = !move && t - calm > HAND.steady && out.gap < -.015 && Math.hypot(...v) < .15 && far < arm.reach - HAND.near - near && far > arm.near;
@@ -349,7 +351,7 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
         move = null; calm = t;
       }
       // A new push puts off the way back.
-      else if (move.back && !move.walk && t < move.lift && out.gap > (Math.hypot(...felt) < .5 ? -.01 : -.03)) { steps.pop(); move = null; goal = middle(now); calm = t; }
+      else if (move.back && !move.walk && t < move.lift && out.gap > (firmly ? STEP.held : Math.hypot(...felt) < .5 ? -.01 : -.03)) { steps.pop(); move = null; goal = middle(now); calm = t; }
       // Who has caught the balance meanwhile stays put.
       else if (t >= move.lift && !move.to && out.gap < -STEP.late) { steps.pop(); move = null; }
       else if (t >= move.lift && !move.to) {
@@ -369,11 +371,12 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
         move.up = true; move.pushed = pushed;
       } else if (move.back && t >= move.lift && !move.up) {
         const one = hull(corners(now[move.side === 'left' ? 'right' : 'left'], inside));
-        // The foot leaves the floor once the other one has the weight.
-        if (against(one, p.x, p.z).gap > (move.trail ? STEP.loaded : STEP.eased)) { move.lift += dt; move.land += dt; } else { move.up = true; stand = one; }
+        // The foot leaves the floor once the other one has the weight, or the body is over it
+        // and the arm holds the rest.
+        if (Math.min(against(one, p.x, p.z).gap, firmly ? against(one, ...c).gap : Infinity) > (move.trail ? STEP.loaded : STEP.eased)) { move.lift += dt; move.land += dt; } else { move.up = true; stand = one; }
       }
     } else if (stepping && t < duration - STEP.ready - STEP.air) {
-      if (told > (!held && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) {
+      if (told > (firmly ? STEP.held : !held && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) {
         const [later, further, other] = changes[made++] ?? [0, 0], lift = t + Math.max(STEP.soon, (t - calm < .5 && told > (hurry ? 0 : .1) ? .12 : STEP.ready) + later);
         move = { side: null, from: null, to: null, told: t, lift, land: lift + STEP.air, further, other, made: made - 1 };
       }
@@ -384,10 +387,11 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
         const other = now[move.side === 'left' ? 'right' : 'left'];
         goal = [other.x, other.z + (shoe.heel + shoe.toe) / 2]; over = OVER.step;
       }
-      else if (t - calm > STEP.rest && out.gap < -.01 && Math.hypot(...v) < .1 && Math.hypot(...felt) < STEP.lasting && Math.hypot(known[0] - felt[0], known[1] - felt[1]) < .3 && (move = giveBack(now, feet, t, Math.hypot(...felt) < .5 ? null : p, partial && t < duration - 1.5 && steady(motion, t, a)))) {
+      else if (t - calm > STEP.rest && out.gap < (firmly ? .01 : -.01) && Math.hypot(...v) < .1 && Math.hypot(...felt) < STEP.lasting && Math.hypot(known[0] - felt[0], known[1] - felt[1]) < .3 && (move = giveBack(now, feet, t, Math.hypot(...felt) < .5 ? null : p, partial && t < duration - 1.5 && steady(motion, t, a)))) {
         const other = now[move.side === 'left' ? 'right' : 'left'];
-        // Over that foot, but so that it can still hold against the push.
-        goal = [other.x, other.z + (shoe.heel + shoe.toe) / 2].map((q, k) => q + (felt[k] - pushed[k]) / w2 - lean[k]); over = OVER.back / 2;
+        // Over that foot, but so that it can still hold against the push. In a quiet
+        // vehicle the arm gives way, and its pull is gone before the foot is up.
+        goal = [other.x, other.z + (shoe.heel + shoe.toe) / 2].map((q, k) => q + (felt[k] - (1 - quiet) * pushed[k]) / w2 - lean[k]); over = OVER.back / 2;
       }
       if (move) steps.push(move);
     }

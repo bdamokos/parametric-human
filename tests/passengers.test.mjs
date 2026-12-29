@@ -15,6 +15,8 @@ const push = (size, way = 'z', duration = 8) => ({ duration, at: t => ({ x: 0, y
 // Towards `turn` degrees to the left of ahead for so many seconds: a jolt, or a push that lasts.
 const slanted = (size, turn, seconds) => { const up = seconds > 1 ? .4 : .15; return { duration: seconds + 6.6, at: t => { const a = size * (smooth((t - 1) / up) - smooth((t - 1 - seconds) / up)); return { x: a * Math.sin(turn * Math.PI / 180), z: a * Math.cos(turn * Math.PI / 180) }; } }; };
 const human = assembleHuman(syntheticHuman()), holds = ['pole', 'rail', 'strap'];
+// A strap that hangs 3 cm higher than one for this person: a hard brake tears the hand off it.
+const highStrap = () => { const { at: [x, y, z], ...hold } = standHold(human, 'strap'); return { ...hold, at: [x, y + .03, z] }; };
 
 test('a ride gets to its speeds and comes to a stop', () => {
   for (const kind of Object.keys(vehicles)) {
@@ -185,7 +187,7 @@ test('a hard jolt is lived through with a step, and a hand that is torn off take
     const { steps } = planPassenger({ human, motion: slanted(4, turn, .35), hold });
     assert.ok(steps.filter(s => !s.back).length < 4, `${steps.length} steps on ${hold} at ${turn}°`);
   }
-  const motion = slanted(-3.2, 0, 2.4), plan = planPassenger({ human, motion, hold: 'strap' }), [{ lift, reach, hold }] = plan.releases;
+  const motion = slanted(-3.6, 0, 2.4), plan = planPassenger({ human, motion, hold: highStrap() }), [{ lift, reach, hold }] = plan.releases;
   assert.ok(lift > 1 && lift < 2 && reach > 3.4 && hold - reach >= .5 && hold - reach <= .8 && hold < 9, `off at ${lift} s, back from ${reach} to ${hold} s`);
   const { head, hand_r, middle_03_r, thigh_l, calf_l, foot_l, thigh_r, calf_r, foot_r } = human.bones, bent = joints => { const [a, b, c] = joints.map(at); return 180 - a.sub(b).angleTo(c.sub(b)) * 180 / Math.PI; };
   let low = Infinity, tall, knees = 0, last, open = 0;
@@ -203,7 +205,7 @@ test('a hard jolt is lived through with a step, and a hand that is torn off take
   evaluatePassenger(human, plan, 0);
   assert.ok(open > at(hand_r).distanceTo(at(middle_03_r)) + .01, 'the fingers stay closed');
   assert.ok(low < tall - .08 && knees > 50, `the head goes down by ${tall - low} m, and a knee bends ${knees}°`);
-  assert.throws(() => planPassenger({ human, motion, hold: 'strap', letGo: false }), /tears the hand off its hold|even with a hold/);
+  assert.throws(() => planPassenger({ human, motion, hold: highStrap(), letGo: false }), /tears the hand off its hold|even with a hold/);
 });
 
 // Catches a rider who crouches, leans or lifts a foot before a jolt that nobody could know of.
@@ -270,7 +272,7 @@ test('in a hard jolt the hips stay up, and the heel comes up before the ankle be
 
 // Catches a hand that finds its hold again behind the person's back.
 test('the head turns to the hold before the hand goes back to it', () => {
-  const plan = planPassenger({ human, motion: slanted(-3.2, 0, 2.4), hold: 'strap' }), [{ reach, hold }] = plan.releases, { head } = human.bones, turned = () => head.getWorldQuaternion(new Quaternion());
+  const plan = planPassenger({ human, motion: slanted(-3.6, 0, 2.4), hold: highStrap() }), [{ reach, hold }] = plan.releases, { head } = human.bones, turned = () => head.getWorldQuaternion(new Quaternion());
   human.setPose({ surfaceY: 0 }); human.root.quaternion.identity(); human.root.updateMatrixWorld(true);
   const rest = turned().invert(), off = t => { const { hold: { point } } = evaluatePassenger(human, plan, t); return new Vector3(0, 0, 1).applyQuaternion(turned().multiply(rest)).angleTo(point.clone().sub(at(head))) * 180 / Math.PI; };
   const before = off(reach - .7), then = [reach, (reach + hold) / 2, hold].map(off);

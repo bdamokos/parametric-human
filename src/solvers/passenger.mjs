@@ -51,7 +51,9 @@ const STRETCH = .9;
 // leg. An arm that hangs on a strap straightens with it, all the way at the
 // share `soon` of its force.
 // Once the push is steady the knees keep the share `stays` of it.
-const BRACE = .035, HANG = { down: .06, soon: .5 }, STAYS = .05;
+// All of this together stays under the share `soft` of the leg, and it is gone where a step
+// or the hips behind the feet take the body down by the share `sunk` already.
+const BRACE = .035, HANG = { down: .06, soon: .5 }, STAYS = .05, LOW = { soft: .065, sunk: .04 };
 // In a push that is hard to stand through people crouch, by these shares of the leg,
 // and bend the hips by so many radians, of which a share `stays` after the step.
 const CROUCH = { down: .025, bend: .28, stays: .25 };
@@ -327,8 +329,11 @@ function settle(plan, rig) {
   const hangs = plan.hold?.type === 'strap', most = plan.holds.reduce((sum, h) => sum + h.most.x, 0) * (hangs ? HANG.soon : 1), down = lows.map((_, i) => !most ? 0 : (hangs ? HANG.down : BRACE) * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most) * (STAYS + (1 - STAYS) * plan.life.give(Math.min(plan.duration, i * step))));
   const around = (list, i, each) => { for (let k = -near; k <= near; k++) each(list[clamp(i + k, 0, count - 1)], k); };
   const least = lows.map((_, i) => { let low = Infinity; around(lows, i, x => { low = Math.min(low, x); }); return low; });
-  const { life, releases, stood } = plan, spare = Math.min(...plan.holds.map(h => h.spare)), own = lows.map((_, i) => {
-    const t = Math.min(plan.duration, i * step), wish = down[i] + life.stand(t).down * (stood ? 1.6 : 1) + CROUCH.down * rig.legLength * life.crouch(t) * (STAYS + (1 - STAYS) * life.give(t));
+  const { life, releases, stood } = plan, spare = Math.min(...plan.holds.map(h => h.spare)), depth = LOW.soft * rig.legLength, own = lows.map((_, i) => {
+    const t = Math.min(plan.duration, i * step), crouch = CROUCH.down * rig.legLength * life.crouch(t) * (STAYS + (1 - STAYS) * life.give(t));
+    const all = down[i] + life.stand(t).down * (stood ? 1.6 : 1) + crouch, soft = all / (1 + (all / depth) ** 4) ** .25;
+    // Hips that sink anyway go no further down for the push, or the person would sit down.
+    const wish = soft * (1 - smooth((least[0] - least[i]) / (LOW.sunk * rig.legLength)));
     // A hand on a raised hold keeps the body up.
     if (spare === Infinity) return wish;
     const held = spare * Math.tanh(wish / spare), now = graspAt(releases, t);
