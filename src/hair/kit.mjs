@@ -18,7 +18,7 @@ import { feather } from './edge.mjs';
 import { compress, coverFor, pressures, sag, sampledScalp } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
-import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
+import { bodyMaterial, lightness, shade as depthShade, shadeStarted, soften, strandMaterial } from './shading.mjs';
 import { bends, simplify, trim, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -957,6 +957,7 @@ export function defineStyle(id, build, {
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
+          if (part.uv && part.rooted) shadeStarted(mesh, fibres, own);
           if (part.uv && !low && (haze || part.rooted)) soften(mesh, fibres, own, haze);
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.

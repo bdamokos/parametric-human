@@ -4,7 +4,7 @@
 // depth: less light reaches the strands below its surface.
 import { motionShader } from '../shared/hair-motion.mjs';
 import {
-  CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
+  CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshDepthMaterial, MeshDistanceMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
 } from 'three';
 import { edgeOf, rootShader } from './edge.mjs';
 import { atlas, WARMTH } from './fibres.mjs';
@@ -94,6 +94,19 @@ const parting = `
 // edge is then as dense as with sixteen times as many pixels.
 const EDGE = '.33';
 
+// Leave out the hairs of a card that have not started yet.
+function startHairs(shader) {
+  shader.vertexShader = 'attribute vec3 rooted;\nvarying vec3 vRooted;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
+  shader.fragmentShader = 'varying vec3 vRooted;\n' + rootShader + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+      vec2 startTexel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
+      float startLanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
+      if ( vRooted.x > 0.0 ) {
+        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        diffuseColor.a *= hairStarted( rank, startLanes, smoothstep( 1.0, 4.0, max( startTexel.x, .1 * startTexel.y ) ), vRooted );
+      }
+      #include <alphatest_fragment>`);
+}
+
 function compile(shader) {
   const { flow, width, under, motion, white, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
@@ -138,17 +151,7 @@ function compile(shader) {
         diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
       }`);
   }
-  if (flow) {
-    shader.vertexShader = 'attribute vec3 rooted;\nvarying vec3 vRooted;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
-    shader.fragmentShader = 'varying vec3 vRooted;\n' + rootShader + shader.fragmentShader.replace('#include <alphatest_fragment>', `
-      if ( vRooted.x > 0.0 ) {
-        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
-        vec2 texel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
-        float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
-        diffuseColor.a *= hairStarted( rank, lanes, smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) ), vRooted );
-      }
-      #include <alphatest_fragment>`);
-  }
+  if (flow) startHairs(shader);
   if (motion) {
     Object.assign(shader.uniforms, motion);
     shader.uniforms.hairShade = { value: shadeOf(light) };
@@ -258,6 +261,13 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
     // alpha of the canvas, or the page shines through every edge.
     blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
   }), { flow, width, reflection, kind, parted: studio }));
+}
+
+// The shadow of the cards of `mesh`, without the hairs that have not started. On a
+// fair skin it would show a dark comb in front of the hairline.
+export function shadeStarted(mesh, { userData }, own) {
+  userData.casts ??= [new MeshDepthMaterial(), new MeshDistanceMaterial()].map(material => own(Object.assign(material, { onBeforeCompile: startHairs, customProgramCacheKey: () => 'hair started' })));
+  [mesh.customDepthMaterial, mesh.customDistanceMaterial] = userData.casts;
 }
 
 // A pixel has a few samples only, which show the thin hairs at an edge as a
