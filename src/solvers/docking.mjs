@@ -271,6 +271,17 @@ export function solveDocking(bodies, constraints, options = {}) {
         transOffset,
         rotStart,
         joints,
+        jointScale: joints.map(j => {
+          // Keep pelvis and spine calmer than limbs so grounded figures reach with
+          // arms/head instead of leaning their whole body over from the ankles.
+          if (j.isPelvis) return body.rootMode === 'grounded' ? 0.18 : 0.75;
+          if (j.name.startsWith('spine_')) return 0.28;
+          if (j.name.startsWith('thigh_') || j.name.startsWith('calf_') || j.name.startsWith('foot_')) {
+            return body.rootMode === 'grounded' ? 0.45 : 0.9;
+          }
+          return 1.0;
+        }),
+        rootTransScale: body.rootMode === 'grounded' ? 0.45 : 1.0,
         pivots: joints.map(() => new Vector3()),
         axes: Array.from({ length: joints.length * 3 }, () => new Vector3()),
         refPelvis,
@@ -363,9 +374,10 @@ export function solveDocking(bodies, constraints, options = {}) {
     const M = ws.M, J = ws.J;
     if (actor.kind === 'figure') {
       if (actor.allowRoot && ep.site.ancestors.has('pelvis')) {
-        J[rowIdx * M + actor.transOffset] += wMob;
-        J[(rowIdx + 1) * M + actor.transOffset + 1] += wMob;
-        J[(rowIdx + 2) * M + actor.transOffset + 2] += wMob;
+        const wt = wMob * actor.rootTransScale;
+        J[rowIdx * M + actor.transOffset] += wt;
+        J[(rowIdx + 1) * M + actor.transOffset + 1] += wt;
+        J[(rowIdx + 2) * M + actor.transOffset + 2] += wt;
       }
       const sx = ep.worldPos.x, sy = ep.worldPos.y, sz = ep.worldPos.z;
       for (let j = 0; j < actor.joints.length; j++) {
@@ -374,11 +386,12 @@ export function solveDocking(bodies, constraints, options = {}) {
         const col = actor.rotStart + 3 * j;
         const piv = actor.pivots[j];
         const rx = sx - piv.x, ry = sy - piv.y, rz = sz - piv.z;
+        const wj = wMob * actor.jointScale[j];
         for (let k = 0; k < 3; k++) {
           const ax = actor.axes[3 * j + k];
-          J[rowIdx * M + col + k] += wMob * (ax.y * rz - ax.z * ry);
-          J[(rowIdx + 1) * M + col + k] += wMob * (ax.z * rx - ax.x * rz);
-          J[(rowIdx + 2) * M + col + k] += wMob * (ax.x * ry - ax.y * rx);
+          J[rowIdx * M + col + k] += wj * (ax.y * rz - ax.z * ry);
+          J[(rowIdx + 1) * M + col + k] += wj * (ax.z * rx - ax.x * rz);
+          J[(rowIdx + 2) * M + col + k] += wj * (ax.x * ry - ax.y * rx);
         }
       }
     } else if (actor.kind === 'object') {
@@ -409,11 +422,12 @@ export function solveDocking(bodies, constraints, options = {}) {
         const entry = actor.joints[j];
         if (!ep.site.ancestors.has(entry.name)) continue;
         const col = actor.rotStart + 3 * j;
+        const wj = wMob * actor.jointScale[j];
         for (let k = 0; k < 3; k++) {
           const ax = actor.axes[3 * j + k];
-          J[rowIdx * M + col + k] += wMob * ax.x;
-          J[(rowIdx + 1) * M + col + k] += wMob * ax.y;
-          J[(rowIdx + 2) * M + col + k] += wMob * ax.z;
+          J[rowIdx * M + col + k] += wj * ax.x;
+          J[(rowIdx + 1) * M + col + k] += wj * ax.y;
+          J[(rowIdx + 2) * M + col + k] += wj * ax.z;
         }
       }
     } else if (actor.kind === 'object') {
@@ -435,7 +449,8 @@ export function solveDocking(bodies, constraints, options = {}) {
 
     let maxErr = 0;
 
-    // Grounded feet pins at highest priority so grounded figures stay planted.
+    // Grounded feet pins (position + flat-sole orientation) at highest priority
+    // so grounded figures stay planted without tipping from the ankles.
     if (hasGroundPins) {
       let gRows = 0;
       const M = ws.M;
@@ -452,6 +467,18 @@ export function solveDocking(bodies, constraints, options = {}) {
           ws.err[gRows + 1] = pin.targetPos.y - pin.worldPos.y;
           ws.err[gRows + 2] = pin.targetPos.z - pin.worldPos.z;
           gRows += 3;
+          if (gRows + 3 <= ws.maxRows) {
+            quatLogError(pin.worldQuat, pin.targetQuat, _v0);
+            for (let a = 0; a < 3; a++) {
+              const rM = (gRows + a) * M;
+              for (let c = 0; c < M; c++) ws.J[rM + c] = 0;
+            }
+            addEndpointOrientationJacobian(gRows, ep, 1, 0.25);
+            ws.err[gRows] = 0.25 * _v0.x;
+            ws.err[gRows + 1] = 0.25 * _v0.y;
+            ws.err[gRows + 2] = 0.25 * _v0.z;
+            gRows += 3;
+          }
         }
       }
       if (gRows > 0) ws.solveLevel(gRows, baseDamping * 0.7, true);
@@ -635,7 +662,8 @@ export function solveDocking(bodies, constraints, options = {}) {
       if (actor.kind === 'figure') {
         if (actor.allowRoot) {
           const pelvis = actor.body.figure.bones.pelvis;
-          let dx = dq[actor.transOffset] * mob, dy = dq[actor.transOffset + 1] * mob, dz = dq[actor.transOffset + 2] * mob;
+          const wt = mob * actor.rootTransScale;
+          let dx = dq[actor.transOffset] * wt, dy = dq[actor.transOffset + 1] * wt, dz = dq[actor.transOffset + 2] * wt;
           const len = Math.hypot(dx, dy, dz);
           if (len > 0.12) { const s = 0.12 / len; dx *= s; dy *= s; dz *= s; }
           if (len > 1e-12) {
@@ -651,9 +679,10 @@ export function solveDocking(bodies, constraints, options = {}) {
         for (let j = 0; j < actor.joints.length; j++) {
           const entry = actor.joints[j];
           const col = actor.rotStart + 3 * j;
+          const wj = mob * actor.jointScale[j];
           let wx = 0, wy = 0, wz = 0;
           for (let k = 0; k < 3; k++) {
-            const qk = dq[col + k] * mob;
+            const qk = dq[col + k] * wj;
             const ax = actor.axes[3 * j + k];
             wx += qk * ax.x;
             wy += qk * ax.y;
