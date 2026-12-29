@@ -21,7 +21,7 @@ import { closeDrapes, closeElbow, limbWeights } from './elbow-fit.mjs';
 import { rollRoom } from './roll-room.mjs';
 import { close } from './sleeve-fabric.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
 // Fit folds to the finished outfit, including the layers over each garment.
 function later(make) {
@@ -49,8 +49,11 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
       const spec = { long, slot, weave: slot === 'outerwear' ? 'canvas' : 'knit', sleeve: slot === 'outerwear' ? .97 : .95 };
       const lines = !simple && long && figure.meta.stage === 'adult' ? sleeveData(figure, spec) : [];
       if (lines.length) {
-        const watches = watchedWrists(recipe);
-        for (const arm of lines) if (watches.has('wrist_' + arm.side)) arm.cuff = .83 * arm.length;
+        const watches = watchedWrists(recipe), adorned = adornedWrists(recipe);
+        for (const arm of lines) {
+          if (watches.has('wrist_' + arm.side)) arm.cuff = .83 * arm.length;
+          arm.loose = adorned.has('wrist_' + arm.side);
+        }
       }
       // Over a cast the sleeve ends above the elbow.
       const casts = castWrists(recipe), whole = lines.filter(arm => !casts.has('wrist_' + arm.side));
@@ -158,15 +161,16 @@ function sleeveRoom(bones, lines, jacket) {
   return (vertex, skin) => {
     const arm = skin.reduce((sum, [joint, weight]) => sum + (limb[joint] ? weight : 0), 0);
     if (!jacket && arm <= .35) return 1;
-    const { elbow, upper, upperLength, axis, cuff } = lines[vertex.x < 0 ? 1 : 0];
+    const { elbow, upper, upperLength, axis, cuff, loose } = lines[vertex.x < 0 ? 1 : 0];
     p.copy(vertex).sub(elbow);
     const lower = p.dot(upper) + p.dot(axis) > 0;
     const t = p.dot(lower ? axis : upper);
     const shaft = smoothstep(t / upperLength, -.96, -.64) * smoothstep(arm, .35, .76);
     const forearm = smoothstep(t, cuff - .13, cuff - .025);
-    const fitted = lerp(jacket ? .56 : .40, jacket ? .38 : .32, forearm);
+    // The cuff of a jacket goes over a watch or a bracelet. That of a shirt ends above it.
+    const fitted = lerp(jacket ? .56 : .40, jacket ? loose ? 1.6 : .38 : .32, forearm);
     // Allow room for the wrist to turn beneath the band.
-    const wrist = jacket ? fitted : lerp(fitted, .44, smoothstep(t, cuff - .086, cuff - .044));
+    const wrist = jacket ? fitted : lerp(fitted, loose ? .6 : .44, smoothstep(t, cuff - .086, cuff - .044));
     // A zipped coat keeps the chest allowance in the body. The sleeve
     // needs just its lining over the deltoid, even at the shoulder seam.
     const across = Math.abs(vertex.x) - Math.abs(elbow.x - upper.x * upperLength);

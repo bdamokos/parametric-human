@@ -5,7 +5,7 @@ import { HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { canTurn, depth, halfWidth } from './outline.mjs';
 import { append, burden, closest, createTrack, planOnward, TICK } from './track.mjs';
-import { planShifts, planSteps, planWaits } from './waiting.mjs';
+import { hangs, planShifts, planSteps, planWaits } from './waiting.mjs';
 import { clamp, known } from './vectors.mjs';
 
 
@@ -106,7 +106,8 @@ export function planQueue(plan) {
     const { room, patience, notice } = habits(person), body = depth(person.outline), swings = person.outline.things?.some(({ trail }) => trail) ? SWING : 0, mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
     const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate && track.moves.length), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
-    const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .04) : 0;
+    // Whoever sits does not hang forward with the one who stands behind them.
+    const space = ahead ? body.front + ahead.behind + room + (ahead.person.outline.rides ? hangs(person) : 0) : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .04) : 0;
     const pair = people[i + 1]?.beside === i, towards = mate ? -side : pair ? roomier(people[i + 1]) : 0;
     const place = (s, share = 0, k = 0, beside = 0) => {
       const { x, z, yaw } = at(s), { aside, turn } = share ? stray(person, k, towards) : { aside: 0, turn: 0 }, out = off + beside + share * aside;

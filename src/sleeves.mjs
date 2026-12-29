@@ -49,7 +49,9 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
         MathUtils.smoothstep(anchors[0].y - p.y, .046, .085)) : 1;
       const strength = free * cap(p, i, side) * MathUtils.smoothstep(depth[i], .011, .055) *
         (1 - MathUtils.smoothstep(distance, .088, .202)) * MathUtils.smoothstep(Math.abs(p.x), .037, .106);
-      if (strength) points.set(i, { i, side, strength, neighbours: new Set(), p: new Vector3(), next: new Vector3() });
+      // At rest the canvas ends at the ribbed band round the neck.
+      const canvas = .18 * MathUtils.smoothstep(depth[i], .035, .065);
+      if (strength) points.set(i, { i, side, strength, canvas, neighbours: new Set(), p: new Vector3(), next: new Vector3() });
     }
     const border = new Map();
     for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
@@ -147,11 +149,12 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
       // A stretched panel bridges the crease between the deltoid and
       // chest. The relaxation distance decays at the edges of the patch.
       for (let pass = 0; pass < passes; pass++) {
-        for (const { p, next, neighbours, strength, side } of points) {
+        for (const { p, next, neighbours, strength, canvas, side } of points) {
           if (!lift[side]) continue;
+          const pull = jacket ? MathUtils.lerp(canvas, 1, open[side]) : lift[side];
           next.setScalar(0);
           for (const q of neighbours) next.add(q);
-          next.divideScalar(neighbours.size).lerp(p, 1 - .5 * strength * lift[side]);
+          next.divideScalar(neighbours.size).lerp(p, 1 - .5 * strength * pull);
         }
         for (const { p, next, side } of points) if (lift[side]) p.copy(next);
       }
