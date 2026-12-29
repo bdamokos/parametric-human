@@ -84,8 +84,8 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     sewn = [made.first, made.first + (cols + 1) * (rows + 1)];
     return made;
   };
-  // Continue the pressed button stand below the waist. The bellows
-  // pockets here keep their full depth to allow a hand to enter.
+  // Continue the pressed button stand below the waist and turn the
+  // outside corners of the pocket flaps down over the lap.
   const { strip, fold, stud, pocket, face, undone } = details({ ...ctx, front, grid: counted, button },
     style === 'field' && !ctx.parts && !ctx.open);
   const seam = (a, start, end, dye = dark) => grid(4, rows, (u, v) =>

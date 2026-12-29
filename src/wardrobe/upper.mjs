@@ -144,7 +144,8 @@ export function upper(cut) {
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
         const lining = facings.length ? flapLining(details, facings) : null;
-        levels.push({ mesh, tail, body, details, lining, skin: fittedPositions(body), whole });
+        const stays = spec.stays?.(ctx, mesh, details);
+        levels.push({ mesh, tail, body, details, lining, stays, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
         // One worn up lies close, and the skin under it ends below the crook.
         const reserve = i => spec.up ? spec.up.lined : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
@@ -172,7 +173,9 @@ export function upper(cut) {
         hang(level) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
+          levels[level].stays?.take();
           web.hang(level);
+          levels[level].stays?.press();
           for (const room of rooms[level]) room.hang();
           for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
           web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());

@@ -1576,11 +1576,14 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   });
   const taken = lapWeights((high, back) => lapShare(high, back, coated ? 1 : undefined));
   const slack = lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high)));
-  // A deep forward bend traps the doubled front in the crease above
-  // the thighs. Let both layers tuck together there, or the tail folds
-  // back over the buttons and sticks out through the waist.
-  const double = !partedFront && panels.some(p => p.kind === 'lapels' && p.data.peak);
-  const tuck = double && lapWeights(lapTucked);
+  // A deep forward bend traps the buttoned front in the crease above
+  // the thighs. Carry the tuck farther down around the sides where a
+  // long coat has room to fall beside the legs.
+  const fastened = !partedFront && panels.some(p => p.kind === 'tails' && p.data.fastenedCoat && top.includes(p.mesh));
+  const tuck = fastened && lapWeights((high, back) => {
+    const side = smoothstep(back, -.14, -.04) * (1 - smoothstep(back, 0, .075));
+    return lapTucked(high + side * .058);
+  });
   function drawn() {
     const e = setMatrix(joint, matrices, 12 * chest).premultiply(bind).elements;
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));

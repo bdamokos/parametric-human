@@ -152,7 +152,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
   // A pointed patch pocket for denim, or a box pleat and a heavier
   // bellows flap for canvas. Sew down the sides but leave the flap free.
   function pocket(side, x, top, width, height, thread, metal, pleated = false) {
-    patchPocket({ grid, face, stud, main, trim, fine, pressed: pressed && top > 0, vertexCount, facings }, {
+    patchPocket({ grid, face, stud, main, trim, fine, pressed, vertexCount, facings }, {
       x: side * x, top, width, height, thread, metal, style: pleated ? 'field' : 'denim',
     });
   }

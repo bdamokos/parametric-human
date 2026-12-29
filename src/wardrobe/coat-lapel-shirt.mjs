@@ -293,6 +293,9 @@ export function* ribInsert(ctx, cut) {
     }, u => shade(dye, .79 + .18 * sin(PI * u)));
     const curve = [[.022, .004, 0], [.019, .008, 0], [.006, .009, .004], [.002, .008, .016],
       [.001, .007, .019], [.001, .004, .019], [.001, .003, .015], [.001, .002, .003]];
+    // Carry the inside of the folded rib down to the neckline. The
+    // back of the band is visible when the wearer looks up from a lean.
+    if (stand) curve.push([.004, .001, -.006], [.008, 0, -.018], [.014, 0, -.033]);
     grid(2 * ribs, curve.length - 1, (u, v) => {
       const a = PI * (2 * u - 1), [d, lift, h] = curve[Math.round(v * (curve.length - 1))];
       const ridge = .00066 * cos(2 * PI * ribs * u);
@@ -303,6 +306,7 @@ export function* ribInsert(ctx, cut) {
       // sits against the neck, inside the heavier wool collar.
       if (stand) {
         const top = stand(a, 1, lift + ridge - .005);
+        const nape = smoothstep(abs(a), .68, 1.32);
         const turn = smoothstep(h, 0, .018);
         p.lerp(top, turn);
         // Beside the neck the lower courses would otherwise follow
@@ -310,6 +314,12 @@ export function* ribInsert(ctx, cut) {
         const side = .85 * smoothstep(abs(a), .92, 1.42) * (1 - smoothstep(abs(a), 1.88, 2.45));
         p.x = lerp(p.x, top.x, side);
         p.z = lerp(p.z, top.z, side);
+        if (h < 0) {
+          p.x = lerp(top.x, p.x, .14);
+          p.z = lerp(top.z, p.z, .14);
+          p.addScaledVector(radial(a), -.014 * smoothstep(-h, 0, .028));
+        }
+        p.addScaledVector(radial(a), -.005 * nape);
       }
       return abs(a) < PI / 2 ? tuck(cut, p) : p;
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));

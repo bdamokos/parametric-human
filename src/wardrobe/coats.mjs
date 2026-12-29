@@ -14,6 +14,47 @@ const { smoothstep, lerp } = MathUtils;
 const sides = [-1, 1];
 const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 
+// The interlining behind a patch pocket and the doubled cloth along
+// a seam resist sideways drag. Back the trim and the cloth under it
+// together, fading out above the waist band and around the pocket.
+function stays({ figure, spec, belt, shoulder, neck, parts, open }, shell, trim) {
+  const field = spec.weave === 'canvas';
+  if (parts || open || !spec.setIn || !(field || spec.weave === 'denim' || spec.weave === 'leather')) return;
+  const pieces = [shell, trim].map(mesh => {
+    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
+    const ids = [], keep = [];
+    for (let i = 0; i < position.count; i++) {
+      const x = .18 * Math.abs(position.getX(i)) / shoulder.x;
+      const y = .47 * (position.getY(i) - belt) / (neck.y - belt);
+      const z = position.getZ(i);
+      if (x > .16 || y < 0 || y > .36) continue;
+      const back = 1 - smoothstep(z, -.052, .005);
+      const width = 1 - smoothstep(x, .11, .16);
+      const waist = back * (1 - smoothstep(y, .067, .163));
+      const stay = field ? smoothstep(y, .038, .146) * (1 - smoothstep(y, .298, .36)) : 0;
+      const pull = width * Math.max(.85 * waist, .72 * stay);
+      if (!pull || arm(i)) continue;
+      ids.push(3 * i);
+      keep.push(pull, .76 * width * waist, Math.max(.82 * width * waist, .35 * pull * back));
+    }
+    return { points: position.array, ids, keep, cut: new Float32Array(keep.length) };
+  });
+  return {
+    take() {
+      for (const { points, ids, cut } of pieces) {
+        let k = 0;
+        for (const i of ids) for (let j = 0; j < 3; j++) cut[k++] = points[i + j];
+      }
+    },
+    press() {
+      for (const { points, ids, cut, keep } of pieces) {
+        let k = 0;
+        for (const i of ids) for (let j = 0; j < 3; j++, k++) points[i + j] = lerp(points[i + j], cut[k], keep[k]);
+      }
+    },
+  };
+}
+
 // Work along the surface normal so changes in fullness carry round the
 // sides, across the back and under the sleeves. Leave every cut edge sewn.
 export function coat({ cut, decorate, padding = 0, ...spec }) {
@@ -51,6 +92,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         position.setXYZ(i, p.x, p.y, p.z);
       }
     },
+    stays,
     decorate: ctx => decorate(details(ctx, ctx.spec.setIn && !ctx.parts && !ctx.open), ctx),
     * finishDetails(mesh, ctx) {
       mesh.userData.padding = padding;

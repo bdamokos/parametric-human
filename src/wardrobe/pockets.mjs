@@ -118,13 +118,15 @@ export function patchPocket({ grid, face, stud, main, trim, fine, pressed, verte
     return { X, Y: top - down, lift: lift + a.relief + b.relief - thickness * back };
   }
   const outer = western ? trim : shade(main, 1.11);
-  const first = pressed && vertexCount();
+  // The lap carries its trim with the skirt. Only the chest has two
+  // independently moving layers to pair after draping.
+  const first = pressed && facings && vertexCount();
   grid(cols, last, (u, v) => place(leaf(u, v)),
     (u, v) => stitched(col(u), flapRow(v)) ? thread : outer);
   // Both layers bend across the same diagonal when the arm pulls
   // the chest sideways. Keep corresponding stitches in the same row.
   function lining(u, v, back) {
-    if (pressed) facings.push(first + round(v * last) * (cols + 1) + round(u * cols), vertexCount());
+    if (pressed && facings) facings.push(first + round(v * last) * (cols + 1) + round(u * cols), vertexCount());
     return place(leaf(u, v, back));
   }
   grid(cols, last, (u, v) => lining(u, pressed ? v : 1 - v, 1), edge, { under: !!pressed });

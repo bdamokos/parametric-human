@@ -41,6 +41,31 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
+  // With the hand forward the middle of the pleat used to pull all
+  // the way past one of its outer folds while the ends stayed put.
+  test(file + ' the field jacket box pleat stays between its folds on a reach', () => {
+    const figure = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', 'field_jacket', 'trousers'] });
+    release(figure);
+    figure.setLOD(0);
+    const at = name => figure.bones[name].getWorldPosition(new Vector3());
+    const belt = at('spine_01').y + .012, sx = at('upperarm_l').x / .18;
+    const x = -.080 * sx, y = belt + .25 * (at('neck_01').y - belt) / .47;
+    const ray = new Raycaster(new Vector3(x, y, .5), new Vector3(0, 0, -1));
+    const [hit] = ray.intersectObjects(figure.lod[0].filter(m => m.userData.coatInsert), false);
+    const mesh = hit.object, piece = pieceOf(mesh), patch = piece(hit.face.a);
+    const { position } = mesh.geometry.attributes, line = [];
+    for (let i = 0; i < position.count; i++) {
+      if (piece(i) === patch && Math.abs(position.getX(i) - x) < .0005) line.push(i);
+    }
+    assert.ok(line.length > 2, 'missing pleat');
+    figure.setPose({ joints: { shoulder_r: { raise: 90, abduct: 14 }, elbow_r: { flex: 10 } } });
+    const points = line.map(i => mesh.getVertexPosition(i, new Vector3())).sort((a, b) => a.y - b.y);
+    const a = points[0], b = points.at(-1), half = .11 * .088 * sx;
+    for (const p of points) {
+      const centre = a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y);
+      assert.ok(Math.abs(p.x - centre) < half, 'pleat bends outside its fold at ' + p.toArray());
+    }
+  });
   for (const [id, height] of [['denim_jacket', .315], ['field_jacket', .297]]) {
     test(file + ' ' + id + ' keeps the dark lining behind the flap on a reach', () => {
       const figure = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', id, 'trousers'] });
