@@ -29,7 +29,10 @@ function stays({ figure, spec, belt, shoulder, neck, parts, open }, shell, trim)
       const z = position.getZ(i);
       if (x > .16 || y < 0 || y > .36) continue;
       const back = 1 - smoothstep(z, -.052, .005);
-      const width = 1 - smoothstep(x, .11, .16);
+      // The canvas is sewn to a separate tail at the belt. Leave the
+      // shared stitches free to follow the same motion on both panels.
+      const hem = field ? smoothstep(y, .012, .057) : 1;
+      const width = hem * (1 - smoothstep(x, .11, .16));
       const waist = back * (1 - smoothstep(y, .067, .163));
       const stay = field ? smoothstep(y, .038, .146) * (1 - smoothstep(y, .298, .36)) : 0;
       const pull = width * Math.max(.85 * waist, .72 * stay);
