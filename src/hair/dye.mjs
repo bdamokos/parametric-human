@@ -331,6 +331,36 @@ function addRows(part, cards, cuts, mirrored) {
   Object.assign(part, made, { triangles });
 }
 
+// A solid lock begins in one point, and its first stretch is long enough to smear the
+// roots into spikes. Adds a ring on both sides of the place where they end. `far` tells
+// how far a point is from the parting.
+function addRings(part, roots, far) {
+  const { bind, triangles } = part, rings = new Map(), made = [];
+  const between = (a, b) => {
+    const start = far(a), long = max(1, far(b) - start);
+    if (!rings.has(b)) rings.set(b, [.85, 1.15].map((share, i) => {
+      const count = part.positions.length / 3, f = clamp((share * roots - start) / long, .1 + .4 * i, .5 + .4 * i);
+      for (const [key, size] of Object.entries(sizes)) if (part[key]) for (let k = 0; k < size; k++) {
+        const from = part[key][size * a + k], to = part[key][size * b + k];
+        part[key].push(key === 'source' || key === 'bind' && !k ? from : lerp(from, to, f));
+      }
+      return count;
+    }));
+    return rings.get(b);
+  };
+  part.source = [...part.source];
+  for (let i = 0; i < triangles.length; i += 3) {
+    const abc = triangles.slice(i, i + 3), points = abc.filter(v => bind[2 * v] >= 0 && bind[2 * v + 1] === 0);
+    if (points.length !== 1) {
+      made.push(...abc);
+      continue;
+    }
+    const k = abc.indexOf(points[0]), [a, b, c] = [0, 1, 2].map(j => abc[(k + j) % 3]), [b1, b2] = between(a, b), [c1, c2] = between(a, c);
+    made.push(a, b1, c1, b1, b2, c2, b1, c2, c1, b2, b, c, b2, c, c2);
+  }
+  part.triangles = made;
+}
+
 /**
  * Works out the colours of the parts of one level of a style and leaves them in
  * `part.dyed`, with the share that is dyed and not of the `natural` colour in
@@ -457,6 +487,9 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       if (line) return [d.divideScalar(r).angleTo(nearest(d)) * size, free || 90];
       return null;
     };
+    // A lock that starts beside the parting comes out from under hair that grew at it, so
+    // near the parting both count from there.
+    const along = (i, distance) => !field && line ? max(distance, min(45, lying(i)[0])) : distance;
     // A coil is about twice as long as it stands.
     const standing = structure === 'coily' ? i => 2 * max(0, at(part.positions, i).length() - 1) * size : null;
     // The strand and the place along it of each vertex.
@@ -469,7 +502,7 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
         if (guide >= 0) {
           // A loc is one strand, the same one at both levels of detail.
           const { lead, strand } = markedAt(hair, source[start], across > 3 ? source[start] : id, false);
-          visit(card, strand, i => [lead + bind[2 * i + 1] * own[guide], lead + own[guide]]);
+          visit(card, strand, i => [along(i, lead + bind[2 * i + 1] * own[guide]), lead + own[guide]]);
           continue;
         }
         let root = at(positions, start, p).clone().add(at(positions, start + across - 1, d)).normalize(), turn = atan2(root.x, root.z), length = 0;
@@ -525,6 +558,7 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       });
       if (cuts.size) addRows(part, cards, cuts, mirrored);
     }
+    if (part === lengths && free && line && !field && layers.some(({ roots }) => roots)) addRings(part, max(...layers.map(({ roots }) => roots || 0)), i => lying(i)[0]);
     const { positions, bind, source } = part, count = positions.length / 3, dyed = part.dyed = new Float32Array(3 * count), covered = part.covered = new Float32Array(count), foils = part.uv && woven >= 0 ? part.foil = new Float32Array(2 * count) : null;
     const put = (i, strand, distance, long) => {
       covered[i] = mix(strand, distance, long);
@@ -556,7 +590,7 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       if (guide >= 0) {
         if (!locks.has(k)) locks.set(k, markedAt(hair, k, k, true));
         const { lead, strand } = locks.get(k);
-        put(i, strand, lead + bind[2 * i + 1] * own[guide], lead + own[guide]);
+        put(i, strand, along(i, lead + bind[2 * i + 1] * own[guide]), lead + own[guide]);
         continue;
       }
       at(positions, i).normalize();
@@ -565,7 +599,7 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       // Near a tie on the crown the locks lie over each other, so a stripe on the body
       // under them would show between strands of another lock.
       if (half && hair.cards) strand.hangs = PI;
-      put(i, strand, ...lying(i) ?? (standing ? [standing(i), 90] : free ? [40, free] : [32, 36]));
+      put(i, strand, ...lying(i) ?? (standing ? [standing(i), 90] : free ? [60, free] : [32, 36]));
     }
   }
 }
