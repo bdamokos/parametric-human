@@ -272,16 +272,16 @@ export function solveDocking(bodies, constraints, options = {}) {
         rotStart,
         joints,
         jointScale: joints.map(j => {
-          // Keep pelvis and spine calmer than limbs so grounded figures reach with
+          // Keep pelvis, legs, and spine calmer than limbs so grounded figures reach with
           // arms/head instead of leaning their whole body over from the ankles.
-          if (j.isPelvis) return body.rootMode === 'grounded' ? 0.18 : 0.75;
-          if (j.name.startsWith('spine_')) return 0.28;
+          if (j.isPelvis) return body.rootMode === 'grounded' ? 0.06 : 0.7;
+          if (j.name.startsWith('spine_')) return 0.10;
           if (j.name.startsWith('thigh_') || j.name.startsWith('calf_') || j.name.startsWith('foot_')) {
-            return body.rootMode === 'grounded' ? 0.45 : 0.9;
+            return body.rootMode === 'grounded' ? 0.16 : 0.9;
           }
           return 1.0;
         }),
-        rootTransScale: body.rootMode === 'grounded' ? 0.45 : 1.0,
+        rootTransScale: body.rootMode === 'grounded' ? 0.14 : 1.0,
         pivots: joints.map(() => new Vector3()),
         axes: Array.from({ length: joints.length * 3 }, () => new Vector3()),
         refPelvis,
@@ -418,9 +418,12 @@ export function solveDocking(bodies, constraints, options = {}) {
     if (!wMob) return;
     const M = ws.M, J = ws.J;
     if (actor.kind === 'figure') {
+      // Hand/foot orientation belongs to limb joints, not pelvis/spine lean.
+      const isLimbEnd = /^(hand|palm|fingertip|foot|sole|ball)_/.test(ep.site.siteName);
       for (let j = 0; j < actor.joints.length; j++) {
         const entry = actor.joints[j];
         if (!ep.site.ancestors.has(entry.name)) continue;
+        if (isLimbEnd && (entry.isPelvis || entry.name.startsWith('spine_'))) continue;
         const col = actor.rotStart + 3 * j;
         const wj = wMob * actor.jointScale[j];
         for (let k = 0; k < 3; k++) {
