@@ -117,7 +117,7 @@ const dyed = looks.map(hair => assembleHuman(base, { hair }));
 | `highlights` | Fine strands from near the root to the tip, more of them round the face and on top. A darker `color` gives lowlights | `share: .3`, `around: 'all'`, `'face'` or `'top'` |
 | `balayage` | Painted lighter towards the tips, from a different height on each lock | `share: .8`, `start: .4` |
 | `ombre` | One change along the length. `soft: 0` gives dipped tips | `start: .5`, `soft: .3` |
-| `stripes` | Broad strands at these angles from the middle of the forehead, positive to the left of the figure. In parted hair 45 is the first lock beside the face | `at: [-45, 45]` degrees, `width: 30` mm |
+| `stripes` | Broad strands at these angles from the middle of the forehead, positive to the left of the figure. In parted hair 45 is the first lock beside the face. On short hair they run straight back | `at: [-45, 45]` degrees, `width: 30` mm |
 | `split` | One half of the head, along the parting | `side: 'left'` or `'right'` |
 | `under` | The layer below the top hair, seen where it falls open. In hair that is tied up, the nape and behind the ears, or all of the hair that is left loose | `height: .5`, from ear to crown |
 
@@ -136,7 +136,7 @@ const dye = ({ root, side, angle, strand, distance, length }) => distance > leng
 const tipped = assembleHuman(base, { hair: { id: 'long_straight', dye } });
 ```
 
-`root` is the direction from the middle of the head to where the strand grows (x to the left of the figure, y up, z to the front), `angle` its bearing in degrees, `strand` a number from 0 to 1 that stays with the strand, and `distance` and `length` are millimetres from the scalp.
+`root` is the direction from the middle of the head to where the strand grows, or on short hair to where it shows (x to the left of the figure, y up, z to the front), `angle` its bearing in degrees, `strand` a number from 0 to 1 that stays with the strand, and `distance` and `length` are millimetres from the scalp.
 
 `samplePeople({ dyedHair: true })` gives some [sampled adults](anthropometry.md) dyed hair, by age and by the length of their hair.
 

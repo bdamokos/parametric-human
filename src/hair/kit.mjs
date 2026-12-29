@@ -861,6 +861,7 @@ export function defineStyle(id, build, {
         fit.cover = groom.cover = cover;
         groom.scalp = sampledScalp(fit);
       }
+      let hangs = false;
       for (const lod of [0, 1]) {
         const low = lod === 1;
         yield;
@@ -870,6 +871,7 @@ export function defineStyle(id, build, {
         yield;
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;
+        hangs ||= lengths.triangles.length > 0;
         if (dye.length) for (const hair of [crown, lengths]) sourced(hair);
         if (fibres && fibres.userData.hair.kind === 'straight') for (const part of parts) if (part.uv) trim(part, tips);
         const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
@@ -967,7 +969,7 @@ export function defineStyle(id, build, {
       const roots = yield* made(follicles({ fit, figure, options })), other = new Vector3();
       const drawn = options.mirror ? Object.assign(d => roots(other.set(-d.x, d.y, d.z)), roots) : roots;
       const seen = aged ? aged.roots(drawn) : drawn;
-      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : atRoot(dye) ?? (aged ? aged.root : color), cover: seen });
+      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : atRoot(dye, !hangs) ?? (aged ? aged.root : color), cover: seen });
     }),
   };
 }

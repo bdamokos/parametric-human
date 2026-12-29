@@ -82,6 +82,19 @@ test('stripes and halves keep to their side of the head', () => {
   }
 });
 
+// Without this a stripe on short hair breaks up into blots over half of the head.
+test('a stripe on short hair is one band from front to back', () => {
+  for (const id of ['afro', 'textured_crop']) {
+    const human = wear(id, { kind: 'stripes', color: blue, at: 45, width: 24 }), found = [];
+    for (const { geometry: { attributes: { position, color } }, material } of hairOf(human, 0)) for (let i = 0; i < position.count; i++) {
+      if (blueness([0, 1, 2].map(k => color.getComponent(i, k) * material.color.toArray()[k])) > 2) found.push(position.getX(i));
+    }
+    const middle = found.sort((a, b) => a - b)[found.length >> 1], near = found.filter(x => Math.abs(x - middle) < .024).length / found.length;
+    assert.ok(found.length > 100 && near > .9, id + ' ' + found.length + ' ' + near.toFixed(3));
+    human.dispose();
+  }
+});
+
 // The colour would lie on top of the head, over the hair that should hide it.
 test('an under layer stays below the top hair', () => {
   for (const id of ['half_up', 'ponytail', 'long_waves', 'long_curls']) {
