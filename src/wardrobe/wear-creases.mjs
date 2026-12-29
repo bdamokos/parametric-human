@@ -78,6 +78,8 @@ const directions = [
   { k: [.78, .28, -.56], length: .097, offset: 4.4, mask: [15, -21, 9] },
 ];
 // Half a ridge is 10 to 15 mm wide, as fine as the net of a bodice can carry.
+// Under a collar and its points the cloth lies flat, or it would come through.
+const collarRoom = (p, neck) => smoothstep(p.distanceTo(neck), .12, .18);
 const crest = x => bell(sin(x) / .48);
 function crumple(x, y, z, phase) {
   const bend = .7 * sin(23 * x + 17 * y - 13 * z + 9 * phase) + .5 * sin(37 * y - 19 * x + 29 * z);
@@ -186,7 +188,7 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
     return { ...a, along, across, front };
   });
   const phase = seedOf(weave, slot);
-  const frontZ = ctx.shoulder.z, width = ctx.shoulder.x;
+  const frontZ = ctx.shoulder.z, width = ctx.shoulder.x, { neck } = ctx;
   const p = new Vector3(), n = new Vector3(), rel = new Vector3();
   const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .20 * wear * tone;
   let moved = false;
@@ -227,8 +229,9 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
     }
 
     const [cl, cs] = crumple(p.x, p.y, p.z, phase);
-    lift += all * cl;
-    shade += all * cs;
+    const free = all * collarRoom(p, neck);
+    lift += free * cl;
+    shade += free * cs;
     if (abs(lift) < 1e-5 && abs(shade) < 1e-5) continue;
     moved = true;
     const shift = clamp(edge * maxLift * lift, -.0005, .0085);
@@ -296,7 +299,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
   garment.restNormal = garment.restNormal.slice();
   const { rest, restNormal, index, seam, inset, cloth, long } = garment;
   const belt = worldPoint(figure.bones.spine_01).y + .012;
-  const shoulder = worldPoint(figure.bones.upperarm_l);
+  const shoulder = worldPoint(figure.bones.upperarm_l), neck = worldPoint(figure.bones.neck_01);
   const arms = long ? sleeveData(figure, { long: true, sleeve: .95 }) : [];
   const frames = arms.map(a => {
     const along = new Vector3(), across = new Vector3(), front = new Vector3();
@@ -337,8 +340,9 @@ export function wearSewn(figure, garment, wear, weave, colors) {
     }
 
     const [cl, cs] = crumple(p.x, p.y, p.z, phase);
-    lift += all * cl;
-    shade += all * cs;
+    const free = all * collarRoom(p, neck);
+    lift += free * cl;
+    shade += free * cs;
     if (abs(lift) < 1e-5 && abs(shade) < 1e-5) continue;
     moved[i] = 1;
     const shift = clamp(edge * maxLift * lift, -.0005, .0085);
