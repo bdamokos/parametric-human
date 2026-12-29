@@ -298,7 +298,8 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   }
   const soft = x => Math.sign(x) * Math.max(0, Math.abs(x) - TRUNK.idle) ** 2 / (Math.abs(x) || 1);
   const note = ({ i, type }, more) => { frightened = true; now.calm = now.t + 1.1; now.wide = STEP.wide * HOW[more.kind].wide; now.lean = HOW[more.kind].lean; told.push({ i, type, ...more }); };
-  const set = (kind, k) => PACE[kind].forEach((rate, j) => { if (k + j < rates.length) rates[k + j] = rate * (1 + (hurry - 1) * (j < 3 ? 1 : .5)); });
+  // The foot behind one that slides comes down at its own pace, and the steps after it hurry.
+  const set = (kind, k) => PACE[kind].forEach((rate, j) => { if (k + j < rates.length) rates[k + j] = rate * (1 + (hurry - 1) * (kind === 'slip' && j < 2 ? 0 : j < 3 ? 1 : .5)); });
 
   const most = (duration + 6 + events.reduce((sum, e) => sum + (e.type === 'wait' ? e.seconds + 3 : 0), 0)) * HZ * SUB;
   for (let n = 0; now.clock < duration && n < most; n++) {

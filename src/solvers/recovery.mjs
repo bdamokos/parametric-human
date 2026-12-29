@@ -33,7 +33,7 @@ const FADE = .15;
 // How far the shin goes ahead over a flat foot before the heel has to come up.
 const ANKLE = 27 * degree;
 // Furthest that a knee turns out for the other leg to pass.
-const KNEE = 35 * degree;
+const KNEE = 37 * degree;
 
 const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'], wait: ['type', 'at', 'seconds'] };
 function readEvent(event, L) {
