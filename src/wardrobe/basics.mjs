@@ -77,7 +77,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) {
           lapShapes.set(mesh, part.lap);
-          if (!(figure.pregnancy > 0)) part.settleOn(plainLap(figure, body, mesh, length.length > 0));
+          if (!(figure.pregnancy > 0)) part.settleOn(plainLap(figure, body, mesh, length.length > 0, recipe));
         }
         if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior)));
         fits[level].push(...hung);
@@ -125,8 +125,8 @@ function bottom(full) {
       if (onArm(i)) return -1;
       const edge = low ? belt - low(p) : belt;
       if (Math.abs(edge - p.y) < .08) underBelt[i] = 1;
-      // The lap of a sitter who leans far forward sinks into the front of the thigh further up.
-      else if (kept) kept[i] = MathUtils.lerp(.09, .065, MathUtils.smoothstep(p.z - hip.z, .03, .08)) * outsideThigh(p.x, p.z, hip);
+      // The lap of a sitter who leans far forward, or who has a fold at the belly, sinks into the front of the thigh further up.
+      else if (kept) kept[i] = MathUtils.lerp(.09, .035, MathUtils.smoothstep(p.z - hip.z, .03, .08)) * outsideThigh(p.x, p.z, hip);
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);

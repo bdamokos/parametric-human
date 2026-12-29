@@ -46,9 +46,10 @@ function reliefOf(at, index, skip, wide, long, across, along) {
 }
 
 // How far the skin in front of each leg reaches forward from the hip joint, by its place
-// across the leg, outwards from the joint, and down along the thigh.
+// across the leg, outwards from the joint, and down along the thigh. With `sides`, how far
+// it reaches outwards, by its place forward from the joint.
 const STEP = .012;
-export function thighTops(points, index, arm, legs, drape) {
+export function thighTops(points, index, arm, legs, drape, sides) {
   const p = new Vector3(), at = new Float32Array(points.length);
   return legs.map(({ hip, sign, upper }) => {
     const back = upper.clone().invert();
@@ -56,7 +57,7 @@ export function thighTops(points, index, arm, legs, drape) {
       p.fromArray(points, i).sub(hip);
       p.z -= drape(points[i], p.y);
       if (p.y < 0) p.applyQuaternion(back);
-      at[i] = sign * p.x / STEP + 12; at[i + 1] = -p.y / STEP; at[i + 2] = p.z;
+      at[i] = (sides ? p.z : sign * p.x) / STEP + 12; at[i + 1] = -p.y / STEP; at[i + 2] = sides ? sign * p.x : p.z;
     }
     const top = reliefOf(at, index, arm, 24, 48, 1.05 * STEP, .5 * STEP);
     return (out, down) => top(out / STEP + 12, down / STEP);

@@ -34,7 +34,7 @@ export function* highFront(figure, recipe, body, level, material, dye, own) {
     const inward = Math.min(.7, deeper / Math.hypot(p[0], p[2])) * smoothstep(p[1], belt - .04, belt - .015);
     const [x, y, z] = p.map((v, k) => v - sunk * n[k] - (k === 1 ? 0 : inward * v));
     position.setXYZ(i, x, y, z);
-    wide.push(.7 * inward * p[0]);
+    wide.push(inward * p[0] + .8 * sunk * n[0]);
     uv.push((x + .68 * z) / .064, (y - .37 * z) / .064);
     color.push(dye.r, dye.g, dye.b);
   }

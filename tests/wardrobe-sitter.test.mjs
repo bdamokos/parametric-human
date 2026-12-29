@@ -205,6 +205,20 @@ for (const family of ['male', 'female']) {
     }
   });
 
+  // The cloth of the hips came to lie on the thigh as wide as it was, and stood off it in a pointed corner.
+  check('plain cloth goes round the outer side of the thigh on a chair', async () => {
+    base ??= await loadHuman(file);
+    for (const [id, most] of [['trousers', .027], ['basic_shorts', .034]]) {
+      const figure = assembleHuman(base, { family, wardrobe: [id] }), [mesh] = slot(figure, 'Garment_bottom');
+      figure.setPose(chair);
+      figure.root.updateMatrixWorld(true);
+      const points = placed(mesh), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), along = figure.bones.calf_l.getWorldPosition(new Vector3()).sub(hip).normalize(), gap = skinNear(figure, 'thigh_l', .34);
+      const off = Array.from({ length: points.length / 3 }, (_, i) => new Vector3().fromArray(points, 3 * i)).filter(p => { const q = p.clone().sub(hip), run = q.dot(along); return run > .05 && run < .2 && q.x > .04 && q.y > .03; }).map(gap);
+      assert.ok(off.length > 100 && max(...off) < most, `${id}: ${round(1e3 * max(...off))} mm off the thigh, ${off.length} stitches`);
+      figure.dispose();
+    }
+  });
+
   // Plain cloth kept the lap of the last seat on someone who stands again, up to 17 cm in front of the thighs.
   check('trousers and shorts hang after a seat as they did before', async () => {
     base ??= await loadHuman(file);

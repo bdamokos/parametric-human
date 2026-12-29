@@ -7,7 +7,7 @@ import { clothedPositions } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { jointBends, poser } from './pants-fit.mjs';
 import { groinOf, onThigh, thighFrames, thighTops } from './pants-seat.mjs';
-import { armTest, waist } from './patterns.mjs';
+import { armTest, has, hasCoat, waist } from './patterns.mjs';
 
 const { abs, atan2, max, min } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const BAND = .03;
@@ -16,13 +16,15 @@ const BAND = .03;
  * For the cloth of `mesh`, cut from `body`: the vertices of the lap (`ids`) and `lay(raise)`, which
  * moves them for the pose of the skeleton, or for both hips raised by so many degrees with `blends` of the joints.
  */
-export function plainLap(figure, body, mesh, shorts) {
+export function plainLap(figure, body, mesh, shorts, recipe) {
+  const coated = hasCoat(recipe) && !has(recipe, 'jacket');
   const { position, index } = { ...mesh.geometry.attributes, index: mesh.geometry.index }, belt = waist(figure), cloth = position.array.slice();
   const legs = [['l', 1], ['r', -1]].map(([side, sign]) => {
     const hip = worldPoint(figure.bones['thigh_' + side]), knee = worldPoint(figure.bones['calf_' + side]);
     return { side, sign, hip, thigh: hip.distanceTo(knee), upper: new Quaternion().setFromUnitVectors(DOWN, knee.sub(hip).normalize()) };
   }), [{ hip, thigh }] = legs, rise = belt - hip.y, drape = drapeOver(figure.root);
-  const tops = thighTops(clothedPositions(body), (body.geometry.userData.fullIndex ?? body.geometry.index).array, armTest(figure, body), legs, drape);
+  const points = clothedPositions(body), faces = (body.geometry.userData.fullIndex ?? body.geometry.index).array, arm = armTest(figure, body);
+  const chart = sides => thighTops(points, faces, arm, legs, drape, sides), tops = chart(), sides = !coated && chart(true);
   const outside = thighTops(cloth, index.array, () => false, legs, drape);
   let fork = 0, hem = 0, front = 0;
   for (let k = 0; k < cloth.length; k += 3) {
@@ -37,7 +39,7 @@ export function plainLap(figure, body, mesh, shorts) {
   });
   // The deepest point of the seam between the legs lies this much below the end of the fly.
   fork -= .045;
-  const cap = rise + thigh, reach = shorts ? hem : min(.445, cap - .06), near = .259 * reach / .445, far = min(.445, cap - .06) - rise, points = [];
+  const cap = rise + thigh, reach = shorts ? hem : min(.445, cap - .06), near = .259 * reach / .445, far = min(.445, cap - .06) - rise, stitches = [];
   for (let id = 0; id < position.count; id++) {
     const x = cloth[3 * id], d = belt - cloth[3 * id + 1], z = cloth[3 * id + 2] - hip.z, side = x < 0 ? 1 : 0;
     if (d < BAND - .004 || d > max(reach, fork + .16)) continue;
@@ -51,10 +53,13 @@ export function plainLap(figure, body, mesh, shorts) {
     if (!(lap || groin.share)) continue;
     const end = min(.445, cap - .06), u = clamp((d - BAND) / (end - BAND), 0, 1), slide = .62 * u + .38 * u * u, start = front + .012 - .026 * (x / hip.x) ** 2;
     const lies = min(face - drape(x, rise - d), tops[side](abs(x) - hip.x, lerp(start, far, slide)) + (shorts ? .013 : .010)) + under;
-    points.push({ id, x, base: x, lap, groin, start, slide, lies, turn: smoothstep(d - BAND, 0, shorts ? .169 : .238),
+    // The hips are wider than the thigh that this part of the cloth comes to lie on. The skirt
+    // of a coat hangs over it from that width.
+    const out = abs(x) - hip.x, wide = coated ? out : sides[side](lies, lerp(start, far, slide)) + .013;
+    stitches.push({ id, x, base: Math.sign(x) * (hip.x + min(out, wide)), lap, groin, start, slide, lies, turn: smoothstep(d - BAND, 0, shorts ? .169 : .238),
       across: lerp(smoothstep(x, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)) });
   }
-  const ids = points.map(({ id }) => id), skin = poser(mesh, ids), bends = jointBends(mesh.skeleton, legs), frames = thighFrames(mesh.skeleton, legs);
+  const ids = stitches.map(({ id }) => id), skin = poser(mesh, ids), bends = jointBends(mesh.skeleton, legs), frames = thighFrames(mesh.skeleton, legs);
   const p = new Vector3(), was = new Vector3(), place = new Vector3();
   return {
     ids,
@@ -71,7 +76,7 @@ export function plainLap(figure, body, mesh, shorts) {
       if (!max(...lift)) return;
       skin.pose(toPelvis, blends);
       const [m, n] = frames(toPelvis, blends);
-      points.forEach((point, i) => {
+      stitches.forEach((point, i) => {
         const { across } = point, by = lerp(lift[1], lift[0], across), lap = by * point.lap, groin = by * point.groin.share;
         if (!(lap || groin)) return;
         skin.read(i, p);
