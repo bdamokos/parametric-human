@@ -552,8 +552,9 @@ function fitSleevePath(plan) {
         const elbow = at(partner.bones[anchor.bone]), line = at(partner.bones['hand_' + s]).sub(elbow), long = line.length();
         const centre = palm.along.clone().multiplyScalar(.75 * bind.middle_01.p.length()).applyMatrix4(hand.matrixWorld).sub(elbow);
         const share = clamp(centre.dot(line.normalize()) / long, .62, .85);
-        const off = centre.addScaledVector(line, -centre.dot(line)), away = v(s === 'l' ? -1 : 1, 0, 0).applyAxisAngle(Y, plan.at.yaw * degree);
-        const found = lay(plan, 1, side, { ...arm.restOn(plan, share, clamp(off.dot(away) / Math.max(.01, off.y), .15, .7)), draft: true });
+        // Follow the palm along the sleeve. Following it around the sleeve
+        // as well would roll it farther inwards on every pass.
+        const found = lay(plan, 1, side, { ...arm.restOn(plan, share), draft: true });
         const fit = found ? carrySleeve(partner, found) : anchor;
         const position = v(), turn = new Quaternion(), scale = v();
         fit.matrix.decompose(position, turn, scale);
@@ -971,7 +972,9 @@ function clearElbow(plan, i, side, t, now, hung) {
     cost += 36 * Math.max(0, deep - .009);
     if (!best || cost < best.cost) best = { k, cost, pole, deep, along: wrist.clone().sub(elbow).normalize() };
   };
-  const sweep = plan.kind === 'dance_hold' ? 12 : 9;
+  // A near quarter-turn can clear the ribs while leaning forward but pull
+  // the helper's elbow into them as the torso straightens under the grip.
+  const sweep = plan.kind === 'dance_hold' ? 12 : plan.kind === 'assisted_rise' ? 6 : 9;
   for (let k = -sweep; k <= sweep; k++) tryElbow(k);
   const coarse = best.k;
   for (const step of [-.75, -.5, -.25, .25, .5, .75]) tryElbow(coarse + step);
@@ -1145,9 +1148,9 @@ export function planClosePose(a, b, options = {}) {
       const nominal = arm.held(plan, 1, side, t).position;
       const offer = () => { seek(1, side, true); seek(0, across); };
       let best;
-      for (const share of [.64, .76, .88]) for (const outer of [.3, .72, 1.2]) {
+      for (const share of [.64, .76, .88]) {
         offer();
-        const specs = arm.restOn(plan, share, outer), anchor = lay(plan, 1, side, { ...specs, draft: true });
+        const specs = arm.restOn(plan, share), anchor = lay(plan, 1, side, { ...specs, draft: true });
         if (!anchor) continue;
         const place = v().setFromMatrixPosition(anchor.matrix).applyMatrix4(a.bones[anchor.bone].matrixWorld);
         plan.anchors[1][side] = carrySleeve(a, anchor);
@@ -1156,11 +1159,11 @@ export function planClosePose(a, b, options = {}) {
         const tooNear = Math.max(0, .085 - body.distance(trunk, tip, v()));
         const cost = 2 * hand.position.distanceTo(place) + .4 * place.distanceTo(nominal) + .20 * hand.orientationError
           + 5 * helper.positionError + .20 * helper.orientationError + .08 * hand.wristFlex ** 2 + 5 * tooNear;
-        if (!best || cost < best.cost) best = { cost, specs, share, outer };
+        if (!best || cost < best.cost) best = { cost, specs, share };
       }
       offer();
       const anchor = best && lay(plan, 1, side, best.specs);
-      if (anchor) plan.anchors[1][side] = carrySleeve(a, { ...anchor, share: best.share, outer: best.outer });
+      if (anchor) plan.anchors[1][side] = carrySleeve(a, { ...anchor, share: best.share });
       else delete plan.anchors[1][side];
       if (model.complete) plan.values[1][side] = anglesOf(model, SHAPES.round);
     }

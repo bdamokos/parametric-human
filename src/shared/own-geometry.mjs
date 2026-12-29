@@ -117,9 +117,18 @@ export function releaseShared(geometry, source) {
   freeLayer(layer);
 }
 
+// A copy can be freed under one that was made from it. The upper one puts the
+// mesh back on what is left.
+const freed = new WeakMap();
+export function whatIsLeft(geometry) {
+  while (freed.has(geometry)) geometry = freed.get(geometry);
+  return geometry;
+}
+
 // Disposing a geometry frees every buffer it lists. Detach those that the
 // template still owns first.
 function freeShared(geometry, source) {
+  freed.set(geometry, source);
   if (geometry.index === source.index) geometry.index = null;
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (attribute === source.attributes[name]) delete geometry.attributes[name];

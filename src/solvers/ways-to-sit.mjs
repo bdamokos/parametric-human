@@ -161,9 +161,10 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use knee_over_knee, or dress the figure in trousers');
   const weeks = pregnancyOf(human.skeleton), big = weeks >= 20, carried = pregnancyAmounts(weeks)?.sitting;
   const room = carried?.kneeOpenAdd ?? 0, ease = carried?.trunkLeanScale ?? 1;
-  const rests = Boolean(backrest) && hands !== 'between' && (upright ? upright === 'back' : chance(31) < .78);
+  // Between crossed knees there is no room for a hand.
+  const onLegs = hands === 'between' && crossed, rests = Boolean(backrest) && (hands !== 'between' || onLegs) && (upright ? upright === 'back' : chance(31) < .78);
   const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests || crossed || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
-  const use = upright ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
+  const use = upright || onLegs ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
   if (skirt && crossed && !seatedExtras.crossed && !warnedCrossedSkirt) {
     warnedCrossedSkirt = true;
