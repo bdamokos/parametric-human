@@ -48,6 +48,9 @@ const RUSH = { most: 7, price: .08 };
 // And for each second that somebody is off balance for longer than this, or than
 // 1.6 times this after a push that stops the walk.
 const LONG = { most: 1, price: .5 };
+// And for each leg's length that the feet land further apart than `most` of it, from
+// `after` seconds on. A step that long takes the hips down a second time.
+const LEAP = { most: .9, price: 3, after: .75 };
 // Somebody who waits slows down to `slow` of the pace, and the first heel that then
 // lands is the last one. The other foot leaves the floor `off` seconds later, takes
 // `close` seconds to come beside it, `lift` metres high, and the walk goes on over
@@ -55,7 +58,7 @@ const LONG = { most: 1, price: .5 };
 // as gently as `calm` says.
 const WAIT = { slow: .82, off: .09, close: .48, lift: .035, go: .9, calm: 3 };
 // How fast the walk runs in the steps that follow, against the free one.
-const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.55, 1.25, 1, 1], slip: [1, 1.75, .95, .9, .95], push: [1.14, 1.16, 1, .95], back: [.85, .65, .82, .95] };
+const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.65, 1.6, 1.5, 1.2], slip: [1, 1.75, .95, .9, .95], push: [1.14, 1.16, 1, .95], back: [.85, .65, .82, .95] };
 
 // `walk` gives the route, `rest`, how somebody who stands has the feet `wide` apart
 // and the hips `ahead` of them, and `steps`, each { side, lift, land, to, support, yaw }, its
@@ -71,7 +74,7 @@ export function planCatch(options) {
   // between goes over the thing where it would come down too short.
   for (const way of [{ uncross: UNCROSS, over: TRIP.over }, { uncross: 1, over: TRIP.over + .17 }]) for (const hurry of best ? [] : tries) {
     try {
-      const plan = attempt(options, hurry, way), rush = goRound(plan.out, options.walk), bad = Math.max(plan.worst, EASY) + RUSH.price * Math.max(0, rush - RUSH.most) + LONG.price * Math.max(0, plan.lost - LONG.most * (slows ? 1.6 : 1));
+      const plan = attempt(options, hurry, way), rush = goRound(plan.out, options.walk), bad = Math.max(plan.worst, EASY) + RUSH.price * Math.max(0, rush - RUSH.most) + LONG.price * Math.max(0, plan.lost - LONG.most * (slows ? 1.6 : 1)) + LEAP.price * Math.max(0, plan.leap - LEAP.most);
       if (bad <= EASY) return plan;
       if (bad < .85 * least || !best) { best = plan; least = bad; }
     } catch (error) { if (!(error instanceof RangeError)) throw error; refused = error; }
@@ -93,7 +96,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   const hops = [];
   const arms = { left: limb(), right: limb() }, out = { clock: [], ex: [], ez: [], turnX: [], turnZ: [], alarm: [], low: [], nod: [], still: [], left: track(), right: track() };
   const flatter = { left: 1, right: 1 }, rolling = { left: 1, right: 1 };
-  let frightened = false, alarm = 0, lost = 0, low = 0, nod = 0, fall = [0, 0], startle = null;
+  let frightened = false, alarm = 0, lost = 0, leap = 0, low = 0, nod = 0, fall = [0, 0], startle = null;
 
   const axes = yaw => ({ ahead: [-Math.sin(yaw), Math.cos(yaw)], left: [Math.cos(yaw), Math.sin(yaw)] });
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -319,7 +322,11 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     if (air) {
       Object.assign(air, curve(air, now.t));
       now.feet[air.side] = [...air.p];
-      if (now.clock >= steps[air.k].land) { now.feet[air.side] = [...air.p]; now.k = air.k + 1; now.home = now.k < steps.length ? air.home : mid(now.feet.left, now.feet.right, .5); air = null; }
+      if (now.clock >= steps[air.k].land) {
+        const { to, support, side } = steps[air.k], stands = now.feet[other(side)];
+        now.feet[side] = [...air.p]; now.k = air.k + 1; now.home = now.k < steps.length ? air.home : mid(now.feet.left, now.feet.right, .5); air = null;
+        if (told.length && now.t - told.at(-1).t > LEAP.after) leap = Math.max(leap, Math.hypot(to.x - support.x + now.feet[side][0] - stands[0], to.z - support.z + now.feet[side][1] - stands[1]) / leg);
+      }
     }
     for (const s of slips) if (s.v > 0 && now.t >= s.from) {
       // Before the leg answers the heel runs away, then it is drawn back and stops.
@@ -344,7 +351,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   if (queue.length) throw RangeError(`Nothing left to ${queue[0].type} on at ${queue[0].at} s: this walk ends after ${now.t.toFixed(1)} s`);
   if (Math.hypot(...XZ.map(i => now.e[i] + now.v[i] / w - (now.feet.left[i] + now.feet.right[i]) / 2)) > .12) throw RangeError(`The walk ends before the person is steady again: let the ${told.at(-1).type} come earlier, or walk further`);
   record();
-  return { out, events: told, slips, duration: now.t, worst, lost, end: now.home };
+  return { out, events: told, slips, duration: now.t, worst, lost, leap, end: now.home };
 
   function still(s, step, k) { return { k, side: step.side, from: s.t, at: s.t + 1, start: { p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }, to: [...s.feet[step.side]], home: s.home, p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }; }
   // The foot that comes down before the thing it has caught on.

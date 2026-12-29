@@ -28,6 +28,8 @@ const LATE = .09;
 // Furthest that the heel of the foot behind comes up further than in the walk, in
 // radians, before the hips have to come down.
 const HEEL = 24 * degree;
+// Seconds in which it goes back once the toes have left the floor.
+const FADE = .15;
 // How far the shin goes ahead over a flat foot before the heel has to come up.
 const ANKLE = 27 * degree;
 // Furthest that a knee turns out for the other leg to pass.
@@ -120,7 +122,7 @@ function placeOf(plan, skeleton, rig, t) {
     const leg = rig[side], foot = feet[side];
     // A foot that comes down short or to the side lands flatter. The toes stay down
     // under a heel that comes up.
-    const heel = foot.planted && read[side].off(t) < .5 && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
+    const heel = (foot.planted || foot.pitch < 0) && read[side].off(t) < .5 && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
     const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch * (foot.pitch > 0 ? read[side].flat(t) : roll) - heel, bend = roll * foot.toeBend + .9 * heel;
     const ankle = foot.ankle.clone(), planted = foot.planted && read[side].off(t) < .5;
     if (pitch !== foot.pitch) {
@@ -174,11 +176,14 @@ function settle(plan, skeleton, rig, slips) {
   // What a leg lacks here and did not lack in the walk itself.
   const more = (leg, foot) => Math.max(0, lacks(leg, foot) - Math.max(0, lacks(leg, foot.before)));
   const heels = { left: [], right: [] };
+  // It does not go back at once as the toes leave the floor: the knee would snap straight.
+  const fades = () => { let last = 0, air = 0; return (planted, up) => { air = planted ? 0 : air + step; if (planted) last = up; return last * (1 - smooth(air / FADE)); }; };
+  const kept = { left: fades(), right: fades() };
   for (let i = 0; i < count; i++) {
     const now = i < from ? null : placeOf(plan, skeleton, rig, i * step);
     for (const side of sides) {
       const foot = now?.feet[side], behind = foot && (foot.hip.x - foot.ankle.x) * -Math.sin(foot.yaw) + (foot.hip.z - foot.ankle.z) * Math.cos(foot.yaw);
-      heels[side].push(foot?.planted && behind > 0 ? HEEL * Math.tanh(more(rig[side], foot) / (.16 * rig.legLength) / Math.tan(HEEL)) * smooth(behind / (.35 * rig.legLength)) : 0);
+      heels[side].push(kept[side](!foot || foot.planted, foot?.planted && behind > 0 ? HEEL * Math.tanh(more(rig[side], foot) / (.16 * rig.legLength) / Math.tan(HEEL)) * smooth(behind / (.35 * rig.legLength)) : 0));
     }
   }
   plan.heel = Object.fromEntries(sides.map(side => [side, table(calm(heels[side], 4), step)]));
@@ -190,20 +195,21 @@ function settle(plan, skeleton, rig, slips) {
   const hang = {};
   for (const side of sides) {
     let flat = 0;
+    const keep = fades();
     const { a, b } = rig[side], hangs = Array(count).fill(0), bent = Array.from({ length: count }, (_, i) => {
       if (i < from) return 0;
       const t = i * step, { hip, ankle, planted, pitch, yaw, toeBend } = placeOf(plan, skeleton, rig, t).feet[side];
       // A shoe that slides stays on its sole.
       flat = planted && pitch <= .02 && !slips.some(s => s.side === side && t > s.from && t < s.stop + .1) ? flat + step : 0;
-      if (!flat && planted) return 0;
+      if (!flat && planted) return keep(true, 0);
       const up = hip.y - ankle.y - plan.drop(t) - GIVE * rig.legLength * plan.read.low(t), ahead = (hip.x - ankle.x) * -Math.sin(yaw) + (hip.z - ankle.z) * Math.cos(yaw), far = Math.min(a + b - 1e-4, Math.hypot(up, ahead));
       const shin = Math.atan2(ahead, up) + Math.acos(clamp((b * b + far * far - a * a) / (2 * b * far), -1, 1));
       if (!planted) {
         const free = ankle.y - (plan.route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(rig[side], pitch, toeBend).height;
         hangs[i] = Math.min(1.2 * Math.max(0, shin + pitch - ANKLE), Math.max(0, free - .015) / .15);
-        return 0;
+        return keep(false);
       }
-      return heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(flat / .15) * smooth(ahead / (.15 * rig.legLength) + 1);
+      return keep(true, heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(flat / .15) * smooth(ahead / (.15 * rig.legLength) + 1));
     });
     plan.heel[side] = table(calm(bent.map((x, i) => Math.max(x, heels[side][i])), 6), step);
     hang[side] = table(calm(hangs, 3), step);

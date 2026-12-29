@@ -67,6 +67,23 @@ test('a toe caught early goes over the thing, one caught late comes down before 
   assert.equal(plan({ type: 'trip', at: 2.46, way: 'over' }).events[0].way, 'over');
 });
 
+// The faults: after a toe that caught late the next long step takes the hips down a second time,
+// and somebody walks on half squatting. The knee behind snaps straight for one frame as its foot leaves the floor.
+test('after a toe that caught late the hips come up once and for all, and no knee snaps', () => {
+  const bend = side => { const [hip, knee, ankle] = ['thigh_', 'calf_', 'foot_'].map(name => at(human, name + side[0])); return knee.clone().sub(hip).angleTo(ankle.sub(knee)) * 180 / Math.PI; };
+  for (const moment of [2.46, 2.5, 2.98]) {
+    const p = plan({ type: 'trip', at: moment, way: 'down' }), [{ at: start }] = p.events, hips = [], knees = [];
+    for (let t = start; t < start + 2.4; t += 1 / 60) { pose(human, p, t); hips.push(at(human, 'pelvis').y); knees.push(sides.map(bend)); }
+    const lowest = hips.indexOf(Math.min(...hips.slice(0, 42)));
+    let up = 0, again = 0, snap = 0;
+    for (const y of hips.slice(lowest)) { up = Math.max(up, y); again = Math.max(again, up - y); }
+    for (let i = 2; i < 60; i++) for (const k of [0, 1]) snap = Math.max(snap, Math.min(knees[i - 2][k], knees[i][k]) - knees[i - 1][k]);
+
+    assert.ok(again < .065, `a trip at ${moment} s: the hips go down again by ${again} m`);
+    assert.ok(snap < 9, `a trip at ${moment} s: a knee snaps straight by ${snap} degrees for one frame`);
+  }
+});
+
 // The fault: the leg behind swings on over a foot that slides away, as if nothing had happened.
 test('when a heel slips the foot behind comes down early, flat and behind it', () => {
   for (const moment of [2, 2.24, 2.48, 2.72]) {
