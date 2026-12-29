@@ -204,6 +204,8 @@
     "./solvers/habits": "./src/solvers/habits.mjs",
     "./solvers/desk-work": "./src/solvers/desk-work.mjs",
     "./solvers/lounging": "./src/solvers/lounging.mjs",
+    "./props/packets": "./src/props/packets.mjs",
+    "./solvers/packets": "./src/solvers/packets.mjs",
     "./props/desk": "./src/props/desk.mjs",
     "./solvers/floor-postures": "./src/solvers/floor-postures.mjs",
     "./solvers/transition": "./src/solvers/transition.mjs",
