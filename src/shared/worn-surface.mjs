@@ -422,6 +422,7 @@ export function crossed({ points: P, faces, keep, normals }, from, to) {
 
 // Reads the worn surfaces around a point of a joint's space. `skip` names the
 // joints whose skin and clothes to leave out: a hand never blocks itself.
+// `wanted` says of a kind whether it is asked for: the others are not read.
 export function createSurfaceReader(figure) {
   const readers = new Map();
   const read = mesh => {
@@ -437,7 +438,7 @@ export function createSurfaceReader(figure) {
     space: bone => inverse.copy(figure.bones[bone].matrixWorld).invert().clone(),
     points: (mesh, into) => readPoints(read(mesh), into),
     pointAt: (mesh, ids, weight, into, target, still) => pointAt(read(mesh), ids, weight, into, target, still),
-    around(bone, centre, radius, skip = new Set()) {
+    around(bone, centre, radius, skip = new Set(), wanted = () => true) {
       figure.root.updateMatrixWorld(true);
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);
       const axes = figure.skeleton.bones.map(({ name }) => {
@@ -450,7 +451,7 @@ export function createSurfaceReader(figure) {
       const parts = [];
       for (const mesh of figure.lod[0]) {
         const kind = kindOf(mesh);
-        if (!kind) continue;
+        if (!kind || !wanted(kind)) continue;
         if (!mesh.isSkinnedMesh) {
           let own = false;
           for (let o = mesh.parent; o && o !== figure.root; o = o.parent) if (skip.has(o.name)) own = true;

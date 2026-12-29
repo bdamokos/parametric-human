@@ -459,7 +459,7 @@ function sleeveGripsAt(plan, u, last, still = false) {
     if (!skin?.members.every(list => list.length) || !anchor) return [side, null];
     const suffix = anchor.bone.at(-1), arm = new RegExp(`^(upperarm|lowerarm).*_${suffix}$`);
     const omit = new Set(partner.skeleton.bones.map(b => b.name).filter(name => !arm.test(name)));
-    const parts = reader.around(anchor.bone, v(), .24, omit).filter(({ kind }) => kind === 'skin' || kind === 'cloth');
+    const parts = reader.around(anchor.bone, v(), .24, omit, soft);
     if (!parts.length) return [side, null];
     const frame = reader.space(anchor.bone), into = frame.clone().multiply(model.hand.matrixWorld);
     const scale = partner.bones[anchor.bone].matrixWorld.getMaxScaleOnAxis();
@@ -628,6 +628,8 @@ function place(plan, i, side, anchor = plan.anchors[i][side]) {
 // --- Fitting to skin and clothes ---------------------------------------------
 
 const armNames = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/, headNames = /^(neck|head|jaw|eye|tongue)/;
+// Kinds of surface to read: what gives under a hand, or all that a hand does not lie flat on.
+const soft = kind => kind === 'skin' || kind === 'cloth', noHair = kind => kind !== 'hair';
 const named = (human, ...tests) => new Set(human.skeleton.bones.map(b => b.name).filter(name => tests.some(test => test.test(name))));
 
 // How deep the spots of one trunk are in the other one after a move by `d`. Who
@@ -653,8 +655,8 @@ function depth(parts, spots, d, clear) {
 // Move both along the line between them until their trunks touch by `press`.
 function bringTogether(plan, t, press) {
   const [a, b] = plan.people, inA = a.reader.space('pelvis'), centre = p => at(p.human.bones.spine_03).applyMatrix4(p.reader.space('pelvis'));
-  const partsA = a.reader.around('pelvis', centre(a), .42, named(a.human, armNames, headNames)).filter(p => p.kind !== 'hair');
-  const partsB = b.reader.around('pelvis', centre(b), .42, named(b.human, armNames, headNames)).filter(p => p.kind !== 'hair');
+  const partsA = a.reader.around('pelvis', centre(a), .42, named(a.human, armNames, headNames), noHair);
+  const partsB = b.reader.around('pelvis', centre(b), .42, named(b.human, armNames, headNames), noHair);
   const turn = new Quaternion().setFromAxisAngle(Y, plan.at.yaw * degree), line = v(0, 0, 1).applyQuaternion(turn), toA = b.human.bones.pelvis.matrixWorld.clone().premultiply(inA);
   const spots = [], towards = line.clone().transformDirection(inA), scale = a.human.root.scale.x;
   for (const { vertices, points } of partsB) for (let k = 0; k < vertices.length; k += 5) spots.push(v().fromArray(points, 3 * vertices[k]).applyMatrix4(toA));
@@ -798,7 +800,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   const me = plan.people[i], other = plan.people[1 - i], { skeleton } = me.human, model = handModel(skeleton, side);
   const into = other.reader.space(bone), back = into.clone().invert(), scale = v().setFromMatrixScale(back).x;
   const omit = only ? new Set(other.human.skeleton.bones.map(b => b.name).filter(name => !only.test(name))) : named(other.human, ...skip);
-  const parts = other.reader.around(bone, from.clone().applyMatrix4(into), wide, omit).filter(p => p.kind !== 'hair');
+  const parts = other.reader.around(bone, from.clone().applyMatrix4(into), wide, omit, noHair);
   const outside = out.clone().transformDirection(into);
   // Nearest cloth or skin to a point of the world: how far off, where and which way out.
   const surface = (p, limit = .09) => {
@@ -840,7 +842,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   const turn = handTurn(me, side, dir, palm), size = v().setFromMatrixScale(me.human.bones['hand_' + side[0]].matrixWorld).x;
   const skin = handSkin(skeleton, side), long = model.bind.middle_01.p.length() * size;
   // The flat hand itself: skin of the palm in the frame of the hand bone.
-  const own = me.reader.around('hand_' + side[0], v(), .14, named(me.human, /^(thumb|index|middle|ring|pinky)_/)).filter(p => p.kind === 'skin'), pads = [];
+  const own = me.reader.around('hand_' + side[0], v(), .14, named(me.human, /^(thumb|index|middle|ring|pinky)_/), kind => kind === 'skin'), pads = [];
   for (const { vertices, points } of own) for (const k of vertices.filter((_, n) => n % 2)) {
     const p = v().fromArray(points, 3 * k), far = p.dot(model.palm.along) * size;
     if (p.dot(model.palm.normal) > 0 && far > .015 && far < long + .01) pads.push(p.multiplyScalar(size).applyQuaternion(turn));
@@ -905,7 +907,7 @@ function wornTrunks(people) {
   return people.map(({ human }) => {
     const surface = createSurfaceReader(human);
     return { into: surface.space('spine_03'),
-      parts: surface.around('spine_03', v(), .48, named(human, armNames, headNames)).filter(p => p.kind !== 'hair'),
+      parts: surface.around('spine_03', v(), .48, named(human, armNames, headNames), noHair),
       scale: human.root.scale.x };
   });
 }
