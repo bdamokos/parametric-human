@@ -254,6 +254,19 @@ test('hands and pace answer each fright in their own way', () => {
   assert.ok(pace(behind, .6) > 1, 'walks at ' + pace(behind, .6));
 });
 
+// The fault: the heel that is up behind dropped in one moment as the foot left the floor, and the knee flicked by 2 cm.
+test('the knee behind goes on evenly as its foot leaves the floor', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb'))), way = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 6 }, seed: 7 });
+  const p = planBalanceRecovery({ skeleton: figure.skeleton, route: way, events: [{ type: 'wait', at: 2.71, seconds: 1 }], seed: 7 });
+  for (let t = 3, last; t < 3.6; t += 1 / 240) {
+    pose(figure, p, t);
+    const knees = ['calf_l', 'calf_r'].map(name => at(figure, name));
+    if (last) knees.forEach((knee, i) => { const fast = knee.distanceTo(last[i]) * 240; assert.ok(fast < 3.5, `a knee goes ${fast} m/s at ${t}`); });
+    last = knees;
+  }
+  figure.dispose();
+});
+
 // Real legs have other lengths and real shoes other soles.
 test('the feet of a dressed person keep their hold in a recovery', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   for (const sex of ['female', 'male']) {
