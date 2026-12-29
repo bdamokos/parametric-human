@@ -645,10 +645,11 @@ export function solveDocking(bodies, constraints, options = {}) {
             _v0.applyQuaternion(_q1);
           }
           const col = actor.rotStart + 3 * j;
+          const invScale = 1 / Math.max(0.05, actor.jointScale[j]);
           for (let k = 0; k < 3; k++) {
             const ax = actor.axes[3 * j + k];
             const len2 = ax.lengthSq();
-            ws.postureErr[col + k] = len2 > 1e-10 ? _v0.dot(ax) / len2 : 0;
+            ws.postureErr[col + k] = len2 > 1e-10 ? (_v0.dot(ax) / len2) * invScale : 0;
           }
         }
       }
