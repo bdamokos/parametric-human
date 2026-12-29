@@ -2,7 +2,7 @@
 // or along the face normal. Keep the triangles so even a narrow ridge between
 // samples (a seam, the edge of a nostril) participates in contact.
 import { Quaternion, Vector3 } from 'three';
-import { ACROSS, DOWN } from '../shared/napkin.mjs';
+import { ACROSS, DOWN, offset } from '../shared/napkin.mjs';
 import { clamp } from './vectors.mjs';
 
 const v = (...a) => new Vector3(...a);
@@ -119,7 +119,7 @@ export function lapOf(human, origin, turn, scale, paper) {
     const z = near + (far - near) * j / DOWN, floor = [];
     for (let i = 0; i <= ACROSS; i++) {
       const x = i * dx - half;
-      floor.push(Math.max(.02 * scale, high(x, z)) + .0035 * scale);
+      floor.push(Math.max(.02 * scale, high(x, z)) + .0045 * scale);
     }
     const row = floor.slice();
     for (let i = 1; i <= ACROSS; i++) row[i] = Math.max(row[i], row[i - 1] - dx);
@@ -137,4 +137,20 @@ export function lapOf(human, origin, turn, scale, paper) {
     }
   }
   return { near, far, half, high, rows };
+}
+
+// Height of the rendered triangles at a fingertip, including the raised hem.
+export function onSheet(positions, frame) {
+  const back = frame.turn.clone().invert();
+  const local = p => p.sub(frame.origin).applyQuaternion(back);
+  const a = local(v().fromArray(positions)), b = local(v().fromArray(positions, offset(ACROSS, DOWN)));
+  return p => {
+    const q = local(p);
+    const x = clamp(ACROSS * (q.x - a.x) / (b.x - a.x), 0, ACROSS);
+    const z = clamp(DOWN * (q.z - a.z) / (b.z - a.z), 0, DOWN);
+    const i = Math.min(ACROSS - 1, Math.floor(x)), j = Math.min(DOWN - 1, Math.floor(z)), u = x - i, w = z - j;
+    const h = (di, dj) => positions[offset(i + di, j + dj) + 1];
+    return (1 - Math.max(u, w)) * h(0, 0) + Math.min(u, w) * h(1, 1)
+      + Math.abs(u - w) * (u > w ? h(1, 0) : h(0, 1)) - frame.origin.y - q.y;
+  };
 }

@@ -8,7 +8,7 @@ import { NAPKIN_ACTIONS, planNapkin } from 'parametric-human/solvers/napkins';
 import { createNapkin, updateNapkin } from 'parametric-human/props/napkins';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
 import { ACROSS, DOWN, GRIP, offset } from '../src/shared/napkin.mjs';
-import { faceOf } from '../src/solvers/napkin-surface.mjs';
+import { faceOf, onSheet } from '../src/solvers/napkin-surface.mjs';
 
 const v = (...a) => new Vector3(...a), at = b => b.getWorldPosition(v());
 const vertex = (state, i, j) => v().fromArray(state.positions, offset(i, j));
@@ -65,7 +65,7 @@ function checkFace(human, face, state, hand) {
     air = Math.min(air, gap(p));
   }
   assert.ok(nearest > .014, 'a corner crosses an eye');
-  assert.ok(air > 0 && air < .004, 'the working edge misses the face by ' + air);
+  assert.ok(air > 0 && air < .004, state.action + ' misses the face by ' + air);
   for (let i = 0; i < hand.count; i++) {
     p.fromArray(hand.posed, 3 * i).applyMatrix4(hand.model.hand.matrixWorld);
     assert.ok(gap(p) > 0, 'a finger enters the face in ' + state.action);
@@ -89,6 +89,15 @@ function checkLap(human, state) {
       const leg = Number(x > ACROSS / 2);
       near[leg] = Math.min(near[leg], gap);
       tested++;
+    }
+  }
+  const sheet = onSheet(state.positions, { origin: at(human.bones.thigh_l).lerp(at(human.bones.thigh_r), .5), turn: human.root.quaternion });
+  for (const side of ['left', 'right']) {
+    const skin = handSkin(human.skeleton, side);
+    poseSkin(skin, skin.model.measure());
+    for (let i = 0; i < skin.count; i++) {
+      p.fromArray(skin.posed, 3 * i).applyMatrix4(skin.model.hand.matrixWorld);
+      assert.ok(sheet(p) <= 0, side + ' fingers sink through the cloth after release');
     }
   }
   assert.ok(tested > 20 && near.every(d => d >= 0 && d < .012), 'drape misses a thigh or cuts through it: ' + near);
@@ -139,7 +148,7 @@ for (const [family, build, hand] of [['female', 'lean', 'right'], ['male', 'broa
       napkinAt(duration);
       napkinAt(.127);
       const again = napkinAt(time);
-      assert.deepEqual(again.positions, first.positions, action + ' depends on playback order');
+      assert.ok(again.positions.every((x, i) => x === first.positions[i]), action + ' depends on playback order');
       assert.ok(before.elements.every((x, i) => Math.abs(x - wrist.matrixWorld.elements[i]) < 1e-7));
       assert.throws(() => napkinAt(NaN), TypeError);
     }

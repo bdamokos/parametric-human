@@ -28,15 +28,15 @@ export function spread({ frame, lap, left, right, open, land, release, wave, sca
       const sag = 4 * x * (1 - x) * (.013 + .028 * (1 - open));
       const ripple = (.008 * sin(5 * PI * x + 1.6 * y) + .003 * crease) * (y + sin(PI * x));
       p.y -= length * y * cos(angle) + scale * (sag + wave * trail * .025);
-      p.z += length * y * sin(angle) + scale * (ripple + .019 * (1 - open) * (x - width) + wave * .033 * y);
+      p.z += length * y * sin(angle) + scale * (ripple + .019 * (1 - open) * (x - width) + .032 * sin(PI * open) * sin(2 * PI * x) + wave * .033 * y);
       // The centre comes down under gravity even as the fingers keep the
       // corners lifted. The last little tents collapse on release.
-      const tent = Math.max(0, 1 - 4 * (1 - abs(side)) - 4 * y);
+      const tent = Math.exp(-5 * (1 - abs(side) + y));
       const contact = laid * (1 - tent * (1 - release));
       p.x = mix(p.x, side * half, contact);
       p.z = mix(p.z, mix(near, far, y), contact);
       p.y = mix(p.y, rows[j][i] + scale * (.0025 * (1 + crease) + .002 * sin(9 * x + 5 * y)), contact);
-      p.y = Math.max(p.y, high(p.x, p.z) + .0035 * scale);
+      p.y = Math.max(p.y, high(p.x, p.z) + .0045 * scale);
       p.applyQuaternion(turn).add(origin).toArray(positions, offset(i, j));
     }
   }
@@ -62,8 +62,12 @@ export function gathered({ grip, turn, scale, kind, contact, fold, sway, box, pu
       p.copy(grip).addScaledVector(across, x * wide * scale);
       p.addScaledVector(normal, scale * (depth + .019 * corner + .009 * x * x));
       if (flap) {
-        const edge = contact.edge(x);
-        p.lerp(edge, flap).addScaledVector(normal, .008 * scale * sin(PI * flap) * (1 + .35 * furrow));
+        const edge = contact.edge(x, flap);
+        if (contact.face) {
+          // Carry the width of the grip through the start of the crease.
+          edge.addScaledVector(across, x * wide * scale * (1 - ease(flap / .6)));
+          p.copy(edge).addScaledVector(normal, scale * depth * (1 - ease(flap / .6)));
+        } else p.lerp(edge, flap).addScaledVector(normal, .008 * scale * sin(PI * flap) * (1 + .35 * furrow));
       } else if (wipe) {
         // Turn over the palm and towards the heel before draping down.
         // Leave the short flap to run over the pads in the other direction.
