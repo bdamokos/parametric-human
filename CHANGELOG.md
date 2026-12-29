@@ -11,6 +11,22 @@ Everyday life:
 - Two people [hug, dance in a closed hold or help each other up from a chair](docs/close-poses.md). The contact adapts to both bodies and what they wear (`planClosePose`).
 - People [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) over any pose, standing or seated (`planGesture`).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear. See [habits](docs/habits.md) (`planHabit`).
+- [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue and loads, with a free-float posture at zero gravity.
+- [Skin](docs/skin.md): palms and soles of dark hands have the pigment of real ones, on the palm side alone, and patches of uneven tone keep the hue of the skin. Highlights no longer change with distance. In offline renders light spreads further in fair skin than in dark skin.
+- [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
+- `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
+- Teeth, gums and tongue shine once, at their film of saliva.
+- [Upper lids](docs/anthropometry.md) differ a little between the eyes, and the wet line follows both. Polite smiles pull to one side as much as felt ones.
+- A deep breath moves belly and ribs alike, and the breath keeps its phase while `exertion` or `arousal` change over time.
+- Old people can hold hands, loose fingers follow the [wrist](docs/hands.md), and a tapping finger draws its neighbours along.
+- Nail beds redden and pale under [the force of a finger](docs/hands.md) (`fingerForce`), on phones and on what a hand holds.
+- [Walkers](docs/walking.md) lean over a load (`carrying`).
+- Eyes stay on their target through an idle turn of the head, laughing lids move without jumps, the head tips back as the jaw opens for food, and a pen slows down in the bends.
+- [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more.
+- Older [hands](docs/ageing.md) are thinner: the back sinks between the bones and beside the thumb, and tendons, middle joints and the end of the ulna stand out.
+- Short coils keep the head round as they thin with age. The skin over knuckles, elbows and knees has its tone and lines in the right place on figures that stoop or have other proportions.
+- Bare feet of adults [give way](docs/foot-biomechanics.md): the arch sinks under weight and rises when the toes bend back, heel, ball and toes press flat on the ground, and toes grip, lift and fan out (`parametric-human/solvers/foot-biomechanics`). `raiseHeels` rolls a posed figure onto the balls of its feet.
+- Bare [heels, soles, arches and ankles](docs/feet.md) of adults are drawn round from `live` up, with skin edges of about 5 mm instead of 15 to 20. Shoes, socks and `crowd` stay as they were.
 - Touch, press, brush or hold [twelve landmarks](docs/landmark-contact.md) of the face, chest, shoulder and other hand by name, over skin or clothes and beside glasses, with a report of how the hand lies (`createLandmarkContact`).
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 - [Everyday props](docs/everyday.md) with hand grips: an insulated flask, a coffee cup, a laptop and a hardback notebook with a pen. Standing adults carry a [camera, yoga mat or shopping basket](docs/street.md).

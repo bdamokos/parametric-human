@@ -270,7 +270,7 @@ export function babyHairs(options) {
         if (!trace) {
           skin = surface(body);
           const scalp = figure.lod[0].find(mesh => mesh.name === 'LOD0_scalp');
-          const roots = figure.years?.grey > .01 ? null : tint;
+          const roots = figure.years?.grey > .01 || figure.skin?.white ? null : tint;
           if (scalp && tied.has(id) && !parted.has(id) && !figure.hairLoss) thicken(scalp, roots);
           for (const part of generatedHair(figure)) {
             if (!part.name.startsWith('LOD0')) continue;

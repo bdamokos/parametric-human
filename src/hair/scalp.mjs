@@ -10,6 +10,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
+import { WHITE } from './ageing.mjs';
 import { lightness } from './shading.mjs';
 import { meshStrands } from './strands.mjs';
 
@@ -94,7 +95,9 @@ function compile(shader) {
   shader.fragmentShader = strokes + shader.fragmentShader
     .replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', `
-      float share = texture2D( map, vMapUv ).a * vColor.a;
+      vec4 roots = texture2D( map, vMapUv );
+      float share = roots.a * vColor.a;
+      diffuseColor.rgb *= roots.rgb;
       vec2 chart = ( vMapUv * 2.0 - 1.0 ) * ${rim.toFixed(2)}, dx = dFdx( chart ), dy = dFdy( chart );
       // Between two directions some tufts run one way and some the other.
       float ways = atan( chart.x, chart.y ) / .3927, way = floor( ways );
@@ -112,11 +115,17 @@ export function coverAt({ geometry: { attributes: { uv, color } }, material }, .
   return data[4 * (texel(blend(i => uv.getY(i))) * width + texel(blend(i => uv.getX(i)))) + 3] / 255 * blend(i => color.getW(i));
 }
 
+// The part of the colour of the hairs that the picture holds, at vertex `i` of a layer.
+function toneAt({ geometry: { attributes: { uv } }, material }, i) {
+  const { data, width } = material.userData.follicles.cover.image, texel = value => clamp(floor(value * width), 0, width - 1), at = 4 * (texel(uv.getY(i)) * width + texel(uv.getX(i)));
+  return new Color(data[at] / 255, data[at + 1] / 255, data[at + 2] / 255);
+}
+
 // `cover(d)` is the share of the skin hidden by follicles in direction `d`, a
 // unit vector in the frame of the fit. `cover.stroke` is how long the hairs
-// look, 1 for a millimetre at most. Returns the hook that keeps the layer on
+// look, 1 for a millimetre at most. `pale(d)` is the share of them that are white. Returns the hook that keeps the layer on
 // the final body.
-export function* follicleLayer({ figure, own }, fit, { color, cover }) {
+export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
   const { origin, centre, radii, offset } = fit, { stroke = 2.4 } = cover, d = new Vector3(), out = new Vector3();
   const size = figure.detail.hair === 'solid' ? 128 : 512, data = new Uint8Array(4 * size * size).fill(255);
   let any = false;
@@ -129,12 +138,23 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
     }
   }
   if (!any) return;
-  // Any renderer can draw the layer from this map. The shader above only breaks
-  // it up into hairs.
-  const map = own(texture('Scalp_cover', data, size));
   // Seen through skin, even black hair is a little warm. Fair roots stay fair.
   const hair = new Color(color), fair = lightness(hair);
   const tint = hair.multiplyScalar(.7 + .2 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
+  // The picture can only darken. Where some hairs are white, the others take their colour from it.
+  if (pale) {
+    const light = ['r', 'g', 'b'].map(c => max(tint[c], .8 * WHITE[c])), dark = ['r', 'g', 'b'].map((c, k) => tint[c] / light[k]);
+    for (let k = 0; k < size * size; k++) {
+      if (k % (16 * size) === 0) yield;
+      if (!data[4 * k + 3]) continue;
+      const share = pale(unchart((2 * (k % size + .5) / size - 1) * rim, (2 * (floor(k / size) + .5) / size - 1) * rim, d));
+      for (let c = 0; c < 3; c++) data[4 * k + c] = 255 * MathUtils.lerp(dark[c], 1, share);
+    }
+    tint.setRGB(...light);
+  }
+  // Any renderer can draw the layer from this map. The shader above only breaks
+  // it up into hairs.
+  const map = own(texture('Scalp_cover', data, size));
   const material = own(new MeshStandardMaterial({
     name: 'Human_scalp', color: tint, map, vertexColors: true, roughness: 1, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
@@ -162,7 +182,7 @@ export function* follicleLayer({ figure, own }, fit, { color, cover }) {
     // The blend of hair and skin at a vertex, for tools that can't run the shader.
     mesh.userData.colorAt = i => {
       const share = .94 * coverAt(mesh, i);
-      return new Color().copy(body.userData.colorAt?.(mesh.geometry.userData.under[i]) ?? body.material.color).lerp(material.color, share);
+      return new Color().copy(body.userData.colorAt?.(mesh.geometry.userData.under[i]) ?? body.material.color).lerp(material.color.clone().multiply(toneAt(mesh, i)), share);
     };
     mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
     body.parent.add(mesh);
