@@ -1,12 +1,13 @@
 // From a sampled person to a body with those dimensions: a small recipe for
 // assembleHuman. The figure is measured as the survey measured people, and its
 // segment proportions change until the measurements agree.
-import { assembleHuman } from '../assemble.mjs';
 import { readPregnancy } from '../shared/pregnancy.mjs';
 import { cholesky } from './math.mjs';
 import { AGE } from '../ageing.mjs';
 import { SKULLS } from '../face-shape.mjs';
 import { measureHuman } from './measure.mjs';
+
+export { measureHuman };
 
 // How far two trained observers may differ on the same person, in metres
 // (Natick TR-11/017, table G-1). Nearer than this there is nothing to gain.
@@ -77,15 +78,20 @@ const recipeOf = (theta, morphs) => {
   return { heightScale: +Math.exp(theta[0]).toFixed(4), morphs: { ...morphs, ...curvy && { curvy } }, proportions };
 };
 
-function measure(base, recipe) {
-  const figure = assembleHuman(base, { ...recipe, level: 'crowd' });
-  try { return measureHuman(figure); } finally { figure.dispose(); }
+// A fitter for the figures that `assemble(base, recipe)` makes, such as assembleHuman.
+export function createFitter({ assemble }) {
+  const responses = new WeakMap();
+  function measure(base, recipe) {
+    const figure = assemble(base, { ...recipe, level: 'crowd' });
+    try { return measureHuman(figure); } finally { figure.dispose(); }
+  }
+  // It takes a few seconds, so callers may do it ahead of time.
+  const prepareFit = base => respond(base, measure, responses);
+  return Object.freeze({ TOLERANCE, measureHuman, prepareFit, fitPerson: (base, person, options) => fit(base, person, options, { measure, prepareFit }) });
 }
 
-// How every measure answers to every change, found once per base. It takes
-// a few seconds, so callers may do it ahead of time with prepareFit.
-const responses = new WeakMap();
-export function prepareFit(base) {
+// How every measure answers to every change, found once per base.
+function respond(base, measure, responses) {
   if (responses.has(base)) return responses.get(base);
   const rest = new Float64Array(COUNT), flat = measure(base, recipeOf(rest, {}));
   const names = Object.keys(TOLERANCE).filter(name => !REPORTED.includes(name)).concat('bmi');
@@ -115,9 +121,9 @@ function solve(a, b) {
 // recipe, the figure's own dimensions, their difference from the person, and
 // the names of those further off than twice the survey's tolerance. `first`
 // names the dimensions a design depends on: the others give way to them.
-export function fitPerson(base, { age, dimensions, child, pregnancy }, { posture = 'any', first = [], recipe: look = {}, steps = 4 } = {}) {
+function fit(base, { age, dimensions, child, pregnancy }, { posture = 'any', first = [], recipe: look = {}, steps = 4 } = {}, { measure, prepareFit }) {
   if (!Object.hasOwn(POSTURES, posture)) throw new RangeError('Unknown posture ' + posture + ', only ' + Object.keys(POSTURES).join(', '));
-  if (child) throw new TypeError('A child has a base of its own: assembleChild(base, childRecipe(person))');
+  if (child) throw new TypeError('This person is a child. Only adults are fitted');
   // Surveys leave out pregnancy: the body is fitted as it was before, and the
   // recipe adds the weeks.
   const weeks = readPregnancy(pregnancy, { age });

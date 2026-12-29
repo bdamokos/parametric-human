@@ -6,10 +6,11 @@
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { sides, unevenFace } from './asymmetry.mjs';
 import { contract } from './contract.mjs';
+import { adultForm } from './families.mjs';
 import { amounts, featureFields, hump, shapeBrows } from './face-features.mjs';
 import { addIdentity, plain } from './geometry.mjs';
 import { finite } from './math.mjs';
-import { chartAt } from './mouth/lips.mjs';
+import { chartAt } from './mouth/chart.mjs';
 import { lidLine } from './optics/lidline.mjs';
 
 export const FACE = 'face';
@@ -60,7 +61,7 @@ function vault(width, length, fullness, x, y, z) {
 
 // The rims of the left eye's lids, the lobe of the ear, the side of the skull
 // above it and the corner of the mouth.
-function featuresOf({ mesh, points, chart, landmark }, meta, eye) {
+function featuresOf({ mesh, points, chart, landmark }, meta, eye, form) {
   const line = meta.eyes && lidLine(mesh, new Vector3(...meta.eyes.l), meta.eyes.radius, 1);
   if (!line || !meta.landmarks?.ear_l) throw new Error('This base has no lids and ears to shape');
   const rim = rows => rows.map(row => [0, 1].map(axis => 1000 * (row.reduce((sum, [i, w]) => sum + w * points[i][axis], 0) - eye.getComponent(axis))));
@@ -68,7 +69,7 @@ function featuresOf({ mesh, points, chart, landmark }, meta, eye) {
   const seam = points.filter((p, i) => Math.abs(chartAt(chart, i)?.[0] ?? 9) < 1.3);
   return {
     lids: { upper: rim(line.upper), lower: rim(line.lower) },
-    young: meta.kind === 'child',
+    form,
     ear: { lobe: landmark('ear_l').toArray(), skull: Math.max(...side.map(p => p[0])), corner: Math.max(...seam.map(p => p[0])) },
   };
 }
@@ -174,7 +175,7 @@ export function* applyFace(parts, meta, identity, value, asymmetry, own) {
   if (!wanted && !uneven) return null;
   return yield* applyShape(parts, meta, identity, FACE, (landmarks, eye, skin) => {
     if (!wanted) return fields({}, uneven, landmarks, eye);
-    const marks = { ...landmarks, ...featuresOf(skin, meta, eye) }, full = fields(wanted, uneven, marks, eye);
+    const marks = { ...landmarks, ...featuresOf(skin, meta, eye, parts.form ?? adultForm) }, full = fields(wanted, uneven, marks, eye);
     // A coarse lid closes by its shape alone, so it keeps the outline of the base.
     return { ...full, coarse: fields({ ...wanted, ...plainLids }, uneven, marks, eye).move, lay: points => shapeBrows(wanted, points, skin.points, skin.mesh.geometry.index, eye) };
   }, own);
@@ -186,7 +187,7 @@ export function* applyFace(parts, meta, identity, value, asymmetry, own) {
 // eyeball sideways, up and forwards, `arch` and `jut` for the inside of the mouth, `lining`
 // for the share that skin takes this many millimetres behind the lips, and `lay`, which
 // gives the points of the brows a new place first.
-export function* applyShape({ root, bones, meshes }, meta, identity, name, build, own) {
+export function* applyShape({ root, bones, meshes, form = adultForm }, meta, identity, name, build, own) {
   root.updateMatrixWorld(true);
   const shift = (offsets, name) => Object.entries(offsets).reduce((sum, [target, list]) =>
     identity[target] && list[name] ? sum.addScaledVector(new Vector3().fromArray(list[name]), identity[target]) : sum, new Vector3());
@@ -194,8 +195,8 @@ export function* applyShape({ root, bones, meshes }, meta, identity, name, build
     if (!bones[name]) throw new Error('This base has no face to shape');
     return new Vector3().setFromMatrixPosition(bones[name].matrixWorld).add(shift(meta.jointOffsets, name));
   };
-  // The fields are drawn for an adult's face. A child's is smaller by the distance between the eyes.
-  const eye = place('eye_l'), size = meta.kind === 'child' ? eye.x / .0315 : 1;
+  // The fields are drawn for an adult's face. A smaller one is measured by the distance between the eyes.
+  const eye = place('eye_l'), size = form.faceScaled ? eye.x / .0315 : 1;
   eye.divideScalar(size);
   const low = eye.y - .19, back = eye.z - .21;
   const shaped = [];

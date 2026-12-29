@@ -10,7 +10,10 @@ import { BLOOD } from './tone.mjs';
 
 const { abs, ceil, exp, floor, hypot, max, min, round, sqrt } = Math;
 export const PARTS = 16;    // most parts of the map that one figure can use
+export const BLOODY = 4, VEINY = 6;  // most blood, and most of a vein, that a texel adds or takes away
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
+// What thick dead skin takes from each channel. Keratin is yellow, which neither pigment can give.
+export const HORN = [-.04, .05, .42];
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
 const SLOPE = .8, STEEPEST = 3;
 
@@ -79,12 +82,13 @@ export function exit({ points, index }, faces, from, way) {
 /**
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
  * that cover it, and `paint(p, n, out, near, texel, corners, weights)`, which adds to `out`:
- * melanin, blood, vein, height in metres, gloss, lost pores and where a changing sheen lies. `near` lists the spots close
- * to `p`, `texel` is the width of a texel there in millimetres: anything narrower turns into
+ * melanin, blood, vein, height in metres, gloss, lost pores, lost colour of the hairs, dead skin and
+ * where a changing sheen lies. `near` lists the spots close to `p`, `texel` is the width of a texel there in millimetres: anything narrower turns into
  * steps. `corners` and `weights` are the triangle under it.
  * An item that is `small` gets no part of the map here: tiles.mjs has room for it.
  * Items over large areas with fine detail are `wide`: the largest part of the map in one picture.
- * Together they take away no more than the `melanin` that the skin has.
+ * Together they take away no more than the `melanin` that the skin has. An item with
+ * `sharp` has lines finer than a texel of a large part, so parts are cut into smaller ones.
  */
 export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
 export function* layering(surface, items, melanin = PIGMENT) {
@@ -158,11 +162,12 @@ export function* layering(surface, items, melanin = PIGMENT) {
     parts[pair[1]] = both(parts[pair[0]], parts[pair[1]]);
     parts.splice(pair[0], 1);
   }
+  if (items.some(item => item.sharp)) parts.splice(0, Infinity, ...tiles(parts, faces, uv));
   const windows = parts.map(([a, b, c, d]) => {
     const size = max(c - a, d - b) * 1.03 + 2e-3;
     return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
   });
-  const p = new Float64Array(3), n = new Float64Array(3), ab = new Float64Array(3), ac = new Float64Array(3), out = new Float64Array(7);
+  const p = new Float64Array(3), n = new Float64Array(3), ab = new Float64Array(3), ac = new Float64Array(3), out = new Float64Array(9);
   /** Call `visit(texel, out, bare)` for each texel of a window. `bare` ones carry nothing. */
   // Millimetres of skin along one unit of the map, on this triangle.
   const spread = ([a, b, c]) => {
@@ -195,29 +200,55 @@ export function* layering(surface, items, melanin = PIGMENT) {
   return { windows, scan };
 }
 
+// Cut boxes into squares as small as the number of parts allows, without the empty ones.
+function tiles(boxes, faces, uv) {
+  const cut = size => boxes.flatMap(([a, b, c, d]) => {
+    const wide = max(1, ceil((c - a) / size - 1e-6)), tall = max(1, ceil((d - b) / size - 1e-6)), used = new Map();
+    for (let f = 0; f < faces.length; f += 3) {
+      const u = [0, 1, 2].map(k => uv.getX(faces[f + k])), v = [0, 1, 2].map(k => uv.getY(faces[f + k])), low = [min(...u), min(...v)], high = [max(...u), max(...v)];
+      if (low[0] < a || low[1] < b || high[0] > c || high[1] > d) continue;
+      const w = (c - a) / wide, h = (d - b) / tall, at = (x, from, step, most) => max(0, min(most - 1, floor((x - from) / step)));
+      for (let i = at(low[0], a, w, wide); i <= at(high[0], a, w, wide); i++) for (let j = at(low[1], b, h, tall); j <= at(high[1], b, h, tall); j++) {
+        // Only what lies in this square counts for its outline.
+        const box = used.get(i * tall + j) ?? [1, 1, 0, 0];
+        used.set(i * tall + j, [min(box[0], max(low[0], a + i * w)), min(box[1], max(low[1], b + j * h)), max(box[2], min(high[0], a + (i + 1) * w)), max(box[3], min(high[1], b + (j + 1) * h))]);
+      }
+    }
+    return [...used.values()];
+  });
+  let best = boxes, size = max(...boxes.map(([a, b, c, d]) => max(c - a, d - b)));
+  for (; size > .02; size *= .94) {
+    const next = cut(size);
+    if (next.length <= PARTS) best = next;
+  }
+  return best;
+}
+
 /** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
 export function vertexPaint({ points, normals }, items, colour, tint, filter) {
-  const out = new Float64Array(6);
+  const out = new Float64Array(9);
   for (const { spots, paint } of items) for (let i = 0; i < points.length; i += 3) {
     if (!spots.some(([x, y, z, reach]) => (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 <= reach * reach)) continue;
     out.fill(0);
     paint(points.subarray(i, i + 3), normals.subarray(i, i + 3), out);
-    for (let c = 0; c < 3; c++) colour[i + c] *= exp(-out[0] * filter[c] - out[1] * BLOOD[c] - out[2] * tint[c]);
+    for (let c = 0; c < 3; c++) colour[i + c] *= exp(-out[0] * filter[c] - out[1] * BLOOD[c] - out[2] * tint[c] - out[7] * HORN[c]);
   }
 }
 
 const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
+// Fine steps for a faint flush and wide ones for a wound. The shader squares it.
+const root = (x, span) => code(Math.sign(x) * sqrt(abs(x) / span), 1);
 
 /**
  * The picture for the shader: colour and gloss in the even layers, slopes, lost
- * pores and the cover of a changing sheen in the odd ones. `raise` makes up for shadows that only a finer level casts.
+ * pores and the cover of a changing sheen or dead skin in the odd ones. `raise` makes up for shadows that only a finer level casts.
  * `slopes` tells the full scale of the slopes in each part.
  */
 export function layerTexture({ windows, scan }, width, raise = 1) {
   const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), rise = new Float32Array(2 * texels), seen = new Uint8Array(texels);
   const slopes = windows.map((window, part) => {
     const first = 8 * texels * part, second = first + 4 * texels, step = 2 * window.size / width;
-    for (let i = 0; i < 4 * texels; i++) data[first + i] = i % 4 === 2 ? 0 : 128;
+    for (let i = 0; i < 4 * texels; i++) data[first + i] = 128;
     for (let i = 0; i < 4 * texels; i++) data[second + i] = i % 4 < 2 ? 128 : 0;
     height.fill(0);
     seen.fill(0);
@@ -227,11 +258,12 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       if (bare) return;
       const o = first + 4 * i;
       data[o] = code(out[0], PIGMENT);
-      data[o + 1] = code(out[1], 1);
-      data[o + 2] = round(255 * max(0, min(1, .5 * out[2])));
+      data[o + 1] = root(out[1], BLOODY);
+      data[o + 2] = root(out[2], VEINY);
       data[o + 3] = code(out[4], 1);
       data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
-      data[second + 4 * i + 3] = round(255 * max(0, min(1, out[6])));
+      // The two share a channel. A patch with a sheen shows no dead skin.
+      data[second + 4 * i + 3] = round(255 * max(0, min(1, out[8] || out[7])));
       height[i] = raise * out[3];
     });
     let most = 0;

@@ -13,9 +13,10 @@
 // darker, the outer arm 1 lower in a* and the inner arm 3. Lips, nose, ears,
 // lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
+import { adultForm } from '../families.mjs';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { foldShade } from './creases.mjs';
-import { lining, palmar, shift } from './tone.mjs';
+import { bloodClouds, cloudy, lining, nailBed, palmar, shift } from './tone.mjs';
 
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -23,20 +24,20 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /** How far a place on the face map is below the border of the red of an adult's lower lip. */
 export const underLip = (s, y) => y - .582 - .036 * max(0, 1 - (s / .072) ** 2) ** .6;
 
-function face(s, y, light, melanin, red, young, eyeTone, out) {
+function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTone, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   // The border of the red, which narrows to the corners faster than an ellipse.
-  // On the upper lip it has two peaks, with the bow between them. A child's is lower and flat.
-  const along = max(0, 1 - (d / .072) ** 2), lips = young ? smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d)
+  // On the upper lip it has two peaks, with the bow between them. Flat lips have none.
+  const along = max(0, 1 - (d / .072) ** 2), lips = flat ? smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d)
     : (y < .582 ? smooth(.006, -.0045, .582 - .043 * along ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012) - y) : smooth(.008, -.006, underLip(d, y))) * smooth(.076, .066, d);
   // On dark skin extend the mask over the baked vermilion so the upper lip stays darker
   // and the lower lip stays warm rose without dipping into beige putty.
-  const span = max(0, 1 - (d / .078) ** 2), wideMouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
-  const dark = smooth(.5, 1.7, melanin), mouth = young ? lips : lerp(lips, max(lips, wideMouth), dark);
+  const span = max(0, 1 - (d / .078) ** 2), wideMouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.08, .064, d);
+  const dark = smooth(.5, 1.7, melanin), mouth = flat ? lips : lerp(lips, max(lips, wideMouth), dark);
   // The pigment of dark lips sits at their border and thins towards the wet edge. Beside
   // the middle the upper lip faces the floor, so it needs less to look the same.
-  const flank = young ? 0 : smooth(.024, .05, d) * smooth(.074, .06, d), brown = young ? .14 : .05 - .12 * smooth(.552, .576, y) - .24 * flank;
+  const flank = flat ? 0 : smooth(.024, .05, d) * smooth(.074, .06, d), brown = flat ? .14 : .05 - .12 * smooth(.552, .576, y) - .08 * flank;
   const lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
@@ -48,11 +49,14 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
   const ear = smooth(1.25, .85, hypot((d - .478) / .05, (y - .375) / .085));
   const under = bell(d, .107, .036) * bell(y, .382, .016), corner = bell(d, .072, .014) * bell(y, .35, .03);
   const below = smooth(.7, .78, y), scalp = smooth(.13, .07, y) + smooth(.3, .4, d) * smooth(.34, .28, y);
+  // The skin that shows between the roots has a slightly lighter tone
+  // and a broader sheen, feathered into the temples and forehead.
+  const crown = bare * min(1, scalp) * (1 - ear);
   const open = (1 - lids) * (1 - lips) * (1 - ear);
   Object.assign(out, {
     pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin + .38 * upperLip - .1 * scalp),
     lines: max(.62 * lids, open * (.33 + .08 * forehead + .33 * below + .06 * side)),
-    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip) + .22 * lids - .5 * mouth * smooth(.4, .8, mouth),
+    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip + .32 * crown) + .22 * lids - .5 * mouth * smooth(.4, .8, mouth),
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
@@ -60,10 +64,10 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: ((.055 * under + .05 * corner + .035 * lids) * eyeTone + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
-      + .08 * melanin * (.5 - red) * mouth * (1 - dark)
-      + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + .03 * rim),
+      - .035 * melanin * crown + .08 * melanin * (.5 - red) * mouth * (1 - dark)
+      + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + (flat ? .03 : .04) * rim),
     blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
-      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (.10 + .16 * red) + lower * (.26 + .32 * red) * (.75 + .25 * centre), dark)
+      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red) * (flat ? 1 : 1 + .3 * lower), upper * (.10 + .16 * red) + lower * (flat ? .26 + .32 * red : .17 + .3 * red) * (.75 + .25 * centre), dark)
       + .1 * ear + .03 * chin + (.05 * under + .1 * corner + .06 * lids) * eyeTone + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
@@ -158,20 +162,18 @@ function patches(next) {
 /**
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
- * and `seed` places its patches. The red of `young` lips stays inside their
- * border, and the lids of an `infant` are as pale as the cheeks. `uneven` is the share of older skin in the patches. Only `rich`
+ * and `seed` places its patches. `form` holds what a figure's
+ * form says about skin. The red of flat lips stays inside their border. `uneven` is the share of older skin in the patches. Only `rich`
  * meshes shade their hollows. `folds` is how far the folds of the `neck`, of
- * the `smile` and below the corners of the `mouth` stand open, and `eyes`
- * lists the middle of each eye where the mesh was modelled.
+ * the `smile` and below the corners of the `mouth` stand open, and `joints`
+ * holds the place of each joint where the mesh was modelled.
  */
-export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, infant = false, uneven = 0, folds = {}, eyes = [] }) {
+export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed, lips = .5, form = adultForm.skin, uneven = 0, folds = {} }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
   yield;
   const names = skeleton.bones.map(b => b.name);
-  const at = new Map();
-  skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
   // The palm faces the way the fingers close.
   const palms = Object.fromEntries(['l', 'r'].map(side => {
     const hand = at.get('hand_' + side), index = at.get('index_01_' + side), pinky = at.get('pinky_01_' + side), middle = at.get('middle_01_' + side);
@@ -204,12 +206,11 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
     return [turn, down, -folds.neck * smooth(1.7, 1, abs(turn)) * smooth(-.2, -.1, down) * smooth(.68, .5, down)];
   }
   // Little melanin lets the blood below show.
-  const light = smooth(1.2, .5, melanin);
+  const light = smooth(1.2, .5, melanin), cloud = cloudy(melanin), seen = bloodClouds(melanin);
   const next = random(seed), tan = patches(next), flush = patches(next);
   // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
   // and varies naturally from person to person.
-  // An infant has next to none.
-  const eyeTone = infant ? .1 : young ? 1 : min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
+  const eyeTone = form.eyeTone ?? min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
   const foldSide = .35 * (random((seed ^ 0x51c3) >>> 0)() - .5);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
@@ -219,7 +220,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
     if (abs(s) < .09 && y > .565 && y < .6) parting.push(new Vector3().fromBufferAttribute(position, i));
   }
   // How far the skin lies from the middle of each eye. It is closest where a lid touches the eye.
-  const lidded = rich && uv ? eyes.map(eye => {
+  const lidded = rich && uv ? ['eye_l', 'eye_r'].flatMap(name => at.get(name) ?? []).map(eye => {
     let least = Infinity;
     for (let i = 0; i < n; i++) least = min(least, p.fromBufferAttribute(position, i).distanceTo(eye));
     return { eye, least };
@@ -250,11 +251,13 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
-      face(s, y, light, melanin, lips, young, eyeTone, r);
+      face(s, y, light, melanin, lips, form, eyeTone, r);
       if (rich && folds.smile) {
         const [smile, mouth] = foldShade(s, y);
         const side = 1 + foldSide * (s < 0 ? -1 : 1);
-        crease = 1.05 * side * max(.85 * folds.smile * smile, .5 * folds.mouth * mouth);
+        // Beside the chin the skin turns up to the light, which takes from the shade there.
+        const low = 1 + .8 * smooth(.545, .6, y);
+        crease = 1.05 * side * max(.85 * low * folds.smile * smile, .5 * folds.mouth * mouth);
       }
       // The edges of the lids turn towards the opening. They are full of blood, and
       // the brow, the other lid and the lashes keep the light of the sky off them.
@@ -281,8 +284,10 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       if (hand + finger + fore > .3) {
         const inner = m.dot(palms[side]), wrist = at.get('hand_' + side);
         const isHand = smooth(.25, .7, hand + finger);
-        // The change from the back of the hand to the palm runs along its edge.
-        r.palm = isHand * smooth(-.12, .42, inner);
+        // Skin without hair or much pigment covers the palm alone. It ends softly, on the palm side of
+        // both edges of the hand, and over the heel of the hand on the way to the wrist.
+        const { along, length } = rays[side], down = q.copy(p).sub(wrist).dot(along) / length;
+        r.palm = isHand * smooth(.02, .62, inner) * smooth(-.02, .26, down);
         const outside = isHand * (1 - r.palm);
         r.lines = lerp(lerp(r.lines, .85, outside), .3, r.palm);
         r.fuzz = lerp(r.fuzz, .25 * (1 - finger), isHand) * (1 - r.palm);
@@ -304,7 +309,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
         r.lines = min(1, r.lines + .3 * knuckle);
         r.oil -= .25 * knuckle;
         r.melanin += knuckle * (.03 + .13 * melanin) + .03 * outside * melanin;
-        r.blood += .13 * knuckle + .12 * tip + (.06 - .07 * melanin) * r.palm;
+        r.blood += .13 * knuckle + .12 * tip;
         r.heat = max(r.heat, .3 * isHand);
         r.thin = .04 + .56 * finger;
         // Elbow: the skin over the point, on the outer side of the joint.
@@ -332,21 +337,22 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       }
     }
     if (folds.neck && uv && head + neck + chest > .5) back.set(onThroat(u, v), 4 * i);
-    r.melanin += (.022 + .02 * melanin) * (1 + .45 * uneven) * tan(p) * (1 - r.palm);
-    r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
+    let patch = (.022 + .02 * melanin) * (1 + .45 * uneven) * tan(p) * (1 - r.palm);
+    r.blood += .014 * seen * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
     r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);
     r.melanin += uneven * .05 * r.shade;
     if (uv && hand + finger > .5 && onNail(u, v, rich ? .7 : 1.12)) {
-      // A smooth plate over a bed that has as little pigment as the palm.
+      // A smooth plate over a bed that has little pigment.
+      patch = 0;
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
-      r.melanin = .8 * (palmar(melanin) - melanin);
+      r.melanin = .8 * (nailBed(melanin) - melanin);
     }
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm, (infant ? .35 : 1) * max(hollow(i), crease)], 3 * i);
+    marks.set([r.mole, r.palm, form.hollow * max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside);
   }
   return { zone, flow, tone, marks, back };
 }

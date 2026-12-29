@@ -3,7 +3,63 @@ import { contract } from './contract.mjs';
 const hooks = ['recipe', 'paint', 'install', 'skin', 'refineEdges'];
 const core = new Set([...contract.targets.identity, ...contract.targets.expression]);
 
-export function definePlugin({ id, families = null, targets = {}, ...rest }) {
+// The features that take care of a recipe field, so that an assembler without one can say what is missing.
+const owners = {
+  skin: 'skin', irisHex: 'optics', pupilSize: 'optics', brows: 'optics', speaking: 'mouth', nails: 'nails', face: 'face', ageing: 'ageing',
+  chest: 'chest', underlayer: 'chest', bodyFat: 'body-fat', glutes: 'body-fat', feet: 'feet', toenails: 'feet', navel: 'navel', pregnancy: 'pregnancy', postpartum: 'pregnancy',
+  proportions: 'proportions', hairLoss: 'hair-loss', bodyHair: 'body-hair', shaving: 'body-hair', swelling: 'swelling',
+  'asymmetry.face': 'face', 'asymmetry.smile': 'face', 'asymmetry.chest': 'chest', 'asymmetry.shoulders': 'proportions', 'asymmetry.head': 'proportions',
+};
+const phases = ['applies', 'read', 'expressions', 'plugins', 'leave', 'dress', 'shape', 'slots', 'rig', 'surface', 'under', 'edges', 'seat', 'finish', 'seal', 'expression', 'stand', 'poseBridge'];
+const names = (list, label) => {
+  if (!Array.isArray(list) || list.some(name => typeof name !== 'string' || !name)) throw new TypeError('Expected ' + label + ' as a list of names');
+  return Object.freeze([...list]);
+};
+const missing = (what, id) => new RangeError(what + ' needs ' + (Object.values(owners).includes(id) || id === 'hands' ? 'parametric-human/features/' + id : 'the feature ' + id));
+
+/**
+ * A part of every figure of an assembler, such as its feet. `fields` are the recipe
+ * fields that belong to it, `needs` the features it builds on, and the rest are the
+ * steps it takes, described in docs/modules.md. Where `applies` is false, its fields
+ * are refused with the message `refuse`.
+ */
+export function defineFeature({ id, fields = [], needs = [], refuse = 'The feature ' + id + ' is not for this figure', ...rest }) {
+  if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) throw new TypeError('A feature needs an id in lower case');
+  for (const [name, value] of Object.entries(rest)) {
+    if (!phases.includes(name)) throw new RangeError('Unknown feature field ' + name);
+    const named = value && typeof value === 'object' && !Array.isArray(value) ? Object.values(value) : [value];
+    if (named.some(step => typeof step !== 'function')) throw new TypeError('Feature ' + name + ' must be a function, or several by name');
+  }
+  return Object.freeze({ id, fields: names(fields, 'fields'), needs: names(needs, 'needs'), refuse, ...rest });
+}
+
+/** Refuse a list of features that can't work together. */
+export function checkFeatures(features) {
+  const ids = new Set(features.map(({ id }) => id)), owner = new Map();
+  for (const { id, fields, needs } of features) {
+    if (!Object.isFrozen(needs)) throw new TypeError('Expected features made with defineFeature');
+    if (features.filter(other => other.id === id).length > 1) throw new RangeError('Duplicate feature ' + id);
+    for (const field of fields) {
+      if (owner.has(field)) throw new RangeError('The recipe field ' + field + ' belongs to ' + owner.get(field) + ' and ' + id);
+      owner.set(field, id);
+    }
+    for (const need of needs) if (!ids.has(need)) throw missing('The feature ' + id, need);
+  }
+}
+
+// Refuse the fields of a recipe that nobody here takes care of. The features of the young are all that there is for them.
+export function checkFields(recipe, features, active, adult) {
+  const at = path => path.split('.').reduce((value, name) => value?.[name], recipe);
+  for (const { id, fields, refuse } of features) if (!active.has(id) && fields.some(path => at(path) !== undefined)) throw new RangeError(refuse);
+  for (const [path, id] of Object.entries(owners)) if (at(path) && !features.some(({ fields }) => fields.includes(path))) throw adult ? missing('recipe.' + path, id) : new RangeError('recipe.' + path + ' is for adult figures');
+}
+
+// Refuse a plugin whose features aren't there: it would do nothing and not say so.
+export function checkNeeds(plugins, active) {
+  for (const { id, needs = [], skin } of plugins) for (const need of skin ? ['skin', ...needs] : needs) if (!active.has(need)) throw missing('Plugin ' + id, need);
+}
+
+export function definePlugin({ id, families = null, targets = {}, needs, ...rest }) {
   if (typeof id !== 'string' || !id) throw new TypeError('A plugin needs an id');
   for (const [name, value] of Object.entries(rest)) {
     if (!hooks.includes(name)) throw new RangeError('Unknown plugin field ' + name);
@@ -14,7 +70,7 @@ export function definePlugin({ id, families = null, targets = {}, ...rest }) {
     if (core.has(name)) throw new RangeError('Target ' + name + ' belongs to the core');
   }
   if (signed.some(name => !identity.includes(name))) throw new RangeError('Signed targets must also be identity targets');
-  return Object.freeze({ id, families, targets: Object.freeze({ identity, signed, expression }), ...rest });
+  return Object.freeze({ id, families, targets: Object.freeze({ identity, signed, expression }), ...needs && { needs: names(needs, 'needs') }, ...rest });
 }
 
 // Check a set of plugins against one asset and merge the targets they claim.

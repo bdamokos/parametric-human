@@ -181,3 +181,29 @@ export function heightMap(parts, toMouth, headIndex, tongue, { spaced = false } 
   if (spaced) maps.lower.wall = maps.lower.wall.sloped(1, 4);
   return maps;
 }
+
+// The same maps for the lips of somebody who wears something on the front of the
+// teeth. A lip spans the room between its parts.
+export function overWorn(maps, parts, toMouth, headIndex) {
+  const own = { spaced: maps.spaced }, p = new Vector3();
+  for (const jaw of ['upper', 'lower']) {
+    const front = Object.assign(Object.create(HeightMap.prototype), maps[jaw].front, { values: new Float32Array(maps[jaw].front.values.length).fill(NaN) });
+    const edge = Object.assign(Object.create(HeightMap.prototype), maps[jaw].edge, { values: maps[jaw].edge.values.slice() });
+    own[jaw] = { ...maps[jaw], front, edge };
+  }
+  for (const { mesh, positions } of parts) {
+    const { index, attributes: { skinIndex } } = mesh.geometry;
+    for (let f = 0; f < index.count; f += 3) {
+      const ids = [0, 1, 2].map(k => index.getX(f + k)), { front, edge } = own[skinIndex.getX(ids[0]) === headIndex ? 'upper' : 'lower'];
+      const points = ids.map(i => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray());
+      front.add(...points.map(a => AXES.front.map(axis => a[axis])));
+      edge.add(...points.map(a => AXES.edge.map(axis => a[axis])));
+    }
+  }
+  for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
+    const { front } = own[jaw], over = front.spanned(3), { values } = maps[jaw].front;
+    front.values = over.values.map((value, k) => value < values[k] || values[k] !== values[k] ? value : values[k]);
+    own[jaw].wall = front.carried(sign, 5);
+  }
+  return own;
+}

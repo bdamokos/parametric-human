@@ -39,7 +39,8 @@ export function steadyEyes({ yaw = 0, pitch = 0 } = {}, from, to, share, line) {
 
 // Eyeball aiming about the two gaze pivots. Create it in the bind pose, with
 // the root untransformed. Returns null for a figure without pivots.
-export function createGazeDriver({ bones }) {
+// `squint` turns one eye away from the other, in degrees, as { l: { yaw, pitch } }.
+export function createGazeDriver({ bones, squint = {} }) {
   const { head, eye_l, eye_r } = bones;
   if (!head || !eye_l || !eye_r) return null;
   const headBind = worldRotation(head), toHead = headBind.clone().invert();
@@ -48,6 +49,7 @@ export function createGazeDriver({ bones }) {
     const ahead = new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(bind).normalize(), Z).multiply(bind);
     // The pupil sits this far towards the temple while the eye looks ahead.
     ahead.premultiply(turn(Y, (side === 'l' ? kappa : -kappa) * DEG));
+    if (squint[side]) ahead.premultiply(turn(Y, (squint[side].yaw ?? 0) * DEG).multiply(turn(X, (squint[side].pitch ?? 0) * DEG)));
     return { side, bone, ahead, rest: bone.quaternion.clone() };
   });
 

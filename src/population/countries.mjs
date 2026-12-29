@@ -2,7 +2,7 @@
 // A module of its own, so that others don't load the table.
 import data from './country-data.mjs';
 import regionData from './region-data.mjs';
-import { definePopulation } from './index.mjs';
+import { definePopulation } from './adults.mjs';
 
 const side = row => {
   const part = (k, scale) => row.slice(8 * k, 8 * k + 8).map(v => v / scale);

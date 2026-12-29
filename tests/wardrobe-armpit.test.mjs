@@ -7,6 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
+import { check } from './support/known.mjs';
 import { release } from './support/release.mjs';
 
 const folder = process.env.HUMAN_BASES, bases = {};
@@ -15,10 +16,11 @@ const file = family => join(folder ?? '', family + '_base.glb');
 const options = { skip: !(folder && existsSync(file('female')) && existsSync(file('male'))) && 'needs the human bases' };
 
 // A figure in one top at one level, the shell of that top, and its stitches
-// as cut, with the shoulder in the same place. The women have a soft build,
-// where the hips reach out under the hanging arms.
-async function dress(family, level, ...wardrobe) {
-  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, ...(family === 'female' && { build: 'soft' }), level: 'live', wardrobe });
+// as cut, with the shoulder in the same place. The women have a soft build
+// unless told another or none, where the hips reach out under the hanging arms.
+async function dress(who, level, ...wardrobe) {
+  const [family, build = family === 'female' ? 'soft' : 'none'] = who.split(' ');
+  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, ...(build !== 'none' && { build }), level: 'live', wardrobe });
   release(figure);
   figure.setLOD(level);
   figure.setPose({});
@@ -31,14 +33,17 @@ async function dress(family, level, ...wardrobe) {
   return { figure, meshes, shell, cut, shoulder, place };
 }
 
-test('the cloth of an armpit does not go through itself', options, async () => {
-  // Only the side of the raised arm: the other one hangs as it was cut.
-  for (const family of ['female', 'male']) {
-    const { figure, shell, cut } = await dress(family, 0, 'breton', 'trousers'), raised = { includeA: (_, ids) => cut[3 * ids[0]] < 0 };
-    for (const pose of [front(90), front(120), side(150)]) {
+test('the cloth of an armpit does not go through itself', options, async t => {
+  // Only the side of the raised arm: the other one hangs as it was cut. Most
+  // poses lie between the turns at which the cloth is solved.
+  const cases = [['female soft', front(90), front(114), front(120), side(150), side(160)], ['female none', front(150)],
+    ['male', front(90), front(120), front(147), front(153), side(150)], ['male soft', front(120), front(144)]];
+  for (const [who, ...poses] of cases) {
+    const { figure, shell, cut } = await dress(who, 0, 'breton', 'trousers'), raised = { includeA: (_, ids) => cut[3 * ids[0]] < 0 };
+    for (const pose of poses) {
       figure.setPose(pose);
       const hit = firstCrossing([shell], [shell], raised);
-      assert.ok(!hit, family + ' folded through itself ' + JSON.stringify(pose.joints) + ' at ' + hit?.point.toArray());
+      await check(t, !hit, who + ' folded through itself ' + JSON.stringify(pose.joints.shoulder_r) + ' at ' + hit?.point.toArray());
     }
   }
 });

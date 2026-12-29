@@ -14,7 +14,7 @@ import { finish, made } from '../shared/pose-grid.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
-import { compress, coverFor } from './cover.mjs';
+import { compress, coverFor, pressures, sag, sampledScalp } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
@@ -298,9 +298,6 @@ export const outline = [
   [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
-// A child's hair grows further down at the forehead and temples, in one round line.
-export const childFront = [[0, .40], [.44, .38], [.68, .30], [.88, .18]];
-const round = [...childFront, [1.01, .07], ...outline.slice(5)];
 export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
   const k = along.findIndex(([end]) => a <= end);
@@ -321,19 +318,23 @@ const hairline = along => {
     return lerp(heights[k], heights[k + 1], at - k);
   };
 };
-const grown = hairline(outline), young = hairline(round);
+const grown = hairline(outline), fronts = new WeakMap();
 // The line of the figure whose hair is being made: styles read it while they
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
-// How much further down than an adult's it runs there.
+// How much further down it runs there than without a form of its own.
 export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
-// Teenagers have the grown line. The locks and the fine hairs of the brow are laid
-// out for it, and a lower one would show the backing under them as a dark band.
-const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
+// The line of a figure. Its form may give the front another one, down to the temples.
+export function lineOf({ form }) {
+  const front = form?.hairline;
+  if (!front) return grown;
+  if (!fronts.has(front)) fronts.set(front, hairline([...front, ...outline.slice(front.length)]));
+  return fronts.get(front);
+}
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
-  const line = lineOf(given.figure.meta), work = install(given);
+  const line = lineOf(given.figure), work = install(given);
   for (let step; ; yield step.value) {
     current = line;
     step = work.next();
@@ -346,7 +347,7 @@ const inLine = install => function* (given) {
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis. Without
 // `sideburns` the layer ends level at the temples.
-export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
+export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true, solidLoft = 1 } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -375,7 +376,7 @@ export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = 
   // forehead where the first few rows of the comb are still translucent.
   // The comb that follows a loose part is flatter than the radial
   // undercoat. Keep its backing below even the shortest root hairs.
-  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
+  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : solidLoft;
   // Behind the temples it reaches nearly to the hairline, under the seams of
   // the falls.
   const reach = angle => cards && parted && !undercoat ? lerp(edge, .93, smoothstep(Math.min(angle, tau - angle), 1.15, 1.75)) : edge;
@@ -544,7 +545,10 @@ export function* fringe(hair, fit, low, {
         level += .04 + .085 * (1 - smoothstep(abs(a), 2.26, 2.58));
         if (reach) while (level < .35 && (reach(unit(a, level))?.free ?? 1) > .015) level += .012;
       }
-      const root = unit(a, level);
+      // Hair under a loose part sweeps into the fall. A row of downward
+      // hairs would leave isolated marks well below the hairline.
+      const swept = kind === 'swept' && band === 'brow';
+      const root = unit(a, level + (swept ? .012 : 0));
       // Hair grows down and away from the crown. At the temples it sweeps
       // back, at the nape it closes in on the middle, and on a sideburn it
       // leans forwards, never over the ear.
@@ -552,13 +556,14 @@ export function* fringe(hair, fit, low, {
       const sideways = v(side * cos(a), 0, -side * sin(a));
       // Above the ear the hair runs back along the edge of the cut-out.
       let heading = along(root, band === 'ear' ? sideways.clone().addScaledVector(down, .15) : down.clone().addScaledVector(sideways, sweep));
+      if (swept) heading = along(root, sideways.clone().addScaledVector(down, -.42 + .6 * smoothstep(abs(a), .28, .9)));
       const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .03 : .07);
       if (tied && !escape) heading = along(root, v(0, 1, 0).addScaledVector(back, .8)).lerp(heading, .1).normalize();
       // The brow carries the longest and broadest; elsewhere they stay short
       // of the ear and the jaw.
       const brow = band === 'brow';
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
-        coiled ? 2.5 + 3 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+        coiled ? 1.9 + 2.6 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       let length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.5 : 1) * (1 - .45 * outer);
       // Combed hair stays inside the hairline, which climbs steeply in front of
       // the ear.
@@ -623,13 +628,13 @@ export function stations(path) {
 // The body of a lock that starts among others is `sink` millimetres deeper at
 // its root, so that its blunt end does not show between them. `at` spaces the
 // rows, evenly unless given.
-export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s) {
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s, { backingEnd = .82, blunt = false } = {}) {
   const { row, cards } = hair, guide = hair.guide(key, path);
   const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
   // Under cards the body stops short, so that the lock ends in strands.
   let last = n;
-  while (cards && at(last / n) > .82 + .5 / n) last--;
+  while (cards && at(last / n) > backingEnd + .5 / n) last--;
   const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(at(i / n)))));
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
@@ -650,6 +655,12 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
     }
     hair.follow(guide, t);
     if (sink) p.addScaledVector(out, -sink * (1 - smoothstep(t, 0, .2)));
+    // At a blunt hem the last ring carries the width almost to the cut.
+    // Otherwise an entire coarse segment tapers into a single spike.
+    if (blunt && !cards && i === last) {
+      row(count, angle => p.clone().addScaledVector(tangent, -1.5)
+        .addScaledVector(side, width * sin(angle)).addScaledVector(out, .48 * thickness * cos(angle)), false, () => tone);
+    }
     row(i === 0 || i === last ? 1 : count, angle => {
       if (i === 0 || i === last) return p;
       const relief = cards ? .73 * (1 - .6 * smoothstep(t, .5, .82)) : 1;
@@ -743,6 +754,9 @@ export function* temple(cards, fit, path, guide, side, width, seed) {
 // fitted accessories. Custom hairstyles can share geometry across figures.
 const generated = new WeakMap();
 export const generatedHair = figure => generated.get(figure) ?? [];
+// Whether the style falls freely over the ears, and so over what is worn there.
+const falling = new WeakSet();
+export const hangsLoose = figure => falling.has(figure);
 
 // Comb a finished and shaded style to the other side.
 function mirror(part) {
@@ -786,21 +800,24 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // what a recipe may set besides the names that every style takes. Where hair has
 // grown out under its dye, `grown` returns the colour of the first centimetres.
 // `haze` blends the loose hairs round the outline, where coils end in the air.
+// `overEars` says that the hair falls freely over the ears and what is worn there.
 export function defineStyle(id, build, {
-  families = ['female', 'male'], tint = '#4d3025', roughness = .86,
+  families = ['female', 'male'], tint = '#4d3025', roughness = .86, cropped = false,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
-  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
+  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false, overEars = false,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install: inLine(function* ({ figure, options, addMesh, own }) {
+      const cover = coverFor(figure.recipe);
+      // Hair gathered entirely under a wrap needs no strands or scalp layer.
+      if (cover?.gather === 'all' || (cover?.gather === 'long' && !cropped)) return;
       const fit = yield* measureScalp(figure), meshes = [];
       const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);
       const fibres = detailed && strands && (yield* made(strands(id, color, studio, own)));
       yield;
-      const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, receding = hormoneOf(figure.meta.family, figure.recipe.ageing) === 'testosterone', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
       const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, receding, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });
@@ -809,7 +826,10 @@ export function defineStyle(id, build, {
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
       // A hat holds the hair above its rim.
-      if (cover?.rim) groom.cover = cover;
+      if (cover?.rim) {
+        fit.cover = groom.cover = cover;
+        groom.scalp = sampledScalp(fit);
+      }
       for (const lod of [0, 1]) {
         const low = lod === 1;
         yield;
@@ -828,10 +848,13 @@ export function defineStyle(id, build, {
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
-        const p = v(), pressed = cover && parts.map(({ positions, uv }) => {
-          const slack = (low ? 1.2 : 0) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
+        const p = v(), pressed = cover && parts.map(part => {
+          // A tail threaded through a cap is outside, including its guide.
+          if (lengths.threaded && (part === lengths || part === lengths.cards)) return null;
+          const { positions, uv } = part, pressure = pressures(part, fit, cover);
+          const slack = sag(cover, low, structure) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
           for (let i = 0; i < moved.length; i++) {
-            moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack)).distanceTo(p.fromArray(positions, 3 * i));
+            moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack, pressure?.[i])).distanceTo(p.fromArray(positions, 3 * i));
             from.toArray(positions, 3 * i);
           }
           return moved;
@@ -842,6 +865,7 @@ export function defineStyle(id, build, {
         // lie within a millimetre and cut through each other, so they take the
         // tone and the slope of the surface, or the cuts show as patches.
         pressed?.forEach((moved, k) => {
+          if (!moved) return;
           const { strand, colors, normals, positions, uv } = parts[k], out = v(), n = v();
           let tone = 0;
           for (const value of colors) tone += value / colors.length;
@@ -859,6 +883,7 @@ export function defineStyle(id, build, {
         yield;
         for (const part of spare) {
           unbury(part);
+          if (part.afterTrim) yield* part.afterTrim(part);
           yield;
         }
         if (regrown !== color) for (const part of parts) growOut(part, lengths.guides, new Color(color), new Color(regrown));
@@ -869,7 +894,7 @@ export function defineStyle(id, build, {
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
-          if (cover) compress(p, fit, cover);
+          if (cover && !lengths.threaded) compress(p, fit, cover);
           return p.multiplyScalar(.001).add(fit.origin).toArray();
         }));
         function mount(part, skin, mat = material) {
@@ -881,7 +906,7 @@ export function defineStyle(id, build, {
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
           // The scalp under it, in metres in the bind pose, and how it moves.
-          mesh.userData.groom = groom;
+          mesh.userData.groom = skin && lengths.threaded ? { ...groom, threaded: true } : groom;
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
@@ -900,10 +925,14 @@ export function defineStyle(id, build, {
       }
       yield;
       generated.set(figure, meshes);
+      if (overEars) falling.add(figure);
       // The roots under a wig are out of sight.
       if (options.wig || !detailed && meshes.length) return;
-      const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
-      const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
+      // The parting follows the style. A patch belongs to the person, in
+      // the same head coordinates as the loss applied to the cards above.
+      const roots = yield* made(follicles({ fit, figure, options })), other = new Vector3();
+      const drawn = options.mirror ? Object.assign(d => roots(other.set(-d.x, d.y, d.z)), roots) : roots;
+      const seen = aged ? aged.roots(drawn) : drawn;
       return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen });
     }),
   };

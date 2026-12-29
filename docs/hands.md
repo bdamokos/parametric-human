@@ -25,7 +25,7 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 55 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.) |
+| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 80 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.). Up to 55 the base turns, and the thumb knuckle adds the rest |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
 | Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
 
@@ -47,6 +47,10 @@ The knuckles lie within 3 mm of [`handAnatomy`](../src/solvers/grip-hand.mjs) in
 
 The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean and uses the difference to let the curl rise from finger to finger. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
 
+Loose fingers follow the wrist, because their tendons run across it. Bent back by 40°, it curls the index finger by another 12°, 17° and 6° from knuckle to tip, and bent forward it opens the finger as much. This holds for hanging arms, for arms posed by `joints` without `fingers`, for idling and for talking hands. Fingers that hold, touch, point or sign, and fingers you pose yourself, keep their angles.
+
+A finger that moves alone draws its neighbours along. On a phone the middle finger follows the tapping index finger by 26 % at 25 years and by 47 % from 76 years on.
+
 In a crowd, give each person hands of their own with a whole number as seed: `assembleHuman(base, { restingHands: 7 })`. Some hands then hang nearly open and others more curled, a little differently left and right. The same seed gives the same hands at every level of detail. How much people differ is an estimate: the bend of a hand varies by 20 % (one standard deviation), between the two hands and between fingers by 5 %.
 
 | Finger | Knuckle | Middle joint | End joint |
@@ -60,7 +64,7 @@ Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring fi
 
 ## Handshapes
 
-A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. As drawn, two digits never sink more than 0.5 mm into each other.
+A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. As drawn, two digits never sink more than 0.5 mm into each other. In a pinch the thumb turns about its own length until its pad faces the pad of the finger, to within 18°.
 
 ```js
 import { solveHandshape, planHandTransition } from 'parametric-human/solvers';
@@ -80,7 +84,7 @@ solveHandshape(human.skeleton, 'left', {
 });
 ```
 
-A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. A clenched hand squeezes its flesh: `press: { digits: .0016, palm: .0028, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and at `preview`, `still` and `film` the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar`, `tip` and `ball`, the round end of the pad on which two digits meet when they close a ring. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `lie` takes pairs of the same form for digits that settle on or beside another one as far as the contacts let them, as the fingers of an `N` hang over the thumb. A clenched hand squeezes its flesh: `press: { digits: .0016, palm: .0028, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and at `preview`, `still` and `film` the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
 `planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 
@@ -143,9 +147,24 @@ assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } 
 | `chips` | `0` | Polish lost at the free edge, 0 to 1 |
 | `grown` | `0` | Millimetres of bare nail grown out since the polish or gel went on, 0 to 6 |
 | `worn` | `0` | The free edge itself: uneven and nicked, from 0.5 bitten back, at 1 down to the bed |
+| `bitten` | `0` | Bitten nails: at 1 a third of the plate is gone, its edge is scalloped, the fingertip swells over it and the skin beside it is red and torn |
+| `broken` | `0` | Natural nails that broke: the plate is torn across from one side of the free edge into the pink on the other, with a flat splinter, and the sore bed lies bare. For polish that flakes, use `chips` |
 | `seed` | from the person | Where chips, nicks and brush lines fall |
 
 Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine. People from [`appearanceOf`](anthropometry.md#hair-skin-and-faces) come with nails of their own: mostly short and bare, some polished, chipped, built up or bitten.
+
+```js
+// One hand of somebody who bites two nails and has broken another.
+assembleHuman(base, { nails: { bitten: { thumb_l: 1, index_l: .7 }, broken: { middle_l: 1 }, length: { middle_l: 1.5 }, seed: 4 } });
+```
+
+A nail can be both bitten and broken. `bitten` works at any `length`, and a broken edge shows best from about 1.5 mm.
+
+A nail shows how hard its finger presses. `fingerForce` on a pose gives the newtons under each fingertip. The bed reddens from 0.3 N to 1 N, and from there to 4 N a pale band grows at its free end. Polish covers this. Taps on a phone and grips that lift an object set the forces themselves.
+
+```js
+human.setPose({ fingerForce: { right: { thumb: 4, index: 4 } } });
+```
 
 Polish is a coat with an edge of its own. It stops short of the cuticle and the side folds, hides the ridges of the nail and shines where it lies. Chips show the bare nail.
 
@@ -187,6 +206,33 @@ For artwork drawn one to one, `nailTemplate(human)` returns the `width`, `length
 ### Hands with long nails
 
 Nails of 2 mm and more count when a hand touches something. `solveHandshape`, the grips and the phone keep them out of the palm, the other fingers, the object and the glass. A pinch meets with the pads and a fist closes as far as the nails let it. On a screen a finger lies flatter, and taps with its nail where the pad cannot get to the glass. The first fist with long nails takes a few seconds to find. Plan it while the scene loads: the figure remembers it.
+
+## Worn joints and calluses
+
+`handDetails` gives an adult the hands of a long life or of heavy work.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { handDetails } from 'parametric-human/hands/wear';
+
+assembleHuman(base, { age: 75 }, { plugins: [handDetails({ arthritis: .8, calluses: { palm: 1, pen: .6 }, seed: 2 })] });
+
+// Only the joints you name.
+assembleHuman(base, { age: 70 }, { plugins: [handDetails({ arthritis: { index_l: { dip: 1, pip: .5 }, thumb: { base: .7 } } })] });
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `arthritis` | `0` | 0 to 1 for all joints, or values by digit (`index` for both hands, `index_l` for one) and joint: `pip` and `dip` of a finger, `base` and `ip` of the thumb |
+| `calluses` | `0` | 0 to 1 for all, or `{ palm, fingers, pen }`: below the four fingers, on the inside of their links, and on the middle finger where a pen lies |
+| `writes` | `'right'` | The hand that holds the pen |
+| `seed` | `0` | Which joints are worst, the shape of each node and callus |
+
+With one number for `arthritis`, the end joints, the index and middle finger and the base of the thumb wear most, and no two joints or hands are the same. An end joint grows two hard bumps beside the middle of its back (Heberden's nodes) and leans sideways by up to 15°. A middle joint swells to a spindle (Bouchard's nodes), and the base of the thumb squares the edge of the hand. The skin over a node is smooth, shiny and a little red, brown on dark skin, with shallow folds.
+
+The nodes are part of the figure's own skin at every level. They bend with their joints, the nails lean along, and rings are fitted round them. Calluses are [marks](skin.md#marks-and-conditions), which you can also place one by one. Put `handDetails` before your own plugins for hair and accessories.
+
+A plugin that shapes the skin itself adds a generator function to `figure.reshape` while it installs. Each function gets one skin mesh of the figure, on every level of detail, before anything is laid on it.
 
 ## Sources
 

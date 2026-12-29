@@ -6,8 +6,9 @@ import { worldPoint } from './math.mjs';
 import { posedPatch } from './wardrobe/posed-patch.mjs';
 import { foldRelaxation } from './wardrobe/fold-relax.mjs';
 import { armTest } from './wardrobe/patterns.mjs';
+import { raglanSeam } from './wardrobe/sleeve-pattern.mjs';
 
-export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {}) {
+export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, passes = 24 } = {}) {
   const { bones } = figure, { geometry } = mesh;
   const { position } = geometry.attributes;
   const anchors = ['l', 'r'].map(s => worldPoint(bones['upperarm_' + s]));
@@ -19,7 +20,7 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
   function cap(p, i, side) {
     if (!long || !onArm(i)) return 1;
     const station = relative.copy(p).sub(anchors[side]).dot(upper[side]);
-    return 1 - MathUtils.smoothstep(station, .24, .58);
+    return 1 - MathUtils.smoothstep(station, jacket ? .37 : .24, .58);
   }
   const original = position.array.slice(), normals = geometry.attributes.normal.array.slice();
   const surface = posedPatch(mesh);
@@ -41,9 +42,16 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
     for (let i = 0; i < position.count; i++) {
       p.fromArray(original, 3 * i);
       const side = p.x > 0 ? 0 : 1, distance = p.distanceTo(anchors[side]);
-      const strength = cap(p, i, side) * MathUtils.smoothstep(depth[i], .011, .055) *
+      // Keep the narrow raglan stitches on their cut line. Averaging the
+      // unequal triangles either side spreads the thread into a broad band.
+      // The stitching tapers out at the armpit, where the cloth moves freely.
+      const free = jacket ? Math.max(MathUtils.smoothstep(Math.abs(raglanSeam(p, anchors[0])), .006, .032),
+        MathUtils.smoothstep(anchors[0].y - p.y, .046, .085)) : 1;
+      const strength = free * cap(p, i, side) * MathUtils.smoothstep(depth[i], .011, .055) *
         (1 - MathUtils.smoothstep(distance, .088, .202)) * MathUtils.smoothstep(Math.abs(p.x), .037, .106);
-      if (strength) points.set(i, { i, side, strength, neighbours: new Set(), p: new Vector3(), next: new Vector3() });
+      // At rest the canvas ends at the ribbed band round the neck.
+      const canvas = .18 * MathUtils.smoothstep(depth[i], .035, .065);
+      if (strength) points.set(i, { i, side, strength, canvas, neighbours: new Set(), p: new Vector3(), next: new Vector3() });
     }
     const border = new Map();
     for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
@@ -126,8 +134,11 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
         axis.copy(worldPoint(bones['lowerarm_' + s])).sub(worldPoint(bones['upperarm_' + s])).normalize();
         return up.dot(axis);
       });
-      const lift = rise.map(r => MathUtils.smoothstep(r, .32, .94)), open = rise.map(r => MathUtils.smoothstep(r, -.8, -.3));
-      if (!open[0] && !open[1]) return;
+      const open = rise.map(r => MathUtils.smoothstep(r, -.8, -.3));
+      // Canvas rounds the shoulder even at rest and bridges the armpit
+      // as soon as the arm starts to lift.
+      const lift = jacket ? open.map(w => .18 + .82 * w) : rise.map(r => MathUtils.smoothstep(r, .32, .94));
+      if (!jacket && !open[0] && !open[1]) return;
       patch ??= prepare();
       const { points, border, light, hems, folds } = patch;
       const cut = side => open[side] && hems[side];
@@ -138,11 +149,12 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
       // A stretched panel bridges the crease between the deltoid and
       // chest. The relaxation distance decays at the edges of the patch.
       for (let pass = 0; pass < passes; pass++) {
-        for (const { p, next, neighbours, strength, side } of points) {
+        for (const { p, next, neighbours, strength, canvas, side } of points) {
           if (!lift[side]) continue;
+          const pull = jacket ? MathUtils.lerp(canvas, 1, open[side]) : lift[side];
           next.setScalar(0);
           for (const q of neighbours) next.add(q);
-          next.divideScalar(neighbours.size).lerp(p, 1 - .5 * strength * lift[side]);
+          next.divideScalar(neighbours.size).lerp(p, 1 - .5 * strength * pull);
         }
         for (const { p, next, side } of points) if (lift[side]) p.copy(next);
       }
@@ -152,7 +164,7 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
       for (const side of [0, 1]) if (cut(side)) evenHem(hems[side], open[side]);
       position.needsUpdate = true;
       for (const side of [0, 1]) if (lift[side]) surface.shade(light[side], lift[side]);
-      for (const side of [0, 1]) folds[side](MathUtils.smoothstep(rise[side], .16, .68));
+      for (const side of [0, 1]) folds[side](jacket ? open[side] : MathUtils.smoothstep(rise[side], .16, .68));
     },
   };
 }

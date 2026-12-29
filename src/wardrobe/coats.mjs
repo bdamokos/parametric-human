@@ -1,13 +1,13 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
-import { tailoredFront } from './coat-lapel.mjs';
+import { breastEdge, tailoredFront } from './coat-lapel.mjs';
 import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
-import { armTest } from './patterns.mjs';
-import { sleevePadding } from './sleeve-pattern.mjs';
+import { armTest, includePatterns } from './patterns.mjs';
+import { coatDrag, sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
 
 const { smoothstep, lerp } = MathUtils;
@@ -18,7 +18,7 @@ const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 // sides, across the back and under the sleeves. Leave every cut edge sewn.
 export function coat({ cut, decorate, padding = 0, ...spec }) {
   return upper({
-    slot: 'outerwear', long: true, sleeve: .97, ...spec,
+    slot: 'outerwear', long: true, sleeve: .97, setIn: !padding && !spec.dinner, ...spec,
     // Canvas or padding inside holds the trunk of a coat in shape.
     structured: padding > 0 || ['hopsack', 'melton', 'leather'].includes(spec.weave),
     shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
@@ -31,6 +31,13 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         const x = .18 * Math.abs(p.x) / shoulder.x, y = .47 * (p.y - belt) / (neck.y - belt);
         let fullness = padding + cut(x, y, inset[i]);
         n.fromBufferAttribute(normal, i);
+        // Canvas supports the shoulder slope, but ends at the sleeve head.
+        if (spec.setIn) {
+          const cap = smoothstep(x, .123, .192) * smoothstep(y, .28, .36);
+          const crown = smoothstep(p.y - shoulder.y, .008, .067) * (1 - smoothstep(x, .175, .222));
+          fullness *= 1 - cap * (1 - crown);
+          fullness += coatDrag(p, shoulder, axis);
+        }
         if (padding) {
           // Taper the batting across both sides of the armhole. A step
           // at the seam can bury the upper sleeve in the padded shell.
@@ -68,6 +75,7 @@ const blazer = coat({
 const peacoat = coat({
   opens: { top: .62, gap: .040, more: .025 },
   color: '#293951', weave: 'melton', ease: .019, neck: -.017,
+  fastening: { line: () => 0, edge: y => breastEdge(y, true), whole: true },
   extend: tails('peacoat'),
   cut: (x, y) => .009 * shoulderPad(x, y) + .008 * waist(x, y) + .006 * smoothstep(y, .35, .43),
   * decorate(detail, ctx) {
@@ -89,12 +97,15 @@ const trucker = coat({
   opens: { top: .52, gap: .040 },
   color: '#466c8e', weave: 'denim', ease: .014, neck: -.013, sleeve: .95,
   cut: (x, y, d) => .004 * waist(x, y) + .005 * smoothstep(x, .19, .23) * bell((d - .066) / .046),
-  decorate({ strip, face, stud, pocket, main, trim, dark, reverse }, ctx) {
+  fastening: { line: (y, hand) => -.0165 * hand },
+  decorate({ strip, face, stud, pocket, main, trim, dark, reverse, undone }, ctx) {
     const thread = new Color(0xc69661), copper = new Color(0xb77b49);
     const top = throat(ctx), hand = overlapSide(ctx);
     turnDown(ctx, face, { start: .16, tip: [.075, .356], cloth: shade(main, 1.14), thread });
     strip([hand * .001, .005], [hand * .001, top], .034, trim);
-    strip([-hand * .016, .005], [-hand * .016, top], .0018, dark, .0027);
+    const foot = top * (1 - ctx.open);
+    if (ctx.open) undone(.0165, .034, [Math.max(.003, foot), top], main);
+    if (ctx.open < 1) strip([-hand * .016, .005], [-hand * .016, foot], .0018, dark, .0027);
     for (const s of sides) {
       strap(ctx, s, copper, thread, true);
       // The front seams converge on the waistband. The back yoke drops
@@ -113,8 +124,8 @@ const trucker = coat({
       strip([s * .098, .061], [s * .125, .18], .003, thread, .005);
     }
     for (const y of [.018, .097, .179, .261, .343, top - .018]) {
-      buttonhole(ctx, (x, dy, h) => face(hand * (.005 - x), y + dy, .005 + h), main, .019, .0026);
-      stud(0, y, .008, copper, .009);
+      ctx.on(hand, () => buttonhole(ctx, (x, dy, h) => face(hand * (.005 - x), y + dy, .005 + h), main, .019, .0026));
+      ctx.on(-hand, () => stud(0, y, .008, copper, y > foot ? .0045 : .009));
     }
   },
 });
@@ -123,11 +134,12 @@ const bomber = coat({
   opens: { top: .52, gap: .040 },
   color: '#536753', trim: '#293c36', weave: 'satin', ribbed: true, ease: .013, padding: .004, neck: -.019,
   cut: (x, y, d) => .014 * waist(x, y) + .012 * smoothstep(x, .17, .24) * smoothstep(d, .036, .095),
-  decorate({ strip, zip, stud, reverse, main, trim, dark }, ctx) {
+  fastening: { line: () => 0 },
+  decorate({ strip, zip, closure, stud, reverse, main, trim, dark }, ctx) {
     const { figure, belt, shoulder, neck } = ctx;
     const orange = new Color(0xeb772f);
     neckBand(ctx);
-    zip([0, .006], [0, throat(ctx)], brass);
+    closure([0, .006], [0, throat(ctx)], brass);
     for (const s of sides) {
       strip([s * .052, .179], [s * .112, .081], .031, dark);
       strip([s * .048, .176], [s * .108, .078], .026, shade(main, 1.14), .005);
@@ -150,7 +162,8 @@ const field = coat({
   color: '#968162', trim: '#695a43', weave: 'canvas', ease: .016, neck: -.012,
   extend: tails('field'),
   cut: (x, y) => .008 * waist(x, y) * (1 - bell((y - .065) / .05)) + .005 * bell((y - .402) / .064),
-  decorate({ pocket, strip, face, stud, main, trim, dark, reverse }, ctx) {
+  fastening: { line: (y, hand) => -.0185 * hand },
+  decorate({ pocket, strip, face, stud, main, trim, dark, reverse, undone }, ctx) {
     const snap = new Color(0x544e3e);
     const top = throat(ctx);
     turnDown(ctx, face, { start: .26, tip: [.094, .376], cloth: main.clone().lerp(trim, .38), thread: trim });
@@ -165,10 +178,15 @@ const field = coat({
     }
     strip([-.14, .346], [.14, .346], .008, dark, .003, reverse);
     strip([-.122, .065], [.122, .065], .012, trim, .004, reverse);
-    strip([0, .0005], [0, top], .044, dark);
-    const offset = .002 * overlapSide(ctx);
-    strip([offset, 0], [offset, top], .04, shade(main, 1.1), .006);
-    for (const y of [.045, .145, .245, .345, top - .017]) stud(0, y, .0075, snap, .011);
+    const hand = overlapSide(ctx);
+    const foot = top * (1 - ctx.open);
+    if (ctx.open) undone(.0185, .036, [Math.max(.002, foot), top], main);
+    if (ctx.open < 1) strip([0, .0005], [0, foot], .044, dark);
+    ctx.on(hand, () => strip([.002 * hand, .001], [.002 * hand, top], .04, shade(main, 1.1), .006));
+    for (const y of [.045, .145, .245, .345, top - .017]) {
+      ctx.on(hand, () => stud(0, y, .0075, snap, .011));
+      if (y > foot) ctx.on(-hand, () => stud(0, y, .0062, snap, .0045));
+    }
   },
 });
 
@@ -221,7 +239,8 @@ const puffer = coat({
     const fill = chamber(h), pucker = Math.sin(164 * x + 23 * y + .81 * Math.sin(112 * y));
     return h > .36 ? .005 * smoothstep(h, .36, .40) : .008 * fill + .0013 * pucker * (1 - fill);
   },
-  decorate({ strip, zip, main, trim, face, reverse }, ctx) {
+  fastening: { line: () => 0 },
+  decorate({ strip, zip, closure, main, trim, face, reverse }, ctx) {
     const { geometry, inset, shoulder, belt, neck } = ctx;
     const { position, color } = geometry.attributes, seam = shade(main, .65);
     neckBand(ctx, true);
@@ -239,12 +258,12 @@ const puffer = coat({
         strip([s * .07, y + .003], [s * .136, y + .011], .0017, seam, .0014, surface);
       }
     }
-    zip([0, .006], [0, throat(ctx)], nickel, new Color(0xf5bd56));
+    closure([0, .006], [0, throat(ctx)], nickel, new Color(0xf5bd56));
     for (const s of sides) zip([s * .08, .058], [s * .114, .186], trim, nickel, true);
   },
 });
 
-export const coats = {
+export const coats = includePatterns({
   blazer, peacoat, denim_jacket: trucker, bomber_jacket: bomber,
   field_jacket: field, biker_jacket: biker, puffer_jacket: puffer,
-};
+});

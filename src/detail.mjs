@@ -1,8 +1,7 @@
-import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Uint16BufferAttribute, Uint32BufferAttribute, Vector3 } from 'three';
-import { skinBlender } from './garment.mjs';
-import { linkFolds } from './skin.mjs';
+import { BackSide, BufferAttribute, BufferGeometry, MathUtils, MeshPhysicalMaterial, Uint16BufferAttribute, Uint32BufferAttribute, Vector3 } from 'three';
+import { posedWriter, skinBlender } from './garment.mjs';
 import { plan, reaches } from './ladder.mjs';
-import { polishPose } from './studio.mjs';
+import { upload } from './shared/upload.mjs';
 
 export function detailSettings(recipe, meta) {
   const bare = !meta.appearance || meta.appearance.quality === 'low';
@@ -32,12 +31,18 @@ export function skinMaterial(source, detail) {
 }
 
 // Surfaces under a film of saliva. The roughness is that of the tissue, the
-// clear coat is the liquid on it.
+// clear coat is the liquid on it. Saliva bends light almost like tissue (1.336
+// against 1.4 for the lining of the mouth and 1.62 for enamel), so nearly all of
+// the shine comes from its own surface. With the reflection that tissue has in
+// air, a grey veil lies over gums and tongue.
+const F0 = (a, b) => ((a - b) / (a + b)) ** 2, SALIVA = 1.336;
+// Three.js gives every clear coat an index of 1.5.
+const under = ior => ({ ior, specularIntensity: F0(ior, SALIVA) / F0(ior, 1), clearcoat: F0(SALIVA, 1) / F0(1.5, 1) });
 const wet = {
-  Human_teeth: { roughness: .3, ior: 1.6, clearcoat: .7, clearcoatRoughness: .08 },
-  Human_gums: { roughness: .42, ior: 1.4, clearcoat: .8, clearcoatRoughness: .14 },
-  Human_tongue: { roughness: .5, ior: 1.4, clearcoat: .32, clearcoatRoughness: .3 },
-  Human_throat: { roughness: .45, ior: 1.4, clearcoat: .7, clearcoatRoughness: .2 },
+  Human_teeth: { ...under(1.62), roughness: .3, clearcoatRoughness: .08 },
+  Human_gums: { ...under(1.4), roughness: .42, clearcoatRoughness: .14 },
+  Human_tongue: { ...under(1.4), roughness: .5, clearcoatRoughness: .3 },
+  Human_throat: { ...under(1.4), roughness: .45, clearcoatRoughness: .2 },
 };
 
 export function faceMaterial(source, detail) {
@@ -78,7 +83,7 @@ function bentHead({ skeleton }, eyes, least) {
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
-export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least = 5e-5, passes = 2 } = {}) {
+export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more = [], feet, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(now => {
@@ -87,11 +92,13 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least 
   });
   // The head comes out the same whatever is worn, and after two passes only `also` counts.
   for (let pass = 0; pass < passes; pass++) rounds.push(now => {
-    const bends = pass < 2 && bent(now), asked = also?.(now, pass), always = pass < 2 && often?.(now);
-    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || always && !!always(a, b);
+    const bends = pass < 2 && bent(now), asked = also?.(now, pass), low = feet?.edges(now), always = pass < 2 && often?.(now);
+    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || !!low?.(a, b) || always && !!always(a, b);
   });
   if (often) rounds.push(often);
-  const { geometry, edges } = yield* divide(source, eyes, rounds);
+  // Last rounds for forms that are finer still.
+  rounds.push(...more);
+  const { geometry, edges } = yield* divide(source, eyes, rounds, feet);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
@@ -201,7 +208,7 @@ function* halve(list, n, keep) {
 // accessories fit the whole, untucked body, so that is divided along, and its
 // shape decides the curve. Returns the ends of the edges too, one pair per new
 // vertex.
-function* divide(source, eyes, rounds) {
+function* divide(source, eyes, rounds, feet) {
   const geometry = new BufferGeometry(), { fullIndex, fullPosition } = source.userData, start = source.attributes.position.count, split = [];
   let { position, normal, skinIndex, skinWeight } = source.attributes, index = source.index.array, full = fullIndex?.array;
   let whole = fullPosition === position ? undefined : fullPosition;
@@ -225,6 +232,12 @@ function* divide(source, eyes, rounds) {
       }
       centre.fromBufferAttribute(position, id);
       if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
+      if (feet?.low(body, i, j)) {
+        const to = feet.middle(body, normal, i, j), way = to.map((v, c) => v - .5 * (body.getComponent(i, c) + body.getComponent(j, c)));
+        if (whole) position.setXYZ(id, centre.x + way[0], centre.y + way[1], centre.z + way[2]);
+        (whole ?? position).setXYZ(id, ...to);
+        continue;
+      }
       p.fromBufferAttribute(body, i);
       q.fromBufferAttribute(body, j);
       aNormal.fromBufferAttribute(normal, i);
@@ -256,4 +269,96 @@ function* divide(source, eyes, rounds) {
   if (whole) geometry.userData.fullPosition = whole;
   if (geometry.attributes.skinFold) linkFolds(geometry, edges, start);
   return { geometry, edges };
+}
+
+/** Give the corners that subdivision adds the strain between their parents. It may run once for every pass. */
+function linkFolds(geometry, edges, start) {
+  const { skinFold } = geometry.attributes, a = skinFold.array;
+  edges.forEach(([i, j], k) => {
+    const o = 4 * (start + k), first = a[4 * i + 2], last = a[4 * j + 3];
+    a[o] = .5 * (a[4 * i] + a[4 * j]);
+    a[o + 1] = .5 * (a[4 * i + 1] + a[4 * j + 1]);
+    a[o + 2] = first;
+    a[o + 3] = last === first ? a[4 * j + 2] : last;
+  });
+}
+
+// A posed midpoint need not land halfway between the posed endpoints when
+// the two have very different weights. Restore the curve once for a still.
+// Corrections are capped, leave the original samples alone and unwind on
+// the next pose. The face retains its lid and attachment clearances.
+function polishPose(mesh, edges, start, eyes) {
+  const { position, color } = mesh.geometry.attributes;
+  const original = position.array.slice(3 * start);
+  // A midpoint can be the end of a later edge. By then it has been moved.
+  const points = [], point = i => (points[i] ??= mesh.getVertexPosition(i, new Vector3()));
+  const write = posedWriter(mesh), a = new Vector3(), b = new Vector3(), mid = new Vector3();
+  const centre = new Vector3(), change = new Vector3(), left = new Vector3(...eyes.l), right = new Vector3(...eyes.r);
+  const tint = color?.array.slice();
+  for (const [k, [i, j]] of edges.entries()) {
+    const id = start + k;
+    if (mesh.geometry.userData.rounded?.has(id)) continue;
+    mid.fromBufferAttribute(position, id);
+    if (mid.distanceTo(mid.x > 0 ? left : right) < .13) continue;
+    // Remove the bind-space curvature term before measuring the drift.
+    centre.lerpVectors(a.fromBufferAttribute(position, i), b.fromBufferAttribute(position, j), .5);
+    const rest = mesh.applyBoneTransform(id, centre);
+    change.lerpVectors(point(i), point(j), .5).sub(mesh.getVertexPosition(id, a))
+      .add(mesh.applyBoneTransform(id, mid)).sub(rest);
+    if (change.lengthSq() > 1e-12) write(id, mid.add(change), .00045);
+  }
+  upload(position);
+  if (color) contactShade(mesh, color);
+  return () => {
+    position.array.set(original, 3 * start);
+    upload(position);
+    if (tint) {
+      color.array.set(tint);
+      color.needsUpdate = true;
+    }
+  };
+}
+
+// Near-contact darkening across facing folds, including a bent elbow or
+// fingers curled against the palm. Reject coplanar neighbours by testing
+// both outward directions. Work in the figure's own metric frame.
+function contactShade(mesh, color) {
+  const geometry = mesh.geometry, { index } = geometry;
+  const points = new Map(), grid = new Map(), size = .016;
+  const key = (x, y, z) => (x * 1024 + y) * 1024 + z;
+  const dir = new Vector3(), edge = new Vector3();
+  function sample(i) {
+    if (points.has(i)) return points.get(i);
+    const p = mesh.getVertexPosition(i, new Vector3()), n = new Vector3();
+    const cell = p.toArray().map(c => Math.floor(c / size)), k = key(...cell);
+    const point = { i, p, n, cell };
+    points.set(i, point);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(point);
+    return point;
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    const a = sample(index.getX(i)), b = sample(index.getX(i + 1)), c = sample(index.getX(i + 2));
+    dir.subVectors(b.p, a.p).cross(edge.subVectors(c.p, a.p));
+    a.n.add(dir);
+    b.n.add(dir);
+    c.n.add(dir);
+  }
+  for (const { n } of points.values()) n.normalize();
+  for (const { i, p, n, cell: [x, y, z] } of points.values()) {
+    let shade = 0;
+    for (let j = x - 1; j <= x + 1; j++) for (let k = y - 1; k <= y + 1; k++) for (let l = z - 1; l <= z + 1; l++) {
+      const bucket = grid.get(key(j, k, l));
+      if (!bucket) continue;
+      for (const q of bucket) {
+        const d = dir.subVectors(q.p, p).length();
+        if (d >= size || d < .0001 || n.dot(q.n) > -.3) continue;
+        const facing = Math.min(dir.dot(n), -dir.dot(q.n)) / d;
+        shade = Math.max(shade, (1 - d / size) * MathUtils.smoothstep(facing, .38, 1));
+      }
+    }
+    const gain = 1 - .19 * shade;
+    color.setXYZ(i, gain * color.getX(i), gain * color.getY(i), gain * color.getZ(i));
+  }
+  color.needsUpdate = true;
 }

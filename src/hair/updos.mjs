@@ -10,11 +10,15 @@ import { triangleCells } from '../shared/closest.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
+import { strandMaterial } from './shading.mjs';
 import { measureLine, measureSkin } from './short.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
 const behind = axis => aim(PI, axis);
+// The closely aligned cards of a combed updo can all catch the rim light at
+// once. Broaden and soften the cuticle reflection so the strands stay visible.
+const combedStrands = (id, color, dense, own) => strandMaterial(id, color, dense, own, dense ? { width: .47, reflection: .25 } : {});
 
 // Hair pulled back still grows from around the ears: the skin there carries
 // roots from the temples down to the measured edge, and to the kit's hairline
@@ -245,7 +249,7 @@ function stray(hair, chain, t0, span, start, away, bow, lane, half) {
 // A tied tail: many narrow locks packed around the centreline, pinched
 // under the tie, fullest just below it and thinning into staggered,
 // feathered tips, with loose hairs lifting off its surface.
-function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1.3, fine = 72, seed = 5 } = {}) {
+function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1.3, fine = 72, seed = 5, elastic = .022 } = {}) {
   const random = generator(seed), gathered = t => .34 + .66 * smoothstep(t, .035, .13);
   const strand = (phase, ring, reach) => t => {
     const { p, side, out } = frame(t * reach);
@@ -261,7 +265,7 @@ function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1
     }, 12, 30, key);
   }
   const chain = hair.guide(key, t => frame(t).p);
-  band(hair, frame, chain, .022, .62 * girth);
+  band(hair, frame, chain, elastic, .62 * girth);
   if (!hair.cards || low) return;
   // Finer locks of uneven length fill the tail between the broad ones.
   for (let i = 0; i < fine; i++) {
@@ -760,13 +764,13 @@ export const styles = {
       t => v(.03, -lerp(.35, 1, smoothstep(t, 0, .16)), -lerp(1, .04, smoothstep(t, 0, .22))), 285,
       t => 4 + 22 * smoothstep(t, 0, .2));
     tail(lengths, low, frame, () => v(0, 1, -1), 'tail');
-  }, { structure: 'tail', weight: fall(-10, 115) }),
+  }, { structure: 'tail', weight: fall(-10, 115), strands: combedStrands }),
 
   chignon: defineStyle('chignon', function* ({ crown, fit, low, figure, studio }) {
     yield* groom(crown, fit, low, [behind(-.36)], yield* body(figure, fit), { studio });
     const anchor = fit.offset(behind(-.38), 5);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 28, rope: 13, turns: 1.75, rise: 15, squash: 1.25, start: -2.2, strands: 12 });
-  }),
+  }, { strands: combedStrands }),
 
   pigtails: defineStyle('pigtails', function* ({ crown, lengths, fit, low, figure, studio }) {
     const skin = yield* body(figure, fit);
@@ -800,16 +804,21 @@ export const styles = {
 // The three tied styles of the first release, on the same groom.
 export const classics = {
   ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const tie = behind(.32), skin = yield* body(figure, fit);
+    // Gather the roots at the opening, or below a closed band. The elastic
+    // on a threaded tail sits just outside the binding.
+    const { cover } = fit, threaded = cover?.opening != null, lowTie = cover && !threaded;
+    const tie = behind(threaded ? cover.opening : lowTie ? Math.max(-.62, cover.rim(PI) - .17) : .32);
+    const skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { seed: 17, studio });
     // The tail springs back off the crown before it falls.
     // Keep the cross-section facing up and back as the tail falls.
     // The nearest surface can switch to the inside of a raised collar,
     // where its reversed normal would twist the lock through a half-turn.
-    const frame = hang({ ...skin, clear: skin.behindNape, normal: () => v(0, 1, -1) }, fit.offset(tie, 9),
-      t => v(.03, lerp(.3, -1, smoothstep(t, 0, .18)), -lerp(1, .04, smoothstep(t, .03, .26))), 310,
+    const frame = hang({ ...skin, clear: skin.behindNape, normal: () => v(0, 1, -1) }, fit.offset(tie, threaded ? 3 : 9),
+      t => v(.03, lerp(lowTie ? -.55 : .3, -1, smoothstep(t, 0, .18)), -lerp(1, .04, smoothstep(t, .03, .26))), 310,
       t => 5 + 21 * smoothstep(t, 0, .15));
-    tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21 });
+    if (threaded) lengths.threaded = true;
+    tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21, elastic: threaded ? .05 : .022 });
   }, { structure: 'tail', weight: fall(-10, 115) }),
 
   braid: defineStyle('braid', function* ({ crown, lengths, fit, low, figure, studio }) {
@@ -825,7 +834,7 @@ export const classics = {
     yield* groom(crown, fit, low, [tie], yield* body(figure, fit), { seed: 23, studio });
     const anchor = fit.offset(tie, 4);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 32, rope: 15, turns: 1.9, rise: 21, squash: 1.1, start: -1.4, strands: 12, seed: 29 });
-  }),
+  }, { strands: combedStrands }),
 };
 
 export const catalog = [

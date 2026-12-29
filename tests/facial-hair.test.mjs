@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { appearanceOf } from 'parametric-human/population/bodies';
 import { beardGrowth, facialHair as parts, facialHairCatalog as styles, standsSingly } from '../src/facial-hair.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
 import { eachFace } from './support/clearance.mjs';
@@ -132,6 +133,72 @@ test('a razor finds hair over the beard and the upper neck, in the order in whic
   assert.equal(beardGrowth(new Vector3(0, -67, 32), ahead, true), undefined);
 });
 
+// On dark hair the pale fibres stand out from the pigment. Count opaque
+// texels on cards and lit tips on stubble, where the sheet is only an average.
+function paleBeard({ material, geometry: { attributes: { color, spread } } }) {
+  let pale = 0, count = 0;
+  if (material.map) {
+    const { data } = material.map.image;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 250) {
+      count++;
+      pale += material.color.r * (data[i] / 255) ** 2.2 > .15;
+    }
+  } else {
+    for (let i = 2; i < color.count && !spread.getW(i); i += 3) {
+      count++;
+      pale += material.color.r * color.getX(i) > .15;
+    }
+  }
+  assert.ok(count > 0);
+  return pale / count;
+}
+
+function greying(base, age, grey, id) {
+  const color = '#222222', human = assembleHuman(base, {
+    level: 'live', age, ageing: { grey },
+    hair: { id: 'short', color }, facialHair: { id, color },
+  });
+  try {
+    const level = human.lod[0], cards = level.filter(mesh => mesh.material.name.startsWith('Hair_'));
+    let white = 0, count = 0;
+    for (const { geometry: { attributes: { aged } } } of cards) if (aged) {
+      for (let i = 0; i < aged.count; i++) white += aged.getX(i);
+      count += aged.count;
+    }
+    return { scalp: count ? white / count : 0, beard: paleBeard(beard(level)) };
+  } finally {
+    human.dispose();
+  }
+}
+
+const folder = process.env.HUMAN_BASES;
+if (folder) test('beard cards and stubble keep pace with scalp greying', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  for (const id of ['trim', 'stubble']) {
+    let previous = -1;
+    for (const age of [25, 43, 55, 67, 87]) {
+      const { scalp, beard } = greying(base, age, 0, id);
+      const at = `${id} at ${age}: beard ${beard}, scalp ${scalp}`;
+      assert.ok(Math.abs(beard - scalp) < .13, at);
+      assert.ok(beard > previous, at);
+      if (age === 25) assert.equal(beard + scalp, 0, at);
+      if (age === 43) assert.ok(beard < .09, at);
+      if (age === 87) assert.ok(beard > .85 && scalp > .85, at);
+      previous = beard;
+    }
+  }
+});
+
+if (folder) test('the seeded greying trait changes the scalp and beard at the same age', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb')), age = 56;
+  const traits = Array.from({ length: 12 }, (_, seed) => appearanceOf({ sex: 'male', age }, { seed }).ageing.grey);
+  for (const id of ['trim', 'stubble']) {
+    const late = greying(base, age, Math.min(...traits), id);
+    const early = greying(base, age, Math.max(...traits), id);
+    assert.ok(early.scalp - late.scalp > .1 && early.beard - late.beard > .1, `${id}: ${JSON.stringify({ late, early })}`);
+  }
+});
+
 // Fails when stubble gets lighter or darker from further off, when its shade
 // leaves the skin, or when an export or a bake finds the shade beside the hairs.
 test('the shade that stands for stubble far off lies on the skin and holds as much hair', () => {
@@ -201,7 +268,6 @@ function attachments(human, lod) {
   };
 }
 
-const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' trim follows the fitted jaw, lips and cheeks through poses and LOD changes', async () => {

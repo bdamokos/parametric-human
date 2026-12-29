@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { abrasion, ankleFold, cargoFolds, hipFold, kneeFold, linenDrape } from './pants-folds.mjs';
 import { rigBlock } from './pants-block.mjs';
+import { seatedExtras } from '../shared/seated.mjs';
 import { fade, span } from './pants-break.mjs';
 
 const { abs, sin, cos, exp, max, min, PI } = Math;
@@ -31,7 +32,8 @@ export function columns(coarse, pressed) {
   return list.sort((a, b) => a - b);
 }
 
-export function courses({ fork, cap, hem }, { waist, cuff, turnup, elastic, style, shorts }, coarse) {
+export function courses({ fork, cap, hem }, spec, coarse) {
+  const { waist, cuff, turnup, elastic, style, shorts } = spec;
   const rows = [];
   function row(d, lift = 0, tone = 1, stitch = false) { rows.push({ d, lift, tone, stitch }); }
   function run(to, spacing) {
@@ -59,8 +61,9 @@ export function courses({ fork, cap, hem }, { waist, cuff, turnup, elastic, styl
   run(fork, .010);
   if (!shorts) {
     run(fork + .104, .011);
-    run(cap - .084, .023);
-    run(cap + .092, .009);
+    // Folds of a lap need closer courses down to the knee.
+    run(cap - .084, seatedExtras.lapDepth?.(spec) ? .012 : .023);
+    run(cap + .092, style === 'seated' ? .006 : .009);
     run(hem - cuff - .118, .020);
   }
   run(hem - cuff - .004, .008);
@@ -182,7 +185,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       const yokeZ = .5 * (f + b + (f - b) * cos(a));
       x = lerp(yokeX, x, crotch);
       z = lerp(yokeZ, z, crotch);
-      if (d < .087) {
+      if (d < (fit.release ?? .087)) {
         anchor = rim.sample(sign * a);
         anchor.p.y -= d;
         anchor.p.x += sign * ((w - rim.width) * sin(a) + lift * sin(a));
@@ -195,7 +198,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     z += hang;
     if (anchor) anchor.p.z += hang;
     const nx = lerp(sin(a), u, below), nz = lerp(cos(a), v, below);
-    let fullness = lift, light = tone, relief = lift, overlap = 0;
+    let fullness = lift, light = tone, relief = lift, overlap = 0, pleat = 0;
     // On the bent lap the scoop opens sideways. Pushing its lip
     // forward a second time would fold the front through the lining.
     if (linen && drop > 0 && t >= .125 && t <= 1) relief = 0;
@@ -228,7 +231,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       overlap = (.0072 * fold - .004 * valley) * smoothstep(drop, .012, .050);
       x += overlap;
       z += .010 * fold - .0076 * valley;
-      relief += .010 * fold - .0076 * valley;
+      pleat = .010 * fold - .0076 * valley;
+      relief += pleat;
       const edge = bell(t / .036) + .75 * bell((t - 2) / .041);
       const press = smoothstep(drop, .076, .248) * (1 - .61 * bell((h - cuff - .044) / .042))
         * (1 - .55 * bell((s - .022) / .064));
@@ -268,7 +272,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const join = smoothstep(drop, .062, .114) * (1 - smoothstep(d, fork - .006, fork + .029));
     z += join * (.0021 * bell((t + .48) / .017) - .0018 * bell((t + .5) / .01));
     light *= 1 - .21 * join * bell((t + .5) / .013);
-    let wash = 0;
+    let wash = 0, crumple = 0;
     if (style === 'cargo') {
       fullness += cargoFolds(left, t, d - fork, s, h - cuff, fit.stack)
         * smoothstep(drop, .004, .058) * smoothstep(h, cuff, cuff + .023);
@@ -282,7 +286,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
         : release * ankleFold(left, t, stack, denim, pressed) * smoothstep(h, cuff, cuff + .016);
       // A pressed crease braces the front of the leg, leaving just
       // one shallow break where the trouser rests on the vamp.
-      fullness += (denim ? .83 : pressed ? .46 : .77) * (hipLine + knee)
+      crumple = (denim ? .83 : pressed ? .46 : .77) * knee;
+      fullness += (denim ? .83 : pressed ? .46 : .77) * hipLine + crumple
         + (boots ? .55 : pressed ? 1 : denim ? .77 : .83) * breakLine;
       if (denim) {
         // The raised parts of worn twill fade faster than the hollows.
@@ -295,6 +300,12 @@ export function cutter(figure, fit, rim, spec, main, trim) {
         fullness += .0009 * rope;
         light *= (1 + wash) * (1 + .21 * rope);
       }
+    }
+    if (style === 'seated') {
+      // Take out the excess over the lap before folding the hip.
+      fullness -= .015 * bell((d - fork - .035) / .094) * smoothstep(v, .34, .94);
+      // The dart tips release the extra length over the kneecap.
+      fullness += .003 * bell(s / .069) * smoothstep(v, .04, .94);
     }
     const vamp = smoothstep(v, .21, .85);
     x += (left ? .003 * sin(1.3 + 6 * shin) : .004 * sin(9 * shin - .76)) * sin(PI * shin) ** 2;
@@ -340,7 +351,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (fit.panel) color.lerp(knit, smoothstep(fit.panel(a) - d, -.009, .009));
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
-    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
+    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap, pleat, t, crumple: [sign * nx * crumple, nz * crumple] } : null;
+    if (stitchData && spec.fold) stitchData.fold = spec.fold(fit, leg, t, d);
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };

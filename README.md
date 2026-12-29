@@ -59,17 +59,26 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 | Part | Included | Example IDs |
 | --- | --- | --- |
-| [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
-| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) and [body hair](docs/body-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
-| [Accessories](docs/accessories.md) | 92 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus two [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Legwear](docs/legwear.md) | Adult hosiery in its own wardrobe slot | `sheer_tights` · `thigh_high_stockings` · `knee_high_stockings` · `leggings` |
+| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md), [body hair](docs/body-hair.md) and [hair loss](docs/hair.md#hair-loss) | `pixie` · `twist_out` · `long_curls` · `lob` · `twin_braids` |
+| [Accessories](docs/accessories.md) | 95 items, plus two [head wraps](docs/accessories.md#with-hair) and four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Masks, braces and an insulin pump](docs/orthotics.md) | 6 opt-in medical accessories | `surgical_mask` · `respirator` · `ankle_foot_orthosis` · `hinged_knee_brace` · `wrist_splint` · `insulin_pump` |
+| [Workwear](docs/workwear.md) | 12 opt-in pieces of workwear, uniforms and protective equipment | `hi_vis_vest` · `hard_hat` · `lab_coat` · `scrub_top` · `utility_belt` |
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. [A day in the sun](docs/sunburn.md) burns, tans and peels it, around the clothes that were worn. [Work and heat](docs/sweat.md) bring out sweat, flush each region and leave wet patches on the clothes that spread and dry over hours. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. It gives way to gravity, and underlayers and operations change its shape. [`bodyFat` and `glutes`](docs/body-fat.md) set where an adult carries fat and how firmly the skin holds, and [`feet` and `toenails`](docs/feet.md) shape bare feet. Adults have a [navel](docs/navel.md) that can be round, upright, folded across or raised. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly).
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. Bruises, grazes and cuts change by the day. Adults can wear [makeup](docs/makeup.md) over it, and have chapped lips or balm on them. It feels the [cold](docs/cold.md) in goose bumps, dusky fingertips and a shiver, and legs can have [varicose and spider veins](docs/veins.md). A [glucose sensor, a cast](docs/medical.md) and an [arm sling](docs/sling.md) go on like any accessory. [A day in the sun](docs/sunburn.md) burns, tans and peels it, around the clothes that were worn. [Work and heat](docs/sweat.md) bring out sweat, flush each region and leave wet patches on the clothes that spread and dry over hours. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. It gives way to gravity, and underlayers and operations change its shape. [`bodyFat` and `glutes`](docs/body-fat.md) set where an adult carries fat and how firmly the skin holds, and [`feet` and `toenails`](docs/feet.md) shape bare feet. [Open footwear](docs/open-footwear.md) can be put on or taken off. Adults have a [navel](docs/navel.md) that can be round, upright, folded across or raised. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly). Sleeves [roll up and shirts tuck in](docs/styling.md), and coats and cardigans [hang open](docs/wardrobe.md#open-fronts).
+
+[Pressure marks](docs/skin.md#after-contact) fade with time since release. On adult figures you can also set [weeks after birth and pose a clothed feeding hold](docs/chest.md#after-birth).
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
 ![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
+
+Choose a [hat](docs/accessories.md#hats) and its fabric. A ponytail passes through the opening of a baseball cap or ties below the bill when you wear it backward.
+
+Plugins add what makes one face its own: [teeth](docs/mouth.md#teeth-of-ones-own) with their shade, crowding, gaps and fillings, [braces](docs/mouth.md#braces), [eyes that differ](docs/optics.md#eyes-that-differ), [ear shapes](docs/ears.md) and stretched lobes, [baby hairs](docs/hair.md#baby-hairs), and [worn joints and calluses](docs/hands.md#worn-joints-and-calluses). A face can also [cry](docs/tears.md).
 
 Set a beard with `facialHair` and [tattoos](docs/skin.md#tattoos) with `skin.tattoos` in the recipe; a [tattoo plugin](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
@@ -107,12 +116,28 @@ human.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 25, abduct: 23 }, el
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-- **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks and weight shifts; `planSitToStand` sits and stands.
-- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground.
-- **Groups and queues.** People [talk in groups](docs/groups.md), make room for newcomers, and [queue or pass](docs/meeting.md) without touching.
-- **Meals and objects.** [Meals](docs/dining.md) cover biting, chewing and sipping; [manipulation](docs/manipulation.md) covers keys, jars, pens and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
-- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.
-- **Cloth and hair.** Clothes [swing](docs/drape.md) and hair [falls over shoulders](docs/hair-physics.md).
+- **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
+- **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. `planRecovery` lets someone [get their breath back](docs/life.md#getting-the-breath-back). [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
+- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats.
+- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
+- **Gravity.** [Set the gravity field](docs/gravity.md) for adult movement, hair, cloth, jewellery and loads, including free float at zero gravity.
+- **Bare feet.** Arches [sink under weight and rise with the heel](docs/foot-biomechanics.md), pads press flat, and toes grip, lift and fidget.
+- **Terrain and sport.** [Adults walk and stand on any surface you describe](docs/terrain-athletic.md), with feet that take slopes, kerbs, sand and ice. They throw and catch, jump, hop off a ledge and stretch.
+- **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
+- **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.
+- **Everyday life.** People [lie down](docs/lying.md) on a bed or a raised backrest, [go through doors](docs/doors.md) with a lever, a knob or a bar, [use a toilet or a basin](docs/fixtures.md), [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) and [hug, dance or help each other up](docs/close-poses.md).
+- **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching. In [a line with luggage](docs/queue.md) a case rolls along, and a clipped heel makes both people react. [Corridor passing](docs/corridor-passing.md) steers live through a doorway.
+- **Several tasks at once.** The [motion composer](docs/motion-composer.md) blends walking, gaze and grip tasks for one figure.
+- **Meals and objects.** [Meals](docs/dining.md) cover biting a breadstick or a roll, eating with cutlery and sipping. [Manipulation](docs/manipulation.md) covers turning keys, opening jars, writing and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
+- **[Street props](docs/street.md).** Carry a camera, yoga mat or shopping basket.
+- **[Dress accessories](docs/variety-accessories.md).** Fit reading glasses, a knit bow tie or a claw clip.
+- **[Everyday props](docs/everyday.md).** Carry an insulated flask, sip coffee, or set out a notebook and laptop.
+- **Habits of the hands.** [A look at the watch, glasses off and on, earbuds, hair behind an ear](docs/habits.md), over any pose.
+- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, [hold a chin, a heart or a wrist](docs/landmark-contact.md) by name, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach. [Contact indentation](docs/contact-indent.md) adds pressure folds and pad flattening where surfaces meet.
+- **Cloth and hair.** Clothes [swing](docs/drape.md) and [moving hair](docs/hair-physics.md) slides over collars, hoods, scarves, straps and headphones.
+- **[Zip hoodie and belted coat](docs/wardrobe-variety.md).** Register two extra garments for adults.
+- **Wind, rain and umbrellas.** Hair, coats, skirts and scarves [share one gusty wind](docs/weather.md). Rain darkens cloth and wets skin, and a walker leans an umbrella into it.
+- **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider.
 
 ![Four portraits of a woman spelling H, A, N and D with one hand in the German manual alphabet](docs/media/signing.webp)
 
@@ -120,13 +145,17 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 **Mobility aids.** Push [wheelchairs](docs/wheelchair.md) by their rims, drive [power chairs and scooters](docs/driving.md) by joystick or tiller, use [sticks, crutches and walkers](docs/walking-aids.md), push [prams, rollators and chairs](docs/pushing.md) over slopes and kerbs, or ride [on a bus or train](docs/passengers.md). [Describe custom aids](docs/aids.md) as plain records.
 
+**Cars and e-scooters.** [Get into a car](docs/vehicles.md) under its roof, belt up over any chest or coat, steer hand over hand, change gear and check a mirror, or kick off on an e-scooter and lean into a bend.
+
 ## Faces and speech
 
 ![Neutral face, isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
 
 - **Speech.** Pass [IPA](docs/speech.md) in any language, plain text (English, French, Hungarian or Vietnamese) or a recording with its text or IPA; lips, jaw and tongue [form sounds](docs/mouth.md) on the teeth.
+- **Tongue.** [Curl the tip or sweep a lip](docs/mouth.md#gestures-and-treats), raise a lollipop or cone for a taste, or touch a fingertip to the tongue.
 - **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow speech stress and pauses.
 - **Expressions.** The [expression engine](docs/facial-expression.md) blends emotions over time, such as worry behind a polite smile above.
+- **Photographs.** A [studio](docs/photo-studio.md) with five kinds of light refines the picture on the canvas while nothing moves: soft shadows of real lamps, light inside the skin and through the ears.
 - **Gaze.** [Eyes and head](docs/ocular-gaze.md) shift, read and track targets; [pupils](docs/optics.md) react to light.
 
 ![The same eye with the pupil at 22, 45 and 72 per cent of the visible iris](docs/media/optics.webp)
@@ -151,7 +180,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
-A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 170,000 at `live` and 280,000 from `preview` up (untextured `low` bases: 16,000, 118,000 and 193,000).
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 187,000 at `live` and 290,000 from `preview` up (untextured `low` bases: 16,000, 135,000 and 203,000).
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 
@@ -162,10 +191,13 @@ A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 
 ## Limits
 
 - In close-ups, skin looks waxy and cloth too smooth, including in Cycles. Figures look best from the chest up or wider.
-- Seated trousers have fewer folds than real ones, and a pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Sweater and coat sleeves barely crease in a sharply bent elbow ([#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- A pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
+- Thick sleeves can bunch at a deep elbow bend ([#68](https://github.com/bdamokos/parametric-human/issues/68)). Fitted tops and jackets can still pinch under the arm on some overhead turns ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
 - No deaf signer has reviewed the [three manual alphabets](docs/signing.md) yet.
 
 ## Extending the library
+
+A page can [load only what it needs](docs/modules.md): the core with the features and clothes of your choice, or a crowd in 39 KB. `npx parametric-human pack` makes [smaller copies of the bases](docs/pack.md) for it.
 
 [Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 35 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
 

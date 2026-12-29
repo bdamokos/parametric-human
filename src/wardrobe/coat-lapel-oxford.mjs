@@ -37,7 +37,7 @@ function bandPattern(ctx, { stand, hand }, s, closed) {
   };
   // The collar is stitched at the last full row below the top of
   // the band. Reuse its tab displacement even with the neck open.
-  const start = abs(angle(closed ? .001 : -.005, .966));
+  const start = ctx.spec.magnetic ? 0 : abs(angle(closed ? .001 : -.005, .966));
   const join = a => at(a * radius - gap(.966), .966);
   const band = (a, v, h) => at(a * radius - gap(v), v, h);
   return { at, over, length, lip, start, join, band, closed, s };
@@ -48,6 +48,7 @@ function bandPattern(ctx, { stand, hand }, s, closed) {
 function band(ctx, pattern, dye, trim) {
   const { grid, level, simple } = ctx;
   const { at, over, length, lip, closed } = pattern;
+  const eyelet = over && !ctx.spec.magnetic;
   const cols = level || simple ? 32 : 56;
   const station = (u, v) => u < .25 ? (1 - 4 * u) * lip(v)
     : u < .5 ? (4 * u - 1) * allowance : lerp(allowance, length(v), 2 * u - 1);
@@ -57,14 +58,14 @@ function band(ctx, pattern, dye, trim) {
   for (const sign of sides) {
     const panel = (u, t, h) => {
       const d = station(u, .5);
-      const eye = over ? .021 * (1 - smoothstep(abs(d), .0052, .0071)) : 0;
+      const eye = eyelet ? .021 * (1 - smoothstep(abs(d), .0052, .0071)) : 0;
       return face(u, .5 + sign * lerp(eye, .5, t), h);
     };
     grid(cols, 5, (u, t) => panel(u, t, 0), (u, t) => !u || t === 1 ? trim : dye);
     grid(cols, 5, (u, t) => panel(u, t, -.0015), shade(dye, .83), { under: true });
     grid(cols, 2, (u, v) => panel(u, 1, -.0015 * v), (_, v) => v === 1 ? trim : dye);
     grid(2, 5, (u, t) => panel(0, t, -.0015 * u), trim);
-    if (over) {
+    if (eyelet) {
       // Bind the cut through both layers of the tab.
       const span = Math.ceil(cols * .0071 / (4 * allowance));
       grid(2 * span, 1, (u, v) => panel(.25 + (2 * u - 1) * span / cols, 0, -.0015 * v),
@@ -75,7 +76,7 @@ function band(ctx, pattern, dye, trim) {
       }, (u, v) => shade(trim, v === 0 ? .50 : 1 + .11 * cos(PI * 16 * u)));
     }
   }
-  if (over) return;
+  if (over || ctx.spec.magnetic) return;
   const shank = closed ? .0031 : .0006;
   grid(10, 2, (u, v) => at(.00044 * cos(2 * PI * u), .5 + .015 * sin(2 * PI * u), v * (shank + .0013)), trim);
   sewButton(ctx, (x, y, h) => at(x, .5 + y / .029, shank + h), .0051, 'pearl', -.28);
@@ -93,13 +94,13 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   const reach = MathUtils.clamp(sx, .94, 1.07);
   const point = (closed ? .081 : .085) * reach;
   const drop = closed ? .437 : over ? .420 : .418;
-  const tip = face(s * point / sx, drop, roll ? .003 : .0065);
+  const tip = cut.tip ? cut.tip(s) : face(s * point / sx, drop, roll ? .003 : .0065);
   const side = at(s * 1.63, .026, .004);
   const shoulder = side.clone();
   const single = isFitted(ctx);
   if (roll) shoulder.x = single ? s * max(.078, abs(side.x) * .89) : side.x * .83;
   else shoulder.x = s * max(.096 * reach, abs(side.x));
-  const depth = .00145;
+  const depth = cut.rolled?.thickness ?? .00145;
   // Ease the folded edge over a much smaller radius under a coat.
   // Keep the entire turn inside the wool at the side of the neck.
   const inside = a => roll ? smoothstep(a, .34, 1.12) * (1 - smoothstep(a, 1.92, 2.92)) : 0;
@@ -126,6 +127,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
       q.y += .002 * sin(PI * k);
       hem.lerp(q, 1 - smoothstep(k, .69, 1));
     }
+    const edge = cut.rolled?.edge(hem, angle);
     const p = root.clone().lerp(hem, w);
     const spring = sin(PI * w);
     const front = 1 - smoothstep(a, start, .83);
@@ -133,6 +135,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
     p.y += .0028 * spring * (1 - 2 * w);
     const normal = dir.lerp(new Vector3(0, 0, 1), near * w);
     normal.lerp(new Vector3(0, 1, 0), (1 - near) * smoothstep(w, .34, 1)).normalize();
+    if (edge) normal.lerp(edge, smoothstep(w, .34, 1)).normalize();
     p.addScaledVector(normal, (.0026 + .0034 * front) * spring + h * w);
     // A broad curve across the outer leaf keeps the point clear of
     // the front without pulling it round every ridge of the shirt.
@@ -155,11 +158,13 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
       const seat = cut.rolls ? smoothstep(v, lerp(.02, .34, smoothstep(a, 1.35, 1.95)), .56) : smoothstep(v, -.35, 0);
       if (press > 0) p.addScaledVector(out, press * seat * smoothstep(a, .78, 1.12));
     }
+    cut.settle?.(p, a, w, h);
     return p;
   }
   grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
     fine && (v === .96 || (u === 2 / cols && v > .2)) ? shade(dye, .925) : dye);
   grid(cols, rows, (u, v) => leaf(u, v, -depth), shade(dye, .89), { under: true });
+  if (cut.rolled) return cut.rolled.turn({ grid, leaf, cols, rows, depth, dye });
   grid(cols, 3, (u, v) => leaf(u, 1, -depth * v), (_, v) => shade(dye, .98 - .30 * v));
   grid(3, rows, (u, v) => leaf(0, v, -depth * u), u => shade(dye, .98 - .30 * u));
 }

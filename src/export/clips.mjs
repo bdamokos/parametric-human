@@ -133,10 +133,14 @@ export function checkClips(rig, clips) {
   }
 }
 
+// From the difference: near zero the arccosine of a product of 32-bit numbers is off by more than a tolerance.
 const angle = (a, i, q) => {
-  let dot = 0;
-  for (let k = 0; k < 4; k++) dot += a[i + k] * q[k];
-  return 2 * Math.acos(Math.min(1, Math.abs(dot)));
+  let less = 0, more = 0;
+  for (let k = 0; k < 4; k++) {
+    less += (a[i + k] - q[k]) ** 2;
+    more += (a[i + k] + q[k]) ** 2;
+  }
+  return 4 * Math.asin(Math.min(1, Math.sqrt(Math.min(less, more)) / 2));
 };
 
 // Leave out keys that a straight blend between their neighbours reproduces.
@@ -191,7 +195,7 @@ export function fileTracks(rig, clips, tolerances) {
   });
 }
 
-export function clipTracks(rig, clip, { turn = 5e-4, move = 1e-4, weight = 2e-3 } = {}) {
+export function clipTracks(rig, clip, { turn = 3e-4, move = 1e-4, weight = 2e-3 } = {}) {
   const { times, rotations, translations } = clip, n = rig.joints.length, tracks = [], weights = [];
   const gather = (values, size, j) => {
     const out = new Float32Array(times.length * size);

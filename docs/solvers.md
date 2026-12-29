@@ -9,6 +9,9 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat, pallor and the flush of each region](skin.md#blood) from emotion, exertion, embarrassment, cold and warmth |
 | `planSweating` | [Sweat, wet clothes and flush](sweat.md#hours-of-work-and-rest) through hours of work and rest. Seekable |
+| `shiver`, `sampleShivering` | [Shivering](cold.md#shivering) on top of any pose |
+| `planFluid`, `playFluidEvents`, `planeSurface`, `meshSurface`, `sampleFluid`, `sampleFilm`, `sampleStrand` | [Jets, drops, runs and puddles](fluids.md) of water, saliva, tears and other liquids on the body and around it |
+| `planBleeding`, `bloodStage`, `bruisePigments`, `woundStage` | [Bleeding, clotting and healing](fluids.md#bleeding) |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
@@ -16,9 +19,12 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
+| `planRecovery`, `sampleRecovery` | [Getting the breath back](life.md#getting-the-breath-back) after an effort |
 | `sampleBreathing`, `stepBreathing`, `solveSoftTissue`, `createTissueMotion` | [Respiration, compression profiles and reversible motion](life.md) |
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
+| `createWeather`, `createWetLook`, `createRainfall` | [Wind and rain](weather.md) that hair, clothes and scarves share, wet cloth and skin, and falling drops |
+| `createUmbrellaHold` | [An umbrella in the hand](weather.md#in-the-hand), over any standing or walking pose |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
 | `createPocketHands(figure, { left, right })` | [Hands in pockets](#hands-in-pockets), standing or walking, with the cloth lying over the fingers |
 | `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. `elbowFixed: true` keeps the elbow exactly on the side of `elbowPole`, so that it moves smoothly with it; the hand then turns as far as the wrist allows. |
@@ -26,6 +32,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `prepareArmMotion(skeleton, targets, options)` | The same plan, made between frames |
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
 | `createTouch(human)` | [Touch, rest, press or stroke](touch.md) on named places of the face, body, clothes and the other hand |
+| `slingArm(figure, { side, height }, pose)` | The pose of [an arm in a sling](sling.md#the-pose) |
+| `createLandmarkContact(human)` | [Touch, press, brush or hold a landmark](landmark-contact.md) by name, with a hand that suits it and a report of the contact. From `parametric-human/solvers/landmark-contact` |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |
@@ -33,6 +41,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking), on a level floor or on [real ground](walking.md). |
+| `createFootBiomechanics(human, { ground })`, `raiseHeels`, `sampleToes` | [Bare feet that give way](foot-biomechanics.md): the arch under weight, pads that press flat, heels that rise and toes that grip. From `parametric-human/solvers/foot-biomechanics` |
 | `createArrival(human, { route, seed })` | A walk that [ends in a stance](life.md#arrive-and-stand) and goes on as idle motion |
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
@@ -41,6 +50,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
+| `planHandshake`, `planHandover`, `planGuiding`, each with its `evaluate…` | [Two people together](encounters.md): shaking hands, passing something on, a sighted guide. From `parametric-human/solvers/encounters` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
 | `shoulderRhythm`, `armPlane`, `clavicleDelta`, `scapulaDelta` | The shoulder rhythm behind it. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
@@ -140,6 +150,7 @@ function walk(seconds) {
 
 - `speed` is the desired cruise speed in m/s. Short routes and tight bends slow the figure down. The default is `sqrt(0.22 × 9.81 × L)`, where `L` is the measured hip-to-ankle length. Pass `legLength` in place of `skeleton` to plan offline. Replan after a scale change.
 - `walker` says what the person can do: `{ age: 80 }`, a comfortable speed, leg strength, stiff joints, caution or one weaker side. See [the walker](walking.md#the-walker).
+- `mood` walks tired, hurried, cold, relaxed, confident or sad, or a mix of them. See [moods](walking.md#moods).
 - `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement). A number from 0 for a child to 1 for an adult gives the walk of a teenager.
@@ -163,9 +174,44 @@ The phase sequence follows [Perry’s description of normal gait](https://www.oa
 - [Schreiber and Moissenet (2019)](https://doi.org/10.1038/s41597-019-0124-4) provide [whole-body marker trajectories](https://doi.org/10.6084/m9.figshare.7734767). The usual-speed trials informed the lateral shift, vertical excursion and opposing shoulder and pelvic rotations. The breadth adjustment is an animation choice informed by [whole-body gait variation](https://pubmed.ncbi.nlm.nih.gov/25548119/).
 - [Walking on real ground](walking.md#compared-with-recorded-people) compares the current figure with recorded stops, stairs, ramps and ages, and lists those sources.
 
+## White cane navigation
+
+`createCaneWalk` layers a mobility cane over an adult walking route. Give it the prop factory, add `prop` to the scene and sample the controller in seconds. Blind and low-vision travellers use the cane to read the surface ahead as they walk. The travel technique and which hand holds the cane are choices for the character.
+
+```js
+import { createWhiteCane } from 'parametric-human/props/white-cane';
+import { createCaneWalk } from 'parametric-human/solvers/white-cane';
+
+function caneRoute(human, scene) {
+  const walk = createCaneWalk(human, {
+    createProp: createWhiteCane,
+    side: 'left',
+    technique: 'constant-contact',
+    cane: { variant: 'folding', tip: 'roller' },
+    targetPos: { x: 0, z: 4 },
+    ground: (x, z) => z < 1.8 ? 0 : .12,
+    tactile: (x, z) => Math.abs(x) < .7 && z >= 2.8 && z < 3.25,
+  });
+  scene.add(walk.prop);
+  return walk;
+}
+```
+
+- **Travel.** The default `technique: 'two-point'` taps at opposite heel strikes and brings the tip to centre for pivots and stops. `'constant-contact'` sweeps along the surface, just outside the shoulders, with the opposite foot landing at each reversal. The wrist guides the sweep. The roller turns around the cane shaft in proportion to the part of the sweep it can roll through. It can slide forward as the traveller advances. The cane is fitted to the figure's stance height and reach. Use `length` in metres for a specified fit.
+- **Prop.** `createWhiteCane` accepts `variant: 'rigid'` or `'folding'`, and `tip: 'roller'`, `'pencil'` or `'ball'`. Set `lod` to 0 for close-up, 1 for mid-distance or 2 for distant views. The explicit variants have a rubber grip, wrist loop and white and red visibility tape. The folding cane has four sections and can be created with `folded: true` for carrying or storage. The origin is at the grip and the open shaft runs down local −Y. Use the open cane for walking. Calling the factory without variant or tip options gives the telescoping-collar cane with its rounded nylon tip.
+- **Surface changes.** Constant contact checks sharp rises and drops in `ground` by default. Supply `tactile(x, z)` to mark detectable paving. The walker comes to double support and feels the change with the tip before stepping on. `detect` overrides the default feature checks. The solver reads a height field and a tactile footprint. Use a foot-traversable route and keep a carried bag beside the opposite hand.
+- **Time.** `sample(seconds)` can seek in any order. Sample times, `duration`, and the times in `taps` and `events` include pauses. The underlying footstep `plan` and the sample's `walkTime` use the walking clock. Each event gives the surface kind, world-space point, and `found`, `pause` and `resume` times. `dispose()` removes and releases the cane.
+
+### Orientation and mobility references
+
+- [Able Australia's orientation and mobility guide, page 6](https://ableaustralia.org.au/wp-content/uploads/2020/11/Deafblind-Orientation-and-Mobility-Best_Practice_Principles-Leaflet-Updated-20-11-2020.pdf#page=6) describes alternating the cane with foot contact for both techniques and keeping the arc just outside the shoulders. The constant-contact arc here extends 2.5 cm past each shoulder, the allowance in the [ESC Region 17 guide to basic O&M techniques](https://www.esc17.net/upload/page/0179/Basic%20O%20and%20M%20Guide%20Techniques.pdf#page=3).
+- The [study of cane tips and drop-off detection](https://pmc.ncbi.nlm.nih.gov/articles/PMC3013374/) describes the contact and release cues behind drop-off detection and compares techniques and tips. [Kim and colleagues' cane-length and arc-width study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5737748/) discusses fitting the cane to the traveller and the effect of exaggerated sweep widths.
+- [APH ConnectCenter's guide to cane tips](https://aphconnectcenter.org/familyconnect/education/ecc/orientation-and-mobility/om-whats-in-a-tip-a-cane-tip-that-is/) describes the rounded marshmallow roller and the uses of pencil and ball tips. [The Carroll Center for the Blind](https://carroll.org/product/ambutech-marshmallow-roller-tip/) describes the bearing aligned with the shaft.
+- [A study of guided-touch instruction](https://link.springer.com/article/10.1007/s10746-023-09690-6) documents feeling the face of a rising kerb and drawing the tip up it. [Sauerburger](https://www.sauerburger.org/JVIBcane.html) describes extending the cane over a descending kerb to feel the change at the wrist. The 0.72 s check is an animation choice. [Lighthouse Guild](https://lighthouseguild.org/news/detectable-warning-surfaces-and-their-importance-to-pedestrians-everywhere/) describes using tactile paving as a route cue.
+
 ## Chair transfers
 
-Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. The two are movements of their own, and you can scrub either in seconds. Rising, the feet come back under the knees one after the other and the trunk swings forward for about half a second before the hips leave the seat. Hips and knees then open together, and the trunk is upright last. Sitting down, the hips go down ever quicker, land at about 0.5 m/s, and the trunk gives a little under the landing. After that the trunk comes up, the hips slide back and the feet move forward a few centimetres.
+Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. You can scrub either movement in seconds. On the way up, each heel lifts, the foot moves back under the knee and the sole rolls flat. The trunk swings forward before the hips leave the seat. Hips and knees then open together, and the trunk is upright last. On the way down, the trunk gives a little as weight settles onto the seat, then straightens as the feet move forward one at a time.
 
 ```js
 import { createHelperDriver } from 'parametric-human';
@@ -174,8 +220,8 @@ import { planSitToStand, evaluateSitToStandPose } from 'parametric-human/solvers
 const { skeleton } = human;
 const helpers = createHelperDriver(human);
 const chair = planSitToStand({
-  skeleton, seatHeight: .455, duration: 2,
-  direction: 'rise', assistance: 'thigh_push'
+  skeleton, seatHeight: .455, direction: 'rise',
+  seed: 'Ada', walker: { strength: 1.2 }
 });
 function sample(seconds) {
   const pose = evaluateSitToStandPose(skeleton, chair, seconds);
@@ -184,15 +230,39 @@ function sample(seconds) {
 }
 ```
 
-Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
+Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its flat top surface. The seat is `0.48 × chair.legLength` deep and `0.56 × chair.legLength` wide. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
 - `armrestFront` is how far the front ends of the armrests lie ahead of the middle of the seat. The hands then hold those ends with the fingers round the edge. Without it an armrest is taken as longer than the hand, which lies flat on it.
-- `lean`, from 25 to 60, is how far the trunk leans forward, in degrees. The default of 41 suits an adult who gets up easily. Older people often lean further.
+- `walker` says who gets up, with the fields of [the walker](walking.md#the-walker), such as `{ age: 78 }` or `{ strength: 1.1 }`. It chooses `assistance`, `lean`, `duration` and the place of the hands, as [below](#who-gets-up). Without it they are the same for everybody.
+- `seed`, a whole number or a string, gives one person the same habits on every chair and in both directions: a little more or less lean and haste, which foot moves first and, with a `walker`, how soon the hands help.
+- `lean`, from 25 to 60, is how far the trunk leans forward, in degrees. The default of 41 suits an adult who gets up easily.
 - The hands feel for the clothes at even steps of the movement, fifteen in a second, and go on smoothly from one to the next. A moment looks the same forwards, backwards and at any frame rate.
-- Duration defaults to 2 seconds for rising and 2.3 for sitting down at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
-- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the hands stay there until the hips are off the seat, and come back to the lap as the hips land. In `thigh_push` they press on until about 0.3 seconds after the hips have left, and take hold of the thighs well before they land. In `armrest_push` they do the same on the armrests, sliding up to 3% of leg length outwards to pass a wide coat.
+- Without a `walker` or a `seed`, duration defaults to 2 seconds for rising and 2.3 for sitting down at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
+- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the hands stay there until the hips are off the seat, and come back to the lap as the hips land. In `thigh_push` they press on until about 0.3 seconds after the hips have left, and take hold of the thighs well before they land. In `armrest_push` they do the same on the armrests, sliding up to 3% of leg length outwards to pass a wide coat, and open as they lift away.
 - On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers and the lap of a skirt or coat as it is draped in that pose. The seat bears trousers, pressed flat under the thighs, and the legs inside a skirt, not loose hems. Elbows turn out until the sleeves clear the trunk and the lap, a cuff too thick to lie flat lifts the wrist on to the knuckles, and a belly on the lap sends the hands towards the knees. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
+
+### Who gets up
+
+```js
+const chair = planSitToStand({ skeleton, walker: { age: 78, sex: 'female' }, seatHeight: .43 });
+console.log(chair.assistance, chair.effort); // 'thigh_push', about 0.8
+```
+
+The knees work harder the lower the seat is, and `effort` is the share of their strength that rising without hands takes. It is about a third for a young adult on a chair and close to 1 for somebody frail on a low sofa. Everything follows from it in even steps:
+
+| | Effort 0.35 | 0.6 | 1 |
+| --- | --- | --- | --- |
+| Lean of the trunk | 41° | 46° | 54° |
+| Time to rise, legs of 0.82 m | 2.0 s | 2.2 s | 2.8 s |
+| Hands that push on the thighs, from hip to knee | 62 % | 66 % | 74 % |
+
+- `assistance` is `'thigh_push'` from an effort of about 0.6, or `'armrest_push'` from about 0.5 when you give the size of an armrest. `seed` moves that point, because some use their hands long before they must. A weak person pushes for longer, and the hands slide back up the thighs as the trunk rises, so the arms never lock.
+- Age only fills in a typical strength. A strong 85-year-old gets up like a 25-year-old of the same strength.
+- A `weaker` leg raises the effort. The figure still rises evenly on both.
+- Anything you set yourself, such as `lean` or `assistance`, stays as it is.
+
+Weaker older adults lean further, and a seat at 80% of the usual height adds 4° of lean and 6% of time ([van Lummel et al. 2018](https://doi.org/10.3390/s18041235)). Impaired older people needed 97% of their knee strength on the lowest seat they could leave ([Hughes et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8945648/)). A high stool more than halves the load on the knees ([Arborelius et al. 1992](https://doi.org/10.1080/00140139208967399)). The curves between those findings, and the points where the hands come in, are choices for animation.
 
 The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. Sitting down goes through them in reverse order. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.
 

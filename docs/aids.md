@@ -9,6 +9,8 @@ aids.rollator.handles.radius; // 0.0165
 const pram = createAid('pram');
 ```
 
+`parametric-human/props/aids-adult` has the same functions without the pram and the pushchair, and `parametric-human/props/prams` has them for these two alone. The solvers know all of them by name.
+
 | Record | What people do with it | Light model |
 |---|---|---|
 | `stick`, `crutches`, `axillary_crutches`, `walker` | [walk with it](walking-aids.md) | yes, once it is [fitted](walking-aids.md#set-the-height) |

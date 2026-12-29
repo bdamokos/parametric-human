@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { isFitted } from './cut.mjs';
 import { patchPocket } from './pockets.mjs';
+import { styling } from './styling-hooks.mjs';
 
 const { lerp } = MathUtils;
 export const shade = (dye, light) => dye.clone().multiplyScalar(light);
@@ -19,9 +20,9 @@ export const frontTurn = [
 // Keep a full layer of wool across the fastening. The double breast
 // extends past both button rows. Grade its width with the button pitch
 // while keeping the rolled edge and the layer thickness in millimetres.
-export function forepart(peak, sx) {
+export function forepart(peak, sx, parted) {
   const turn = [[0, .0012], ...frontTurn.slice(1, 7)];
-  const width = peak ? .158 * sx : .032 + .071 * sx;
+  const width = peak ? (parted ? .100 : .158) * sx : .032 + .071 * sx;
   const count = Math.ceil((width - .020) / .008);
   // Three times as fine where the worked buttonhole opens in a curve.
   const fine = peak ? 0 : Math.ceil(.026 / (width - .020) * count);
@@ -49,7 +50,7 @@ export function pressStud({ grid, level, simple }, at, radius, dye, metalness = 
 
 // Draft in metres on a .36 m shoulder span, .47 m waist-to-neck block.
 // Grade the cut with the wearer, keeping the depth of folds and hardware.
-export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim }) {
+export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure, options }) {
   const fine = !level && !simple, sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const face = (x, y, z) => front(x * sx, belt + y * sy, z);
   const reverse = (x, y, z) => back(x * sx, belt + y * sy, z);
@@ -106,6 +107,8 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
       return at(x + (gap < .1 ? .00092 * phase(v) : 0), length * (1 - v) / size, crest);
     }, (u, v) => tooth(u, v) ? shade(metal, .83 + .23 * tooth(u, v)) : trim,
     { metalness: u => u > .2 && u < .8 ? .78 : 0 });
+    // The slider of a zip that runs on below the waist is somewhere above.
+    if (!band) return;
     grid(6, 5, (u, v) => {
       const span = .0105 + .0035 * MathUtils.smoothstep(v, .4, .94);
       return at((u - .5) * span, .015 * (1 - v), .007 + .0038 * Math.sin(Math.PI * u) ** .42);
@@ -116,6 +119,13 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
     band(loop.map(([a, d]) => at(a, d, .012)), .0016 * size, pull, { metalness: metal === pull ? .77 : .24 });
   }
 
+  const trimContext = { grid, face, band, on, trim, main, steps, open, fine, figure, options, sy };
+  function closure([x, y], [X, Y], metal, pull = metal) {
+    if (open < 1) zip([x, y], [lerp(X, x, open), lerp(Y, y, open)], metal, pull);
+    if (open) styling.openZip(trimContext, [x, y], [X, Y], metal, pull);
+  }
+  const undone = (...args) => styling.openButtons(trimContext, ...args);
+
   // A pointed patch pocket for denim, or a box pleat and a heavier
   // bellows flap for canvas. Sew down the sides but leave the flap free.
   function pocket(side, x, top, width, height, thread, metal, pleated = false) {
@@ -124,5 +134,5 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
     });
   }
 
-  return { face, reverse, strip, fold, stud, zip, pocket, main, trim, dark };
+  return { face, reverse, strip, fold, stud, zip, closure, undone, pocket, main, trim, dark };
 }

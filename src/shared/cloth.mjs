@@ -1,5 +1,6 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
@@ -59,7 +60,7 @@ function stretch(edges, fallback) {
 
 export function clothSystem(points, index, config, project, separate, compliance) {
   const { pins = [], density = .24, stretchCompliance = .00001, bendCompliance = 9000,
-    creaseMemory = .4, drag = 6, gravity = [0, -9.81, 0], wind = [0, 0, 0],
+    creaseMemory = .4, drag = 6, gravity, wind = [0, 0, 0],
     dt = .01, iterations = 8 } = config;
   if (![density, dt, bendCompliance, stretchCompliance, drag, creaseMemory].every(Number.isFinite)
     || density <= 0 || dt <= 0 || bendCompliance < 0 || stretchCompliance < 0 || drag < 0
@@ -100,9 +101,9 @@ export function clothSystem(points, index, config, project, separate, compliance
     particle.w = 0;
   }
 
-  const weight = vector(gravity), decay = Math.exp(-drag * dt);
+  const { vector: weight, magnitude } = resolveGravity(gravity), decay = Math.exp(-drag * dt);
   const air = typeof wind === 'function' ? null : vector(wind);
-  const alphaS = stretchCompliance / (dt * dt), alphaB = bendCompliance / (dt * dt);
+  const alphaS = stretchCompliance / (dt * dt), alphaB = bendCompliance / (dt * dt) * Math.min(1, Math.max(.15, magnitude / EARTH_GRAVITY));
   function step(frame) {
     const flow = air ?? vector(wind(frame * dt));
     for (const item of particles) {
@@ -119,7 +120,7 @@ export function clothSystem(points, index, config, project, separate, compliance
     for (const e of edges) e.lambda = 0;
     for (const h of hinges) h.lambda = 0;
     for (let k = 0; k < iterations; k++) {
-      if (k < 2) for (const h of hinges) hinge(h.edge, h, alphaB);
+      if (k < 2) for (const h of hinges) hinge(h.edge, h, h.alpha ?? alphaB);
       stretch(edges, alphaS);
       separate?.();
       if (project && (!(k % 3) || k === iterations - 1)) for (const item of particles) if (item.w) project(item);
@@ -162,14 +163,14 @@ const fitted = { cut: new Map(), prepare() {}, * measure() {}, settle() {}, * se
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
-  // The outfits of a child come in one piece and are already fitted to each other.
-  const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
+  const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly, fine: () => ['still', 'film'].includes(figure.level?.name) });
+  const jointDriven = () => figure.level?.parts.motion === 'joints';
 
   // The built-in clothes fold on the level that is read or displayed. The other
   // stays as it was cut until it is shown. What hangs from the trunk and the
@@ -206,6 +207,8 @@ export function registerMotion(figure, clothes) {
     arms.note();
   }
   function release() {
+    // Cloth that a solver laid on the floor comes up before anything else moves.
+    state.floor?.undo();
     if (own) own.still = false;
     for (const level of sleeved) {
       held.release(level);
@@ -255,7 +258,7 @@ export function registerMotion(figure, clothes) {
       for (const name of ['position', 'normal']) {
         let attribute = mesh.geometry.attributes[name];
         Object.defineProperty(mesh.geometry.attributes, name, { enumerable: true, configurable: true, set(value) { attribute = value; }, get() {
-          if (!busy && !(draped.has(level) && sleeved.has(level) && layers.settled(level))) quietly(() => {
+          if (!busy && !jointDriven() && !(draped.has(level) && sleeved.has(level) && layers.settled(level))) quietly(() => {
             drape(level);
             sleeves(level);
           });
@@ -267,6 +270,7 @@ export function registerMotion(figure, clothes) {
   // A solver can move the bones after the pose. Bring the clothes up to date.
   function follow(level) {
     driveHelpers();
+    if (jointDriven()) return;
     if (!sleeved.has(level) || trunk.turned()) lay(level, false);
     else if (arms.turned()) release();
     sleeves(level);
@@ -283,8 +287,10 @@ export function registerMotion(figure, clothes) {
     lay(level);
     sleeves(level);
   }
-  // Trousers as the seat presses them in this pose, or as they were cut.
+  // Trousers as the seat presses them in this pose, or as they were cut. With joints
+  // alone nothing presses them, and the figure sits on them as they lie.
   function sit(pressed = true) {
+    if (jointDriven()) return;
     for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
   }
   // The folds that a pose needs and that are not solved yet. The figure takes it
@@ -369,6 +375,7 @@ export function registerMotion(figure, clothes) {
   }
   // Folds solved at fixed poses in short steps: those of some poses, or all.
   function* ahead(level, poses) {
+    if (jointDriven()) return;
     if (poses) {
       // Hands on a lap move the arms, so one fold can call for another.
       const [first, ...others] = poses, looks = [], find = function* (look) {
@@ -390,10 +397,15 @@ export function registerMotion(figure, clothes) {
     yield* layers.ahead(level);
   }
   const quiet = work => (...values) => quietly(() => work(...values));
-  drapes.set(skeleton, { level: state.level, lay: quiet(lay), sleeves: quiet(() => {
+  drapes.set(skeleton, { level: state.level, lay: quiet((level = shownLevel(figure), arms) => {
+    if (jointDriven()) return level;
+    return lay(level, arms);
+  }), sleeves: quiet(() => {
+    if (jointDriven()) return;
     driveHelpers();
     sleeves(shownLevel(figure));
   }), outline: quiet((side, towards) => {
+    if (jointDriven()) return held.outline(shownLevel(figure), side, towards);
     const level = lay();
     sleeves(level);
     held.release(level);
@@ -401,6 +413,7 @@ export function registerMotion(figure, clothes) {
     held.hang(level);
     return outline;
   }), sit: quiet(() => {
+    if (jointDriven()) return;
     state.owner?.restore();
     driveHelpers();
     restore();
@@ -469,7 +482,11 @@ export function registerMotion(figure, clothes) {
       state.controls.ankle_r = joints?.ankle_r?.flex ?? 0;
     },
     dispose() {
+      // From here on nobody lays the clothes: the skin below them goes first.
+      busy++;
       state.owner?.dispose();
+      // What is taken apart doesn't fold any more when it is read.
+      busy++;
       panels.length = 0;
       motionStates.delete(figure);
       for (const map of [contactSurfaces, simpleSurfaces, wornLevels, drapes]) map.delete(skeleton);

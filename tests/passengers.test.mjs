@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
-import { aids } from 'parametric-human/props/aids';
+import { aids, createAid, moveAid } from 'parametric-human/props/aids';
 import { createHold, moveHold } from 'parametric-human/props/holds';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -156,6 +156,26 @@ test('in a push from the side the arm on a strap straightens and the knees give'
   assert.ok(pushed.height < quiet.height - .012, `the pelvis goes down by ${quiet.height - pushed.height} m`);
 });
 
+test('knees straighten again on a pole during a steady push', () => {
+  const plan = planPassenger({ human, motion: { ...push(1.3), at: t => ({ x: 1.3 * smooth((t - 1) / .6) }) }, hold: 'pole' });
+  const early = Math.min(...Array.from({ length: 60 }, (_, i) => plan.low(1 + i / 60)));
+  assert.ok(plan.low(5) > early + .005, 'the knees stay bent throughout the push');
+});
+
+test('a seated rider’s head follows a sustained lean after the trunk', () => {
+  const plan = planPassenger({ human, seat: 'power_chair', board: true, motion: push(1.1, 'x') });
+  const { head, neck_01 } = human.bones, angle = b => b.getWorldQuaternion(new Quaternion());
+  evaluatePassenger(human, plan, 0);
+  const [rest, upright] = [angle(head), angle(neck_01.parent)];
+  const measure = t => {
+    evaluatePassenger(human, plan, t);
+    return [angle(head).angleTo(rest), angle(neck_01.parent).angleTo(upright)];
+  };
+  const [headEarly, trunkEarly] = measure(1.25), [headLate, trunkLate] = measure(2.4);
+  assert.ok(trunkEarly > 0 && headLate > .01 && trunkLate > .02);
+  assert.ok(headEarly < trunkEarly && headLate / trunkLate > headEarly / trunkEarly, `${headEarly}/${trunkEarly} at onset, ${headLate}/${trunkLate} under steady load`);
+});
+
 // Catches a row of people who sway in step, a trunk that goes with the hips like a
 // plank, and a body that glides to rest without swinging past it.
 test('people sway each in their own way, the trunk after the hips, and once past the middle', () => {
@@ -183,12 +203,27 @@ test('people sway each in their own way, the trunk after the hips, and once past
   }
 });
 
+test('only an automatically placed rail can move closer before a hard push', () => {
+  const options = { human, motion: push(-2.4, 'x', 3), hand: 'left' };
+  const fixed = standHold(human, 'rail', { hand: options.hand });
+  assert.throws(() => planPassenger({ ...options, hold: fixed }), /tears the hand off|even with a hold/);
+  const plan = planPassenger({ ...options, hold: 'rail' });
+  assert.ok(plan.hold.at[2] < fixed.at[2]);
+  for (let t = 0; t < 3; t += 1 / 30) assert.ok(evaluatePassenger(human, plan, t).hands.left.positionError < .002);
+});
+
 // Catches a person who stands astride for as long as a push lasts.
 test('after a wide step one foot comes closer while an even push lasts', () => {
   for (const size of [1.2, -1.2]) {
     const motion = { duration: 7, at: t => ({ x: t < 1.6 ? 2 * Math.sign(size) * smooth((t - 1) / .2) : 2 * Math.sign(size) + (size - 2 * Math.sign(size)) * smooth((t - 1.6) / .4) }) };
     const { balance } = planPassenger({ human, motion, hold: null }), wide = t => { const { left, right } = balance.feet(t); return Math.hypot(left.x - right.x, left.z - right.z); };
     assert.ok(wide(3) > .55 && wide(6) < .5, `${wide(3)} m apart, then ${wide(6)} m`);
+    if (size > 0) {
+      const long = planPassenger({ human, motion: { ...motion, duration: 12 }, hold: null }).balance;
+      const { left, right } = long.feet(10);
+      assert.ok(Math.hypot(left.x - right.x, left.z - right.z) < wide(6) - .04);
+      assert.equal(long.steps.filter(step => step.back).length, 2);
+    }
   }
 });
 
@@ -224,6 +259,21 @@ test('with a pram, a rollator or a seat on wheels the hands stay on, and nothing
   }
 });
 
+test('the parked pram lets its carrycot rock separately from the handle and wheels', () => {
+  const plan = planPassenger({ human, motion: push(1.2), thing: 'pram' });
+  const model = createAid(plan.thing, { level: 'crowd' }), cot = model.getObjectByName('cot'), wheel = model.getObjectByName('fixed_left');
+  const rest = wheel.quaternion.clone();
+  const peak = evaluatePassenger(human, plan, 2);
+  moveAid(model, peak.thing);
+  const swing = cot.quaternion.angleTo(new Quaternion()) * 180 / Math.PI;
+  assert.ok(swing > 0.6 && swing < 2, `the carrycot rocks by ${swing.toFixed(2)}°`);
+  assert.equal(wheel.quaternion.angleTo(rest), 0);
+  for (const { positionError } of Object.values(peak.hands)) assert.ok(positionError < .002);
+  moveAid(model, evaluatePassenger(human, plan, 0).thing);
+  assert.equal(cot.quaternion.angleTo(new Quaternion()), 0);
+  model.userData.dispose();
+});
+
 test('what stands with its brakes on slides and tips where its weight says', () => {
   const ride = (size, yaw, board) => planPassenger({ human, motion: push(size), seat: 'wheelchair', board, person: { mass: 70 }, place: { yaw } });
   // 87 kg, 0.64 m above the floor and 0.14 m ahead of the axle: 2.1 m/s².
@@ -243,6 +293,25 @@ test('a strap hangs in the hand, in a vehicle that stands anywhere', () => {
   const bar = strap.getObjectByName('strap').localToWorld(new Vector3(0, -plan.hold.length, 0));
   assert.ok(bar.distanceTo(o.hold.point) < 1e-6);
   strap.userData.dispose();
+});
+
+// A diagonal jolt used to move the elbow 10 cm in one frame even
+// though the hand never let go. A firmer initial grip keeps this ride.
+if (process.env.HUMAN_BASES) test('a tall rider can keep a strap through a diagonal jolt without an elbow jump', async t => {
+  const rider = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb')), { level: 'crowd', heightScale: 1.1 });
+  t.after(() => rider.dispose());
+  const motion = { duration: 4.3, at(seconds) {
+    const force = 2.6 * (smooth((seconds - 1) / .2) - smooth((seconds - 1.5) / .2)) / Math.SQRT2;
+    return { x: -force, z: force };
+  } };
+  const plan = planPassenger({ human: rider, motion, hold: 'strap', hand: 'right' });
+  let last;
+  for (let i = 60; i <= 150; i++) {
+    const { elbow, positionError } = evaluatePassenger(rider, plan, i / 60).hands.right;
+    assert.ok(positionError < .002);
+    if (last) assert.ok(elbow.distanceTo(last) < .06, `elbow jump at frame ${i}`);
+    last = elbow.clone();
+  }
 });
 
 if (process.env.HUMAN_BASES) test('on a dressed person a hand rests on top of a coat and behind a joystick, and shoes step on the floor', async () => {

@@ -19,6 +19,7 @@ const human = assembleHuman(base, {
 | `moles` | 0–1 | 0.3 | How many moles show |
 | `pores` | 0–2 | 1 | Depth of the pores |
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
+| `sebum` | 0–1 | 0 | Extra shine on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
 | `lips` | 0–1 | 0.5 | Colour of the lips, from as pale as the skin around them to a deep red |
@@ -48,7 +49,7 @@ The means follow published averages for African, Chinese, European, Korean, Kurd
 
 Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. Where a muscle ends in the skin, as in the smile fold and the frown, its pull adds to that. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
 
-Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner. From about 50 on fine lines spread over the whole face. They run with the smile fold on the cheeks and lie level on the forehead.
+Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. The smile fold bends round the corner of the mouth and fades beside the fold below it. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner. From about 50 on fine lines spread over the whole face. They run with the smile fold on the cheeks and lie level on the forehead.
 
 `human.skin.strain()` returns the same measure on the processor, one `Float32Array` for each LOD0 skin mesh. It holds three values for each vertex: pressure on lines across the face, pressure on lines that run down it, and the change of area.
 
@@ -88,7 +89,7 @@ The flush comes in patches a few centimetres wide, since vessels do not open eve
 
 ## Skin tones
 
-Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, palms, soles and nail beds keep little of it on any skin.
+Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, nail beds keep little of it on any skin. Palms and soles are much lighter than the back of a dark hand and hardly differ from a light one. The change runs softly along the palm side of the edges of the hand and over its heel. Broad patches of uneven tone are lighter and darker places of the same colour on dark skin.
 
 ## Veins
 
@@ -97,6 +98,23 @@ Each colour is taken apart into melanin and blood, and every local change adds o
 The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. How they branch and wind follows from `seed`. The left side differs from the right.
 
 A vein takes red out of the light that returns through the skin. On fair skin it looks blue-green. Under more melanin the colour fades and the relief remains.
+
+## After contact
+
+Add a temporary print to `skin.marks` when the contact ends. For example, `{ id: 'sock_cuff', minutesSinceRelease: 20, strength: 1 }` leaves a shallow indentation with a fading flush. Set the elapsed time in the recipe when assembling a still. The centre is pale at release, then colour returns before the groove smooths out.
+
+| `id` | Placement | Default side |
+| --- | --- | --- |
+| `sock_cuff` | A ribbed band around the lower calf | Both |
+| `waistband` | Around the abdomen and hips | No side |
+| `shoulder_strap` | Over the shoulder between the neck and arm | Both |
+| `pillow_crease` | A branching crease across the cheek towards the temple | One, chosen by the skin seed |
+
+`minutesSinceRelease` starts at 0. The print disappears after 15 to 45 minutes according to `strength` (0 to 1, default 0.8). Set `side` to `'left'` or `'right'` for a single cuff, strap or pillow crease. These prints take only those fields and `id`.
+
+`skin.sebum` adds shine on the forehead, nose and chin without changing the cheeks or the skin colour. The added shine is visible in WebGL on mapped and layered skin. The film exporter carries the pigment and relief of the prints.
+
+For visible breath, call `breathVapor(human, { temperatureC: -4, exhale: 0.7 })` after posing. This function from `parametric-human` returns the midpoint of the lips as `position` in world metres, unit vectors `direction` and `up`, the mouth opening `openingMm` and a relative `emission` from 0 to 1 for your particle renderer. It returns `null` at 10 °C or warmer or when `exhale` is 0. Supply `exhale` from 0 to 1.
 
 ## Marks and conditions
 
@@ -127,8 +145,11 @@ const human = assembleHuman(base, {
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
-| `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
-| `scrape` | 26 mm | Fresh graze |
+| `bruise` | 46 mm | For adults only. Red, then blue and purple, then green and yellow, [by its age](fluids.md#bruises-grazes-and-cuts-over-days) |
+| `scrape` | 26 mm | For adults only. Graze: fresh, crusted or healing |
+| `cut` | 24 mm | For adults only. Shallow cut: fresh, crusted or healing |
+| `callus` | 11 mm | Skin thickened by a tool or a pen: low, pale amber and uneven, with an edge towards the finger that runs out into the palm. [`handDetails`](hands.md#worn-joints-and-calluses) places a whole set |
+| `swollen_joint` | 17 mm | Tight, shiny, reddened skin over a finger joint |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |
 | `healed_self_harm_scars` | 50 mm | Old, pale, flat lines. For adult figures whose recipe names them. Nothing else ever adds them |
 
@@ -141,7 +162,7 @@ const human = assembleHuman(base, {
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
 | `months` | Age of a surgical, wide or burn scar, or of one from an operation. It begins red and raised and is pale and flat after about two years. 48 by default |
-| `days` | Age of a bruise, 3 by default |
+| `days` | Age of a bruise (3 by default), a scrape or a cut (0), up to 30 |
 | `seed` | Another shape of the same mark |
 
 ### Scars of operations
@@ -168,6 +189,8 @@ In the middle of the body: `forehead`, `nose`, `chin`, `throat`, `breastbone`, `
 - Trunk: `chest`, `underarm`, `shoulder_blade`, `flank`, `hip`, and `buttock` on adults
 - Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
 - Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
+- Joints of the hand: `index_finger_middle_joint`, `index_finger_end_joint` and the same for the other fingers, `thumb_end_joint`, `thumb_base`
+- Inside of the hand: `below_index_finger` on the palm, `index_finger_inside` and `index_finger_middle_inside` on the first two links, the same for the other fingers, `thumb_inside`, and `middle_finger_pen_rest` on the middle finger
 - Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `heel_tendon`, `foot`
 
 ### Conditions
@@ -269,3 +292,5 @@ LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the 
 The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). The range of colours starts from Coetzee and Perrett (2014), Xiao et al. (2017), Jung et al. (2017) and Wang et al. (2015), and from spectra of 100 forearms by the National Institute of Standards and Technology (Cooksey et al. 2017, [doi:10.18434/M38597](https://doi.org/10.18434/M38597)), converted to CIELAB here in December 2026. Differences between forehead, cheek, hand and arm follow the first two. Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
 
 `node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms, nails and film data on a real figure.
+
+The quick return of colour follows the [response of skin blood flow to brief compression](https://pubmed.ncbi.nlm.nih.gov/32212024/). The longer fade times for clothing and pillow marks are visual estimates.

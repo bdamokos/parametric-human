@@ -1,5 +1,6 @@
 // A short-lived correction to a posed, skinned outfit. setPose always
 // starts with the original panels, even between two simulation steps.
+import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { laidOut } from '../shared/cloth-shading.mjs';
@@ -11,12 +12,14 @@ import { sleeveMotion } from './garment-sleeves.mjs';
 import { lapelMotion } from './garment-lapels.mjs';
 import { buttonAction } from './garment-buttons.mjs';
 import { tailMotion } from './garment-tails.mjs';
+import { scarfMotion } from './garment-scarf.mjs';
+import { pushOfAir } from './garment-air.mjs';
 
-const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
+const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion, scarf: scarfMotion };
 
 // Measure in world space first. Differentiating a local position instead
 // would miss braking and the centripetal acceleration in a turn.
-function motionFrame({ root, bones, skeleton }, controls) {
+function motionFrame({ root, bones, skeleton }, controls, weather, field) {
   // A walk moves the pelvis inside the figure. Follow its full transform
   // so a change of heading or path origin cannot pull on the garment.
   const pelvis = new Matrix4(), toPattern = new Matrix4();
@@ -25,7 +28,13 @@ function motionFrame({ root, bones, skeleton }, controls) {
   const speed = new Vector3(), lastSpeed = new Vector3(), filtered = new Vector3();
   const inverse = new Quaternion(), lastRotation = new Quaternion(), delta = new Quaternion();
   const axis = new Vector3(), scale = new Vector3(), acceleration = new Vector3(), gravity = new Vector3();
-  const frame = { dt: 0, toPattern, acceleration, gravity, turn: 0, stride: 0, settle: true, controls, hidden: false };
+  const frame = { dt: 0, toPattern, acceleration, gravity, gravityRatio: field.magnitude / EARTH_GRAVITY, microgravity: field.microgravity, alternateGravity: !field.earth,
+    // How far the field is from the one that the patterns are cut for.
+    gravityShift: Math.hypot(field.vector.x, field.vector.y + EARTH_GRAVITY, field.vector.z) / EARTH_GRAVITY, turn: 0, stride: 0, settle: true, controls, hidden: false };
+  // The push of the wind in pattern space, and how fast it blows. Without a
+  // weather `air` is null, and cloth moves as in a room.
+  const air = new Vector3(), breeze = new Vector3(), going = new Vector3();
+  Object.assign(frame, { air: null, wind: 0, beat: 0, wet: 0 });
   let elapsed = 0;
   return (dt, settle) => {
     // A render may not have run since the root or its parent moved.
@@ -43,6 +52,7 @@ function motionFrame({ root, bones, skeleton }, controls) {
       filtered.setScalar(0);
       lastSpeed.setScalar(0);
       frame.turn = elapsed = 0;
+      going.setScalar(0);
     } else if (dt) {
       speed.subVectors(centre, previous).divideScalar(dt);
       const alpha = -Math.expm1(-dt * 26);
@@ -53,6 +63,7 @@ function motionFrame({ root, bones, skeleton }, controls) {
         filtered.lerp(acceleration, alpha);
       }
       lastSpeed.copy(speed);
+      if (weather) going.lerp(speed.clampLength(0, 8), -Math.expm1(-dt * 5));
       elapsed = dt;
       delta.multiplyQuaternions(inverse, lastRotation);
       const turn = -2 * Math.atan2(delta.y * Math.sign(delta.w), Math.abs(delta.w)) / dt;
@@ -63,7 +74,15 @@ function motionFrame({ root, bones, skeleton }, controls) {
       previous.copy(centre);
       lastRotation.copy(inverse).invert();
     }
-    gravity.set(0, -9.81, 0).applyQuaternion(inverse);
+    if (weather) {
+      const { x, y, z } = previous;
+      pushOfAir(weather.at(x, y, z, breeze), going, air);
+      frame.wind = breeze.sub(going).length();
+      frame.beat = 5 * weather.time + .9 * weather.blown;
+      frame.wet = weather.wetness;
+      frame.air = air.applyQuaternion(inverse);
+    }
+    gravity.copy(field.vector).applyQuaternion(inverse);
     acceleration.copy(filtered).applyQuaternion(inverse);
     axis.setFromMatrixPosition(bones.calf_l.matrixWorld);
     centre.setFromMatrixPosition(bones.calf_r.matrixWorld);
@@ -161,7 +180,7 @@ function prepare(figure, registered, stitches) {
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
     stitches.set(mesh, moving);
     const skirt = panels.find(p => p.kind === 'skirt');
-    if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving, skirt && laidOut(skirt.data.cloth, mesh)) });
+    if (moving.includes(1)) pieces.push({ mesh, apply, bare: skirt?.data.bare, surface: surface(mesh.geometry, moving, skirt && laidOut(skirt.data.cloth, mesh)) });
   }
   // The animated skirt supports the coat and moving laces support the
   // trouser cuffs. Resolve both inner surfaces first in either recipe order.
@@ -170,14 +189,15 @@ function prepare(figure, registered, stitches) {
   return pieces.sort((a, b) => inner.has(b.mesh) - inner.has(a.mesh));
 }
 
-export function createGarmentMotion(figure) {
+// `weather` from createWeather blows on the cloth, and rain makes it heavy.
+export function createGarmentMotion(figure, { weather, gravity = figure?.gravity } = {}) {
   if (!figure?.bones?.spine_01 || !figure.root) throw new TypeError('Expected an assembled figure');
   let state = motionStates.get(figure);
   if (!state) throw new Error('This figure has been disposed');
   if (state.owner) throw new Error('This figure already has garment motion');
-  let sample = motionFrame(figure, state.controls), fresh = true;
+  let sample = motionFrame(figure, state.controls, weather, resolveGravity(gravity)), fresh = true;
   let pieces = [], stitches = new Map(), panelCount = 0;
-  const active = [], still = state.layers, layers = still.again();
+  const active = [], exposed = [], still = state.layers, layers = still.again();
   let button, progress = 0, moved = false;
   const quiet = work => (...values) => state ? state.quietly(() => work(...values)) : work(...values);
 
@@ -185,6 +205,8 @@ export function createGarmentMotion(figure) {
     dents.get(figure)?.lift();
     if (!moved) return false;
     moved = false;
+    for (const undo of exposed) undo();
+    exposed.length = 0;
     layers.restore();
     for (const patch of active) patch.restore();
     active.length = 0;
@@ -249,6 +271,7 @@ export function createGarmentMotion(figure) {
     }
     // Halfway through the action the fronts no longer overlap.
     if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
+    if (frame.microgravity) for (const { mesh, bare } of pieces) if (mesh.visible && bare) exposed.push(bare.both());
     state.pockets?.show(level);
     state.swing?.(seconds, settle);
     fresh = false;

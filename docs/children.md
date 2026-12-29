@@ -28,10 +28,11 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | --- | --- |
 | `outfit` | `sweatshirt` with joggers, `hoodie` with jeans, `dress` with leggings, `jacket` with trousers and boots |
 | `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
+| `headwear` | One [hat](accessories.md#hats) with its options, e.g. `{ id: 'baseball_cap', backward: true }`. Choose `beanie`, `baseball_cap`, `bucket_hat`, `sun_hat` or `fedora` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
 | `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults. Children have wide eyes: `eye_opening` is 0.5 unless you set it |
-| `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine, finer pores and softer folds unless you say otherwise |
+| `skin` | [Traits of the skin](skin.md#traits-of-a-person). A child’s has less shine, finer pores and softer folds unless you say otherwise. Of the marks of injuries there is only the `plaster` |
 | `lostTooth` | `upper_left`, `upper_right`, `lower_left` or `lower_right`: a gap in the row where a milk tooth has just come out. For the bases of 7 and 10 |
 | `stature` | Metres. Defaults to today’s mean for the age and scales the whole figure, up to 25% either way |
 | `pose` | As for [adults](../CONTRACT.md#pose-entries) |
@@ -54,7 +55,9 @@ person.child.base; // childBase(person.age, person.sex), such as '17_female'
 
 Teenagers are drawn when `ages` reaches them: `ages` in `drawChild`, or `children: { share, ages: [14, 17] }` in `samplePeople`. Their eyes, skin and brows turn into those of adults as they grow up, and they have an adult's hairline.
 
-`childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both.
+`parametric-human/teenagers` is for a page without younger children: `assembleTeenager`, `prepareTeenager`, `teenRecipe`, `teenGait` and `drawTeenager` do for them what the functions of children do, and `teenBase(age, sex)` names the base.
+
+`childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both. What is for adults only throws a `RangeError`: [liquids, bleeding and reflexes](fluids.md), [a car, an e-scooter](vehicles.md), [a handshake and sighted guiding](encounters.md).
 
 `childStature(age, { sex, region })` gives the mean stature for ages 2.5 to under 18. `region` is one of `statureRegions` and defaults to `'western'`, the high-income western countries:
 

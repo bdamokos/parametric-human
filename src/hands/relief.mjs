@@ -3,10 +3,11 @@
 // small map over the hand's part of the skin texture. The folds are stored
 // apart from the steady relief, so that a shader can deepen the creases of the
 // palm and smooth the knuckles as the joints bend.
-import { BufferAttribute, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, UnsignedByteType, Vector3 } from 'three';
+import { BufferAttribute, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { shareGeometry, releaseShared } from '../geometry.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { ATTRIBUTES, handReader, skinFields } from '../skin/fields.mjs';
 import { createHandOcclusion } from './occlusion.mjs';
 import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 import { outline } from './nails.mjs';
@@ -382,30 +383,45 @@ const drawn = new WeakMap();
 const palmSlot = hand => 1 + 16 * hand, slotOf = (hand, digit, k) => palmSlot(hand) + 1 + 3 * digit + k;
 const SLOTS = 33;
 
-const vertexHead = /* glsl */`
-attribute vec4 handSkin;
+// Without the shader of the skin a hand has an attribute and varyings of its own. With it,
+// its numbers travel in what the head uses for the mouth (../skin/shader.mjs), and its
+// place on the sheet follows from the map.
+const own = {
+  vertex: `attribute vec4 ${ATTRIBUTES.hand};\nvarying vec4 vHandSkin;\nvarying float vHandPart;\n`,
+  fragment: 'varying vec4 vHandSkin;\nvarying float vHandPart;\n',
+  hand: (strength, fold, part) => `vHandSkin = vec4(${ATTRIBUTES.hand}.xy, ${strength}, ${fold});\n  vHandPart = ${part};`,
+};
+const shared = {
+  vertex: '',
+  fragment: /* glsl */`
+uniform vec4 handFrames[2];
+vec4 handHere() {
+  vec4 frame = handFrames[vSkinPlace.x > 0.0 ? 0 : 1];
+  return vec4(vMapUv * frame.xy + frame.zw, vSkinPlace.y > skinDivide.x ? vec2(0.0) : vSkinSite.xy);
+}
+#define vHandSkin handHere()
+#define vHandPart (vSkinPlace.y > skinDivide.x ? 0.0 : vSkinSite.z)
+`,
+  hand: (strength, fold, part) => `if (vSkinPlace.y <= skinDivide.y) vSkinSite.xyz = vec3(${strength}, ${fold}, ${part});`,
+};
+const vertexHead = way => /* glsl */`
 uniform float handBend[${SLOTS}];
-varying vec4 vHandSkin;
-varying float vHandPart;
-`;
-const vertexBody = /* glsl */`
+${way.vertex}`;
+const vertexBody = (way, [joint, lines]) => /* glsl */`
 {
-  float slot = handSkin.z, low = floor(slot), palmar = fract(0.5 * handSkin.w) * 2.0, fade = floor(0.5 * handSkin.w) / 64.0;
+  float slot = ${joint}, low = floor(slot), packed = ${lines}, palmar = fract(0.5 * packed) * 2.0, fade = floor(0.5 * packed) / 64.0;
   float bend = slot < 0.5 ? 0.0 : mix(handBend[int(low)], handBend[int(min(low + 1.0, ${SLOTS}.0 - 1.0))], slot - low);
   // Creases of the palm deepen as the hand closes. The back of a knuckle is pulled smooth.
   float inside = 0.62 + 0.6 * smoothstep(0.1, 1.2, bend), outside = 1.1 - 0.72 * smoothstep(0.15, 1.1, bend);
   // The cords on the back sink in as the knuckles rise.
   float steady = 1.0 - 0.6 * (1.0 - palmar) * smoothstep(0.2, 1.1, bend);
-  vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : steady * fade, mix(outside, inside, palmar));
-  vHandPart = slot < 0.5 ? 0.0 : fade;
+  ${way.hand('slot < 0.5 ? 0.0 : steady * fade', 'mix(outside, inside, palmar)', 'slot < 0.5 ? 0.0 : fade')}
 }
 `;
 const fragmentHead = /* glsl */`
 uniform sampler2D handRelief;
 uniform float handHeight;
 uniform float handSpan;
-varying vec4 vHandSkin;
-varying float vHandPart;
 `;
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
@@ -455,18 +471,17 @@ if (vHandSkin.z > 0.0) {
 `;
 
 // The same weights as in the vertex shader, for renderers that move the surface.
-function strength(bend, part) {
-  const palmar = part % 2, fade = floor(part / 2) / 64;
+function strength(bend, palmar, fade) {
   const inside = .62 + .6 * smooth(.1, 1.2, bend), outside = 1.1 - .72 * smooth(.15, 1.1, bend);
   return { steady: fade * (1 - .6 * (1 - palmar) * smooth(.2, 1.1, bend)), fold: outside + (inside - outside) * palmar };
 }
 
 // One height map for both hands as they are bent now, the left one first.
-function heights(picture, surfaces, frames, attribute, bend) {
+function heights(picture, surfaces, frames, { handJoint, handPalm, handLines }, bend) {
   const { data, width: size } = picture.image, { fromHalfFloat } = DataUtils, both = new Uint8Array(8 * size * size).fill(128);
   surfaces.forEach((surface, hand) => {
     const { vertices } = surface, frame = frames[hand], mirrored = frame.lean !== frames[0].lean;
-    const weights = Array.from(vertices, id => strength(bend[Math.round(attribute.getZ(id))], attribute.getW(id)));
+    const weights = Array.from(vertices, id => strength(bend[Math.round(handJoint.get(id))], handPalm.get(id), handLines.get(id)));
     raster(surface, frame, size, (at, t, w) => {
       const from = mirrored ? at + size - 1 - 2 * (at % size) : at;
       let fold = 0, steady = 0;
@@ -487,14 +502,15 @@ function heights(picture, surfaces, frames, attribute, bend) {
 
 // Refining the skin puts a point halfway along each edge, with the mean of the
 // numbers at its ends. A joint has no mean with one of another finger, and the
-// two halves of the last number have to be averaged apart.
-export function refineHandRelief({ attributes: { handSkin }, userData: { sourceEdges, sourceVertexCount } }) {
-  if (!handSkin) return;
+// lines keep to their steps.
+export function refineHandRelief(geometry) {
+  const { handJoint, handPalm, handLines } = skinFields(geometry), { sourceEdges, sourceVertexCount } = geometry.userData;
+  if (!handJoint) return;
   sourceEdges?.forEach(([a, b], k) => {
-    const from = handSkin.getZ(a), to = handSkin.getZ(b), [p, q] = [a, b].map(i => handSkin.getW(i)), share = floor(.5 * p) + floor(.5 * q);
-    const slot = from && to && abs(from - to) === 1 ? .5 * (from + to) : max(from, to);
-    handSkin.setZ(sourceVertexCount + k, slot);
-    handSkin.setW(sourceVertexCount + k, .5 * (p % 2 + q % 2) + 2 * floor(.5 * share));
+    const from = handJoint.get(a), to = handJoint.get(b), i = sourceVertexCount + k;
+    handJoint.set(i, from && to && abs(from - to) === 1 ? .5 * (from + to) : max(from, to));
+    handLines.set(i, floor(32 * (handLines.get(a) + handLines.get(b))) / 64);
+    handPalm.set(i, .5 * (handPalm.get(a) + handPalm.get(b)));
   });
 }
 
@@ -504,13 +520,14 @@ export function* installHandRelief(figure) {
   const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l || !body.material.map) return {};
   const size = figure.atLeast('skin', 'layered') ? 2048 : 1024, source = body.geometry;
-  const { count } = source.attributes.position, attribute = new BufferAttribute(new Float32Array(4 * count), 4);
+  const { count } = source.attributes.position;
   const fitted = fittedPositions(body), surfaces = [], hinges = [];
   for (const side of ['left', 'right']) {
     yield;
     surfaces.push(handSurface(body, side, fitted));
   }
   yield;
+  const geometry = shareGeometry(source), skin = skinFields(geometry).add('hand');
   const frames = surfaces.map(s => frameOf(s.uv)), p = new Vector3(), n = new Vector3(), q = new Vector3();
   surfaces.forEach((surface, hand) => {
     const { model, points, normals, uv, digit, shares, vertices } = surface, joints = handJoints(model), frame = frames[hand];
@@ -536,8 +553,10 @@ export function* installHandRelief(figure) {
           pad = j.pad;
         }
       });
-      // The last number holds two: how palmar the point is, and how far it belongs to the hand.
-      attribute.setXYZW(vertices[i], u, v, slot, min(.999, smooth(-.2, .4, n.dot(pad))) + 2 * Math.round(64 * smooth(.04, .8, shares[i])));
+      skin.handPlace.set(vertices[i], u, v);
+      skin.handJoint.set(vertices[i], slot);
+      skin.handLines.set(vertices[i], smooth(.04, .8, shares[i]));
+      skin.handPalm.set(vertices[i], min(.999, smooth(-.2, .4, n.dot(pad))));
     }
   });
   yield;
@@ -548,11 +567,11 @@ export function* installHandRelief(figure) {
     const along = (uv.getX(i) - frame.u) / frame.size, u = frame.lean !== frames[0].lean ? 1 - along : along, v = (uv.getY(i) - frame.v) / frame.size;
     sheetUv.setXY(i, .5 * (hand + max(0, min(1, u))), v);
     // Skin beyond the wrist keeps its coordinates, so that the edge can fade.
-    if (!attribute.getZ(i)) attribute.setXY(i, u, v);
+    if (!skin.handJoint.get(i)) skin.handPlace.set(i, u, v);
   }
-  const geometry = body.geometry = shareGeometry(source), full = source.userData.fullIndex ?? source.index;
+  const full = source.userData.fullIndex ?? source.index;
   Object.assign(geometry.userData, source.userData);
-  geometry.setAttribute('handSkin', attribute);
+  body.geometry = geometry;
   geometry.setAttribute('uv3', sheetUv);
   const bend = new Float32Array(SLOTS), material = body.material, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   // Figures from one base share the map, which is drawn when first needed.
@@ -562,6 +581,8 @@ export function* installHandRelief(figure) {
     if (!sizes.has(size)) sizes.set(size, draw(surfaces[0], frames[0], size));
     return sizes.get(size);
   };
+  // From the map to the sheet: twice a factor, then twice what is added.
+  const sheets = frames.map(({ u, v, size, lean }) => lean !== frames[0].lean ? new Vector4(-1 / size, 1 / size, 1 + u / size, -v / size) : new Vector4(1 / size, 1 / size, -u / size, -v / size));
   const height = RELIEF_SPAN * surfaces[0].unit, span = spanOf(surfaces[0], frames[0]);
   function read() {
     hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
@@ -569,9 +590,11 @@ export function* installHandRelief(figure) {
   }
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height }, handSpan: { value: span } });
-    shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + vertexBody);
-    shader.fragmentShader = fragmentHead + shader.fragmentShader
+    const together = shader.vertexShader.includes('vSkinSite'), way = together ? shared : own;
+    Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height }, handSpan: { value: span }, handFrames: { value: sheets } });
+    shader.vertexShader = vertexHead(way) + shader.vertexShader.replace('#include <skinning_vertex>', vertexBody(way, handReader(together)) + '#include <skinning_vertex>');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', fragmentHead + way.fragment + 'void main() {')
       .replace('#include <map_fragment>', '#include <map_fragment>' + fragmentColour)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + fragmentNormal);
   };
@@ -599,7 +622,7 @@ export function* installHandRelief(figure) {
   Object.defineProperty(film, 'displacement', { configurable: true, enumerable: true, get() {
     made?.dispose();
     read();
-    const own = { map: made = heights(picture(), surfaces, frames, attribute, bend), scale: height, mid: .5 };
+    const own = { map: made = heights(picture(), surfaces, frames, skin, bend), scale: height, mid: .5 };
     const other = had?.get ? had.get.call(film) : had?.value;
     return other ? [other, own].flat() : own;
   } });

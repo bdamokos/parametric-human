@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
+import { posix } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { modules, render } from '../scripts/make-contract.mjs';
+import { cut } from '../scripts/test/parts.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
@@ -24,13 +28,27 @@ test('the tables of the contract page name every export and field, and nothing t
   const table = heading => page.split('\n' + heading + '\n')[1].match(/(?:^\|.*\n)+/m)[0].trim().split('\n').slice(2).map(row => row.split('|').slice(1, -1));
   const names = cell => [...cell.matchAll(/`([\w$]+)(?=[`(:.])/g)].map(([, name]) => name);
   const paths = Object.fromEntries(table('## Package exports').map(([path, cell]) => [path.trim().replace(/^`parametric-human(.*)`$/, '.$1'), names(cell)]));
-  for (const [path, list] of Object.entries(exports)) if (path.startsWith('./solvers/')) paths['./solvers'].push(...list);
+  // Some solvers have an entry of their own only, so that nobody loads them by accident.
+  for (const [path, list] of Object.entries(exports)) if (path.startsWith('./solvers/')) paths['./solvers'].push(...list.filter(name => exports['./solvers'].includes(name)));
   for (const [path, list] of Object.entries(exports)) assert.deepEqual([...new Set(paths[path])].sort(), [...list].sort(), path);
   for (const [heading, fields] of [['## Assembling a human', recipe], ['### Pose entries', poseEntry]]) {
     assert.deepEqual([...new Set(table(heading).flatMap(([field]) => names(field)))].sort(), [...fields].sort(), heading);
   }
   assert.deepEqual(names(page.match(/^The third argument takes .*$/m)[0]).sort(), [...options].sort());
   assert.ok(page.includes('require schema ' + schema + '.'));
+});
+
+// Tests and pictures are in the repository. A script that needs them would fail in the package.
+test('the package has every file that its modules import, without tests and pictures', async () => {
+  const listed = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: fileURLToPath(root), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  const { files } = Array.isArray(listed) ? listed[0] : Object.values(listed)[0], packed = new Set(files.map(({ path }) => path));
+  assert.deepEqual([...packed].filter(path => /^(tests|docs\/media)\//.test(path)), []);
+  for (const path of Object.values(JSON.parse(await read('package.json')).exports)) assert.ok(packed.has(posix.normalize(path)), path);
+  const lost = [];
+  for (const path of packed) if (path.endsWith('.mjs')) for (const [, id] of (await read(path)).matchAll(/(?:^(?:import|export)\b[^;]*?from |^import |\bimport\()'(\.[^']+)'/gm)) {
+    if (!packed.has(posix.join(posix.dirname(path), id))) lost.push(path + ' → ' + id);
+  }
+  assert.deepEqual(lost, []);
 });
 
 // A gallery change can leave either a broken image or an old plate in the package.
@@ -49,24 +67,78 @@ test('the README embeds every gallery sheet and the WebP files are complete', as
 });
 
 // A browser has no Node built-ins and needs an import map entry per package.
+// `src/node` and `src/pack` run in Node alone.
 test('browser modules import only each other and three', async () => {
-  for (const folder of ['src/', 'src/solvers/', 'src/shared/', 'src/optics/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/', 'src/export/', 'src/crowd/', 'src/signs/']) {
-    for (const name of await readdir(new URL(folder, root))) {
-      if (!name.endsWith('.mjs')) continue;
-      const text = await read(folder + name);
-      assert.doesNotMatch(text, /\bimport\s*\(|\brequire\s*\(/, name);
-      for (const [, id] of text.matchAll(/^(?:import|export)\b[^;]*?from '([^']+)'/gm)) {
-        assert.match(id, /^(three|\.\.?\/(?!.*node\/)[\w./-]+\.mjs)$/, folder + name);
-      }
-    }
+  for (const name of await readdir(new URL('src/', root), { recursive: true })) {
+    if (!name.endsWith('.mjs') || /^(node|pack)\//.test(name)) continue;
+    const { imports, parts } = cut(await read('src/' + name));
+    for (const part of parts.values()) assert.ok(!part.asks.length && !part.names.has('require'), 'src/' + name + ' loads a module while it runs');
+    for (const id of imports) assert.match(id, /^(three|\.\.?\/(?!(.*\/)?(node|pack)\/)[\w./-]+\.mjs)$/, 'src/' + name);
   }
   assert.doesNotMatch(await read('src/shared/scapulohumeral.mjs'), /^import/m);
 });
 
+// What solvers may take from `src/shared`. One name a line, so that two branches can add one each.
+const forSolvers = `
+aids
+arm-clearance
+bare-feet
+body-envelope
+body-zones
+cloth
+cloth-shading
+door-geometry
+fingertips
+grown
+gravity
+hair-motion
+hair-surface
+hand-contact
+hand-library
+hand-model
+hand-rest
+handshape-angles
+hanging
+hanging-arms
+healing
+helpers
+hinge-fold
+hung
+lap-hands
+limb-rig
+lip-edge
+lowest
+nail-reach
+object-fields
+options
+own-geometry
+pocket-aside
+pocket-cloth
+pose-grid
+pose-names
+pregnancy
+random
+scapulohumeral
+seat-contact
+seated
+seeded
+shoulder-girdle
+sign-shapes
+sole-profile
+speaking
+spare-time
+sweat-rates
+touch-places
+trunk-load
+upload
+vehicle
+worn-surface
+`.trim().split('\n');
+
 test('the two layers stay separate', async () => {
   assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
-  for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|body-zones|cloth|cloth-shading|fingertips|hair-motion|hair-surface|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging|hanging-arms|helpers|hinge-fold|hung|lap-hands|limb-rig|nail-reach|object-fields|options|own-geometry|pocket-aside|pocket-cloth|pose-grid|pose-names|pregnancy|scapulohumeral|seat-contact|seated|seeded|shoulder-girdle|sign-shapes|sole-profile|speaking|spare-time|sweat-rates|touch-places|trunk-load|upload|worn-surface)\.mjs')/, name);
+  for (const name of await readdir(new URL('src/solvers/', root))) for (const id of cut(await read('src/solvers/' + name)).imports) {
+    if (id.startsWith('../')) assert.ok(forSolvers.some(shared => id === '../shared/' + shared + '.mjs'), 'src/solvers/' + name + ' imports ' + id);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

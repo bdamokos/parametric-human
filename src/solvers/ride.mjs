@@ -4,9 +4,10 @@
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
 import { contactSurfaces } from '../shared/cloth.mjs';
+import { rollPoint } from '../shared/sole-profile.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
-import { rigFor } from './locomotion-rig.mjs';
+import { poseLeg, rigFor } from './locomotion-rig.mjs';
 import { samplePushedThing } from './push.mjs';
 import { table } from './rolling.mjs';
 
@@ -23,6 +24,35 @@ const RESTS = [['armrests', 'lap'], ['lap', 'lap'], ['folded', 'folded'], ['lap'
 const PRESSED = .008;
 const at = (b, p = new Vector3()) => b.getWorldPosition(p);
 const noise = (i, seed) => { const x = Math.sin((i + 1) * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// Keep the thigh on the cushion. With a riser, put the back of the level
+// shoe just inside the heel strap, then fill the gap under the sole.
+function shortFoot(leg, kneeY, kneeZ, footY, footZ, risers) {
+  if (risers) {
+    const heel = footZ - .088, shin = Math.asin(clamp((heel - leg.under.back - kneeZ) / leg.b, -.36, .46));
+    const height = kneeY - leg.b * Math.cos(shin) - leg.height - footY;
+    if (height > .004) return { shin, down: 0, height };
+  }
+  // On a fixed plate bring the ball of the foot down towards the front half.
+  const trial = (down, underneath = false) => {
+    let low = Infinity, ahead = 0;
+    for (const point of leg.under.points) {
+      const [, y, z] = rollPoint(point, -down, 0);
+      if (y < low) { low = y; ahead = z; }
+    }
+    const support = underneath ? clamp(kneeZ + ahead, footZ - .035, footZ + .05) : footZ + .05;
+    const shin = Math.asin(clamp((support - ahead - kneeZ) / leg.b, -.36, .46));
+    return { shin, gap: kneeY - leg.b * Math.cos(shin) + low - footY };
+  };
+  let low = 0, high = 30 * degree;
+  const underneath = trial(high).gap > 0;
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) / 2;
+    if (trial(mid, underneath).gap > 0) low = mid;
+    else high = mid;
+  }
+  return { down: high, shin: trial(high, underneath).shin };
+}
 
 // `motion(t)` gives the acceleration along and across the seat in m/s². Read
 // it from a push plan, or pass your own, for a car or a tram. A seat that tips
@@ -131,8 +161,13 @@ function lapOf({ skeleton, bones }, scale) {
 // seated one in the frame of the thing. `slouch` runs from 0, upright, to 1.
 // `hands` rest on the 'lap', the 'armrests' or 'folded', or for each side
 // { left, right } on the lap, on an armrest or 'free' for you to place.
-export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
-  const { seat, contacts, joystick } = readAid(thing, 'seat'), [, seatY, seatZ] = contacts.seat, turned = (seat.facing ?? 0) * degree;
+// With `risers: true`, pass the resulting `risers` to moveAid with the chair.
+export function fitRider(human, thing, { back = 8, slouch = .6, hands, risers = false } = {}) {
+  const { seat, contacts, joystick, rims, model, handles, tiller } = readAid(thing, 'seat'), [, seatY] = contacts.seat, turned = (seat.facing ?? 0) * degree;
+  // A transport chair can have just a seat, footrests and attendant grips.
+  const attendant = !model && !tiller && contacts.feet && handles && (handles.type === 'grips' || seat.arms);
+  const wheelchair = rims || joystick || model === 'wheelchair' || model === 'power_chair' || attendant;
+  const useRisers = risers && !joystick && model !== 'power_chair', lifts = {};
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
     spine: { lean: 5 * slouch - back }, pelvis: { lean: -back - 4 - 14 * slouch },
     ...Object.fromEntries(sides.flatMap(([s]) => [['hip_' + s, { raise: 84, abduct: 3 }], ['knee_' + s, { flex: 78 }], ['ankle_' + s, { flex: 0 }],
@@ -143,7 +178,6 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   const slope = Math.tan(5 * degree), depth = (.118 + .03 * slouch) * scale;
   const hip = at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
   pose.root.z = contacts.back[2] + slope * (contacts.back[1] - hip.y) + depth - hip.z;
-  const rest = contacts.feet?.left;
   for (let pass = 0; pass < 3; pass++) {
     human.setPose(pose);
     const above = lowestSkin(human, scale) - seatY - PRESSED;
@@ -157,21 +191,27 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
     }
     const rig = rigFor(human.skeleton);
     for (const [s, name] of sides) {
-      const h = at(bones['thigh_' + s]), leg = rig[name], sole = leg.height;
+      const h = at(bones['thigh_' + s]), leg = rig[name], sole = leg.height, rest = contacts.feet?.[name];
       const y = (rest ? rest[1] : 0) + sole - h.y, z = (rest ? rest[2] - .055 * scale : h.z + leg.a * .98) - h.z;
       const d = Math.min(Math.hypot(y, z), .995 * (leg.a + leg.b));
       let raise = Math.atan2(z, -y) + Math.acos(clamp((leg.a ** 2 + d * d - leg.b ** 2) / (2 * leg.a * d), -1, 1));
       let flex = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1));
-      // Short legs do not reach the footrest over the front of the seat. The
-      // thighs stay on it and the feet hang above the rest.
+      // The thighs rest on the cushion.
       const least = 86 * degree;
+      let down = 0;
       if (raise < least) {
         flex = least - Math.min(Math.atan2(z - leg.a * Math.sin(least), leg.a * Math.cos(least) - y), 28 * degree);
+        if (rest && wheelchair) {
+          const support = shortFoot(leg, h.y - leg.a * Math.cos(least), h.z + leg.a * Math.sin(least), rest[1], rest[2], useRisers);
+          down = support.down;
+          flex = least - support.shin;
+          if (pass === 2 && support.height) lifts[name] = { at: [...rest], height: support.height };
+        }
         raise = least;
       }
       pose.joints['hip_' + s] = { raise: raise / degree, abduct: 0 };
       pose.joints['knee_' + s] = { flex: flex / degree };
-      pose.joints['ankle_' + s] = { flex: (raise - flex) / degree };
+      pose.joints['ankle_' + s] = { flex: (raise - flex + down) / degree };
     }
   }
   human.setPose(pose);
@@ -202,7 +242,14 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   // The left hand lies below the right one.
   const lift = Math.max(0, lap(rests.left.folded, new Vector3(0, 1, 0)) - .02);
   for (const [, name] of sides) rests[name].folded.position.y += lift;
-  return { pose, rests, hold, turned, scale };
+  const feet = wheelchair && Object.fromEntries(sides.filter(([, name]) => contacts.feet?.[name]).map(([s, name]) => {
+    const { ['hip_' + s]: hip, ['knee_' + s]: knee, ['ankle_' + s]: ankle } = pose.joints;
+    // Callers can edit a pose returned by ridePose. Keep an independent
+    // copy of the controls used for this foot's fit.
+    const controls = { ['hip_' + s]: { ...hip }, ['knee_' + s]: { ...knee }, ['ankle_' + s]: { ...ankle } };
+    return [name, { ankle: at(bones['foot_' + s]), pitch: (hip.raise - knee.flex - ankle.flex) * degree, controls }];
+  }));
+  return { pose, rests, hold, turned, scale, ...feet && { feet }, ...Object.keys(lifts).length && { risers: lifts } };
 }
 
 const add = (a = {}, b) => { const out = { ...a }; for (const k in b) out[k] = (out[k] ?? 0) + b[k]; return out; };
@@ -252,6 +299,22 @@ export function rideHands(fit, ride, t) {
 // a function of the posed figure.
 export function carryRider(human, fit, entry, object, hands = Object.fromEntries(sides.map(([, name]) => [name, fit.rests[name][fit.hold[name]]]))) {
   human.setPose(entry);
+  if (fit.feet && entry.seat) {
+    const rig = rigFor(human.skeleton);
+    for (const [s, name] of sides) {
+      const foot = fit.feet[name], leg = rig[name];
+      // The hips move when the rider leans. Keep passive feet in the chair's
+      // frame, while leaving any explicitly posed leg alone.
+      if (!foot || !Object.entries(foot.controls).every(([joint, from]) => {
+        const to = entry.joints?.[joint];
+        return to && Object.keys({ ...from, ...to }).every(axis => (to[axis] ?? 0) === (from[axis] ?? 0));
+      })) continue;
+      const hip = at(leg.hip.b), reach = hip.distanceTo(foot.ankle);
+      if (reach < leg.a + leg.b && reach > Math.abs(leg.a - leg.b))
+        poseLeg(leg, { ...foot, hip, yaw: 0, toeBend: 0 }, 0);
+    }
+    human.root.updateMatrixWorld(true);
+  }
   const { left, right } = typeof hands === 'function' ? hands(human) : hands;
   const options = { spine: false }, reached = left && right ? solveTwoHandTargets(human.skeleton, left, right, options)
     : Object.fromEntries(Object.entries({ left, right }).filter(([, target]) => target).map(([side, target]) => [side, solveHandChain(human.skeleton, side, target, options)]));

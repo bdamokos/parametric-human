@@ -13,6 +13,7 @@ import { fittedPositions } from '../src/garment.mjs';
 import { navelShape, readNavel } from '../src/navel.mjs';
 import { navelOf, navelRates } from '../src/population/navels.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 const { ranges } = contract.navel, folder = process.env.HUMAN_BASES, wardrobe = ['basic_shorts'];
 
@@ -150,19 +151,19 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
     // the surrounding skin. The outer roll still catches reflections.
     const before = skinOf(plain).geometry.attributes, { attributes } = skinOf(bare).geometry;
     assert.deepEqual(Object.keys(attributes).sort(), Object.keys(before).sort());
-    const { color, skinBack, skinMark } = attributes;
+    const { color } = attributes, [now, was] = [bare, plain].map(human => skinFields(skinOf(human)));
     let deep = 0, rim = 0;
-    for (let i = 0; i < skinBack.count; i++) {
-      assert.equal(skinBack.getW(i), before.skinBack.getW(i), 'sun spots stay in place');
-      const weight = skinBack.getZ(i);
-      if (skinMark.getZ(i) > .5 && before.skinMark.getZ(i) < .1) {
+    for (let i = 0; i < color.count; i++) {
+      assert.equal(now.spots.get(i), was.spots.get(i), 'sun spots stay in place');
+      const weight = now.chart.get(i, 2);
+      if (now.shade.get(i) > .5 && was.shade.get(i) < .1) {
         deep++;
         for (let k = 0; k < 3; k++) assert.ok(color.getComponent(i, k) >= .8 * before.color.getComponent(i, k), 'no shadow in the pigment');
-        assert.ok(weight > 0 && skinBack.getY(i) > 4, 'the wall has its own coordinates');
+        assert.ok(weight > 0 && now.chart.get(i, 1) > 4, 'the wall has its own coordinates');
       }
-      if (skinBack.getY(i) > 4 && weight > 0 && weight < .5) {
+      if (now.chart.get(i, 1) > 4 && weight > 0 && weight < .5) {
         rim++;
-        assert.ok(skinMark.getZ(i) < .1, 'light reaches the outer roll');
+        assert.ok(now.shade.get(i) < .1, 'light reaches the outer roll');
       }
     }
     assert.ok(deep > 0 && rim > 0);

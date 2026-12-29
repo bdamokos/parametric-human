@@ -7,7 +7,9 @@ import { definePlugin } from '../plugins.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { finite } from '../math.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { chartAt, onHead, smooth } from '../skin/chart.mjs';
+import { skinFields } from '../skin/fields.mjs';
 import { skinSurface } from '../skin/layers.mjs';
 import { cloud } from '../skin/noise.mjs';
 import { pigments, shift } from '../skin/tone.mjs';
@@ -104,6 +106,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
   return definePlugin({
     id: 'sunburn',
     install({ figure, meta }) {
+      adultsOnly(figure, 'sunburn');
       const { skin } = contract.asset.materials, expressions = new Set(meta.targets.expression);
       const bodies = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === skin);
       const known = new Map(), rich = mesh => Boolean(mesh.material.userData.skin);
@@ -142,9 +145,9 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
             paint(mesh, sun);
             continue;
           }
-          const { geometry, material } = mesh, fine = figure.atLeast('skin', 'layered');
-          geometry.setAttribute('skinSun', new BufferAttribute(sun, 4));
-          undo.push(() => geometry.deleteAttribute('skinSun'));
+          const fields = skinFields(mesh), { material } = mesh, fine = figure.atLeast('skin', 'layered');
+          fields.add('sun', sun);
+          undo.push(() => fields.remove('sun'));
           const peeling = days - peelsFrom(dose / least), holes = peeling > 0 && prone.some(x => x > .02) ? grown(holesIn(surface, i => prone[i], i => small[i], lasting + 31), peeling) : [];
           const picture = holes.length ? peelPicture(surface, holes, fine ? 1024 : 512) : null, parts = picture?.windows.length ?? 0;
           uniforms.sunState.value.set(worst.swelling, worst.dryness, seen, max(0, peeling));

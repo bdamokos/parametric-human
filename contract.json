@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.2.5",
+  "version": "0.3.2",
   "schema": 3,
   "parts": {
     "body": {
@@ -795,6 +795,7 @@
   "library": {
     "wardrobeSlots": [
       "underlayer",
+      "legwear",
       "top",
       "bottom",
       "outerwear",
@@ -823,6 +824,7 @@
     "build",
     "age",
     "ageing",
+    "swelling",
     "stature",
     "nails",
     "toenails",
@@ -836,6 +838,7 @@
     "navel",
     "underlayer",
     "asymmetry",
+    "postpartum",
     "speaking",
     "restingHands",
     "level",
@@ -843,6 +846,7 @@
     "pregnancy"
   ],
   "options": [
+    "gravity",
     "plugins",
     "library",
     "registry",
@@ -866,12 +870,17 @@
     "tongue",
     "mouth",
     "sunburn",
+    "makeup",
     "controls",
     "blood",
     "sweat",
+    "cold",
+    "tears",
+    "reflex",
     "pupilSize",
     "hands",
     "handForce",
+    "fingerForce",
     "handRest",
     "pockets",
     "dominantHand"
@@ -885,6 +894,8 @@
       "hairStrands",
       "ageAmounts",
       "ageingTraits",
+      "breathVapor",
+      "nursingHold",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -904,6 +915,7 @@
       "hangs",
       "pierces",
       "figureContact",
+      "castHold",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -916,6 +928,33 @@
       "pregnancyOf"
     ],
     "./solvers": [
+      "FLUIDS",
+      "describeImpact",
+      "describeJet",
+      "flightAt",
+      "planFluid",
+      "playFluidEvents",
+      "readFluid",
+      "sampleFilm",
+      "sampleFluid",
+      "sampleStrand",
+      "viscosityAt",
+      "meshSurface",
+      "planeSurface",
+      "BLEEDS",
+      "arterialPressure",
+      "bloodLook",
+      "bloodOf",
+      "bloodStage",
+      "bruiseAbsorption",
+      "bruisePigments",
+      "planBleeding",
+      "woundFlow",
+      "woundStage",
+      "EARTH_GRAVITY",
+      "GRAVITY_PRESETS",
+      "resolveGravity",
+      "floorGravity",
       "createHangingSolver",
       "createHangingMotion",
       "settleHanging",
@@ -930,6 +969,7 @@
       "solveGrip",
       "solveHandshape",
       "planDining",
+      "createTongueMotion",
       "planManipulation",
       "createPhoneInteraction",
       "createPocketHands",
@@ -947,7 +987,14 @@
       "strengthReferences",
       "frictionPresets",
       "hardwarePresets",
+      "slingArm",
       "solveWholeBodyReach",
+      "planBoxLift",
+      "evaluateBoxLift",
+      "planCycling",
+      "evaluateCycling",
+      "planDogWalk",
+      "evaluateDogWalk",
       "planFootsteps",
       "measureOutline",
       "withThings",
@@ -966,6 +1013,10 @@
       "describeRider",
       "createRiderActor",
       "thingAt",
+      "createFloorMotion",
+      "createLean",
+      "createCaneWalk",
+      "createKioskReach",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -989,6 +1040,7 @@
       "assessRoute",
       "ROUTE_REFERENCES",
       "typicalWalker",
+      "WALKING_MOODS",
       "planHandrail",
       "evaluateHandrail",
       "plateauSpeed",
@@ -1015,9 +1067,13 @@
       "spell",
       "SPELLED_LANGUAGES",
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing",
       "stepBloodFlow",
+      "sampleShivering",
+      "shiver",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -1124,9 +1180,29 @@
       "checkDriver",
       "findWay",
       "bodyCapsules",
+      "planHandshake",
+      "evaluateHandshake",
+      "planHandover",
+      "evaluateHandover",
+      "planGuiding",
+      "evaluateGuiding",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "createWeather",
+      "createWetLook",
+      "createRainfall",
+      "createUmbrellaHold",
+      "evaluateCarEntry",
+      "planCarEntry",
+      "checkSeatbelt",
+      "fitSeatbelt",
+      "fitCarDriver",
+      "planDriving",
+      "evaluateDriving",
+      "fitScooterRider",
+      "planScooterRide",
+      "evaluateScooterRide"
     ],
     "./sunburn": [
       "sunburn",
@@ -1164,11 +1240,21 @@
       "writeVRM",
       "writeVRMA"
     ],
+    "./accessories/orthotics": [
+      "orthotics",
+      "registerOrthotics",
+      "fitOrthotics"
+    ],
     "./sweat": [
       "sweating",
       "readSweat",
       "sweatRates",
       "sweatZones"
+    ],
+    "./physiology": [
+      "cold",
+      "legVeinsFor",
+      "readCold"
     ],
     "./crowd": [
       "bakePerson",
@@ -1184,6 +1270,7 @@
       "unpackPeople",
       "walkClip"
     ],
+    "./wardrobe/legwear": ["legwear", "registerLegwear"],
     "./body-hair": [
       "growHair",
       "bodyHair",
@@ -1191,13 +1278,59 @@
       "shavingAreas",
       "expectAdult"
     ],
+    "./makeup": [
+      "makeup",
+      "readMakeup",
+      "makeupProducts",
+      "finishes"
+    ],
+    "./mouth/dentition": [
+      "dentition"
+    ],
+    "./mouth/braces": [
+      "BRACES_STAGES",
+      "braces"
+    ],
+    "./eyes/conditions": [
+      "eyeConditions",
+      "redden",
+      "readConditions",
+      "SQUINT"
+    ],
+    "./tears": [
+      "crying",
+      "readTears"
+    ],
+    "./ears": [
+      "earShape",
+      "readEars"
+    ],
+    "./hands/wear": [
+      "handDetails"
+    ],
+    "./hair/hairline": [
+      "babyHairs"
+    ],
     "./examples/tattoo": [
       "tattoo"
+    ],
+    "./accessories/variety": [
+      "variety"
+    ],
+    "./props/street": [
+      "createStreet",
+      "streetWear"
+    ],
+    "./wardrobe/variety": [
+      "wardrobeVariety"
     ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",
       "phoneKeyboard"
+    ],
+    "./props/everyday": [
+      "createEveryday"
     ],
     "./props/dining": [
       "diningObject"
@@ -1227,6 +1360,7 @@
     "./props/luggage": [
       "createTravelPack",
       "createTrolleyCase",
+      "spinnerCase",
       "travelPack",
       "trolleyCase",
       "moveAid"
@@ -1234,6 +1368,10 @@
     "./props/holds": [
       "createHold",
       "moveHold"
+    ],
+    "./solvers/shivering": [
+      "sampleShivering",
+      "shiver"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",
@@ -1246,9 +1384,37 @@
       "planSitToStand",
       "evaluateSitToStandPose"
     ],
+    "./solvers/terrain": [
+      "SURFACES",
+      "readTerrain",
+      "createTerrainWalk",
+      "createTerrainStance"
+    ],
+    "./solvers/athletic": [
+      "createThrow",
+      "createCatch",
+      "createJump",
+      "createStepDown",
+      "createStretch"
+    ],
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
       "samplePhoneGesture"
+    ],
+    "./solvers/queue": [
+      "closestPair",
+      "createQueueActor",
+      "describeQueuer",
+      "planClip",
+      "planQueue"
+    ],
+    "./solvers/corridor": [
+      "sampleCorridor",
+      "corridorWalkLoad",
+      "applyCorridorPose"
+    ],
+    "./solvers/composer": [
+      "createMotionComposer"
     ],
     "./solvers/scapulohumeral": [
       "shoulderYield",
@@ -1269,7 +1435,9 @@
     ],
     "./solvers/breathing": [
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing"
     ],
     "./solvers/soft-tissue": [
@@ -1288,6 +1456,11 @@
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/foot-biomechanics": [
+      "createFootBiomechanics",
+      "raiseHeels",
+      "sampleToes"
     ],
     "./solvers/conversation": [
       "conversationLookahead",
@@ -1330,6 +1503,14 @@
     "./solvers/touch": [
       "createTouch"
     ],
+    "./solvers/contact-indent": [
+      "createContactIndent"
+    ],
+    "./solvers/landmark-contact": [
+      "createLandmarkContact",
+      "LANDMARKS",
+      "LANDMARK_ACTIONS"
+    ],
     "./solvers/signing": [
       "createSigner",
       "claimSigning"
@@ -1342,6 +1523,12 @@
     ],
     "./signs/lsf": [
       "default"
+    ],
+    "./solvers/gravity": [
+      "EARTH_GRAVITY",
+      "GRAVITY_PRESETS",
+      "resolveGravity",
+      "floorGravity"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
@@ -1430,6 +1617,14 @@
       "drawChild",
       "statureRegions"
     ],
+    "./solvers/encounters": [
+      "planHandshake",
+      "evaluateHandshake",
+      "planHandover",
+      "evaluateHandover",
+      "planGuiding",
+      "evaluateGuiding"
+    ],
     "./babies": [
       "BABY_MODES",
       "BABY_MONTHS",
@@ -1467,13 +1662,6 @@
       "planHandInHand",
       "evaluateHandInHand"
     ],
-    "./solvers/blood-flow": [
-      "sampleBloodFlow",
-      "stepBloodFlow"
-    ],
-    "./solvers/sweating": [
-      "planSweating"
-    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -1493,6 +1681,514 @@
     "./solvers/spelling": [
       "spell",
       "SPELLED_LANGUAGES"
+    ],
+    "./node/adult": [
+      "loadHuman",
+      "parseGLB",
+      "verifyAsset"
+    ],
+    "./node/figure": [
+      "writeFigure"
+    ],
+    "./node/children": [
+      "loadChild"
+    ],
+    "./node/babies": [
+      "loadBaby"
+    ],
+    "./core": [
+      "bindGarment",
+      "contract",
+      "createAssembler",
+      "createFamilyRegistry",
+      "createGazeDriver",
+      "createHelperDriver",
+      "createLibrary",
+      "createPoseBridge",
+      "cutGarment",
+      "defineFeature",
+      "definePart",
+      "definePlugin",
+      "families",
+      "fittedPositions",
+      "groundPose",
+      "hideCovered",
+      "planLevel",
+      "rebind",
+      "restingHeight",
+      "supportHeights",
+      "transferSkin"
+    ],
+    "./plugin": [
+      "defineFeature",
+      "definePlugin"
+    ],
+    "./features/adult": [
+      "adultFeatures",
+      "ageing",
+      "bodyFat",
+      "bodyHair",
+      "chest",
+      "face",
+      "feet",
+      "hairLoss",
+      "hands",
+      "mouth",
+      "nails",
+      "navel",
+      "optics",
+      "pregnancy",
+      "proportions",
+      "skin",
+      "swelling"
+    ],
+    "./features/skin": [
+      "skin"
+    ],
+    "./features/optics": [
+      "optics"
+    ],
+    "./features/mouth": [
+      "mouth"
+    ],
+    "./features/hands": [
+      "hands"
+    ],
+    "./features/nails": [
+      "nails"
+    ],
+    "./features/face": [
+      "face"
+    ],
+    "./features/ageing": [
+      "ageing"
+    ],
+    "./features/chest": [
+      "chest"
+    ],
+    "./features/body-fat": [
+      "bodyFat"
+    ],
+    "./features/feet": [
+      "feet"
+    ],
+    "./features/navel": [
+      "navel"
+    ],
+    "./features/pregnancy": [
+      "pregnancy"
+    ],
+    "./features/proportions": [
+      "proportions"
+    ],
+    "./features/hair-loss": [
+      "hairLoss"
+    ],
+    "./features/body-hair": [
+      "bodyHair"
+    ],
+    "./features/swelling": [
+      "swelling"
+    ],
+    "./features/sweat": [
+      "readSweat",
+      "sweatRates",
+      "sweatZones",
+      "sweating"
+    ],
+    "./features/sunburn": [
+      "erythemaDose",
+      "phototypeOf",
+      "readSunburn",
+      "skinAfterSun",
+      "sunClothing",
+      "sunburn"
+    ],
+    "./library/adult": [
+      "library"
+    ],
+    "./wardrobe/adaptive": [
+      "adaptive",
+      "registerAdaptive"
+    ],
+    "./wardrobe/seated-folds": [
+      "enableSeatedFolds"
+    ],
+    "./wardrobe/styling": [
+      "enableWardrobeStyling"
+    ],
+    "./wardrobe/basics": [
+      "basics"
+    ],
+    "./wardrobe/shirts": [
+      "shirts"
+    ],
+    "./wardrobe/knits": [
+      "knits"
+    ],
+    "./wardrobe/coats": [
+      "coats"
+    ],
+    "./wardrobe/pants": [
+      "pants"
+    ],
+    "./wardrobe/skirts": [
+      "skirts"
+    ],
+    "./wardrobe/evening": [
+      "evening"
+    ],
+    "./wardrobe/footwear": [
+      "footwear",
+      "enableFootwearResponse",
+      "createFootwear",
+      "openShoes"
+    ],
+    "./wardrobe/workwear": [
+      "workwear",
+      "registerWorkwear",
+      "fitWorkwear"
+    ],
+    "./hair/short": [
+      "short",
+      "shortCatalog"
+    ],
+    "./hair/medium": [
+      "medium",
+      "mediumCatalog"
+    ],
+    "./hair/long": [
+      "long",
+      "longCatalog"
+    ],
+    "./hair/updos": [
+      "updos",
+      "updosCatalog"
+    ],
+    "./hair/coils": [
+      "coils",
+      "coilsCatalog"
+    ],
+    "./hair/facial": [
+      "facialHair",
+      "facialHairCatalog"
+    ],
+    "./accessories/classic": [
+      "classic"
+    ],
+    "./accessories/eyewear": [
+      "eyewear",
+      "eyewearCatalog"
+    ],
+    "./accessories/headwear": [
+      "headwear",
+      "headwearCatalog",
+      "headwearFabrics",
+      "headwraps",
+      "headwrapsCatalog",
+      "registerHeadwraps"
+    ],
+    "./accessories/hairpieces": [
+      "hairpieces",
+      "hairpiecesCatalog"
+    ],
+    "./accessories/ears": [
+      "ears",
+      "earsCatalog"
+    ],
+    "./accessories/neck": [
+      "neck",
+      "neckCatalog"
+    ],
+    "./accessories/wrist": [
+      "wrist",
+      "wristCatalog"
+    ],
+    "./accessories/watches": [
+      "watches",
+      "watchesCatalog"
+    ],
+    "./accessories/watches-digital": [
+      "watchesDigital",
+      "watchesDigitalCatalog"
+    ],
+    "./accessories/watches-sport": [
+      "watchesSport",
+      "watchesSportCatalog"
+    ],
+    "./accessories/watches-smart": [
+      "watchesSmart",
+      "watchesSmartCatalog"
+    ],
+    "./accessories/hands": [
+      "hands",
+      "handsCatalog"
+    ],
+    "./accessories/wraps": [
+      "wraps",
+      "wrapsCatalog"
+    ],
+    "./accessories/carry": [
+      "carry",
+      "carryCatalog"
+    ],
+    "./accessories/audio": [
+      "audio",
+      "audioCatalog"
+    ],
+    "./accessories/hearing": [
+      "hearing",
+      "hearingCatalog"
+    ],
+    "./accessories/piercings": [
+      "piercings",
+      "piercingsCatalog"
+    ],
+    "./accessories/medical": [
+      "castHold",
+      "medical",
+      "medicalCatalog"
+    ],
+    "./accessories/clock": [
+      "setWatchTime"
+    ],
+    "./crowd/play": [
+      "createCrowd",
+      "glance",
+      "towards",
+      "unpackPeople"
+    ],
+    "./crowd/bake": [
+      "bakePerson",
+      "closeLevel",
+      "crowdLevels",
+      "packPeople",
+      "personClips",
+      "standClip",
+      "walkClip"
+    ],
+    "./teenagers": [
+      "assembleTeenager",
+      "drawTeenager",
+      "prepareTeenager",
+      "teenBase",
+      "teenBases",
+      "teenGait",
+      "teenRecipe"
+    ],
+    "./population/adults": [
+      "AIDS",
+      "DIMENSIONS",
+      "aidShares",
+      "aidTables",
+      "definePopulation",
+      "percentile",
+      "percentileOf",
+      "populations",
+      "samplePeople",
+      "typicalPerson"
+    ],
+    "./population/fit": [
+      "TOLERANCE",
+      "createFitter",
+      "measureHuman"
+    ],
+    "./population/appearance": [
+      "appearanceOf"
+    ],
+    "./props/aids-adult": [
+      "aids",
+      "createAid",
+      "moveAid",
+      "readAid",
+      "wearAid"
+    ],
+    "./props/prams": [
+      "aids",
+      "createAid",
+      "moveAid",
+      "readAid",
+      "strapIn",
+      "wearAid"
+    ],
+    "./studio": [
+      "PausedRefinement",
+      "closeShadow",
+      "createPhotoStudio",
+      "studioPresets"
+    ],
+    "./props/treats": [
+      "createLollipop",
+      "createIceCream"
+    ],
+    "./solvers/tongue": [
+      "createTongueMotion"
+    ],
+    "./solvers/floor": [
+      "createFloorMotion"
+    ],
+    "./solvers/lean": [
+      "createLean"
+    ],
+    "./solvers/white-cane": [
+      "createCaneWalk"
+    ],
+    "./props/white-cane": [
+      "createWhiteCane"
+    ],
+    "./solvers/kiosk": [
+      "createKioskReach"
+    ],
+    "./props/kiosk": [
+      "createKioskProps"
+    ],
+    "./props/vehicle": [
+      "CAR",
+      "E_SCOOTER",
+      "readCar",
+      "readEScooter",
+      "createCar",
+      "moveCar",
+      "createEScooter",
+      "moveEScooter",
+      "createSeatbelt",
+      "moveSeatbelt"
+    ],
+    "./solvers/driving": [
+      "evaluateCarEntry",
+      "planCarEntry",
+      "checkSeatbelt",
+      "fitSeatbelt",
+      "fitCarDriver",
+      "planDriving",
+      "evaluateDriving"
+    ],
+    "./solvers/scooter": [
+      "fitScooterRider",
+      "planScooterRide",
+      "evaluateScooterRide"
+    ],
+    "./props/umbrella": [
+      "createUmbrella",
+      "umbrellas"
+    ],
+    "./solvers/weather": [
+      "createWeather",
+      "createWetLook",
+      "createRainfall"
+    ],
+    "./solvers/rain": [
+      "createUmbrellaHold"
+    ],
+    "./props/activities": [
+      "createBicycle",
+      "createCarryBox",
+      "createDogLeash"
+    ],
+    "./solvers/box-lift": [
+      "planBoxLift",
+      "evaluateBoxLift"
+    ],
+    "./solvers/cycling": [
+      "planCycling",
+      "evaluateCycling"
+    ],
+    "./solvers/dog-walk": [
+      "planDogWalk",
+      "evaluateDogWalk"
+    ],
+    "./solvers/biofluids": [
+      "FLUIDS",
+      "describeImpact",
+      "describeJet",
+      "flightAt",
+      "planFluid",
+      "playFluidEvents",
+      "readFluid",
+      "sampleFilm",
+      "sampleFluid",
+      "sampleStrand",
+      "viscosityAt"
+    ],
+    "./solvers/fluid-surface": [
+      "meshSurface",
+      "planeSurface"
+    ],
+    "./physiology/fluid-mesh": [
+      "createFluidMesh",
+      "figureOpenings",
+      "figureSurface"
+    ],
+    "./solvers/bleeding": [
+      "BLEEDS",
+      "arterialPressure",
+      "bloodLook",
+      "bloodOf",
+      "bloodStage",
+      "bruiseAbsorption",
+      "bruisePigments",
+      "planBleeding",
+      "woundFlow",
+      "woundStage"
+    ],
+    "./physiology/reflexes": [
+      "REFLEXES",
+      "breathCloud",
+      "planReflex",
+      "reflexFluids",
+      "sampleReflex",
+      "withReflex"
+    ],
+    "./solvers/fixtures": [
+      "FIXTURES",
+      "planFixture"
+    ],
+    "./solvers/gestures-physio": [
+      "PHYSIO_GESTURES",
+      "planGesture"
+    ],
+    "./solvers/doors": [
+      "planDoor",
+      "evaluateDoor"
+    ],
+    "./props/doors": [
+      "doorAt",
+      "readDoor",
+      "createDoor"
+    ],
+    "./solvers/lying": [
+      "LYING_WAYS",
+      "planLying"
+    ],
+    "./solvers/interaction-mesh": [
+      "buildInteractionMesh",
+      "deformInteractionMesh"
+    ],
+    "./solvers/close-pose": [
+      "planClosePose",
+      "evaluateClosePose"
+    ],
+    "./solvers/habits": [
+      "HABITS",
+      "planHabit"
+    ],
+    "./solvers/desk-work": [
+      "planDeskWork"
+    ],
+    "./solvers/lounging": [
+      "planLounging"
+    ],
+    "./props/desk": [
+      "createDesk"
+    ],
+    "./solvers/floor-postures": [
+      "FLOOR_POSTURES",
+      "FLOOR_SUPPORTS",
+      "KNEEL_TASKS",
+      "FLOOR_LIMITS",
+      "createFloorPosture",
+      "floorToStand",
+      "standToFloor"
     ]
   },
   "presets": {

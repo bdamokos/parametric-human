@@ -2,8 +2,8 @@
 // and the head turn about their own joints in the pose that was baked, before
 // the clip carries them, so a double and its full figure look the same way.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { createRandom, mixSeed } from '../population/math.mjs';
-import { clamp, smooth } from '../solvers/footstep-plan.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
+import { clamp, smoothstep as smooth } from '../solvers/vectors.mjs';
 
 // Part of the way that the neck goes, and how far heads turn and nod, in radians.
 const byNeck = .4, most = [1.2, .6];
@@ -23,7 +23,7 @@ export function alongOf({ neck }, bones, heights) {
   bones.forEach((bone, j) => {
     let up = bone;
     while (up && up.name !== 'head' && up.name !== 'neck_01') up = up.parent;
-    if (up) share.fill(clamp(1 + (heights[j] - neck.at[1]) / .25), 2 * j, 2 * j + (up.name === 'head' ? 2 : 1));
+    if (up) share.fill(clamp(1 + (heights[j] - neck.at[1]) / .25, 0, 1), 2 * j, 2 * j + (up.name === 'head' ? 2 : 1));
   });
   return share;
 }

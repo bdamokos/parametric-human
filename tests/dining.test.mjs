@@ -8,8 +8,9 @@ import { loadHuman } from 'parametric-human/node';
 import { planDining } from 'parametric-human/solvers';
 import { diningObject } from 'parametric-human/props/dining';
 import { createObjectProp } from 'parametric-human/props/objects';
-import { handSkin } from '../src/shared/hand-contact.mjs';
+import { handSkin, patch } from '../src/shared/hand-contact.mjs';
 import { lipReader } from '../src/solvers/rim.mjs';
+import { eating } from '../src/solvers/meal-motion.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { partDistance } from '../src/solvers/part-distance.mjs';
 import { coarseThumbGap, objectContact } from './support/object-contact.mjs';
@@ -165,6 +166,34 @@ test('the glass keeps tipping as the level falls and the sip ends in a swallow',
   assert.ok(Math.abs(timed.duration - smaller.duration - 2 + end - start) < 1e-8);
 });
 
+test('drink tilt pauses at the lip and a heavy mug takes longer to lift and set down', () => {
+  const glass = readObject(diningObject('glass'));
+  const mug = readObject(diningObject('mug'));
+  const down = path => path.duration - path.checkpoints[4];
+  assert.ok(mug.checkpoints[2] - glass.checkpoints[2] > .1);
+  assert.ok(down(mug) - down(glass) > .08);
+  for (const path of [glass, mug, readObject(diningObject('takeaway'))]) {
+    const [, , arrival, , leave] = path.checkpoints;
+    const samples = Array.from({ length: 1 + Math.floor((leave - arrival) * 120) }, (_, i) => path.at(arrival + i / 120));
+    const held = samples.filter(f => f.tip > 1 - 1e-9);
+    assert.ok(held.length >= 22 && held.length <= 27, 'keep the base up for about 200 ms');
+    assert.ok(held.every(f => f.approach === 1 && f.rotation.angleTo(held[0].rotation) < 1e-6));
+    assert.ok(held.at(-1).larynx - held[0].larynx > .2, 'throat stays still while the base hangs');
+  }
+});
+
+test('a fork or spoon eases the hand back beside the dish after the return', () => {
+  for (const name of ['fork', 'spoon']) {
+    const path = readObject(diningObject(name));
+    for (const bite of path.bites) {
+      const down = path.at(bite + 1.95), settled = path.at(bite + 2.55);
+      assert.equal(down.approach, 0);
+      assert.equal(settled.approach, 0);
+      assert.ok(down.offset.z - settled.offset.z > .010, name + ' stops over the dish after the bite');
+    }
+  }
+});
+
 test('the slice comes free and the knife settles as the fork rises', t => {
   const dish = diningObject('cut'), path = readObject(dish, 'right');
   const first = path.bites[0], cut = path.at(dish.motion.seconds), bite = path.at(first);
@@ -201,7 +230,7 @@ test('the slice comes free and the knife settles as the fork rises', t => {
 });
 
 test('chewing is uneven, stays behind closed lips and ends in a swallow before the next bite', () => {
-  for (const name of ['fork', 'cut', 'spoon', 'snack']) {
+  for (const name of ['fork', 'cut', 'spoon', 'snack', 'breadstick']) {
     const path = readObject(diningObject(name)), rounds = [];
     for (const [i, arrival] of path.bites.entries()) {
       const next = path.bites[i + 1] ?? path.duration, chews = [], sides = [];
@@ -226,17 +255,36 @@ test('chewing is uneven, stays behind closed lips and ends in a swallow before t
   }
 });
 
-const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
-  family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
-  fixed: [
-    { name: 'cut', mode: 'seated', family: 'female', hand: 'left' },
-    { name: 'mug', mode: 'seated', family: 'male', hand: 'right' },
-    { name: 'spoon', mode: 'seated', family: 'male', hand: 'right' },
-    { name: 'fork', mode: 'standing', family: 'female', hand: 'left' },
-    { name: 'takeaway', mode: 'walking' }, { name: 'bottle', mode: 'walking' },
-    { name: 'cut', mode: 'seated', family: 'male', hand: 'right' },
-  ],
+test('the head tips back with every stroke of the jaw and stays back over a mouthful', () => {
+  const path = readObject(diningObject('fork')), [arrival] = path.bites;
+  const at = t => {
+    const move = path.at(t), entry = { gaze: { weight: 1, headWeight: 1 }, joints: { spine: { lean: 0, twist: 0 } } };
+    eating(entry, { ...move, bow: 0, glance: 0, brace: 0 });
+    return { jaw: move.jaw, full: move.full, swallow: move.swallow, open: entry.morphs.jaw_open, pitch: entry.joints.head.pitch };
+  };
+  const chews = Array.from({ length: 180 }, (_, i) => at(arrival + .9 + i / 60)).filter(f => f.full === 1 && !f.swallow);
+  assert.ok(chews.length > 100);
+  const wide = chews.reduce((a, b) => b.jaw > a.jaw ? b : a), shut = chews.reduce((a, b) => b.open < a.open ? b : a);
+  assert.ok(wide.pitch < shut.pitch - .5, `pitch ${wide.pitch} with the jaw down, ${shut.pitch} with it up`);
+  assert.ok(shut.pitch < -1.5, 'the head comes down on a full mouth');
 });
+
+const cases = [
+  ...cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
+    family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
+    fixed: [
+      { name: 'cut', mode: 'seated', family: 'female', hand: 'left' },
+      { name: 'mug', mode: 'seated', family: 'male', hand: 'right' },
+      { name: 'spoon', mode: 'seated', family: 'male', hand: 'right' },
+      { name: 'fork', mode: 'standing', family: 'female', hand: 'left' },
+      { name: 'takeaway', mode: 'walking' }, { name: 'bottle', mode: 'walking' },
+      { name: 'cut', mode: 'seated', family: 'male', hand: 'right' },
+    ],
+  }),
+  { name: 'snack', mode: 'seated', family: 'female', hand: 'right' },
+  { name: 'breadstick', mode: 'seated', family: 'male', hand: 'right' },
+  { name: 'breadstick', mode: 'standing', family: 'female', hand: 'left' },
+];
 
 if (folder) for (const { name, family, hand, mode } of cases) {
   test(mode + ' with ' + name + ' keeps the working end and its holder together (' + hand + ')', async t => {
@@ -324,6 +372,27 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       };
       const raised = sample(arrival + .01);
       assert.ok(food() && human.mouth.opening > 15, 'mouth too small for the food');
+      if (object.motion.handheld) {
+        const skin = handSkin(human.skeleton, hand), { mesh, sources } = skin;
+        const [part] = object.parts;
+        const centre = new Vector3().fromArray(part.center);
+        const { position, rotation } = raised.moving;
+        const inverse = new Quaternion().fromArray(rotation).invert();
+        const origin = new Vector3().fromArray(position), v = new Vector3();
+        const pads = ['thumb.pulp.pad', 'index.pulp.pad'].map(name => {
+          const { ids, weight } = patch(skin, name), point = new Vector3();
+          for (const [i, id] of ids.entries()) point.addScaledVector(mesh.getVertexPosition(sources[id], v), weight[i]);
+          mesh.localToWorld(point).sub(origin).applyQuaternion(inverse).sub(centre).setY(0);
+          assert.ok(Math.abs(point.length() - part.radius) < .003, name + ' off the food');
+          return point.normalize();
+        });
+        assert.ok(pads[0].dot(pads[1]) < -.7, 'fingertip pads must oppose each other across the food');
+        const { palm, pinky } = objectContact(human, hand, object.parts, raised)[part.id];
+        assert.ok(palm > .015 && pinky > .003, 'food is braced in the fist');
+        const beforeSettle = sample(arrival + 1.77).arms[hand].position;
+        const afterSettle = sample(arrival + 2.44).arms[hand].position;
+        assert.ok(afterSettle.y < beforeSettle.y - .004, 'wrist does not settle after the bite');
+      }
       // Food may only vanish whole, behind lips that have shut.
       let before;
       for (let t = arrival + .02; t < arrival + .8; t += .02) {

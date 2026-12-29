@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateAided, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
+import { evaluateAided, evaluateLocomotionPose, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planFootsteps, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
 import { aids, createAid, readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
@@ -229,6 +229,28 @@ test('a steady cycle ends in the pose that it starts from', () => {
   human.dispose();
 });
 
+// How far the shoulders turn against the hips and back within a stride, in degrees.
+const line = (human, bone) => { const v = at(human.bones[bone + '_l']).sub(at(human.bones[bone + '_r'])); return Math.atan2(v.z, v.x) / degree; };
+const twist = (human, pose, start, duration) => {
+  const turns = Array.from({ length: 40 }, (_, i) => { pose(start + duration * i / 40); return line(human, 'upperarm') - line(human, 'thigh'); });
+  return Math.max(...turns) - Math.min(...turns);
+};
+// Arms that hold on to something do not swing. Behind a pram people were measured
+// to turn the trunk 11.4 degrees less (O'Sullivan et al. 2016).
+const turnsLess = (human, name) => {
+  const { skeleton } = human, long = [[0, 0], [0, 7]], free = planFootsteps({ skeleton, targetPos: { x: 0, z: 7 }, variability: 0 }), step = free.steps.length >> 1, start = free.steps[step].land;
+  const own = twist(human, t => evaluateLocomotionPose(skeleton, free, start + t), 0, free.steps[step + 2].land - start);
+  const held = (what, plan, pose) => { const { start, duration } = steadyCycle(plan), less = own - twist(human, t => pose(plan, t), start, duration); assert.ok(less > 9 && less < 14.5, `${name}, ${what}: the trunk turns ${less} degrees less than the ${own} of a free walk`); };
+  for (const [aid, pattern] of [['crutches', 'two-point'], ['crutches', 'three-point'], ['crutches', 'four-point'], ['axillary_crutches', 'four-point'], ['walker', 'step-to']])
+    held(aid + ' ' + pattern, planAided({ human, aid, pattern, route: long, variability: 0 }), (plan, t) => evaluateAided(human, plan, t));
+  for (const thing of ['pram', 'rollator']) held(thing, planPush({ skeleton, thing, route: long, variability: 0 }), (plan, t) => evaluatePush(skeleton, plan, t));
+};
+test('the trunk turns less with both hands on crutches, a walker or a pram', () => {
+  const human = person();
+  turnsLess(human, 'synthetic');
+  human.dispose();
+});
+
 test('the models stand on the floor and carry their grip where the solver holds it', () => {
   const human = person();
   for (const type of walkers) for (const level of ['live', 'crowd']) {
@@ -274,6 +296,35 @@ for (const sex of process.env.HUMAN_BASES ? ['female', 'male'] : []) test(`corne
     });
   }
   human.dispose();
+});
+
+// Three of the four supports carry the weight at any moment of this gait. Here a
+// support counts when the lowest place of the tip or of the drawn shoe is on the
+// floor, whatever the solver says about it.
+for (const sex of process.env.HUMAN_BASES ? ['female', 'male'] : []) test(`${sex} four-point gait keeps three supports on the floor, and the trunk turns less`, async () => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), v = new Vector3(), corner = [[0, 0], [0, 1.5], [1.5, 1.5]], short = [[0, 0], [0, 2]];
+  const looks = { female: [{ build: 'soft', heightScale: .93 }, {}], male: [{ build: 'broad', heightScale: 1.06 }, {}] }[sex];
+  for (const [k, look] of looks.entries()) {
+    const human = assembleHuman(base, { level: 'live', ...look, wardrobe: ['basic_top', 'trousers', 'oxford_shoes'] }), shoes = human.lod[0].find(m => m.material.name === 'Garment_feet');
+    if (k) turnsLess(human, sex);
+    human.setPose({ surfaceY: 0 });
+    human.root.updateMatrixWorld(true);
+    const place = i => shoes.getVertexPosition(i, v).applyMatrix4(shoes.matrixWorld), soles = { left: [], right: [] };
+    for (const i of new Set(shoes.geometry.index.array)) if (place(i).y < .012) soles[v.x > 0 ? 'left' : 'right'].push(i);
+    const flat = () => 0, up = groundSlope({ pitch: 5, start: .6 }), down = groundSlope({ pitch: -5, start: .6 });
+    for (const [aid, options] of k ? [['crutches', { route: corner }], ['axillary_crutches', { route: short, speed: .7 }]]
+      : [['crutches', { route: short, ground: up }], ['crutches', { route: short, ground: down }], ['axillary_crutches', { route: corner, speed: .3 }], ['crutches', { route: short, weaker: { side: 'right', strength: .4 } }]]) {
+      const { ground = flat } = options, plan = planAided({ human, aid, pattern: 'four-point', ...options });
+      walk(human, plan, ({ aids: tips }, t) => {
+        human.root.updateMatrixWorld(true);
+        const low = Object.fromEntries([...Object.entries(tips).map(([side, { position: p }]) => [side + ' tip', p.y - ground(p.x, p.z)]),
+          ...Object.entries(soles).map(([side, list]) => [side + ' shoe', list.reduce((low, i) => Math.min(low, place(i).y - ground(v.x, v.z)), Infinity)])]);
+        const down = Object.values(low).filter(gap => gap < .006).length;
+        assert.ok(down >= 3, `${aid} ${JSON.stringify(options)}: ${down} supports at ${t}: ${JSON.stringify(low)}`);
+      }, 25);
+    }
+    human.dispose();
+  }
 });
 
 // The tube of a crutch between knee and waist, against every dressed vertex that

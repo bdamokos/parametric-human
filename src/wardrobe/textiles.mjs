@@ -1,8 +1,11 @@
 import {
-  DataTexture, DoubleSide, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
+  DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter,
   MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, Vector2, Vector3,
 } from 'three';
+import { takesHardware } from '../attach.mjs';
 import { fabrics, swatch, weaving } from './materials.mjs';
+
+export { withHardware } from '../attach.mjs';
 
 // On a closed loop (e.g. the sash knot), the circumference varies from
 // a flattened end to the rounded middle. Unwrap along the hidden join.
@@ -132,47 +135,6 @@ function sole(material, size) {
   }
 }
 
-const variants = new WeakMap();
-function releaseVariant({ target }) {
-  variants.delete(target);
-  target.removeEventListener('dispose', releaseVariant);
-}
-
-// A strip with two texels turns an interpolated per-vertex metal fraction
-// into the stock metalness (blue) and polished clearcoat (red) maps.
-// Keep the original material for the other panels sharing its swatch.
-function hardware(material, own) {
-  const strip = own(new DataTexture(new Uint8Array([0, 0, 0, 255, 255, 0, 255, 255]), 2, 1));
-  strip.name = 'Hardware';
-  strip.channel = 2;
-  strip.minFilter = strip.magFilter = LinearFilter;
-  strip.needsUpdate = true;
-  const metal = own(material.clone());
-  metal.onBeforeCompile = material.onBeforeCompile;
-  metal.metalness = 1;
-  metal.metalnessMap = strip;
-  metal.clearcoat = .81;
-  metal.clearcoatMap = strip;
-  metal.clearcoatRoughness = .24;
-  return metal;
-}
-
-export function withHardware(geometry, material) {
-  const amount = geometry.attributes.metalness, variant = variants.get(material);
-  if (!amount || !variant) return material;
-  const uv = new Float32Array(2 * amount.count);
-  let any = false;
-  for (let i = 0; i < amount.count; i++) {
-    const metal = amount.getX(i);
-    if (metal > 0) any = true;
-    uv[2 * i] = .25 + .5 * metal;
-    uv[2 * i + 1] = .5;
-  }
-  if (!any) return material;
-  geometry.setAttribute('uv2', new Float32BufferAttribute(uv, 2));
-  return variant();
-}
-
 // Cloth shows both its sides. The shadow test starts a little off the side that
 // is seen, whichever way the piece was sewn. Satin shines along its threads. Where
 // a raised arm shears the weave the threads have no common direction, so the shine
@@ -212,8 +174,6 @@ export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, v
   material.onBeforeCompile = seenSide;
   if (paint) sole(material, cloth.size);
   material.userData.textile = weave;
-  let metal;
-  material.addEventListener('dispose', releaseVariant);
-  variants.set(material, () => metal ??= hardware(material, own));
+  takesHardware(material, own);
   return material;
 }

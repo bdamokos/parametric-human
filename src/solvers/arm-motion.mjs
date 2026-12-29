@@ -882,8 +882,13 @@ function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step =
   const w = new Float64Array(12);
 
   // First what each elbow angle would cost at each moment.
-  const tracks = { left: [], right: [] }, riding = [], poses = [], asked = [];
+  const tracks = { left: [], right: [] }, riding = [], poses = [], asked = [], unreachable = {};
   const track = (k, g, scene) => {
+    // A wrist fixed in the room can end up *inside* the neck as the
+    // shoulders turn. Report the worst shortfall at planning time, before
+    // playback, even when the arm has found a way around the torso.
+    if (!onJoint(g.asked) && g.circle.short > (unreachable[g.side]?.short ?? .001))
+      unreachable[g.side] = { at: time(k), short: g.circle.short };
     const cost = appraise(crew, g, scene);
     tracks[g.side].push({ k, circle: g.circle, weight: g.weight, bias: g.swivelBias, sign: g.arm.sign,
       costs: Float64Array.from({ length: choices }, (_, i) => cost(i * 2 * Math.PI / choices)) });
@@ -966,7 +971,7 @@ function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step =
   }
 
   return {
-    from, to,
+    from, to, unreachable,
     // Set the arms for this moment. The figure must already stand in its pose.
     solve(t) {
       if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');

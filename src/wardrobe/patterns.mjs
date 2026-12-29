@@ -1,20 +1,9 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
+import { has, namePattern, selected } from '../shared/pattern-selection.mjs';
 
-// Recipes retain the caller's names and options. Only the installers
-// that actually cut these patterns can cover another garment or change
-// its fit. A custom registry may reuse an ID or rename a built-in piece.
-const names = new WeakMap(), selections = new WeakMap();
-export function selectPatterns(recipe, registry) {
-  const selection = new Map();
-  for (const part of recipe.wardrobe ?? []) {
-    const id = names.get(registry?.get(part.id ?? part).install);
-    if (id) selection.set(id, part);
-  }
-  selections.set(recipe, selection);
-}
-export const selected = (recipe, id) => selections.get(recipe)?.get(id);
-export const has = (recipe, ...ids) => ids.some(id => selected(recipe, id) !== undefined);
+export { has, selected, selectPatterns } from '../shared/pattern-selection.mjs';
+
 export const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
 
 // So far the skin runs on under a neckline, in metres, `z` in front of the neck.
@@ -288,10 +277,16 @@ export function limbLength({ bones }, from, to, share) {
 }
 
 // The wrists that carry a watch, which a sleeve leaves free.
-export const watchedWrists = ({ accessories }) => new Set((accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
+const wristsWith = ({ accessories }, worn) => new Set((accessories ?? []).filter(a => worn.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
+export const watchedWrists = recipe => wristsWith(recipe, /watch$|^fitness_band$/);
+// The wrists with anything on them that a cuff has to go over.
+export const adornedWrists = recipe => wristsWith(recipe, /(watch|bracelet)$|^fitness_band$/);
 
 // A belt over the clothes holds the hem of a top in.
 export const belted = ({ accessories }) => (accessories ?? []).some(a => (a.id ?? a) === 'belt');
+
+// The wrists in a forearm cast. No cuff goes over one.
+export const castWrists = ({ accessories } = {}) => new Set((accessories ?? []).filter(a => (a.id ?? a) === 'cast').map(a => a.socket ?? 'wrist_l'));
 
 // Metres from the middle of the limb.
 export function limbRadius({ bones }, from, to) {
@@ -307,19 +302,24 @@ export function limbRadius({ bones }, from, to) {
 }
 
 // A belt seam or covered sleeve depends on what else is in the outfit,
-// including pieces installed later. Classify just the built-in patterns.
+// including pieces installed later. Classify just the built-in patterns: each
+// family includes its own when it loads, whichever others there are.
 const tops = [], coats = [], dyes = new Map();
 export function includePatterns(parts) {
   for (const [id, { slots, install }] of Object.entries(parts)) {
-    names.set(install, id);
+    namePattern(install, id);
     if (install.dye) dyes.set(id, install.dye);
     if (slots.includes('outerwear')) coats.push(id);
     if (slots.includes('top')) tops.push(id);
   }
   return parts;
 }
-export const coversTop = recipe => has(recipe, ...coats);
-export const hasTop = recipe => coversTop(recipe) || has(recipe, ...tops);
+const openly = (recipe, id) => Number(selected(recipe, id)?.open) > 0;
+// A coat hides the whole top unless it is worn open.
+export const coversTop = recipe => coats.some(id => has(recipe, id) && !openly(recipe, id));
+export const hasTop = recipe => has(recipe, ...coats, ...tops);
+// Anything over the top, open or closed.
+export const hasCoat = recipe => has(recipe, ...coats) || tops.some(id => openly(recipe, id));
 
 // What one sees of the top under an open coat.
 export function coverBeneath(recipe, { slot }) {
@@ -331,6 +331,7 @@ export function coverBeneath(recipe, { slot }) {
 export function ankleShare(recipe) {
   if (has(recipe, 'chelsea_boot')) return .72;
   if (has(recipe, 'hiking_boot')) return .75;
+  if (has(recipe, 'work_boot')) return .75;
   if (has(recipe, 'high_top')) return .80;
   return .895;
 }

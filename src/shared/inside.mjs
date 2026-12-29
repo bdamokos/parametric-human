@@ -4,11 +4,13 @@
 // pixel, seams, nostrils and collars get single dark dots that flicker with
 // every step. `centroid` asks for a point inside instead. Three.js writes
 // `varying` in all of its shaders, so it is enough to say what that means.
+import { isNamesake } from '../attach.mjs';
+
 const seen = new WeakSet();
 
 /** Light a material at points inside its triangles. Call it after whatever adds varyings of its own in front of the shader. */
 export function lightInside(material) {
-  if (seen.has(material) || !material.isMaterial || material.isShaderMaterial) return material;
+  if (seen.has(material) || !material.isMaterial || material.isShaderMaterial || isNamesake(material)) return material;
   seen.add(material);
   const { onBeforeCompile, customProgramCacheKey } = material, text = material.customProgramCacheKey();
   // Without a key of its own a material is known by the text of what changes its shader.

@@ -123,9 +123,9 @@ function frames(points, index) {
 
 // The cloth of a top round each shoulder in a raised arm, solved at fixed
 // turns of the shoulder as one sheet and blended between them. cut is that
-// sheet, a plain net of the whole pattern, with the stitches round each armhole as rings
-// where a sleeve is set in. levels holds, for each level of
-// detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
+// sheet, a plain net of the whole pattern, with the stitches round the armholes of a
+// soft top as rings. levels holds, for each level of detail, the shell and then every
+// mesh sewn to it. grips tells that the hem stays on the waist.
 export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, long, lifted = 0 }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
@@ -264,6 +264,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       part.mesh = levels[level][i];
       part.carry = skinned(part.mesh.geometry.attributes, part.ids);
       if (part.foot) part.foot.rest = skinned(shell, part.foot.stays);
+      // Cloth near an armpit unfolds there. A collar and the edges down the front, whose own folds may cross, stay as sewn.
+      if (!i) part.free = part.held.map((h, n) => .6 * (1 - smoothstep(h, 0, .5)) * smoothstep(part.points[3 * n] / net.pit.x, .45, .65));
       yield;
     }
     return parts.filter(part => part.ids.length);
@@ -324,6 +326,45 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     }
     return { out, own };
   }
+  // Draws stitches that pass through each other towards those around them, a
+  // little further out each time, until they lie in order. The blend with the
+  // turns beside this one presses a crease less far, and stitches that cross
+  // there need the same. More rounds than it takes leave them room. Each stitch moves as
+  // far as it is `free`, and none goes in towards the skin against the normals `lit`.
+  function* unfold(place, own, crossed, { faces, beside, twins }, free, lit) {
+    const loose = new Float64Array(beside.length), next = new Float64Array(place.length), far = [];
+    for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
+    for (let k = 0; k < next.length; k++) next[k] = own[k] + .8 * (place[k] - own[k]);
+    const loosen = ids => {
+      let any = false;
+      for (const n of ids) if (free[n]) { loose[n] = 1; any = true; }
+      return any;
+    };
+    let folded = loosen(crossed);
+    if (!loosen(tangled(next, far)) && !folded) return;
+    next.set(place);
+    const from = place.slice();
+    for (let round = 0; round < 5 || round < 9 && folded; round++) {
+      const share = .75 + .04 * round;
+      for (let ring = 0; ring < 2 + round; ring++) {
+        const last = loose.slice();
+        beside.forEach((near, n) => { for (const m of near) loose[n] = max(loose[n], min(1, share * last[m])); });
+      }
+      for (let pass = 0; pass < 12; pass++) {
+        for (const [n, same] of twins) if (loose[n]) {
+          const moved = [0, 1, 2].map(c => {
+            const here = place[3 * n + c], mean = beside[n].reduce((sum, m) => sum + place[3 * m + c], 0) / beside[n].length;
+            return here + free[n] * loose[n] * (mean - here) - from[3 * n + c];
+          });
+          const sink = min(0, moved.reduce((sum, d, c) => sum + d * lit[3 * n + c], 0));
+          for (const twin of same) for (let c = 0; c < 3; c++) next[3 * twin + c] = from[3 * n + c] + moved[c] - sink * lit[3 * n + c];
+        }
+        place.set(next);
+      }
+      folded = loosen(tangled(place, faces));
+      yield;
+    }
+  }
   // The moves of all meshes of a level.
   function* bakeAll(parts, ...solved) {
     const moves = [];
@@ -346,7 +387,11 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       }
       for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
       const crossed = tangled(place, faces);
-      if (!crossed.size || again) break;
+      if (!crossed.size || again) {
+        yield* unfold(place, own, crossed, shell.knots, shell.free, shell.carry(solved[2], shell.light, new Float64Array(place.length), true));
+        for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
+        break;
+      }
       const near = new Set(crossed);
       for (let ring = 0; ring < 3; ring++) for (const n of [...near]) for (const m of beside[n]) near.add(m);
       for (const n of near) for (const twin of twins.get(n)) kept[twin] = 1;
@@ -390,8 +435,9 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       // The arm goes up ahead of the body and outwards, as one lifts it.
       const { start } = source, end = reachable(corner, !side), spin = (end[2] - start[2] + 540) % 360 - 180, level = wanted;
       const way = part => source.turn([start[0] + part * (end[0] - start[0]), start[1] + part * (end[1] - start[1]), start[2] + part * spin]);
-      const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
-        ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part))));
+      const rise = fabric.relaxedSquash ? source.along.clone().applyQuaternion(way(1)).y : 1;
+      const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, rise, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
+        ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part)), rise));
       const joints = source.frames(way(far)), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
       function* lay(level) { moved[level] = yield* bakeAll(tied[level], solved, plain, joints, work.points); }
       yield* lay(level);

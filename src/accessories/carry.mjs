@@ -663,20 +663,23 @@ function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper
     out[i].addScaledVector(along[i], -out[i].dot(along[i])).normalize();
     return { p: centre, out: out[i], across: along[i].clone().cross(out[i]), along: along[i], half: half * taper(i / (count - 1)), thick: thick * thin(i / (count - 1)) };
   });
-  const raise = frames.map(({ p: centre, across, out: n, half: w }) => {
-    let most = 0;
-    for (const k of [-1, -.5, 0, .5, 1]) {
-      map.locate(q[0].copy(centre).addScaledVector(across, k * w), at);
-      const sink = map.read(at[0], at[1]) + lift - at[2];
-      if (sink > 0) most = Math.max(most, sink * Math.max(.3, map.ray(at[0], at[1], ray).dot(n)));
-    }
-    return Math.min(most, .02);
-  });
-  const high = raise.map((_, i) => Math.max(...raise.slice(Math.max(0, i - 2), i + 3)));
-  frames.forEach((f, i) => {
-    const near = high.slice(Math.max(0, i - 2), i + 3);
-    f.p.addScaledVector(f.out, Math.max(raise[i], near.reduce((a, b) => a + b, 0) / near.length));
-  });
+  const emerge = lift => {
+    const raise = frames.map(({ p: centre, across, out: n, half: w }) => {
+      let most = 0;
+      for (const k of [-1, -.5, 0, .5, 1]) {
+        map.locate(q[0].copy(centre).addScaledVector(across, k * w), at);
+        const sink = map.read(at[0], at[1]) + lift - at[2];
+        if (sink > 0) most = Math.max(most, sink * Math.max(.3, map.ray(at[0], at[1], ray).dot(n)));
+      }
+      return Math.min(most, .02);
+    });
+    const high = raise.map((_, i) => Math.max(...raise.slice(Math.max(0, i - 2), i + 3)));
+    frames.forEach((f, i) => {
+      const near = high.slice(Math.max(0, i - 2), i + 3);
+      f.p.addScaledVector(f.out, Math.max(raise[i], near.reduce((a, b) => a + b, 0) / near.length));
+    });
+  };
+  emerge(lift);
   // An arm at the side presses a strap that spans a hollow back onto the body.
   const press = frames.map(({ p: centre, across, out: n, half: w, thick: t }) => {
     let drop = 0, room = .05;
@@ -692,16 +695,23 @@ function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper
     const near = firm.slice(Math.max(0, i - 4), i + 5), drop = near.reduce((a, b) => a + b, 0) / near.length;
     f.p.addScaledVector(f.out, -Math.min(press[i][1], Math.max(drop, press[i][0])));
   });
+  // A strap pressed in from far off also slides along the body, and lands where that is fuller.
+  emerge(.0024);
   return frames;
 }
 
-// A loose end that hangs from a frame of a strap, close to the body.
+// A loose end that hangs from a frame of a strap, close to the body. On a round
+// flank its two edges would go in where its middle just clears.
 function dangle(map, from, length, { count = 14, half, thick }) {
-  const p = from.p.clone(), at = [0, 0, 0], ray = point(), fall = from.along.clone();
+  const p = from.p.clone(), at = [0, 0, 0], ray = point(), side = point(), fall = from.along.clone(), across = from.across;
   const points = Array.from({ length: count }, (_, i) => {
     if (i) p.addScaledVector(fall.lerp(point(0, -1, 0), .35).normalize(), length / (count - 1));
+    let sink = 0;
+    for (const [k, room] of [[-1, .003], [0, .01], [1, .003]]) {
+      map.locate(side.copy(p).addScaledVector(across, k * half), at);
+      sink = Math.max(sink, (map.read(at[0], at[1]) + room - at[2]) / (k ? Math.max(.3, map.ray(at[0], at[1], ray).dot(from.out)) : 1));
+    }
     map.locate(p, at);
-    const sink = map.read(at[0], at[1]) + .01 - at[2];
     if (sink > 0) p.addScaledVector(map.ray(at[0], at[1], ray), sink);
     return p.clone();
   });
@@ -1423,3 +1433,6 @@ export const catalog = [
     { at: 'chest', offset: [0, -.1, 0], az: 28, el: 4, height: .72, outfit: 'jacket', hair: cropped },
     { at: 'chest', offset: [0, -.16, -.2], az: 160, el: 10, height: .42, outfit: 'jacket', hair: cropped }),
 ];
+
+// The arm sling hangs from the same kind of strap.
+export { columns, contour, cord, crestOf, frameAt, layer, lay, outline, ribbon, seat, surface, trace, wearer };

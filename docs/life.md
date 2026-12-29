@@ -20,7 +20,7 @@ function draw(seconds) {
 
 Pass the original `pose` on every frame to avoid accumulating offsets. `sample` leaves it unchanged and returns `{ pose, breath, shift, sway, attention }`. Hip `shift` is in metres and `sway` in degrees. `seed` accepts a string or number.
 
-Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The ribcage follows a sixth of a second later and the head after that, and both go less than half as far, so the shoulders slope against the hips. Both soles stay flat on the spot. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
+Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The ribcage follows a sixth of a second later and the head after that, and both go less than half as far, so the shoulders slope against the hips. Both soles stay flat on the spot. At rest the hips are 4 cm ahead of the ankles, with the trunk upright above them, because people hang a little forward on their calves. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
 
 - `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. With `standing` the default is 1.2, and the hips drop further. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
 - `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
@@ -43,7 +43,9 @@ const standing = planStanding(human, { seed: 12 });
 const idle = createIdleLife({ seed: 12, standing });
 ```
 
-The same seed always stands the same way: how far apart the feet are, how much they turn out, which one is ahead, the leg that likes to carry, how each arm hangs and where the head goes. `standing.feet` holds the place and turn of each foot, against where it is at rest. The soles stay there, flat on the ground, while the weight moves.
+The seed chooses how far apart the feet are, how much they turn out, which one is ahead, the leg that likes to carry, how each arm hangs and where the head goes. `standing.feet` gives the starting place and turn of each foot relative to rest.
+
+On level ground a long wait brings a small step every minute or two. The weight goes over the supporting leg first. The other foot lifts a few centimetres and settles a little farther forward or back. It stays there until the next step. `standing.change` gives the foot (`side`), first lift time (`at`), `duration` and `period` in seconds, and the offsets `x`, `z` and `lift` in metres. Give the plan a ground surface or place either foot explicitly to keep the feet planted. Setting `restlessness: 0` on the idle life also stops the step.
 
 `uses` says how many things the hands do now and then, 2 by default, or names them. `planStanding` picks what suits the clothes and the bag:
 
@@ -123,6 +125,7 @@ Name one of them as `hands` to choose it. `legs` takes one of these:
 | `split` | One foot ahead, the other tucked back |
 | `tucked` | Both feet back under the seat |
 | `ankles` | The ankles crossed, not picked with a skirt |
+| `knee_over_knee`, `ankle_over_knee` | One leg over the other, never picked by a seed. See [crossed legs, desks and sofas](sitting.md) |
 | `together` | The knees together, most often with a skirt |
 | `wide` | The knees apart, not picked with a skirt |
 
@@ -209,7 +212,9 @@ function draw(seconds) {
 }
 ```
 
-A hand to the ear, the cheek, the hair or the glasses belongs on the head. The head moves as the figure breathes, shifts its weight and leans into the reach, so a point in the room that was beside the ear can end up inside the neck, and the arm jumps. Give such a target `frame: 'head'`, with the place and the directions in the space of that joint:
+Check `arms.unreachable` before playback. For a wrist target fixed in the room, the arm may have to bend farther than the elbow allows. For each affected side (`left` or `right`) the plan reports the largest shortfall over a millimetre as `{ at, short }`, in seconds and metres. Move that target farther from the shoulder and plan again. Playing through the shortfall can make the elbow jump.
+
+A hand to the ear, the cheek, the hair or the glasses belongs on the head. The head moves as the figure breathes, shifts its weight and leans into the reach, so a point in the room that was beside the ear can end up inside the neck. Give such a target `frame: 'head'`, with the place and the directions in the space of that joint.
 
 ```js
 human.setPose({});
@@ -294,7 +299,7 @@ function steadyTarget(seconds, [x, y, z]) {
 
 - **Stance.** The place of the feet follows [McIlroy and Maki (1997)](https://doi.org/10.1016/S0268-0033%2896%2900040-X): 17 cm between the heels and 14° between the feet on average over 262 people, with wide differences from one to the next. People who wait stand less evenly than people who are measured, so here it is 19 cm and 23°. That the weight mostly rests on one leg, and which, varies as much: in 15 minutes of relaxed standing it was shared unevenly by 33 % on average in women and 17 % in men ([Prado-Rico and Duarte 2019](https://pubmed.ncbi.nlm.nih.gov/31088256/), [Prado-Rico 2015](https://teses.usp.br/teses/disponiveis/39/39132/tde-11052015-103821/en.php)). How arms hang and what hands do are drawn from looking at people. No measurements were found.
 - **Sitting.** The pelvis rolls back and the lower back loses most of its hollow, as in [50 adults measured standing and sitting](https://doi.org/10.1007/s00776-012-0281-1). How far knees are apart, where feet go and what hands do are drawn from looking at people.
-- **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
+- **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That the centre of mass rests 4.8 cm ahead of the ankles and the hips 6.2 cm follows [Hasegawa (2017)](https://doi.org/10.1111/joa.12586), 136 adults on a force plate. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
 - **Breathing.** Means and standard deviations of 15 seated men ([PMC5300799](https://pmc.ncbi.nlm.nih.gov/articles/PMC5300799), Table 3). The chest moves within one standard deviation above the mean, so that a breath shows through a shirt.
 - **Walking.** `planFootsteps` over 4.3 km against ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).
 - **Hands.** Physiological tremor lies between 7 and 11 Hz ([Lakie et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4594250/)). Its size of about 0.07 mm and the slower drift of about 1 mm are animation choices.
@@ -357,11 +362,20 @@ function dispose() {
 }
 ```
 
-The [facial score](facial-expression.md) supplies morphs, blink rate, head motion and gaze. `idle.sample` converts the score’s positive-up gaze pitch and leaves the smile to the score. For automatic breathing, omit `breath` and pass `exertion` and `arousal` to `idle.sample`. It incorporates gasp, laugh, yawn and sigh cues.
+The [facial score](facial-expression.md) supplies morphs, blink rate, head motion and gaze. `idle.sample` converts the score’s positive-up gaze pitch and leaves the smile to the score. For automatic breathing, omit `breath` and pass `exertion` and `arousal` to `idle.sample`, as numbers that stay the same or [over time](#timing-and-units). It incorporates gasp, laugh, yawn and sigh cues.
 
 ### Timing and units
 
-`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns, and `breathDepth` scales the excursions. Idle motion varies the rate and depth of its own breaths.
+`sampleBreathing(seconds, state)` samples the breath and the pulse at any second. `exertion` and `arousal` clamp to 0–1. For levels that change, pass a timeline or a function of seconds instead of a number:
+
+```js
+const exertion = [{ at: 0, value: 0 }, { at: 20, value: .8 }, { at: 60, value: .8 }, { at: 180, value: 0 }];
+human.setPose(idle.sample(90, { exertion }).pose);
+```
+
+A timeline goes straight from one entry to the next and holds its ends. Both forms add up the rate from second 0, so breath and pulse speed up and slow down without a jump, and every second can be sampled by itself. Keep one function for the whole scene, since its sums are kept with it, and give it seconds within a day of 0. A number that differs from call to call belongs in `stepBreathing`: here it would rephase the whole performance.
+
+Optional `breathPhase` and `pulsePhase` override the clocks in turns, `breathOffset` moves the breath on by a share of a turn, and `breathDepth` scales the excursions. Idle motion varies the rate and depth of its own breaths.
 
 | Output | Units |
 | --- | --- |
@@ -371,13 +385,35 @@ The [facial score](facial-expression.md) supplies morphs, blink rate, head motio
 | `abdomen`, `chest`, `lift` | Metres |
 | `jolt` | Metres. How far a burst of laughter tosses the shoulders |
 
-For changing effort, `stepBreathing(previous, dt, state)` integrates successive rates without restarting the cycle. Pass current inputs at each step. To seek, supply a known phase or replay rate changes.
+For effort that is only known as it happens, `stepBreathing(previous, dt, state)` integrates successive rates without restarting the cycle. Pass current numbers at each step.
 
 `solveSoftTissue(skeleton, state, dt)` reads the posed spine and its inverse bind. `state.acceleration` accepts a world-space triple or `Vector3` in m/s² excluding gravity. The result gives torso-relative `offset` (m) and `velocity` (m/s). Keep `state.previous` per figure for damping. Missing history, zero `dt` or a gap over two seconds resets the sample to equilibrium.
 
 `createTissueMotion(meshes)` fits one layer per mesh after assembly. Include both LODs and any close-fitting skinned garments. Call `apply(breath, soft)` after posing, `apply()` to clear offsets and `dispose()` before disposing the figure. `soft` is optional.
 
 The layer requires an upright bind pose and relative morphs. Only the position buffer changes. The layer leaves normals unchanged and skips clothing collisions.
+
+### Getting the breath back
+
+After a run or a flight of stairs, breath and heartbeat fall quickly at first and then slowly. `planRecovery` lays out the breaths one by one, and `sampleRecovery` gives the breath at any second, for scrubbing and for offline frames.
+
+```js
+import { planRecovery, sampleRecovery } from 'parametric-human/solvers';
+
+const recovery = planRecovery({ exertion: .9, at: 4, seed: 7 }); // the effort ends at second 4
+function catchBreath(seconds) {
+  const breath = sampleRecovery(recovery, seconds);
+  human.setPose(idle.sample(seconds, { pose: { ...pose, morphs: { ...pose.morphs, ...breath.morphs } }, breath }).pose);
+}
+```
+
+- `exertion` from 0 to 1 is how hard it was. Up to second `at` the figure goes on breathing at that rate.
+- `fitness` from 0 to 1 is how quickly somebody recovers. 0.5 is ordinary, 1 takes half as long and 0 half as long again.
+- Now and then a deep breath with a long way out comes between the others, less often as the breath calms. `sighs` scales how many, up to 3, and 0 leaves them out. `seed` picks the breaths.
+- `sampleRecovery` returns the outputs [above](#timing-and-units), `exertion`, what is left of the effort, for [`sampleBloodFlow`](skin.md#blood), `slump` from 0 to 1, how far a spent body hangs forward, which `createIdleLife` adds to the trunk and shoulders, and `sigh`, true during a deep breath. Its `morphs` open the mouth while the nose is not enough. The shoulders and the upper chest work hard at first and hand over to the belly.
+- `recovery.end` is the second from which the breath is at rest. The plan is plain data.
+
+After hard exercise adults were down to 1/e of the extra ventilation in 125 ± 37 s ([Armon and others 1991](https://doi.org/10.1203/00006450-199104000-00007)) and of the extra heartbeats in 66 ± 12 s, best described by two exponentials with 44 and 120 s ([Joseph and others 2023](https://ijpp.com/exponential-modelling-of-heart-rate-recovery-after-a-maximal-exercise/)). The figure takes 124 and 66 s. The size and number of the deep breaths are animation choices.
 
 ## Estimate local compression
 

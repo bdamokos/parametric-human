@@ -6,7 +6,7 @@
 // further out. The jaw target alone would drag them down and in, and a laugh
 // would look like a shout.
 import { finish } from '../shared/pose-grid.mjs';
-import { smooth } from './lips.mjs';
+import { smooth } from './chart.mjs';
 
 const { abs, max, min, sqrt } = Math;
 // Targets that drop the jaw, and how far as a share of the first.
@@ -14,6 +14,9 @@ const JAWS = Object.entries({ jaw_open: 1, expr_jaw_drop: .55, expr_lip_part: .1
 // Lips that close, fold or push forward are not free to part.
 const BUSY = ['expr_lip_seal', 'expr_lip_tuck', 'expr_lip_press', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lip_pucker'];
 const FELT = 'expr_smile_duchenne';
+// The laugh target holds the movement left over after a full felt smile.
+// Only refit the cheek to the extent that both are present.
+export const broadLaugh = weights => min(weights[FELT] ?? 0, weights.expr_laugh ?? 0);
 const HOLD = .8;         // share of the drop that a full smile takes back at the corner
 const SPREAD = 1.3;      // millimetres that the corners go further out on an open jaw, and as much back
 const RAISE = 2.7;       // millimetres that the edge of the upper lip rises to bare the teeth

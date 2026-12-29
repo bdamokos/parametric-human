@@ -6,8 +6,7 @@ import { REACH } from './peeling.mjs';
 
 const f = x => Number(x).toFixed(5), v3 = list => 'vec3(' + list.map(f).join() + ')';
 
-const vertexHead = 'attribute vec4 skinSun; varying vec4 vSkinSun;\n';
-const vertexBody = 'vSkinSun = skinSun;\n';
+const vertexHead = 'varying vec4 vSkinSun;\n', vertexBody = 'vSkinSun = skinBurn();\n';
 
 const fragmentHead = `
 // Redness, tan, distance to the edge of the clothes in units of its softness, how burnt.
@@ -31,7 +30,7 @@ const colour = `
 {
   vec3 sunX = dFdx(vSkinPlace.xyz), sunY = dFdy(vSkinPlace.xyz);
   // Unevenness a few centimetres and a few millimetres wide.
-  vec4 wide = skinTile(skinMarks, skinSides(${f(5.1 * MARKS)}, skinSeed.yzx, sunX, sunY)), near = skinTile(skinMarks, skinSides(${f(1.3 * MARKS)}, skinSeed.zxy, sunX, sunY));
+  vec4 wide = skinMarks(skinSides(${f(5.1 * MARKS)}, skinSeed.yzx, sunX, sunY)), near = skinMarks(skinSides(${f(1.3 * MARKS)}, skinSeed.zxy, sunX, sunY));
   float edge = vSkinSun.z + 1.5 * (wide.z - 0.5) + 0.7 * (near.w - 0.5);
   // Clothes shift during the day, so a faint border runs along the line.
   sunIn = 0.86 * smoothstep(-1.0, 1.0, edge) + 0.14 * smoothstep(-4.5, 3.0, edge);

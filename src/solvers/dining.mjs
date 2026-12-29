@@ -4,6 +4,26 @@ import { planFootsteps } from './footstep-pose.mjs';
 import { finite, handSide } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 
+function purchaseFood(human, object, options, sign) {
+  const [handle] = object.handles;
+  const turns = handle.yawDeg === undefined && handle.style === 'pinch' && handle.point === undefined
+    ? [0, -15, 15, -30, 30, -45, 45] : [0];
+  let first;
+  for (const degrees of turns) {
+    // Both pads can turn about a round food without changing the purchase.
+    // Try the closest bearings if the wrist runs out of sideways travel.
+    const candidate = degrees
+      ? { ...object, handles: [{ ...handle, yawDeg: sign * degrees }] } : object;
+    try {
+      return planManipulation(human, candidate, options);
+    } catch (error) {
+      if (!(error instanceof RangeError) || !error.message.startsWith('No reachable grip for ')) throw error;
+      first ??= error;
+    }
+  }
+  throw first;
+}
+
 export function planDining(human, object, options = {}) {
   checkObjectOptions(options, ['hand', 'mode', 'seatY', 'tableY', 'pose', 'position', 'walk']);
   const { hand = 'right', mode = 'standing', seatY = .45, tableY, position, walk } = options;
@@ -43,6 +63,8 @@ export function planDining(human, object, options = {}) {
   const supportX = motion.course ? Math.max(.22, .32 * reach) : .32 * reach;
   const supportPoint = seated && object.handles.length === 1
     ? new Vector3(chest.x - sign * supportX, table, chest.z + .7 * reach) : undefined;
-  const plan = planManipulation(human, object, { hand, position: origin, pose, route, supportPoint });
+  const settings = { hand, position: origin, pose, route, supportPoint };
+  const plan = motion.handheld && object.handles.length === 1
+    ? purchaseFood(human, object, settings, sign) : planManipulation(human, object, settings);
   return { ...plan, object, tableY: walking ? undefined : table, route };
 }

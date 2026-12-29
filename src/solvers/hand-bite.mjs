@@ -16,7 +16,7 @@ export function handBite(motion, part, hand, ease) {
   if (!part) throw RangeError('A bite taken by hand needs a part with a bite length');
   const s = hand === 'right' ? -1 : 1, chew = chewing('hand', 1, ease);
   const cut = (part.center?.[1] ?? 0) + part.height / 2 - part.bite;
-  // Upright in the fist, tipped towards the diner. At the mouth the end
+  // Upright between the pads, tipped towards the diner. At the mouth the end
   // points straight in between the teeth, from the side of the hand.
   const start = turned(X, -.30).premultiply(turned(Z, .16 * s));
   const end = turned(X, -1.15).premultiply(turned(Y, .15 * s));
@@ -38,13 +38,17 @@ export function handBite(motion, part, hand, ease) {
       const seal = ease((close - TEAR - .05) / (SHUT - TEAR - .07)) * (1 - ease((t - swallowed) / .3));
       const rotation = start.clone().slerp(end, travel), along = Y.clone().applyQuaternion(rotation);
       const idle = ease((close - LEAVE - .45) / (BACK - .30));
+      const settle = ease((close - LEAVE - BACK) / .70);
       rotation.slerp(turned(lying, 1.05 + .07 * Math.sin(1.07 * t) + .04 * Math.sin(1.9 * t + 1)), idle);
+      rotation.multiply(turned(Y, .14 * s * settle));
       const whole = rotation.clone();
       // Pull down and away and twist, until the last of the crust lets go.
       const tug = along.multiplyScalar(-.036 * pull).add(new Vector3(0, -.014 * pull, 0));
       rotation.multiply(turned(Y, .32 * s * pull)).premultiply(turned(X, .16 * pull));
-      const offset = new Vector3(s * .012, .012, 0).lerp(aside, idle).multiplyScalar(1 - travel)
+      const offset = new Vector3(s * .012, .030, 0).lerp(aside, idle).multiplyScalar(1 - travel)
         .addScaledVector(new Vector3(s * .020, .050, -.012), 4 * travel * (1 - travel));
+      offset.y += .008 * idle * (1 - settle);
+      offset.z -= .014 * settle;
       return {
         approach: travel, ready, bow: 1, gape, wide: 1 - sunk, strip: 0, jaw, sway, clench, cheek, full, swallow, seal, handheld: true,
         // The head holds against the pull and nods once as the food gives.

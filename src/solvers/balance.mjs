@@ -2,7 +2,7 @@
 // sways. No Three.js. Metres, newtons, seconds, radians, in the frame of the
 // body: +X left, +Z forward, the origin between the feet at the start.
 // Method and sources: docs/passengers.md.
-import { gravity } from './push-force.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
 import { table } from './rolling.mjs';
 import { draw } from '../shared/seeded.mjs';
 
@@ -114,8 +114,17 @@ function against(outline, x, z) {
 // `manner` comes from `mannerOf`. Feet go ahead as far as `room`. The
 // result can be read at any time in any order.
 export function planBalance(options) {
+  const field = resolveGravity(options.gravity).vector, down = floorGravity(field);
+  if (down < 1e-5) throw new RangeError('Ground balance requires gravity into the floor. Use a free-float locomotion plan for weightlessness.');
+  if (field.x || field.z) {
+    const { motion } = options;
+    options = { ...options, motion: t => {
+      const { x = 0, z = 0, ...rest } = motion(t);
+      return { ...rest, x: x - field.x, z: z - field.z };
+    } };
+  }
   const { motion, duration, holds } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
-  const attempt = (changes, way) => { try { return { plan: balance(options, changes, way) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
+  const attempt = (changes, way) => { try { return { plan: balance(options, changes, way, down) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
   // Who has both hands on something is taken along by the push, or less so if that would
   // take a step.
   if (holds?.length) for (const easy of holds.length > 1 ? [1, .6, .3] : [1]) { const { plan } = attempt([], { easy }); if (plan && !plan.steps.length) return plan; }
@@ -136,15 +145,15 @@ export function planBalance(options) {
   return best.plan;
 }
 
-function balance({ motion, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity }, changes, { hurry, easy } = {}) {
+function balance({ motion, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity }, changes, { hurry, easy } = {}, down) {
   const ankle = ANKLE.rate * (easy ? manner.pace : 1);
-  const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = gravity / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
+  const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = down / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
   const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
   // Two hands share the work.
   const total = holds.reduce((sum, h) => sum + h.share, 0), taken = Math.min(MOST, total) * (easy ? manner.hands : 1), part = holds.map(h => h.share * taken / total);
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
   const inside = { heel: shoe.heel + EDGE, toe: shoe.toe - EDGE, half: shoe.half - EDGE / 2 }, middle = f => [(f.left.x + f.right.x) / 2, (f.left.z + f.right.z) / 2 + (shoe.heel + shoe.toe) / 2];
-  let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), goal = home, over = OVER.step, move = null, calm = Infinity, made = 0, inner = 0;
+  let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), goal = home, over = OVER.step, move = null, calm = Infinity, partial = false, made = 0, inner = 0;
   const c = [...home = [...home]], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
   // How far the feet have gone from their first places, in the middle of both.
   // The body leans from there.
@@ -199,6 +208,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], manne
         goal = middle(now); over = move.back ? OVER.back : OVER.step;
         // More of the weight stays on the foot that caught it.
         if (!move.back && !holds.length) goal[0] += .3 * (move.to.x - goal[0]);
+        partial = !holds.length && move.back && !partial && Math.hypot(...felt) >= .5;
         move = null; calm = t;
       }
       // A new push puts off the way back.
@@ -222,7 +232,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], manne
         const [later, further] = changes[made++] ?? [0, 0], lift = t + (t - calm < .5 && out.gap > (hurry ? 0 : .1) ? .12 : STEP.ready) + later;
         move = { side: null, from: null, to: null, lift, land: lift + STEP.air, further };
       }
-      else if (t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < STEP.lasting && Math.hypot(known[0] - felt[0], known[1] - felt[1]) < .3 && (move = giveBack(now, feet, t, Math.hypot(...felt) < .5 ? null : p))) {
+      else if (t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < STEP.lasting && Math.hypot(known[0] - felt[0], known[1] - felt[1]) < .3 && (move = giveBack(now, feet, t, Math.hypot(...felt) < .5 ? null : p, partial && t < duration - 1.5 && steady(motion, t, a)))) {
         const other = now[move.side === 'left' ? 'right' : 'left'];
         goal = [other.x, other.z + (shoe.heel + shoe.toe) / 2]; over = OVER.back / 2;
       }
@@ -274,12 +284,25 @@ function catching(now, side, { x, v, floor, pushed, rate, inside, shoe, room, fu
   return { move: { side, from, to, air }, cost: Math.hypot(to.x - from.x, to.z - from.z) + 5 * short + .1 * loaded + .3 * again };
 }
 
+// Only take a second step inwards when there is time to put weight on
+// it before the motion of the floor changes again.
+function steady(motion, t, [x, z]) {
+  for (let i = 1; i <= 6; i++) {
+    const next = motion(t + i / 4);
+    if (Math.hypot((next.x ?? 0) - x, (next.z ?? 0) - z) > .12) return false;
+  }
+  return true;
+}
+
 // Feet that stay too far apart when it is quiet again: one goes to the other, the
 // one that brings the body nearer to its first place. In a push that lasts the
 // one with less weight comes a part of the way. `p` is where the weight is then,
 // and such a step is quicker.
-function giveBack(now, feet, t, p) {
-  if (Math.abs(now.left.x - now.right.x) < STEP.wide && Math.abs(now.left.z - now.right.z) < STEP.long) return null;
+function giveBack(now, feet, t, p, partial) {
+  // If the push stays even for a second settling period, shorten the
+  // stance once more, leaving some extra width for the next change.
+  const follow = partial && p && Math.hypot(...['x', 'z'].map(k => now.left[k] - now.right[k] - feet.left[k] + feet.right[k])) > .09;
+  if (!follow && Math.abs(now.left.x - now.right.x) < STEP.wide && Math.abs(now.left.z - now.right.z) < STEP.long) return null;
   const ways = ['left', 'right'].map(side => {
     const other = side === 'left' ? 'right' : 'left', back = p ? STEP.closer : 1, to = { yaw: feet[side].yaw };
     for (const key of ['x', 'z']) to[key] = now[side][key] + back * (now[other][key] + feet[side][key] - feet[other][key] - now[side][key]);

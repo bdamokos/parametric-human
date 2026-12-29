@@ -352,3 +352,14 @@ for (const file of files.filter(f => f.startsWith('male'))) test(file + ' crosse
   t.after(() => human.dispose());
   crosses(human, [['shoulder', 0, 0], ['across', .1, .1]], { give: .015 });
 });
+
+test('planning flags a room target that falls inside the bent arm before playback', () => {
+  const human = assembleHuman(syntheticHuman());
+  try {
+    human.setPose({ surfaceY: 0 });
+    const shoulder = human.bones.upperarm_l.getWorldPosition(new Vector3());
+    const plan = planArmMotion(human.skeleton, () => ({ left: { position: shoulder } }), { to: .25, spine: false });
+    assert.ok(plan.unreachable.left.short > .04);
+    assert.ok(plan.unreachable.left.at >= 0 && plan.unreachable.left.at <= .25);
+  } finally { human.dispose(); }
+});

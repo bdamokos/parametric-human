@@ -1,13 +1,17 @@
 // What people do with their hands and eyes while they wait. A plan decides it
 // once, from the outlines, so nobody reaches into the one ahead.
-import { sampleMotorNoise } from './motor-variability.mjs';
+import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
+import { mixSeed } from '../shared/random.mjs';
+import { keyOf } from '../shared/seeded.mjs';
 import { HANDLING } from './bag.mjs';
 import { outlineGap } from './outline.mjs';
-import { mayMeet, outlineAt, TICK } from './track.mjs';
+import { REST } from './standing.mjs';
+import { mayMeet, outlineAt, swayingAt, TICK, walkAt } from './track.mjs';
 import { known, smoothstep as ease } from './vectors.mjs';
 
 // Even numbers from 0 to 1 for a seed and a place in the list.
 const draw = (seed, channel, at = 0) => (1 + Math.tanh(1.1 * sampleMotorNoise(37.7 * at, { seed, channel }).value)) / 2;
+const habitsOf = seed => mixSeed(keyOf(seed), 25);
 
 // Seconds in which hands come together and part, and the smallest gap to
 // anybody else that such a stance leaves, in metres.
@@ -26,6 +30,8 @@ const LONG = { phone: [14, 40], hands: [8, 24] }, LEAST = 3.2;
 const WATCH = 3.6, PEEK = 2.8;
 // How far the shoulders turn and the trunk leans for a look past the line.
 const TURN = .24, TILT = .17;
+// How far the hips go to that side too, in metres, for somebody with `leans`.
+const ASIDE = .04;
 
 /**
  * Where both hands are in a stance, in metres from the middle of the hips,
@@ -48,15 +54,16 @@ export function handsOf(kind, side, { trunk, hips, arm, forearm }, alone) {
 // their bag down or to take it up.
 export function standing({ walks, from, until }, i, duration) {
   const { start, plan, late, sets } = walks[i], next = walks[i + 1];
-  return [start === -Infinity ? Math.max(0, from) : start + plan.duration + (late?.(Infinity) ?? 0) + (sets ? HANDLING : 0), Math.min(next ? next.start - (next.bag === 'carry' ? HANDLING : 0) : duration, until)];
+  return [start === -Infinity ? Math.max(0, from) : start + plan.duration + (late?.(Infinity) ?? 0) + (sets ? HANDLING : 0), Math.min(next ? next.start - (next.bag === 'carry' || next.sets ? HANDLING : 0) : duration, until)];
 }
 
-// The times at which somebody stands, with short steps in between.
+// The times at which somebody stands, with short steps in between. Whoever takes
+// a bag up needs a hand for it. Whoever nudges one frees both arms for balance.
 function stands(track, duration) {
   const list = [];
   track.walks.forEach(({ plan }, i) => {
     const [a, b] = standing(track, i, duration), { x, z } = plan.targetPos, last = list.at(-1);
-    if (last && Math.hypot(x - last.x, z - last.z) < SHORT) Object.assign(last, { b, x, z });
+    if (last && !track.person.lifts && !track.person.bag && Math.hypot(x - last.x, z - last.z) < SHORT) Object.assign(last, { b, x, z });
     else if (b > a) list.push({ a, b, x, z });
   });
   return list;
@@ -70,27 +77,35 @@ function worthwhile(tracks, a, b) {
   for (let k = a; k <= b; k++) if (k === b || !(k % STILL) || walks.some(([from, until]) => k >= from && k <= until)) ticks.push(k);
   return ticks;
 }
-// Whether somebody else is closer than `CLEAR` at one of the ticks.
+// Whether somebody else is closer than `CLEAR` at one of the ticks, with
+// everybody over the middle between their feet or where the weight takes them.
+// Two who sway towards each other come up to `SWAYS` closer.
+const SWAYS = .3;
 function crowded(track, near, ticks) {
   return ticks.some(k => {
     const own = outlineAt(track, k);
     return own && near.some(other => {
       const parts = outlineAt(other, k);
-      return parts && mayMeet(own, parts, CLEAR) && outlineGap(own, parts, CLEAR) < CLEAR;
+      if (!parts || !mayMeet(own, parts, CLEAR + SWAYS)) return false;
+      return outlineGap(own, parts, CLEAR) < CLEAR || outlineGap(swayingAt(track, k), swayingAt(other, k), CLEAR) < CLEAR;
     });
   });
+}
+function forget({ placed }, ticks) {
+  for (let k = ticks[0]; k <= ticks.at(-1); k += .5) placed.delete(k);
+  placed.delete(ticks.at(-1) + .5);
 }
 
 // Add something to a list of a track if nobody comes too close for it.
 function fits(track, near, list, wait) {
-  const ticks = worthwhile([track, ...near], Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK)), forget = () => { for (let n = ticks[0]; n <= ticks.at(-1); n++) track.placed.delete(n); };
+  const ticks = worthwhile([track, ...near], Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK));
   // Whoever reads a phone may be drawn without one.
   for (const way of new Set([withoutPhone(wait), wait])) {
     list.push(way);
-    forget();
+    forget(track, ticks);
     if (crowded(track, near, ticks)) {
       list.pop();
-      forget();
+      forget(track, ticks);
       return false;
     }
     if (way !== wait) list.pop();
@@ -130,13 +145,15 @@ export function planWaits(tracks, duration, to) {
   tracks.forEach((track, i) => {
     const { person } = track, { outline, seed = i, hand, support, bag, waits: allowed } = person;
     track.waits = [];
+    const own = habitsOf(seed);
+    track.attention = { every: 6 + 5 * draw(own, 0), reach: .75 + .5 * draw(own, 1), chance: .52 + .42 * draw(own, 2), linger: .4 + 1.2 * draw(own, 3) };
     if (allowed) known(Object.fromEntries(allowed.map(kind => [kind])), ALL, '`waits`');
     // Who belongs together stands close, and minds no hand.
     const near = tracks.filter((other, j) => j !== i && Math.abs(j - i) < 9 && other !== track.mate && other.mate !== track);
     planHands();
     planPeeks(track, near, duration, to, seed);
     function planHands() {
-      const busy = support?.hand ?? (outline.things?.some(({ trail }) => trail) ? hand : null);
+      const busy = support?.hand ?? (person.place || outline.things?.some(({ trail }) => trail) ? hand : null);
       if (outline.rides || outline.grips || allowed && !allowed.length) return;
       const { trunk, hips } = outline, back = trunk.z - trunk.r < hips.z - hips.r - .06 || outline.things?.some(({ boxes }) => boxes.some(([low]) => low[2] < -.2));
       // A bag gets lifted with one hand, so the other one has the phone.
@@ -170,24 +187,26 @@ export function planWaits(tracks, duration, to) {
   });
 }
 
-// The stance at a second, with how far the hands are in it, or null.
+// The stance at a second, with how far the hands are in it, or null. Hands that
+// `leave` it early take so many seconds for that.
 export function waitAt({ waits }, t) {
   const wait = waits?.find(({ from, until }) => t > from && t < until);
-  return wait ? { ...wait, weight: Math.min(ease((t - wait.from) / TAKE), ease((wait.until - t) / TAKE)) } : null;
+  return wait ? { ...wait, weight: Math.min(ease((t - wait.from) / TAKE), ease((wait.until - t) / (wait.leave ?? TAKE))) } : null;
 }
 
 // The look past the line at a second, with how far they lean out for it, as
-// turn and tilt to the right in radians, or null.
-export function peekAt({ peeks }, t) {
+// turn and tilt to the right in radians and metres to the left, or null.
+export function peekAt({ peeks, person }, t) {
   const peek = peeks?.find(({ from, until }) => t > from && t < until);
   if (!peek) return null;
   const weight = Math.min(ease((t - peek.from) / TAKE), ease((peek.until - t) / TAKE)), k = peek.side === 'right' ? weight : -weight;
-  return { ...peek, weight, turn: TURN * k, tilt: TILT * k };
+  return { ...peek, weight, turn: TURN * k, tilt: TILT * (person?.leans ?? 1) * k, aside: -ASIDE * (person?.leans ?? 0) * k };
 }
 
 // Seconds that a small step on the spot takes, and in which the weight goes to
 // the other foot before it and comes back after it.
 const STEP = .5, OVER = .75, BACK = 1.1;
+const TRANSFER = 1.1;
 
 /**
  * Nobody keeps both feet in one place for long. Every 8 to 20 seconds of a
@@ -209,17 +228,59 @@ export function planSteps(tracks, duration) {
         if (back - t < 2) break;
         const { position: { x, z }, yaw: turned } = feet[side], out = side === 'left' ? 1 : -1, ahead = small * (draw(seed, 274, t) < .5 ? -1 : 1) * (.05 + .06 * draw(seed, 275, t)), aside = out * small * (.005 + .05 * draw(seed, 276, t));
         const from = { x, z, yaw: turned }, to = { x: x + aside * Math.cos(yaw) - ahead * Math.sin(yaw), z: z + aside * Math.sin(yaw) + ahead * Math.cos(yaw), yaw: turned - out * (.16 * draw(seed, 277, t) - .03) };
-        const pair = [{ side, at: t, from, to }, { side, at: back, from: to, to: from }], ticks = worthwhile([track, ...near], Math.floor(t / TICK), Math.ceil((back + STEP) / TICK)), forget = () => { for (let n = ticks[0]; n <= ticks.at(-1); n++) track.placed.delete(n); };
+        const pair = [{ side, at: t, from, to }, { side, at: back, from: to, to: from }], ticks = worthwhile([track, ...near], Math.max(0, Math.floor((t - OVER) / TICK)), Math.ceil((back + STEP + BACK) / TICK));
         track.shuffles.push(...pair);
-        forget();
+        forget(track, ticks);
         if (crowded(track, near, ticks)) {
           track.shuffles.length -= 2;
-          forget();
+          forget(track, ticks);
         }
         t = back + every(t);
       }
     });
   });
+}
+
+// Settle over one leg while both feet stay down. Leave time to balance again
+// before a step, and keep the whole stance clear of the rest of the line.
+export function planShifts(tracks, duration) {
+  tracks.forEach((track, i) => {
+    const { outline, seed = i, support, legLength, restlessness = 1.8 } = track.person;
+    track.shifts = [];
+    if (outline.rides || outline.grips || support || !restlessness) return;
+    const near = tracks.filter(other => other !== track && other.from < track.until && other.until > track.from);
+    const own = habitsOf(seed), small = Math.min(1, legLength / .82);
+    const favours = draw(own, 4) < .5 ? 1 : -1;
+    const busy = [
+      ...track.shuffles.map(({ at }) => ({ from: at - OVER, until: at + STEP + BACK })),
+      ...track.peeks,
+    ].sort((a, b) => a.from - b.from);
+    track.walks.forEach((_, w) => {
+      const [a, b] = standing(track, w, duration);
+      for (let t = a + .6 + 1.4 * draw(own, 5, w); t + 2 * TRANSFER < b - .7;) {
+        const event = busy.find(({ until }) => until > t);
+        const until = Math.min(b - .7, event?.from ?? Infinity, t + 3.2 + 2.4 * draw(own, 7, t));
+        if (until - t < 2 * TRANSFER) {
+          if (!event) break;
+          t = event.until + .2;
+          continue;
+        }
+        const first = draw(own, 8, t) < .7 ? favours : -favours;
+        const x = small * (.033 + .024 * draw(own, 9, t));
+        for (const side of [first, -first]) {
+          if (fits(track, near, track.shifts, { from: t, until, x: side * x, tilt: side * .09 })) break;
+        }
+        t = Math.max(until, t + 5 + 6 * draw(own, 6, t));
+      }
+    });
+  });
+}
+
+export function shiftAt({ shifts }, t) {
+  const shift = shifts?.find(({ from, until }) => t > from && t < until);
+  if (!shift) return null;
+  const weight = Math.min(ease((t - shift.from) / TRANSFER), ease((shift.until - t) / TRANSFER));
+  return { x: shift.x * weight, tilt: shift.tilt * weight };
 }
 
 // Where the foot is that has left its place, how high, and how far it is on its
@@ -238,6 +299,21 @@ export function weightAt({ shuffles }, t) {
   return (shuffles ?? []).reduce((sum, { side, at }) => sum + (side === 'left' ? -1 : 1) * Math.min(ease((t - at + OVER) / OVER), ease((at + STEP + BACK - t) / BACK)), 0);
 }
 
+// Where the hips of somebody who stands are, to the left of the middle between
+// the feet (x) and ahead of it (z), in metres. People hang forward, and the
+// weight goes from one leg to the other, both as in `createIdleLife`: forward
+// and back by as much as the feet are apart that way.
+const SIDEWAYS = .25, AHEAD = .4, SETTLE = .5, LEAVE = .7;
+export const hangs = ({ outline, legLength = .82 }) => outline.rides ? 0 : REST * legLength;
+export function swayAt(track, t) {
+  const { person, walks } = track, { seed = 0, restlessness, stanceWidth = .18 } = person, walk = walkAt(track, t), { start, plan, late } = walk, next = walks[walks.indexOf(walk) + 1];
+  const still = (start === -Infinity ? 1 : ease((t - start - plan.duration - (late?.(t) ?? 0)) / SETTLE)) * (next ? ease((next.start - t) / LEAVE) : 1);
+  if (!still) return { x: 0, z: 0 };
+  // Hips go little further than over one foot.
+  const load = sampleStance(t, { seed, restlessness }).load + .55 / SIDEWAYS * weightAt(track, t), over = Math.max(0, Math.abs(load) - 1), much = still * (load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)));
+  return { x: SIDEWAYS * stanceWidth * much, z: still * hangs(person) + AHEAD * (plan.apart ?? 0) * much };
+}
+
 // How long the head takes for a turn of an angle, in seconds, for somebody in
 // no hurry, and the eyes, which go first.
 const turnTime = angle => .5 + angle / (Math.PI / 2), SACCADE = .25;
@@ -250,11 +326,12 @@ const READING = .7;
  * whatever is ahead of them for a moment. `weight` is how far the head has
  * gone there, and `eyes` how far the eyes have, which are first both ways.
  */
-export function lookAround({ person: { seed = 0 }, waits }, t) {
-  const every = 5.5 + 4 * draw(seed, 240), x = t / every + draw(seed, 241), k = Math.floor(x), of = channel => draw(seed, channel, k);
-  if (of(244) > .7) return null;
-  const yaw = (of(245) < .5 ? -1 : 1) * (.25 + .75 * of(246)), pitch = .12 - .3 * of(247);
-  const turn = turnTime(Math.hypot(yaw, pitch + (waits?.some(({ kind }) => kind === 'phone') ? READING : 0))), long = 2 * turn + .3 + 1.5 * of(243);
+export function lookAround({ person: { seed = 0 }, waits, attention }, t) {
+  const every = attention?.every ?? 5.5 + 4 * draw(seed, 240), x = t / every + draw(seed, 241), k = Math.floor(x), of = channel => draw(seed, channel, k);
+  if (of(244) > (attention?.chance ?? .7)) return null;
+  const yaw = (of(245) < .5 ? -1 : 1) * (.25 + .75 * of(246)) * (attention?.reach ?? 1), pitch = .12 - .3 * of(247);
+  const turn = turnTime(Math.hypot(yaw, pitch + (waits?.some(({ kind }) => kind === 'phone') ? READING : 0)));
+  const long = Math.min(every, 2 * turn + (attention?.linger ?? .3) + 1.5 * of(243));
   // A look is over before the next one can begin.
   const u = (x - k) * every - (every - long) * of(242), back = long - u;
   if (u < 0 || back < 0) return null;

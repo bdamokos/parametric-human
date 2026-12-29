@@ -38,6 +38,14 @@ test('seekable idle motion preserves the caller’s authored pose and expression
   assert.notEqual(first.sway, createIdleLife({ seed: 9 }).sample(3).sway);
 });
 
+test('an idle figure that starts to work breathes no faster than its exertion asks for', () => {
+  const life = createIdleLife({ seed: 3 }), exertion = [{ at: 300, value: 0 }, { at: 310, value: 1 }, { at: 330, value: 0 }];
+  for (let t = 295; t < 335; t += .1) {
+    const [a, b] = [t, t + .1].map(t => life.sample(t, { exertion }).breath), turns = b.phase - a.phase, perMinute = 600 * (turns - Math.floor(turns));
+    assert.ok(Math.abs(perMinute - a.breathsPerMinute) < 5, `${perMinute} breaths a minute instead of ${a.breathsPerMinute} at ${t}`);
+  }
+});
+
 test('the body leads a hand to a place on the body as it does to the same place in the world', () => {
   const human = assembleHuman(syntheticHuman()), { bones, boneInverses } = human.skeleton, idle = createIdleLife({ seed: 7, legs: measureLegs(human.skeleton) });
   const mark = new Vector3(.12, 1.2, .3), on = frame => ({ frame, position: mark.clone().applyMatrix4(boneInverses[bones.indexOf(human.bones[frame])]) });
@@ -97,6 +105,21 @@ test('a seated torso settles continuously as a world wrist returns to a thigh ta
   }
 });
 
+test('idle eyes turn against the head, with a standing plan or without', () => {
+  for (const state of [{}, { stance: false }]) for (const seed of [1, 2, 3]) {
+    const life = createIdleLife({ seed });
+    let together = 0, head = 0;
+    // Over .4 s the slow turn of the head stands out from the eyes' own jumps.
+    const at = t => { const { eyes, joints } = life.sample(t, state).pose; return [joints.head.yaw, eyes.yaw]; };
+    for (let t = 0; t < 60; t += .1) {
+      const [a, b] = [at(t), at(t + .4)], turn = b[0] - a[0];
+      together += turn * (b[1] - a[1]);
+      head += turn * turn;
+    }
+    assert.ok(together / head < -.5, `eyes move by ${together / head} of the head`);
+  }
+});
+
 test('interaction eases out instead of snapping or restarting, then motion resumes', () => {
   const idle = createIdleLife();
   idle.setViewer(0, view);
@@ -123,7 +146,12 @@ function exercise(figure) {
   const pose = { root: { yaw: .86, x: 1.3, z: -.34 } };
   figure.setPose(pose);
   const { pelvis, foot_l, foot_r } = figure.bones;
-  const feet = [foot_l, foot_r].map(at), start = at(pelvis);
+  const feet = [foot_l, foot_r].map(at);
+  // `shift` counts from where a figure at ease has its hips, ahead of the ankles.
+  const still = createIdleLife({ seed: 4, legLength: measureLegLength(figure.skeleton) });
+  still.noteInteraction(0);
+  figure.setPose(still.sample(2, { pose }).pose);
+  const start = at(pelvis);
   life.setViewer(0, view);
   const wanted = new Vector3(0, 0, 1)
     .applyAxisAngle(new Vector3(1, 0, 0), view.pitch * deg)

@@ -394,7 +394,7 @@ function followLids(human, face, eyes, all, used) {
       const weights = lidWeights(lids, looks[name].weights, 0);
       for (const [other, delta] of extra.slice(0, blinks.length)) for (let i = 0; i < size; i++) values[i] -= weights[other] * delta[i];
     }
-    if (!mesh.morphTargetDictionary) for (let i = 0; i < size; i++) part.position[i] += base[i] - open.shapes[k][i];
+    if (!Object.keys(mesh.morphTargetDictionary ?? {}).length) for (let i = 0; i < size; i++) part.position[i] += base[i] - open.shapes[k][i];
     for (const [name, values] of Object.entries(full)) add(name, values);
     for (const [name, values] of extra) add(name, values);
   }

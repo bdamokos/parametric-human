@@ -3,6 +3,7 @@
 // Method: docs/passengers.md.
 import { Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { reflexOf } from '../shared/pose-names.mjs';
 import { X, Y, Z, rigFor, rotation } from './locomotion-rig.mjs';
 import { RADIUS, besideSeat, holdTarget } from './hand-holds.mjs';
 import { parkThing } from './parked.mjs';
@@ -18,8 +19,10 @@ const SHARE = { pole: .5, rail: .4 }, UPPER = .55;
 // People lean into a push that lasts: after so many seconds the muscles of the
 // trunk hold this share of it.
 const LEAN = { after: .3, share: .55 }, HZ = 60;
+// Some of the trunk's lean reaches the head after the neck gives.
+const HEAD = { lag: .18, follow: .55 };
 
-export function planSeated({ human, own, duration, seat, hold = null, hand, hands, board = false, person, seed }) {
+export function planSeated({ human, own, duration, seat, hold = null, hand, hands, board = false, person, seed, gravity }) {
   const thing = readAid(seat, 'seat', 'wheels'), rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), { mass } = readPusher(rig.legLength, person);
   const rests = hold ? { [hand === 'left' ? 'right' : 'left']: thing.seat.arms ? 'armrests' : 'lap', ...hands, [hand]: 'free' } : hands;
   const fit = fitRider(human, thing, { hands: rests }), shoulder = human.bones['upperarm_' + (hold?.hand ?? hand)[0]].getWorldPosition(new Vector3());
@@ -28,7 +31,7 @@ export function planSeated({ human, own, duration, seat, hold = null, hand, hand
     const short = new Vector3(...held.at).distanceTo(shoulder) - .97 * (arms.upper + arms.fore) - arms.palm;
     if (short > 0) throw RangeError(`Expected a hold within reach: the ${held.type} is ${Math.ceil(short * 100)} cm too far from this person's ${held.hand} hand`);
   }
-  const share = held ? SHARE[held.type] : 0, parked = parkThing(thing, { load: mass, board, motion: own, duration }), lists = { x: [], z: [] };
+  const share = held ? SHARE[held.type] : 0, parked = parkThing(thing, { load: mass, board, motion: own, duration, gravity }), lists = { x: [], z: [] };
   for (const [key, list] of Object.entries(lists)) for (let i = 0, now = 0; i <= Math.ceil(duration * HZ); i++) list.push(now += ((own(i / HZ)[key] ?? 0) - now) / (HZ * LEAN.after));
   const slow = Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, table(list, 1 / HZ)])), rest = (t, key, a = 0) => (1 - share) * (a - LEAN.share * slow[key](t));
   // Rides count what is across to the right.
@@ -39,7 +42,11 @@ export function planSeated({ human, own, duration, seat, hold = null, hand, hand
 export function evaluateSeated(human, plan, time, { position, quaternion, pose, life, clock }) {
   const { fit, ride, parked, hold, arms } = plan, rock = parked.lean(time), object = { position, quaternion: quaternion.clone().multiply(rotation(X, rock.z)).multiply(rotation(Z, -rock.x)) };
   const seated = ridePose(fit, ride, time), given = Object.entries(pose.joints ?? {}).filter(([name]) => !/^(hip|knee|ankle|pelvis|spine)/.test(name));
-  const entry = { ...pose, ...seated, joints: { ...seated.joints, ...Object.fromEntries(given) } }, result = {};
+  const { head, spine } = seated.joints, late = time - HEAD.lag;
+  head.pitch = -spine.lean + .1 * fit.pose.joints.spine.lean + HEAD.follow * ride.lean(late) / degree;
+  head.tilt = -spine.side - HEAD.follow * ride.side(late) / degree;
+  const reflex = reflexOf(pose);
+  const entry = { ...pose, ...seated, joints: { ...seated.joints, ...Object.fromEntries(given) }, ...reflex !== undefined && { reflex } }, result = {};
   const targets = ({ bones }) => {
     const out = rideHands(fit, ride, time);
     for (const side of ['left', 'right']) if (pose.joints?.['shoulder_' + side[0]]) delete out[side];

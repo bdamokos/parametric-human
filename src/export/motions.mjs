@@ -9,15 +9,15 @@ import { evaluateSitToStandPose, planSitToStand } from '../solvers/sit-to-stand.
 
 /**
  * One stride at a steady pace, as a loop. `speed` in m/s defaults to the
- * figure's own and `walker` to somebody of its age. The figure walks in place, over a root joint that stays at the
+ * figure's own, `walker` to somebody of its age and `carrying` to nothing, as for planFootsteps. The figure walks in place, over a root joint that stays at the
  * origin, and `extras.speed` says how fast the floor passes. With `travel` the
  * root joint carries it forward from the origin.
  */
-export function walking(human, { name = 'walk', speed, walker, travel = false } = {}) {
+export function walking(human, { name = 'walk', speed, walker, carrying, travel = false } = {}) {
   human.setPose({ surfaceY: 0 });
   const at = new Vector3(), { skeleton, root } = human, helpers = createHelperDriver(human), carrier = skeleton.bones.find(bone => !bone.parent?.isBone);
   const { age } = human.recipe, able = age === undefined ? walker : { age, ...walker };
-  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...able && { walker: able } });
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...able && { walker: able }, ...carrying && { carrying } });
   const sample = t => { evaluateLocomotionPose(skeleton, plan, t); helpers(); root.updateMatrixWorld(true); };
   const put = (joint, place) => {
     joint.position.copy(joint.parent.worldToLocal(place));
@@ -38,11 +38,13 @@ export function walking(human, { name = 'walk', speed, walker, travel = false } 
 
 /**
  * Stand up from a seat, or sit down with `direction: 'sit'`. The options are
- * those of planSitToStand. `hold` seconds of stillness frame the move.
+ * those of planSitToStand, with `walker` by default somebody of the figure's
+ * age. `hold` seconds of stillness frame the move.
  */
-export function chairTransfer(human, { name, direction = 'rise', hold = .3, ...options } = {}) {
+export function chairTransfer(human, { name, direction = 'rise', hold = .3, walker, ...options } = {}) {
   human.setPose({ surfaceY: 0 });
-  const { skeleton } = human, helpers = createHelperDriver(human), plan = planSitToStand({ skeleton, direction, ...options });
+  const { skeleton, recipe: { age } } = human, able = age >= 14 ? { age, ...walker } : walker;
+  const helpers = createHelperDriver(human), plan = planSitToStand({ skeleton, direction, ...able && { walker: able }, ...options });
   return { name: name ?? (direction === 'rise' ? 'stand_up' : 'sit_down'), duration: plan.duration + 2 * hold, extras: { seat: plan.seat }, begin: () => human.setPose({ surfaceY: 0 }), pose(t) {
     evaluateSitToStandPose(skeleton, plan, Math.max(0, Math.min(plan.duration, t - hold)));
     helpers();

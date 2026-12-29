@@ -75,6 +75,27 @@ test('dimensions named first are met, also far from the average', options, async
   assert.throws(() => fitPerson(base, person, { first: ['tail'] }), /tail/);
 });
 
+test('a body that changes a little measures a little different, also in pregnancy', options, async () => {
+  const base = await load('female');
+  for (const pregnancy of [0, 26]) {
+    const measured = new Map(), at = width => {
+      if (!measured.has(width)) {
+        const figure = assembleHuman(base, { proportions: { pelvis: { width } }, ...pregnancy && { pregnancy }, level: 'crowd' });
+        measured.set(width, measureHuman(figure));
+        figure.dispose();
+      }
+      return measured.get(width);
+    };
+    // Close in on the steepest place. A slope gets smaller with the step, a jump stays.
+    for (const name of ['crotchHeight', 'chestCircumference']) {
+      const change = ([a, b]) => Math.abs(at(b)[name] - at(a)[name]), steepest = steps => steps.reduce((most, step) => change(step) > change(most) ? step : most);
+      let [a, b] = steepest(Array.from({ length: 12 }, (_, i) => [.76 + .04 * i, .76 + .04 * (i + 1)]));
+      for (let i = 0; i < 9; i++) [a, b] = steepest([[a, (a + b) / 2], [(a + b) / 2, b]]);
+      assert.ok(change([a, b]) < 1e-4, `${name} in week ${pregnancy} jumps by ${1000 * change([a, b])} mm at a pelvis of ${a}`);
+    }
+  }
+});
+
 test('dressed people assemble, repeat for a seed and differ from each other', options, async () => {
   const bases = { female: await load('female'), male: await load('male') }, seen = new Set();
   for (const person of samplePeople({ count: 6, age: [65, 90], seed: 4 })) {

@@ -14,17 +14,22 @@ import { assembleBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, 
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
+import { createIceCream } from 'parametric-human/props/treats';
+import { createUmbrella } from 'parametric-human/props/umbrella';
+import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
-  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTouch, describeRider, describeWalker,
+  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTongueMotion, createTouch, createUmbrellaHold, createWeather, describeRider, describeWalker,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
   planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
+  samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
+import { FLOOR_POSTURES, FLOOR_SUPPORTS, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
 import { random, twister, utter } from './support/speech.mjs';
@@ -41,6 +46,11 @@ for (const [name, options] of Object.entries({
 })) test(name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, ...options });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
+});
+
+test('a free float changes height and heading continuously', () => {
+  const plan = planFootsteps({ skeleton, gravity: 'zero', targetPos: { x: .6, y: .25, z: 1.1 }, targetYaw: .8 });
+  smooth('free float', posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
 });
 
 for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
@@ -61,6 +71,15 @@ for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuou
     const plan = planSitToStand({ skeleton, direction, assistance });
     smooth(direction + ' ' + assistance, posed(t => evaluateSitToStandPose(skeleton, plan, t)), { to: plan.duration, ...touching });
   }
+});
+
+test('the way up from the floor and down to it is continuous with every support', () => {
+  for (const posture of FLOOR_POSTURES) for (const support of posture === 'deep_squat' ? ['none'] : FLOOR_SUPPORTS.slice(1)) {
+    const up = floorToStand(human, { from: posture, support });
+    smooth(`${posture} ${support}`, posed(t => up.sample(t)), { to: up.duration, step: 1 / 30, ...touching });
+  }
+  const down = standToFloor(human, { to: 'cross_legged', support: 'floor' });
+  smooth('down', posed(t => down.sample(t)), { to: down.duration, step: 1 / 30, ...touching });
 });
 
 // A joystick, and a tiller that goes to its stops, with a look over the shoulder.
@@ -202,6 +221,18 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
   figure.dispose();
 });
 
+// The opening of the mouth and the blade come from the skin of a real face.
+test('the tongue is continuous from one rest to the next', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'))), tongue = createTongueMotion(figure), cone = createIceCream();
+  const ways = { 'ice cream': tongue.lick(cone), 'a fingertip': tongue.lick('finger', { hand: 'left' }) };
+  for (const name of ['upper', 'lower', 'playful', 'concentration']) ways[name] = phase => tongue.gesture(name, phase);
+  const spots = [...joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name)), 'jaw', ...[1, 2, 3, 4].map(k => 'tongue_0' + k)];
+  for (const [name, show] of Object.entries(ways)) smooth(name, t => (show(t / 2), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(spots.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, fastest: 1 });
+  cone.dispose();
+  figure.dispose();
+});
+
 // One hand holds the collar, the other lies on its arm.
 test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { build: 'lean', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'] });
@@ -211,8 +242,12 @@ test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'se
     { hand: 'left', place: 'forearm', using: 'palm', start: .3, hold: .5 },
   ]);
   const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
-  smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
-    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
+  const shown = plan => t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())])));
+  smooth('touches', shown(plan), { to: plan.duration, step: 1 / 30, ...touching });
+  // The other hand is held out, and the fingers stroke its palm.
+  const stroke = createLandmarkContact(figure).plan([{ landmark: 'opposite_palm', action: 'brush', cycles: 1 }]);
+  smooth('landmarks', shown(stroke), { to: stroke.duration, step: 1 / 30, ...touching });
   figure.dispose();
 });
 
@@ -284,7 +319,8 @@ test('faces and gaze are continuous', () => {
   smooth('moods', t => moods.sample(t).expressions, { to: 5, ...shapes });
   for (const emotion of FACIAL_EMOTIONS) {
     const plan = planFacialExpression(emotion);
-    smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: 3, ...shapes });
+    // Several breaths of a laugh, as each one hands over to the next.
+    smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: emotion === 'belly_laugh' || emotion === 'nervous_laughter' ? 12 : 3, ...shapes });
   }
   const shifts = planGazeShifts({ seed: 2, luminance: 200, shifts: [{ t: .1, target: [1, 1.5, 1.4] }, { t: .6, target: [-.6, 1.2, 1] }] });
   // Someone reads a page and looks around, then goes on with the other.
@@ -316,6 +352,26 @@ test('sweat, wet clothes and flush come and go without a jump', () => {
   }, { to: 4000, step: 2, fastest: .03 });
 });
 
+// Weight that comes and goes, a heel that rises and sets down, and toes that fidget.
+test('bare feet give way without jumps', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { level: 'crowd', feet: { arch: .5 } }), feet = createFootBiomechanics(figure), skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { position } = skin.geometry.attributes;
+  const low = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) < .06).filter((_, i) => i % 12 === 0), at = new Vector3();
+  const read = (state, pose) => t => {
+    figure.setPose({ surfaceY: 0 });
+    pose?.(t);
+    feet.update(state?.(t));
+    return Object.fromEntries(low.map(i => ['point ' + i, skin.getVertexPosition(i, at).applyMatrix4(skin.matrixWorld).toArray()]));
+  };
+  const wave = t => .5 - .5 * Math.cos(Math.PI * t), step = 1 / 20;
+  smooth('weight', read(t => ({ l: { load: 1.5 * wave(t) }, r: { load: 1.5 - 1.5 * wave(t) } })), { to: 1, step, fastest: .1 });
+  smooth('grip', read(t => ({ l: { grip: wave(t) }, r: { spread: wave(t), lift: 30 * wave(t) } })), { to: 1, step, fastest: .3 });
+  smooth('heels', read(null, t => raiseHeels(figure, { l: 50 * wave(t), r: 25 * wave(t) })), { to: 1, step, fastest: 1, jump: 3e-4 });
+  smooth('off the ground', read(null, t => { figure.root.position.y += .03 * wave(t); figure.root.updateMatrixWorld(true); }), { to: 1, step, fastest: .3 });
+  smooth('idle', read(t => sampleToes(t, { seed: 2, restlessness: 3 })), { to: 8, step: 1 / 10, fastest: .4 });
+  feet.dispose();
+  figure.dispose();
+});
+
 test('breath, sway and tremor are continuous', () => {
   smooth('breath', t => { const { chest, lift, abdomen } = sampleBreathing(t); return { chest, lift, abdomen }; }, { to: 12, fastest: .05 });
   smooth('sway', t => { const { x, z, pressure } = samplePosturalSway(t, { seed: 3 }); return { centre: [x, z], pressure: [pressure.x, pressure.z] }; }, { to: 30, fastest: { centre: .1 } });
@@ -342,6 +398,17 @@ test('conversation passes the floor without a jump in the head, torso or balance
       place: [...hand(l, 0, 3), ...hand(r, 0, 3)], turn: [...hand(l, 3, 6), ...hand(r, 3, 6)], fingers: [...hand(l, 6, 13), ...hand(r, 6, 13)],
     };
   }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, blink: 60, place: 5, turn: 900, fingers: 15 } });
+});
+
+test('gusts, and an umbrella that is lowered on a walk through them, are continuous', () => {
+  const weather = createWeather({ velocity: [1, 0, -4], turbulence: .3, rain: 4, seed: 3 }), umbrella = createUmbrella();
+  smooth('gust', t => (weather.seek(t), { wind: weather.at(.2, 1.4, .1) }), { to: 20 });
+  human.setPose({});
+  const hold = createUmbrellaHold(human, umbrella, { weather }), plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 2 }, armSwing: { right: false } });
+  const carried = posed(t => { human.setPose({}); evaluateLocomotionPose(skeleton, plan, t); weather.seek(t); hold.update({ raise: 1 - t / plan.duration, velocity: [0, 0, 1.2] }); });
+  smooth('umbrella', t => ({ ...carried(t), ...moved(umbrella) }), { to: plan.duration, step: 1 / 30, ...holding });
+  hold.dispose();
+  umbrella.userData.dispose();
 });
 
 test('heads in a crowd turn continuously, also after somebody who goes by', () => {
@@ -383,22 +450,31 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
   figure.dispose();
 });
 
+// Bursts come every six seconds at this level, so half a minute sees several.
+test('shivering is continuous', () => {
+  smooth('jaw', t => sampleShivering(t, { seed: 5, level: 1 }).morphs, { to: 30, step: 1 / 30, fastest: 4 });
+  smooth('shivering', posed(t => human.setPose(shiver({ surfaceY: 0, joints: { elbow_l: { flex: 70 } } }, t, { seed: 5, level: 1 }))), { to: 12, step: 1 / 30, ...daily });
+});
+
 // For every entry of the package that can move something.
 test('every export is checked for continuity or has a reason not to be', async () => {
-  const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|babies|props|crowd|export)\b/.test(entry));
+  const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|teenagers|babies|props|crowd|export)\b/.test(entry));
   const exported = Object.assign({}, ...await Promise.all(entries.map(entry => import('parametric-human' + entry.slice(1)))));
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion solveChestMotion stepBloodFlow stepBreathing',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging standHold yieldTo',
+    'models breath recovery, with continuity checked in breathing.test.mjs': 'planRecovery sampleRecovery',
+    'moves a built figure, habits.test.mjs and sitting-varieties.test.mjs check it': 'planDeskWork planHabit planLounging',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
-    'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
-    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planRide prepareArmMotion rideMotion',
+    'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
+    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
+    'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
-    'a relation between two quantities, or a measurement': `armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
-      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
-    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
+    'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
+    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `createDoor readDoor babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createDesk createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

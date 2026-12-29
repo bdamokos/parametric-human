@@ -76,6 +76,7 @@ function draw(seconds) {
 The trunk and the head are two damped pendulums on the seat. When the chair starts, the backrest holds the trunk and the head tips back. At the stop both go on, and the neck brings the head level a moment later. The gaze turns into a corner about a second early.
 
 - `fitRider(human, thing, { slouch, back, hands })` seats the figure. `slouch` runs from 0, upright, to 1. `hands` start on the `'lap'`, on the `'armrests'`, `'folded'`, or as `{ left, right }`, where `'free'` is a hand that you place.
+- For a manual wheelchair, include `risers: true` in the fit options to support short lower legs on raised footplates. Draw the inserts with `moveAid(chair, { ...thing, risers: fit.risers })`.
 - `rideAlong(plan, { restless, seed, brace })` plans the ride. In quiet moments people glance about, shift their weight and find another place for their hands. `restless` scales that from 0 to 1. `brace: [3.2]` announces a jolt at 3.2 s: from 1.3 s before it, both hands take hold of the armrests, the trunk comes off the backrest and the chin goes in. `planKerb` announces its own.
 - `ridePose` and `rideHands` return the pose entry and the hand targets, for a passenger who does something else as well. `carryRider` puts them on the seat. It takes targets for one hand or both, so a hand can hold a joystick or a cup.
 
@@ -134,7 +135,7 @@ const double = bakePerson(human, { things: [pram], clips: { walk } });
 2. **Pace.** The speed falls with the push, as measured. Starts and stops soften until the forces stay within reach of the person.
 3. **Steps.** The walking solver places the feet with that pace, shorter steps and a longer double support under load. The body stands as far back as nearly straight arms allow, so that the shoes stay behind the wheels.
 4. **Force.** The arms act as a damped spring between the hips and the handles. The thing is integrated at 240 Hz from the force in the hands, its mass, the rolling resistance and the slope. Behind a heavy thing the lean comes first, and the wheels wait for the first step. A light one goes with the hips. Standing on a slope, the hands hold what the wheels do not.
-5. **Posture.** The hand force turns the body back about its feet, so its weight moves ahead of them until the two balance: 62% of that by leaning the trunk and the rest by the hips. Between the grips of a rollator they step in under the weight on their hands and stay upright. The pelvis tucks in under load. Holding a chair back, people straighten the arms, bend the knees and take short steps.
+5. **Posture.** The hand force turns the body back about its feet, so its weight moves ahead of them until the two balance: 62% of that by leaning the trunk and the rest by the hips. Between the grips of a rollator they step in under the weight on their hands and stay upright. The pelvis tips forward with the trunk, 1.3 to 2.6° further than in a free walk on level ground and up to 6° further on a steep ramp. Holding a chair back, people straighten the arms, bend the knees and take short steps.
 6. **Hands.** Both wrists are solved onto the handles in every frame.
 
 Planning takes 20 ms to 1.5 s, longest on slopes. A frame takes 0.2 to 0.7 ms.
@@ -152,5 +153,7 @@ Steady pushing by the two base bodies, against five attendants who pushed chairs
 | Speed at 60 N | 0.7 m/s | 0.4–0.7 m/s |
 | Trunk lean, holding back 35–65 N | −1 to −7° | −2 to −12° |
 | Elbow bend, holding back | 20–40° | 33–59° |
+
+Both hands on the handles also quieten the trunk: behind a pram the shoulders turn 11° less against the hips than in a free walk. Runners with a stroller turned the trunk 11.4° less and tipped the pelvis 2.8° further forward ([O'Sullivan et al. 2016](https://doi.org/10.1016/j.gaitpost.2015.10.001)).
 
 Other sources: hands push further down on a low handle and more level under a high force ([de Looze et al. 2000](https://doi.org/10.1080/001401300184477)); rolling resistance of wheelchair tyres on hard floors is 0.8 to 2% of the weight (Dickey et al., RESNA 2018); walkers keep almost their usual step length behind a light stroller ([Sandbakk et al. 2020](https://doi.org/10.3389/fphys.2020.00574)). The share of the lean taken by the trunk, the stiffness of the arms, the timing of a kerb and the sway of the passenger are modelled.

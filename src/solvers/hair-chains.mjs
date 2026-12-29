@@ -1,6 +1,8 @@
 // Chains of particles for hair, earrings, tassels and other things that hang.
 // They follow a moving rest shape with inertia and slide over capsules and
 // over the measured surface of a dressed figure.
+import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+
 export function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
   return x;
@@ -59,11 +61,21 @@ const segmentGap = (p0, p1, q0, q1) => {
 // collider with a `kind` is worn: the chain keeps only `sheet` of its
 // thickness against it, and it gives way where the body pinches the hair
 // against it or where the chain cannot keep its length.
+//
+// `air` on the solver, when set, holds the push of the wind on every point as
+// an acceleration, and `wet` from 0 to 1 how much water weighs the hair down.
 export function createChainSolver(chains, {
-  surface, gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
+  surface, gravity, colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
   if (!(finite(substep) > 0)) throw RangeError('Expected a positive substep in seconds');
-  gravity.forEach(finite);
+  const { vector: fieldGravity, magnitude, earth, microgravity } = resolveGravity(gravity);
+  const { x: gx, y: gy, z: gz } = fieldGravity;
+  // A cut carries its styled curvature at every weight. Scale the held
+  // reference with the field, leaving a smaller elastic change in settled
+  // drape. Weightlessness releases the length of the lock from its fall.
+  const elastic = .14 + .14 * clamp(magnitude / EARTH_GRAVITY - 1, 0, 1);
+  const reference = microgravity ? .38 * EARTH_GRAVITY : magnitude + elastic * (EARTH_GRAVITY - magnitude);
+  const tension = microgravity ? .29 * EARTH_GRAVITY : Math.max(.60 * EARTH_GRAVITY, magnitude);
   const offsets = [];
   let n = 0;
   for (const { points } of chains) {
@@ -75,6 +87,7 @@ export function createChainSolver(chains, {
   const many = k => new Float64Array(k * n);
   const targets = many(3), turns = many(4), positions = many(3), rotations = many(4);
   const pos = many(3), prev = many(3), from = many(3), aim = many(3), load = many(3), tangent = many(3), was = many(4), unspread = many(4);
+  const lift = microgravity ? many(3) : null;
   const rest = many(1), weight = many(1), fixity = many(1), spring = many(1), decay = many(1), bending = many(1);
   const taut = many(1), stay = many(1), keep = many(1), ease = many(1), curl = many(1);
   const free = new Uint8Array(n), lower = new Int32Array(n), upper = new Int32Array(n);
@@ -96,6 +109,13 @@ export function createChainSolver(chains, {
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through, room: rooms }, c) => {
     let moving = 0;
+    // In free fall the root set opens away from the head as the styled
+    // lengths release. Each lock retains its own direction and curvature.
+    const neck = surface?.neck, root = points[0];
+    const spreadX = neck ? root[0] - neck.x : points[1][0] - root[0];
+    const spreadZ = neck ? root[2] - neck.z : points[1][2] - root[2];
+    const rootSet = .23 * EARTH_GRAVITY / (Math.hypot(spreadX, spreadZ) || 1);
+    const variation = .85 + .15 * Math.sin(c * 2.4 + 1.7);
     points.forEach((p, j) => {
       const i = offsets[c] + j, before = points[Math.max(j - 1, 0)], after = points[Math.min(j + 1, points.length - 1)];
       p.forEach(finite);
@@ -111,9 +131,15 @@ export function createChainSolver(chains, {
       moving = Math.max(moving, j ? clamp(finite(mobility?.[j] ?? 1), 0, 1) : 0);
       if (moving > 1e-3 && rest[i] > 1e-6) {
         free[i] = 1;
+        if (lift) {
+          const release = rootSet * variation * moving * j / (points.length - 1);
+          lift[3 * i] = spreadX * release;
+          lift[3 * i + 2] = spreadZ * release;
+        }
         // The weight of the hair below keeps a segment taut along its styled
         // direction, as gravity does for a strand that hangs straight down.
-        weight[i] = finite(stiffness) * 9.81 * (points.length - j) / rest[i];
+        const tip = earth ? 1 : 1 + .11 * Math.sin(c * 2.4 + 1.7) * (j / (points.length - 1)) ** 2;
+        weight[i] = finite(stiffness) * tension * (points.length - j) / rest[i] * tip;
         fixity[i] = (1 - moving) ** 3;
         spring[i] = finite(shape);
         decay[i] = finite(damping);
@@ -152,23 +178,25 @@ export function createChainSolver(chains, {
   colliders.forEach(({ a, b = a }, k) => capsules.set([...a, ...b].map(finite), 6 * k));
 
   const drift = [0, 0, 0];
-  let tuned = 0, hh = 0;
+  let tuned = 0, hh = 0, soaked = 0;
 
   // Rates become shares of a substep of `tau` seconds.
   function tune(tau) {
-    if (tau === tuned) return;
+    if (tau === tuned && solver.wet === soaked) return;
     tuned = tau;
+    soaked = solver.wet;
     hh = tau * tau;
     for (let i = 0; i < n; i++) {
       if (!free[i]) continue;
       taut[i] = -.5 * Math.expm1(-2 * weight[i] * hh);
       stay[i] = 1 - (1 - fixity[i]) ** (tau / h) * Math.exp(-spring[i] * hh);
-      keep[i] = Math.exp(-decay[i] * tau);
-      ease[i] = -Math.expm1(-2 * decay[i] * tau);
+      const lost = decay[i] * (1 + 1.4 * soaked);
+      keep[i] = Math.exp(-lost * tau);
+      ease[i] = -Math.expm1(-2 * lost * tau);
       curl[i] = Math.min(.5, bending[i] * hh / (h * h));
     }
   }
-  const solver = { surface, count: n, offsets, free, targets, turns, capsules, positions, rotations, scale: 1, step, reset, settle };
+  const solver = { surface, count: n, offsets, free, targets, turns, capsules, positions, rotations, scale: 1, air: null, wet: 0, step, reset, settle };
 
   // Keep each segment at its styled angle to the one above, so a lock holds
   // its curve while it swings.
@@ -553,14 +581,24 @@ export function createChainSolver(chains, {
   // The styled shape already hangs under gravity. Only the difference to
   // gravity as the rest shape sees it moves the hair.
   function weigh() {
-    const [gx, gy, gz] = gravity;
     for (let i = 0; i < n; i++) {
       const a = 3 * i, b = 4 * i, qx = turns[b], qy = turns[b + 1], qz = turns[b + 2], qw = turns[b + 3];
-      const cx = qy * gz - qz * gy, cy = qz * gx - qx * gz, cz = qx * gy - qy * gx;
+      const cx = qz * reference, cz = -qx * reference;
+      if (!earth) {
+        const x = lift?.[a] ?? 0, z = lift?.[a + 2] ?? 0;
+        const u = qy * z - cx, v = qz * x - qx * z, w = -cz - qy * x;
+        load[a] = gx + x + 2 * (qw * u + qy * w - qz * v);
+        load[a + 1] = gy + reference + 2 * (qw * v + qz * u - qx * w);
+        load[a + 2] = gz + z + 2 * (qw * w + qx * v - qy * u);
+        continue;
+      }
+      const cy = qz * gx - qx * gz;
       load[a] = -2 * (qw * cx + qy * cz - qz * cy);
       load[a + 1] = -2 * (qw * cy + qz * cx - qx * cz);
       load[a + 2] = -2 * (qw * cz + qx * cy - qy * cx);
     }
+    // Wet hair weighs more, so the same wind moves it less.
+    if (solver.air) for (let a = 0; a < 3 * n; a++) load[a] += solver.air[a] / (1 + 1.5 * solver.wet);
   }
 
   // The contacts each point can reach during the coming step: boxes round
@@ -635,7 +673,7 @@ export function createChainSolver(chains, {
       }
       from[a] = targets[a]; from[a + 1] = targets[a + 1]; from[a + 2] = targets[a + 2];
     }
-    let still = !cut;
+    let still = !cut && !solver.air;
     for (let a = 0; still && a < targets.length; a++) still = Math.abs(targets[a] - from[a]) < 1e-10;
     for (let a = 0; still && a < capsules.length; a++) still = Math.abs(capsules[a] - now[a]) < 1e-10;
     if (settledScale) {
@@ -725,7 +763,9 @@ export function createChainSolver(chains, {
             if (!laid) for (let k = 0; k < 3; k++) way[k] = course[k];
             laid = true;
             const back = Math.max(0, .35 - way[0] * carried[0] - way[1] * carried[1] - way[2] * carried[2]);
-            let u = way[0] + (.35 + back) * carried[0], v = way[1] + (.35 + back) * carried[1] - .7, w = way[2] + (.35 + back) * carried[2];
+            let u = way[0] + (.35 + back) * carried[0], v = way[1] + (.35 + back) * carried[1], w = way[2] + (.35 + back) * carried[2];
+            if (earth) v -= .7;
+            else { u += .7 * gx / EARTH_GRAVITY; v += .7 * gy / EARTH_GRAVITY; w += .7 * gz / EARTH_GRAVITY; }
             const into = u * x + v * y + w * z;
             u -= into * x; v -= into * y; w -= into * z;
             const size = Math.hypot(u, v, w) || 1;
@@ -757,7 +797,7 @@ export function createChainSolver(chains, {
     const steps = Math.round(seconds / h);
     share = 0;
     leeway.fill(0);
-    if (surface && steps) fall();
+    if (surface && steps && !microgravity) fall();
     if (seconds > 0) prev.set(pos);
     weigh();
     tune(h);

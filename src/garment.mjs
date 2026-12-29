@@ -1,7 +1,6 @@
 // Fit clothing to an assembled body and let it deform with the same weights.
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
-import { withHardware } from './wardrobe/textiles.mjs';
-import { attachMesh } from './attach.mjs';
+import { attachMesh, withHardware } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
 import { plain, releaseShared, shareGeometry } from './geometry.mjs';
 import { finish } from './shared/pose-grid.mjs';
@@ -323,8 +322,9 @@ export function bindGarment(figure, geometry, material, { lod = [0, 1] } = {}) {
 // Leave out the body triangles that lie completely under clothing. `covered`
 // is a flag per vertex or a function of the vertex index. `tuck` says how far
 // covered corners of the triangles that stay go inwards, `beneath` which
-// uncovered ones do too.
-export function hideCovered(bodyMesh, covered, { tuck, beneath } = {}) {
+// uncovered ones do too. `line` moves such a corner on to where the skin ends,
+// where one can look in under the cloth and would see the teeth of the mesh.
+export function hideCovered(bodyMesh, covered, { tuck, beneath, line } = {}) {
   const source = bodyMesh.geometry, test = typeof covered === 'function' ? covered : i => covered[i];
   if (!source.index) throw new Error('Expected an indexed body mesh');
   const visible = [];
@@ -345,6 +345,7 @@ export function hideCovered(bodyMesh, covered, { tuck, beneath } = {}) {
     for (const i of new Set(visible)) {
       if (!test(i) && !beneath?.(i)) continue;
       p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), -tuck(i));
+      line?.(i, p);
       inset.setXYZ(i, p.x, p.y, p.z);
     }
     geometry.setAttribute('position', inset);

@@ -2,14 +2,20 @@
 // shape with inertia and slide over the measured surface of the dressed figure.
 // The strand cards ride on them, and the graphics card fits every vertex to
 // the same surface. The hair on the head itself sways on two springs.
+import { resolveGravity } from './gravity.mjs';
 import {
   Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Skeleton, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { asCut } from '../shared/cloth.mjs';
 import { hang as hung } from '../shared/arm-clearance.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
-import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { createHairSurface } from '../shared/hair-surface.mjs';
+import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
+import { pushOfAir } from './garment-air.mjs';
+
+// Hair has far more surface for its weight than cloth, but its strands shelter
+// one another. A steady 5 m/s lifts a lock by some 45 degrees.
+const HAIR_PUSH = .4;
 
 export { createChainSolver } from './hair-chains.mjs';
 export { createHairSurface } from '../shared/hair-surface.mjs';
@@ -107,7 +113,7 @@ export function extractHairColliders(figure, meshes) {
 }
 
 // What the figure wears on its head that hair can rest on or part around,
-// matched by material name. Housings are thin and need swept contact.
+// matched by material name. Contact is swept along the guide links.
 const WORN = [
   [/^Accessory_headphones_\w+_(band|pad|canopy|steel)$/, 'band'],
   [/^Accessory_cochlear_implant_(coil|magnet)$/, 'coil'],
@@ -192,7 +198,7 @@ function centrelines(list, cell, span) {
 
 // Colliders for the devices and headbands on the head, in bind space like the
 // body: capsules along a headband or a housing and a ball for an implant coil.
-// Each comes with `kind` and, if thin, `thin: true`.
+// Each comes with `kind` and `thin: true`.
 export function extractWornColliders(figure) {
   const groups = new Map();
   for (const mesh of new Set(figure.lod.flat())) {
@@ -207,8 +213,8 @@ export function extractWornColliders(figure) {
   }
   const colliders = [], head = new Vector3().setFromMatrixPosition(bindOf(figure.skeleton, figure.bones.head));
   let count = 0;
-  const add = (label, kind, bone, a, b, radius, thin) => {
-    if (radius > 0 && bone) colliders.push({ name: label + '_' + count++, bone, a: a.toArray(), b: b.toArray(), radius, kind, ...(thin && { thin: true }) });
+  const add = (label, kind, bone, a, b, radius) => {
+    if (radius > 0 && bone) colliders.push({ name: label + '_' + count++, bone, a: a.toArray(), b: b.toArray(), radius, kind, thin: true });
   };
   for (const { kind, label, points } of groups.values()) {
     if (kind === 'coil') {
@@ -218,7 +224,7 @@ export function extractWornColliders(figure) {
       const reach = percentile(points.map(([p]) => p.clone().sub(centre).projectOnPlane(out).length()), .9);
       const face = percentile(points.map(([p]) => p.clone().sub(centre).dot(out)), .95);
       const ball = centre.clone().addScaledVector(out, face - reach);
-      add('coil', kind, dominant(points), ball, ball, reach, false);
+      add('coil', kind, dominant(points), ball, ball, reach);
       continue;
     }
     const housing = kind === 'processor';
@@ -227,9 +233,9 @@ export function extractWornColliders(figure) {
         const a = line[j].centre, b = (line[j + 1] ?? line[j]).centre, members = [...line[j].members, ...(line[j + 1]?.members ?? [])];
         // As thick as the strip, not as wide.
         const spread = members.map(([p]) => toSegment(p.toArray(), a.toArray(), b.toArray()));
-        // A headband lies on hair pressed to the scalp. A housing stands clear
-        // of it, where hair can swing through.
-        add(kind + '_' + label, kind, dominant(members), a, b, clamp(percentile(spread, housing ? .6 : .5), .005, housing ? .012 : .016), housing);
+        // Check the link between particles too, since it is longer than
+        // either a band or a housing is thick.
+        add(kind + '_' + label, kind, dominant(members), a, b, clamp(percentile(spread, housing ? .6 : .5), .005, housing ? .012 : .016));
       }
     }
   }
@@ -296,11 +302,12 @@ const holding = ({ centre, radii, cover }) => {
 // Hair physics for an assembled figure. The hair on the head sways, and the
 // free lengths hang from guide chains, on both levels of detail, until
 // dispose() hands them back to the figure's skeleton. Call step(dt) after
-// posing, once per frame.
+// posing, once per frame. `weather` from createWeather blows through it.
 export function createHairPhysics(figure, {
-  gravity, stiffness = 1, damping = 1, bend = 1, anchor, reach, structure, particles = 144,
-  colliders = extractHairColliders(figure), surface: given, substep, maxSubsteps,
+  gravity = figure.gravity, stiffness = 1, damping = 1, bend = 1, anchor, reach, structure, particles = 144,
+  colliders = extractHairColliders(figure), surface: given, substep, maxSubsteps, weather,
 } = {}) {
+  const field = resolveGravity(gravity);
   const all = [...new Set(figure.lod.flat())].filter(mesh => mesh.userData.groom);
   const hanging = all.filter(mesh => mesh.isSkinnedMesh && mesh.userData.hair?.guides?.length && mesh.geometry.userData.guide);
   if (structure && !Object.hasOwn(HAIR_STRUCTURES, structure)) throw RangeError('Unknown hair structure ' + structure);
@@ -309,7 +316,8 @@ export function createHairPhysics(figure, {
   if (all.some(mesh => mesh.geometry.attributes.hairMove)) throw new Error('This figure already has hair physics');
   const { skeleton } = figure, held = holding(all[0].userData.groom), surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
-    { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
+    { gravity: field.vector, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
+  const wind = weather && windOn(weather, all[0].userData.groom, chains?.solver);
 
   // Each vertex gets its room off the surface and its share of the sway, which
   // grows with the height over the scalp and gives way to the chains.
@@ -352,7 +360,8 @@ export function createHairPhysics(figure, {
     for (const joint of joints) joint.updateWorldMatrix(false, false);
     surface.update();
     headBone.matrixWorld.decompose(p, q, size);
-    motion.sway(p.copy(pivot).applyMatrix4(headBone.matrixWorld), q, size.x, action === 'step' ? value : 0);
+    const passing = action === 'step' ? value : 0;
+    motion.sway(p.copy(pivot).applyMatrix4(headBone.matrixWorld), q, size.x, passing, wind?.(p, size.x, passing));
     chains?.run(action, value);
     surface.store();
   };
@@ -387,9 +396,49 @@ export function createHairPhysics(figure, {
   const advance = run('step'), rest = run('settle');
   // Lay the hair over what the figure wears before the first frame. Without
   // a bag or a scarf it already hangs as it was styled.
-  if (surface.wraps) rest(.5);
+  if (!field.earth) rest();
+  else if (surface.wraps) rest(.5);
   else physics.reset();
   return physics;
+}
+
+// The wind on hair. Behind the head, seen from where it blows, the air is
+// slower and turns over itself. Returns the lean of the hair on the head.
+function windOn(weather, { radii }, solver) {
+  const breeze = new Vector3(), moving = new Vector3(), before = new Vector3(), push = new Vector3(), off = new Vector3(), lean = new Vector3(), way = new Vector3();
+  const air = solver && new Float64Array(3 * solver.count), wide = 1.15 * (radii.x + radii.z) / 2;
+  let known = false;
+  return (centre, size, dt) => {
+    if (dt > 0 && known) moving.lerp(off.subVectors(centre, before).divideScalar(dt).clampLength(0, 8), -Math.expm1(-5 * dt));
+    if (!(dt > 0)) moving.setScalar(0);
+    before.copy(centre);
+    known = true;
+    const { wetness: wet, time, blown } = weather;
+    pushOfAir(weather.at(centre.x, centre.y, centre.z, breeze), moving, push, HAIR_PUSH);
+    way.subVectors(breeze, moving).normalize();
+    lean.copy(push).multiplyScalar(.0011 * size * (1 - .75 * wet)).clampLength(0, .024 * size);
+    lean.y = Math.max(0, lean.y);
+    if (solver) {
+      solver.wet = wet;
+      solver.air = air;
+      const { offsets, positions } = solver, beat = 5 * time + .7 * blown;
+      for (let c = 0; c < offsets.length; c++) for (let i = offsets[c], end = offsets[c + 1] ?? solver.count; i < end; i++) {
+        const a = 3 * i;
+        off.fromArray(positions, a);
+        weather.at(off.x, off.y, off.z, breeze);
+        off.sub(centre);
+        const behind = off.dot(way), beside = Math.sqrt(Math.max(0, off.lengthSq() - behind * behind)) / (wide * size);
+        const lee = ramp(behind / (wide * size), .2, 1) * (1 - ramp(beside, .5, 1.3));
+        pushOfAir(breeze, moving, push, HAIR_PUSH).multiplyScalar(1 - .55 * lee);
+        // Every lock flutters in its own time.
+        const flutter = (.12 + .25 * lee) * push.length();
+        air[a] = push.x + flutter * Math.sin(beat + 2.4 * c);
+        air[a + 1] = push.y + .7 * flutter * Math.sin(1.3 * beat + 3.9 * c + 1);
+        air[a + 2] = push.z + flutter * Math.sin(.8 * beat + 5.1 * c + 2);
+      }
+    }
+    return lean;
+  };
 }
 
 // The stretch of its lock that each vertex stands for. Rows lie closer where a
@@ -608,7 +657,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     if (!figure.bones[bone]) throw RangeError('Unknown collider joint ' + bone);
     return { bone: figure.bones[bone], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[bone])], a: new Vector3(...a), b: new Vector3(...b) };
   });
-  const solver = createChainSolver(chains, { surface, colliders, ...(gravity && { gravity }), ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
+  const solver = createChainSolver(chains, { surface, colliders, gravity, ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
 
   const bones = rests.flat().map(() => new Bone());
   const inverses = rests.flat().map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z));

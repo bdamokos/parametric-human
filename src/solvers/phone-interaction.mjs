@@ -1,9 +1,11 @@
 // Device-space gestures. +X is the reader's right, +Z comes out of the glass.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
 import { pads } from './hand-pads.mjs';
+import { dragNeighbours } from '../shared/hand-model.mjs';
 import { fitDigits } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
@@ -121,6 +123,12 @@ export function samplePhoneGesture(
     landscape,
     roll,
   };
+}
+
+// Newtons of a digit on the glass, gone when it is a millimetre above. A light tap is our choice.
+function tapForce({ taps, active, pointing }) {
+  return Object.fromEntries(Object.entries(taps).map(([side, { lift }]) => [side,
+    { [pointing && side === active ? 'index' : 'thumb']: 1 - smoothstep(lift, 0, 0.001) }]));
 }
 
 // The two proximal links meet on a circle. Project an outward pole onto its
@@ -297,7 +305,15 @@ function pointFinger(ctx, side, goal) {
     }
     holds.set(key, fitDigits(model, 'pointing', upright.map((value, k) => MathUtils.lerp(value, lying[k], high))));
   }
-  const values = holds.get(key) ?? upright;
+  // Between two taps the finger rises at its knuckle and draws the others along.
+  // It is on the glass at the angles of the grip.
+  const pressed = holds.get(key) ?? upright, lead = model.find['index.mcp'];
+  let values = pressed;
+  if (goal.lift > 0) {
+    const raised = Float64Array.from(pressed), reach = 0.9 * length;
+    raised[lead.index] = Math.max(lead.low, pressed[lead.index] - Math.asin(Math.min(1, goal.lift / reach)));
+    values = dragNeighbours(model, pressed, raised, 'index', { age: figure.recipe?.age ?? figure.age });
+  }
   let tap = 'pad';
   for (let i = 0; i < 6; i++) {
     arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
@@ -569,6 +585,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       return world(phone.screenPoint(0.5, 0.5 + 0.25 * (1 - plan.openAngle / 180)));
     };
     pose.gaze = { target: lookAtPhone, headShare: 0.69 };
+    if (isAdult(figure)) pose.fingerForce = { ...tapForce(plan), ...base.fingerForce };
     figure.setPose(pose);
     const goals = {};
     for (const [side, tap] of Object.entries(plan.taps)) {

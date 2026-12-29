@@ -211,6 +211,19 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 
+  test(file + ' sits on clothes that move with the joints alone, not in them', () => {
+    const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value }), at = new Vector3();
+    for (const bottom of ['trousers', 'jeans', 'pencil_skirt']) for (const glutes of [{}, { fullness: .8, lift: -.4, width: .4 }]) {
+      const figure = make({ glutes, wardrobe: ['basic_top', bottom] });
+      figure.setPose({ seat: true, surfaceY: .45, joints: { ...both('hip', { raise: 90, abduct: 5 }), ...both('knee', { flex: 90 }) } });
+      const { z } = figure.bones.thigh_l.getWorldPosition(new Vector3());
+      for (const mesh of figure.lod[0]) if (mesh.material.name === 'Garment_bottom') for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld);
+        assert.ok(at.y > .448 || at.z > z + .15, bottom + ' ' + (1000 * (.45 - at.y)).toFixed(1) + ' mm below the seat');
+      }
+    }
+  });
+
   test(file + ' brings the buttocks along when a solver moves the bones', () => {
     const figure = make({ glutes: { fullness: 1 } }), { skeleton } = figure, drive = createHelperDriver(figure), mesh = skinOf(figure);
     const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 2.5 } }), pressed = () => mesh.morphTargetInfluences[mesh.morphTargetDictionary.seat_l];

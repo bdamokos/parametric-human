@@ -11,7 +11,7 @@ const { clamp, lerp, smoothstep } = MathUtils;
 
 // Hem to ankle joint. A clean fall just meets the instep. Anything
 // longer has to fold on it, while the back drops down the counter.
-const lengths = { none: -.012, half: -.032, single: -.051 };
+const lengths = { none: -.012, half: -.032, single: -.0512 };
 // A longer hem slants further from the counter to the vamp. Cut the
 // opening deeper towards the front so that it can reach.
 const slants = { none: 0, half: .001, single: .004 };
@@ -44,12 +44,12 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   if (cut !== undefined && !(long && cut in lengths)) {
     throw new RangeError("Expected break 'none', 'half' or 'single' on long, non-elastic trousers");
   }
-  const shaft = has(figure.recipe, 'hiking_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
+  const shaft = has(figure.recipe, 'hiking_boot', 'work_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
   const stack = long && (shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes', 'derby',
-    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim ? 'single' : 'half'));
+    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim || spec.style === 'seated' ? 'single' : 'half'));
   // A pump pitches the instep forward and down, away from the hem.
   const raise = has(figure.recipe, 'evening_pump') ? .014 : 0;
-  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : .012;
+  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : spec.style === 'seated' ? -.019 : .012;
   const tapered = spec.pressed || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);
@@ -113,39 +113,61 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
   return { drape, sitter: sitterOf(figure), fitted: isFitted({ figure, options }), shape, belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
+    band: spec.riseAt && spec.waist, release: spec.riseAt && .116,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: reachOfLegs(points, arm, belt, hip), over: reachOfLegs(points, arm, belt, hip, 1, drape),
-    front: front + ease, back: back - ease, legs: [left, right] };
+    taut: [], front: front + ease, back: back - ease, coat: has(figure.recipe, 'blazer', 'peacoat', 'field_jacket', 'dinner_jacket'), legs: [left, right] };
 }
 
+// A tucked shirt and the seated trousers share the very same seam.
+// Lift both from the ordinary waist so their joint weights still match.
+export const seatedRise = z => .049 - .066 * smoothstep(z, -.100, .118);
+
 // Just the upper edge is cut on skin. Preserve each original corner and
-// joint mix so the edge still meets a shirt after the trunk bends.
-export function* waistEdge(figure, body, belt) {
+// joint mix so the edge still meets a shirt after the trunk bends. The skin of
+// belly and thigh meets within a finger's breadth, though, and a band would step
+// up there when the wearer sits. A `steady` one shares their pull out.
+export function* waistEdge(figure, body, belt, steady, riseAt, tucked) {
   const arm = armTest(figure, body);
   const { geometry, inset } = yield* cutting(body,
-    (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + .10), { thickness: .008 });
+    (p, i) => arm(i) ? -1 : min(belt + (riseAt ? riseAt(p.z) : 0) - p.y, p.y - belt + .10), { thickness: .008 });
   const { position } = geometry.attributes, mix = skinBlender(geometry.attributes);
   const edge = [];
   inset.forEach((v, i) => {
     if (v || position.getY(i) < belt - .05) return;
     edge.push({ p: new Vector3().fromBufferAttribute(position, i), i });
   });
+  const hold = tucked && [[figure.skeleton.bones.indexOf(figure.bones.spine_01), 1]];
   const width = max(...edge.map(({ p }) => abs(p.x)));
   const front = max(...edge.map(({ p }) => p.z)), back = min(...edge.map(({ p }) => p.z));
   const centre = .5 * (front + back);
   for (const v of edge) {
     v.a = atan2(v.p.x / width, (v.p.z - centre) / (front - centre));
-    v.skin = mix([[v.i, 1]]);
+    v.parts = [[v.i, 1]];
   }
+  if (steady) for (const v of edge) {
+    v.parts = edge.map(({ a, i }) => [i, Math.exp(-((Math.asin(Math.sin((a - v.a) / 2)) / .15) ** 2))]).filter(([, w]) => w > .01);
+    const sum = v.parts.reduce((total, [, w]) => total + w, 0);
+    for (const part of v.parts) part[1] /= sum;
+  }
+  for (const v of edge) v.skin = hold || mix(v.parts);
   edge.sort((a, b) => a.a - b.a);
   geometry.dispose();
   function sample(a) {
     const k = edge.findIndex(v => v.a > a), j = k < 0 ? 0 : k;
     const b = edge[j], c = edge.at(j - 1);
     const t = (a - c.a + (a < c.a ? 2 * PI : 0)) / (b.a - c.a + (j ? 0 : 2 * PI));
-    return { p: c.p.clone().lerp(b.p, t), skin: mix([[c.i, 1 - t], [b.i, t]]) };
+    return { p: c.p.clone().lerp(b.p, t), skin: hold || mix([...c.parts.map(([i, w]) => [i, w * (1 - t)]), ...b.parts.map(([i, w]) => [i, w * t])]) };
   }
   return { edge, width, front, back, sample };
+}
+
+// Behind the knee the cloth goes over from thigh to calf at an even rate. Both
+// ends are rounded, or the leg would have a corner halfway down the shin.
+const round = .3;
+function chord(b) {
+  const near = min(b, 1 - b), v = near < round ? near * near / (2 * round * (1 - round)) : (near - round / 2) / (1 - round);
+  return b < .5 ? v : 1 - v;
 }
 
 // A broad blend across the inside of a bend lets cloth span the hollow.
@@ -160,13 +182,13 @@ export function rigBlock(figure, fit) {
   return (leg, x, d, z, anchor) => {
     const { hip, knee, lower, sign } = leg;
     const p = new Vector3(sign * x, belt - d, z);
-    const delta = z - hip.z, weight = smoothstep(d, .027, .087);
+    const delta = z - hip.z, weight = smoothstep(d, fit.band ?? .027, fit.release ?? .087);
     if (anchor) p.lerp(anchor.p, 1 - weight);
     const rear = smoothstep(-delta, -.076, .075);
     const hipWeight = smoothstep(d, .035, lerp(fork + .081, fork + .034, rear));
-    const s = d - cap, span = .091 + .129 * rear;
+    const s = d - cap, span = .091 + .165 * rear;
     const bend = clamp(.5 + .5 * s / span, 0, 1);
-    const shin = fit.shorts ? 0 : lerp(smoothstep(bend, 0, 1), bend, .90 * rear);
+    const shin = fit.shorts ? 0 : lerp(smoothstep(bend, 0, 1), chord(bend), .90 * rear);
     const spread = lerp(smoothstep(x, 0, .079), 1, smoothstep(d, fork + .039, fork + .137));
     const side = .5 * (1 + sign * spread);
     const weights = new Map();

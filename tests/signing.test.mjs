@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { claimSigning, createChannelMixer, createIdleLife, createSigner } from 'parametric-human/solvers';
@@ -12,7 +12,7 @@ import dgs from 'parametric-human/signs/dgs';
 import lsf from 'parametric-human/signs/lsf';
 import { handSkin, overlap, patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { readSignShape } from '../src/shared/sign-shapes.mjs';
-import { meet } from '../src/solvers/touch-settle.mjs';
+import { meet, sink } from '../src/solvers/touch-settle.mjs';
 
 // A letter that names a missing shape or a wrong word for a bend would only
 // fail when somebody spells it.
@@ -118,6 +118,64 @@ test('one hand spells double letters while the face says the word and stays aliv
   }
   assert.ok(Math.max(...lids) > .5, 'no blink');
   assert.ok(Math.max(...lips) > .8, 'the lips never close for the b');
+  human.dispose();
+});
+
+// Hands that stand like a photograph between two letters look dead. Those that
+// touch have to stay on each other all the time meanwhile.
+for (const [family, word] of Object.entries({ male: 'BE', female: 'NW' })) test(`the hands of the ${family} live while they hold ${word}`, { skip: !process.env.HUMAN_BASES }, async () => {
+  const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'))), signer = createSigner(human, bsl), plan = signer.spell(word, { rate: .4, mouth: false });
+  const wrists = [];
+  for (const { label, posture, start, end } of plan.stations) {
+    const [key] = posture.strong, seen = [];
+    for (let t = start; t <= end; t += .08) {
+      const pose = plan.pose(t);
+      human.setPose(pose);
+      seen.push(Object.values(pose.hands).map(({ digits }) => digits));
+      wrists.push(human.bones.hand_l.getWorldQuaternion(new Quaternion()));
+      const at = signer.touch.measure('right', key.asked.place, key.solved.way), gap = Math.max(...(key.asked.lie ?? [key.asked]).map(({ patch }) => gapAt(at, patch)));
+      assert.ok(gap < .001 && at.sink.depth < .001, `${label} is ${(1e3 * gap).toFixed(1)} mm away and ${(1e3 * at.sink.depth).toFixed(1)} mm deep at ${t.toFixed(2)} s`);
+    }
+    // Radians that the liveliest joint of each hand moves in all and from one look to the next.
+    for (const hand of [0, 1]) {
+      const by = seen[0][hand].map((_, k) => seen.map(digits => digits[hand][k])), wide = Math.max(...by.map(list => Math.max(...list) - Math.min(...list)));
+      assert.ok(wide > .003 && wide < .07, `the fingers of a hand move ${(57.3 * wide).toFixed(2)} degrees in all in ${label}`);
+      assert.ok(by.every(list => list.every((x, i) => !i || Math.abs(x - list[i - 1]) < .012)), 'a finger twitches in ' + label);
+    }
+  }
+  assert.ok(Math.max(...wrists.slice(0, 8).map(q => q.angleTo(wrists[0]))) > .002, 'the wrist is frozen');
+  human.dispose();
+});
+
+// Two bent fingers that only cross are no hook: hooked ones hold when the hands
+// are pulled apart. In an H and on the way from P to Y the right hand passes
+// the thumb of the left one, which it went through for a moment.
+test('little fingers hook round each other for an S, and hands pass each other from H to P to Y', { skip: !process.env.HUMAN_BASES }, async () => {
+  for (const family of ['male', 'female']) {
+    const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'))), signer = createSigner(human, bsl);
+    human.setPose(signer.posture('S').strong[0].solved.pose);
+    human.root.updateMatrixWorld(true);
+    const { skin, now, at } = signer.touch.measure('right', 'palm'), pull = human.bones.hand_l.worldToLocal(human.bones.hand_r.getWorldPosition(new Vector3())).setLength(.009);
+    const { depth: stops } = sink(skin, now.parts, { p: at.p.clone().add(pull), q: at.q });
+    assert.ok(stops > .004, `the little fingers of the ${family} only cross: pulled apart by 9 mm they press ${(1e3 * stops).toFixed(1)} mm`);
+    const plan = signer.spell('HPY', { rate: 1.9, mouth: false });
+    for (let t = plan.stations[0].start; t < plan.stations[2].start; t += 1 / 60) {
+      human.setPose(plan.pose(t));
+      const { depth } = signer.touch.measure('right', 'palm').sink;
+      assert.ok(depth < .002, `the hand of the ${family} is ${(1e3 * depth).toFixed(1)} mm in the other at ${t.toFixed(2)} s`);
+    }
+    human.dispose();
+  }
+});
+
+// Two fingers pressed past each other within a degree, between two looks at the way.
+test('fingers fold past each other from V to I', { skip: !process.env.HUMAN_BASES }, async () => {
+  const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb'))), skin = handSkin(human.skeleton, 'right'), word = createSigner(human, dgs).spell('VI', { mouth: false }), [v, i] = word.stations;
+  // A closed hand presses its fingers together already.
+  const deep = t => overlap(skin, word.pose(t).hands.hand_r.digits).digits, held = Math.max(deep(v.end), deep(i.start));
+  let most = 0;
+  for (let t = v.end; t < i.start; t += 1 / 240) most = Math.max(most, deep(t));
+  assert.ok(most < held + .0006, `${(1e3 * (most - held)).toFixed(2)} mm deeper than in the letters`);
   human.dispose();
 });
 

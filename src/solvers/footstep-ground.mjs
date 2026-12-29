@@ -27,8 +27,13 @@ export function trend({ knots, apa }, time) {
   const up = mix('up'), down = mix('down');
   const bob = (g, v) => v / (1 + v / g.full) * (g.base + g.lift * Math.sin(Math.PI * t - g.late) ** 2), wave = bob(UP, up) + bob(DOWN, down);
   const surge = 5 * (UP.surge * up * Math.sin(turn - .3) + DOWN.surge * down * Math.sin(turn + .8));
+  // The trunk comes forward near footfall going up and halfway through
+  // the step going down. A smaller second wave gives it a quick recovery.
+  const nod = mix('nod'), phase = turn - 2 * Math.PI * mix('phase');
+  const pitch = nod && Math.abs(nod) * ((nod > 0 ? 1.25 : -1) * Math.cos(phase) + .45 * Math.cos(2 * phase + 2));
   return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)) + wave,
-    dip: mix('dip'), lean: mix('lean'), look: mix('look') * (apa ? smooth(time / .6) : 1), edge, ahead: mix('ahead') + surge };
+    dip: mix('dip'), lean: mix('lean') + pitch, stair: mix('stair'), list: mix('list'), turn: mix('turn'), down,
+    look: mix('look') * (apa ? smooth(time / .6) : 1), edge, ahead: mix('ahead') + surge };
 }
 // From the frame of a level foot to the resting plane, at yaw.
 function lay(rest, yaw, [x, y, z], origin, height, out) {
@@ -271,7 +276,10 @@ function prepare(rig, plan, frame) {
   for (let i = 0; i <= Math.ceil(plan.duration / TICK); i++) {
     const f = frame(Math.min(plan.duration, i * TICK));
     place(rig, plan, f, leg => draftSole(leg.under));
-    need.push(excess(rig, f, 4 + 8 * f.p.ground.edge, 35));
+    // On the way down leave the reaching knee bent through contact. A
+    // nearly straight knee can reverse direction in a frame as the foot lands.
+    const { edge, down } = f.p.ground;
+    need.push(excess(rig, f, 4 + 8 * edge + 5 * smooth(down / .15), 35));
   }
   rig.ready = { drop: above(need, 3e-4) };
 }

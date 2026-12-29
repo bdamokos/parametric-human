@@ -197,6 +197,12 @@ export function mealPath(motion, hand, ease) {
       if (course && !cut) {
         const idle = Math.max(ease((close - BITE - .40) / 1.25), 1 - ease(t / .68));
         const rest = aside(elapsed);
+        // The wrist comes back first, then eases down and rolls inward
+        // once the empty utensil clears the dish.
+        const settle = Math.max(1 - ease(t / .48), ease((close - BITE - 1.20) / .76));
+        rest.offset.y += .008 * (1 - settle);
+        rest.offset.z -= .016 * settle;
+        rest.rotation.multiply(new Quaternion().setFromAxisAngle(shaftAxis, s * .13 * settle));
         offset.lerp(rest.offset, idle);
         rotation.slerp(rest.rotation, idle);
       }
@@ -244,7 +250,10 @@ export function eating(entry, move) {
   spine.lean += (handheld ? 8 : 14) * (bow * ready + poise * free) - 2.5 * brace + shift.lean * free;
   spine.twist += (shift.twist + .2 * glance * head.yaw) * free;
   spine.side = (spine.side ?? 0) + shift.side * free;
-  entry.joints.head = { ...entry.joints.head, yaw: glance * head.yaw, pitch: ready * bow * 8 + glance * head.pitch - 6 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
+  // The head tips back as the jaw opens, by a tenth of its way in small strokes
+  // and more in wide ones, and stays back a little over a mouthful.
+  const open = gape + jaw, back = (1.6 + .8 * open) * open + 2 * full;
+  entry.joints.head = { ...entry.joints.head, yaw: glance * head.yaw, pitch: ready * bow * 8 + glance * head.pitch - 6 * brace - back - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
   // The food fills one cheek. It bulges as the teeth come together on it.
   const bolus = side => cheek * side > 0 ? full * (.46 + .30 * clench) : 0;
   entry.tongue = { ...entry.tongue, low: .72 * wide, velar: .85 * swallow };

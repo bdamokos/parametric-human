@@ -193,7 +193,7 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
     });
   }
   const grid = Array.from({ length: draft.rows + 1 }, (_, j) => columns.map(c => panel(c, j / draft.rows)));
-  yield* relaxingSkirt(grid, fit, pattern, .022 + PI * draft.roll);
+  yield* relaxingSkirt(grid, fit, pattern, .022 + PI * draft.roll, figure.gravity);
   turnHem(grid, draft);
   const rows = [...band, ...grid];
   function point({ i }, row) {
@@ -327,11 +327,14 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   const depth = i => belt - points[3 * i + 1] - (low ? low({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
   // Keep the legs a little way up inside the opening for low camera angles.
   const opening = length - (wrap ? .19 : .085);
+  // In free float, uncover only the strip the raised hem can reveal.
+  // Leave the upper thighs covered where they may cross the skirt in flexion.
+  const floatOpening = opening - .15;
   let shoes;
   const bare = bareLegs(body, i => {
     shoes ??= Math.max(-Infinity, ...figure.lod[level].filter(m => m.material.name === 'Garment_feet').map(m => highest(m.geometry.attributes.position.array)));
     return depth(i) > fit.rise + fit.thigh - .22 && points[3 * i + 1] > shoes && !arm(i) ? Math.sign(points[3 * i]) : 0;
-  });
+  }, i => depth(i) > floatOpening);
   yield;
   motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), bare });
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {

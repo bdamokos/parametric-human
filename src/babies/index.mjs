@@ -2,14 +2,16 @@
 // carrier. The base is a head, two hands and a set of complete outfits. An
 // outfit is always worn and nothing lies beneath it.
 import { Color } from 'three';
-import { assembling } from '../assemble.mjs';
-import { CALM, applyCalm } from '../children/face.mjs';
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
+import { assembleYoung } from '../minors/assembly.mjs';
+import { settleCalm } from '../minors/calm.mjs';
+import { youngFeatures } from '../minors/features.mjs';
+import { babyForm } from '../minors/form.mjs';
+import { refuseMakeup } from '../minors/guards.mjs';
 import { finish } from '../shared/pose-grid.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
-import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { babyLength, checkMonths, weightAt } from './sample.mjs';
 import survey from './survey-data.mjs';
 
@@ -48,6 +50,7 @@ function growth(skin, tint) {
 }
 const brow = skin => ({ color: '#' + growth(skin, faint).getHexString(), density: .42 });
 
+const library = { wardrobe: [], resolve: () => [] };
 const fields = ['outfit', 'ageMonths', 'length', 'colors', 'cap', 'expression', 'skinHex', 'irisHex', 'level', 'name'];
 const own = (table, name) => Object.hasOwn(table, name);
 const oneOf = (table, name, what) => {
@@ -93,23 +96,15 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   });
   if (!worn) throw new Error('This base has no clothes for the outfit ' + outfit);
   for (const object of spare) object.removeFromParent();
-  // The rest of the library fits a baby as it fits a child: clothes in one
-  // piece that are already fitted to each other.
-  dressed.userData = { ...dressed.userData, [key]: { ...meta, kind: 'child' } };
 
-  const registry = { variant: () => meta.variant, get: () => ({ stage: meta.stage }) }, library = {
-    wardrobe: [], resolve: () => [],
-    // The lips meet up to the corners of the mouth, as in the youngest child.
-    * settle(parts, meta, identity, release) {
-      if (!parts.meshes.some(({ geometry }) => geometry.attributes.uv1)) return null;
-      const settled = yield* applyCalm(parts, { ...meta, age: ageMonths / 12 }, identity, release);
-      identity[CALM] = 1;
-      return settled;
-    },
-  };
+  // The lips meet up to the corners of the mouth, as in the youngest child.
+  const form = { ...babyForm, * settle(parts, meta, identity, release) {
+    if (!parts.meshes.some(({ geometry }) => geometry.attributes.uv1)) return null;
+    return yield* settleCalm(parts, { ...meta, age: ageMonths / 12 }, identity, release);
+  } };
   const recipe = { skinHex, irisHex, level, name, skin: youngSkin, brows: brow(skinHex ?? '#d9a98c'), heightScale: length / meta.nativeHeight };
-  const figure = yield* assembling('child', dressed, Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)), { ...options, registry, library });
-  figure.meta = { ...figure.meta, kind: 'baby' };
+  const figure = yield* assembleYoung('baby', dressed, Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)),
+    { stage: meta.stage, variant: meta.variant, features: youngFeatures, form, library, options, cloth, colors });
   // Some outfits move the body with them: a swaddling blanket takes the hands
   // in. These targets belong to the clothes, so no pose or expression moves them.
   for (const [target, weight] of Object.entries(meta.outfitTargets?.[outfit] ?? {})) {
@@ -119,25 +114,14 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   }
   // Bent fingers would spread the tucked skin again, so the hands go in whole.
   if (meta.outfitTargets?.[outfit]) for (const side of 'lr') figure.bones['hand_' + side].scale.setScalar(.001);
-  const simple = !figure.atLeast('cloth', 'woven'), resources = [], materials = {};
-  for (const mesh of new Set(figure.lod.flat())) {
-    if (mesh.material.name === hairName) mesh.material.color.copy(growth(figure.skinHex, downy));
-    const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
-    if (!own(cloth, slot ?? '')) continue;
-    materials[slot] ??= yield* textileInSteps(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
-      new Color(colors[slot] ?? cloth[slot][1]), false);
-    mesh.material.dispose();
-    mesh.material = materials[slot];
-  }
-  const { dispose, setPose } = figure, known = new Set(meta.targets.expression);
-  figure.dispose = () => {
-    dispose();
-    for (const resource of resources.splice(0)) resource.dispose();
-  };
+  for (const mesh of new Set(figure.lod.flat())) if (mesh.material.name === hairName) mesh.material.color.copy(growth(figure.skinHex, downy));
+  const { setPose } = figure, known = new Set(meta.targets.expression);
   // The expression stays through every pose, and weights of an entry go on top.
   let face, last = {};
   const wearing = entry => ({ ...entry, morphs: { ...face, ...entry.morphs } });
   figure.setPose = (entry = {}, level) => {
+    refuseMakeup(entry, 'babies');
+    checkNailForce(figure, entry);
     last = entry;
     return setPose(wearing(entry), level);
   };

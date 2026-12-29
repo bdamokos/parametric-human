@@ -8,7 +8,7 @@ import { layPlates } from '../hands/nail-art.mjs';
 import { flatten, nailForm, smooth } from '../hands/nail-forms.mjs';
 import { layBed } from '../hands/landmarks.mjs';
 import { describeNails, nailOptions, readNails, upTo } from '../hands/nail-look.mjs';
-import { mixSeed } from '../population/math.mjs';
+import { mixSeed } from '../shared/random.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
 import { roundEnd } from './round.mjs';
 import { TOES, legSkin, readFoot, toeSides } from './anatomy.mjs';

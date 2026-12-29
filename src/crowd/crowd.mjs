@@ -7,8 +7,7 @@ import {
   Matrix4, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, RED_GREEN_RGTC2_Format, OrthographicCamera, RGBADepthPacking, RGBAFormat, RGB_S3TC_DXT1_Format, Sphere, SRGBColorSpace, UnsignedByteType, Vector3,
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
-import { createHero } from './hero.mjs';
-import { bakedClips } from './keys.mjs';
+import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
@@ -166,8 +165,9 @@ const compact = (level, person) => {
 // pixels, at which a person moves to the next lighter level, and `overlap`
 // the share of that height over which both are blended. The defaults suit
 // crowdLevels, with or without closeLevel. All full figures together may take
-// `full` milliseconds of a picture, as their levels estimate it.
-export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, full = 50, shadows = true } = {}) {
+// `full` milliseconds of a picture, as their levels estimate it. `hero` makes a full
+// figure take over: without it there are baked people alone.
+export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, full = 50, shadows = true, hero: createHero } = {}) {
   if (!people?.length) throw new TypeError('Expected at least one person from bakePerson or unpackPeople');
   if (!(full >= 0)) throw new RangeError('Expected `full` in milliseconds, or 0 for no full figures');
   const root = new Group(), depth = people[0].levels.length, odd = people.find(({ levels }) => levels.length !== depth || levels.some(({ texels }, l) => texels !== people[0].levels[l].texels));
@@ -341,7 +341,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   // from bakePerson then keeps the member in the same pose.
   function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 700 : 420, overlap: band = overlap } = {}) {
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
+    if (!createHero) throw new RangeError('This crowd has baked people alone. For full figures, take createCrowd from parametric-human/crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
+    const style = member.person.hairStyle;
+    if (style !== undefined && style !== hairStyle(human))
+      throw new RangeError(`Expected the same hair style for ${member.person.name} as in the bake (${style ?? 'none'})`);
     for (const name in clips) clipOf(member.person, name);
     const own = { ...!read && bakedClips(member.person, human, things), ...Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip])) };
     if (!read && !Object.keys(own).length) throw new TypeError(`No clip of ${member.person.name} was baked with \`settle\`. Pass its \`clips\` again, or \`read\` from the bake`);

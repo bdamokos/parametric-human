@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
 import { generator } from '../strands.mjs';
 import { dressedSurfaces, gold, part, point, silver, tau, tube } from './kit.mjs';
 
@@ -17,7 +18,7 @@ const mod = (i, n) => ((i % n) + n) % n;
 // --- Textures -------------------------------------------------------------
 
 // `shade(u, v)` returns sRGB bytes for a tile that repeats in both directions.
-function tile(name, size, shade) {
+export function tile(name, size, shade) {
   const pixels = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const value = shade((x + .5) / size, (y + .5) / size), at = 4 * (y * size + x);
@@ -212,7 +213,7 @@ function shorten(layers, centre, p, gap) {
 // coordinates and the height above them. Sampling returns the highest
 // neighbour, so nothing between two nodes is missed. With a `period` the first
 // coordinate closes on itself.
-function relief(surfaces, project, [a0, a1, b0, b1], step, period = 0) {
+export function relief(surfaces, project, [a0, a1, b0, b1], step, period = 0) {
   const width = Math.ceil((a1 - a0) / step) + 1, rows = Math.ceil((b1 - b0) / step) + 1;
   const heights = new Float64Array(width * rows).fill(-Infinity);
   const raise = (i, j, h) => {
@@ -289,7 +290,7 @@ function hang(rows, columns, sample, drop) {
 
 // A grid of points as a surface. Closed directions repeat their first line for
 // the texture coordinates but share its normals.
-function sheet(rows, columns, at, uvAt, { closeRows = false, closeColumns = false, flip = false } = {}) {
+export function sheet(rows, columns, at, uvAt, { closeRows = false, closeColumns = false, flip = false } = {}) {
   const shape = new BufferGeometry(), grid = Array.from({ length: rows }, (_, i) => Array.from({ length: columns }, (_, j) => at(i, j)));
   const across = columns + (closeColumns ? 1 : 0), down = rows + (closeRows ? 1 : 0);
   const positions = [], normals = [], uv = [], index = [], u = new Vector3(), v = new Vector3();
@@ -384,7 +385,7 @@ const blurRing = (values, passes) => {
 // Soft parts bend with the body. Coarse grids of anchors take their weights
 // from the surface they lie on, all in one go, and the vertices blend between
 // them. That keeps thick cloth from creasing along every joint boundary.
-function softParts({ figure, frame, addMesh, own, socket }, id) {
+export function softParts({ figure, frame, addMesh, own, socket }, id) {
   const grids = [], pieces = [], world = frame.clone().invert(), p = new Vector3();
   const joints = figure.skeleton.bones.map(bone => bone.name), clamped = (i, n, closed) => closed ? mod(i, n) : clamp(i, 0, n - 1);
   // The weights of the nearest surface, cloth before skin.
@@ -424,7 +425,9 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
       return grids[grids.push({ rows, columns, closeRows, closeColumns, smooth, points, heir }) - 1];
     },
     // `locate(i)` gives the place of a vertex on the grid as [t, u].
-    add: (finish, shape, grid, locate) => pieces.push({ finish, shape, grid, locate }),
+    // A piece that hangs gives its `end`, { top, bottom } in socket millimetres,
+    // and `over(i)`, how far across a vertex is from -1 to 1.
+    add: (finish, shape, grid, locate, end, over) => pieces.push({ finish, shape, grid, locate, end, over }),
     finish(looks) {
       const weights = weigh(grids.flatMap(grid => grid.points));
       const mix = list => joints.map((_, k) => list.reduce((sum, [row, w]) => sum + w * row[k], 0));
@@ -450,11 +453,19 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
         };
       }
       for (const [name, { color, kind, roughness, metalness = 0, colors = false, ...settings }] of Object.entries(looks)) {
-        const data = { position: [], normal: [], uv: [], color: [] }, bound = [], shares = [], index = [];
-        for (const { shape, grid, locate } of pieces.filter(piece => piece.finish === name)) {
+        const data = { position: [], normal: [], uv: [], color: [] }, bound = [], shares = [], index = [], ends = new Map();
+        for (const { shape, grid, locate, end, over } of pieces.filter(piece => piece.finish === name)) {
           const base = data.position.length / 3, { position, normal, uv, color: tint } = shape.attributes;
           for (const i of shape.index.array) index.push(base + i);
+          if (end && !ends.has(end)) ends.set(end, { ids: [], down: [], over: [], length: (end.top - end.bottom) / 1000, out: point(0, 0, 1).transformDirection(world).toArray() });
           for (let i = 0; i < position.count; i++) {
+            const low = end && (end.top - position.getY(i)) / 1000;
+            if (low > 0) {
+              const { ids, down, over: across } = ends.get(end);
+              ids.push(base + i);
+              down.push(low);
+              across.push(over(i));
+            }
             data.position.push(...p.fromBufferAttribute(position, i).multiplyScalar(.001).applyMatrix4(world).toArray());
             data.normal.push(...p.fromBufferAttribute(normal, i).transformDirection(world).toArray());
             if (settings.map) data.uv.push(uv.getX(i), uv.getY(i));
@@ -482,6 +493,7 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
         addMesh(mesh);
+        if (ends.size) motionPanel(figure, mesh, 'scarf', [...ends.values()]);
       }
     },
   };
@@ -660,22 +672,24 @@ function knitScarf(context) {
       return point(spread(t, u), y(t) + skew(u) * t, middle(i, u) + (front ? half : -half) * edge);
     };
     const shape = sheet(rows, ring, at, (i, j) => [(j + .5) / ribs, i / (rows - 1) * drop / (stitches * stitch)], { closeColumns: true });
+    // It hangs free from under the roll.
+    const end = { top: top - 22, bottom: top - drop };
     const anchors = cloth.anchors({ rows: 9, columns: 4, at: (t, u) => at(Math.round(t * (rows - 1)), Math.round(u * across)) });
-    cloth.add('knit', shape, anchors, k => [Math.floor(k / (ring + 1)) / (rows - 1), min(k % (ring + 1), ring - k % (ring + 1)) / across]);
+    cloth.add('knit', shape, anchors, k => [Math.floor(k / (ring + 1)) / (rows - 1), min(k % (ring + 1), ring - k % (ring + 1)) / across], end, k => 2 * min(k % (ring + 1), ring - k % (ring + 1)) / across - 1);
 
     // Knotted bundles of yarn along the cast-off edge.
     const bundles = 18;
     for (let b = 0; b < bundles; b++) {
       const u = lerp(-.94, .94, b / (bundles - 1)), x = spread(1, u), z = middle(rows - 1, u), bottom = y(1) + skew(u);
       const place = () => [1, (u + 1) / 2];
-      cloth.add('fringe', new SphereGeometry(1, 7, 5).scale(1.9, 2.5, 1.9).translate(x, bottom - 2, z), anchors, place);
+      cloth.add('fringe', new SphereGeometry(1, 7, 5).scale(1.9, 2.5, 1.9).translate(x, bottom - 2, z), anchors, place, end, () => u);
       for (let s = 0; s < 3; s++) {
         const turn = tau * (s + random()) / 3, long = 40 + 9 * random(), sway = 3.2 * (random() - .5);
         const strand = [0, .3, .65, 1].map(t => {
           const px = x + cos(turn) * (1 + t) + sway * t * t, py = bottom - 4 - long * t;
           return point(px, py, max(z - 1.5 * t, depth(px, py) + 5.5) + 1.3 * sin(turn));
         });
-        cloth.add('fringe', yarnStrand(strand, .85), anchors, place);
+        cloth.add('fringe', yarnStrand(strand, 1.25), anchors, place, end, () => u);
       }
     }
   }
@@ -816,13 +830,30 @@ function belt(context) {
     return r < limit && abs(p.y) < 90 ? [Math.atan2(p.x, p.z) * 160, p.y, r] : null;
   }, [-span - 12, span + 12, -36, 30], 3, 2 * span);
   const girth = outline(under), cloak = outline(over);
+  const angle = i => (i < count / 2 ? i : i - count) * tau / count * 160;
   const hidden = p => {
     const a = Math.atan2(p.x, p.z) * 160;
-    return [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
+    return !outside && [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
+  };
+  // The height at each angle down to which cloth hangs over the belt.
+  const ends = over.length ? Array.from({ length: count }, (_, i) => {
+    const a = angle(i);
+    let y = 22;
+    while (y > edges[0] - 6 && cloak(a, y) > girth(a, y) - .5) y -= 1.5;
+    return y;
+  }) : [];
+  // The belt goes over a hem that ends on it all round. Under one that hangs
+  // below it in places, it goes up no further than the hem in the others: it
+  // stands out more than the cloth and would come through it.
+  const outside = ends.length > 0 && ends.every(y => y > edges[0] - 6);
+  const hems = ends.length && !outside ? ends.map(y => y === 22 || y <= edges[0] - 6 ? Infinity : y - 1) : null;
+  const hemAt = p => {
+    const i = Math.round(Math.atan2(p.x, p.z) / tau * count);
+    return min(...[-1, 0, 1].map(d => hems[mod(i + d, count)]));
   };
   // A straight wall against the body at each angle, then a taut outline.
   const walls = Array.from({ length: count }, (_, i) => {
-    const a = (tau * i / count > PI ? tau * i / count - tau : tau * i / count) * 160, heights = [];
+    const a = angle(i), heights = [];
     for (let y = edges[0]; y <= edges[1]; y += 3) {
       heights.push([y, girth(a, y)]);
     }
@@ -830,7 +861,18 @@ function belt(context) {
     const base = max(...heights.map(([y, r]) => r - slope * y));
     return edges.map(y => base + slope * y);
   });
-  const outlines = [0, 1].map(k => taut(walls.map(wall => wall[k] + gap), edges[k]));
+  const tighten = () => [0, 1].map(k => taut(walls.map(wall => wall[k] + gap), edges[k]));
+  let outlines = tighten();
+  // Let it out where it, or the taller buckle, would cut into the cloth under it.
+  if (outside) {
+    ends.forEach((end, i) => {
+      const [low, high] = outlines.map(line => Math.hypot(line[i].x, line[i].z));
+      let most = 0;
+      for (let y = max(end, edges[0]); y <= edges[1] + 5; y += 1.5) most = max(most, cloak(angle(i), y) + 1.5 - lerp(low, high, (y - edges[0]) / (edges[1] - edges[0])));
+      if (most) walls[i] = [low, high].map(r => r + most - gap);
+    });
+    outlines = tighten();
+  }
   const lengths = [0];
   const centre = i => outlines[0][mod(i, count)].clone().add(outlines[1][mod(i, count)]).multiplyScalar(.5);
   for (let i = 0; i < count; i++) lengths.push(lengths[i] + centre(i).distanceTo(centre(i + 1)));
@@ -865,11 +907,17 @@ function belt(context) {
       n.fromBufferAttribute(normal, i);
       places.push([mod(grip ?? p.x, around) / around, grip === undefined ? clamp(p.y / half / 2 + .5, 0, 1) : .5]);
       basis(p.x);
-      position.setXYZ(i, ...foot.clone().addScaledVector(up, p.y).addScaledVector(out, p.z).toArray());
+      const place = foot.clone().addScaledVector(up, p.y).addScaledVector(out, p.z);
+      if (hems && name !== 'stitching') place.addScaledVector(up, -max(0, place.y - max(edges[0], hemAt(place))) / up.y);
+      position.setXYZ(i, ...place.toArray());
       normal.setXYZ(i, ...along.clone().multiplyScalar(n.x).addScaledVector(up, n.y).addScaledVector(out, n.z).normalize().toArray());
     }
     if (over.length) {
-      const covered = Array.from({ length: position.count }, (_, i) => hidden(p.fromBufferAttribute(position, i))), index = shape.index.array;
+      const covered = Array.from({ length: position.count }, (_, i) => {
+        p.fromBufferAttribute(position, i);
+        const hem = hems ? hemAt(p) : Infinity;
+        return hidden(p) || hem < edges[0] + 4 || name === 'stitching' && p.y > hem - 1;
+      }), index = shape.index.array;
       shape.setIndex([...index].filter((_, k) => [0, 1, 2].some(c => !covered[index[k - k % 3 + c]])));
     }
     soft.add(name, shape, ring, i => places[i]);

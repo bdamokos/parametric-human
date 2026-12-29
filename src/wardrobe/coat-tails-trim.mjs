@@ -84,12 +84,12 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     sewn = [made.first, made.first + (cols + 1) * (rows + 1)];
     return made;
   };
-  const { strip, fold, stud, pocket, face } = details({ ...ctx, front, grid: counted, button });
+  const { strip, fold, stud, pocket, face, undone } = details({ ...ctx, front, grid: counted, button });
   const seam = (a, start, end, dye = dark) => grid(4, rows, (u, v) =>
     ({ a: a + (u - .5) * .021, d: lerp(start, end, v), lift: .00035 + .0007 * sin(PI * u) }),
     u => u === .5 ? dye : u < .5 ? main : shade(main, 1.05));
   const end = length / sy;
-  const sideEnd = style === 'camp' ? .64 * length : style === 'oxford' ? length - .069
+  const sideEnd = style === 'camp' ? .64 * length : /^(oxford|western)$/.test(style) ? length - .069
     : length - .008;
   if (!/^(blazer|hoodie|sweater)$/.test(style)) {
     for (const sign of sides) seam(sign * PI / 2, .002, sideEnd, shade(main, .82));
@@ -97,9 +97,9 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
 
   // The cut edge is on the far side of the button line. Turn it
   // through a 1.5 mm radius and press the face flat into the forepart.
-  function overlap(reach, offset) {
+  function overlap(reach, offset, over, under = 0) {
     const dinner = ctx.spec.dinner, peak = style === 'peacoat';
-    const turn = dinner ? frontTurn : forepart(peak, sx), cols = turn.length - 1;
+    const turn = dinner ? frontTurn : forepart(peak, sx, ctx.open === 1), cols = turn.length - 1;
     // Both layers must fold at the same rows, especially at the hip
     // and at the hem where the outer cloth turns back on itself.
     const depths = dinner ? null : [0, ...courses
@@ -115,10 +115,10 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
       const atX = over * (offset(t) + width * x);
       const tuck = dinner ? .003 * smoothstep(x, .047, .084) * smoothstep(v, 0, .74) : 0;
       // The peacoat has a doubled allowance where it meets the hem.
-      const hem = peak ? .0018 * smoothstep(length * (t - reach), -.040, 0) : 0;
+      const hem = under ? -under - h + Math.min(h, .0012) : peak ? .0018 * smoothstep(length * (t - reach), -.040, 0) : 0;
       const rise = dinner ? h * (1 - smoothstep(v, .80, 1)) - tuck : h + hem;
       return { ...front(atX, belt - length * t, rise), atX };
-    }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1));
+    }, u => shade(main, under ? .7 : !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1), { under: under > 0 });
   }
 
   if (style === 'blazer' || style === 'cardigan') {
@@ -126,20 +126,20 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     if (!knit) {
       // The long straight part of the overlap gradually rolls off the
       // underlap before the two rounded quarters separate.
-      overlap(vent.start, t => -.032 * (1 - (t / vent.start) ** 2));
+      overlap(vent.start, t => -.032 * (1 - (t / vent.start) ** 2), over);
       seam(PI, 0, length - .004, shade(main, .86));
     }
     for (const sign of sides) {
       if (knit) {
-        grid(8, rows, (u, t) => {
+        ctx.on(ctx.open === 1 && sign, () => grid(8, rows, (u, t) => {
           const top = sign === over;
-          const closed = Math.max(0, 1 - (t / vent.start) ** 2);
+          const closed = ctx.open === 1 ? 0 : Math.max(0, 1 - (t / vent.start) ** 2);
           const span = .037 * u * (top ? 1 : 1 - .5 * closed);
           const d = length * t, { width } = section(fit, d);
           const { a, shorten } = edge(sign, t, span / width);
           const lift = .003 + .0015 * sin(PI * u) - (top ? 0 : .0022 * closed);
           return { a: a - (top ? sign * .0185 * closed / width : 0), d: d - shorten, lift };
-        }, u => u ? trim : shade(trim, .67));
+        }, u => u ? trim : shade(trim, .67)));
         patchPocket({ grid, face, main, trim, fine }, {
           x: sign * .100, top: -.036, width: .096, height: .124, style: 'knit', thread: shade(main, .86),
         });
@@ -168,7 +168,9 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   } else if (style === 'peacoat') {
     // The overlap rolls up out of the shadow of the fly. Its stitched
     // edge continues the offset closure above the waist.
-    overlap(1 - .011 / length, t => sx * lerp(-.068, -.064, t));
+    const parted = ctx.open === 1, lap = (...side) => overlap(1 - .011 / length, t => sx * (parted ? -.020 : lerp(-.068, -.064, t)), ...side);
+    if (parted) for (const s of sides) ctx.on(s, () => { lap(s); lap(s, .003); });
+    else lap(over);
     seam(PI, 0, length * .48);
     brassButtons(ctx, grid, front, sx, sy);
     for (const sign of sides) {
@@ -180,19 +182,22 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     }
   } else if (style === 'field') {
     for (const sign of sides) pocket(sign, .092, -.034, .110, .137, trim, snap, true);
-    strip([0, 0], [0, -end + .004], .044, dark);
-    strip([over * .002, 0], [over * .002, -end + .004], .04, shade(main, 1.1), .006);
-    for (const y of [-.055, -.155]) stud(0, y, .0075, snap, .011);
-  } else if (style === 'oxford' || style === 'camp') {
-    const camp = style === 'camp', width = camp ? .026 : .030;
-    const seam = shade(main, .61);
+    if (ctx.open === 1) undone(.0185, .036, [-end + .002, .012], main); else strip([0, 0], [0, -end + .004], .044, dark);
+    ctx.on(over, () => strip([over * .002, 0], [over * .002, -end + .004], .04, shade(main, 1.1), .006));
+    for (const y of [-.055, -.155]) {
+      ctx.on(over, () => stud(0, y, .0075, snap, .011));
+      if (ctx.open === 1) ctx.on(-over, () => stud(0, y, .0062, snap, .0045));
+    }
+  } else if (style === 'oxford' || style === 'camp' || style === 'western') {
+    const camp = style === 'camp', snaps = style === 'western', width = camp ? .026 : snaps ? .032 : .030;
+    const band = snaps ? trim : main, seam = shade(band, .61);
     grid(6, rows, (u, v) => front(over * (u - .5) * width, belt - (length - .003) * v, .002 + .002 * sin(PI * u)),
-      u => u === 0 ? seam : u === 1 ? shade(main, .83) : main);
+      u => u === 0 ? seam : u === 1 ? shade(band, .83) : band);
     for (const d of camp ? [.054] : [.041, .116]) {
-      button(front(0, belt - d, .0056), .0058, new Color(camp ? '#543b2d' : '#f4ebd6'));
+      button(front(0, belt - d, .0056), .0058, snaps ? shade(trim, 2.8) : new Color(camp ? '#543b2d' : '#f4ebd6'), snaps ? .76 : 0);
     }
   }
   yield;
-  yield* made(trimming?.({ ...ctx, front, grid, length }));
+  yield* made(trimming?.({ ...ctx, front, grid, length, button }));
   return facing;
 }

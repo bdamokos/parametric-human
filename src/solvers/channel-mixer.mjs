@@ -1,6 +1,7 @@
 // Who owns which part of the body, and when. Claims are plain records on a
 // timeline, so ownership at a given second never depends on the frames before
 // it. Values are pose entries as taken by figure.setPose. Seconds throughout.
+import { reflexOf } from '../shared/pose-names.mjs';
 import { sight, throughHead } from './sightline.mjs';
 
 const finite = (x, name) => {
@@ -147,6 +148,13 @@ function writeAims(pose, { eye, head }, eyes, steady, line) {
 // What two hand targets ask of a shoulder beyond its rhythm.
 const mixShoulders = (a, b, u) => ({ lift: mix(a?.lift ?? 0, b?.lift ?? 0, u), protract: mix(a?.protract ?? 0, b?.protract ?? 0, u) });
 
+// Fingers held at angles go from the one shape to the other with the wrist.
+function mixGrasp(a, b, u) {
+  if (a?.type !== 'angles' || b?.type !== 'angles') return b;
+  return { type: 'angles', angles: Object.fromEntries([...new Set([...Object.keys(a.angles), ...Object.keys(b.angles)])].map(digit =>
+    [digit, mixControls(a.angles[digit], b.angles[digit], u)])) };
+}
+
 // A wrist target fades in over whatever the arm was doing, so it carries its
 // own weight. Two targets blend with each other first.
 function mixHand(below, above, w) {
@@ -161,8 +169,9 @@ function mixHand(below, above, w) {
   }
   const weight = mixShare(below.weight, top.weight, w), u = weight > 0 ? Math.min(1, w * top.weight / weight) : 1;
   // Only the arm solver knows how two joints stand to each other.
-  if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below } : { ...below, weight };
+  if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below, ...top.grasp && { grasp: mixGrasp(below.grasp, top.grasp, u) } } : { ...below, weight };
   const out = { ...(u < .5 ? below : top), weight, position: mixPoints(list(below.position), list(top.position), u) };
+  if (below.grasp?.type === 'angles' && top.grasp?.type === 'angles') out.grasp = mixGrasp(below.grasp, top.grasp, u);
   if (below.quaternion && top.quaternion) out.quaternion = mixTurns(list(below.quaternion), list(top.quaternion), u);
   if (top.digits) out.digits = mixPoints(below.digits, top.digits, u);
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {
@@ -276,6 +285,8 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       looks = mix(looks, 1, g);
     }
 
+    const reflex = reflexOf(frame);
+    if (reflex && [...Object.keys(frame.morphs ?? {}), ...Object.keys(above)].some(name => weight(name, regionOf(name)))) out.reflex = reflex;
     const flush = frame.blood && weight('blood', 'blood');
     if (flush) out.blood = (adds ? addControls : mixControls)(out.blood, frame.blood, flush);
 
@@ -347,7 +358,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'mouth', 'blood', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'mouth', 'blood', 'controls', 'reflex']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.

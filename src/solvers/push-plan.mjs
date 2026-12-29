@@ -8,7 +8,8 @@ import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { planFootsteps, sampleHips } from './footstep-pose.mjs';
 import { readGround } from './ground.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
-import { centreOfMass, gravity, pushPosture, readPusher, rollingForce } from './push-force.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
+import { centreOfMass, pushPosture, readPusher, rollingForce } from './push-force.mjs';
 import { rollingRoute, table, trailCasters } from './rolling.mjs';
 import { naturalSpeed } from './walker.mjs';
 
@@ -39,9 +40,10 @@ export function measureArms(skeleton, rig) {
     trunk: rig.spine.reduce((sum, { b }) => sum + length(b), Math.hypot(shoulder.y, shoulder.z)) };
 }
 
-// How far the pelvis and the chest tip for a lean of the trunk. Under load the
-// pelvis tucks in, which flattens the hollow of the back.
-export const tuck = (lean, crouch) => ({ hips: .3 * lean + (.5 - 7 * Math.max(smooth(lean / (16 * degree)), 1.5 * crouch)) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
+// How far the pelvis and the chest tip for a lean of the trunk. The pelvis goes
+// along by 2.8 of 6.7 degrees, as behind a stroller, and never by much more than 6.
+// The back takes the rest, which flattens its hollow. In a crouch the pelvis tucks in.
+export const tuck = (lean, crouch) => ({ hips: (6.2 * Math.tanh(lean / (14.5 * degree)) + .2 - 10.5 * crouch) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
 
 // Height and distance ahead of the hips where the shoulders come to be.
 export function shouldersAt({ links }, lean, crouch) {
@@ -118,7 +120,7 @@ function rising(route, lie, thing, load) {
 
 // Where the body stands behind the thing, and the longest step that keeps the
 // toes off its axle.
-function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
+function standBehind({ thing, load, arms, pusher, shoulder, legLength: L, down }) {
   const { handles, solid } = thing, { elbow, inside } = handles;
   // From the handle to the wrist that holds it.
   const grip = handles.type === 'bar' ? { back: .85 * arms.palm, up: handles.radius + .017 } : { back: .72 * arms.palm, up: .57 * arms.palm + .012 };
@@ -128,7 +130,7 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   const missing = Math.hypot(drop, aside) - .985 * (arms.upper + arms.fore);
   if (missing > 0) throw RangeError(`Expected handles within reach: at ${handles.y.toFixed(2)} m they are ${Math.ceil(missing * 100)} cm too ${drop > 0 ? 'low' : 'high'} for these arms`);
   // The trunk already leans a little when the thing rolls along on the level.
-  const { lean } = pushPosture(rollingForce(thing, load), handles.y, .35, thing, pusher), rest = grip.back + arms.trunk * Math.sin(lean + 1.5 * degree);
+  const { lean } = pushPosture(rollingForce(thing, load, 0, 0, down), handles.y, .35, thing, pusher), rest = grip.back + arms.trunk * Math.sin(lean + 1.5 * degree);
   // The shoulders move with the arms.
   const ahead = (flat, down) => flat + arms.shift({ x: 0, y: -down, z: flat }).z;
   // Hips to handles with nearly straight arms, for a lean of the trunk and a
@@ -252,38 +254,43 @@ function rollThing({ walk, hips, resist, rest, mass, breakaway, poised, give }) 
 }
 
 // The person, the thing with its handles set for them, and where they stand.
-export function takeHold({ skeleton, thing: given, load, pusher: person, handleHeight }) {
+export function takeHold({ skeleton, thing: given, load, pusher: person, handleHeight, gravity }) {
   const rig = rigFor(skeleton), L = rig.legLength, arms = measureArms(skeleton, rig), shoulder = L + arms.trunk + (rig.left.height + rig.right.height) / 2;
-  const thing = fitHandles(readAid(given, 'handles'), shoulder, arms, handleHeight), pusher = readPusher(L, person);
+  const down = floorGravity(resolveGravity(gravity).vector);
+  const thing = fitHandles(readAid(given, 'handles'), shoulder, arms, handleHeight), pusher = readPusher(L, person, down);
   load ??= thing.payload;
   if (!(load >= 0 && load <= 400)) throw RangeError('Expected a load from 0 to 400 kg');
-  return { L, arms, thing, pusher, load, stand: standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) };
+  return { L, arms, thing, pusher, load, stand: standBehind({ thing, load, arms, pusher, shoulder, legLength: L, down }) };
 }
 
 export function planPush({
   skeleton, thing: given, load: carried, route: points, turnRadius, speed, ground: surface, pusher: person, hands = 'both',
-  seed = 0, variability = 1, walker, handleHeight,
+  seed = 0, variability = 1, walker, handleHeight, gravity,
   // For a kerb, by distance: pitch that the hands hold, the steepest rise that
   // is pushed (what is steeper is lifted), top speed, and extra arm's length.
   tip, carry = Infinity, slow = () => Infinity, apart = () => 0,
 }) {
   if (!['both', 'left', 'right'].includes(hands)) throw RangeError('Expected hands both, left or right');
-  const { L, arms, thing, pusher, load, stand } = takeHold({ skeleton, thing: given, load: carried, pusher: person, handleHeight });
+  const field = resolveGravity(gravity).vector, down = floorGravity(field);
+  if (down < 1e-5) throw new RangeError('A rolling push requires gravity into the floor');
+  const { L, arms, thing, pusher, load, stand } = takeHold({ skeleton, thing: given, load: carried, pusher: person, handleHeight, gravity });
   const mass = thing.mass + load, route = rollingRoute(points, { turnRadius }), lie = layOnGround(route, thing, readGround(surface));
   const path = bodyPath(route, lie, stand, tip, apart);
-  const climb = rising(route, lie, thing, load), weight = mass * gravity;
-  const resist = s => rollingForce(thing, load, 0, route.at(s).curvature) + weight * clamp(climb(s), -carry, carry);
+  const climb = rising(route, lie, thing, load), weight = mass * down;
+  const pullAlong = s => { const { yaw } = route.at(s); return mass * (field.z * Math.cos(yaw) - field.x * Math.sin(yaw)); };
+  const grade = s => weight * clamp(climb(s), -carry, carry) - pullAlong(s);
+  const resist = s => rollingForce(thing, load, 0, route.at(s).curvature, down) + grade(s);
 
   // Force that keeps it standing, as near as can be to the wanted one.
-  const rest = (s, F) => { const hang = weight * clamp(climb(s), -carry, carry), grip = weight * thing.wheels.rolling; return clamp(F, hang - grip, hang + grip); };
+  const rest = (s, F) => { const hang = grade(s), grip = weight * thing.wheels.rolling; return clamp(F, hang - grip, hang + grip); };
 
-  const one = hands === 'both' ? 1 : .7, own = naturalSpeed(L), free = speed ?? Math.min(own, 1.25) * thing.handles.pace;
+  const one = hands === 'both' ? 1 : .7, own = naturalSpeed(L, undefined, field), free = speed ?? Math.min(own, 1.25) * thing.handles.pace;
   const limits = { start: .14 * pusher.weight * pusher.strength * one, pull: .10 * pusher.weight * pusher.strength };
   const walkWith = calm => {
     const pace = speedProfile({ route, resist, mass, free, own, slow, strong: 145 * pusher.strength * one, ...limits }, calm);
     const wanted = s => mass * (pace(s + .1) ** 2 - pace(s - .1) ** 2) / .4 + resist(s);
     const walk = planFootsteps({ skeleton, startPos: path.marks[0], startYaw: path.marks[0].yaw, targetPos: path.marks.at(-1), targetYaw: path.marks.at(-1).yaw,
-      waypoints: path.marks.slice(1, -1), speed: free, seed, variability: .7 * variability, ground: surface, walker,
+      waypoints: path.marks.slice(1, -1), speed: free, seed, variability: .7 * variability, ground: surface, walker, gravity,
       armSwing: hands === 'both' ? false : { left: hands !== 'left', right: hands !== 'right' },
       load: q => {
         const s = path.along(q), F = wanted(s), share = Math.abs(F) / pusher.weight, v = pace(s), { press } = pushPosture(F, thing.handles.y, stand.reach, thing, pusher);

@@ -1,4 +1,5 @@
 import { Color, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { readAsymmetry, unevenFace } from '../asymmetry.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { createLidContact } from './contact.mjs';
@@ -17,9 +18,20 @@ const closure = (mesh, side) => min(1, closing(mesh, side));
 // Awake and at ease, the upper lid covers a little of the iris.
 const RELAXED = .035;
 
+// The share of a blink that lowers the lid by a millimetre.
+const PER_MM = .095;
+
+// How far each upper lid rests down, with the left one `half` a millimetre
+// higher and the right one as much lower. A lid that can't open any further
+// leaves the rest of the difference to the other.
+function restingLids(half) {
+  const by = PER_MM * Math.abs(half), high = max(0, RELAXED - by), low = high + 2 * by;
+  return half > 0 ? [high, low] : [low, high];
+}
+
 // The upper lid travels with the cornea. Pose inputs are absolute: the bridge
 // restores the expression frame first, so repeated calls cannot add up.
-function follow(mesh, pitch) {
+function follow(mesh, pitch, resting) {
   const set = (name, amount) => {
     const index = mesh.morphTargetDictionary[name];
     if (index !== undefined) mesh.morphTargetInfluences[index] = amount;
@@ -30,15 +42,15 @@ function follow(mesh, pitch) {
   set('expr_upper_lid_raise', raised + .8 * min(1, upward) * open * (1 - raised));
   sides.forEach((side, e) => {
     const down = max(0, pitch[e] / 30), key = blinks[side];
-    set(key, value(mesh, key) + (RELAXED * (1 - upward) + .46 * down * (1 - .6 * raised)) * (1 - raised) * (1 - closure(mesh, side)));
+    set(key, value(mesh, key) + (resting[e] * (1 - upward) + .46 * down * (1 - .6 * raised)) * (1 - raised) * (1 - closure(mesh, side)));
   });
 }
 
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
-function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0, white, infant = false) {
-  const random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
-  for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, (dense ? 1 : .8) * (infant ? .62 : 1), infant ? .62 : 1)) {
+function fitLashes(lids, material, dense, { add }, grey = 0, lost = 0, white, share = 1) {
+  const { eyes, contact, rims } = lids, random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
+  for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, (dense ? 1 : .8) * share, share)) {
     if (!lost || fallen() >= lost) strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }
   whiten(strands, material.color, .3 * grey, 6011);
@@ -67,6 +79,13 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
     let ux = oy * az - oz * ay, uy = oz * ax - ox * az, uz = ox * ay - oy * ax;
     d = sign / sqrt(ux * ux + uy * uy + uz * uz);
     ux *= d; uy *= d; uz *= d;
+    // Under a lid that hangs by itself they point down. A blink leans them anyway.
+    const lean = row % 2 || !lids.heavy ? 0 : lids.heavy[e] * min(1, 2.2 * (1 - eyes[e].closed));
+    if (lean) {
+      const c = Math.cos(lean), s = Math.sin(lean), x1 = ox, y1 = oy, z1 = oz;
+      ox = c * ox - s * ux; oy = c * oy - s * uy; oz = c * oz - s * uz;
+      ux = c * ux + s * x1; uy = c * uy + s * y1; uz = c * uz + s * z1;
+    }
     // Start on the margin. A deeper root would graze the skin when the lid lifts.
     axes[0] = x + .00004 * ox + depth * ux;
     axes[1] = y + .00004 * oy + depth * uy;
@@ -77,7 +96,12 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
     axes[6] = ux; axes[7] = uy; axes[8] = uz;
     axes[9] = ox; axes[10] = oy; axes[11] = oz;
   }
-  const { mesh, trace } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
+  const { mesh, trace, coat } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
+  // What somebody puts on the lashes, or nothing to take it off.
+  mesh.userData.coat = given => {
+    coat(given);
+    trace([true, true], .85 * lids.welling);
+  };
   return { mesh, trace() {
     for (let row = 0; row < rows.length; row++) if (contact.moved[rows[row][0]]) {
       const line = lines.read(row);
@@ -85,13 +109,13 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
       for (let i = 3; i < line.length; i += 3) length += sqrt((line[i] - line[i - 3]) ** 2 + (line[i + 1] - line[i - 2]) ** 2 + (line[i + 2] - line[i - 1]) ** 2);
       lengths[row] = length;
     }
-    trace(contact.moved);
+    trace(contact.moved, .85 * lids.welling);
   } };
 }
 
 // Morphed points of a card, weighted at build time. A move marks the strand
 // that a point belongs to.
-function surface(mesh) {
+export function surface(mesh) {
   const slots = new Map(), points = [], offsets = [], start = [0], slot = [], share = [];
   function anchor(weights, offset = new Vector3()) {
     const point = new Vector3();
@@ -106,7 +130,7 @@ function surface(mesh) {
     return point;
   }
   // Only the targets that reach these points, as flat offsets.
-  let ids, rest, targets, now, drawn, fresh;
+  let ids, rest, targets, now, drawn, fresh, known;
   function read({ array }, out = new Float32Array(3 * ids.length)) {
     for (let k = 0; k < ids.length; k++) for (let j = 0; j < 3; j++) out[3 * k + j] = array[3 * ids[k] + j];
     return out;
@@ -117,12 +141,14 @@ function surface(mesh) {
     now = new Float32Array(3 * ids.length);
     drawn = new Float32Array(3 * ids.length).fill(NaN);
     fresh = new Uint8Array(3 * ids.length);
-    targets = mesh.geometry.morphAttributes.position.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
+    known = mesh.geometry.morphAttributes.position;
+    targets = (known ?? []).map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
   }
   // On a grid of 20 microns, so that a move too small to see changes nothing.
   // `shifted` says that the lids moved the mesh itself.
   function refresh(shifted) {
-    if (!targets) gather();
+    // A plugin may give the mesh another target.
+    if (!targets || known !== mesh.geometry.morphAttributes.position) gather();
     const { morphTargetInfluences: influences } = mesh;
     let news = shifted;
     for (const target of targets) if (target.weight !== influences[target.index]) {
@@ -168,12 +194,14 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function* fitBrows(card, body, family, { tint, density, grey }, dense, { add }, { bald, white } = {}, lost = 0) {
+function* fitBrows(card, body, family, { tint, density, grey, sweep: brushed, strays }, dense, { add }, { bald, white } = {}, lost = 0) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
   let hairs = [], fresh = false;
-  for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density));
+  for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density, { sweep: brushed }));
+  const loose = strays && randomSource(9127);
+  if (loose) for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, .2 * strays, { strays: loose }));
   yield;
   if (bald || white || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
   if (lost) hairs = hairs.filter(() => fallen() >= lost);
@@ -201,7 +229,7 @@ function* fitBrows(card, body, family, { tint, density, grey }, dense, { add }, 
 export function* fitLids(figure, shape, uniforms, tools) {
   const { release } = tools;
   const matrix = new Matrix4();
-  const { bones, lod, meta } = figure, infant = meta.stage === 'baby', bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
+  const { bones, lod, meta, form } = figure, bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
   const [body] = bodies;
   if (!body?.geometry.attributes.normal || body.morphTargetDictionary?.blink === undefined) return;
   const eyes = sides.map(side => ({ side, template: new Vector3(...meta.eyes[side]), centre: worldPoint(bones['eye_' + side]) }));
@@ -217,8 +245,9 @@ export function* fitLids(figure, shape, uniforms, tools) {
     });
   }
   yield;
-  const hood = figure.years?.hood ?? 0;
-  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), hood, infant ? shape.radius / .012 : 1);
+  const hood = figure.years?.hood ?? 0, uneven = readAsymmetry(figure.recipe.asymmetry);
+  const resting = restingLids(uneven ? unevenFace(uneven).lid : 0);
+  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), { hood, size: form.lidsScaled ? shape.radius / .012 : 1, laughs: form.laughFolds });
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
   // gaze driver works.
@@ -228,6 +257,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
   const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
   const lids = { contact, trace, rims, eyes, forward }, parts = [];
   let arch, shown = 0, card = () => {};
+  // `figure.welling`, from 0 to 1, fills the eyes with tears.
+  lids.welling = 0;
   const given = readBrows(figure.recipe.brows);
   if (figure.atLeast('eyes', 'layered')) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
@@ -242,7 +273,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
     yield;
     const { brows: bare = 0, lashes: fallen = 0 } = figure.hairLoss?.lost ?? {}, corner = new Vector3();
     const white = figure.skin?.white && (sample => figure.skin.white(sample.reduce((p, [i, w]) => p.addScaledVector(corner.fromBufferAttribute(body.geometry.attributes.position, i), w), new Vector3())));
-    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', infant ? new Color(0x5a4030) : shade(0x1d1310, .3)), dense, tools, grey, fallen, white, infant).trace);
+    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', form.lashes.color ? new Color(form.lashes.color) : shade(0x1d1310, .3)), dense, tools, grey, fallen, white, form.lashes.share).trace);
     yield;
     const find = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = find('lashes');
     if (strip) {
@@ -291,7 +322,14 @@ export function* fitLids(figure, shape, uniforms, tools) {
   }
   // Bring everything that only the finest level shows up to its lids.
   function dress() {
-    const { moved } = contact, any = moved[0] || moved[1];
+    const { moved } = contact, { welling = 0 } = figure;
+    // `figure.heavyLids`: how far the upper lashes of the left and the right eye lean down, in radians.
+    lids.heavy = figure.heavyLids;
+    if (welling !== lids.welling) {
+      lids.welling = welling;
+      moved.fill(true);
+    }
+    const any = moved[0] || moved[1];
     if (any) {
       if (uniforms) sides.forEach((side, e) => {
         const { left, width, upper, lower } = contact.line(e);
@@ -320,7 +358,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
         turn[e].copy(head).multiply(bones['eye_' + side].quaternion).multiply(rest[e]).multiply(back).normalize();
         return -asin(max(-1, min(1, forward[e].set(0, 0, 1).applyQuaternion(turn[e]).y))) * 180 / PI;
       });
-      for (const mesh of posed) follow(mesh, pitch);
+      for (const mesh of posed) follow(mesh, pitch, resting);
       const closed = sides.map(side => closure(body, side));
       // The globe carries the lower lid down with it and lifts it a little.
       const dip = pitch.map((p, e) => (1 - closed[e]) * (p > 0 ? -.42 : -.3) * p * PI / 180);

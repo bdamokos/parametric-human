@@ -1,16 +1,17 @@
 // Contact queries on the posed LOD0 triangles. Cache topology only, so a
 // new pose, identity or trouser fit cannot leave stale world coordinates.
 import { Vector3 } from 'three';
-import { wornLevels } from './cloth.mjs';
+import { drapes, wornLevels } from './cloth.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
 import { skinner } from './posed-points.mjs';
 
 const cache = new WeakMap();
 const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
-const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
+const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/, bladeBone = /^(clavicle|scapula)_/;
 
 // Sort the visible faces once: the clothed trunk and legs with the lap among
-// them, each segment of the hands, and what the wearer sits on.
+// them, each segment of the hands, what the wearer sits on and what leans on a
+// backrest.
 function regions(skeleton, level = 0) {
   if (!cache.has(skeleton)) cache.set(skeleton, []);
   if (cache.get(skeleton)[level]) return cache.get(skeleton)[level];
@@ -19,12 +20,12 @@ function regions(skeleton, level = 0) {
 }
 
 function sort(skeleton, meshes, cut) {
-  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
+  const { bones } = skeleton, result = { body: [], seat: [], back: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
-  const arm = bones.map(b => armBone.test(b.name));
+  const arm = bones.map(b => armBone.test(b.name)), free = bones.map((b, i) => arm[i] && !bladeBone.test(b.name));
   const fore = bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
-  let skin, every, skirt = false;
+  let skin, skirt = false;
   for (const mesh of meshes) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
@@ -79,40 +80,102 @@ function sort(skeleton, meshes, cut) {
       if (!result.edges.has(key)) result.edges.set(key, []);
       result.edges.get(key).push(skinner(mesh, ends).group(2, .01));
     }
+    // The shoulder blades belong to the back, and the arms do not.
+    result.back.push(() => skinner(mesh, [...kind.keys()].filter(id => share(id, b => free[b]) < .5)).group(1, .03));
     // Loose cloth hangs past the edge of a seat, so the legs inside bear
     // the weight. Trousers follow them all the way round.
     if (tails || mesh.userData.sewn) continue;
-    const seated = () => [...kind.keys()].filter(id => kind.get(id) === 'lap');
+    const seated = full => {
+      const source = full && mesh.geometry.userData.fullIndex?.array || corners, triangles = [];
+      const onLap = id => (full ? major(id) : kind.get(id)) === 'lap';
+      for (let i = 0; i < source.length; i += 3) {
+        const a = source[i], b = source[i + 1], c = source[i + 2];
+        if (onLap(a) || onLap(b) || onLap(c)) triangles.push(a, b, c);
+      }
+      return skinner(mesh, triangles).group(3, .03);
+    };
     if (mesh.userData.hangs) skirt = true;
-    else if (name?.startsWith('Garment_')) result.seat.push(skinner(mesh, seated()).group(1, .03));
+    else if (name?.startsWith('Garment_')) result.seat.push(() => seated(false));
     else if ([...kind.values()].includes('lap') || !skin) {
-      skin = () => skinner(mesh, seated());
-      every = () => skinner(mesh, Array.from({ length: position.count }, (_, id) => id).filter(id => major(id) === 'lap'));
+      skin = seated;
     }
   }
-  if (skin) result.seat.push((skirt ? every() : skin()).group(1, .03));
+  if (skin) result.seat.push(() => skin(skirt));
   return result;
 }
 
-const ups = [new Vector3(0, 1, 0)], span = new Float64Array(2);
-// The lowest place of a sitter over the seat. The seat falls away round its
-// rim, so cloth that slides past it lets the sitter down smoothly.
+const up = new Vector3(0, 1, 0), span = new Float64Array(2);
+const triangle = new Float64Array(24), clipped = new Float64Array(24);
+// Clip the posed triangle to a vertical plane at the edge of the chair.
+// The clipped polygon includes new vertices right on the edge of the seat.
+function clipSeat(input, size, output, axis, edge, sign) {
+  let count = 0;
+  for (let b = 0, a = size - 3; b < size; a = b, b += 3) {
+    const from = input[a + axis] - edge, to = input[b + axis] - edge;
+    if (from * to < 0) {
+      const at = from / (from - to);
+      for (let j = 0; j < 3; j++) output[count++] = input[a + j] + at * (input[b + j] - input[a + j]);
+    }
+    if (to * sign <= 0) for (let j = 0; j < 3; j++) output[count++] = input[b + j];
+  }
+  return count;
+}
+
+// The lowest point of the posed contact surface within the flat seat.
 export function seatBottom(skeleton, seat, forward, length) {
+  const region = regions(skeleton);
+  const parts = region.seatParts ??= region.seat.map(part => part());
+  const across = new Vector3(forward.z, 0, -forward.x), ways = [up, forward, across];
+  const along = seat.dot(forward), side = seat.dot(across), depth = .24 * length, width = .28 * length;
   let low = Infinity;
-  const at = seat.dot(forward), ways = [ups[0], forward];
-  const falls = away => {
-    const past = away / length - .2;
-    return past > 0 ? 11 * length * past * past : 0;
-  };
-  for (const part of regions(skeleton).seat) {
+  for (const part of parts) {
     low = part.lowest(low, ways, reach => g => {
       reach(g, 1, span);
-      const away = Math.max(0, span[0] - at, at - span[1]);
+      if (span[0] > along + depth || span[1] < along - depth) return Infinity;
+      reach(g, 2, span);
+      if (span[0] > side + width || span[1] < side - width) return Infinity;
       reach(g, 0, span);
-      return span[0] + falls(away);
-    }, (p, i) => p[i + 1] >= low ? Infinity : p[i + 1] + falls(Math.abs(p[i] * forward.x + p[i + 1] * forward.y + p[i + 2] * forward.z - at)));
+      return span[0];
+    }, (p, i) => {
+      const minimum = Math.min(p[i + 1], p[i + 4], p[i + 7]);
+      if (minimum >= low) return minimum;
+      let inside = true;
+      for (let k = 0; k < 9; k += 3) {
+        const x = p[i + k], z = p[i + k + 2];
+        triangle[k] = x * across.x + z * across.z - side;
+        triangle[k + 1] = p[i + k + 1];
+        triangle[k + 2] = x * forward.x + z * forward.z - along;
+        if (Math.abs(triangle[k]) > width || Math.abs(triangle[k + 2]) > depth) inside = false;
+      }
+      if (inside) return minimum;
+      let count = clipSeat(triangle, 9, clipped, 2, depth, 1);
+      count = clipSeat(clipped, count, triangle, 2, -depth, -1);
+      count = clipSeat(triangle, count, clipped, 0, width, 1);
+      count = clipSeat(clipped, count, triangle, 0, -width, -1);
+      let height = Infinity;
+      for (let j = 1; j < count; j += 3) height = Math.min(height, triangle[j]);
+      return height;
+    });
   }
   return low;
+}
+
+// How far the clothed back of a sitter is in front of a backrest, negative in it.
+// The backrest starts `behind` the point `seat` and leans back by `slope`. Its front
+// is flat, so the points of the cloth tell without its faces.
+export function backRoom(skeleton, seat, forward, behind, slope, top = .6) {
+  const region = regions(skeleton), way = forward.clone().setY(slope), start = seat.dot(way) - behind;
+  let least = Infinity;
+  for (const part of region.backs ??= region.back.map(make => make())) {
+    least = part.lowest(least, [way], reach => g => {
+      reach(g, 0, span);
+      return span[0] - start;
+    }, (p, i) => {
+      const x = p[i] - seat.x, up = p[i + 1] - seat.y, z = p[i + 2] - seat.z;
+      return up > .06 && up < top && Math.abs(x * forward.z - z * forward.x) < .2 ? p[i] * way.x + p[i + 1] * slope + p[i + 2] * way.z - start : Infinity;
+    });
+  }
+  return least;
 }
 
 // The ways out as shares of across, up and forward.
@@ -129,7 +192,7 @@ export function clothedBody(skeleton, level) {
   const { tree, flats } = region, parts = region.body, soft = parts.some(({ gives }) => gives);
   parts.forEach((part, i) => part.bounds(region.groups[i], tree.boxes));
   tree.fit(mark, (group, boxes) => parts[group.part].take(group, boxes));
-  let reliefs;
+  let reliefs, lap;
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
@@ -148,8 +211,8 @@ export function clothedBody(skeleton, level) {
       const cx = center.dot(x), cy = center.dot(y), cz = center.dot(normal);
       // Cells, their triangles one after the other, and the height of each cell.
       const half = 44, side = 2 * half, first = new Int32Array(side * side).fill(-1), top = new Float64Array(side * side).fill(-Infinity), next = [], which = [], tris = [];
-      const made = new Uint8Array(tiles * tiles), relief = ++turn, ways = [normal, x, y, ups[0]];
-      function draw(points, flat, ids, faces) {
+      const made = new Uint8Array(tiles * tiles), relief = ++turn, ways = [normal, x, y, up];
+      function draw(points, flat, ids, faces, both = false) {
         for (let k = 0; k < ids.length; k++) {
           const i = 3 * ids[k];
           flat[i + 2] = -1;
@@ -165,7 +228,7 @@ export function clothedBody(skeleton, level) {
           const au = flat[a], av = flat[a + 1], bu = flat[b], bv = flat[b + 1], cu = flat[c], cv = flat[c + 1];
           const du = bu - au, dv = bv - av, eu = cu - au, ev = cv - av;
           const det = du * ev - dv * eu;
-          if (det > -1e-14) continue;
+          if (both ? Math.abs(det) < 1e-14 : det > -1e-14) continue;
           const own = tris.length, crest = Math.max(ah, bh, ch) + 1e-6;
           tris.push(au, av, ah, du / det, dv / det, eu / det, ev / det, bh - ah, ch - ah);
           // How much it rises over a cell each way, and from the middle to a corner.
@@ -192,6 +255,13 @@ export function clothedBody(skeleton, level) {
             draw(parts[group.part].points, flats[group.part], group.ids, group.faces);
           }
         }
+      }
+      const worn = wornLevels.get(skeleton);
+      if (worn?.lap) {
+        // These outer panels are fitted once for both hands. Mirrored
+        // pattern pieces have opposite winding before they become meshes.
+        lap ??= worn.quietly(worn.lap);
+        for (const part of lap) draw(part.points, part.flat, part.ids, part.faces, true);
       }
       if (hand) for (const part of region.hands[hand[0]]) draw(part.pose(), part.flat, part.ids, part.faces);
       const over = (px, py, pz) => {
@@ -396,4 +466,72 @@ export function patchGap(skeleton, key, surface, gap = Infinity) {
   if (level) for (const part of regions(skeleton, level).edges.get(key) ?? []) gap = part.lowest(gap, axes, near, (points, i) =>
     over(...[0, 1, 2].map(a => points[i + a] + (points[i + 3 + a] - points[i + a]) * .5)), surface);
   return gap;
+}
+
+// Read the actual draped lap in each stance. Cells find the triangles beneath
+// a point, including the panels that bridge the gap between the legs.
+const lapGarment = mesh => /^Garment_(top|bottom|outerwear)/.test(mesh.material.name);
+export function drawnLap(human, arms) {
+  if (!human.lod[0].some(lapGarment)) return null;
+  const { skeleton, lod } = human, p = new Vector3(), cell = .025, key = (x, y) => x + ':' + y, bin = x => Math.floor(x / cell);
+  const arm = skeleton.bones.map(b => armBone.test(b.name));
+  const fore = arms ? skeleton.bones.map(b => /^lowerarm_/.test(b.name) ? b.name.at(-1) : null) : [];
+  const layouts = new WeakMap();
+  return () => {
+    const level = drapes.get(skeleton).level(), bins = new Map(), sleeves = { l: [], r: [] };
+    const hip = human.bones.pelvis.getWorldPosition(new Vector3()), shoulder = Math.max(human.bones.upperarm_l.getWorldPosition(new Vector3()).y, human.bones.upperarm_r.getWorldPosition(new Vector3()).y);
+    for (const mesh of lod[level]) {
+      const cloth = lapGarment(mesh);
+      if (mesh.skeleton !== skeleton || !(cloth || arms && mesh.material.name === 'Human_skin')) continue;
+      const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
+      if (!index) continue;
+      if (!layouts.has(mesh)) {
+        layouts.set(mesh, Array.from({ length: position.count }, (_, i) => {
+          let limb = 0, l = 0, r = 0;
+          for (let j = 0; j < 4; j++) {
+            const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
+            if (arm[b]) limb += w;
+            if (fore[b] === 'l') l += w;
+            if (fore[b] === 'r') r += w;
+          }
+          return limb < .2 ? 'lap' : l > .85 ? 'l' : r > .85 ? 'r' : null;
+        }));
+      }
+      const parts = layouts.get(mesh), points = [], forearm = { l: new Set(), r: new Set() };
+      const sample = j => points[j] ??= mesh.getVertexPosition(j, p).applyMatrix4(mesh.matrixWorld).toArray();
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+        if (parts[a] !== 'lap' || parts[b] !== 'lap' || parts[c] !== 'lap') {
+          for (const j of [a, b, c]) if (parts[j] === 'l' || parts[j] === 'r') forearm[parts[j]].add(j);
+          continue;
+        }
+        const [x, y, z] = sample(a), [bx, by, bz] = sample(b), [cx, cy, cz] = sample(c);
+        if (Math.max(y, by, cy) < hip.y - .38 || Math.min(y, by, cy) > shoulder - .06) continue;
+        const dx = bx - x, dy = by - y, ex = cx - x, ey = cy - y, area = dx * ey - dy * ex;
+        if (Math.abs(area) < 1e-10) continue;
+        const face = { x, y, z, db: bz - z, dc: cz - z, dx, dy, ex, ey, area };
+        for (let u = bin(Math.min(x, bx, cx)); u <= bin(Math.max(x, bx, cx)); u++)
+          for (let w = bin(Math.min(y, by, cy)); w <= bin(Math.max(y, by, cy)); w++) {
+            const k = key(u, w);
+            if (!bins.has(k)) bins.set(k, []);
+            bins.get(k).push(face);
+          }
+      }
+      for (const side of ['l', 'r']) if (forearm[side].size) {
+        const step = Math.ceil(forearm[side].size / 240);
+        sleeves[side].push(skinner(mesh, [...forearm[side]].filter((_, i) => i % step === 0)));
+      }
+    }
+    return {
+      gap({ x, y, z }) {
+        let front = -Infinity;
+        for (const f of bins.get(key(bin(x), bin(y))) ?? []) {
+          const b = ((x - f.x) * f.ey - (y - f.y) * f.ex) / f.area, c = (f.dx * (y - f.y) - f.dy * (x - f.x)) / f.area;
+          if (b >= 0 && c >= 0 && b + c <= 1) front = Math.max(front, f.z + b * f.db + c * f.dc);
+        }
+        return z - front;
+      },
+      sleeves,
+    };
+  };
 }

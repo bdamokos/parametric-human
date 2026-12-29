@@ -6,6 +6,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
 import { bundle, structures, WARMTH } from './fibres.mjs';
+import { compress } from './cover.mjs';
 import { coverAt } from './scalp.mjs';
 import { cardsOf } from './thin.mjs';
 
@@ -158,7 +159,9 @@ function cardStrands(mesh, { spacing, density, seed }) {
     tint.copy(base);
     if (color) tint.setRGB(tint.r * color.getX(row), tint.g * color.getY(row), tint.b * color.getZ(row));
     if (aged && hair.white) {
-      const share = aged.getX(row), pale = share * 1.0001 > rank ? 1 : 0;
+      // The order of greying varies by tuft, just as on the live cards.
+      const order = Math.abs(2 * ((rank + aged.getZ(row)) % 1) - 1);
+      const share = aged.getX(row), pale = share * 1.0001 > order ? 1 : 0;
       ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, hair.white.getComponent(k), pale) / lerp(1, hair.white.getComponent(k), share); });
     }
     tint.multiplyScalar(mixed(clamp(rank, 0, 1)));
@@ -349,7 +352,19 @@ export function meshStrands(mesh, { human, limit = 250000, spacing = .007, seed 
   root.updateMatrixWorld(true);
   const all = (human ? shown(human) : [mesh]).reduce((sum, mesh) => sum + amount(mesh), 0) || 1;
   const options = { spacing, seed, density: min(1, limit / all) };
-  return thin(mesh.material.userData.follicles ? follicleStrands(mesh, options) : cardStrands(mesh, options), floor(limit * amount(mesh) / all));
+  const strands = thin(mesh.material.userData.follicles ? follicleStrands(mesh, options) : cardStrands(mesh, options), floor(limit * amount(mesh) / all));
+  // Individual fibres curl away from a card. Fit the final world-space
+  // curves too, leaving the elastic and the free tail outside a cap.
+  const groom = mesh.userData.groom;
+  if (groom?.scalp && !groom.threaded) {
+    const { frame } = groom.scalp;
+    const local = frame.clone().invert(), p = new Vector3(), { points } = strands;
+    for (let i = 0; i < points.length; i += 3) {
+      p.fromArray(points, i).applyMatrix4(local).multiplyScalar(1000);
+      compress(p, groom.scalp, groom.cover).multiplyScalar(.001).applyMatrix4(frame).toArray(points, i);
+    }
+  }
+  return strands;
 }
 
 // All the hair of a figure in its present pose, cloth and motion included:

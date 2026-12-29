@@ -3,7 +3,7 @@
 // the skin is lifted where the cartilage passes and carries its shading along.
 import { Vector3 } from 'three';
 import { upload } from '../shared/upload.mjs';
-import { chartAt, smooth } from './lips.mjs';
+import { chartAt, smooth } from './chart.mjs';
 
 const RISE = 17, DRAG = 5;                     // mm the larynx and the skin over it travel
 const HEIGHT = { male: 5, female: 3.6 };       // mm the bump stands out

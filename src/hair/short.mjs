@@ -4,7 +4,8 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { generator } from '../strands.mjs';
-import { childFront, defineStyle, fringe, hairlineHeight, lock, lowered, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
+import { coverFor } from './cover.mjs';
+import { defineStyle, fringe, hairlineHeight, lock, lowered, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
@@ -80,15 +81,20 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
   // a few millimetres outside the ear and a nape just under the lobes.
   const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop, burn = lower + sideburns[sideburn] * drop;
   const outline = [
-    ...figure.meta.kind === 'child' ? childFront.map(([at, y], i) => [i < 3 ? at : min(at, front - .4), y]) : [[0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42]], [front - .18, burn], [front - .06, burn - .04 * drop],
+    ...(figure.form.clippedLine ?? [[0, .45], [.44, .51], [.68, .48], [.88, .42]]).map(([at, y], i) => [i < 3 ? at : min(at, front - .4), y]), [front - .18, burn], [front - .06, burn - .04 * drop],
     [back + .07, level], [back + .3, lower - .1], [PI - .4, lower - .15], [PI, lower - .08],
   ];
+  const wrapped = coverFor(figure.recipe)?.gather === 'long';
   function hairline(angle) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
     const foot = lerp(burn, level, smoothstep(a, front, back));
-    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
+    const line = lerp(y, next, smoothstep(a, start, end));
+    const cut = max(line, foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
+    // Let the hair below a wrap follow the nape past the arch of the ear.
+    // Leave room between the ends of the fine hairs and the moving neck.
+    return wrapped ? lerp(cut, max(line, -.62), smoothstep(a, back + .1, back + .65)) : cut;
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -96,7 +102,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
   // smaller ones break up the clipper line in groups of a few follicles.
   const random = generator(seed), phase = [0, 0, 0, 0].map(() => tau * random());
   const field = {
-    centre, radii, ear,
+    centre, radii, ear, wrapped,
     // How far a direction lies inside the hairline, as a difference in elevation.
     // No hairline is the same on both sides. The clippers keep an even
     // distance from an ear.
@@ -190,7 +196,7 @@ const combed = (d, off, x, z) => from(d, off).addScaledVector(v(x, 0, z), smooth
 function* coat(hair, field, low, studio, {
   count, seed = 11, length, flow, lift = () => 1, volume, lane, density = () => 1, strands = l => l > 34 ? 4 : l > 12 ? 3 : 2,
   width = l => clamp(.16 * l, 1.9, 4.2), over: beyond = () => .025, stray = .25, layers = [.6, 1.05], flick = () => 0, margin = () => 0, even = .5,
-  roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8, fine = () => 0,
+  roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8, fine = () => 0, clipped = false,
 }) {
   const { cards } = hair;
   if (!cards) return;
@@ -198,12 +204,15 @@ function* coat(hair, field, low, studio, {
   // Broader cards show more of a tone each, so theirs differ less.
   const calm = low || studio ? even : max(even, .85);
   const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .42 : studio ? 2 : 1));
+  // Stubble cannot lie over a gap in the next row. Jitter its golden-angle
+  // distribution by a fraction of the root spacing, even on a dense crown.
+  const jitter = clipped ? 2 / sqrt(total) : .4;
   // Everything leaves the whorl, so a few longer hairs lie across it.
   const over = length(whorl, 1) > 8 ? (low ? 12 : 90) : 0;
   for (let i = 0; i < total + over; i++) {
     if (!(i % 512)) yield;
     const [height, angle] = [random(), random()], across = i >= total;
-    const [a, y] = roots && !across ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];
+    const [a, y] = roots && !across ? roots(i, total, field, height, angle) : [i * 2.39996 + jitter * angle, 1 - 1.86 * (i + height) / total];
     if (y >= 1 && !across) continue;
     const r = sqrt(max(0, 1 - y * y)), root = across ? beside(whorl, a, .02 + .09 * height) : v(r * sin(a), y, r * cos(a)), rim = field.inside(root);
     const pick = [random(), random(), random(), random(), random(), random(), random()];
@@ -290,16 +299,20 @@ function* coat(hair, field, low, studio, {
 
 // The opaque layer under the cards, from the crown out to `edge` inside the
 // hairline, where it drops to the skin. Without cards it is the whole style.
-function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside }) {
-  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
+function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside, temples }) {
+  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : temples ? low ? 96 : 128 : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
   // Average the outline, so that no facet has to bridge a sideburn or a temple.
   function rim(angle) {
+    // On a solid crop there are no wisps to fill the sideburns below
+    // the backing. Fit the last rows to the hairline around the ear.
+    if (temples) return clamp(field.outline(angle) + .015 - .055 * field.beside(angle), -.95, .95);
     let sum = 0;
     for (let k = -3; k <= 3; k++) sum += (field.outline(angle + .06 * k) + edge(angle + .06 * k)) / 7;
     return clamp(max(sum, field.shelf(angle)), -.95, .95);
   }
   function point(angle, t, drop) {
-    const arc = t * Math.acos(rim(angle));
+    const rimArc = Math.acos(rim(angle));
+    const arc = t * (temples ? lerp(1.53 - .48 * cos(angle), rimArc, smoothstep(t, .55, 1)) : rimArc);
     const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
     return field.at(d, (drop ? 1 : max(1.5, height(d, field.inside(d)))) + (low ? 1.2 : 0));
   }
@@ -333,7 +346,9 @@ const fuzz = d => nape(d) * (1 - smoothstep(abs(d.x), .4, .65));
 function tufts(hair, field, low, count, course, size, key, feather = 5) {
   for (let i = 0; i < count; i++) {
     const path = new CatmullRomCurve3(course(i).map(([d, h]) => field.at(d.normalize(), h)));
-    lock(hair, low, t => path.getPoint(t), 16, p => p.clone().sub(field.centre), t => size(t, i), 10, feather, key(i));
+    // The solid core ends where the lock leaves the crop. Only strands
+    // cross the bare forehead, even after thinning has flattened them.
+    lock(hair, low, t => path.getPoint(t), 16, p => p.clone().sub(field.centre), t => size(t, i), 10, feather, key(i), 0, undefined, { backingEnd: .38 });
   }
 }
 
@@ -349,6 +364,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     const { length, edge = a => .15 + .2 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside } : {
       edge: spec.solid ?? (() => .05),
+      temples: spec.temples,
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
       shade: a => .72 + .06 * sin(23 * a),
     });
@@ -360,9 +376,22 @@ function cut({ field: reshape = field => field, ...spec }) {
     const live = !low && !studio, fine = (d, rim) => max(1 - smoothstep(rim, .16, .42), .5 * (1 - blend(d)), spec.beside ? 1 - smoothstep(spec.beside(d), .05, .14) : 0);
     const spare = live ? (d, rim) => density(d, rim) * lerp(.62, 1, fine(d, rim)) : density;
     yield;
+    if (crown.cards && spec.clipped) crown.cards.clipped = true;
     if (spec.stubble) yield* coat(crown, field, low, studio, spec.stubble);
     yield* coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (live ? 1.3 : 1), volume, density: spare, fine });
-    if (low) return spec.free?.(lengths, field, low);
+    if (low) {
+      // The coarse cut omits the fine hairs. Keep a little of the taper
+      // where the nape is all that shows below a wrap.
+      if (field.wrapped && !spec.bare) yield* coat(crown, field, low, studio, {
+        ...spec, count: 420, seed: spec.seed + 4, volume, lane: () => 2,
+        roots: (i, total, field, height, angle) => {
+          const a = (i % 2 ? 1 : -1) * lerp(field.ear.back + .22, PI, angle);
+          return [a, field.outline(a) + .24 * height];
+        },
+        density: (d, rim) => smoothstep(rim, 0, .13),
+      });
+      return spec.free?.(lengths, field, low);
+    }
     // No backing lies under the sideburns and round the ears, so the hair is
     // denser there.
     const { front, back, lower } = field.ear;
@@ -418,7 +447,7 @@ function cut({ field: reshape = field => field, ...spec }) {
 }
 // Short ends point every way, which spreads their highlights.
 const strands = (id, color, studio, own) => strandMaterial(id, color, studio, own, { width: .5 });
-const style = (id, { build, follicles, options }, look) => defineStyle(id, build, { strands, ...look, follicles, options });
+const style = (id, { build, follicles, options }, look) => defineStyle(id, build, { cropped: true, strands, ...look, follicles, options });
 
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
 // The nape is graduated over a longer way, or the hair above would end over it in a hem.
@@ -432,12 +461,12 @@ const raised = a => .15 + (.28 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * sm
 // An even clipper length straight on the skin, which shows through it. The
 // hairline thins out over a centimetre.
 const buzz = cut({
-  cover: field => hairlineCover(field.outline, { depth: .9, soft: .12 }), bare: true,
+  cover: field => hairlineCover(field.outline, { depth: .9, soft: .12 }), bare: true, clipped: true,
   count: 13500, seed: 23, margin: () => .03, stray: .5, even: .85, wisps: 0, down: 1500,
   edge: a => .07 + .02 * sin(5 * a),
-  strands: () => 1, width: () => 3.4,
+  strands: () => 1, width: () => 3.8,
   length: (d, rim) => 5.6 * (.45 + .55 * smoothstep(rim, -.03, .14)),
-  volume: () => 5, lift: () => .75,
+  volume: () => 5, lift: () => .55,
   flow: from,
   // Combed into fibres, sparse cards blend into even stubble. Drawn as cards, denser ones do.
   lane: (d, rim, i, studio) => rim < .06 ? 3 : rim < .11 ? 2 + i % 2 : studio || rim < .17 ? 1 + i % 2 : i % 3 ? 0 : 1,
@@ -583,19 +612,21 @@ const crop = cut({
 
 // A side-swept fringe as free locks: from the left of the crown across the
 // brow, three groups that can swing on their own guides.
-const sweptFringe = (hair, field, low) => tufts(hair, field, low, 8, i => {
-  const x = .42 - .1 * i, h = field.outline(abs(x)), reach = .13 + .012 * i + .03 * sin(4 * i) + .022 * sin(9.7 * i + 1);
+const sweptFringe = (hair, field, low) => tufts(hair, field, low, hair.cards ? 8 : 12, i => {
+  const slot = hair.cards ? i : i * 7 / 11;
+  const x = .42 - .1 * slot, h = field.outline(abs(x)), reach = .085 + .009 * slot + .048 * sin(4 * i) + .022 * sin(9.7 * i + 1);
   return [
     [v(x + .12, h + .3, .7), 9],
     [v(x, h + .1, .9), 10],
-    [v(x - .16, h - .5 * reach, 1), 7],
-    [v(x - .34, h - reach, 1), 3.5],
+    [v(x - .13 + .035 * cos(i * 3), h - .4 * reach, 1), 7 + sin(5 * i)],
+    [v(x - .31 + .065 * sin(2 * i), h - reach, 1), 4.5],
   ];
-}, t => [6 * (.4 + .6 * sin(PI * min(1, t + .3))), 2 * (1 - .5 * t)], i => Math.floor(i / 3), 7);
+}, t => [6 * (1 - .72 * smoothstep(t, .35, 1)), 1.8 * (1 - .5 * t)], i => Math.floor(i / (hair.cards ? 3 : 4)), 4);
 
 // A soft crop combed forward from the whorl, fuller at the crown, with
 // wisps in front of the ears and over the nape.
 const pixie = cut({
+  temples: true,
   count: 2720, seed: 97, stray: .22, even: .4, soft: .1, wisps: 460, down: 1000, margin: () => .02, layers: [.55, 1.08],
   density: d => 1 - .5 * top(d),
   length: (d, rim) => lerp(tapered(rim, 9, 36, .32), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),

@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { ShaderLib, Vector3 } from 'three';
 import { assembleHuman, contract, definePlugin } from 'parametric-human';
 import { growHair, hairAreas, shavingAreas } from 'parametric-human/body-hair';
 import { describeFigure } from 'parametric-human/export';
 import { loadHuman } from 'parametric-human/node';
 import { coverAt } from '../src/body-hair/areas.mjs';
 import { afterRazor } from '../src/body-hair/grow.mjs';
-import { keptAt } from '../src/body-hair/material.mjs';
+import { hairMaterial, keptAt } from '../src/body-hair/material.mjs';
 import { readBodyHair, readShaving } from '../src/body-hair/recipe.mjs';
 import { curve, random } from '../src/body-hair/scatter.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -195,4 +195,22 @@ for (const file of files) test('hair on the body of ' + file, async () => {
   assert.ok(longest < .001, 'stubble of a day is ' + longest);
   assert.ok(shaven.plugins.get('body-hair').hairs.count > 1000, family + ' legs');
   shaven.dispose();
+});
+
+// Both are lit by the same function, which reads what each shader declares.
+test('the shaders of hair on the head and on the body declare all they use', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' }), head = human.lod[0].filter(mesh => mesh.name.includes('hair')).map(mesh => mesh.material);
+  assert.ok(head.length);
+  for (const material of [hairMaterial('#33221a'), ...head]) {
+    const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { uniforms: {}, vertexShader, fragmentShader };
+    material.onBeforeCompile(shader, {});
+    let source = shader.fragmentShader.replace(/\/\/.*/g, ''), before;
+    const used = new Set(source.match(/\bhair[A-Z]\w*/g)), declared = new Set();
+    // Without what stands in brackets, commas part the names of a declaration.
+    do source = (before = source).replace(/\([^()]*\)/g, ''); while (source !== before);
+    for (const [, names] of source.matchAll(/\b(?:bool|int|float|vec[234]|mat[34]|sampler2D)\s+([^;{]+)/g)) for (const name of names.split(',')) declared.add(name.trim().split(/\W/)[0]);
+    assert.ok(used.has('hairLobe'), material.name);
+    assert.deepEqual([...used].filter(name => !declared.has(name)), [], material.name);
+  }
+  human.dispose();
 });

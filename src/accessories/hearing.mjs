@@ -3,10 +3,9 @@
 import { MathUtils, Matrix4, Triangle } from 'three';
 import { classicHousing, earmould } from './hearing-classic.mjs';
 import { earPath, restBehindEar } from './hearing-path.mjs';
-import { catalog as eyewear } from './eyewear.mjs';
-import { hairCatalog } from '../hair/index.mjs';
+import { wearsGlasses } from './eyewear-ids.mjs';
 import { coverFor, under } from '../hair/cover.mjs';
-import { generatedHair, scalp } from '../hair/kit.mjs';
+import { generatedHair, hangsLoose, scalp } from '../hair/kit.mjs';
 import {
   cloth, concha, decal, hoop, lathe, mirrored, pipe, relief, sampled, skinOnly, spline, stand, tiers,
 } from './audio.mjs';
@@ -33,7 +32,7 @@ function measureEar({ surfaces, side, figure }) {
   const layers = (y, z) => across(y, z).map(x => side * x), skin = (y, z) => max(-50, ...layers(y, z));
   // The temple of a pair of glasses lies on the skull above and behind the
   // ear. Where a narrow face meets a broad skull, it needs the device to give way.
-  const glasses = figure.recipe.accessories?.some(a => eyewear.some(({ id }) => id === (a.id ?? a)));
+  const glasses = wearsGlasses(figure.recipe);
   const beside = (y, z) => {
     if (!glasses || y < top - 15) return -Infinity;
     const skull = [-4, 0, 4].flatMap(dy => [-6, 0, 6].map(dz => min(...layers(y + dy, z + dz).filter(x => x > -40)))).filter(Number.isFinite);
@@ -186,12 +185,7 @@ function clearScalp({ attributes: { position }, index }, toEar, skin, outer, rea
 
 // A loose cut falls over the transmitter. A cropped or gathered style
 // leaves the centre open with a fringe over the edge and part of the lead.
-function combing(hair, cover) {
-  if (cover !== 'auto') return cover;
-  const id = hair?.id ?? hair;
-  const group = hairCatalog.find(style => style.id === id)?.group;
-  return group === 'medium' || group === 'long' || ['long_curls', 'curly_bob', 'locs'].includes(id) ? 'over' : 'mixed';
-}
+const combing = (figure, cover) => cover !== 'auto' ? cover : hangsLoose(figure) ? 'over' : 'mixed';
 
 // A short strand that cannot fit between the tube and the rim is
 // clipped. Use the same part in both the solid hair and the strand cards.
@@ -235,7 +229,7 @@ function partHair(geometry, toEar, coil, cover, loose, earpiece, coarse) {
 // stubble, while the free lengths of a bob or longer cut can hang over the
 // hardware. Include a margin for the span of the coarser LOD's triangles.
 function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
-  const cover = coil && combing(figure.recipe.hair, preference);
+  const cover = coil && combing(figure, preference);
   const { skin } = earFit;
   const contacts = coil ? earpiece.concat(coil.contacts) : earpiece;
   if (cover === 'over') {

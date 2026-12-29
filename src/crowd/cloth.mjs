@@ -78,18 +78,3 @@ function missed(rows) {
   for (const row of rows) for (let i = 0; i < row.length; i += 3) far.push(Math.hypot(row[i], row[i + 1], row[i + 2]));
   return Float32Array.from(far).sort()[Math.floor(.99 * far.length)] ?? 0;
 }
-
-// The shape of one garment in a frame, into arrays of its places and normals.
-// `to` says where each number goes.
-export function unpackCloth({ places, normals, times, scales, moves }, f, frames, to, out) {
-  const n = to.length, count = times.length / frames, row = new Float32Array(n);
-  [places, normals].forEach((mean, kind) => {
-    const scale = scales[kind], values = out[kind];
-    for (let i = 0; i < n; i++) row[i] = scale * mean[i];
-    for (let m = 0; m < count; m++) {
-      const share = times[m * frames + f] * scales[2 + 2 * m + kind], from = (2 * m + kind) * n;
-      if (Math.abs(share) > 1e-9) for (let i = 0; i < n; i++) row[i] += share * moves[from + i];
-    }
-    for (let i = 0; i < n; i++) values[to[i]] = row[i];
-  });
-}

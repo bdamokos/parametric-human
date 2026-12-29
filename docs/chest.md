@@ -215,6 +215,23 @@ function dry(delta) { cream.coat = Math.max(0, cream.coat - .1 * delta); }
 
 `roughness`, from -1 to 1, is added to that of the skin. `coat`, from 0 to 1, lays a clear wet film on it. `paint` tells with `sheen`, from 0 to 1, how much of both a texel takes, and without it all that is painted does. A figure can have eight such patches. They show from level `live` up. [Offline](offline.md) pictures and exports keep to `gloss`, which stays as it was painted.
 
+## After birth
+
+On either adult base, `postpartum: { weeks: 2, striae: 0.8 }` rounds the lower abdomen and adds fullness to the chest before fitting clothes. From week 0 to 52, both return to the figure's own shape. The abdominal stretch marks change from reddish or violet to pale and slightly glossy. The skin seed sets their pattern, and age and skin tone affect their contrast. Set `striae` to 0 to omit them. These curves are visual estimates.
+
+Use `nursingHold` on a clothed adult with or without the recovery setting. Both features reject ages under 18.
+
+```js
+import { nursingHold } from 'parametric-human';
+
+const parent = assembleHuman(base, {
+  age: 31, postpartum: { weeks: 2 }, wardrobe: ['basic_top', 'jeans'],
+});
+const { anchor } = nursingHold(parent, { hold: 'cross_cradle', side: 'left' });
+```
+
+The function poses the adult and returns `{ hold, side, pose, anchor }`. Choose `cradle` (default), `cross_cradle`, `football` or `side_lying`. The side supporting the head is `left` (default) or `right`. Use the anchor's world `position` and `quaternion` to place a swaddled bundle, centred with local +X towards the head and +Y up. The suggested `length` and `radius` are in metres. The caller supplies the covered bundle.
+
 ## Adults only
 
 The bases of children have no `chest`, no apex, and take neither the field, `underlayer`, the scars of operations nor a plugin. A recipe with an `age` below 18 can't have an underlayer, an operation or its scars either.
@@ -228,3 +245,5 @@ The bases of children have no `chest`, no apex, and take neither the field, `und
 - Scurr, White and Hedger (2011). [Supported and unsupported breast displacement in three dimensions across treadmill activity levels](https://doi.org/10.1080/02640414.2010.521944). J Sports Sci 29:55. 15 cm in all directions together when 21 women with a D cup ran without support, 4 cm when they walked, half of it up and down.
 - Cheong et al. (2019). [Natural symmetry of the breasts](https://pmc.ncbi.nlm.nih.gov/articles/PMC6952140/). Plast Reconstr Surg Glob Open.
 - Arámbula-Sánchez et al. (2025). [Reference values for the male thorax](https://pmc.ncbi.nlm.nih.gov/articles/PMC12399017/).
+- [Postpartum care](https://www.ncbi.nlm.nih.gov/books/NBK615369/), for the early phase of involution.
+- [Risk factors for the development of striae gravidarum](https://pmc.ncbi.nlm.nih.gov/articles/PMC1913631/), for variation with age.

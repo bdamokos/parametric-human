@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Ray, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { createGarmentMotion, evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers';
+import { fitWorkwear, registerWorkwear } from 'parametric-human/wardrobe/workwear';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const legs = { hip_l: { raise: 84, abduct: 8 }, hip_r: { raise: 84, abduct: 8 }, knee_l: { flex: 84 }, knee_r: { flex: 84 } };
@@ -62,9 +64,9 @@ test('arms the caller sets, and those over steep thighs, stay off the lap', () =
 // How far the palm and each finger are above whatever the figure wears on its
 // lap, the tail of a shirt or coat included. Vertical rays against the dressed
 // meshes, apart from the solver.
-function gaps(human) {
+function gaps(human, level = 0) {
   const names = human.skeleton.bones.map(b => b.name), lap = [], hands = {}, p = new Vector3();
-  for (const mesh of human.lod[0]) {
+  for (const mesh of human.lod[level]) {
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes, order = mesh.geometry.index?.array;
     if (!mesh.isSkinnedMesh || !mesh.visible || !order || !position) continue;
     const joint = i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return names[skinIndex.getComponent(i, k)]; };
@@ -95,6 +97,29 @@ function gaps(human) {
 }
 
 const bases = process.env.HUMAN_BASES;
+if (bases) for (const [family, recipe] of [
+  ['female', { wardrobe: ['scrub_top', 'scrub_trousers', { id: 'lab_coat', closed: false }, 'court_sneaker'] }],
+  ['male', { wardrobe: ['oxford_shirt', 'jeans', 'derby'], accessories: ['bib_apron'] }],
+]) test(family + ' rests on the outer panels of the seated workwear', async t => {
+  registerWorkwear(library);
+  const human = assembleHuman(await loadHuman(join(bases, family + '_base.glb')), { family, level: 'live', ...recipe });
+  t.after(() => human.dispose());
+  const motion = createGarmentMotion(human), { skeleton } = human;
+  for (const level of [0, 1]) {
+    human.setLOD(level);
+    human.setPose({});
+    evaluateSitToStandPose(skeleton, planSitToStand({ skeleton }), 0);
+    motion.reset();
+    motion.settle();
+    fitWorkwear(human);
+    human.root.updateMatrixWorld(true);
+    const found = gaps(human, level);
+    assert.equal(found.length, 12);
+    for (const { name, gap } of found) assert.ok(gap > -.004, name + ' under the cloth at LOD' + level + ' by ' + -gap);
+    for (const s of ['l', 'r']) assert.ok(found.some(({ name, gap }) => name.endsWith('_' + s) && gap < .004), s + ' hand floats');
+  }
+});
+
 if (!bases) test('hands lie on dressed laps', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
 else for (const [file, recipe, past = {}] of [
   // The sleeve of a coat ends at the base of the thumb. Its cuff lies between wrist

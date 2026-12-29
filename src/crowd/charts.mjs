@@ -1,7 +1,8 @@
 // Cut a small closed mesh into nearly flat pieces and pack them into a square
 // atlas. Pieces keep clear of each other by whole 4 x 4 blocks, so block
 // compression and the first mip levels never mix two of them.
-export function unwrap({ position, index }, texels, density = () => 1) {
+// Regions keep a small dense patch from sharing the scale of a larger piece.
+export function unwrap({ position, index }, texels, density = () => 1, regions) {
   const faces = index.length / 3, normal = new Float64Array(3 * faces), area = new Float64Array(faces);
   for (let t = 0; t < faces; t++) {
     const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]];
@@ -38,7 +39,7 @@ export function unwrap({ position, index }, texels, density = () => 1) {
       for (let k = 0; k < 3; k++) mean[k] += area[best] * normal[3 * best + k];
       for (let j = 0; j < 3; j++) {
         const t = next[3 * best + j];
-        if (t >= 0 && chart[t] < 0) border.add(t);
+        if (t >= 0 && chart[t] < 0 && regions?.[t] === regions?.[seed]) border.add(t);
       }
     }
     charts.push({ list, mean });
@@ -49,7 +50,7 @@ export function unwrap({ position, index }, texels, density = () => 1) {
     if (list.length > 3) continue;
     for (const t of list.slice()) for (let j = 0; j < 3; j++) {
       const n = next[3 * t + j], to = n < 0 ? -1 : chart[n];
-      if (to < 0 || to === id) continue;
+      if (to < 0 || to === id || regions?.[n] !== regions?.[t]) continue;
       const { mean } = charts[to], l = Math.hypot(...mean) || 1;
       if ((mean[0] * normal[3 * t] + mean[1] * normal[3 * t + 1] + mean[2] * normal[3 * t + 2]) / l < .2) continue;
       chart[t] = to;

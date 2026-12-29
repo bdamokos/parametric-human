@@ -6,7 +6,7 @@
 import { armChain } from './hand-ik.mjs';
 import { DEG } from './vectors.mjs';
 
-const { rig, request, bodyAxes, circle, bender } = armChain;
+const { rig, request, bodyAxes, circle, bender, clearance } = armChain;
 const choices = 36;
 
 // Each part counts one at the edge of what everyday tasks use: the wrist 35
@@ -18,20 +18,28 @@ const price = ({ w, u, strain }, up) => (w.flex / ((w.flex > 0 ? 15 : 35) * DEG)
   + (w.roll / (50 * DEG)) ** 2 + (Math.max(0, Math.acos(Math.max(-1, Math.min(1, -u.dot(up)))) - 20 * DEG) / (20 * DEG)) ** 2
   + (Math.max(0, Math.abs(w.roll) - 79 * DEG) / (5 * DEG)) ** 2 + 200 * (w.excess + strain);
 
-// `arm` is the answer of solveHandChain for the same target.
-export function easyElbow(skeleton, side, target, arm) {
+// Metres that a sleeved forearm keeps from the skin of the trunk.
+const room = .025;
+
+// `arm` is the answer of solveHandChain for the same target. With `clear` the
+// forearm stays outside the trunk and legs.
+export function easyElbow(skeleton, side, target, arm, clear = false) {
   const r = rig(skeleton), g = request(r[side[0]], target), axes = bodyAxes(r);
   g.shoulder = arm.shoulder;
   g.a = arm.shoulder.distanceTo(arm.elbow);
   g.b = arm.elbow.distanceTo(arm.position);
   const at = bender(g, circle(g, arm.position, axes), axes);
+  const priceAt = angle => {
+    const now = at(angle), cost = price(now, axes.y);
+    return clear ? cost + (Math.max(0, room - clearance(now.elbow, arm.position, arm.capsules, arm.forearmRadius)) / .01) ** 2 : cost;
+  };
   let cost = Infinity, best = 0;
   for (let i = 0; i < choices; i++) {
-    const now = price(at(i * 2 * Math.PI / choices), axes.y);
+    const now = priceAt(i * 2 * Math.PI / choices);
     if (now < cost) [cost, best] = [now, i];
   }
   // Between the samples, so that the elbow does not step along a slow turn.
-  const step = 2 * Math.PI / choices, before = price(at((best - 1) * step), axes.y), after = price(at((best + 1) * step), axes.y);
+  const step = 2 * Math.PI / choices, before = priceAt((best - 1) * step), after = priceAt((best + 1) * step);
   const bend = before + after - 2 * cost;
   const { elbow } = at((best + (bend > 0 ? (before - after) / (2 * bend) : 0)) * step);
   return { elbow: elbow.clone(), cost };

@@ -19,6 +19,8 @@ These four people have the statures and builds of Europeans of that age. Their r
 
 A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. [`presentation` and `hormone`](#sex-and-gender) are optional. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
+A page for adults alone takes the same functions from `parametric-human/population/adults`, which loads nothing of children and babies.
+
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
 ## Choosing people
@@ -224,7 +226,7 @@ What stays out of reach:
 - **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
 - **Thumb-tip reach** runs 18 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
-- **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
+- **Worn on top.** On short, stout people a belt can cut into the belly when they sit. A scarf, a neckerchief or the straps of a backpack can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Everyone stands as straight as their [age](ageing.md) allows, as people do when they are measured. Nobody slumps.
 - **Seats.** The posed skin does not flatten. [`sitOnChair`](#on-a-chair) sinks the figure 32 mm into a hard seat, as far as flesh gives way.
 
@@ -365,7 +367,7 @@ Nobody is the same on both sides. `asymmetry` in a recipe sets how a figure diff
 | Field | Range | Positive | Drawn for a person from |
 | --- | --- | --- | --- |
 | `face` | 0 to 2 | One is typical for an adult, two is striking | Grows with age, a little more in men ([Verhoeven 2024](https://doi.org/10.1016/j.jcms.2024.04.003)) |
-| `seed` | any number | Picks the pattern: which eye, ear, cheek, nostril, brow and side of the jaw sits higher, wider or further forward | |
+| `seed` | any number | Picks the pattern: which eye, ear, cheek, nostril, brow, upper lid and side of the jaw sits higher, wider or further forward | |
 | `shoulders` | -1 to 1 | The left one is higher, by 25 mm at 1 | Differences of 100 standing students ([IntechOpen 55921](https://www.intechopen.com/chapters/55921)): 4 ± 11 mm for women, -1 ± 13 mm for men |
 | `head` | -1 to 1 | Rests tilted to the left, by 3° at 1 | Our estimate |
 | `smile` | -1 to 1 | Pulls to the left | Our estimate |

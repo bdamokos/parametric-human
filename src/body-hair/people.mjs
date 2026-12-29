@@ -2,7 +2,8 @@
 // who shaves what. Surveys grade hair on scales of their own, so the shares of
 // people with hair in a place come from them and the amounts are our estimates.
 // Nothing here is a statement about anybody: every group overlaps with every other.
-import { createRandom, normalPoint, normalShare } from '../population/math.mjs';
+import { normalPoint, normalShare } from '../population/math.mjs';
+import { createRandom } from '../shared/random.mjs';
 
 const { floor, max, min, sqrt } = Math;
 const clamp = (x, a = 0, b = 1) => min(max(x, a), b), two = x => +x.toFixed(2);

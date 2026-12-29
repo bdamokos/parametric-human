@@ -127,6 +127,7 @@ function compile(shader) {
       uniform vec3 hairWhite;
       vec3 hairStrand;
       float hairOpen, hairTone, hairWidth;
+      const float hairReflection = 1.0;
       ${strandLight}`)
     .replace('#include <color_fragment>', `
       diffuseColor.rgb = mix( diffuseColor.rgb * vHair.y, hairWhite * ( .7 + .3 * vHair.y ), vHair.z );

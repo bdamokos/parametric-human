@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { drawnMaterial, eachSurface } from '../scripts/studio/surfaces.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 test('a jewellery set respects a watch or custom stud already on the recipe', () => {
   const accessories = Object.freeze(['watch', { id: 'stud', color: '#6600cc' }]);
@@ -48,7 +49,7 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   const h = assembleHuman(base, { level: 'preview', wardrobe: ['basic_top', 'trousers'], pose });
   const body = h.lod[0].find(m => m.name === 'LOD0_body');
   const g = body.geometry, original = base.scene.getObjectByName('LOD0_body').geometry;
-  const { position, color, skinFlow } = g.attributes;
+  const { position, color } = g.attributes, { thin } = skinFields(g);
   const rest = position.array.slice(), colors = color?.array.slice();
   // Hair and jewellery are fitted to the whole skin, also where clothes hide it.
   const whole = new Set(g.userData.fullIndex.array);
@@ -60,10 +61,10 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   const once = position.array.slice();
   h.refinePaused();
   assert.deepEqual(position.array, once);
-  if (skinFlow) {
+  if (thin) {
     // Fingertips and ears let light through, and folded skin darkens where it touches.
-    const thin = skinFlow.array.filter((_, i) => i % 4 === 2);
-    assert.ok(thin.some(v => v > .75) && thin.some(v => v < .05));
+    const through = Array.from({ length: thin.count }, (_, i) => thin.get(i));
+    assert.ok(through.some(v => v > .75) && through.some(v => v < .05));
     assert.ok(color.array.some((v, i) => v < colors[i] - .01));
   }
   h.setPose(pose);
@@ -72,7 +73,7 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   h.setLOD(1);
   assert.equal(h.refinePaused(), false);
   h.dispose();
-  assert.ok(!original.attributes.skinFlow);
+  assert.ok(!skinFields(original).thin);
 });
 
 if (folder) test('the studio renderer knows every value of the surfaces it is given, and gets the blush in the picture of the skin', async () => {

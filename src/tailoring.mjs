@@ -5,7 +5,10 @@ import {
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { addZip } from './zipper.mjs';
+import { coatDrag, raglanSeam } from './wardrobe/sleeve-pattern.mjs';
 import { clings } from './wardrobe/maternity.mjs';
+import { armTest } from './wardrobe/patterns.mjs';
+import { settled, sleeveFall } from './wardrobe/tee-drape.mjs';
 
 // A repeatable 64 mm swatch. Stagger the yarns and vary their brightness
 // slightly across the roll. Use the same height field for colour and bump.
@@ -128,14 +131,12 @@ function drape(figure, geometry, inset, slot, full) {
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
   const long = full && figure.meta.stage === 'adult';
-  const cuffs = long && !trousers && !jacket && ['l', 'r'].map(side => {
-    const wrist = worldPoint(figure.bones['hand_' + side]);
-    return { wrist, axis: wrist.clone().sub(worldPoint(figure.bones['lowerarm_' + side])).normalize() };
-  });
+  const upper = long && jacket && worldPoint(figure.bones.lowerarm_l).sub(shoulder).normalize();
   // Jersey stretched over a belly lies close and without folds.
   const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
-  const p = new Vector3(), n = new Vector3(), nearWrist = new Vector3();
+  const p = new Vector3(), n = new Vector3(), way = new Vector3();
   if (!trousers) even(geometry, shoulder);
+  const sleeve = slot === 'top' && sleeveFall(figure, geometry, inset, armTest(figure, { geometry }), full);
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     n.fromBufferAttribute(normal, i);
@@ -186,13 +187,18 @@ function drape(figure, geometry, inset, slot, full) {
       // Less room at the sides, next to the arms. The outer side of a full
       // chest faces that way too, but it is still at the front.
       const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
-      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
-      const sleeve = .005 * pleat(d - .053 + .20 * z, .018) + .005 * pleat(d - .112 - .17 * z, .023);
-      const end = cuffs && cuffs[side < 0 ? 1 : 0];
-      const cuff = end ? ramp(-.114, -.071, nearWrist.copy(p).sub(end.wrist).dot(end.axis)) : 0;
-      // The wrist still needs the allowance in the turned edge of the sleeve.
-      shift += arm * (long ? .0025 + .0065 * cuff + (.32 + .68 * cuff) * free * sleeve
-        : (full ? .009 : .007) + free * sleeve);
+      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .010 - .005 * taut) + calm * folds + calm * front * gather);
+      if (sleeve) {
+        // Over the edge of the shoulder, from along the skin to away from the arm.
+        const out = arm && sleeve(p, i, way);
+        shift = (1 - arm) * (shift + (1 - taut) * settled(d));
+        p.addScaledVector(way, arm * out);
+      } else {
+        const folded = .005 * pleat(d - .053 + .20 * z, .018) + .005 * pleat(d - .112 - .17 * z, .023);
+        // The solver of a close sleeve adds the folds of a bent elbow.
+        shift += arm * (long ? .0025 + .32 * free * folded : (full ? .009 : .007) + free * folded);
+        if (upper) shift += coatDrag(p, shoulder, upper);
+      }
       // The folded neck band sits closer to the neck than the yoke.
       if (jacket && y > shoulder.y - .06 && x < .135) {
         shift += (.0025 * pleat(d - .034, .009) - .0025 * (1 - ramp(0, .029, d))) *
@@ -356,8 +362,7 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
   function panel(ring) {
     if (ring.length < 3) return;
     if (slot !== 'bottom') {
-      // Raglan sleeves join the neck band and run down to the underarm.
-      const seam = finish?.seam ? v => v.seam : v => Math.abs(v.p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - v.p.y);
+      const seam = finish?.seam ? v => v.seam : v => raglanSeam(v.p, shoulder);
       if (ring.every(v => seam(v) < -.004)) return paint(ring, 0);
       if (ring.every(v => seam(v) > .005)) return paint(ring, 5);
       const sleeve = part => paint(part, 5), thread = [[-.002, 0], [.001, 4], [.004, zip ? 2 : 5]];

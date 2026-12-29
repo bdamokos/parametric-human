@@ -6,13 +6,16 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { library } from 'parametric-human';
-import { accessoryCatalog } from '../../src/accessories.mjs';
+import { headwrapsCatalog, registerHeadwraps } from 'parametric-human/accessories/headwear';
+import { accessoryCatalog as basics } from '../../src/accessories.mjs';
 import { facialHairCatalog } from '../../src/facial-hair.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { heroes } from './style-heroes.mjs';
 
 const [, , source, out, pattern = '.'] = process.argv;
 if (!source || !out) throw new Error('Usage: style-plates.mjs <frames> <out> [pattern]');
+registerHeadwraps();
+const accessoryCatalog = [...basics, ...headwrapsCatalog];
 const select = new RegExp(pattern);
 const ink = '#17181a', accent = '#c9b28a', white = '#f1efea', grey = '#8d8f93';
 mkdirSync(out, { recursive: true });

@@ -59,7 +59,7 @@ function draw(seconds) {
 The baby lies on its back in the carrycot, breathes and stirs.
 
 - `fitBabyInPram(baby, thing, { incline, blanket, seed })`. `incline` curls the back up towards the pusher, 16° unless you say, up to 25. `blanket: false` lets the legs kick.
-- `evaluateBabyInPram(baby, fit, thing, t, { motion, look, life })`. `motion` is `rideMotion(push)` from `parametric-human/solvers` and lets the head swing with starts and stops. `look` is a point in the world that an awake baby looks at, and `life` an idle life to blink with.
+- `evaluateBabyInPram(baby, fit, thing, t, { motion, look, life })`. `motion` is `rideMotion(push)` from `parametric-human/solvers` and lets the head swing with starts and stops. `look` is a point in the world that an awake baby looks at, and `life` an idle life to blink with. On a bus or a train, pass the `thing` of [`evaluatePassenger`](passengers.md), and the baby rocks with the carrycot.
 
 [Pushing](pushing.md) has the options of the adult’s side.
 

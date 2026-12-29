@@ -15,7 +15,7 @@ function sendLarge(list, textures, { renderer, camera }) {
   renderer.setRenderTarget(target);
   renderer.shadowMap.autoUpdate = false;
   for (const { object } of list) {
-    if (!object.morphTargetInfluences) continue;
+    if (!object.morphTargetInfluences?.length) continue;
     const { material, frustumCulled } = object, cheap = readMorphs(new MeshBasicMaterial(), object);
     used.push(cheap);
     Object.assign(object, { material: cheap, frustumCulled: false });

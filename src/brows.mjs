@@ -1,16 +1,18 @@
-// Colour and fullness of the brows. The brow is a card with a drawn texture,
+// Colour, fullness and lie of the brows. The brow is a card with a drawn texture,
 // and close up a row of single hairs stands on it.
 import { Color } from 'three';
 import { finite } from './math.mjs';
 
 const range = [.4, 1.6];
 
-export function readBrows({ color, density = 1, ...rest } = {}) {
+export function readBrows({ color, density = 1, sweep = 0, strays = 0, ...rest } = {}) {
   const [extra] = Object.keys(rest);
-  if (extra) throw new RangeError('Unknown field ' + extra + ' in brows. Expected color, density');
+  if (extra) throw new RangeError('Unknown field ' + extra + ' in brows. Expected color, density, sweep, strays');
   if (color !== undefined && !(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) throw new TypeError('Expected brows.color as #rrggbb');
   if (finite(density, 'brows.density') < range[0] || density > range[1]) throw new RangeError('Expected brows.density from ' + range.join(' to '));
-  return { color: color && new Color(color), density };
+  if (Math.abs(finite(sweep, 'brows.sweep')) > 1) throw new RangeError('Expected brows.sweep from -1 to 1');
+  if (finite(strays, 'brows.strays') < 0 || strays > 1) throw new RangeError('Expected brows.strays from 0 to 1');
+  return { color: color && new Color(color), density, sweep, strays };
 }
 
 // Paint the card. Close up, single hairs carry the brow and the card is the

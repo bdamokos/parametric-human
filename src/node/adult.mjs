@@ -1,0 +1,80 @@
+// Loading and checking the bases of adults in Node.
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { contract } from '../contract.mjs';
+import { families } from '../families.mjs';
+import { checkPacked, chunks, parseGLB } from './glb.mjs';
+
+export { parseGLB };
+
+// Throws on the first departure from the contract and returns the metadata.
+// A core base has exactly the listed meshes, materials and targets. Pass
+// extensions: true for a downstream base that adds its own, and the registry of
+// its family for one that is neither female nor male. A base from
+// `parametric-human pack` has exactly what its metadata lists under `packed`.
+export function verifyAsset(bytes, { extensions = false, registry = families } = {}) {
+  const { json, binary } = chunks(bytes);
+  const meta = json.scenes[json.scene ?? 0].extras?.[contract.asset.userDataKey];
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  const includes = (a, b) => b.every(v => a.includes(v));
+  const same = (a, b) => a.length === b.length && includes(a, b);
+  const matches = extensions ? includes : same;
+  check(meta?.schema === contract.schema && meta.kind === 'body', 'Missing or unsupported base metadata. Rebuild with the current builder.');
+  const { packed } = meta;
+  if (packed) checkPacked(json, meta);
+  check(meta.dataHash === createHash('sha256').update(binary).digest('hex'), 'Binary data does not match its hash');
+  const { bones, helpers, gazePivots, articulators } = contract.skeleton;
+  const parents = { ...bones };
+  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots, ...articulators })) parents[name] = parent;
+  check(json.skins.length === 1, 'Expected one skin');
+  const { joints } = json.skins[0], names = joints.map(i => json.nodes[i].name), above = new Map();
+  check(matches(names, Object.keys(parents)), 'Unexpected joints');
+  json.nodes.forEach(({ children = [] }, i) => children.forEach(child => above.set(child, i)));
+  for (const [name, parent] of Object.entries(parents)) {
+    check(json.nodes.filter(node => node.name === name).length === 1, 'More than one ' + name);
+    // The root hangs on no other joint.
+    const host = names[joints.indexOf(above.get(joints[names.indexOf(name)]))];
+    check(host === (parent ?? undefined), 'Wrong parent for ' + name);
+  }
+  // Sewn clothes lie in a scene of their own and may be left out.
+  const { clothes } = contract.asset, dressed = (json.scenes.find(scene => scene.name === clothes.scene)?.nodes ?? []).map(i => json.nodes[i]);
+  check(extensions || includes(clothes.meshes, dressed.map(node => node.name)), 'Unexpected clothes');
+  const meshes = json.nodes.filter(node => node.mesh != null && !dressed.includes(node));
+  const { quality = 'low' } = meta.appearance ?? {};
+  check(contract.asset.qualities.includes(quality), 'Unknown build quality');
+  const features = quality === 'low' ? [] : contract.asset.features;
+  check(matches(meshes.map(node => node.name), [...contract.asset.meshes, ...features.map(id => 'LOD0_' + id)]), 'Unexpected meshes');
+  const family = registry.has(meta.family) ? registry.get(meta.family) : null;
+  check(family?.stage === meta.stage, 'Wrong stage for ' + meta.family);
+  check(matches(json.materials.map(m => m.name), [...Object.values(contract.asset.materials), ...features.map(id => 'Human_' + id)]), 'Unexpected materials');
+  if (quality === 'low') {
+    check(extensions || !json.images?.length && !json.textures?.length, 'Low quality bases carry no textures');
+  } else {
+    check(json.images?.length && json.images.every(i => (packed || i.mimeType === 'image/png') && i.bufferView != null && !i.uri),
+      'Expected embedded PNGs');
+    const skin = json.materials.find(m => m.name === contract.asset.materials.skin);
+    check(skin.normalTexture && skin.pbrMetallicRoughness.baseColorTexture && skin.pbrMetallicRoughness.metallicRoughnessTexture,
+      'Incomplete skin material');
+    check(meshes.every(node => json.meshes[node.mesh].primitives.every(p => p.attributes.TEXCOORD_0 != null)), 'Missing UV coordinates');
+  }
+  check(meta.mouth?.jaw && meshes.some(node => node.name.endsWith('_body') && json.meshes[node.mesh].primitives[0].attributes.TEXCOORD_1 != null),
+    'Missing lip chart');
+  check(contract.asset.landmarks.every(name => meta.landmarks?.[name]), 'Missing landmarks');
+  // Packing leaves targets out and adds none.
+  const kept = (have, all) => packed ? extensions || includes(all, have) : matches(have, all);
+  check(kept(meta.targets.identity, family.identity), 'Unexpected identity targets');
+  check(kept(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
+  const all = [...meta.targets.identity, ...meta.targets.expression];
+  for (const node of meshes) {
+    const targets = json.meshes[node.mesh].extras?.targetNames ?? [];
+    check(targets.every(name => all.includes(name)), 'Undeclared target on ' + node.name);
+    check(!node.name.endsWith('_body') || same(targets, all), 'Incomplete targets on ' + node.name);
+  }
+  return meta;
+}
+
+export async function loadHuman(path, options) {
+  const bytes = await readFile(path);
+  verifyAsset(bytes, options);
+  return parseGLB(bytes, options);
+}

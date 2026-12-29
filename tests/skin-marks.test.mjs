@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
-import { PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { BLOODY, PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
@@ -93,7 +93,7 @@ if (folder) test('veins and marks on a real base', async t => {
     const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin, apex: side => ({ point: human.chest.middle(side), down: 60 }) }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
     const { windows, scan } = skinLayers(surface, items, skin.melanin);
     assert.ok(windows.length <= PARTS);
-    const low = Array(7).fill(Infinity), high = Array(7).fill(-Infinity);
+    const low = Array(9).fill(Infinity), high = Array(9).fill(-Infinity);
     for (const window of windows) scan(window, 128, (_, out) => out.forEach((x, k) => {
       low[k] = Math.min(low[k], x);
       high[k] = Math.max(high[k], x);
@@ -111,7 +111,7 @@ if (folder) test('veins and marks on a real base', async t => {
     const { texture, slopes } = layerTexture(layers, 32), { data, depth } = texture.image, layer = data.length / depth;
     assert.deepEqual([depth, slopes.length], [2 * windows.length, windows.length]);
     // Every picture holds some of the blood that was painted.
-    windows.forEach((_, part) => assert.ok(data.subarray(2 * part * layer, (2 * part + 1) * layer).some((x, i) => i % 4 === 1 && x > 200), 'part ' + part + ' is empty'));
+    windows.forEach((_, part) => assert.ok(data.subarray(2 * part * layer, (2 * part + 1) * layer).some((x, i) => i % 4 === 1 && BLOODY * (x / 127.5 - 1) ** 2 > .7 && x > 128), 'part ' + part + ' is empty'));
   });
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
     const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
@@ -237,9 +237,10 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const colour = morphs => {
       const figure = assembleHuman(base, { level: 'live', morphs, skin: { veins: .8, seed: 7 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin'), shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
       material.onBeforeCompile(shader);
-      const { data } = shader.uniforms.skinOwn.value.image;
+      const { data, width, height } = shader.uniforms.skinOwn.value.image, layer = 4 * width * height;
       let sum = 0;
-      for (let i = 2; i < data.length; i += 4) sum += data[i];
+      // The veins are in the third channel of every other layer, as roots around 128.
+      for (let i = 2; i < data.length; i += 4) if (Math.floor(i / layer) % 2 === 0) sum += Math.max(0, data[i] - 128) ** 2;
       figure.dispose();
       return sum;
     };

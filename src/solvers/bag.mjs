@@ -12,24 +12,23 @@ const REACH = 1, LIFT = 1.1;
 export const HANDLING = REACH + LIFT + .15;
 // Air between the toes and the bag, in metres.
 export const GAP = .025;
-// The bag gets no more than so many metres per second. Kicked off by one foot,
-// it is on its way when the next one comes.
-const SLIDE = 1.3, STEP = .025;
+const STEP = 1 / 80;
 
 const mix = (a, b, u) => a + (b - a) * u, up = new Vector3(0, 1, 0);
 const ending = ({ start, plan, late }) => (start === -Infinity ? -Infinity : start + plan.duration + (late?.(Infinity) ?? 0));
 // Whether the bag stands on the floor once a walk is over.
 const stands = ({ bag }) => bag === 'floor' || bag === 'push';
 
-// Where the bag stands after a walk: before the toes, a little to the side of
-// the hand that carries it.
+// In reach of the carrying hand, or between the shoes when either can push.
 const spots = new WeakMap();
-function spotOf({ person: { outline: { foot }, bag: { record, hand }, seed = 0 } }, { plan }) {
+function spotOf({ person: { outline: { foot }, bag: { record, hand }, lifts, seed = 0 } }, { plan, sets }) {
   if (spots.has(plan)) return spots.get(plan);
   const { feet, yaw } = sampleAt(plan, plan.duration), c = Math.cos(yaw), s = Math.sin(yaw), k = hand === 'left' ? 1 : -1;
   const [left, right] = ['left', 'right'].map(side => [feet[side].x * c + feet[side].z * s, feet[side].z * c - feet[side].x * s]);
-  const x = (left[0] + right[0]) / 2 + .05 * k, front = Math.max(left[1], right[1]) + foot.toe + GAP, z = front + record.size[2] / 2;
-  const spot = { x: x * c - z * s, z: x * s + z * c, yaw: yaw + .09 * sampleMotorNoise(3.1 * plan.targetPos.z, { seed, channel: 261 }).value, front: [-front * s, front * c] };
+  const byHand = sets || lifts;
+  const x = (left[0] + right[0]) / 2 + (byHand ? .05 * k : .025 * Math.sign(left[1] - right[1]));
+  const z = Math.max(left[1], right[1]) + foot.toe + GAP + record.size[2] / 2;
+  const spot = { x: x * c - z * s, z: x * s + z * c, yaw: yaw + (byHand ? .09 : .025) * sampleMotorNoise(3.1 * plan.targetPos.z, { seed, channel: 261 }).value };
   spots.set(plan, spot);
   return spot;
 }
@@ -37,26 +36,33 @@ function spotOf({ person: { outline: { foot }, bag: { record, hand }, seed = 0 }
 // How far the toes have pushed the bag at each moment of a walk, from 0 to 1.
 const pushes = new WeakMap();
 function pushed(track, i, time) {
-  const walk = track.walks[i], { plan } = walk, { toe } = track.person.outline.foot;
+  const walk = track.walks[i], { plan } = walk;
   if (!pushes.has(plan)) {
-    const a = spotOf(track, track.walks[i - 1]), b = spotOf(track, walk), dx = b.front[0] - a.front[0], dz = b.front[1] - a.front[1], way = Math.hypot(b.x - a.x, b.z - a.z) || 1, u = [(b.x - a.x) / way, (b.z - a.z) / way], long = dx * u[0] + dz * u[1], from = a.front[0] * u[0] + a.front[1] * u[1], list = [];
-    // From the middle of both feet, as they step to the side as well.
-    let most = 0;
-    for (let t = 0; t < plan.duration + STEP; t += STEP) {
-      const { feet } = sampleAt(plan, t);
-      for (const side of ['left', 'right']) {
-        const { x, z, yaw } = feet[side];
-        if (long > .05) most = Math.max(most, ((x - toe * Math.sin(yaw)) * u[0] + (z + toe * Math.cos(yaw)) * u[1] + GAP - from) / long);
+    const a = spotOf(track, track.walks[i - 1]), b = spotOf(track, walk), { outline: { foot: { toe } }, bag: { record } } = track.person;
+    // At shoe height the pack has its shell and the ends of its straps behind
+    // it. The pocket accounts for the rest of the depth, on the far side.
+    const back = record.size[2] * (record.id === 'travel_pack' ? .44 : .5);
+    const reach = ({ x, z, yaw }, spot) => (z + toe * Math.cos(yaw) - spot.z) * Math.cos(spot.yaw) - (x - toe * Math.sin(yaw) - spot.x) * Math.sin(spot.yaw) + back;
+    // Include both ends exactly, even if the landing is late in a short walk.
+    const n = Math.ceil(plan.duration / STEP), list = [];
+    let most = -Infinity;
+    for (let k = 0; k <= n; k++) {
+      const { feet } = sampleAt(plan, k / n * plan.duration);
+      for (const foot of [feet.left, feet.right]) {
+        // Signed distance past the two rear faces. Keep the standing gap
+        // until a toe actually closes it, then follow that shoe, never back.
+        const from = reach(foot, a), to = reach(foot, b);
+        most = Math.max(most, from / Math.max(.05, from - to));
       }
       list.push(most);
     }
-    // Round a corner the side of the foot takes it along.
-    const [first] = list, end = list.at(-1) - first, n = list.length - 1, share = list.map((p, k) => (end > .8 ? Math.min(1, (p - first) / end) : Math.max(Math.min(1, p - first), ease((k / n - .35) / .55))));
-    for (let k = n - 1; k > 0; k--) share[k] = Math.max(share[k], share[k + 1] - SLIDE * STEP / way);
-    pushes.set(plan, share);
+    // The last shove slides the pack a few centimetres beyond the landing toe.
+    const end = list.at(-1), land = list.indexOf(end) / n * plan.duration;
+    const from = Math.max(0, land - .08), until = Math.min(plan.duration, land + .1);
+    pushes.set(plan, list.map((p, k) => Math.min(1, p + Math.max(0, 1 - end) * ease((k / n * plan.duration - from) / (until - from)))));
   }
-  const list = pushes.get(plan), x = clamp(time / STEP, 0, list.length - 1.001), k = Math.floor(x);
-  return mix(list[k], list[k + 1], x - k);
+  const list = pushes.get(plan), x = clamp(time / plan.duration, 0, 1) * (list.length - 1), k = Math.min(Math.floor(x), list.length - 2);
+  return Math.max(0, mix(list[k], list[k + 1], x - k));
 }
 
 // In the hand: beside the thigh, along the way.

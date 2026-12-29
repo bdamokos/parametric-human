@@ -2,15 +2,62 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairSuite, identities } from './support/catalog.mjs';
 import { cover } from './support/cover.mjs';
+import { pieces } from './support/loose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const ids = ['french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs'];
 hairSuite(ids);
+
+// On coarse locks a taper that lasts a whole segment leaves a sawtooth
+// outline. Check how much of each cut is still there 3 mm from its tip.
+test('a blunt bob keeps a broad hem at both crowd distances', () => {
+  const base = syntheticHuman();
+  for (const hair of ['lob', 'french_bob']) {
+    const human = assembleHuman(base, { hair, level: 'crowd' });
+    human.root.updateMatrixWorld(true);
+    for (const lod of human.lod) {
+      const locks = lod.filter(mesh => mesh.userData.hair).flatMap(pieces);
+      const broad = locks.filter(faces => {
+        const points = [...new Set(faces.flat())];
+        const bottom = Math.min(...points.map(p => p.y));
+        const ends = points.filter(p => p.y < bottom + .003);
+        return ends.some(a => ends.some(b => a.distanceTo(b) > .006));
+      });
+      assert.ok(broad.length > .6 * locks.length, hair + ' has ' + broad.length + ' broad ends out of ' + locks.length);
+    }
+    human.dispose();
+  }
+});
+
+// A cap that sits above the lengths makes a dark shelf around the head.
+// Look in from above the ears and behind, clear of the deliberate part.
+test('the lengths cover the crown of a crowd bob', () => {
+  const base = syntheticHuman(), ray = new Raycaster();
+  for (const hair of ['lob', 'french_bob']) {
+    const human = assembleHuman(base, { hair, level: 'crowd' });
+    human.root.updateMatrixWorld(true);
+    for (const lod of human.lod) {
+      const meshes = lod.filter(mesh => mesh.material.name.startsWith('Hair_'));
+      const { centre } = meshes[0].userData.groom;
+      let covered = 0, samples = 0;
+      for (const side of [-1, 1]) for (const turn of [1.32, 1.64, 1.96, 2.28, 2.6]) {
+        for (const elevation of [.3, .55, .8, 1.05]) {
+          const out = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - elevation, side * turn);
+          ray.set(centre.clone().addScaledVector(out, .3), out.negate());
+          if (ray.intersectObjects(meshes, false)[0]?.object.userData.hair) covered++;
+          samples++;
+        }
+      }
+      assert.ok(covered >= .95 * samples, hair + ' covers ' + covered + ' of ' + samples + ' points');
+    }
+    human.dispose();
+  }
+});
 
 // A lock built outside the kit, or cards without a guide, would stay rigid
 // while the rest of the style swings.
@@ -40,6 +87,26 @@ test('medium styles hang every free vertex from a few guide chains', () => {
 // Lengths are cut to the chin and shoulders measured on each figure. A wrong
 // landmark would leave a bob on the shoulders or a lob at the jaw.
 const folder = process.env.HUMAN_BASES;
+// Individual locks that curl up against the back of the neck can leave a
+// ragged hem even if they all retain their width at the tip.
+for (const family of folder ? ['female', 'male'] : []) {
+  test(family + ' solid lob has a level hem across the nape', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    const human = assembleHuman(base, { hair: 'lob', level: 'crowd', age: 41, wardrobe: ['basic_top', 'jeans'] });
+    human.root.updateMatrixWorld(true);
+    for (const lod of human.lod) {
+      const locks = lod.filter(mesh => mesh.userData.hair);
+      const { centre } = lod.find(mesh => mesh.userData.groom).userData.groom;
+      const ends = locks.flatMap(pieces).map(faces => faces.flat().reduce((a, b) => a.y < b.y ? a : b));
+      const nape = ends.filter(p => centre.z - p.z > Math.abs(p.x - centre.x)).map(p => p.y);
+      assert.ok(nape.length > 3, 'missing locks at the nape');
+      const spread = Math.max(...nape) - Math.min(...nape);
+      assert.ok(spread < .006, 'hem varies by ' + (spread * 1000).toFixed(1) + ' mm');
+    }
+    human.dispose();
+  });
+}
+
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' medium styles end between the jaw and the shoulders they were cut for', async () => {
     const base = await loadHuman(join(folder, file));

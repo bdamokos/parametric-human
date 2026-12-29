@@ -9,7 +9,7 @@ import { motionStates } from '../../shared/cloth.mjs';
 import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
-import { armTest, coversTop, waist, watchedWrists } from '../patterns.mjs';
+import { armTest, castWrists, hasCoat, waist, watchedWrists } from '../patterns.mjs';
 import { maternity } from '../maternity.mjs';
 import { textileInSteps } from '../textiles.mjs';
 import { trunkFit } from '../trunk-fit.mjs';
@@ -59,7 +59,11 @@ function* covered(points, normals, { rest, inset, cloth }, sleeve) {
         if (d < distance && dx * normals[3 * i] + dy * normals[3 * i + 1] + dz * normals[3 * i + 2] > -.1 * Math.sqrt(d)) [best, distance] = [j, d];
       }
     }
-    if (best >= 0) depth[i] = Math.min(inset[3 * best], inset[3 * best + 1] - sleeve, inset[3 * best + 2]);
+    if (best < 0) continue;
+    depth[i] = Math.min(inset[3 * best], inset[3 * best + 1] - sleeve, inset[3 * best + 2]);
+    // The skin round the edge of the collar counts as just inside, so that the
+    // stiff edge does not cut into a wide neck.
+    if (inset[3 * best] < .006) depth[i] = Math.max(depth[i], .006 - .5 * Math.sqrt(distance));
   }
   return depth;
 }
@@ -122,7 +126,7 @@ function* install({ figure, options, own }, source, { slot, weave, color, long, 
   yield;
   for (const level of [0, 1]) {
     const body = skinOf(figure, level), onArm = armTest(figure, body), reserve = long ? .045 : .075, depth = yield* covered(fittedPositions(body), body.geometry.attributes.normal.array, garment, reserve);
-    restore.push(hideCovered(body, i => depth[i] > .03, { tuck: i => Math.min(.012, .3 * depth[i]) }));
+    restore.push(hideCovered(body, i => depth[i] > .03, { tuck: i => Math.min(.012, .5 * depth[i]), beneath: i => depth[i] > 0 }));
     if (long) slim(body, i => depth[i] && onArm(i) ? depth[i] + reserve : 0);
     yield;
   }
@@ -183,14 +187,14 @@ function* install({ figure, options, own }, source, { slot, weave, color, long, 
 }
 
 // `tailored` with the garment `name` of the base in its place on every figure
-// that can wear it. Under a coat, open, over a watch and in the distance it stays
+// that can wear it. Under a coat, open, over a watch or a cast and in the distance it stays
 // as it is, and so it does gathered at the sides or from above a belly.
 export const sewn = (name, spec, tailored) => ({
   ...tailored,
   install: Object.assign(context => {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
     const slot = tailored.slots[0], worn = maternity(figure, slot, options.maternity, { usual: 'relaxed' });
-    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
+    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && options.sleeves === undefined && (options.tuck ?? 'out') === 'out' && !hasCoat(recipe) && !watchedWrists(recipe).size && !castWrists(recipe).size && figure.atLeast('cloth', 'woven');
     return hangs ? install(context, source, { slot, ...spec, worn }) : tailored.install(context);
   }, { dye: spec.color }),
 });

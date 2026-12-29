@@ -31,6 +31,9 @@ const contact = { stiffness: 1100, onset: .016, palm: .014 }, thin = { gap: -.00
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
 const armhole = .6, strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
+// Only the sweater yarns compress at the ribs. The hoodie has a second
+// layer at the pouch and needs its full clearance as the elbow comes in.
+const knits = new Set(['knit', 'rib', 'wool']);
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -85,8 +88,8 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
     if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints: Array.from({ length: holding }, (_, j) => [held[j], shares[j]]), source, p: p.clone() });
   }
   for (const mesh of surfaces) {
-    // Coat tails count here even when excluded from seat and floor contact.
-    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
+    // Coat tails and a cast on the arm count here even when excluded from seat and floor contact.
+    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.userData.onArm && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
@@ -167,8 +170,10 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   }
   // Batting of 13 mm fills a winter jacket.
   const padding = clamp(Math.max(0, ...surfaces.map(mesh => mesh.userData.padding ?? 0)) / .013, 0, 1);
+  const knit = surfaces.some(mesh => mesh.material.name === 'Garment_top' && knits.has(mesh.material.userData.textile))
+    && !surfaces.some(mesh => mesh.material.name === 'Garment_outerwear');
   const profile = { skeleton, segment, matrices: bones.map(() => new Matrix4()), length,
-    gap: lerp(thin.gap, padded.gap, padding), sink: lerp(thin.sink, padded.sink, padding),
+    gap: lerp(thin.gap, padded.gap, padding), sink: lerp(thin.sink, padded.sink, padding), sleeveGive: knit ? .009 : 0,
     inverse: boneInverses[bones.findIndex(b => b.name === 'spine_03')] };
   for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
@@ -376,7 +381,7 @@ function turnsOf(along, fore, lift, tilt) {
 // shoulder, so both sides share the geometry.
 // Returns { lift, tilt } in radians, or null for an arm that doesn't hang.
 function weigh(side, trunk, profile, turned, scale, swing, amount) {
-  const { arm, parts, slopes, live } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
+  const { arm, parts, slopes, live } = side, { skeleton, segment, matrices, length, gap, sink, sleeveGive } = profile;
   const { frame, elbow, wrist } = frameOf(side, turned, scale), gain = amount * smoothstep(-elbow.y / length, .5, .8);
   if (!gain) return null;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
@@ -443,7 +448,10 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
       }
       if (!boundary(y, z)) continue;
       const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
-      const depth = gap - sink * pit + contact.palm * palm + edge[0] - x;
+      // Knit gives at the side of the chest and around the elbow, while the
+      // lower sleeve and the hand keep their clearance.
+      const give = sleeveGive && sleeveGive * (1 - swing) * (1 - smoothstep(-y / length, .85, 1.50)) * (1 - palm);
+      const depth = gap - sink * pit - give + contact.palm * palm + edge[0] - x;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       if (depth < (pass ? -.07 : -.1) - .4 * low * Math.max(0, tilt - .15)) continue;
       live[kept++] = o;

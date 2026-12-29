@@ -1,19 +1,20 @@
 // Pose a figure as one of the people of a plan, at any second in any order.
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { solveArmClearance } from '../shared/arm-clearance.mjs';
+import { hangArms, weighArms } from '../shared/arm-clearance.mjs';
+import { SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';
 import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
-import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
+import { poseLeg, rigFor, setWorld, sides } from './locomotion-rig.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
 import { bagAt } from './bag.mjs';
 import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, supportsOf } from './meeting-aids.mjs';
-import { timeInto, trackAt, turnAt, walkAt, whileThere } from './track.mjs';
+import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { naturalSpeed, teenGait } from './walker.mjs';
+import { naturalSpeed } from './walker.mjs';
 import { planStance } from './ways-to-stand.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
-import { lookAround, peekAt, standing as standsFrom, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
+import { lookAround, peekAt, shiftAt, standing as standsFrom, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
@@ -62,13 +63,29 @@ function softKnees({ bones, root, skeleton, setPose }, rest) {
 const stanceAfter = (skeleton, standing, { feet, targetPos: { x, z }, targetYaw }) => ({ ...standing, feet: planStance(skeleton, { habit: standing.habit, mark: { root: { x, z, yaw: -targetYaw } }, leftFoot: feet.left, rightFoot: feet.right }).feet });
 // Keep both feet exactly where the last walk of a plan left them, or one on a
 // small step from there. The knees go between the feet and the hips.
-function standOn(skeleton, { feet, targetYaw }, ankles, step) {
+function standOn(skeleton, { feet, targetYaw }, ankles, step, ground) {
   const rig = rigFor(skeleton);
-  for (const side of sides) {
-    const { position, yaw, high } = step?.side === side ? { position: new Vector3(step.x, 0, step.z), yaw: step.yaw, high: step.high } : { ...feet[side], high: 0 }, hip = rig[side].hip.b.getWorldPosition(new Vector3());
+  const marks = sides.map(side => {
+    const { position, yaw, high } = step?.side === side ? { position: new Vector3(step.x, 0, step.z), yaw: step.yaw, high: step.high } : { ...feet[side], high: 0 };
     const ankle = ankles[side].clone().applyAxisAngle(up, -yaw).add(position);
     ankle.y += high;
-    poseLeg(rig[side], { hip, ankle, yaw, pitch: 0, toeBend: 0 }, targetYaw);
+    return { leg: rig[side], ankle, yaw };
+  });
+  if (ground) {
+    // Let the loaded knee give enough that the farther shoe can stay planted.
+    const lower = Math.max(0, ...marks.map(({ leg, ankle }) => {
+      const { x, y, z } = leg.hip.b.getWorldPosition(new Vector3()).sub(ankle);
+      return y - Math.sqrt(Math.max(0, (leg.a + leg.b) ** 2 - x * x - z * z));
+    }));
+    if (lower > 0) {
+      const pelvis = rig.pelvis.b, point = pelvis.getWorldPosition(new Vector3()).addScaledVector(up, -lower);
+      pelvis.position.copy(pelvis.parent.worldToLocal(point));
+      pelvis.updateWorldMatrix(false, true);
+    }
+  }
+  for (const { leg, ankle, yaw } of marks) {
+    const hip = leg.hip.b.getWorldPosition(new Vector3());
+    poseLeg(leg, { hip, ankle, yaw, pitch: 0, toeBend: 0 }, targetYaw);
   }
 }
 // How far the neck turns against the chest, in radians. The eyes do the rest.
@@ -80,30 +97,26 @@ const ease = x => {
 };
 
 // Turn a bone and all it carries, about the vertical to the right.
-function turn(bone, angle, axis = up) {
+export function turn(bone, angle, axis = up) {
+  orient(bone, bone.getWorldQuaternion(q).premultiply(new Quaternion().setFromAxisAngle(axis, -angle)));
+}
+
+function orient(bone, world) {
   bone.parent.getWorldQuaternion(p);
-  bone.getWorldQuaternion(q).premultiply(new Quaternion().setFromAxisAngle(axis, -angle));
-  bone.quaternion.copy(p.invert()).multiply(q).normalize();
+  bone.quaternion.copy(p.invert()).multiply(world).normalize();
   bone.updateWorldMatrix(false, true);
 }
 
-// Children walk at their own speed and with less even steps, shift about more
-// while they wait, and the small ones have no phone.
-// Past 13 they settle down as they grow up.
-const childhood = (age, legLength) => {
-  const gait = age > 13.5 ? teenGait(age) : { profile: 'child', variability: age < 9 ? 3 : 2.5 };
-  const restlessness = age > 13.5 ? Math.max(1.2, 3 - .45 * (age - 13)) : 3;
-  return { ...gait, speed: naturalSpeed(legLength, gait.profile), restlessness, ...age < 10 && { waits: ['clasp', 'belly', 'behind', 'hang'] } };
-};
-
-// Who somebody is for a planner: their outline and legs, as they stand. With
+// Who somebody is for a planner: their outline and legs, as they stand. A figure
+// may bring a walk of its own as `gait` and the ways it stands and waits as `waits`. With
 // `pushes`, the name or the record of a pram, a rollator or a chair, they have
 // it before them, and with `rider: true` somebody sits in it. `uses: 'stick'`
 // has them walk with a stick in `hand`, `pulls` with a case behind it, and
 // `carries` with a bag that they set down before their feet while they queue.
 export function describeWalker(human, outline, { pushes, rider, uses, pulls, carries, hand, ...person } = {}) {
-  const { length, hips } = measureLegs(human.skeleton), child = human.meta?.kind === 'child', small = child ? Math.min(1, length / .82) : 1;
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...child && childhood(human.age, length), ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person };
+  const { length, hips } = measureLegs(human.skeleton), { gait, waits } = human, small = gait ? Math.min(1, length / .82) : 1;
+  const stage = human.meta?.stage;
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...gait && { ...gait, speed: naturalSpeed(length, gait.profile) }, ...waits && { waits }, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person, ...stage && stage !== 'adult' && { stage } };
 }
 
 // The look two people give each other as they come closer, some two seconds
@@ -142,6 +155,87 @@ function leanOut(bones, { turn: angle, tilt }, yaw) {
   }
 }
 
+// The collarbone gives towards the grip when the chest turns away from it.
+// Move the shoulder along its arc until the wrist is back within reach.
+function giveAtCollar(collar, shoulder, wrist, reach) {
+  const base = collar.getWorldPosition(new Vector3()), from = shoulder.clone().sub(base), line = wrist.clone().sub(base);
+  const radius = from.length(), distance = line.length();
+  if (!radius || !distance) return;
+  line.divideScalar(distance);
+  const along = Math.min(radius, (radius ** 2 + distance ** 2 - reach ** 2) / (2 * distance));
+  const to = from.clone().projectOnPlane(line).setLength(Math.sqrt(Math.max(0, radius ** 2 - along ** 2))).addScaledVector(line, along);
+  const give = new Quaternion().setFromUnitVectors(from.normalize(), to.normalize()), still = new Quaternion();
+  still.rotateTowards(give, SHOULDER_STRETCH.lift * degree);
+  orient(collar, collar.getWorldQuaternion(new Quaternion()).premultiply(still));
+}
+
+// Turn around the planted stick by keeping the same wrist position and grip
+// orientation. Move the elbow in its existing bend plane as the shoulder turns.
+function turnWithStick({ bones, skeleton }, side, angle) {
+  const { arm, forearm, hand } = rigFor(skeleton)[side];
+  const point = ({ b }) => b.getWorldPosition(new Vector3()), wrist = point(hand), elbow = point(forearm), initial = point(arm);
+  const grip = hand.b.getWorldQuaternion(new Quaternion()), a = initial.distanceTo(elbow), b = elbow.distanceTo(wrist);
+  const before = initial.distanceTo(wrist), back = Math.min(a + b, Math.max(before, a + b - .001));
+  const yaw = amount => leanOut(bones, { turn: amount, tilt: 0 }, 0);
+  const collar = bones['clavicle_' + side[0]];
+  let rest;
+  let amount = angle;
+  yaw(amount);
+  let shoulder = point(arm), reach = shoulder.distanceTo(wrist);
+  if (reach > back + 1e-8) {
+    rest = collar.quaternion.clone();
+    giveAtCollar(collar, shoulder, wrist, back);
+    shoulder = point(arm);
+    reach = shoulder.distanceTo(wrist);
+  }
+  for (let i = 0; reach > back + 1e-8 && i < 5; i++) {
+    const next = amount * Math.max(0, (back - before) / (reach - before) - 1e-5);
+    yaw(next - amount);
+    amount = next;
+    shoulder = point(arm);
+    reach = shoulder.distanceTo(wrist);
+  }
+  if (reach > back + 1e-8) {
+    collar.quaternion.copy(rest);
+    yaw(-amount);
+    return;
+  }
+  const axis = wrist.clone().sub(shoulder).divideScalar(reach), along = (a * a + reach * reach - b * b) / (2 * reach);
+  const out = elbow.sub(shoulder);
+  out.addScaledVector(axis, -out.dot(axis)).normalize();
+  const bent = shoulder.clone().addScaledVector(axis, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
+  const aim = (link, from, start, end) => {
+    const change = new Quaternion().setFromUnitVectors(from.sub(start).normalize(), end.clone().sub(start).normalize());
+    setWorld(link, change.multiply(link.b.getWorldQuaternion(new Quaternion())).multiply(link.q.clone().invert()));
+    link.b.updateWorldMatrix(false, true);
+  };
+  aim(arm, point(forearm), shoulder, bent);
+  aim(forearm, point(hand), point(forearm), wrist);
+  setWorld(hand, grip.multiply(hand.q.clone().invert()));
+  hand.b.updateWorldMatrix(false, true);
+}
+
+// Follow the same path around the hips as the forearm in placeOutline. If
+// contact with the clothes already gives the arm that room, keep its balance.
+function clearPassingArms(skeleton, outline, enabled, passing) {
+  const angles = weighArms(skeleton, enabled);
+  if (passing?.aside) {
+    const { chest, pelvis, aside } = passing;
+    for (const side of sides) {
+      const arm = angles[side];
+      if (!arm) continue;
+      const sign = side === 'left' ? 1 : -1;
+      const round = angle => .15 * Math.max(0, sign * (angle - pelvis) - .05);
+      const out = round(chest) - round(chest - aside.angle);
+      if (out > 0) {
+        const lift = outline.arm.upper * Math.sin(arm.lift);
+        arm.tilt = Math.max(arm.tilt, Math.atan2(out - lift, outline.forearm.lower + .1));
+      }
+    }
+  }
+  hangArms(skeleton, enabled, angles);
+}
+
 // Eyes on the phone or the watch, on something around for a moment, or on the
 // counter past the line: each goes on top of the one before by its weight. They
 // blend as directions, because on a straight line from something far away to a
@@ -172,12 +266,14 @@ function wander({ head: { high } }, { x, z, yaw }, held, wait, peek, look, rest,
 }
 
 // Turn the face from where it is towards a point in the world, and then the eyes.
-// `ahead` is the way of the face in the frame of the head bone.
+// `ahead` is the way of the face in the frame of the head bone. What lies behind
+// is looked at over the shoulder nearer to it, or over the left one with 1 as
+// `around` and the right one with -1.
 const FACE = { yaw: 1.1, pitch: .6, neck: .4 };
-function lookTo(human, ahead, entry, target, weight, share) {
+export function lookTo(human, ahead, entry, target, weight, share, around = 0) {
   const { neck_01: neck, head, eye_l, eye_r } = human.bones, eyes = eye_l ? eye_l.getWorldPosition(new Vector3()).lerp(eye_r.getWorldPosition(new Vector3()), .5) : head.getWorldPosition(new Vector3());
-  const face = ahead.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())).normalize(), way = target.clone().sub(eyes).normalize(), off = Math.atan2(way.x, way.z) - Math.atan2(face.x, face.z), part = weight * share;
-  const yaw = MathUtils.clamp(Math.atan2(Math.sin(off), Math.cos(off)), -FACE.yaw, FACE.yaw) * part, pitch = MathUtils.clamp(Math.asin(way.y) - Math.asin(face.y), -FACE.pitch, FACE.pitch) * part;
+  const face = ahead.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())).normalize(), way = target.clone().sub(eyes).normalize(), off = Math.atan2(way.x, way.z) - Math.atan2(face.x, face.z), part = weight * share, short = Math.atan2(Math.sin(off), Math.cos(off));
+  const yaw = MathUtils.clamp(short * around < -1 ? short + 2 * Math.PI * around : short, -FACE.yaw, FACE.yaw) * part, pitch = MathUtils.clamp(Math.asin(way.y) - Math.asin(face.y), -FACE.pitch, FACE.pitch) * part;
   for (const [bone, own] of [[neck, FACE.neck], [head, 1 - FACE.neck]]) turn(bone, -own * yaw);
   const across = new Vector3(-Math.cos(Math.atan2(face.x, face.z) + yaw), 0, Math.sin(Math.atan2(face.x, face.z) + yaw));
   for (const [bone, own] of [[neck, FACE.neck], [head, 1 - FACE.neck]]) turn(bone, -own * pitch, across);
@@ -200,6 +296,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   const life = { seed, legs, seekable: true, restlessness: track.person.restlessness, ...lean && { lean }, ...habit !== undefined && { habit } }, idle = createIdleLife(life);
   const { aid, bag, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
+  const ground = track.shifts !== undefined && !held && !outline.grips;
   const waits = phone ? track.waits ?? [] : (track.waits ?? []).map(withoutPhone);
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
@@ -217,7 +314,11 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   return function draw(seconds, state = {}) {
     const t = whileThere(track, seconds), walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const early = walking && time < .5 * plan.duration, stood = stands[Math.max(0, track.walks.indexOf(walk) - early)], place = early ? plan.apa.rest.center : plan.targetPos;
-    const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
+    const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) }, shift = !walking && shiftAt(track, t);
+    if (shift) {
+      root.x += shift.x * Math.cos(root.yaw);
+      root.z -= shift.x * Math.sin(root.yaw);
+    }
     const from = Math.max(0, track.walks.indexOf(walk) - early);
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
     const look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, lookAround(track, t), rested(track, walk, t), surfaceY) : {};
@@ -227,32 +328,43 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     human.setPose({ ...look, ...frame.pose });
     let aided;
     if (peek) leanOut(human.bones, peek, root.yaw);
+    if (shift) leanOut(human.bones, { turn: 0, tilt: shift.tilt }, root.yaw);
     if (bag && !walking) stoop(human, track, t, plan.targetYaw);
-    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t));
+    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t), ground);
     if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
     if (walking) {
       if (held) aided = evaluateAided(human, held[track.walks.indexOf(walk)], time);
       else evaluateLocomotionPose(human.skeleton, plan, time);
       const angle = twist?.(time) ?? 0, back = ahead?.(time) ?? 0;
+      const passing = track.turns?.length || seen?.nod ? trackAt(track, t) : null, aside = passing?.aside;
+      const free = side => plan.armSwing !== false && plan.armSwing?.[side] !== false && support?.hand !== side;
       if (angle || back) {
         for (const name of spine) turn(human.bones[name], angle / spine.length);
-        const level = NECK * Math.tanh((back + angle) / NECK), turned = ease((Math.abs(angle) + Math.abs(back)) / .15);
+        const level = NECK * Math.tanh((back + angle) / NECK);
         turn(human.bones.neck_01, -.45 * level);
         turn(human.bones.head, -.55 * level);
-        if (turned && plan.armSwing !== false) solveArmClearance(human.skeleton, { swing: 1, left: turned, right: turned });
       }
-      const aside = turnAt(track, t);
       if (aside) {
-        const { chest, swing } = trackAt(track, t), arm = swing[aside.side] * aside.tucked / (1 - aside.tucked);
-        for (const name of spine) turn(human.bones[name], aside.angle / spine.length);
-        turn(human.bones.neck_01, -aside.angle / 2);
-        turn(human.bones.head, -aside.angle / 2);
-        // The arm on that side stops swinging.
-        turn(human.bones['upperarm_' + aside.side[0]], -arm, new Vector3(Math.cos(chest), 0, Math.sin(chest)));
-        solveArmClearance(human.skeleton, { swing: 1, left: ease(Math.abs(aside.angle) / .1), right: ease(Math.abs(aside.angle) / .1) });
+        const { yaw, chest } = passing;
+        if (support) turnWithStick(human, support.hand, aside.angle);
+        else {
+          // The shoulders give sideways. The free arms follow their yaw but
+          // keep hanging over the floor as the chest tips underneath them.
+          const arms = aside.tilt ? sides.filter(free).map(side => {
+            const bone = human.bones['upperarm_' + side[0]];
+            return [bone, bone.getWorldQuaternion(new Quaternion())];
+          }) : [];
+          leanOut(human.bones, { turn: aside.angle, tilt: aside.tilt }, -yaw);
+          const around = new Quaternion().setFromAxisAngle(up, -aside.angle);
+          for (const [bone, before] of arms) orient(bone, before.premultiply(around));
+        }
+        // The free arm on the side of the passerby stops swinging.
+        if (aside.swing) turn(human.bones['upperarm_' + aside.side[0]], -aside.swing, new Vector3(Math.cos(chest), 0, Math.sin(chest)));
       }
+      const amount = Math.max(ease((Math.abs(angle) + Math.abs(back)) / .15), ease(Math.abs(aside?.angle ?? 0) / .1));
+      if (amount) clearPassingArms(human.skeleton, outline, { swing: 1, left: free('left') && amount, right: free('right') && amount }, passing);
       if (seen?.nod) {
-        const yaw = trackAt(track, t).head ?? 0;
+        const yaw = passing.head ?? 0;
         turn(human.bones.head, -.14 * seen.nod, new Vector3(Math.cos(yaw), 0, Math.sin(yaw)));
       }
     }

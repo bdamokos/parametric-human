@@ -34,6 +34,8 @@ Three helpers per side spread the turn of the upper arm over the skin. They stan
 | `upperarm_twist_01_l/r` | `upperarm_l/r` | All | A quarter |
 | `upperarm_twist_02_l/r` | `upperarm_l/r` | All | 62% |
 
+When an arm raised overhead turns far, these shares of the roll go down to 8, 12 and 48%, so that the turn climbs the upper arm in even steps.
+
 Roll is counted from the middle of the range a shoulder has in that direction. The elbow crease then faces ahead on a hanging arm and the head on one overhead. A figure can therefore swing an arm through any reachable path without a jump in the skin.
 
 `setPose` stops the `twist` of a shoulder 145° from that middle, and the forearm stops with it. An arm raised to 175° takes up to 60° of outward twist, a hanging arm 145° either way.

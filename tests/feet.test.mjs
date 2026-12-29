@@ -94,6 +94,59 @@ test('every trait at its ends leaves every point of every level finite', { skip 
   }
 }));
 
+// Edges of the left heel, sole and arch in millimetres as a figure in its bind pose shows them, how sharply the
+// skin turns at them in degrees, and how far it goes below the floor.
+function facets(figure) {
+  const mesh = skinOf(figure), { index } = mesh.geometry, v = new Vector3(), points = new Float64Array(3 * mesh.geometry.attributes.position.count);
+  const { attributes: { position }, morphAttributes: { position: morph } } = mesh.geometry, by = mesh.morphTargetInfluences;
+  for (let i = 0; i < points.length / 3; i++) {
+    v.fromBufferAttribute(position, i);
+    by.forEach((w, k) => { if (w) for (const c of 'xyz') v[c] += w * morph[k]['get' + c.toUpperCase()](i); });
+    v.toArray(points, 3 * i);
+  }
+  let floor = Infinity;
+  for (let i = 0; i < mesh.geometry.userData.sourceVertexCount; i++) floor = min(floor, points[3 * i + 1]);
+  const skin = legSkin(points, index, 1, floor), { places, faces } = skin, { heel, length } = readFoot(skin), known = new Map(), long = [], turns = [];
+  for (const f of faces) {
+    const [a, b, c] = f.map(i => new Vector3(...places[i])), way = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    for (let e = 0; e < 3; e++) {
+      const i = f[e], j = f[(e + 1) % 3], key = min(i, j) + ',' + max(i, j), p = places[i], q = places[j];
+      if (max(p[1], q[1]) > 40 || max(p[2], q[2]) > heel + .7 * length) continue;
+      if (known.has(key)) turns.push(way.angleTo(known.get(key)) * 180 / PI);
+      else known.set(key, way), long.push(hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+    }
+  }
+  const at = (list, share) => list.sort((a, b) => a - b)[Math.floor(share * (list.length - 1))];
+  return { middle: at(long, .5), longest: at(long, 1), turn: at(turns, .95), low: min(...places.map(p => p[1])), count: position.count };
+}
+
+test('bare heels and soles are round from live on, and stay on the floor', { skip }, () => both(async sex => {
+  const read = async recipe => {
+    const figure = assembleHuman(await load(sex), recipe), out = facets(figure);
+    figure.dispose();
+    return out;
+  };
+  for (const [level, feet] of [['live'], ['live', { arch: 1 }], ['still', { arch: -1 }]]) {
+    const { middle, longest, turn, low } = await read({ level, feet }), says = `${sex} ${level} ${JSON.stringify(feet)}: edges ${middle} to ${longest} mm, turns ${turn} degrees, ${low} mm`;
+    assert.ok(middle < 7 && longest < 16 && turn < 30, says);
+    assert.ok(low > -.02, says);
+  }
+}));
+
+test('all bare feet are divided alike, and those in shoes as if nobody saw them', { skip }, () => both(async sex => {
+  const read = async recipe => {
+    const figure = assembleHuman(await load(sex), { level: 'live', ...recipe }), { geometry } = skinOf(figure), { sourceEdges, sourceVertexCount, sourceIndex } = geometry.userData;
+    const out = { edges: sourceEdges, own: sourceVertexCount, start: geometry.attributes.position.array.slice(0, 3 * sourceVertexCount), low: sourceEdges.filter(([a, b]) => geometry.attributes.position.getY(a) < .1 && geometry.attributes.position.getY(b) < .1).length, whole: sourceIndex.count };
+    figure.dispose();
+    return out;
+  };
+  const plain = await read({}), other = await read({ feet: { arch: 1, bunion: 1 }, morphs: { weight: 1 }, age: 70 }), shod = await read({ wardrobe: ['shoes'] });
+  assert.equal(other.edges, plain.edges, 'two people share what divides them');
+  assert.ok(plain.low > 2000 && plain.low < 9000, plain.low + ' new points on bare feet');
+  assert.equal(shod.low, 0);
+  assert.equal(shod.own, plain.own);
+}));
+
 test('children have no fields for feet and toenails', { skip }, async t => {
   const name = (await readdir(folder)).find(file => /^child_\d+\.glb$/.test(file));
   if (!name) return t.skip('no child base');

@@ -2,6 +2,8 @@
 
 `createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, a hat, a scarf, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles: the hand takes the nearest free spot, above them if there is one. Skin and cloth give a little, hair lies flat, and eyes, head and trunk come to meet the hand.
 
+For a chin held in thought or a hand on the heart, [landmark contact](landmark-contact.md) picks the hand for you.
+
 ```js
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
@@ -21,7 +23,7 @@ human.setPose(scratch.pose(.9)); // any second, in any order
 | Field | Meaning |
 | --- | --- |
 | `hand` | `'right'` (default) or `'left'` |
-| `place` | [A name](#places), a point `[x, y, z]` in metres on the skin of the figure in its bind pose, or a spot in the air, `{ before, distance, at, facing }` |
+| `place` | [A name](#places), a point `[x, y, z]` in metres on the skin of the figure in its bind pose, or a spot in the air, `{ before, distance, at, facing }`, or a [hand of your own](#a-hand-of-your-own) |
 | `using` | [What touches](#ways-to-touch), default `'fingers'` |
 | `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. On an arm up means towards the shoulder, and across towards the front of the arm. |
 | `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. Glasses, and cloth in a `pinch`, go with the hand. |
@@ -38,6 +40,10 @@ The second argument takes `{ pose }`, the pose underneath, by default the one on
 `touch.hold(touchOptions, { pose })` solves one contact without a course. Its `pose` is the pose entry for a still.
 
 `plan.tracks` lists for each touch `start`, `contact`, `release` and `end` in seconds and `reached`. `reached: false` says that the arm cannot get there or that something worn covers the place, such as a hand on the knee of someone who stands upright.
+
+### A hand of your own
+
+`place` also takes a hand that is solved already, such as a grip on a thing: `{ frame, position, quaternion, digits }` with the wrist in metres in the space of the joint `frame`, and `digits` as [handshapes](hands.md) give them. The touch then plans the way there and back, the nod, and the skin, cloth and hair that give way. `way` is the direction in that space from which the hand arrives, `elbow` a point near the elbow in the space of `spine_03`, and `hair: false` leaves the hair alone. `path` and `offset` do not apply. [Habits of the hands](habits.md) are made this way.
 
 ### Places
 

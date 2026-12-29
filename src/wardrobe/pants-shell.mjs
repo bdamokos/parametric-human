@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, clothedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { armTest } from './patterns.mjs';
+import { armTest, has } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock, frontPocket } from './pants-trim.mjs';
@@ -22,7 +22,11 @@ function waistband(edge, band, indices) {
 }
 
 export function* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
-  const rim = yield* waistEdge(figure, body, fit.belt);
+  // A soft facing above the dipped front meets even a tucked top.
+  const rise = spec.riseAt && (z => spec.riseAt(z - fit.legs[0].hip.z));
+  const tucked = rise && has(figure.recipe, 'western_shirt', 'pintuck_blouse');
+  const edgeRise = tucked ? undefined : rise && paired ? z => Math.max(0, rise(z)) : rise;
+  const rim = yield* waistEdge(figure, body, fit.belt, spec.style !== 'denim', edgeRise, tucked);
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
@@ -41,6 +45,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     }
     return id;
   }
+  if (tucked) for (const { p } of rim.edge) p.y = fit.belt + rise(p.z);
   if (fit.dip) for (const { p } of rim.edge) {
     p.y -= fit.dip(p);
     fit.belly.lay(p);
@@ -48,6 +53,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const edge = rim.edge.map(v => ({
     a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
+  if (spec.band && paired && !tucked) spec.band(rim.edge, rise, figure.recipe);
   function quad(a, b, c, d, reverse) {
     if (reverse) indices.push(a, c, b, c, d, b);
     else indices.push(a, b, c, c, b, d);
@@ -115,6 +121,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
+  if (spec.style === 'denim') mesh.userData.scaleCut = true;
   const front = frontPocket(spec);
   if (front) for (const leg of fit.legs) declarePocket(figure, {
     ...front, side: leg.side, slot: 'bottom', level, shells: [{ mesh, faces: shellFaces }], inner: leg.watch, lining: main.clone().lerp(new Color('#8d8778'), .4),
@@ -124,7 +131,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
   });
   yield;
-  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
   yield;
@@ -134,19 +141,29 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const arm = armTest(figure, body), points = clothedPositions(body), p = new Vector3();
   const axes = fit.legs.map(({ hip, knee, ankle }) => spec.shorts
     ? knee.clone().sub(hip).normalize() : ankle.clone().sub(knee).normalize());
-  const depth = i => fit.belt - points[3 * i + 1] - (fit.dip ? fit.dip({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
+  const depth = i => fit.belt + (edgeRise ? edgeRise(points[3 * i + 2]) : 0) - points[3 * i + 1] - (fit.dip ? fit.dip({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
+  const legOf = i => fit.legs[points[3 * i] < 0 ? 1 : 0], axisOf = leg => axes[fit.legs.indexOf(leg)];
+  // How far the skin of a leg in shorts goes on above the hem, from the end up.
+  const within = i => {
+    const { hip, length } = legOf(i);
+    p.fromArray(points, 3 * i).sub(hip);
+    const raised = spec.elastic ? MathUtils.smoothstep(Math.abs(p.x), .058, .085)
+      * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * (.028 + .028 * MathUtils.smoothstep(Math.abs(points[3 * i]), .05, .1))
+      : MathUtils.smoothstep(-p.z, -.016, .074) * .07;
+    const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
+    // The wide opening of a sitter shows the top and the outside of the thigh further up.
+    const [up, from] = spec.elastic ? [.05, .08] : [.085, .04];
+    const seen = up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), from, from + .04);
+    return length - .010 - raised - pull - seen - p.dot(axisOf(legOf(i)));
+  };
   const dispose = hideCovered(body, i => {
     if (arm(i) || depth(i) <= (paired ? -.08 : 0)) return false;
-    const j = points[3 * i] < 0 ? 1 : 0, { hip, knee, length } = fit.legs[j];
-    if (spec.shorts) {
-      p.fromArray(points, 3 * i).sub(hip);
-      const raised = spec.elastic ? MathUtils.smoothstep(Math.abs(p.x), .058, .085)
-        * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * .028
-        : MathUtils.smoothstep(-p.z, -.016, .074) * .035;
-      const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
-      return p.dot(axes[j]) < length - .010 - raised - pull;
-    }
-    return p.fromArray(points, 3 * i).sub(knee).dot(axes[j]) < length - (fit.boots || spec.elastic ? .048 : .087);
-  }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014) });
+    if (spec.shorts) return within(i) > 0;
+    const leg = legOf(i);
+    return p.fromArray(points, 3 * i).sub(leg.knee).dot(axisOf(leg)) < leg.length - (fit.boots || spec.elastic ? .048 : .087);
+  }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014), line: spec.shorts && ((i, at) => {
+    const over = within(i);
+    if (over < .09) at.addScaledVector(axisOf(legOf(i)), over);
+  }) });
   return { update, afterPose, sit, dispose };
 }

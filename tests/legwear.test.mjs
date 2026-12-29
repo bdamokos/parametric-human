@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman, contract, createLibrary, library } from 'parametric-human';
+import { describeFigure } from 'parametric-human/export';
+import { legwear, registerLegwear } from 'parametric-human/wardrobe/legwear';
+import { loadHuman } from 'parametric-human/node';
+import { planSitting } from 'parametric-human/solvers';
+import { firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const folder = process.env.HUMAN_BASES;
+const skip = folder ? false : 'set HUMAN_BASES to the adult bases';
+const skin = (figure, level = 0) => figure.lod[level].find(mesh => mesh.material.name === 'Human_skin');
+const worn = (figure, level = 0) => figure.lod[level].find(mesh => mesh.material.name.startsWith('Garment_legwear_'));
+const make = (base, recipe, wardrobe = library) => assembleHuman(base, { level: 'crowd', ...recipe }, { library: wardrobe });
+const opacity = ({ geometry: { attributes: { color } } }) => Array.from({ length: color.count }, (_, i) => color.getW(i));
+
+test('registering is explicit and repeatable and reserves only the legwear slot', () => {
+  const local = createLibrary();
+  assert.equal(library.wardrobe.has('sheer_tights'), false);
+  assert.equal(registerLegwear(local), local);
+  assert.equal(registerLegwear(local), local);
+  assert.deepEqual(local.wardrobe.ids(), Object.keys(legwear));
+  const parts = local.wardrobe.ids().map(id => local.wardrobe.get(id));
+  assert.ok(parts.every(part => part.slots.length === 1 && part.slots[0] === 'legwear'));
+  const base = syntheticHuman();
+  assert.throws(() => make(base, { wardrobe: ['sheer_tights'] }), /Unknown garment/);
+  assert.throws(() => make(base, { wardrobe: ['sheer_tights', 'leggings'] }, local), /both use slot legwear/);
+});
+
+test('hosiery rejects minor bases, minor ages and invalid material settings', () => {
+  const local = registerLegwear(createLibrary()), base = syntheticHuman();
+  const wardrobe = ['thigh_high_stockings'];
+  assert.throws(() => make(base, { age: 17.99, wardrobe }, local), /Expected age from 18/);
+  const minor = base.scene.clone(), key = contract.asset.userDataKey;
+  minor.userData[key] = { ...minor.userData[key], kind: 'child', stage: 'child', age: 12 };
+  assert.throws(() => make(minor, { wardrobe }, local), /Expected a decoded parametric human base/);
+  for (const meta of [{ kind: 'child', stage: 'child' }, { kind: 'body', stage: 'child' }, { kind: 'baby', stage: 'baby' }]) {
+    assert.throws(() => legwear.thigh_high_stockings.install({ meta, recipe: {} }), /adult base/);
+  }
+  assert.throws(() => legwear.thigh_high_stockings.install({ meta: { kind: 'body', stage: 'adult', age: 17 }, recipe: { age: 20 } }), /adult base/);
+  for (const [options, error] of [[{ denier: 9.9 }, /denier from 10 to 120/], [{ denier: 121 }, /denier from 10 to 120/],
+    [{ denier: '40' }, /finite legwear.denier/], [{ color: 'blue' }, /legwear.color/], [{ sheen: 2 }, /legwear.sheen/]]) {
+    assert.throws(() => make(base, { wardrobe: [{ id: 'sheer_tights', ...options }] }, local), error);
+  }
+  const adult = make(base, { age: 18, wardrobe }, local);
+  assert.ok(worn(adult));
+  adult.dispose();
+});
+
+test('denier, stretch and grazing-angle data stay on cloth and export with per-vertex opacity', { skip }, async () => {
+  registerLegwear();
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  let previous = 0;
+  for (const denier of [15, 40.5, 100]) {
+    const figure = make(base, { wardrobe: [{ id: 'sheer_tights', denier, sheen: 'satin' }] });
+    const mesh = worn(figure);
+    const alpha = opacity(mesh).filter(value => value < .985 - 1e-5), mean = alpha.reduce((sum, value) => sum + value, 0) / alpha.length;
+    assert.ok(mean > previous + .13);
+    previous = mean;
+    const attributes = Object.keys(skin(figure).geometry.attributes);
+    assert.ok(!attributes.some(name => /legwear|hosiery|strain/i.test(name)));
+    assert.equal(mesh.material.map, null);
+    assert.equal(mesh.material.alphaMap, null);
+    if (denier === 40.5) {
+      const knee = figure.bones.calf_l, before = opacity(mesh), { position } = mesh.geometry.attributes;
+      const standing = position.array.slice();
+      const pose = { joints: { hip_l: { raise: 70 }, knee_l: { flex: 90 }, ankle_l: { flex: -26 } } };
+      figure.setPose(pose);
+      const after = opacity(mesh), flexed = position.array.slice();
+      const bindKnee = new Vector3().setFromMatrixPosition(figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(knee)].clone().invert());
+      assert.ok(after.some((value, i) => position.getX(i) > 0 && Math.abs(position.getY(i) - bindKnee.y) < .07 && before[i] - value > .04));
+      const description = describeFigure(figure, { include: part => part === worn(figure, 1) });
+      assert.equal(description.materials[0].alpha.mode, 'blend');
+      assert.equal(description.materials[0].extras.hosieryCosineFloor, .24);
+      assert.equal(description.meshes[0].color.size, 4);
+      figure.setPose({});
+      assert.deepEqual(position.array, standing);
+      figure.setPose(pose);
+      assert.deepEqual(position.array, flexed);
+    }
+    figure.dispose();
+  }
+});
+
+test('both builds layer over shaped legs and shoes while preserving bare-foot toenails', { skip }, async () => {
+  registerLegwear();
+  for (const family of ['female', 'male']) {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    const traits = { bodyFat: { distribution: -.7 }, glutes: { fullness: .55 }, feet: { arch: .35 } };
+    const close = make(base, { ...traits, level: 'live', toenails: {}, wardrobe: ['basic_top', 'basic_shorts', 'footless_tights'] });
+    for (const level of [0, 1]) {
+      const { geometry } = worn(close, level);
+      geometry.computeBoundingBox();
+      const joint = close.skeleton.bones.indexOf(close.bones.foot_l);
+      const ankle = close.skeleton.boneInverses[joint].clone().invert().elements[13];
+      assert.ok(geometry.boundingBox.min.y > ankle + .01);
+    }
+    assert.ok(close.lod[0].some(mesh => mesh.name.endsWith('toenails')));
+    close.dispose();
+    const shod = make(base, { ...traits, wardrobe: ['basic_top', 'a_line_skirt', 'block_heel', 'opaque_tights'] });
+    assert.ok(shod.lod[0].some(mesh => mesh.material.name === 'Garment_feet'));
+    const low = worn(shod, 1);
+    assert.ok(low.visible && !worn(shod, 0).visible);
+    shod.setLOD(0);
+    assert.ok(!low.visible && worn(shod, 0).visible);
+    shod.dispose();
+  }
+});
+
+test('seated knit clears the skin behind both knees at both detail levels', { skip }, async () => {
+  registerLegwear();
+  for (const [family, build, distribution] of [['female', 'soft', -.55], ['male', 'athletic', .5]]) {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    const figure = make(base, { level: 'live', age: 32, build, bodyFat: { distribution }, glutes: { fullness: .48 },
+      wardrobe: ['rib_turtleneck', { id: 'basic_shorts', leg: .48 }, 'penny_loafer', 'sheer_tights'] });
+    const standing = [0, 1].map(level => skin(figure, level).geometry.attributes.position.array.slice());
+    const seated = planSitting(figure, { seed: 12, seat: .46, hands: 'thighs' }).pose;
+    const deep = { joints: { hip_l: { raise: 70 }, hip_r: { raise: 70 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } } };
+    for (const [name, pose] of [['seated', seated], ['90 degrees', deep]]) {
+      figure.setPose(pose);
+      for (const side of ['l', 'r']) {
+        const joint = name => figure.bones[name + '_' + side].getWorldPosition(new Vector3());
+        const knee = joint('calf'), up = joint('thigh').sub(knee).normalize(), down = joint('foot').sub(knee).normalize();
+        const inside = up.clone().add(down).normalize(), along = down.clone().sub(up).normalize();
+        const across = along.clone().cross(inside), at = new Vector3();
+        const rear = (_, ids, face) => face.some(corner => {
+          at.subVectors(corner, knee);
+          return at.dot(inside) > .022 && Math.abs(at.dot(along)) < .053 && Math.abs(at.dot(across)) < .08;
+        });
+        for (const level of [0, 1]) {
+          const knit = [worn(figure, level)], region = { includeA: rear, includeB: rear };
+          const label = [family, name, side, level].join(' ');
+          assert.equal(firstCrossing(knit, knit, region), null, 'Fold at ' + label);
+          assert.equal(firstCrossing([skin(figure, level)], knit, region), null, 'Skin at ' + label);
+        }
+      }
+    }
+    figure.setPose({});
+    const knees = ['calf_l', 'calf_r'].map(name => {
+      const bone = figure.skeleton.bones.indexOf(figure.bones[name]);
+      return figure.skeleton.boneInverses[bone].clone().invert().elements[13];
+    });
+    for (const [level, before] of standing.entries()) {
+      const { array } = skin(figure, level).geometry.attributes.position;
+      const moved = array.findIndex((value, i) => value !== before[i] &&
+        knees.some(y => Math.abs(before[3 * Math.floor(i / 3) + 1] - y) < .09));
+      assert.equal(moved, -1, 'Standing skin at ' + family + ' ' + level);
+    }
+    figure.dispose();
+  }
+});
+
+test('elastic puts a small static relief on bare skin and zeroes it under trousers', { skip }, async () => {
+  registerLegwear();
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  for (const outer of ['basic_shorts', 'trousers', 'maxi_skirt']) {
+    const outfit = [{ id: outer, ...(outer === 'basic_shorts' && { leg: .29 }) }];
+    const ordinary = make(base, { wardrobe: outfit });
+    const withBand = make(base, { wardrobe: [...outfit, 'thigh_high_stockings'] });
+    const before = skin(ordinary, 1).geometry.attributes.position.array, after = skin(withBand, 1).geometry.attributes.position.array;
+    const movement = before.reduce((max, value, i) => Math.max(max, Math.abs(value - after[i])), 0);
+    if (outer === 'basic_shorts') assert.ok(movement > .0005 && movement < .002);
+    else assert.equal(movement, 0, outer);
+    withBand.dispose();
+    ordinary.dispose();
+  }
+});

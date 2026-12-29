@@ -13,6 +13,7 @@ import { drawing, inkColour, strokes } from './ink-draw.mjs';
 import { ageing, around, blur, clearing, flakes, soreness } from './ink-wear.mjs';
 import { corners, inkWindows, limbOf, placeInk, scanInk } from './ink-map.mjs';
 import { middlePlaces, pairedPlaces } from './places.mjs';
+import { TINT } from './shader.mjs';
 import { tattooArt } from './tattoo-art.mjs';
 
 const { abs, ceil, exp, floor, hypot, max, min } = Math;
@@ -274,7 +275,7 @@ vec4 readInk(vec2 at, vec2 gx, vec2 gy) {
   return sum / n;
 }
 void main() {`);
-  swap('#include <color_fragment>', `#include <color_fragment>
+  swap(TINT, TINT + `
 {
   vec2 inkX = dFdx(vMapUv), inkY = dFdy(vMapUv);
   vec4 ink = readInk(vMapUv, inkX, inkY);

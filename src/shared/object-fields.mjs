@@ -34,8 +34,11 @@ export function checkObjectFields(object, { meshOnly = false } = {}) {
       throw RangeError('Expected a bite shorter than the cylinder it is taken from');
     if (part.liquid != null) check(part.liquid, 'liquid', ['color', 'fill']);
   });
-  // A receiver for a pour, for instance, may be just a stationary mesh.
-  if (meshOnly && motion === undefined && handles === undefined) return;
+  // A receiver for a pour may be just a stationary mesh, and what one person hands to another needs only handles.
+  if (meshOnly && motion === undefined) {
+    if (handles !== undefined) checkHandles(parts, handles);
+    return;
+  }
   if (!motion || !Object.hasOwn(motionFields, motion.type))
     throw TypeError('Expected motion.type to be one of ' + Object.keys(motionFields).join(', '));
   check(motion, 'motion', ['type', 'held', 'carry', ...motionFields[motion.type]]);
@@ -43,12 +46,16 @@ export function checkObjectFields(object, { meshOnly = false } = {}) {
   if (motion.paperDeg != null) check(motion.paperDeg, 'paperDeg', ['left', 'right']);
   if (Array.isArray(motion.poses)) motion.poses.forEach((key, i) =>
     check(key, 'poses[' + i + ']', ['offset', 'rotation', 'seconds', 'fill', 'pour']));
+  checkHandles(parts, handles, motion);
+}
+
+function checkHandles(parts, handles, motion) {
   if (!Array.isArray(handles) || ![1, 2].includes(handles.length)) throw RangeError('Expected one or two handles');
   handles.forEach((handle, i) => {
     check(handle, 'handles[' + i + ']', handleFields);
     if (!parts.some(p => p.id === handle.part)) throw RangeError('Unknown handle part ' + handle.part);
     if (!styles.includes(handle.style)) throw RangeError('Unknown handle style ' + handle.style + '. Expected ' + styles.join(', '));
-    if (handle.style === 'quadrupod' && !(motion.ink && motion.held && handles.length === 1))
+    if (handle.style === 'quadrupod' && !(motion?.ink && motion.held && handles.length === 1))
       throw RangeError('A quadrupod needs one handle and a held path with ink');
   });
 }

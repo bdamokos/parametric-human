@@ -34,9 +34,12 @@ const patterns = {
   field: { drop: .39, ease: .009, softness: .72, bias: .95, pocket: [.22, .168], vents: pair(1.71, .74, .043) },
   cardigan: { drop: .24, ease: .004, softness: .87, bias: -.38, pocket: [.32, .126], vents: [front(.28, .30, .014)] },
   hoodie: { drop: .011, ease: .003, softness: .18, bias: .44, ribbed: true },
+  magnetic: { drop: .06, ease: .006, softness: .52, bias: -.36 },
   oxford: { drop: .18, ease: .002, softness: .70, bias: -.91 },
   camp: { drop: .11, ease: .008, softness: .69, bias: .67, vents: pair(PI / 2, .67, .045) },
   jersey: { short: true, drop: -.02, ease: .002, softness: .36, bias: .62 },
+  western: { drop: .19, ease: .003, softness: .55, bias: .58 },
+  blouse: { drop: .09, ease: .004, softness: .85, bias: -.46 },
   sweater: { short: true, drop: -.05, ease: .003, softness: .2, bias: -.5, ribbed: true },
 };
 
@@ -70,11 +73,11 @@ function tension({ bias, softness, vents, pocket }, length) {
   };
 }
 
-function columns(count, vents = []) {
-  const cols = [];
+function columns(count, vents = [], more = []) {
+  const cols = more.map(a => ({ a }));
   for (let i = 0; i < count; i++) {
     const a = i * tau / count - PI;
-    if (vents.every(v => abs(v.a - a) > .041)) cols.push({ a });
+    if (vents.every(v => abs(v.a - a) > .041) && more.every(b => abs(b - a) > .015)) cols.push({ a });
   }
   for (const vent of vents) {
     for (const sign of [-1, 1]) {
@@ -99,7 +102,7 @@ function courses(style, pattern, length, fine) {
   for (const vent of pattern.vents ?? []) rows.add(vent.start * length);
   const rib = style === 'cardigan' ? .026 : 0;
   if (rib) for (const n of [-.006, -.002, 0, .003]) rows.add(length - rib + n);
-  const thickness = /^(oxford|camp|jersey)$/.test(style) ? .002 : .0035;
+  const thickness = /^(oxford|western|camp|jersey|blouse|magnetic)$/.test(style) ? .002 : .0035;
   return [...rows].sort((a, b) => a - b).map(d => ({ d, rib: d >= length - rib && rib > 0 }))
     .concat({ d: length - .0003, turn: thickness * .47 }, { d: length - .002, turn: thickness },
       { d: length - .011, turn: thickness + .0007 });
@@ -109,7 +112,8 @@ function courses(style, pattern, length, fine) {
 // column above the bar tack, including on the coarse pattern.
 function cut(style, vents = [], column, t) {
   let a = column.a, shorten = 0;
-  if (style === 'oxford') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
+  if (style === 'oxford' || style === 'western') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
+  if (style === 'magnetic') shorten = -.046 * smoothstep(-cos(a), -.15, .95);
   if (style === 'field') shorten = -.009 * (1 - cos(a));
   for (const vent of vents) {
     const distance = Math.atan2(sin(column.a - vent.a), cos(column.a - vent.a));
@@ -141,6 +145,7 @@ function* panel(ctx, style, extras) {
   // A closed coat gets a front edge where it is worn open.
   const pattern = parts && !cutOf.vents.some(v => !v.a) ? { ...cutOf, vents: [front(.07, .02, 0), ...cutOf.vents] } : cutOf;
   const fit = block(ctx, pattern, tailored), { length, pelvis } = fit;
+  fit.half = ctx.spec.half;
   fit.ventEase = style === 'field' && fit.bellows ? .014 : 0;
   const tensionAt = tension(pattern, length);
   // Where a full hip approaches the hanging forearm, take the slack
@@ -154,12 +159,12 @@ function* panel(ctx, style, extras) {
   yield;
   waistSeam(ctx, fit, pull);
   yield;
-  const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
+  const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents, fit.half?.turns);
   const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
-  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
+  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [], raised = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
-  const metals = [], quarters = [], seam = [], laid = [], edges = [];
+  const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [];
   const opens = tailored && style === 'blazer' && !parts, mouths = [];
   // The front of the hem has a longer way over a belly.
   const drop = ctx.worn === 'none' ? 0 : hemDrop(figure);
@@ -183,7 +188,9 @@ function* panel(ctx, style, extras) {
   }
 
   function stitch({ a, d, lift = 0, atX }, color) {
-    const side = sin(a), face = facing(a), t = d / length, gap = length - d;
+    const drop = fit.half?.drop(a, length), row = d / length;
+    if (fit.half) d = fit.half.lay(d, length, drop);
+    const side = sin(a), face = facing(a), t = d / length, gap = length - d, above = max(0, lift);
     // Let the knit catch above one hip and dip in front. The pressed
     // wool hem has a much quieter fall away from the closed placket.
     if (pattern.ribbed) {
@@ -221,20 +228,34 @@ function* panel(ctx, style, extras) {
       lift -= .003 * smoothstep(t, .78, .9);
       lift += .018 * smoothstep(t, .48, .89) * bell((abs(a) - .46) / .42);
     }
-    let x = atX ?? side * (width + lift), z = middle + face * (depth + lift);
+    let x = atX ?? side * (width + lift), y = belt - d, z = middle + face * (depth + lift);
     if (ctx.belly) {
-      if (ctx.worn === 'ruched') lift += ruche(a, belt - d) * (1 - smoothstep(t, .5, .9));
-      ({ x, z } = ctx.belly.clear({ x, y: belt - d, z }, lift));
+      if (ctx.worn === 'ruched') lift += ruche(a, y) * (1 - smoothstep(t, .5, .9));
+      ({ x, z } = ctx.belly.clear({ x, y, z }, lift));
     }
-    const i = vertex(x, belt - d, z, color);
+    if (fit.half) {
+      // Tucked in, it is folded flat behind the edge of the waistband.
+      const climb = fit.half.climb(a), over = fit.half.over(a), [ax, az] = tuckedAt(a), k = lerp(.98 - .08 * row, .995, climb);
+      x = lerp(k * ax, x, over); y = lerp(lerp(belt - .002 - .003 * row, belt + .005 - .002 * row, climb), y + .004 * (1 - over), over); z = lerp(fit.waist.middle + k * (az - fit.waist.middle), z, over);
+    }
+    const i = vertex(x, y, z, color);
     const hip = fit.hip.x * 1.5;
     const share = smoothstep(x, -hip, hip);
     const bridge = 1 - smoothstep(abs(x), 0, hip);
     const short = pattern.ribbed && !fit.skirt;
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
-    stitches.push({ i, d, side, face, share, bridge, roll });
-    if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+    stitches.push({ i, d: fit.half ? belt - y : d, side, face, share, bridge, roll });
+    if (t > .28) {
+      free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+      raised.push(above);
+    }
     return i;
+  }
+
+  // The edge of the waistband at this angle, where the piece above is sewn.
+  function tuckedAt(a) {
+    const { rim } = fit, n = rim.findIndex(v => v.a > a), b = rim.at(n), c = rim.at(n - 1), t = ((a - c.a + tau) % tau) / ((b.a - c.a + tau) % tau || 1);
+    return [lerp(c.x, b.x, t), lerp(c.z, b.z, t)];
   }
 
   const { position } = upper.attributes, behind = a => 1 - smoothstep(abs(a), .36, .46);
@@ -268,7 +289,9 @@ function* panel(ctx, style, extras) {
     const dx = .042 * sin(a), dz = .042 * cos(a);
     // Let the allowance dip across the fly. Leave it clear of the
     // side pleats where the skirt rises on a bent thigh.
-    const dip = .0032 * smoothstep(cos(a), .32, .82);
+    // A short front needs a shorter facing too, or the inside
+    // corner shows between the thighs as the hem turns up.
+    const dip = style === 'magnetic' ? -.048 * smoothstep(cos(a), -.30, .15) : .0032 * smoothstep(cos(a), .32, .82);
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
     const [f, upright] = beneath(a, x - dart * dx, z - dart * dz);
@@ -277,6 +300,8 @@ function* panel(ctx, style, extras) {
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];
+    // Between open fronts there is only what is worn beneath.
+    if (ctx.open === 1 && min(abs(a.a), abs(b.a)) < .9) continue;
     indices.push(a.tuck, b.tuck, a.fold, b.tuck, b.fold, a.fold,
       a.fold, b.fold, a.lining, b.fold, b.lining, a.lining);
   }
@@ -302,6 +327,8 @@ function* panel(ctx, style, extras) {
       const id = stitch({ a, d, lift }, color);
       const v = { a, id };
       if (opens && !a) v.flap = sign;
+      const lipOf = ctx.open === 1 && split && !vent.a && sign;
+      if (lipOf) sides[id] = lipOf;
       if (opens && abs(a) < 1.12) {
         const shift = spreadFront(a, d, sign);
         quarters.push(id, shift, 0, 0);
@@ -320,6 +347,7 @@ function* panel(ctx, style, extras) {
         const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
         v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
         v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
+        if (lipOf) sides[v.inside] = sides[v.facing] = lipOf;
         if (v.shift) quarters.push(v.inside, v.shift, 0, 0, v.facing, v.shift, 0, 0);
         const last = prev[current.length];
         const b = last.inside ?? last.id, c = last.facing ?? last.id;
@@ -342,7 +370,7 @@ function* panel(ctx, style, extras) {
       * (1 - smoothstep(abs(a), -.20, 1.12))
       * (1 - .86 * smoothstep(abs(a), .02, .52) * (1 - smoothstep(d, .004, .076)));
   }
-  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+  function grid(cols, rows, at, dye, { metalness = 0, under = false } = {}) {
     const start = points.length / 3, from = indices.length;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
@@ -353,12 +381,17 @@ function* panel(ctx, style, extras) {
       const a = id - cols - 2;
       if (i && j) indices.push(a, id - 1, id, a, id, a + 1);
     }
-    pieces.push({ from, to: indices.length });
+    pieces.push({ from, to: indices.length, under });
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
   const shellFaces = indices.length, pieces = [];
-  const forepart = yield* finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
+  function on(side, work) {
+    const start = points.length / 3;
+    work();
+    for (let i = start; i < points.length / 3; i++) sides[i] = side;
+  }
+  const forepart = yield* finish({ ...ctx, on }, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
     const { first, cols, rows } = forepart, hand = overlapSide(ctx);
@@ -417,15 +450,30 @@ function* panel(ctx, style, extras) {
   }
   const parting = pattern.vents?.find(v => !v.a);
   yield;
-  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens && !parts ? parting.start * length : 0, quarters });
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting || ctx.open === 1), joined: parting && !opens && !parts ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
-  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
-    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
-  // What a coat that is worn open has to draw aside below the waist.
+  const data = { free: new Float32Array(free), raised: new Float32Array(raised), softness: pattern.softness, flare: fit.flare,
+    held: fit.half && ((x, y, z) => fit.half.held(fit.angle(x, z)) * (1 - smoothstep(y - belt, .02, .06))),
+    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang };
+  motionPanel(figure, cloth, 'tails', data);
+  // What a coat that is parted over a belly has to draw aside below the waist.
   if (parts) legs.front = { length, faces: shellFaces, mouths, refit: legs.refit };
-  return legs;
+  return { ...legs, sides, parted(cuts) {
+    legs.parted(cuts);
+    const count = points.length / 3, loose = new Map();
+    for (let k = 0; k < free.length; k += 4) loose.set(free[k] / 3, [...free.slice(k + 1, k + 4), raised[k / 4]]);
+    cuts.forEach(([a, b, t], n) => {
+      const from = loose.get(a), to = loose.get(b);
+      if (!from || !to) return;
+      const [way, side, face, above] = from.map((v, j) => lerp(v, to[j], t));
+      free.push(3 * (count + n), way, side, face);
+      raised.push(above);
+    });
+    data.free = new Float32Array(free);
+    data.raised = new Float32Array(raised);
+  } };
 }
 
 export const tails = (style, extras) => ctx => panel(ctx, style, extras);

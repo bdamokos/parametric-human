@@ -89,7 +89,7 @@ export function paintPatches(surface, patches, figure) {
       if (!given) return;
       for (const key of Object.keys(given)) if (!known.includes(key)) throw new RangeError('Skin paint has no ' + key + ', only ' + known.join(', '));
       put(out, 1, given);
-      if (sheen) out[6] = Math.max(out[6], given.sheen ?? 1);
+      if (sheen) out[8] = Math.max(out[8], given.sheen ?? 1);
     } });
     if (!sheen) return Object.assign(made, { large: reach >= LARGE });
     const { array } = surface.position, i = nearest(surface.points, frame.point);

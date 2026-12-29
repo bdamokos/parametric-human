@@ -84,7 +84,7 @@ For many people with aids at once, see [Fill a street](pushing.md#fill-a-street)
 ## How it works
 
 1. **Rhythm.** The stick and the two-point gait go along with the [walk](solvers.md): the tip lands and leaves with the foot on the other side. In the other gaits a timetable moves one support after the other.
-2. **Body.** The hips travel over the supports that carry the weight at that moment and sink as far as the legs and arms need. The trunk goes down to the hands when a tip is far ahead.
+2. **Body.** The hips travel over the supports that carry the weight at that moment and sink as far as the legs and arms need. The trunk goes down to the hands when a tip is far ahead. With both hands on crutches or a walker the shoulders turn 5 to 7° against the hips within a stride, or 3° with a walker, instead of 16 to 17°. In the four-point gait three of the four supports stand on the floor at any moment, in corners and on slopes too.
 3. **Aid.** Each tip gets a place where the arm reaches it for as long as it stands there, beside the shoes and on the floor as it is at that spot. In a corner and on a slope across the way that is not the usual place, and the trunk bows a little to the hand that has farther to go. The length of the aid is fixed. A cuff makes the crutch one lever with the forearm. The pad of an axillary crutch stays below the armpit. A stick leans freely, and the hand goes along with the tip part of the way.
 4. **Hands.** The palm lies on the grip in every frame and the shoulders come up a little under the load.
 
@@ -107,6 +107,7 @@ The two base bodies in the middle of an 8 m walk:
 - People with a painful knee put 7.2 ± 2.5 % of their weight on a stick, and a quarter more after ten minutes of training ([Hart et al. 2019](https://doi.org/10.1016/j.gaitpost.2018.09.021)).
 - The usual advice is an elbow bent by 30 ± 10° ([Camara et al. 2017](https://doi.org/10.1002/pri.1641)).
 - With part of the weight on the weaker leg the body shifts towards the stronger one ([Li et al. 2001](https://doi.org/10.1053/apmr.2001.16347)), as it does here.
+- Holding on to something with both hands stills the trunk. Walking with forearm crutches the pelvis turned 5.7 ± 4.2° and with a walker 4.6 ± 2.9° ([measurements](https://pmc.ncbi.nlm.nih.gov/articles/PMC8015543/)). Here it turns 3 to 5° and 2°.
 - Four-point walking is slow, with long periods of load on the crutches ([Crosbie and Nicol 1990](https://doi.org/10.1038/sc.1990.48)).
 
 The timetables, the arcs of the tips and the sway of the trunk are modelled. The loads follow from which supports are on the floor.

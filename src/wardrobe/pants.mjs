@@ -1,18 +1,20 @@
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { bump, dip, maternity, panelSeam } from './maternity.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
-import { ankleShare, hasTop } from './patterns.mjs';
+import { ankleShare, hasTop, includePatterns } from './patterns.mjs';
 import { textileInSteps } from './textiles.mjs';
 
-function pantsPattern(spec) {
+export function pantsPattern(spec) {
   return {
     slots: ['bottom'], options: ['color', 'trim', 'break', 'cut', 'maternity'],
     * install({ figure, recipe, options, own }) {
+      if (spec.style === 'seated') adultsOnly(figure, 'Seated trousers');
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
@@ -50,6 +52,7 @@ function pantsPattern(spec) {
   };
 }
 
+
 export const dinnerTrousers = pantsPattern({
   style: 'dinner', weave: 'hopsack', color: '#0e192c', trim: '#0c0d11',
   waist: .041, cuff: .025, knee: .075, opening: .051, ease: .014, pressed: true,
@@ -57,7 +60,7 @@ export const dinnerTrousers = pantsPattern({
 
 // Waist and cuff are band widths. Knee and opening are leg radii, all
 // in bind-space metres. A short cut is measured along the thigh instead.
-export const pants = {
+export const pants = includePatterns({
   jeans: pantsPattern({
     style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e', thread: true,
     waist: .038, cuff: .015, knee: .073, opening: .056,
@@ -90,4 +93,4 @@ export const pants = {
     style: 'track', weave: 'nylon', color: '#913f4a', trim: '#f1dab0',
     waist: .044, cuff: .016, shorts: .64, ease: .026, elastic: true,
   }),
-};
+});

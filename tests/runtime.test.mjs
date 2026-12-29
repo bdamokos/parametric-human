@@ -31,7 +31,11 @@ test('figures are independent and leave the template untouched', () => {
   const a = assembleHuman(base, { level: { name: 'live', body: 'full' }, morphs: { weight: -1, smile: .5 }, heightScale: .9 });
   const b = assembleHuman(base, { level: { name: 'live', body: 'full' }, morphs: { height_delta: 1 } });
   assert.notEqual(a.skeleton, b.skeleton);
-  assert.equal(a.lod[0][0].geometry, b.lod[0][0].geometry);
+  // Each figure weighs its own upper arms. Points and shapes, which are most of the skin, stay those of the template.
+  const [one, other] = [a, b].map(({ lod: [[{ geometry }]] }) => geometry);
+  assert.equal(one.attributes.position, other.attributes.position);
+  assert.equal(one.index, other.index);
+  one.morphAttributes.position.forEach((shape, i) => assert.equal(shape, other.morphAttributes.position[i]));
   close(b.nativeHeight, 1.805);
   close(a.state.height, 1.745 * .9);
   a.setPose({ morphs: { blink: 1 }, joints: { elbow_l: { flex: 90 } } });
@@ -164,6 +168,16 @@ test('a seated pose rests its seat skin on the surface and its feet on the floor
   human.setPose({ seat: true, surfaceY: .47, joints });
   assert.ok(Math.abs(human.state.gap) < .003, 'heel gap ' + human.state.gap);
   close(lowest(human), 0, .003);
+});
+
+test('a raised heel comes down whatever mix of abduct and twist points the thigh ahead', () => {
+  const human = assembleHuman(base, {}, { fitSupports: true, floorY: 0 });
+  // At a right angle these two turn the thigh about the same axis, against each other.
+  for (const turned of [0, 47, 80, 116]) {
+    const hip = { raise: 88, abduct: turned + 4, twist: turned }, knee = { flex: 88 };
+    human.setPose({ seat: true, surfaceY: .47, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } });
+    assert.ok(Math.abs(human.state.gap) < 1e-5, `abduct ${turned + 4}, twist ${turned}: ${1000 * human.state.gap} mm left`);
+  }
 });
 
 test('contact is measured on LOD0 and the display level survives', () => {

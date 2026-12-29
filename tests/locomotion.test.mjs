@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, measureLegLength, planFootsteps } from 'parametric-human/solvers';
 import { sampleHips } from '../src/solvers/footstep-pose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -10,6 +12,11 @@ const base = syntheticHuman();
 const at = bone => bone.getWorldPosition(new Vector3());
 const deg = 180 / Math.PI;
 const targetPos = { x: 0, z: 8 };
+// The stand-in has capsule feet. Both built adult bases exercise the refined sole.
+const folder = process.env.HUMAN_BASES, walkers = {
+  'stand-in': () => assembleHuman(base, { level: 'crowd' }),
+  ...folder && Object.fromEntries(['female', 'male'].map(sex => [sex, async () => assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live' })])),
+};
 
 test('leg length and speed change step length, cadence and arm excursion', () => {
   function gait(heightScale, speed) {
@@ -93,8 +100,8 @@ test('a stride loads and extends the knee while the trunk counters the pelvis', 
   human.dispose();
 });
 
-test('steady walking carries the pelvis and both knees smoothly through each transfer', () => {
-  const human = assembleHuman(base);
+for (const [name, walker] of Object.entries(walkers)) test(`steady walking carries the pelvis and both knees smoothly through each transfer: ${name}`, async () => {
+  const human = await walker();
   const { skeleton } = human;
   const plan = planFootsteps({ skeleton, targetPos, speed: 1.35 });
   const steps = plan.steps.slice(5, 8);
@@ -146,8 +153,8 @@ test('short opening and gathering steps accept weight without locking the leadin
   human.dispose();
 });
 
-test('no knee snaps in small steps, first steps and turns', () => {
-  const human = assembleHuman(syntheticHuman()), at = name => human.bones[name].getWorldPosition(new Vector3());
+for (const [who, walker] of Object.entries(walkers)) test(`no knee snaps in small steps, first steps and turns: ${who}`, async () => {
+  const human = await walker(), at = name => human.bones[name].getWorldPosition(new Vector3());
   for (const [name, options] of Object.entries({ aside: { targetPos: { x: .3, z: 0 } }, back: { targetPos: { x: 0, z: -.4 }, targetYaw: 0 }, forward: { targetPos: { x: 0, z: 2.5 } } })) {
     const route = planFootsteps({ skeleton: human.skeleton, ...options }), past = [];
     for (let i = 0; i <= route.duration * 60; i++) {
@@ -178,6 +185,34 @@ test('a stop brakes early, closes in without halting and does not jolt the hips'
       assert.ok(Math.abs(at(t + h).y - 2 * at(t).y + at(t - h).y) / h ** 2 < 10, 'jolts at ' + t);
     }
   }
+  human.dispose();
+});
+
+test('a load leans the trunk over it while walking, and moves neither feet nor eyes', () => {
+  const human = assembleHuman(base), { skeleton, bones } = human;
+  const walk = carrying => {
+    human.setPose({});
+    const plan = planFootsteps({ skeleton, targetPos, variability: 0, ...carrying && { carrying } }), feet = [];
+    const look = t => {
+      evaluateLocomotionPose(skeleton, plan, t);
+      const [hip, shoulder] = ['thigh_', 'upperarm_'].map(name => at(bones[name + 'l']).add(at(bones[name + 'r'])).divideScalar(2)), up = shoulder.sub(hip);
+      feet.push(at(bones.foot_l), at(bones.foot_r));
+      return { tilt: Math.atan2(up.z, up.y) * deg, head: bones.head.getWorldQuaternion(new Quaternion()) };
+    };
+    const ends = [look(0).tilt, look(plan.duration).tilt], way = Array.from({ length: 24 }, (_, i) => look(plan.duration * (.35 + .3 * i / 24)));
+    return { ends, tilt: way.reduce((sum, { tilt }) => sum + tilt, 0) / way.length, heads: way.map(({ head }) => head), feet };
+  };
+  const free = walk();
+  // Goh et al. 1998 for the packs, Havens et al. 2024 for the baby. The plain
+  // spine of this figure takes a sixth less than that of a built one.
+  for (const [load, lean, room] of [[{ share: .15 }, 7.3, 1.3], [{ share: .3 }, 12.3, 2], [{ share: .09, behind: -.22, above: .25 }, -4.8, 1]]) {
+    const own = walk(load), more = own.tilt - free.tilt;
+    assert.ok(Math.abs(more - lean) < room, `${JSON.stringify(load)} leans the trunk by ${more} degrees`);
+    own.ends.forEach((tilt, i) => assert.ok(Math.abs(tilt - free.ends[i]) < 1e-6, 'leans while standing'));
+    own.feet.forEach((p, i) => assert.ok(p.distanceTo(free.feet[i]) < 1e-9, 'moves a foot'));
+    own.heads.forEach((q, i) => assert.ok(q.angleTo(free.heads[i]) < 1e-6, 'turns the head'));
+  }
+  assert.throws(() => walk({ share: 15 }), /share/);
   human.dispose();
 });
 

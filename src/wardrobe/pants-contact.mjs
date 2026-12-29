@@ -189,17 +189,19 @@ export function* distanceField(points, faces) {
 
 // Sort one leg's skin and leather by joint. A shaft bends around the
 // ankle, so its own field is measured down the straightened shin. The
-// free ends of the laces give way to the cloth.
+// free ends of the laces give way to the cloth. `whole` is the skin with the
+// calf that the trousers hide: a shin that lies down carries the cloth on it.
 export function* footColliders(figure, meshes, leg, reach, loose) {
   const foot = { points: [], faces: [] }, shin = { points: [], faces: [] };
   const inverse = leg.lower.clone().invert(), p = new Vector3(), q = new Vector3();
   const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
   const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
-  for (const { mesh, position, skinIndex, skinWeight, index } of meshes) {
+  for (const { mesh, position, skinIndex, skinWeight, index, whole = index } of meshes) {
     // Skin hidden by the trousers has lost its faces. Loose points alone would
     // leave a stack of plates.
-    const skip = new Uint8Array(position.length / 3).fill(1);
-    for (const i of index) skip[i] = 0;
+    const skip = new Uint8Array(position.length / 3).fill(1), hidden = new Uint8Array(position.length / 3);
+    for (const i of whole) { skip[i] = 0; hidden[i] = 1; }
+    for (const i of index) hidden[i] = 0;
     for (const { mesh: owner, cord } of loose) if (owner === mesh) skip.fill(1, cord.start, cord.start + cord.sides * cord.rings);
     const count = position.length / 3, own = new Uint8Array(count), ids = new Int32Array(count), joints = plain(skinIndex), weights = plain(skinWeight);
     for (let i = 0; i < count; i++) {
@@ -214,7 +216,7 @@ export function* footColliders(figure, meshes, leg, reach, loose) {
       }
       // Leather between the two gets a place in both.
       ids[i] = foot.points.length;
-      const between = w < .97, high = w > .6;
+      const between = w < .97 && !hidden[i], high = w > .6;
       if (between || high) {
         foot.points.push(between ? { x: p.x, y: p.y, z: p.z, w: w - front } : null);
         shin.points.push(high ? { x: q.x, y: q.y, z: q.z, w: 1 } : null);
@@ -222,8 +224,8 @@ export function* footColliders(figure, meshes, leg, reach, loose) {
       own[i] = between + 2 * high;
     }
     yield;
-    for (let k = 0; k < index.length; k += 3) {
-      const i = index[k], j = index[k + 1], l = index[k + 2], both = own[i] & own[j] & own[l];
+    for (let k = 0; k < whole.length; k += 3) {
+      const i = whole[k], j = whole[k + 1], l = whole[k + 2], both = own[i] & own[j] & own[l];
       if (both & 1) foot.faces.push([ids[i], ids[j], ids[l]]);
       if (both & 2) shin.faces.push([ids[i], ids[j], ids[l]]);
     }

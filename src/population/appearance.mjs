@@ -1,6 +1,7 @@
 // Face, hair, colouring and clothes for a sampled person. Surveys give the shares
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
+import { cutIds } from './cuts.mjs';
 import { chestOf, surgeryOf, underlayerOf } from './chests.mjs';
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
@@ -12,7 +13,6 @@ import { tattoosOf } from './tattoos.mjs';
 import { nailsOf } from './nails.mjs';
 import { checkPresentation, usualFor } from './presentation.mjs';
 import { ageAmounts, hormoneOf } from '../ageing/amounts.mjs';
-import { library } from '../library.mjs';
 import { navelOf } from './navels.mjs';
 import { bodyHairOf } from '../body-hair/people.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
@@ -140,9 +140,9 @@ function facialHairOf(age, random) {
 
 // Clothes on a body they are not usually worn on come in the cut of the presentation.
 const CUTS = { feminine: 'fitted', masculine: 'straight' };
-function cutTo(cut, part) {
-  const worn = typeof part === 'string' ? { id: part } : part, { wardrobe } = library;
-  return wardrobe.has(worn.id) && wardrobe.get(worn.id).options.includes('cut') && !('cut' in worn) ? { ...worn, cut } : part;
+function cutTo(cut, part, wardrobe) {
+  const worn = typeof part === 'string' ? { id: part } : part, has = wardrobe ? wardrobe.has(worn.id) && wardrobe.get(worn.id).options.includes('cut') : cutIds.includes(worn.id);
+  return has && !('cut' in worn) ? { ...worn, cut } : part;
 }
 
 // Most people who part their hair do it on the left. A rough estimate.
@@ -166,8 +166,9 @@ function ageingOf(random) {
 // `surgery` and `underlayers` are off unless asked for: `true` for scars and changes
 // of the chest as common as they are, a number for that many times as many. `piercings: true`
 // and `tattoos: true` add those to adults, as often as surveys found them. By default
-// `surgery`, `piercings` and `tattoos` follow the options of `samplePeople`.
-export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026, surgery = person.surgery ?? 0, underlayers = false, piercings = person.piercings ?? false, tattoos = person.tattoos ?? false } = {}) {
+// `surgery`, `piercings` and `tattoos` follow the options of `samplePeople`. `library`
+// says which garments have a cut, if they are not the built-in ones.
+export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026, surgery = person.surgery ?? 0, underlayers = false, piercings = person.piercings ?? false, tattoos = person.tattoos ?? false, library } = {}) {
   const { id = 0, nth, sex, age, look, dimensions, grewUpIn, presentation, hormone, pregnancy } = person;
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const style = presentation === undefined ? usualFor(sex) : checkPresentation(presentation), unusual = style !== usualFor(sex);
@@ -197,7 +198,7 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
   if (shaved) Object.assign(hair, { id: 'shaved', length });
   const skinHex = pick(colours.skin, random), irisHex = pick(colours.eyes, random);
 
-  const wardrobe = weigh(from(outfits), () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make).map(part => unusual && CUTS[style] ? cutTo(CUTS[style], part) : part);
+  const wardrobe = weigh(from(outfits), () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make).map(part => unusual && CUTS[style] ? cutTo(CUTS[style], part, library?.wardrobe) : part);
   const accessories = [], bag = things(), frames = from(FRAMES);
   // Women wear glasses a little more often than men.
   if (things() < atAge(GLASSES, age)('share') * (sex === 'female' ? 1.06 : .94)) accessories.push(frames[Math.floor(deal(3, things()) * frames.length)]);

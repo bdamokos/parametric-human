@@ -168,12 +168,14 @@ export function closeFork(figure, geometry) {
  */
 export function hangSeat(figure, geometry, inset) {
   const { position } = geometry.attributes, count = position.count, rest = Float64Array.from({ length: count }, (_, i) => position.getZ(i)), falls = [], own = new Uint8Array(count);
+  // One where clothes settle in every pose, nothing where they move with the joints alone.
+  let hung = 1;
   // The two meet at the sides, so every place is the sum of both.
   const settle = taut => {
     const z = rest.slice();
     for (const { way, ids, moves, bent, sides } of falls) ids.forEach((i, k) => {
       const by = taut(sides[k]);
-      z[i] += way * lerp(moves[k], bent[k], by);
+      z[i] += hung * way * lerp(moves[k], bent[k], by);
     });
     for (let i = 0; i < count; i++) if (own[i]) position.setZ(i, z[i]);
     position.needsUpdate = true;
@@ -198,7 +200,7 @@ export function hangSeat(figure, geometry, inset) {
     geometry.computeVertexNormals();
     const { normal } = geometry.attributes;
     for (const [i, by] of calm) {
-      const share = .9 * by * (1 - taut(smoothstep(position.getX(i), -.03, .03))), x = lerp(normal.getX(i), .5 * normal.getX(i), share), y = lerp(normal.getY(i), 0, share), z = lerp(normal.getZ(i), 1, share), long = Math.hypot(x, y, z) || 1;
+      const share = hung * .9 * by * (1 - taut(smoothstep(position.getX(i), -.03, .03))), x = lerp(normal.getX(i), .5 * normal.getX(i), share), y = lerp(normal.getY(i), 0, share), z = lerp(normal.getZ(i), 1, share), long = Math.hypot(x, y, z) || 1;
       normal.setXYZ(i, x / long, y / long, z / long);
     }
   };
@@ -221,8 +223,15 @@ export function hangSeat(figure, geometry, inset) {
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
     normal.needsUpdate = true;
   };
+  // Clothes that settle once would take what hangs on someone who stands along to a seat. There the cut stays.
+  const still = () => {
+    const now = figure.level?.parts.motion === 'joints' ? 0 : 1;
+    if (now !== hung) [hung, drawn] = [now, true];
+    return !hung;
+  };
   return {
     update() {
+      still();
       if (drawn) lay(() => 0, () => 0);
       drawn = false;
     },
@@ -237,7 +246,7 @@ export function hangSeat(figure, geometry, inset) {
     },
     afterPose() {
       const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75)), [heavy, light] = [l, r].map(bend => smoothstep(bend, ...RAMP));
-      if (!left && !right) return this.update();
+      if (still() || !left && !right) return this.update();
       drawn = true;
       lay(side => lerp(right, left, side), side => lerp(light, heavy, side));
     },

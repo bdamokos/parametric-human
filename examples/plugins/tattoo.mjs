@@ -3,7 +3,8 @@ import {
   Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Mesh, MeshStandardMaterial,
   Quaternion, Triangle, Vector3,
 } from 'three';
-import { contract, definePlugin, fittedPositions } from 'parametric-human';
+import { contract, fittedPositions } from 'parametric-human/core';
+import { definePlugin } from 'parametric-human/plugin';
 
 // A sprig with a cut-out midrib in each leaf. Draw in millimetres on a
 // reference arm, with the elbow above the drawing and the wrist below.

@@ -1,4 +1,4 @@
-import { definePlugin } from 'parametric-human';
+import { definePlugin } from 'parametric-human/plugin';
 
 // A recipe plugin. Reuse the measured attachments and let explicit recipe
 // choices take priority when both would put jewellery on the same socket.

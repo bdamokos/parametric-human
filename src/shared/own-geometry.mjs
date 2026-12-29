@@ -1,9 +1,39 @@
 import { BufferGeometry } from 'three';
+import { contract } from '../contract.mjs';
 
 // Marks that something leaves on a figure's meshes on top of everything else,
 // such as a hand pressing in, by figure and by mesh: { lift, press }. Whoever
 // writes to these meshes lifts them first and presses them back afterwards.
 export const dents = new WeakMap();
+
+const roots = new WeakMap(), members = new WeakMap();
+const { userDataKey } = contract.asset;
+
+export function rememberFigure(figure) {
+  roots.set(figure.root, figure);
+  figure.root.traverse(object => rememberFigureMember(figure, object));
+}
+
+export function rememberFigureMember(figure, object) {
+  if (!members.has(object)) members.set(object, figure);
+}
+
+export const knownFigure = figure => figure?.root && roots.get(figure.root) === figure;
+
+// Detached figure meshes keep their owner. A scene or an ordinary prop group
+// does not make an otherwise unowned rigid mesh part of a figure.
+export function acceptsFigureObject(figure, object) {
+  const member = members.get(object);
+  if (member && member !== figure) return false;
+  let needsOwner = object.isSkinnedMesh || !!object.geometry?.attributes.skinIndex;
+  for (let node = object; node; node = node.parent) {
+    const owner = roots.get(node);
+    if (owner) return owner === figure;
+    if (node.userData?.[userDataKey]) return false;
+    needsOwner ||= node.isBone || node.isSkinnedMesh;
+  }
+  return member === figure || !needsOwner;
+}
 
 // A per-figure geometry that shares its buffers with a template.
 export function shareGeometry(source) {
@@ -17,13 +47,104 @@ export function shareGeometry(source) {
   return geometry;
 }
 
+// A layer can be taken off while the layer above it still reads its buffers.
+// Skip it when restoring the mesh and keep those buffers until their last reader goes.
+const layers = new WeakMap();
+
+export function baseGeometry(geometry) {
+  while (layers.has(geometry)) geometry = layers.get(geometry).source;
+  return geometry;
+}
+
+export function mountGeometry(mesh, geometry, source, refresh) {
+  let layer = layers.get(geometry);
+  if (!layer) {
+    const below = layers.get(source);
+    layer = { mesh, geometry, source, below, readers: new Set(), retired: false, on: true };
+    below?.readers.add(layer);
+    layers.set(geometry, layer);
+  }
+  layer.on = true;
+  layer.refresh = refresh;
+  mesh.geometry = geometry;
+}
+
+export function shapeChanged(geometry) {
+  for (const layer of layers.get(geometry)?.readers ?? []) {
+    if (!layer.on && !layer.readers.size) continue;
+    layer.refresh?.(layer.on);
+    shapeChanged(layer.geometry);
+  }
+}
+
+export function unmountGeometry(geometry) {
+  const layer = layers.get(geometry);
+  if (!layer.on) return;
+  layer.on = false;
+  const { mesh } = layer;
+  if (mesh.geometry !== geometry) {
+    // Readers keep this geometry until they go away. It now stands for its source.
+    if (layer.readers.size) {
+      layer.refresh?.(false);
+      shapeChanged(geometry);
+    }
+    return;
+  }
+  let { source, below } = layer;
+  while (below && !below.on) ({ source, below } = below);
+  mesh.geometry = source;
+}
+
+function freeLayer(layer) {
+  if (!layer.retired || layer.readers.size) return;
+  const { geometry, source, below } = layer;
+  freeShared(geometry, source);
+  layers.delete(geometry);
+  if (below) {
+    below.readers.delete(layer);
+    freeLayer(below);
+  }
+}
+
+export function releaseShared(geometry, source) {
+  const layer = layers.get(geometry);
+  if (!layer) {
+    freeShared(geometry, source);
+    return;
+  }
+  unmountGeometry(geometry);
+  layer.retired = true;
+  freeLayer(layer);
+}
+
+// A copy can be freed under one that was made from it. The upper one puts the
+// mesh back on what is left.
+const freed = new WeakMap();
+export function whatIsLeft(geometry) {
+  while (freed.has(geometry)) geometry = freed.get(geometry);
+  return geometry;
+}
+
 // Disposing a geometry frees every buffer it lists. Detach those that the
 // template still owns first.
-export function releaseShared(geometry, source) {
+function freeShared(geometry, source) {
+  freed.set(geometry, source);
   if (geometry.index === source.index) geometry.index = null;
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (attribute === source.attributes[name]) delete geometry.attributes[name];
   }
   geometry.morphAttributes = {};
   geometry.dispose();
+}
+
+// Copy the shape without replacing any of a mounted layer's buffers.
+export function copyShape(geometry, source) {
+  for (const channel of ['position', 'normal']) {
+    const to = geometry.attributes[channel], from = source.attributes[channel];
+    if (!from.isInterleavedBufferAttribute && to.array.constructor === from.array.constructor && to.normalized === from.normalized) {
+      to.array.set(from.array);
+    } else {
+      for (let i = 0; i < from.count; i++) for (let k = 0; k < from.itemSize; k++) to.setComponent(i, k, from.getComponent(i, k));
+    }
+  }
 }

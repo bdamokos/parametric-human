@@ -14,17 +14,27 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `hangs`, `figureContact`, `pierces`, `PREGNANT`, `readPregnancy`, `pregnancyAmounts`, `pregnancyOf`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, `createHangingSolver`, `createHangingMotion`, `settleHanging`, and everything in the solver subpaths below |
+| `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `breathVapor`, `nursingHold`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `hangs`, `figureContact`, `pierces`, `PREGNANT`, `readPregnancy`, `pregnancyAmounts`, `pregnancyOf`, `setWatchTime`, `castHold`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human/solvers` | `WALKING_MOODS`, `shiver`, `sampleShivering`, `slingArm`, `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, `createHangingSolver`, `createHangingMotion`, `settleHanging`, and the shared exports listed in the solver subpaths below |
+| `parametric-human/solvers/corridor` | `sampleCorridor`, `corridorWalkLoad`, `applyCorridorPose`. See [Corridor passing](docs/corridor-passing.md) |
+| `parametric-human/solvers/composer` | `createMotionComposer`. See [Motion composition](docs/motion-composer.md) |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
+| `parametric-human/solvers/gravity` | `EARTH_GRAVITY`, `GRAVITY_PRESETS`, `resolveGravity`, `floorGravity` |
+| `parametric-human/solvers/biofluids` | `FLUIDS`, `describeImpact`, `describeJet`, `flightAt`, `planFluid`, `playFluidEvents`, `readFluid`, `sampleFilm`, `sampleFluid`, `sampleStrand`, `viscosityAt`. See [Liquids](docs/fluids.md) |
+| `parametric-human/solvers/fluid-surface` | `meshSurface`, `planeSurface`. See [Liquids](docs/fluids.md) |
+| `parametric-human/physiology/fluid-mesh` | `createFluidMesh`, `figureOpenings`, `figureSurface`. See [Liquids](docs/fluids.md) |
+| `parametric-human/solvers/bleeding` | `BLEEDS`, `arterialPressure`, `bloodLook`, `bloodOf`, `bloodStage`, `bruiseAbsorption`, `bruisePigments`, `planBleeding`, `woundFlow`, `woundStage`. See [Bleeding](docs/fluids.md#bleeding) |
+| `parametric-human/physiology/reflexes` | `REFLEXES`, `breathCloud`, `planReflex`, `reflexFluids`, `sampleReflex`, `withReflex`. See [Reflexes](docs/fluids.md#reflexes) |
 | `parametric-human/solvers/touch` | `createTouch` |
-| `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
+| `parametric-human/solvers/landmark-contact` | `createLandmarkContact`, `LANDMARKS`, `LANDMARK_ACTIONS`. See [Landmark contact](docs/landmark-contact.md) |
+| `parametric-human/solvers/contact-indent` | `createContactIndent`. See [Contact indentation](docs/contact-indent.md) |
+| `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate`, `planRecovery`, `sampleRecovery`. See [Getting the breath back](docs/life.md#getting-the-breath-back) |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
-| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders` |
-| `parametric-human/solvers/idle-life` | `createIdleLife` |
+| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders`. See [hair wrapping and contact](docs/hair-physics.md#the-surface) |
+| `parametric-human/solvers/idle-life` | `createIdleLife`. See [Ordinary ways to stand](docs/life.md#ordinary-ways-to-stand) |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
 | `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
@@ -41,41 +51,167 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/signs/dgs` | `default`: the same for German Sign Language |
 | `parametric-human/signs/lsf` | `default`: the same for French Sign Language |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
+| `parametric-human/solvers/dog-walk` | `planDogWalk`, `evaluateDogWalk` |
+| `parametric-human/solvers/box-lift` | `planBoxLift`, `evaluateBoxLift` |
+| `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
+| `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
+| `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
-| `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
+| `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
+| `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
+| `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/terrain` | `SURFACES`, `readTerrain`, `createTerrainWalk`, `createTerrainStance`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
+| `parametric-human/solvers/athletic` | `createThrow`, `createCatch`, `createJump`, `createStepDown`, `createStretch`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
+| `parametric-human/solvers/floor` | `createFloorMotion` |
+| `parametric-human/solvers/lean` | `createLean` |
+| `parametric-human/solvers/white-cane` | `createCaneWalk` |
+| `parametric-human/props/white-cane` | `createWhiteCane` |
+| `parametric-human/solvers/kiosk` | `createKioskReach` |
+| `parametric-human/props/kiosk` | `createKioskProps` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
+| `parametric-human/physiology` | `cold`, a plugin for [cold skin](docs/cold.md), `readCold`, and `legVeinsFor`, [typical veins](docs/veins.md#typical-amounts) |
+| `parametric-human/accessories/orthotics` | `orthotics`, `registerOrthotics`, `fitOrthotics`. Opt-in accessories. See [Face masks, braces and an insulin pump](docs/orthotics.md) |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
 | `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
 | `parametric-human/children/sample` | `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
 | `parametric-human/babies` | `assembleBaby`, `prepareBaby`, `babyOutfits`, `babyExpressions`, `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `BABY_MODES`, `BABY_MONTHS`, `survey`, `fitBabyInPram`, `evaluateBabyInPram`, `fitBabyInPushchair`, `planBabyHold`, `evaluateBabyHold`, `planBabySling`, `createCarrier`, `wearCarrier`, `evaluateBabySling`. Dressed babies from 3 to 12 months |
 | `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
+| `parametric-human/solvers/encounters` | `planHandshake`, `evaluateHandshake`, `planHandover`, `evaluateHandover`, `planGuiding`, `evaluateGuiding`. See [Two people together](docs/encounters.md) |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `piercingRates`, `piercingsOf`, `sitOnChair`, `vaccineCountries`, `vaccineScarRates` |
+| `parametric-human/wardrobe/legwear` | `legwear`, `registerLegwear`. See [Legwear](docs/legwear.md) |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/dining` | `diningObject` |
-| `parametric-human/solvers/dining` | `planDining` |
+| `parametric-human/wardrobe/variety` | `wardrobeVariety`. See [Zip hoodie and belted coat](docs/wardrobe-variety.md) |
+| `parametric-human/props/street` | `createStreet`, `streetWear`. See [Street props](docs/street.md) |
+| `parametric-human/accessories/variety` | `variety`. See [Dress accessories](docs/variety-accessories.md) |
+| `parametric-human/props/everyday` | `createEveryday`. See [Everyday props](docs/everyday.md) |
+| `parametric-human/solvers/dining` | `planDining`. See [Meals](docs/dining.md) |
+| `parametric-human/props/treats` | `createLollipop`, `createIceCream` |
+| `parametric-human/solvers/tongue` | `createTongueMotion` |
 | `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
-| `parametric-human/solvers/manipulation` | `planManipulation` |
+| `parametric-human/solvers/manipulation` | `planManipulation`. See [Handling objects](docs/manipulation.md) |
+| `parametric-human/studio` | `createPhotoStudio`, `studioPresets`, `PausedRefinement`, `closeShadow`. See the [photographic studio](docs/photo-studio.md) |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
+| `parametric-human/props/umbrella` | `umbrellas`, `createUmbrella`. See [Wind, rain and umbrellas](docs/weather.md) |
+| `parametric-human/solvers/weather` | `createWeather`, `createWetLook`, `createRainfall` |
+| `parametric-human/solvers/rain` | `createUmbrellaHold` |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
-| `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
+| `parametric-human/props/luggage` | `trolleyCase`, `spinnerCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
+| `parametric-human/props/vehicle` | `CAR`, `readCar`, `createCar`, `moveCar`, `E_SCOOTER`, `readEScooter`, `createEScooter`, `moveEScooter`, `createSeatbelt`, `moveSeatbelt`. See [Vehicles](docs/vehicles.md) |
+| `parametric-human/solvers/driving` | `fitCarDriver`, `planDriving`, `evaluateDriving`, `planCarEntry`, `evaluateCarEntry`, `fitSeatbelt`, `checkSeatbelt` |
+| `parametric-human/solvers/scooter` | `fitScooterRider`, `planScooterRide`, `evaluateScooterRide` |
+| `parametric-human/solvers/queue` | `planQueue`, `closestPair`, `describeQueuer`, `createQueueActor`, `planClip`. See [Waiting in line](docs/queue.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
+| `parametric-human/wardrobe/workwear` | `workwear`, `registerWorkwear`, `fitWorkwear`. Opt-in clothes and accessories. See [Workwear](docs/workwear.md) |
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
 | `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
 | `parametric-human/sunburn` | `sunburn`, a plugin for [sunburn, tan and peeling](docs/sunburn.md), `readSunburn`, `sunClothing`, `skinAfterSun`, `erythemaDose`, `phototypeOf` |
+| `parametric-human/makeup` | `makeup`, a plugin for [makeup and lip care](docs/makeup.md) on adults, `readMakeup`, `makeupProducts`, `finishes` |
+| `parametric-human/mouth/dentition` | `dentition`. See [Teeth of one's own](docs/mouth.md#teeth-of-ones-own) |
+| `parametric-human/mouth/braces` | `braces`, `BRACES_STAGES`. See [Braces](docs/mouth.md#braces) |
+| `parametric-human/eyes/conditions` | `eyeConditions`, `redden`, `readConditions`, `SQUINT`. See [Eyes that differ](docs/optics.md#eyes-that-differ) |
+| `parametric-human/tears` | `crying`, `readTears`. See [Crying](docs/tears.md) |
+| `parametric-human/ears` | `earShape`, `readEars`. See [Ears](docs/ears.md) |
+| `parametric-human/hands/wear` | `handDetails`. See [Worn joints and calluses](docs/hands.md#worn-joints-and-calluses) |
+| `parametric-human/hair/hairline` | `babyHairs`. See [Baby hairs](docs/hair.md#baby-hairs) |
+| `parametric-human/solvers/lying` | `LYING_WAYS`, `planLying`. See [Lying down](docs/lying.md) |
+| `parametric-human/solvers/fixtures` | `FIXTURES`, `planFixture`. See [Bathroom fixtures](docs/fixtures.md) |
+| `parametric-human/solvers/gestures-physio` | `PHYSIO_GESTURES`, `planGesture`. See [Yawns, coughs and other gestures](docs/gestures-physio.md) |
+| `parametric-human/solvers/doors` | `planDoor`, `evaluateDoor`. See [Doors](docs/doors.md) |
+| `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
+| `parametric-human/solvers/close-pose` | `planClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
+| `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
+| `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
+| `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
+| `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
+| `parametric-human/props/desk` | `createDesk`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
-| `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
+| `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) and [wrist targets](docs/life.md#hands-that-reach) |
 | `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
 | `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `loadBaby(path)`, `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
+| `parametric-human/node/adult` | `loadHuman`, `parseGLB`, `verifyAsset` |
+| `parametric-human/node/figure` | `writeFigure` |
+| `parametric-human/node/children` | `loadChild`. See [children](docs/children.md) |
+| `parametric-human/node/babies` | `loadBaby` |
+| `parametric-human/core` | `bindGarment`, `contract`, `createAssembler`, `createFamilyRegistry`, `createGazeDriver`, `createHelperDriver`, `createLibrary`, `createPoseBridge`, `cutGarment`, `defineFeature`, `definePart`, `definePlugin`, `families`, `fittedPositions`, `groundPose`, `hideCovered`, `planLevel`, `rebind`, `restingHeight`, `supportHeights`, `transferSkin`. See [modules](docs/modules.md) |
+| `parametric-human/plugin` | `defineFeature`, `definePlugin` |
+| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `skin`, `swelling` |
+| `parametric-human/features/skin` | `skin` |
+| `parametric-human/features/optics` | `optics` |
+| `parametric-human/features/mouth` | `mouth` |
+| `parametric-human/features/hands` | `hands` |
+| `parametric-human/features/nails` | `nails` |
+| `parametric-human/features/face` | `face` |
+| `parametric-human/features/ageing` | `ageing` |
+| `parametric-human/features/chest` | `chest` |
+| `parametric-human/features/body-fat` | `bodyFat` |
+| `parametric-human/features/feet` | `feet` |
+| `parametric-human/features/navel` | `navel` |
+| `parametric-human/features/pregnancy` | `pregnancy` |
+| `parametric-human/features/proportions` | `proportions` |
+| `parametric-human/features/hair-loss` | `hairLoss` |
+| `parametric-human/features/body-hair` | `bodyHair` |
+| `parametric-human/features/swelling` | `swelling` |
+| `parametric-human/features/sweat` | `readSweat`, `sweatRates`, `sweatZones`, `sweating` |
+| `parametric-human/features/sunburn` | `erythemaDose`, `phototypeOf`, `readSunburn`, `skinAfterSun`, `sunClothing`, `sunburn` |
+| `parametric-human/library/adult` | `library` |
+| `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
+| `parametric-human/wardrobe/adaptive` | `adaptive`, `registerAdaptive`. See [Dressing for a seated pose](docs/wardrobe.md#dressing-for-a-seated-pose) |
+| `parametric-human/wardrobe/seated-folds` | `enableSeatedFolds`. See [Fit and movement](docs/wardrobe.md#fit-and-movement) |
+| `parametric-human/wardrobe/styling` | `enableWardrobeStyling`. See [Styling](docs/styling.md) |
+| `parametric-human/wardrobe/shirts` | `shirts` |
+| `parametric-human/wardrobe/knits` | `knits` |
+| `parametric-human/wardrobe/coats` | `coats` |
+| `parametric-human/wardrobe/pants` | `pants` |
+| `parametric-human/wardrobe/skirts` | `skirts` |
+| `parametric-human/wardrobe/evening` | `evening` |
+| `parametric-human/wardrobe/footwear` | `footwear`, `enableFootwearResponse`, `createFootwear`, `openShoes`. See [Open footwear](docs/open-footwear.md) |
+| `parametric-human/hair/short` | `short`, `shortCatalog`. Styles for a library of your own, with their labels. See [hair](docs/hair.md) |
+| `parametric-human/hair/medium` | `medium`, `mediumCatalog` |
+| `parametric-human/hair/long` | `long`, `longCatalog` |
+| `parametric-human/hair/updos` | `updos`, `updosCatalog` |
+| `parametric-human/hair/coils` | `coils`, `coilsCatalog` |
+| `parametric-human/hair/facial` | `facialHair`, `facialHairCatalog`. See [facial hair](docs/facial-hair.md) |
+| `parametric-human/accessories/classic` | `classic`. Plain versions of six parts, which the other families replace with their own: spread this one first. See [accessories](docs/accessories.md) |
+| `parametric-human/accessories/eyewear` | `eyewear`, `eyewearCatalog` |
+| `parametric-human/accessories/headwear` | `headwear`, `headwearCatalog`, `headwearFabrics`, `headwraps`, `headwrapsCatalog`, `registerHeadwraps`. See [Hats](docs/accessories.md#hats) |
+| `parametric-human/accessories/hairpieces` | `hairpieces`, `hairpiecesCatalog` |
+| `parametric-human/accessories/ears` | `ears`, `earsCatalog` |
+| `parametric-human/accessories/neck` | `neck`, `neckCatalog` |
+| `parametric-human/accessories/wrist` | `wrist`, `wristCatalog` |
+| `parametric-human/accessories/watches` | `watches`, `watchesCatalog` |
+| `parametric-human/accessories/watches-digital` | `watchesDigital`, `watchesDigitalCatalog` |
+| `parametric-human/accessories/watches-sport` | `watchesSport`, `watchesSportCatalog` |
+| `parametric-human/accessories/watches-smart` | `watchesSmart`, `watchesSmartCatalog` |
+| `parametric-human/accessories/hands` | `hands`, `handsCatalog` |
+| `parametric-human/accessories/wraps` | `wraps`, `wrapsCatalog` |
+| `parametric-human/accessories/carry` | `carry`, `carryCatalog` |
+| `parametric-human/accessories/audio` | `audio`, `audioCatalog` |
+| `parametric-human/accessories/hearing` | `hearing`, `hearingCatalog` |
+| `parametric-human/accessories/piercings` | `piercings`, `piercingsCatalog` |
+| `parametric-human/accessories/medical` | `castHold`, `medical`, `medicalCatalog`. See [medical accessories](docs/medical.md) |
+| `parametric-human/accessories/clock` | `setWatchTime`. Sets every watch on a figure |
+| `parametric-human/crowd/play` | `createCrowd`, `glance`, `towards`, `unpackPeople`. Shows people baked before, without full figures. See [crowds](docs/crowd.md) |
+| `parametric-human/crowd/bake` | `bakePerson`, `closeLevel`, `crowdLevels`, `packPeople`, `personClips`, `standClip`, `walkClip`. Makes the people that the entry above shows. See [crowds](docs/crowd.md) |
+| `parametric-human/teenagers` | `assembleTeenager`, `drawTeenager`, `prepareTeenager`, `teenBase`, `teenBases`, `teenGait`, `teenRecipe`. Teenagers of 13.5 to 17.9 without younger children. See [children](docs/children.md) |
+| `parametric-human/population/adults` | `AIDS`, `DIMENSIONS`, `aidShares`, `aidTables`, `definePopulation`, `percentile`, `percentileOf`, `populations`, `samplePeople`, `typicalPerson`. As `parametric-human/population`, for adults alone |
+| `parametric-human/population/fit` | `TOLERANCE`, `createFitter`, `measureHuman`. `createFitter({ assemble })` fits people with an assembler of your own, as `parametric-human/population/bodies` does with the usual one |
+| `parametric-human/population/appearance` | `appearanceOf`. As in `parametric-human/population/bodies`, and it takes the clothes of a library of your own |
+| `parametric-human/props/aids-adult` | `aids`, `createAid`, `moveAid`, `readAid`, `wearAid`. As `props/aids`, without the pram and the pushchair |
+| `parametric-human/props/prams` | `aids`, `createAid`, `moveAid`, `readAid`, `strapIn`, `wearAid`. As `props/aids`, for the pram and the pushchair alone |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
+| `parametric-human/config.schema.json` | JSON schema of the config of [`parametric-human pack`](docs/pack.md#fields) |
 
 See the [solver guide](docs/solvers.md) for units and conventions.
+
+[`planHandrail`](docs/walking.md#a-hand-on-the-rail) takes a `rail` policy. Use `'hold'` for the whole flight, `'off'` to leave the rail alone, `{ from, to }` for an inclusive range of treads on that flight, counted in travel order from 1, or `'auto'` for a seeded choice. The `grip` option controls how the hand holds the rail.
 
 `three` is a peer dependency. All modules except `parametric-human/node` run in browsers and Node.
 
@@ -84,7 +220,7 @@ See the [solver guide](docs/solvers.md) for units and conventions.
 Both adult bases share the same 106-joint hierarchy. Children have it without the six elbow helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
-- **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and take half the swing of the arm and a quarter of its axial roll. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take 25% and 62% of the roll. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
+- **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and carry the shoulder cap. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take increasing shares of its axial roll. During strong overhead turns the cap stays closer to the blade, and the roll builds toward the elbow. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
 - **6 elbow helpers.** `lowerarm_half_l/r` take half the bend and hold the cap over the point of the elbow. `upperarm_fold_l/r` and `lowerarm_fold_l/r` rest in the skin of the crook, each on its own limb. Once forearm and upper arm touch, they turn towards the plane between the two, and the flesh presses flat.
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
@@ -140,6 +276,8 @@ Options include `heightScale`, `fitSupports`, `floorY` and `seatBox`. For seated
 
 The bridge returns a function `apply(entry, level)` that produces `{ height, pose, offset, gap?, gaze? }`. `gap` is the residual support gap in metres. `gaze` reports each eye’s head-relative `yaw` and `pitch` in degrees, with `reached: false` when a limit prevents convergence.
 
+A figure from `assembleHuman` has `createPoser({ root, bones, skeleton })`: a bridge for a copy of its joints with the same fit, without skin or clothes, for solvers that try many poses.
+
 ### Pose entries
 
 All fields are optional. `setPose` takes a complete pose each frame.
@@ -151,6 +289,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `joints.spine` | `lean`, `twist`, `side`, and `bend`: the lower spine leans to one side while the chest stays level, positive to the left |
 | `joints.clavicle_l/r` | `lift`, `protract`, in degrees on top of the shoulder rhythm. A hand solver that moves the arm later keeps them |
 | `handForce: { left, right }` | Force on the hand in newtons, `[x, y, z]` in world space. The shoulder gives with it |
+| `fingerForce: { left, right }` | Newtons under the fingertips by digit, `{ thumb, index, middle, ring, pinky }`. The nail beds redden and pale at the free end |
 | `handRest: { left, right }` | Where a free hand of a seated figure rests: `along` the thigh from hip (0) to knee (1), `inward` towards the other leg in metres, `turn` of the fingers inwards in degrees. `on: 'left'` or `'right'` lays it on that hand, `rail: [x, y, z]` on an armrest with its front there. `planSitting` adds `held`, what the hand found on the lap, and it then lies still there while the figure breathes. Leave `held` out after a change of clothes or of the other values |
 | `pockets: { left, right }` | A hand in a [pocket](docs/solvers.md#hands-in-pockets): `{ pocket, thumb, depth }`, as `createPocketHands` takes it. Call that once for the figure first |
 | `dominantHand` | `'left'` or `'right'`. The blade of that arm hangs a little lower |
@@ -169,8 +308,12 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `mouth: { side, swallow }` | [Chewing and swallowing](docs/mouth.md#shapes-of-the-lips-and-cheeks): the lower jaw sideways in millimetres, the larynx from 0 to 1 |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
 | `blood` | [`blush`, `heat`, `pallor`, `sunburn` and the flush of `regions`](docs/skin.md#blood), each from 0 to 1 |
+| `cold` | [Goose bumps, pale and dusky fingertips](docs/cold.md), from 0 to 1 or as `{ level, goosebumps, pallor, cyanosis }`, with the `cold()` plugin |
 | `sweat` | [How wet skin and clothes are](docs/sweat.md), with the `sweating()` plugin |
 | `sunburn: { dose, days }` | [A day in the sun](docs/sunburn.md) and the days since, with the `sunburn()` plugin |
+| `makeup: { ... }` | [A look or the care of the lips](docs/makeup.md), with the `makeup()` plugin. Children and babies refuse it |
+| `tears` | [`level`, `pool`, `redness` and `tracks`](docs/tears.md#the-tears-entry-of-a-pose), each from 0 to 1, and `time` in seconds, for the `crying` plugin |
+| `reflex` | [The reflex](docs/fluids.md#reflexes) that `withReflex` put on the pose. Children and babies refuse it |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 
@@ -185,7 +328,9 @@ human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
-The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
+`base` has to be one of an adult. Children, teenagers and babies have [functions of their own](docs/children.md). `createAssembler` gives you one with [only the features and clothes that a page needs](docs/modules.md).
+
+The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figures, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
 `base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume, its apex points and `settle`, which lets it give way to gravity or a jolt.
 
@@ -193,9 +338,10 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | --- | --- |
 | `family`, `variant` | Must match the asset. Both default to it. |
 | `build`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
-| `age` | [Years](docs/ageing.md), from 18 to 95. Without it the figure keeps the face of its base |
+| `age` | [Years](docs/ageing.md), from 18 to 95. Refused for children. Without it the figure keeps the face of its base |
 | `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1. `hormone`, `'estrogen'` or `'testosterone'`, sets [which course](docs/ageing.md#hormones) the face, its lines and hair loss take. The default follows the base |
 | `pregnancy` | Weeks of pregnancy, from 0 to 40 (default 0), on either adult base. Changes belly, stance and, on the female base, the breasts. Refused for children and for an `age` under 18. Read `human.pregnancy`, or `pregnancyOf(skeleton)`. Clothes make room for it, and [`maternity`](docs/wardrobe.md#over-a-pregnant-belly) on a garment chooses how |
+| `postpartum` | `{ weeks, striae }`: [recovery after a birth](docs/chest.md#after-birth) from week 0 to 52, with stretch marks from 0 to 1 (default 0.8), on either adult base. Refused for children, for an `age` under 18 and together with a pregnancy. Read `human.postpartum` |
 | `underlayer` | [What supports the chest](docs/chest.md#support) of an adult: `none`, `bralette`, `everyday`, `sports` or `binder`. It shapes the chest and draws no garment |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
 | `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
@@ -203,6 +349,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1, and `mastectomy`, `implant` or `flap` with `left`, `right` or `both` |
 | `skin` | [Freckles, moles, oil, veins, the colour of the lips, conditions, scars and other marks](docs/skin.md#traits-of-a-person), and the [tattoos](docs/skin.md#tattoos) of an adult |
+| `swelling` | [Fluid under the skin](docs/veins.md#swelling) of `feet` and `hands`, each from 0 to 1 |
 | `navel` | [Shape of an adult navel](docs/navel.md) with `size`, `aspect`, `depth`, `button`, `hood`, `bar`, `height` and `turn`. See `contract.navel` for ranges. Omit for the default shape or use `false` for a smooth belly |
 | `restingHands` | Whole number. Gives the person [resting hands of their own](docs/hands.md#resting-hands), the same for the same number. Default: the mean hand |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
@@ -217,8 +364,8 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
 | `bodyHair`, `shaving` | [Hair on the body and what a razor leaves of it](docs/body-hair.md), for adults |
-| `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed, months }` |
-| `brows` | `{ color, density }` of the [eyebrows](docs/optics.md#brows) |
+| `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed }`. Keep `seed` fixed as `strength` changes. Only `chemotherapy` takes `months` since treatment |
+| `brows` | `{ color, density, sweep, strays }` of the [eyebrows](docs/optics.md#brows) |
 | `pose`, `name` | First pose entry and root name |
 
 Assembly fixes the identity before installing plugins, fitting garments or posing. `rebind` applies the base’s joint offsets and recalculates inverse binds. Unknown morphs and non-finite weights throw.
@@ -260,11 +407,11 @@ A level says how much work a figure may take. [The guide](docs/levels.md) shows 
 
 Base maps belong to `skin`. A base built with `--quality low` has none and stays `plain`. `layered` skin requires a normal map.
 
-Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
+Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck and the long or curved ones of an adult’s bare feet, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
 
 For stills, call `human.refinePaused()` after the last pose or solver update. On subdivided LOD0 it corrects midpoint drift, shades folds on physical skin and returns `true`. Otherwise it returns `false`. The operation is idempotent. Before further bone edits, clear the corrections with `setPose`.
 
-`createStudioLights({ shadows: true })` returns a Three.js group with key, fill, rim and hemisphere lights. Enable renderer shadow mapping for the key light. Its shadow camera frames a standing adult near the origin. `rig.dispose()` detaches the group and releases shadow maps. Studio skin approximates thin-surface backlighting in WebGL.
+`createStudioLights({ shadows: true })` returns a Three.js group with key, fill, rim and hemisphere lights. Enable renderer shadow mapping for the key light. Its shadow camera frames a standing adult near the origin. `rig.dispose()` detaches the group and releases shadow maps. Studio skin approximates thin-surface backlighting in WebGL. For photographs, use the [photographic studio](docs/photo-studio.md).
 
 ## Base assets
 
@@ -321,6 +468,7 @@ Plugin recipe hooks run first. A plugin with a recipe field of its own takes it 
 | Skin, make-up, facial and other visual features | A plugin that changes the materials of `figure.lod` or adds meshes |
 | Animation | Any function of time that returns a pose entry. A plugin's `update` and `afterPose` can add to it. |
 | Solvers | A plugin's `afterPose`, or your own code after `setPose` |
+| A part of the body with recipe fields, on every figure | A [feature](docs/modules.md#write-a-feature) of `createAssembler` |
 | Body families | `families.register`, with a base from the builder |
 
 In a solver plugin, create the helper driver once in `install` and call it after the solver rotates the limbs.
@@ -345,7 +493,7 @@ const rail = definePlugin({
 
 ## Library
 
-`library.wardrobe`, `library.hair` and `library.accessories` expose `register(id, part)`, `get`, `has` and `ids`. `createLibrary({ wardrobe, hair, accessories })` creates a separate library containing only the supplied parts.
+`library.wardrobe`, `library.hair` and `library.accessories` expose `register(id, part)`, `get`, `has` and `ids`. `createLibrary({ wardrobe, hair, facialHair, accessories })` creates a separate library containing only the supplied parts, for example [one family of clothes](docs/modules.md).
 
 ```js
 import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
@@ -373,15 +521,15 @@ const human = assembleHuman(base, {
 
 Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw. `library.hair.get(id).options` lists the names that a part takes. Parts support [plugin hooks](#plugins), `families`, `targets` and `options`, the list of names that a recipe may set. Their `install` context includes the `options` of the recipe. Parts install after explicit plugins, in this order.
 
-1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
+1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
 3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |
-| [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes`, `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton`, `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey`, `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket`, `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts`, `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt`, `wrap_dress`, `shirt_dress`, `shift_dress`, `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel`, `dinner_jacket`, `dinner_trousers`, `oxford_shoes`, `evening_pump` |
+| [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes`, `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton`, `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey`, `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket`, `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts`, `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt`, `wrap_dress`, `shirt_dress`, `shift_dress`, `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel`, `dinner_jacket`, `dinner_trousers`, `oxford_shoes`, `evening_pump`, `seated_trousers`, `magnetic_shirt` |
 | [Hair](docs/hair.md#styles) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long`, `buzz`, `shaved`, `textured_crop`, `fade`, `side_part`, `pixie`, `french_bob`, `wavy_bob`, `lob`, `shag`, `shoulder_layers`, `curtain_bangs`, `long_straight`, `long_waves`, `long_layers`, `half_up`, `long_fringe`, `afro`, `short_curls`, `twist_out`, `curly_bob`, `long_curls`, `locs`, `low_ponytail`, `chignon`, `pigtails`, `twin_braids`, `side_braid` |
-| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headscarf`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant`, `helix_stud`, `helix_ring`, `tragus_stud`, `conch_stud`, `lobe_stud`, `nostril_stud`, `nostril_ring`, `septum_ring`, `septum_horseshoe`, `eyebrow_barbell`, `lip_stud`, `lip_ring`, `navel_barbell` |
+| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headscarf`, `hijab`, `turban`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant`, `glucose_sensor`, `cast`, `arm_sling`, `helix_stud`, `helix_ring`, `tragus_stud`, `conch_stud`, `lobe_stud`, `nostril_stud`, `nostril_ring`, `septum_ring`, `septum_horseshoe`, `eyebrow_barbell`, `lip_stud`, `lip_ring`, `navel_barbell` |
 
 ### Sockets
 
@@ -404,11 +552,12 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 ```js
 import { CylinderGeometry, Mesh, MeshStandardMaterial } from 'three';
-import { definePlugin } from 'parametric-human';
+import { definePlugin } from 'parametric-human/plugin';
 
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
+  needs: [],                                  // features it builds on, such as 'skin'. Without them it throws
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
   refineEdges(base, figure) { return attributes => (a, b) => false; }, // edges of the skin to divide, adults only
@@ -419,6 +568,7 @@ export const hat = definePlugin({
     return {
       update(entry) {},      // each pose, before contact is measured. May return state.
       afterPose(state, entry) {}, // each pose, after the skeleton is final
+      match() {},                 // after every `update`, for a piece that takes after the skin
       follow() {},                // the chest or the seat has changed under the skeleton, after a pose or between two
       setLOD(level) {},
       dispose() {},
@@ -437,6 +587,15 @@ Figures of one base share the targets of their skin in graphics memory. The skin
 `skin` returns [patches that lie in the skin](docs/chest.md#paint-and-relief-from-a-plugin): pigment, blood, relief and gloss around a named place, a landmark of the base or a frame of your own, in the pictures that marks and veins use. It needs no material of its own.
 
 `paint` runs while the skin is made and returns the marks that a plugin leaves on it, such as those of [a piercing of your own](docs/accessories.md#piercings-of-your-own).
+
+To change the body itself, use these in `install`:
+
+| On the figure | Effect |
+| --- | --- |
+| `figure.reshape.push(function* (mesh) { … })` | Shapes the skin of this figure at every level of detail, before hair and accessories go on. The plugin has to come before those |
+| `figure.finer.push({ edges, shape })` | Divides the detailed skin further where `edges(base)` says so, then calls `shape(mesh)` |
+| `figure.skin?.extend(layer)` | Adds a layer to the skin shader: `{ key, uniforms, prepare, … }` with GLSL for colour, surface, coat or light. `prepare(mesh, zones, material)` may add attributes. With `over: true` it comes after the other layers |
+| `figure.squint = { l: { yaw, pitch } }` | Turns one eye aside from where the person looks, in degrees |
 
 Use `addMesh(mesh, { lod, bone, space, socket })` to attach geometry.
 
@@ -459,8 +618,19 @@ For close-fitting clothes, `cutGarment(bodyMesh, cover, { thickness, ease })` re
 
 For triangles crossing the hem, `hideCovered(bodyMesh, covered, { tuck: i => metres })` can draw the covered end inward without moving the exposed end. The [wardrobe guide](docs/wardrobe.md) covers layering and fit checks.
 
+Options for how a garment is worn: `open` (a share from 0 to 1, `true` or `false`) on [pieces that fasten in front](docs/wardrobe.md#open-fronts), `sleeves` (`forearm`, `elbow`) and `tuck` (`in`, `front`, `out`) on [shirts and knits](docs/styling.md).
+
 Allow for garment thickness plus 6 to 8 mm when solving a hand onto a clothed body.
 
 ## Solvers
 
 Import [solvers](docs/solvers.md) from `parametric-human/solvers`. Skeletal solvers use the [joint names above](#rig). Apply the pose bridge first, then `evaluateLocomotionPose`, `evaluateSitToStandPose` or `solveWholeBodyReach`, followed by `solveHandChain` and `solveFingerGrasp` as needed. Run the helper driver last.
+
+### Everyday movement
+
+Each controller takes an assembled adult and an options object. Call `sample(seconds)` to pose the figure at any time from zero to `duration`, in any order. Call `dispose()` on the controller when finished. The figure stays yours. Distances are in metres.
+
+- **Floor.** `createFloorMotion(human, { stance: 'kneel', side: 'right', pickup: true })` lowers the right knee, grasps a handle and rises. Other stances are `crouch` (default, with `heels: 'flat'` or `'raised'`) and `stoop`. Omit `pickup` for the motion alone. Set `position` to the floor mark `{ x, y, z }`. Positive `yaw` turns right. For a bag with its origin on the floor and a horizontal grip along local X, copy the sampled `object.position` and `object.quaternion` to the bag. The grip centre is 0.21 m above the base and its radius is 0.012 m. Override these with `pickup: { height, radius, ahead, across }`. The last two distances are forward and towards the chosen hand. Leave 0.16 m of clear grip. An unreachable handle raises a range error. The hand takes the load at `contact` seconds.
+- **Supported lean.** `createLean(human, { kind: 'wall', stance: 'crossed', hands: 'folded' })` rests the back against a wall. The default stance is `staggered`. Hands can also be `relaxed` or in `pockets` on clothes with reachable pockets. Use `kind: 'counter'` with `hands: 'forearms'` or `'palms'`, or `kind: 'railing'` for palms on a flat cap. Set `height` between 0.85 and 1.15 m. Place the wall or near edge at `position` on the floor. The top extends along local +Z, with `yaw` about +Y.
+- **White cane.** Pass `createProp: createWhiteCane` to `createCaneWalk` and add the controller's `prop` to the scene. The cane fits the walker unless you specify `length`. Use `technique: 'constant-contact'` to sweep along the surface and check kerbs and detectable paving, or the default `'two-point'` to tap opposite the leading foot. See [white cane navigation](docs/solvers.md#white-cane-navigation) for prop variants, terrain and sample times.
+- **Kiosk.** Make `props` with `createKioskProps({ mode: 'card', stance: 'wheelchair' })`, then call `createKioskReach(human, { props, height: 1.08, lateral: -0.22, forward: 0.6 })`. Add each root in the controller’s `props` array to the scene. Modes are `button`, `card`, `phone` and `watch`. The defaults are a standing adult and the right hand. Set `hand` to `'left'` to switch sides. The reader sits at the given height above the floor, with positive lateral offset to the left. A sample reports the gap to the reader and whether contact succeeded. Check `unreachable` during the contact phase before treating a tap as successful.

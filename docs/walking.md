@@ -24,6 +24,18 @@ function walk(seconds) {
 
 On an assembled figure the solver reads the sole of the shoe or bare foot the figure is wearing. Change shoes, scale or proportions, and plan again.
 
+## Carrying
+
+`carrying` leans the trunk over a load, so that the two together stay over the feet: `planFootsteps({ skeleton, targetPos, carrying: { share: .15 } })`. The lean comes in with the walk and goes out as it ends. The steps stay the same.
+
+| Field | Unit | Default | Meaning |
+| --- | --- | --- | --- |
+| `share` | – | 0 | Weight of the load as a share of body weight, 0 to 1 |
+| `behind` | m | 0.22 | How far the load lies behind the hips. A load in front is negative, such as −0.22 for a baby on the chest |
+| `above` | m | 0.3 | How far it lies above the hips |
+
+An array holds several loads. A [mood](#moods) that bends the trunk the same way shares its lean with the load: somebody tired under a pack of 30 % leans about 20°, less than the two leans added up.
+
 ## Ground
 
 `ground` is a height callback `(x, z) => metres`, or an object. Every field except `height` takes a callback or a constant.
@@ -53,6 +65,8 @@ const ground = (x, z) => flight(5 - z, x - 2);
 
 The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. Going up, the foot rises first and travels after. Going down, it passes over the edge and is then lowered. It clears what lies in its way. The head bends towards a stair before the first tread, stays a step or two ahead of the feet and comes up again on the last treads. The first two or three steps beyond a stair are shorter and slower, most of all for a weak or limping walker.
 
+The hip on the higher tread lifts as the foot lands. The trunk turns with the step and leans into the climb over the first two treads. Going down it stays a little back through the landing. The walker's `seed` sets the rhythm of the small nod within each step and how the lean varies from tread to tread.
+
 A stop or a start where the shoes do not fit, such as the middle of a tread, moves along the walk to the nearest place where they do, at most 18 cm for a leg of 0.82 m. `route.startPos` and `route.targetPos` are the places after that, and `route.moved.start` and `route.moved.stop` say how far they moved, in metres. Feet you give with `leftFoot` and `rightFoot` stay where they are.
 
 - **Slippery ground** asks for shorter steps, a flatter foot at landing and more time on both feet, only where the slippery part lies.
@@ -77,6 +91,29 @@ A stop or a start where the shoes do not fit, such as the middle of a tread, mov
 `typicalWalker(options)` returns the completed record, which is also on `route.walker`. A sporty 80-year-old is `{ age: 80, speed: 1.35, strength: 1.6 }`.
 
 Every walk varies a little from step to step. On stairs the time on each tread varies too, and whoever brings both feet on to every tread rests a little longer now and then. `seed` picks the variation, `variability` scales it, and `variability: 0` gives perfectly even steps.
+
+## Moods
+
+`mood` lets a walk show how somebody feels. It takes a name, or how much of each from 0 to 1.
+
+```js
+const home = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 8 }, mood: { tired: .7, cold: .4 } });
+```
+
+| Mood | Pace | Body |
+| --- | --- | --- |
+| `tired` | 34 % slower, uneven, feet hardly lifted at the heel and toe | Trunk hangs forward, shoulders sink, arms dangle, knees stay soft |
+| `hurried` | 36 % faster, mostly in quicker steps | Trunk forward, eyes ahead, elbows bent, fists loosely closed, arms swing far |
+| `cold` | Short, quick steps | Shoulders up and forward, chin down, forearms folded in front of the belly, fists closed |
+| `relaxed` | 16 % slower | Leans back a little, loose hips and shoulders, arms swing freely |
+| `confident` | 10 % faster, long steps | Chest open, head high, elbows out, wide arm swing |
+| `sad` | 26 % slower, short steps | Head bowed low, back rounded, more sway from side to side, arms hang almost still |
+
+Moods add up, need not sum to 1 and change smoothly with their amounts. They change the pace and posture that `walker` gives, so an old, weak or limping person can be tired or in a hurry too, and stairs and slopes are walked as usual. The feet stay planted. `speed` in m/s overrides the pace of the mood. The figure takes up the posture in the first 0.8 s and lets go of it in the last 0.9 s, so the walk still joins any stance at both ends. `WALKING_MOODS` lists the values.
+
+Against the cold, hands can also go into [pockets](solvers.md#hands-in-pockets). Call `apply()` of `createPocketHands(human, { left: 'auto', right: 'auto' })` after each `evaluateLocomotionPose`.
+
+Slow pace, small arm swing, a bowed head, a rounded back and more sway in sad walkers follow the two studies under [Sources](#sources). How large each change is, and the other moods, are animation choices.
 
 ## Stopping
 
@@ -103,12 +140,15 @@ Up a stair the hand comes to the rail close to the body, glides on with it and c
 
 During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
 
-- `grip` is `'slide'` or `'hold'` for the whole rail. By default a hand holds up a stair and slides elsewhere. Step over step down a stair a hold lasts about a third of a second, so `'slide'` looks calmer.
-- `seed` varies the holds. `variability` runs from 0, all alike, to 3.
+- `rail` chooses **when** to use the rail. Omit it or give `'hold'` to take the rail wherever it is in reach. Use `'off'` to leave the arm free.
+- `rail: { from: 3, to: 6 }` asks for contact from the third through the sixth tread. Count risers over 6 cm beside **this rail**, starting at 1 in walking order. Count along the sloping parts in the direction the rail rises or falls with the walker. For a level rail, count along its whole length. Continue across flights served by the same rail. A kerb before the rail and a foot joining the other on a tread add nothing. Both bounds are inclusive. Omit `from` to take the rail at the start or `to` to keep it to the end. The reach starts before the first selected tread and the arm swings free after release.
+- `rail: 'auto'` lets the walker choose. Only this setting samples a choice. For a person from `samplePeople`, pass `walker: person.walker` to `planFootsteps` and `rail: 'auto', seed: person.id` to `planHandrail`. Older walkers and people going down reach for support more often. A long climb can prompt a late pickup, and a steady walker may let go partway. These are animation choices. With a weaker leg, strength below 1.1, balance below 0.7 or age 75 or more going down, the walker asks for support throughout. On a route without risers, `'auto'` asks for the whole rail.
+- `grip` chooses **how** the hand travels while in contact. Use `'hold'` for successive fixed grips or `'slide'` for one moving grip. By default the hand holds uphill and slides elsewhere. It also slides uphill for part of a flight or when `'auto'` calls for continuous support. An explicit `grip` takes precedence over that default.
+- `seed` varies the holds. `variability` runs from 0 to 3 and controls variation within the chosen span.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
 - Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.05 m on the way down and 1.2 m on the level. For a woman of 1.50 m it is 0.9, 0.95 and 1.05 m.
-- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `touch`, `from` and `until` in seconds: the hand reaches the rail, takes hold and lets go. A sliding hand has one. It is empty when the rail is too far to the side.
+- `rail.use` gives the chosen `'hold'`, `'off'` or inclusive tread range. `rail.holds` lists the actual contacts within reach. Each has `s`, metres along the rail where it begins, and `touch`, `from` and `until`, the seconds when the hand reaches the rail, takes hold and lets go. A sliding hand has one entry. The list is empty for `'off'` or a rail too far to the side.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 
 The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.
@@ -139,10 +179,10 @@ Means and standard deviations between people. The figures are the two built-in b
 | --- | --- | --- |
 | Level, comfortable: side-to-side travel of pelvis, shoulders, head | 4.2 ± 0.9, 4.8 ± 1.5, 4.7 ± 1.8 cm | 3.8 to 4.0, 4.7 to 5.0, 5.1 to 5.4 cm |
 | Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.7° |
-| Knee bend as the heel lands | 5 ± 5° | 8° |
+| Knee bend as the heel lands | 5 ± 5° | 7° |
 | Knee bend as the toe leaves the ground | 45 ± 5° | **38°** to 42° |
 | Way the foot has gone halfway through its swing | 56 % | 58 % |
-| Pelvis rise and fall | 3.9 ± 0.8 cm | **2.7 to 2.8 cm** |
+| Pelvis rise and fall | 3.9 ± 0.8 cm | 3.5 to 4.2 cm barefoot, **2.8** to 3.5 cm in shoes |
 | Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.86 to 0.90, 1.02 to 1.04 |
 | Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.70**, 0.32 |
 | Stop: peak braking | 3.4 ± 0.7 m/s² | 4.1 m/s² |
@@ -163,7 +203,7 @@ Means and standard deviations between people. The figures are the two built-in b
 | Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.09 to 1.12, 1.02 to 1.03 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
-Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level and comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
+Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
 
 ## Cost
 
@@ -188,6 +228,7 @@ Plan and assess before the walk starts, not between two frames. A plan holds fun
 | Level walking | [Schreiber and Moissenet 2019](https://doi.org/10.6084/m9.figshare.7734767), 50 people | CC BY 4.0 |
 | Walking and age | [Van Criekinge and others 2023](https://doi.org/10.6084/m9.figshare.24192480), 138 people aged 21 to 86 | CC0 |
 | Stops, stairs, ramps, knee moments | [Camargo and others 2021](https://doi.org/10.17632/fcgm3chfff.2) and [part 2](https://doi.org/10.17632/k9kvm5tn3f.2), 10 young adults | CC BY 4.0 |
+| Sad walking | [Michalak and others 2009](https://doi.org/10.1097/PSY.0b013e3181a2515c), 14 patients and 23 students, and [Gross and others 2012](https://doi.org/10.1016/j.humov.2011.05.001), 16 people | Findings only, no data included |
 | Kerbs | [Jendro and others 2026](https://doi.org/10.1371/journal.pone.0338968), 60 people | CC BY 4.0 |
 | Soft ground | [Grant and others 2024](https://doi.org/10.1242/jeb.246787) and [2022](https://doi.org/10.1098/rsif.2022.0483) | CC BY 4.0 |
 | Cobbles, side slopes, slippery floors | [Voloshina 2013](https://doi.org/10.1242/jeb.081711), [Breloff 2022](https://doi.org/10.1016/j.ergon.2021.103254), [Cham 2002](https://doi.org/10.1016/s0966-6362(01)00150-3), [Cappellini 2010](https://doi.org/10.1152/jn.00499.2009) | Findings only, no data included |

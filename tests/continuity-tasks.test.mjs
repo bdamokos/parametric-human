@@ -12,6 +12,7 @@ import { chairTransfer, gesture, gestureNames, idling, walking } from 'parametri
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { createArrival, createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planArmMotion, planFootsteps, planHandTransition, planSitting, planSitToStand, planStanding } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { evaluateGuiding, evaluateHandover, evaluateHandshake, planGuiding, planHandover, planHandshake } from 'parametric-human/solvers/encounters';
 import { daily, places, posing, smooth, touching, walking as onFoot } from './support/continuity.mjs';
 import { seed } from './support/cover.mjs';
 import { random } from './support/speech.mjs';
@@ -95,4 +96,15 @@ test('a walk hand in hand is continuous for both', { skip: !base ? 'set HUMAN_BA
   const plan = planHandInHand({ left: human, right, points, variability: { left: 1, right: 1 }, seed });
   for (const [who, figure] of [['adult', human], ['child', right]]) smooth(label(who, points), posing(figure)(t => evaluateHandInHand(plan, t)), { to: plan.duration, step: 1 / 30, ...onFoot });
   right.dispose();
+});
+
+test('two people who shake hands, pass a cup or walk as guide and guided move without jumps', { skip: !base && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const other = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { heightScale: among(.94, 1.06) }), cup = { massKg: among(.2, 1.5), parts: [{ id: 'cup', type: 'cylinder', radius: .034, height: .2 }], handles: [{ part: 'cup', style: 'wrap', offset: -.052 }, { part: 'cup', style: 'wrap', offset: .052 }] };
+  const shake = planHandshake(human, other, { seed }), pass = planHandover(human, other, cup, { seed }), points = [{ x: 0, z: 0 }, { x: among(-.5, .5), z: 1.2 }, { x: among(-1, 1), z: 2.4 }], guide = planGuiding(human, other, { points, side: pick(['left', 'right']), seed });
+  for (const [who, figure] of [['one', human], ['other', other]]) {
+    smooth(label(who + ' shakes'), posing(figure)(t => evaluateHandshake(shake, t)), { to: shake.duration, step: 1 / 16, ...brisk });
+    smooth(label(who + ' passes', cup.massKg), posing(figure)(t => evaluateHandover(pass, t)), { to: pass.duration, step: 1 / 16, ...brisk });
+    smooth(label(who + ' guides', points), posing(figure)(t => evaluateGuiding(guide, t)), { to: guide.duration, step: 1 / 16, ...onFoot });
+  }
+  other.dispose();
 });
