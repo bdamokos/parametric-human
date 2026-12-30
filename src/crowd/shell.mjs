@@ -222,11 +222,15 @@ function lower(inside, cave, [nx, ny, nz], thick) {
 
 // Around an opening, cloth is a wall up to `thick` cells with a cave on one
 // side. Tells the outer face of such a wall (1) from its inner face and lower
-// edge (2), and from what closes the cave above, its lid (3).
-function wallOf({ inside, solid, cave }, [sx, sy, sz], thick) {
+// edge (2), and from what closes the cave above, its lid (3). With `ledges`, a
+// face that looks down is no edge where the wall goes on below it, as it does
+// from the bulge of a jacket to its waistband.
+function wallOf({ inside, solid, cave, ledges }, [sx, sy, sz], thick) {
   const far = (at, d) => { for (let k = 1; k <= thick; k++) if (!inside[at + k * d]) return at + k * d; return -1; };
+  const ledge = (empty, d) => { for (const way of [d, -d]) for (let k = 1; k <= thick && inside[empty + sy + k * way]; k++) if (inside[empty + k * way]) return true; return false; };
   return (cell, empty) => {
     const down = cell - empty === sy;
+    if (ledges && down && !cave[empty] && [sx, sz].some(d => ledge(empty, d))) return 1;
     if (down || cave[empty]) {
       const ends = [sx, sz].map(d => [far(cell, d), far(cell, -d)]);
       if (ends.some(([a, b]) => a >= 0 && b >= 0 && cave[a] !== cave[b])) return 2;
@@ -239,8 +243,8 @@ function wallOf({ inside, solid, cave }, [sx, sy, sz], thick) {
 
 // Naive surface nets over the solid cells: a vertex per mixed corner block and
 // a quad per exposed face, wound outwards.
-function net({ inside, solid, cave, wide, lo, dims: [nx, ny, nz], size }) {
-  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sides = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave }, [1, sy, sz], wide);
+function net({ inside, solid, cave, ledges, wide, lo, dims: [nx, ny, nz], size }) {
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sides = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave, ledges }, [1, sy, sz], wide);
   const vertex = at => {
     if (id[at] >= 0) return id[at];
     let x = 0, y = 0, z = 0, n = 0;
@@ -464,7 +468,7 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
     largest(inside, dims, (aside - grid.lo[0]) / size);
     tidy(inside, dims);
     lower(inside, cave, dims, wide);
-    return { ...grid, inside, cave, wide };
+    return { ...grid, inside, cave, wide, ledges: parts };
   };
   const over = clothes.reduce((list, grid) => [...list, volume(grid, list)], []), volumes = [volume(grids[0], over), ...hair ? [volume(hair, [])] : [], ...over];
   const wrap = (volume, l) => {
