@@ -1174,7 +1174,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
   if (flap >= 0) {
     const low = parts.map(({ mesh, ids }) => { const y = cut.get(mesh); return ids.reduce((least, i) => Math.min(least, y[3 * i + 1]), Infinity); });
     const hem = Math.min(...low.filter((_, m) => m !== flap)), { mesh, ids } = parts[flap], y = cut.get(mesh);
-    if (hem > low[flap] + .05) ids.forEach((i, v) => { sunk[offsets[flap] + v] = .022 * smoothstep(y[3 * i + 1] - hem, .008, .055); });
+    if (hem > low[flap] + .05) ids.forEach((i, v) => { sunk[offsets[flap] + v] = .014 * smoothstep(y[3 * i + 1] - hem, .008, .055); });
   }
   // The stitches that a lap takes along, those of the fronts and those beside
   // a seam that a coat presses.
