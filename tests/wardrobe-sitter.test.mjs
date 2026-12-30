@@ -179,7 +179,7 @@ for (const family of ['male', 'female']) {
     geometry.index = geometry.userData.fullIndex ?? cut;
     const whole = eye([skin], from, { step });
     geometry.index = cut;
-    return 4 * [...sight].filter(([key, { mesh, near, outer }]) => counts(mesh.material.name, outer) && whole.get(key)?.near > near + .01).length;
+    return 4 * [...sight].filter(([key, { mesh, id, near, outer }]) => counts(mesh.material.name, outer, mesh, id) && whole.get(key)?.near > near + .01).length;
   }
   const squat = seat(112, 135, 12, { spine: { lean: 35 } });
 
@@ -202,8 +202,10 @@ for (const family of ['male', 'female']) {
       const figure = assembleHuman(base, { family, wardrobe: ['basic_top', id] });
       figure.setPose(squat);
       figure.root.updateMatrixWorld(true);
+      // Under the chin one looks into the neckline, as into any.
+      const chest = figure.bones.spine_03.getWorldPosition(new Vector3()).y, heights = new Map(slot(figure, 'Garment_top').map(mesh => [mesh, placed(mesh)]));
       for (const from of [[.47, .25, .88], [.8, 0, .6], [-.47, .25, .88], [-.8, 0, .6]]) {
-        const gap = through(figure, from, name => name === 'Garment_top');
+        const gap = through(figure, from, (name, outer, mesh, id) => name === 'Garment_top' && heights.get(mesh)[3 * id + 1] < chest);
         assert.ok(gap < 400, `${id}: ${gap} mm2 of the T-shirt through the thigh from ${from}`);
       }
       figure.dispose();
