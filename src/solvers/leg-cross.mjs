@@ -117,8 +117,9 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
   const { age = 30, build, morphs = {} } = human.recipe, limber = clamp(1 - Math.max(0, age - 40) / 55 - .35 * Math.max(0, morphs.weight ?? (['soft', 'broad'].includes(build) ? .6 : 0)), .2, 1);
   const ahead = vary(41, knees ? .06 : .12, .05, -.03, .2), turn = su * vary(42, knees ? 2 : 7, 3, -4, 12) / degrees;
   // What the contact settles: how far the upper joint is above the lower knee,
-  // how far it is past it, and how far the upper shank hangs out to the side.
-  const state = { rise: (knees ? .15 : .12) * scale, out: 16, beyond: (knees ? .06 : .04) * scale };
+  // how far it is past it, how far the upper shank hangs out to the side, and how
+  // much further down the lower foot goes until its sole lies on the floor.
+  const state = { down: 0, rise: (knees ? .15 : .12) * scale, out: 16, beyond: (knees ? .06 : .04) * scale };
   const swing = vary(43, 15, 5, 5, 26), along = vary(44, .88, .02, .84, .92);
   const point = vary(45, knees ? 24 : 10, 6, knees ? 12 : 2, 36), slope = 17 * (1 - limber) + vary(46, 0, 2, -3, 3);
   return {
@@ -126,7 +127,7 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
     // The angles of both legs for hips at { l, r }, which are as high over the ankles
     // of feet on the floor.
     legs(hips) {
-      const hip = hips[u], drop = hip.y, heel = clamp(drop - shank - .36 * thigh, 0, .04 * scale), tall = drop - heel;
+      const hip = hips[u], drop = hip.y + state.down, heel = clamp(drop - shank - .36 * thigh, 0, .04 * scale), tall = drop - heel;
       const reach = Math.sqrt(Math.max(.2, 1 - ((tall - shank) / thigh) ** 2)) * thigh;
       const foot = v(hip.x * (knees ? .2 : 1.05), hip.y - tall, hip.z + reach + ahead * shank), heading = v(Math.sin(turn), 0, Math.cos(turn));
       foot.z = Math.min(foot.z, hip.z + Math.sqrt(Math.max(.01, (.995 * (thigh + shank)) ** 2 - tall * tall - (foot.x - hip.x) ** 2)));
@@ -152,8 +153,8 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
       }
       return Object.assign(out, legControls(o, so, way(from, top), down, { flex: point, invert: knees ? 4 : -4 }));
     },
-    // Lower the upper leg on to the other one. `show` poses the figure with
-    // the present state.
+    // Put the sole of the lower leg on the floor and lower the upper leg on to
+    // the other one. `show` poses the figure with the present state.
     settle(show) {
       show();
       const legs = legsOf(human);
@@ -162,8 +163,9 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
       const verticalGive = ({ gap, normalY }) => gap + GIVE * Math.max(0, normalY);
       for (let pass = 0; pass < 8; pass++) {
         const [a, b] = legs.gaps(knees ? ['thigh', 'calf'] : ['calf', 'foot'], u);
-        const fall = knees ? GIVE + a.gap : Math.min(verticalGive(a), verticalGive(b)), aside = knees ? b.gap + CALF : 0;
-        if (Math.abs(fall) < .0015 && (!knees || Math.abs(aside) < .002 || state.out <= 8 && aside > 0)) break;
+        const sole = legs.low('foot_' + u), low = Number.isFinite(sole) ? sole : 0, fall = knees ? GIVE + a.gap : Math.min(verticalGive(a), verticalGive(b)), aside = knees ? b.gap + CALF : 0;
+        if (Math.abs(low) < 5e-4 && Math.abs(fall) < .0015 && (!knees || Math.abs(aside) < .002 || state.out <= 8 && aside > 0)) break;
+        state.down = clamp(state.down + low, -.04 * scale, .04 * scale);
         state.rise -= clamp(fall, -.04, .03);
         if (knees) {
           state.out = clamp(state.out - clamp(.6 * aside / (.16 * scale) * degrees, -8, 8), 8, 24);

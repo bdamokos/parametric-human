@@ -133,6 +133,8 @@ float skinRough(float rough, float slopes) { return sqrt(sqrt(min(1.0, pow4(roug
 vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
   vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx);
   float det = dot(sx, r1) * side;
+  // Inside a fold the shaded normal may lean far away from the face, and there any rise would turn the light over.
+  rise *= smoothstep(0.0, 0.35, abs(det) / max(1e-20, length(cross(sx, sy))));
   return normalize(abs(det) * n - sign(det) * (rise.x * r1 + rise.y * r2));
 }
 `;

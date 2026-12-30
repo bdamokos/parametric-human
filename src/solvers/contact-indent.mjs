@@ -3,7 +3,7 @@ import { cheekMobility } from './contact-indent-face.mjs';
 import { limitLayers } from './contact-indent-layers.mjs';
 import { paint, sample } from './contact-indent-mesh.mjs';
 import { acceptsFigureObject, knownFigure, mountGeometry, releaseShared, unmountGeometry } from '../shared/own-geometry.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
 
 function readContact(figure, contact) {
   const { mesh, under = [], clearance = .00025 } = contact;

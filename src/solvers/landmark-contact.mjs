@@ -5,7 +5,7 @@ import { createTouch } from './touch.mjs';
 import { GRIPS } from './touch-grips.mjs';
 import { meet } from './touch-settle.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
 
 const finger = (mcp, pip, dip, spread) => ({ mcp, pip, dip, spread });
 const lay = (...patches) => patches.map(patch => ({ patch, weight: 1.5 }));

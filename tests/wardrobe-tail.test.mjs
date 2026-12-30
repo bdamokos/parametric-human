@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
-import { Ray, Vector3 } from 'three';
+import { Ray, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { eachFace, crossings } from './support/clearance.mjs';
@@ -21,11 +24,30 @@ function outfit(...wardrobe) {
   return figure;
 }
 
+// Just below the waist the placket continues on the moving tail.
+// Seen in profile there must be no daylight under the button stand.
+test('the field jacket closes both edges of the placket below the waist', () => {
+  const figure = outfit('field_jacket');
+  const belt = figure.bones.spine_01.getWorldPosition(new Vector3()).y + .012;
+  for (const level of [0, 1]) {
+    figure.setLOD(level);
+    const mesh = tail(figure, level);
+    const start = new Vector3(0, belt - .016, .5);
+    const [stand] = new Raycaster(start, new Vector3(0, 0, -1)).intersectObject(mesh, false);
+    // Sight along a thread just inside the front, between snaps.
+    start.z = stand.point.z - .002;
+    for (const side of [-1, 1]) {
+      const ray = new Raycaster(start, new Vector3(side, 0, 0), 0, .035);
+      assert.ok(ray.intersectObject(mesh, false).length, 'open side of button stand');
+    }
+  }
+});
+
 // Follow paired stitches, including the little corners of the irregular
 // upper cut. An opening here can expose a void where skin was removed.
-test('the waist stays sewn when one leg lifts, the lap folds and the torso turns', () => {
-  const figure = outfit('peacoat');
+function checkWaist(figure, poses) {
   for (const level of [0, 1]) {
+    figure.setLOD(level);
     const mesh = tail(figure, level);
     const upper = figure.lod[level].find(m => m !== mesh && m.material.name === mesh.material.name && !m.userData.coatInsert);
     const p = new Vector3(), q = new Vector3(), cuts = new Map(), pairs = [];
@@ -41,7 +63,7 @@ test('the waist stays sewn when one leg lifts, the lap folds and the torso turns
       assert.equal(top.getX(a), skirt.getX(b), 'warp jumps across the seam');
       assert.equal(top.getY(a), skirt.getY(b), 'weft jumps across the seam');
     }
-    for (const joints of [step, seated, { ...step, spine: { twist: 29, lean: 13 } }, standing]) {
+    for (const joints of poses) {
       figure.setPose({ joints });
       for (const [a, b] of pairs) {
         upper.getVertexPosition(a, p);
@@ -53,7 +75,23 @@ test('the waist stays sewn when one leg lifts, the lap folds and the torso turns
       }
     }
   }
+}
+
+test('the waist stays sewn when one leg lifts, the lap folds and the torso turns', () => {
+  checkWaist(outfit('peacoat'), [step, seated, { ...step, spine: { twist: 29, lean: 13 } }, standing]);
 });
+
+// The back stay must not lift the bodice off the tail as the right
+// shoulder goes forward. This exposed the trousers on the female cut.
+const folder = process.env.HUMAN_BASES;
+if (folder && (await readdir(folder)).includes('female_base.glb')) {
+  test('the field jacket stays sewn across the back on a reach and lateral lift', async () => {
+    const base = await loadHuman(join(folder, 'female_base.glb'));
+    const figure = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', 'field_jacket', 'trousers'] });
+    release(figure);
+    checkWaist(figure, [{ shoulder_r: { raise: 90, abduct: 14 } }, { shoulder_r: { abduct: 90 } }, standing]);
+  });
+}
 
 // A top that stops at the belt looks cut off, and shows skin as an arm goes up.
 test('loose tops cover the waistband, and tucked ones stay inside it', () => {

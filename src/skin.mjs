@@ -126,11 +126,13 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     ...paintPatches(surface, patches, figure),
     ...(recovery?.striae ? striaePaint(surface, recovery, traits.seed, tone) : []),
   ];
+  let bald = null, white = null;
   const drawings = traits.tattoos.length ? yield* tattooing.draw(traits.tattoos, traits.seed) : [];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
-    const surface = skinSurface(mesh, skeleton);
-    vertexPaint(surface, itemsOn(surface).filter(item => item.large), colour, tint, tone.filter);
+    const surface = skinSurface(mesh, skeleton), items = itemsOn(surface);
+    vertexPaint(surface, items.filter(item => item.large), colour, tint, tone.filter);
+    if (!mapped) white ??= hairTest(surface, items.filter(item => item.large), mesh.geometry.attributes.position, 'white');
     if (drawings.length) tattooing.stain(surface, drawings, tone, colour);
   };
   const recolour = (mesh, colour) => {
@@ -164,7 +166,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
       if (far) stain(mesh, colour);
       recolour(mesh, colour);
     }
-    return { traits, tone, uniforms: {}, strain: () => [], update(entry) {
+    return { traits, tone, white, uniforms: {}, strain: () => [], update(entry) {
       bloodFlow(entry.blood);
       cover();
     }, dispose: () => cleanup.reverse().forEach(release => release()) };
@@ -192,7 +194,6 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
   };
   const rich = [], layers = [], flush = new Float32Array(ZONES.length + 1), drained = Math.min(1, lossSeen(tone.melanin) / lossSeen(.7));
   const zones = new Map(), bloodNow = () => [...uniforms.skinBlood.value.toArray(), ...flush].join();
-  let bald = null, white = null;
   // The mesh keeps the shape of the base, but the joints have moved with the identity.
   const joints = new Map(skeleton.bones.map(({ name }, i) => {
     const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert());

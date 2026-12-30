@@ -10,7 +10,7 @@ import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
-import { hangingOf } from '../../src/shared/hung.mjs';
+import { hangingOf } from '../../src/shared/hanging.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
 import { cover, seed } from './cover.mjs';
 import { check } from './known.mjs';

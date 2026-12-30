@@ -4,6 +4,7 @@ import { Bone, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneG
 import { assembleHuman } from 'parametric-human';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { rememberFigure } from '../src/shared/own-geometry.mjs';
+import { markStage } from '../src/shared/grown.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const adult = assembleHuman(syntheticHuman(), { level: 'crowd' });
@@ -147,6 +148,7 @@ test('facial contact leaves the orbital rim and mandibular border still', () => 
   scene.add(head, mesh);
   scene.updateMatrixWorld(true);
   const skeleton = new Skeleton(Object.values(bones)), figure = { meta: adult.meta, root: scene, bones, skeleton };
+  markStage(scene, 'adult');
   rememberFigure(figure);
   const control = createContactIndent(figure);
   const point = [.035, .003, 0];
@@ -200,6 +202,7 @@ test('posed displacement and normals pass through a two-bone blend and a morph',
   const origin = world(center), tangent = world(center + 1).sub(origin).normalize();
   const normal = tangent.clone().cross(world(center - 25).sub(origin)).normalize();
   const figure = { meta: adult.meta, root: parent, skeleton: mesh.skeleton };
+  markStage(parent, 'adult');
   rememberFigure(figure);
   const control = createContactIndent(figure);
   const [result] = control.apply([mark(mesh, { point: origin, normal, tangent, kind: 'skin' })]);

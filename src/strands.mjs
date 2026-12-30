@@ -44,7 +44,8 @@ export function strandCards(studio, low, random = generator(151)) {
 
   // Comb from the outline over the crown. The irregular starts extend
   // past the solid cap, breaking up the hairline at brow, ears and nape.
-  function hairline(point, centre) {
+  // Without `fine` ones: on a card that short all the turns of a curl would crowd into a tuft.
+  function hairline(point, centre, { fine = true } = {}) {
     const count = low ? 64 : studio ? 190 : 114;
     for (let i = 0; i < count; i++) {
       const a = tau * (i + random() * .5) / count, phase = tau * random();
@@ -66,7 +67,7 @@ export function strandCards(studio, low, random = generator(151)) {
           return p.addScaledVector(normal, (.3 + lift * sin(PI * t)) * (1 - .26 * u * u));
         };
       });
-      if (low || cos(a) < .24) continue;
+      if (low || !fine || cos(a) < .24) continue;
       // Finer baby hairs cross the outline and blend into the comb.
       ribbon(studio ? 9 : 6, wispy ? 3 : 2, t => {
         const angle = a + .055 * sin(phase + 2.4 * t);

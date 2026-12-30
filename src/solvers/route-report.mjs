@@ -21,6 +21,7 @@ const MEASURED = .78;
 export const ROUTE_REFERENCES = Object.freeze({ clearance: .02, support: .8, effort: 1, friction: .1 });
 
 export function assessRoute(skeleton, plan, { load = 0, mass = 70, references, gravity = plan.gravity } = {}) {
+  if (plan.kind === 'run') throw new RangeError('Route assessment requires a walking plan');
   if (!(mass > 0 && load >= 0)) throw RangeError('Expected a positive mass and a load of 0 or more, in kg');
   const { vector: field, earth } = resolveGravity(gravity);
   const limit = { ...ROUTE_REFERENCES, ...references }, bones = {};

@@ -1,14 +1,21 @@
 // Pieces of a mesh that hang in the air.
 import { Box3, Vector3 } from 'three';
 
+// The connected piece containing a vertex, independent of the pose.
+export function pieceOf(mesh) {
+  const { array } = mesh.geometry.index;
+  const links = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => i);
+  for (let k = 0; k < array.length; k++) links[find(links, array[k])] = find(links, array[k - k % 3]);
+  return i => find(links, i);
+}
+
 // Faces that share corners make a piece: a list of faces, each of three points.
 export function pieces(mesh) {
   const { array } = mesh.geometry.index, points = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) =>
     mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
-  const links = points.map((_, i) => i), all = new Map();
-  for (let k = 0; k < array.length; k++) links[find(links, array[k])] = find(links, array[k - k % 3]);
+  const piece = pieceOf(mesh), all = new Map();
   for (let k = 0; k < array.length; k += 3) {
-    const own = find(links, array[k]);
+    const own = piece(array[k]);
     if (!all.has(own)) all.set(own, []);
     all.get(own).push([0, 1, 2].map(j => points[array[k + j]]));
   }
