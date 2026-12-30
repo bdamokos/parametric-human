@@ -34,12 +34,13 @@ function turned({ position: P, index }, t, s, c) {
   return (uy * vz - uz * vy) * s + (ux * vy - uy * vx) * c > 0;
 }
 
-// Tells whether a double has the colour of the coat, which is red over green.
+// Tells whether a double has the colour of the coat, a clear red. The seams of
+// jeans are copper.
 function paint({ index, uv, texels, color: [blocks] }) {
   const image = decodeBlocks(blocks, texels, 3);
   return ({ triangle, u, v }) => {
     const [a, b, c] = [0, 1, 2].map(k => 2 * index[3 * triangle + k]), [x, y] = [0, 1].map(k => Math.min(texels - 1, Math.floor(((1 - u - v) * uv[a + k] + u * uv[b + k] + v * uv[c + k]) / 65535 * texels))), at = 4 * (y * texels + x);
-    return image[at] > image[at + 1];
+    return image[at] > 2 * image[at + 1];
   };
 }
 
