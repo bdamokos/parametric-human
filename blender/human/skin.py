@@ -94,6 +94,74 @@ def _match_hands(hands, xyz, mesh, uv, vertices, colour):
     return np.where(drawn[:, :, :1] > 0, drawn[:, :, 1:], 1)
 
 
+def _rim(field, inside, trim=3):
+    """The source sheet turns dark in the last texels of some islands. Drop
+    those, and carry the colours further in out to the edge and past it."""
+    inside = inside.copy()
+    for _ in range(trim):
+        inside &= np.logical_and.reduce([np.roll(inside, step, axis) for axis in (0, 1) for step in (1, -1)])
+    field[~inside] = 0
+    for _ in range(trim+5):
+        edge = np.zeros_like(inside)
+        for axis in (0, 1):
+            for step in (1, -1):
+                y, x = np.nonzero(np.roll(inside, step, axis) & ~inside)
+                field[y, x] = field[y-(1-axis)*step, x-axis*step]
+                edge[y, x] = True
+        inside |= edge
+
+
+def _at(field, uv):
+    """Bilinear samples of a map, as the renderer takes them."""
+    pos = np.clip(uv*len(field)-.5, 0, len(field)-1.001)
+    i = pos.astype(int)
+    x, y = i[..., 0], i[..., 1]
+    u, v = np.moveaxis(pos-i, -1, 0)[..., None]
+    return (field[y, x]*(1-u)+field[y, x+1]*u)*(1-v)+(field[y+1, x]*(1-u)+field[y+1, x+1]*u)*v
+
+
+def _close_hands(field, hands, mesh, uv, vertices, reach=5):
+    """Gains by the vertex leave the finer differences along the seam of the
+    hand, which show as a straight edge. Give both sides the same colour all
+    along it, and let the change fade within a few texels."""
+    size = len(field)
+    starts = np.empty(len(mesh.polygons), np.int32)
+    mesh.polygons.foreach_get('loop_start', starts)
+    count = np.diff(starts, append=len(uv))
+    after = np.arange(1, len(uv)+1)
+    after[starts+count-1] = starts
+    edges = np.column_stack((np.arange(len(uv)), after))[(hands > 0) & (hands[after] > 0)]
+    ends = vertices[edges]
+    turned = ends[:, 0] > ends[:, 1]
+    edges[turned], ends[turned] = edges[turned][:, ::-1], ends[turned][:, ::-1]
+    order = np.lexsort(ends.T)
+    edges, ends = edges[order], ends[order]
+    pair = np.flatnonzero((ends[1:] == ends[:-1]).all(axis=1))
+    sides = uv[np.stack((edges[pair], edges[pair+1]))]
+    sides = sides[:, np.abs(sides[0]-sides[1]).max(axis=(1, 2)) > .004]
+    t = np.linspace(0, 1, 6)[:, None]
+    sides = sides[:, :, None, 0]*(1-t)+sides[:, :, None, 1]*t
+    wide = int(2.5*reach)
+    # The samples lie between texels, so a second round takes up the rest.
+    for _ in range(2):
+        own = _at(field, sides)
+        miss = (own.mean(axis=0)-own).reshape(-1, field.shape[2])
+        change = np.zeros_like(field)
+        weight = np.full((size, size, 1), 1e-20)
+        near = np.zeros((size, size, 1), np.float32)
+        for (px, py), value in zip((sides*size-.5).reshape(-1, 2), miss):
+            box = tuple(slice(max(0, int(p)-wide), int(p)+wide+2) for p in (py, px))
+            y, x = np.ogrid[box[0].start:min(size, box[0].stop), box[1].start:min(size, box[1].stop)]
+            far = ((x-px)**2+(y-py)**2)[:, :, None]
+            fade = np.exp(-far/(2*reach**2))
+            # The nearest samples decide, those further off only fill in.
+            share = np.exp(-far/2.9)+1e-6*fade
+            change[box] += share*value
+            weight[box] += share
+            near[box] = np.maximum(near[box], fade)
+        field += change/weight*near
+
+
 LIPS = 1.       # strength of the red of the lips
 SOCKETS = .35   # and of the brown and the fine lines round the eyes of an adult
 
@@ -231,21 +299,9 @@ def _detail(assets, asset, regions, gain=None):
     detail[inside, 4] = .13*band*furrow
     detail[inside, 5] = near
 
-    # The source sheet turns dark in the last texels of some islands. Drop
-    # those, then extend the colours a few texels past the edge so mipmaps and
-    # bilinear filtering cannot expose it.
-    trim = 3
-    for _ in range(trim):
-        inside = inside & np.logical_and.reduce([np.roll(inside, step, axis) for axis in (0, 1) for step in (1, -1)])
-    detail[~inside] = 0
-    for _ in range(trim+5):
-        edge = np.zeros_like(inside)
-        for axis in (0, 1):
-            for step in (1, -1):
-                y, x = np.nonzero(np.roll(inside, step, axis) & ~inside)
-                detail[y, x] = detail[y-(1-axis)*step, x-axis*step]
-                edge[y, x] = True
-        inside |= edge
+    # Colours a few texels past the edge, so mipmaps and bilinear filtering
+    # cannot expose it.
+    _rim(detail, inside)
     return detail
 
 
@@ -344,6 +400,9 @@ def apply(source, body, material, assets, quality, chart):
     regions = _raster(body.data, uv, values, 2048)
     sheet = np.zeros((*regions.shape[:2], 3), np.float32)
     sheet[regions[:, :, 0] > 0] = _sample(assets, asset, regions[:, :, 0] > 0)
+    # Both sides of a seam are matched by the colours that will show there.
+    _rim(sheet, regions[:, :, 0] > 0)
     detail = _detail(assets, asset, regions, _match_hands(values[:, 3], source.rest[vertices], body.data, uv, vertices, sheet))
+    _close_hands(detail[:, :, :3], values[:, 3], body.data, uv, vertices)
     _material(material, _maps(detail, size))
     return dict(quality=quality, resolution=size, assetIds=[asset], albedoReference=.8)

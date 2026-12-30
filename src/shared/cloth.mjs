@@ -165,7 +165,7 @@ export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
   const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow: level => quietly(() => follow(level)), sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -267,7 +267,9 @@ export function registerMotion(figure, clothes) {
       }
     }
   }
-  // A solver can move the bones after the pose. Bring the clothes up to date.
+  // A solver can move the bones after the pose. Bring the clothes up to date. It
+  // runs quietly: a read halfway through would lay the clothes again and leave
+  // some of their folds in the cut.
   function follow(level) {
     driveHelpers();
     if (jointDriven()) return;

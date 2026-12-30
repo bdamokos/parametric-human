@@ -17,6 +17,7 @@ export { planBoxLift, evaluateBoxLift } from './box-lift.mjs';
 export { planCycling, evaluateCycling } from './cycling.mjs';
 export { planDogWalk, evaluateDogWalk } from './dog-walk.mjs';
 export { planHandshake, evaluateHandshake, planHandover, evaluateHandover, planGuiding, evaluateGuiding } from './encounters.mjs';
+export { planBalanceRecovery, sampleBalanceRecovery, evaluateBalanceRecovery } from './recovery.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
 export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';

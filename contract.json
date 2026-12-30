@@ -1202,7 +1202,10 @@
       "evaluateDriving",
       "fitScooterRider",
       "planScooterRide",
-      "evaluateScooterRide"
+      "evaluateScooterRide",
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./sunburn": [
       "sunburn",
@@ -1331,6 +1334,14 @@
     ],
     "./props/everyday": [
       "createEveryday"
+    ],
+    "./props/napkins": [
+      "createNapkin",
+      "updateNapkin"
+    ],
+    "./solvers/napkins": [
+      "NAPKIN_ACTIONS",
+      "planNapkin"
     ],
     "./props/dining": [
       "diningObject"
@@ -1665,6 +1676,11 @@
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./solvers/recovery": [
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./solvers/speech": [
       "planSpeech",
@@ -2170,6 +2186,7 @@
     ],
     "./solvers/close-pose": [
       "planClosePose",
+      "prepareClosePose",
       "evaluateClosePose"
     ],
     "./solvers/habits": [
@@ -2199,6 +2216,13 @@
       "createFloorPosture",
       "floorToStand",
       "standToFloor"
+    ],
+    "./solvers/misstep": [
+      "MISSTEP_KINDS",
+      "MISSTEP_LIMITS",
+      "createMisstepActor",
+      "evaluateMisstep",
+      "planMisstep"
     ],
     "./solvers/transition": [
       "TRANSITION_JOINT_LIMITS",
@@ -2533,6 +2557,10 @@
       "spacing",
       "splay",
       "pectoral"
+    ],
+    "print": [
+      0,
+      1
     ],
     "sides": [
       "left",

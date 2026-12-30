@@ -169,6 +169,17 @@ real('hands that are asked for between crossed knees lie on them', async t => {
   }
 });
 
+for (const [family, seed] of [['female', 3], ['male', 1], ['male', 3]]) {
+  real(family + ' has the same fingers on crossed knees from the first sitting plan, seed ' + seed, async t => {
+    const human = await figure(t, family, { level: 'live', wardrobe: ['basic_top', 'trousers', 'derby'] });
+    const plan = () => planSitting(human, { seed, legs: 'knee_over_knee', cross: 'right', hands: 'thighs' });
+    const first = plan();
+    assert.deepEqual(plan(), first);
+    human.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 120 } } });
+    assert.deepEqual(plan(), first);
+  });
+}
+
 real('both hips stay on the seat under crossed legs', async t => {
   for (const [family, cross] of [['female', 'left'], ['male', 'right']]) {
     const human = await figure(t, family, {}), seat = .45;

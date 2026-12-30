@@ -203,9 +203,11 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.deepEqual(read(), [0, 0]);
     // The free seat moves by millimetres. Only the underside, which the seat presses, goes further. Nothing moves on the other thigh.
     const mesh = skinOf(figure), { position } = mesh.geometry.morphAttributes, left = position[mesh.morphTargetDictionary.seat_l].array, points = fittedPositions(mesh), [, hip, middle] = joint(figure, 'thigh_l');
+    // Front and back are told apart on the base, whose groin lies further back than that of the figure.
+    const plain = base.scene.getObjectsByProperty('isSkinnedMesh', true).find(({ name }) => name === mesh.name).geometry.attributes.position.array;
     for (let i = 0; i < left.length; i += 3) {
       const far = hypot(left[i], left[i + 1], left[i + 2]);
-      assert.ok(far < (points[i + 1] < hip + .02 && points[i + 2] < middle + .12 ? .06 : .016), 'moves ' + far + ' at ' + points.slice(i, i + 3));
+      assert.ok(far < (points[i + 1] < hip + .02 && Math.min(points[i + 2], plain[i + 2]) < middle + .12 ? .06 : .016), 'moves ' + far + ' at ' + points.slice(i, i + 3));
       if (points[i] < -.03) assert.equal(far, 0);
     }
   });
@@ -280,9 +282,12 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.deepEqual(Object.keys(own.morphTargetDictionary), Object.keys(empty.morphTargetDictionary));
     const template = base.scene.getObjectsByProperty('isSkinnedMesh', true).find(mesh => mesh.name === own.name);
     assert.deepEqual(own.morphTargetDictionary, template.morphTargetDictionary);
-    // The mouth is reworked on every figure, so from the neck down.
-    const [now, was] = [own, template].map(mesh => mesh.geometry.attributes.position.array), { elements } = own.skeleton.boneInverses[own.skeleton.bones.findIndex(bone => bone.name === 'neck_01')].clone().invert();
-    for (let i = 0; i < was.length; i += 3) if (was[i + 1] < elements[13]) for (let k = i; k < i + 3; k++) assert.equal(now[k], was[k]);
+    // The mouth is reworked on every figure, and so are the groin and the inner thighs. What lies between, and the legs from the knee down, stay the base's own.
+    const [now, was] = [own, template].map(mesh => mesh.geometry.attributes.position.array), [neck, hip, knee] = ['neck_01', 'thigh_l', 'calf_l'].map(name => joint(make({}), name)[1]);
+    for (let i = 0; i < was.length; i += 3) {
+      const y = was[i + 1], thigh = y < hip + .12 && y > knee, far = [0, 1, 2].map(k => abs(now[i + k] - was[i + k]));
+      if (y < neck) assert.ok(thigh ? max(...far) < .025 : max(...far) === 0, `${was.slice(i, i + 3)} moved by ${far}`);
+    }
     assert.deepEqual(Object.keys(own.geometry.attributes), Object.keys(empty.geometry.attributes));
     assert.ok(!('clothed' in own.geometry.attributes));
     assert.deepEqual(fittedPositions(own), fittedPositions(empty));

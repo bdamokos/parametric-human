@@ -4,8 +4,10 @@ import { ownPoints } from '../geometry.mjs';
 import { library as standardLibrary } from '../library/default.mjs';
 import { worldPoint } from '../math.mjs';
 import { isAdult } from '../shared/grown.mjs';
+import { legsOf } from '../shared/seated.mjs';
 import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
+import { followCuts } from './cut.mjs';
 import { kneeFold } from './knee.mjs';
 import { compressBand, fittedShell } from './shell.mjs';
 
@@ -47,12 +49,17 @@ function part(id, pattern) {
       return {
         fitsKneeSkin: pattern.top !== 'calf',
         * ready() {
+          let bent = null;
+          if (!pattern.top) {
+            const { frames, joints } = legsOf(figure, 0);
+            bent = joints(frames(85, 90));
+          }
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
             const bottoms = pattern.compress ? meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_bottom')) : [];
             const shod = meshes.some(mesh => [mesh.material].flat().some(m => m.name === 'Garment_feet'));
             const nailed = meshes.some(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed);
+            const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed, bent);
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = this.fitsKneeSkin;
             if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));
@@ -65,21 +72,25 @@ function part(id, pattern) {
             addMesh(mesh, { lod: level });
             mesh.visible = body.visible;
             const fold = kneeFold(mesh, legs, coversKnee ? { mesh: body, stitches: shell.stitches } : null);
+            const cuts = followCuts(mesh, body, shell.cuts);
             const stretch = stretchOf(figure, mesh, denier, shell.welt);
             const redraw = () => {
               mesh.geometry.attributes.position.needsUpdate = true;
               mesh.geometry.computeVertexNormals();
             };
             onFootFit.set(body, (before, after) => {
-              const returned = shell.restoreFeet();
+              const returned = shell.restoreFeet(), freed = cuts.reset();
               shell.readFootFit(before, after);
+              const laid = cuts.apply();
               if (shell.deformFeet() || returned) redraw();
+              else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();
             });
             layers.push(() => {
               const returned = shell.restoreFeet();
-              const restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply();
+              const freed = cuts.reset(), restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply(), laid = cuts.apply();
               if (shell.deformFeet() || returned || restored || seated || bent) redraw();
+              else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();
             });
             yield;
