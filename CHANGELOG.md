@@ -11,6 +11,7 @@ Everyday life:
 - Adults [sit, kneel and squat on the floor](docs/floor-postures.md), get up from it over one knee and come down again, with a hand on the knee or the floor when age or strength asks for it (`parametric-human/solvers/floor-postures`).
 - Legs [cross](docs/sitting.md) knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`), over a lower foot that lies flat on the floor. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`).
 - [Doors](docs/doors.md) with a lever, knob or pull bar (`createDoor`), and people who walk up, push or pull them open and go through (`planDoor`).
+- Drivers [get in and out of a car](docs/vehicles.md) with bent knees, a hand on the wheel or the door frame and shoes clear of the door. The seat belt presses into shirts and coats and stays over the collarbone in a turn. A scooter rider bends the standing knee in the kick.
 - Two people [hug, dance in a closed hold or help each other up from a chair](docs/close-poses.md). The contact adapts to both bodies and what they wear (`planClosePose`). `prepareClosePose` plans it between frames, so that a page keeps drawing.
 - People [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) over any pose, standing or seated (`planGesture`).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear. See [habits](docs/habits.md) (`planHabit`).
@@ -50,7 +51,7 @@ Clothes and accessories:
 - The nipples of an adult can show a little [through a thin top](docs/chest.md#through-a-thin-top), more in the cold and not through a lined underlayer (`chest.print`, 0 unless set).
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
 - Shirts and knits with the [sleeves rolled or pushed up, tucked in, half tucked or out](docs/styling.md) (`sleeves`, `tuck`). Jackets, the peacoat, cardigan, hoodie and track top [hang open](docs/wardrobe.md#open-fronts) over the top beneath, or part of the way (`open`). Call `enableWardrobeStyling` first.
-- After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee. An open coat can still [crumple over them](docs/sitting.md#crossed-legs). Shoes crease over the ball as the heel comes up, and foam soles give under the weight, after a call of `enableFootwearResponse`.
+- After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee. An open coat can still [crumple over them](docs/sitting.md#crossed-legs). After a call of `enableFootwearResponse`, shoes crease over the ball as the heel comes up, each material in its own folds, with toe caps that stay firm, and foam soles give under the weight.
 - The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
 - The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
 - Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
@@ -69,6 +70,8 @@ Skin, faces and bodies:
 
 - Adults have a fold at the [groin](docs/body-fat.md#groin-and-inner-thighs) and inner thighs that follow the build: a gap on a lean body, thighs that touch on a heavy one. Heavy bodies walk with their feet further apart.
 - [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
+- Adults get [crow's feet](docs/skin.md) in a felt smile or squint, folds over the whole forehead when the brows rise, and dimples on a tensed chin.
+- A blush or flush takes the tint of the skin: red on fair skin, warm brown on brown skin.
 - Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
 - [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
 - [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
