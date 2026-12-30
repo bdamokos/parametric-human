@@ -4,7 +4,7 @@ import { defineFeature } from '../plugins.mjs';
 
 /** Eyes with a wet cornea and a deep iris, lids that lie on them, and brows and lashes hair by hair. */
 export const optics = defineFeature({
-  id: 'optics', fields: ['irisHex', 'pupilSize', 'brows'], needs: ['skin'],
+  id: 'optics', fields: ['irisHex', 'pupilSize', 'brows'], needs: ['skin'], applies: () => true,
   read: ({ brows }) => ({ brows: readBrows(brows) }),
   dress(object, material, { brows }) {
     if (object.name === 'LOD0_brows') paintBrows(material, brows);

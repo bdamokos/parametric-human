@@ -3,7 +3,7 @@ import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
 import { library as standardLibrary } from '../library/default.mjs';
 import { worldPoint } from '../math.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
 import { kneeFold } from './knee.mjs';
@@ -38,13 +38,14 @@ function part(id, pattern) {
     slots: Object.freeze(['legwear']),
     options: Object.freeze(['denier', 'color', 'sheen']),
     install({ figure, recipe, meta, options, own, addMesh }) {
-      if (!isAdult(figure) || meta.kind !== 'body' || meta.stage !== 'adult' || (recipe.age ?? 18) < 18 || (meta.age ?? 18) < 18) {
+      if (!isAdult(figure) || meta.kind !== 'body' || (recipe.age ?? 18) < 18 || (meta.age ?? 18) < 18) {
         throw new RangeError('Legwear requires an adult base and an age of at least 18');
       }
       const { material, denier } = legwearMaterial(id, options, pattern);
       own(material);
       const legs = cutLines(figure, pattern), layers = [], onFootFit = new Map();
       return {
+        fitsKneeSkin: pattern.top !== 'calf',
         * ready() {
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -53,7 +54,7 @@ function part(id, pattern) {
             const nailed = meshes.some(mesh => mesh.name.endsWith('_toenails'));
             const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed);
             const relief = pattern.compress && compressBand(body, shell, legs);
-            const coversKnee = pattern.top !== 'calf';
+            const coversKnee = this.fitsKneeSkin;
             if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));
             if (relief) Object.assign(body.geometry.attributes, relief);
             const mesh = new SkinnedMesh(own(shell.geometry), material);

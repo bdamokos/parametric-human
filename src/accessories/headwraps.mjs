@@ -215,8 +215,10 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const side = smoothstep(front, .06, .52) * (1 - smoothstep(front, .63, .99));
     const scoop = 18 * smoothstep(front, .04, .91) + 6 * side + 5 * sin(4 * a) * max(0, front);
     const shoulder = bell((front + .42) / .35);
-    const fall = tucked ? 52 - scoop + 20 * shoulder : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
-    const radius = tucked ? 87 + 9 * side + 31 * shoulder : 148 + 12 * sin(a + .5);
+    // Over the shoulders it reaches past the wide neck of an open coat, also when they rise.
+    const wide = left ** 4;
+    const fall = tucked ? 52 - scoop + 20 * shoulder : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a) + 24 * wide;
+    const radius = tucked ? 87 + 9 * side + 31 * shoulder : 148 + 12 * sin(a + .5) + 18 * wide;
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
     const x = (a > PI ? a - tau : a) * 120, half = 60 * tau / around;

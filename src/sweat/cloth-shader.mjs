@@ -52,7 +52,9 @@ const shade = `
 #endif
 `;
 
+// The look of rain reads CLOTH_SWEAT (solvers/weather-look.mjs).
 const noise = `
+#define CLOTH_SWEAT
 varying vec4 vWetSpot;
 // How near the skin is, and how far the water had come before the cloth began to dry.
 varying vec2 vWetMore;

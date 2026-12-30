@@ -120,3 +120,16 @@ test('whoever sweats in the rain keeps the clothes on', () => {
   look.dispose();
   human.dispose();
 });
+
+// A shirt that sweat reached after the rain got darker than one that it reached before.
+test('it makes no difference to the clothes whether the rain or the sweat came first', () => {
+  const lines = order => {
+    const human = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt', 'jeans'], level: 'live' }, { plugins: [sweating()] });
+    const come = { rain: () => createWetLook(human, createWeather({ rain: 4, wetness: .7 })).update(), sweat: () => human.setPose({ sweat: { level: .8 } }) };
+    for (const name of order) come[name]();
+    const { vertexShader, fragmentShader } = compile(human.lod[0].find(({ material }) => material.name === 'Garment_top').material);
+    human.dispose();
+    return [vertexShader, fragmentShader].map(text => text.split('\n').map(line => line.trim()).filter(Boolean).sort());
+  };
+  assert.deepEqual(lines(['rain', 'sweat']), lines(['sweat', 'rain']));
+});

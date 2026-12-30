@@ -109,7 +109,10 @@ export function foldLid(figure, { eye, amount }) {
   const e = eye === 'l' ? 0 : 1, much = smooth(amount, 0, .5);
   figure.heavyLids = [0, 1].map(k => k === e ? .55 * much : 0);
   figure.root.updateMatrixWorld(true);
-  const middle = worldPoint(figure.bones['eye_' + eye]), uniforms = { heavyEye: { value: middle }, heavyLid: { value: new Vector4(e ? -1 : 1, much, 0, 0) } };
+  // A lid whose skin folds itself, low or over its crease, has no crease up in the socket to draw.
+  const folded = max(0, ...(figure.meta.lidFolds?.[e]?.upper ?? []).map(n => n.share)), drawn = much * (1 - min(1, 2 * folded));
+  if (!drawn) return;
+  const middle = worldPoint(figure.bones['eye_' + eye]), uniforms = { heavyEye: { value: middle }, heavyLid: { value: new Vector4(e ? -1 : 1, drawn, 0, 0) } };
   figure.skin?.extend?.({ key: 'heavy-lid', uniforms, fragmentHead, colour, surface, prepare(mesh, zones, material) {
     const compile = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {

@@ -5,7 +5,7 @@ const lost = (object, loss) => loss?.lost[/_(brows|lashes)$/.exec(object.name)?.
 
 /** Hair that has fallen out, on the scalp, the face and the body. */
 export const hairLoss = defineFeature({
-  id: 'hair-loss', fields: ['hairLoss'],
+  id: 'hair-loss', fields: ['hairLoss'], applies: () => true,
   read(recipe) {
     const loss = readHairLoss(recipe.hairLoss);
     if (loss) recipe.hair = hairAfter(recipe.hair, loss);
