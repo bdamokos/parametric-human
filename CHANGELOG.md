@@ -11,6 +11,7 @@ Everyday life:
 - Adults [sit, kneel and squat on the floor](docs/floor-postures.md), get up from it over one knee and come down again, with a hand on the knee or the floor when age or strength asks for it (`parametric-human/solvers/floor-postures`). Skirts and long coats fall over the legs and the floor in the order they are worn, and hands rest on them.
 - Legs [cross](docs/sitting.md) knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`), over a lower foot that lies flat on the floor. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`).
 - [Doors](docs/doors.md) with a lever, knob or pull bar (`createDoor`), and people who walk up, push or pull them open and go through (`planDoor`).
+- Drivers [get in and out of a car](docs/vehicles.md) with bent knees, a hand on the wheel or the door frame and shoes clear of the door. The seat belt presses into shirts and coats and stays over the collarbone in a turn. A scooter rider bends the standing knee in the kick.
 - Two people [hug, dance in a closed hold or help each other up from a chair](docs/close-poses.md). The contact adapts to both bodies and what they wear (`planClosePose`). `prepareClosePose` plans it between frames, so that a page keeps drawing.
 - People [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) over any pose, standing or seated (`planGesture`).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear. See [habits](docs/habits.md) (`planHabit`).
@@ -62,12 +63,15 @@ Clothes and accessories:
 - An arm raised overhead holds its shape better when it turns, and its sleeve keeps its width. The shoulders of jackets and coats follow it up. Fitted tops and zip jackets gather in the crook of a bent elbow like sewn sleeves. A seated shirt sleeve is round at the elbow. Folded hands lie on the sleeve in every reach.
 - Skirts and dresses [fall from the knee of a lifted leg](docs/drape.md#animate-fitted-clothing), in a walk, in a run and on one leg, and go from one leg to the other evenly.
 - The waistband of seated trousers stays even, and their hems lie on the shoe without teeth.
+- Trousers and shorts [settle on the thighs](docs/wardrobe.md#fit-and-movement) of a sitter and dip between them, with the side seams and pockets turned forward round the hips and the waistband even and in sight. Long legs lie on the kneecap, also on the way up stairs, and their hems on the shoe without teeth. The hem of shorts stays on the thigh, also in a squat, and the hem of a T-shirt runs in a line above them.
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
 
 Skin, faces and bodies:
 
 - Adults have a fold at the [groin](docs/body-fat.md#groin-and-inner-thighs) and inner thighs that follow the build: a gap on a lean body, thighs that touch on a heavy one. Heavy bodies walk with their feet further apart.
 - [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
+- Adults get [crow's feet](docs/skin.md) in a felt smile or squint, folds over the whole forehead when the brows rise, and dimples on a tensed chin.
+- A blush or flush takes the tint of the skin: red on fair skin, warm brown on brown skin.
 - Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
 - [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
 - [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.

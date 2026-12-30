@@ -1611,7 +1611,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
   }
   // Somebody who squats has the thighs up beside the belly. They leave no room for
-  // a tuck at the sides, and half as much in front.
+  // a tuck at the sides, and a quarter of it in front.
   const thigh = new Vector3(), shin = new Vector3();
   function squats() {
     const [left, right] = [1, 3].map(k => {
@@ -1631,12 +1631,12 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
-        const room = tuck && 1 - squats(), folds = tuck && .425 * smoothstep(taut, .5, 1);
+        const room = tuck && 1 - squats(), folds = tuck && .85 * smoothstep(taut, .5, 1);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
-            // Crossed legs leave as little room beside the belly as a squat.
-            const { points: a, normals: b } = moved[m], held = moved.crossed ? higher : slack, beside = moved.crossed ? 0 : room, fold = folds * (1 + beside);
+            // Crossed legs leave no room at the sides either, and half of it in front.
+            const { points: a, normals: b } = moved[m], held = moved.crossed ? higher : slack, beside = moved.crossed ? 0 : room, fold = folds * (moved.crossed ? .5 : lerp(.25, 1, room));
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
               const give = fold ? Math.max(held[m][v], fold * lerp(tuck[m][v], wide[m][v], beside)) : skirt ? 0 : held[m][v];

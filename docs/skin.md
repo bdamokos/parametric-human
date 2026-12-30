@@ -47,9 +47,19 @@ The means follow published averages for African, Chinese, European, Korean, Kurd
 
 ## Folds
 
-Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. Where a muscle ends in the skin, as in the smile fold and the frown, its pull adds to that. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
+Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. Where a muscle ends in the skin, as in the smile fold and the frown, its pull adds to that. On adults the same goes for the forehead, the crow's feet, the lower lids and the chin. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
 
-Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. The smile fold bends round the corner of the mouth and fades beside the fold below it. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner. From about 50 on fine lines spread over the whole face. They run with the smile fold on the cheeks and lie level on the forehead.
+Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. The smile fold bends round the corner of the mouth and fades beside the fold below it. A relaxed young adult shows almost none. A strong expression draws them on any adult face:
+
+| Expression | Lines |
+| --- | --- |
+| `expr_brow_raise`, `expr_inner_brow_raise` | Level folds across the forehead, or over its middle alone |
+| `expr_brow_furrow` | Two upright lines between the brows |
+| `expr_smile_duchenne`, `expr_laugh` | Crow's feet and smile folds. A polite `expr_smile_social` leaves the eyes smooth |
+| `expr_lid_tighten` | Crow's feet and folds along the lower lids |
+| `expr_chin_frown` | Dimples on the chin |
+
+With [age](ageing.md) lasting lines appear, new ones open sooner, and an expression deepens the ones that are there. From about 50 on fine lines spread over the whole face. They run with the smile fold on the cheeks and lie level on the forehead.
 
 `human.skin.strain()` returns the same measure on the processor, one `Float32Array` for each LOD0 skin mesh. It holds three values for each vertex: pressure on lines across the face, pressure on lines that run down it, and the change of area.
 
@@ -83,13 +93,13 @@ human.setPose({ blood: { heat: .4, regions: { face: .6, neck: .5, chest: .4, arm
 human.setPose({ blood: { sunburn: .7 } });
 ```
 
-The flush comes in patches a few centimetres wide, since vessels do not open evenly. How much of it shows depends on the melanin above the vessels, which the light crosses twice: the same flush is red on fair skin, a warm brown on brown skin and hardly a change of colour on the darkest. Regions run into each other and lie right on every build. A figure measures them when a region or sunburn is first used, in about 0.4 s and 1.3 MB. [Hours of work and rest](sweat.md#hours-of-work-and-rest) give all of these values at any time.
+The flush comes in patches a few centimetres wide, since vessels do not open evenly. How much of it shows depends on the melanin above the vessels, which the light crosses twice: the same blush or flush is red on fair skin, a warm brown on brown skin and hardly a change of colour on the darkest. Where `blush` or `heat` already reddens a region, `regions` adds only what is missing. Regions run into each other and lie right on every build. A figure measures them when a region or sunburn is first used, in about 0.4 s and 1.3 MB. [Hours of work and rest](sweat.md#hours-of-work-and-rest) give all of these values at any time.
 
 `sampleBloodFlow` returns the state that the blood is heading for. It takes a named `emotion` or a `blend` with `intensity`, and `arousal`, `exertion`, `embarrassment`, `cold`, `heat` (warm surroundings) and `sunburn` from 0 to 1. With `regional: true` it also gives `regions`. `stepBloodFlow` ends in the same place however the time is divided.
 
 ## Skin tones
 
-Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, nail beds keep little of it on any skin. Palms and soles are much lighter than the back of a dark hand and hardly differ from a light one. The change runs softly along the palm side of the edges of the hand and over its heel. Broad patches of uneven tone are lighter and darker places of the same colour on dark skin.
+Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin, and so is `pallor`. Skin that an expression stretches pales a little, and skin that it gathers reddens. Knuckles and elbows darken with the melanin of the person, nail beds keep little of it on any skin. Palms and soles are much lighter than the back of a dark hand and hardly differ from a light one. The change runs softly along the palm side of the edges of the hand and over its heel. Broad patches of uneven tone are lighter and darker places of the same colour on dark skin.
 
 ## Veins
 
