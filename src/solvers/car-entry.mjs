@@ -82,12 +82,13 @@ function seatFirst(m, duck) {
     duck: through([[0, 0], [.5, .4], [1.2, 1], [2.2, 1], [2.9, 0]]),
     // Bring in the inner foot first. The other heel trails low outside
     // until the knee turns towards the sill, then rises to cross it.
+    // Its knee stays near the way that the hips face, so that the thigh keeps its shape.
     // Turning in the seat, one hand holds the door and the other lies on the leg.
     feet: {
       inner: { ankle: through([[0, down(hip.z + .02 + wide)], [1.2, down(hip.z + .02 + wide)], [1.42, [m.edge + .18, sill - .11, hip.z + .16]], [1.64, [m.edge + .16, sill + .08, .26]], [1.8, [m.edge + .04, sill + .12, .325]], [1.95, [.385, sill + .125, .38]], [2.09, [.285, sill + .105, .45]], [2.24, [.2, sill + .025, .59 * m.size]], [2.42, step], [2.6, step], [3, m.end.inner]]),
         pitch: through([[0, 0], [1.4, 0], [1.8, 6], [2.4, 0], [2.6, 0], [3, m.end.pitch.inner]]), yaw: through([[0, -80], [1.45, -80], [1.85, -80], [2.02, -70], [2.2, -36], [2.5, -10], [3, m.end.yaw.inner]]), knee: through([[0, -84], [1.45, -80], [1.75, -60], [2.05, -48], [2.3, -32], [3, m.end.knee.inner]]) },
       outer: { ankle: through([[0, down(hip.z + .02 - wide)], [1.4, down(hip.z + .02 - wide)], [1.82, [m.edge + .255, sill - .23, .005]], [2.12, [m.edge + .23, sill - .102, .14]], [2.39, [m.edge + .14, sill + .114, .31]], [2.61, [m.edge - .07, sill + .125, .45]], [2.9, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .14]], [3.2, m.end.outer]]),
-        pitch: through([[0, 0], [1.95, 0], [2.35, 4], [3.2, m.end.pitch.outer]]), yaw: through([[0, -86], [2, -80], [2.6, -42], [3.2, m.end.yaw.outer]]), knee: through([[0, -84], [1.8, -78], [2.6, -30], [3.2, m.end.knee.outer]]) },
+        pitch: through([[0, 0], [1.95, 0], [2.35, 4], [3.2, m.end.pitch.outer]]), yaw: through([[0, -86], [2, -80], [2.6, -42], [3.2, m.end.yaw.outer]]), knee: through([[0, -84], [1.6, -78], [1.9, -52], [2.15, -28], [2.6, -16], [3.2, m.end.knee.outer]]) },
     },
     hands: { inner: [{ to: .85, is: 'frame', via: { swing: .7 } }, { from: 1.2, to: 1.72, is: 'pull', swing: .6, via: { by: [0, -.02, .05], swing: .7 } }, { from: 2.27, to: 2.35, is: 'rim', hour: 40 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: .1, is: 'free' }, { from: .55, to: 1.6, is: 'thigh', down: .8, wing: [.15, -.05], via: { by: [.25, .1, .05], swing: 1.2 } }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [3.62, 0], [4.37, 1]]),
