@@ -115,6 +115,11 @@ function bendWrist(t, { bend, forearmAxis, handAxis, length }, shift) {
   return angle;
 }
 
+// How far a forearm or its hand is turned or bent, in radians. The correction grows from
+// the first bit of it: the light would jump if it waited for a turn large enough to see.
+const turnOf = ({ total, elbow, bend }) => Math.max(Math.abs(total), Math.abs(elbow), bend);
+const isTurned = info => turnOf(info) > 1e-5;
+
 // Measure current pronation/supination axial twist across upperarm -> lowerarm -> hand
 // from any posing path (setPose, hand-ik, lap-hands, arm-motion, touch).
 export function measureForearmTwist(skeleton, side) {
@@ -1077,7 +1082,7 @@ export function createMuscleTissue(figure, options = {}) {
     const twistEnabled = twistOpt !== false;
     const twistSides = typeof twistOpt === 'object' && Array.isArray(twistOpt.sides) ? twistOpt.sides : ['left', 'right'];
     const twistData = twistEnabled ? distributeForearmTwist(skeleton, { sides: twistSides }) : null;
-    const twistActive = twistEnabled && twistData && Object.values(twistData).some(d => Math.abs(d.total) > 0.015 || Math.abs(d.elbow) > 0.015 || d.bend > 0.015);
+    const twistActive = twistEnabled && twistData && Object.values(twistData).some(isTurned);
 
     // 2. Muscle tension activations
     const muscleOpt = state.muscleTension;
@@ -1239,20 +1244,21 @@ export function createMuscleTissue(figure, options = {}) {
           const info = twistData[sideName];
           const verts = forearmVerts[sideIdx];
           if (!info || !verts.length) continue;
-          if (Math.abs(info.total) < 0.015 && Math.abs(info.elbow) < 0.015 && info.bend < 0.015) continue;
+          if (!isTurned(info)) continue;
 
           const { total, elbow, elbowPos, wristPos, forearmAxis, handAxis, bend, bendAxis, helperTwists } = info;
           const s = sideIdx === 0 ? 'l' : 'r';
           // The turn that each kind of joint carries now, by `forearmKind`.
           const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
 
+          const rebuilt = smoothstep(turnOf(info), 0, 0.1);
           for (const { i, t, mask } of verts) {
             ensureSampled(i);
             const targetTwist = forearmTwistProfile(t, total).twist, bent = bendWrist(t, info, vShift);
 
             // Morphed local vertex position before skinning (matches SkinnedMesh.getVertexPosition).
             if (isCloth || t < 0.8) Mesh.prototype.getVertexPosition.call(mesh, i, vBind);
-            else vBind.copy(restPoint(i));
+            else Mesh.prototype.getVertexPosition.call(mesh, i, vBind).lerp(restPoint(i), rebuilt);
 
             vTarget.set(0, 0, 0);
             restNormal(i, vRestN);
@@ -1356,7 +1362,8 @@ export function createMuscleTissue(figure, options = {}) {
         for (const { i, weight } of seatVerts) {
           ensureSampled(i);
           const px = after[3 * i], py = after[3 * i + 1], pz = after[3 * i + 2];
-          if (py > hipY + 0.025 * thighLen) continue;
+          const topFade = 1 - smoothstep(py - hipY, 0, 0.05 * thighLen);
+          if (!topFade) continue;
           const along = px * fwd.x + pz * fwd.z;
           if (along > frontLimit + 0.06 * thighLen || along < backLimit - 0.06 * thighLen) continue;
 
@@ -1365,7 +1372,7 @@ export function createMuscleTissue(figure, options = {}) {
           const h = py - seatSurfaceY;
           // Behind the knee the skin and cloth of the lower leg hang past the seat.
           const hanging = smoothstep(along, frontLimit - 0.25 * thighLen, frontLimit - 0.1 * thighLen) * smoothstep(-h, 0.006, 0.02);
-          const zoneW = weight * seatedShare * frontFade * backFade * (1 - hanging);
+          const zoneW = weight * seatedShare * frontFade * backFade * topFade * (1 - hanging);
           if (zoneW < 1e-4) continue;
 
           const xCoord = px * leftAxis.x + pz * leftAxis.z;
@@ -1387,8 +1394,10 @@ export function createMuscleTissue(figure, options = {}) {
 
           // Blend vertical result; enforce strict zero seat-plane penetration when inside seat zone!
           let newH = lerp(h, hFlat, zoneW);
-          if (h < 0 && frontFade > 0.2 && weight > 0.45 && hanging < 0.01) {
-            newH = Math.max(0, newH);
+          if (newH < 0) {
+            // Grows as the thighs come down, or all that hangs past the seat would jump up at once.
+            const carried = smoothstep(seatedShare, 0, 0.5) * smoothstep(frontFade, 0, 0.2) * smoothstep(weight, 0, 0.45) * (1 - smoothstep(hanging, 0, 0.25));
+            newH *= 1 - carried;
           }
           const dy = newH - h;
 
@@ -1454,17 +1463,22 @@ export function createMuscleTissue(figure, options = {}) {
       }
       if (!anyMoved) continue;
 
-      // Mark 1-ring vertices around moved triangles for localized normal transport.
-      const around = moved.slice();
-      const touchedTris = [];
+      // The light turns at the corners of every triangle that moved, on both sides of a seam.
+      // Each of them takes all the triangles round it: with only those that moved, the light
+      // would jump when one more sets in.
+      const turning = new Uint8Array(count), around = moved.slice();
       for (let f = 0; f < activeTris.length; f += 3) {
         const a = activeTris[f], b = activeTris[f + 1], c = activeTris[f + 2];
-        if (moved[a] || moved[b] || moved[c]) {
-          ensureSampled(a);
-          ensureSampled(b);
-          ensureSampled(c);
-          around[a] = around[b] = around[c] = 1;
-          touchedTris.push(a, b, c);
+        if (moved[a] || moved[b] || moved[c]) turning[weld[a]] = turning[weld[b]] = turning[weld[c]] = 1;
+      }
+      const touchedTris = [];
+      for (let f = 0; f < activeTris.length; f += 3) {
+        const corners = [activeTris[f], activeTris[f + 1], activeTris[f + 2]];
+        if (!corners.some(i => turning[weld[i]])) continue;
+        touchedTris.push(...corners);
+        for (const i of corners) {
+          ensureSampled(i);
+          if (turning[weld[i]]) around[i] = 1;
         }
       }
 
