@@ -2,7 +2,7 @@
 import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { baseGeometry, copyShape, mountGeometry, ownNow, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -483,7 +483,6 @@ export function skinFit(figure, lasts) {
     }
   }
   function own(mesh) {
-    ownNow(mesh);
     const source = mesh.geometry, geometry = shareGeometry(source);
     geometry.groups = source.groups.map(group => ({ ...group }));
     geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
@@ -516,8 +515,8 @@ export function skinFit(figure, lasts) {
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
         tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
     }
-    const copy = { source, geometry, changes, ranges: runs(changes.map(({ i }) => i), 200) };
-    mountGeometry(mesh, geometry, source, (active, below) => {
+    const copy = { geometry, changes, ranges: runs(changes.map(({ i }) => i), 200) };
+    copy.layer = mountGeometry(mesh, geometry, source, (active, below) => {
       drawShape(copy, active, below);
       if (mesh.geometry === geometry) follow(mesh);
       return [...copy.ranges, ...below];
@@ -526,12 +525,12 @@ export function skinFit(figure, lasts) {
     return copy;
   }
 
-  function versions({ source: { attributes: { position, normal } } }) {
+  function versions({ layer: { source: { attributes: { position, normal } } } }) {
     return [position.data?.version ?? position.version, normal.data?.version ?? normal.version];
   }
 
   function drawShape(copy, active, below = []) {
-    const { source, geometry, changes } = copy, { position, normal } = geometry.attributes, ranges = [...copy.ranges, ...below];
+    const { layer: { source }, geometry, changes } = copy, { position, normal } = geometry.attributes, ranges = [...copy.ranges, ...below];
     copyShape(geometry, source, ranges);
     if (active) for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
       const f = past[side], t = past[side + 2];
@@ -561,7 +560,7 @@ export function skinFit(figure, lasts) {
   }
 
   function dispose() {
-    for (const [mesh, { source, geometry }] of copies) {
+    for (const [mesh, { layer: { source }, geometry }] of copies) {
       releaseShared(geometry, source);
       follow(mesh);
     }

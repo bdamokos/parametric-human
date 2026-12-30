@@ -5,7 +5,7 @@ import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
 import { kneePads } from './knee-pads.mjs';
 import { kneecap } from './kneecap.mjs';
-import { ownLater, ownNow, shapeChanged } from './own-geometry.mjs';
+import { ownBelow, shapeChanged } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
 import { straightLegs } from './seated.mjs';
 import { runs, upload } from './upload.mjs';
@@ -165,11 +165,10 @@ export function knees(figure, meshes, take) {
   const bind = straightLegs(figure);
   const legs = ['l', 'r'].map(side => legOf(figure.bones, bind, side, mm));
   const weights = meshes.map(mesh => mesh.morphTargetInfluences.slice());
-  for (const mesh of meshes) ownLater(mesh, take);
   let skin;
   function prepare() {
     if (skin) return;
-    const geometries = meshes.map(ownNow);
+    const geometries = meshes.map(mesh => ownBelow(mesh, take));
     const solve = kneePads();
     const fitted = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
     skin = legs.map(leg => leg.prepare(meshes, geometries, fitted, solve));

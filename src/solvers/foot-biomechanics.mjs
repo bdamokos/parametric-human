@@ -5,7 +5,7 @@ import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { motionStates } from '../shared/cloth.mjs';
 import { isAdult } from '../shared/grown.mjs';
-import { baseGeometry, copyShape, dents, faces, mountGeometry, ownNow, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, dents, faces, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { runs, upload } from '../shared/upload.mjs';
@@ -29,7 +29,6 @@ function readState(given = {}, side) {
 
 // What turns the points of one mesh into numbers for the graphics card.
 function surface(mesh, tables, follow) {
-  ownNow(mesh);
   const source = mesh.geometry, geometry = shareGeometry(source), { position, normal } = source.attributes;
   geometry.groups = source.groups.map(group => ({ ...group }));
   geometry.drawRange = { ...source.drawRange };
@@ -77,6 +76,7 @@ function surface(mesh, tables, follow) {
   const ranges = runs(points.map(({ i }) => i), 200);
   let key;
   const drawShape = (key, below) => {
+    const { source } = layer;
     if (below) copyShape(geometry, source, below);
     const { position: to, normal: turned } = geometry.attributes, after = key && at(key);
     const { position, normal } = source.attributes;
@@ -119,7 +119,7 @@ function surface(mesh, tables, follow) {
     });
     for (const attribute of [to, turned]) for (const list of [ranges, below ?? []]) upload(attribute, list);
   };
-  mountGeometry(mesh, geometry, source, (active, below) => {
+  const layer = mountGeometry(mesh, geometry, source, (active, below) => {
     drawShape(active ? key : undefined, below);
     if (mesh.geometry === geometry) follow(mesh);
     return [...ranges, ...below];

@@ -69,18 +69,22 @@ export function* geometriesBelow(geometry) {
   while (layers.has(geometry)) yield geometry = layers.get(geometry).source;
 }
 
-// A mesh may wait with points of its own until something first moves them, by way of
-// `take`. Whoever lays a layer over it asks for them first, so that they come below.
-const waiting = new WeakMap();
-export const ownLater = (mesh, take) => waiting.set(mesh, { take });
-export function ownNow(mesh) {
-  const own = waiting.get(mesh);
-  if (own && !own.geometry) {
-    own.take(mesh);
-    own.geometry = mesh.geometry;
-    if (!layers.has(own.geometry)) above.set(own.geometry, new Set());
+// Give a mesh points of its own by way of `take`, below the layers that lie on it
+// already, and return them. A layer reads what it lies on from its `source`.
+export function ownBelow(mesh, take) {
+  const top = mesh.geometry, base = mesh.geometry = baseGeometry(top);
+  take(mesh);
+  const own = mesh.geometry, over = new Set();
+  if (base !== top) mesh.geometry = top;
+  for (let layer = layers.get(top); layer; layer = layer.below) {
+    const { userData } = layer.geometry;
+    if (userData.fullPosition && userData.fullPosition === base.userData.fullPosition) userData.fullPosition = own.userData.fullPosition;
+    if (layer.source !== base) continue;
+    layer.source = own;
+    over.add(layer);
   }
-  return own?.geometry;
+  above.set(own, over);
+  return own;
 }
 
 export function mountGeometry(mesh, geometry, source, refresh) {
@@ -94,6 +98,7 @@ export function mountGeometry(mesh, geometry, source, refresh) {
   layer.on = true;
   layer.refresh = refresh;
   mesh.geometry = geometry;
+  return layer;
 }
 
 // `ranges` lists what changed as [start, count] in array elements. What the face and
@@ -154,6 +159,7 @@ export function whatIsLeft(geometry) {
 // template still owns first.
 function freeShared(geometry, source) {
   freed.set(geometry, source);
+  source = whatIsLeft(source);
   if (geometry.index === source.index) geometry.index = null;
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (attribute === source.attributes[name]) delete geometry.attributes[name];
