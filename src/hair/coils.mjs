@@ -695,6 +695,20 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare = 0
   yield;
   behindEars(hair, fit, body, low, random);
   yield;
+  // One lock on each side always grows halfway between the brow and the
+  // temple and frames the face. Dyed stripes run down these two.
+  const framing = generator(263);
+  for (const side of [-1, 1]) {
+    const size = radius * scale, { path, length, facing } = hang(fit, body, framing, {
+      turn: side * PI / 4, t: .9, fall: .96 * side, tip: tip(1) + 12 * framing(), flare, short,
+      volume: .6 * (volume + 6), clear: .6 * (16 + 1.3 * size), rest: (low || !hair.cards ? 1 : 1.3) * size + 5,
+    });
+    ringlet(hair, low, framing, path, {
+      length, radius: size, pitch: (low || !hair.cards ? 4.9 : 6.1) * size, band: 1.17 * size,
+      key: side < 0 ? 4 : 9, facing, trail: true, stretch: short ? .48 : .24, core: true,
+    });
+  }
+  yield;
   // The locks draping over opposite shoulders part over the spine.
   // A few from either side cross the join and fall down the middle.
   if (hair.cards && !low) {

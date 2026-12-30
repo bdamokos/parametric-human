@@ -54,6 +54,20 @@ for (const file of files) {
     });
   });
 
+  // Chance places the other locks, so a stripe could miss them all.
+  test(file + ' a stripe runs down a curl on each side of the face', () => {
+    for (const id of ['curly_bob', 'long_curls']) wear({ id, color: '#3a241b', dye: { kind: 'stripes', color: '#2040d0' } }, (human, name) => {
+      for (const [lod, meshes] of human.lod.entries()) {
+        const { position, color } = meshes.find(m => m.isSkinnedMesh && m.userData.groom && m.geometry.attributes.uv).geometry.attributes;
+        for (const side of [-1, 1]) {
+          const heights = [];
+          for (let i = 0; i < color.count; i++) if (side * position.getX(i) > 0 && color.getZ(i) > 2 * color.getX(i)) heights.push(position.getY(i));
+          assert.ok(Math.max(...heights) - Math.min(...heights) > .1, name + ' has no stripe down its ' + (side < 0 ? 'right' : 'left') + ' side at level ' + lod);
+        }
+      }
+    });
+  });
+
   test(file + ' loose partings open down to the scalp', () => {
     for (const hair of ['side_part', 'short', 'long', 'bob']) wear(hair, (human, name) => {
       const crown = human.lod[0].find(m => m.userData.parting), solid = still(crown), ray = new Raycaster(), { centre } = crown.userData.groom;
