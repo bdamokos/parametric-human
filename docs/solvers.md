@@ -4,6 +4,19 @@ Import from `parametric-human/solvers`. Kinematic solvers use world metres and r
 
 Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names](../CONTRACT.md#rig). They calibrate from inverse binds to accommodate bent elbows and arbitrary bone roll. They write local rotations and, for walking, chair transfers and whole-body reach, pelvis position.
 
+`parametric-human/solvers` loads every solver. Six of the most used also have a smaller entry with the same functions:
+
+| Entry | Functions | Needs Three.js |
+| --- | --- | --- |
+| `parametric-human/solvers/hand-ik` | `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `gripTarget` | Yes |
+| `parametric-human/solvers/whole-body-ik` | `solveWholeBodyReach` | Yes |
+| `parametric-human/solvers/footstep` | `planFootsteps`, `evaluateLocomotionPose`, `measureLegs`, `measureLegLength`, `walkDuration`, `plateauSpeed` | Yes |
+| `parametric-human/solvers/grip` | `solveGrip` | No |
+| `parametric-human/solvers/load` | `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets` | No |
+| `parametric-human/solvers/rigid-motion` | `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry` | No |
+
+The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also run in a module Web Worker without an import map.
+
 | Function | Purpose |
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
