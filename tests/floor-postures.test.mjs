@@ -289,13 +289,13 @@ test('a skirt starts down as it hangs, with the hands outside', { skip }, async 
 test('legs that swing stay in a pleated skirt, and a hand that leaves the thigh stays out of it', { skip }, async () => {
   const human = await figure('male', { wardrobe: ['basic_top', 'pleated_skirt', 'court_sneaker'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   const { index, attributes: { skinIndex } } = skin.geometry, bone = i => human.skeleton.bones[skinIndex.getX(i)].name, leg = Uint8Array.from({ length: skinIndex.count }, (_, i) => /^(pelvis|thigh|calf)/.test(bone(i)) ? 1 : 0);
-  const palms = [...new Set(index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(bone(i))).filter((_, n) => !(n % 9));
+  const palms = [...new Set(index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(bone(i))).filter((_, n) => !(n % 9)), worn = human.lod[0].filter(mesh => /^(Human_skin|Garment_)/.test(mesh.material.name));
   for (const [name, plan] of [['up', floorToStand(human, { from: 'cross_legged' })], ['down', standToFloor(human, { to: 'cross_legged' })]]) {
     for (let time = .7; time < 5; time += .1) {
       plan.sample(time);
       human.root.updateMatrixWorld(true);
-      const out = showing(skirt, [skin], (mesh, i) => mesh === skin ? leg[i] : 1);
-      assert.ok(out < 20, `${name} at ${time} s: ${out} cm² of the legs show through the skirt`);
+      const out = showing(skirt, [skin], (mesh, i) => mesh === skin ? leg[i] : 1, undefined, worn);
+      assert.ok(out < 15, `${name} at ${time} s: ${out} cm² of the legs show through the skirt`);
       if (name === 'down' || time < 2.45 || time > 3.4) continue;
       const cloth = Array.from({ length: skirt.geometry.attributes.position.count }, (_, i) => skirt.getVertexPosition(i, new Vector3()).applyMatrix4(skirt.matrixWorld));
       const caught = palms.filter(i => wrapped(cloth, skirt.geometry.index.array, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld)));

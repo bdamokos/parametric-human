@@ -33,15 +33,16 @@ function scan(points, index, [u, v, d, sign], use, beyond, least = beyond ? 0 : 
 
 // The area in square centimetres where `body` stands out of `cloth` by .7 to 30 mm.
 // `parts` gives a vertex the part of the body it belongs to, from 1: an arm in
-// front of the cloth hides it without coming through, and so does a hand, 0.
-export function showing(cloth, body, parts, from = views) {
+// front of the cloth hides it without coming through, and so does a hand, 0. With `all`
+// that is drawn, only what nothing else hides counts, be it an arm or a fold seen from inside.
+export function showing(cloth, body, parts, from = views, all = []) {
   let count = 0;
   const top = placed(cloth), under = body.map(placed);
   for (const view of from) {
-    const over = scan(top, cloth.geometry.index.array, view, () => true);
+    const over = scan(top, cloth.geometry.index.array, view, () => true), first = all.map(mesh => scan(placed(mesh), mesh.geometry.index.array, view, () => true, null, -1));
     for (const [i, mesh] of body.entries()) for (const [key, { depth, id }] of scan(under[i], mesh.geometry.index.array, view, j => parts(mesh, j), over)) {
       const sheet = over.get(key), out = (depth - sheet.depth) * sheet.front;
-      if (out > .0007 && out < .03 && parts(mesh, id) && parts(mesh, id) === parts(cloth, sheet.id)) count++;
+      if (out > .0007 && out < .03 && parts(mesh, id) && parts(mesh, id) === parts(cloth, sheet.id) && first.every(seen => !(seen.get(key)?.depth > depth + 1e-6))) count++;
     }
   }
   return count * step * step * 1e4;
