@@ -12,12 +12,13 @@ import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { patternTiles } from './skin/patterns.mjs';
 import { divideOf, sealSkin, skinFields } from './skin/fields.mjs';
+import { rising } from './skin/flush-tint.mjs';
 import { paintTiles, planTiles, sheetParts, tileShader } from './skin/tiles.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { flushLayer, skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
-import { bloodClouds, bloodSeen, cloudy, lightReach, pigments, veinTint } from './skin/tone.mjs';
+import { bloodClouds, cloudy, lightReach, lossSeen, pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
 import { anyLarge, paintPatches, sheenUniforms } from './skin/extra.mjs';
 import { bareSpots, hairTest, hornLayer, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
@@ -178,6 +179,8 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
     skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, (.07 + .3 * dry) * bloodClouds(tone.melanin)) },
     skinCloud: { value: new Vector3(...cloudy(tone.melanin)) },
+    // What blood absorbs that rises into this skin.
+    skinRise: { value: new Vector3(...rising(tone.melanin)) },
     // Sun spots, then tendons on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, (years?.hands ?? 0) * flat) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
@@ -189,7 +192,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     skinPattern: { value: null }, skinCrease: { value: null }, skinDivide: { value: null },
     skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
-  const rich = [], layers = [], flush = new Float32Array(ZONES.length + 1), seen = bloodSeen(tone.melanin);
+  const rich = [], layers = [], flush = new Float32Array(ZONES.length + 1), drained = Math.min(1, lossSeen(tone.melanin) / lossSeen(.7));
   const zones = new Map(), bloodNow = () => [...uniforms.skinBlood.value.toArray(), ...flush].join();
   // The mesh keeps the shape of the base, but the joints have moved with the identity.
   const joints = new Map(skeleton.bones.map(({ name }, i) => {
@@ -334,11 +337,11 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     update(entry) {
       cover();
       Object.assign(flow, bloodFlow(entry.blood));
-      uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .25 * flow.pallor, 1);
+      uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .21 * drained * flow.pallor, drained);
       flush.fill(0);
-      // The heat of a pose already reddens face, neck and chest, so there a region adds only what is missing.
-      for (const [region, value] of Object.entries(flow.regions)) for (const zone of FLUSH_REGIONS[region]) flush[ZONES.indexOf(zone)] = .85 * seen * value * (['face', 'neck', 'chest'].includes(region) ? 1 - .6 * flow.heat : 1);
-      flush[ZONES.length] = 1.75 * seen * flow.sunburn;
+      // The heat of a pose already reddens face, neck and chest, and a blush the face, so there a region adds only what is missing.
+      for (const [region, value] of Object.entries(flow.regions)) for (const zone of FLUSH_REGIONS[region]) flush[ZONES.indexOf(zone)] = .64 * value * (['face', 'neck', 'chest'].includes(region) ? 1 - .6 * flow.heat : 1) * (region === 'face' ? 1 - .5 * flow.blush : 1);
+      flush[ZONES.length] = 1.3 * flow.sunburn;
       if (rich.length && flush.some(Boolean)) zoned();
       // Heat brings sweat, which gathers where the skin is oily.
       uniforms.skinWet.value.y = sheen + .9 * flow.heat;

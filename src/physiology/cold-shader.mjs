@@ -4,7 +4,7 @@
 // Hairs stand 2 to 2.6 mm apart on arms and legs (14 to 32 follicles per cm2, Otberg
 // et al. 2004, J Invest Dermatol 122:14). The muscle at each pulls up a mound about 2 mm
 // wide and a few tenths high, with a small dip where the hair comes out.
-import { BLOOD } from '../skin/tone.mjs';
+import { BLOOD, lossSeen } from '../skin/tone.mjs';
 import { coldReader } from './cold-map.mjs';
 
 const { exp } = Math;
@@ -17,9 +17,6 @@ const SPENT = [.5, .24, -.2];
 // Most blood that closed vessels take from the skin, that then stands in it, and the share of
 // the red that stays away while it does.
 const LOST = .24, POOLED = .85, LEFT = .65;
-
-/** How well the loss of blood shows under this much melanin. */
-export const lossSeen = melanin => .42 + .58 * exp(-.5 * melanin);
 
 /** What cold does to a colour, per channel, where it shows fully: the same sum as in the shader. */
 export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) => exp(ends * lossSeen(melanin) * (LOST * pallor * (1 - (1 - LEFT) * cyanosis) * oxygen - POOLED * cyanosis * (SPENT[k] + .15 * oxygen))));

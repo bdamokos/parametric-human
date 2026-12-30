@@ -62,7 +62,7 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
-    heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
+    heat: min(1.1, .32 + .68 * cheek + .2 * forehead + .25 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: ((.055 * under + .05 * corner + .035 * lids) * eyeTone + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
       - .035 * melanin * crown + .08 * melanin * (.5 - red) * mouth * (1 - dark)
       + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + (flat ? .03 : .04) * rim),
