@@ -155,20 +155,29 @@ export function planBedTransfer(human, options = {}) {
   // Choose its height above the mattress first. Of the two points at that
   // height take the one towards the foot of the bed.
   const rests = {}, leaving = {}, chain = armChain.rig(skeleton);
-  function plant(side, up) {
+  function plant(side, up, over) {
     const near = side === lower, s = side[0];
-    const wrist = near ? point(.092, .05, -.60) : point(.15, .035, -.3);
+    const wrist = near ? point(.07, .05, -.7) : point(.14, .035, -.28);
     const target = { position: wrist, palmNormal: new Vector3(0, -1, 0), fingerDir: new Vector3(dir, 0, near ? -.65 : .9) };
-    if (!near) {
+    // Both hands end flat, with the elbow out in front of the chest or behind the lower
+    // shoulder. The lower one gets there from its first pose while the trunk comes up.
+    function lean(first) {
       target.elbowFixed = true;
-      target.elbowPole = point(.14, .48, -.3);
+      target.elbowPole = near ? point(.55, .3, -.1) : point(.14, .48, -.3);
+      if (near) target.fingerDir.set(dir * .8, 0, -1).normalize();
+      if (first) {
+        target.elbowPole.lerpVectors(first.elbow, target.elbowPole, over);
+        target.fingerDir.lerpVectors(first.fingers, target.fingerDir, over);
+        target.palmNormal.lerpVectors(first.palm, target.palmNormal, over);
+      }
       for (let i = 0; i < 2; i++) {
         solveHandChain(skeleton, side, target, { spine: false });
         wrist.y += surface - bottom('hand_' + s).bed;
       }
       solveHandChain(skeleton, side, target, { spine: false });
-      return;
+      return target;
     }
+    if (!near || over === 1) return lean();
     const g = armChain.request(chain[s], target);
     armChain.setup(chain, [g], false);
     g.radius = .073 * g.length;
@@ -201,16 +210,22 @@ export function planBedTransfer(human, options = {}) {
       g.position.y += surface - bottom('hand_' + s).bed;
       place();
     }
+    if (over) {
+      const hand = bones['hand_' + s], { palm } = handModel(skeleton, side);
+      wrist.copy(at(hand));
+      return lean({ elbow: at(bones['lowerarm_' + s]), palm: palm.normal.clone().transformDirection(hand.matrixWorld),
+        fingers: palm.along.clone().transformDirection(hand.matrixWorld) });
+    }
   }
 
-  const stop = { [lower]: 3.04, [upper]: 2.77 };
+  const stop = { [lower]: 3.4, [upper]: 2.72 };
 
   // The farther knee comes up before the pelvis turns. The shoulder girdle
   // follows the pelvis, with the lower arm already clear of the rolling hip.
   function transfer(t, fitting = false) {
     const turn = ramp(t, .55, lateral), pelvis = ramp(t, .42, lateral - .14);
     const draw = ramp(t, .06, 1.28);
-    const lift = ramp(t, lateral + .28, 4.12), lapTime = ramp(t, 3.35, seated);
+    const lift = ramp(t, lateral + .33, 4), lapTime = ramp(t, 3.35, seated);
     const advance = ramp(t, lateral, 3.83), load = ramp(t, .98, lateral);
     const rollAngle = 90 * turn, initial = start?.joints ?? {};
     const rootPitch = mix(start?.root.pitch ?? -90, -90, turn) + 90 * lift;
@@ -220,15 +235,15 @@ export function planBedTransfer(human, options = {}) {
       const first = initial[name] ?? {};
       joints[name] = Object.fromEntries(Object.keys({ ...first, ...to }).map(k => [k, mix(first[k] ?? 0, to[k] ?? 0, w)]));
     };
-    blend('spine', { lean: 6 + 8 * Math.sin(lift * Math.PI), twist: dir * 10 * (1 - lift), side: -dir * 2.8 * (1 - lift) }, turn);
+    blend('spine', { lean: 6 + 8 * Math.sin(lift * Math.PI), twist: dir * 18 * (1 - lift), side: -dir * (1 - lift) }, turn);
     joints.pelvis = { twist: dir * (90 * pelvis - rollAngle) };
-    blend('head', { pitch: 8, yaw: dir * 16 * (1 - turn), tilt: dir * (20 * (1 - lift) - 16 * Math.sin(lift * Math.PI)) }, draw);
+    blend('head', { pitch: 12, yaw: dir * (16 * (1 - turn) + 5 * turn * (1 - lift)), tilt: dir * (42 * (1 - lift) - 16 * Math.sin(lift * Math.PI)) }, draw);
     for (const side of sides) {
       const s = side[0], near = side === lower;
       const sweep = ramp(t, lateral + (near ? 0 : .08), 2.92);
       const bend = near ? turn : draw;
-      blend('hip_' + s, { raise: mix(near ? 24 : 47, 86, sweep), abduct: mix(near ? 3.6 : -21, 0, sweep), twist: 0 }, bend);
-      blend('knee_' + s, { flex: mix(near ? 35 : 76, 69 + 17 * lift, sweep) }, bend);
+      blend('hip_' + s, { raise: mix(near ? 20 : 62, 86, sweep), abduct: mix(near ? 3.6 : -23, 0, near ? sweep : ramp(t, lateral, 2.6)), twist: 0 }, bend);
+      blend('knee_' + s, { flex: mix(near ? 32 : 72, 69 + 17 * lift, sweep) }, bend);
       blend('ankle_' + s, { flex: mix(near ? 37 : 27, 8, sweep) }, bend);
       // The near arm leads. Each hand rises beside the hip before it crosses.
       const first = near ? .08 : .3, reach = ramp(t, first, first + 1.28), cross = ramp(t, first + .4, first + 1.5);
@@ -258,9 +273,16 @@ export function planBedTransfer(human, options = {}) {
         const near = side === lower, off = stop[side];
         const release = ramp(t, off - .05, seated);
         if (t >= lateral && t < off + .16) {
-          plant(side, lift);
+          const hand = plant(side, lift, ramp(t, 2.65, 3.05));
           if (fitting && t === lateral) rests[side] = snapshot(arms[side]);
-          if (fitting && t === off) leaving[side] = snapshot(arms[side]);
+          if (fitting && t === off) {
+            // The upper hand lifts as it lets go, or the turning trunk would push it down.
+            if (!near) {
+              hand.position.y += .06 * L;
+              solveHandChain(skeleton, side, hand, { spine: false });
+            }
+            leaving[side] = snapshot(arms[side]);
+          }
           // Start carrying the hand only after unloading. Blending towards
           // a later pose too soon would push it down through the mattress.
           if (t > off) leaving[side](ramp(t, off, off + .16));
@@ -274,7 +296,7 @@ export function planBedTransfer(human, options = {}) {
     // Turning an arm also moves its shoulder cap. Settle again under
     // load so raising the shoulder doesn't lift the palm with it.
     let gap = bottom().bed - surface;
-    if (t >= lateral && t < stop[upper] && gap < 0) {
+    if (t >= lateral && t < stop[lower] && gap < 0) {
       move(new Vector3(0, -gap, 0));
       brace();
       gap = bottom().bed - surface;

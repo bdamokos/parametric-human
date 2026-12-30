@@ -109,6 +109,34 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
     }
   });
 
+  await t.test('the shins stay apart on the side, where the head hangs no more than a hand above the mattress', () => {
+    const shin = s => {
+      const [knee, ankle, toes] = ['calf_', 'foot_', 'ball_'].map(name => at(human, name + s));
+      return Array.from({ length: 13 }, (_, i) => i < 9 ? knee.clone().lerp(ankle, i / 8) : ankle.clone().lerp(toes, (i - 8) / 4));
+    };
+    for (let time = 1; time < side + 1; time += .1) {
+      see(time);
+      const right = shin('r');
+      const apart = Math.min(...shin('l').flatMap(p => right.map(q => p.distanceTo(q))));
+      assert.ok(apart > .13, `shins ${apart} m apart at ${time}s`);
+    }
+    see(side);
+    assert.ok(gaps(human, plan).bed.head < .1, 'head held up');
+  });
+
+  await t.test('the lower hand bears on the mattress until the trunk is nearly upright', () => {
+    let start;
+    for (const time of [side, side + .3, side + .6, side + .8, side + 1, side + 1.2]) {
+      see(time);
+      const wrist = at(human, 'hand_' + lower);
+      start ??= wrist;
+      assert.ok(Math.hypot(wrist.x - start.x, wrist.z - start.z) < .02, `lower hand slid by ${time}s`);
+      assert.ok(gaps(human, plan).bed['hand_' + lower] < .015, `lower hand off the mattress at ${time}s`);
+    }
+    const trunk = at(human, 'neck_01').sub(at(human, 'pelvis')).normalize();
+    assert.ok(trunk.y > .8, 'trunk still tipped when the hand lets go');
+  });
+
   await t.test('letting go with the lower hand does not bounce the hips off the mattress', () => {
     let previous, velocity;
     for (let frame = 0; frame <= 18; frame++) {
