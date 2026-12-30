@@ -77,6 +77,18 @@ function draw(now, moving) {
 }
 ```
 
+`present()` draws the best picture so far onto the canvas again. A finished picture stays until the next size has caught up.
+
+A page that wants its still at once can take the samples in a row, before it draws anything else:
+
+```js
+const still = new PausedRefinement(renderer, scene, camera, { wait: 0 });
+for (let i = 0; i < 24; i++) still.render(0);
+still.present();
+```
+
+Up to 40 samples taken this way all go into one picture at the size of the screen, as long as `samples` is higher than their number. The same time in every call keeps `seconds` from ending it early. After more samples the still goes on to the next size.
+
 `size` is the radius of a directional light in metres. `closeShadow(light, camera, meshes)` returns the edges of a shadow camera that fits a close picture, or `null` if it needs the whole map.
 
 ## Close pictures
