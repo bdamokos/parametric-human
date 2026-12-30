@@ -170,7 +170,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const knees = followKnees(mesh);
   return {
     update() { knees.update(); update(); },
-    afterPose() { knees.update(); afterPose(); knees.afterPose(); },
+    * afterPose() { knees.update(); yield* afterPose(); knees.afterPose(); },
     sit() { knees.update(); sit(); knees.afterPose(); },
     dispose,
   };
