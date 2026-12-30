@@ -42,6 +42,13 @@ export function bandCover(meshes, height) {
   };
 }
 
+// How far the elastic of a stocking raises the skin above it, and presses it in below its edge.
+function reliefAt(p, leg, outer) {
+  const depth = p.y - leg.top;
+  if (Math.abs(depth) > .027 || outer[leg.side]?.(p, leg.centre)) return 0;
+  return .00155 * hump(depth, .007, .013) - .00165 * hump(depth, -.005, .012);
+}
+
 function clothGeometry(points, normals, triangles, body, legs, pattern, outer, shown, tucked, hasNails) {
   const position = [], joints = [], weights = [], colors = [], welt = [], radial = [], rolls = [], faces = [], made = new Map();
   const seat = ['seat_l', 'seat_r'].flatMap(name => {
@@ -72,7 +79,9 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
       ? .00075 * hump(depth, .0015, .004) + .00035 * hump(depth, width - .001, .0025) : 0;
     const foot = 1 - smoothstep(p.y, ankle.y - .025, ankle.y + .015);
     const clearance = lerp(.00038, hasNails ? .0023 : .00055, foot);
-    p.addScaledVector(n, clearance + roll);
+    // Large triangles carry the raised skin above the edge down into the band.
+    const raised = pattern.compress ? lerp(reliefAt(q.fromArray(points, 3 * a), leg, outer), reliefAt(q.fromArray(points, 3 * b), leg, outer), t) : 0;
+    p.addScaledVector(n, Math.max(clearance + roll, raised + .0002));
     if (tucked) p.add(q.fromArray(tucked, 3 * a).multiplyScalar(1 - t)).add(q.fromArray(tucked, 3 * b).multiplyScalar(t));
     position.push(p.x, p.y, p.z);
     rolls.push(roll);
@@ -224,10 +233,8 @@ export function compressBand(body, { fitted, normals, ids, outer }, legs) {
   let moved, turned;
   for (let i = 0; i < position.count; i++) {
     p.fromArray(fitted, 3 * i);
-    const leg = legs[p.x >= 0 ? 0 : 1], depth = p.y - leg.top;
-    if (Math.abs(depth) > .027 || onArm(i) || outer[leg.side]?.(p, leg.centre)) continue;
-    const lift = .00155 * hump(depth, .007, .013) - .00165 * hump(depth, -.005, .012);
-    if (!lift) continue;
+    const leg = legs[p.x >= 0 ? 0 : 1], depth = p.y - leg.top, lift = reliefAt(p, leg, outer);
+    if (!lift || onArm(i)) continue;
     moved ??= new Float32Array(plain(position));
     turned ??= new Float32Array(plain(normal));
     n.fromArray(normals, 3 * ids[i]);

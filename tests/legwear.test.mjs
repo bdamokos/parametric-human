@@ -191,14 +191,14 @@ test('the waistband stays over the skin of a bent hip', { skip }, async () => {
   }
 });
 
-// Fault: the knit was cut from all of the skin, also from what shorts and trousers leave out under them. Where
-// they are cut close it came through both buttocks and the thighs, standing and far more on a seat.
 // The bone that carries most of a point.
 const boneOf = ({ skeleton, geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
   const k = [1, 2, 3].reduce((most, j) => skinWeight.getComponent(i, j) > skinWeight.getComponent(i, most) ? j : most, 0);
   return skeleton.bones[skinIndex.getComponent(i, k)].name;
 };
 
+// Fault: the knit was cut from all of the skin, also from what shorts and trousers leave out under them. Where
+// they are cut close it came through both buttocks and the thighs, standing and far more on a seat.
 test('shorts and trousers lie over leggings in every bend', { skip }, async () => {
   registerLegwear();
   const sit = legs => figure => figure.setPose(planSitting(figure, { seat: .45, seed: 1, legs }).pose);
@@ -229,6 +229,34 @@ test('shorts and trousers lie over leggings in every bend', { skip }, async () =
       }
       figure.dispose();
     }
+  }
+});
+
+// Faults: the elastic raised the skin above it, and on the large faces of the shin also in the band, where patches of
+// skin lay over the knit. The band was eased like a knit that covers the knee, and stayed where it was when the calf and
+// the thigh pushed the skin out of one another.
+test('the band of knee-high stockings stays over the skin', { skip }, async () => {
+  registerLegwear();
+  const step = .002, bent = flex => ({ joints: Object.fromEntries(['l', 'r'].flatMap(side => [['hip_' + side, { raise: Math.min(flex, 90) }], ['knee_' + side, { flex }]])) });
+  for (const family of ['female', 'male']) {
+    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['knee_high_stockings'] });
+    const parts = [0, 1].map(level => {
+      const knit = worn(figure, level), body = skin(figure, level), heights = new Map([knit, body].map(mesh => [mesh, mesh.geometry.attributes.position.array.filter((_, k) => k % 3 === 1)]));
+      return { knit, body, heights, top: heights.get(knit).reduce((a, b) => Math.max(a, b)) };
+    });
+    for (const flex of [0, 90, 120]) {
+      figure.setPose(bent(flex));
+      figure.root.updateMatrixWorld(true);
+      for (const [level, { knit, body, heights, top }] of parts.entries()) for (const from of [[0, 0, 1], [0, 0, -1], [1, 0, 0]]) {
+        const use = (mesh, i) => Math.abs(heights.get(mesh)[i] - top) < .06, own = eye([knit], from, { step, use });
+        const through = [...eye([knit, body], from, { step, use })].filter(([key, { mesh, near }]) => {
+          const band = own.get(key);
+          return mesh === body && band?.outer && heights.get(knit)[band.id] > top - .03 && near < band.near + .004;
+        }).length * step ** 2 * 1e6;
+        assert.ok(through <= 20, `${family}, level ${level}, knee ${flex}: ${Math.round(through)} mm2 of skin from ${from}`);
+      }
+    }
+    figure.dispose();
   }
 });
 
