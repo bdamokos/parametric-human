@@ -118,8 +118,8 @@ function freePath(line, end, curl, amount, lips, contact, { over = 0, shy = 0 } 
   const start = line[2], tip = line[4], along = tip.clone().sub(start), length = along.length();
   along.normalize();
   const up = vec(0, along.z, -along.y);
-  const a = start.clone().add(vec(over < 0 ? .35 * end.x : 0, -13, -2.6));
-  const b = end.clone().add(vec((over < 0 ? -.4 : -.55) * end.x, 11 - 6 * Math.abs(curl), clamp(-9 - end.z, -7, 7) - 5 * curl));
+  const a = start.clone().add(vec(over ? .35 * end.x : 0, -13, -2.6));
+  const b = end.clone().add(vec((over < 0 ? -.4 : over ? -.2 : -.55) * end.x, 11 - 6 * Math.abs(curl), clamp(-9 - end.z, -7, 7) - 5 * curl));
   const curve = new CubicBezierCurve3(start, a, b, end);
   // Height of the original fourth joint above the chord. Remove the old bend
   // before laying the transverse sections perpendicular to the new one.
@@ -136,8 +136,9 @@ function freePath(line, end, curl, amount, lips, contact, { over = 0, shy = 0 } 
   function measure(points) {
     const most = Array(Math.floor(length / STEP) + 1).fill(0);
     for (const p of points) {
-      const far = Math.max(0, length - offset.subVectors(p, start).dot(along)) / STEP, i = Math.round(far);
-      if (i < most.length) most[i] = Math.max(most[i], Math.abs(p.x));
+      const far = Math.max(0, length - offset.subVectors(p, start).dot(along)) / STEP, first = Math.floor(far);
+      // A point counts less for the farther of its two places, so none jumps from one to the next.
+      for (const i of [first, first + 1]) if (i < most.length) most[i] = Math.max(most[i], Math.abs(p.x) * ease(1, .5, Math.abs(far - i)));
     }
     for (let i = 1; i < most.length; i++) most[i] = Math.max(most[i], .97 * most[i - 1]);
     wide = most.map((v, i) => .25 * (most[i - 1] ?? v) + .5 * v + .25 * (most[i + 1] ?? v));
@@ -149,7 +150,7 @@ function freePath(line, end, curl, amount, lips, contact, { over = 0, shy = 0 } 
     // The part outside the lips is no longer compressed by the incisors.
     // Restore some thickness there, keeping the very end on the same path.
     const free = ease(.5, .92, t) * ease(-10, -18, end.y);
-    const rise = (offset.dot(up) - h * Math.min(t / bend, (1 - t) / (1 - bend))) * (1 + (.42 + .3 * aside * (1 - Math.abs(curl))) * free);
+    const rise = (offset.dot(up) - h * Math.min(t / bend, (1 - t) / (1 - bend))) * (1 + ((over > 0 ? .15 : .42) + .3 * aside * (1 - Math.abs(curl))) * free);
     curve.getPoint(t, centre);
     curve.getTangent(t, tangent);
     const norm = Math.hypot(tangent.y, tangent.z) || 1;
@@ -231,8 +232,13 @@ function bendTongue(figure, meshes, world, local, deform, line) {
 function settle(points, lip, amount, front, shy) {
   const edge = lip(0, 'at');
   let gap = 6;
-  for (const p of points) if (Math.abs(p.y - edge.y) < 4 && Math.abs(p.x) < 14) gap = Math.min(gap, p.z + lip(p.x, 'low') - .4);
-  if (gap === 6 || gap <= 0) return null;
+  // Points come and go at the sides of the lip by degrees, and so does a wide gap.
+  for (const p of points) {
+    const off = 6 * Math.max(ease(3, 5, Math.abs(p.y - edge.y)), ease(12, 15, Math.abs(p.x)));
+    if (off < 6) gap = Math.min(gap, p.z + lip(p.x, 'low') - .4 + off);
+  }
+  if (gap <= 0) return null;
+  gap *= ease(6, 4.5, gap);
   return p => {
     const z = p.z - amount * gap * ease(front - 2, front - 7.5, p.y);
     p.z = Math.max(z, Math.min(p.z, .36 - rim(lip, p, shy)));
@@ -284,7 +290,7 @@ export function createTongueMotion(figure) {
         const sign = lip === 'upper' ? 1 : -1;
         const edge = lips[+(sign < 0)](12 * sweep, 'at');
         goal = edge.clone().applyMatrix4(world);
-        end.copy(edge).add(vec(0, sign > 0 ? -4.2 : -3.4, sign > 0 ? 4.4 : -2.4));
+        end.copy(edge).add(vec(0, sign > 0 ? -3.6 : -3.4, sign > 0 ? 5 : -2.4));
       } else if (aim) {
         const p = aim.clone().applyMatrix4(local);
         end.lerp(vec(clamp(p.x, -15, 15), clamp(p.y, -34, -9), clamp(p.z, -23, 3)), follow);
@@ -294,7 +300,7 @@ export function createTongueMotion(figure) {
           contact = { point: p, normal, weight: ease(26, 13, p.distanceTo(end)) };
         }
       }
-      const bend = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact, { over: lip === 'lower' ? -1 : 0, shy });
+      const bend = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact, { over: lip === 'lower' ? -1 : lip ? 1 : 0, shy });
       deform = Object.assign(p => clear(bend(p)), { measure: bend.measure, settle: aim || lip ? null : points => settle(points, lips[1], amount, clear.front, shy) });
     }
     const path = bendTongue(figure, meshes, world, local, deform, line);
@@ -309,7 +315,7 @@ export function createTongueMotion(figure) {
       { ...entry, morphs: { ...entry.morphs, expr_smile_duchenne: expression('expr_smile_duchenne', .48), expr_brow_raise: expression('expr_brow_raise', .28) } });
     if (name === 'concentration') return pose({ protrusion: .76 * peak, sweep: .55, curl: -.45 },
       { ...entry, morphs: { ...entry.morphs, expr_brow_furrow: expression('expr_brow_furrow', .42), expr_lid_tighten: expression('expr_lid_tighten', .24) } }, .5);
-    if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: 2 * u - 1 }, entry);
+    if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: (name === 'upper' ? .65 : 1) * (2 * u - 1) }, entry);
     throw RangeError('Expected playful, concentration, upper or lower');
   }
   function lick(item, { hand = 'right' } = {}) {
