@@ -59,10 +59,10 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 | Part | Included | Example IDs |
 | --- | --- | --- |
-| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus two [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus three [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose) and a [robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
 | [Legwear](docs/legwear.md) | Adult hosiery in its own wardrobe slot | `sheer_tights` · `thigh_high_stockings` · `knee_high_stockings` · `leggings` |
 | [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md), [body hair](docs/body-hair.md) and [hair loss](docs/hair.md#hair-loss) | `pixie` · `twist_out` · `long_curls` · `lob` · `twin_braids` |
-| [Accessories](docs/accessories.md) | 95 items, plus two [head wraps](docs/accessories.md#with-hair) and four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Accessories](docs/accessories.md) | 95 items, plus four [head wraps and caps](docs/accessories.md#with-hair) and four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 | [Masks, braces and an insulin pump](docs/orthotics.md) | 6 opt-in medical accessories | `surgical_mask` · `respirator` · `ankle_foot_orthosis` · `hinged_knee_brace` · `wrist_splint` · `insulin_pump` |
 | [Workwear](docs/workwear.md) | 12 opt-in pieces of workwear, uniforms and protective equipment | `hi_vis_vest` · `hard_hat` · `lab_coat` · `scrub_top` · `utility_belt` |
 
@@ -133,7 +133,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **[Dress accessories](docs/variety-accessories.md).** Fit reading glasses, a knit bow tie or a claw clip.
 - **[Everyday props](docs/everyday.md).** Carry an insulated flask, sip coffee, or set out a notebook and laptop.
 - **Habits of the hands.** [A look at the watch, glasses off and on, earbuds, hair behind an ear](docs/habits.md), over any pose.
-- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, [hold a chin, a heart or a wrist](docs/landmark-contact.md) by name, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach. [Contact indentation](docs/contact-indent.md) adds pressure folds and pad flattening where surfaces meet.
+- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, [hold a chin, a heart or a wrist](docs/landmark-contact.md) by name, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach. [Contact indentation](docs/contact-indent.md) adds pressure folds and pad flattening where surfaces meet, and [muscle and soft-tissue deformation](docs/muscle-tissue.md) distributes forearm twist, contracts loaded muscles and compresses seated thighs and glutes.
 - **Cloth and hair.** Clothes [swing](docs/drape.md) and [moving hair](docs/hair-physics.md) slides over collars, hoods, scarves, straps and headphones.
 - **[Zip hoodie and belted coat](docs/wardrobe-variety.md).** Register two extra garments for adults.
 - **Wind, rain and umbrellas.** Hair, coats, skirts and scarves [share one gusty wind](docs/weather.md). Rain darkens cloth and wets skin, and a walker leans an umbrella into it.

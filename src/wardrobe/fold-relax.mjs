@@ -34,12 +34,38 @@ export function foldRelaxation(mesh, ids, weight, limit, surface = posedPatch(me
   const shading = surface.around(lit, lit.map(i => freedom[place[i]]));
   const start = new Float64Array(3 * groups.length), now = start.slice(), next = start.slice();
   const loose = new Float32Array(groups.length), wider = loose.slice();
-  return amount => {
+  // One pass that draws the loose stitches towards the middle of their neighbours.
+  function draw(amount, pull) {
+    for (let i = 0; i < links.length; i++) {
+      const free = amount * freedom[i] * loose[i], k = 3 * i, ring = links[i];
+      if (!free || !ring.length) continue;
+      let x = 0, y = 0, z = 0;
+      for (const j of ring) { x += now[3 * j]; y += now[3 * j + 1]; z += now[3 * j + 2]; }
+      x = MathUtils.lerp(now[k], x / ring.length, pull * free) - start[k];
+      y = MathUtils.lerp(now[k + 1], y / ring.length, pull * free) - start[k + 1];
+      z = MathUtils.lerp(now[k + 2], z / ring.length, pull * free) - start[k + 2];
+      const keep = Math.min(1, limit * free / (Math.hypot(x, y, z) || 1));
+      next[k] = start[k] + keep * x;
+      next[k + 1] = start[k + 1] + keep * y;
+      next[k + 2] = start[k + 2] + keep * z;
+    }
+    for (let i = 0; i < links.length; i++) if (loose[i] && freedom[i]) {
+      const k = 3 * i;
+      now[k] = next[k]; now[k + 1] = next[k + 1]; now[k + 2] = next[k + 2];
+    }
+  }
+  return (amount, lined = false) => {
     if (!amount || !lit.length) return;
     surface.refresh();
     groups.forEach(([i], v) => surface.read(i, start, 3 * v));
     now.set(start);
-    let moved = false;
+    // A lining spreads the pull over the whole bend before single
+    // stitches give way where the cloth still crosses.
+    let moved = lined;
+    if (lined) {
+      loose.fill(1);
+      for (let pass = 0; pass < 6; pass++) draw(amount, .65);
+    }
     for (let attempt = 0; attempt < 16; attempt++) {
       const pull = Math.min(.65, .15 + .05 * attempt), rings = Math.min(3, 1 + (attempt >> 2));
       loose.fill(0);
@@ -53,23 +79,7 @@ export function foldRelaxation(mesh, ids, weight, limit, surface = posedPatch(me
         }
         loose.set(wider);
       }
-      for (let i = 0; i < links.length; i++) {
-        const free = amount * freedom[i] * loose[i], k = 3 * i, ring = links[i];
-        if (!free || !ring.length) continue;
-        let x = 0, y = 0, z = 0;
-        for (const j of ring) { x += now[3 * j]; y += now[3 * j + 1]; z += now[3 * j + 2]; }
-        x = MathUtils.lerp(now[k], x / ring.length, pull * free) - start[k];
-        y = MathUtils.lerp(now[k + 1], y / ring.length, pull * free) - start[k + 1];
-        z = MathUtils.lerp(now[k + 2], z / ring.length, pull * free) - start[k + 2];
-        const keep = Math.min(1, limit * free / (Math.hypot(x, y, z) || 1));
-        next[k] = start[k] + keep * x;
-        next[k + 1] = start[k + 1] + keep * y;
-        next[k + 2] = start[k + 2] + keep * z;
-      }
-      for (let i = 0; i < links.length; i++) if (loose[i] && freedom[i]) {
-        const k = 3 * i;
-        now[k] = next[k]; now[k + 1] = next[k + 1]; now[k + 2] = next[k + 2];
-      }
+      draw(amount, pull);
     }
     if (!moved) return;
     for (const i of lit) {

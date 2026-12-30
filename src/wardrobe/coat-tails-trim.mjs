@@ -92,7 +92,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     ({ a: a + (u - .5) * .021, d: lerp(start, end, v), lift: .00035 + .0007 * sin(PI * u) }),
     u => u === .5 ? dye : u < .5 ? main : shade(main, 1.05));
   const end = length / sy;
-  const sideEnd = style === 'camp' ? .64 * length : /^(oxford|western)$/.test(style) ? length - .069
+  const sideEnd = fit.sewn ? fit.sewn * length : style === 'camp' ? .64 * length : /^(oxford|western)$/.test(style) ? length - .069
     : length - .008;
   if (!/^(blazer|hoodie|sweater)$/.test(style)) {
     for (const sign of sides) seam(sign * PI / 2, .002, sideEnd, shade(main, .82));

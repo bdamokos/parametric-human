@@ -248,6 +248,7 @@ import { definePopulation } from 'parametric-human/population';
 
 samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
 samplePeople({ count: 40, piercings: true, tattoos: true });    // as often as surveys found them, off by default
+samplePeople({ count: 40, dyedHair: true });                    // some with highlights, balayage, roots or a bright colour
 definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
 ```
 

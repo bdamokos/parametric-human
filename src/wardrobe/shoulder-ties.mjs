@@ -79,6 +79,8 @@ function tieWork({ around, pick, smoothstep }) {
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
     for (let k = 0; k < index.length; k++) faces[index[k]].push(k - k % 3);
+    let wide = 0;
+    for (let k = 0; k < points.length; k += 3) wide = max(wide, side * points[k]);
     const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [], creased = [], flush = [];
     for (let i = 0; i < P.length / 3; i++) {
       if (i % 1000 === 999) yield;
@@ -90,8 +92,10 @@ function tieWork({ around, pick, smoothstep }) {
       if (!keep) continue;
       const a = cell(x), b = cell(y), c = cell(z);
       let many = 0, o = -1;
-      // A hood stands further off.
-      for (let far = 1; far < 3 && !(many > 9); far++) {
+      // A hood stands further off, and the edge of an open front that hangs from the bust further still. Nothing
+      // is looked for so far beside the net, where the sleeve goes on without it.
+      const rows = side * x > wide ? 3 : 5;
+      for (let far = 1; far < rows && !(many > 9); far++) {
         many = 0;
         for (let u = a - far; u <= a + far; u++) for (let v = b - far; v <= b + far; v++) for (let t = c - far; t <= c + far; t++) for (const n of cells.get((u * 1024 + v) * 1024 + t) ?? none) {
           const dx = points[3 * n] - x, dy = points[3 * n + 1] - y, dz = points[3 * n + 2] - z, d = dx * dx + dy * dy + dz * dz;
@@ -182,7 +186,9 @@ function tieWork({ around, pick, smoothstep }) {
       const long = 1 / (hypot(lx, ly, lz) || 1);
       // What lies thick on the back, as a hood does, moves along but does not
       // tilt. The neckline and a collar on it go with the skin.
-      const top = y > low + .2, within = top ? smoothstep(inside, -.01, .04) : 1, lies = top ? (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1, worn = within * lies;
+      // An open front stands off as well, and its edge runs on down to the waist without a step.
+      const top = smoothstep(y, low + .06, low + .26), mix = share => 1 - top * (1 - share);
+      const within = mix(smoothstep(inside, -.01, .04)), lies = mix((1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3))), worn = within * lies;
       ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
       band.push(within * (1 - lies) * smoothstep(side * x, 0, .04));
       shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free); creased.push(crease); flush.push(even);

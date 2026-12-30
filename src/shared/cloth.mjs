@@ -156,7 +156,7 @@ export const drapes = new WeakMap();
 
 // The level of detail on display.
 const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].includes(mesh));
-const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
+const trunkBone = /^(pelvis|spine|thigh|calf|foot|ball)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
 // Clothes that have nothing to settle between them.
 const fitted = { cut: new Map(), prepare() {}, * measure() {}, settle() {}, * settling() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };
@@ -207,6 +207,7 @@ export function registerMotion(figure, clothes) {
     arms.note();
   }
   function release() {
+    state.belt?.clear();
     // Cloth that a solver laid on the floor comes up before anything else moves.
     state.floor?.undo();
     if (own) own.still = false;
@@ -470,6 +471,7 @@ export function registerMotion(figure, clothes) {
     }),
     // Another level takes up the pose, and the motion if there is any.
     show: quiet(level => {
+      state.belt?.clear();
       const moving = state.owner?.restore();
       drape(level);
       sleeves(level);
@@ -488,6 +490,7 @@ export function registerMotion(figure, clothes) {
     dispose() {
       // From here on nobody lays the clothes: the skin below them goes first.
       busy++;
+      state.belt?.dispose();
       state.owner?.dispose();
       // What is taken apart doesn't fold any more when it is read.
       busy++;

@@ -24,10 +24,11 @@ const shirting = fold({ wave: .027, grow: .12, depth: .0115, sharp: .9, cross: .
   stiff: .0010, swell: 1.2, point: .27, taut: 1, slack: .10, gap: .0010, hug: 1 });
 const knit = fold({ wave: .105, grow: .1, depth: .013, sharp: 0, wander: .25, reach: .11, round: .66, fan: .1,
   stiff: .055, swell: .15, point: .22, taut: .7, slack: .02 });
-// A close sleeve has little cloth to spare: shallow folds, near the crook, and a
-// round elbow that its own stretch draws in.
-export const close = { ...knit, wave: .065, grow: .2, depth: .008, sharp: 0, cross: .25, wander: .3, reach: .10, skew: .008,
-  stiff: .010, swell: .2, point: .10, taut: .45, slack: .03, thin: .92, hug: 1, spread: .25 };
+// Both close cuts gather in shallow folds near the crook. The jacket's
+// lining bridges the hollow behind the elbow where a stretch knit draws in.
+export const lined = { ...knit, wave: .065, grow: .2, depth: .008, sharp: 0, cross: .25, wander: .3, reach: .10, skew: .008,
+  stiff: .010, swell: .2, point: .10, taut: .45, slack: .03, spread: .25 };
+export const close = { ...lined, thin: .92, hug: 1 };
 const suiting = fold({ wave: .058, grow: .3, depth: .0170, sharp: .5, wander: .25, reach: .085, round: .72, fan: .3, skew: .010,
   stiff: .012, swell: .4, point: .20, taut: .85, slack: .03 });
 const melton = fold({ wave: .150, grow: 0, depth: .026, sharp: 0, wander: .10, reach: .12, round: .74, fan: .2,

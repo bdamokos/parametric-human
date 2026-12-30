@@ -411,15 +411,16 @@ def strand_material(name, roughness):
 def plant(name, strands):
     """The strands that style-capture.mjs stored, in metres and Y-up."""
     n, m = strands['points'], strands['strands']
-    data = np.fromfile(folder/strands['file'], dtype=np.float32, count=4*n+3*m)
+    k = strands.get('colours', m)
+    data = np.fromfile(folder/strands['file'], dtype=np.float32, count=4*n+3*k)
     counts = np.fromfile(folder/strands['file'], dtype=np.uint32, offset=data.nbytes)
     xyz = data[:3*n].reshape(-1, 3)[:, (0, 2, 1)]*(1, -1, 1)
     curves = bpy.data.hair_curves.new(name+'_strands')
     curves.add_curves(counts.tolist())
     curves.attributes['position'].data.foreach_set('vector', xyz.astype(np.float32).ravel())
     (curves.attributes.get('radius') or curves.attributes.new('radius', 'FLOAT', 'POINT')).data.foreach_set('value', data[3*n:4*n])
-    curves.attributes.new('tint', 'FLOAT_COLOR', 'CURVE').data.foreach_set(
-        'color', np.c_[data[4*n:].reshape(-1, 3).clip(0, .95), np.ones(m, dtype=np.float32)].ravel())
+    curves.attributes.new('tint', 'FLOAT_COLOR', 'CURVE' if k == m else 'POINT').data.foreach_set(
+        'color', np.c_[data[4*n:].reshape(-1, 3).clip(0, .95), np.ones(k, dtype=np.float32)].ravel())
     curves.materials.append(strand_material(name, strands['roughness']))
     soften(studio['add'](curves))
     print('Strands', name, m, flush=True)

@@ -68,7 +68,8 @@ function pattern(spec, decorate) {
 export { pattern };
 
 export const oxfordShoes = pattern({
-  weave: 'calfskin', polished: true, color: '#131519', trim: '#1e1e21', thread: .021,
+  weave: 'calfskin', polished: true, leather: { depth: .0034, width: .88, ridge: .0018 },
+  color: '#131519', trim: '#1e1e21', thread: .021,
   sole: '#231e1f', rubber: '#141315', welt: '#30292a',
   toe: .32, length: .024, ease: .0065, waist: .010, spring: .006, depth: .008,
   heel: .017, breast: .41, narrow: .84,
@@ -80,46 +81,50 @@ export const oxfordShoes = pattern({
 // `leather` is how the vamp creases, `foam` how far a free sole swells.
 export const footwear = includePatterns({
   court_sneaker: pattern({
-    foam: .0022, leather: { depth: .0042, width: 1.05 },
+    foam: .0024, leather: { depth: .0028, width: 1.15, ridge: .0013 },
     style: 'court', color: '#f1ede0', trim: '#235848', sole: '#f2ead8', rubber: '#996642', welt: '#c9bca1',
     toe: .68, ease: .008, waist: .004, spring: .008, depth: .021, lug: .0018,
     cut: [.006, .027, .019], padding: .013, roll: .0056,
   }, court),
   runner: pattern({
-    foam: .0040, leather: { depth: .0038, width: 1.1 },
+    foam: .0042, leather: { depth: .0026, width: 1.42, ridge: .0010 },
     style: 'running', color: '#537581', trim: '#ee7041', weave: 'knit', contrast: .53,
     sole: '#ede9d8', rubber: '#293238', welt: '#728d93',
     toe: .72, ease: .011, waist: .008, spring: .016, depth: .029, lug: .0038,
     cut: [.005, .027, .022], padding: .014, roll: .006,
   }, running),
   derby: pattern({
-    weave: 'calfskin', color: '#80432c', trim: '#332220', sole: '#4b2c1f', thread: .125, contrast: .9,
+    weave: 'calfskin', leather: { depth: .0035, width: .92, ridge: .0017 },
+    color: '#80432c', trim: '#332220', sole: '#4b2c1f', thread: .125, contrast: .9,
     toe: .31, toeExtension: .009, length: .021, ease: .0075, waist: .009, spring: .0095, depth: .009, heel: .013, breast: .38,
     cut: [-.003, .023, .011], padding: .012, roll: .0034,
   }, derby),
   penny_loafer: pattern({
+    leather: { depth: .0033, width: .92, ridge: .0017 },
     color: '#662d38', trim: '#451e28', sole: '#412925', thread: .21, contrast: 1.16,
     toe: .795, ease: .007, waist: .006, spring: .006, depth: .009, heel: .011, breast: .36,
     cut: [-.006, .021, .009], padding: .012, roll: .0038, throat: .011,
   }, loafer),
   chelsea_boot: pattern({
-    weave: 'calfskin', color: '#623b2a', trim: '#291e20', sole: '#493428', thread: .1,
+    weave: 'calfskin', leather: { depth: .0035, width: .93, ridge: .0017 },
+    color: '#623b2a', trim: '#291e20', sole: '#493428', thread: .1,
     toe: .53, length: .021, ease: .008, waist: .008, spring: .007, depth: .013, heel: .016, breast: .37,
     cut: [.017, .026, .016], padding: .012, roll: .0034, shaft: .23,
   }, chelsea),
   hiking_boot: pattern({
-    foam: .0024, leather: { depth: .0042, width: 1.15 },
+    foam: .0026, leather: { depth: .0026, width: 1.25, ridge: .0012 },
     style: 'trail', weave: 'suede', color: '#936243', trim: '#e39843', sole: '#574942', rubber: '#282727',
     toe: .81, ease: .013, waist: .004, spring: .014, depth: .029, lug: .006,
     cut: [.018, .027, .017], padding: .016, roll: .007, shaft: .20, dip: .011,
   }, hiking),
   high_top: pattern({
-    foam: .0016, leather: { depth: .0048, width: 1 },
+    foam: .0016, leather: { depth: .0024, width: 1.32, ridge: .0011 },
     style: 'canvas', weave: 'canvas', color: '#993f36', trim: '#392831', sole: '#efe8d6', rubber: '#755039',
     toe: .72, ease: .009, waist: .003, spring: .011, depth: .022, lug: .0019, thread: .62,
     cut: [.017, .024, .015], padding: .012, roll: .004, shaft: .155, dip: .004,
   }, highTop),
   block_heel: pattern({
+    leather: { depth: .0032, width: .92, ridge: .0016 },
     color: '#c1997c', trim: '#39282c', sole: '#51372b', welt: '#83563c', thread: .027,
     toe: .48, length: .017, ease: .006, waist: .011, spring: .006, depth: .008,
     heel: .024, breast: .43, narrow: .77,

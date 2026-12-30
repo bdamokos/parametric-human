@@ -128,7 +128,7 @@ function smoothstepIntegral(x, span) {
 }
 
 function flared({ cut, band, flare, folds, amplitude }, fit, level, main, trim) {
-  const linen = cut === 'maxi', count = level ? 112 : linen ? 224 : 168;
+  const linen = cut === 'maxi', robe = cut === 'robe', count = level ? 112 : linen ? 224 : 168;
   const columns = Array.from({ length: count }, (_, i) => ({ a: PI * (2 * i / count - 1), i }));
   const belt = main.clone().lerp(trim, linen ? .38 : .25);
   const thread = shade(belt, 1.18), edge = shade(belt, .78);
@@ -137,6 +137,8 @@ function flared({ cut, band, flare, folds, amplitude }, fit, level, main, trim) 
     [band - .007, .0036, belt], [band - .005, .0036, thread], [band - .004, .0034, belt],
     [band - .002, .0025, belt], [band, .0018, edge],
   ];
+  // A robe is cut in one from the shoulder: its seam at the waist does not show.
+  if (robe) for (const row of waist) row.splice(1, 2, .0002, main);
   const start = band + .002, roll = linen ? .0014 : .0018;
   const length = fit.length - roll - start, hip = .245 - start;
   // Two fine rows of stitching bed into the linen facing. Keep the
@@ -166,7 +168,7 @@ function flared({ cut, band, flare, folds, amplitude }, fit, level, main, trim) 
     const fold = amplitude * volume * wave * (.24 * opening + .76 * t);
     // A sewn dart closes smoothly below the waistband. Linen instead
     // gathers into short, uneven ripples at the back and sides.
-    const gather = linen ? .0029 * sin(19 * a + 1.3 * sin(3 * a) + 3 * t) * (1 - .78 * front)
+    const gather = robe ? 0 : linen ? .0029 * sin(19 * a + 1.3 * sin(3 * a) + 3 * t) * (1 - .78 * front)
       : -.0017 * bell((abs(a) - .66 + .11 * t) / .064);
     const turn = max(0, 1 - (length - drop) / .11);
     const lift = fold + gather * smoothstep(drop, 0, .042) * (1 - smoothstep(drop, .062, .27))
@@ -175,13 +177,13 @@ function flared({ cut, band, flare, folds, amplitude }, fit, level, main, trim) 
     return { a, x: x + side * lift, z: z + front * lift, d, lift,
       flare: flare * smoothstep(drop, .12, length), color: main };
   }
-  return { columns, waist, panel, start, rows, roll, finish, edge, facing: shade(main, .78) };
+  return { columns, waist, panel, start, rows, roll, finish, edge: robe ? main : edge, ...robe && { whole: true, proud: .0005, fair: 42 }, facing: shade(main, .78) };
 }
 
 export function patternPieces(pattern, fit, level, main, trim) {
   const { cut, band } = pattern;
   if (cut === 'wrap') return wrapSkirt(pattern, fit, level, main, trim);
-  if (cut === 'aline' || cut === 'maxi') return flared(pattern, fit, level, main, trim);
+  if (['aline', 'maxi', 'robe'].includes(cut)) return flared(pattern, fit, level, main, trim);
   const { length, width, front, back, leg } = fit;
   const columns = grain(cut, level), rows = courses(pattern, fit, level, main, trim);
   const edge = shade(trim, .64), seam = shade(main, .60);
