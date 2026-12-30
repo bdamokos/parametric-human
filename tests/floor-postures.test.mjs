@@ -10,6 +10,7 @@ import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToS
 import { registerCultural } from 'parametric-human/wardrobe/cultural';
 import { release } from './support/release.mjs';
 import { bare, placed, showing, sides } from './support/showing.mjs';
+import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = 180 / Math.PI, p = new Vector3(), q = new Vector3();
@@ -247,6 +248,20 @@ function wrapped(cloth, faces, point) {
   }
   return Math.abs(view) > 2 * Math.PI;
 }
+
+// Raised heels bring the knees up, and the forearms went through them.
+test('the arms go round the knees of somebody who squats in a skirt', { skip }, async () => {
+  for (const family of ['female', 'male']) {
+    const human = await figure(family, { wardrobe: ['peacoat', 'pleated_skirt', 'chelsea_boot'] });
+    for (const heels of ['flat', 'raised']) {
+      const own = createFloorPosture(human, { posture: 'deep_squat', heels });
+      own.pose();
+      const { hands, sleeves } = sinking(human), deep = 1000 * Math.max(hands, sleeves);
+      assert.ok(deep < 9, `${family}, heels ${heels}: an arm lies ${deep} mm deep in the skirt`);
+      own.dispose();
+    }
+  }
+});
 
 // The waistband came out through the back of the coat for a moment.
 test('the waist of a skirt stays under a coat on the way up', { skip }, async () => {
