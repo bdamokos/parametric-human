@@ -128,6 +128,7 @@ sign-shapes
 sole-profile
 speaking
 spare-time
+step-room
 sweat-rates
 touch-places
 trunk-load
