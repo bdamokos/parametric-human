@@ -161,12 +161,12 @@ export function upper(cut) {
         yield;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i] && !bare(i), {
           beneath: i => atNeck[i] === 2,
-          // A coarse triangle at the wrist can reach all the way to
-          // the crook. Tuck its covered end deeper under a long sleeve.
+          // A coarse triangle at the wrist can reach all the way to the crook, and
+          // one at a short sleeve into the armpit. Tuck its covered end deeper.
           // Skin that runs on under a neckline as far as a full upper chest
           // or a broad shoulder would come through the cloth there.
           tuck: i => Math.min(depth[i] * share(i), atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
-            : level && long && arm(i) ? .028 : .015),
+            : level && arm(i) ? .028 : .015),
         }));
         // A sleeve worn up is close all round, and one looks into its end.
         if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .015 : 0) : 0);
