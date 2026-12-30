@@ -6,6 +6,7 @@ import { createBodyEnvelope, pressed, thickness } from '../shared/body-envelope.
 import { drapes } from '../shared/cloth.mjs';
 import { FINGERS, handModel, namedAngles } from '../shared/hand-model.mjs';
 import { handSkin, patch, patchPoint, poseSkin, restingHand } from '../shared/hand-contact.mjs';
+import { clothOnLap } from '../shared/lap-cloth.mjs';
 import { coversOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
 import { drawnLap } from '../shared/seat-contact.mjs';
@@ -249,8 +250,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // Clothes take their time to pose, so go back to a pose instead of asking for
   // it twice. The shoulders go back to what that pose asked of them as well.
   const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, girdle = shoulderGirdle(skeleton), { controls } = girdle;
-  const skirt = (human.recipe?.wardrobe ?? []).some(item => /skirt|dress/.test(item.id ?? item));
-  const readLap = plan.lap && !seated && (use === 'clasp' || skirt) ? drawnLap(human, use === 'clasp') : null;
+  const readLap = plan.lap && !seated && (use === 'clasp' || clothOnLap(human.recipe)) ? drawnLap(human, use === 'clasp') : null;
   const fitClasp = use === 'clasp' && readLap;
   for (let above = root; above; above = above.parent) joints.push(above);
   function recall(load, bent) {

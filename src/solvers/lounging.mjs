@@ -3,6 +3,7 @@
 // under the hips and the thighs. Metres, degrees. Sources: docs/sitting.md.
 import { Quaternion, Vector3 } from 'three';
 import { adultsOnly } from '../shared/grown.mjs';
+import { wearsSkirt } from '../shared/lap-cloth.mjs';
 import { holdLap } from '../shared/lap-hands.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
@@ -39,7 +40,7 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   adultsOnly(human, 'Lounging poses');
   const noise = channel => sampleMotorNoise(0, { seed: 'lounge ' + seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * noise(channel), low, high), pick = (list, x) => list[min(list.length - 1, Math.floor(x * list.length))];
-  const skirt = [...human.recipe.wardrobe ?? []].some(item => /skirt|dress/.test(item.id ?? item));
+  const skirt = wearsSkirt(human.recipe);
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use ankles, or dress the figure in trousers');
   const use = arms ?? pick(ARMS.filter(name => name !== 'armrest' || rails.length), chance(1));
   const dear = side ?? (use === 'armrest' ? pick(rails, chance(2)) : chance(2) < .5 ? 'left' : 'right');
