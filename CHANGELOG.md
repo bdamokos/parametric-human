@@ -21,6 +21,7 @@ Everyday life:
 Walking and movement:
 
 - Adults [run](docs/walking.md#running-on-the-level) on level ground: `planFootsteps` with `gait: 'auto'` speeds up from a stand through a walk into a run of up to 4.5 m/s and slows down to a stand again. Feet land on the heel, the middle or the ball (`strike`).
+- The first step up a flight takes no higher a knee than the steps after it. Fingers close side by side round a [handrail](docs/solvers.md) that they hold at a slant.
 - [Moods of walking](docs/walking.md#moods): `tired`, `hurried`, `cold`, `relaxed`, `confident` and `sad`, in any mixture and strength, together with age, balance and a weaker side. Walkers also [lean over a load](docs/walking.md#carrying) (`carrying`).
 - In a turn the inner foot opens first and the other one follows round it, so feet no longer point at each other. The hip over the free leg of somebody who stands at ease drops by 4 to 6°, and by 8° at most.
 - Behind a [rollator](docs/pushing.md) the knee bends less and the steps are lower, most in frail people. The back is upright over grips that fit and stoops over low ones, and thumbs stay round the grips while the fingers brake.
