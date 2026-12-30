@@ -159,7 +159,6 @@ export function whatIsLeft(geometry) {
 // template still owns first.
 function freeShared(geometry, source) {
   freed.set(geometry, source);
-  source = whatIsLeft(source);
   if (geometry.index === source.index) geometry.index = null;
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (attribute === source.attributes[name]) delete geometry.attributes[name];

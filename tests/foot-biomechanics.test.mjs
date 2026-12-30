@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Float32BufferAttribute, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, groundCobbles, planFootsteps, planSitting } from 'parametric-human/solvers';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
+import { attachTargets } from '../src/geometry.mjs';
 import { readBareFeet } from '../src/shared/bare-feet.mjs';
 import { poseLeg, rigFor } from '../src/solvers/locomotion-rig.mjs';
 
@@ -363,6 +364,16 @@ test('a woman who has sat down keeps every target when the solver of her feet go
   assert.ok(names() > before, 'sitting no longer adds targets');
   solver.dispose();
   for (const mesh of figure.lod.flat()) for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) assert.ok(mesh.geometry.morphAttributes.position[k], mesh.name + ' lost ' + name);
+  figure.dispose();
+});
+
+test('targets that come while the feet are in use stay on the skin below them', { skip }, async () => {
+  const figure = await standing('female'), skin = skinOf(figure), template = skin.geometry, had = template.morphAttributes.position.length;
+  const solver = createFootBiomechanics(figure), late = () => new Float32BufferAttribute(new Float32Array(3 * template.attributes.position.count), 3);
+  attachTargets(skin, [{ name: 'late', move: late(), tilt: late() }], template, () => {});
+  solver.dispose();
+  assert.equal(skin.geometry.morphAttributes.position.length, had + 1, 'the skin below lost the target');
+  assert.equal(template.morphAttributes.position.length, had, 'every figure got the target');
   figure.dispose();
 });
 

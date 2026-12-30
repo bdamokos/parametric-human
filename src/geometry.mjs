@@ -1,4 +1,4 @@
-import { geometriesBelow, releaseShared, shareGeometry } from './shared/own-geometry.mjs';
+import { baseGeometry, geometriesBelow, ownBelow, releaseShared, shareGeometry } from './shared/own-geometry.mjs';
 
 export { releaseShared, shareGeometry };
 
@@ -97,10 +97,10 @@ export function turnedNormals({ geometry, morphTargetDictionary }, points, moves
 // Give a mesh more targets while it is in use, without a new geometry for those who
 // hold on to this one. Only one that `source` still owns is copied first.
 export function attachTargets(mesh, targets, source, own) {
-  if (mesh.geometry === source) {
+  if (baseGeometry(mesh.geometry) === source) ownBelow(mesh, () => {
     const copy = mesh.geometry = shareGeometry(source);
     own(() => releaseShared(copy, source));
-  }
+  });
   const { geometry } = mesh, { position = [], normal = [] } = geometry.morphAttributes, names = mesh.morphTargetDictionary ??= {}, last = targets.at(-1);
   if (position[names[last.name]] === last.move) return;
   if (!given.has(mesh)) given.set(mesh, position.length);
@@ -115,7 +115,6 @@ export function attachTargets(mesh, targets, source, own) {
   // The mesh keeps listing these targets when a layer comes off, so the
   // geometry that comes out below needs them too.
   for (const each of [geometry, ...geometriesBelow(geometry)]) {
-    if (each === source) break;
     each.morphTargetsRelative = true;
     each.morphAttributes = next;
   }
