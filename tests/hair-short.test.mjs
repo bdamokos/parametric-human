@@ -106,6 +106,28 @@ for (const family of folder ? ['female', 'male'] : []) {
   });
 }
 
+// The cut round the ears once set the height of the hairline behind them too, and
+// the hair ended level with the middle of the ear, over a wide band of bare skin.
+for (const family of folder ? ['female', 'male'] : []) {
+  test(family + ' short cuts taper into the nape', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    for (const id of ['short', 'textured_crop', 'side_part', 'buzz']) {
+      const human = assembleHuman(base, { hair: id, level: 'live' });
+      human.root.updateMatrixWorld(true);
+      const layer = human.lod[0].find(m => m.material.name === 'Human_scalp'), lobe = human.socket('ear_l').getWorldPosition(new Vector3());
+      const nape = vertices(layer).map(({ x, y, z }, i) => ({ x, z, down: 1000 * (lobe.y - y), cover: coverAt(layer, i) })).filter(({ x, z }) => Math.abs(x) < .035 && z < lobe.z);
+      const share = (from, to) => {
+        const band = nape.filter(({ down }) => down >= from && down < to);
+        return band.reduce((sum, { cover }) => sum + cover, 0) / band.length;
+      };
+      const [above, beside, below] = [share(-20, -10), share(-10, 0), share(0, 10)];
+      assert.ok(above > .4, id + ' covers ' + (100 * above).toFixed(0) + '% of the skin a centimetre above the lobes');
+      assert.ok(above > 1.4 * beside && beside > 1.4 * below && below < .2, id + ' does not thin out: ' + [above, beside, below].map(n => n.toFixed(2)));
+      human.dispose();
+    }
+  });
+}
+
 test('only the pixie fringe hangs free, on a few guide chains', () => {
   const base = syntheticHuman();
   for (const id of ids) {

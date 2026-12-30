@@ -94,7 +94,7 @@ for (const file of files) {
   test(file + ' a pale nape thins out into fuzz, without scales', () => {
     for (const id of ['short', 'side_part']) wear({ id, color: '#a8a39c' }, (human, name) => {
       const view = [...hairView(human, Math.PI, { pixel: .001 }).values()].filter(({ x }) => Math.abs(x) < .035), low = Math.min(...view.map(p => p.y));
-      const rows = Array.from({ length: 60 }, (_, k) => view.filter(p => Math.round((p.y - low) * 1000) === k)), cover = rows.map(row => row.length / 70);
+      const rows = Array.from({ length: 90 }, (_, k) => view.filter(p => Math.round((p.y - low) * 1000) === k)), cover = rows.map(row => row.length / 70);
       const half = cover.findIndex(share => share > .5), dense = cover.slice(half + 6, half + 30).reduce((sum, share) => sum + share, 0) / 24;
       // How much darker short hairs are at their roots than at their tips.
       const mesh = hairOf(human).find(m => m.geometry.attributes.uv), { uv, color, position } = mesh.geometry.attributes, shades = [];
