@@ -1,7 +1,7 @@
 // Skin and soft cloth give way under a hand, and hair lies flat. A dent is found
 // once per contact, as offsets of the points around it. Drawing it only adds them.
 import { Matrix4, Vector3 } from 'three';
-import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { copyShape, dents, mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 import { found, kindOf, nearest } from '../shared/worn-surface.mjs';
 import { meet } from './touch-settle.mjs';
@@ -202,10 +202,15 @@ export function createDents(figure) {
     if (lent(mesh)) {
       const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
       for (const name of ['position', 'normal']) geometry.setAttribute(name, source.attributes[name].clone());
-      owned.push(() => {
-        if (mesh.geometry === geometry) mesh.geometry = source;
-        releaseShared(geometry, source);
+      // A knee that bends or straightens later writes to the skin below.
+      const layer = mountGeometry(mesh, geometry, source, (_, ranges) => {
+        const pressed = lift();
+        copyShape(geometry, layer.source, ranges);
+        for (const attribute of [geometry.attributes.position, geometry.attributes.normal]) upload(attribute, ranges);
+        if (pressed) press();
+        return ranges;
       });
+      owned.push(() => releaseShared(geometry, source));
     }
     const { geometry } = mesh, { count } = geometry.attributes.position;
     states.set(mesh, state = { mesh, geometry, known: new Uint8Array(count), ids: [], points: [], normals: [], rows: [], ranges: [], whole: !/^(?:Human_skin|Hair_)/.test(mesh.material.name) });

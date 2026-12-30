@@ -1,14 +1,17 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { posedWriter } from '../garment.mjs';
+import { shapeChanged } from '../shared/own-geometry.mjs';
 import { shader } from '../shared/shade-again.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 
 // The two skin folds in a deeply bent knee can lap over one another. Keep the
 // covered part just inside the knit's eased contour. Only intact stitches
 // have a matching skin vertex, including both copies on a texture seam.
-function fitSkin(cloth, { mesh, stitches }, patches) {
+function fitSkin(cloth, { mesh: body, stitches }, patches) {
+  // A hand may put a layer on the skin later. This writes below it.
+  const { geometry } = body, mesh = Object.create(body, { geometry: { value: geometry } });
   const paired = new Map(patches.flatMap(({ points }) => points.map(({ i }) => [i, []])));
   const ids = new Set();
   stitches.forEach((stitch, i) => {
@@ -21,23 +24,26 @@ function fitSkin(cloth, { mesh, stitches }, patches) {
     const face = [index[k], index[k + 1], index[k + 2]];
     if (face.some(i => paired.has(i))) faces.push(face);
   }
-  const { position, normal } = mesh.geometry.attributes;
-  const shaded = new Set(), body = mesh.geometry.index.array;
-  for (let k = 0; k < body.length; k += 3) {
-    const a = body[k], b = body[k + 1], c = body[k + 2];
+  const { index: { array: corners }, attributes: { position, normal } } = geometry, shaded = new Set();
+  for (let k = 0; k < corners.length; k += 3) {
+    const a = corners[k], b = corners[k + 1], c = corners[k + 2];
     if (ids.has(a) || ids.has(b) || ids.has(c)) shaded.add(a).add(b).add(c);
   }
-  const shade = shader(mesh.geometry, ids);
+  const shade = shader(geometry, ids), spans = runs(new Set([...ids, ...shaded]), 64);
   const normals = Array.from(shaded, i => [i, new Vector3()]), saved = new Map(Array.from(ids, i => [i, new Vector3()]));
   const p = new Vector3(), q = new Vector3(), work = new Vector3(), out = new Vector3(), into = new Matrix4();
   let active = false;
+  function changed() {
+    upload(position, spans);
+    upload(normal, spans);
+    shapeChanged(geometry, spans);
+  }
   return {
     reset() {
       if (!active) return;
       for (const [i, before] of saved) position.setXYZ(i, before.x, before.y, before.z);
       for (const [i, before] of normals) normal.setXYZ(i, before.x, before.y, before.z);
-      upload(position);
-      upload(normal);
+      changed();
       active = false;
     },
     apply(moved) {
@@ -67,8 +73,7 @@ function fitSkin(cloth, { mesh, stitches }, patches) {
         }
       }
       shade();
-      upload(position);
-      upload(normal);
+      changed();
       active = true;
     },
   };

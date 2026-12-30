@@ -4,6 +4,8 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { planSitting } from 'parametric-human/solvers';
+import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { kneePads } from '../src/shared/knee-pads.mjs';
 import { capDents, leftKnee } from './support/knee.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -61,6 +63,23 @@ test('a short hem follows the bend and returns to the same cut', t => {
   assert.deepEqual(read(0), straight);
   assert.deepEqual(read(129), bent);
 });
+
+// A hand that lies on a crossed leg presses in on a copy of the skin. A copy that
+// misses how the knees straighten keeps their folds: a torn band behind both knees.
+for (const [name, wardrobe] of folder ? [['bare', ['basic_top']], ['covered', ['basic_top', 'leggings']]] : []) {
+  test(`${name} knees are whole again after crossed legs`, async t => {
+    registerLegwear();
+    const base = await loadHuman(join(folder, 'female_base.glb'));
+    for (const legs of ['ankle_over_knee', 'knee_over_knee']) {
+      const human = assembleHuman(base, { level: 'live', wardrobe }), [body] = skin(human);
+      t.after(() => human.dispose());
+      const read = () => ['position', 'normal'].map(key => body.geometry.attributes[key].array.slice()), straight = read();
+      human.setPose(planSitting(human, { seat: .45, seed: 1, legs }).pose);
+      human.setPose({});
+      read().forEach((now, k) => assert.ok(now.every((v, i) => Math.abs(v - straight[k][i]) < 1e-4), legs));
+    }
+  });
+}
 
 // Catches work of the size of binding the eyelids anew in the frame where a knee
 // first bends past 70 degrees. The knee takes points of its own then, so the skin
