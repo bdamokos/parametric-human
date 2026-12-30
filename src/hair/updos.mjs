@@ -791,11 +791,11 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   if (low) return yield* grown();
   // Fine locks comb back from the sideburn along the upper rim of the
   // ear. Follow the measured arch so they meet the hair behind the ear
-  // without cutting across the shell.
+  // without cutting across the shell, and stay out of the fold below it.
   if (lowTie && wide) {
     const part = generator(seed + 159);
     for (const side of [-1, 1]) for (let i = 0; i < 32; i++) {
-      const start = front + 6 + 4 * part(), height = 11 * part(), end = back - 3 * part();
+      const start = front + 6 + 4 * part(), height = 3 + 8 * part(), end = back - 3 * part();
       const curve = new CatmullRomCurve3(Array.from({ length: 10 }, (_, j) => {
         const t = j / 9, z = lerp(start, end, t);
         const y = top - 12 + height + 16 * smoothstep(t, .26, .8);
