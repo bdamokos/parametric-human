@@ -90,8 +90,8 @@ function tieWork({ around, pick, smoothstep }) {
       if (!keep) continue;
       const a = cell(x), b = cell(y), c = cell(z);
       let many = 0, o = -1;
-      // A hood stands further off.
-      for (let far = 1; far < 3 && !(many > 9); far++) {
+      // A hood stands further off, and the edge of an open front that hangs from the bust further still.
+      for (let far = 1; far < 5 && !(many > 9); far++) {
         many = 0;
         for (let u = a - far; u <= a + far; u++) for (let v = b - far; v <= b + far; v++) for (let t = c - far; t <= c + far; t++) for (const n of cells.get((u * 1024 + v) * 1024 + t) ?? none) {
           const dx = points[3 * n] - x, dy = points[3 * n + 1] - y, dz = points[3 * n + 2] - z, d = dx * dx + dy * dy + dz * dz;
