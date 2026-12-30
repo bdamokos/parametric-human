@@ -1,5 +1,5 @@
 // Quasi-static effort along a prescribed path. See docs/solvers.md.
-import { resolveGravity } from './gravity.mjs';
+import { readGravity } from '../shared/gravity-field.mjs';
 import { add, cross, dot, finite, handSide, mul, norm, sub, triple, unit } from './vectors.mjs';
 import { directionAt, motionPath, partVertices, pointAt } from './rigid-motion.mjs';
 
@@ -228,8 +228,8 @@ export function assessLoad({ motion, parts = [], load = {}, strength = {}, conta
     throw RangeError('Expected 1–10000 steps per segment');
   const path = motionPath(motion);
   const settings = loadSettings(load, parts, motion.type, path, strength);
-  const hands = prepareContacts(contacts), resolved = resolveGravity(gravity);
-  const field = resolved.earth ? null : resolved.vector.toArray();
+  const hands = prepareContacts(contacts), pull = readGravity(gravity);
+  const field = pull.earth ? null : pull.field;
   const { edges, detents } = path;
   const sample = (i, u, mode) => evaluate(edges[i], edges[i].at(u), settings, hands, mode, (i + u) / edges.length, field);
   function at(t, mode) {
