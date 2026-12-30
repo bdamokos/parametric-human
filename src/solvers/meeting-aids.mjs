@@ -34,8 +34,8 @@ const SLACK = .05;
  * handles, and steps that stay behind the wheels. `rider` puts somebody in it.
  */
 export function pushing(human, outline, aid, { rider = false, load } = {}) {
-  const { thing, stand } = takeHold({ skeleton: human.skeleton, thing: aid, load: load ?? (rider ? 70 : undefined) }), ahead = stand.reach - GIVE - thing.handles.z;
-  return { aid: thing, ahead, maxStep: stand.maxStep, outline: withThings(outline, pushedThing(thing, ahead, { rider })), speed: 1.2 * thing.handles.pace };
+  const { thing, stand, frame } = takeHold({ skeleton: human.skeleton, thing: aid, load: load ?? (rider ? 70 : undefined) }), ahead = stand.reach - GIVE - thing.handles.z;
+  return { aid: thing, ahead, maxStep: stand.maxStep, ...frame && { stiff: frame.stiff }, outline: withThings(outline, pushedThing(thing, ahead, { rider })), speed: 1.2 * thing.handles.pace };
 }
 
 /**

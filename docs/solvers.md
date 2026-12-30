@@ -40,7 +40,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
-| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking), on a level floor or on [real ground](walking.md). |
+| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | Seekable [walking](#walking) on [real ground](walking.md) and [running](walking.md#running-on-the-level) on the level. |
 | `createFootBiomechanics(human, { ground })`, `raiseHeels`, `sampleToes` | [Bare feet that give way](foot-biomechanics.md): the arch under weight, pads that press flat, heels that rise and toes that grip. From `parametric-human/solvers/foot-biomechanics` |
 | `createArrival(human, { route, seed })` | A walk that [ends in a stance](life.md#arrive-and-stand) and goes on as idle motion |
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
@@ -154,7 +154,7 @@ function walk(seconds) {
 - `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement). A number from 0 for a child to 1 for an adult gives the walk of a teenager.
-- `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
+- `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a turn on the spot. In any turn the foot on that side opens first and the other one follows round it, twice beyond 90°, so the toes turn in towards each other by about 10° at most.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
 - `short` lets the last foot stop that far behind the other one, as most people stand. The plan returns `apart`, how far the left foot is ahead. Pass it on to `createIdleLife(…).sample(t, { apart })`, so that the feet stay there.
 - `standing` takes a plan from `planStanding`, and the last two feet land in that stance. `createArrival` poses the walk and [the way into it](life.md#arrive-and-stand).
@@ -352,6 +352,83 @@ Set `load.friction` directly or choose `load.surface` from `frictionPresets`. Al
 `workingFraction` defaults to 0.20. `holdFraction` defaults to the smaller of 0.12 and `workingFraction`. Each hand has at most one contact. Fingers split the force equally and the thumb has a matching allowance. Each pad can push inward and apply shear within its friction cone.
 
 Compare `required` with `direct` (normal force alone) and `available` (including friction). Status is `within-limit`, `friction-dependent` or `over-limit`. `utilization` is `null` for positive demand with zero capacity.
+
+## Keyframe transitions
+
+`createTransitionSolver` interpolates between two pose entries or captured snapshots along a quintic minimum-jerk curve (`minJerk`, `10t³ − 15t⁴ + 6t⁵`) with hierarchical nullspace damped least-squares (DLS) IK across the articulated skeleton, swing-twist anatomical ROM clamping (`TRANSITION_JOINT_LIMITS`), contact pins (`TRANSITION_PIN_SITES`), and capsule self-collision avoidance (`bodyCapsules`).
+
+```js
+import { createTransitionSolver } from 'parametric-human/solvers/transition';
+
+const seated = { surfaceY: 0, joints: { spine: { lean: 12 }, hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { flex: 85 }, knee_r: { flex: 85 } } };
+const standing = { surfaceY: 0, joints: { spine: { lean: 0 } } };
+const transition = createTransitionSolver(human, {
+  from: seated,
+  to: standing,
+  duration: 2,
+  pins: [
+    { site: 'foot_l', start: 0, end: 1 },
+    { site: 'foot_r', start: 0, end: 1 },
+  ],
+});
+
+const mid = transition.sample(1); // stateless and deterministic at any time in [0, duration]
+```
+
+Each pin accepts `site` (`'foot_l'`, `'foot_r'`, `'ball_l'`, `'ball_r'`, `'knee_l'`, `'knee_r'`, `'hand_l'`, `'hand_r'`, `'palm_l'`, `'palm_r'`, `'pelvis'`, `'back'`, or any bone name), an explicit `target` or `surface` plane (`{ y, normal }` or `{ point, normal }`), optional `orientation`, `start`/`end` window in `[0, 1]`, `fadeIn`/`fadeOut` smooth ramps, `weight`, and `priority`. When `target` is omitted, the site locks to its world position in `from` or `to`.
+
+## Cyclical motion and secondary followers
+
+`createCyclicalDriver` drives smooth rhythmic motion for everyday exercise (`squat`, `pushup`, `rowing`), walking, running, dancing, rocking, and breathing (`CYCLICAL_PRESETS`).
+
+- Online changes to `frequency`, `amplitude`, `phaseBias`, and `exertion` pass through an exact C² triple-pole filter (`createTriplePoleFilter`, `stepTriplePole`) so speed or amplitude changes never click or spike velocity.
+- Phase advances by the exact closed-form integral of the filtered frequency and evaluates a bounded minimum-jerk wave (`clampedMinJerkWave`) with smooth zero-velocity turnarounds and optional top/bottom dwells, matching across single large steps and fine substeps.
+- Secondary followers use exact matrix-exponential damped springs (`stepExactSpring`, `stepExactSpringVec3`, `stepExactSpringQuat`) for scalar, vector, and quaternion channels across under-, critically-, and over-damped regimes, unconditionally stable for any `dt >= 0`.
+- `coupleBreathPhase` ties exertion and stroke phase to [`breathing.mjs`](life.md#getting-the-breath-back) for locomotor-respiratory entrainment.
+
+```js
+import { createCyclicalDriver } from 'parametric-human/solvers/cyclical';
+
+const cycle = createCyclicalDriver({
+  preset: 'squat',
+  followers: {
+    headNod: { type: 'scalar', frequency: 3.5, dampingRatio: 0.8, gain: 0.15 },
+    torsoTilt: { type: 'quat', frequency: 3, dampingRatio: 0.85, gain: 0.12, axis: [1, 0, 0] },
+  },
+});
+
+cycle.setTarget({ frequency: 0.65, amplitude: 0.9 });
+const cycleFrame = cycle.step(1 / 60);
+```
+
+## Site-frame docking
+
+`solveDocking` and `createDockingSolver` align named anatomical or prop 6-DoF site frames (`DOCKING_SITES`, `readSiteFrame`, `composeSiteFrame`, `relativeSiteError`) between one or more figures and props or fixtures—such as hand-to-cup, cheek-to-violin, mouth-to-instrument, clinical stethoscope placement, forehead-to-shoulder lean, or a two-person dance hold.
+
+```js
+import { Group } from 'three';
+import { createDockingSolver, readSiteFrame } from 'parametric-human/solvers/docking';
+
+human.setPose({ surfaceY: 0 });
+const chest = readSiteFrame(human, 'chest');
+const cup = new Group();
+cup.position.set(chest.position.x - 0.15, chest.position.y - 0.05, chest.position.z + 0.30);
+cup.userData.sites = { handle: { position: [0, 0, -0.03], quaternion: [0, 0, 0, 1] } };
+
+const docker = createDockingSolver({ iterations: 20 });
+const docked = docker.solve(
+  { person: { figure: human, rootMode: 'fixed' }, cup },
+  [{
+    source: { body: 'person', site: 'palm_r' },
+    target: { body: 'cup', site: 'handle' },
+    distanceOffset: 0.01,
+    positionWeight: 1,
+    orientationWeight: 0.4,
+  }],
+);
+```
+
+Constraints support `priority` tiers, `compliance`/`softness`, `distanceOffset` (scalar along target axis or local `[x, y, z]`), `relativeRotation`, `alignAxis`, and per-body `rootMode` (`'fixed'`, `'grounded'`, `'free'`) and `mobility` weights, alongside anatomical swing-twist ROM clamping and inter-body trunk capsule separation.
 
 ## Sources and limits
 

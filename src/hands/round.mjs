@@ -13,7 +13,7 @@ import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 
 // Metres that a point may stand out over a bend, and lie deeper in a fold.
 const out = .0025, into = .0004;
@@ -138,7 +138,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
       points: { at: Float64Array.from(list.flatMap(({ at }) => at.toArray())), n: Float64Array.from(list.flatMap(({ n }) => n.toArray())), ...shares(list) },
       edges: { id: Uint32Array.from(edges, ({ id }) => id), a: Uint32Array.from(edges, ({ a }) => 3 * a), b: Uint32Array.from(edges, ({ b }) => 3 * b), next, at: spread('at'), own: spread('own'), whole: whole && spread('whole'), ...shares(edges) },
       frames: new Float64Array(12 * bones.length).fill(NaN), turning: new Uint8Array(bones.length), stirred: new Uint8Array(count), fresh: new Uint8Array(edges.length), round: new Float64Array(3 * edges.length),
-      ranges: ranges(all), shade, knuckles, tops: { list: tops, ...shares(tops) } };
+      ranges: runs(all, 64), shade, knuckles, tops: { list: tops, ...shares(tops) } };
   }
 
   // Light falls on the skin as the layers leave it, not as the joints alone
@@ -533,15 +533,4 @@ export function* roundHands(figure, mesh, awake = () => true) {
     if (awake()) finish(follow());
   };
   return follow;
-}
-
-// The array ranges that hold the given points, joined across small gaps.
-function ranges(ids) {
-  const list = [];
-  for (const id of ids.toSorted((a, b) => a - b)) {
-    const last = list.at(-1);
-    if (last && id - last[1] < 64) last[1] = id;
-    else list.push([id, id]);
-  }
-  return list.map(([from, to]) => [3 * from, 3 * (to - from + 1)]);
 }

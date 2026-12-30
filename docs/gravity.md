@@ -53,7 +53,14 @@ With a positive downward component, `planFootsteps` uses that component for its 
 
 For a seek or cut, pose the skeleton first, then call `cloth.settle()`, `hair.settle()` and `jewellery.settle()`. Dispose these controllers when finished. Cloth and hair keep their attachments, and the jewellery retains its joint and link constraints.
 
-Four parts use Earth's gravity in any field: skirts spread on the floor, jumps and throws, scooters, and the fall of a front worn open.
+Skirts spread on the floor, jumps, thrown and caught balls and scooter rides take the component of the figure's gravity into the floor:
+
+- A jump rises to the `height` you ask for and takes longer to come down in weaker gravity. The limit of 0.7 m grows as the field gets weaker, to 4.2 m on the Moon.
+- A ball flies in a straight line at zero gravity. In stronger gravity a throw needs more speed for the same target.
+- A scooter leans further into a bend in weaker gravity. Motor, brakes and kicks lose strength with the grip of the tyres and shoes, so a stop takes a longer way.
+- Jumps and scooter rides throw a `RangeError` without a pull towards the floor.
+
+A front worn open keeps the fall it has on Earth in any field.
 
 ## Individual loads
 

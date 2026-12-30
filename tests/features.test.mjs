@@ -94,6 +94,9 @@ test('features that do not fit together are refused at once', () => {
   assert.throws(() => createAssembler({ features: [{ id: 'plain' }] }), TypeError);
   assert.throws(() => createAssembler({ feature: [] }), /Unknown feature in the options of an assembler/);
   assert.throws(() => defineFeature({ id: 'x', shapes() {} }), /Unknown feature field shapes/);
+  assert.throws(() => defineFeature({ id: 'x', applies: true }), /applies must be a function/);
+  assert.equal(defineFeature({ id: 'x' }).applies({ adult: false }), false);
+  assert.equal(defineFeature({ id: 'x' }).applies({ adult: true }), true);
 });
 
 test('the order of a list of features does not matter', () => {

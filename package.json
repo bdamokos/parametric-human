@@ -42,6 +42,7 @@
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/corridor": "./src/solvers/corridor.mjs",
     "./solvers/composer": "./src/solvers/composer.mjs",
+    "./solvers/chain": "./src/solvers/chain.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./sunburn": "./src/sunburn/index.mjs",
     "./node": "./src/node/index.mjs",
@@ -205,8 +206,14 @@
     "./solvers/habits": "./src/solvers/habits.mjs",
     "./solvers/desk-work": "./src/solvers/desk-work.mjs",
     "./solvers/lounging": "./src/solvers/lounging.mjs",
+    "./props/packets": "./src/props/packets.mjs",
+    "./solvers/packets": "./src/solvers/packets.mjs",
     "./props/desk": "./src/props/desk.mjs",
-    "./solvers/floor-postures": "./src/solvers/floor-postures.mjs"
+    "./solvers/floor-postures": "./src/solvers/floor-postures.mjs",
+    "./solvers/transition": "./src/solvers/transition.mjs",
+    "./solvers/cyclical": "./src/solvers/cyclical.mjs",
+    "./mouth/aperture": "./src/mouth/aperture.mjs",
+    "./solvers/docking": "./src/solvers/docking.mjs"
   },
   "bin": {
     "parametric-human": "./bin/parametric-human.mjs"

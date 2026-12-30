@@ -9,11 +9,12 @@ import {
   assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluateLocomotionPose, evaluatePush, evaluateRide, fitRider, groundSlope, planFootsteps, planKerb, planPush, rideAlong, rideHands, ridePose,
   samplePushedThing, solveHandChain, steadyCycle,
 } from 'parametric-human/solvers';
+import { soleGap } from './support/soles.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const base = syntheticHuman(), human = assembleHuman(base), { skeleton, bones } = human;
 human.setPose({});
-const at = bone => bone.getWorldPosition(new Vector3()), deg = 180 / Math.PI;
+const at = (bone, to = new Vector3()) => bone.getWorldPosition(to), deg = 180 / Math.PI;
 const straight = [[0, 0], [0, 6]], things = Object.keys(aids).filter(id => aids[id].handles);
 const plan = (thing, options = {}) => planPush({ skeleton, thing, load: thing === 'wheelchair' ? 70 : undefined, route: straight, seed: 2, ...options });
 
@@ -126,9 +127,78 @@ test('the fixed wheels never slip sideways and the casters swing round to trail'
   assert.ok(Math.abs(end.wheels.fixed_left.spin) !== Math.abs(end.wheels.fixed_right.spin));
 });
 
+// One stride in the steady middle of a way: bend of the knee, clearance of the
+// shoe in the middle of the swing, bend of the elbow and lean of the trunk.
+const frail = { age: 80, speed: .7, strength: .8, balance: .6 };
+function stride(person, plan, evaluate) {
+  const { skeleton, bones } = person, { steps } = plan.walk ?? plan, m = steps.length >> 1, a = steps[m - 2], b = steps[m], from = new Vector3(), o = { knee: 0, gap: Infinity, elbow: 180, lean: 0 }, N = 60;
+  for (let i = 0; i < N; i++) {
+    const r = evaluate(skeleton, plan, a.land + (b.land - a.land) * i / N), foot = r.feet[a.side], neck = at(bones.neck_01).sub(at(bones.pelvis, from));
+    o.knee = Math.max(o.knee, foot.kneeFlex * deg);
+    if (foot.swing > .3 && foot.swing < .85) o.gap = Math.min(o.gap, soleGap(person, a.side, foot, { height: () => 0 }));
+    if (r.hands) o.elbow = Math.min(o.elbow, r.hands.left.elbowFlex * deg);
+    o.lean += Math.atan2(neck.z, neck.y) * deg / N;
+  }
+  const length = (steps[m - 1].advance + b.advance) / 2;
+  return { ...o, length, speed: 2 * length / (b.land - a.land) };
+}
+const freely = (person, options) => stride(person, planFootsteps({ skeleton: person.skeleton, targetPos: { x: 0, z: 6 }, variability: 0, ...options }), evaluateLocomotionPose);
+const behind = (person, options) => stride(person, planPush({ skeleton: person.skeleton, thing: 'rollator', route: straight, variability: 0, ...options }), evaluatePush);
+
+// Healthy adults lost 4.7° of the range of their knees behind a rollator (Alkjær
+// et al. 2006), older people on a slow walker 11.9° at the peak of swing, never
+// below 39.5° (Elias et al. 2026), and the shoes cleared the floor as before
+// (Schülein et al. 2017). People who need a rollator walk faster with it than
+// without, the others a little slower (Joo et al. 2024). Catches a free walk with
+// the hands on a frame, and a stiff knee that drags the toes.
+test('the knee bends less behind a rollator, least in frail people, and the toes still clear the floor', () => {
+  for (const speed of [.75, .9]) {
+    const free = freely(human, { speed }), own = behind(human, { speed }), weak = behind(human, { speed, walker: frail });
+    assert.ok(free.knee - own.knee > 2.5 && free.knee - own.knee < 8, `${own.knee}° behind a rollator, ${free.knee}° without at ${speed} m/s`);
+    assert.ok(own.knee - weak.knee > 2 && free.knee - weak.knee < 14 && weak.knee > 39.5, `${weak.knee}° in frail people, ${own.knee}° in others`);
+    // A step more or less on the way makes 2 cm.
+    assert.ok(own.length < free.length + .02 && weak.length < own.length + .005 && weak.length < free.length - .02, `steps of ${[free, own, weak].map(x => x.length)} m`);
+    for (const { gap } of [own, weak]) assert.ok(gap > .005 && gap > free.gap - .003, `the shoe clears the floor by ${gap} m, ${free.gap} m without`);
+  }
+  const alone = freely(human, { walker: frail }).speed, aided = behind(human, { walker: frail }).speed, fit = behind(human, { walker: { speed: 1.3 } }).speed;
+  assert.ok(aided > alone + .03 && aided < alone + .2 && fit < 1.25, `frail ${alone} m/s alone and ${aided} with a rollator, others ${fit}`);
+});
+
+// Catches grips a little below the right height that nobody can hold, and people
+// who reach them with locked arms or with a jerk of the back.
+const stoops = (person, low) => {
+  const { y } = planPush({ skeleton: person.skeleton, thing: 'rollator', route: straight }).thing.handles;
+  const over = low.map(d => behind(person, { speed: .9, handleHeight: y - d })), told = over.map(o => o.lean.toFixed(1));
+  for (let i = 1; i < over.length; i++) assert.ok(over[i].lean > over[i - 1].lean + 1 && over[i].lean < over[i - 1].lean + 10, 'leans of ' + told);
+  for (const { elbow } of over) assert.ok(elbow > 8, `an elbow of ${elbow}°`);
+  return over;
+};
+test('people stoop over a rollator as its grips go down', () => { stoops(human, [0, .01, .02, .03]); });
+
+// Catches hands that open and close on the levers in the middle of a walk, and a
+// thumb that lets go of the grip as the fingers brake.
+test('people brake a rollator to stop it or hold it on a slope, with the thumbs round the grips', () => {
+  const thumb = r => at(bones.thumb_03_l).sub(r.thing.position).applyQuaternion(r.thing.quaternion.clone().invert());
+  for (const [options, wanted] of [[{ route: [[0, 0], [0, 3], [3, 3]] }, [.2, 0]], [{ ground: groundSlope({ pitch: -4.8, start: 1 }) }, [.2, .3]]]) {
+    const p = plan('rollator', options), end = p.read.position(p.duration + 1), seen = { stop: 0, middle: 0 }, home = new Vector3();
+    let off = 0, was = 0;
+    for (const { t, r } of frames(p, 1 / 30)) {
+      const s = r.thing.distance, when = s > 2.5 && s < end - 1.5 ? 'middle' : 'stop';
+      seen[when] = Math.max(seen[when], r.squeeze);
+      if (s < .8 && !options.ground || t < .2) assert.equal(r.squeeze, 0, 'brakes at ' + t.toFixed(2));
+      assert.ok(Math.abs(r.squeeze - was) < .2, `the levers snap by ${r.squeeze - was} at ${t.toFixed(2)}`);
+      was = r.squeeze;
+      const now = thumb(r).sub(at(bones.hand_l).sub(r.thing.position).applyQuaternion(r.thing.quaternion.clone().invert()));
+      if (!t) home.copy(now); else off = Math.max(off, Math.abs(now.length() - home.length()));
+    }
+    assert.ok(seen.stop > wanted[0] && (wanted[1] ? seen.middle > wanted[1] : !seen.middle), JSON.stringify(seen));
+    assert.ok(off < .002, `the thumbs open by ${off} m`);
+  }
+});
+
 test('nothing about the body jumps from one frame to the next', () => {
   const plans = [planKerb({ skeleton, thing: 'wheelchair', load: 70, kerb: { height: .1, distance: 2.5 }, seed: 3 }), planKerb({ skeleton, thing: 'pram', kerb: { height: .12, distance: 2.5 }, seed: 3 }),
-    plan('wheelchair'), plan('rollator', { route: [[0, 0], [0, 3], [3, 3]] })], dt = 1 / 60;
+    plan('wheelchair'), plan('rollator', { route: [[0, 0], [0, 3], [3, 3]] }), plan('rollator', { handleHeight: .8, walker: frail })], dt = 1 / 60;
   for (const p of plans) for (const name of ['pelvis', 'spine_03', 'head', 'hand_l']) {
     let a = null, b = null;
     for (let t = 0; t < p.duration + .5; t += dt) {
@@ -241,6 +311,20 @@ test('mistakes are named', () => {
 });
 
 const folder = process.env.HUMAN_BASES;
+
+// Older women leant 7 to 12° over grips that fit, 3 to 5° further with poor
+// balance (Choi et al. 2015). Catches people who hang over grips that fit.
+test('people stay upright over rollator grips that fit, frail ones a little less, and stoop over low ones', { skip: !folder }, async () => {
+  for (const sex of ['female', 'male']) {
+    const person = assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'crowd' });
+    person.setPose({});
+    const free = freely(person, { speed: .9 }).lean, [fit, ...low] = stoops(person, [0, .02, .04, .06, .08]), weak = behind(person, { speed: .9, walker: frail });
+    assert.ok(fit.lean - free < 4.5 && fit.elbow > 15, `${sex} leans ${fit.lean - free}° further than in a free walk, elbows ${fit.elbow}°`);
+    assert.ok(weak.lean - fit.lean > 2 && weak.lean - fit.lean < 6, `frail people lean ${weak.lean - fit.lean}° further`);
+    assert.ok(low.at(-1).lean - fit.lean > 10, `${low.at(-1).lean - fit.lean}° over low grips`);
+    person.dispose();
+  }
+});
 
 // Short arms and legs are the hard case: grips too high, a lever too far away,
 // and arms that lock on the way down.
