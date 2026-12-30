@@ -79,6 +79,8 @@ function tieWork({ around, pick, smoothstep }) {
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
     for (let k = 0; k < index.length; k++) faces[index[k]].push(k - k % 3);
+    let wide = 0;
+    for (let k = 0; k < points.length; k += 3) wide = max(wide, side * points[k]);
     const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [], creased = [], flush = [];
     for (let i = 0; i < P.length / 3; i++) {
       if (i % 1000 === 999) yield;
@@ -90,8 +92,10 @@ function tieWork({ around, pick, smoothstep }) {
       if (!keep) continue;
       const a = cell(x), b = cell(y), c = cell(z);
       let many = 0, o = -1;
-      // A hood stands further off, and the edge of an open front that hangs from the bust further still.
-      for (let far = 1; far < 5 && !(many > 9); far++) {
+      // A hood stands further off, and the edge of an open front that hangs from the bust further still. Nothing
+      // is looked for so far beside the net, where the sleeve goes on without it.
+      const rows = side * x > wide ? 3 : 5;
+      for (let far = 1; far < rows && !(many > 9); far++) {
         many = 0;
         for (let u = a - far; u <= a + far; u++) for (let v = b - far; v <= b + far; v++) for (let t = c - far; t <= c + far; t++) for (const n of cells.get((u * 1024 + v) * 1024 + t) ?? none) {
           const dx = points[3 * n] - x, dy = points[3 * n + 1] - y, dz = points[3 * n + 2] - z, d = dx * dx + dy * dy + dz * dz;
