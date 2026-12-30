@@ -4,7 +4,7 @@ import { worldPoint } from '../math.mjs';
 import { lapOnset } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { shaping } from './cut.mjs';
-import { armTest, has } from './patterns.mjs';
+import { armTest, has, hasSkirt } from './patterns.mjs';
 
 const { abs, sin, cos, min, max } = Math;
 const { lerp, clamp, smoothstep, DEG2RAD } = MathUtils;
@@ -30,8 +30,7 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
     lap = max(lap, z);
     seat = max(seat, -z);
   }
-  const skirt = has(recipe, 'pencil_skirt', 'a_line_skirt', 'maxi_skirt', 'pleated_skirt',
-    'wrap_dress', 'shirt_dress', 'shift_dress', 'thobe');
+  const skirt = hasSkirt(recipe) || has(recipe, 'wrap_dress', 'shirt_dress', 'shift_dress', 'thobe');
   const pleats = has(recipe, 'pleated_skirt');
   const ease = pattern.ease, spread = skirt ? (pleats ? .025 : .015) : 0;
   const bellows = has(recipe, 'cargo_pants'), palm = shoulder.x + .055;
