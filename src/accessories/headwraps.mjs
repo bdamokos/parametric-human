@@ -271,7 +271,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const curl = tucked ? tuck * end : 1.6 * bell((t - .966) / .031);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
-    const rest = max(height + 4.5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
+    const rest = max(height + 5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
     const press = tucked ? 1 : max(chest, smoothstep(-front, .61, .94));
     const roll = tucked ? 0 : 1.8 * (1 - smoothstep(abs(front), .48, .74)) * smoothstep(t, .79, 1);
     const h = lerp(loose, rest, smoothstep(t, .72 - .15 * chest, 1) * press) + curl + roll;
