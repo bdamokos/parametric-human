@@ -54,7 +54,8 @@ export function shareGeometry(source) {
 // A layer can be taken off while the layer above it still reads its buffers.
 // Skip it when restoring the mesh and keep those buffers until their last reader goes.
 const layers = new WeakMap();
-// The layers right above a geometry that is no layer itself.
+// The layers right above a skin that is no layer itself. Only for skin of one figure:
+// on a shared template the list would keep every figure that was ever made from it.
 const above = new WeakMap();
 const readersOf = geometry => layers.get(geometry)?.readers ?? above.get(geometry);
 
@@ -77,6 +78,7 @@ export function ownNow(mesh) {
   if (own && !own.geometry) {
     own.take(mesh);
     own.geometry = mesh.geometry;
+    if (!layers.has(own.geometry)) above.set(own.geometry, new Set());
   }
   return own?.geometry;
 }
@@ -86,8 +88,7 @@ export function mountGeometry(mesh, geometry, source, refresh) {
   if (!layer) {
     const below = layers.get(source);
     layer = { mesh, geometry, source, below, readers: new Set(), retired: false, on: true };
-    if (!below && !above.has(source)) above.set(source, new Set());
-    readersOf(source).add(layer);
+    readersOf(source)?.add(layer);
     layers.set(geometry, layer);
   }
   layer.on = true;
@@ -126,7 +127,7 @@ function freeLayer(layer) {
   const { geometry, source, below } = layer;
   freeShared(geometry, source);
   layers.delete(geometry);
-  readersOf(source).delete(layer);
+  readersOf(source)?.delete(layer);
   if (below) freeLayer(below);
 }
 
