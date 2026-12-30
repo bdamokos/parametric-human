@@ -16,6 +16,9 @@ const sample = (steps, at) => Array.from({ length: steps + 1 }, (_, i) => at(i /
 const sides = [-1, 1];
 const fine = ({ level, simple }) => !level && !simple;
 const bell = x => Math.exp(-x * x);
+// What is sewn on down to the belt ends this far above the cut edge. Exactly at
+// the edge one may just miss the front and find the back instead.
+const hair = .0005;
 const raglan = (shoulder, y) => .42 * shoulder.x + .58 * (shoulder.y + .075 - y);
 
 // Blouse fleece out above the waist rib and gather the forearm at the
@@ -91,7 +94,7 @@ function* cables(ctx) {
   const low = length ? hemBand - length : 0, seam = length ? null : ceiling(ctx);
   const offset = shoulder.x * .38;
   // The height at a share of the way, sheared at the top to follow the seam.
-  const { half } = ctx.spec, foot = half ? belt + .004 : belt;
+  const { half } = ctx.spec, foot = belt + (half ? .004 : hair);
   const climb = (centre, x, t) => seam ? lerp(foot, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
   // Over a half tuck they turn under with the cloth.
   const last = (x, t) => half && seam
@@ -205,7 +208,7 @@ function track(ctx) {
   }
   const top = opening(ctx), rows = fine(ctx) ? 78 : 44;
   if (ctx.open) return styling.frontZip(ctx, top);
-  const zip = (u, v) => front(.020 * (u - .5), lerp(belt, top, v), .005);
+  const zip = (u, v) => front(.020 * (u - .5), lerp(belt + hair, top, v), .005);
   grid(4, rows, zip, tape);
   band(sample(rows, v => zip(.5, v)), .0021, metal);
   button(front(0, top - .011, .009), .006, metal);

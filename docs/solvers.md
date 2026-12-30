@@ -4,6 +4,19 @@ Import from `parametric-human/solvers`. Kinematic solvers use world metres and r
 
 Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names](../CONTRACT.md#rig). They calibrate from inverse binds to accommodate bent elbows and arbitrary bone roll. They write local rotations and, for walking, chair transfers and whole-body reach, pelvis position.
 
+`parametric-human/solvers` loads every solver. Six of the most used also have a smaller entry with the same functions:
+
+| Entry | Functions | Needs Three.js |
+| --- | --- | --- |
+| `parametric-human/solvers/hand-ik` | `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `gripTarget` | Yes |
+| `parametric-human/solvers/whole-body-ik` | `solveWholeBodyReach` | Yes |
+| `parametric-human/solvers/footstep` | `planFootsteps`, `evaluateLocomotionPose`, `measureLegs`, `measureLegLength`, `walkDuration`, `plateauSpeed` | Yes |
+| `parametric-human/solvers/grip` | `solveGrip` | No |
+| `parametric-human/solvers/load` | `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets` | No |
+| `parametric-human/solvers/rigid-motion` | `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry` | No |
+
+The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also run in a module Web Worker without an import map.
+
 | Function | Purpose |
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
@@ -21,6 +34,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
 | `planRecovery`, `sampleRecovery` | [Getting the breath back](life.md#getting-the-breath-back) after an effort |
 | `sampleBreathing`, `stepBreathing`, `solveSoftTissue`, `createTissueMotion` | [Respiration, compression profiles and reversible motion](life.md) |
+| `createMuscleTissue`, `forearmTwistProfile`, `measureForearmTwist`, `distributeForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `MUSCLE_GROUPS` | [Anatomical forearm twist, muscle tension and seated soft-tissue compression](muscle-tissue.md). From `parametric-human/solvers/muscle-tissue` |
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `createWeather`, `createWetLook`, `createRainfall` | [Wind and rain](weather.md) that hair, clothes and scarves share, wet cloth and skin, and falling drops |
