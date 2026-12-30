@@ -54,10 +54,37 @@ export function shareGeometry(source) {
 // A layer can be taken off while the layer above it still reads its buffers.
 // Skip it when restoring the mesh and keep those buffers until their last reader goes.
 const layers = new WeakMap();
+// The layers right above a skin that is no layer itself. Only for skin of one figure:
+// on a shared template the list would keep every figure that was ever made from it.
+const above = new WeakMap();
+const readersOf = geometry => layers.get(geometry)?.readers ?? above.get(geometry);
 
 export function baseGeometry(geometry) {
   while (layers.has(geometry)) geometry = layers.get(geometry).source;
   return geometry;
+}
+
+// What a mesh falls back on as the layers above come off, from the top down.
+export function* geometriesBelow(geometry) {
+  while (layers.has(geometry)) yield geometry = layers.get(geometry).source;
+}
+
+// Give a mesh points of its own by way of `take`, below the layers that lie on it
+// already, and return them. A layer reads what it lies on from its `source`.
+export function ownBelow(mesh, take) {
+  const top = mesh.geometry, base = mesh.geometry = baseGeometry(top);
+  take(mesh);
+  const own = mesh.geometry, over = new Set();
+  if (base !== top) mesh.geometry = top;
+  for (let layer = layers.get(top); layer; layer = layer.below) {
+    const { userData } = layer.geometry;
+    if (userData.fullPosition && userData.fullPosition === base.userData.fullPosition) userData.fullPosition = own.userData.fullPosition;
+    if (layer.source !== base) continue;
+    layer.source = own;
+    over.add(layer);
+  }
+  above.set(own, over);
+  return own;
 }
 
 export function mountGeometry(mesh, geometry, source, refresh) {
@@ -65,18 +92,19 @@ export function mountGeometry(mesh, geometry, source, refresh) {
   if (!layer) {
     const below = layers.get(source);
     layer = { mesh, geometry, source, below, readers: new Set(), retired: false, on: true };
-    below?.readers.add(layer);
+    readersOf(source)?.add(layer);
     layers.set(geometry, layer);
   }
   layer.on = true;
   layer.refresh = refresh;
   mesh.geometry = geometry;
+  return layer;
 }
 
 // `ranges` lists what changed as [start, count] in array elements. What the face and
 // the hands wrote to a layer above stays there. `refresh` may return a longer list.
 export function shapeChanged(geometry, ranges = [[0, 3 * geometry.attributes.position.count]]) {
-  for (const layer of layers.get(geometry)?.readers ?? []) {
+  for (const layer of readersOf(geometry) ?? []) {
     if (!layer.on && !layer.readers.size) continue;
     shapeChanged(layer.geometry, layer.refresh?.(layer.on, ranges) ?? ranges);
   }
@@ -104,10 +132,8 @@ function freeLayer(layer) {
   const { geometry, source, below } = layer;
   freeShared(geometry, source);
   layers.delete(geometry);
-  if (below) {
-    below.readers.delete(layer);
-    freeLayer(below);
-  }
+  readersOf(source)?.delete(layer);
+  if (below) freeLayer(below);
 }
 
 export function releaseShared(geometry, source) {
