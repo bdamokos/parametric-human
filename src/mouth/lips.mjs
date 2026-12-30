@@ -20,14 +20,11 @@ const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2,
 const K = ROWS.length, REACH = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
-const GATHER = .25; // How much further than the targets fully rounded lips draw in, as a share of their width.
-const FOLD = .3; // Share of the closed line beside a round opening that still shows. The rest folds in at the corners.
-const FULLER = .3; // By how much less high the red of rounded lips is.
-const BOW = 1; // How far in mm the upper lip arches over a round opening.
-const ARCH = .03; // How fast the row of teeth falls back to the sides, per mm squared.
+const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
+const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
-const WEB = 9, CHILD_WEB = 6; // Pursed lips stay together up to this gap beside a small opening.
+const WEB = 6;       // Pursed lips stay together up to this gap beside a small opening.
 const LAP = 3;      // How far the upper lip lies in front of the lower one.
 const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
 const FIRM = .7;   // A sealing lip presses this much harder.
@@ -324,23 +321,14 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     }
   }
   // Rounded lips leave a small opening in the middle and stay together beside it. The
-  // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009),
-  // once the corners have moved in. Lips that are half rounded leave a wider one, or a slit
-  // would go on from both of its ends.
+  // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009).
   // A lip that bites draws close to the upper one on both sides of the front teeth.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
-  const gathered = maps.spaced ? 0 : pursed * (1 - min(1, tuck)) * (1 - min(1, seal)), drawn = 1 - GATHER * gathered ** 2;
   const close = new Array(COLUMNS);
-  const tall = max(0, gapAt(level, middle) + level.fit[middle]), full = smooth(.6, .82, gathered) * smooth(9.6, 8.2, tall) * smooth(.6, .15, tightness(weights)), reach = .18 + .03 * tall, half = (3.75 + .75 * tall) * (2.1 - pursed) * (1 - .03 * full) / (1 + (drawn - 1) * (.6 + .4 * full)), centre = profile[slot(0, middle, SEAM)];
-  // The corners fold in up to the opening, or it would look like a hole in shut lips.
-  const drawnAt = x => {
-    const off = x - centre, past = max(0, abs(off) - half);
-    return centre + drawn * Math.sign(off) * (abs(off) - (1 - FOLD) * full * past * past / (past + 2));
-  };
-  const wide = min(...[0, COLUMNS - 1].map(j => abs(profile[slot(0, j, SEAM)] - centre))), ends = drawnAt(centre + wide) - centre;
+  const tall = max(0, gapAt(level, middle) + level.fit[middle]), reach = .18 + .03 * tall, half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
   // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
   // Straight sides would come to a point in the middle of the lower lip.
-  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (.65 - .1 * full), oval = j => ellipse(profile[slot(0, j, SEAM)]);
+  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** .45, oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
@@ -351,7 +339,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     if (!maps.spaced) left = max(left, pursed * (1 - min(1, tuck)) * (1 - min(1, seal)) * min(tall * oval(j), left + 1.8));
     const round = maps.spaced ? smooth(reach - .22, reach + .12, beside(j)) : left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
     const together = max(pursed * round, .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
-    left = max(left - (maps.spaced ? CHILD_WEB : WEB) * together, left * (1 - together));
+    left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     // Beside the corners a child's lips are too short to hide the line between them.
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
@@ -385,6 +373,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   }
   // Rounded lips gather in front of the teeth: the corners move in, the lower lip comes
   // as far forward as the upper one, and both hang lower, so the teeth show less.
+  const gathered = maps.spaced ? 0 : pursed * (1 - min(1, tuck)) * (1 - min(1, seal));
   if (gathered) {
     const [top, bottom] = [0, 1].map(side => slot(side, middle, SEAM));
     const jut = gathered * min(2, max(0, profile[bottom + 1] - profile[top + 1] - .6));
@@ -399,21 +388,11 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     // The opening is as deep below its middle as it is high above, and beside it the lips
     // meet at half its height. Or it would look like a wedge.
     const edges = [0, 1].map(side => up[side].map((v, j) => profile[slot(side, j, SEAM) + 2] + v)), waist = (edges[0][middle] + edges[1][middle]) / 2;
-    const most = 2.5 + 1.5 * full, pull = open.map((_, j) => gathered * (.85 + .15 * full) * smooth(.95 + .03 * full, .6 + .1 * full, beside(j)) * max(-most, min(most, waist - (edges[0][j] + edges[1][j]) / 2)));
+    const pull = open.map((_, j) => LEVEL * gathered * smooth(.95, .6, beside(j)) * max(-2.5, min(2.5, waist - (edges[0][j] + edges[1][j]) / 2)));
     const lift = pull.map((v, j) => .25 * (pull[j - 1] ?? v) + .5 * v + .25 * (pull[j + 1] ?? v));
     for (const side of [0, 1]) lift.forEach((v, j) => { up[side][j] += v; });
-    // From the ends of the opening the line of the lips runs on to the corners without a wave.
-    const line = up[0].map((v, j) => profile[slot(0, j, SEAM) + 2] + v);
-    let calmer = line;
-    for (let pass = 0; pass < 12; pass++) calmer = calmer.map((v, j) => .25 * (calmer[j - 1] ?? v) + .5 * v + .25 * (calmer[j + 1] ?? v));
-    calmer.forEach((v, j) => {
-      const by = gathered * smooth(1.5, .3, open[j]) * (v - line[j]);
-      for (const side of [0, 1]) up[side][j] += by;
-    });
   }
   const spread = 1 + .07 * max(...calm.map(abs));
-  // Evening out has closed some columns further than was asked.
-  const real = open.map((v, j) => v - calm[j] + close[j]);
   // Round a small opening the edge of a lip follows a curve through the columns and the
   // ellipse between them, and what lies further out gives evenly. Or the lip would fold
   // into a point in the middle.
@@ -433,23 +412,12 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       if (curved) {
         const bow = list => ((a, b, c, e) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))))(list[j - 1] ?? list[j], list[j], list[j + 1], list[j + 2] ?? list[j + 1]);
         const both = lists => (1 - w) * bow(lists[1]) + w * bow(lists[0]), far = smooth(1, 9, d[v]);
-        const wider = max(0, real[middle] * ellipse(points[q]) - max(0, bow(real)));
+        const wider = max(0, open[middle] * ellipse(points[q]) - max(0, bow(open)));
         rise += curved * ((1 - far) * (both(up) + (w - .7) * wider) + far * both(outer) - rise);
       }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * rise;
-      if (gathered) {
-        const to = drawnAt(points[q]);
-        shift[q] = near * (to - points[q]);
-        // What folds in comes forward along the teeth.
-        shift[q + 1] -= near * ARCH * ((drawn * (points[q] - centre)) ** 2 - (to - centre) ** 2);
-        // The lining at the corners moves in with them, to where the teeth stand further forward.
-        shift[q + 1] -= near * .6 * ARCH * smooth(1, -4, d[v]) * ((points[q] - centre) ** 2 - (drawn * (points[q] - centre)) ** 2);
-        // The red gets thinner towards the corners, or folding would leave it with upright sides.
-        const thinner = full * smooth(1, .8, abs(points[q] - centre) / wide) * (1 - (1 - FULLER) * max(0, 1 - (.95 * (to - centre) / ends) ** 2) ** .85);
-        shift[q + 2] += near * thinner * min(13, max(0, d[v])) * (w > .5 ? -.55 : .8);
-        shift[q + 2] += near * full * BOW * w * ellipse(points[q]) * smooth(9, 2, d[v]);
-      }
+      if (gathered) shift[q] = -GATHER * gathered * near * (points[q] - centre);
     }
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
@@ -475,7 +443,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   for (let j = 0; j < COLUMNS; j++) {
     const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
     across[j] = .5 * (profile[p] + profile[q]);
-    if (gathered) across[j] = drawnAt(across[j]);
+    if (gathered) across[j] -= GATHER * gathered * (across[j] - centre);
     height[j] = .5 * (profile[p + 2] + up[0][j] + profile[q + 2] + up[1][j]);
   }
   const depth = [0, 1].map(side => {
