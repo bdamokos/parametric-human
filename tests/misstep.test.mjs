@@ -23,7 +23,7 @@ test('misstep is opt-in and not imported into the default entry points', async (
   const solversIndex = await readFile(new URL('../src/solvers/index.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(mainIndex, /misstep/);
   assert.doesNotMatch(solversIndex, /misstep/);
-  assert.deepEqual([...MISSTEP_KINDS], ['heel_clip', 'toe_catch', 'suitcase_clip']);
+  assert.deepEqual([...MISSTEP_KINDS], ['heel_clip', 'toe_tread', 'toe_catch', 'suitcase_clip']);
 });
 
 test('heel_clip produces dorsiflexion catch, micro-hop, pitch-check, arm flare, head glance and zero ground penetration', () => {
@@ -82,6 +82,61 @@ test('heel_clip produces dorsiflexion catch, micro-hop, pitch-check, arm flare, 
   evaluateLocomotionPose(human.skeleton, plan.walk, plan.timeWarp(steadyT));
   human.root.updateMatrixWorld(true);
   assert.ok(misstepPelvis.distanceTo(worldOf(human, 'pelvis')) < 1e-4, 'steady walk should match base locomotion after recovery');
+  human.dispose();
+});
+
+test('toe_tread snatches the trodden foot up, balances still on the other one with a look at the toes, and steps off again', () => {
+  const human = assembleHuman(syntheticHuman());
+  for (const [side, speed, strength] of [['right', 1.3, 1], ['left', 0.9, 0.5], ['right', 1.7, 1.2]]) {
+    const plan = planMisstep({ human, kind: 'toe_tread', side, speed, strength, seed: 5 });
+    const [sore, stance] = side === 'left' ? ['left', 'right'] : ['right', 'left'];
+    const toes = s => worldOf(human, `ball_${s[0]}`);
+    const name = `${side} at ${speed} m/s, strength ${strength}`;
+
+    // Catches a foot that slides away or lifts before the other person has trodden on it.
+    evaluateMisstep(human, plan, plan.at - 0.1);
+    const pinned = toes(sore);
+    for (let tau = -0.1; tau <= 0.08; tau += 0.02) {
+      evaluateMisstep(human, plan, plan.at + tau);
+      assert.ok(toes(sore).distanceTo(pinned) < 0.008, `${name}: the pinned toes move ${tau.toFixed(2)} s after the contact`);
+    }
+    // Catches a foot that comes down too early, and a standing foot that hops or creeps.
+    evaluateMisstep(human, plan, plan.at + 0.45);
+    const stood = toes(stance);
+    for (let tau = 0.45; tau <= 0.62 + 0.3 * strength; tau += 0.05) {
+      const f = evaluateMisstep(human, plan, plan.at + tau);
+      assert.ok(f.feet[sore].clearance > 0.08, `${name}: the sore foot is only ${(f.feet[sore].clearance * 1000).toFixed(0)} mm up after ${tau.toFixed(2)} s`);
+      assert.ok(f.feet[stance].planted && toes(stance).distanceTo(stood) < 0.005, `${name}: the standing foot moves after ${tau.toFixed(2)} s`);
+      assert.ok(f.head.glancePitch > 0.2 * strength, `${name}: they do not look at their toes`);
+    }
+    let last = null;
+    for (let t = 0; t <= plan.duration; t += 1 / 60) {
+      const f = evaluateMisstep(human, plan, t);
+      assert.ok(f.contact.minGroundClearance >= -1e-6, `${name}: a foot is below the floor`);
+      assert.ok(f.feet[sore].kneeFlexion < 125 && f.feet[sore].ankleAngle <= 98, `${name}: knee or ankle over limit`);
+      // Catches a pelvis that is thrown forward or back when the walk halts and starts again.
+      if (last) assert.ok(f.pelvis.position.distanceTo(last) * 60 < 2.2 * speed, `${name}: the pelvis jumps at ${t.toFixed(2)} s`);
+      last = f.pelvis.position;
+    }
+    assert.equal(evaluateMisstep(human, plan, plan.duration).reactionWeight, 0);
+  }
+
+  // Whoever trod on the toes takes that foot off them and stands still behind.
+  const stop = planMisstep({ human, kind: 'toe_tread', role: 'trailing', side: 'right', seed: 5 });
+  const left = tau => { const f = evaluateMisstep(human, stop, stop.at + tau); return { z: worldOf(human, 'ball_l').z, up: f.feet.left.clearance }; };
+  const trod = left(0.1), back = left(0.5);
+  assert.ok(trod.up < 0.012 && left(0.28).up > 0.03, 'the foot does not lift off the toes');
+  assert.ok(trod.z - back.z > 0.08, `the foot stays on the toes: back by ${((trod.z - back.z) * 1000).toFixed(0)} mm`);
+  // Catches a person who stands and apologises on the ball of the foot behind.
+  assert.ok(evaluateMisstep(human, stop, stop.at + 0.8).feet.right.pitch > -0.15, 'the heel behind stays up');
+  for (let tau = 0.6; tau <= 1.3; tau += 0.1) assert.ok(left(tau).up < 0.012 && Math.abs(left(tau).z - back.z) < 0.012, 'the foot creeps while they apologise');
+  // Catches a body that drops and snaps up again as the steps catch up (seen at a fast walk).
+  for (const [role, speed] of [['trailing', 1.3], ['trailing', 1.8], ['clipped', 1.8]]) {
+    const plan = planMisstep({ human, kind: 'toe_tread', role, speed, seed: 5 });
+    const heights = [];
+    for (let t = plan.at + 0.6; t < Math.min(plan.duration, plan.at + 3.5); t += 1 / 60) heights.push(evaluateMisstep(human, plan, t).pelvis.position.y);
+    for (let i = 2; i < heights.length; i++) assert.ok(Math.abs(heights[i] - 2 * heights[i - 1] + heights[i - 2]) * 3600 < 30, `${role} at ${speed} m/s: the body jolts ${(0.6 + i / 60).toFixed(2)} s after the contact`);
+  }
   human.dispose();
 });
 

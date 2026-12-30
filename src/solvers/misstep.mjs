@@ -1,5 +1,5 @@
-// Opt-in pedestrian micro-incident reactions (heel-clip, toe-catch, and
-// wheeled-suitcase heel-clip). Deterministic at any time in any call order.
+// Opt-in pedestrian micro-incident reactions (heel-clip, trodden toes,
+// toe-catch, and wheeled-suitcase heel-clip). Deterministic at any time in any call order.
 // Metres, seconds, radians (+Y up, +Z forward, +X left, positive yaw right).
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
@@ -19,7 +19,7 @@ import { measureArms } from './push-plan.mjs';
 import { table } from './rolling.mjs';
 import { clamp, DEG, known } from './vectors.mjs';
 
-export const MISSTEP_KINDS = Object.freeze(['heel_clip', 'toe_catch', 'suitcase_clip']);
+export const MISSTEP_KINDS = Object.freeze(['heel_clip', 'toe_tread', 'toe_catch', 'suitcase_clip']);
 export const MISSTEP_LIMITS = Object.freeze({
   ankleDorsiflexion: 32,
   anklePlantarflexion: 45,
@@ -108,10 +108,24 @@ function worldPos(bone) {
 
 // Rest-pose sole height above floor for a given foot pitch and toe bend.
 function soleHeight(leg, pitch, toeBend) {
-  if (leg.sole) return leg.sole(pitch, toeBend).height;
+  return ankleOver(leg, pitch, toeBend).height;
+}
+
+// Where the ankle is, up and forward, over a sole that rolls on the floor.
+function ankleOver(leg, pitch, toeBend) {
+  if (leg.sole) return leg.sole(pitch, toeBend);
   const pivot = pitch < 0 ? leg.ball : leg.heel;
   const offset = pivot.clone().sub(pivot.clone().applyQuaternion(rotation(X, -pitch)));
-  return leg.height + offset.y;
+  return { height: leg.height + offset.y, forward: offset.z };
+}
+
+// A foot on its ball, with the heel lowered by `share` of its height. The ball stays put.
+function heelLowered(leg, foot, share) {
+  if (!(share > 0 && foot.pitch < 0)) return foot;
+  const pitch = foot.pitch * (1 - share), toeBend = toesUnder(-pitch);
+  const from = ankleOver(leg, foot.pitch, foot.toeBend), to = ankleOver(leg, pitch, toeBend);
+  const shift = new Vector3(0, to.height - from.height, to.forward - from.forward).applyQuaternion(face(foot.yaw));
+  return { ...foot, pitch, toeBend, ankle: foot.ankle.clone().add(shift) };
 }
 
 // Smoothly hold a foot offset across its airborne swing from startStep, keep it
@@ -129,6 +143,42 @@ function swingProgress(tWalk, step) {
   return (tWalk - step.lift) / (step.land - step.lift);
 }
 
+// How long somebody stands on one leg over sore toes: until this long after the contact.
+const treadUntil = strength => 0.62 + 0.33 * strength;
+
+// Speed of the walk's clock `tau` seconds after the contact.
+function paceFor(kind, role, strength) {
+  const s = clamp(strength, 0.2, 1.15);
+  return (tau) => {
+    if (role === 'trailing') {
+      // They stop, however light the bump. A walk that only slows leaves a foot in the air.
+      return 1 - 0.985 * pulse(tau, -0.04, 0.16, 1.35, 1.95);
+    }
+    if (kind === 'toe_tread') {
+      // The pinned foot checks the walk, which then halts with that foot in the air.
+      const until = treadUntil(strength);
+      return (1 - 0.35 * s * pulse(tau, -0.02, 0.04, 0.10, 0.18)) * (1 - 0.96 * pulse(tau, 0.26, 0.50, until, until + 0.40));
+    }
+    if (kind === 'suitcase_clip') {
+      return 1 - 0.34 * s * pulse(tau, -0.62, -0.14, 0.18, 0.72);
+    }
+    if (kind === 'toe_catch') {
+      return 1
+        - 0.34 * s * pulse(tau, -0.03, 0.05, 0.14, 0.26)
+        + 0.12 * s * pulse(tau, 0.24, 0.36, 0.52, 0.74);
+    }
+    return 1 - 0.14 * s * pulse(tau, -0.04, 0.08, 0.28, 0.56);
+  };
+}
+
+// Walk time that passes between the contact and `until` seconds later.
+function walkedAfter(rateOf, until) {
+  const n = 60;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += rateOf((i + 0.5) * until / n);
+  return sum * until / n;
+}
+
 // Build a C2 monotone time-warp map t -> tWalk on [0, duration] and its inverse
 // wallTime(tWalk) by integrating a strictly positive smooth speed curve.
 function buildTimeWarp(walkDuration, atWalk, kind, role, strength) {
@@ -136,6 +186,8 @@ function buildTimeWarp(walkDuration, atWalk, kind, role, strength) {
   // Estimate wall-clock duration slightly longer than walkDuration when slowing.
   const extra = role === 'trailing'
     ? 1.55 * strength
+    : kind === 'toe_tread'
+      ? 0.9 * strength
     : kind === 'suitcase_clip'
       ? 0.34 * strength
       : kind === 'toe_catch'
@@ -146,21 +198,7 @@ function buildTimeWarp(walkDuration, atWalk, kind, role, strength) {
   const dt = wallApprox / n;
 
   // First locate wall-clock `at` so that tWalk(at) == atWalk cleanly.
-  const rateOf = (tau) => {
-    if (role === 'trailing') {
-      // They stop, however light the bump. A walk that only slows leaves a foot in the air.
-      return 1 - 0.985 * pulse(tau, -0.04, 0.16, 1.35, 1.95);
-    }
-    if (kind === 'suitcase_clip') {
-      return 1 - 0.34 * clamp(strength, 0.2, 1.15) * pulse(tau, -0.62, -0.14, 0.18, 0.72);
-    }
-    if (kind === 'toe_catch') {
-      return 1
-        - 0.34 * clamp(strength, 0.2, 1.15) * pulse(tau, -0.03, 0.05, 0.14, 0.26)
-        + 0.12 * clamp(strength, 0.2, 1.15) * pulse(tau, 0.24, 0.36, 0.52, 0.74);
-    }
-    return 1 - 0.14 * clamp(strength, 0.2, 1.15) * pulse(tau, -0.04, 0.08, 0.28, 0.56);
-  };
+  const rateOf = paceFor(kind, role, strength);
 
   // Find `atWall` such that integral_0^{atWall} rate(t - atWall) dt = atWalk.
   let atWall = atWalk;
@@ -694,6 +732,12 @@ function resetFreeFingers(skeleton, busyHand) {
   }
 }
 
+// Walk time at which an incident of this kind meets the step it belongs to.
+function anchorOf(step, kind) {
+  if (kind === 'toe_tread') return step.lift - 0.18;    // the toes are still on the floor
+  return step.lift + (kind === 'toe_catch' ? 0.34 : 0.04) * (step.land - step.lift);
+}
+
 // Choose the incident step index in walk.steps matching `side` and target `at`.
 function pickIncidentStep(walk, side, requestedAt, kind) {
   const candidates = [];
@@ -715,8 +759,7 @@ function pickIncidentStep(walk, side, requestedAt, kind) {
     let bestDist = Infinity;
     for (const i of pool) {
       const st = walk.steps[i];
-      const anchor = kind === 'toe_catch' ? st.lift + 0.34 * (st.land - st.lift) : st.lift + 0.04 * (st.land - st.lift);
-      const d = Math.abs(anchor - requestedAt);
+      const d = Math.abs(anchorOf(st, kind) - requestedAt);
       if (d < bestDist) { bestDist = d; best = i; }
     }
     return best;
@@ -728,8 +771,7 @@ function pickIncidentStep(walk, side, requestedAt, kind) {
   let bestDist = Infinity;
   for (const i of pool) {
     const st = walk.steps[i];
-    const anchor = kind === 'toe_catch' ? st.lift + 0.34 * (st.land - st.lift) : st.lift + 0.04 * (st.land - st.lift);
-    const d = Math.abs(anchor - goalTime);
+    const d = Math.abs(anchorOf(st, kind) - goalTime);
     if (d < bestDist) { bestDist = d; best = i; }
   }
   return best;
@@ -738,6 +780,7 @@ function pickIncidentStep(walk, side, requestedAt, kind) {
 /**
  * Plan a deterministic, seekable pedestrian micro-incident over a walk:
  * - `'heel_clip'`: mid-stride heel-clip / ankle-scuff reaction
+ * - `'toe_tread'`: somebody treads on the toes of the foot that is about to lift
  * - `'toe_catch'`: swing-foot toe scuff on a lip/curb (elevating recovery)
  * - `'suitcase_clip'`: pulling a rolling suitcase whose nose/wheel clips the trailing heel
  *
@@ -856,13 +899,14 @@ export function planMisstep(options = {}) {
   // Whoever walks into somebody stops with both feet on the floor: the walk comes to
   // a halt 0.06 s of its own time after the contact, early in the double support.
   const footfall = walk.steps[clipStepIndex - 1]?.land ?? clipStep.lift - 0.1;
+  // Whoever is trodden on halts as the sore foot passes the other one.
   const atWalk = role === 'trailing'
     ? Math.max(0.2, footfall + 0.4 * (clipStep.lift - footfall) - 0.062)
-    : options.at !== undefined
-      ? clamp(options.at, Math.max(0.2, clipStep.lift - 0.05), Math.min(walk.duration - 0.4, clipStep.land - 0.04))
-      : kind === 'toe_catch'
-        ? clipStep.lift + 0.34 * (clipStep.land - clipStep.lift)
-        : clipStep.lift + 0.04 * (clipStep.land - clipStep.lift);
+    : kind === 'toe_tread'
+      ? Math.max(0.2, clipStep.lift + 0.42 * (clipStep.land - clipStep.lift) - walkedAfter(paceFor(kind, role, strength), 0.5))
+      : options.at !== undefined
+        ? clamp(options.at, Math.max(0.2, clipStep.lift - 0.05), Math.min(walk.duration - 0.4, clipStep.land - 0.04))
+        : anchorOf(clipStep, kind);
 
   const warp = buildTimeWarp(walk.duration, atWalk, kind, role, strength);
   const at = warp.at;
@@ -880,7 +924,13 @@ export function planMisstep(options = {}) {
   const bounds = suitcase ? suitcaseBounds(suitcase) : null;
 
   const incidentStart = Math.max(0, at - (kind === 'suitcase_clip' ? 0.65 : 0.06));
-  const recoveryEnd = Math.min(warp.duration, at + (role === 'trailing' ? 2.15 : 2.10));
+  // Whoever trod on the toes makes up the last of the distance one step later.
+  const lastStep = kind !== 'toe_tread' ? undefined
+    : walk.steps[role === 'trailing' && returnStepIndex >= 0 ? findNextStep(returnStepIndex, side) : returnStepIndex];
+  const recoveryEnd = Math.min(warp.duration, Math.max(
+    at + (role === 'trailing' ? 2.15 : 2.10),
+    lastStep ? warp.wallTime(lastStep.land) : 0,
+  ));
 
   const plan = {
     kind,
@@ -912,7 +962,7 @@ export function planMisstep(options = {}) {
     variation,
     phases: {
       contact: at,
-      peak: Math.min(warp.duration, at + (kind === 'toe_catch' ? 0.24 : 0.26)),
+      peak: Math.min(warp.duration, at + ({ toe_catch: 0.24, toe_tread: 0.5 }[kind] ?? 0.26)),
       catchLand: warp.wallTime(clipStep.land),
       glancePeak: Math.min(warp.duration, at + 0.72),
       recovered: recoveryEnd,
@@ -925,6 +975,16 @@ export function planMisstep(options = {}) {
   }
 
   return plan;
+}
+
+// Ground that a foot `behind` by some metres has made up, over the swings of two steps from `index` on.
+function caughtUp(plan, tWalk, index, behind) {
+  const { steps } = plan.walk;
+  const first = steps[index];
+  if (!first) return 0;
+  const second = steps.slice(index + 1).find(step => step.side === first.side);
+  const share = second ? 0.55 : 1;
+  return behind * (share * rise(tWalk, first.lift, first.land) + (second ? (1 - share) * rise(tWalk, second.lift, second.land) : 0));
 }
 
 // Compute reaction scalars & foot deltas for a given timestamp.
@@ -944,7 +1004,7 @@ function reactionProfile(plan, t, tWalk) {
   const holdOther = holdAcrossSwings(tWalk, otherStep, otherReturnStep);
   const clipU = swingProgress(tWalk, clipStep);
 
-  const zeroFoot = () => ({ dx: 0, dy: 0, dz: 0, dPitch: 0, dYaw: 0 });
+  const zeroFoot = () => ({ dx: 0, dy: 0, dz: 0, dPitch: 0, dYaw: 0, heelDown: 0 });
   const feet = { left: zeroFoot(), right: zeroFoot() };
   const otherSide = other(side);
 
@@ -978,6 +1038,17 @@ function reactionProfile(plan, t, tWalk) {
       arms[aSide].abduct = 10 * DEG * recoil;
       arms[aSide].elbow = 18 * DEG * recoil;
       arms[aSide].shrug = 8 * DEG * recoil + 4 * DEG * palmWeight;
+    }
+    // The heel of the foot behind comes down for as long as they stand there.
+    feet[side].heelDown = 0.85 * pulse(tau, 0.10, 0.50, 1.00, 1.55) * (1 - rise(tWalk, plan.timeWarp(plan.at + 1.15), clipStep.lift));
+    if (kind === 'toe_tread') {
+      // The foot that trod on somebody comes straight back off the toes, with the
+      // weight on the one behind it. The next steps make up the distance bit by bit.
+      feet[otherSide].dy = 0.055 * hump(tau, 0.10, 0.46);
+      feet[otherSide].dz = -0.12 * rise(tau, 0.10, 0.46) + caughtUp(plan, tWalk, plan.otherStepIndex, 0.12);
+      feet[side].dz = -0.10 * rise(tWalk, clipStep.lift, clipStep.land) + caughtUp(plan, tWalk, plan.returnStepIndex, 0.10);
+      pelvisZ = 0.5 * (feet.left.dz + feet.right.dz) - 0.05 * shiftBack;
+      pelvisX = k * 0.03 * pulse(tau, 0.02, 0.18, 0.36, 0.70);
     }
     const weight = Math.max(recoil, shiftBack, palmWeight);
     return {
@@ -1040,6 +1111,51 @@ function reactionProfile(plan, t, tWalk) {
     arms[side].shrug = 8 * DEG * armEnv;
 
     const weight = Math.max(swingBell, hopBell, check, glance, armEnv);
+    return {
+      tau, weight, feet, pelvis: { x: pelvisX, y: pelvisY, z: pelvisZ, yaw: pelvisYaw },
+      torso: { pitch: torsoPitch, yaw: torsoYaw, roll: torsoRoll },
+      head: { yaw: headYaw, pitch: headPitch },
+      arms, palmWeight: 0, apologyHand: null,
+    };
+  }
+
+  if (kind === 'toe_tread') {
+    // 1. The pinned foot is snatched up, held clear of the floor with the toes up,
+    // and put down again with a short step. It only ever moves in the air.
+    const until = treadUntil(s);
+    const inAir = pulse(clipU, 0, 0.14, 0.72, 1);
+    const held = pulse(tau, 0.10, 0.44, until, until + 0.42) * inAir;
+    feet[side].dy = 0.10 * s * variation.lift * held;
+    feet[side].dz = 0.15 * s * held - 0.045 * s * holdSide;
+    feet[side].dPitch = 22 * DEG * s * held;
+
+    // 2. The weight goes over the other foot and sways a little on it.
+    const balance = pulse(tau, 0.14, 0.50, until, until + 0.45);
+    const sway = Math.sin(7.5 * (tau - 0.4)) * pulse(tau, 0.36, 0.62, until - 0.05, until + 0.30);
+    pelvisX = -k * (0.034 * s * balance + 0.011 * sway);
+    pelvisY = -0.012 * s * balance;
+    pelvisZ = -0.03 * s * balance;
+
+    // 3. They wince over the foot and look down at it.
+    const wince = pulse(tau, 0.08, 0.38, until - 0.10, until + 0.50);
+    torsoPitch = 12 * DEG * s * variation.lean * wince;
+    torsoYaw = -k * 7 * DEG * s * wince;
+    torsoRoll = k * (3.5 * DEG * s * balance + 2.2 * DEG * sway);
+    const look = pulse(tau, 0.14, 0.42, until + 0.10, until + 0.75) * variation.glance;
+    headPitch = 32 * DEG * s * look;
+    headYaw = -k * 14 * DEG * s * look;
+
+    // 4. Both arms go out for balance.
+    const armEnv = pulse(tau, 0.06, 0.44, until, until + 0.60) * s * variation.arm;
+    for (const aSide of sides) {
+      const outer = aSide === side ? 1 : -1;
+      arms[aSide].abduct = (24 - 3 * outer) * DEG * armEnv + outer * 6 * DEG * sway;
+      arms[aSide].forward = (aSide === side ? 6 : 14) * DEG * armEnv;
+      arms[aSide].elbow = 28 * DEG * armEnv;
+      arms[aSide].shrug = 7 * DEG * armEnv;
+    }
+
+    const weight = Math.max(held, balance, wince, look, armEnv);
     return {
       tau, weight, feet, pelvis: { x: pelvisX, y: pelvisY, z: pelvisZ, yaw: pelvisYaw },
       torso: { pitch: torsoPitch, yaw: torsoYaw, roll: torsoRoll },
@@ -1212,8 +1328,8 @@ export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } =
   const footTargets = {};
   for (const s of sides) {
     const leg = rig[s];
-    const bf = base.feet[s];
     const df = react.feet[s];
+    const bf = heelLowered(leg, base.feet[s], df.heelDown);
     const targetYaw = bf.yaw + df.dYaw;
     const rawPitch = clamp(
       bf.pitch + df.dPitch,
@@ -1237,7 +1353,9 @@ export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } =
     // Approximate backward tilt of shin relative to vertical when foot trails hip.
     const alongHip = -hipToAnkle.dot(ahead);
     const shinBack = clamp(Math.atan2(alongHip, Math.max(0.15, -hipToAnkle.y)) + 0.55 * kneeFlexEst, -0.4, 1.1);
-    const maxWorldPitch = Math.max(-8 * DEG, 22 * DEG - 0.72 * Math.max(0, shinBack));
+    // A trodden foot hangs from a sharply bent knee, so its toes may point further down.
+    const lowest = plan.kind === 'toe_tread' ? -18 : -8;
+    const maxWorldPitch = Math.max(lowest * DEG, 22 * DEG - 0.72 * Math.max(0, shinBack));
     const pitch = rawPitch > bf.pitch ? softCap(rawPitch, Math.max(bf.pitch, maxWorldPitch), 0.04) : rawPitch;
 
     const liftAboveBase = Math.max(0, df.dy);
