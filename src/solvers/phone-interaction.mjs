@@ -238,7 +238,7 @@ function cradle(ctx, side, goal) {
       target,
       normal: axis(0, 0, 1),
       home: hold.thumb,
-      support: (normal, rise) => support('thumb_03' + suffix, normal, rise),
+      support: normal => support('thumb_03' + suffix, normal),
       tap,
     });
   // A pad behind a long nail only gets to the glass with the thumb laid flat.
@@ -398,7 +398,7 @@ function holdCamera(ctx, side, goal, clear) {
   const top = goal?.point ?? local(half - (filming ? 0.035 : 0.0375), phone.width / 2 + 0.0004, 0);
   const thumbTarget = filming
     ? local(half - 0.017 + clear, -0.015, ctx.depth + 0.001)
-    : local(half - (brace ? 0.023 : 0.016) + clear, -phone.width / 2 - 0.0003, -0.0015);
+    : local(half - (brace ? 0.023 : 0.0173) + clear, -phone.width / 2 - 0.0003, -0.0015);
   const index = joint('index_01'),
     thumb = joint('thumb_01');
   const ia = index.distanceTo(joint('index_02')),

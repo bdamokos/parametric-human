@@ -80,7 +80,7 @@ def weights(source, rest, joints):
             full[ids.astype(int), column[name]] = values
     w, p = full[source.body], rest[source.body]
     w /= w.sum(axis=1, keepdims=True).clip(1e-9)
-    hands.weights(source, rest, w, column)
+    hands.weights(source, rest, w, column, broad=True)
     size, edges = source.height/1.745, source.edges
     degree = np.bincount(edges.ravel(), minlength=len(w)).clip(1)[:, None]
 
