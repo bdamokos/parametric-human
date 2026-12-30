@@ -13,8 +13,8 @@ const blouse = .005;
 function tuckedIn(figure, { mesh, data: { belt, closure: { cotton } } }, shirt) {
   const level = figure.lod.find(meshes => meshes.includes(mesh));
   let top = -Infinity, band = 0, front = 0, near = Infinity;
-  for (const { material, geometry: { attributes: { position: p } } } of level) {
-    if (material.name !== 'Garment_bottom') continue;
+  for (const { material, userData, geometry: { attributes: { position: p } } } of level) {
+    if (material.name !== 'Garment_bottom' || userData.behind) continue;
     for (let i = 0; i < p.count; i++) {
       if (Math.abs(p.getX(i)) > .03 || p.getZ(i) < .05 || p.getY(i) <= top) continue;
       top = p.getY(i);

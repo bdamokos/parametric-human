@@ -2,12 +2,13 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { trimColor } from '../shared/trim.mjs';
+import { highFront } from './high-front.mjs';
 import { bump, dip, maternity, panelSeam } from './maternity.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
-import { ankleShare, hasTop, includePatterns } from './patterns.mjs';
+import { ankleShare, coverBeneath, hasTop, includePatterns } from './patterns.mjs';
 import { styling } from './styling-hooks.mjs';
 import { textileInSteps } from './textiles.mjs';
 
@@ -37,7 +38,9 @@ export function pantsPattern(spec) {
       const shells = [];
       for (const [level, body] of bodies.entries()) {
         yield;
-        shells.push({ level, ...yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
+        const shell = yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) });
+        // The shirt under a closed coat is cut away. Leave what one sees of it above the waistband.
+        shells.push({ level, ...shell, spread: yield* highFront(figure, recipe, body, level, material, new Color(coverBeneath(recipe, { slot: 'outerwear' }).color), own) });
       }
       if (spec.style === 'dinner') {
         const satin = yield* textileInSteps('bottom', own, simple, 'satin');
@@ -46,9 +49,9 @@ export function pantsPattern(spec) {
         }
       }
       return {
-        update() { for (const shell of shells) shell.update(); },
+        update() { for (const shell of shells) { shell.update(); shell.spread?.(0); } },
         drape(state, level) {
-          for (const shell of shells) if (shell.level === level) shell.afterPose(state);
+          for (const shell of shells) if (shell.level === level) { const raised = shell.afterPose(state); shell.spread?.(raised); }
         },
         // Ask for the breaks of the present pose without laying them.
         ask() { for (const leg of fit.legs) leg.ask?.(); },

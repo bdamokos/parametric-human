@@ -393,6 +393,24 @@ test('the button of an undone cuff stays round on a bent arm', real, async () =>
   }
 });
 
+// Creases set behind a straight knee once stood out as nicks when it bent.
+for (const [family, id] of [['male', 'chinos'], ['female', 'wide_leg_trousers']]) test(`worn ${id} keep the round knee of a sitter`, real, async t => {
+  const seated = { joints: { hip_l: { raise: 85 }, hip_r: { raise: 85 }, knee_l: { flex: 85 }, knee_r: { flex: 85 } } };
+  const [fresh, worn] = await Promise.all([0, 1].map(async wear => {
+    const figure = await load(family, { wardrobe: ['henley', { id, wear }], pose: seated });
+    release(figure);
+    figure.root.updateMatrixWorld(true);
+    const [mesh] = named(figure, 0, /^Garment_bottom$/), knees = ['calf_l', 'calf_r'].map(name => new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld));
+    return { knees, points: Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld)) };
+  }));
+  assert.equal(worn.points.length, fresh.points.length);
+  // The kneecap keeps its shape. In the fold behind it a crease may leave a little.
+  const off = front => max(...fresh.points.flatMap((p, i) => fresh.knees.some(knee => knee.distanceTo(p) < .16 && p.z > knee.z === front) ? [1000 * p.distanceTo(worn.points[i])] : []));
+  const [ahead, behind] = [true, false].map(off);
+  t.diagnostic(`${ahead.toFixed(1)} mm ahead, ${behind.toFixed(1)} mm behind`);
+  assert.ok(ahead > 0 && ahead < 3 && behind > 0 && behind < 5, `creases stand ${ahead.toFixed(1)} mm off the front of the bent knee and ${behind.toFixed(1)} mm off the back`);
+});
+
 // Wear creasing + tuck/half-tuck keeps waistband and knees completely clear of skin across poses.
 for (const [family, build, top, bottom] of [
   ['male', 'broad', 'oxford_shirt', 'chinos'],
