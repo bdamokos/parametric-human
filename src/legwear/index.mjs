@@ -1,6 +1,7 @@
 import { SkinnedMesh } from 'three';
 import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
+import { ownBelow } from '../shared/own-geometry.mjs';
 import { library as standardLibrary } from '../library/default.mjs';
 import { worldPoint } from '../math.mjs';
 import { isAdult } from '../shared/grown.mjs';
@@ -62,7 +63,7 @@ function part(id, pattern) {
             if (!shell) continue;
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = this.fitsKneeSkin;
-            if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));
+            if (relief || coversKnee) ownBelow(body, mesh => ownPoints(mesh, release => own({ dispose: release })));
             if (relief) Object.assign(body.geometry.attributes, relief);
             const mesh = new SkinnedMesh(own(shell.geometry), material);
             mesh.name = 'LOD' + level + '_' + id;
