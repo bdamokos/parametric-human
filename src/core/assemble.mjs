@@ -35,7 +35,7 @@ const { asset } = contract;
 // that isn't named here comes after the others of its phase.
 const ORDER = {
   read: ['chest', 'marks', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
-  shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
+  shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions', 'thighs'],
   surface: ['arms', 'skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
   finish: ['body-fat', 'mouth', 'hands'],
@@ -410,16 +410,16 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         // hands are the same at every level.
         const fine = yield* divide(false);
         yield* seat(false);
-        const { attributes: { position, normal }, userData: { fullPosition, reshaped } } = skin.geometry;
+        const { attributes: { position, normal }, userData: { fullPosition, reshaped, fingertips } } = skin.geometry;
         fine.dispose();
         ownPoints(skin, facts.own);
-        const { geometry } = skin, own = new Map([...reshaped].filter(([i]) => i < geometry.attributes.position.count));
-        for (const i of own.keys()) {
+        const { geometry } = skin, own = i => i < geometry.attributes.position.count;
+        for (const i of new Set([...reshaped.keys(), ...fingertips].filter(own))) {
           geometry.attributes.position.copyAt(i, position, i);
           geometry.attributes.normal.copyAt(i, normal, i);
           if (geometry.userData.fullPosition && fullPosition) geometry.userData.fullPosition.copyAt(i, fullPosition, i);
         }
-        geometry.userData.reshaped = own;
+        geometry.userData.reshaped = new Map([...reshaped].filter(([i]) => own(i)));
       }
       // Plugins shape the skin of this one figure, at every level, before anything
       // is laid on it: each function in `figure.reshape` takes one mesh.

@@ -20,6 +20,7 @@ import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
+import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
@@ -68,6 +69,16 @@ for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over
   'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
+});
+
+test('a trip, a slip, a shove and a wait go without jumps', () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, seed: 3 });
+  for (const event of [{ type: 'trip', way: 'over' }, { type: 'trip', at: 2.46 }, { type: 'slip' }, { type: 'push', force: { x: 120 } }, { type: 'push', force: { z: -120 } }, { type: 'wait', seconds: 1 }]) {
+    const plan = planBalanceRecovery({ skeleton, route, events: [{ at: 2.2, ...event }] }), name = JSON.stringify(event), from = 2, to = Math.min(5, plan.duration);
+    // A foot that catches the balance and an arm thrown out are quicker than in a walk.
+    smooth(name, posed(t => evaluateBalanceRecovery(skeleton, plan, t)), { from, to, step: 1 / 30, fastest: 8 });
+    smooth(name, t => { const { clock, alarm, away, turn } = sampleBalanceRecovery(plan, t); return { clock, alarm, away: [away.x, away.z], turn: [turn.x, turn.z] }; }, { from, to, fastest: { away: 2, clock: 2.5 } });
+  }
 });
 
 for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuous with every support', () => {
@@ -517,7 +528,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
-    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
+    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion prepareClosePose rideMotion',
     'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
     'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clampSwingTwist clavicleDelta composeSiteFrame compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs minJerk minJerkDerivative minJerkSecondDerivative motionPath movingGeometry partVertices

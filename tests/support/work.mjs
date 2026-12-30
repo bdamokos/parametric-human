@@ -13,6 +13,16 @@ export function workOf(action) {
   }
 }
 
+// How often a call uses the named functions of an object. A search that takes
+// `Math.max` once for every cell it visits shows how many it went through.
+export function callsOf(owner, names, action) {
+  const own = names.map(name => owner[name]);
+  let count = 0;
+  names.forEach((name, k) => { owner[name] = function (...args) { count++; return own[k].apply(this, args); }; });
+  try { action(); } finally { names.forEach((name, k) => { owner[name] = own[k]; }); }
+  return count;
+}
+
 // Milliseconds of processor time this thread has used. Other programs on a busy
 // machine hardly change it, so a budget of milliseconds belongs on it and not
 // on the clock.

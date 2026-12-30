@@ -251,8 +251,10 @@ def anchors(source, rest, joints):
     return result
 
 
-def weights(source, rest, w, column):
-    """Rebuild the share of every hand vertex that does not belong to the forearm."""
+def weights(source, rest, w, column, broad=False):
+    """Rebuild the share of every hand vertex that does not belong to the forearm.
+    With `broad` the skin gives way to the root of the thumb over its whole ball,
+    as on the adults."""
     for side in 'lr':
         hand = Hand(source, rest, side)
         J, size, ids = hand.joints, hand.H/187.6, hand.near
@@ -321,9 +323,28 @@ def weights(source, rest, w, column):
         ball = np.maximum(ball, smooth(.5, .98, old['thumb']/total.clip(1e-9))*beyond)
         ball *= 1-fraction*(loose > old['thumb'])
 
-        rest_share = 1-ball
-        value = bend(J['thumb_01'], 2*J['thumb_01']-J['thumb_02'], J['thumb_02'], pads['thumb'], (-7, 9), (-12, 16))
+        # Opposed, the root of the thumb turns by more than 40 degrees. In a short
+        # span that leaves a shelf over the wrist.
+        spans = ((-16, 16), (-28, 36)) if broad else ((-7, 9), (-12, 16))
+        value = bend(J['thumb_01'], 2*J['thumb_01']-J['thumb_02'], J['thumb_02'], pads['thumb'], *spans)
         base, metacarpal = hinge(value, ball)
+        if broad:
+            # Both shares have corners where one bone or finger comes nearer than
+            # the next. They would show as streaks over the web.
+            place = np.full(len(source.body), -1)
+            place[ids] = np.arange(len(ids))
+            i, j = place[np.concatenate((source.edges, source.edges[:, ::-1])).T]
+            near = (i >= 0) & (j >= 0)
+            i, j = i[near], j[near]
+            shares = np.stack([ball, metacarpal], axis=1)
+            degree = np.bincount(i, minlength=len(ids)).clip(1)[:, None]
+            for _ in range(10):
+                around = np.zeros_like(shares)
+                np.add.at(around, i, shares[j])
+                shares += .5*(around/degree-shares)
+            ball, metacarpal = shares.T
+            base = ball-metacarpal
+        rest_share = 1-ball
         out[:, column['hand_'+side]] += base
         value = bend(J['thumb_02'], J['thumb_01'], J['thumb_03'], pads['thumb'], (-9, 8), (-11, 12))
         metacarpal, proximal = hinge(value, metacarpal)
@@ -335,8 +356,17 @@ def weights(source, rest, w, column):
         for d, share in zip(FINGERS, belongs):
             amount = share*rest_share
             # On the palm side the skin folds at the joint. Further out it keeps
-            # the root of the finger full. The index finger shows its whole side.
-            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-19, 18), (-12, 18) if d == 'index' else (-14, 22))
+            # the root of the finger full. The index finger shows its whole side,
+            # where a short fold would turn the skin over beside the thumb.
+            palmar = (-14, 22)
+            if d == 'index':
+                palmar = (-12, 18)
+                if broad:
+                    aside = np.cross(J[d+'_02']-J[d+'_01'], pads[d])
+                    aside *= np.sign(aside @ (J['thumb_02']-J[d+'_01']))/np.linalg.norm(aside)
+                    beside = smooth(0, 7, (p-J[d+'_01']) @ aside)
+                    palmar = (-12-2*beside, 18+8*beside)
+            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-19, 18), palmar)
             base, proximal = hinge(value, amount, d+'_01_half')
             if d in CUPPED:
                 t, _ = along(J[d+'_metacarpal'], J[d+'_01'])

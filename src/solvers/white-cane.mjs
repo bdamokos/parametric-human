@@ -5,6 +5,7 @@ import { evaluateLocomotionPose, planFootsteps, sampleHips } from './footstep-po
 import { face, rigFor, Y } from './locomotion-rig.mjs';
 import { lend } from './loan.mjs';
 import { caneGrip } from './white-cane-grip.mjs';
+import { evaluateBalanceRecovery } from './recovery.mjs';
 import { planCaneRoute, rollCaneRoute } from './white-cane-route.mjs';
 
 const forwardAt = yaw => new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
@@ -111,7 +112,7 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
   const route = planCaneRoute(plan, time => {
     const { position, yaw } = sampleHips(skeleton, plan, time);
     return nominal(time, position, yaw);
-  }, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile), side);
+  }, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile), side, skeleton);
   function surfaceNormal(point, event) {
     const n = contact && !event && plan.ground ? new Vector3(...plan.ground.at(point.x, point.z).normal) : Y;
     return n.y >= .65 ? n : Y;
@@ -151,9 +152,10 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     if (disposed) throw new Error('The cane walk has been disposed');
     if (!Number.isFinite(seconds)) throw new TypeError('Expected time in seconds');
     const time = Math.max(0, Math.min(route.duration, seconds));
-    const body = evaluateLocomotionPose(skeleton, plan, route.at(time));
+    const body = route.held ? evaluateBalanceRecovery(skeleton, route.held, route.body(time)) : evaluateLocomotionPose(skeleton, plan, route.at(time));
+    const walkTime = body.clock ?? body.time;
     const free = borrowed.map(bone => bone.quaternion.clone());
-    const { point, sw, event, checking } = route.tip(time, nominal(body.time, body.pelvis, body.yaw));
+    const { point, sw, event, checking } = route.tip(time, nominal(walkTime, body.pelvis, body.yaw));
     const normal = surfaceNormal(point, event);
     const tip = point.clone().addScaledVector(normal, tipRadius + (contact || event ? 0 : sw.lift));
     const held = gripAt(body.pelvis, body.chestYaw, sw.side, tip, contact || event);
@@ -164,7 +166,7 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     putCane(prop, attached, roll?.(time));
     const tipCenter = attached.position.clone().addScaledVector(attached.shaft, -reach);
     const tipBottom = tipCenter.clone().addScaledVector(normal, -tipRadius);
-    return { ...body, time, walkTime: body.time, event: event?.kind, checking: Boolean(checking), grip: attached.position, tip: tipBottom, tipCenter, arm: attached.arm, tap: sw.tap };
+    return { ...body, time, walkTime, event: event?.kind, checking: Boolean(checking), grip: attached.position, tip: tipBottom, tipCenter, arm: attached.arm, tap: sw.tap };
   }
 
   const strikes = taps.map(tap => ({ ...tap, walkTime: tap.time, time: route.wallTime(tap.time) }));

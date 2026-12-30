@@ -247,7 +247,7 @@ function crease(skin, way) {
     const t = Math.max(0, Math.min(1, to.subVectors(b, a).dot(aim.subVectors(p, a)) / to.lengthSq()));
     return to.multiplyScalar(t).add(a);
   };
-  const sunk = [];
+  const sunk = [], went = (skin.went ??= new Float64Array(count)).fill(0);
   let any = false;
   // The pads of a finger that is rolled up squeeze out between its links and
   // close the space that the bones leave there.
@@ -276,6 +276,7 @@ function crease(skin, way) {
         x.fromArray(posed, 3 * i);
         nearest(links[at], x, foot);
         aim.subVectors(x, foot).setLength(full[i]);
+        went[i] += full[i];
         for (let k = 0; k < 3; k++) {
           way[3 * i + k] += aim.getComponent(k);
           posed[3 * i + k] += aim.getComponent(k);
@@ -329,6 +330,7 @@ function crease(skin, way) {
       const deep = x.distanceTo(foot);
       aim.subVectors(foot, x).multiplyScalar(strength * share * Math.max(0, Math.min(deep - thinnest, into[i])) / deep);
       sunk.push(i, strength * share * smooth(0, .0006, into[i]));
+      went[i] += aim.length();
       for (let k = 0; k < 3; k++) {
         const d = aim.getComponent(k);
         way[3 * i + k] += d;
@@ -338,6 +340,12 @@ function crease(skin, way) {
     for (const { i } of own) into[i] = 0;
   }
   if (any) {
+    // The web between two fingers goes where the skin round it went.
+    const webs = skin.webs ??= Array.from({ length: count }, (_, i) => i).filter(i => region[i] === PALM && next[i].some(j => region[j] !== PALM));
+    for (const i of webs) {
+      const share = next[i].reduce((sum, j) => sum + smooth(0, .0006, went[j]), 0) / next[i].length;
+      if (share > 0) sunk.push(i, share);
+    }
     // Both sides of the fold are smooth where they come out of it.
     even(skin, sunk, way, 3);
     skin.pose++;
@@ -523,12 +531,38 @@ function pressing(coarse, skin) {
     }
     // Between the shared points the drawn skin is rounder, and can press alone.
     strength = Math.max(strength, smooth(...least, yield* deepest(skin)));
-    if (!strength) return eased;
-    const { round } = parting(skin, moved, strength), inside = (_, i, r) => encloses(coarse, r, posed[3 * i], posed[3 * i + 1], posed[3 * i + 2]);
     let any = left === coarse.left;
-    for (let pass = 0; pass < 4 && (yield* round(inside)); pass++) any = true;
-    return any ? moved : eased;
+    if (strength) {
+      const { round } = parting(skin, moved, strength), inside = (_, i, r) => encloses(coarse, r, posed[3 * i], posed[3 * i + 1], posed[3 * i + 2]);
+      for (let pass = 0; pass < 4 && (yield* round(inside)); pass++) any = true;
+    }
+    return meet(skin, moved) || any ? moved : eased;
   };
+}
+
+// Pads that hold each other don't touch in one point, as hard balls do. Their
+// flesh swells into the narrow space round it, from both sides, and the thumb
+// lies flat on the finger it meets. Adds the ways to `moved`.
+const narrow = [.0006, .0013];
+function meet(skin, moved) {
+  const { members, surfaces, posed, faces, link, model, seen } = skin, soft = skin.soft ??= softness(skin);
+  const end = skin.end ??= link.map(k => k >= 0 && /_03$/.test(model.hinges[k].name)), near = [];
+  for (let d = 1; d < PALM; d++) for (const [a, b] of [[0, d], [d, 0]]) {
+    const room = seen.room.get(8 * a + b), list = room ? members[a].filter(i => end[i] && soft[i] && room[i] < 2 * narrow[1]) : [];
+    if (list.length) probe(skin, list, surfaces[b], reach, (i, face, u, v, w, nx, ny, nz, gap) => {
+      const [p, q, r] = faces[face];
+      if (!(gap > 0 && gap < narrow[1]) || !end[p] || !end[q] || !end[r]) return;
+      const other = u * soft[p] + v * soft[q] + w * soft[r];
+      near.push(i, -gap * (1 - smooth(...narrow, gap)) * soft[i] / (soft[i] + other), nx, ny, nz);
+    });
+  }
+  for (let k = 0; k < near.length; k += 5) for (let r = 0; r < 3; r++) {
+    const by = near[k + 1] * near[k + 2 + r];
+    posed[3 * near[k] + r] += by;
+    moved[3 * near[k] + r] += by;
+  }
+  if (near.length) skin.pose++;
+  return near.length > 0;
 }
 
 // Moves the posed points of the skin out of each other and returns how far, or

@@ -16,6 +16,7 @@ import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
+import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
@@ -57,7 +58,7 @@ export function planFootsteps(options = {}) {
     options = { ...options, speed: run.speed };
   }
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
-    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton),
+    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton), stepRoom: stepRoomOf(options.skeleton),
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
 }
 
@@ -693,6 +694,9 @@ export function sampleHips(skeleton, plan, t, grounded = false) {
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
+// The hips and both feet at one moment of a walk, before any joint turns.
+export const frameOfWalk = (skeleton, plan, t) => settled(walkingRig(skeleton, plan), plan, clamp(t, 0, plan.duration));
+
 // Where the clothes hold the arms changes smoothly in a walk. Work it out about ARMS
 // seconds apart, a whole number of times in a stride so that a walk in a loop
 // closes, each moment once, and pass a cubic curve through the four around `t`.
@@ -736,7 +740,11 @@ function restingArms(skeleton, plan, t) {
   return rests;
 }
 
-export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, plan, t);
+export function evaluateLocomotionPose(skeleton, plan, t) {
+  const frame = poseWalk(skeleton, plan, t);
+  wornLevels.get(skeleton)?.afterWalk?.();
+  return frame;
+}
 
 // `arms: false` leaves the swinging arms where they are and does not rest them
 // against the clothes. That is most of the cost of a pose.
