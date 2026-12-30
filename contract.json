@@ -1464,6 +1464,15 @@
       "solveChestMotion",
       "createTissueMotion"
     ],
+    "./solvers/muscle-tissue": [
+      "MUSCLE_GROUPS",
+      "forearmTwistProfile",
+      "measureForearmTwist",
+      "distributeForearmTwist",
+      "sampleMuscleTension",
+      "sampleSeatedCompression",
+      "createMuscleTissue"
+    ],
     "./solvers/hair-physics": [
       "HAIR_STRUCTURES",
       "createChainSolver",
