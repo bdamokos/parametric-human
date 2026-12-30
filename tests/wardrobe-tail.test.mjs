@@ -93,6 +93,27 @@ if (folder && (await readdir(folder)).includes('female_base.glb')) {
   });
 }
 
+// At the height of the cut edge the front may just be missed. The ends of cables
+// and zip then ran through the woman to her back, and showed a cut above the hem.
+for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+  test(file + ' cables and zip stay on the front of a sweater down to the hem', async () => {
+    const base = await loadHuman(join(folder, file)), a = new Vector3(), b = new Vector3();
+    for (const top of ['cable_sweater', 'track_top']) {
+      const figure = assembleHuman(base, { level: 'live', wardrobe: [top, 'jeans'] });
+      for (const level of [0, 1]) {
+        const { geometry } = figure.lod[level].find(m => m.material.name === 'Garment_top' && m.userData.coatInsert), { position } = geometry.attributes;
+        const { array } = geometry.index;
+        let longest = 0;
+        for (let i = 0; i < array.length; i++) {
+          longest = Math.max(longest, a.fromBufferAttribute(position, array[i]).distanceTo(b.fromBufferAttribute(position, array[i % 3 === 2 ? i - 2 : i + 1])));
+        }
+        assert.ok(longest > 0 && longest < .06, top + ' has a stitch of ' + (1000 * longest).toFixed() + ' mm at level ' + level);
+      }
+      figure.dispose();
+    }
+  });
+}
+
 // A top that stops at the belt looks cut off, and shows skin as an arm goes up.
 test('loose tops cover the waistband, and tucked ones stay inside it', () => {
   for (const [top, hem] of Object.entries({ contrast_v_neck: 1, henley: 1, pique_polo: 1, breton: 1, cable_sweater: 1,

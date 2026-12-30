@@ -52,6 +52,7 @@ Clothes and accessories:
 - An arm raised overhead holds its shape better when it turns, and its sleeve keeps its width. The shoulders of jackets and coats follow it up. Fitted tops and zip jackets gather in the crook of a bent elbow like sewn sleeves. A seated shirt sleeve is round at the elbow. Folded hands lie on the sleeve in every reach.
 - The waistband of seated trousers stays even, and their hems lie on the shoe without teeth.
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
+- The cables of the cable sweater and the zip of the track top run on whole to the hem on the female base.
 
 Skin, faces and bodies:
 
