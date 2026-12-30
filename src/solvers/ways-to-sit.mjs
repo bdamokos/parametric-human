@@ -82,11 +82,12 @@ export function foldHands(human, pose, way, { over, raised = 0, scale, length, c
     human.root.updateMatrixWorld(true);
     const hip = at('thigh_l').lerp(at('thigh_r'), .5), body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false }), p = new Vector3(0, hip.y + .1 * scale, hip.z + .17 * scale), n = new Vector3();
     for (let pass = 0; pass < 4; pass++) p.z += clamp(.035 * scale - body.distance(outline, p, n), -.05, .05);
-    // The lap slopes over crossed legs, up to where one feel for it does not reach, and the
-    // hands lie where it is high.
+    // The lap slopes over crossed legs, up to where one feel for it does not reach. The hands
+    // lie where it is high, and the upper knee comes up beside them, under a forearm.
     const clothes = clothedBody(human.skeleton), laps = (crossed ? [0, .12] : [0]).map(up => clothes.thigh(p.clone().setY(hip.y + up * scale), new Vector3(0, 1, 0), length));
-    const gaps = [-.07, -.035, 0, .035, .07].map(x => Math.min(...laps.map(({ over }) => over(p.x + x * scale, p.y, p.z)))).filter(Number.isFinite).sort((a, b) => a - b);
-    const gap = crossed ? gaps[0] + .012 * scale : gaps[gaps.length >> 1];
+    const lap = x => Math.min(...laps.map(({ over }) => over(p.x + x * scale, p.y, p.z)));
+    const gaps = [-.07, -.035, 0, .035, .07].map(lap).filter(Number.isFinite).sort((a, b) => a - b);
+    const gap = crossed ? Math.min(gaps[0] + .012 * scale, lap(-.14) + .025 * scale, lap(.14) + .025 * scale) : gaps[gaps.length >> 1];
     return clamp(gaps.length ? (p.y - gap - hip.y) / scale + .045 : .1, 0, crossed ? .3 : .25) * 10 - .1;
   }
   // The arms go with the trunk, so they are planned where it faces ahead.
