@@ -190,7 +190,7 @@ export function wearUpper(ctx, geometry, { inset, belt, long, rolled, weave, tuc
   const phase = seedOf(weave, slot);
   const frontZ = ctx.shoulder.z, width = ctx.shoulder.x, { neck } = ctx;
   const p = new Vector3(), n = new Vector3(), rel = new Vector3();
-  const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .20 * wear * tone;
+  const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .27 * wear * tone;
   let moved = false;
 
   for (let i = 0; i < position.count; i++) {
@@ -259,7 +259,7 @@ export function wearTail({ wear, spec, shoulder }, { x, y, z }, d, gap) {
   const front = smoothstep(z - shoulder.z, -.02, .05), placket = 1 - .7 * front * (1 - smoothstep(abs(x), .02, .05));
   return {
     lift: clamp(edge * placket * .0046 * wear * memory ** 2 * lift, 0, .0060),
-    light: clamp(1 + edge * placket * .116 * wear * memory * tone * shade, .8, 1.1),
+    light: clamp(1 + edge * placket * .157 * wear * memory * tone * shade, .8, 1.1),
   };
 }
 
@@ -308,7 +308,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
   });
   const phase = seedOf(weave, 'top');
   const p = new Vector3(), rel = new Vector3();
-  const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .20 * wear * tone;
+  const maxLift = .0064 * strength, all = .72 * memory, shadeAmp = .27 * wear * tone;
   const moved = new Uint8Array(cloth);
 
   for (let i = 0; i < cloth; i++) {

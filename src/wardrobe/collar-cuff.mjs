@@ -69,13 +69,15 @@ export function poppedPoloCollar(ctx) {
     const a = side * lerp(.055, PI, t), out = radial(a);
     const seam = at(a, 0, 0);
     // The band lies on the shirt over the seam, and covers the cut edge there.
-    const seat = [[.0070, .0006], [.0052, .0034], [.0005, .0048]].map(([d, h]) => at(a, d, h));
+    const seat = [[.0055, .0004], [.0042, .0030], [.0005, .0044]].map(([d, h]) => at(a, d, h));
     const rise = .008 * smoothstep(abs(a), 0, .6);
     const origin = neck.clone().setY(seam.y + rise);
     const room = lerp(.008, level ? .0065 : .0045, smoothstep(abs(a), .85, 1.32));
     const reach = min(hypot(seam.x, seam.z - neck.z) + .003, radius(origin, out) + room);
+    // The seam runs wide of the neck over the shoulder. The band leans in from there as it rises.
+    const lean = max(0, hypot(seam.x, seam.z - neck.z) - reach);
     const top = origin.addScaledVector(out, reach);
-    return { seat, top, out, a, t, side };
+    return { seat, top, out, a, t, side, lean };
   });
   for (let pass = 0; pass < 3; pass++) for (const row of [stations.map(s => s.top), ...[0, 1, 2].map(j => stations.map(s => s.seat[j]))]) {
     const prev = row.map(p => p.clone());
@@ -85,7 +87,7 @@ export function poppedPoloCollar(ctx) {
   const height = v => (Math.round(v * rows) - 3) / (rows - 3);
   const edge = shade(trim, .70), inside = shade(trim, .78);
   function point(u, v, h = 0) {
-    const { seat, top, out, a, t, side } = stations[Math.round(u * 2 * half)];
+    const { seat, top, out, a, t, side, lean } = stations[Math.round(u * 2 * half)];
     const j = Math.round(v * rows);
     if (j < 3) return seat[j].clone().addScaledVector(out, h);
     const w = height(v);
@@ -95,7 +97,7 @@ export function poppedPoloCollar(ctx) {
     const flare = collarFlare(w, front, a, .0024, .0065);
     const p = top.clone();
     p.y += tall * w;
-    p.addScaledVector(out, flare + h);
+    p.addScaledVector(out, flare + lean * (1 - w) ** 2 + h);
     return p;
   }
   const stripe = v => height(v) >= .80 && height(v) <= .90;
@@ -339,7 +341,9 @@ export function unbuttonedCuff(spec, options) {
           return o.addScaledVector(du, dx).addScaledVector(dv, dy).addScaledVector(n, h);
         };
         if (studColor) {
-          pressStud(ctx, atTab(.06, .56), .0056, studColor);
+          // Flat on a round cuff, the rim of the stud would sink in on both sides.
+          const tab = atTab(.06, .56);
+          pressStud(ctx, (dx, dy, h = 0) => tab(dx, dy, h + .0012), .0056, studColor);
         } else {
           sewButton(ctx, atTab(.06, .56), .0046, 'pearl', sign * .4);
         }
