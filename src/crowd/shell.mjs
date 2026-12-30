@@ -25,6 +25,13 @@ function directions(count) {
   return out;
 }
 
+// Level lines all around, close to each other. Too few of the others find their
+// way between the fronts of a coat that is worn open, a hand's breadth before
+// the shirt.
+function fan(count) {
+  return Array.from({ length: count }, (_, i) => [Math.sin(Math.PI * i / count), 0, Math.cos(Math.PI * i / count)]);
+}
+
 function bounds(soup, size) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const i of soup.index) for (let k = 0; k < 3; k++) {
@@ -78,9 +85,9 @@ function close(solid, dims, by) {
 // Follow parallel lines through the grid from both ends and count how many of
 // them reach each empty cell. People are seen from level or above, so steep
 // lines of sight from below, which would look up a skirt, are left out.
-function expose({ solid, dims }, count) {
+function expose({ solid, dims }, ways) {
   const seen = new Uint8Array(solid.length), stride = [1, dims[0], dims[0] * dims[1]];
-  for (const d of directions(count)) {
+  for (const d of ways) {
     const main = [0, 1, 2].reduce((a, b) => (Math.abs(d[b]) > Math.abs(d[a]) ? b : a)), [p, q] = [0, 1, 2].filter(k => k !== main);
     const [n, np, nq] = [dims[main], dims[p], dims[q]], sp = d[p] / d[main], sq = d[q] / d[main];
     const shift = slope => (slope > 0 ? Math.ceil(slope * n) : 0), wide = np + Math.ceil(Math.abs(sp) * n) + 1, tall = nq + Math.ceil(Math.abs(sq) * n) + 1;
@@ -412,10 +419,10 @@ function stepsTo(solid, [nx, ny], most, free) {
 // where it stands for body and hair. Objects that stand beside the person begin
 // at `aside` metres. `slitOf(mesh)` may tell the points where a coat falls open:
 // what is beneath it there goes all the way up, and nothing closes the room
-// between.
-export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05, open = .2 } = {}) {
+// between. `parts` says that some front hangs open, even if it stays where it is.
+export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, parts = false, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05, open = .2 } = {}) {
   const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
-  const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
+  const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, ways = [...directions(lines), ...parts || clothes.length ? fan(lines) : []], look = solid => even(expose({ solid, dims }, ways), solid, dims);
   let zone = null;
   if (hair) hair.solid = close(hair.solid, dims, Math.round(.016 / size));
   const whole = hair && look(united(grids)), outfit = clothes.length ? united([grids[0], ...clothes]) : null, worn = outfit && look(outfit), all = whole ?? worn, deep = Math.round(.07 / size);
