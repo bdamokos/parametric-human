@@ -321,6 +321,7 @@ export function includePatterns(parts) {
 const openly = (recipe, id) => Number(selected(recipe, id)?.open) > 0;
 // A coat hides the whole top unless it is worn open.
 export const coversTop = recipe => coats.some(id => has(recipe, id) && !openly(recipe, id));
+export const hasSkirt = recipe => has(recipe, 'pencil_skirt', 'a_line_skirt', 'maxi_skirt', 'pleated_skirt');
 export const hasTop = recipe => has(recipe, ...coats, ...tops);
 // Anything over the top, open or closed.
 export const hasCoat = recipe => has(recipe, ...coats) || tops.some(id => openly(recipe, id));

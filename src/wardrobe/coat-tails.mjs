@@ -167,7 +167,7 @@ function* panel(ctx, style, extras) {
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [], raised = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
-  const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [];
+  const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [], tucks = new Set();
   const opens = tailored && style === 'blazer' && !parts, mouths = [];
   // The front of the hem has a longer way over a belly.
   const drop = ctx.worn === 'none' ? 0 : hemDrop(figure);
@@ -356,6 +356,8 @@ function* panel(ctx, style, extras) {
         const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
         v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
         v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
+        // It belongs to the right side of the vent, beyond which it reaches.
+        if (underlap) tucks.add(v.facing);
         if (lipOf) sides[v.inside] = sides[v.facing] = lipOf;
         if (v.shift) quarters.push(v.inside, v.shift, 0, 0, v.facing, v.shift, 0, 0);
         const last = prev[current.length];
@@ -466,7 +468,9 @@ function* panel(ctx, style, extras) {
   const data = { free: new Float32Array(free), raised: new Float32Array(raised), softness: pattern.softness, flare: fit.flare,
     fastenedCoat: ctx.spec.slot === 'outerwear' && ctx.spec.setIn && !ctx.parts && !ctx.open,
     held: fit.half && ((x, y, z) => fit.half.held(fit.angle(x, z)) * (1 - smoothstep(y - belt, .02, .06))),
-    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang };
+    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang,
+    // For nets of the cloth: where each stitch is, and on which side of which vent.
+    stitches, sides, tucks, vents: (pattern.vents ?? []).map(({ a, start }) => ({ a, start: start * length })) };
   motionPanel(figure, cloth, 'tails', data);
   // What a coat that is parted over a belly has to draw aside below the waist.
   if (parts) legs.front = { length, faces: shellFaces, mouths, refit: legs.refit };
@@ -483,6 +487,7 @@ function* panel(ctx, style, extras) {
     });
     data.free = new Float32Array(free);
     data.raised = new Float32Array(raised);
+    data.open = true;
   } };
 }
 

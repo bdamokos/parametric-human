@@ -51,7 +51,7 @@ export function tailMotion(figure, mesh, data, moving) {
     if (frame.hidden) return;
     const far = air ? gust.length() : 0, taut = far / (.58 * length), wave = air ? Math.min(.026, .0024 * frame.wind) * (1 - .7 * frame.wet) : 0;
     const walk = smoothstep(Math.abs(frame.stride), .035, .28), onLeft = microgravity ? 0 : lies('l', frame), onRight = microgravity ? 0 : lies('r', frame);
-    if (support && Math.min(onLeft, onRight) < 1) support.sample();
+    if (support && Math.min(onLeft, onRight, frame.laid) < 1) support.sample();
     // The pattern kicks out at the hem to hang over a skirt at Earth gravity.
     const kicks = alternateGravity ? flare.size * smoothstep(gravityShift, 0, .35) : 0;
     // Pattern-space normals and distance to the seam are shared by the
@@ -100,7 +100,9 @@ export function tailMotion(figure, mesh, data, moving) {
         positions[k + 1] += .019 * fold;
         positions[k + 2] += .028 * fold;
       }
-      if (support && hangs) support.lift(positions, k, hangs, microgravity, raised[i / 4]);
+      // A thigh that comes up in front does not hold the back of the coat.
+      const over = support && Math.max(hangs, (1 - frame.laid) * smoothstep(-face, -.1, .5));
+      if (over) support.lift(positions, k, over, microgravity, raised[i / 4]);
     }
   };
 }

@@ -277,6 +277,8 @@ function eyeSurfaces(bones, soup, rays) {
 // metres that the surface is found with. `things` are objects that the person
 // carries, pushes or leans on: `pose` moves them too, and each keeps a joint,
 // as do parts that turn inside it, such as wheels.
+// At most `extra` joints follow what no joint of the figure does, and the clips
+// share them: a skirt takes most for a walk and needs some to hang at rest.
 // `loose` picks the materials that lie over the rest and swing away from it.
 // Clothes that the clips move away from the body are found by themselves.
 // With `cloth` the folds of clips with a run-up come along, so the full figure
@@ -296,7 +298,7 @@ export function bakePerson(human, { reference = openPose, things = [], ...option
   }
 }
 
-function derive(human, things, { side, restore, turning }, reference, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
+function derive(human, things, { side, restore, turning }, reference, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 10, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false, cloth = false }) {
   const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], [...things, ...turning], loose), rays = createRays(soup), accept = stopper(soup), body = human.skeleton.bones.length, bones = [...human.skeleton.bones, ...things, ...turning];
   const { kept, stand } = reduceJoints(bones, body, things.length, soup, .012), own = kept.length, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
   const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);

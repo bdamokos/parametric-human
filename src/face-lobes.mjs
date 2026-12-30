@@ -1,7 +1,7 @@
 // The lobes of the bases end in a flat edge with a corner, seen from the front. This
 // rounds them, on points that all figures of one base share.
 import { BufferAttribute, MathUtils } from 'three';
-import { releaseShared, shareGeometry } from './geometry.mjs';
+import { ofBase, shareGeometry } from './geometry.mjs';
 
 const { smoothstep } = MathUtils, { abs, exp } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
@@ -33,17 +33,17 @@ function rounded({ position, normal }, lobe) {
 
 const known = new WeakMap();
 
-/** Gives the skin of one figure the round lobes of its base. */
-export function roundLobes(mesh, { landmarks }, own) {
+/** Gives the skin of one figure the round lobes of its base. All of them share one geometry, which goes with that of the base. */
+export function roundLobes(mesh, { landmarks }) {
   const source = mesh.geometry, { position } = source.attributes, lobe = landmarks?.ear_l?.position;
   if (!lobe) return;
-  if (!known.has(position)) known.set(position, rounded(source.attributes, lobe));
-  const geometry = mesh.geometry = shareGeometry(source), shared = known.get(position);
-  Object.assign(geometry.attributes, shared);
-  if (source.userData.fullPosition === position) geometry.userData.fullPosition = shared.position;
-  // The buffers stay for the next figure of this base.
-  own(() => {
-    mesh.geometry = source;
-    releaseShared(geometry, { index: source.index, attributes: { ...source.attributes, ...shared } });
-  });
+  if (!known.has(source)) {
+    const geometry = shareGeometry(source), shared = rounded(source.attributes, lobe);
+    Object.assign(geometry.attributes, shared);
+    if (source.userData.fullPosition === position) geometry.userData.fullPosition = shared.position;
+    ofBase.add(geometry);
+    source.addEventListener('dispose', () => geometry.dispose());
+    known.set(source, geometry);
+  }
+  mesh.geometry = known.get(source);
 }

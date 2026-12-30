@@ -18,7 +18,8 @@ export function discPoint(index) {
 }
 
 // One picture with colour (half floats) and depth, and two running means.
-export const PIXEL_BYTES = 8 + 4 + 8 + 8;
+const MEAN_BYTES = 8;
+export const PIXEL_BYTES = 8 + 4 + 2 * MEAN_BYTES;
 
 /**
  * The sizes a still goes through, coarsest first, within `budget` bytes. It
@@ -27,13 +28,19 @@ export const PIXEL_BYTES = 8 + 4 + 8 + 8;
  * page fits.
  */
 export function stillTiers({ width, height, ratio = 1, budget, fixed = 0, maxSize = 4096 }) {
-  const room = Math.max(0, budget - fixed) / (width * height * PIXEL_BYTES), most = Math.min(maxSize / width, maxSize / height, Math.sqrt(room));
-  if (!(most >= Math.min(1, ratio))) return [];
-  const ratios = [ratio, 1.5 * ratio, 2 * ratio].map(r => Math.floor(100 * Math.min(r, most)) / 100);
-  return [...new Set(ratios)].map(r => {
+  const edge = Math.min(maxSize / width, maxSize / height), tiers = [];
+  // The mean of one size stays until the next has caught up, so it needs room there.
+  let held = 0;
+  for (const wish of [ratio, 1.5 * ratio, 2 * ratio]) {
+    const most = Math.min(edge, Math.sqrt(Math.max(0, budget - fixed - held) / (width * height * PIXEL_BYTES)));
+    if (!tiers.length && !(most >= Math.min(1, ratio))) break;
+    const r = Math.floor(100 * Math.min(wish, most)) / 100;
+    if (r <= tiers.at(-1)?.ratio) break;
     const w = Math.max(1, Math.floor(width * r)), h = Math.max(1, Math.floor(height * r));
-    return { width: w, height: h, ratio: r, bytes: w * h * PIXEL_BYTES + fixed };
-  });
+    tiers.push({ width: w, height: h, ratio: r, bytes: w * h * PIXEL_BYTES + fixed + held });
+    held = w * h * MEAN_BYTES;
+  }
+  return tiers;
 }
 
 /**

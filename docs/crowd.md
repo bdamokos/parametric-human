@@ -51,7 +51,7 @@ writeFileSync('people.bin', packPeople([ada]));
 
 `pose` may call `setPose` or any [solver](solvers.md). The bake records where the surface goes, so foot contact stays in the clip.
 
-Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
+Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this. Leave out `frames` where a skirt swings fast: the clip then gets 30 a second, and between two frames cloth goes in a straight line.
 
 No two people walk alike. `manner` takes any seed, such as a name, and draws how far each arm swings, how much the chest turns against the hips, how upright somebody goes, how bent the elbows are and where the head points. The steps stay the same. You can also give what differs yourself:
 

@@ -19,6 +19,9 @@ function regions(skeleton, level = 0) {
   return cache.get(skeleton)[level] = worn ? worn.quietly(() => sort(skeleton, worn.lod[level], worn.cut)) : sort(skeleton, []);
 }
 
+const listed = new WeakMap();
+const regionOf = (skeleton, meshes) => listed.get(meshes) ?? listed.set(meshes, sort(skeleton, meshes)).get(meshes);
+
 function sort(skeleton, meshes, cut) {
   const { bones } = skeleton, result = { body: [], seat: [], back: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
@@ -185,9 +188,10 @@ export function backRoom(skeleton, seat, forward, behind, slope, top = .6) {
 // The ways out as shares of across, up and forward.
 const outs = [[0, 1, 0], [0, .8, .6], [0, .2, 1], ...[1, -1].flatMap(s => [[s, 0, 0], [.7 * s, .7, 0], [.7 * s, 0, .7], [.7 * s, 0, -.7]])], deepest = .06, far = .3, tile = 8, tiles = 11;
 let turn = 0;
-// The clothed trunk and legs at one level of detail as they are posed now.
-export function clothedBody(skeleton, level) {
-  const region = regions(skeleton, level), mark = ++turn;
+// The clothed trunk and legs at one level of detail as they are posed now, or
+// `others`, a list of meshes to feel for in their place.
+export function clothedBody(skeleton, level, others) {
+  const region = others ? regionOf(skeleton, others) : regions(skeleton, level), mark = ++turn;
   if (!region.tree) {
     region.groups = groupsOf(region.body);
     region.tree = treeOf(region.groups.flat());
@@ -260,7 +264,7 @@ export function clothedBody(skeleton, level) {
           }
         }
       }
-      const worn = wornLevels.get(skeleton);
+      const worn = !others && wornLevels.get(skeleton);
       if (worn?.lap) {
         // These outer panels are fitted once for both hands. Mirrored
         // pattern pieces have opposite winding before they become meshes.

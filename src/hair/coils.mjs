@@ -1,7 +1,7 @@
 // Curly and coily hair: an afro, short curls, a curly bob, long ringlets,
 // locs and a twist-out. The curl is in the geometry, as bands wound around
 // the centreline of each lock, and in the fibres of its own strand atlas.
-import { CatmullRomCurve3, Color, MathUtils } from 'three';
+import { CatmullRomCurve3, Color, MathUtils, Quaternion } from 'three';
 import { eyewearIds, frameParts, wearsGlasses } from '../accessories/eyewear-ids.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { worldPoint } from '../math.mjs';
@@ -76,7 +76,7 @@ const plain = ({ cards }) => !!cards && !cards.studio;
 // inner bundle of a hanging lock, visible through the gaps between turns.
 function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = false, lane = 0, facets = 6 }) {
   // Without the fine detail one broad band stands for all the strands of a curl.
-  const broad = bands > 1 && !low && plain(hair) ? trail ? 1.5 : 1.25 : 1;
+  const broad = bands > 1 && !low && plain(hair) ? 1.25 : 1;
   if (broad > 1) bands = trail ? 1 : bands - 1;
   const guide = key === undefined ? -1 : hair.guide(key, path), solid = !hair.cards;
   const open = t => stretch ? .45 + .55 * smoothstep(t, .02, stretch) : 1;
@@ -84,7 +84,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
   const turns = length / pitch * wound[samples];
-  const spiral = solid ? (low ? 8 : 9) : low ? 9 : plain(hair) ? 11 : 17;
+  const spiral = solid ? (low ? 8 : 9) : low ? 9 : plain(hair) ? 20 : 26;
   const steps = trail ? spiral : low ? 5 : plain(hair) ? min(facets, 6) : facets;
   const n = max(4, Math.ceil(turns * steps));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
@@ -111,16 +111,27 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
       const aside = (k - (count - 1) / 2) * 1.3 * band * (1 - open(t));
       return { t, radial, centre: p.clone().addScaledVector(radial, (1 - .1 * stray) * radius * girth(t)).addScaledVector(binormal, aside) };
     });
-    // Let a hanging lock roll slowly around its own tangent. Winding the
-    // wide face once per turn would expose a staircase of flat cut edges.
+    // Ease the short, tight bends where the guide crosses the crown or
+    // rests on the shoulder. Leave the root and the tip on the guide.
+    if (trail && !low && !solid) {
+      const points = centres.map(({ centre }) => centre);
+      for (let i = 1; i < n; i++) centres[i].centre = points[i].clone().multiplyScalar(.5)
+        .addScaledVector(points[i - 1], .25).addScaledVector(points[i + 1], .25);
+    }
+    // Transport the section along the curl itself. Projecting the broad
+    // face from the guide at every row pinches and flips it wherever the
+    // hair turns nearly across the guide.
+    const rotation = new Quaternion();
+    let up = frames[0].normal, last = frames[0].tangent;
     return centres.map(({ t, radial, centre }, i) => {
       const course = centres[min(i + 1, n)].centre.clone().sub(centres[max(i - 1, 0)].centre).normalize();
       if (trail) {
+        up = up.clone().applyQuaternion(rotation.setFromUnitVectors(last, course));
+        last = course;
         const roll = .95 * k + .65 * sin(wander[0] + t * length / 36) + t * 1.5;
-        radial = frames[i].normal.clone().multiplyScalar(cos(roll)).addScaledVector(frames[i].binormal, sin(roll));
-        radial.addScaledVector(course, -course.dot(radial)).normalize();
+        radial = up.clone().applyAxisAngle(course, roll);
       }
-      const across = course.cross(radial).normalize().multiplyScalar(slim * half(t));
+      const across = v().crossVectors(course, radial).normalize().multiplyScalar(slim * half(t));
       return { t, radial, centre, across };
     });
   }
@@ -141,7 +152,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   // through its centre would show through every loop beside the cheek.
   const inner = first.flatMap(({ t, centre, radial, across }, i) => {
     if (i % 2 && i !== n) return [];
-    return [{ t, centre: centre.lerp(frames[i].p, .52), across: radial.multiplyScalar(.72 * across.length()) }];
+    return [{ t, centre: centre.lerp(frames[i].p, .36), across: radial.multiplyScalar(.82 * across.length()) }];
   });
   // The tint of an inner strand must not change the path or guide of
   // the next lock. Reuse this curl's phase for its colour variation.
@@ -518,7 +529,7 @@ function* settled(figure, fit) {
 // to the hairline at `fall`, where it stands off by `volume`, and falls from
 // there to the height `tip`, `clear` of the measured body: over the front of
 // the shoulder for a lock from the temple, over the back of it for the rest.
-function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, clear = 30, crest = 0, lift = .55 * rest + 2, sprout = false, root = place(fit, turn, t, lift) }) {
+function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, short = false, clear = 30, crest = 0, lift = .55 * rest + 2, sprout = false, root = place(fit, turn, t, lift) }) {
   const points = [root];
   // Hair from the front hairline arches back over the crown first.
   const arch = crest + .34 * smoothstep(t, .5, 1) * (1 - smoothstep(abs(turn), .8, 1.3));
@@ -541,7 +552,11 @@ function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, 
     const out = v(p.x - fit.centre.x, 0, p.z - fit.centre.z).normalize();
     return p.addScaledVector(out, body.clear(p, out, clear, 64));
   };
-  const path = trace(body, fit, edge, edge.clone().sub(points.at(-2)).normalize().add(v(flare * side, 0, 0)), { hem: tip, way, gap: clear, beside });
+  const start = edge.clone().sub(points.at(-2)).normalize().add(v(flare * side, 0, 0));
+  // A short lock rounds the ear and drops under its weight. Carrying
+  // the tangent of the scalp right to the hem splays out both sides.
+  if (short) start.lerp(v(0, -1, 0), .68);
+  const path = trace(body, fit, edge, start, { hem: tip, way, gap: clear, beside });
   const n = Math.round((edge.y - tip) / 26);
   for (let i = 1; i <= n; i++) {
     const s = i / n, p = path[Math.round(s * (path.length - 1))].clone();
@@ -594,8 +609,11 @@ function laid(body, centre, across, gap) {
 // A dark sheet of hair around the back of the neck, inside the outer locks,
 // so that the gaps between them show depth instead of skin. It wraps the
 // neck and lies flat against the back below it. Loose strands hang over it.
-function curtain(hair, fit, body, low, random, tip) {
+function curtain(hair, fit, body, low, random, tip, short) {
   const top = place(fit, PI, .9, 30), n = low ? 5 : 10;
+  // The bob ends near the nape. Its inner strands must still run down
+  // from their roots, even when the neck is short.
+  tip = min(tip, top.y - 36);
   const path = s => {
     const y = lerp(top.y, tip, s), limit = body.back(40, y);
     return v(0, y, min(top.z, limit === undefined ? top.z : limit - 30));
@@ -607,12 +625,17 @@ function curtain(hair, fit, body, low, random, tip) {
   const guide = hair.guide('curtain', path);
   for (let i = -1; i <= n; i++) {
     // Full width from the top, under the nape, and closed at both ends.
-    const s = max(i, 0) / n, end = i < 0 || i === n;
+    // Let the wisps hang well below the solid layer, tapering that layer
+    // into the middle of the curls before the tips start to part.
+    const s = max(i, 0) / n * (hair.cards ? .68 : 1), end = i < 0 || i === n;
     hair.follow(guide, s);
-    hair.row(end ? 1 : low ? 8 : 14, angle => end ? path(s) : body.settle(ring(s, angle, 0), 8), i < 0, () => .18);
+    hair.row(end ? 1 : low ? 8 : 14, angle => end ? path(s)
+      : body.settle(ring(s, angle, 0).lerp(path(s), hair.cards ? .6 * smoothstep(s, .28, .68) : 0), 8), i < 0, () => .18);
   }
   hair.follow(-1);
-  if (!hair.cards) return;
+  // On a bob the inner layer is shorter than one turn. Its wide
+  // crossing strips would bunch up into a second knot at the nape.
+  if (!hair.cards || short) return;
   const count = low ? 8 : 16, half = (low ? 1.2 : 1.7) * fit.radii.x / count, span = low ? 2.4 : 3.4;
   for (let k = 0; k < count; k++) {
     const angle = PI + span * ((k + random()) / count - .5), phase = tau * random();
@@ -641,8 +664,10 @@ function behindEars(hair, fit, body, low, random) {
 
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
-function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
-  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.5;
+function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare = 0, short = false, radius, sparse = 2.4 }) {
+  // A chord across one turn of a ringlet shows even at arm's length.
+  if (hair.cards) hair.cards.slack = .32;
+  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.4 : hair.cards ? 1 : 1.5;
   if (!hair.cards) hair.round = .34;
   let index = 0;
   for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]), low || !hair.cards)) {
@@ -651,21 +676,57 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
       const size = radius * scale * (stray ? .55 : .7 + .6 * random());
       // Locks from the temples lie closer, against the cheek and the neck.
       const close = under ? .72 : abs(fall) < 1.45 ? low ? .8 : .6 : 1;
+      // A lock falls in front of the shoulder or behind it. The two kinds
+      // must not share a guide: their average would run through the shoulder
+      // and be thrown out of it as soon as the figure moves.
+      const over = fall + .08 * stray;
       const { path, length, facing } = hang(fit, body, random, {
-        turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare,
+        turn: turn + .1 * stray, t, fall: over, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare, short,
         volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray), clear: close * (16 + 1.3 * size), rest: (low || !hair.cards ? 1 : 1.3) * size + 5,
       });
       ringlet(hair, low, random, path, {
-        length, radius: size, pitch: 4.9 * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
-        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .24, core: !stray, lane: 2 * stray,
+        length, radius: size, pitch: (low || !hair.cards ? 4.9 : 6.1) * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
+        key: abs(over) < 1.5 ? over < 0 ? 4 : 9 : sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: short ? .48 : .24, core: !stray, lane: 2 * stray,
       });
     }
   }
   yield;
-  curtain(hair, fit, body, low, random, tip(PI) + 60);
+  curtain(hair, fit, body, low, random, tip(PI) + 60, short);
   yield;
   behindEars(hair, fit, body, low, random);
   yield;
+  // One lock on each side always grows halfway between the brow and the
+  // temple and frames the face. Dyed stripes run down these two.
+  const framing = generator(263);
+  for (const side of [-1, 1]) {
+    const size = radius * scale, { path, length, facing } = hang(fit, body, framing, {
+      turn: side * PI / 4, t: .9, fall: .96 * side, tip: tip(1) + 12 * framing(), flare, short,
+      volume: .6 * (volume + 6), clear: .6 * (16 + 1.3 * size), rest: (low || !hair.cards ? 1 : 1.3) * size + 5,
+    });
+    ringlet(hair, low, framing, path, {
+      length, radius: size, pitch: (low || !hair.cards ? 4.9 : 6.1) * size, band: 1.17 * size,
+      key: side < 0 ? 4 : 9, facing, trail: true, stretch: short ? .48 : .24, core: true,
+    });
+  }
+  yield;
+  // The locks draping over opposite shoulders part over the spine.
+  // A few from either side cross the join and fall down the middle.
+  if (hair.cards && !low) {
+    const middle = generator(259);
+    for (let i = 0; i < (short ? 6 : 10); i++) {
+      const side = i % 2 ? -1 : 1, turn = side * (PI - .08 * i - .1 * middle());
+      const fall = side * (PI + .17 - .1 * (i >> 1)), size = radius * (1 + .3 * middle());
+      const { path, facing, length } = hang(fit, body, middle, {
+        turn, t: .6 + .2 * middle(), fall, tip: tip(PI) + 20 * middle(), flare, short,
+        volume: volume + 12, clear: 36, rest: size + 8,
+      });
+      ringlet(hair, low, middle, path, {
+        length, radius: size, pitch: 6.3 * size, band: 1.4 * size, key: side > 0 ? 13 : 0,
+        facing, bands: 1, trail: true, stretch: .2,
+      });
+    }
+    yield;
+  }
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
   // The wide live cards on long curls can cut inside a turn as they
   // swing past the ear. Give them more room, up to the temple as well as over
@@ -679,13 +740,14 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
 function* springs(crown, figure, fit, low, random, radius) {
   // Without the fine strands between locks, keep a row of smaller loops
   // over the parting even in the lighter mesh.
+  if (crown.cards) crown.cards.slack = .4;
   const n = crown.cards ? low ? 5 : 26 : low ? 10 : 16;
   for (let i = 0; i < n; i++) {
     const turn = 2.1 * ((i + random()) / n - .5), t = .97 - .5 * random() ** 1.3, aside = turn + Math.sign(turn) * (.35 + .4 * random()), size = radius * (.55 + .35 * random()) * (low ? 1.25 : 1);
     const points = [0, .3, .65, 1].map(s => place(fit, lerp(turn, aside, s), t - .12 * sin(PI * s) - .06 * s, lerp(.6 * size + 2.5, size + 5 + 7 * (1 - abs(turn)), smoothstep(s, 0, .3))));
     const curve = new CatmullRomCurve3(points);
     ringlet(crown, low, random, s => curve.getPointAt(min(s, 1)), {
-      length: curve.getLength(), radius: size, pitch: 4.5 * size, band: 1.05 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: true,
+      length: curve.getLength(), radius: size, pitch: 4.5 * size, band: .9 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: true,
     });
   }
   yield* clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
@@ -1113,7 +1175,7 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
   // at full volume gives the locks a horizontal kink behind the ears.
   yield* ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
-    tip: () => max(body.chin - 4, body.shoulder + 40), volume: fit.cover ? 18 : 34, flare: fit.cover ? 0 : .2, radius: 10.5,
+    tip: () => max(body.chin - 4, body.shoulder + 40), volume: fit.cover ? 18 : 24, short: true, radius: 10.5,
   });
   yield* springs(crown, figure, fit, low, generator(241), 10.5);
   // Beside the face it turns with the jaw.

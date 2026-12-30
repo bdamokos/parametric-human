@@ -1,14 +1,15 @@
-// Face masks, braces, splints and an insulin pump. Nothing here loads with the
+// Face masks, braces, splints, an insulin pump and an ostomy pouch. Nothing here loads with the
 // main package: import this module and register the parts in a library.
 import { library as standard } from '../library/default.mjs';
 import { fitOrthotics } from './part.mjs';
 import { legParts } from './leg.mjs';
 import { maskParts } from './mask.mjs';
+import { pouchParts } from './pouch.mjs';
 import { pumpParts } from './pump.mjs';
 import { wristParts } from './wrist.mjs';
 
 /** The parts by registry, for a library of your own: createLibrary(orthotics). */
-export const orthotics = { accessories: { ...maskParts, ...legParts, ...wristParts, ...pumpParts } };
+export const orthotics = { accessories: { ...maskParts, ...legParts, ...wristParts, ...pumpParts, ...pouchParts } };
 
 export { fitOrthotics };
 
