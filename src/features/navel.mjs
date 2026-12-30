@@ -4,7 +4,7 @@ import { defineFeature } from '../plugins.mjs';
 /** The navel of an adult. */
 export const navel = defineFeature({
   id: 'navel', fields: ['navel'],
-  applies: ({ adult }) => adult, refuse: 'Only adult figures have a navel to shape',
+  refuse: 'Only adult figures have a navel to shape',
   read: (recipe, { family }) => ({ traits: readNavel(recipe.navel, family) }),
   * edges(base) {
     return { often: navelEdges(base) };

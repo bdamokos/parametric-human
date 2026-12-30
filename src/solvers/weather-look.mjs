@@ -172,8 +172,8 @@ function patch(shader, kind, uniforms) {
     shader.uniforms.hairWidthDry = shader.uniforms.hairWidth;
     shader.fragmentShader = shader.fragmentShader.replace('uniform float hairWidth,', 'float hairWidth;\n      uniform float hairWidthDry,');
   }
-  // What sweat has wetted already gets no darker in the rain.
-  if (kind === 'cloth') own += `#define WET_DRY ${/\bfloat [^;]*\bwetNow =/.test(shader.fragmentShader) ? '( 1.0 - wetNow )' : '1.0'}\n`;
+  // What sweat has wetted already gets no darker in the rain, whichever came first.
+  if (kind === 'cloth') own += '#ifdef CLOTH_SWEAT\n#define WET_DRY ( 1.0 - wetNow )\n#else\n#define WET_DRY 1.0\n#endif\n';
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', own + 'void main() {')
     .replace('#include <lights_physical_fragment>', `${looks[kind]}

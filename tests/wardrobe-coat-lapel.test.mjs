@@ -1,11 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BufferGeometry, Color, Float32BufferAttribute, Raycaster, Uint16BufferAttribute, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Raycaster, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { easeCollar } from '../src/wardrobe/collar-skin.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+
+// On a seated lean the rib presses flat against the shell above
+// the gorge. Any unlined patch here shows as teeth of wool in the knit.
+test('the peacoat lining covers the rib all the way up the open throat', () => {
+  const figure = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['henley', 'peacoat'] });
+  release(figure);
+  const at = name => figure.bones[name].getWorldPosition(new Vector3());
+  const sx = at('upperarm_l').x / .18;
+  for (const [level, meshes] of figure.lod.entries()) {
+    figure.setLOD(level);
+    const { mesh, data: { belt, sy, gorge } } = motionPanels(figure).find(p => p.kind === 'lapels' && meshes.includes(p.mesh));
+    const shell = meshes.find(m => m.uuid === mesh.userData.coatInsert);
+    const { color } = shell.geometry.attributes;
+    for (const side of [-1, 1]) {
+      const start = new Vector3(side * .046 * sx, belt + sy * (gorge + .048), .5);
+      const [hit] = new Raycaster(start, new Vector3(0, 0, -1)).intersectObject(shell, false);
+      const { a, b, c } = hit.face;
+      // On the coarse cut one triangle can straddle the roll.
+      const dye = Triangle.getInterpolatedAttribute(color, a, b, c, hit.barycoord, new Vector3());
+      assert.ok(dye.x > dye.z, 'blue wool shows through the knit');
+    }
+  }
+});
 
 // Probe the visible surface. An Oxford under an unbroken coat front can
 // have the right dye and pass all the mesh and skin-clearance checks.

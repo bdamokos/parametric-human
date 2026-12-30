@@ -1203,7 +1203,45 @@ export default {
       "skull_length",
       "skull_fullness",
       "brow_slant"
-    ]
+    ],
+    "eyes": {
+      "almond": {
+        "eye_tilt": 0.5,
+        "eye_width": 0.9,
+        "eye_opening": -0.25
+      },
+      "round": {
+        "eye_opening": 1,
+        "eye_width": -0.7
+      },
+      "hooded": {
+        "lid_hood": 0.9
+      },
+      "single_lid": {
+        "lid_crease": -1
+      },
+      "low_crease": {
+        "lid_crease": -0.5
+      },
+      "upturned": {
+        "eye_tilt": 0.9
+      },
+      "downturned": {
+        "eye_tilt": -0.9,
+        "lid_hood": 0.2
+      },
+      "deep_set": {
+        "eye_depth": 1,
+        "lid_crease": 0.4,
+        "brow_ridge": 0.6
+      },
+      "prominent": {
+        "eye_depth": -1,
+        "eye_opening": 0.6,
+        "lid_crease": 0.2,
+        "brow_ridge": -0.4
+      }
+    }
   },
   "bodyFat": {
     "ranges": {

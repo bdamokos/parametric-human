@@ -19,7 +19,7 @@ const GRIP = { dry: .6, wet: .35 };
 
 // Share of the balance that the trunk supplies by leaning. The hips moving
 // ahead of the feet give the rest. `UPRIGHT` is the share between two handles.
-const TRUNK = .62, UPRIGHT = .2;
+const TRUNK = .62, UPRIGHT = .12;
 // Head, arms and trunk: share of the body mass (Winter 2009), and the height
 // of its centre above the hips as a share of the leg length.
 const HAT = { mass: .678, height: .38 };

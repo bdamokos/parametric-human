@@ -3,7 +3,8 @@
 // give way until it rests. Sources: docs/terrain-athletic.md.
 import { Quaternion } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { G, REST, armKeys, createBody, mirrorFrame, mix, track } from './athletic-body.mjs';
+import { REST, armKeys, createBody, mirrorFrame, mix, track } from './athletic-body.mjs';
+import { EARTH_GRAVITY, weightOf } from '../shared/gravity.mjs';
 import { finite, handSide, known } from './vectors.mjs';
 
 // The only curve from a place, a speed and an acceleration to another in time T.
@@ -18,11 +19,13 @@ const landed = { left: { x: .14, z: .05, out: 11 }, right: { x: -.135, z: 0, out
 
 // A jump off both feet with a countermovement. `height` is how far the centre of
 // mass rises after take-off, `distance` how far ahead the feet land, both in
-// metres. With `terrain` the landing is wherever the ground is there: a hop off a kerb or onto a box.
+// metres. Weaker gravity lets the same legs jump higher. With `terrain` the landing is wherever the ground is there: a hop off a kerb or onto a box.
 export function createJump(human, options = {}) {
   known(options, ['height', 'distance', 'tuck', 'position', 'yaw', 'terrain'], 'A jump');
   const { height = .28, distance = 0, tuck = .35, position, yaw = 0, terrain } = options;
-  if (!(finite(height, 'height') >= .03 && height <= .7)) throw new RangeError('Expected a jump height from 0.03 to 0.7 m');
+  const g = weightOf(human), light = Math.max(1, EARTH_GRAVITY / g), most = .7 * light;
+  if (!g) throw new RangeError('A jump needs gravity that brings the figure back to the floor');
+  if (!(finite(height, 'height') >= .03 && height <= most)) throw new RangeError('Expected a jump height from 0.03 to ' + +most.toFixed(2) + ' m');
   if (!(Math.abs(finite(distance, 'distance')) <= 2)) throw new RangeError('Expected a jump distance of at most 2 m');
   if (!(finite(tuck, 'tuck') >= 0 && tuck <= 1)) throw new RangeError('Expected a tuck from 0 to 1');
   const body = createBody(human, { position, yaw, terrain }), { L } = body, far = distance / L, hard = clamp(height / .35);
@@ -42,15 +45,15 @@ export function createJump(human, options = {}) {
   const on = read({ ...onAt, head: [0, 10, 0], mass: [0, far + .1 - behind], dip: .035, feet: feet(landed, far, { heel: HEEL.on }), arms: arm(arrive) });
   const rest = read({ pelvis: [0, 2, 0], chest: [0, 3, 0], head: [0, 2, 0], mass: [0, far + .05], dip: .004, feet: feet(landed, far), arms: arm(still) });
 
-  const speed = Math.sqrt(2 * G * height), top = off.mass.y + height, fall = top - on.mass.y;
+  const speed = Math.sqrt(2 * g * height), top = off.mass.y + height, fall = top - on.mass.y;
   if (fall < .02) throw new RangeError('The jump does not reach the ground it should land on. Raise `height`');
-  const hit = Math.sqrt(2 * G * fall), flight = (speed + hit) / G;
+  const hit = Math.sqrt(2 * g * fall), flight = (speed + hit) / g;
   const depth = L * (.15 + .17 * hard), low = stand.mass.y - depth, sink = L * clamp(.09 + .075 * hit, .12, .42), deep = rest.mass.y - Math.max(.06 * L, sink - (on.mass.y - rest.mass.y));
-  const push = (off.mass.y - low) / (.52 * speed), dip = .42 + .2 * hard, absorb = (on.mass.y - deep) / (.5 * hit), rise = .7 + .55 * (rest.mass.y - deep) / (.3 * L);
+  const push = (off.mass.y - low) / (.52 * speed), dip = (.42 + .2 * hard) * Math.sqrt(light), absorb = (on.mass.y - deep) / (.5 * hit), rise = .7 + .55 * (rest.mass.y - deep) / (.3 * L);
   const t0 = .12, t1 = t0 + dip, t2 = t1 + push, t3 = t2 + flight, t4 = t3 + absorb, t5 = t4 + rise, duration = t5 + .25;
   const force = speed / push * 1.35, catching = .6 * hit / absorb;
-  const high = [quintic([stand.mass.y, 0, 0], [low, 0, force], dip), quintic([low, 0, force], [off.mass.y, speed, -G], push),
-    t => off.mass.y + speed * t - G * t * t / 2, quintic([on.mass.y, -hit, -G], [deep, 0, catching], absorb), quintic([deep, 0, catching], [rest.mass.y, 0, 0], rise)];
+  const high = [quintic([stand.mass.y, 0, 0], [low, 0, force], dip), quintic([low, 0, force], [off.mass.y, speed, -g], push),
+    t => off.mass.y + speed * t - g * t * t / 2, quintic([on.mass.y, -hit, -g], [deep, 0, catching], absorb), quintic([deep, 0, catching], [rest.mass.y, 0, 0], rise)];
   const over = (on.mass.clone().sub(off.mass)).applyQuaternion(body.facing.clone().invert()).z / L / flight, z = [.05, .055, .17 + drift, far + .1 - behind, far + .065, far + .05];
   const ahead = [quintic([z[0], 0, 0], [z[1], 0, 0], dip), quintic([z[1], 0, 0], [z[2], over, 0], push), t => z[2] + over * t, quintic([z[3], over, 0], [z[4], 0, 0], absorb), quintic([z[4], 0, 0], [z[5], 0, 0], rise)];
   const legs = [t0, t1, t2, t3, t4];

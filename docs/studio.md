@@ -5,7 +5,7 @@ Follow the [builder setup](building.md) and set `MPFB_ASSETS_DIR`. Install Image
 The gallery uses two render routes:
 
 1. **People and close-ups of things** (`studio`, `wardrobe`, `motion`, `sockets`, `stature`, `signing`): [`people.mjs`](../scripts/studio/people.mjs) and [`capture.mjs`](../scripts/studio/capture.mjs) `… film` write each figure as a folder for [`film.py`](../scripts/studio/film.py) ([offline rendering](offline.md)), which draws individual hairs, hanging cloth, woven yarn and glass. Each folder holds a `views.txt` with one picture per line: its name and camera arguments.
-2. **Studies** (`expressions`, `builds`, `plugins`, `optics`, `topology`): `capture.mjs` freezes the triangles as JSON and [`render.py`](../scripts/studio/render.py) renders them.
+2. **Studies** (`expressions`, `eyes`, `builds`, `plugins`, `optics`, `topology`): `capture.mjs` freezes the triangles as JSON and [`render.py`](../scripts/studio/render.py) renders them.
 
 [`plates.mjs`](../scripts/studio/plates.mjs) lays both kinds out as WebP sheets in `docs/media/`, labels the tiles and picks the finest quality under 400 kB.
 
@@ -29,7 +29,7 @@ for figure in "$frames"/film/*/; do
 done
 
 # Studies, with render.py
-studies='^(face-|acting-|iris-|build-|elbow$|knee$|heel$|clean$|trim$|ink$|flow-|knuckles$|patella$|deltoid$|pivot$)'
+studies='^(face-|acting-|iris-|eyes-|build-|elbow$|knee$|heel$|clean$|trim$|ink$|flow-|knuckles$|patella$|deltoid$|pivot$)'
 node scripts/studio/capture.mjs "$frames" "$studies"
 PLATE_SAMPLES=88 blender -b --factory-startup --python-exit-code 1 \
   --python scripts/studio/render.py -- "$frames" "$studies"
