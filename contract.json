@@ -2209,6 +2209,13 @@
       "floorToStand",
       "standToFloor"
     ],
+    "./solvers/misstep": [
+      "MISSTEP_KINDS",
+      "MISSTEP_LIMITS",
+      "createMisstepActor",
+      "evaluateMisstep",
+      "planMisstep"
+    ],
     "./solvers/transition": [
       "TRANSITION_JOINT_LIMITS",
       "TRANSITION_PIN_SITES",

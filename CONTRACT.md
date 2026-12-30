@@ -62,6 +62,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
 | `parametric-human/solvers/packets` | `planPacketOpening`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/misstep` | `MISSTEP_KINDS`, `MISSTEP_LIMITS`, `planMisstep`, `evaluateMisstep`, `createMisstepActor`. See [Missteps and suitcase heel-clips](docs/misstep.md) |
 | `parametric-human/solvers/transition` | `TRANSITION_JOINT_LIMITS`, `TRANSITION_PIN_SITES`, `clampSwingTwist`, `createTransitionSolver`, `minJerk`, `minJerkDerivative`, `minJerkSecondDerivative`, `swingTwistDecompose`. See [Keyframe transitions](docs/solvers.md#keyframe-transitions) |
 | `parametric-human/solvers/cyclical` | `CYCLICAL_PRESETS`, `clampedMinJerkWave`, `coupleBreathPhase`, `createCyclicalDriver`, `createTriplePoleFilter`, `stepExactSpring`, `stepExactSpringQuat`, `stepExactSpringVec3`, `stepTriplePole`. See [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) |
 | `parametric-human/mouth/aperture` | `APERTURE_PRESETS`, `aperturePose`, `createMouthAperture`, `driveMouthAperture`, `measureMouthAperture`. See [Mouth aperture frame](docs/mouth.md#mouth-aperture-frame) |

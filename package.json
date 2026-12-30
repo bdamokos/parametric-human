@@ -209,6 +209,7 @@
     "./solvers/packets": "./src/solvers/packets.mjs",
     "./props/desk": "./src/props/desk.mjs",
     "./solvers/floor-postures": "./src/solvers/floor-postures.mjs",
+    "./solvers/misstep": "./src/solvers/misstep.mjs",
     "./solvers/transition": "./src/solvers/transition.mjs",
     "./solvers/cyclical": "./src/solvers/cyclical.mjs",
     "./mouth/aperture": "./src/mouth/aperture.mjs",
