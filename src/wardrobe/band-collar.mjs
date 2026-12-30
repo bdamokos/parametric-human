@@ -72,14 +72,15 @@ export function standingCollar(ctx, { height, throat = height, dye, edge, gap = 
   const line = (v, width, color) => grid(cols, 1, (u, w) => lay(whole ? across(u) : lerp(.012, .988, across(u)), v + width * (w - .5), .0017), color);
   if (edge) for (const v of [.20, .80]) line(v, .14, edge);
   else if (fine) for (const v of [.10, .90]) line(v, .024, shade(dye, .84));
-  steadyFront(ctx.mesh, ctx.figure, mid);
+  if (!whole) steadyFront(ctx.mesh, ctx.figure, mid);
   collars.set(ctx.body, { from: first, to: ctx.vertexCount(), height, mid });
   return { point, mid };
 }
 
 // A turn of the head takes the skin of the throat along. The cloth there is held by
-// the chest instead, so that a placket stays straight up to the collar. `loose` is the
-// share by which a vertex may still follow the neck.
+// the chest instead, so that a placket stays straight up to the collar. A collar closed all
+// round has none and follows the throat. `loose` is the share by which a vertex may
+// still follow the neck.
 function steadyFront({ geometry }, figure, mid, loose = () => 0) {
   const { position, skinIndex, skinWeight } = geometry.attributes, { bones } = figure.skeleton;
   const neck = [figure.bones.neck_01, figure.bones.head].map(bone => bones.indexOf(bone)), chest = bones.indexOf(figure.bones.spine_03);
