@@ -62,7 +62,7 @@ function legsFirst(m, duck) {
       outer: { ankle: through([[0, x.outer], [1.75, x.outer], [2.02, [x.outer[0] - .03, x.outer[1] + .07, x.outer[2] + .03]], [2.3, [m.edge + .02, sill + .175, .34 * m.size]], [2.52, [m.edge - .1, sill + .185, .5 * m.size]], [2.8, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .12]], [3.05, m.end.outer]]),
         pitch: through([[0, 0], [1, 0], [1.45, -20], [1.85, -26], [2.3, -20], [2.55, -13], [2.8, 4], [3.05, m.end.pitch.outer]]), yaw: through([[0, 6], [1.8, 6], [2.4, 14], [3.05, m.end.yaw.outer]]), knee: through([[0, 5], [1.4, 16], [2.3, 26], [3.05, m.end.knee.outer]]) },
     },
-    hands: { inner: [{ to: .35, is: 'free' }, { from: 1.2, to: 2.35, is: 'rim', hour: -21 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.2, is: 'frame', via: { by: [.05, .03, .12], swing: .5 } }, { from: 1.7, to: 2.3, is: 'thigh' }, { from: 3.15, to: 3.95, is: 'pull' }, { from: 4.4, is: 'rim', hour: -90 }] },
+    hands: { inner: [{ to: .35, is: 'free' }, { from: 1.2, to: 2.35, is: 'rim', hour: -21 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: 1.2, is: 'frame', via: { swing: .5, behind: .7, tilt: 45, early: .7 } }, { from: 1.8, to: 2.3, is: 'thigh' }, { from: 3.15, to: 3.95, is: 'pull' }, { from: 4.4, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [.6, 0], [1.5, .3], [1.9, .34], [3.2, .34], [3.92, 1]]),
   };
 }
@@ -84,12 +84,12 @@ function seatFirst(m, duck) {
     // until the knee turns towards the sill, then rises to cross it.
     // Turning in the seat, one hand holds the door and the other lies on the leg.
     feet: {
-      inner: { ankle: through([[0, down(hip.z + .02 + wide)], [1.2, down(hip.z + .02 + wide)], [1.42, [m.edge + .18, sill - .11, hip.z + .16]], [1.68, [m.edge + .15, sill + .105, .31]], [1.97, [m.edge - .06, sill + .13, .51]], [2.38, step], [2.6, step], [3, m.end.inner]]),
-        pitch: through([[0, 0], [1.4, 0], [1.8, 6], [2.4, 0], [2.6, 0], [3, m.end.pitch.inner]]), yaw: through([[0, -80], [1.45, -80], [2.05, -46], [2.5, -10], [3, m.end.yaw.inner]]), knee: through([[0, -84], [1.45, -80], [2.2, -46], [3, m.end.knee.inner]]) },
+      inner: { ankle: through([[0, down(hip.z + .02 + wide)], [1.2, down(hip.z + .02 + wide)], [1.42, [m.edge + .18, sill - .11, hip.z + .16]], [1.64, [m.edge + .16, sill + .08, .26]], [1.8, [m.edge + .04, sill + .12, .325]], [1.95, [.385, sill + .125, .38]], [2.09, [.285, sill + .105, .45]], [2.24, [.2, sill + .025, .59 * m.size]], [2.42, step], [2.6, step], [3, m.end.inner]]),
+        pitch: through([[0, 0], [1.4, 0], [1.8, 6], [2.4, 0], [2.6, 0], [3, m.end.pitch.inner]]), yaw: through([[0, -80], [1.45, -80], [1.85, -80], [2.02, -70], [2.2, -36], [2.5, -10], [3, m.end.yaw.inner]]), knee: through([[0, -84], [1.45, -80], [1.75, -60], [2.05, -48], [2.3, -32], [3, m.end.knee.inner]]) },
       outer: { ankle: through([[0, down(hip.z + .02 - wide)], [1.4, down(hip.z + .02 - wide)], [1.82, [m.edge + .255, sill - .23, .005]], [2.12, [m.edge + .23, sill - .102, .14]], [2.39, [m.edge + .14, sill + .114, .31]], [2.61, [m.edge - .07, sill + .125, .45]], [2.9, [mix(.2, m.end.outer[0], .6), m.end.outer[1] + .06, m.end.outer[2] - .14]], [3.2, m.end.outer]]),
         pitch: through([[0, 0], [1.95, 0], [2.35, 4], [3.2, m.end.pitch.outer]]), yaw: through([[0, -86], [2, -80], [2.6, -42], [3.2, m.end.yaw.outer]]), knee: through([[0, -84], [1.8, -78], [2.6, -30], [3.2, m.end.knee.outer]]) },
     },
-    hands: { inner: [{ to: .85, is: 'frame', via: { swing: .7 } }, { from: 1.2, to: 1.72, is: 'pull', swing: .6, via: { by: [0, -.02, .05], swing: .7 } }, { from: 2.27, to: 2.35, is: 'rim', hour: 40 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: .1, is: 'free' }, { from: .55, to: 1.6, is: 'thigh', wing: [.15, -.05], via: { by: [.12, .14, 0], swing: 1.5 } }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
+    hands: { inner: [{ to: .85, is: 'frame', via: { swing: .7 } }, { from: 1.2, to: 1.72, is: 'pull', swing: .6, via: { by: [0, -.02, .05], swing: .7 } }, { from: 2.27, to: 2.35, is: 'rim', hour: 40 }, { from: 2.85, is: 'rim', hour: 90 }], outer: [{ to: .1, is: 'free' }, { from: .55, to: 1.6, is: 'thigh', down: .8, wing: [.15, -.05], via: { by: [.25, .1, .05], swing: 1.2 } }, { from: 2.8, to: 3, is: 'rim', hour: -90, lift: 48 }, { from: 3.6, to: 4.4, is: 'pull' }, { from: 4.9, is: 'rim', hour: -90 }] },
     door: through([[0, 0], [3.62, 0], [4.37, 1]]),
   };
 }
@@ -138,7 +138,7 @@ export function planCarEntry(driver, options = {}) {
   }
   const last = body(plan, plan.course, plan.course.length);
   placeFeet(driver, null, last.feet, last.knees);
-  grips[outer].thigh = onThigh(human, outer);
+  grips[outer].thigh = onThigh(human, outer, plan.course.hands.outer.find(h => h.is === 'thigh'));
   const seconds = options.seconds ?? plan.course.length * (direction === 'out' ? 1.08 : 1);
   expectNumbers({ seconds }, 'getting in');
   if (seconds < .7 * plan.course.length) throw RangeError(`Nobody gets into a car in ${seconds} s. Allow at least ${(.7 * plan.course.length).toFixed(1)} s`);
@@ -209,11 +209,12 @@ function body({ driver, k, inner, outer }, course, t) {
 }
 
 // A hand that lies on the thigh of its own side, over the trousers, with the
-// fingers to the front and inwards. It goes along with the leg from then on.
+// fingers to the front and inwards, `down` that share of the way to the knee. It
+// goes along with the leg from then on.
 const ASLANT = 32 * degree;
-function onThigh(human, side) {
+function onThigh(human, side, { down = .64 }) {
   const { bones, skeleton } = human, thigh = bones['thigh_' + side[0]], hip = at(thigh), knee = at(bones['calf_' + side[0]]), along = knee.clone().sub(hip).normalize(), s = sign(side);
-  const up = new Vector3(.35 * s, 1, 0).projectOnPlane(along).normalize(), spot = hip.lerp(knee, .64), ray = outermost(human), thick = [-.04, 0, .04].reduce((most, d) => Math.max(most, ray(spot.clone().addScaledVector(along, d), up)), .05), line = new Vector3(s * Math.sin(ASLANT), 0, Math.cos(ASLANT)).multiplyScalar(.25);
+  const up = new Vector3(.35 * s, 1, 0).projectOnPlane(along).normalize(), spot = hip.lerp(knee, down), ray = outermost(human), thick = [-.04, 0, .04].reduce((most, d) => Math.max(most, ray(spot.clone().addScaledVector(along, d), up)), .05), line = new Vector3(s * Math.sin(ASLANT), 0, Math.cos(ASLANT)).multiplyScalar(.25);
   const grip = fitBar(skeleton, side, thick, { solid: rod(line.clone().negate(), line, thick) }), back = thigh.getWorldQuaternion(new Quaternion()).invert();
   const fingers = along.clone().multiplyScalar(Math.cos(ASLANT)).addScaledVector(up.clone().cross(along), -s * Math.sin(ASLANT));
   return { ...grip, thigh, spot: thigh.worldToLocal(spot), turn: back.multiply(barTurn(up.clone().cross(fingers), up.clone().negate())) };
@@ -221,9 +222,11 @@ function onThigh(human, side) {
 
 // An elbow that hangs, swung out by `swing` along the line of the shoulders. A
 // trunk that leans over its hands does not turn that round, as `elbowAt` would.
-function hang({ bones }, side, wrist, swing) {
+// `behind` draws it back too, for a hand that drops to below the shoulder.
+function hang({ bones }, side, wrist, swing, behind = 0) {
   const shoulder = at(bones['upperarm_' + side[0]]), out = shoulder.clone().sub(at(bones['upperarm_' + (side === 'left' ? 'r' : 'l')])).normalize(), axis = wrist.clone().sub(shoulder).normalize();
-  return shoulder.lerp(wrist, .5).addScaledVector(out.multiplyScalar(Math.sin(swing)).add(new Vector3(0, -Math.cos(swing), 0)).projectOnPlane(axis).normalize(), .3);
+  const back = new Vector3(0, sign(side), 0).cross(out).multiplyScalar(behind);
+  return shoulder.lerp(wrist, .5).addScaledVector(out.multiplyScalar(Math.sin(swing)).add(new Vector3(0, -Math.cos(swing), 0)).add(back).projectOnPlane(axis).normalize(), .3);
 }
 
 // What a hand does on the way: where the hold is now, in the frame of the car.
@@ -272,9 +275,10 @@ export function evaluateCarEntry(driver, plan, seconds, { vehicle, belt } = {}) 
       // Half way the hand keeps clear of the face and a raised knee. The
       // elbow neither flies out to the side nor drops into the lap.
       if (now.via) {
-        const { by: [x, y, z] = [0, 0, 0], swing } = now.via;
-        goal.position.add(new Vector3(k * x, y, z).multiplyScalar(far));
-        goal.elbow.lerp(hang(human, side, goal.position, swing), far);
+        const { by: [x, y, z] = [0, 0, 0], swing, behind, tilt = 0, early = 1 } = now.via, soon = Math.sin(Math.PI * v ** early) ** 2;
+        goal.position.add(new Vector3(k * x, y, z).multiplyScalar(soon));
+        goal.quaternion.premultiply(new Quaternion().setFromAxisAngle(X, -tilt * degree * soon));
+        goal.elbow.lerp(hang(human, side, goal.position, swing, behind), far);
       }
       held = 0;
     }

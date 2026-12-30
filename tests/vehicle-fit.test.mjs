@@ -7,7 +7,7 @@ import { Line3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
-import { createSeatbelt } from 'parametric-human/props/vehicle';
+import { createCar, createSeatbelt, moveCar } from 'parametric-human/props/vehicle';
 import { checkSeatbelt, evaluateCarEntry, evaluateDriving, fitCarDriver, fitSeatbelt, planCarEntry, planDriving } from 'parametric-human/solvers/driving';
 import { evaluateScooterRide, fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
 import { hipOf } from '../src/shared/vehicle.mjs';
@@ -117,6 +117,30 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
       evaluateCarEntry(driver, enter, t);
       const drop = at(bones.upperarm_l).y - at(bones.lowerarm_l).y;
       assert.ok(drop > .12, `elbow out beside the shoulder at ${t} s, ${drop} m below it`);
+    }
+    // The elbow whipped round the arm's own axis just before the hand landed.
+    let previous;
+    for (let t = 1.2; t < 1.9; t += .02) {
+      evaluateCarEntry(driver, enter, t);
+      const elbow = at(bones.lowerarm_l), moved = previous ? elbow.distanceTo(previous) : 0;
+      assert.ok(moved < .065, `elbow jumped ${moved} m at ${t} s`);
+      previous = elbow;
+    }
+  });
+
+  // The toes of the last foot out went up to 15 cm into the lining of the open door.
+  test(`${file}: the shoes pass between the open door and the seat on a seat-first exit`, () => {
+    const human = person(female ? { build: 'soft' } : { build: 'lean', heightScale: 1.07 });
+    const driver = fitCarDriver(human), plan = planCarEntry(driver, { style: 'seat_first', direction: 'out' });
+    const car = createCar(driver.car), door = [], shoes = human.lod[0].filter(m => m.material.name === 'Garment_feet');
+    car.getObjectByName('door').traverse(o => { if (o.isMesh) door.push(o); });
+    for (const { geometry: g } of door) if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    assert.ok(door.length && shoes.length);
+    for (let t = 3.2; t < 3.7; t += .04) {
+      moveCar(car, evaluateCarEntry(driver, plan, t));
+      car.updateMatrixWorld(true);
+      const hit = firstCrossing(shoes, door);
+      assert.ok(!hit, `shoe in the door at ${t} s near ${hit?.point.toArray()}`);
     }
   });
 
