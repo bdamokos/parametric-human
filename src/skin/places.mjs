@@ -48,6 +48,17 @@ export function limb(surface, name, side) {
   return place;
 }
 
+/**
+ * The skin of the scalp as a function from a direction to a point. It is seen from a
+ * point inside the skull, y up and z to the front of the head.
+ */
+export function scalp(surface) {
+  const base = surface.joints.get('head');
+  if (!base) return null;
+  const middle = base.clone().add(new Vector3(0, .055, .008)), faces = surface.held(/^head$/);
+  return way => exit(surface, faces, middle, way);
+}
+
 /** The skin of the face as a function from its flat map to a point. */
 export function face(surface) {
   if (surface.face) return surface.face;

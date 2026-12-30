@@ -9,7 +9,7 @@ const shod = ({ recipe, library }) => [recipe.wardrobe ?? []].flat()
 /** The shape of an adult's feet, and toenails. */
 export const feet = defineFeature({
   id: 'feet', fields: ['feet', 'toenails'], needs: ['skin', 'nails'],
-  applies: ({ adult }) => adult, refuse: 'The shape of feet and toenails is for adult figures',
+  refuse: 'The shape of feet and toenails is for adult figures',
   read: recipe => void checkFeet(recipe, true),
   * shape(parts, { meta, identity, recipe, own }) {
     const next = yield* applyFeet(parts, meta, identity, recipe.feet, own);

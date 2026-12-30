@@ -6,7 +6,7 @@ import { personOf, skinTraits } from '../skin.mjs';
 
 /** Fingernails of any length, shape and polish, set into the skin. */
 export const nails = defineFeature({
-  id: 'nails', fields: ['nails'], needs: ['skin'],
+  id: 'nails', fields: ['nails'], needs: ['skin'], applies: () => true,
   // Bitten and torn nails leave the skin beside them sore.
   read: ({ nails }, { given, paints }) => {
     const sore = soreNails(nails, skinTraits({}, personOf(given)).seed);

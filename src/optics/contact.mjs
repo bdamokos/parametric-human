@@ -1,6 +1,6 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
 import { finish } from '../shared/pose-grid.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
 import { eyeShape } from './anatomy.mjs';
 import { COLUMNS } from './material.mjs';
@@ -29,6 +29,7 @@ const LEVEL = .8;                   // how far shut lids meet up the way from th
 // margins are not the same curve. Shut, its back sinks and the lids overlap.
 const SINK = .0018, LAP = .08;
 const HEM = .01;                    // the same overlap on the first skin, so that no light shows between its edges
+const DRAWN = [0, .6];             // how far shut a lid is while a fold in front of the inner corner draws back
 const CORNER = [.0015, .005];       // near a corner the skin moves by the millimetres of the margin, from here to there less
 const FADE = [.0003, .0045];        // the same with the distance from the margin
 
@@ -65,14 +66,14 @@ const elevation = (y, z) => angle(y, max(1e-4, z));
 
 // Each eye gets one slice of slots, `from[e]` to `from[e + 1]`, so that it can
 // be solved by itself.
-function gather({ geometry }, position, eyes, size) {
+function gather({ geometry }, position, eyes, size, folded) {
   const sides = [[], []], p = new Vector3(), count = geometry.userData.sourceVertexCount ?? position.count;
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i).divideScalar(size);
     const e = p.x > 0 ? 0 : 1, t = eyes[e].template;
     const dx = (e ? -1 : 1) * (p.x - t.x), dy = p.y - t.y, dz = p.z - t.z;
     const brow = dx > -.018 && dx < .036 && dy > .008 && dy < .025 && dz > -.002;
-    if ((p.distanceTo(t) <= REACH && dz >= -.004) || brow) sides[e].push(i);
+    if ((p.distanceTo(t) <= REACH && dz >= -.004) || brow || folded.has(i)) sides[e].push(i);
   }
   const ids = sides.flat(), slots = new Map(ids.map((i, k) => [i, k]));
   return { slots, ids, from: [0, sides[0].length, ids.length], owner: Uint8Array.from(ids, (_, k) => k < sides[0].length ? 0 : 1) };
@@ -91,26 +92,19 @@ function compile(rows, slots) {
   return { count: rows.length, start, slot: Uint16Array.from(slot), weight: Float64Array.from(weight) };
 }
 
-// Runs of neighbouring vertices, so that a pose uploads a few kilobytes.
-function runs(ids, gap) {
-  const out = [];
-  for (const i of [...ids].sort((a, b) => a - b)) {
-    const last = out.at(-1);
-    if (last && i - last[1] < gap) last[1] = i;
-    else out.push([i, i]);
-  }
-  return out.map(([a, b]) => [3 * a, 3 * (b - a + 1)]);
+// Values at rest stay, and these are the buffers to write to. A buffer that somebody
+// else made for this figure stays in place, because they write to it as well.
+function lend(part, geometry) {
+  const own = {}, lent = {};
+  for (const key of ['position', 'normal']) if (lent[key] = geometry.attributes[key] !== part.source[key]) own[key] = geometry.attributes[key];
+  return Object.assign(part, { geometry, own, lent, solved: [false, false] });
 }
 
-function bindMesh(mesh, eyes, lines, size) {
+function bindMesh(mesh, eyes, lines, size, folded) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   if (geometry.userData[REST]?.position.count !== position.count) geometry.userData[REST] = { position, normal };
-  // Values at rest, and the buffers to write to. A buffer that somebody else
-  // made for this figure stays in place, because they write to it as well.
-  const source = geometry.userData[REST], own = {};
-  if (position !== source.position) own.position = position;
-  if (normal !== source.normal) own.normal = normal;
-  const { slots, ids, from, owner } = gather(mesh, source.position, eyes, size), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
+  const source = geometry.userData[REST];
+  const { slots, ids, from, owner } = gather(mesh, source.position, eyes, size, folded), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
   // Subdivision adds the middle of every edge. Those follow both ends.
   const middles = [0, 1].map(e => Int32Array.from((sourceEdges ?? []).flatMap(([a, b], k) => {
     const i = slots.get(a) ?? slots.get(b);
@@ -149,25 +143,26 @@ function bindMesh(mesh, eyes, lines, size) {
   const seats = Int32Array.from([...ids, ...middles.flatMap(list => [...list.filter((_, k) => k % 3 === 0)])], i => 3 * i);
   const pick = attribute => Float32Array.from({ length: 3 * seats.length }, (_, k) => attribute.array[seats[Math.floor(k / 3)] + k % 3]);
   const flat = () => new Float32Array(3 * n);
-  return {
-    mesh, geometry, source, slots, ids, from, owner, n, influences, targets, base, baseNormal, weld, welded,
+  return lend({
+    mesh, source, slots, ids, from, owner, n, influences, targets, base, baseNormal, weld, welded,
     faces: [0, 1].map(e => Uint16Array.from(inside.filter(face => owner[face[0]] === e).flat())),
-    own, lent: { position: !!own.position, normal: !!own.normal }, middles, seats, ranges: runs(Array.from(seats, i => i / 3), 64),
+    middles, seats, ranges: runs(Array.from(seats, i => i / 3), 64),
     still: { position: pick(source.position), normal: pick(source.normal) }, set: { position: new Float32Array(3 * seats.length), normal: new Float32Array(3 * seats.length) },
-    solved: [false, false], placed: false, blend: flat(), lift: new Float32Array(n), shut: flat(), shutLift: new Float32Array(n), raw: flat(), posed: flat(),
+    placed: false, blend: flat(), lift: new Float32Array(n), shut: flat(), shutLift: new Float32Array(n), raw: flat(), posed: flat(),
     posedNormal: flat(), rawNormal: flat(), across: new Float64Array(n), sum: new Float32Array(3 * welded), push: new Float32Array(welded), gap: new Float32Array(n), moved: new Uint8Array(n),
     curves: lines.map(line => ['upper', 'lower'].map(key => {
       const curve = compile(line[key], slots);
       return { ...curve, x: new Float64Array(curve.count), v: new Float64Array(curve.count) };
     })),
-  };
+  }, geometry);
 }
 
 // `meshes()` lists the skins, LOD0 first. `lines` holds the rim of each eye on
 // every skin. `expression` tells posed targets from the fitted identity. The lids
 // of an infant are thinner by the `size` of the eye, so they are solved as large as
-// an adult's.
-export function createLidContact(meshes, eyes, shape, lines, expression, { hood = 0, size = 1, laughs = true } = {}) {
+// an adult's. `folds` lists for each eye the skin of a fold in front of the inner
+// `corner`, and that of an `upper` lid whose crease is low, hidden or missing.
+export function createLidContact(meshes, eyes, shape, lines, expression, { hood = 0, size = 1, laughs = true, folds = [] } = {}) {
   // The caller reads how far they are closed from its own list.
   const given = eyes;
   if (size !== 1) {
@@ -198,12 +193,12 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
     part.floor = new Float32Array(n);
     part.lining = new Float32Array(n);
     part.rear = new Uint8Array(n);
-    for (let k = 0; k < n; k++) {
+    const settle = (k, normal) => {
       const { centre, template: t } = eyes[owner[k]], at = 3 * k;
       const bx = base[at] - t.x, by = base[at + 1] - t.y, bz = base[at + 2] - t.z, b = hypot(bx, by, bz);
-      const x = p0[at] - centre.x, y = p0[at + 1] - centre.y, z = p0[at + 2] - centre.z, r = hypot(x, y, z), h = r - neutral(z / r);
+      const x = seat[at] - centre.x, y = seat[at + 1] - centre.y, z = seat[at + 2] - centre.z, r = hypot(x, y, z), h = r - neutral(z / r);
       // Skin that faces the eye is the back of the lid.
-      const high = b - neutral(bz / b), facing = (x * n0[at] + y * n0[at + 1] + z * n0[at + 2]) / r;
+      const high = b - neutral(bz / b), facing = (x * normal[at] + y * normal[at + 1] + z * normal[at + 2]) / r;
       part.lining[k] = facing < .2 ? 9 : .03;
       part.rear[k] = facing < -.2 && high < .004 ? 1 : 0;
       const floor = part.floor[k] = clamp(max(h, high), TOUCH, part.rear[k] ? BACK : SKIN), scale = max(h, floor) / r + neutral(z / r) / r;
@@ -211,6 +206,16 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       seat[at] = centre.x + x * scale;
       seat[at + 1] = centre.y + y * scale;
       seat[at + 2] = centre.z + z * scale;
+    };
+    for (let k = 0; k < n; k++) settle(k, n0);
+    // The lids close as if there were no fold in front of the inner corner. It keeps its way from there.
+    for (const fold of part.folds.flat()) {
+      const { copies, back } = fold, laid = seat.slice(3 * copies[0], 3 * copies[0] + 3);
+      for (const k of copies) {
+        for (let j = 0; j < 3; j++) seat[3 * k + j] = p0[3 * k + j] + back[j];
+        settle(k, part.baseNormal);
+      }
+      fold.way = laid.map((v, j) => v - seat[3 * copies[0] + j]);
     }
   }
 
@@ -382,6 +387,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       }
       return { corners, copies: corners.map(k => [...part.weld.keys()].filter(i => part.weld[i] === part.weld[k])) };
     });
+    part.sheets = [0, 1].map(e => part === bound[0] && folds[e] ? hang(part, folds[e].upper) : []);
+    part.drawn = part.sheets.map(list => new Float64Array(3 * list.length));
+    // The free edge of a fold is shaded as its sheet, and not half as its underside.
+    part.shades = part.faces.map((faces, e) => {
+      const [edge, sheet] = [1, 0].map(least => new Set(part.folds[e].filter(fold => fold.part >= least).flatMap(({ copies }) => copies)));
+      return edge.size ? Uint8Array.from(faces, (k, i) => !edge.has(k) || [0, 1, 2].every(j => sheet.has(faces[i - i % 3 + j])) ? 1 : 0) : null;
+    });
     part.reaching = [0, 1].map(e => part.active.filter(t => t.moves[e]));
     part.laughIndex = part.mesh.morphTargetDictionary?.expr_laugh ?? -1;
     for (const t of part.active) {
@@ -401,6 +413,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       }
     }
   }
+
+  // A fold with its neighbours, by the slots of the skin, and how close each of them is.
+  const hang = ({ slots, seat }, fold) => fold.map(({ copies, links, share }) => {
+    const [own, others] = [copies, links].map(list => Uint16Array.from(list.flatMap(i => slots.has(i) ? [3 * slots.get(i)] : [])));
+    const near = Float64Array.from(others, k => 1 / (1e-4 + hypot(...[0, 1, 2].map(j => seat[k + j] - seat[own[0] + j])))), sum = near.reduce((a, b) => a + b, 0);
+    return [own, others, share, near.map(w => w / sum)];
+  }).filter(([own, others]) => own.length && others.length);
 
   // The vertices of both margins, and for the skin beside a corner the few
   // nearest of them with their shares.
@@ -464,7 +483,10 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
   function* bind() {
     const parts = [];
     for (const [i, mesh] of meshes().entries()) {
-      parts.push(bindMesh(mesh, eyes, lines[i], size));
+      const corners = i ? [] : folds.map(({ corner }) => corner), part = bindMesh(mesh, eyes, lines[i], size, new Set(corners.flatMap(list => list.flatMap(({ copies }) => copies))));
+      // Across the middle of the nose both folds draw at the skin. Each eye solves its own half.
+      part.folds = [0, 1].map(e => (corners[e] ?? []).map(({ copies, links, ...rest }) => ({ ...rest, copies: copies.map(i => part.slots.get(i)), links: links.map(i => part.slots.get(i)) })).filter(({ copies: [k] }) => part.owner[k] === e));
+      parts.push(part);
       yield;
     }
     bound = parts;
@@ -504,6 +526,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
   function* ready() {
     if (bound?.every(({ mesh, geometry }) => mesh.geometry === geometry)) return;
     if (bound) restore();
+    // A copy of the same skin at rest, with its faces and shapes, keeps all that was
+    // worked out for it: only the buffers that the lids write to are other ones.
+    if (bound?.every(({ mesh: { geometry: copy }, geometry, source }) => copy.userData[REST] === source && copy.index === geometry.index && copy.morphAttributes === geometry.morphAttributes)) {
+      for (const part of bound) lend(part, part.mesh.geometry);
+      stale = true;
+      return;
+    }
     bound = undefined;
     yield* bind();
   }
@@ -679,6 +708,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
     }
     follow(part, e);
     unfold(part, e);
+    drawOut(part, e);
     clear(part, e);
     cover(part, e);
     if (laugh) {
@@ -688,6 +718,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
         posed[3 * k + 2] += laugh * (.00105 * roll[k] - fan[k]);
       }
     }
+    layFold(part, e);
   }
 
   // Beside a corner the margin lies close to the axis on which the lid turns and
@@ -728,6 +759,50 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       go(k, y, z);
     }
     for (const k of still) go(k, 0, 0);
+  }
+
+  // Where the crease is low or missing, all of the skin from the margin to the brow
+  // comes down with a closing lid, and not only what the crease of the base takes in.
+  function drawOut({ sheets, drawn, posed, seat, eyes }, e) {
+    const list = sheets[e], was = drawn[e], { centre: { x: ox, y: oy, z: oz }, forward: { x: fx, y: fy, z: fz }, closed } = eyes[e];
+    if (!list.length) return;
+    list.forEach(([[at]], i) => { for (let j = 0; j < 3; j++) was[3 * i + j] = posed[at + j]; });
+    // A closing lid spreads the rows evenly. A raised one takes those close to the margin along, or they fold over.
+    const even = smoothstep(closed, 0, .3);
+    for (let pass = 0; pass < 24; pass++) for (const [copies, links, , near] of list) for (let j = 0; j < 3; j++) {
+      let sum = 0;
+      for (let i = 0; i < links.length; i++) sum += lerp(near[i], 1 / links.length, even) * (posed[links[i] + j] - seat[links[i] + j]);
+      const to = seat[copies[0] + j] + sum;
+      for (let i = 0; i < copies.length; i++) posed[copies[i] + j] = to;
+    }
+    // There it lies over the back of the lid, which the eye pushes out.
+    list.forEach(([copies, , share], i) => {
+      const at = copies[0], x = lerp(was[3 * i], posed[at], share) - ox, y = lerp(was[3 * i + 1], posed[at + 1], share) - oy, z = lerp(was[3 * i + 2], posed[at + 2], share) - oz;
+      const r = sqrt(x * x + y * y + z * z), out = max(1, 1 + min(1, 3 * share) * closed * (shape.reach((x * fx + y * fy + z * fz) / r) + ROOM - r) / r);
+      for (const k of copies) {
+        posed[k] = ox + x * out;
+        posed[k + 1] = oy + y * out;
+        posed[k + 2] = oz + z * out;
+      }
+    });
+  }
+
+  // A fold in front of the inner corner gives way between the skin around it, first the sheet with
+  // its free edge and then its underside. As the lid shuts it draws back and leaves the corner clean.
+  function layFold({ folds, posed, seat, eyes }, e) {
+    const list = folds[e], shut = smoothstep(eyes[e].closed, ...DRAWN), was = list.map(({ copies: [k] }) => posed.slice(3 * k, 3 * k + 3));
+    for (const { copies: [k], links } of list) if (links.length) for (let j = 0; j < 3; j++) posed[3 * k + j] = seat[3 * k + j];
+    for (let pass = 0; pass < 24; pass++) for (const { copies: [k], links } of list) if (links.length) for (let j = 0; j < 3; j++) {
+      let sum = 0;
+      for (const i of links) sum += posed[3 * i + j] - seat[3 * i + j];
+      posed[3 * k + j] = seat[3 * k + j] + sum / links.length;
+    }
+    list.forEach(({ copies, links, share, way }, i) => {
+      for (let j = 0; j < 3; j++) {
+        const to = lerp(was[i][j], posed[3 * copies[0] + j], links.length ? share * (1 - shut) : 0) + (1 - shut) * way[j];
+        for (const k of copies) posed[3 * k + j] = to;
+      }
+    });
   }
 
   // A large smile pushes the few vertices of a coarse lid past each other. The
@@ -830,16 +905,16 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
 
   // Shade the solved surface, blending into the baked normals at the edge.
   function shade(part, e) {
-    const { posed, weld, hold, restNormal, influences, sum, posedNormal: out, rawNormal, from } = part, faces = part.faces[e], lo = from[e], hi = from[e + 1];
+    const { posed, weld, hold, restNormal, influences, sum, posedNormal: out, rawNormal, from } = part, faces = part.faces[e], shades = part.shades[e], lo = from[e], hi = from[e + 1];
     for (let k = lo; k < hi; k++) sum[3 * weld[k]] = sum[3 * weld[k] + 1] = sum[3 * weld[k] + 2] = 0;
     for (let k = 0; k < faces.length; k += 3) {
       const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2], ax = posed[a], ay = posed[a + 1], az = posed[a + 2];
       const ux = posed[b] - ax, uy = posed[b + 1] - ay, uz = posed[b + 2] - az, vx = posed[c] - ax, vy = posed[c + 1] - ay, vz = posed[c + 2] - az;
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
       const i = 3 * weld[faces[k]], j = 3 * weld[faces[k + 1]], m = 3 * weld[faces[k + 2]];
-      sum[i] += x; sum[i + 1] += y; sum[i + 2] += z;
-      sum[j] += x; sum[j + 1] += y; sum[j + 2] += z;
-      sum[m] += x; sum[m + 1] += y; sum[m + 2] += z;
+      if (!shades || shades[k]) { sum[i] += x; sum[i + 1] += y; sum[i + 2] += z; }
+      if (!shades || shades[k + 1]) { sum[j] += x; sum[j + 1] += y; sum[j + 2] += z; }
+      if (!shades || shades[k + 2]) { sum[m] += x; sum[m + 1] += y; sum[m + 2] += z; }
     }
     for (let k = 3 * lo; k < 3 * hi; k++) rawNormal[k] = restNormal[k];
     for (const { index, normal } of part.reaching[e]) {

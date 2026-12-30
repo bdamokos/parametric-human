@@ -4,6 +4,7 @@
 // the floor. The drawn cloth rides on that net with its own pleats and hems.
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
+import { weightOf } from '../shared/gravity.mjs';
 import { upload } from '../shared/upload.mjs';
 
 const { abs, sqrt, min, max, exp, floor, ceil, PI } = Math;
@@ -14,7 +15,7 @@ const AROUND = 96, ROW = .02, TOP = .066;
 // Room between the skin and the net, and between the net and the floor, in metres.
 const ROOM = .008, OVER = .004;
 // The time of one small step, and how often the threads are pulled straight in it.
-const STEP = 1 / 120, PULLS = 8, DRAG = 5, GRAVITY = 9.81;
+const STEP = 1 / 120, PULLS = 8, DRAG = 5;
 // How near cloth lies when it hides the skin.
 const NEAR = .013;
 // How much of its hold on the waistband a thigh gives up.
@@ -438,13 +439,14 @@ export function createFloorSkirt(human, floorY) {
     upright = ease(min(drop(a, b), drop(c, d)), .9, .98);
   }
 
+  const weight = weightOf(human);
   function step(dt, u) {
     const stay = exp(-DRAG * dt);
     body.move(u);
     for (let k = 0; k < 3 * sewn; k++) p[k] = from[k] + (pin[k] - from[k]) * u;
     for (let k = 3 * sewn; k < 3 * count; k += 3) {
       old[k] = p[k]; old[k + 1] = p[k + 1]; old[k + 2] = p[k + 2];
-      p[k] += dt * (speed[k] *= stay); p[k + 1] += dt * (speed[k + 1] = speed[k + 1] * stay - GRAVITY * dt); p[k + 2] += dt * (speed[k + 2] *= stay);
+      p[k] += dt * (speed[k] *= stay); p[k + 1] += dt * (speed[k + 1] = speed[k + 1] * stay - weight * dt); p[k + 2] += dt * (speed[k + 2] *= stay);
     }
     sweep(dt);
     const home = 1 - exp(-6 * upright * dt);
