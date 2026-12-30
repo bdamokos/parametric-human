@@ -225,7 +225,7 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
   if (!(+surgery >= 0)) throw new RangeError('Expected surgery as true, false or a factor from 0');
   const support = mixSeed(hash, 11), healed = +surgery ? surgeryOf(sex, age, createRandom(mixSeed(support, 1)), +surgery) : null, whole = { ...chest, ...healed?.chest };
   const underlayer = underlayers ? underlayerOf(sex, age, whole, createRandom(mixSeed(support, 2))) : 'none';
-  const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
+  const kind = kindOf(sex, kinds, dimensions?.bmi, origin, createRandom(mixSeed(hash, 53)));
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
   // Ageing already softens and hoods the upper lid, so fade resting lid narrowing above ~58 to prevent slit eyes.

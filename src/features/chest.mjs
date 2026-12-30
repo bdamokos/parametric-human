@@ -7,7 +7,7 @@ import { defineFeature } from '../plugins.mjs';
 /** The chest of an adult and what supports it. */
 export const chest = defineFeature({
   id: 'chest', fields: ['chest', 'asymmetry.chest', 'underlayer'],
-  applies: ({ adult }) => adult, refuse: 'The shape of the chest is for adult figures',
+  refuse: 'The shape of the chest is for adult figures',
   read(recipe) {
     adultFields(recipe);
     return { support: readUnderlayer(recipe.underlayer) };

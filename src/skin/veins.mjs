@@ -6,11 +6,13 @@
 //
 // A vein is a line of points on the skin with a radius and a depth in
 // millimetres. Tissue above it blurs its colour, and a shallow one stands out.
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { finish, made } from '../shared/pose-grid.mjs';
 import { random, smooth } from './chart.mjs';
-import { face, limb } from './places.mjs';
+import { exit } from './layers.mjs';
+import { frameAt, limb } from './places.mjs';
 
-const { abs, exp, floor, max, min, PI, round, sin, sqrt } = Math;
+const { abs, ceil, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // A smooth line through places on a limb that strays from them a little.
@@ -127,12 +129,35 @@ function* foot(surface, side, next, lines) {
   for (let i = 0; i < 2; i++) if (next() < .7) add(1, give(1.5, .4), [[bow(0), give(0, 25)], [1.45, give(10, 25)], [1.2, give(25, 25)], [1.05, give(50, 10)]], { ends: [0, .3], rank: .2 + .8 * next() });
 }
 
-// The forehead branch at the temple, drawn on the flat map of the face.
+// The vessel in front of the ear forks above the cheekbone. One branch climbs under
+// the hair, the other winds over the temple to the forehead. A short one runs beside
+// the brow. Laid out in millimetres round the temple, back and up.
 function temple(surface, side, next, lines) {
-  const s = side === 'l' ? 1 : -1, skin = face(surface), give = (a, b) => a + b * (2 * next() - 1);
-  const knots = [[.36, .33], [give(.325, .015), .29], [give(.29, .02), .265], [give(.262, .015), .225], [give(.225, .02), .2], [.2, give(.165, .03)]];
-  const points = wind(([x, y]) => skin([s * x, y]), knots, next, .12, 7);
-  if (points.length > 2) lines.push({ points, radius: 1.2, depth: give(1.8, .4), ends: [.2, .4], rank: .55 + .45 * next(), phase: 20 * next() });
+  const sign = side === 'l' ? 1 : -1, frame = frameAt(surface, 'temple_' + side);
+  if (!frame) return;
+  const { point, n, x, y } = frame, { points: at, index } = surface, faces = surface.held(/^head$/).filter(f => {
+    const i = 3 * index.getX(f);
+    return hypot(at[i] - point.x, at[i + 1] - point.y, at[i + 2] - point.z) < .07;
+  });
+  const give = (a, b) => a + b * (2 * next() - 1), skin = (back, up) => exit(surface, faces, point.clone().addScaledVector(x, .001 * sign * back).addScaledVector(y, .001 * up).addScaledVector(n, -.03), n);
+  // A curve through the knots that swings to either side in bends of uneven length.
+  const add = (radius, depth, knots, swing, { ends, rank, low = 1 }) => {
+    const path = new CatmullRomCurve3(knots.map(([a, b]) => new Vector3(a, b, 0)), false, 'centripetal'), total = path.getLength(), count = ceil(total / 1.5), points = [], flat = [];
+    const [a, b, c] = [next(), next(), next()].map(v => 2 * PI * v), long = give(34, 7);
+    for (let i = 0; i <= count; i++) {
+      const p = path.getPointAt(i / count), t = path.getTangentAt(i / count), l = i / count * total, turn = 2 * PI * l / long + 1.1 * sin(l / 17 + b);
+      const off = swing * (.75 * sin(turn + a) + .25 * sin(2.3 * turn + c)) * min(1, l / 8), place = [p.x - t.y * off, p.y + t.x * off], found = skin(...place);
+      flat.push(place);
+      if (found) points.push(found);
+    }
+    if (points.length > 2) lines.push({ points, radius, depth, ends, rank, low, phase: 20 * next() });
+    return flat;
+  };
+  const rank = .45 + .5 * next(), swing = give(3, 1.2), lift = give(0, 5), fork = [give(9, 3), give(-16, 4) + lift];
+  const main = add(give(1.05, .2), give(1.7, .4), [[give(22, 2), -42], [give(17, 2), -29], fork, [give(-3, 4), give(-3, 3) + lift], [give(-15, 4), give(10, 5) + lift], [give(-31, 4), give(20, 7) + lift]], swing, { ends: [.25, .45], rank, low: .6 });
+  const far = ([a, b]) => hypot(a - fork[0], b - fork[1]), foot = main.reduce((a, b) => far(b) < far(a) ? b : a);
+  add(give(.85, .15), give(1.8, .4), [foot, [give(11, 3), 2 + lift], [give(7, 4), 24 + lift]], .8 * swing, { ends: [.1, .4], rank: rank + .1, low: .55 });
+  if (next() < .6) add(give(.75, .15), give(1.5, .4), [[give(-7, 3), -24], [give(-10, 3), -13], [give(-17, 3), give(-3, 3)]], .5 * swing, { ends: [.35, .4], rank: give(.7, .25), low: .3 });
 }
 
 /** The veins of a person, each with how strongly it shows for `amount` from 0 to 1. */
@@ -150,7 +175,7 @@ function* drawVeins(surface, { amount, seed }) {
 /** One item of paint per vein, for `skinLayers`. `raise` is the height of a large vein in millimetres. */
 export const paintVeins = (surface, options) => finish(paintingVeins(surface, options));
 export function* paintingVeins(surface, { amount, seed, raise, clear = 1 }) {
-  return (yield* drawVeins(surface, { amount, seed })).map(({ points, radius, depth, ends, show, phase }) => {
+  return (yield* drawVeins(surface, { amount, seed })).map(({ points, radius, depth, ends, show, phase, low = 1 }) => {
     const n = points.length, x = new Float64Array(3 * n), length = new Float64Array(n);
     points.forEach((p, i) => {
       p.toArray(x, 3 * i);
@@ -164,7 +189,7 @@ export function* paintingVeins(surface, { amount, seed, raise, clear = 1 }) {
       const t = l / total, wave = .5 + .28 * sin(l / .023 + phase) + .22 * sin(l / .009 + 1.7 * phase);
       return (taper[0] ? smooth(0, taper[0], t) : 1) * (taper[1] ? smooth(1, 1 - taper[1], t) : 1) * (.6 + .4 * wave);
     };
-    const strong = clear * show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
+    const strong = clear * show * min(1, .45 + .4 * radius) * exp(-.16 * depth), high = low * show * .001 * raise * min(1.25, radius / 1.6) * exp(-.35 * max(0, depth - .8)) * thin;
     return {
       spots: points.map((p, i) => [p.x, p.y, p.z, far + (i + 1 < n ? length[i + 1] - length[i] : 0)]),
       paint(p, normal, out, near) {

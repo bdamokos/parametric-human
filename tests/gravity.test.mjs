@@ -12,6 +12,9 @@ import {
 } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { crossingTest } from './support/clearance.mjs';
+import { createCatch, createJump, createThrow } from 'parametric-human/solvers/athletic';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
+import { fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
 
@@ -269,4 +272,42 @@ test('gravity does work along a load path and wheel resistance scales with weigh
   const push = gravity => assessPush({ thing: 'wheelchair', slope: 3, gravity });
   near(push('moon').force / push('earth').force, GRAVITY_PRESETS.moon / EARTH_GRAVITY);
   assert.equal(push('zero').force, 0);
+});
+
+if (process.env.HUMAN_BASES) test('jumps, balls and scooters fall and lean in the figure’s gravity', async t => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), own = gravity => {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers', 'shoes'] }, { gravity });
+    t.after(() => human.dispose());
+    return human;
+  };
+  const falls = (at, from, to) => { const h = (to - from) / 8; return [2, 4, 6].map(i => (2 * at(from + i * h) - at(from + (i - 1) * h) - at(from + (i + 1) * h)) / h ** 2); };
+  const moon = own('moon'), earth = own(), none = own(0), lunar = GRAVITY_PRESETS.moon;
+  const jumps = [earth, moon].map(human => createJump(human, { height: .4 }));
+  for (const [jump, g] of [[jumps[0], EARTH_GRAVITY], [jumps[1], lunar]]) for (const fall of falls(s => jump.sample(s).mass.y, jump.takeoff + 1e-3, jump.touchdown - 1e-3)) near(fall, g, .05);
+  assert.ok(createJump(moon, { height: 2 }).touchdown > 2.5, 'the same legs jump higher on the Moon');
+  assert.throws(() => createJump(earth, { height: 2 }), /from 0.03 to 0.7/);
+  assert.throws(() => createJump(none), /gravity/);
+  for (const [human, g] of [[moon, lunar], [own('high'), GRAVITY_PRESETS.high], [none, 0]]) {
+    const thrown = createThrow(human), caught = createCatch(human);
+    for (const fall of falls(s => thrown.sample(s).ball.position.y, thrown.release + 1e-3, thrown.arrival)) near(fall, g, 1e-3);
+    near(thrown.sample(thrown.arrival).ball.position.distanceTo(thrown.target), 0, 1e-6);
+    near(caught.sample(caught.arrival - 1e-9).ball.position.distanceTo(caught.at), 0, 1e-6);
+  }
+  const ride = { duration: 5, speed: 3, cruise: 3, turns: [{ time: 1, seconds: 2, radius: 14 }] }, lean = human => planScooterRide(fitScooterRider(human), ride).read.fall(2.5);
+  near(Math.tan(lean(moon)) / Math.tan(lean(earth)), EARTH_GRAVITY / lunar, .02);
+  assert.throws(() => planScooterRide(fitScooterRider(none), ride), /gravity/);
+});
+
+if (process.env.HUMAN_BASES) test('a skirt spreads over the floor with its own weight and floats without any', async t => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), p = new Vector3();
+  const heights = gravity => {
+    const human = assembleHuman(base, { wardrobe: ['basic_top', 'a_line_skirt', 'court_sneaker'] }, { gravity });
+    createFloorPosture(human, { posture: 'cross_legged' }).pose();
+    const skirt = human.lod[0].find(mesh => mesh.userData.hangs), all = Array.from({ length: skirt.geometry.attributes.position.count }, (_, i) => skirt.getVertexPosition(i, p).applyMatrix4(skirt.matrixWorld).y);
+    human.dispose();
+    return { least: Math.min(...all), mean: all.reduce((a, b) => a + b) / all.length };
+  };
+  const [none, high] = [0, 'high'].map(heights);
+  for (const { least } of [none, high]) assert.ok(least > -.001, 'the cloth is ' + -1000 * least + ' mm under the floor');
+  assert.ok(none.mean > high.mean + .01, `the skirt is ${none.mean} m up without weight and ${high.mean} m at 2 g`);
 });

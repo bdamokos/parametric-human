@@ -30,8 +30,8 @@ Lengths are in metres, masses in kilograms, forces in newtons and times in secon
 - `speed`: the pace on level ground with nothing to push. The load and the slope slow it from there.
 - `pusher`: `{ mass, strength }`. The mass follows from the height by default. `strength: 0.7` is a person who can push 70% as hard as an average adult.
 - `hands`: `'both'`, `'left'` or `'right'`.
-- `walker`, `seed` and `variability`, as in `planFootsteps`.
-- `handleHeight`: sets an adjustable handle. By default a rollator’s grips stand just below the wrist of a hanging arm, which bends the elbow 20 to 30° in use, and a pram’s bar near the elbow, within the range of the model. `planPush` says by how much a handle is out of reach. Pass `plan.thing` to `createAid` so that the model matches.
+- `walker`, `seed` and `variability`, as in `planFootsteps`. Behind a rollator, `walker: { age: 80, strength: 0.8, balance: 0.6 }` is somebody who needs it: slower, with a stiffer knee and lower steps.
+- `handleHeight`: sets an adjustable handle. By default a rollator’s grips stand just below the wrist of a hanging arm, which bends the elbow 20 to 30° in use, and a pram’s bar near the elbow, within the range of the model. People stand upright behind a rollator that fits and stoop further with every centimetre that its grips are too low. `planPush` says by how much a handle is out of reach. Pass `plan.thing` to `createAid` so that the model matches.
 
 `evaluatePush(skeleton, plan, seconds, { look })` poses the figure and returns the pose with:
 
@@ -135,8 +135,8 @@ const double = bakePerson(human, { things: [pram], clips: { walk } });
 2. **Pace.** The speed falls with the push, as measured. Starts and stops soften until the forces stay within reach of the person.
 3. **Steps.** The walking solver places the feet with that pace, shorter steps and a longer double support under load. The body stands as far back as nearly straight arms allow, so that the shoes stay behind the wheels.
 4. **Force.** The arms act as a damped spring between the hips and the handles. The thing is integrated at 240 Hz from the force in the hands, its mass, the rolling resistance and the slope. Behind a heavy thing the lean comes first, and the wheels wait for the first step. A light one goes with the hips. Standing on a slope, the hands hold what the wheels do not.
-5. **Posture.** The hand force turns the body back about its feet, so its weight moves ahead of them until the two balance: 62% of that by leaning the trunk and the rest by the hips. Between the grips of a rollator they step in under the weight on their hands and stay upright. The pelvis tips forward with the trunk, 1.3 to 2.6° further than in a free walk on level ground and up to 6° further on a steep ramp. Holding a chair back, people straighten the arms, bend the knees and take short steps.
-6. **Hands.** Both wrists are solved onto the handles in every frame.
+5. **Posture.** The hand force turns the body back about its feet, so its weight moves ahead of them until the two balance: 62% of that by leaning the trunk and the rest by the hips. Between the grips of a rollator they step in under the weight on their hands and stay upright, and the knee bends 4 to 11° less in swing, more so with age, weak legs or poor balance. The pelvis tips forward with the trunk, 1.3 to 2.6° further than in a free walk on level ground and up to 6° further on a steep ramp. Holding a chair back, people straighten the arms, bend the knees and take short steps.
+6. **Hands.** Both wrists are solved onto the handles in every frame. Behind a rollator the fingers draw the brake levers to stop and to hold it on the way down a slope, with the thumbs round the grips.
 
 Planning takes 20 ms to 1.5 s, longest on slopes. A frame takes 0.2 to 0.7 ms.
 
@@ -154,6 +154,16 @@ Steady pushing by the two base bodies, against five attendants who pushed chairs
 | Trunk lean, holding back 35–65 N | −1 to −7° | −2 to −12° |
 | Elbow bend, holding back | 20–40° | 33–59° |
 
+Behind a rollator, both base bodies at 0.75 to 0.9 m/s:
+
+| | Model | Measured |
+|---|---|---|
+| Less knee bend, able adults | 4–5° | 4.7° of its range in stance ([Alkjær et al. 2006](https://doi.org/10.1186/1475-925X-5-2)) |
+| Less knee bend, frail people | 9–10° | 11.9° at the peak of swing, on a slow walker with forearm rests ([Elias et al. 2026](https://doi.org/10.1038/s41598-026-37448-4)) |
+| Speed of frail people, with against without | +0.1 m/s | +0.07 m/s for people with a prescribed rollator ([Joo et al. 2024](https://doi.org/10.1016/j.heliyon.2024.e37649)) |
+| Least height of the shoe in mid-swing | 8 mm, 1 mm less than without | the same ([Schülein et al. 2017](https://doi.org/10.1186/s12984-017-0228-z)) to 5.5 mm less (Joo et al.) |
+| Further lean with poor balance | 3° | 3–5° ([Choi et al. 2015](https://doi.org/10.1111/ggi.12246)) |
+
 Both hands on the handles also quieten the trunk: behind a pram the shoulders turn 11° less against the hips than in a free walk. Runners with a stroller turned the trunk 11.4° less and tipped the pelvis 2.8° further forward ([O'Sullivan et al. 2016](https://doi.org/10.1016/j.gaitpost.2015.10.001)).
 
-Other sources: hands push further down on a low handle and more level under a high force ([de Looze et al. 2000](https://doi.org/10.1080/001401300184477)); rolling resistance of wheelchair tyres on hard floors is 0.8 to 2% of the weight (Dickey et al., RESNA 2018); walkers keep almost their usual step length behind a light stroller ([Sandbakk et al. 2020](https://doi.org/10.3389/fphys.2020.00574)). The share of the lean taken by the trunk, the stiffness of the arms, the timing of a kerb and the sway of the passenger are modelled.
+Other sources: hands push further down on a low handle and more level under a high force ([de Looze et al. 2000](https://doi.org/10.1080/001401300184477)); rolling resistance of wheelchair tyres on hard floors is 0.8 to 2% of the weight (Dickey et al., RESNA 2018); walkers keep almost their usual step length behind a light stroller ([Sandbakk et al. 2020](https://doi.org/10.3389/fphys.2020.00574)). How far people stoop over grips that are too low follows from the length of their arms. The share of the lean taken by the trunk, the stiffness of the arms, the timing of a kerb and the sway of the passenger are modelled.

@@ -4,7 +4,6 @@
 // with the head and the jaw.
 import { BufferAttribute, Color, MeshBasicMaterial, MeshPhysicalMaterial, SkinnedMesh } from 'three';
 import { definePlugin } from '../plugins.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { fitBraces } from './braces/fit.mjs';
 import { readBraces } from './braces/options.mjs';
 import { readCrowns } from './dentition/crowns.mjs';
@@ -84,9 +83,8 @@ function shadeParts(material, name) {
 export const braces = options => {
   const look = readBraces(options);
   return definePlugin({
-    id: 'mouth/braces', needs: ['mouth'],
+    id: 'mouth/braces', stages: BRACES_STAGES, needs: ['mouth'],
     install({ figure, meta, addMesh, own }) {
-      adultsOnly(figure, 'Braces', BRACES_STAGES);
       const teeth = figure.lod[0].find(mesh => mesh.material.name === 'Human_teeth');
       if (!teeth) return {};
       const undo = [];

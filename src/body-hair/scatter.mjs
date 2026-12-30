@@ -73,7 +73,7 @@ const COLUMNS = { root: 3, normal: 3, flow: 3, lift: 1, bend: 1, length: 1, widt
  * centimetre, millimetres, a direction, and shares from 0 to 1. `most` is the greatest
  * number of hairs: beyond that they get fewer and wider.
  */
-export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garments = [] } = {}) {
+export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garments = [], exclude } = {}) {
   const { points, normals } = restingSkin(mesh), { geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes, index = geometry.index.array, count = points.length / 3;
   const chart = bodyChart(skeleton, points, normals, geometry.attributes), next = random(seed ^ 0x2b0d7), size = skinIndex.itemSize;
   const p = new Vector3(), n = new Vector3(), flow = new Vector3(), side = new Vector3(), bones = [], amounts = [];
@@ -93,7 +93,7 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
   const densities = kinds.map(() => new Float32Array(count));
   for (let i = 0; i < count; i++) {
     if (!(i % 4096)) yield;
-    if (!shown[i]) continue;
+    if (!shown[i] || exclude?.(i)) continue;
     const spot = at(i);
     kinds.forEach(({ grow }, k) => { densities[k][i] = grow(spot)?.density ?? 0; });
   }
@@ -125,6 +125,7 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
         let v = next(), w = next();
         if (v + w > 1) [v, w] = [1 - v, 1 - w];
         const share = [1 - v - w, v, w];
+        if (exclude?.(t[0], t[1], t[2], ...share)) continue;
         p.set(0, 0, 0);
         n.set(0, 0, 0);
         mix.clear();

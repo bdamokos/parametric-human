@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHangingMotion } from 'parametric-human/solvers';
-import { hangingOf } from '../src/shared/hung.mjs';
+import { hangingOf } from '../src/shared/hanging.mjs';
 import { depth } from './support/depth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
