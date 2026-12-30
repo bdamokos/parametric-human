@@ -56,10 +56,11 @@ function vamp(kit) {
   const { grid, seam, last, style, materials: m, plan } = kit;
   const { length } = last;
   const slipper = style === 'slipper', mule = style === 'mule', twoTone = style === 'slingback';
+  const leatherCap = mule || style === 'mary_jane';
   const base = length * (slipper ? .445 : mule ? .47 : .51);
-  const neck = length * (slipper ? .53 : mule ? .615 : .72);
+  const neck = length * (slipper ? .53 : mule ? .65 : .735);
   const depth = slipper ? .0045 : .0025;
-  const front = plan.end - depth - (twoTone ? .002 : .0009);
+  const front = plan.end - depth - (twoTone ? .002 : .0018);
   const slices = 22, cols = 42, rows = 30;
   const rise = new Float64Array(slices + 1), width = new Float64Array(slices + 1);
   const cuts = Array.from({ length: slices + 1 }, (_, i) => {
@@ -72,7 +73,7 @@ function vamp(kit) {
     const power = slipper ? 2.8 : 3.3;
     const den = (abs(cos(a)) ** power + sin(a) ** power) ** (1 / power);
     const x = -cos(a) / den, y = sin(a) / den;
-    const opening = lerp(base, neck, sin(a) ** 1.15);
+    const opening = lerp(base, neck, sin(a) ** .88);
     pattern.push({ u, v, x, y, opening, t: 1 - (1 - v) ** 1.3 });
   }
   // Plantarflexion carries the neck of the foot towards the toes. Move
@@ -87,7 +88,8 @@ function vamp(kit) {
       const z = lerp(point.opening + shift, front, point.t);
       const station = slices * Math.min(1, (z - base) / (length - base));
       const k = Math.min(slices - 1, Math.floor(station));
-      const roll = Math.max(0, (z - toes) / (front - toes));
+      const shoulder = Math.min(toes - .014, front - .022);
+      const roll = Math.max(0, (z - shoulder) / (front - shoulder));
       point.z = z;
       point.cut = plan.cut(z);
       point.k = k;
@@ -122,29 +124,45 @@ function vamp(kit) {
     trim.push(seam(leather, 'Toe cap piping', m.edge, t => [t, v], 52, .0011),
       seam(leather, 'Toe cap topstitch', m.thread, t => [t, v - .031], 45, .00031, true));
   }
-  // Fair the closed toe box over the individual toe sections. Work in
-  // each transverse plane, keeping the raw fit as a lower bound in both
-  // height and half-width. The edge sewn to the sole does not move.
+  // Fair the closed toe box over the individual toe sections. The edge
+  // sewn to the sole does not move.
   const shell = pattern.map(() => new Vector3());
-  const curvature = !slipper && pattern.map(() => new Vector3());
+  const curvature = pattern.map(() => new Vector3());
   function fairCap() {
     const stride = cols + 1;
-    // Fair the surface with a biharmonic filter. Its discrete Laplacian
-    // is zero on the fixed perimeter.
-    for (let pass = 0; pass < 28; pass++) {
-      for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
+    // Ease the opening across the instep. A high sample on one side
+    // must not turn into a pointed lip on the other side of the foot.
+    for (let j = 0; j < 8; j++) {
+      const line = shell.slice(j * stride, (j + 1) * stride);
+      fair(line, 10, 1 - smoothstep(j, 0, 8));
+      for (let i = 1; i < cols; i++) {
+        const point = pattern[j * stride + i], p = line[i];
+        p.z = point.z;
+        p.y = Math.max(point.fitY - .0008, p.y);
+        p.x = i < cols / 2 ? Math.min(point.fitX + .0008, p.x) : Math.max(point.fitX - .0008, p.x);
+        point.fitX = p.x;
+        point.fitY = p.y;
+      }
+    }
+    // Fair the stiffer leather across several toe sections first, then
+    // smooth out the stitches. Keep enough clearance for the inner face.
+    const give = leatherCap ? .00055 : 0;
+    if (leatherCap) for (const q of curvature) q.setScalar(0);
+    for (let pass = 0; pass < 42; pass++) {
+      const step = leatherCap && pass < 14 ? 2 : 1, row = step * stride;
+      for (let j = step; j <= rows - step; j++) for (let i = step; i <= cols - step; i++) {
         const k = j * stride + i, p = shell[k];
-        const a = shell[k - 1], b = shell[k + 1], c = shell[k - stride], d = shell[k + stride];
+        const a = shell[k - step], b = shell[k + step], c = shell[k - row], d = shell[k + row];
         curvature[k].set(.25 * (a.x + b.x + c.x + d.x) - p.x, .25 * (a.y + b.y + c.y + d.y) - p.y, 0);
       }
-      for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
+      for (let j = step; j <= rows - step; j++) for (let i = step; i <= cols - step; i++) {
         const k = j * stride + i, p = shell[k], point = pattern[k], q = curvature[k];
         if (!point.round) continue;
-        const a = curvature[k - 1], b = curvature[k + 1], c = curvature[k - stride], d = curvature[k + stride];
+        const a = curvature[k - step], b = curvature[k + step], c = curvature[k - row], d = curvature[k + row];
         const x = p.x + .39 * (q.x - .25 * (a.x + b.x + c.x + d.x));
         const y = p.y + .39 * (q.y - .25 * (a.y + b.y + c.y + d.y));
-        p.x = i < cols / 2 ? Math.min(point.fitX, x) : Math.max(point.fitX, x);
-        p.y = Math.max(point.fitY, y);
+        p.x = i < cols / 2 ? Math.min(point.fitX + give, x) : Math.max(point.fitX - give, x);
+        p.y = Math.max(point.fitY - give, y);
       }
     }
     for (let k = 0; k < pattern.length; k++) {
@@ -159,7 +177,7 @@ function vamp(kit) {
     const release = mule ? entry * smoothstep(worn, .63, .99) : 0;
     recut(throat + give + .019 * release, clamp(toeEnd + .002, length, front - .002));
     for (let i = 0; i <= slices; i++) {
-      const { x, r, z } = cuts[i], sample = sections[i] = section(z, .008);
+      const { x, r, z } = cuts[i], sample = sections[i] = section(z, lerp(.008, .003, smoothstep(z / length, .87, 1)));
       width[i] = Math.max(0, Math.max(x - sample.minX, sample.maxX - x) + .004 + depth - r);
       rise[i] = Math.max(.025, sample.maxY - seat(z) + (slipper ? .008 : .005));
     }
@@ -173,11 +191,13 @@ function vamp(kit) {
       const point = pattern[index], p = shell[index];
       const { u, v, x, y, z, cut, k, f, taper } = point;
       const ease = entry * (1 - smoothstep(v, 0, .56));
-      const h = lerp(rise[k], rise[k + 1], f) + .018 * ease * (1 - release);
+      let h = lerp(rise[k], rise[k + 1], f) + .018 * ease * (1 - release);
+      const lip = !slipper && !entry && v < .26 ? 1 - smoothstep(v, 0, .26) : 0;
+      if (lip) h = lerp(h, section(z, 0).maxY - seat(z) + .003, lip);
       const r = Math.max(.0005, cut.r - depth - .0008);
       const room = (lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43)
         + .021 * ease * smoothstep(y, 0, mule ? .073 : .16)) * taper ** 2;
-      const quilt = slipper ? .0011 * (cos(14 * PI * u) - .5) : 0;
+      const quilt = slipper ? .0011 * (cos(14 * PI * u) - .5) * (1 - smoothstep(v, .62, .90)) : 0;
       const dx = x * (r + room), dy = y * (h + quilt) * taper;
       let stretch = 1;
       // A plate can span the full measured width and height and still cut
@@ -185,17 +205,16 @@ function vamp(kit) {
       // the hull between stations, where the edge of a skin face can cross.
       if (z <= end && y > .045) {
         const radius = Math.max(.001, Math.hypot(dx, dy));
-        const needed = Math.max(sections[k].radial?.(cut.x, dx / radius, dy / radius) ?? 0,
+        let needed = Math.max(sections[k].radial?.(cut.x, dx / radius, dy / radius) ?? 0,
           sections[k + 1].radial?.(cut.x, dx / radius, dy / radius) ?? 0);
+        if (lip) needed = lerp(needed, section(z, 0).radial(cut.x, dx / radius, dy / radius, .003), lip);
         stretch = lerp(1, Math.max(1, needed / radius), smoothstep(y, .045, .18));
       }
       p.set(cut.x + dx * stretch, seat(z) + dy * stretch - .0002, z);
-      if (!slipper) {
-        point.fitX = p.x;
-        point.fitY = p.y;
-      }
+      point.fitX = p.x;
+      point.fitY = p.y;
     }
-    if (!slipper) fairCap();
+    fairCap();
     leather.update((p, u, v, i, j) => p.copy(shell[i + j * (cols + 1)]));
     for (const move of trim) move();
   }
@@ -247,22 +266,31 @@ function instep(kit) {
     const z = last.length * .525 + .031 * smoothstep(heelHeight, .015, .077);
     const cut = section(z, 0);
     const floor = Math.max(seat(z - width / 2), seat(z + width / 2));
+    // Lay the full width along the slope of the instep. A horizontal
+    // strip would have to turn sharply up at the edge facing the ankle.
+    const rise = section(z - width / 2, 0).maxY - section(z + width / 2, 0).maxY;
+    const slope = clamp(Math.atan2(rise, width), 0, PI / 3);
     for (let i = 0; i <= 80; i++) {
       const t = 1 - i / 80;
       line[i].copy(cut.contour(t));
       line[i].y += floor - seat(z) + .0013 * sin(PI * t);
     }
-    fair(line);
+    fair(line, 6);
     const centre = new Vector3((cut.minX + cut.maxX) / 2, floor, z);
-    bands.update(frame, line, 40 - 16 * sign, centre, null,
-      (p, weight) => fitInstep(p, section, seat, weight, .0021));
+    bands.update(frame, line, 40 - 16 * sign, centre, null, (p, weight) => {
+      const tilt = slope * weight * smoothstep(p.y - floor, .012, cut.maxY - floor);
+      const across = p.z - z;
+      p.y -= across * sin(tilt);
+      p.z = z + across * cos(tilt);
+      fitInstep(p, section, seat, weight, .0021);
+    });
   };
 }
 
 // A low quarter and a sling use the same path around the heel. Extend
 // the two ends of the horizontal cut along the sides into the vamp.
 function back(kit, leather) {
-  const { grid, seam, last, sign, style, materials: m } = kit;
+  const { grid, seam, last, sign, style, plan, materials: m } = kit;
   const sling = style === 'slingback', width = .014;
   const bands = sling && belt(kit, strap, ['Sling buckle tab', 'Heel sling'], width, sign > 0 ? [62, 33] : [25, 70]);
   const panel = !sling && grid('Quarters and heel counter', m.upper, 68, 13, { depth: .0026, width: 13, height: 2 });
@@ -289,14 +317,15 @@ function back(kit, leather) {
       p.z -= entry * .031 * (1 - out);
       p.x += ((sling ? 0 : .0013) + entry * .020) * side * smoothstep(out, 0, .35);
       if (sling) {
-        p.y = seat(p.z) + h;
-        if (out > .75) {
-          leather.at(end, side < 0 ? .108 : .892, .042, -.0009);
-          p.lerp(end, (out - .75) * 4);
-        }
+        // The sling descends from the back of the heel in one sweep.
+        // Begin the descent on the bend, before the straight side run.
+        leather.at(end, side < 0 ? .108 : .892, .042, -.0009);
+        const height = seat(0) + h;
+        p.y = lerp(height, end.y, smoothstep(out, .14, 1.15));
+        if (out > .75) p.lerp(end, (out - .75) * 4);
       }
     }
-    fair(line);
+    fair(line, sling ? 14 : 5);
     if (sling) {
       const centre = new Vector3((band.minX + band.maxX) / 2, 0, last.length * .29);
       bands.update(frame, line, 34 + sign * 18, centre, null, (p, weight) => {
@@ -306,7 +335,13 @@ function back(kit, leather) {
     } else panel.update((p, u, v, i) => {
       const w = 2 * u - 1, side = Math.sign(w), out = abs(w);
       p.copy(line[i]);
-      p.y = seat(p.z) + v * lerp(h, .028, smoothstep(out, .12, .65)) * (1 - .43 * entry * (1 - out));
+      // The bottom of a counter stays sewn to the welt even when the
+      // heel lifts. Roll the top edge in to cup the back of the foot.
+      const heel = 1 - smoothstep(out, .09, .65);
+      const anchor = plan.start + .0048 + .034 * w * w;
+      p.z -= Math.max(0, p.z - anchor) * heel * (1 - smoothstep(v, .04, .82));
+      p.z -= .002 * heel * sin(PI * v);
+      p.y = seat(p.z) + v * lerp(.028, h, heel) * (1 - .43 * entry * (1 - out));
       if (out > .75) {
         const toe = .14 * v;
         leather.at(end, side < 0 ? toe : 1 - toe, .042, -.0009);
@@ -318,7 +353,7 @@ function back(kit, leather) {
 }
 
 function sandal(kit) {
-  const { last, sign, materials: m, grid, seam } = kit;
+  const { last, sign, materials: m, grid, seam, plan } = kit;
   const broad = strap(kit, 'Forefoot band', 46, .027);
   const narrow = strap(kit, 'Split vamp strap', 44, .012);
   const inset = grid('Inlaid stripe', m.edge, 46, 2, { depth: .00078 });
@@ -352,15 +387,18 @@ function sandal(kit) {
     const height = seat(0) + .101;
     const loop = ankle(height, 0);
     const back = loop.contour(.25);
+    // A leather stay runs from a fixed point on the welt to the ankle
+    // strap. During a stride the heel can move clear of the lower end.
+    const root = new Vector3(last.heelX, seat(0), plan.start + .0055);
     for (let j = 0; j < spine.length; j++) {
       const y = lerp(seat(0), height, j / 16);
-      const ring = rear(y, .009);
-      spine[j].copy(ring.contour(.5));
-      spine[j].z = Math.min(spine[j].z, ring.contour(.46).z, ring.contour(.54).z);
-      spine[j].lerp(back, smoothstep(j, 13, 16)).setY(y);
-      spine[j].z -= .002 * sin(PI * j / 16);
+      const ring = rear(y, .004);
+      const p = spine[j].copy(root).lerp(back, j / 16);
+      const clear = Math.min(ring.contour(.5).z, ring.contour(.46).z, ring.contour(.54).z);
+      p.z = lerp(p.z, Math.min(p.z, clear), smoothstep(j, 0, 3) * (1 - smoothstep(j, 13, 16)));
+      p.z -= .0016 * sin(PI * j / 16);
     }
-    fair(spine, 4);
+    fair(spine, 7);
     const ease = .0008 + .0016 * smoothstep(frame.tip ?? 0, .012, .075);
     for (let i = 0; i <= 100; i++) {
       const angle = .25 + i / 100, p = path[i];
@@ -378,10 +416,10 @@ function sandal(kit) {
         if (centre.z < cut.z) fitWrap(centre, cut, raised * smoothstep(j / 16, .40, .90), .0026);
       }
       stay.update((p, u, v, i, j) => {
-        const dx = (u - .5) * lerp(.041, .023, smoothstep(v, .06, .69));
+        const dx = (u - .5) * lerp(.028, .024, smoothstep(v, .06, .69));
         p.copy(spine[j]);
         p.x += dx;
-        p.z += dx * dx * 5;
+        p.z += dx * dx * 11;
         if (raised && v > .40) {
           const cut = rear(p.y, 0);
           if (p.z < cut.z) fitWrap(p, cut, raised * smoothstep(v, .40, .90), .0026);
@@ -417,7 +455,7 @@ function flipFlop(kit) {
     }
     return (lo + hi) / 2;
   };
-  return ({ section, clearance, seat, web = last.toePost, toeSlot, toePath, tip: lag = 0, worn = 0, entry = 0 }) => {
+  return ({ section, clearance, seat, web = last.toePost, webHeight, toeSlot, toePath, tip: lag = 0, worn = 0, entry = 0 }) => {
     // Keep both branches at the toe web. The flat post below can bend into
     // the cleft independently as the gap changes shape.
     const x = web.x + sign * .00092, z = web.z - .00086;
@@ -428,9 +466,19 @@ function flipFlop(kit) {
     const rise = liveTip ? Math.max(0, liveTip.contour(through(liveTip, x)).y - restY) : 0;
     const seated = worn > .99 && !entry;
     const forkCut = seated ? section(z, .0025) : tip;
-    const forkY = Math.max(restY + rise, ...[x - .003, x, x + .003].map(at => forkCut.contour(through(forkCut, at)).y)) + .0016;
-    const base = seat(z) - .0002, height = forkY - base, halfStep = height / (2 * postRings - 2);
-    const path = toePath?.(x, z, base, forkY, postRings, postRadius);
+    const top = Math.max(restY + rise, ...[x - .003, x, x + .003].map(at => forkCut.contour(through(forkCut, at)).y)) + .0016;
+    const base = seat(z) - .0002;
+    // At full extension the toes pull the strap taut. Keep the extra
+    // length of the post then, or when the shorter path cannot fit.
+    const taut = smoothstep((top - base) / last.scale, .053, .068);
+    const snug = seated ? clamp(webHeight(x, z) + .0007, top - .005, top) : top;
+    let forkY = seated ? lerp(snug, top, taut) : top;
+    let path = toePath?.(x, z, base, forkY, postRings, postRadius);
+    if (!path && forkY < top) {
+      forkY = top;
+      path = toePath(x, z, base, forkY, postRings, postRadius);
+    }
+    const halfStep = (forkY - base) / (2 * postRings - 2);
     for (let j = 0; j <= postRings; j++) {
       const y = lerp(base, forkY, j / postRings);
       const slot = path?.[j] ?? (j && j < postRings && toeSlot?.(x, z, y - halfStep, y + halfStep));
@@ -463,18 +511,21 @@ function flipFlop(kit) {
           p.y += .0013 * smoothstep(v, 0, .39) + .0013 * round * sin(PI * v)
             + rise * smoothstep(v, .69, 1) + Math.max(0, seat(p.z) - floor);
         }
-        rails[i][28].y = forkY;
+        // Let the inside corners settle over the cleft. The wider edges
+        // still run over the round shoulders of the neighbouring toes.
+        const end = rails[i][28];
+        end.y = seated ? lerp(forkY, Math.max(forkY, end.y - .0006), smoothstep(Math.abs(end.x - x), 0, .006)) : forkY;
         fair(rails[i], 5);
         if (round) fair(rails[i], 3, round);
         for (let j = 1; j < 28; j++) {
-          fitInstep(rails[i][j], strapSection, seat, smoothstep(j / 28, 0, seated ? .065 : .12), room);
+          fitInstep(rails[i][j], strapSection, seat, smoothstep(j / 28, 0, seated ? .065 : .12), seated ? lerp(room, .0014, smoothstep(j, 20, 28)) : room);
         }
         if (seated) {
           // Fair the fitted strap as well as its guide, then keep the lining
           // outside the skin at each station.
           fair(rails[i], 6);
           for (let j = 1; j < 28; j++) {
-            fitInstep(rails[i][j], section, seat, smoothstep(j / 28, 0, .065), .0025);
+            fitInstep(rails[i][j], section, seat, smoothstep(j / 28, 0, .065), lerp(.0025, .001, smoothstep(j, 20, 28)));
           }
         }
       }

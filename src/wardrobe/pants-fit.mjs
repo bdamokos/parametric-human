@@ -175,6 +175,42 @@ function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
 // without the folds it makes.
 export const drafts = { see: null };
 
+// A bare heel swings out behind a close hem as the ankle points. The back
+// of the jeans rides up the shin and the folded edge comes with it.
+function freeHem({ skeleton, geometry }, legs) {
+  const { position } = geometry.attributes, { bones, boneInverses } = skeleton;
+  const rear = legs.map(({ side, ankle, lower, sign }) => {
+    const calf = bones.findIndex(b => b.name === 'calf_' + side);
+    const foot = bones.findIndex(b => b.name === 'foot_' + side);
+    const hem = [], p = new Vector3(), local = lower.clone().invert();
+    for (let i = 0; i < position.count; i++) {
+      if (sign * position.getX(i) <= 0) continue;
+      p.fromBufferAttribute(position, i).sub(ankle).applyQuaternion(local);
+      const by = (1 - smoothstep(p.y, .025, .134)) * smoothstep(-p.z, -.016, .054);
+      if (by) hem.push({ i, by });
+    }
+    return { calf, foot, hem, shift: new Vector3(0, .026, -.009).applyQuaternion(lower) };
+  });
+  const a = new Matrix4(), b = new Matrix4();
+  return {
+    ids: rear.flatMap(({ hem }) => hem.map(({ i }) => i)),
+    apply() {
+      let moved = false;
+      for (const { calf, foot, hem, shift } of rear) {
+        a.multiplyMatrices(bones[calf].matrixWorld, boneInverses[calf]).invert();
+        b.multiplyMatrices(bones[foot].matrixWorld, boneInverses[foot]);
+        const turn = smoothstep(a.multiply(b).elements[6], .35, .76);
+        if (!turn) continue;
+        moved = true;
+        for (const { i, by } of hem) {
+          position.setXYZ(i, position.getX(i) + turn * by * shift.x, position.getY(i) + turn * by * shift.y, position.getZ(i) + turn * by * shift.z);
+        }
+      }
+      return moved;
+    },
+  };
+}
+
 // What makes the waistband of a sitter even again, by stitch.
 function bandWays(mesh, { palette }, waist, stitches, belt) {
   const near = [...belt, ...stitches.filter(({ d }) => d < waist + .02)], skin = poser(mesh, near.map(({ id }) => id)), way = new Float64Array(3 * near.length), p = new Vector3(), { position } = mesh.geometry.attributes, out = new Map();
@@ -198,8 +234,9 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   const rest = position.array.slice(), normals = normal.array.slice();
   const cuffs = fit.stack && fitCuffs(position, fit, hem);
+  const loose = !fit.stack && spec.style === 'denim' ? freeHem(mesh, legs) : null;
   const caps = kneeRegions(fit, stitches);
-  const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : [], bends = regions.map(({ id }) => id);
+  const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : loose?.ids ?? [], bends = regions.map(({ id }) => id);
   // Somebody with buttocks of their own sits on a level seat. Worked out below, once the lap folds.
   const pressed = fit.sitter && new Float32Array(position.array.length), pressing = [];
   const legIds = [...new Set([...cuffIds, ...caps.map(({ k }) => k / 3)])], folds = [...legIds, ...bends];
@@ -257,10 +294,10 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
       for (const cuff of cuffs) cuff.apply(0);
       active = position.needsUpdate = true;
     }
-    const bends = bendsOf(), taut = tighten(bends.flex);
-    if (taut) active = position.needsUpdate = true;
+    const bends = bendsOf(), taut = tighten(bends.flex), lifted = loose?.apply();
+    if (taut || lifted) active = position.needsUpdate = true;
     if (bendAll(bends)) shadeAll();
-    else if (taut) shadeLegs();
+    else if (taut || lifted) shadeLegs();
     else shadeCuffs?.();
     if (settled) seat.shade();
     return raised;

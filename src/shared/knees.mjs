@@ -5,6 +5,7 @@ import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
 import { kneePads } from './knee-pads.mjs';
 import { kneecap } from './kneecap.mjs';
+import { ownBelow, shapeChanged } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
 import { straightLegs } from './seated.mjs';
 import { runs, upload } from './upload.mjs';
@@ -40,8 +41,8 @@ function legOf(bones, { rest, straighten }, side, mm) {
   const above = new Vector3(), below = new Vector3();
   const turns = [thigh, calf, foot].map(bone => ({ bone, last: new Quaternion() }));
 
-  function patch(mesh, fitted) {
-    const { geometry, skeleton, bindMatrix } = mesh;
+  function patch(mesh, geometry, fitted) {
+    const { skeleton, bindMatrix } = mesh;
     const { attributes: { position, normal, skinIndex, skinWeight }, userData: { fullIndex, fullPosition = position } } = geometry;
     const belongs = skeleton.bones.map(b => b.name.endsWith('_' + side) && /^(thigh|calf)_/.test(b.name));
     const points = [], map = new Int32Array(position.count).fill(-1), ids = [], triangles = [], cut = [];
@@ -109,6 +110,8 @@ function legOf(bones, { rest, straighten }, side, mm) {
       }
       upload(position, spans);
       upload(normal, spans);
+      // Feet and shoes keep a copy of this skin above it.
+      shapeChanged(geometry, spans);
     }
     return { points, triangles, pose, apply, origin, pressure: 0,
       nearest(point) {
@@ -119,8 +122,8 @@ function legOf(bones, { rest, straighten }, side, mm) {
 
   let patches, levels, front, solve;
   return {
-    prepare(meshes, fitted, pads) {
-      patches = meshes.map((mesh, k) => patch(mesh, fitted[k]));
+    prepare(meshes, geometries, fitted, pads) {
+      patches = meshes.map((mesh, k) => patch(mesh, geometries[k], fitted[k]));
       levels = patches.map(p => p.points);
       front = kneecap(levels);
       solve = pads;
@@ -165,10 +168,10 @@ export function knees(figure, meshes, take) {
   let skin;
   function prepare() {
     if (skin) return;
-    for (const mesh of meshes) take(mesh);
+    const geometries = meshes.map(mesh => ownBelow(mesh, take));
     const solve = kneePads();
-    const fitted = meshes.map(({ geometry }, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
-    skin = legs.map(leg => leg.prepare(meshes, fitted, solve));
+    const fitted = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
+    skin = legs.map(leg => leg.prepare(meshes, geometries, fitted, solve));
   }
   return { posed() {
     const left = legs[0].pose(prepare);

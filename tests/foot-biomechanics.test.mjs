@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Float32BufferAttribute, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, groundCobbles, planFootsteps } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, groundCobbles, planFootsteps, planSitting } from 'parametric-human/solvers';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
+import { attachTargets } from '../src/geometry.mjs';
 import { readBareFeet } from '../src/shared/bare-feet.mjs';
 import { poseLeg, rigFor } from '../src/solvers/locomotion-rig.mjs';
 
@@ -353,6 +354,54 @@ test('nails stay on their toes, off the floor', { skip }, async () => {
   solver.dispose();
   figure.dispose();
 });
+
+// Sitting adds targets for the chest to a skin that the solver has laid its own copy
+// over. The mesh kept their names when that copy went, and drawing the face again failed.
+test('a woman who has sat down keeps every target when the solver of her feet goes', { skip }, async () => {
+  const figure = await standing('female', {}, { level: 'live' }), solver = createFootBiomechanics(figure), names = () => Object.keys(skinOf(figure).morphTargetDictionary).length, before = names();
+  figure.setPose(planSitting(figure, { seed: 12, seat: .46 }).pose);
+  solver.update();
+  assert.ok(names() > before, 'sitting no longer adds targets');
+  solver.dispose();
+  for (const mesh of figure.lod.flat()) for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) assert.ok(mesh.geometry.morphAttributes.position[k], mesh.name + ' lost ' + name);
+  figure.dispose();
+});
+
+test('targets that come while the feet are in use stay on the skin below them', { skip }, async () => {
+  const figure = await standing('female'), skin = skinOf(figure), template = skin.geometry, had = template.morphAttributes.position.length;
+  const solver = createFootBiomechanics(figure), late = () => new Float32BufferAttribute(new Float32Array(3 * template.attributes.position.count), 3);
+  attachTargets(skin, [{ name: 'late', move: late(), tilt: late() }], template, () => {});
+  solver.dispose();
+  assert.equal(skin.geometry.morphAttributes.position.length, had + 1, 'the skin below lost the target');
+  assert.equal(template.morphAttributes.position.length, had, 'every figure got the target');
+  figure.dispose();
+});
+
+test('toes still move after the first deep bend of the knees, and the fold shows on the skin', { skip }, () => both(async sex => {
+  const bend = figure => {
+    squat(figure, .4);
+    figure.followJoints();
+  };
+  const shape = figure => { const mesh = skinOf(figure), at = new Vector3(); return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, at).toArray().map(v => 1e3 * v)); };
+  // A foot that comes before the bend ends up like one that comes after it.
+  const early = { first: true }, late = {};
+  for (const one of [early, late]) {
+    const figure = one.figure = await standing(sex);
+    const plain = shape(figure);
+    let solver = one.first && createFootBiomechanics(figure);
+    bend(figure);
+    solver ||= createFootBiomechanics(figure);
+    solver.update({ l: { lift: 25 }, r: { lift: 25 } });
+    one.up = shape(figure);
+    solver.dispose();
+    one.off = shape(figure);
+    assert.ok(furthest(one.up, one.off) > 10, 'the toes are stuck');
+    assert.ok(furthest(one.off, plain) > .5, 'the knees no longer fold');
+  }
+  assert.ok(furthest(early.up, late.up) < .01, 'the order changes the skin by ' + furthest(early.up, late.up).toFixed(2) + ' mm');
+  assert.ok(furthest(early.off, late.off) < .01, 'the feet leave ' + furthest(early.off, late.off).toFixed(2) + ' mm behind');
+  for (const { figure } of [early, late]) figure.dispose();
+}));
 
 test('raised heels keep the balls of the feet in place and need no solver', { skip }, () => both(async sex => {
   const figure = await standing(sex), foot = reader(figure), at = name => figure.bones[name].getWorldPosition(new Vector3()), was = { ball: at('ball_l'), heel: at('foot_l'), pelvis: at('pelvis') };
