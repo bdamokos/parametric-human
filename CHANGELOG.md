@@ -6,6 +6,7 @@ Everyday life:
 
 - [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
 - Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).
+- Adults [unfold a napkin](docs/napkins.md) over their lap, wipe their mouth or hands, pull a tissue from a box, blow or wipe their nose and dab beneath an eye.
 - People [lie](docs/lying.md) on their back, front or side, curl up or lean back in bed. Body, head and limbs settle on the mattress and the pillow, which give way (`planLying`).
 - Adults [sit, kneel and squat on the floor](docs/floor-postures.md), get up from it over one knee and come down again, with a hand on the knee or the floor when age or strength asks for it (`parametric-human/solvers/floor-postures`).
 - Legs [cross](docs/sitting.md) knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`), over a lower foot that lies flat on the floor. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`).

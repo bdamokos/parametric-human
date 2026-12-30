@@ -92,6 +92,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/legwear` | `legwear`, `registerLegwear`. See [Legwear](docs/legwear.md) |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
+| `parametric-human/props/napkins` | `createNapkin`, `updateNapkin` |
+| `parametric-human/solvers/napkins` | `NAPKIN_ACTIONS`, `planNapkin`. See [Napkins and tissues](docs/napkins.md) |
 | `parametric-human/props/dining` | `diningObject` |
 | `parametric-human/wardrobe/variety` | `wardrobeVariety`. See [Zip hoodie and belted coat](docs/wardrobe-variety.md) |
 | `parametric-human/props/street` | `createStreet`, `streetWear`. See [Street props](docs/street.md) |

@@ -1335,6 +1335,14 @@
     "./props/everyday": [
       "createEveryday"
     ],
+    "./props/napkins": [
+      "createNapkin",
+      "updateNapkin"
+    ],
+    "./solvers/napkins": [
+      "NAPKIN_ACTIONS",
+      "planNapkin"
+    ],
     "./props/dining": [
       "diningObject"
     ],
