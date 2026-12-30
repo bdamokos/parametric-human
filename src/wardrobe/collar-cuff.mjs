@@ -1,6 +1,7 @@
 // Popped collars and unbuttoned barrel cuffs. Loaded on demand through
 // `enableWardrobeStyling()` so the default bundle stays unchanged.
 import { Color, MathUtils, Vector3 } from 'three';
+import { skinBlender } from '../garment.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { overlapSide, pressStud, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
@@ -213,7 +214,7 @@ export function poppedCasualCollar(ctx, { start, cloth, thread }) {
 export function unbuttonedCuff(spec, options) {
   const state = readCuff(options);
   if (state !== 'unbuttoned' || options.sleeves !== undefined) return spec;
-  const { shape, decorate } = spec;
+  const { shape, decorate, finishDetails } = spec, buttons = [];
   const fullSleeve = spec.sleeve ?? .95;
   const shortSleeve = max(.68, fullSleeve - .145);
   const denim = spec.weave === 'denim', canvas = spec.weave === 'canvas';
@@ -228,7 +229,7 @@ export function unbuttonedCuff(spec, options) {
   return {
     ...spec,
     sleeve: shortSleeve,
-    unbuttonedCuff: true,
+    cuffBand: .16,
     shape(ctx) {
       shape?.(ctx);
       const { position } = ctx.geometry.attributes;
@@ -340,15 +341,25 @@ export function unbuttonedCuff(spec, options) {
           if (n.dot(cuffPoint(u0, v0, .003).sub(o)) < 0) n.negate();
           return o.addScaledVector(du, dx).addScaledVector(dv, dy).addScaledVector(n, h);
         };
-        if (studColor) {
-          // Flat on a round cuff, the rim of the stud would sink in on both sides.
-          const tab = atTab(.06, .56);
-          pressStud(ctx, (dx, dy, h = 0) => tab(dx, dy, h + .0012), .0056, studColor);
-        } else {
-          sewButton(ctx, atTab(.06, .56), .0046, 'pearl', sign * .4);
-        }
+        // Flat on a round cuff: lifted, or the cloth would come through its rim.
+        const from = ctx.vertexCount(), tab = atTab(.06, .56), raised = (dx, dy, h = 0) => tab(dx, dy, h + .0014);
+        if (studColor) pressStud(ctx, raised, .0056, studColor);
+        else sewButton(ctx, raised, .0046, 'pearl', sign * .4);
+        buttons.push({ level, from, to: ctx.vertexCount() });
         buttonhole(ctx, atTab(.94, .56), cuffDye, .012, .0018);
         yield;
+      }
+    },
+    // A button is stiff. It turns with the cloth in its middle.
+    * finishDetails(mesh, ctx) {
+      yield* made(finishDetails?.(mesh, ctx));
+      const { skinIndex, skinWeight } = mesh.geometry.attributes, blend = skinBlender(mesh.geometry.attributes);
+      for (const { level, from, to } of buttons) if (level === ctx.level) {
+        const share = 1 / (to - from), held = blend(Array.from({ length: to - from }, (_, i) => [from + i, share]));
+        for (let i = from; i < to; i++) for (let j = 0; j < 4; j++) {
+          skinIndex.setComponent(i, j, held[j]?.[0] ?? 0);
+          skinWeight.setComponent(i, j, held[j]?.[1] ?? 0);
+        }
       }
     },
   };

@@ -349,6 +349,50 @@ for (const [family, id, slotPattern] of [
   assert.ok(vents <= 1, `${id}: the cuff leaves the wrist bare in ${vents} of 16 directions`);
 });
 
+// With the sleeves worn up the last step of the collar was once left out, and it hung from the jaw and the shoulders.
+test('a raised collar hangs from the chest and the neck alone, also over turned sleeves', real, async () => {
+  const id = 'denim_jacket', slot = /^Garment_outerwear$/;
+  for (const sleeves of [undefined, 'forearm']) {
+    const figure = await load('female', { wardrobe: [{ id, collar: 'up', sleeves }, 'jeans'] }), names = figure.skeleton.bones.map(b => b.name);
+    release(figure);
+    figure.root.updateMatrixWorld(true);
+    const neck = new Vector3().setFromMatrixPosition(figure.bones.neck_01.matrixWorld);
+    let points = 0;
+    for (const mesh of named(figure, 0, slot)) {
+      const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        if (position.getY(i) < neck.y + .035 || hypot(position.getX(i), position.getZ(i) - neck.z) > .12) continue;
+        points++;
+        for (let j = 0; j < 4; j++) if (skinWeight.getComponent(i, j) > .001) assert.match(names[skinIndex.getComponent(i, j)], /^(spine_03|neck_01)$/, `${id}, sleeves ${sleeves}`);
+      }
+    }
+    assert.ok(points > 100, `${id}: only ${points} points in the raised collar`);
+  }
+});
+
+// The part of the cuff past the end of the sleeve was once left behind when the sleeve settled on
+// the wrist. That tore the cuff all round and its button in two.
+test('the button of an undone cuff stays round on a bent arm', real, async () => {
+  const figure = await load('female', { wardrobe: [{ id: 'western_shirt', cuff: 'unbuttoned' }, 'jeans'], pose: { joints: { shoulder_l: { abduct: 30 }, elbow_l: { flex: 75 }, wrist_l: { flex: 30 } } } });
+  release(figure);
+  figure.root.updateMatrixWorld(true);
+  const wrist = new Vector3().setFromMatrixPosition(figure.bones.hand_l.matrixWorld), points = [];
+  for (const mesh of named(figure, 0, /^Garment_top$/)) {
+    const { position, metalness } = mesh.geometry.attributes;
+    for (let i = 0; metalness && i < position.count; i++) {
+      if (metalness.getX(i) < .5) continue;
+      const p = mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
+      if (p.distanceTo(wrist) < .12) points.push(p);
+    }
+  }
+  const around = 25;
+  assert.ok(points.length >= 8 * around && points.length % around === 0, `${points.length} points of the button`);
+  for (let row = 0; row < points.length; row += around) {
+    const ring = points.slice(row, row + around - 1), middle = ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(ring.length), radii = ring.map(p => p.distanceTo(middle));
+    assert.ok(max(...radii) - min(...radii) < .0004, `ring ${row / around} is ${(min(...radii) * 1000).toFixed(1)} to ${(max(...radii) * 1000).toFixed(1)} mm wide`);
+  }
+});
+
 // Wear creasing + tuck/half-tuck keeps waistband and knees completely clear of skin across poses.
 for (const [family, build, top, bottom] of [
   ['male', 'broad', 'oxford_shirt', 'chinos'],

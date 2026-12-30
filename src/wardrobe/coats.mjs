@@ -156,7 +156,7 @@ const trucker = coat({
     if (ctx.open) undone(.0165, .034, [Math.max(.003, foot), top], main);
     if (ctx.open < 1) strip([-hand * .016, .005], [-hand * .016, foot], .0018, dark, .0027);
     for (const s of sides) {
-      if (!ctx.spec.up && !ctx.spec.unbuttonedCuff) strap(ctx, s, copper, thread, true);
+      if (!ctx.spec.up && !ctx.spec.cuffBand) strap(ctx, s, copper, thread, true);
       // The front seams converge on the waistband. The back yoke drops
       // to a point between the shoulder blades.
       strip([s * .014, .007], [s * .014, top - .003], .0012, thread, .005);
@@ -217,7 +217,7 @@ const field = coat({
     const top = throat(ctx);
     turnDown(ctx, face, { start: .26, tip: [.094, .376], cloth: main.clone().lerp(trim, .38), thread: trim });
     for (const s of sides) {
-      if (!ctx.spec.up && !ctx.spec.unbuttonedCuff) strap(ctx, s, snap, trim);
+      if (!ctx.spec.up && !ctx.spec.cuffBand) strap(ctx, s, snap, trim);
       strip([s * .021, .365], [s * .139, .354], .005, trim);
       pocket(s, .080, .316, .088, .115, trim, snap, true);
       strip([s * .021, .065], [s * .133, .065], .012, trim);
