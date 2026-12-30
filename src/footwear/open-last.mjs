@@ -2,7 +2,7 @@
 import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, mountGeometry, ownNow, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -483,6 +483,7 @@ export function skinFit(figure, lasts) {
     }
   }
   function own(mesh) {
+    ownNow(mesh);
     const source = mesh.geometry, geometry = shareGeometry(source);
     geometry.groups = source.groups.map(group => ({ ...group }));
     geometry.setDrawRange(source.drawRange.start, source.drawRange.count);

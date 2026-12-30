@@ -5,7 +5,7 @@ import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { motionStates } from '../shared/cloth.mjs';
 import { isAdult } from '../shared/grown.mjs';
-import { baseGeometry, copyShape, dents, faces, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, dents, faces, mountGeometry, ownNow, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { runs, upload } from '../shared/upload.mjs';
@@ -29,6 +29,7 @@ function readState(given = {}, side) {
 
 // What turns the points of one mesh into numbers for the graphics card.
 function surface(mesh, tables, follow) {
+  ownNow(mesh);
   const source = mesh.geometry, geometry = shareGeometry(source), { position, normal } = source.attributes;
   geometry.groups = source.groups.map(group => ({ ...group }));
   geometry.drawRange = { ...source.drawRange };

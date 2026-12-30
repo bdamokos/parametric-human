@@ -54,6 +54,9 @@ export function shareGeometry(source) {
 // A layer can be taken off while the layer above it still reads its buffers.
 // Skip it when restoring the mesh and keep those buffers until their last reader goes.
 const layers = new WeakMap();
+// The layers right above a geometry that is no layer itself.
+const above = new WeakMap();
+const readersOf = geometry => layers.get(geometry)?.readers ?? above.get(geometry);
 
 export function baseGeometry(geometry) {
   while (layers.has(geometry)) geometry = layers.get(geometry).source;
@@ -65,12 +68,26 @@ export function* geometriesBelow(geometry) {
   while (layers.has(geometry)) yield geometry = layers.get(geometry).source;
 }
 
+// A mesh may wait with points of its own until something first moves them, by way of
+// `take`. Whoever lays a layer over it asks for them first, so that they come below.
+const waiting = new WeakMap();
+export const ownLater = (mesh, take) => waiting.set(mesh, { take });
+export function ownNow(mesh) {
+  const own = waiting.get(mesh);
+  if (own && !own.geometry) {
+    own.take(mesh);
+    own.geometry = mesh.geometry;
+  }
+  return own?.geometry;
+}
+
 export function mountGeometry(mesh, geometry, source, refresh) {
   let layer = layers.get(geometry);
   if (!layer) {
     const below = layers.get(source);
     layer = { mesh, geometry, source, below, readers: new Set(), retired: false, on: true };
-    below?.readers.add(layer);
+    if (!below && !above.has(source)) above.set(source, new Set());
+    readersOf(source).add(layer);
     layers.set(geometry, layer);
   }
   layer.on = true;
@@ -81,7 +98,7 @@ export function mountGeometry(mesh, geometry, source, refresh) {
 // `ranges` lists what changed as [start, count] in array elements. What the face and
 // the hands wrote to a layer above stays there. `refresh` may return a longer list.
 export function shapeChanged(geometry, ranges = [[0, 3 * geometry.attributes.position.count]]) {
-  for (const layer of layers.get(geometry)?.readers ?? []) {
+  for (const layer of readersOf(geometry) ?? []) {
     if (!layer.on && !layer.readers.size) continue;
     shapeChanged(layer.geometry, layer.refresh?.(layer.on, ranges) ?? ranges);
   }
@@ -109,10 +126,8 @@ function freeLayer(layer) {
   const { geometry, source, below } = layer;
   freeShared(geometry, source);
   layers.delete(geometry);
-  if (below) {
-    below.readers.delete(layer);
-    freeLayer(below);
-  }
+  readersOf(source).delete(layer);
+  if (below) freeLayer(below);
 }
 
 export function releaseShared(geometry, source) {

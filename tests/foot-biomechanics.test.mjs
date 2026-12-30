@@ -366,6 +366,32 @@ test('a woman who has sat down keeps every target when the solver of her feet go
   figure.dispose();
 });
 
+test('toes still move after the first deep bend of the knees, and the fold shows on the skin', { skip }, () => both(async sex => {
+  const bend = figure => {
+    squat(figure, .4);
+    figure.followJoints();
+  };
+  const shape = figure => { const mesh = skinOf(figure), at = new Vector3(); return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, at).toArray().map(v => 1e3 * v)); };
+  // A foot that comes before the bend ends up like one that comes after it.
+  const early = { first: true }, late = {};
+  for (const one of [early, late]) {
+    const figure = one.figure = await standing(sex);
+    const plain = shape(figure);
+    let solver = one.first && createFootBiomechanics(figure);
+    bend(figure);
+    solver ||= createFootBiomechanics(figure);
+    solver.update({ l: { lift: 25 }, r: { lift: 25 } });
+    one.up = shape(figure);
+    solver.dispose();
+    one.off = shape(figure);
+    assert.ok(furthest(one.up, one.off) > 10, 'the toes are stuck');
+    assert.ok(furthest(one.off, plain) > .5, 'the knees no longer fold');
+  }
+  assert.ok(furthest(early.up, late.up) < .01, 'the order changes the skin by ' + furthest(early.up, late.up).toFixed(2) + ' mm');
+  assert.ok(furthest(early.off, late.off) < .01, 'the feet leave ' + furthest(early.off, late.off).toFixed(2) + ' mm behind');
+  for (const { figure } of [early, late]) figure.dispose();
+}));
+
 test('raised heels keep the balls of the feet in place and need no solver', { skip }, () => both(async sex => {
   const figure = await standing(sex), foot = reader(figure), at = name => figure.bones[name].getWorldPosition(new Vector3()), was = { ball: at('ball_l'), heel: at('foot_l'), pelvis: at('pelvis') };
   raiseHeels(figure, { l: 35, r: 35 });
