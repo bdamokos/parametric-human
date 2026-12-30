@@ -2,53 +2,13 @@
 
 ## Unreleased
 
-Movement:
-
-- Adults [run](docs/walking.md#running-on-the-level) on level ground: `planFootsteps` with `gait: 'auto'` speeds up from a stand through a walk into a run of up to 4.5 m/s and slows down to a stand again. Feet land on the heel, the middle or the ball (`strike`).
-- [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
-- Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).
-- In a turn the inner foot opens first and the other one follows round it, so feet no longer point at each other. The hip over the free leg of somebody who stands at ease drops by 4 to 6°, and by 8° at most.
-- [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
-- Behind a [rollator](docs/pushing.md) the knee bends less and the steps are lower, most in frail people. The back is upright over grips that fit and stoops over low ones, and thumbs stay round the grips while the fingers brake.
-- The lower foot of [crossed legs](docs/sitting.md) lies flat on the floor. All fingers of a hand bend over a thick shoulder, and a raised arm begins to turn without a jump.
-- Jumps, balls, scooters and skirts on the floor follow the [gravity](docs/gravity.md) of the figure.
-- Constrained [keyframe-to-keyframe transitions](docs/solvers.md#keyframe-transitions) with minimum-jerk easing, swing-twist joint limits, scheduled world/surface contact pins and capsule self-collision avoidance (`parametric-human/solvers/transition`).
-- [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) with C² triple-pole parameter filtering, partition-invariant minimum-jerk waveforms, exact matrix-exponential damped springs for scalar, vector and quaternion channels, and breath-phase coupling (`parametric-human/solvers/cyclical`).
-- Standardized [mouth aperture measurement and driving](docs/mouth.md#mouth-aperture-frame) for everyday eating, drinking, speech, wind instruments and dental exams on adults and clothed minors (`parametric-human/mouth/aperture`).
-- Multi-body relative 6-DoF [site-frame docking](docs/solvers.md#site-frame-docking) across figures and props with priority weights, compliance, ROM limits and contact-distance offsets (`parametric-human/solvers/docking`).
-
-Bodies and faces:
-
-- [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
-- Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
-- [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
-- [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
-- `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
-- [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
-- Beards run softly into the cheek, the sideburns and the ends of the moustache, and their first grey hairs come one by one.
-- Sweat and rain darken skin and cloth the same, whichever comes first.
-- Strands that a mesh brings for [offline pictures](docs/offline.md#add-detail-that-webgl-cant-draw) can be oval (`aspect`, `across`), in exported figures and `film.py`.
-
-Clothes:
-
-- The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
-- The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
-- Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
-- A hijab covers the shoulders of an open coat.
-
-Changes to existing calls:
-
-- `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
-- Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
-- All of `parametric-human` takes 990 KB with gzip in place of 964 KB, and `parametric-human/core` 132 KB in place of 131 KB.
-
-## 0.3.3
-
 Everyday life:
 
+- [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
+- Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).
 - People [lie](docs/lying.md) on their back, front or side, curl up or lean back in bed. Body, head and limbs settle on the mattress and the pillow, which give way (`planLying`).
 - Adults [sit, kneel and squat on the floor](docs/floor-postures.md), get up from it over one knee and come down again, with a hand on the knee or the floor when age or strength asks for it (`parametric-human/solvers/floor-postures`).
-- Legs [cross](docs/sitting.md) knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`).
+- Legs [cross](docs/sitting.md) knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`), over a lower foot that lies flat on the floor. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`).
 - [Doors](docs/doors.md) with a lever, knob or pull bar (`createDoor`), and people who walk up, push or pull them open and go through (`planDoor`).
 - Two people [hug, dance in a closed hold or help each other up from a chair](docs/close-poses.md). The contact adapts to both bodies and what they wear (`planClosePose`).
 - People [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) over any pose, standing or seated (`planGesture`).
@@ -56,16 +16,24 @@ Everyday life:
 - Touch, press, brush or hold [twelve landmarks](docs/landmark-contact.md) of the face, chest, shoulder and other hand by name, over skin or clothes and beside glasses, with a report of how the hand lies (`createLandmarkContact`).
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 - [Everyday props](docs/everyday.md) with hand grips: an insulated flask, a coffee cup, a laptop and a hardback notebook with a pen. Standing adults carry a [camera, yoga mat or shopping basket](docs/street.md).
+- [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
 
 Walking and movement:
 
+- Adults [run](docs/walking.md#running-on-the-level) on level ground: `planFootsteps` with `gait: 'auto'` speeds up from a stand through a walk into a run of up to 4.5 m/s and slows down to a stand again. Feet land on the heel, the middle or the ball (`strike`).
 - [Moods of walking](docs/walking.md#moods): `tired`, `hurried`, `cold`, `relaxed`, `confident` and `sad`, in any mixture and strength, together with age, balance and a weaker side. Walkers also [lean over a load](docs/walking.md#carrying) (`carrying`).
+- In a turn the inner foot opens first and the other one follows round it, so feet no longer point at each other. The hip over the free leg of somebody who stands at ease drops by 4 to 6°, and by 8° at most.
+- Behind a [rollator](docs/pushing.md) the knee bends less and the steps are lower, most in frail people. The back is upright over grips that fit and stoops over low ones, and thumbs stay round the grips while the fingers brake.
 - [Uneven ground and athletic movement](docs/terrain-athletic.md) for adults: `createTerrainWalk` and `createTerrainStance` fit feet, knees and hips to any `sample(x, z)` surface, with heels that sink into sand and careful steps on ice. Overhand and underhand throws, catches with one or two hands, jumps, hops off a ledge, steps down and stretches.
-- [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue and loads, with a free-float posture at zero gravity.
+- [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue, loads, jumps, balls, scooters and skirts on the floor, with a free-float posture at zero gravity.
 - [White cane](docs/solvers.md#white-cane-navigation) travel with `technique: 'constant-contact'`, checks of kerbs and tactile paving before a step, a folding cane, and roller, pencil and ball tips.
 - [Waiting in line](docs/queue.md) with luggage (`parametric-human/solvers/queue`): a case on four casters that rolls along beside its owner (`spinnerCase`), a bag taken up and set down for a step, a deeper lean to look past the line, and a heel clipped by a foot or a case, with both people reacting (`planClip`).
 - [Corridor passing](docs/corridor-passing.md) samples local traffic and clearance to steer, turn shoulders and shorten steps. The [motion composer](docs/motion-composer.md) combines a grounded walk with torso, gaze and hand goals.
 - Breath, heartbeat, shoulders and the colour of the face [settle after effort](docs/life.md#getting-the-breath-back) at measured rates, with deep breaths in between (`planRecovery`, `sampleRecovery`).
+- Constrained [keyframe-to-keyframe transitions](docs/solvers.md#keyframe-transitions) with minimum-jerk easing, swing-twist joint limits, scheduled world/surface contact pins and capsule self-collision avoidance (`parametric-human/solvers/transition`).
+- [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) with C² triple-pole parameter filtering, partition-invariant minimum-jerk waveforms, exact matrix-exponential damped springs for scalar, vector and quaternion channels, and breath-phase coupling (`parametric-human/solvers/cyclical`).
+- Standardized [mouth aperture measurement and driving](docs/mouth.md#mouth-aperture-frame) for everyday eating, drinking, speech, wind instruments and dental exams on adults and clothed minors (`parametric-human/mouth/aperture`).
+- Multi-body relative 6-DoF [site-frame docking](docs/solvers.md#site-frame-docking) across figures and props with priority weights, compliance, ROM limits and contact-distance offsets (`parametric-human/solvers/docking`).
 
 Clothes and accessories:
 
@@ -73,6 +41,10 @@ Clothes and accessories:
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
 - Shirts and knits with the [sleeves rolled or pushed up, tucked in, half tucked or out](docs/styling.md) (`sleeves`, `tuck`). Jackets, the peacoat, cardigan, hoodie and track top [hang open](docs/wardrobe.md#open-fronts) over the top beneath, or part of the way (`open`). Call `enableWardrobeStyling` first.
 - After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee. An open coat can still [crumple over them](docs/sitting.md#crossed-legs). Shoes crease over the ball as the heel comes up, and foam soles give under the weight, after a call of `enableFootwearResponse`.
+- The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
+- The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
+- Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
+- A hijab covers the shoulders of an open coat.
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
 - A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
 - [Face masks, braces and an insulin pump](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint and a pump with tubing. They fit any pose, face and build, over and under clothes.
@@ -83,6 +55,15 @@ Clothes and accessories:
 
 Skin, faces and bodies:
 
+- [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
+- Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
+- [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
+- [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
+- `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
+- [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
+- Beards run softly into the cheek, the sideburns and the ends of the moustache, and their first grey hairs come one by one.
+- Sweat and rain darken skin and cloth the same, whichever comes first.
+- Strands that a mesh brings for [offline pictures](docs/offline.md#add-detail-that-webgl-cant-draw) can be oval (`aspect`, `across`), in exported figures and `film.py`.
 - [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more. Older hands are thinner, and tendons, middle joints and the end of the ulna stand out. The smile fold of older faces runs on round the corner of the mouth. Short coils keep the head round as they thin.
 - Bare [heels, soles, arches and ankles](docs/feet.md) of adults are drawn round from `live` up. With `parametric-human/solvers/foot-biomechanics` they [give way](docs/foot-biomechanics.md): the arch sinks under weight and rises when the toes bend back, heel, ball and toes press flat, and toes grip, lift and fan out. `raiseHeels` rolls a posed figure onto the balls of its feet.
 - [Contact indentation](docs/contact-indent.md) flattens fingertip pads and palms under pressure, presses creases into skin and fitted cloth, and adds shear folds to the cheek or jaw (`createContactIndent`).
@@ -98,13 +79,16 @@ Hands and motion:
 - A deep breath moves belly and ribs alike, and the breath keeps its phase while `exertion` or `arousal` change over time.
 - Adults stand with their hips slightly ahead of their ankles, the knee eases into flexion just before heel strike, and the soles of a seated person settle on the floor when the feet reach it.
 - Eyes stay on their target through an idle turn of the head, laughing lids move without jumps, the head tips back as the jaw opens for food, and a pen slows down in the bends.
+- All fingers of a hand bend over a thick shoulder, and a raised arm begins to turn without a jump.
 
 Changes to existing calls:
 
+- `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
+- Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
 - `crotchHeight` in the [measurements](docs/anthropometry.md#dimensions) is where an upward probe meets the surface of the trunk.
 - `thumb.roll` of a hand goes up to 80°, in place of 55°.
 - A bare adult has about 187,000 triangles at `live` and 290,000 from `preview` up, in place of 170,000 and 280,000. Shoes, socks and `crowd` stay as they were.
-- All of `parametric-human` takes 964 KB with gzip in place of 940 KB, and `parametric-human/core` 131 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet, older hands and a choice of gravity.
+- All of `parametric-human` takes 990 KB with gzip in place of 940 KB, and `parametric-human/core` 132 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet and knees, new shapes of the eyes, older hands and a choice of gravity.
 
 ## 0.3.2 (28 December 2026)
 

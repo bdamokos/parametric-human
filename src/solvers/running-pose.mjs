@@ -281,7 +281,9 @@ function prepare(rig, plan) {
   };
   const y = (t, knee, side, flightEdge = false) => level(rig, plan, frame(t), t, knee, side, flightEdge);
   const flight = plan.flights.map(({ from, to, step: i }) => {
-    const h = Math.min(y(from, 20, step[i].side, true), y(to, 18, step[i + 1].side, true)) - .003 * plan.legLength;
+    // The hip leaves the foot behind faster than the foot rises, so the knee
+    // still straightens after push-off. Leave it enough bend not to lock.
+    const h = Math.min(y(from, 26, step[i].side, true), y(to, 18, step[i + 1].side, true)) - .003 * plan.legLength;
     const a = plan.at(from).distance, b = plan.at(to).distance;
     return { from, to, h, a, speed: (b - a) / (to - from) };
   });
