@@ -63,30 +63,32 @@ function collarFlare(v, front, a, baseFlare = .0025, frontFlare = .0075) {
 // outer faces.
 export function poppedPoloCollar(ctx) {
   const { grid, level, neck, trim } = ctx;
-  const at = neckline(ctx), radius = neckRadius(ctx), half = level ? 24 : 40;
+  const at = neckline(ctx, true), radius = neckRadius(ctx), half = level ? 24 : 40;
   const stations = Array.from({ length: 2 * half + 1 }, (_, i) => {
     const side = i < half ? -1 : 1, t = 1 - abs(i - half) / half;
     const a = side * lerp(.055, PI, t), out = radial(a);
-    const base = at(a, .005, .001), seam = at(a, 0, 0);
+    const seam = at(a, 0, 0);
+    // The band lies on the shirt over the seam, and covers the cut edge there.
+    const seat = [[.0070, .0006], [.0052, .0034], [.0005, .0048]].map(([d, h]) => at(a, d, h));
     const rise = .008 * smoothstep(abs(a), 0, .6);
     const origin = neck.clone().setY(seam.y + rise);
     const room = lerp(.008, level ? .0065 : .0045, smoothstep(abs(a), .85, 1.32));
     const reach = min(hypot(seam.x, seam.z - neck.z) + .003, radius(origin, out) + room);
     const top = origin.addScaledVector(out, reach);
-    return { base, top, out, a, t, side };
+    return { seat, top, out, a, t, side };
   });
-  for (let pass = 0; pass < 3; pass++) {
-    const prev = stations.map(s => s.top);
-    for (let i = 1; i < prev.length - 1; i++) {
-      stations[i].top = prev[i].clone().lerp(prev[i - 1].clone().lerp(prev[i + 1], .5), .5);
-    }
+  for (let pass = 0; pass < 3; pass++) for (const row of [stations.map(s => s.top), ...[0, 1, 2].map(j => stations.map(s => s.seat[j]))]) {
+    const prev = row.map(p => p.clone());
+    for (let i = 1; i < row.length - 1; i++) row[i].lerp(prev[i - 1].lerp(prev[i + 1], .5), .5);
   }
-  const rows = level ? 8 : 12, depth = .0022;
+  const rows = level ? 10 : 15, depth = .0022;
+  const height = v => (Math.round(v * rows) - 3) / (rows - 3);
   const edge = shade(trim, .70), inside = shade(trim, .78);
   function point(u, v, h = 0) {
-    const { base, top, out, a, t, side } = stations[Math.round(u * 2 * half)];
-    if (v <= .15) return base.clone().lerp(top, v / .15).addScaledVector(out, h);
-    const w = (v - .15) / .85;
+    const { seat, top, out, a, t, side } = stations[Math.round(u * 2 * half)];
+    const j = Math.round(v * rows);
+    if (j < 3) return seat[j].clone().addScaledVector(out, h);
+    const w = height(v);
     const front = 1 - smoothstep(abs(a), .12, .95);
     const asym = .0010 * side * front;
     const tall = lerp(.026, .038, smoothstep(t, 0, .48)) + asym;
@@ -96,7 +98,7 @@ export function poppedPoloCollar(ctx) {
     p.addScaledVector(out, flare + h);
     return p;
   }
-  const stripe = v => v >= .80 && v <= .90;
+  const stripe = v => height(v) >= .80 && height(v) <= .90;
   grid(2 * half, rows, (u, v) => point(u, v, 0), (u, v) => stripe(v) ? pearl : !u || u === 1 || v === 1 ? edge : trim);
   grid(2 * half, rows, (u, v) => point(u, v, -depth), (_, v) => stripe(v) ? shade(pearl, .82) : inside, { under: true });
   grid(2 * half, 2, (u, v) => point(u, 1, -depth * v), (_, v) => shade(trim, .95 - .25 * v));

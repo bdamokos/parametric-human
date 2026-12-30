@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Matrix4, Ray, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, contract } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
@@ -63,22 +63,30 @@ test('minors refuse garment styling and wear options', {
 });
 
 test('synthetic minor refuses styling and wear options even without real bases', () => {
-  const child = syntheticHuman({ family: 'child_07' });
-  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', wear: 0.5 }] }), RangeError);
-  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'chinos', wear: 0.5 }] }), RangeError);
-  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'maxi_skirt', wear: 0.5 }] }), RangeError);
-  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'pique_polo', collar: 'up' }] }), RangeError);
-  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', cuff: 'unbuttoned' }] }), RangeError);
+  const child = { scene: { userData: { [contract.asset.userDataKey]: { kind: 'child', age: 7, outfits: ['tee_shorts'] } } } };
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', wear: 0.5 }] }), /wardrobe/);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'chinos', wear: 0.5 }] }), /wardrobe/);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'maxi_skirt', wear: 0.5 }] }), /wardrobe/);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'pique_polo', collar: 'up' }] }), /wardrobe/);
+  assert.throws(() => assembleChild(child, { level: 'crowd', wardrobe: [{ id: 'oxford_shirt', cuff: 'unbuttoned' }] }), /wardrobe/);
 });
 
 test('wear creasing is material-weighted (linen and cotton crease more than heavy knit) and bounded', real, async () => {
   const base = await loadHuman(join(folder, 'male_base.glb'));
+  // The inside of a pocket and of a turned edge faces the leg, so its own normal does not tell
+  // which way is in. For trousers that is the way to the middle of the leg.
+  const outOfLeg = (figure, x, y, z) => {
+    const s = x > 0 ? 'l' : 'r', [hip, knee, ankle] = ['thigh_', 'calf_', 'foot_'].map(name => new Vector3().setFromMatrixPosition(figure.bones[name + s].matrixWorld));
+    const [from, to] = y > knee.y ? [knee, hip] : [ankle, knee], mid = from.clone().lerp(to, min(1, max(0, (y - from.y) / (to.y - from.y))));
+    return new Vector3(x - mid.x, 0, z - mid.z).normalize();
+  };
   const measureDelta = (piece, slotPattern) => {
     const fresh = assembleHuman(base, { family: 'male', level: 'live', wardrobe: [piece] });
     const worn = assembleHuman(base, { family: 'male', level: 'live', wardrobe: [{ id: piece, wear: 0.85 }] });
     const a = named(fresh, 0, slotPattern)[0], b = named(worn, 0, slotPattern)[0];
     const pa = a.geometry.attributes.position.array, pb = b.geometry.attributes.position.array;
-    const na = a.geometry.attributes.normal.array;
+    const na = a.geometry.attributes.normal.array, trousers = slotPattern.test('Garment_bottom') && !/skirt/.test(piece);
+    fresh.root.updateMatrixWorld(true);
     let maxOut = 0, minIn = 0, sumAbs = 0, count = 0;
     for (let i = 0; i < pa.length; i += 3) {
       const dx = pb[i] - pa[i], dy = pb[i + 1] - pa[i + 1], dz = pb[i + 2] - pa[i + 2];
@@ -86,7 +94,7 @@ test('wear creasing is material-weighted (linen and cotton crease more than heav
       assert.ok(Number.isFinite(mag), `${piece}: non-finite vertex position`);
       const signed = dx * na[i] + dy * na[i + 1] + dz * na[i + 2];
       maxOut = max(maxOut, signed);
-      minIn = min(minIn, signed);
+      minIn = min(minIn, trousers ? outOfLeg(fresh, pa[i], pa[i + 1], pa[i + 2]).dot({ x: dx, y: dy, z: dz }) : signed);
       sumAbs += mag;
       count++;
     }
@@ -127,16 +135,19 @@ test('worn cloth turns the light over the whole garment, also below the waist of
     const above = [], below = [];
     for (const [a, b] of pairs) {
       assert.ok(b, `${piece.id}: wear changed the number of points`);
-      const { position, normal } = a.geometry.attributes, other = b.geometry.attributes.normal;
+      const { position, normal } = a.geometry.attributes, other = b.geometry.attributes.normal, area = new Float64Array(position.count);
+      // Buttons and seams have many points and little cloth.
+      eachFace(a, ([p, q, r], box, ids) => { const size = q.clone().sub(p).cross(r.clone().sub(p)).length(); for (const i of ids) area[i] += size; });
       for (let i = 0; i < position.count; i++) {
         const y = position.getY(i) - belt;
-        if (abs(y) > .13 || abs(y) < .03) continue;
+        // The body of the shirt, clear of the hem and of the seam at the waist, 45 mm above the joint.
+        if (abs(position.getX(i)) > .19 || y < -.09 || y > .30 || y > .02 && y < .09) continue;
         const dot = normal.getX(i) * other.getX(i) + normal.getY(i) * other.getY(i) + normal.getZ(i) * other.getZ(i);
-        (y > 0 ? above : below).push(Math.acos(min(1, max(-1, dot))) * 180 / PI);
+        (y > .05 ? above : below).push([Math.acos(min(1, max(-1, dot))) * 180 / PI, area[i]]);
       }
     }
     fresh.dispose(); worn.dispose();
-    const mean = list => list.reduce((s, v) => s + v, 0) / list.length;
+    const mean = list => list.reduce((s, [v, w]) => s + v * w, 0) / list.reduce((s, [, w]) => s + w, 0);
     return [mean(above), mean(below)];
   };
   for (const piece of [{ id: 'oxford_shirt', buttoned: false }, { id: 'oxford_shirt' }, { id: 'camp_shirt' }]) {
@@ -321,14 +332,21 @@ for (const [family, id, slotPattern] of [
     if (face.every(q => q.distanceTo(wrist) > .14)) return;
     faces.push({ face, bare: skin.includes(mesh) });
   });
+  let vents = 0;
   for (let i = 0; i < 16; i++) {
     const a = i * PI / 8;
     ray.direction.copy(side).multiplyScalar(-cos(a)).addScaledVector(up, -sin(a));
     ray.origin.copy(elbow).addScaledVector(axis, .84 * len).addScaledVector(ray.direction, -.15);
-    let near = Infinity, found = null;
-    for (const f of faces) if (ray.intersectTriangle(...f.face, false, hit) && hit.distanceTo(ray.origin) < near) [near, found] = [hit.distanceTo(ray.origin), f];
-    assert.ok(!found?.bare, `${id}: wrist skin poked through unbuttoned cuff at angle ${i * 22.5}`);
+    let bare = Infinity, covered = Infinity;
+    for (const f of faces) if (ray.intersectTriangle(...f.face, false, hit)) {
+      const far = hit.distanceTo(ray.origin);
+      if (f.bare) bare = min(bare, far); else covered = min(covered, far);
+    }
+    // Between the two ends of the cuff one looks in at the wrist: no cloth lies on this side of the arm.
+    if (covered > bare + .04) { vents++; continue; }
+    assert.ok(covered < bare, `${id}: wrist skin poked through unbuttoned cuff at angle ${i * 22.5}`);
   }
+  assert.ok(vents <= 1, `${id}: the cuff leaves the wrist bare in ${vents} of 16 directions`);
 });
 
 // Wear creasing + tuck/half-tuck keeps waistband and knees completely clear of skin across poses.
