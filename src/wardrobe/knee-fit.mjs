@@ -67,8 +67,10 @@ export function followKnees(mesh, under) {
     },
     afterPose() {
       release();
-      under?.afterPose();
+      // What the fit below tells about the pose goes on to whoever asked.
+      const raised = under?.afterPose();
       lift();
+      return raised;
     },
   };
 }

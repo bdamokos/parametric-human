@@ -331,4 +331,15 @@ for (const family of ['male', 'female']) {
     assert.ok(hollow < (family === 'male' ? 3300 : 600), hollow + ' mm2 of the inside');
     figure.dispose();
   });
+
+  // The strip of shirt behind the waistband widens with the lap. Shorts, which lie on the skin of
+  // the knee as well, did not tell it how far the thighs are raised, and it lost all of its points.
+  check('the shirt behind the waistband of shorts widens under a closed blazer', async () => {
+    const { figure } = await wear(['blazer', 'bermuda_shorts']), [strip] = figure.lod[0].filter(m => m.userData.behind), { position } = strip.geometry.attributes;
+    const wide = pose => { figure.setPose(pose); return max(...position.array.filter((_, k) => k % 3 === 0)); };
+    const narrow = wide({}), lap = wide(chair);
+    assert.ok(lap > narrow + .005, `${narrow} m on somebody who stands, ${lap} m on a seat`);
+    assert.equal(wide({}), narrow);
+    figure.dispose();
+  });
 }
