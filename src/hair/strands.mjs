@@ -331,11 +331,13 @@ function rooted(mesh) {
 // on the skin: about 200 follicles to a square centimetre where it is covered.
 const packed = 2.1e6;
 function follicleStrands(mesh, { spacing, seed, density }) {
-  const { reach } = mesh.material.userData.follicles, { position, uv, color } = mesh.geometry.attributes;
+  const { reach, alone } = mesh.material.userData.follicles, { position, uv, color } = mesh.geometry.attributes;
   const random = generator(seed + 7), points = world(mesh), { array } = mesh.geometry.index, base = mesh.material.color, mixed = greying(base);
   const out = { points: [], counts: [], radius: [], color: [] }, whorl = new Vector3();
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), p = new Vector3(), normal = new Vector3(), lean = new Vector3(), side = new Vector3();
   const steps = max(3, ceil(1.2 * (.0009 + .0033 * reach) / spacing));
+  // The fewer there are, the thicker, like the strands above them.
+  const widen = alone ? min(2.5, 1 / density) : 1;
   // Hair grows out of the whorl behind the crown, over the skull.
   const heads = [];
   for (let i = 0; i < uv.count; i++) if (color.getW(i) > 0 && Math.hypot(uv.getX(i) - .5, uv.getY(i) - .5) < .064) heads.push(i);
@@ -362,7 +364,7 @@ function follicleStrands(mesh, { spacing, seed, density }) {
       for (let q = 0; q <= steps; q++) {
         const t = q / steps;
         out.points.push(...['x', 'y', 'z'].map(e => p[e] + long * (normal[e] * (.62 * t - .24 * t * t - .06) + (lean[e] + side[e]) * (.45 * t + .4 * t * t))));
-        out.radius.push((.000022 + .000014 * tone) * (1 - .6 * t));
+        out.radius.push(widen * (.000022 + .000014 * tone) * (1 - .6 * t));
       }
       out.counts.push(steps + 1);
       // The painted layer is darker than the hair to stand for its shadows.
@@ -378,7 +380,9 @@ function follicleStrands(mesh, { spacing, seed, density }) {
 export const hasStrands = mesh => !!(mesh.material?.userData.follicles || mesh.material?.userData.hair?.kind && mesh.geometry.attributes.uv);
 const shown = human => human.lod[0].filter(hasStrands);
 
-const amount = mesh => mesh.material.userData.follicles ? rooted(mesh) : total(mesh);
+// Roots that go on alone below a cut show, those under its strands do not. They keep three times the share.
+const claim = mesh => mesh.material.userData.follicles?.alone ? 3 : 1;
+const amount = mesh => claim(mesh) * (mesh.material.userData.follicles ? rooted(mesh) : total(mesh));
 
 // Keeps `most` of the strands, taken evenly from the list. Which ones depends
 // only on their number, which a pose doesn't change.
@@ -410,7 +414,7 @@ export function meshStrands(mesh, { human, limit = 250000, spacing = .007, seed 
   root.parent?.updateWorldMatrix(true, false);
   root.updateMatrixWorld(true);
   const all = (human ? shown(human) : [mesh]).reduce((sum, mesh) => sum + amount(mesh), 0) || 1;
-  const options = { spacing, seed, density: min(1, limit / all) };
+  const options = { spacing, seed, density: min(1, claim(mesh) * limit / all) };
   const strands = thin(mesh.material.userData.follicles ? follicleStrands(mesh, options) : cardStrands(mesh, options), floor(limit * amount(mesh) / all));
   // Individual fibres curl away from a card. Fit the final world-space
   // curves too, leaving the elastic and the free tail outside a cap.

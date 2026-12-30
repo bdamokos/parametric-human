@@ -126,10 +126,11 @@ function toneAt({ geometry: { attributes: { uv } }, material }, i) {
 
 // `cover(d)` is the share of the skin hidden by follicles in direction `d`, a
 // unit vector in the frame of the fit. `cover.stroke` is how long the hairs
-// look, 1 for a millimetre at most. `pale(d)` is the share of them that are white. Returns the hook that keeps the layer on
-// the final body.
+// look, 1 for a millimetre at most, and `cover.warm` how much of the skin they
+// take on. `pale(d)` is the share of them that are white. Returns the hook that
+// keeps the layer on the final body.
 export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
-  const { origin, centre, radii, offset } = fit, { stroke = 2.4 } = cover, d = new Vector3(), out = new Vector3();
+  const { origin, centre, radii, offset } = fit, { stroke = 2.4, warm = .4 } = cover, d = new Vector3(), out = new Vector3();
   const size = figure.detail.hair === 'solid' ? 128 : 512, data = new Uint8Array(4 * size * size).fill(255);
   let any = false;
   for (let j = 0; j < size; j++) {
@@ -143,7 +144,7 @@ export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
   if (!any) return;
   // Seen through skin, even black hair is a little warm. Fair roots stay fair.
   const hair = new Color(color), fair = lightness(hair);
-  const tint = hair.multiplyScalar(.7 + .6 * fair).lerp(new Color(.045, .024, .014), .4 * (1 - fair));
+  const tint = hair.multiplyScalar((cover.alone ? .5 : .7) + .6 * fair).lerp(new Color(.045, .024, .014), warm * (1 - fair));
   // The picture can only darken. Where some hairs are white, the others take their colour from it.
   if (pale) {
     const light = ['r', 'g', 'b'].map(c => max(tint[c], .8 * WHITE[c])), dark = ['r', 'g', 'b'].map((c, k) => tint[c] / light[k]);
@@ -168,6 +169,8 @@ export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
     span: 2 * (radii.x + radii.y + radii.z) / 3,
     // How much longer the hairs are than stubble, drawn as strands.
     reach: cover.reach ?? 1,
+    // Whether they show below the strands of the cut.
+    alone: cover.alone,
     stroke,
   };
   material.onBeforeCompile = compile;

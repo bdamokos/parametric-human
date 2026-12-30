@@ -56,6 +56,7 @@ Clothes and accessories:
 - After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over [crossed legs](docs/sitting.md#crossed-legs) with a coat on top, and seated trousers fold across the groin, over the lap and behind the knee. After a call of `enableFootwearResponse`, shoes crease over the ball as the heel comes up, each material in its own folds, with toe caps that stay firm, and foam soles give under the weight.
 - Clothes look [worn in](docs/styling.md#wear-creasing) with `wear`: lasting creases at the elbows, behind the knees, across the lap and in the gathers of waistbands and cuffs, deeper in linen and cotton than in wool. `oxford_shirt`, `western_shirt`, `denim_jacket` and `field_jacket` take a [turned-up collar and open cuffs](docs/styling.md#collar-and-cuff) (`collar`, `cuff`), and the polo the collar. Both jackets can roll their sleeves, and `bomber_jacket` can push them up.
 - The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
+- The neckline of `basic_top` and `long_sleeve` lies at the base of the neck like that of a T-shirt, also when the head bows.
 - The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
 - Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
 - The front of a coat hangs between the thighs in a deep squat instead of lying across the chest.
@@ -72,6 +73,7 @@ Clothes and accessories:
 - Trousers and shorts [settle on the thighs](docs/wardrobe.md#fit-and-movement) of a sitter and dip between them, with the side seams and pockets turned forward round the hips and the waistband even and in sight. Long legs lie on the kneecap, also on the way up stairs, and their hems on the shoe without teeth. The hem of shorts stays on the thigh, also in a squat, and the hem of a T-shirt runs in a line above them.
 - An arm raised overhead holds its shape better when it turns, and its sleeve keeps its width. The shoulders of jackets and coats follow it up. Fitted tops and zip jackets gather in the crook of a bent elbow like sewn sleeves. A seated shirt sleeve is round at the elbow. A cuff rests above a bracelet as it does above a watch. Folded hands lie on the sleeve in every reach.
 - [Dyed hair](docs/hair.md#dyed-hair) on every style (`hair.dye`): highlights, balayage, ombre, stripes, two halves, an under layer, grown-out roots and washed-out colours. `samplePeople` takes `dyedHair`.
+- `short`, `textured_crop`, `side_part` and `buzz` taper into the nape. They ended level with the middle of the ear, above a band of bare skin.
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
 - The cables of the cable sweater and the zip of the track top run on whole to the hem on the female base.
 
