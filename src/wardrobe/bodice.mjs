@@ -143,7 +143,8 @@ export function* bodice(ctx, cover) {
   yield;
   const { panel, section, pit, heavy, span, mid, full } = foundation(ctx);
   // From a full chest the cloth goes straight down to a raised belt, too.
-  const loose = .062 + (ctx.spec.waistRise ? .055 * full : 0);
+  // A robe falls on into its skirt without a turn at the waist.
+  const loose = ctx.spec.whole && !ctx.spec.extend ? .15 : .062 + (ctx.spec.waistRise ? .055 * full : 0);
   const fine = !simple && !level, up = fine ? 24 : 12;
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);

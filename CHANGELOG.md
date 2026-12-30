@@ -57,6 +57,8 @@ Clothes and accessories:
 - A hijab covers the shoulders of an open coat.
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
 - A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
+- An ankle-length `thobe`, a knee-length `kurta` and tapered `shalwar` for adults ([`registerCultural`](docs/wardrobe.md#robe-tunic-and-shalwar)), and two caps to go with them or with anything else: a knitted or velvet `kippah` and an embroidered `kufi` (`registerHeadwraps`).
+- An `easy_jacket` for [getting dressed in a chair](docs/wardrobe.md#dressing-for-a-seated-pose): two zips from hem to collar let the whole front come away, with loops to pull them and a hem that ends above the lap (`registerAdaptive`).
 - [Face masks, braces and an insulin pump](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint and a pump with tubing. They fit any pose, face and build, over and under clothes.
 - A crossbody or messenger bag hangs on either hip, with the strap over the other shoulder ([`side`](docs/accessories.md#options): `left` or `right`). The pouch of a crossbody bag moves round the hip as a knee rises, so that it stays clear of the thigh on stairs.
 - [A zip hoodie and a belted coat](docs/wardrobe-variety.md), and [reading glasses, a knit bow tie and a claw clip](docs/variety-accessories.md), to register one by one.
