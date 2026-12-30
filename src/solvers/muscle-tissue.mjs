@@ -101,7 +101,7 @@ export function forearmTwistProfile(t, angle = 0) {
 // The skin takes up the bend of the wrist over this share of the forearm's length on
 // each side of the joint. Its middle line is a curve that leaves along the forearm and
 // arrives along the hand, so neither side folds to an edge.
-const WRIST_BEND = 0.15;
+const WRIST_BEND = 0.1;
 
 // How far the skin at station `t` has turned with the hand, in radians. `shift` receives
 // how far that turn about the wrist still leaves it from the curve.
@@ -1376,8 +1376,9 @@ export function createMuscleTissue(figure, options = {}) {
 
           // Posterior thigh gentle gravitational settle toward seat plane (clamped strictly >= 0)
           // PLUS monotonic C^1 flattening against y = seatSurfaceY (strictly >= seatSurfaceY!).
+          const sinking = smoothstep(along - hipZ, -0.2 * thighLen, 0.2 * thighLen);
           const underThigh = 1 - smoothstep(along, frontLimit - 0.35 * thighLen, frontLimit - 0.08 * thighLen);
-          const thighDrop = h > 0 ? 0.85 * settle * Math.tanh(h / settle) * inThigh * underThigh * (1 - smoothstep(h, 0.04, 0.11)) : 0;
+          const thighDrop = h > 0 ? 0.85 * settle * Math.tanh(h / settle) * sinking * underThigh * (1 - smoothstep(h, 0.03, 0.085)) : 0;
           const hSettled = h - thighDrop;
           const hFlat = flattenHeight(hSettled, softness, contactBand);
 
