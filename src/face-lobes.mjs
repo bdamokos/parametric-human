@@ -33,8 +33,8 @@ function rounded({ position, normal }, lobe) {
 
 const known = new WeakMap();
 
-/** Gives the skin of one figure the round lobes of its base. All of them share one geometry, which goes with that of the base. */
-export function roundLobes(mesh, { landmarks }) {
+/** Gives the skin of one figure the round lobes of its base until it goes. All of them share one geometry, which goes with that of the base. */
+export function roundLobes(mesh, { landmarks }, own) {
   const source = mesh.geometry, { position } = source.attributes, lobe = landmarks?.ear_l?.position;
   if (!lobe) return;
   if (!known.has(source)) {
@@ -46,4 +46,5 @@ export function roundLobes(mesh, { landmarks }) {
     known.set(source, geometry);
   }
   mesh.geometry = known.get(source);
+  own(() => { mesh.geometry = source; });
 }

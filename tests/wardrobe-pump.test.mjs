@@ -37,7 +37,8 @@ test('only the dressed copy of the foot follows the pitch of the pump', () => {
     assert.ok(pitch > .02, 'flat exposed foot inside a raised heel');
   }
   shod.dispose();
-  for (const [level, meshes] of shod.lod.entries()) assert.equal(skin(meshes).geometry, shared[level]);
+  // The living bare figure has round lobes over the skin of the base, which a disposed one leaves as it was.
+  for (const meshes of shod.lod) assert.equal(skin(meshes).geometry, source.scene.getObjectByName(skin(meshes).name).geometry);
 });
 
 // Test separated contacts in the posed figure. A wedge, a floating heel
