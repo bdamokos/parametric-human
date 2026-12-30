@@ -27,7 +27,7 @@ import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
-import { createChannelMixer, createIdleLife, evaluatePassenger, planFluid, planPassenger, shiver } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, evaluatePassenger, planFluid, planFootsteps, planPassenger, shiver } from 'parametric-human/solvers';
 import { evaluateDriving, fitCarDriver, planDriving } from 'parametric-human/solvers/driving';
 import { evaluateGuiding, planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
 import { evaluateScooterRide, fitScooterRider, planScooterRide } from 'parametric-human/solvers/scooter';
@@ -47,10 +47,12 @@ import { planSitting } from 'parametric-human/solvers';
 import { planLounging } from 'parametric-human/solvers/lounging';
 import { planLying } from 'parametric-human/solvers/lying';
 import { createQueueActor, describeQueuer, planClip } from 'parametric-human/solvers/queue';
+import { evaluateBalanceRecovery, planBalanceRecovery } from 'parametric-human/solvers/recovery';
 import { createTerrainStance, createTerrainWalk } from 'parametric-human/solvers/terrain';
 import { adaptive } from 'parametric-human/wardrobe/adaptive';
+import { cultural } from 'parametric-human/wardrobe/cultural';
 import { wardrobeVariety } from 'parametric-human/wardrobe/variety';
-import { parts as headwraps } from '../src/accessories/headwraps.mjs';
+import { headwraps } from 'parametric-human/accessories/headwear';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
@@ -66,6 +68,7 @@ import { createLibrary } from '../src/library/create.mjs';
 import { childFeatures } from '../src/minors/features.mjs';
 import { childForm } from '../src/minors/form.mjs';
 import { finish } from '../src/shared/pose-grid.mjs';
+import { measureLegLength } from '../src/solvers/footstep-pose.mjs';
 import { cutIds } from '../src/population/cuts.mjs';
 import { assembleTeenager, drawTeenager, prepareTeenager, teenRecipe } from '../src/teenagers/index.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -288,6 +291,18 @@ const refusesTasks = async figure => {
     evaluateScooterRide(rider, ride, .5);
     evaluateGuiding(walk, .5);
   }
+  if (figure.meta.stage === 'baby') return;
+  // They wait at a kerb and sway in a tram, but nobody makes them stumble.
+  const { skeleton } = figure, route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, ...figure.meta.stage === 'child' && { profile: 'child' } }), losing = [{ type: 'trip', at: 1.5 }], waiting = [{ type: 'wait', at: 1.5, seconds: 1 }];
+  assert.throws(() => planBalanceRecovery({ skeleton, route, events: losing }), refusal);
+  const waits = planBalanceRecovery({ skeleton, route, events: waiting });
+  evaluateBalanceRecovery(skeleton, waits, 2.5);
+  assert.throws(() => evaluateBalanceRecovery(skeleton, { ...waits, events: losing }, 2.5), refusal);
+  const tram = size => ({ duration: 3, at: t => ({ z: t > 1 && t < 1.6 ? size : 0 }) });
+  // The smallest are too light for the planner in any ride.
+  const small = measureLegLength(skeleton) < .55;
+  assert.throws(() => planPassenger({ human: figure, hold: null, motion: tram(3.5) }), small ? RangeError : refusal);
+  if (!small) assert.equal(planPassenger({ human: figure, hold: null, motion: tram(.2) }).steps.length, 0);
 };
 // Last of all, on the figure itself and on its base.
 const refusesAfterwards = figure => {
@@ -367,7 +382,7 @@ for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting 
   assert.throws(() => evaluateDoor(figure, { own: { skeleton: figure.skeleton } }, 0), refusal);
   assert.throws(() => planClip({ people: [{ person }, { person: {} }] }, { front: 0, behind: 1 }), refusal);
 
-  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...wardrobeVariety };
+  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...cultural, ...wardrobeVariety };
   const fitting = { figure, options: {}, own: touched, addMesh: touched };
   for (const [id, part] of Object.entries(parts)) assert.throws(() => finish(part.install(fitting)), refusal, id);
   assert.throws(() => finish(library.wardrobe.get('peacoat').install({ ...fitting, options: { open: true } })), refusal);

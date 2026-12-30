@@ -504,7 +504,9 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
           const fall = lerp(.3, 1.6, smoothstep(abs(turn), .4, 1.2)), edgeAt = hypot(seam.x, seam.z - neck.z) + (under < 0 ? -.8 : fall) * (under - clamp(under, -.008, .008));
           // It keeps between that and the skin, which an open collar shows far down in front.
           const low = .070 * smoothstep(cos(turn), .5, .85), least = bare(turn, p.y) * (1 - smoothstep(under, .008 + low, .018 + low)) + .002;
-          const limit = max(min(edgeAt - .002, least + .008), edgeAt - .006 - deep * smoothstep(under, -.002, .014) - 1.5 * shoulderRoom * smoothstep(under, .015, .040)) - .7 * layer;
+          // Raised arms draw the coat in beside the neck, and it takes a collar along unless that lies close there.
+          const near = lerp(.008, .001, smoothstep(under, -.004, .006) * (1 - smoothstep(cos(turn), .45, .7)));
+          const limit = max(min(edgeAt - .002, least + near), edgeAt - .006 - deep * smoothstep(under, -.002, .014) - 1.5 * shoulderRoom * smoothstep(under, .015, .040)) - .7 * layer;
           const over = (pass ? max(0, d - limit) * sunk(turn) : d - within(d, limit, clamp(limit - least, .002, .012))) * share * above * smoothstep(under, -.045, -.022);
           const down = pass && fall, to = 1 - over / (1 + down * down) / d;
           p.set(p.x * to, p.y - down * over / (1 + down * down), neck.z + z * to);
@@ -513,8 +515,8 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       // The chest that an open neck leaves bare stays beneath the cloth around it.
       const slope = smoothstep(p.y, shoulder.y - .04, shoulder.y) * smoothstep(abs(p.x), .05, .08) * (1 - above) * (1 - hole);
       if (slope) p.lerp(tuck(r.copy(p), .024 + layer), slope * share);
-      const z = p.z - neck.z, d = hypot(p.x, z), turn = atan2(p.x, z), least = min(far, bare(turn, p.y) + .001);
-      if (layer && d < least && cos(turn) > .5) p.set(p.x * lerp(1, least / d, smoothstep(cos(turn), .5, .8)), p.y, neck.z + z * lerp(1, least / d, smoothstep(cos(turn), .5, .8)));
+      const z = p.z - neck.z, d = hypot(p.x, z), turn = atan2(p.x, z), least = min(far, bare(turn, p.y) + .004), front = smoothstep(cos(turn), .4, .65);
+      if (layer && d < least && front) p.set(p.x * lerp(1, least / d, front), p.y, neck.z + z * lerp(1, least / d, front));
       if (hole) p.lerp(q, hole * share);
       position.setXYZ(i, p.x, p.y, p.z);
     }

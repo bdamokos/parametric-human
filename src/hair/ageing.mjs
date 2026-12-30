@@ -55,7 +55,7 @@ function pieces({ positions, triangles }) {
 // wider than the edge of a patch, so dropping whole ones would leave corners.
 // Vertices that `stay` are not cut.
 function cutAlong(part, lost, stay = () => false) {
-  const { positions, triangles } = part, sizes = Object.entries({ positions: 3, colors: 3, normals: 3, strand: 4, bind: 2 }).filter(([key]) => part[key]?.length);
+  const { positions, triangles } = part, sizes = Object.entries({ positions: 3, colors: 3, normals: 3, strand: 4, bind: 2, covered: 1 }).filter(([key]) => part[key]?.length);
   const all = Object.fromEntries(sizes.map(([key]) => [key, Array.from(part[key])])), p = new Vector3(), a = new Vector3(), b = new Vector3();
   const share = Array.from({ length: positions.length / 3 }, (_, i) => stay(i) ? 0 : lost(p.fromArray(positions, 3 * i))), cuts = new Map(), out = [];
   const cut = (i, j) => {
@@ -175,7 +175,7 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
       // A lock takes its colour from its root, the mass under it from the skin below.
       if (pale) share = max(share, uv ? piece.pale : plain && long && !tied ? above(d) : pale(d));
       // Locks differ a little. The material picks the hairs of a card that are white.
-      const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
+      const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1) * (1 - (part.covered?.[i] ?? 0));
       aged[3 * i + 2] = piece.turn;
       // An illness leaves hairs all over with the scalp between them.
       // On a close crop the skin shows through a local patch even at crowd detail. Hair

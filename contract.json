@@ -1202,7 +1202,10 @@
       "evaluateDriving",
       "fitScooterRider",
       "planScooterRide",
-      "evaluateScooterRide"
+      "evaluateScooterRide",
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./sunburn": [
       "sunburn",
@@ -1332,6 +1335,14 @@
     "./props/everyday": [
       "createEveryday"
     ],
+    "./props/napkins": [
+      "createNapkin",
+      "updateNapkin"
+    ],
+    "./solvers/napkins": [
+      "NAPKIN_ACTIONS",
+      "planNapkin"
+    ],
     "./props/dining": [
       "diningObject"
     ],
@@ -1452,6 +1463,15 @@
       "solveSoftTissue",
       "solveChestMotion",
       "createTissueMotion"
+    ],
+    "./solvers/muscle-tissue": [
+      "MUSCLE_GROUPS",
+      "forearmTwistProfile",
+      "measureForearmTwist",
+      "distributeForearmTwist",
+      "sampleMuscleTension",
+      "sampleSeatedCompression",
+      "createMuscleTissue"
     ],
     "./solvers/hair-physics": [
       "HAIR_STRUCTURES",
@@ -1666,6 +1686,11 @@
       "planHandInHand",
       "evaluateHandInHand"
     ],
+    "./solvers/recovery": [
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
+    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -1814,6 +1839,10 @@
     "./wardrobe/adaptive": [
       "adaptive",
       "registerAdaptive"
+    ],
+    "./wardrobe/cultural": [
+      "cultural",
+      "registerCultural"
     ],
     "./wardrobe/seated-folds": [
       "enableSeatedFolds"
@@ -2170,6 +2199,7 @@
     ],
     "./solvers/close-pose": [
       "planClosePose",
+      "prepareClosePose",
       "evaluateClosePose"
     ],
     "./solvers/habits": [
@@ -2199,6 +2229,13 @@
       "createFloorPosture",
       "floorToStand",
       "standToFloor"
+    ],
+    "./solvers/misstep": [
+      "MISSTEP_KINDS",
+      "MISSTEP_LIMITS",
+      "createMisstepActor",
+      "evaluateMisstep",
+      "planMisstep"
     ],
     "./solvers/transition": [
       "TRANSITION_JOINT_LIMITS",
@@ -2533,6 +2570,10 @@
       "spacing",
       "splay",
       "pectoral"
+    ],
+    "print": [
+      0,
+      1
     ],
     "sides": [
       "left",

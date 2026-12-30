@@ -31,13 +31,13 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
     seat = max(seat, -z);
   }
   const skirt = has(recipe, 'pencil_skirt', 'a_line_skirt', 'maxi_skirt', 'pleated_skirt',
-    'wrap_dress', 'shirt_dress', 'shift_dress');
+    'wrap_dress', 'shirt_dress', 'shift_dress', 'thobe');
   const pleats = has(recipe, 'pleated_skirt');
   const ease = pattern.ease, spread = skirt ? (pleats ? .025 : .015) : 0;
   const bellows = has(recipe, 'cargo_pants'), palm = shoulder.x + .055;
   const joggers = has(recipe, 'joggers'), wide = has(recipe, 'wide_leg_trousers');
   const width = min(palm, breadth + .026 + ease + spread + (bellows ? .016 : 0));
-  const hipRoom = max(0, breadth + .024 - width);
+  const hipRoom = max(0, breadth + .02 - width);
   const front = hip.z + lap + .035 + ease + spread + (has(recipe, 'joggers', 'track_shorts') ? .009 : 0);
   const back = hip.z - seat - .037 - ease - spread;
   const { position } = geometry.attributes, sleeve = armTest(figure, { geometry });

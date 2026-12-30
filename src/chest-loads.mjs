@@ -5,6 +5,7 @@
 // They are made when a figure first leans or lies down, and one that only stands or
 // sits upright has none.
 import { Float32BufferAttribute, MathUtils } from 'three';
+import { PRINT } from './chest-print.mjs';
 import { contract } from './contract.mjs';
 import { attachTargets, plain, turnedNormals } from './geometry.mjs';
 import { finite } from './math.mjs';
@@ -114,7 +115,7 @@ export function createChestLoads(figure, { shapes, sourceOf, moved = () => {}, r
   // The points of a mesh as the figure stands upright.
   const restOf = mesh => {
     const out = Float32Array.from(isSkin(mesh) ? plain(mesh.geometry.userData.fullPosition ?? mesh.geometry.attributes.position) : asCut(mesh) ?? plain(mesh.geometry.attributes.position));
-    for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) if (mesh.morphTargetInfluences[k] && !names.includes(name)) plain(mesh.geometry.morphAttributes.position[k]).forEach((v, i) => { out[i] += mesh.morphTargetInfluences[k] * v; });
+    for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) if (mesh.morphTargetInfluences[k] && !names.includes(name) && name !== PRINT) plain(mesh.geometry.morphAttributes.position[k]).forEach((v, i) => { out[i] += mesh.morphTargetInfluences[k] * v; });
     return out;
   };
   const targets = (mesh, points, moves) => {

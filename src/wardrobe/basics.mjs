@@ -20,7 +20,7 @@ import { motionPanel } from '../shared/cloth.mjs';
 import { armShaftWeights } from '../shared/arm-shaft.mjs';
 import { closeDrapes, closeElbow, limbWeights } from './elbow-fit.mjs';
 import { rollRoom } from './roll-room.mjs';
-import { close } from './sleeve-fabric.mjs';
+import { close, lined } from './sleeve-fabric.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
@@ -30,8 +30,9 @@ function later(make) {
   return { update: () => (fit ??= make()).update(), afterPose: state => (fit ??= make()).afterPose(state) };
 }
 
-// `length` names the option for the length of the sleeves or legs, on pieces that have one.
-function garment(slot, color, pattern, { trim, length = [], long = false } = {}) {
+// `length` names the option for the length of the sleeves or legs, on pieces that have one,
+// and `thin` is how much shows through the cloth, up to 1.
+function garment(slot, color, pattern, { trim, length = [], long = false, thin } = {}) {
   return {
     slots: [slot], options: ['color', 'cut', 'maternity', ...trim ? ['trim'] : [], ...length],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
@@ -102,15 +103,17 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
           geometry.computeVertexNormals();
         }
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel }, near);
+        if (!level && !simple) figure.chest?.print?.lay(geometry, interior, thin);
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (lines.length) {
           limbWeights(figure.skeleton, geometry.attributes, lines);
-          drapes ??= closeDrapes(figure, mesh, whole, close);
+          const jacket = slot === 'outerwear';
+          drapes ??= closeDrapes(figure, mesh, whole, jacket ? lined : close);
           const room = rollRoom(figure, mesh);
-          elbows[level] = closeElbow(mesh, whole, drapes, level, room);
+          elbows[level] = closeElbow(mesh, whole, drapes, level, room, jacket);
           motionPanel(figure, mesh, 'sleeve', elbows[level]);
           rooms[level].push(room);
           yield;
@@ -270,8 +273,8 @@ function top(full, jacket = false) {
 export const basics = includePatterns({
   shoes,
   basic_shorts: garment('bottom', '#2f3b4c', bottom(false), { length: ['leg'] }),
-  basic_top: garment('top', '#8fa3b5', top(false), { length: ['sleeve'] }),
-  long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932', long: true }),
+  basic_top: garment('top', '#8fa3b5', top(false), { length: ['sleeve'], thin: 1 }),
+  long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932', long: true, thin: .85 }),
   trousers: garment('bottom', '#24334c', bottom(true), { trim: '#172135' }),
   jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931', long: true }),
 });

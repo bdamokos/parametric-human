@@ -7,7 +7,7 @@
 import { ShaderChunk } from 'three';
 import { softShadow } from '../soft-shadow.mjs';
 import { BLOOD, MELANIN } from './tone.mjs';
-import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
+import { DEEP, DEEPER, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
 import { SUN, ZONES, zoneReader } from './zones.mjs';
@@ -62,7 +62,9 @@ const opening = `
 uniform vec4 skinGive;
 vec2 skinOpen(vec2 press, vec2 lasting) {
   vec2 fold = smoothstep(skinGive.xx, skinGive.yy, press);
-  return min(vec2(1.25 + 0.5 * skinGive.w), (1.0 + skinGive.w) * lasting * exp(-9.0 * max(vec2(0.0), -press)) + (1.0 - 0.6 * lasting) * skinGive.z * fold);
+  float most = 1.25 + 0.5 * skinGive.w;
+  // Lines that stay for good leave room to deepen as the skin is pressed.
+  return min(most + ${f(DEEPER)} * skinGive.w * fold, min(vec2(most), (1.0 + skinGive.w) * lasting * exp(-9.0 * max(vec2(0.0), -press))) + (1.0 - (0.6 - 0.35 * skinGive.w) * lasting) * skinGive.z * fold);
 }
 `;
 
@@ -73,7 +75,7 @@ varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack
 uniform vec2 skinAge;
 // Slopes of the creases, and above them their heights. Freckles, moles and patches, then the slopes of the grain and its pits.
 uniform sampler2D skinCrease, skinPattern;
-uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed, skinCloud; uniform vec2 skinShow; uniform float skinGradient;
+uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed, skinCloud, skinRise; uniform vec2 skinShow; uniform float skinGradient;
 vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup, skinLost = 0.0;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
@@ -226,9 +228,9 @@ float skinThroat(vec2 at) {
 
 const pigment = `
 {
-  float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
+  float risen = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y, blood = -skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
   // Skin that is pulled tight loses blood, skin that is pressed together keeps it.
-  blood -= clamp(0.1 * vSkinCrease.z, -0.03, 0.03) * skinBlood.w;
+  blood -= clamp(0.3 * vSkinCrease.z, -0.04, 0.07) * skinBlood.w;
   vec3 placeX = dFdx(vSkinPlace.xyz), placeY = dFdy(vSkinPlace.xyz);
   SkinSides sides = skinSides(${f(MARKS)}, skinSeed, placeX, placeY);
   vec4 marks = skinMarks(sides);
@@ -248,7 +250,7 @@ const pigment = `
     float from = 0.68 - 0.56 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
     melanin += (0.32 + 0.5 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
-  diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - uneven * skinCloud - blood * ${v3(BLOOD)});
+  diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - uneven * skinCloud - blood * ${v3(BLOOD)} - risen * skinRise);
 }
 `;
 
@@ -267,7 +269,7 @@ export const flushLayer = flush => ({
   float flush = 0.0, face = zoneShare(0) + zoneShare(1);
   for (int z = 0; z < ${ZONES.length}; z++) flush += skinFlush[z] * zoneShare(z);
   // On a face the cheeks and ears fill first, and the skin round the mouth stays pale.
-  flush *= mix(1.0, 0.64 + 0.3 * vSkinFlow.x + 0.25 * vSkinFlow.y, face);
+  flush *= mix(1.0, 0.4 + 0.45 * vSkinFlow.x + 0.35 * vSkinFlow.y, face);
   vSkinMoist = vec4(0.0, 0.0, flush + skinFlush[${ZONES.length}] * zoneShare(${SUN}), 0.0);
 }
 `,
@@ -278,7 +280,7 @@ export const flushLayer = flush => ({
   // and hardly show on a face.
   vec4 patches = skinMarks(skinSides(${f(4.3 * MARKS)}, skinSeed.yzx, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)));
   float even = max(smoothstep(0.25, 0.8, vSkinMoist.z), smoothstep(0.6, 0.95, vSkinFlow.y));
-  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + (2.2 - 1.6 * even) * (patches.w - 0.5) + (1.2 - 0.9 * even) * (patches.z - 0.5), 0.25, 1.8) * ${v3(BLOOD)});
+  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + (2.2 - 1.6 * even) * (patches.w - 0.5) + (1.2 - 0.9 * even) * (patches.z - 0.5), 0.25, 1.8) * skinRise);
 }
 `,
 });

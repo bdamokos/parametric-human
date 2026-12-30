@@ -526,8 +526,8 @@ export function wearSkirt(figure, geometry, fit, pattern, wear) {
       shade += seatFade * back * bs;
     }
 
-    // Soft waistband gathers below the band seam.
-    const bandFade = smoothstep(d, pattern.band + .008, pattern.band + .024) * (1 - smoothstep(d, pattern.band + .052, pattern.band + .088));
+    // Soft waistband gathers below the band seam. A robe is cut in one and has none.
+    const bandFade = pattern.cut !== 'robe' && smoothstep(d, pattern.band + .008, pattern.band + .024) * (1 - smoothstep(d, pattern.band + .052, pattern.band + .088));
     if (bandFade) {
       const [gl, gs] = creasePair(sin(3 * a + phase * 4), d - pattern.band - .034, .9, .013 * w, .005, -.002, .45);
       lift += bandFade * gl;

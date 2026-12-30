@@ -53,6 +53,11 @@ function* safety(ctx, colors) {
   sideLugs(ctx, sole, colors);
   // Leather over the steel, with twin rows of thread behind its raised edge.
   const span = 1.32, capTop = x => 4.55 - 2.05 * x * x;
+  // The steel toe cap stays rigid; the leather bends behind its seam.
+  (last.firm ??= []).push((theta, row) => {
+    const x = theta / span;
+    return abs(x) > 1.15 ? 0 : (1 - smoothstep(row - capTop(MathUtils.clamp(x, -1, 1)), -.25, .45));
+  });
   const cap = (u, t) => { const x = 2 * u - 1; return [span * x, lerp(.03, capTop(x), t)]; };
   const over = (u, t) => .0024 + dome(2 * u - 1, t);
   panel(cap, simple ? 24 : 48, simple ? 10 : 22, main, over);
@@ -104,6 +109,7 @@ const sole = { depth: .026, breast: .34 };
 
 export const boots = {
   work_boot: pattern({
+    foam: .0014, leather: { depth: .0028, width: 1.05, ridge: .0014 },
     weave: 'leather', color: '#b47a3a', trim: '#4a2e1f', sole: '#2b2521', rubber: '#1b1a1a', welt: '#c98d4c', thread: .8, contrast: .95,
     toe: .86, toeExtension: .007, length: .018, ease: .016, waist: .002, spring: .011, ...sole, lug: .0015,
     heel: .014, narrow: .97,

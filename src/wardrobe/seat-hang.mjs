@@ -5,10 +5,12 @@
 // The front hangs in the same way from the belly down, and lies flat on a sitter's lap. Under a pregnant belly it
 // goes back to the thighs, as the band and the cut have it.
 import { MathUtils } from 'three';
+import { plain } from '../geometry.mjs';
 import { worldPoint } from '../math.mjs';
 import { lapEase } from '../body-fat/apron.mjs';
 import { RAMP, sitterOf } from '../body-fat/sitting.mjs';
 import { before } from '../body-fat/steps.mjs';
+import { standing } from '../body-fat/thighs.mjs';
 import { clings } from './maternity.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
@@ -138,25 +140,51 @@ function fallOf(figure, geometry, inset, way) {
   return { way, ids, moves, bent, sides, calm };
 }
 
+// How far the legs of clothes lap over the middle at the fork.
+const LAP = .002;
+
 /**
  * The seam between the legs hangs a little below the body, so no light shows through right under
  * it. The inner sides of both legs lap there by a hair and part gradually further down.
  */
 export function closeFork(figure, geometry) {
-  const { position } = geometry.attributes, hip = worldPoint(figure.bones.thigh_l).y, size = figure.nativeHeight / 1.68, step = .006 * size, inner = [];
-  let fork = Infinity;
-  for (let i = 0; i < position.count; i++) if (abs(position.getX(i)) < .004 * size && position.getY(i) > hip - .2 * size) fork = min(fork, position.getY(i));
-  if (fork === Infinity) return;
-  // How far the legs keep from the middle, by height below the seam.
-  for (let i = 0; i < position.count; i++) {
-    const r = Math.round((fork - position.getY(i)) / step);
-    for (const k of [r - 1, r, r + 1]) if (k >= 0 && k < 24) inner[k] = min(inner[k] ?? Infinity, abs(position.getX(i)));
+  const { position } = geometry.attributes, hip = worldPoint(figure.bones.thigh_l).y, size = figure.nativeHeight / 1.68, step = .002 * size, rows = 70;
+  // The seam is where the cloth stops crossing the middle. Further down full thighs may come as near.
+  const index = plain(geometry.index), joined = new Uint8Array(rows), top = hip - .06 * size;
+  let fork = top;
+  const crossing = visit => {
+    for (let e = 0; e < index.length; e++) {
+      const a = index[e], b = index[e % 3 === 2 ? e - 2 : e + 1], from = position.getX(a), to = position.getX(b);
+      if (from < 0 !== to < 0) visit(lerp(position.getY(a), position.getY(b), from / (from - to)));
+    }
+  };
+  crossing(y => { const r = Math.floor((top - y) / step); if (r >= 0 && r < rows) joined[r] = 1; });
+  const end = joined.findIndex((is, r) => is && !joined.slice(r + 1, r + 9).some(Boolean));
+  if (end < 0) return;
+  crossing(y => { if (y > top - (end + 1) * step) fork = min(fork, y); });
+  // How far each leg keeps from the middle, by height below the seam: as it is cut, and on somebody who stands, whose legs come in.
+  const place = name => worldPoint(figure.bones[name]).toArray(), stand = standing({ geometry, skeleton: figure.skeleton }, position.array, place);
+  const cut = [1, -1].map(() => new Float64Array(rows).fill(Infinity)), reach = [1, -1].map(() => new Float64Array(rows).fill(Infinity));
+  for (let e = 0; e < index.length; e++) {
+    const a = index[e], b = index[e % 3 === 2 ? e - 2 : e + 1], from = (fork - position.getY(a)) / step, to = (fork - position.getY(b)) / step;
+    if (from === to || stand[2 * a] !== stand[2 * a] || stand[2 * b] !== stand[2 * b]) continue;
+    for (let r = max(0, Math.ceil(min(from, to))); r <= min(rows - 1, max(from, to)); r++) {
+      const t = (r - from) / (to - from), x = lerp(position.getX(a), position.getX(b), t), side = x < 0 ? 1 : 0;
+      cut[side][r] = min(cut[side][r], abs(x));
+      reach[side][r] = min(reach[side][r], (side ? -1 : 1) * lerp(stand[2 * a], stand[2 * b], t));
+    }
   }
+  // The shortest legs end right below the seam and have nothing to close.
+  const whole = smoothstep(reach[0].findLastIndex(Number.isFinite) * step, .01 * size, .03 * size);
+  const read = (list, at) => { const r = Math.floor(at); return lerp(list[r], list[r + 1], at - r); };
   for (let i = 0; i < position.count; i++) {
-    const below = fork - position.getY(i), at = below / step, r = Math.floor(at), x = position.getX(i);
-    if (r < 0 || r > 22 || inner[r + 1] === undefined) continue;
-    const gap = max(0, lerp(inner[r], inner[r + 1], at - r)), lap = .002 * size * smoothstep(below, 0, .008 * size);
-    position.setX(i, x - Math.sign(x) * min(gap + lap, .03 * size) * (1 - smoothstep(below, .025 * size, .10 * size)) * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
+    const below = fork - position.getY(i), at = below / step, x = position.getX(i), side = x < 0 ? 1 : 0;
+    if (!(at >= 0 && at < rows - 1)) continue;
+    const gap = read(cut[side], at), by = read(reach[side], at) + LAP * size * smoothstep(below, 0, .008 * size);
+    if (!Number.isFinite(gap + by)) continue;
+    // Cloth that would go on past the middle, into the other leg, comes back to it.
+    const move = by > 0 ? min(by, .03 * size) * (1 - smoothstep(below, .04 * size, .12 * size)) : max(by, -.02 * size) * smoothstep(below, 0, .02 * size) * (1 - smoothstep(below, .096 * size, .132 * size));
+    position.setX(i, x - Math.sign(x) * whole * move * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
   }
   position.needsUpdate = true;
 }

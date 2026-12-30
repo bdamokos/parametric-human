@@ -415,7 +415,7 @@ export function closeDrapes(figure, mesh, lines, fabric) {
     return profile ? [[arm.side, elbowDrape(figure, arm, profile, fabric)]] : [];
   }));
 }
-export function closeElbow(mesh, lines, drapes, level, room) {
+export function closeElbow(mesh, lines, drapes, level, room, lined = false) {
   return elbowFit({ mesh, data: lines }, drapes, level, room).map(fit => {
     let relax, eased = null;
     function ease() {
@@ -426,7 +426,7 @@ export function closeElbow(mesh, lines, drapes, level, room) {
       if (!folded) return;
       const { cut, elbow } = fit;
       const free = i => 1 - smoothstep(hypot(cut[3 * i] - elbow.x, cut[3 * i + 1] - elbow.y, cut[3 * i + 2] - elbow.z), .10, .15);
-      (relax ??= foldRelaxation(mesh, Array.from(fit.contact).filter(free), free, .012))(folded);
+      (relax ??= foldRelaxation(mesh, Array.from(fit.contact).filter(free), free, .012))(folded, lined);
     }
     return Object.defineProperties({
       press() {

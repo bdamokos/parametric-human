@@ -12,7 +12,7 @@ const sides = 56;
 const { lerp, smoothstep } = MathUtils;
 
 function* trainers(body, ankles, upper, trim) {
-  const points = fittedPositions(body), anchors = [], bindings = [], parts = [];
+  const points = fittedPositions(body), anchors = [], bindings = [], parts = [], pliable = [];
   const positions = [], colors = [], indices = [], uv = [];
   const tread = new Color('#3c362f'), brass = new Color('#b8ab95');
   const edge = trim.clone().multiplyScalar(.42);
@@ -21,10 +21,11 @@ function* trainers(body, ankles, upper, trim) {
   const thread = upper.g > .4 ? new Color('#94826d') : new Color('#d8cdbb');
   const welt = new Color('#e9e1d2').lerp(trim, .13);
   // 2 for the rubber, 1 for the upper and 0 for what is sewn on to it.
-  let part = 0;
+  let part = 0, firm = 0;
   function vertex(p, color, binding) {
     bindings.push(binding);
     parts.push(part);
+    pliable.push(1 - firm);
     positions.push(...p.toArray());
     colors.push(...color.toArray());
     // Oblique projection in bind space lets the canvas wrap over the
@@ -96,8 +97,13 @@ function* trainers(body, ankles, upper, trim) {
         const point = profile(theta, rise, taper, scale);
         point.y += dy;
         point.z -= padding * smoothstep(Math.cos(theta), .42, .96);
+        const a = theta > Math.PI ? theta - 2 * Math.PI : theta;
+        const toeCap = Math.abs(a) < 1.25 ? .65 * (1 - smoothstep(row - (3.85 - 3.46 * (a / 1.2) ** 2), -.2, .55)) : 0;
+        const laceStay = .70 * (1 - smoothstep(Math.abs(a), .52, .85)) * smoothstep(row, 4.1, 4.9);
+        firm = 1 - (1 - toeCap) * (1 - laceStay);
         return vertex(point, color, binding(theta, row));
       });
+      firm = 0;
       if (previous) strip(previous, loop, true);
       else {
         const centre = vertex(new Vector3(a.x, foot.min.y + dy, a.z), color, binding(Math.PI, -1));
@@ -175,9 +181,11 @@ function* trainers(body, ankles, upper, trim) {
     // margin between the topstitching and the edge of each overlay.
     const toe = (u, t) => [2.4 * (u - .5), t * (3.85 - 3.46 * (2 * u - 1) ** 2)];
     const heel = (u, t) => [Math.PI + 1.84 * (u - .5), t * (8.3 - 7.8 * (2 * u - 1) ** 2)];
+    firm = .65;
     panel(toe, 28, 6, suede, .0017);
-    panel(heel, 24, 10, suede, .0018);
     stitches(u => toe(.02 + .96 * u, .92), 43, .0021);
+    firm = 0;
+    panel(heel, 24, 10, suede, .0018);
     stitches(u => heel(.015 + .97 * u, .96), 49, .0022);
     const tab = (u, t) => [Math.PI + (u - .5) * .4, .1 + t * 9.68];
     panel(tab, 6, 20, trim, .0034);
@@ -192,8 +200,10 @@ function* trainers(body, ankles, upper, trim) {
       // The quarter runs back under the heel strip and forward along
       // the outside edge of the lacing. Fold its front edge over the tongue.
       const stay = (u, t) => [side * (.35 + .14 * t + u * (.34 + .14 * Math.sin(Math.PI * t))), 4.21 + 5.57 * t];
+      firm = .70;
       panel(stay, 6, 12, suede, .0027, side < 0);
       stitches(t => stay(.91, t), 28, .003);
+      firm = 0;
       const quarter = (u, t) => [
         side * lerp(.66 + .66 * (1 - t) ** 2, 2.45 + .22 * t, u),
         .12 + t * (9.67 - 1.94 * Math.sin(u * Math.PI)),
@@ -267,7 +277,7 @@ function* trainers(body, ankles, upper, trim) {
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return { geometry, parts };
+  return { geometry, parts, pliable: Float32Array.from(pliable) };
 }
 
 export const shoes = {
@@ -275,12 +285,12 @@ export const shoes = {
   * install({ figure, options, own }) {
     const ankles = [worldPoint(figure.bones.foot_l), worldPoint(figure.bones.foot_r)];
     const body = skin(figure.lod[0]);
-    const { geometry, parts } = yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb'));
+    const { geometry, parts, pliable } = yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb'));
     own(geometry);
     const simple = !figure.atLeast('cloth', 'woven'), material = fabric('feet', own, simple);
     material.bumpScale = .00055;
     const mesh = bindGarment(figure, geometry, material);
-    const give = simple ? null : footwearResponse.give?.(figure, mesh, parts, { leather: { depth: .0026, width: 1.25 }, foam: .0020 });
+    const give = simple ? null : footwearResponse.give?.(figure, mesh, parts, { leather: { depth: .0026, width: 1.30, ridge: .0011 }, foam: .0020, pliable });
     yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes), fitted = fittedPositions(mesh);

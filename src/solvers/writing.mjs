@@ -181,11 +181,14 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
   // The outer edge slides along the line. Split each upstroke between
   // moving the shaft in the fingers and pivoting about that edge.
   const poses = [-span, span].map(dz => {
-    const wrist = fit.wrist.clone().add(new Vector3(0, 0, dz).applyQuaternion(back));
+    const wrist = fit.wrist.clone(), step = new Vector3(0, 0, dz / 3).applyQuaternion(back);
     const key = values.slice();
     if (dz) {
-      const distance = surface([spec.part], wrist, fit.turn, scale);
-      relax(skin, key, values, [], { steps: 14, loose: 2, object: { distance, held } });
+      // A little at a time, or the shaft ends up beyond the middle of the thumb.
+      for (let k = 0; k < 3; k++) {
+        const distance = surface([spec.part], wrist.add(step), fit.turn, scale);
+        relax(skin, key, values, [], { steps: k < 2 ? 5 : 14, loose: 2, object: { distance, held } });
+      }
       for (const a of model.angles)
         if (a.digit === 'pinky' || a.digit === 'ring' && !held.includes(3)) key[a.index] = values[a.index];
     }

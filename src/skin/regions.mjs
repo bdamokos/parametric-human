@@ -62,7 +62,7 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
-    heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
+    heat: min(1.1, .32 + .68 * cheek + .2 * forehead + .25 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: ((.055 * under + .05 * corner + .035 * lids) * eyeTone + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
       - .035 * melanin * crown + .08 * melanin * (.5 - red) * mouth * (1 - dark)
       + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + (flat ? .03 : .04) * rim),
@@ -77,8 +77,12 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
   });
 }
 
+// The nostrils of a base are shallow pits. Real ones lead on into the dark, so their insides get the shade of a deep hole.
+const nostril = (s, y) => smooth(1.4, .55, hypot((abs(s) - .027) / .012, (y - .4798) / .01));
+const HOLE = [.15, .085, .075];
+
 // Skin without a feature of its own.
-const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0 };
+const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0, hole: 0 };
 
 // Where the UV map of the head is cut from that of the neck: how far a vertex
 // of the head is from the cut, up to `reach` metres.
@@ -271,6 +275,11 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
       crease = max(crease, 1.1 * rim);
       // Where the lips meet, the brightest skin already has the colour of the lining.
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
+      // The young keep the skin of their base there.
+      if (!form.flatLips) {
+        r.hole = nostril(s, y);
+        for (const k of ['pores', 'oil', 'fuzz', 'thin', 'blush']) r[k] *= 1 - r.hole;
+      }
       // The skin of the head runs into that of the neck.
       const share = smooth(0, BLEND, fromNeck(p));
       if (share < 1) for (const k in plain) r[k] = lerp(trunk[k] ?? plain[k], r[k], share);
@@ -352,7 +361,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm, form.hollow * max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside) * lerp(1, HOLE[c], r.hole);
   }
   return { zone, flow, tone, marks, back };
 }

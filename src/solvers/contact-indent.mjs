@@ -1,8 +1,8 @@
 import { readField, project, deform } from './contact-indent-field.mjs';
 import { cheekMobility } from './contact-indent-face.mjs';
 import { limitLayers } from './contact-indent-layers.mjs';
-import { paint, sample } from './contact-indent-mesh.mjs';
-import { acceptsFigureObject, knownFigure, mountGeometry, releaseShared, unmountGeometry } from '../shared/own-geometry.mjs';
+import { impressions, sample } from './contact-indent-mesh.mjs';
+import { acceptsFigureObject, knownFigure } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/grown.mjs';
 
 function readContact(figure, contact) {
@@ -60,58 +60,27 @@ export function createContactIndent(figure) {
   if (!isAdult(figure) || !knownFigure(figure) || figure.disposed) {
     throw new RangeError('Contact indentation needs an adult figure');
   }
-  const cache = new Map(), active = [];
+  const layers = impressions();
   let disposed = false;
-
-  function clear() {
-    for (const { mesh, geometry, box, sphere, culling } of active.splice(0)) {
-      unmountGeometry(geometry);
-      mesh.frustumCulled = culling;
-      if (mesh.isSkinnedMesh) {
-        mesh.boundingBox = box;
-        mesh.boundingSphere = sphere;
-      }
-    }
-  }
 
   return {
     apply(contacts) {
       if (disposed || figure.disposed) throw new Error('Contact indentation has been disposed');
       const plan = contacts.map(contact => readContact(figure, contact));
-      clear();
-      const state = new Map(), refinement = new Map(), ready = [];
+      layers.clear();
+      const state = new Map(), refinement = new Map();
       for (const { meshes: [mesh], field } of plan) {
         if (field.kind !== 'fabric' || !field.depth) continue;
         if (!refinement.has(mesh)) refinement.set(mesh, []);
         refinement.get(mesh).push(field);
       }
       const result = plan.map(contact => indent(contact, state, refinement, figure));
-      for (const [mesh, surface] of state) {
-        const previous = cache.get(mesh);
-        if (previous && previous.source !== mesh.geometry) {
-          releaseShared(previous.geometry, previous.source);
-          cache.delete(mesh);
-        }
-        const posing = paint(surface, cache.get(mesh));
-        if (posing) {
-          cache.set(mesh, posing);
-          ready.push(posing);
-        }
-      }
-      for (const posing of ready) {
-        const { mesh, geometry, source, refresh } = posing;
-        active.push({ ...posing, box: mesh.boundingBox, sphere: mesh.boundingSphere, culling: mesh.frustumCulled });
-        mountGeometry(mesh, geometry, source, refresh);
-        mesh.frustumCulled = false;
-        if (mesh.isSkinnedMesh) mesh.boundingBox = mesh.boundingSphere = null;
-      }
+      layers.apply(state.values());
       return result;
     },
-    clear,
+    clear: layers.clear,
     dispose() {
-      clear();
-      for (const { source, geometry } of cache.values()) releaseShared(geometry, source);
-      cache.clear();
+      layers.dispose();
       disposed = true;
     },
   };

@@ -173,7 +173,7 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
   const { columns, start, panel, edge } = draft;
   const band = draft.waist.map(() => []);
   const anchors = columns.map(({ a }) => waist.at(a, start));
-  const n = anchors.length, radius = Math.round(n / 16);
+  const n = anchors.length, radius = Math.round(n / (draft.fair ?? 16));
   const pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis);
   for (const column of columns) {
     const { a, i } = column, top = waist.at(a, 0).p;
@@ -184,7 +184,8 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
       seam.addScaledVector(anchors[(i + k + n) % n].p, (1 + cos(PI * k / radius)) / (2 * radius));
     }
     seam.y = fit.belt - start;
-    column.seam = { x: seam.x + .002 * sin(a), z: seam.z - fit.hip.z + .002 * cos(a) };
+    const { proud = .002 } = draft;
+    column.seam = { x: seam.x + proud * sin(a), z: seam.z - fit.hip.z + proud * cos(a) };
     draft.waist.forEach(([d, lift, color], j) => {
       const t = d / start, p = top.clone().lerp(seam, t);
       p.x += lift * sin(a);
@@ -211,6 +212,32 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
     return v;
   }
   return { rows, columns, point, edge, details() {} };
+}
+
+// Cloth that is cut in one with the bodice shows no seam at the waist: let the
+// light turn evenly from the hem of the bodice into the skirt.
+const seamDepth = .07;
+function evenSeam({ attributes: { position, normal } }, rim, rows, { geometry }) {
+  const { position: cloth, normal: lit } = geometry.attributes, p = new Vector3(), q = new Vector3();
+  const hem = rim.map(({ a, id }) => {
+    p.fromBufferAttribute(position, id);
+    let best = 0, least = Infinity;
+    for (let i = 0; i < cloth.count; i++) {
+      const d = abs(cloth.getY(i) - p.y) < .004 ? p.distanceToSquared(q.fromBufferAttribute(cloth, i)) : Infinity;
+      if (d < least) { least = d; best = i; }
+    }
+    normal.copyAt(id, lit, best);
+    return { a, n: new Vector3().fromBufferAttribute(lit, best) };
+  });
+  const even = hem.map(({ a }) => hem.reduce((sum, v) => sum.addScaledVector(v.n, max(0, .16 + cos(v.a - a) - 1)), new Vector3()).normalize());
+  hem.forEach((v, k) => v.n = even[k]);
+  const below = rows.pop();
+  for (const [k, { a, id: last }] of below.entries()) {
+    const j = hem.findIndex(v => v.a > a), b = hem[max(0, j)], c = hem.at(max(0, j) - 1), way = b.a - c.a + (b.a < c.a ? turn : 0);
+    p.copy(c.n).lerp(b.n, way ? (a - c.a + (a < c.a ? turn : 0)) / way : 0);
+    q.fromBufferAttribute(normal, last);
+    for (const row of rows) normal.setXYZ(row[k].id, ...p.clone().lerp(q, smoothstep(row[k].d, 0, below[k].d)).normalize());
+  }
 }
 
 const patternMain = rows => rows.flat().find(v => v.color)?.color ?? new Color('#777777');
@@ -275,6 +302,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // Sew to one waist. Below the sash the two fronts have independent
   // free edges. Share their final pinned stitch, then overlap the panels.
   let previous;
+  const seams = [];
   for (const [n, row] of rows.entries()) {
     if (n % 6 === 5) yield;
     const current = [];
@@ -294,6 +322,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
       else indices.push(a, c, b, b, c, d);
     }
     previous = current;
+    if (draft.whole && row[0].d < seamDepth) seams.push(current.map(v => ({ ...v, d: row[0].d })));
   }
   yield;
   // Fastenings and appliqués share the panel's fit and pose corrections.
@@ -318,6 +347,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   if (wear) styling.wearSkirt(figure, geometry, fit, pattern, wear);
+  if (draft.whole) evenSeam(geometry, rim, seams, figure.lod[level].find(m => m.material.name === 'Garment_top'));
   const mesh = bindGarment(figure, geometry, material, { lod: level });
   yield;
   yield* layGrain(figure, mesh, 'skirt');
@@ -338,7 +368,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
     return depth(i) > fit.rise + fit.thigh - .22 && points[3 * i + 1] > shoes && !arm(i) ? Math.sign(points[3 * i]) : 0;
   }, i => depth(i) > floatOpening);
   yield;
-  motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), bare });
+  motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), whole: draft.whole, bare });
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {
     tuck: i => clamp(depth(i) * .5, 0, .012),
   });

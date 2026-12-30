@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { evaluateClosePose, planClosePose } from 'parametric-human/solvers/close-pose';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
 import { worldPoint } from '../src/math.mjs';
@@ -344,6 +345,92 @@ test('first closing the elbow while seated does not leave a raised coat when sta
 });
 
 const folder = process.env.HUMAN_BASES;
+if (folder && ['female', 'male'].every(f => existsSync(join(folder, f + '_base.glb')))) {
+  // Midway out of the seat both forearms have turned to take the
+  // helper's hands. The two jackets used to buckle in different places.
+  const rising = async (top, family) => {
+    const other = family === 'male' ? 'female' : 'male';
+    const helper = assembleHuman(await loadHuman(join(folder, other + '_base.glb')), {
+      level: 'live', wardrobe: ['henley', 'bomber_jacket', 'jeans', 'derby'],
+    });
+    release(helper);
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      level: 'live', age: 33, wardrobe: ['oxford_shirt', top, 'trousers', 'derby'],
+    });
+    release(figure);
+    const plan = planClosePose(helper, figure, { kind: 'assisted_rise', at: { yaw: 180 } });
+    evaluateClosePose(plan, plan.duration / 2);
+    figure.root.updateMatrixWorld(true);
+    return figure;
+  };
+
+  test('the leather sleeve follows the upper arm without a ledge over the ribs on rising', async () => {
+    const figure = await rising('biker_jacket', 'female');
+    const mesh = figure.lod[0].find(m => m.material.name === 'Garment_outerwear');
+    const shoulder = worldPoint(figure.bones.upperarm_r);
+    const along = worldPoint(figure.bones.lowerarm_r).sub(shoulder).normalize();
+    const below = new Vector3(1, 0, 0).cross(along).normalize(), point = new Vector3();
+    // Take the outer slice through the right shoulder, clear of the ribs.
+    // In profile the old underarm jutted down nearly twice as far as
+    // the underside of the sleeve just beyond it.
+    let underarm = 0, biceps = 0;
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).sub(shoulder);
+      const t = point.dot(along);
+      if (point.x > .012 || point.length() > .23 || t <= .045 || t >= .18) continue;
+      if (t < .135) underarm = Math.max(underarm, point.dot(below));
+      else biceps = Math.max(biceps, point.dot(below));
+    }
+    assert.ok(underarm > 0 && underarm < 1.4 * biceps, 'underarm jutting out below the sleeve');
+  });
+
+  test('the zipped jacket turns in one arc across the point of the elbow on rising', async () => {
+    const figure = await rising('jacket', 'male'), { mesh, patch } = sleeve(figure);
+    const elbow = worldPoint(figure.bones.lowerarm_r);
+    const upper = worldPoint(figure.bones.upperarm_r).sub(elbow).normalize();
+    const lower = worldPoint(figure.bones.hand_r).sub(elbow).normalize();
+    const hinge = upper.clone().cross(lower).normalize(), along = lower.clone().sub(upper).normalize();
+    const outside = lower.add(upper).normalize().negate();
+    const points = Array.from(patch, i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(elbow));
+    // The lining spans the hollow between biceps and forearm. Losing
+    // the depth at the point leaves a second knob on the forearm.
+    const tip = Math.max(...points.filter(p => Math.abs(p.dot(along)) < .016).map(p => p.dot(outside)));
+    const width = t => {
+      const row = points.filter(p => Math.abs(p.dot(along) - t) < .012).map(p => p.dot(hinge));
+      assert.ok(row.length, 'missing sleeve beside the elbow');
+      return Math.max(...row) - Math.min(...row);
+    };
+    const radius = (width(-.06) + width(.06)) / 4;
+    assert.ok(tip > .9 * radius, 'pinched between two bulges');
+  });
+
+  test('the wrap dress covers the inside of a bent elbow in a dance hold', async () => {
+    const partner = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), {
+      level: 'live', heightScale: 1.06, wardrobe: ['oxford_shirt', 'blazer', 'chinos', 'derby'],
+    });
+    release(partner);
+    const figure = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
+      level: 'live', age: 34, heightScale: .92, wardrobe: ['wrap_dress', 'derby'],
+    });
+    release(figure);
+    // The hand rests on the partner's shoulder. Its turn brings the inside
+    // of the forearm against a fold that a simple hinge bend can miss.
+    const plan = planClosePose(partner, figure, { kind: 'dance_hold' });
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      const skin = meshes.filter(m => m.material.name === 'Human_skin');
+      const sleeve = meshes.filter(m => m.material.name === 'Garment_top');
+      for (const time of [.3, .6]) {
+        evaluateClosePose(plan, plan.duration * time);
+        figure.root.updateMatrixWorld(true);
+        const elbow = worldPoint(figure.bones.lowerarm_l);
+        const crook = (_, ids, face) => face.some(p => p.distanceTo(elbow) < .115);
+        assert.ok(!firstCrossing(skin, sleeve, { includeA: crook }), 'bare elbow at ' + time + ' on level ' + level);
+      }
+    }
+  });
+}
+
 for (const family of ['male', 'female']) {
   const file = folder && join(folder, family + '_base.glb');
   if (!file || !existsSync(file)) continue;
