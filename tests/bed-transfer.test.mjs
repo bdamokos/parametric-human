@@ -109,7 +109,7 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
     }
   });
 
-  await t.test('the shins stay apart on the side, where the head hangs no more than a hand above the mattress', () => {
+  await t.test('the shins stay apart on the side', () => {
     const shin = s => {
       const [knee, ankle, toes] = ['calf_', 'foot_', 'ball_'].map(name => at(human, name + s));
       return Array.from({ length: 13 }, (_, i) => i < 9 ? knee.clone().lerp(ankle, i / 8) : ankle.clone().lerp(toes, (i - 8) / 4));
@@ -120,8 +120,6 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
       const apart = Math.min(...shin('l').flatMap(p => right.map(q => p.distanceTo(q))));
       assert.ok(apart > .13, `shins ${apart} m apart at ${time}s`);
     }
-    see(side);
-    assert.ok(gaps(human, plan).bed.head < .1, 'head held up');
   });
 
   await t.test('the lower hand bears on the mattress until the trunk is nearly upright', () => {
@@ -182,6 +180,23 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
     }
     assert.throws(() => plan.evaluate(NaN), /finite/);
   });
+});
+
+// Fails when the head hangs in the air, sinks to the mattress or misses the pillow.
+for (const family of ['female', 'male']) test(`the head of a ${family} rests on the pillow on the back and on either side`, real, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: ['basic_top', 'joggers'] });
+  t.after(() => human.dispose());
+  for (const edgeSide of ['left', 'right']) {
+    const plan = planBedTransfer(human, { motion: 'roll_over', bed: { edgeSide } });
+    for (const time of [0, .9, 1.5, plan.duration]) {
+      plan.evaluate(time);
+      const low = new Vector3(0, Infinity, 0);
+      eachWornPoint(human, (part, x, y, z) => { if (part === 'head' && y < low.y) low.set(x, y, z); });
+      const gap = low.y - plan.pressed(low.x, low.z), kept = (low.y - plan.surface) / plan.pillow.height;
+      assert.ok(gap > -.002 && gap < .008, `${edgeSide}: head ${gap} m off the pillow at ${time}s`);
+      assert.ok(kept > .45 && kept < .97, `${edgeSide}: pillow keeps ${kept} of its height at ${time}s`);
+    }
+  }
 });
 
 test('entry from a seat reaches the same lateral pose as a roll, which can run either way', real, async t => {

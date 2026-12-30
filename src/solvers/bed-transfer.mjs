@@ -1,6 +1,6 @@
 // A transfer is timed in seconds from the back to the side and then the edge.
 // Entry runs that path the other way, with its own descent to the seat.
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { handModel } from '../shared/hand-model.mjs';
@@ -9,11 +9,15 @@ import { bodyCapsules } from './body-capsules.mjs';
 import { clamp, other, sign } from './footstep-plan.mjs';
 import { armChain, solveHandChain } from './hand-ik.mjs';
 import { planLying } from './lying.mjs';
-import { partOf } from './lying-body.mjs';
+import { eachWornPoint, partOf } from './lying-body.mjs';
+import { bed as bedding, bedSurface } from './lying-dent.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
 
+// How far the neck bends down to the pillow on the side, in degrees, and the
+// share of its height that the pillow keeps there. On the back it gives more.
+const TILT = 34, KEEP = .75;
 const lateral = 2.15, seated = 4.45, rise = 4.75;
 const mix = (a, b, t) => a + t * (b - a);
 function ramp(t, a, b) {
@@ -95,7 +99,7 @@ export function planBedTransfer(human, options = {}) {
     throw RangeError('Bed dimensions out of range for this figure');
   const radius = bodyCapsules(human).find(p => p.part === 'pelvis').radius;
   const bottom = surfaces(human, bed);
-  const start = posture === 'supine' ? planLying(human, { arms: 'sides', eyesClosed: false, pillow: false, softness: 0 }).pose : null;
+  let start = null;
   const point = (inset, y, z) => new Vector3(dir * (edge - inset * L), surface + y * L, z * L);
   const hip = () => at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
   const move = delta => {
@@ -237,7 +241,8 @@ export function planBedTransfer(human, options = {}) {
     };
     blend('spine', { lean: 6 + 8 * Math.sin(lift * Math.PI), twist: dir * 18 * (1 - lift), side: -dir * (1 - lift) }, turn);
     joints.pelvis = { twist: dir * (90 * pelvis - rollAngle) };
-    blend('head', { pitch: 12, yaw: dir * (16 * (1 - turn) + 5 * turn * (1 - lift)), tilt: dir * (42 * (1 - lift) - 16 * Math.sin(lift * Math.PI)) }, draw);
+    blend('neck', {}, draw);
+    blend('head', { pitch: 12, yaw: dir * (16 * (1 - turn) + 5 * turn * (1 - lift)), tilt: dir * (TILT * (1 - lift) - 16 * Math.sin(lift * Math.PI)) }, draw);
     for (const side of sides) {
       const s = side[0], near = side === lower;
       const sweep = ramp(t, lateral + (near ? 0 : .08), 2.92);
@@ -304,6 +309,16 @@ export function planBedTransfer(human, options = {}) {
     if (gap < 0) move(new Vector3(0, -gap, 0));
   }
   transfer(lateral, true);
+  // One pillow for the back and the side. It is as high as the side needs.
+  const ground = bedding({ angle: 0 }), head = new Box3(), middle = new Vector3();
+  eachWornPoint(human, (part, x, y, z) => { if (part === 'head') head.expandByPoint(middle.set(x, y, z)); });
+  head.getCenter(middle);
+  const pillow = ground.pillow = { x: middle.x - dir * .1, z: middle.z - .042,
+    height: clamp((head.min.y - surface) / KEEP, .05, .25), length: .46, width: .7 };
+  if (posture === 'supine') {
+    const { height, length, width } = pillow;
+    start = planLying(human, { arms: 'sides', eyesClosed: false, pillow: { height, length, width }, softness: 0 }).pose;
+  }
   if (!roll) {
     transfer(stop[upper], true);
     transfer(stop[lower], true);
@@ -312,6 +327,21 @@ export function planBedTransfer(human, options = {}) {
   const duration = b - a;
   const when = t => back ? b - t : t - a;
   const times = { side: when(lateral), ...!roll && { seat: when(seated) }, ...stand && { chair: when(rise) } };
+  // World height of the bed with its pillow, as the last evaluated moment presses it.
+  let cover;
+  function pressed(x, z) {
+    if (!cover) {
+      const points = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+      eachWornPoint(human, (part, X, Y, Z) => {
+        if (Y - surface > ground.loft(X, Z)) return;
+        points.push([X, Y - surface, Z]);
+        box[0] = Math.min(box[0], X); box[1] = Math.min(box[1], Z);
+        box[2] = Math.max(box[2], X); box[3] = Math.max(box[3], Z);
+      });
+      cover = bedSurface(ground, visit => points.forEach(p => visit(...p, true)), box).pressed;
+    }
+    return surface + cover(x, z);
+  }
   function evaluate(seconds) {
     if (!Number.isFinite(seconds)) throw TypeError('Expected finite seconds');
     const time = clamp(seconds, 0, duration);
@@ -319,6 +349,7 @@ export function planBedTransfer(human, options = {}) {
     // instant by one floating-point step and pick the adjacent phase.
     const t = time === times.side ? lateral : time === times.seat ? seated : time === times.chair ? rise : back ? b - time : a + time;
     let phase;
+    cover = null;
     if (t >= rise) {
       const state = standAt(back ? b - t : t - rise);
       phase = state.phase;
@@ -328,5 +359,5 @@ export function planBedTransfer(human, options = {}) {
     }
     return { time, phase, pelvis: hip() };
   }
-  return { motion, bed, surface, duration, times, evaluate };
+  return { motion, bed, surface, pillow: { ...pillow }, duration, times, evaluate, pressed };
 }
