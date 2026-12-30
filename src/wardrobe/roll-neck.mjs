@@ -1,57 +1,65 @@
 import { MathUtils, Vector3 } from 'three';
-import { worldPoint } from '../math.mjs';
+import { edgeLine, followNeck, neckShape } from './neck-shape.mjs';
 import { neckline } from './shirt-collars.mjs';
 
-const { sin, cos, hypot, PI } = Math;
-const { clamp, smoothstep } = MathUtils;
+const { sin, cos, atan2, exp, max, min, PI } = Math;
+const { lerp } = MathUtils;
 
-// From the seam up along the neck, round the fold and down again outside. Each
-// course: metres out from the ring round the neck, how far it follows that ring
-// and not the seam, its height, and how far it goes along when the edge of the
-// outer leaf comes to lie on the sweater.
-const courses = [
-  [-.004, .15, -.004, 0], [-.004, .62, .000, 0], [-.004, .92, .012, 0], [-.004, .96, .028, 0], [-.002, .96, .040, 0],
-  [.002, .95, .0455, 0], [.007, .94, .046, 0], [.0105, .95, .042, .05], [.0125, .97, .034, .24], [.0135, 1, .022, .56],
-  [.0135, 1, .010, .85], [.0135, 1, .001, 1], [.0105, 1, .002, 1],
-];
+// Up the neck and round the fold: share of the height above the seam and
+// distance from the skin.
+const tube = [[0, .0036], [.2, .0042], [.4, .0038], [.6, .0029], [.8, .0024], [.93, .0024], [.985, .0030], [1, .0046], [.99, .0062], [.95, .0074]];
+// Then down beside it to the hem.
+const fall = 8;
 
-// Knit up from the shoulder seam and turn the fabric over itself.
-// The front dips under the jaw. Wide ribs run around the turn too.
-export function foldedNeck(ctx) {
-  const { grid, level, neck, main, trim } = ctx;
-  const at = neckline(ctx), ribs = level ? 40 : 64, last = courses.length - 1;
-  const room = worldPoint(ctx.figure.bones.head).y - neck.y, drop = clamp(.132 - room, .009, .042);
-  const base = trim.clone().multiplyScalar(.69), hem = main.clone().multiplyScalar(.8);
-  const angle = i => (i / ribs - 1) * PI, away = p => hypot(p.x, p.z - neck.z);
-  function course(a, row) {
-    const [out, share, h] = courses[row], q = at(a, .004, .001), front = cos(a);
-    const r = clamp(hypot(q.x, q.z - neck.z - .018), .067, .079) + out;
-    return q.lerp(new Vector3(r * sin(a), neck.y + h + .013 - front * .014 - drop * smoothstep(front, .05, .91) * (.93 + h * 2),
-      neck.z + .022 + h * .21 + (r + .004) * front), share);
+// The mean over neighbours in a closed row of numbers.
+const blur = (list, width) => list.map((_, i) => {
+  let sum = 0, total = 0;
+  for (let d = -12; d <= 12; d++) {
+    const w = exp(-.5 * (d / width) ** 2);
+    sum += w * list[(i + d + list.length) % list.length];
+    total += w;
   }
-  // Walk down the sweater from below the seam of its neckline until it passes
-  // under the edge. On a deep chest that is further out than the ring.
-  const rests = Array.from({ length: 2 * ribs }, (_, i) => {
-    const a = angle(i), edge = course(a, last - 1), r = away(edge);
-    const miss = p => Math.min(r - away(p), p.y - edge.y);
-    let p = at(a, .034, .005), short = miss(p);
-    for (let d = .038; short > 0 && d < .075; d += .004) {
-      const next = at(a, d, .005), left = miss(next);
-      p = left < 0 ? p.lerp(next, short / (short - left)) : next;
-      short = left;
-    }
-    return { out: Math.max(-.006, away(p) - r), up: p.y - edge.y };
+  return sum / total;
+});
+// The highest of the neighbours in such a row.
+const highest = (list, reach) => list.map((_, i) => max(...Array.from({ length: 2 * reach + 1 }, (_, k) => list[(i + k - reach + list.length) % list.length])));
+
+// A ribbed tube knitted up from the neck seam. It lies on the neck of the
+// wearer up to a finger below the jaw, then turns over itself and hangs close
+// to the neck down to its foot, clear of the shoulders. A short neck gets a
+// lower collar, not one inside the chin.
+export function foldedNeck(ctx) {
+  const { grid, level, main, trim, figure, body, neck } = ctx;
+  const at = neckline(ctx, true), shape = neckShape(figure, body), ribs = level ? 40 : 64, wide = level ? 3 : 5;
+  const front = at(0, 0, 0).y, back = at(PI, 0, 0).y;
+  const top = edgeLine(shape, { front: front + .054, back: back + .046, room: .011, floor: a => at(a, 0, 0).y + .024 });
+  const base = trim.clone().multiplyScalar(.69), hem = main.clone().multiplyScalar(.8), last = tube.length + fall + 1;
+  // The ribs run straight down: the place on the seam under one of them.
+  const stations = Array.from({ length: 2 * ribs }, (_, i) => {
+    const a = (i / ribs - 1) * PI, { x, z } = shape.at(a, at(a, 0, 0).y, .010), below = atan2(x, z - neck.z);
+    return { a, below, seam: at(below, 0, 0) };
   });
-  const rest = (i, key) => [-2, -1, 0, 1, 2].reduce((sum, k) => sum + rests.at((i + k) % rests.length)[key] / 5, 0);
-  const edges = Array.from({ length: 2 * ribs + 1 }, (_, i) => ({ out: rest(i, 'out'), up: rest(i, 'up') }));
-  // The inside of the fold is the side one sees next to the neck.
-  for (const [from, to, under] of [[0, 4, true], [4, last, false]]) grid(2 * ribs, to - from, (u, v) => {
-    const i = Math.round(u * 2 * ribs), row = from + Math.round(v * (to - from)), a = angle(i), p = course(a, row), share = courses[row][3];
-    const out = edges[i].out * share + (i % 2 ? -.0007 : .0007);
-    return p.set(p.x + out * sin(a), p.y + edges[i].up * share, p.z + out * cos(a));
-  }, (u, v) => {
-    const row = from + Math.round(v * (to - from));
-    if (row < 2) return base;
+  const ups = blur(stations.map(({ a, seam }) => max(top(a), seam.y + .012)), level ? 2 : 3);
+  // The hem runs evenly along the seam, and as far out as the foot of the tube needs.
+  const hems = blur(highest(stations.map(({ seam }) => seam.y), wide - 1), .8 * wide).map((y, i) => min(y, ups[i] - .010));
+  const outs = blur(highest(stations.map(({ seam }) => max(.0095, .7 * shape.off(seam) + .0055)), wide), wide);
+  const columns = [...stations, stations[0]].map(({ a, below, seam }, i) => {
+    const k = i % stations.length, up = ups[k], wall = tube.map(([share, off]) => shape.at(a, lerp(seam.y, up, share), off));
+    const from = wall.at(-1), foot = shape.at(a, hems[k], outs[k]), out = new Vector3(sin(a), 0, cos(a));
+    const outer = Array.from({ length: fall }, (_, n) => {
+      const w = (n + 1) / fall;
+      return from.clone().lerp(foot, w).addScaledVector(out, .0014 * sin(PI * w));
+    });
+    wall[0].lerp(at(below, 0, -.0008), .5);
+    return [at(below, .008, -.0012), ...[...wall, ...outer].map(p => p.addScaledVector(out, i % 2 ? -.0002 : .0002)), foot.clone().addScaledVector(out, -.003).setY(foot.y + .0015)];
+  });
+  // The fold shows its outer side on both layers.
+  grid(2 * ribs, last, (u, v) => columns[Math.round(u * 2 * ribs)][Math.round(v * last)], (u, v) => {
+    const row = Math.round(v * last);
+    if (!row) return base;
     return (row === last ? hem : main).clone().multiplyScalar(1 + .055 * cos(2 * PI * ribs * u));
-  }, { under });
+  }, { shown: tube.length });
 }
+
+// The collar bends with the neck inside it.
+export const fitNeck = (details, ctx) => followNeck(details, ctx, .008, .02);

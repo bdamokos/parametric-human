@@ -4,8 +4,9 @@
 // depth: less light reaches the strands below its surface.
 import { motionShader } from '../shared/hair-motion.mjs';
 import {
-  CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
+  CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshDepthMaterial, MeshDistanceMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
 } from 'three';
+import { edgeOf, rootShader } from './edge.mjs';
 import { atlas, WARMTH } from './fibres.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
@@ -93,6 +94,19 @@ const parting = `
 // edge is then as dense as with sixteen times as many pixels.
 const EDGE = '.33';
 
+// Leave out the hairs of a card that have not started yet.
+function startHairs(shader) {
+  shader.vertexShader = 'attribute vec3 rooted;\nvarying vec3 vRooted;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
+  shader.fragmentShader = 'varying vec3 vRooted;\n' + rootShader + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+      vec2 startTexel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
+      float startLanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
+      if ( vRooted.x > 0.0 ) {
+        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        diffuseColor.a *= hairStarted( rank, startLanes, smoothstep( 1.0, 4.0, max( startTexel.x, .1 * startTexel.y ) ), vRooted );
+      }
+      #include <alphatest_fragment>`);
+}
+
 function compile(shader) {
   const { flow, width, under, motion, white, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
@@ -137,6 +151,7 @@ function compile(shader) {
         diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
       }`);
   }
+  if (flow) startHairs(shader);
   if (motion) {
     Object.assign(shader.uniforms, motion);
     shader.uniforms.hairShade = { value: shadeOf(light) };
@@ -178,9 +193,11 @@ function compile(shader) {
     .replace('#include <alphatest_fragment>', `
       #ifdef USE_ALPHATEST
         #ifdef HAIR_EDGE
-          diffuseColor.a *= ${EDGE};
+          diffuseColor.a *= mix( ${EDGE}, 1.0, ${flow ? 'vRooted.z' : '0.0'} );
           if ( diffuseColor.a < .02 ) discard;
         #elif defined( ALPHA_TO_COVERAGE )
+          // At the edge only the core of a strand is solid. The rest is blended.
+          ${flow ? 'diffuseColor.a = mix( diffuseColor.a, smoothstep( .55, .95, diffuseColor.a ), vRooted.z );' : ''}
           diffuseColor.a = saturate( diffuseColor.a * 1.45 - .02 );
           if ( diffuseColor.a < .03 ) discard;
         #else
@@ -199,7 +216,8 @@ function compile(shader) {
       normal += 1.7 * hairInside * hairView;
       normal = normalize( normal - smoothstep( .0, .3, hairInside ) * min( 0.0, dot( normal, hairUp ) ) * hairUp );
       vec3 nonPerturbedNormal = normal;
-      hairOpen = vOpen;
+      // Hairs that start at the edge lie on the skin, not on other hair.
+      hairOpen = vOpen${flow ? ' * ( 1.0 - .7 * vRooted.x )' : ''};
       hairTone = .7;
       hairStrand = normalize( vStrand );
       ${flow ? `
@@ -245,11 +263,24 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
   }), { flow, width, reflection, kind, parted: studio }));
 }
 
+// The shadow of the cards of `mesh`, without the hairs that have not started and the
+// single ones at the edge, which hide next to no light. On a fair skin they would show
+// as a dark comb in front of the hairline.
+function castStarted(shader) {
+  startHairs(shader);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', 'if ( vRooted.z > .2 ) discard;\n#include <alphatest_fragment>');
+}
+export function shadeStarted(mesh, { userData }, own) {
+  userData.casts ??= [new MeshDepthMaterial(), new MeshDistanceMaterial()].map(material => own(Object.assign(material, { onBeforeCompile: castStarted, customProgramCacheKey: () => 'hair started' })));
+  [mesh.customDepthMaterial, mesh.customDistanceMaterial] = userData.casts;
+}
+
 // A pixel has a few samples only, which show the thin hairs at an edge as a
 // screen of dots. So the strands are drawn once more, blended into the samples
 // that they left open. They leave no depth behind, and those of a head are of one
-// tone, so their order does not matter. `mesh` keeps the layer as a child.
-export function soften(mesh, fibres, own) {
+// tone, so their order does not matter. `mesh` keeps the layer as a child. It
+// covers the strands at the hairline, or with `all` those of the whole outline.
+export function soften(mesh, fibres, own, all) {
   const { userData } = fibres;
   if (!userData.edge) {
     const { name, color, map, roughness, side, vertexColors } = fibres;
@@ -260,14 +291,18 @@ export function soften(mesh, fibres, own) {
     userData.edge.color = color;
     userData.edge.defines.HAIR_EDGE = '';
   }
-  const layer = mesh.isSkinnedMesh ? new SkinnedMesh(mesh.geometry, userData.edge) : new Mesh(mesh.geometry, userData.edge);
+  const pick = all ? geometry => geometry : edgeOf(own), first = pick(mesh.geometry);
+  if (!first.index.count) return;
+  const layer = mesh.isSkinnedMesh ? new SkinnedMesh(first, userData.edge) : new Mesh(first, userData.edge);
   layer.name = mesh.name + '_edge';
   layer.receiveShadow = true;
   layer.frustumCulled = false;
   layer.raycast = () => {};
   layer.userData = { again: true, contact: false };
+  // For a page that has every mesh cast a shadow.
+  if (userData.casts) [layer.customDepthMaterial, layer.customDistanceMaterial] = userData.casts;
   // It follows whatever is done to the strands.
-  Object.defineProperty(layer, 'geometry', { get: () => mesh.geometry, set() {} });
+  Object.defineProperty(layer, 'geometry', { get: () => pick(mesh.geometry), set() {} });
   if (mesh.isSkinnedMesh) for (const name of ['skeleton', 'bindMatrix', 'bindMatrixInverse', 'bindMode']) Object.defineProperty(layer, name, { get: () => mesh[name], set() {} });
   let version;
   layer.onBeforeRender = () => {

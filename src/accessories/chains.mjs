@@ -3,7 +3,7 @@
 // degrees of lean it goes over to the solved chain, on a small skeleton of its
 // nodes, and it goes back when the figure stands up.
 import { Bone, Group, MathUtils, Matrix4, Quaternion, Skeleton, Uint16BufferAttribute, Float32BufferAttribute, BufferGeometry, Vector3 } from 'three';
-import { hangingFor } from '../shared/hung.mjs';
+import { hangingFor } from '../shared/hanging.mjs';
 
 const { clamp, degToRad, smoothstep } = MathUtils;
 

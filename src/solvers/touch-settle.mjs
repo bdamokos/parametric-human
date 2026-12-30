@@ -272,6 +272,8 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
   };
   // Beside a folded joint a point outside can look sunk.
   const sunk = (i, face, gap) => gap > -.0005 || sits(skin, i, other(face));
+  // Hair keeps fingers off the head, so there they only follow what is close.
+  const fingersReach = parts.some(part => part.kind === 'hair') ? [.03] : [.03, .06];
   poseSkin(skin, values);
   contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { held[pair(i, face)] = Math.max(held[pair(i, face)], -gap); }, { palm: false });
   // How far the hand is past what is allowed: into the surface, into itself.
@@ -358,7 +360,8 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       const own = patch(skin, item.patch);
       patchPoint(skin, own, pa).applyQuaternion(at.q).add(at.p);
       let best = null;
-      for (const part of parts) if (part.kind === 'skin' || part.kind === 'cloth') if (nearest(part, pa.x, pa.y, pa.z, .03) && (!best || found.gap < best.gap)) best = { gap: found.gap, point: new Vector3(found.x, found.y, found.z), normal: new Vector3(found.nx, found.ny, found.nz) };
+      // A finger past the round of a shoulder looks further, or it alone would stay straight.
+      for (const far of fingersReach) if (!best) for (const part of parts) if (part.kind === 'skin' || part.kind === 'cloth') if (nearest(part, pa.x, pa.y, pa.z, far) && (!best || found.gap < best.gap)) best = { gap: found.gap, point: new Vector3(found.x, found.y, found.z), normal: new Vector3(found.nx, found.ny, found.nz) };
       if (best) target(own, best.point, best.normal, 0, (item.weight ?? 1) / .004 ** 2, 0, item.face ?? .15);
     }
     const near = [];

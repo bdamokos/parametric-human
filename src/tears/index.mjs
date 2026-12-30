@@ -5,7 +5,6 @@ import { wholeGlint } from '../optics/conditions/glint.mjs';
 import { layEye, liveEyes } from '../optics/conditions/layer.mjs';
 import { redden } from '../optics/conditions/redden.mjs';
 import { definePlugin } from '../plugins.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { skinFields } from '../skin/fields.mjs';
 import { noseTip, tearPaths } from './path.mjs';
 import { dry, planTracks, readTears } from './plan.mjs';
@@ -25,7 +24,6 @@ export const crying = (options = {}) => {
   return definePlugin({
     id: 'crying', needs: ['skin', 'optics'],
     install({ figure }) {
-      adultsOnly(figure, 'Crying');
       const body = figure.lod[0].find(mesh => mesh.name === 'LOD0_body' && skinFields(mesh).place), { eyes } = figure.meta;
       const rich = body && eyes && figure.skin?.extend, weights = rich && [...body.morphTargetInfluences];
       const eyesRed = redden(figure), live = liveEyes(figure);

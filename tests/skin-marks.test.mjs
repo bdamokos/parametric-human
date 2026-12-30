@@ -7,8 +7,9 @@ import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
+import { skin as skinFeature } from '../src/features/skin.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
-import { BLOODY, PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { BLOODY, PARTS, layerTexture, skinLayers, skinSurface, vertexPaint } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
@@ -65,6 +66,13 @@ test('only a recipe that names healed self-harm scars gets them, on an adult', (
   assert.throws(() => assembleHuman(child, { skin }, { registry: { variant() {}, get: () => ({ stage: 'child' }) } }), /adult/);
 });
 
+// The same check runs for children and teenagers. A young raised scar is red, as a wound is.
+test('a raised scar is for adults', () => {
+  const asked = { skin: { marks: [{ id: 'raised_scar', at: 'forearm' }] } };
+  skinFeature.read.marks({ ...asked, age: 30 }, { adult: true });
+  for (const [age, adult] of [[8, false], [16, false], [16, true]]) assert.throws(() => skinFeature.read.marks({ ...asked, age }, { adult }), { name: 'RangeError', message: 'raised_scar is for adult figures' });
+});
+
 const folder = process.env.HUMAN_BASES;
 if (folder) test('veins and marks on a real base', async t => {
   const base = await loadHuman(join(folder, 'male_base.glb')), human = assembleHuman(base, { level: 'live' });
@@ -88,6 +96,44 @@ if (folder) test('veins and marks on a real base', async t => {
     assert.notDeepEqual(hands(1).slice(0, 30), hands(-1).slice(0, 30));
     assert.ok(veinLines(surface, { amount: .15, seed: 1 }).length < one.length / 2);
     for (const { points } of one) for (let i = 1; i < points.length; i++) assert.ok(points[i].distanceTo(points[i - 1]) < .025);
+  });
+  // One straight stroke down the side of the face reads as a drawn line.
+  await t.test('the veins at the temple wind and fork', () => {
+    for (let seed = 1; seed <= 12; seed++) for (const way of [1, -1]) {
+      const { point } = frameAt(surface, way > 0 ? 'temple_l' : 'temple_r'), found = veinLines(surface, { amount: 1, seed }).map(({ points }) => points).filter(points => points.some(p => p.distanceTo(point) < .03));
+      const long = points => points.slice(1).reduce((sum, p, i) => sum + p.distanceTo(points[i]), 0), [main] = found.toSorted((a, b) => long(b) - long(a));
+      assert.ok(found.some(points => points !== main && Math.min(...main.map(p => p.distanceTo(points[0]))) < .003), `person ${seed} has no fork`);
+      // How often the line changes from a bend to the left to one to the right, over chords of 6 mm.
+      const { n } = frameAt(surface, main[main.length >> 1]), bends = [];
+      for (let i = 4; i + 4 < main.length; i++) bends.push(main[i].clone().sub(main[i - 4]).normalize().cross(main[i + 4].clone().sub(main[i]).normalize()).dot(n));
+      const clear = bends.filter(x => Math.abs(x) > .12);
+      assert.ok(clear.some(x => x > 0) && clear.some(x => x < 0), `person ${seed}: ${bends.map(x => x.toFixed(2))}`);
+    }
+  });
+  // Paint taken at the vertices alone misses a patch that lies between them, or doubles it.
+  await t.test('a patch keeps its place and size on the far version of the body', () => {
+    const coarse = human.lod[1].find(m => m.material.name === 'Human_skin'), far = skinSurface(coarse, coarse.skeleton), { points, index } = far, corner = i => new Vector3().fromArray(points, 3 * i);
+    for (const radius of [.018, .025]) for (const name of ['cheek_l', 'forehead', 'forearm_r', 'back_of_hand_l', 'shin_l', 'neck_r', 'belly']) {
+      const { point } = frameAt(far, name), inside = p => Math.hypot(p[0] - point.x, p[1] - point.y, p[2] - point.z) < radius;
+      const colour = new Float32Array(points.length).fill(1), wanted = [0, new Vector3()], drawn = [0, new Vector3()];
+      vertexPaint(far, [{ spots: [[...point.toArray(), radius]], paint: (p, n, out) => { if (inside(p)) out[0] += 1; } }], colour, [0, 0, 0], [1, 1, 1]);
+      for (let f = 0; f < index.count; f += 3) {
+        const ids = [0, 1, 2].map(k => index.getX(f + k)), [a, b, c] = ids.map(corner), area = b.clone().sub(a).cross(c.clone().sub(a)).length() / 200;
+        if (a.distanceTo(point) > .15) continue;
+        // The amount of paint and where its middle lies, asked for and drawn.
+        for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+          let [u, v] = [(i + .5) / 10, (j + .5) / 10];
+          if (u + v > 1) [u, v] = [1 - u, 1 - v];
+          const p = a.clone().multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v), given = 1 - (colour[3 * ids[0]] * (1 - u - v) + colour[3 * ids[1]] * u + colour[3 * ids[2]] * v);
+          for (const [sum, amount] of [[wanted, inside(p.toArray()) ? 1 - Math.exp(-1) : 0], [drawn, given]]) {
+            sum[0] += area * amount;
+            sum[1].addScaledVector(p, area * amount);
+          }
+        }
+      }
+      const share = drawn[0] / wanted[0], moved = 1000 * drawn[1].divideScalar(drawn[0] || 1).distanceTo(wanted[1].divideScalar(wanted[0]));
+      assert.ok(share > .8 && share < 1.35 && moved < 7, `${name}, ${2000 * radius} mm: ${share.toFixed(2)} of the paint, ${moved.toFixed(1)} mm away`);
+    }
   });
   await t.test('everything at once fits the shader and stays in range', () => {
     const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin, apex: side => ({ point: human.chest.middle(side), down: 60 }) }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
@@ -232,6 +278,40 @@ if (folder) test('marks and plasters show on the figure', async t => {
     assert.ok(bcg.dents <= 6 && bcg.low < -.12, JSON.stringify(bcg));
     assert.ok(smallpox.dents === 1 && smallpox.low < 2 * bcg.low && smallpox.top < .4, JSON.stringify(smallpox));
     assert.ok(stamp.dents >= 10 && stamp.dents <= 18, JSON.stringify(stamp));
+  });
+  // It healed long ago, and yet it stands up from the skin. An ordinary scar of that age is flat.
+  await t.test('a raised scar stays raised and keeps to its wound', () => {
+    const profile = id => {
+      const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, at: 'forearm', side: 'left', size: 60, months: 72, strength: 1 }] }).marks, { seed: 4, skin: { melanin: 1.2, blood: .25 } }), { x, y } = frameAt(surface, 'forearm_l'), out = new Float64Array(9), at = (a, b) => {
+        out.fill(0);
+        paint(point.clone().addScaledVector(x, .001 * a).addScaledVector(y, .001 * b).toArray(), n.toArray(), out);
+        return 1000 * out[3];
+      };
+      return { top: Math.max(...Array.from({ length: 41 * 21 }, (_, i) => at((i % 21 - 10) / 2, 2 * Math.floor(i / 21) - 40))), beside: Math.max(...[-12, 12].flatMap(a => [-20, 0, 20].map(b => at(a, b)))), beyond: Math.max(at(0, 36), at(0, -36)) };
+    };
+    const raised = profile('raised_scar'), flat = profile('surgical_scar');
+    assert.ok(raised.top > .8 && raised.top < 2.5 && flat.top < .1, JSON.stringify([raised, flat]));
+    assert.ok(Math.abs(raised.beside) + Math.abs(raised.beyond) < .02, JSON.stringify(raised));
+  });
+  // Burns on dark skin came out as sharp blotches under a net of drawn lines, and keloids shone like wet pebbles.
+  await t.test('a healed burn is calm and soft on dark skin, and a keloid is not wet', () => {
+    const { x, y } = frameAt(surface, 'forearm_l'), skin = { melanin: 3, blood: .25 }, across = 101;
+    for (const seed of [1, 2, 3, 4]) {
+      const [burn, keloid] = [['burn_scar', 70, { months: 60 }], ['keloid', 34, {}]].map(([id, size, more]) => {
+        const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, at: 'forearm', side: 'left', size, strength: 1, seed, ...more }] }).marks, { seed, skin });
+        return Array.from({ length: across ** 2 }, (_, i) => {
+          const out = new Float64Array(9);
+          paint(point.clone().addScaledVector(x, .001 * (i % across - 50)).addScaledVector(y, .001 * (Math.floor(i / across) - 50)).toArray(), n.toArray(), out);
+          return out;
+        });
+      });
+      const inside = burn.filter(out => out[5] > .98).map(out => out[0]), mean = inside.reduce((sum, v) => sum + v) / inside.length;
+      const mottled = Math.sqrt(inside.reduce((sum, v) => sum + (v - mean) ** 2, 0) / inside.length) / skin.melanin;
+      const steep = Math.max(...burn.map((out, i) => i % across ? 1000 * Math.abs(out[3] - burn[i - 1][3]) : 0)), shine = Math.max(...keloid.map(out => out[4]));
+      assert.ok(inside.length > 400 && mottled > .03 && mottled < .13, `seed ${seed}: the melanin of a burn varies by ${mottled.toFixed(2)} of the skin's`);
+      assert.ok(steep > .05 && steep < .35, `seed ${seed}: the cords of a burn rise ${steep.toFixed(2)} mm in one`);
+      assert.ok(shine > .15 && shine < .45, `seed ${seed}: a keloid shines by ${shine.toFixed(2)}`);
+    }
   });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {

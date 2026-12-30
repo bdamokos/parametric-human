@@ -101,8 +101,9 @@ function tieWork({ around, pick, smoothstep }) {
           if (o < 0 || d < apart[o]) o = n;
         }
       }
-      // Past the end of the net the nearest stitch is one that never moves.
-      if (many < 3 || hold[o] > .999) continue;
+      // Past the end of the net the nearest stitch is one that never moves. The
+      // middle does not move either, but what lies beside it leads up to it.
+      if (many < 3 || hold[o] > .999 && abs(points[3 * o]) > .02) continue;
       const origin = o;
       o *= 3;
       const off = (x - points[o]) * normal[o] + (y - points[o + 1]) * normal[o + 1] + (z - points[o + 2]) * normal[o + 2];
