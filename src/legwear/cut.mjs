@@ -1,4 +1,5 @@
 import { Matrix3, Matrix4, Mesh, Vector3 } from 'three';
+import { baseGeometry } from '../shared/own-geometry.mjs';
 
 // The knit stands .4 mm off the skin, so a third of that needs no answer.
 const LEAST = .00012;
@@ -7,7 +8,7 @@ const LEAST = .00012;
  * through faces. In a bent hip a point on such a cut turns with weights of its own and sinks into the skin. */
 export function followCuts(mesh, body, cuts) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton;
-  const { position: skin, skinIndex: joints, skinWeight: weights } = body.geometry.attributes;
+  const { skinIndex: joints, skinWeight: weights } = body.geometry.attributes;
   const used = [], places = new Map(), saved = [];
   const place = bone => {
     if (!places.has(bone)) places.set(bone, used.push({ bone, matrix: new Matrix4() }) - 1);
@@ -31,14 +32,17 @@ export function followCuts(mesh, body, cuts) {
   }).filter(({ by }) => by.some(({ a, b, own }) => Math.abs(a - own) + Math.abs(b - own) > 1e-5));
   const from = new Vector3(), to = new Vector3(), target = new Vector3(), back = new Matrix3(), turn = new Array(9);
   const ends = parts.flatMap(({ a, b }) => [a, b]), known = new Float32Array(3 * ends.length);
-  let shaped, version;
-  // The body changes shape far less often than it moves. The knees write to the same skin, away from the cuts.
-  function same(now) {
+  let shaped, skin, version;
+  // The body changes shape far less often than it moves. The knees write to the skin or to a copy of it, mostly away
+  // from the cuts.
+  function same(now, last) {
     if (!shaped || shaped.some((value, k) => value !== now[k])) return false;
-    return version === skin.version || ends.every((i, k) => skin.getX(i) === known[3 * k] && skin.getY(i) === known[3 * k + 1] && skin.getZ(i) === known[3 * k + 2]);
+    return skin === last && version === skin.version || ends.every((i, k) => skin.getX(i) === known[3 * k] && skin.getY(i) === known[3 * k + 1] && skin.getZ(i) === known[3 * k + 2]);
   }
   function prepare() {
-    const { morphTargetInfluences: now = [] } = body, still = same(now);
+    const { morphTargetInfluences: now = [] } = body, last = skin;
+    skin = baseGeometry(body.geometry).attributes.position;
+    const still = same(now, last);
     version = skin.version;
     if (still) return;
     shaped = [...now];
@@ -88,6 +92,42 @@ export function followCuts(mesh, body, cuts) {
         saved.push({ i, x: px, y: py, z: pz });
         position.setXYZ(i, px + shift.x, py + shift.y, pz + shift.z);
       }
+      return saved.length > 0;
+    },
+  };
+}
+
+/** A stocking that ends below the knee goes along where a bent knee pushes the calf and the thigh out of one another. */
+export function followCalf(mesh, body, { stitches, cuts }) {
+  const { position } = mesh.geometry.attributes, points = cuts.slice(), saved = [], known = new Set();
+  stitches.forEach((i, a) => {
+    if (i < 0 || known.has(i)) return;
+    known.add(i);
+    points.push({ i, a, b: a, t: 0 });
+  });
+  // The knees give the skin points of its own when they first bend far. Clothes draw in the skin at
+  // their edges, which the knit does not follow.
+  const skin = () => {
+    const { attributes, userData } = baseGeometry(body.geometry);
+    return userData.fullPosition ?? attributes.position;
+  };
+  const place = (now, { a, b, t }, out) => out.fromBufferAttribute(now, a).lerp(other.fromBufferAttribute(now, b), t);
+  const other = new Vector3(), move = new Vector3(), first = skin(), before = points.map(point => place(first, point, new Vector3()));
+  return {
+    reset() {
+      const moved = saved.length > 0;
+      for (const { i, x, y, z } of saved) position.setXYZ(i, x, y, z);
+      saved.length = 0;
+      return moved;
+    },
+    apply() {
+      const now = skin();
+      points.forEach((point, k) => {
+        if (place(now, point, move).sub(before[k]).lengthSq() < 1e-12) return;
+        const { i } = point, x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+        saved.push({ i, x, y, z });
+        position.setXYZ(i, x + move.x, y + move.y, z + move.z);
+      });
       return saved.length > 0;
     },
   };

@@ -8,7 +8,7 @@ import { isAdult } from '../shared/grown.mjs';
 import { legsOf } from '../shared/seated.mjs';
 import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
-import { followCuts } from './cut.mjs';
+import { followCuts, followCalf } from './cut.mjs';
 import { kneeFold } from './knee.mjs';
 import { compressBand, fittedShell } from './shell.mjs';
 
@@ -72,7 +72,7 @@ function part(id, pattern) {
             mesh.frustumCulled = false;
             addMesh(mesh, { lod: level });
             mesh.visible = body.visible;
-            const fold = kneeFold(mesh, legs, coversKnee ? { mesh: body, stitches: shell.stitches } : null);
+            const fold = coversKnee ? kneeFold(mesh, legs, { mesh: body, stitches: shell.stitches }) : followCalf(mesh, body, shell);
             const cuts = followCuts(mesh, body, shell.cuts);
             const stretch = stretchOf(figure, mesh, denier, shell.welt);
             const redraw = () => {
