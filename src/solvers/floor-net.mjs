@@ -34,7 +34,7 @@ const CAUGHT = .07, OFF = .022;
 const REACH = .16;
 // How steeply cloth comes up beside a hand that presses it down, and how near it is
 // right under it.
-const SLOPE = 1.2, UNDER = .009;
+const SLOPE = 1.2, UNDER = .009, MORE = .008;
 // How little cloth beside a hand faces away from the leg.
 const HANGS = .1;
 // How high cloth is that lies on the floor, how near a hand that lies on it, and how
@@ -894,9 +894,11 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       const o = 3 * n, a = offset[o] * (1 - .8 * crushed), d = offset[o + 1] * (1 - .8 * crushed), e = offset[o + 2] * (1 - .85 * crushed) * (offset[o + 2] < 0 ? deepAt(lies) : proudAt(lies));
       let x = at[0] + a * at[3] + d * at[6] + e * at[9], z = at[2] + a * at[5] + d * at[8] + e * at[11], y = at[1] + a * at[4] + d * at[7] + e * at[10];
       if (above.length) { point[0] = x; point[1] = y; point[2] = z; tuck(point, a_, b_, c_, d_); [x, y, z] = point; }
-      // Between the nodes of the net fingers would still reach through.
+      // Between the nodes of the net fingers would still reach through. Only by a
+      // little: a hand that is deeper is in the leg, and cloth pushed after it would
+      // open over the knee.
       for (const hand of hands) {
-        const by = (depthIn(hand, x, y, z, at[9], at[10], at[11], .5 * UNDER, way) + hand.above) * way[3];
+        const by = min(MORE, (depthIn(hand, x, y, z, at[9], at[10], at[11], .5 * UNDER, way) + hand.above) * way[3]);
         if (!(by > 0)) continue;
         point[0] = x + by * way[0]; point[1] = y + by * way[1]; point[2] = z + by * way[2];
         outside(hand.legs, .5 * ROOM);

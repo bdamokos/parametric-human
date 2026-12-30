@@ -304,6 +304,20 @@ test('legs that swing stay in a pleated skirt, and a hand that leaves the thigh 
   }
 });
 
+// The hand pushed the cloth apart over the knee as it slipped off it.
+test('a skirt stays whole over the knee that a hand leaves', { skip }, async () => {
+  const human = await figure('male', { wardrobe: LAYERS['a skirt under a coat'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { skinIndex } = skin.geometry.attributes, leg = Uint8Array.from({ length: skinIndex.count }, (_, i) => /^(thigh|calf)/.test(human.skeleton.bones[skinIndex.getX(i)].name) ? 1 : 0), down = standToFloor(human, { to: 'side_sit' });
+  for (const time of [2.15, 2.167, 2.183, 2.2]) {
+    down.sample(time);
+    human.root.updateMatrixWorld(true);
+    // From above, where the knee is highest.
+    const out = showing(skirt, [skin], (mesh, i) => mesh === skin ? leg[i] : 1, [[2, 0, 1, 1]]);
+    assert.ok(out < 2, `at ${time} s ${out} cm² of the knee show through the skirt`);
+  }
+  down.dispose();
+});
+
 // How far the nearest cloth is straight over a point, and straight under it.
 function beside(cloth, faces, x, y, z) {
   let over = Infinity, under = Infinity;
