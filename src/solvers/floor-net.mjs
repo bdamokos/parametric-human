@@ -1,7 +1,7 @@
 // Clothes that hang from the hips as coarse nets. A net is sewn to the waist and
 // falls over the posed legs, over the nets below it and on to the floor. The
 // drawn cloth rides on it with its own pleats, pockets and hems.
-import { BufferAttribute, Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { asCut, wornLevels } from '../shared/cloth.mjs';
 import { weightOf } from '../shared/gravity.mjs';
 
@@ -44,9 +44,6 @@ const FLOOR = .05, BED = .012, FLAT = .0025;
 const LAID = .03, TENT = .12;
 // How far drawn cloth may stick out through what lies on it.
 const THROUGH = .03;
-// Cloth is not drawn under a crease in other cloth this close to it, this many
-// nodes in from its edges.
-const CLOSE = .03, IN = 3;
 // How often folds are ironed out that lie under another net.
 const IRON = 8;
 // How often cloth that cuts a corner is taken out of a leg.
@@ -446,7 +443,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   }) }));
   const homes = beneath.map(({ hint }) => hint.slice());
   // And the nodes of the nets above this one which each of its own nodes lies under.
-  const above = [], over = beneath.map(({ inner }) => { const covers = new Int32Array(inner.count), roof = new Uint8Array(inner.count); inner.above.push({ get net() { return cloths; }, covers, roof }); return { covers, roof }; });
+  const above = [], over = beneath.map(({ inner }) => { const covers = new Int32Array(inner.count); inner.above.push({ get net() { return cloths; }, covers }); return { covers }; });
   // The nearest node of another net: from its place on the pattern in a wide
   // circle, or in small steps from the last one.
   function seek({ rows }, q, stride, x, y, z, home, wide) {
@@ -531,30 +528,10 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   // How thick it is under a hand.
   const thick = n => BETWEEN + deepAt(2) * deep[n] + proudAt(2) * proud[n];
 
-  // Far enough in from the hem and the vents that nobody looks in there.
-  const inside = Uint8Array.from({ length: count }, (_, n) => { const j = floor(n / AROUND) + IN, i = n % AROUND; return j <= rows && !parted(i, IN, j) && !parted(i, -IN, j) ? 1 : 0; });
-  const creased = n => { const i = n % AROUND, j = n - i; return max(tightness[n], tightness[j + wrap(i - 1)], tightness[j + wrap(i + 1)], tightness[max(i, n - AROUND)], tightness[min(rows * AROUND + i, n + AROUND)]) > .2; };
-  // The faces of a mesh without those that lie under another net, each in its place.
-  function open(rider) {
-    const { mesh: { geometry }, ids, count, cells } = rider, { index } = geometry, hidden = rider.hidden ??= new Uint8Array(geometry.attributes.position.count);
-    for (let n = 0; n < count; n++) hidden[ids[n]] = above.some(({ roof }) => roof[cells[4 * n]] && roof[cells[4 * n + 1]] && roof[cells[4 * n + 2]] && roof[cells[4 * n + 3]]) ? 1 : 0;
-    const shown = rider.shown ??= new BufferAttribute(index.array.slice(), 1), { array } = shown;
-    let changed = false;
-    for (let k = 0; k < array.length; k += 3) {
-      const a = index.array[k], b = index.array[k + 1], c = index.array[k + 2], out = hidden[a] && hidden[b] && hidden[c];
-      if (out ? array[k + 1] === array[k] : array[k + 1] === b) continue;
-      array[k] = a; array[k + 1] = out ? a : b; array[k + 2] = out ? a : c;
-      changed = true;
-    }
-    if (changed) shown.needsUpdate = true;
-    geometry.setIndex(shown);
-    return index;
-  }
-
   let kept = [];
   function undo() {
     if (!kept.length) return;
-    worn.quietly(() => { for (const { mesh, index, position, normal, copy } of kept) { if (index) mesh.geometry.setIndex(index); position.array.set(copy.P); normal.array.set(copy.N); position.needsUpdate = normal.needsUpdate = true; } });
+    worn.quietly(() => { for (const { position, normal, copy } of kept) { position.array.set(copy.P); normal.array.set(copy.N); position.needsUpdate = normal.needsUpdate = true; } });
     kept = [];
   }
 
@@ -780,20 +757,14 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         nodes[k + 1] = max(floorY + OVER, nodes[k + 1]);
       }
       // A node that none of them lies on right there has what lies on the next one.
-      for (const [b, { covers: cover, roof }] of over.entries()) {
-        const { nodes: q, rows: last } = beneath[b].inner;
+      for (const [b, { covers: cover }] of over.entries()) {
+        const { rows: last } = beneath[b].inner;
         for (let pass = 0; pass < 2; pass++) {
           const lone = cover.slice();
           for (let m = 0; m < cover.length; m++) if (cover[m] < 0) {
             const j = floor(m / AROUND), i = m % AROUND;
             cover[m] = max(lone[j * AROUND + wrap(i - 1)], lone[j * AROUND + wrap(i + 1)], j ? lone[m - AROUND] : -1, j < last ? lone[m + AROUND] : -1);
           }
-        }
-        for (let m = 0, k = 0; m < cover.length; m++, k += 4) {
-          roof[m] = 0;
-          if (cover[m] < 0) continue;
-          const n = seek(cloths, nodes, 4, q[k], q[k + 1], q[k + 2], cover[m], false), x = nodes[4 * n] - q[k], y = nodes[4 * n + 1] - q[k + 1], z = nodes[4 * n + 2] - q[k + 2];
-          if (inside[n] && creased(n) && x * x + y * y + z * z < CLOSE * CLOSE) roof[m] = 1;
         }
       }
     },
@@ -875,11 +846,11 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   }
 
   // To `undo` what is drawn.
-  function keep({ mesh, copy }, index) {
+  function keep({ mesh, copy }) {
     const { position, normal } = mesh.geometry.attributes, P = position.array, N = normal.array;
     copy.P ??= P.slice(); copy.N ??= N.slice();
     copy.P.set(P); copy.N.set(N);
-    kept.push({ mesh, position, normal, copy, index });
+    kept.push({ position, normal, copy });
     position.needsUpdate = normal.needsUpdate = true;
     readPalette(mesh);
   }
@@ -901,7 +872,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   function put(rider) {
     const { mesh, ids, count, cells, next, share: spots, own, offset, normals, under, band, full, light } = rider;
     const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, P = position.array, N = normal.array, J = skinIndex.array, W = skinWeight.array;
-    keep(rider, above.length ? open(rider) : null);
+    keep(rider);
     // The band hangs as it is cut, whatever a lap has made of it.
     if (lets) { P.set(full); N.set(light); }
     for (const [id, by] of band) {
