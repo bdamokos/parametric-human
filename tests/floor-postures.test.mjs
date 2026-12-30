@@ -122,7 +122,15 @@ for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: ev
     for (const side of ['left', 'right']) if (hands[side].contact === 'floor') assert.ok(low['hand' + side[0]] < .003, `${label}: the hand is ${low['hand' + side[0]]} m up`);
     if (name === 'coat' && !options.task) {
       const thighs = ['l', 'r'].map(s => { const knee = at(human, 'calf_' + s); return new Line3(at(human, 'thigh_' + s).lerp(knee, .25), knee); });
-      eachPoint(human, (point, material, bone) => { if (material === 'Garment_outerwear' && !/arm/.test(bone)) for (const thigh of thighs) assert.ok(thigh.closestPointToPoint(point, true, q).distanceTo(point) > .055, `${label}: a thigh comes through the coat`); });
+      const hips = at(human, 'thigh_l').y, ahead = at(human, 'pelvis').z + .18;
+      let hem = 9;
+      eachPoint(human, (point, material, bone) => {
+        if (material !== 'Garment_outerwear' || /arm/.test(bone)) return;
+        if (Math.abs(point.x) < .05 && point.z > ahead) hem = Math.min(hem, point.y);
+        for (const thigh of thighs) assert.ok(thigh.closestPointToPoint(point, true, q).distanceTo(point) > .055, `${label}: a thigh comes through the coat`);
+      });
+      // Nothing carries the front between the thighs.
+      if (options.posture === 'deep_squat') assert.ok(hem < hips + .12, `${label}: the front of the coat is ${hem - hips} m over the hips`);
     }
     own.dispose();
   }
