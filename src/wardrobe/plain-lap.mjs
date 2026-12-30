@@ -66,7 +66,7 @@ export function plainLap(figure, body, mesh, shorts, recipe) {
     ids,
     lay(raise, blends, flex) {
       // A coat learns the lap here. With the knees bent as far as this somebody squats, and has none, as below.
-      const lapped = coated ? 1 - smoothstep(flex, 100, 130) : 1;
+      const lapped = coated ? 1 - smoothstep(flex, 112, 135) : 1;
       let lift = [raise, raise].map(a => smoothstep(a, 35, 83) * lapped), toPelvis = null;
       if (!blends) {
         const { angles, ahead, open, ...now } = bends();
