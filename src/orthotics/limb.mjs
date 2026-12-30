@@ -14,10 +14,10 @@ export class Limb {
    * `to` metres, counted from the second one, and turns within `reach` metres of
    * each inner joint. `front(name)` is the direction of angle 0 at a joint of the
    * rest pose, `lead` the joint that turns each stretch, and `on` says which
-   * joints carry the surfaces measured here.
+   * joints carry the surfaces measured here, up to `far` metres from the line.
    */
-  constructor(figure, { joints, tip, from, to, reach, front, turns, on, radius = .3, kinds }) {
-    Object.assign(this, { figure, joints, from, to, reach, turns });
+  constructor(figure, { joints, tip, from, to, reach, front, turns, on, radius = .3, far = .25, kinds }) {
+    Object.assign(this, { figure, joints, from, to, reach, turns, far });
     this.field = new Field(columns, Math.ceil((to - from) / step) + 1);
     figure.root.updateMatrixWorld(true);
     const at = name => vec().setFromMatrixPosition(figure.bones[name].matrixWorld);
@@ -67,7 +67,7 @@ export class Limb {
 
   // Column, row and distance of a point.
   locate(x, y, z, out) {
-    const { frames, field } = this;
+    const { frames, field, far } = this;
     let best = Infinity, last = 0;
     for (let k = 0; k < frames.length; k++) {
       const { o, down } = frames[k], f = (x - o.x) * down.x + (y - o.y) * down.y + (z - o.z) * down.z;
@@ -84,7 +84,7 @@ export class Limb {
       }
       last = f;
     }
-    if (best > .25) return false;
+    if (best > far) return false;
     out[0] = field.column(out[0]);
     return true;
   }

@@ -9,6 +9,7 @@ Everyday life:
 - Adults [unfold a napkin](docs/napkins.md) over their lap, wipe their mouth or hands, pull a tissue from a box, blow or wipe their nose and dab beneath an eye.
 - People [lie](docs/lying.md) on their back, front or side, curl up or lean back in bed. Body, head and limbs settle on the mattress and the pillow, which give way (`planLying`).
 - Adults [sit, kneel and squat on the floor](docs/floor-postures.md), get up from it over one knee and come down again, with a hand on the knee or the floor when age or strength asks for it (`parametric-human/solvers/floor-postures`). Skirts and long coats fall over the legs and the floor in the order they are worn, and hands rest on them.
+- Adults [roll onto either side, sit up at the edge of a bed and stand](docs/bed-transfer.md), or get into bed from standing or sitting (`planBedTransfer`).
 - Legs [cross](docs/sitting.md) knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`), over a lower foot that lies flat on the floor. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`).
 - [Doors](docs/doors.md) with a lever, knob or pull bar (`createDoor`), and people who walk up, push or pull them open and go through (`planDoor`).
 - Drivers [get in and out of a car](docs/vehicles.md) with bent knees, a hand on the wheel or the door frame and shoes clear of the door. The seat belt presses into shirts and coats and stays over the collarbone in a turn. A scooter rider bends the standing knee in the kick.
@@ -51,17 +52,19 @@ Clothes and accessories:
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
 - Shirts and knits with the [sleeves rolled or pushed up, tucked in, half tucked or out](docs/styling.md) (`sleeves`, `tuck`). Jackets, the peacoat, cardigan, hoodie and track top [hang open](docs/wardrobe.md#open-fronts) over the top beneath, or part of the way (`open`). Call `enableWardrobeStyling` first.
 - After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over [crossed legs](docs/sitting.md#crossed-legs) with a coat on top, and seated trousers fold across the groin, over the lap and behind the knee. After a call of `enableFootwearResponse`, shoes crease over the ball as the heel comes up, each material in its own folds, with toe caps that stay firm, and foam soles give under the weight.
+- Clothes look [worn in](docs/styling.md#wear-creasing) with `wear`: lasting creases at the elbows, behind the knees, across the lap and in the gathers of waistbands and cuffs, deeper in linen and cotton than in wool. `oxford_shirt`, `western_shirt`, `denim_jacket` and `field_jacket` take a [turned-up collar and open cuffs](docs/styling.md#collar-and-cuff) (`collar`, `cuff`), and the polo the collar. Both jackets can roll their sleeves, and `bomber_jacket` can push them up.
 - The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
 - The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
 - Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
+- The front of a coat hangs between the thighs in a deep squat instead of lying across the chest.
 - Coats, hoodies and skirts keep their shape however long somebody walks. Folds no longer add up from frame to frame.
 - A hijab covers the shoulders of an open coat.
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
 - A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
 - An ankle-length `thobe`, a knee-length `kurta` and tapered `shalwar` for adults ([`registerCultural`](docs/wardrobe.md#robe-tunic-and-shalwar)), and two caps to go with them or with anything else: a knitted or velvet `kippah` and an embroidered `kufi` (`registerHeadwraps`).
 - An `easy_jacket` for [getting dressed in a chair](docs/wardrobe.md#dressing-for-a-seated-pose): two zips from hem to collar let the whole front come away, with loops to pull them and a hem that ends above the lap (`registerAdaptive`).
-- [Face masks, braces and an insulin pump](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint and a pump with tubing. They fit any pose, face and build, over and under clothes.
 - A crossbody or messenger bag hangs on either hip, with the strap over the other shoulder ([`side`](docs/accessories.md#options): `left` or `right`). The pouch of a crossbody bag moves round the hip as a knee rises, so that it stays clear of the thigh on stairs.
+- [Face masks, braces, an insulin pump and an ostomy pouch](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint, a pump with tubing and an ostomy pouch, closed or drainable, on either side and from empty to full. They fit any pose, face and build, over and under clothes.
 - [A zip hoodie and a belted coat](docs/wardrobe-variety.md), and [reading glasses, a knit bow tie and a claw clip](docs/variety-accessories.md), to register one by one.
 - Skirts and dresses [fall from the knee of a lifted leg](docs/drape.md#animate-fitted-clothing), in a walk, in a run and on one leg, and go from one leg to the other evenly.
 - Trousers and shorts [settle on the thighs](docs/wardrobe.md#fit-and-movement) of a sitter and dip between them, with the side seams and pockets turned forward round the hips and the waistband even and in sight. Long legs lie on the kneecap, also on the way up stairs, and their hems on the shoe without teeth. The hem of shorts stays on the thigh, also in a squat, and the hem of a T-shirt runs in a line above them.
@@ -81,6 +84,7 @@ Skin, faces and bodies:
 - [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
 - `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
 - [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
+- `curly_bob` and `long_curls` hang in rounder ringlets, with one curl on each side of the face. The fringe of `wavy_bob` covers the forehead without gaps, `long_layers` has even roots along the part, and hair in a low tie starts in fine strands at the temples and over the ears.
 - Beards run softly into the cheek, the sideburns and the ends of the moustache, and their first grey hairs come one by one.
 - Sweat and rain darken skin and cloth the same, whichever comes first. Drops and trails stay clear on dark skin.
 - Adults have rounder ear lobes and nostrils that darken inside. The tip of the tongue lies on the lip it touches.
@@ -106,6 +110,7 @@ Hands and motion:
 
 Changes to existing calls:
 
+- `present()` of a [refined still](docs/photo-studio.md#without-the-studio) always shows the best picture so far. A finished picture stays until the next size has caught up, within `budget`, so where memory is short the last size is a little smaller.
 - `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
 - Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
 - `crotchHeight` in the [measurements](docs/anthropometry.md#dimensions) is where an upward probe meets the surface of the trunk.

@@ -601,7 +601,9 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
   // Dense cards root well inside the edge, thinner ones at it and wisps
   // outside it, and finer baby hairs cross it.
   const random = generator(seed), roll = generator(seed + 57), slant = () => .4 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
-  const laid = [], ahead = angle => low ? 0 : .045 * smoothstep(cos(angle), .1, .4);
+  const lowTie = !low && ties[0].y < 0;
+  const atTemple = angle => lowTie && cos(angle) > .3 && abs(sin(angle)) > .45;
+  const laid = [], ahead = angle => low || atTemple(angle) ? 0 : .045 * smoothstep(cos(angle), .1, .4);
   for (let i = 0; i < edge; i++) {
     // Neither the roots nor the widths of neighbouring cards line up.
     const angle = tau * (i + .25 + .5 * random()) / edge, root = aim(angle, Math.max(line(angle), hairlineHeight(angle)) + .03 * random() ** 2 - ahead(angle)), tie = tieOf(root);
@@ -610,12 +612,45 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     const lift = wispy ? 3 : .5 + 1.8 * random(), half = 85 * tau / edge * (wispy ? .5 : 1.2) * (.7 + .6 * random());
     if (!wispy) laid.push({ angle, half });
     // A broad root on the exposed nape would read as a square tuft.
-    const base = wispy ? .1 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
-    yield* card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
+    const temple = atTemple(angle);
+    const base = wispy ? .1 : temple ? .22 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
+    // At a low tie the comb runs almost horizontally over the temples.
+    // Bring it up from the skin gradually so its starts don't stand proud
+    // of the fine hair underneath, each at its own depth, so that the
+    // starts of its neighbours don't line up like the teeth of a comb.
+    const [curve, rest] = temple ? grow(flow(root, tie, .046 + .42 * start + .025 * phase / tau), tie, 1 - end, 1.4, 32)
+      : [sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal];
+    yield* card(hair.cards, curve, rest, low ? 7 : studio ? 16 : 12, zone,
       t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, slant());
-    if (low || (cos(angle) < .24 && i % 3)) continue;
+    if (temple || low || (cos(angle) < .24 && i % 3)) continue;
     yield* card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
+  }
+
+  // Fill the strip between the soft hairline and the broad comb with
+  // narrow tufts. The roots are spaced along the rise of the temple
+  // so a horizontal sweep cannot leave teeth between them.
+  if (lowTie) {
+    const mix = generator(seed + 151);
+    for (const side of [-1, 1]) {
+      // The line falls nearly vertically for several centimetres in
+      // front of the ear. Space the tufts by distance along it, since
+      // even spacing around the head leaves gaps on this steep stretch.
+      const roots = new CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => {
+        const a = side * lerp(.5, 1.2, i / 40);
+        return aim(a, skin.scalp.outline(a));
+      }));
+      // Many thin ones close to the line: a few broad ones at scattered
+      // depths would stand out as spikes themselves.
+      for (let i = 0; i < 230; i++) {
+        const root = roots.getPointAt((i + mix()) / 230).normalize();
+        const tie = tieOf(root), phase = tau * mix();
+        const [curve, rest] = grow(flow(root, tie, .016 * mix() ** 2), tie, .15 + .13 * mix(), 1.2, 24, .3);
+        const width = .6 + .4 * mix();
+        yield* card(hair.cards, curve, rest, 7, 1 + i % 3,
+          t => width * lerp(.3, 1, smoothstep(t, 0, .3)) * (1 - .5 * smoothstep(t, .6, 1)), t => .5 * sin(PI * t), t => sin(phase + 3 * t));
+      }
+    }
   }
 
   // Where two dense cards happen to stand apart, one more goes between them.
@@ -634,7 +669,11 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     if (open < -2 || open > 40) continue;
     for (let k = 0; k < count; k++) {
       const middle = angle + turn * (k + 1) / (count + 1), root = aim(middle, Math.max(line(middle), hairlineHeight(middle)) + .012 * more() - ahead(middle)), phase = tau * more(), end = .15 + .3 * more(), broad = 3.4 + 1.6 * more();
-      yield* card(hair.cards, sweepTo(root, tieOf(root), t => lerp(.01, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, 0,
+      // Tuck a gap filler under the same fine roots as the locks it joins.
+      const tie = tieOf(root), temple = atTemple(middle);
+      const [curve, rest] = temple ? grow(flow(root, tie, .055), tie, 1 - end, 1.4, 32)
+        : [sweepTo(root, tie, t => lerp(.01, 1 - end, t), 9), normal];
+      yield* card(hair.cards, curve, rest, low ? 7 : studio ? 16 : 12, 0,
         t => broad * lerp(.24, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .2 + .8 * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, .4 * (more() - .5));
     }
   }
@@ -680,7 +719,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     for (const m of low ? [0] : [-1, 0, 1]) {
       yield* card(hair.cards, curve, rest, low ? 6 : 13, m ? 1 : 0,
         t => (low ? 2.4 : 1) * wide * (.1 + .9 * smoothstep(t, .05, .45)) * (1 - .92 * smoothstep(t, .55, 1)),
-        t => rise * sin(PI * t) + .4 * abs(m),
+        t => (lowTie ? .48 : 1) * rise * sin(PI * t) + .4 * abs(m),
         t => m * 1.7 * wide * (1 - .85 * smoothstep(t, .35, 1)) + .8 * sin(phase + 5 * t), undefined, slant());
     }
   }
@@ -713,9 +752,9 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
       const lift = lerp(gap, loft(d, volume) - .2, smoothstep(d.y - hairlineHeight(Math.atan2(d.x, d.z)), -.03, .08)), p = lie(d, lift);
       // It passes over the ear, never through it.
       const over = p.z < front + 8 && p.z > back - 12 ? shore(p.z, 0) + .5 : -Infinity;
-      return p.y < over ? skin.settle(p.setY(over).setX(mirror * (wide + lift + 3)), lift) : p;
+      return p.y < over ? skin.settle(p.setY(over).setX(mirror * (wide + lift + (lowTie ? .5 : 3))), lift) : p;
     }));
-    yield* card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (.45 + .55 * smoothstep(t, 0, .15)) * (1 - .6 * smoothstep(t, .6, 1)),
+    yield* card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (lowTie ? lerp(.12, 1, smoothstep(t, 0, .28)) : lerp(.45, 1, smoothstep(t, 0, .15))) * (1 - .6 * smoothstep(t, .6, 1)),
       t => .3 + bow * sin(PI * t), t => 1.2 * sin(phase + 4 * t) * t);
   }
   yield;
@@ -750,6 +789,22 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     }
   };
   if (low) return yield* grown();
+  // Fine locks comb back from the sideburn along the upper rim of the
+  // ear. Follow the measured arch so they meet the hair behind the ear
+  // without cutting across the shell, and stay out of the fold below it.
+  if (lowTie && wide) {
+    const part = generator(seed + 159);
+    for (const side of [-1, 1]) for (let i = 0; i < 32; i++) {
+      const start = front + 6 + 4 * part(), height = 3 + 8 * part(), end = back - 3 * part();
+      const curve = new CatmullRomCurve3(Array.from({ length: 10 }, (_, j) => {
+        const t = j / 9, z = lerp(start, end, t);
+        const y = top - 12 + height + 16 * smoothstep(t, .26, .8);
+        return skin.settle(v(side * (wide - 3), y, z), 1.6 + 2.2 * sin(PI * t));
+      }));
+      yield* card(hair.cards, curve, seat(() => 1.4), 10, i % 3, t => 1.5 * (.3 + .7 * sin(PI * t)),
+        t => .6 * sin(PI * t), t => .6 * sin(i + 5 * t));
+    }
+  }
   // Loose hairs bow off the combed surface part of the way to the tie.
   for (let i = 0; i < 48; i++) {
     const angle = tau * random(), root = aim(angle, lerp(hairlineHeight(angle) + .04, .95, random()));

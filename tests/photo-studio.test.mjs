@@ -81,6 +81,43 @@ test('between the samples of a still the scene is as the page left it', () => {
   still.dispose();
 });
 
+// Catches a finished picture that is thrown away before the finer one has begun,
+// and one that is kept at the cost of memory beyond the budget.
+test('after any number of steps a page can show the best picture so far', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(30, 1.6, .1, 20), rig = createStudioLights(), budget = 128 * MiB, map = 8 * 3072 ** 2;
+  scene.add(rig, new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
+  camera.position.z = 4;
+  for (const { samples, seconds, steps } of [{ samples: 24, seconds: 15, steps: 60 }, { samples: 40, seconds: 15, steps: 100 }, { samples: 24, seconds: .03, steps: 60 }]) {
+    // How many samples each picture holds, and what is on the canvas.
+    const held = new Map(), renderer = recorder({ scene, state() {} }), { render } = renderer;
+    let shown = null, last = { width: 0, samples: 0 }, sizes = new Set();
+    renderer.getSize = at => at.set(1440, 900);
+    renderer.render = (what, view) => {
+      render(what, view);
+      const { uniforms, name } = what.children[0]?.material ?? {}, target = renderer.getRenderTarget();
+      if (name === 'Studio_mean') held.set(target.texture, { width: target.width, samples: Math.round(1 / uniforms.share.value) });
+      if (name === 'Studio_show' && !target) shown = held.get(uniforms.map.value);
+    };
+    const still = new PausedRefinement(renderer, scene, camera, { budget, wait: 0, samples, seconds });
+    for (let step = 1; step <= steps; step++) {
+      still.render(step);
+      const { targets } = still, bytes = targets.reduce((sum, { width, height, depthBuffer }) => sum + width * height * (depthBuffer ? 12 : 8), 0);
+      assert.ok(bytes + (still.areas.length && map) <= budget, `${bytes} at step ${step}`);
+      shown = null;
+      assert.equal(still.present(null), true);
+      assert.ok(shown, `nothing to show after ${step} steps of ${samples}`);
+      assert.ok(shown.width > last.width ? shown.samples >= Math.min(samples, last.samples || 1, 24) : shown.width === last.width && shown.samples >= last.samples, `${shown.samples} samples after ${step} steps`);
+      last = shown;
+      sizes.add(shown.width);
+    }
+    assert.equal(still.status.phase, 'settled');
+    assert.deepEqual([still.status.samples, still.status.tier], [last.samples, sizes.size]);
+    assert.equal(sizes.size, seconds < 1 ? 1 : 2);
+    still.dispose();
+  }
+  rig.dispose();
+});
+
 test('a close picture gets a shadow map of its own size, one with the floor keeps the whole', () => {
   const rig = createStudioLights(), key = rig.getObjectByName('Key'), camera = new PerspectiveCamera(20, 1, .1, 20), head = new Mesh(new BoxGeometry(.2, .3, .2, 4, 4, 4), new MeshBasicMaterial());
   head.position.y = 1.6;

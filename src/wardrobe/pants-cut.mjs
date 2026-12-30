@@ -3,6 +3,7 @@ import { abrasion, ankleFold, cargoFolds, hipFold, kneeFold, linenDrape } from '
 import { rigBlock } from './pants-block.mjs';
 import { seatedExtras } from '../shared/seated.mjs';
 import { fade, span } from './pants-break.mjs';
+import { styling } from './styling-hooks.mjs';
 
 const { abs, sin, cos, exp, max, min, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -306,6 +307,15 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       fullness -= .015 * bell((d - fork - .035) / .094) * smoothstep(v, .34, .94);
       // The dart tips release the extra length over the kneecap.
       fullness += .003 * bell(s / .069) * smoothstep(v, .04, .94);
+    }
+    if (fit.wear) {
+      const wornCrease = styling.wearTrouserPoint(spec, fit, fit.wear, left, t, d, s, h, drop, x, z);
+      if (wornCrease) {
+        fullness += wornCrease.fullness;
+        // A bent knee takes these out, where it leaves a fifth of the folds of the cut.
+        crumple += 1.25 * wornCrease.fullness;
+        light *= wornCrease.light;
+      }
     }
     const vamp = smoothstep(v, .21, .85);
     x += (left ? .003 * sin(1.3 + 6 * shin) : .004 * sin(9 * shin - .76)) * sin(PI * shin) ** 2;

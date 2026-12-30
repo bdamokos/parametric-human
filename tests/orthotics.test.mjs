@@ -17,7 +17,7 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 const ids = Object.keys(orthotics.accessories);
 const partOf = mesh => ids.find(id => mesh.material.name.startsWith('Accessory_' + id + '_'));
 const worn = human => [...new Set(human.lod.flat())].filter(partOf);
-const everything = ['surgical_mask', { id: 'ankle_foot_orthosis', side: 'r' }, 'hinged_knee_brace', { id: 'wrist_splint', socket: 'wrist_l' }, 'insulin_pump'];
+const everything = ['surgical_mask', { id: 'ankle_foot_orthosis', side: 'r' }, 'hinged_knee_brace', { id: 'wrist_splint', socket: 'wrist_l' }, 'insulin_pump', { id: 'ostomy_pouch', side: 'r' }];
 
 test('the parts are in no library until they are registered', () => {
   for (const id of ids) assert.ok(!library.accessories.ids().includes(id), id);
@@ -154,7 +154,7 @@ for (const file of bases) test(file + ' clothes gathered under a strap come out 
   registerOrthotics();
   const base = await loadHuman(join(folder, file)), recipe = { hair: null, level: 'live', wardrobe: ['oxford_shirt', { id: 'jeans', cut: 'fitted' }, 'derby'] };
   const make = accessories => { const human = assembleHuman(base, { ...recipe, accessories }); return Object.assign(human, { cloth: createGarmentMotion(human) }); };
-  const often = make(['insulin_pump', 'hinged_knee_brace']), once = make(['insulin_pump', 'hinged_knee_brace']), bare = make([]);
+  const often = make(['insulin_pump', 'hinged_knee_brace', 'ostomy_pouch']), once = make(['insulin_pump', 'hinged_knee_brace', 'ostomy_pouch']), bare = make([]);
   const shape = human => human.lod[0].filter(m => /^Garment_(top|bottom)$/.test(m.material.name)).flatMap(m => [...m.geometry.attributes.position.array]);
   const apart = (a, b) => a.reduce((most, x, i) => Math.max(most, Math.abs(x - b[i])), 0);
   const stand = human => { human.setPose({}); human.cloth.reset(); human.cloth.settle(); fitOrthotics(human); };

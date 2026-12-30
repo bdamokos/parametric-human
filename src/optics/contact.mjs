@@ -27,7 +27,7 @@ const EDGE = .004;                  // angle between two margins in contact
 const LEVEL = .8;                   // how far shut lids meet up the way from the lower margin to a straight line
 // The wide flat faces of a coarser skin cut below the back of the lid, and its
 // margins are not the same curve. Shut, its back sinks and the lids overlap.
-const SINK = .0018, LAP = .08;
+const SINK = .0018, LAP = .14;
 const HEM = .01;                    // the same overlap on the first skin, so that no light shows between its edges
 const DRAWN = [0, .6];             // how far shut a lid is while a fold in front of the inner corner draws back
 const CORNER = [.0015, .005];       // near a corner the skin moves by the millimetres of the margin, from here to there less

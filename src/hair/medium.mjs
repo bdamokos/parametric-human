@@ -243,6 +243,8 @@ function cut(spec, weigh) {
       return v(sin(angle) * (radii.x + w + ear - inward), y, centre.z + cos(angle) * (radii.z + .82 * w - inward));
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
+    const round = cards && !low && wave.round;
+    if (round) lengths.cards.slack = .55;
     // Its own weight draws a lock straight between the places it rests on, the
     // side of the head and the ear, so it never follows the skin into a hollow:
     // from point `a` to `b` its distance from the axis of the head is convex.
@@ -265,7 +267,8 @@ function cut(spec, weigh) {
       }
     };
 
-    function* strand({ root, lift, facing, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander }) {
+    let fringeEdge;
+    function* strand({ root, lift, facing, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander, overlap }) {
       // Hair tucked behind an ear leaves the parting like the rest, combs
       // back over the temple above the ear and falls close behind it.
       const side = Math.sign(sin(angle)) || 1, tucked = side === spec.tuck && abs(angle) > .97 && abs(angle) < 1.95;
@@ -332,6 +335,21 @@ function cut(spec, weigh) {
         for (let pass = 0; pass < 4; pass++) for (let i = 3; i < Math.min(9, curve.length - 1); i++) curve[i].multiplyScalar(.5).addScaledVector(curve[i - 1], .25).addScaledVector(curve[i + 1], .25);
         for (let i = 3; i < Math.min(9, curve.length - 1); i++) m.clear(curve[i], thickness + (i < 5 ? 5 : 13));
         taut(curve, 3, curve.length - 1);
+        // Keep the crest of a short wave round where it turns in at
+        // the jaw. Wide sections otherwise make a fold across the bob.
+        if (round) {
+          steps = Math.ceil(1.2 * steps);
+          for (let pass = 0; pass < 2; pass++) for (let i = 6; i < curve.length - 1; i++) {
+            curve[i].multiplyScalar(.5).addScaledVector(curve[i - 1], .25).addScaledVector(curve[i + 1], .25);
+          }
+          // All locks leave the head at one height. A corner there would
+          // catch the light as a line right across the back.
+          // Beside the ears they still have to pass the rim.
+          const ease = .25 * smoothstep(abs(angle), 2.15, 2.5);
+          if (ease) for (let pass = 0; pass < 8; pass++) for (let i = 4; i < Math.min(11, curve.length - 1); i++) {
+            m.clear(curve[i].multiplyScalar(1 - 2 * ease).addScaledVector(curve[i - 1], ease).addScaledVector(curve[i + 1], ease), thickness + 9);
+          }
+        }
       }
       const curve3 = new CatmullRomCurve3(curve, false, 'centripetal'), path = t => curve3.getPoint(t), spots = spaced(path);
       // Lean each section on its neighbour like a shingle, so their edges
@@ -358,6 +376,28 @@ function cut(spec, weigh) {
         const spread = blunt ? 1 + .12 * smoothstep(t, .3, .7) - .2 * taper * tipped : 1 - taper * tipped;
         return [width * fan(t) * spread * body, deep(t) * (1 - .6 * taper * tipped) * body];
       }, 14, feather * free(1), key, cards && from ? 6 : 0, station, { blunt });
+      // The first lock narrows at the face. Where it sweeps across the
+      // forehead, lay a few smaller bundles between it and the next lock.
+      // Match the scalp knots of the two curves, before their waves diverge.
+      if (cards && overlap) {
+        const along = t => 4 * t / (curve.length - 1);
+        if (facing) fringeEdge = t => path(along(t));
+        else {
+          const weave = generator(spec.seed + 89), count = low ? 3 : 6;
+          for (let j = 0; j < count; j++) {
+            const across = (j + .5) / count, phase = tau * weave();
+            lengths.cards.ribbon(low ? 7 : 14, j % 2, t => {
+              const a = fringeEdge(t), b = path(along(t)), span = b.clone().sub(a);
+              const p = a.lerp(b, across + .06 * sin(phase + 5 * t));
+              const out = radial(p).normalize();
+              p.addScaledVector(out, 1 + .6 * sin(phase + 3 * t));
+              span.addScaledVector(out, -span.dot(out)).normalize();
+              const half = (low ? 7 : 5) * (.4 + .6 * sin(PI * t));
+              return u => p.clone().addScaledVector(span, half * u);
+            }, guide, along, weave);
+          }
+        }
+      }
       if (facing && !tucked) yield* temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, rows: spots, ...fine });
@@ -384,7 +424,8 @@ function cut(spec, weigh) {
           : dir(angle, from + .05 * shift);
         yield;
         yield* strand({
-          root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
+          root, angle, facing: i === 0 && from === 'part', overlap: layer.overlap && heavy && i < 2,
+          key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + (blunt ? .8 : 2.5) * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? (blunt ? 4 : 0),
           // A slightly longer point in front, with an even line around the
           // back. Following the hollow below the nape turns the ends up.
@@ -544,10 +585,10 @@ const specs = {
     ],
   },
   wavy_bob: {
-    seed: 37, part: .3, volume: 16, wave: { length: 104, depth: 10, phase: .8 },
+    seed: 37, part: .3, volume: 16, wave: { length: 104, depth: 10, phase: .8, round: true },
     layers: [
       { ...under, hem: (a, m) => m.chin + 8, taper: .4, turn: .15, ragged: 8, volume: 9.5, feather: 12, steps: 18, bend: .8 },
-      { count: 18, hem: (a, m) => m.chin + 10, width: 11, taper: .5, turn: .2, ragged: 12, feather: 14, steps: 28, sweep: .16,
+      { count: 18, hem: (a, m) => m.chin + 10, width: 11, taper: .5, turn: .2, ragged: 12, feather: 14, steps: 28, sweep: .16, overlap: true,
         fine: { count: 5, half: 4, drift: 2.5 }, stray: { count: 2 } },
     ],
   },

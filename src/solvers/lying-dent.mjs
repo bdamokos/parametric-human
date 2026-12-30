@@ -44,3 +44,43 @@ export function dentField(each, bounds) {
     return sum;
   };
 }
+
+// Mattress, backrest and pillow around a figure whose hips are over the origin
+// and whose head points to -z. Heights count from the untouched mattress.
+export function bed({ angle }) {
+  const s = Math.sin(angle * Math.PI / 180), c = Math.cos(angle * Math.PI / 180), t = s / c;
+  const it = {
+    // Where the backrest starts to rise, and the pillow { x, z, height, length, width }.
+    hinge: 0, pillow: null,
+    // Distance to the mattress or the backrest, whichever is nearer.
+    mattress: (x, y, z) => angle ? Math.min(y, c * y + s * (z - it.hinge)) : y,
+    // How thick the untouched pillow is there.
+    loft(x, z) {
+      const p = it.pillow;
+      if (!p) return 0;
+      const u = 2 * (x - p.x) / p.width, v = 2 * (z - p.z) / (p.length * c);
+      return p.height * Math.max(0, 1 - u ** 4 - v ** 4) ** 1.5;
+    },
+    top: z => angle ? Math.max(0, (it.hinge - z) * t) : 0,
+    cos: c, sin: s,
+  };
+  return it;
+}
+
+export function bedSurface(ground, each, bounds) {
+  const under = dentField(add => each((x, y, z) => {
+    const depth = ground.top(z) - y;
+    if (depth > 0) add(x, z, depth);
+  }), bounds);
+  const pillow = ground.pillow ? dentField(add => each((x, y, z, pillowed) => {
+    if (!pillowed) return;
+    const loft = ground.loft(x, z) / ground.cos, depth = ground.top(z) + loft - y;
+    if (loft && depth > 0) add(x, z, Math.min(depth + .004, loft));
+  }), bounds) : () => 0;
+  const mattress = (x, z) => ground.top(z) - under(x, z);
+  const pressed = (x, z) => {
+    const base = mattress(x, z), loft = ground.loft(x, z) / ground.cos;
+    return base + Math.max(.12 * loft, loft - pillow(x, z));
+  };
+  return { mattress, pressed };
+}

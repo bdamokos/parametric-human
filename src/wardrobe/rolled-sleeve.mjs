@@ -200,8 +200,8 @@ export function wornUp(spec, { sleeves }) {
       }
       for (const { arm, tube } of armsOf(ctx)) yield* (turned ? roll : push)(ctx, arm, tube, { width, rib, folds, depth, sew });
     },
-    finishDetails(mesh, ctx) {
-      finishDetails?.(mesh, ctx);
+    * finishDetails(mesh, ctx) {
+      yield* made(finishDetails?.(mesh, ctx));
       // Close the ring where its two edges meet.
       const { normal } = mesh.geometry.attributes, n = new Vector3(), m = new Vector3();
       for (const { level, start, cols, rows } of rings) if (level === ctx.level) for (let j = 0; j <= rows; j++) {

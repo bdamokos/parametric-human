@@ -8,6 +8,7 @@ import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
 import { armTest, includePatterns } from './patterns.mjs';
 import { coatDrag, sleevePadding } from './sleeve-pattern.mjs';
+import { styling } from './styling-hooks.mjs';
 import { upper } from './upper.mjs';
 
 const { smoothstep, lerp } = MathUtils;
@@ -102,6 +103,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
     * finishDetails(mesh, ctx) {
       mesh.userData.padding = padding;
       yield* easingCollar(ctx, mesh);
+      if (ctx.options.collar === 'up') styling.fitPoppedCollar(mesh, ctx);
     },
   });
 }
@@ -142,7 +144,7 @@ const peacoat = coat({
 
 const trucker = coat({
   opens: { top: .52, gap: .040 },
-  color: '#466c8e', weave: 'denim', ease: .014, neck: -.013, sleeve: .95,
+  color: '#466c8e', weave: 'denim', ease: .014, neck: -.013, sleeve: .95, worn: { turned: true }, popCollar: true, buttonCuff: true,
   cut: (x, y, d) => .004 * waist(x, y) + .005 * smoothstep(x, .19, .23) * bell((d - .066) / .046),
   fastening: { line: (y, hand) => -.0165 * hand },
   decorate({ strip, face, stud, pocket, main, trim, dark, reverse, undone }, ctx) {
@@ -154,7 +156,7 @@ const trucker = coat({
     if (ctx.open) undone(.0165, .034, [Math.max(.003, foot), top], main);
     if (ctx.open < 1) strip([-hand * .016, .005], [-hand * .016, foot], .0018, dark, .0027);
     for (const s of sides) {
-      strap(ctx, s, copper, thread, true);
+      if (!ctx.spec.up && !ctx.spec.cuffBand) strap(ctx, s, copper, thread, true);
       // The front seams converge on the waistband. The back yoke drops
       // to a point between the shoulder blades.
       strip([s * .014, .007], [s * .014, top - .003], .0012, thread, .005);
@@ -179,7 +181,7 @@ const trucker = coat({
 
 const bomber = coat({
   opens: { top: .52, gap: .040 },
-  color: '#536753', trim: '#293c36', weave: 'satin', ribbed: true, ease: .013, padding: .004, neck: -.019,
+  color: '#536753', trim: '#293c36', weave: 'satin', ribbed: true, ease: .013, padding: .004, neck: -.019, worn: { depth: .012 },
   cut: (x, y, d) => .014 * waist(x, y) + .012 * smoothstep(x, .17, .24) * smoothstep(d, .036, .095),
   fastening: { line: () => 0 },
   decorate({ strip, zip, closure, stud, reverse, main, trim, dark }, ctx) {
@@ -206,7 +208,7 @@ const bomber = coat({
 
 const field = coat({
   opens: { top: .60, gap: .042, more: .025 },
-  color: '#968162', trim: '#695a43', weave: 'canvas', ease: .016, neck: -.012,
+  color: '#968162', trim: '#695a43', weave: 'canvas', ease: .016, neck: -.012, worn: { turned: true }, popCollar: true, buttonCuff: true,
   extend: tails('field'),
   cut: (x, y) => .008 * waist(x, y) * (1 - bell((y - .065) / .05)) + .005 * bell((y - .402) / .064),
   fastening: { line: (y, hand) => -.0185 * hand },
@@ -215,7 +217,7 @@ const field = coat({
     const top = throat(ctx);
     turnDown(ctx, face, { start: .26, tip: [.094, .376], cloth: main.clone().lerp(trim, .38), thread: trim });
     for (const s of sides) {
-      strap(ctx, s, snap, trim);
+      if (!ctx.spec.up && !ctx.spec.cuffBand) strap(ctx, s, snap, trim);
       strip([s * .021, .365], [s * .139, .354], .005, trim);
       pocket(s, .080, .316, .088, .115, trim, snap, true);
       strip([s * .021, .065], [s * .133, .065], .012, trim);

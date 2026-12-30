@@ -8,6 +8,7 @@ import { relaxingSkirt } from './cloth-settle.mjs';
 import { bareLegs } from './bare-legs.mjs';
 import { letOut } from './cut.mjs';
 import { armTest, waist } from './patterns.mjs';
+import { styling } from './styling-hooks.mjs';
 import { panelGrain } from './textiles.mjs';
 
 const { abs, sin, cos, PI, max, min } = Math;
@@ -244,7 +245,7 @@ function evenSeam({ attributes: { position, normal } }, rim, rows, { geometry })
 const patternMain = rows => rows.flat().find(v => v.color)?.color ?? new Color('#777777');
 const highest = points => points.reduce((y, v, k) => k % 3 === 1 && v > y ? v : y, -Infinity);
 
-export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0, worn = 'none', raised = 0, raise = 0) {
+export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0, worn = 'none', raised = 0, raise = 0, wear = 0) {
   const points = clothedPositions(body), arm = armTest(figure, body);
   const fit = measure(figure, points, arm, pattern, waistRise, raised * waistRise), { belt, length, yoke } = fit;
   yield;
@@ -347,6 +348,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  if (wear) styling.wearSkirt(figure, geometry, fit, pattern, wear);
   if (draft.whole) evenSeam(geometry, rim, seams, figure.lod[level].find(m => m.material.name === 'Garment_top'));
   const mesh = bindGarment(figure, geometry, material, { lod: level });
   yield;

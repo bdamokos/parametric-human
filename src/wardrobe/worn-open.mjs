@@ -131,7 +131,7 @@ const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
-export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1, settleBand = false }) {
+export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1, settleBand = false, upright = false }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
@@ -257,7 +257,10 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
         turn.set(turn.x + s * t.x, turn.y + s * t.y, turn.z + s * t.z, turn.w + s * t.w);
       }
       turn.normalize();
-      if (w < 1) turn.slerp(still, 1 - w);
+      // A raised collar stands far above the net. Small turns of its upper edge would
+      // crumple the collar, so that only moves along with it.
+      const follow = upright ? w * (1 - smoothstep(p.y, top - .004, top + .016)) : w;
+      if (follow < 1) turn.slerp(still, 1 - follow);
       q.copy(to).sub(from).multiplyScalar(w);
       p.sub(from).applyQuaternion(turn).add(from).add(q);
       position.setXYZ(i, p.x, p.y, p.z);
@@ -462,7 +465,7 @@ function sunken(meshes, neck, rim) {
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
   const { line, edge, settleBand } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
   const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, seen, settle, profile, press, tuck, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, settleBand, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
+  const { inside, seen, settle, profile, press, tuck, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, settleBand, upright: options.collar === 'up', line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
   const p = new Vector3(), q = new Vector3(), r = new Vector3(), undo = [], bare = shownNeck(figure, neck);
   const shells = beneath(0).filter(mesh => !mesh.userData.coatInsert), base = profile(shells, 0), { sunk, turnedIn } = sunken(beneath(0), neck, rim);
@@ -569,8 +572,8 @@ export function openButtons({ grid, face, on, steps, sy, figure, options }, edge
     return face(hand * (x - edge), lerp(low, top, v), h);
   }, u => dyes[Math.round(u * (outline.length - 1))]);
   const inside = shade(dye, .7), rim = shade(dye, .85);
-  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.040, -.003]], [dye, rim, inside, inside, inside]));
-  on(-hand, () => run([[-.0015, .0012], [.010, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [-.0015, -.0016]], [dye, dye, dye, rim, inside, inside]));
+  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.026, -.0034], [.040, -.003]], [dye, rim, inside, inside, inside, inside]));
+  on(-hand, () => run([[-.0015, .0012], [.010, .0024], [.5 * reach + .004, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [.5 * reach, -.0015], [-.0015, -.0016]], [dye, dye, dye, dye, rim, inside, inside, inside]));
 }
 
 // An unfastened cardigan keeps both bands, with the buttons on one side.

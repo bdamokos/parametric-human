@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Triangle, Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { planArmMotion } from '../src/solvers/arm-motion.mjs';
 import { buildInteractionMesh, deformInteractionMesh } from '../src/solvers/interaction-mesh.mjs';
@@ -246,23 +246,28 @@ function tipDistances(human, reader, side, parts, into, scale) {
 }
 
 // A thumb that gives way to the partner must not come out through its own hand.
-// The web reaches to the middle of its second bone, and is no fault.
+// The web reaches to the middle of its second bone, and is no fault. The depth is
+// the way out to the skin: its corners are up to 15 mm apart, and the nearest one
+// can be 3 mm from a thumb that only touches.
 function thumbDepth(human, side) {
   const model = handModel(human.skeleton, side), skin = handSkin(model.skeleton, side), { bind } = model;
   poseSkin(skin, model.measure());
   const root = bind.thumb_02.p, along = bind.thumb_03.p.clone().sub(root), p = new Vector3(), q = new Vector3();
+  const { faces, region, posed } = skin, triangle = new Triangle();
+  const wayOut = digit => Math.min(...faces.filter(ids => ids.some(i => region[i] === digit) && ids.every(i => region[i]))
+    .map(([a, b, c]) => { triangle.a.fromArray(posed, 3 * a); triangle.b.fromArray(posed, 3 * b); triangle.c.fromArray(posed, 3 * c); return triangle.closestPointToPoint(p, q).distanceTo(p); }));
   let deep = 0;
   for (const k of skin.members[0]) {
     if (p.fromArray(skin.rest, 3 * k).sub(root).dot(along) <= .5 * along.lengthSq()) continue;
     p.fromArray(skin.posed, 3 * k);
-    for (const digit of [1, 2, 3, 4, 5]) if (encloses(skin, digit, p.x, p.y, p.z)) deep = Math.max(deep, Math.min(...skin.members[digit].map(i => q.fromArray(skin.posed, 3 * i).distanceTo(p))));
+    for (const digit of [1, 2, 3, 4, 5]) if (encloses(skin, digit, p.x, p.y, p.z)) deep = Math.max(deep, wayOut(digit));
   }
   return deep * model.hand.matrixWorld.getMaxScaleOnAxis();
 }
 
 function thumbsThrough(people, u) {
   return people.flatMap((human, i) => ['l', 'r'].map(side => [i, side, 1000 * thumbDepth(human, side)]))
-    .filter(([, , depth]) => depth > 3).map(([i, side, depth]) => `${'ab'[i]}.${side} thumb is ${depth.toFixed(1)} mm inside its own hand at ${u}`);
+    .filter(([, , depth]) => depth > 1).map(([i, side, depth]) => `${'ab'[i]}.${side} thumb is ${depth.toFixed(1)} mm inside its own hand at ${u}`);
 }
 
 function palmContact(human, reader, side, partner, other) {
@@ -375,7 +380,8 @@ for (const [one, two] of cast) test(`a hug of ${one[1]} and ${two[1]} touches wi
       const { gap, angle } = palmContact(human, readers[i], side, people[1 - i], readers[1 - i]);
       const sample = `${percent}% ${mm(gap)} mm / ${angle === undefined ? 'outside range' : angle.toFixed(0) + '°'}`;
       frames.push(sample);
-      if (pose.touching && (gap < -.005 || gap > .015 || angle === undefined || angle > 35)) {
+      // A palm lies on the ball of the thumb. Its middle is a hollow behind that, 17 to 20 mm deep in these hands.
+      if (pose.touching && (gap < -.005 || gap > .018 || angle === undefined || angle > 35)) {
         failures.push(`${'ab'[i]}.${side} lower palm at ${sample}`);
       }
     }

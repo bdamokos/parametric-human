@@ -80,7 +80,7 @@ export class PausedRefinement {
     for (const target of this.targets.splice(0)) target.dispose();
     this.#freeMaps();
     this.probe?.dispose();
-    this.probe = this.sample = this.mean = this.next = this.shown = null;
+    this.probe = this.sample = this.mean = this.next = this.kept = null;
   }
 
   #freeMaps() {
@@ -144,16 +144,23 @@ export class PausedRefinement {
   }
 
   #tier(index) {
-    // The finished picture stays up until the finer one has caught up.
     const { width, height, ratio, bytes } = this.tiers[index], of = more => new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false, ...more });
-    for (const target of this.targets.splice(0)) target.dispose();
+    // The finished picture stays until the finer one has caught up.
+    this.kept = index ? { mean: this.mean, index: this.index, count: this.count } : null;
+    this.#drop(this.mean);
     this.sample = of({ depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter });
     if (this.stage) this.sample.depthTexture = new DepthTexture(width, height, UnsignedIntType);
     this.mean = of();
     this.next = of();
-    this.targets = [this.sample, this.mean, this.next];
+    this.targets.push(this.sample, this.mean, this.next);
     Object.assign(this, { index, count: 0, stable: 0, before: null });
     this.#tell({ tier: index + 1, samples: 0, ratio, bytes });
+  }
+
+  // Dispose of every picture but this one.
+  #drop(keep) {
+    for (const target of this.targets) if (target !== keep) target.dispose();
+    this.targets = this.targets.filter(target => target === keep);
   }
 
   #draw(material, target) {
@@ -228,7 +235,12 @@ export class PausedRefinement {
       uniforms.share.value = 1 / this.count;
       this.#draw(this.resolve, this.next);
       [this.mean, this.next] = [this.next, this.mean];
-      if (!this.index || this.count >= Math.min(24, this.most)) this.present();
+      if (this.kept && this.count >= Math.min(24, this.most)) {
+        this.kept.mean.dispose();
+        this.targets.splice(this.targets.indexOf(this.kept.mean), 1);
+        this.kept = null;
+      }
+      if (!this.kept) this.present();
       if (this.count % 8 === 0) this.#judge(now);
       this.#tell({ samples: this.count });
       return true;
@@ -242,18 +254,23 @@ export class PausedRefinement {
     }
   }
 
-  /** Show the still once more, for a page that has drawn over it. */
+  /** Show the best picture so far once more, for a page that has drawn over it. */
   present(target = null) {
-    if (!this.mean) return false;
-    this.show.uniforms.map.value = this.mean.texture;
-    this.#draw(this.show, target);
+    const best = this.kept?.mean ?? this.mean;
+    if (!best) return false;
+    this.#show(best, target);
     return true;
+  }
+
+  #show(mean, target) {
+    this.show.uniforms.map.value = mean.texture;
+    this.#draw(this.show, target);
   }
 
   // Compare small pictures, eight samples apart. Three equal ones in a row will do.
   #judge(now) {
     const bytes = new Uint8Array(4 * PROBE * PROBE), late = now - this.started > 1000 * this.seconds, full = this.count >= this.most;
-    this.present(this.probe);
+    this.#show(this.mean, this.probe);
     this.renderer.readRenderTargetPixels(this.probe, 0, 0, PROBE, PROBE, bytes);
     const change = this.before ? pictureChange(bytes, this.before) : 1;
     this.before = bytes;
@@ -264,17 +281,17 @@ export class PausedRefinement {
     else this.#settle();
   }
 
-  // Keep the picture alone.
+  // Keep the picture alone: the one before, if time ran out on the finer one.
   #settle() {
-    const { mean } = this;
-    for (const target of this.targets) if (target !== mean) target.dispose();
-    this.targets = [mean];
-    this.sample = this.next = null;
+    if (this.kept) Object.assign(this, this.kept);
+    const { mean, index } = this;
+    this.#drop(mean);
+    this.sample = this.next = this.kept = null;
     this.#freeMaps();
     this.probe.dispose();
     this.probe = null;
     this.stage?.settle?.();
-    this.#tell({ phase: 'settled', samples: this.count, bytes: 8 * mean.width * mean.height });
+    this.#tell({ phase: 'settled', tier: index + 1, ratio: this.tiers[index].ratio, samples: this.count, bytes: 8 * mean.width * mean.height });
   }
 
   dispose() {
