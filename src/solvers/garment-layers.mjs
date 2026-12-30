@@ -15,7 +15,8 @@ export function skirtSupport(figure, coat, { level, belt, length, pelvis, centre
   const transform = new Matrix4(), point = new Vector3();
   const around = 40, rows = 12, size = length / (rows - 2);
   const surface = new Float32Array(rows * around), smooth = surface.slice();
-  const samples = data.cloth.filter(v => v.d < length + .18);
+  // Cloth that slants back over a leg goes further than it falls.
+  const samples = data.cloth.filter(v => v.d < 1.7 * length + .1);
   const sector = (x, z) => (Math.atan2(x, z) / tau + 1) * around;
   function sample() {
     transform.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert().multiply(mesh.matrixWorld);
@@ -53,7 +54,7 @@ export function skirtSupport(figure, coat, { level, belt, length, pelvis, centre
     const radius = Math.sqrt(x * x + z * z);
     let push = support + (weightless ? .006 + 1.5 * above : .015) - radius;
     if (weightless && Math.abs(push) < .012) push = (push + .012) ** 2 / .048;
-    push = share * clamp(push, 0, .185) * smoothstep(d / length, .28, weightless ? .50 : .42);
+    push = share * clamp(push, 0, .24) * (weightless ? smoothstep(d / length, .28, .5) : smoothstep(d / length, .12, .3));
     if (!push || !radius) return;
     p[k] += push * x / radius;
     p[k + 1] += .23 * push;

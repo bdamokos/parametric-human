@@ -8,16 +8,26 @@ const X = new Vector3(1, 0, 0), sides = ['l', 'r'];
 
 // Knee over knee, in degrees in the frame of the pelvis: the thigh on top is
 // raised, comes across and turns so that its shank hangs aside. The lower one is
-// raised less by `below`. A sitter with crossed legs leans back a little. The
-// cloth of this one pose follows the legs of others: between two of them it would
-// lie on neither.
-export const crossed = { raise: 86, over: { inward: 35, turn: 24, flex: 75 }, under: { inward: 5, turn: 1, flex: 68 }, below: 31, lean: -16 };
+// raised less by `below`. The flesh of a thigh turns by its `slack` less than the
+// knee does. A leg that comes up further also comes further across, by `more` for
+// each degree. A sitter with crossed legs leans back a little. The cloth of this one
+// pose follows the legs of others: between two of them it would lie on neither.
+export const crossed = { raise: 86, over: { inward: 36, turn: 24, flex: 75, slack: 3 }, under: { inward: 5, turn: 1, flex: 68, slack: -1.5 }, below: 31, more: { inward: .45, flex: .4, below: .15 }, lean: -16 };
+// Trousers keep the thighs further from each other and turn with the flesh in them. A
+// skirt that did would leave the hip bare at its band.
+export const padded = { ...crossed, over: { ...crossed.over, slack: 16 }, under: { ...crossed.under, slack: -9 }, below: 39, more: { ...crossed.more, inward: .35 } };
+// An ankle on the other knee: the thigh falls out and turns until its shank lies across.
+export const across = { raise: 80, over: { inward: -27, turn: 88, flex: 117 }, under: { inward: 2, turn: 5, flex: 70 }, below: 24, lean: -20 };
+
+// How far the lower leg is raised beneath one that is raised so far.
+export const beneath = (raise, { raise: usual, below, more }) => raise - below - (raise - usual) * (more?.below ?? 0);
 
 // A leg on top of the other one, or beneath it. `inside` is the way to the other side.
-export function crossing(raise, top, inside) {
-  const { inward, turn, flex } = top ? crossed.over : crossed.under, a = degToRad(top ? raise : raise - crossed.below), b = degToRad(inward);
+export function crossing(raise, top, inside, way = crossed) {
+  const { inward, turn, flex, slack = 0 } = top ? way.over : way.under, { more = {} } = way, higher = raise - way.raise;
+  const a = degToRad(top ? raise : beneath(raise, way)), b = degToRad(top ? inward + higher * (more.inward ?? 0) : inward);
   const y = new Vector3(-inside * Math.sin(b), Math.cos(a) * Math.cos(b), -Math.sin(a) * Math.cos(b)), x = X.clone().addScaledVector(y, -y.x).normalize().applyAxisAngle(y, -inside * degToRad(turn));
-  return { swing: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y))), flex };
+  return { swing: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y))), flex: flex + higher * (more.flex ?? 0), slack: inside * degToRad(slack) };
 }
 
 // A sleeve around both legs as they are crossed, as wide as the cloth or as

@@ -24,7 +24,7 @@ import { close, lined } from './sleeve-fabric.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { plainLap } from './plain-lap.mjs';
 import { evenHem } from './even-hem.mjs';
-import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, outsideThigh, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasSkirt, hasTop, headTest, includePatterns, limbLength, limbRadius, outsideThigh, underNeck, waist, watchedWrists } from './patterns.mjs';
 
 // Fit folds to the finished outfit, including the layers over each garment.
 function later(make) {
@@ -108,7 +108,8 @@ function garment(slot, color, pattern, { trim, length = [], long = false, thin }
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel }, near);
         if (!level && !simple) figure.chest?.print?.lay(geometry, interior, thin);
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
-        if (slot === 'top' && !simple) evenHem(figure.skeleton, geometry, interior);
+        // A skirt hides the hem that is tucked into it, and an even one would come up out of the band.
+        if (slot === 'top' && !simple && !hasSkirt(recipe)) evenHem(figure.skeleton, geometry, interior);
         // The front of the waist: the hems of the legs go with one thigh each, and at the back the shirt hangs from the hips.
         if (slot === 'bottom' && !simple) {
           const { position } = geometry.attributes, low = waist(figure) - .08;

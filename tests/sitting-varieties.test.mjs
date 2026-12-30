@@ -14,7 +14,8 @@ import { daily, posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
-import { placed, showing } from './support/showing.mjs';
+import { bare, placed, showing, sides } from './support/showing.mjs';
+import { sinking } from './support/sinking.mjs';
 
 enableSeatedFolds();
 registerLegwear();
@@ -223,6 +224,42 @@ real('a skirt covers the tights at the hips of crossed legs', async t => {
     const p = placed(tights), [left, right] = ['thigh_l', 'thigh_r'].map(name => at(human, name)), hip = i => (p[3 * i] > left.x || p[3 * i] < right.x) && p[3 * i + 1] > left.y - .05 && p[3 * i + 2] < left.z + .15;
     const out = showing(worn('Garment_bottom'), [tights], (mesh, i) => mesh !== tights || hip(i) ? 1 : 0);
     assert.ok(out < 1, `${out} cm² of the tights show through the ${skirt} with the ${cross} leg on top`);
+  }
+});
+
+// Skin is drawn some way up under a hem. At the front of the upper thigh its end stood out
+// above the band.
+real('no thigh shows above the band of a skirt over crossed legs', async t => {
+  for (const [cross, tights] of [['right', []], ['left', ['opaque_tights']]]) {
+    const human = await figure(t, 'female', { wardrobe: ['basic_top', ...tights, 'pencil_skirt'] }), worn = human.lod[0].filter(mesh => mesh.isSkinnedMesh);
+    show(human, planSitting(human, { seat: .45, seed: 5, legs: 'knee_over_knee', cross }).pose);
+    const inward = cross === 'left' ? -1 : 1, thigh = human.skeleton.bones.map(({ name }) => name.startsWith('thigh')), high = at(human, inward < 0 ? 'thigh_l' : 'thigh_r').y + .06;
+    const points = new Map(worn.map(mesh => [mesh, placed(mesh)])), parts = (mesh, i) => thigh[mesh.geometry.attributes.skinIndex.getX(i)] && points.get(mesh)[3 * i + 1] > high;
+    const legs = worn.filter(({ material: { name } }) => skin(name) || name.startsWith('Garment_legwear')), clothes = worn.filter(({ material: { name } }) => /^Garment_(?!legwear)/.test(name));
+    // From the side the knee points to, and from in front and above.
+    let out = 0;
+    for (const [lean, view] of [[0, sides[inward < 0 ? 'right' : 'left']], [.8, [0, 1, 2, 1]]]) {
+      human.root.rotation.x = lean;
+      human.root.updateMatrixWorld(true);
+      out = Math.max(out, bare(clothes, legs, parts, [view]));
+    }
+    assert.ok(out < .3, `${[...tights, 'pencil_skirt'].join(' under ')} with the ${cross} leg on top: ${out.toFixed(1)} cm² of the thigh can be seen above the band`);
+  }
+});
+
+// The front of a coat was laid on each thigh by itself. Over crossed legs it sank into
+// the skirt, folded in under the upper knee and let the forearms into the lap.
+real('a coat lies over crossed legs, and the arms on it', async t => {
+  for (const [family, cross, wardrobe] of [
+    ['male', 'right', ['oxford_shirt', 'trousers', 'blazer', 'derby']], ['male', 'left', ['trousers', 'peacoat', 'chelsea_boot']],
+    ['female', 'right', ['trousers', 'peacoat', 'chelsea_boot']], ['female', 'left', ['pleated_skirt', 'peacoat', 'chelsea_boot']],
+  ]) {
+    const human = await figure(t, family, { wardrobe }), worn = kind => human.lod[0].find(mesh => mesh.material.name.startsWith(kind)), what = `${wardrobe.join(', ')} with the ${cross} leg on top`;
+    show(human, planSitting(human, { seat: .45, seed: 5, legs: 'knee_over_knee', cross, hands: 'clasp' }).pose);
+    // Seen from where the upper knee points to. Some of that knee stands before the hem.
+    const out = showing(worn('Garment_outerwear'), [worn('Garment_bottom')], () => 1, [sides[cross === 'right' ? 'left' : 'right']]), { sleeves } = sinking(human);
+    assert.ok(out < 10, `${what}: ${out.toFixed(1)} cm² of what is worn below come through the coat`);
+    assert.ok(sleeves < .04, `${what}: a forearm lies ${mm(sleeves)} deep in the lap`);
   }
 });
 

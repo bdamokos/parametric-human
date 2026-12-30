@@ -241,3 +241,37 @@ if (available.includes('female_base.glb')) {
     }
   });
 }
+
+test('a skirt hangs plumb from a lifted knee instead of closing under the thigh', () => {
+  for (const name of ['a_line_skirt', 'pleated_skirt', 'maxi_skirt', 'pencil_skirt']) {
+    const { figure, motion, mesh, cloth, fit } = outfit(name), p = new Vector3();
+    for (const raise of [35, 50, 80]) {
+      figure.setPose({ joints: { hip_l: { raise }, knee_l: { flex: 1.1 * raise }, hip_r: { raise: -10 }, knee_r: { flex: 15 } } });
+      motion.settle();
+      const front = stitches => stitches.reduce((most, { id }) => Math.max(most, mesh.getVertexPosition(id, p).z), -Infinity);
+      const widest = front(cloth), hem = front(cloth.filter(v => v.d > fit.length - .03));
+      assert.ok(widest - hem < .006, `the hem of the ${name} is ${widest - hem} m behind the knee at ${raise}°`);
+    }
+  }
+});
+
+test('a running skirt goes from one leg to the other without a snap', () => {
+  for (const name of ['a_line_skirt', 'maxi_skirt']) {
+    const { figure, motion, mesh, cloth, fit } = outfit(name), hem = cloth.filter(v => v.d > fit.length - .1);
+    const leg = turn => ({ raise: 20 + 38 * Math.sin(turn), flex: 50 + 45 * Math.cos(turn) });
+    let previous, older;
+    for (let i = 0; i <= 84; i++) {
+      const turn = 2 * Math.PI * i / 42, l = leg(turn), r = leg(turn + Math.PI);
+      figure.setPose({ joints: { hip_l: { raise: l.raise }, knee_l: { flex: l.flex }, hip_r: { raise: r.raise }, knee_r: { flex: r.flex } } });
+      if (i) motion.step(1 / 60);
+      else motion.settle();
+      const current = hem.map(({ id }) => mesh.getVertexPosition(id, new Vector3()));
+      if (older) {
+        const jolts = current.map((p, j) => older[j].add(p).addScaledVector(previous[j], -2).length()).sort((a, b) => a - b);
+        assert.ok(jolts[Math.floor(.98 * jolts.length)] < .1, `the ${name} snaps at frame ${i}`);
+      }
+      older = previous;
+      previous = current;
+    }
+  }
+});
