@@ -42,6 +42,7 @@ Walking and movement:
 Clothes and accessories:
 
 - [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch.
+- Tights and leggings keep the skin covered at the waistband of someone who sits, and behind the knee after they get up.
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
 - Shirts and knits with the [sleeves rolled or pushed up, tucked in, half tucked or out](docs/styling.md) (`sleeves`, `tuck`). Jackets, the peacoat, cardigan, hoodie and track top [hang open](docs/wardrobe.md#open-fronts) over the top beneath, or part of the way (`open`). Call `enableWardrobeStyling` first.
 - After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee. An open coat can still [crumple over them](docs/sitting.md#crossed-legs). Shoes crease over the ball as the heel comes up, and foam soles give under the weight, after a call of `enableFootwearResponse`.
@@ -61,6 +62,7 @@ Clothes and accessories:
 
 Skin, faces and bodies:
 
+- Adults have a fold at the [groin](docs/body-fat.md#groin-and-inner-thighs) and inner thighs that follow the build: a gap on a lean body, thighs that touch on a heavy one. Heavy bodies walk with their feet further apart.
 - [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
 - Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
 - [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.

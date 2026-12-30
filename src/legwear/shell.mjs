@@ -49,7 +49,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   });
   const skin = skinBlender(body.geometry.attributes);
   const p = new Vector3(), q = new Vector3(), n = new Vector3();
-  const shoeStitches = [];
+  const shoeStitches = [], cuts = [];
   function vertex(a, b, y, leg) {
     const key = a === b ? a : a + '/' + b + '/' + y;
     if (made.has(key)) return made.get(key);
@@ -84,6 +84,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
       weights.push(blend[j]?.[1] ?? 0);
     }
     const i = made.size;
+    if (a !== b) cuts.push({ i, a, b, t });
     if (y < ankle.y + .17) shoeStitches.push({ i, a, b, t });
     made.set(key, i);
     return i;
@@ -130,7 +131,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   geometry.computeVertexNormals();
   const bind = seat.length && geometry.attributes.position.array.slice(), influence = seat.map(() => NaN);
   const fit = [], restored = [], pointsOf = geometry.attributes.position;
-  return { geometry, welt, made, shapeSeat() {
+  return { geometry, welt, made, cuts, shapeSeat() {
     if (!seat.some(({ target }, j) => influence[j] !== body.morphTargetInfluences[target])) return;
     const { position } = geometry.attributes;
     position.array.set(bind);

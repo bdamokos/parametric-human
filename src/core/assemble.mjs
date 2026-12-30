@@ -35,7 +35,7 @@ const { asset } = contract;
 // that isn't named here comes after the others of its phase.
 const ORDER = {
   read: ['chest', 'marks', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
-  shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
+  shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions', 'thighs'],
   surface: ['arms', 'skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
   finish: ['body-fat', 'mouth', 'hands'],

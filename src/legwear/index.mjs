@@ -6,6 +6,7 @@ import { worldPoint } from '../math.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
+import { followCuts } from './cut.mjs';
 import { kneeFold } from './knee.mjs';
 import { compressBand, fittedShell } from './shell.mjs';
 
@@ -65,21 +66,25 @@ function part(id, pattern) {
             addMesh(mesh, { lod: level });
             mesh.visible = body.visible;
             const fold = kneeFold(mesh, legs, coversKnee ? { mesh: body, stitches: shell.stitches } : null);
+            const cuts = followCuts(mesh, body, shell.cuts);
             const stretch = stretchOf(figure, mesh, denier, shell.welt);
             const redraw = () => {
               mesh.geometry.attributes.position.needsUpdate = true;
               mesh.geometry.computeVertexNormals();
             };
             onFootFit.set(body, (before, after) => {
-              const returned = shell.restoreFeet();
+              const returned = shell.restoreFeet(), freed = cuts.reset();
               shell.readFootFit(before, after);
+              const laid = cuts.apply();
               if (shell.deformFeet() || returned) redraw();
+              else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();
             });
             layers.push(() => {
               const returned = shell.restoreFeet();
-              const restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply();
+              const freed = cuts.reset(), restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply(), laid = cuts.apply();
               if (shell.deformFeet() || returned || restored || seated || bent) redraw();
+              else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();
             });
             yield;
