@@ -319,6 +319,15 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
     });
     return [low, high];
   }
+  // Below the shoulder the seam of a knit runs along the fold of the armpit,
+  // which opens several times its width under a raised arm. The thread fades
+  // out on the way there, and the dye of the sleeve sets in further down it.
+  const faded = slot === 'bottom' || finish || zip ? null : ({ p }, color) => {
+    if (color !== 4 && color !== 5) return 0;
+    const drop = shoulder.y - p.y, out = Math.abs(p.x) - .42 * shoulder.x - .58 * (.075 + drop);
+    return ramp(0, .055, drop) * (color === 5 ? 1 - ramp(.004, .10, out) : 1);
+  };
+  const dye = main.clone();
   function paint(ring, color) {
     if (ring.length < 3) return;
     const ids = ring.map(v => {
@@ -328,7 +337,7 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
       uv.push((v.p.x + .68 * v.p.z) / .064, (v.p.y - .37 * v.p.z) / .064);
       points.push(...v.p.toArray());
       normals.push(...v.n.clone().normalize().toArray());
-      colors.push(...palette[color].toArray());
+      colors.push(...dye.copy(palette[color]).lerp(main, faded?.(v, color) ?? 0).toArray());
       const skin = blend(v.parts);
       for (let j = 0; j < 4; j++) {
         joints.push(skin[j]?.[0] ?? 0);
@@ -396,6 +405,10 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
     // A close parallel row confines the transition from rib to body dye
     // to the actual stitch width, even on a large coarse triangle.
     edges.push([rib + .0009]);
+    // At the raglan collar a long triangle leads from the last
+    // stitch onto the shoulder. Keep a second course of plain cloth
+    // here so that pulling on the shoulder cannot widen the stitch.
+    if (zip && ring.some(throat)) edges.push([rib + .0018]);
     stripes(ring, v => v.rim, edges, panel);
   }
   const { array } = geometry.index;
@@ -403,7 +416,10 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
     if (!(i % 3072)) yield;
     let ring = [vertices[array[i]], vertices[array[i + 1]], vertices[array[i + 2]]];
     if (zip && ring.every(v => v.p.z > .025) && ring.some(v => v.p.x < .009) && ring.some(v => v.p.x > -.009)) {
-      for (const [x, color] of [[-.009], [-.0081, 2], [-.002, 2], [.002, 3], [.009, 2], [.0099]]) {
+      // The first strip to touch a shared edge dyes it. Confine the
+      // transition on both sides of the teeth to a stitch, or their
+      // pale backing bleeds as far as the next corner of the tape.
+      for (const [x, color] of [[-.009], [-.0081, 2], [-.0029, 2], [-.002, 3], [.002, 3], [.0029, 2], [.009, 2], [.0099]]) {
         const [left, right] = split(ring, v => v.p.x - x);
         if (color == null) bands(left);
         else paint(left, color);

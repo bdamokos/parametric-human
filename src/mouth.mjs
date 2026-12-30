@@ -69,9 +69,7 @@ export function* createMouth(figure) {
     if (mesh.material.name !== asset.materials.skin || !mesh.geometry.attributes.uv1) continue;
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), positions = fitted(mesh, identity);
     geometry.setAttribute('position', new BufferAttribute(source.attributes.position.array.slice(), 3));
-    if (source.attributes.normal && source.morphAttributes.normal?.length) {
-      geometry.setAttribute('normal', new BufferAttribute(source.attributes.normal.array.slice(), 3));
-    }
+    if (source.attributes.normal) geometry.setAttribute('normal', new BufferAttribute(source.attributes.normal.array.slice(), 3));
     cleanup.push(() => {
       mesh.geometry = source;
       releaseShared(geometry, source);

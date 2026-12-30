@@ -83,7 +83,7 @@ test('tears in the eyes rise with the level and go again', { skip }, () => {
 });
 
 test('children do not take the adult plugin', () => {
-  assert.throws(() => crying().install({ figure: { meta: { stage: 'child' } } }), /adult/);
+  assert.deepEqual(crying().stages, ['adult']);
 });
 
 // Catches a window mirrored twice, or one that stays in dry eyes.

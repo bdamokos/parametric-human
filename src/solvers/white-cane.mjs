@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { isAdult } from '../shared/grown.mjs';
 import { left, sign, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps, sampleHips } from './footstep-pose.mjs';
 import { face, rigFor, Y } from './locomotion-rig.mjs';
@@ -66,7 +67,7 @@ function putCane(prop, { position, quaternion }, roll) {
 // World-space, seekable mobility cane walk for an assembled adult.
 export function createCaneWalk(human, { createProp, side = 'right', length, armSwing = true,
   technique = 'two-point', cane, tactile, detect = technique === 'constant-contact' || tactile !== undefined, ...options } = {}) {
-  if (!human?.skeleton || human.meta?.stage !== 'adult' || human.disposed)
+  if (!human?.skeleton || !isAdult(human) || human.disposed)
     throw new TypeError('Expected an assembled adult');
   if (typeof createProp !== 'function') throw new TypeError('Expected createProp: createWhiteCane');
   if (side !== 'left' && side !== 'right') throw new RangeError('Expected left or right hand');

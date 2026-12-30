@@ -51,6 +51,13 @@ function hung(foot, k, outside, { x, y, z }) {
   return Math.sin(least) < out - 1e-9 ? foot.multiply(rotation(Z, outside * (Math.asin(clamp(Math.sin(least) / Math.hypot(out, high), -1, 1)) - Math.atan2(out, high)))) : foot;
 }
 
+// Where an ankle lies on the floor beside its knee: the shin keeps its length as
+// its ends rise and sink.
+function shinOn(knee, ankle, length) {
+  const flat = ankle.clone().sub(knee), run = Math.sqrt(Math.max(0, length * length - flat.y ** 2)) / Math.hypot(flat.x, flat.z);
+  return V(knee.x + flat.x * run, ankle.y, knee.z + flat.z * run);
+}
+
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
 // place, then has `moves` as { to, start, end, lift, ahead, lands }. A leg whose
 // knee or foot stays down through a move has `stays`. `sits` is a list of spans in
@@ -99,15 +106,18 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       const knee = from.knee.clone().lerp(to.knee, u);
       if (from.down && to.down && stays) {
         knee.y += raise.knee;
-        // The shin keeps its length as its ends rise and sink.
-        const flat = own.ankle.clone().sub(knee), run = Math.sqrt(Math.max(0, b * b - flat.y ** 2)) / Math.hypot(flat.x, flat.z);
-        own.ankle.set(knee.x + flat.x * run, own.ankle.y, knee.z + flat.z * run);
+        own.ankle.copy(shinOn(knee, own.ankle, b));
         pins.push({ leg, to: knee, length: a });
         own.knee = knee;
       } else {
-        // Where the knee leaves the floor and meets it, at the height measured there.
-        own.ends = [from, to].map(end => end.down ? { ...end, knee: end.knee.clone().setY(end.knee.y + raise.knee) } : end);
-        const last = own.ends[u < .5 ? 0 : 1].knee, far = hips[leg].distanceTo(last), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
+        // Where the knee leaves the floor and meets it, at the height measured there, and the foot with it.
+        own.ends = [from, to].map(end => {
+          if (!end.down) return end;
+          const knee = end.knee.clone().setY(end.knee.y + raise.knee);
+          return { ...end, knee, ankle: shinOn(knee, end.ankle.clone().setY(end.ankle.y + (end.on ? 0 : raise.ankle)), b) };
+        });
+        const late = u < .5 ? 0 : 1, { knee: last, ankle: lies } = own.ends[late], far = hips[leg].distanceTo(last), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
+        if (down && grip) own.ankle.add(lies.clone().sub([from, to][late].ankle).setY(0).multiplyScalar(ease(grip)));
         if (down && grip) pins.push({ leg, to: last, length: mix(far, a, ease(grip)), slack: .3 * (1 - Math.sqrt(grip)) });
         // A straight leg holds the hips back, less and less once its foot is in the air.
         pins.push({ leg, to: own.ankle, length: (a + b) * (.9985 + (stays || own.rolls ? 0 : .3 * air)), most: true });

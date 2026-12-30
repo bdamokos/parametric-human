@@ -191,8 +191,10 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
     // The knee of a leg bends as it trails and most early in its swing, but
     // hardly in a small step on the spot.
     const hip = at(pelvis, s * leg.x, leg.z), swung = sole.small ? 0 : sole.swing ?? 0, phase = Math.PI * swung, trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
-    const give = leg.length * (.06 * (1 - swung) + .24 * Math.sin(phase) + .08 * Math.sin(2 * phase)) + .6 * (1 - swung) * Math.max(0, trail - .32);
-    const knee = at(pelvis, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);
+    // The leg that stays behind in a turn bends towards its toes, and sooner.
+    const aside = Math.atan2(Math.sin(sole.yaw - pelvis), Math.cos(sole.yaw - pelvis)), turned = Math.sign(aside) * Math.max(0, Math.abs(aside) - .25);
+    const give = leg.length * (.06 * (1 - swung) + .24 * Math.sin(phase) + .08 * Math.sin(2 * phase)) + .6 * (1 - swung) * Math.max(0, trail - .32 + .9 * Math.abs(turned));
+    const knee = at(pelvis + turned, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);
     // A thigh is slimmer at the knee than at the hip.
     const span = Math.hypot(knee[0] - hip[0], knee[1] - hip[1]), short = Math.max(0, 1 - Math.max(0, leg.r - .08) / (span || 1));
     parts.push([...hip, hip[0] + short * (knee[0] - hip[0]), hip[1] + short * (knee[1] - hip[1]), leg.r, leg.knee - .05, leg.high], [...knee, sole.x, sole.z, leg.shin, leg.low, leg.knee + .05]);

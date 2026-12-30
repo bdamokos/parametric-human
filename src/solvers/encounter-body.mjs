@@ -1,6 +1,7 @@
 // What two standing people need for something they do together: a body with
 // idle life whose arms go somewhere and come back, and a look at the other.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { expectOptions } from '../shared/options.mjs';
@@ -34,7 +35,7 @@ export function facing(at = {}, distance) {
 export function checkPair(a, b, adult) {
   for (const human of [a, b]) if (!human?.skeleton || !human.setPose) throw new TypeError('Expected two figures from assembleHuman');
   if (a === b) throw new TypeError('Expected two different figures');
-  if (adult && [a, b].some(({ meta }) => meta?.stage !== 'adult')) throw new RangeError(adult + ' is for adult figures only');
+  if (adult) for (const human of [a, b]) adultsOnly(human, adult);
 }
 
 export const lengthOfArm = ({ bones }, side) => {

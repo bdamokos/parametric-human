@@ -3,14 +3,19 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessorySuite, identities, poses, shortHeavy, tallSlim } from './support/catalog.mjs';
+import { createRays } from '../src/crowd/rays.mjs';
+import { gather } from '../src/crowd/soup.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { headwrapsCatalog, registerHeadwraps } from 'parametric-human/accessories/headwear';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 
 registerHeadwraps();
+enableWardrobeStyling();
 
 const wardrobes = ['basic_top', 'long_sleeve', 'jacket'].map(top => [top, 'trousers']);
 accessorySuite(['hijab', 'turban', 'kippah', 'kufi'].map(id => ({ id, wardrobes })), { inPoses: ['neutral', 'turn', 'seated'], catalog: headwrapsCatalog });
@@ -115,4 +120,26 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
     human.dispose();
   }
   assert.equal(faults.length, 0, faults.join('\n'));
+});
+
+// Someone who walks in the cold hunches, which lifts the hem beside the open
+// neck of a coat.
+for (const file of bases.filter(file => file.startsWith('female'))) test(file + ' the hijab leaves no bare shoulder beside an open coat in the cold', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), {
+    age: 33, hair: 'short', accessories: ['hijab'], wardrobe: ['breton', { id: 'peacoat', open: true }, 'trousers'],
+  });
+  const plan = planFootsteps({ skeleton: human.skeleton, startPos: { x: 0, y: 0, z: -2.2 }, targetPos: { x: 0, y: 0, z: 2.2 }, seed: 11, mood: 'cold' });
+  evaluateLocomotionPose(human.skeleton, plan, plan.duration / 2);
+  createHelperDriver(human)();
+  human.root.updateMatrixWorld(true);
+  const meshes = human.lod[0].filter(m => /^(Human_skin|Garment_|Accessory_)/.test(m.material.name));
+  const { part, parts, ...soup } = gather(human, meshes), { cast } = createRays(soup), bare = [];
+  const neck = human.bones.neck_01.getWorldPosition(new Vector3());
+  // From a little above the shoulder on either side.
+  for (const side of [-1, 1]) for (let y = -.08; y <= .06; y += .01) for (let z = -.1; z <= .12; z += .01) {
+    const hit = cast(neck.x + side * .5, neck.y + y + .07, neck.z + z, -side * .99, -.14, 0, 1);
+    if (hit && parts[part[hit.triangle]].name === 'Human_skin') bare.push([side, y.toFixed(2), z.toFixed(2)].join(' '));
+  }
+  human.dispose();
+  assert.equal(bare.length, 0, bare.join('\n'));
 });

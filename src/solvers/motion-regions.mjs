@@ -4,7 +4,8 @@ import { clamp, degree, left } from './footstep-plan.mjs';
 
 export const ease = value => {
   const t = clamp(value);
-  return t * t * t * (10 + t * (6 * t - 15));
+  // Just before 1 the polynomial rounds to a hair above it.
+  return Math.min(1, t * t * t * (10 + t * (6 * t - 15)));
 };
 
 const world = bone => bone.getWorldQuaternion(new Quaternion());

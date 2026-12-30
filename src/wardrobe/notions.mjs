@@ -98,16 +98,17 @@ export function facedPanel(cut, side, cols, rows, at) {
 
 // The outer side of every piece faces away from the garment it is sewn to, or
 // from its own middle where it closes like a button or a cord. The lining of
-// a turned piece is laid with `under` and faces the other way.
+// a turned piece is laid with `under` and faces the other way. A piece folded
+// over itself goes by what one sees of it, the faces from `shown` on.
 export function faceOut(positions, indices, pieces, outward) {
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), centre = new Vector3(), n = new Vector3(), away = new Vector3();
   const corner = (v, k) => v.fromArray(positions, 3 * indices[k]);
-  for (const { from, to, under = false } of pieces) {
+  for (const { from, to, under = false, shown = from } of pieces) {
     centre.set(0, 0, 0);
-    for (let k = from; k < to; k++) centre.add(corner(a, k));
-    centre.divideScalar(to - from);
+    for (let k = shown; k < to; k++) centre.add(corner(a, k));
+    centre.divideScalar(to - shown);
     let facing = 0, area = 0, bulge = 0, reach = 0;
-    for (let k = from; k < to; k += 3) {
+    for (let k = shown; k < to; k += 3) {
       corner(a, k);
       n.crossVectors(corner(b, k + 1).sub(a), corner(c, k + 2).sub(a));
       const size = n.length();
@@ -127,7 +128,7 @@ export function* sew(ctx, decorate) {
   const cords = [], metals = [], pieces = [];
   // The dinner jacket's inserts and folded hood have their own cutting lines.
   const unrolled = !ctx.simple && !ctx.dinnerInsert;
-  function grid(cols, rows, at, dye, { metalness = 0, skip, under = false } = {}) {
+  function grid(cols, rows, at, dye, { metalness = 0, skip, under = false, shown = 0 } = {}) {
     const start = positions.length / 3, from = indices.length;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
@@ -141,7 +142,7 @@ export function* sew(ctx, decorate) {
         indices.push(a, a + 1, d, a, d, d - 1);
       }
     }
-    pieces.push({ from, to: indices.length, under });
+    pieces.push({ from, to: indices.length, under, shown: from + 6 * cols * shown });
     if (unrolled && !metalness) panelGrain(positions, uv, start, cols, rows);
   }
 

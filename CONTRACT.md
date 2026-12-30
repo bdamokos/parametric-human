@@ -18,6 +18,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers` | `WALKING_MOODS`, `shiver`, `sampleShivering`, `slingArm`, `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, `createHangingSolver`, `createHangingMotion`, `settleHanging`, and the shared exports listed in the solver subpaths below |
 | `parametric-human/solvers/corridor` | `sampleCorridor`, `corridorWalkLoad`, `applyCorridorPose`. See [Corridor passing](docs/corridor-passing.md) |
 | `parametric-human/solvers/composer` | `createMotionComposer`. See [Motion composition](docs/motion-composer.md) |
+| `parametric-human/solvers/chain` | `planChain`, `ChainError`. See [Solvers in a row](docs/motion-chain.md) |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
@@ -59,7 +60,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
 | `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
+| `parametric-human/solvers/packets` | `planPacketOpening`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/transition` | `TRANSITION_JOINT_LIMITS`, `TRANSITION_PIN_SITES`, `clampSwingTwist`, `createTransitionSolver`, `minJerk`, `minJerkDerivative`, `minJerkSecondDerivative`, `swingTwistDecompose`. See [Keyframe transitions](docs/solvers.md#keyframe-transitions) |
+| `parametric-human/solvers/cyclical` | `CYCLICAL_PRESETS`, `clampedMinJerkWave`, `coupleBreathPhase`, `createCyclicalDriver`, `createTriplePoleFilter`, `stepExactSpring`, `stepExactSpringQuat`, `stepExactSpringVec3`, `stepTriplePole`. See [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) |
+| `parametric-human/mouth/aperture` | `APERTURE_PRESETS`, `aperturePose`, `createMouthAperture`, `driveMouthAperture`, `measureMouthAperture`. See [Mouth aperture frame](docs/mouth.md#mouth-aperture-frame) |
+| `parametric-human/solvers/docking` | `DOCKING_SITES`, `composeSiteFrame`, `createDockingSolver`, `readSiteFrame`, `relativeSiteError`, `solveDocking`. See [Site-frame docking](docs/solvers.md#site-frame-docking) |
 | `parametric-human/solvers/terrain` | `SURFACES`, `readTerrain`, `createTerrainWalk`, `createTerrainStance`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/athletic` | `createThrow`, `createCatch`, `createJump`, `createStepDown`, `createStretch`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/floor` | `createFloorMotion` |
@@ -129,6 +135,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
+| `parametric-human/props/packets` | `createPacketProp`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/props/desk` | `createDesk`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
@@ -360,7 +367,7 @@ The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figur
 | `feet` | [Arch, order of the toes, bunions and swelling](docs/feet.md), such as `{ arch: .3, toes: 'greek', bunion: { r: .4 } }`. Even `{}` lets the toes rest on the floor. Adults only |
 | `bodyFat` | [Where the body carries its fat, and loose skin](docs/body-fat.md): `{ distribution, loose_arms, belly_fold, neck }`. Adults only |
 | `glutes` | [Form of the buttocks](docs/body-fat.md#the-buttocks): `{ fullness, lift, width, fold, cleft }`, each from −1 to 1. Adults only |
-| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
+| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }`. For adults, `eyes` names [a shape of the eyes](docs/anthropometry.md#eyes-and-lids) or several with strengths: `{ eyes: { almond: .7 } }` |
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance, chest }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
@@ -558,6 +565,7 @@ import { definePlugin } from 'parametric-human/plugin';
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
+  stages: ['adult'],                          // optional, default ['adult']; valid: 'adult', 'child', 'baby'
   needs: [],                                  // features it builds on, such as 'skin'. Without them it throws
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
@@ -578,6 +586,8 @@ export const hat = definePlugin({
   skin({ figure, recipe, meta }) { return []; }, // patches of paint and relief on the skin of an adult
 });
 ```
+
+`stages` defaults to `['adult']` and accepts any non-empty subset of `'adult'`, `'child'` and `'baby'`. Assembly refuses a plugin on any stage outside its `stages` before `recipe`, `paint`, `skin`, `refineEdges` or `install` runs. Even when a plugin opts into `'child'` or `'baby'`, `skin`, `refineEdges`, `figure.reshape` and `figure.finer` remain refused on non-adult figures.
 
 `install` runs in declaration order after `rebind` and before the first pose. `update`, `afterPose` and `setLOD` follow the same order. `dispose` runs in reverse. Register disposable resources with `own(resource)`.
 

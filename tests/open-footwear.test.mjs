@@ -397,6 +397,45 @@ if (folder) test('bare toes move with standing sandals and recover after the toe
   assert.ok(shown.every((value, i) => Math.abs(value - rest[i]) <= .0025), 'the visible toes recover their resting shape');
 });
 
+// Eyes, mouth and cheeks shape the layer on top. An update of the layer below copied its
+// old face over them, and whichever layer went took the face along until the next pose.
+test('toes and shoes that come, move and go leave the face alone', { skip }, async t => {
+  const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb'))), wear = { level: 'live', wardrobe: ['basic_top', 'bermuda_shorts'] };
+  const smile = { surfaceY: 0, morphs: { expr_smile_duchenne: 1, blink: .5 }, mouth: { swallow: .5 } }, calm = { surfaceY: 0 };
+  const plain = assembleHuman(base, wear), figure = assembleHuman(base, wear);
+  t.after(() => { plain.dispose(); figure.dispose(); });
+  const shape = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin').geometry.attributes;
+  const same = what => {
+    const [now, wanted] = [figure, plain].map(shape);
+    for (const name of ['position', 'normal']) {
+      let off = 0;
+      for (let i = 0; i < wanted.position.count; i++) {
+        if (wanted.position.getY(i) < 1.2) continue;
+        for (let k = 0; k < 3; k++) off = Math.max(off, Math.abs(now[name].getComponent(i, k) - wanted[name].getComponent(i, k)));
+      }
+      assert.ok(off < 1e-5, `${what}: ${name} of the face is off by ${off}`);
+    }
+  };
+  for (const [from, to] of [[calm, smile], [smile, calm]]) for (const first of ['toes', 'shoes']) {
+    figure.setPose(from);
+    const toes = createFootBiomechanics(figure), shoes = createFootwear(figure);
+    toes.update({});
+    for (const side of ['left', 'right']) shoes.wear(shoes.makeShoe('sandal', side));
+    for (const human of [plain, figure]) human.setPose(to);
+    const way = `${to === smile ? 'smiling' : 'calm'}, ${first} go first`;
+    same(way);
+    toes.update({ l: { lift: 13 } });
+    same(way + ', toes up');
+    shoes.update();
+    same(way + ', shoes updated');
+    const layers = { toes, shoes };
+    layers[first].dispose();
+    same(way + ', one gone');
+    layers[first === 'toes' ? 'shoes' : 'toes'].dispose();
+    same(way + ', both gone');
+  }
+});
+
 if (folder) test('sheer tights follow toe motion under sandals', async t => {
   registerLegwear();
   const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));

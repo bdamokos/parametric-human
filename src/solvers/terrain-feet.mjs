@@ -2,6 +2,7 @@
 // World metres, +Y up. Method: docs/terrain-athletic.md.
 import { Quaternion, Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { rollPoint, toesUnder } from '../shared/sole-profile.mjs';
 import { clamp, smooth } from './footstep-plan.mjs';
 import { X, rotation } from './locomotion-rig.mjs';
@@ -109,7 +110,7 @@ export function lower(a, b, width) {
 }
 
 export const adult = human => {
-  if (!human?.skeleton || human.meta?.stage !== 'adult' || human.disposed) throw new TypeError('Expected an assembled adult');
+  if (!human?.skeleton || !isAdult(human) || human.disposed) throw new TypeError('Expected an assembled adult');
   return human;
 };
 export function dress({ root, skeleton }) {
