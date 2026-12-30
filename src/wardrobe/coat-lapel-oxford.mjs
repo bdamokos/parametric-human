@@ -4,6 +4,7 @@ import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
 import { smoothSkin } from './collar-skin.mjs';
 import { isFitted } from './cut.mjs';
 import { neckline } from './shirt-collars.mjs';
+import { styling } from './styling-hooks.mjs';
 
 const { sin, cos, abs, min, max, PI, exp } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -86,6 +87,7 @@ function band(ctx, pattern, dye, trim) {
 // traced on the chest and the outer edge runs round the shoulder to
 // centre back. Ease in the longer outer edge as the fold turns.
 function collarLeaf(ctx, cut, pattern, dye, trim) {
+  if (!cut.rolls && ctx.options.collar === 'up') return styling.poppedOxfordLeaf(ctx, cut, pattern, dye, trim);
   const { grid, level, simple } = ctx;
   const { face, at, sx } = cut;
   const { s, over, closed, start, join, band } = pattern;

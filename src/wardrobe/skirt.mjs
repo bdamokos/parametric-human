@@ -1,6 +1,7 @@
 // Skirts and dresses from a paper pattern, over the bodice if they have one.
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { readCut, shaping } from './cut.mjs';
 import { highFront } from './high-front.mjs';
@@ -8,6 +9,7 @@ import { empire, maternity } from './maternity.mjs';
 import { hasTop } from './patterns.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
 import { skirtShell } from './skirt-shell.mjs';
+import { styling } from './styling-hooks.mjs';
 import { textileInSteps } from './textiles.mjs';
 import { upper } from './upper.mjs';
 
@@ -24,10 +26,16 @@ export function skirt(drawn) {
   const cut = more => upper({ ...drawn.bodice, ...more, loose: drawn.loose, color: drawn.color, trim: drawn.trim, weave: drawn.weave });
   const bodice = drawn.bodice && cut();
   return {
-    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim', 'cut', 'maternity'],
+    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim', 'cut', 'maternity', 'wear'],
     install: Object.assign(function* (context) {
       const { figure, recipe, options, own } = context;
       readCut(options);
+      let wear = 0;
+      if (options.wear !== undefined) {
+        adultsOnly(figure, 'Wardrobe styling');
+        if (!styling.wearSkirt) throw new RangeError('Call enableWardrobeStyling() from parametric-human/wardrobe/styling');
+        wear = styling.readWear(options);
+      }
       const pattern = shapedSkirt(drawn, options);
       const worn = bodice ? 'none' : maternity(figure, 'bottom', options.maternity);
       // The waist seam of a dress moves up above the bump.
@@ -42,7 +50,7 @@ export function skirt(drawn) {
         yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         pieces.push(yield* skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
-          pattern, design, top ? rise : 0, worn, lifted?.share, raise));
+          pattern, design, top ? rise : 0, worn, lifted?.share, raise, wear));
         if (!top) yield* highFront(figure, recipe, body, level, material, main, own);
       }
       if (top) pieces.unshift(top);

@@ -58,14 +58,16 @@ export function lapFold(side, t, d, fit, flip) {
   return Math.hypot(...out) > 1e-5 ? out : null;
 }
 
-// Pressed wool, heavy knits and the room of a wide leg fold less than the cotton of chinos.
-const softness = { linen: .85, pleated: .95, dinner: .9, jogger: .9 };
-export const lapDepth = ({ style, shorts }) => shorts || style === 'denim' ? 0 : softness[style] ?? 1;
+// Pressed wool, heavy knits, stiff denim and the room of a wide or short leg fold less
+// than the cotton of chinos.
+const softness = { linen: .85, pleated: .95, dinner: .9, jogger: .9, denim: .85, bermuda: .8, track: .8 };
+export const lapDepth = ({ style }) => softness[style] ?? 1;
 
 // What lies on the cloth keeps it flat: the patch pocket on the thigh of cargo
-// trousers and the skirts of a long coat.
+// trousers and the skirts of a long coat. So does the turned hem of shorts.
 const between = (v, a, b, c, d) => smoothstep(v, a, b) * (1 - smoothstep(v, c, d));
-export function laidFlat(t, d, { style }, { coat, fork }) {
+export function laidFlat(t, d, { style }, { coat, fork, hem, shorts }) {
   const patch = style === 'cargo' ? .92 * between(t, .2, .45, 1.3, 1.55) * between(d, .17, .22, .47, .53) : 0;
-  return (1 - patch) * (coat ? smoothstep(d, fork + .18, fork + .30) : 1);
+  const free = shorts ? 1 - smoothstep(d, hem - .15, hem - .05) : 1;
+  return free * (1 - patch) * (coat ? smoothstep(d, fork + .18, fork + .30) : 1);
 }

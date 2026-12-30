@@ -37,15 +37,18 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(cut) {
   const { slot = 'top' } = cut;
   return {
-    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
+    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', 'wear', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : [], ...cut.popCollar ? ['collar'] : [], ...cut.buttonCuff ? ['cuff'] : []],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
       if (cut.adult || cut.magnetic) adultsOnly(figure, 'This garment');
-      const styled = options.open || options.sleeves !== undefined || options.tuck !== undefined;
+      const styled = options.open || options.sleeves !== undefined || options.tuck !== undefined || options.collar !== undefined || options.cuff !== undefined || options.wear !== undefined;
       if (styled) {
         adultsOnly(figure, 'Wardrobe styling');
         if (!styling.wornUp) throw new RangeError('Call enableWardrobeStyling() from parametric-human/wardrobe/styling');
       }
-      const spec = styled ? styling.tucked(styling.wornUp(cut, options), options) : cut;
+      if (options.collar !== undefined) styling.readCollar(options);
+      if (options.cuff !== undefined) styling.readCuff(options);
+      const wear = options.wear !== undefined ? styling.readWear(options) : 0;
+      const spec = styled ? styling.unbuttonedCuff(styling.tucked(styling.wornUp(cut, options), options), options) : cut;
       const { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
@@ -109,7 +112,7 @@ export function upper(cut) {
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep + (spec.throat ?? 0) * ahead(z) ? 2 : 0;
           return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
-        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, rise, open, worn, belly, dip, parts: Boolean(parts) };
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, rise, open, worn, wear, belly, dip, parts: Boolean(parts) };
         const { geometry, depth, inset, seam, rings, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
@@ -127,6 +130,7 @@ export function upper(cut) {
         const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked || spec.whole), collared: spec.collared, whole: spec.whole });
         if (!level && !simple) figure.chest?.print?.lay(geometry, sewn, spec.thin);
         const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
+        if (wear) styling.wearUpper(ctx, geometry, { inset: interior, belt, long, rolled: Boolean(spec.up), weave: spec.weave, tucked: Boolean(spec.tucked || spec.half), slot });
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
         if (open && !level) parted = { top: neckOpening({ geometry, inset: interior, neck }), rim: collarEdge({ geometry, inset: interior, neck }) };
@@ -235,7 +239,7 @@ export function upper(cut) {
         for (const [level, { body, skin }] of long && !spec.up ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
           yield;
-          if (layers.length) cuffs[level] = yield* cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
+          if (layers.length) cuffs[level] = yield* cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn, band: spec.cuffBand });
         }
         yield;
         panels = null;

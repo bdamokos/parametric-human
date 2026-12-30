@@ -233,9 +233,11 @@ export function hangSeat(figure, geometry, inset) {
     }
   };
   light();
-  const bends = hipBends(figure.skeleton);
-  let drawn = false;
-  const draw = (taut, press) => {
+  const bends = hipBends(figure.skeleton), hanging = position.array.slice();
+  let drawn = false, lap = null;
+  // Only a pose that has been taken has a lap: `bent` tells which.
+  const draw = (taut, press, bent) => {
+    if (lap) position.array.set(hanging);
     settle(taut);
     if (pressed) for (let i = 0; i < count; i++) if (own[i]) {
       const by = press(smoothstep(at[3 * i], -.018, .018));
@@ -243,9 +245,10 @@ export function hangSeat(figure, geometry, inset) {
       position.setY(i, at[3 * i + 1] + by * pressed[3 * i + 1]);
       position.setZ(i, position.getZ(i) + by * pressed[3 * i + 2]);
     }
+    if (hung && bent) lap?.lay(...bent);
   };
-  const lay = (taut, press) => {
-    draw(taut, press);
+  const lay = (taut, press, bent) => {
+    draw(taut, press, bent);
     const { normal } = geometry.attributes, before = normal.array.slice();
     light(taut);
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
@@ -263,11 +266,16 @@ export function hangSeat(figure, geometry, inset) {
       if (drawn) lay(() => 0, () => 0);
       drawn = false;
     },
+    // What moves the front onto the thighs of a sitter.
+    settleOn(front) {
+      lap = front;
+      for (const i of front.ids) own[i] = 1;
+    },
     // The seat is found with the cloth as it lies now, not as the last pose left it.
     sit() { this.afterPose(); },
-    lap(raise) {
+    lap(raise, flex, blends) {
       const live = position.array.slice(), taut = smoothstep(raise, 15, 75), heavy = smoothstep(raise, ...RAMP);
-      draw(() => taut, () => heavy);
+      draw(() => taut, () => heavy, [raise, blends, flex]);
       const shape = position.array.slice();
       position.array.set(live);
       return shape;
@@ -276,7 +284,7 @@ export function hangSeat(figure, geometry, inset) {
       const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75)), [heavy, light] = [l, r].map(bend => smoothstep(bend, ...RAMP));
       if (still() || !left && !right) return this.update();
       drawn = true;
-      lay(side => lerp(right, left, side), side => lerp(light, heavy, side));
+      lay(side => lerp(right, left, side), side => lerp(light, heavy, side), []);
     },
   };
 }
