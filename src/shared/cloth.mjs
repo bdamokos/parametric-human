@@ -156,7 +156,7 @@ export const drapes = new WeakMap();
 
 // The level of detail on display.
 const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].includes(mesh));
-const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
+const trunkBone = /^(pelvis|spine|thigh|calf|foot|ball)/, armBone = /^(clavicle|scapula|upperarm|lowerarm|hand)/;
 
 // Clothes that have nothing to settle between them.
 const fitted = { cut: new Map(), prepare() {}, * measure() {}, settle() {}, * settling() {}, settled: () => true, shade() {}, stands: () => false, hold() {}, resume() {}, restore() {}, ask() {}, * ahead() {}, again: () => fitted };

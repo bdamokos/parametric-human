@@ -51,7 +51,7 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   // A pump pitches the instep forward and down, away from the hem.
   const raise = has(figure.recipe, 'evening_pump') ? .014 : 0;
   const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : spec.style === 'seated' ? -.019 : .012;
-  const tapered = spec.pressed || denim;
+  const tapered = spec.pressed || spec.tapered || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);
     const hip = point('thigh'), knee = point('calf'), ankle = point('foot');

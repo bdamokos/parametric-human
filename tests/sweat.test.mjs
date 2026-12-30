@@ -9,6 +9,7 @@ import { sweating, sweatRates, sweatZones } from 'parametric-human/sweat';
 import { bloodFlow } from '../src/skin.mjs';
 import { readSweat } from '../src/sweat/index.mjs';
 import { wetness } from '../src/sweat/rates.mjs';
+import { sweatLayer } from '../src/sweat/shader.mjs';
 
 const zoneOf = name => sweatZones.indexOf(name);
 
@@ -45,6 +46,37 @@ test('clothes get as wet as the skin below them, unless the pose says otherwise'
 test('sweat stands on its own beside children', async () => {
   const folder = new URL('../src/sweat/', import.meta.url);
   for (const name of await readdir(folder)) assert.doesNotMatch(await readFile(new URL(name, folder), 'utf8'), /children/, name);
+});
+
+test('a drop turns towards the eye, and a film of water leaves dark skin dark', () => {
+  const { fragmentHead, surface, light } = sweatLayer({}), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smoothstep = (a, b, x) => (x = clamp((x - a) / (b - a), 0, 1)) * x * (3 - 2 * x);
+  // Seen from the side, the far slope of a drop has a normal that points away from the eye, and would mirror what lies behind it.
+  const [, least] = /vec3 sweatFacing\(vec3 n\) \{[^}]*normalize\(n \+ eye \* max\(0\.0, ([\d.]+) - dot\(n, eye\)\)\)/.exec(fragmentHead);
+  assert.match(surface, /vec3 dome = sweatFacing\(/);
+  for (let away = -1; away <= 1; away += .1) {
+    const lean = Math.max(0, least - away), facing = (away + lean) / Math.hypot(Math.sqrt(Math.max(0, 1 - away * away)), away + lean);
+    assert.ok(facing >= .35, away + ' → ' + facing);
+    if (away > least) assert.ok(Math.abs(facing - away) < 1e-9);
+  }
+  // What the water mirrors at its brightest, by the share of melanin.
+  const [, rule] = /material\.clearcoatF90 = ([^;]+);/.exec(light), mirror = (melanin, drop) => Function('mix', 'smoothstep', 'max', 'skinWet', 'dropCover', 'runCover', 'return ' + rule)((a, b, t) => a + (b - a) * t, smoothstep, Math.max, { w: .028 * melanin }, drop, 0);
+  assert.ok(mirror(1, 0) < .2 && mirror(0, 0) > .5 && mirror(0, 0) < .7, [mirror(1, 0), mirror(0, 0)].join());
+  for (let m = 0; m < 1; m += .1) assert.ok(mirror(m + .1, 0) <= mirror(m, 0));
+  for (const melanin of [0, 1]) assert.equal(mirror(melanin, 1), 1);
+  // Skin that is drawn without a clear coat keeps the same veil away, and a bead on it still gleams at its rim.
+  const plain = light.split('#else')[1], [, veil] = /material\.specularF90 = ([^;]+);/.exec(plain), [, glint] = /sweatGlint = vec3\(([^;]+)\);/.exec(plain), blend = (a, b, t) => a + (b - a) * t;
+  const side = (sweatDark, sweatWet) => Function('mix', 'sweatDark', 'sweatWet', 'sweatBead', 'return ' + veil)(blend, sweatDark, sweatWet, 0), bead = (ring, dark = 0, lit = 1) => Function('mix', 'dropRing', 'sweatDark', 'dropLit', 'return ' + glint)(blend, ring, dark, lit);
+  assert.ok(side(1, 0) === 1 && side(1, 1) < .2 && side(0, 1) > .5, [side(1, 0), side(1, 1), side(0, 1)].join());
+  assert.ok(bead(1) > 1.5 * bead(0) && bead(0) > .04, [bead(0), bead(1)].join());
+  // On dark skin its middle is as clear as the film, or it would look like a flake of dry skin, and only its upper edge gleams.
+  assert.ok(bead(0, 1) < .02 && bead(1, 1) > .06 && bead(1, 1, 0) < .03, [bead(0, 1), bead(1, 1), bead(1, 1, 0)].join());
+  // Straight ahead the film mirrors half as much there, and lies level over veins that would break its gleam into pale patches.
+  const [, film] = /vec3 sweatFilm = (.+?), sweatGlint/.exec(plain), ahead = dark => Function('mix', 'vec3', 'sweatDark', 'return ' + film)((a, b, t) => a.map((v, i) => blend(v, b[i], t)), (...v) => v.length > 1 ? v : [v[0], v[0], v[0]], dark);
+  assert.ok(Math.max(...ahead(1)) < .5 * Math.min(...ahead(0)), [ahead(0), ahead(1)].join());
+  assert.match(surface, /normal = normalize\(mix\(normal, nonPerturbedNormal, [\d.]+ \* dark\)\)/);
+  // A thread that ran through a gleam as smooth as a drop would cut a dark slit into it.
+  const [, rough] = /sweatRough = ([^;]+);/.exec(surface), gleam = (drops, thread) => Function('mix', 'smoothstep', 'sqrt', 'film', 'drops', 'thread', 'dropLost', 'dropTurn', 'return ' + rough)((a, b, t) => a + (b - a) * t, smoothstep, Math.sqrt, .7, drops, thread, 0, .1);
+  assert.ok(gleam(1, 0) < .5 * gleam(0, 0) && gleam(1, 1) > .8 * gleam(0, 0), [gleam(0, 0), gleam(1, 0), gleam(1, 1)].join());
 });
 
 const folder = process.env.HUMAN_BASES;

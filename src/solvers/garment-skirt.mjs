@@ -313,10 +313,11 @@ function paddle(figure, side) {
   };
 }
 
-export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, moving) {
-  const { length, hip, thigh, rise, lift: seam = 0 } = fit, top = hips + seam;
+export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, whole }, moving) {
+  // A robe is cut in one: it hangs from just below the waist, not from the hips.
+  const { length, hip, thigh, rise, lift: seam = 0 } = fit, top = whole ? .066 : hips + seam;
   const positions = mesh.geometry.attributes.position.array, state = motionStates.get(figure);
-  const hang = skirtHang(fit, cloth, { ...girth(fit), ...sole(figure) }), place = new Vector3();
+  const body = { ...girth(fit), ...sole(figure) }, hang = skirtHang(whole ? { ...fit, yoke: top + .045 } : fit, cloth, body), place = new Vector3();
   const { nodes, offsets, apply, around } = lattice(cloth, fit, hang, moving, flared, top);
   const map = skin(mesh), left = leg(figure, 'l', fit), right = leg(figure, 'r', fit);
   const hands = [paddle(figure, 'l'), paddle(figure, 'r')];
@@ -362,6 +363,12 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     node.support = 1 - .63 * smoothstep(d - rise - thigh, .02, .26);
     node.reach = .055 + max(0, d - rise - thigh);
     node.depth = node.stitch.lift - node.trough;
+  }
+  // Seated, the sides of a robe stay beside the shins.
+  function beside({ side, stitch }, lap) {
+    const below = stitch.d - rise - thigh, sign = Math.sign(side), { hip, thigh: upper, shin } = side > 0 ? left : right;
+    const past = sign * (p.x + delta.x - hip.x - upper.x - clamp(below / fit.shin, 0, 1) * shin.x) - body.calf - .007;
+    if (past > 0) delta.x -= sign * past * lap * smoothstep(below, -.10, .06);
   }
   return frame => {
     const { gravity, acceleration, turn, air, gravityRatio = 1, microgravity, alternateGravity = false } = frame;
@@ -488,6 +495,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
         delta.z += weight * (lerp(zr, zl, across) + z - p.z);
       }
       contact(nodes[i]);
+      if (whole && lap) beside(nodes[i], lap);
       if (relief) {
         p.add(delta).toArray(posed, 3 * i);
         continue;

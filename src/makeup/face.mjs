@@ -132,7 +132,8 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
       const w = mix(1, 4.6, eyeliner.width), u = above.u, spread = .27 + .5 * smudge + .1 * wear;
       let on = 0;
       // Thin at the inner corner, full over the outer third, and down on the edge between the lashes.
-      const wide = w * mix(.35, 1, smooth(.05, .7, u)) * (1 + .08 * uneven);
+      // It runs out to a point at the outer corner, where the wing takes over.
+      const wide = w * mix(.35, 1, smooth(.05, .7, u)) * (1 + .08 * uneven) * smooth(.3, -4, ox);
       // Beside the corners the lower lid lies as close, and stays free of it.
       const mine = mix(1, smooth(.2, -.2, above.d - below.d) * smooth(.3, -.1, under), inner ? smooth(-3, -1, ox) : 1);
       // Its edge follows the rows of the map, which stay even where the lid bends.

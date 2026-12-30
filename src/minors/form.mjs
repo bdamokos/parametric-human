@@ -7,7 +7,7 @@ const front = Object.freeze([[0, .40], [.44, .38], [.68, .30], [.88, .18]]), hai
 
 // Their eyes are open wide, and their lips round and flat.
 const young = {
-  ...adultForm, clippedLine: front, faceScaled: true, lids: Object.freeze({ gap: 0, upper: [1.35, 1.75], lower: [.85, .85] }), eyeEnds: Object.freeze({ tilt: 0, open: [0, 0], depth: [0, 0], temple: 0, root: Infinity }), lidsFolded: false, lipsLobed: false, laughFolds: false,
+  ...adultForm, clippedLine: front, faceScaled: true, lids: Object.freeze({ gap: 0, upper: [1.35, 1.75], lower: [.85, .85] }), eyeEnds: Object.freeze({ tilt: 0, open: [0, 0], depth: [0, 0], temple: 0, root: Infinity }), lidsFolded: false, lipsLobed: false, lobesRound: false, laughFolds: false,
   teethSpaced: true, eyesClear: true, clothesFitted: true, settle: settleCalm, skin: Object.freeze({ ...adultForm.skin, flatLips: true, eyeTone: 1, scalp: 0 }),
 };
 

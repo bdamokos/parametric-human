@@ -31,7 +31,7 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
     seat = max(seat, -z);
   }
   const skirt = has(recipe, 'pencil_skirt', 'a_line_skirt', 'maxi_skirt', 'pleated_skirt',
-    'wrap_dress', 'shirt_dress', 'shift_dress');
+    'wrap_dress', 'shirt_dress', 'shift_dress', 'thobe');
   const pleats = has(recipe, 'pleated_skirt');
   const ease = pattern.ease, spread = skirt ? (pleats ? .025 : .015) : 0;
   const bellows = has(recipe, 'cargo_pants'), palm = shoulder.x + .055;

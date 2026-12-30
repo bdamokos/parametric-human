@@ -2,13 +2,19 @@ import { MathUtils } from 'three';
 import { backSeam, laceUp, overlay, pullTab } from './uppers.mjs';
 
 const { PI, sin, cos } = Math;
-const { lerp, smoothstep } = MathUtils;
+const { lerp, clamp, smoothstep } = MathUtils;
 const mirrored = [-1, 1];
+const toeFirm = (span, edge, strength) => (theta, row) => {
+  const x = theta / span;
+  return Math.abs(x) > 1.15 ? 0 : strength * (1 - smoothstep(row - edge(clamp(x, -1, 1)), -.15, .55));
+};
 
 export function* court(ctx, colors) {
   const { main, trim, shade, panel: leather, thread, sole, steel } = colors;
-  const { panel, stitches, eyelet, cord, simple } = ctx;
-  const cap = overlay(ctx, 0, 1.16, x => 3.26 - 3 * x ** 2, leather, thread);
+  const { panel, stitches, eyelet, cord, simple, last } = ctx;
+  const capEdge = x => 3.26 - 3 * x ** 2;
+  const cap = overlay(ctx, 0, 1.16, capEdge, leather, thread);
+  (last.firm ??= []).push(toeFirm(1.16, capEdge, .65));
   stitches(u => cap(.10 + .8 * u, .844), 34, thread, .00199);
   overlay(ctx, PI, 1.14, x => 6.65 - 6.45 * x ** 2, leather, thread);
   for (const s of mirrored) {
@@ -42,9 +48,11 @@ export function* court(ctx, colors) {
 
 export function* running(ctx, colors) {
   const { trim, panel: suede, shade, thread, sole, steel, lining } = colors;
-  const { panel, stitches, cord } = ctx;
+  const { panel, stitches, cord, last } = ctx;
   // A light bonded toe film and an upturned heel stabiliser.
-  overlay(ctx, 0, 1.35, x => 2.66 - 2.49 * x ** 2 + .34 * sin(PI * x) * ctx.last.sign, suede);
+  const filmEdge = x => 2.66 - 2.49 * x ** 2 + .34 * sin(PI * x) * last.sign;
+  overlay(ctx, 0, 1.35, filmEdge, suede);
+  (last.firm ??= []).push(toeFirm(1.35, filmEdge, .55));
   overlay(ctx, PI, 1.47, x => 5.84 - 5.56 * x ** 2, lining, thread, .002);
   const clip = (u, t) => [PI + 1.52 * (2 * u - 1),
     .08 + t * (3.25 + .85 * cos(PI * 4 * u) - 3.76 * (2 * u - 1) ** 2)];
@@ -77,7 +85,7 @@ export function* highTop(ctx, colors) {
   const { main, trim, thread, sole, steel, shade, panel: canvas } = colors;
   const edge = x => 4.06 - 3.76 * x ** 2, cap = overlay(ctx, 0, 1.14, edge, sole);
   // The rubber cap keeps its shape.
-  (last.firm ??= []).push((theta, row) => 1 - smoothstep(row - edge(theta / 1.14), .05, .55));
+  (last.firm ??= []).push(toeFirm(1.14, edge, 1));
   cord(t => cap(t, .93), 36, trim, .00192, .00085);
   for (const s of mirrored) {
     yield;
@@ -104,13 +112,15 @@ export function* highTop(ctx, colors) {
 }
 
 export function* hiking(ctx, colors) {
-  const { panel, stitches, cord } = ctx;
+  const { panel, stitches, cord, last } = ctx;
   const { main, trim, lining, rubber, shade, panel: suede, thread, brass } = colors;
   // A continuous rubber rand, rising over the toe and around the heel.
+  const randTop = theta => 1.1 + 2.52 * cos(theta) ** 4 - .54 * cos(theta);
   const rand = (u, t) => {
     const theta = 2 * PI * u;
-    return [theta, .027 + t * (1.1 + 2.52 * cos(theta) ** 4 - .54 * cos(theta))];
+    return [theta, .027 + t * randTop(theta)];
   };
+  (last.firm ??= []).push((theta, row) => .85 * (1 - smoothstep(row - randTop(theta), -.1, .55)));
   panel(rand, 72, 8, rubber, .00285);
   cord(t => rand(t, .98), 72, shade, .00287, .00107);
   for (const s of mirrored) {

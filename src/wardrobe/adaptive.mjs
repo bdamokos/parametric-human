@@ -7,6 +7,7 @@ import { details, overlapSide, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { oxfordStand } from './coat-lapel-shirt.mjs';
 import { turndown } from './coat-lapel-oxford.mjs';
+import { easyJacket } from './easy-jacket.mjs';
 import { sew } from './notions.mjs';
 import { opening } from './shirt-collars.mjs';
 import { has, includePatterns } from './patterns.mjs';
@@ -260,11 +261,12 @@ export const adaptive = includePatterns({
     riseAt: seatedRise,
     band: seatedBand, finish: seatedTrim, fold: seatedFold,
   }),
+  easy_jacket: easyJacket,
 });
 
 const registered = new WeakSet();
 
-/** Add both adaptive garments to the built-in wardrobe or one of your own. */
+/** Add the three adaptive garments to the built-in wardrobe or one of your own. */
 export function registerAdaptive(library = standard) {
   if (registered.has(library)) return library;
   for (const [id, piece] of Object.entries(adaptive)) library.wardrobe.register(id, piece);
