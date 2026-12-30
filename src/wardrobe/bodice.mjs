@@ -143,7 +143,8 @@ export function* bodice(ctx, cover) {
   yield;
   const { panel, section, pit, heavy, span, mid, full } = foundation(ctx);
   // From a full chest the cloth goes straight down to a raised belt, too.
-  const loose = .062 + (ctx.spec.waistRise ? .055 * full : 0);
+  // A robe falls on into its skirt without a turn at the waist.
+  const loose = ctx.spec.whole && !ctx.spec.extend ? .15 : .062 + (ctx.spec.waistRise ? .055 * full : 0);
   const fine = !simple && !level, up = fine ? 24 : 12;
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
@@ -157,6 +158,13 @@ export function* bodice(ctx, cover) {
     return mix(mix(spine[0], spine[1], low), spine[2], high);
   }
   function stitch(p, skin, d) {
+    // The stiff leather at the foot of the armhole travels with the
+    // sleeve. Leaving it on the ribs makes a shelf when the arm reaches.
+    if (ctx.spec.weave === 'leather') {
+      const r = hypot((abs(p.x) - shoulder.x + .014) / .070, (p.y - belt - pit) / .074, (p.z - shoulder.z) / .086);
+      const pull = .35 * (1 - smoothstep(r, .2, 1.3));
+      if (pull) skin = mix(skin, [[joint(p.x > 0 ? 'upperarm_l' : 'upperarm_r'), 1]], pull);
+    }
     return { id: vertex(p, skin, d), p, skin };
   }
   // Cloth that hangs below the waist has its own seam there. Space its

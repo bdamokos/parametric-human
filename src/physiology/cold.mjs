@@ -7,9 +7,9 @@ import { Color, Vector2 } from 'three';
 import { definePlugin } from '../plugins.mjs';
 import { finite } from '../math.mjs';
 import { coldShares } from './cold-map.mjs';
-import { chill, coldLayer, lossSeen } from './cold-shader.mjs';
+import { chill, coldLayer } from './cold-shader.mjs';
 import { skinFields } from '../skin/fields.mjs';
-import { nailBed, palmar } from '../skin/tone.mjs';
+import { lossSeen, nailBed, palmar } from '../skin/tone.mjs';
 
 const fields = ['level', 'goosebumps', 'pallor', 'cyanosis'], { max, min } = Math;
 const ramp = (from, to, x) => max(0, min(1, (x - from) / (to - from)));
@@ -41,6 +41,7 @@ export const cold = () => definePlugin({
     return {
       update(entry) {
         const { goosebumps, pallor, cyanosis } = readCold(entry?.cold);
+        figure.chest?.print?.chill(goosebumps);
         if (!figure.skin?.zones || !(drawn || goosebumps || pallor || cyanosis)) return;
         if (!drawn) {
           drawn = true;

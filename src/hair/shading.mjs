@@ -7,7 +7,7 @@ import {
   CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshDepthMaterial, MeshDistanceMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
 } from 'three';
 import { edgeOf, rootShader } from './edge.mjs';
-import { atlas, WARMTH } from './fibres.mjs';
+import { atlas, FOILS, WARMTH } from './fibres.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
 
@@ -108,7 +108,7 @@ function startHairs(shader) {
 }
 
 function compile(shader) {
-  const { flow, width, under, motion, white, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
+  const { flow, width, under, motion, white, foil, kind, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
   shader.uniforms.hairReflection = { value: reflection };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
@@ -122,15 +122,39 @@ function compile(shader) {
       vStrand = ( modelViewMatrix * vec4( strandDirection, 0.0 ) ).xyz;
       vOpen = strand.w;`)
     .replace('#include <shadowmap_vertex>', shadow);
+  if (foil) {
+    // The vertex colour holds the average here as well. Up close a foil shows as single
+    // hairs and strands of a millimetre or two, from further off as that average. Each
+    // takes the dye a little differently, and at the ends of a card they run into the
+    // average, so that none stops short.
+    shader.uniforms.hairFoil = { value: foil };
+    shader.fragmentShader = `uniform vec3 hairFoil;
+      float foilHash( float n, float card ) { return fract( sin( mod( n, ${FOILS}.0 ) * 12.9898 + card * 78.233 ) * 43758.5453 ); }
+    ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        // A number from 1 on is the line on the scalp that combed hair lies along, the
+        // same for all cards there. Other cards have a number of their own below 1.
+        bool combed = vAged.z >= 1.0;
+        float at = combed ? vAged.z * ${FOILS}.0 : vMapUv.x * 28.0, card = combed ? 7.0 : floor( 997.0 * vAged.z + .5 );
+        float cell = floor( at ), beside = smoothstep( .1, .9, at - cell ), hair = abs( 2.0 * fract( rank + ( combed ? 0.0 : vAged.z ) + .37 ) - 1.0 );
+        // Hairs that wind have only themselves. The others lie in strands, whose order is
+        // not even, and the level makes up for that.
+        ${/straight|wavy/.test(kind) ? `float order = mix( hair, mix( foilHash( cell, card ), foilHash( cell + 1.0, card ), beside ), combed ? .7 : .5 );
+        float share = min( .97, 1.2 * vAged.w ), level = .5 + .1 * log( ( share + .003 ) / ( 1.003 - share ) );` : 'float order = hair, level = vAged.w * 1.5 - .12;'}
+        float pale = mix( .6, 1.0, mix( fract( 7.0 * rank ), mix( foilHash( cell, card + 1.0 ), foilHash( cell + 1.0, card + 1.0 ), beside ), .6 ) );
+        float ends = max( 1.0 - smoothstep( .0, .12, vMapUv.y ), smoothstep( .72, .98, vMapUv.y ) );
+        float foil = mix( pale * smoothstep( order - .16, order + .16, level ), vAged.w, max( max( .2, ends ), smoothstep( .3, .9, fwidth( at ) ) ) );
+        diffuseColor.rgb *= mix( vec3( 1.0 ), hairFoil, foil ) / mix( vec3( 1.0 ), hairFoil, vAged.w );
+      }`);
+  }
   if (white) {
     // The vertex colour holds the average of white hairs and hairs with
     // pigment. Up close each hair is one or the other: its warmth, the same
     // along its length, ranks it. Offset the white hairs in each tuft so
     // thinning never selects only the white fibres of the same atlas lane.
     shader.uniforms.hairWhite = { value: white };
-    shader.vertexShader = 'attribute vec3 aged;\nvarying vec3 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
-    shader.fragmentShader = `varying vec3 vAged;
-      uniform vec3 hairWhite;
+    shader.fragmentShader = `uniform vec3 hairWhite;
       float hairHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
     ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -140,7 +164,7 @@ function compile(shader) {
         // From further off the hairs of the texture run together. Strands of one
         // to three pixels take their place, or thin hair would be a grey veil.
         float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
-        vec2 lane = vec2( floor( lanes ), floor( 997.0 * vAged.z + .5 ) );
+        vec2 lane = vec2( floor( lanes ), ${foil ? 'vAged.z >= 1.0 ? 7.0 : ' : ''}floor( 997.0 * vAged.z + .5 ) );
         float turn = hairHash( lane ), pale = hairHash( lane + 31.0 );
         float order = abs( 2.0 * fract( rank + vAged.z ) - 1.0 );
         float white = mix( smoothstep( order - .12, order + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .3 ), blend );
@@ -150,6 +174,11 @@ function compile(shader) {
         float strands = smoothstep( turn - .12, turn + .12, left * 1.24 - .12 ) * ( 1.0 - smoothstep( wide - .3, wide + .1, beside ) );
         diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
       }`);
+  }
+  if (white || foil) {
+    const size = foil ? 'vec4' : 'vec3';
+    shader.vertexShader = 'attribute ' + size + ' aged;\nvarying ' + size + ' vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
+    shader.fragmentShader = 'varying ' + size + ' vAged;\n' + shader.fragmentShader;
   }
   if (flow) startHairs(shader);
   if (motion) {
@@ -246,7 +275,7 @@ function shaded(material, hair) {
   // for whoever draws them as one.
   material.userData.shine = .3;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '') + (hair.parted ? 'p' : '');
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '') + (hair.foil ? 'f' + hair.kind : '') + (hair.parted ? 'p' : '');
   return material;
 }
 
@@ -368,13 +397,21 @@ function outward(p, triangles, normals) {
 // Works in millimetres. Writes `normals`, `strand` and depth-shaded colours
 // into each part. `light` is how light the hair is, from black at 0 to white at 1.
 // `tint` is its colour. Light that went through more fair hair is warmer, not only
-// weaker, so its depths turn brown instead of grey.
+// weaker, so its depths turn brown instead of grey. Where a part is `dyed` the
+// colour of the dye does the same.
 const margin = 8, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
 // The cells that light from each direction crosses on its way in, and how much
 // of the way each stands for. They stay within the margin of the grid.
 const crossed = directions.flatMap(d => [1.3, 2.4, 3.8, 5.6].map(step => [d.map(x => Math.round(step * x)), step < 2 ? 1 : 1.5]));
 export function* shade(parts, { centre, radii }, light = 0, tint) {
-  const strongest = tint && max(tint.r, tint.g, tint.b), warm = (tint?.toArray() ?? [1, 1, 1]).map(c => 1 + 1.5 * light * (1 - c / (strongest || 1)));
+  const warmth = (colour, light) => colour.map(c => 1 + 1.5 * light * (1 - c / (max(...colour) || 1)));
+  const usual = { light, deep: shadeOf(light), backing: 1 - .8 * light, rooted: 1 - .5 * light, warm: warmth(tint?.toArray() ?? [1, 1, 1], light) };
+  const toned = ({ dyed, covered }, i) => {
+    const own = dyed && covered[i] > .01 && tint?.toArray().map((c, k) => MathUtils.lerp(c, dyed[3 * i + k], covered[i]));
+    if (!own) return usual;
+    const light = lightness({ r: own[0], g: own[1], b: own[2] });
+    return { light, deep: shadeOf(light), backing: 1 - .8 * light, rooted: 1 - .5 * light, warm: warmth(own, light) };
+  };
   // Solid locks are too coarse to need the finer grid.
   const cell = parts.some(part => part.uv) ? 7 : 10;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -454,7 +491,7 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
   }
   const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
   directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
-  const deep = shadeOf(light), backing = 1 - .8 * light, rooted = 1 - .5 * light, cards = parts.some(part => part.uv);
+  const cards = parts.some(part => part.uv);
   const n = new Vector3(), g = new Vector3(), t = new Vector3(), sky = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
@@ -540,6 +577,7 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
       // Light goes through fair hair: what shows between its strands is not black.
+      const { light, deep, backing, rooted, warm } = toned(part, i);
       const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .62 + .23 * uv[2 * i + 1] : cards ? (uv ? .4 : .5) * light : 0, reached[i] = min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
       // So are its roots.

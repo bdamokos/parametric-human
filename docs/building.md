@@ -73,7 +73,7 @@ GitHub builds the figures for free in a fork of this repository:
 HUMAN_SWEEP=1 npm run test:all -- --bases build
 ```
 
-`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge.
+`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge. It also counts the triangles that pass through each other, in the neutral body and at the end of every shape. Only closed lips, closed lids and the hidden lining of the mouth may cross, each up to a limit that stands with its reason in [`verify_base.py`](../blender/verify_base.py).
 
 Run the pigment mask check against the source rig separately.
 

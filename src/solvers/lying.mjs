@@ -9,7 +9,7 @@ import { adultsOnly } from '../shared/grown.mjs';
 import { rollFrom, shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { sampleBreathing } from './breathing.mjs';
 import { eachWornPoint, gapBetween, lyingDouble } from './lying-body.mjs';
-import { dentField } from './lying-dent.mjs';
+import { bed, bedSurface } from './lying-dent.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { LYING_ARMS, describeLying } from './lying-ways.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
@@ -104,46 +104,6 @@ function solve(A, b) {
   }
   for (let i = n - 1; i >= 0; i--) { for (let j = i + 1; j < n; j++) x[i] -= A[i][j] * x[j]; x[i] /= A[i][i]; }
   return x;
-}
-
-// Mattress, backrest and pillow around a figure whose hips are over the origin
-// and whose head points to -z. Heights count from the untouched mattress.
-function bed({ angle }) {
-  const s = Math.sin(angle * DEG), c = Math.cos(angle * DEG), t = s / c;
-  const it = {
-    // Where the backrest starts to rise, and the pillow { x, z, height, length, width }.
-    hinge: 0, pillow: null,
-    // Distance to the mattress or the backrest, whichever is nearer.
-    mattress: (x, y, z) => angle ? Math.min(y, c * y + s * (z - it.hinge)) : y,
-    // How thick the untouched pillow is there.
-    loft(x, z) {
-      const p = it.pillow;
-      if (!p) return 0;
-      const u = 2 * (x - p.x) / p.width, v = 2 * (z - p.z) / (p.length * c);
-      return p.height * Math.max(0, 1 - u ** 4 - v ** 4) ** 1.5;
-    },
-    top: z => angle ? Math.max(0, (it.hinge - z) * t) : 0,
-    cos: c, sin: s,
-  };
-  return it;
-}
-
-function bedSurface(ground, each, bounds) {
-  const under = dentField(add => each((x, y, z) => {
-    const depth = ground.top(z) - y;
-    if (depth > 0) add(x, z, depth);
-  }), bounds);
-  const pillow = ground.pillow ? dentField(add => each((x, y, z, pillowed) => {
-    if (!pillowed) return;
-    const loft = ground.loft(x, z) / ground.cos, depth = ground.top(z) + loft - y;
-    if (loft && depth > 0) add(x, z, Math.min(depth + .004, loft));
-  }), bounds) : () => 0;
-  const mattress = (x, z) => ground.top(z) - under(x, z);
-  const pressed = (x, z) => {
-    const base = mattress(x, z), loft = ground.loft(x, z) / ground.cos;
-    return base + Math.max(.12 * loft, loft - pillow(x, z));
-  };
-  return { mattress, pressed };
 }
 
 // Measure the same worn surface for arm fitting and for the returned bedding.

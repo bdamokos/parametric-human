@@ -249,6 +249,41 @@ function partingOf({ part = 0, fringe, seed }) {
   };
 }
 
+// On a deep side part the two falls leave the scalp at very different
+// angles. Cut the roots along the same line on both sides, then let each
+// bundle turn into its fall. The ends lie under the longer strands.
+function* roots(crown, fit, rootAt, seed) {
+  const { cards } = crown, random = generator(seed + 23), count = cards.studio ? 90 : 60;
+  for (const side of [-1, 1]) for (let i = 0; i < count + (side < 0 ? 20 : 0); i++) {
+    if (!(i % 16)) yield;
+    // At the brow the longer side fans out over the forehead. Ease the
+    // front of the fan down to where the short hairs turn off the face.
+    const front = i >= count, u = front ? .04 * random() : (i + .2 + .6 * random()) / count;
+    const root = rootAt(u);
+    const line = fit.offset(rootAt(u + .01), 0).sub(fit.offset(rootAt(u - .01), 0)).normalize();
+    const angle = front ? .65 + .2 * random() : lerp(.84, 2.3, u ** .92), end = v(side * sin(angle), .08, cos(angle));
+    const width = (front ? 1.5 : 3) + random(), lift = 6.2 + .8 * random(), from = 2.1 + .6 * random();
+    const { uv } = cards, start = uv.length;
+    root.x += side * (.006 + .01 * random());
+    const arch = front ? .05 + .06 * random() : .115;
+    cards.ribbon(12, front ? 1 + i % 2 : i % 2, t => {
+      const f = (front ? .86 : .6) * t, d = root.clone().lerp(end, f);
+      d.y += arch * sin(PI * f);
+      const distance = abs(d.clone().normalize().x - root.x) * fit.radii.x;
+      const p = fit.offset(d, lerp(from, lift, smoothstep(distance, 0, 14)) - 2 * smoothstep(t, .5, 1));
+      const tangent = end.clone().sub(root);
+      tangent.y += PI * arch * cos(PI * f);
+      const across = d.cross(tangent).normalize();
+      if (across.dot(line) < 0) across.negate();
+      across.lerp(line, 1 - smoothstep(t, 0, .45)).normalize();
+      return x => p.clone().addScaledVector(across, x * width);
+    });
+    // At a part the strands emerge together. A long translucent start
+    // would leave alternating patches of bare scalp and dark backing.
+    for (let j = start + 1; j < uv.length; j += 2) uv[j] = lerp(.19, 1, uv[j]);
+  }
+}
+
 // The loose lengths. Locks combed down both sides from the parting, a fan
 // from the crown over the back of the head, and two longer layers rooted
 // under them. `look` holds the cut: `part` is the sideways shift of the
@@ -259,6 +294,7 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   const { part = 0, hem = 420, front = 330, layered = 0, wave, fringe, tied } = look;
   const random = generator(look.seed), jitter = amount => amount * (2 * random() - 1);
   const locks = [];
+  let knot;
   // Waves run through neighbouring locks together, but never in step.
   const waved = x => wave && { size: wave.size * (1 + jitter(.25)), length: wave.length * (1 + jitter(.12)), phase: .004 * x + jitter(1.3), twist: jitter(.6), start: jitter(38), onset: 15 + 85 * random() };
   // A shallow U across the back.
@@ -282,7 +318,9 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
     crown.parting = Array.from({ length: 25 }, (_, i) => fit.offset(rootAt(i / 24), 0));
     // Lay the short undercoat in the same fan as the lengths. A radial
     // comb from the centre of the crown would cut across the parting.
-    if (crown.cards) {
+    if (crown.cards && !low && look === looks.long_layers) {
+      yield* roots(crown, fit, rootAt, look.seed);
+    } else if (crown.cards) {
       const toss = generator(look.seed + 23), count = low ? 24 : studio ? 78 : 48;
       // At the forehead, finer roots start across the mouth of the
       // part. Stagger them in depth as well as across the hairline.
@@ -378,7 +416,8 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   if (tied) {
     // Comb the top section from the hairline to a tie, and let it fall as a
     // small tail over the lengths.
-    const tie = v(0, .6, -.8), gather = 10.5, at = fit.offset(tie, gather);
+    const tie = v(0, .6, -.8), gather = 10.5, at = knot = fit.offset(tie, gather);
+    crown.ties = [tie.clone()];
     for (let i = 0; i < 23; i++) {
       yield;
       const angle = lerp(-1.16, 1.16, i / 22);
@@ -415,6 +454,7 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   }
   function* draw({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) {
     yield;
+    lengths.tie = knot && shape.key.startsWith('tail') ? knot : undefined;
     const hair = scalp ? crown : lengths, loose = !hair.cards && look === original && spec.way === 1;
     // Compare the solid cut to the visible fringe of the cards. Their
     // last few centimetres are only isolated strands over the chest.
@@ -470,7 +510,7 @@ function style(id, look = looks[id]) {
     yield* mane(build, body, look);
     yield;
     // The sides of a wide lock may dip where the body swells beside it.
-    lift(body, build.lengths, build.detailed ? 4.5 : 7, body.top - (build.detailed ? 240 : 100));
+    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100));
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
   }, { overEars: true, structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
 }

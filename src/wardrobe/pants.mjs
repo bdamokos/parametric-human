@@ -2,25 +2,34 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { trimColor } from '../shared/trim.mjs';
+import { highFront } from './high-front.mjs';
 import { bump, dip, maternity, panelSeam } from './maternity.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
-import { ankleShare, hasTop, includePatterns } from './patterns.mjs';
+import { ankleShare, coverBeneath, hasTop, includePatterns } from './patterns.mjs';
+import { styling } from './styling-hooks.mjs';
 import { textileInSteps } from './textiles.mjs';
 
 export function pantsPattern(spec) {
   return {
-    slots: ['bottom'], options: ['color', 'trim', 'break', 'cut', 'maternity'],
+    slots: ['bottom'], options: ['color', 'trim', 'break', 'cut', 'maternity', 'wear'],
     * install({ figure, recipe, options, own }) {
       if (spec.style === 'seated') adultsOnly(figure, 'Seated trousers');
+      let wear = 0;
+      if (options.wear !== undefined) {
+        adultsOnly(figure, 'Wardrobe styling');
+        if (!styling.wearTrouserPoint) throw new RangeError('Call enableWardrobeStyling() from parametric-human/wardrobe/styling');
+        wear = styling.readWear(options);
+      }
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
       yield;
       const fit = trouserBlock(figure, bodies[0], spec, share, options);
+      fit.wear = wear;
       const worn = maternity(figure, 'bottom', options.maternity);
       fit.belly = bump(figure, { ease: .009, fall: .9 });
       fit.dip = dip(figure, worn);
@@ -29,7 +38,9 @@ export function pantsPattern(spec) {
       const shells = [];
       for (const [level, body] of bodies.entries()) {
         yield;
-        shells.push({ level, ...yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
+        const shell = yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) });
+        // The shirt under a closed coat is cut away. Leave what one sees of it above the waistband.
+        shells.push({ level, ...shell, spread: yield* highFront(figure, recipe, body, level, material, new Color(coverBeneath(recipe, { slot: 'outerwear' }).color), own) });
       }
       if (spec.style === 'dinner') {
         const satin = yield* textileInSteps('bottom', own, simple, 'satin');
@@ -38,9 +49,9 @@ export function pantsPattern(spec) {
         }
       }
       return {
-        update() { for (const shell of shells) shell.update(); },
+        update() { for (const shell of shells) { shell.update(); shell.spread?.(0); } },
         drape(state, level) {
-          for (const shell of shells) if (shell.level === level) shell.afterPose(state);
+          for (const shell of shells) if (shell.level === level) { const raised = shell.afterPose(state); shell.spread?.(raised); }
         },
         // Ask for the breaks of the present pose without laying them.
         ask() { for (const leg of fit.legs) leg.ask?.(); },

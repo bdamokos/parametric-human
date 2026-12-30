@@ -37,7 +37,15 @@ function instep({ surface }) {
 }
 
 export function oxford(ctx, { main, trim, shade, thread }) {
-  const { surface, panel, stitches, cord, eyelet, simple } = ctx;
+  const { surface, panel, stitches, cord, eyelet, simple, last } = ctx;
+  // Structured toe puff and closed-lacing eyestay stay firm while the vamp creases.
+  (last.firm ??= []).push(
+    (theta, row) => {
+      const x = theta / 1.08;
+      return Math.abs(x) > 1.15 ? 0 : .85 * (1 - smoothstep(row - (3.4 - 2.9 * MathUtils.clamp(x, -1, 1) ** 2), -.2, .5));
+    },
+    (theta, row) => .78 * (1 - smoothstep(Math.abs(theta), .32, .58)) * smoothstep(row, 5.2, 5.9),
+  );
   const row = instep(ctx);
   // Convert the distance from the slit to a local angle on the last.
   // The two folded edges meet at the base, ahead of the first bar.

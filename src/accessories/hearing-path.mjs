@@ -31,7 +31,7 @@ export function restBehindEar(path, layers, beside) {
   while (back < 2.5 && inEar(back)) back += .25;
   const pushes = stations.map(t => [t, clamp(max(...across.map(s => {
     const { x, half, skins } = touched(t, s, back);
-    return max(-Infinity, ...skins.filter(at => at < x)) + .5 - x + half;
+    return max(-Infinity, ...skins.filter(at => at < x)) + .8 - x + half;
   })), 0, 4)]).filter(([, by]) => by);
   // The hook stays, so the push of the skin fades towards it. Glasses push both.
   return (t, p) => {

@@ -176,3 +176,19 @@ test('a ramp that is all but full asks for no more than the whole gaze', t => {
   const frame = composer.pose(.999999);
   assert.ok(frame.gaze.weight <= 1 && frame.gaze.weight > .999999);
 });
+
+test('sleeves lie the same whether the frames before were played or skipped', () => {
+  // Catches folds that stay in the cloth from frame to frame until a top bulges or tears.
+  const human = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', 'chinos'] });
+  try {
+    const walk = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, variability: 0 });
+    const motion = createMotionComposer(human, { locomotion: walk, tasks: [{ channel: 'leftHand', start: .5, contact: true, goal: frame => ({ position: frame.point([.26, .05, .12]) }) }] });
+    const tops = human.lod[0].filter(mesh => mesh.material.name === 'Garment_top');
+    const shape = t => (motion.pose(t), tops.map(mesh => mesh.geometry.attributes.position.array.slice()));
+    const alone = shape(2);
+    for (let i = 0; i < 30; i++) shape(1 + i / 30);
+    let worst = 0;
+    shape(2).forEach((played, m) => played.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - alone[m][i])); }));
+    assert.ok(tops.length && worst < 1e-5, `the top has moved ${(1e3 * worst).toFixed(1)} mm`);
+  } finally { human.dispose(); }
+});

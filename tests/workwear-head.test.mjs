@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
@@ -76,7 +76,40 @@ test('a helmet presses the hair above its rim and leaves the rest alone', () => 
   }
 });
 
+if (bases.includes('female_base.glb')) {
+  test('the arms of safety glasses stay under swept-back hair behind the ears', async () => {
+    const base = await loadHuman(join(folder, 'female_base.glb'));
+    const human = assembleHuman(base, { age: 68, hair: 'chignon', accessories: [glasses], level: 'live' });
+    human.root.updateMatrixWorld(true);
+    const arms = named(human.lod[0], glasses.id, 'arms'), hair = human.lod[0].filter(m => m.material.name.startsWith('Hair_'));
+    const head = human.socket('head'), ray = new Raycaster();
+    // In profile the temple should disappear into the hair once, without
+    // a second strip of frame coming back into view over the pinna.
+    for (const side of [-1, 1]) for (const z of [-.016, -.020, -.023]) {
+      ray.set(head.localToWorld(new Vector3(side * .15, .048, z)), new Vector3(-side, 0, 0).transformDirection(head.matrixWorld));
+      const [arm] = ray.intersectObjects(arms, false), [lock] = ray.intersectObjects(hair, false);
+      assert.ok(arm && lock && lock.distance < arm.distance, 'visible temple on side ' + side + ' at ' + z);
+    }
+    human.dispose();
+  });
+}
+
 for (const file of bases) {
+  test(file + ' the temples clear the ear and both helmet straps on narrow faces across ages', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const age of [25, 55, 68, 85]) for (const helmet of helmets) {
+      const human = assembleHuman(base, { age, morphs: { face_narrow: 1 }, accessories: [helmet, glasses] });
+      human.root.updateMatrixWorld(true);
+      const arms = named(human.lod[0], glasses.id, 'arms'), label = helmet.id + ' at ' + age;
+      assert.ok(!firstCrossing(arms, named(human.lod[0], helmet.id)), label + ' through the glasses');
+      for (const [level, meshes] of human.lod.entries()) {
+        human.setLOD(level);
+        assert.ok(!firstCrossing(arms, meshes.filter(m => m.material.name === 'Human_skin')), label + ' through the ear at level ' + level);
+      }
+      human.dispose();
+    }
+  });
+
   // The glasses go on together with each helmet, so they must fit each other too.
   test(file + ' helmets and glasses clear the skin and each other in every pose', async t => {
     const base = await loadHuman(join(folder, file));

@@ -118,8 +118,11 @@ export function* strainTable(mesh, names, adult = true) {
     used.forEach((at, row) => {
       const o = 4 * (row * width + t - first);
       for (let j = 0; j < 3; j++) values[o + j] = sum[3 * at + j] / area[at];
-      const [s, y] = spots[row], [pull, instead] = foldPull(nameOf[t], s, y, adult);
-      values[o + 1] = (1 - instead) * values[o + 1] + pull;
+      const [s, y] = spots[row];
+      for (let layer = 0; layer < 2; layer++) {
+        const [pull, instead] = foldPull(nameOf[t], s, y, adult, layer);
+        values[o + layer] = (1 - instead) * values[o + layer] + pull;
+      }
     });
   }
   const table = { first, width, targets, rows, values, count: used.length, texture: null };

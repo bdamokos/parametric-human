@@ -139,6 +139,9 @@ for (const family of ['female', 'male']) {
     readout.clear('lowered');
     assert.ok(up.tip.x > out.tip.x + .008 && down.tip.x < out.tip.x - .008);
     assert.ok(up.tip.y - down.tip.y > .012);
+    // People who concentrate hold the tongue between their lips, with the mouth hardly open.
+    const wide = name => (motion.gesture(name, .5), h.bones.jaw.quaternion.angleTo(jaw));
+    assert.ok(wide('concentration') < .65 * wide('playful'), 'gapes in concentration');
     for (const name of ['upper', 'lower', 'playful', 'concentration']) {
       const samples = [];
       for (const phase of [.14, .32, .5, .68]) {
@@ -162,6 +165,22 @@ for (const family of ['female', 'male']) {
     assert.deepEqual(readout.tongue().points, original);
     motion.gesture('playful', 1, rest);
     assert.deepEqual(skin.morphTargetInfluences, expression);
+  });
+
+  test(family + ' a tongue that is out ends round and lies on the lower lip', { skip: !folder }, async t => {
+    const h = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
+    t.after(() => h.dispose());
+    const { tongue, clear } = read(h, 'r'), { tip } = createTongueMotion(h).gesture('playful', .5);
+    // Its width at a distance from the tip, in millimetres.
+    const wide = far => {
+      const xs = tongue().points.filter(p => Math.abs(1000 * p.distanceTo(tip) - far) < 1.5).map(p => 1000 * p.x);
+      return Math.max(...xs) - Math.min(...xs);
+    }, widths = [1, 3, 5, 9, 15, 21].map(wide);
+    assert.ok(widths[0] < 7 && widths[1] < 12 && widths[2] < 15, 'a blunt end: ' + widths);
+    for (let i = 1; i < widths.length; i++) assert.ok(widths[i] > widths[i - 1] - .3, 'a waist: ' + widths);
+    assert.ok(widths[5] > 21 && widths[5] < 30, 'a strip: ' + widths);
+    const { blade, lip } = clear('playful'), off = Math.min(...blade.points.map(p => gap(p, lip)));
+    assert.ok(off < 2, 'hangs ' + off + ' mm above the lip');
   });
 
   test(family + ' the moving sweet and index finger meet the tongue and stay outside the face', { skip: !folder }, async t => {

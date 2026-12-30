@@ -35,7 +35,7 @@ export function cardsOf(uv) {
 // follow.
 export function keep(part, kept) {
   const count = part.positions.length / 3;
-  for (const [key, size] of [['positions', 3], ['colors', 3], ['uv', 2], ['bind', 2], ['normals', 3], ['strand', 4]]) {
+  for (const [key, size] of [['positions', 3], ['colors', 3], ['uv', 2], ['bind', 2], ['normals', 3], ['strand', 4], ['dyed', 3], ['covered', 1], ['foil', 2], ['source', 1]]) {
     const from = part[key];
     if (!from) continue;
     const to = Array.isArray(from) ? new Array(size * kept.length) : new from.constructor(size * kept.length);
@@ -114,7 +114,7 @@ export function simplify(part) {
   };
   for (const { start, across, rows } of cardsOf(uv)) {
     // A single wisp in front of the face shows every corner.
-    loose = temples.some(([from, to]) => start >= from && start < to) ? .12 * slack : slack;
+    loose = temples.some(([from, to]) => start >= from && start < to) ? .12 * slack : part.slack ?? slack;
     const last = across - 1, at = [0], free = bind[2 * start] >= 0;
     const fits = (from, to) => {
       const a = start + from * across, b = start + to * across, t = uv[2 * a + 1], whole = uv[2 * b + 1] - t;

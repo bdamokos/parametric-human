@@ -35,7 +35,24 @@ function reader(mesh) {
 const m = new Matrix4(), n = new Matrix4();
 // Points of a mesh in the space `into` gives, with morphs and skinning.
 export function readPoints(r, into) {
-  const { mesh, geometry, count, joints, weights, bones, points } = r, { array, itemSize } = geometry.attributes.position;
+  const { mesh, geometry, count, joints, weights, bones, points } = r, { array, itemSize, version } = geometry.attributes.position;
+  if (bones) {
+    const { skeleton } = mesh, rows = r.rows ??= new Float64Array(12 * bones.length), shape = version + ' ' + (mesh.morphTargetInfluences ?? '');
+    // Asked again in the shape it had, with every joint where it was, a mesh has the points it had.
+    // Whoever moves its points says so with `needsUpdate`, which counts the version up.
+    let moved = r.shape !== shape || r.array !== array;
+    r.shape = shape;
+    r.array = array;
+    // The mesh hangs in the figure's root, so its own matrix cancels out.
+    bones.forEach((bone, b) => {
+      const e = m.multiplyMatrices(into, bone.matrixWorld).multiply(n.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix)).elements;
+      for (let k = 0; k < 3; k++) for (let c = 0, at = 12 * b + 4 * k; c < 4; c++, at++) {
+        if (rows[at] !== e[4 * c + k]) moved = true;
+        rows[at] = e[4 * c + k];
+      }
+    });
+    if (!moved) return points;
+  }
   if (itemSize === 3 && array.length === 3 * count) points.set(array);
   else for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) points[3 * i + k] = geometry.attributes.position.getComponent(i, k);
   (geometry.morphAttributes.position ?? []).forEach((target, t) => {
@@ -54,12 +71,7 @@ export function readPoints(r, into) {
     }
     return points;
   }
-  const { skeleton } = mesh, rows = r.rows ??= new Float64Array(12 * bones.length);
-  // The mesh hangs in the figure's root, so its own matrix cancels out.
-  bones.forEach((bone, b) => {
-    const e = m.multiplyMatrices(into, bone.matrixWorld).multiply(n.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix)).elements;
-    for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) rows[12 * b + 4 * k + c] = e[4 * c + k];
-  });
+  const { rows } = r;
   for (let i = 0; i < count; i++) {
     const x = points[3 * i], y = points[3 * i + 1], z = points[3 * i + 2];
     let a = 0, b = 0, c = 0;
@@ -161,7 +173,7 @@ function region(r, kind, { centre, radius, skip, axes }) {
     return joints[best];
   };
   for (let f = 0; f < count; f++) {
-    const [a, b, c] = [3 * faces[3 * f], 3 * faces[3 * f + 1], 3 * faces[3 * f + 2]], P = points;
+    const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2], P = points;
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z);
     if (l < 1e-12) continue;
@@ -176,30 +188,18 @@ function region(r, kind, { centre, radius, skip, axes }) {
     const ox = gx - t * d.x, oy = gy - t * d.y, oz = gz - t * d.z;
     if (normals[3 * f] * ox + normals[3 * f + 1] * oy + normals[3 * f + 2] * oz < -.25 * Math.hypot(ox, oy, oz)) keep[f] = 0;
   }
-  const used = [...new Set(faces.filter((_, k) => keep[Math.floor(k / 3)]))];
+  // The points of the faces that stay, each once, in the order the faces name them.
+  const taken = new Uint8Array(r.count), used = [];
+  for (let k = 0; k < faces.length; k++) if (keep[Math.floor(k / 3)] && !taken[faces[k]]) {
+    taken[faces[k]] = 1;
+    used.push(faces[k]);
+  }
   const part = { kind, mesh, points, faces: Uint32Array.from(faces), normals, keep, vertices: Uint32Array.from(used) };
   if (kind === 'hair') return part;
-  // Edges that only one face uses. Vertices split by a seam in the texture
-  // count as one.
-  const weld = new Map(), id = new Map(), edges = new Map();
-  const same = i => {
-    let v = id.get(i);
-    if (v === undefined) {
-      const at = Math.round(points[3 * i] * 1e6) + ',' + Math.round(points[3 * i + 1] * 1e6) + ',' + Math.round(points[3 * i + 2] * 1e6);
-      if (!weld.has(at)) weld.set(at, i);
-      id.set(i, v = weld.get(at));
-    }
-    return v;
-  };
-  const edge = (a, b) => { a = same(a); b = same(b); return a < b ? a * 4194304 + b : b * 4194304 + a; };
-  for (let f = 0; f < count; f++) if (keep[f]) for (let k = 0; k < 3; k++) {
-    const e = edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3]);
-    edges.set(e, (edges.get(e) ?? 0) + 1);
-  }
+  // Which edges only one face uses is found when it is asked: see `alone`.
   const open = new Uint8Array(count), box = new Int32Array(6 * count), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let f = 0; f < count; f++) {
     if (!keep[f]) continue;
-    for (let k = 0; k < 3; k++) if (edges.get(edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])) === 1) open[f] |= 1 << k;
     for (let k = 0; k < 3; k++) {
       const x = points[3 * faces[3 * f] + k], y = points[3 * faces[3 * f + 1] + k], z = points[3 * faces[3 * f + 2] + k];
       const lo = box[6 * f + k] = Math.floor(Math.min(x, y, z) / CELL), hi = box[6 * f + 3 + k] = Math.floor(Math.max(x, y, z) / CELL);
@@ -232,30 +232,60 @@ function region(r, kind, { centre, radius, skip, axes }) {
 // Skin given by its points and faces alone, as one such region.
 export const surfaceOf = (points, faces) => region({ points, index: faces, count: points.length / 3 }, 'skin', { centre: { x: 0, y: 0, z: 0 }, radius: Infinity });
 
-// The middle of every face and how far its corners are from it.
-function ballsOf({ faces, points: P }) {
-  const count = faces.length / 3, balls = new Float64Array(4 * count);
-  for (let f = 0; f < count; f++) {
-    const ids = [3 * faces[3 * f], 3 * faces[3 * f + 1], 3 * faces[3 * f + 2]], at = [0, 1, 2].map(k => (P[ids[0] + k] + P[ids[1] + k] + P[ids[2] + k]) / 3);
-    balls.set([...at, Math.max(...ids.map(i => Math.hypot(P[i] - at[0], P[i + 1] - at[1], P[i + 2] - at[2]))) + 1e-6], 4 * f);
+// The middle of a face and how far its corners are from it, worked out when the face is first looked at.
+function ballOf({ faces, points: P, balls }, f) {
+  const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2];
+  const x = balls[4 * f] = (P[a] + P[b] + P[c]) / 3, y = balls[4 * f + 1] = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = balls[4 * f + 2] = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+  balls[4 * f + 3] = Math.max(Math.hypot(P[a] - x, P[a + 1] - y, P[a + 2] - z), Math.hypot(P[b] - x, P[b + 1] - y, P[b + 2] - z), Math.hypot(P[c] - x, P[c + 1] - y, P[c + 2] - z)) + 1e-6;
+}
+
+// Does only this face use its edge `k`? Vertices split by a seam in the texture count as
+// one: those that have the same place, to a micrometre. Few edges are ever asked about, so
+// each is counted when it is, among the faces of the cells where its first end can lie.
+function alone(part, f, k) {
+  const { open, faces, points: P, keep, seen, grid: { x0, y0, z0, sx, sy, sz, start, list } } = part, bit = 1 << k;
+  // A face that is left out of the region has no edges to it.
+  if (open[f] & 8 * bit || !keep[f]) return open[f] & bit;
+  const stamp = ++part.stamp;
+  const a = 3 * faces[3 * f + k], b = 3 * faces[3 * f + (k + 1) % 3], micro = i => Math.round(P[i] * 1e6);
+  const is = (p, q) => micro(p) === micro(q) && micro(p + 1) === micro(q + 1) && micro(p + 2) === micro(q + 2);
+  const cell = (i, d) => Math.floor((P[a + i] + d) / CELL);
+  let uses = 0;
+  for (let x = Math.max(cell(0, -2e-6) - x0, 0), xEnd = Math.min(cell(0, 2e-6) - x0, sx - 1); x <= xEnd; x++) {
+    for (let y = Math.max(cell(1, -2e-6) - y0, 0), yEnd = Math.min(cell(1, 2e-6) - y0, sy - 1); y <= yEnd; y++) {
+      for (let z = Math.max(cell(2, -2e-6) - z0, 0), zEnd = Math.min(cell(2, 2e-6) - z0, sz - 1); z <= zEnd; z++) {
+        for (let c = (x * sy + y) * sz + z, n = start[c]; n < start[c + 1]; n++) {
+          const g = list[n];
+          if (seen[g] === stamp) continue;
+          seen[g] = stamp;
+          for (let e = 0; e < 3; e++) {
+            const p = 3 * faces[3 * g + e], q = 3 * faces[3 * g + (e + 1) % 3];
+            if (is(p, a) && is(q, b) || is(p, b) && is(q, a)) uses++;
+          }
+        }
+      }
+    }
   }
-  return balls;
+  open[f] |= 8 * bit | (uses === 1 && bit);
+  return open[f] & bit;
 }
 
 // The nearest face of one region: signed gap (negative inside), the point and
 // the outward normal. Returns false when nothing is within reach.
-// `far` is a distance that certainly holds no surface, also when it fails.
+// `far` is a distance that certainly holds no surface, also when it fails, and
+// `face` is then -1, or the face beside whose rim the point lies.
 // `hint` is a face that is probably near.
 export const found = { far: 0, gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
 export function nearest(part, x, y, z, reach, hint = -1) {
-  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, normals, open, seen } = part, stamp = ++part.stamp;
+  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, normals, seen } = part, stamp = ++part.stamp;
   // Fine skin has hundreds of faces in a cell. Most are ruled out by the ball
   // around them, and more so when the search starts from a face close by.
-  const balls = part.balls ??= ballsOf(part);
+  const balls = part.balls ??= new Float64Array(4 * faces.length / 3);
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), cz = Math.floor(z / CELL), rings = Math.ceil(reach / CELL);
   let least = reach * reach, near = reach, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
   const look = f => {
     seen[f] = stamp;
+    if (!balls[4 * f + 3]) ballOf(part, f);
     const k = 4 * f, bx = balls[k] - x, by = balls[k + 1] - y, bz = balls[k + 2] - z, wide = near + balls[k + 3];
     if (bx * bx + by * by + bz * bz > wide * wide) return;
     const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
@@ -296,6 +326,7 @@ export function nearest(part, x, y, z, reach, hint = -1) {
     }
   }
   found.far = Math.sqrt(least);
+  found.face = face;
   if (face < 0) return false;
   const a = faces[3 * face], b = faces[3 * face + 1], c = faces[3 * face + 2], l = Math.hypot(nx, ny, nz) || 1;
   found.x = u * P[3 * a] + v * P[3 * b] + w * P[3 * c];
@@ -303,10 +334,8 @@ export function nearest(part, x, y, z, reach, hint = -1) {
   found.z = u * P[3 * a + 2] + v * P[3 * b + 2] + w * P[3 * c + 2];
   const height = ((x - found.x) * nx + (y - found.y) * ny + (z - found.z) * nz) / l, distance = Math.sqrt(least);
   // Beside the rim of an open sheet there is no inside.
-  const rim = open[face] && (open[face] & 1 && w < 1e-6 || open[face] & 2 && u < 1e-6 || open[face] & 4 && v < 1e-6);
-  if (rim && Math.abs(height) < .8 * distance) return false;
+  if (Math.abs(height) < .8 * distance && (w < 1e-6 && alone(part, face, 0) || u < 1e-6 && alone(part, face, 1) || v < 1e-6 && alone(part, face, 2))) return false;
   found.gap = height < 0 ? -distance : distance;
-  found.face = face;
   found.nx = nx / l; found.ny = ny / l; found.nz = nz / l;
   found.u = u; found.v = v; found.w = w;
   return true;
@@ -409,6 +438,7 @@ export function crossed({ points: P, faces, keep, normals }, from, to) {
 
 // Reads the worn surfaces around a point of a joint's space. `skip` names the
 // joints whose skin and clothes to leave out: a hand never blocks itself.
+// `wanted` says of a kind whether it is asked for: the others are not read.
 export function createSurfaceReader(figure) {
   const readers = new Map();
   const read = mesh => {
@@ -424,7 +454,7 @@ export function createSurfaceReader(figure) {
     space: bone => inverse.copy(figure.bones[bone].matrixWorld).invert().clone(),
     points: (mesh, into) => readPoints(read(mesh), into),
     pointAt: (mesh, ids, weight, into, target, still) => pointAt(read(mesh), ids, weight, into, target, still),
-    around(bone, centre, radius, skip = new Set()) {
+    around(bone, centre, radius, skip = new Set(), wanted = () => true) {
       figure.root.updateMatrixWorld(true);
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);
       const axes = figure.skeleton.bones.map(({ name }) => {
@@ -437,7 +467,7 @@ export function createSurfaceReader(figure) {
       const parts = [];
       for (const mesh of figure.lod[0]) {
         const kind = kindOf(mesh);
-        if (!kind) continue;
+        if (!kind || !wanted(kind)) continue;
         if (!mesh.isSkinnedMesh) {
           let own = false;
           for (let o = mesh.parent; o && o !== figure.root; o = o.parent) if (skip.has(o.name)) own = true;

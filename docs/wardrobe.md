@@ -62,12 +62,42 @@ An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in
 
 ### Dressing for a seated pose
 
-Import `registerAdaptive` from `parametric-human/wardrobe/adaptive` and call it once to add both garments to the library. Then try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
+Import `registerAdaptive` from `parametric-human/wardrobe/adaptive` and call it once to add the three garments to the library. Then try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
 
 | ID | Cut and options |
 | --- | --- |
 | `seated_trousers` | A high back, dipped front and plain seat. Darts make room at the knees and the longer legs cover the ankles. Pull loops sit at both hips, the side zip has a long tab and the pocket opens on top of the right thigh. |
 | `magnetic_shirt` | A soft collar, roomy armholes and a shorter hem in front. Hidden magnets hold the front closed. Set `buttons: true` to sew decorative buttons onto the plain placket. |
+| `easy_jacket` | A fleece jacket for adults that goes on sitting down. Two zips run from the hem to the top of the collar, so the whole front comes away. Loops on the sliders take a finger or a hook, the pockets sit above the lap and the short hem stays off the seat. `trim` colours the tape, cuffs and loops. The zips stay closed. |
+
+```js
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
+
+registerAdaptive();
+const outdoors = ['long_sleeve', { id: 'easy_jacket', color: '#6b4a5e' }, 'seated_trousers', 'derby'];
+```
+
+### Robe, tunic and shalwar
+
+Three pieces of dress from the Arab world and South Asia, for adults. Import `registerCultural` from `parametric-human/wardrobe/cultural` and call it once to add them to the library.
+
+| ID | Slot | Details |
+| --- | --- | --- |
+| `thobe` | `top` + `bottom` | An ankle-length robe, cut in one from the shoulder, with a band collar, a buttoned placket and a chest pocket |
+| `kurta` | `top` | A tunic to the knee with a striped band collar and placket and a slit at each side |
+| `shalwar` | `bottom` | Full trousers gathered at the waist that taper to a plain cuff |
+
+```js
+import { registerHeadwraps } from 'parametric-human/accessories/headwear';
+import { registerCultural } from 'parametric-human/wardrobe/cultural';
+
+registerCultural();
+registerHeadwraps();
+assembleHuman(base, { wardrobe: ['thobe', 'penny_loafer'], accessories: ['kufi'] });
+assembleHuman(base, { wardrobe: [{ id: 'kurta', color: '#6d3240', trim: '#d9b36a' }, 'shalwar', 'derby'] });
+```
+
+All three hang straight unless you set `cut: 'fitted'`. The `kurta` also goes over `jeans` or `chinos`. The [caps and wraps](accessories.md#hats) are accessories: `kufi`, `kippah`, `turban` and `hijab`.
 
 ### Fitted or straight
 
@@ -121,13 +151,15 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 ## Fit and movement
 
-The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Set `tuck` or `sleeves` to [wear a top another way](styling.md). Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
+The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Set `tuck`, `sleeves`, `collar`, `cuff` or `wear` to [style how a garment is worn](styling.md). Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
 The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans and seated trousers default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe and the calf, so the fold forms where the leather stops it, and the cloth rests on the calf when the shin leans or lies behind a walking, running or kneeling person. Shorts and elastic jogger cuffs have no break option.
 
-Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts and trousers over crossed legs and to add wrinkles across the groin, over the lap and in the hollow of the knee of long trousers other than jeans. The folds rise with the hip and knee angles and clear on standing. A long coat keeps the lap flat beneath it. The folds were baked by simulating seated chinos in `scripts/bake-lap-folds.mjs`.
+On a sitter the front of trousers and shorts leaves the waistband, settles on the thighs and dips between them to the fork. The side seam turns forward round the hip joint with the pockets beside it. Long legs lie on the kneecap and fall straight from there, also on somebody who climbs stairs. The hem of shorts stays on the thigh. The shape follows the angles of the hips and knees and the size of the body, on a chair, a sofa or a bar stool and in a squat.
 
-Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to add leather creases and foam compression. As the heel comes up, the vamp creases over the ball. Lace stays and rubber toe caps stay firm. The foam soles of `court_sneaker`, `runner`, `hiking_boot`, `high_top` and `shoes` swell by up to 4 mm where they leave the ground and bulge where they still carry the weight. A shoe that stands flat keeps its cut. The evening pump does not crease.
+Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts and trousers over crossed legs and to add wrinkles across the groin, over the lap and in the hollow of the knee. Denim and shorts fold less deeply than chinos. The folds rise with the hip and knee angles and clear on standing. A long coat keeps the lap flat beneath it. The folds were baked by simulating seated chinos in `scripts/bake-lap-folds.mjs`.
+
+Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to add material-aware vamp creases and midsole compression. As the heel comes up, the vamp bends along the oblique metatarsal line and creases over the ball — sharper on calfskin dress shoes and boots, softer on canvas and knit sneakers. Lace stays and reinforced, rubber or steel toe caps stay firm. Cushioned midsoles (`court_sneaker`, `runner`, `hiking_boot`, `high_top`, `work_boot` and `shoes`) swell by up to 4.2 mm where they leave the ground and bulge subtly where grounded contact carries the load. A shoe that stands flat keeps its cut. The evening pump does not crease.
 
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 

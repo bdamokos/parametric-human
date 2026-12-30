@@ -1202,7 +1202,10 @@
       "evaluateDriving",
       "fitScooterRider",
       "planScooterRide",
-      "evaluateScooterRide"
+      "evaluateScooterRide",
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./sunburn": [
       "sunburn",
@@ -1332,6 +1335,14 @@
     "./props/everyday": [
       "createEveryday"
     ],
+    "./props/napkins": [
+      "createNapkin",
+      "updateNapkin"
+    ],
+    "./solvers/napkins": [
+      "NAPKIN_ACTIONS",
+      "planNapkin"
+    ],
     "./props/dining": [
       "diningObject"
     ],
@@ -1453,6 +1464,15 @@
       "solveChestMotion",
       "createTissueMotion"
     ],
+    "./solvers/muscle-tissue": [
+      "MUSCLE_GROUPS",
+      "forearmTwistProfile",
+      "measureForearmTwist",
+      "distributeForearmTwist",
+      "sampleMuscleTension",
+      "sampleSeatedCompression",
+      "createMuscleTissue"
+    ],
     "./solvers/hair-physics": [
       "HAIR_STRUCTURES",
       "createChainSolver",
@@ -1527,6 +1547,40 @@
     ],
     "./signs/lsf": [
       "default"
+    ],
+    "./solvers/hand-ik": [
+      "gripTarget",
+      "solveFingerGrasp",
+      "solveHandChain",
+      "solveTwoHandTargets"
+    ],
+    "./solvers/whole-body-ik": [
+      "solveWholeBodyReach"
+    ],
+    "./solvers/footstep": [
+      "evaluateLocomotionPose",
+      "measureLegLength",
+      "measureLegs",
+      "planFootsteps",
+      "plateauSpeed",
+      "walkDuration"
+    ],
+    "./solvers/grip": [
+      "solveGrip"
+    ],
+    "./solvers/load": [
+      "assessLoad",
+      "frictionPresets",
+      "gripStrength",
+      "hardwarePresets",
+      "strengthReferences"
+    ],
+    "./solvers/rigid-motion": [
+      "directionAt",
+      "motionPath",
+      "movingGeometry",
+      "partVertices",
+      "pointAt"
     ],
     "./solvers/gravity": [
       "EARTH_GRAVITY",
@@ -1665,6 +1719,11 @@
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./solvers/recovery": [
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./solvers/speech": [
       "planSpeech",
@@ -1814,6 +1873,10 @@
     "./wardrobe/adaptive": [
       "adaptive",
       "registerAdaptive"
+    ],
+    "./wardrobe/cultural": [
+      "cultural",
+      "registerCultural"
     ],
     "./wardrobe/seated-folds": [
       "enableSeatedFolds"
@@ -2160,6 +2223,9 @@
       "readDoor",
       "createDoor"
     ],
+    "./solvers/bed-transfer": [
+      "planBedTransfer"
+    ],
     "./solvers/lying": [
       "LYING_WAYS",
       "planLying"
@@ -2170,6 +2236,7 @@
     ],
     "./solvers/close-pose": [
       "planClosePose",
+      "prepareClosePose",
       "evaluateClosePose"
     ],
     "./solvers/habits": [
@@ -2199,6 +2266,13 @@
       "createFloorPosture",
       "floorToStand",
       "standToFloor"
+    ],
+    "./solvers/misstep": [
+      "MISSTEP_KINDS",
+      "MISSTEP_LIMITS",
+      "createMisstepActor",
+      "evaluateMisstep",
+      "planMisstep"
     ],
     "./solvers/transition": [
       "TRANSITION_JOINT_LIMITS",
@@ -2533,6 +2607,10 @@
       "spacing",
       "splay",
       "pectoral"
+    ],
+    "print": [
+      0,
+      1
     ],
     "sides": [
       "left",

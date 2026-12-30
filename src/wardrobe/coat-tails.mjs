@@ -10,6 +10,7 @@ import { hangOver } from '../shared/pocket-aside.mjs';
 import { hemDrop, ruche } from './maternity.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
+import { styling } from './styling-hooks.mjs';
 import { faceOut } from './notions.mjs';
 
 const { abs, sin, cos, hypot, PI, max, min } = Math;
@@ -102,7 +103,7 @@ function courses(style, pattern, length, fine) {
   for (const vent of pattern.vents ?? []) rows.add(vent.start * length);
   const rib = style === 'cardigan' ? .026 : 0;
   if (rib) for (const n of [-.006, -.002, 0, .003]) rows.add(length - rib + n);
-  const thickness = /^(oxford|western|camp|jersey|blouse|magnetic)$/.test(style) ? .002 : .0035;
+  const thickness = pattern.thin || /^(oxford|western|camp|jersey|blouse|magnetic)$/.test(style) ? .002 : .0035;
   return [...rows].sort((a, b) => a - b).map(d => ({ d, rib: d >= length - rib && rib > 0 }))
     .concat({ d: length - .0003, turn: thickness * .47 }, { d: length - .002, turn: thickness },
       { d: length - .011, turn: thickness + .0007 });
@@ -141,11 +142,13 @@ function* panel(ctx, style, extras) {
   const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
   const { parts } = ctx, fitted = style === 'blazer' && isFitted(ctx);
   const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
-  const cutOf = fitted ? fittedJacket : patterns[style];
+  const cutOf = extras?.pattern ?? (fitted ? fittedJacket : patterns[style]);
   // A closed coat gets a front edge where it is worn open.
   const pattern = parts && !cutOf.vents.some(v => !v.a) ? { ...cutOf, vents: [front(.07, .02, 0), ...cutOf.vents] } : cutOf;
   const fit = block(ctx, pattern, tailored), { length, pelvis } = fit;
   fit.half = ctx.spec.half;
+  // The side seams of a pattern of its own end at its slits.
+  fit.sewn = extras?.pattern?.vents?.[0].start;
   fit.ventEase = style === 'field' && fit.bellows ? .014 : 0;
   const tensionAt = tension(pattern, length);
   // Where a full hip approaches the hanging forearm, take the slack
@@ -228,6 +231,11 @@ function* panel(ctx, style, extras) {
       lift -= .003 * smoothstep(t, .78, .9);
       lift += .018 * smoothstep(t, .48, .89) * bell((abs(a) - .46) / .42);
     }
+    if (ctx.wear) {
+      const worn = styling.wearTail(ctx, { x: side * width, y: belt - d, z: middle + face * depth }, d, gap);
+      lift += worn.lift;
+      color = shade(color, worn.light);
+    }
     let x = atX ?? side * (width + lift), y = belt - d, z = middle + face * (depth + lift);
     if (ctx.belly) {
       if (ctx.worn === 'ruched') lift += ruche(a, y) * (1 - smoothstep(t, .5, .9));
@@ -267,8 +275,9 @@ function* panel(ctx, style, extras) {
 
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
-  const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
-  const waist = [], blend = skinBlender(upper.attributes), p = i => [position.getX(i), position.getY(i) - belt - .084, position.getZ(i)];
+  // A pattern can keep it low and in the colour of the cloth, for deep folds at a bent waist.
+  const lining = shade(main, pattern.facing ? .95 : .72), tall = pattern.facing ?? .084, outside = fit.rim.filter(v => v.outside);
+  const waist = [], blend = skinBlender(upper.attributes), p = i => [position.getX(i), position.getY(i) - belt - tall, position.getZ(i)];
   for (let i = 0; i < upper.index.count; i++) {
     const from = upper.index.getX(i), to = upper.index.getX(i % 3 === 2 ? i - 2 : i + 1);
     const [x, y, z] = p(from), [X, Y, Z] = p(to);
@@ -292,11 +301,11 @@ function* panel(ctx, style, extras) {
     // A short front needs a shorter facing too, or the inside
     // corner shows between the thighs as the hem turns up.
     const dip = style === 'magnetic' ? -.048 * smoothstep(cos(a), -.30, .15) : .0032 * smoothstep(cos(a), .32, .82);
-    v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
+    v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, pattern.facing ? lining : edge, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
     const [f, upright] = beneath(a, x - dart * dx, z - dart * dz);
-    v.fold = vertex(x - dx, belt + .070, z - dz, lining, upright);
-    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining, upright);
+    v.fold = vertex(x - dx, belt + tall - .014, z - dz, lining, upright);
+    v.lining = vertex(f * (x - dart * dx), belt + tall, f * (z - dart * dz), lining, upright);
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];

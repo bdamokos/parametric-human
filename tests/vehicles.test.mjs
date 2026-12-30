@@ -44,8 +44,9 @@ for (const [name, [sex, recipe]] of Object.entries(PEOPLE)) test(`a ${name} driv
       for (const side of sides) {
         if (!held(s).includes(side)) { delete marks[side]; continue; }
         // A closed hand goes round with the rim: it keeps its place along it.
+        // 13 mm: the palm rolls round the rim as the arm comes down, which takes the knuckle up to 12.5 mm along it in a grip that stays closed.
         const spot = rim.worldToLocal(at(human.bones['middle_01_' + side[0]])), angle = Math.atan2(spot.y, spot.x), slip = 1000 * driver.car.wheel.radius * Math.abs(Math.atan2(Math.sin(angle - (marks[side] ??= angle)), Math.cos(angle - marks[side])));
-        if (slip > 12) far.push([technique, +t.toFixed(2), side, 'slips', +slip.toFixed(0)]);
+        if (slip > 13) far.push([technique, +t.toFixed(2), side, 'slips', +slip.toFixed(0)]);
         if (s.hands[side].positionError > .003) far.push([technique, +t.toFixed(2), side, 'misses', +(1000 * s.hands[side].positionError).toFixed(0)]);
       }
     }

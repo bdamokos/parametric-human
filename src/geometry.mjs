@@ -6,6 +6,9 @@ export { releaseShared, shareGeometry };
 const given = new WeakMap();
 export const baseTargets = mesh => given.get(mesh) ?? mesh.geometry.morphAttributes.position?.length ?? 0;
 
+// Geometries that all figures of a base share, besides its own.
+export const ofBase = new WeakSet();
+
 // Give one figure's mesh an identity target of its own. The template keeps its
 // geometry, and `own` takes the function that frees the copy.
 export function addIdentity(mesh, name, move, tilt, own) {
@@ -95,11 +98,13 @@ export function turnedNormals({ geometry, morphTargetDictionary }, points, moves
 }
 
 // Give a mesh more targets while it is in use, without a new geometry for those who
-// hold on to this one. Only one that `source` still owns is copied first.
+// hold on to this one. The geometry `source` of the base, or one that its figures share,
+// is copied first.
 export function attachTargets(mesh, targets, source, own) {
-  if (baseGeometry(mesh.geometry) === source) ownBelow(mesh, () => {
-    const copy = mesh.geometry = shareGeometry(source);
-    own(() => releaseShared(copy, source));
+  const root = baseGeometry(mesh.geometry);
+  if (root === source || ofBase.has(root)) ownBelow(mesh, () => {
+    const copy = mesh.geometry = shareGeometry(root);
+    own(() => releaseShared(copy, root));
   });
   const { geometry } = mesh, { position = [], normal = [] } = geometry.morphAttributes, names = mesh.morphTargetDictionary ??= {}, last = targets.at(-1);
   if (position[names[last.name]] === last.move) return;

@@ -11,7 +11,7 @@ import { BASE_ROLL, FINGERS, anglesOf, dragNeighbours, handModel, namedAngles } 
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { claspHands } from '../src/solvers/hand-holding.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
-import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
+import { contacts, handSkin, overlap } from '../src/shared/hand-contact.mjs';
 import { handFlesh } from '../src/shared/hand-flesh.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -210,6 +210,30 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
+  // Catches two pads that only graze each other in one point, as hard balls do.
+  test(file + ' flattens the pads that hold each other', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => h.dispose());
+    for (const side of ['left', 'right']) {
+      const flesh = handFlesh(h.skeleton, side), { model, link, faces, posed } = flesh.skin;
+      for (const name of ['pad_pinch', 'tip_pinch', 'F']) {
+        model.apply(planHandshape(h.skeleton, side, name).values);
+        flesh.update();
+        // What lies within a tenth of a millimetre of the other digits.
+        const touching = new Set(), area = { thumb_03: 0, index_03: 0 }, [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+        contacts(flesh.skin, 1e-4, i => void touching.add(i), { palm: false });
+        for (const face of faces) {
+          const end = model.hinges[link[face[0]]]?.name;
+          if (!(end in area) || !face.every(i => touching.has(i))) continue;
+          [a, b, c].forEach((p, k) => p.fromArray(posed, 3 * face[k]));
+          area[end] += 5e5 * b.sub(a).cross(c.sub(a)).length();
+        }
+        for (const [end, size] of Object.entries(area)) assert.ok(size > 8, `${side} ${name}: ${end} touches with ${size.toFixed(1)} mm²`);
+        assert.ok(overlap(flesh.skin).digits < .0004, `${side} ${name}: the pads run into each other`);
+      }
+    }
+  });
+
   // Solved from nothing, the thumb of a slim hand came out beside the index finger.
   test(file + ' keeps thumb and fingers in their order on other builds', async t => {
     const base = await loadHuman(join(folder, file));
@@ -218,6 +242,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       t.after(() => h.dispose());
       for (const name of ['T', 'F', 'O']) for (const { a, b, gap, distance } of planHandshape(h.skeleton, 'left', name).contacts)
         assert.ok(Math.abs(gap) < .001 && distance < .012, `${build} ${name}: ${a} is ${distance} from ${b}`);
+      // The end of the thumb of a T shows between index and middle finger. It lay
+      // across the middle finger, with a sharp bend.
+      const { model, values } = planHandshape(h.skeleton, 'left', 'T');
+      model.solve(values);
+      const [tip, middle] = ['thumb_03', 'middle_02'].map(joint => model.hinges.find(({ name }) => name === joint)), past = new Vector3(0, .025, 0).applyQuaternion(tip.q).add(tip.p).sub(middle.p).dot(model.palm.radial);
+      assert.ok(past > .004, `${build} T: the thumb ends ${past} before the middle finger`);
     }
   });
 
@@ -230,6 +260,33 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       pinky: { cup: 22, mcp: 62, pip: 38, dip: 14, spread: -2 }, thumb: { abduct: 30, flex: 38, roll: 44, mcp: 34, ip: 14 } }, contacts: [{ a: 'thumb.pad', b: 'pinky.pad', face: .8 }] };
     const { contacts: [{ gap }], overlap: { digits } } = planHandshape(h.skeleton, 'left', shape);
     assert.ok(Math.abs(gap) < .001 && digits < .0005, `leaves ${gap}, overlaps by ${digits}`);
+  });
+
+  // Catches a shelf over the wrist, a pit beside it and a web that folds where the thumb leaves the palm.
+  test(file + ' turns the skin round the root of the thumb without a fold', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' }), skin = h.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+    t.after(() => h.dispose());
+    const { index, attributes: { position } } = skin.geometry, model = handModel(h.skeleton, 'left'), joint = name => new Vector3().setFromMatrixPosition(h.bones[name].matrixWorld);
+    const drawn = () => { h.root.updateMatrixWorld(true); const known = []; return i => known[i] ??= skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld); };
+    const cross = (at, [a, b, c]) => at(b).clone().sub(at(a)).cross(at(c).clone().sub(at(a)));
+    model.apply(model.rest);
+    const rest = drawn(), root = joint('thumb_01_l'), knuckle = joint('thumb_02_l'), length = root.distanceTo(knuckle), faces = [], edges = new Map(), middle = new Vector3();
+    for (let k = 0; k < index.count; k += 3) {
+      const face = [0, 1, 2].map(j => index.getX(k + j));
+      if (rest(face[0]).distanceTo(root) > 2 * length) continue;
+      middle.set(0, 0, 0);
+      for (const i of face) middle.addScaledVector(rest(i), 1 / 3);
+      if (middle.distanceTo(root) > 1.05 * length || middle.distanceTo(knuckle) < .45 * length) continue;
+      const id = faces.push({ face, area: cross(rest, face).length() }) - 1, ends = face.map(i => [0, 1, 2].map(j => Math.round(1e6 * position.getComponent(i, j))).join());
+      ends.forEach((a, j) => { const edge = [a, ends[(j + 1) % 3]].sort().join('|'); (edges.get(edge) ?? edges.set(edge, []).get(edge)).push(id); });
+    }
+    for (const [name, thumb] of Object.entries({ out: { abduct: 42, flex: 0, roll: 20, mcp: 5, ip: 5 }, opposed: { abduct: 37, flex: 12, roll: 48, mcp: 14, ip: 10 } })) {
+      model.apply(anglesOf(model, { thumb }));
+      const at = drawn(), normals = faces.map(({ face }) => cross(at, face)), corners = [...edges.values()].flatMap(([a, b]) => b === undefined ? [] : 180 / Math.PI * normals[a].angleTo(normals[b]));
+      assert.ok(Math.max(...corners) < 60, `${name}: the skin folds by ${Math.max(...corners).toFixed(0)}°`);
+      const sizes = normals.map((n, k) => n.length() / faces[k].area).sort((a, b) => a - b), most = sizes[Math.floor(.99 * sizes.length)];
+      assert.ok(most < 1.7, `${name}: the skin stretches to ${most.toFixed(2)} of its size`);
+    }
   });
 
   test(file + ' hangs the hands of each person in their own way, with every finger clear', async t => {

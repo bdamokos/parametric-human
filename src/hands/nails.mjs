@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
+import { roundTip } from './tips.mjs';
 
 const { max, min, abs, sin, PI } = Math;
 const smooth = (a, b, x) => {
@@ -48,7 +49,12 @@ export function* nailSeats(body) {
     yield;
     const surface = handSurface(body, side, fitted), toHand = surface.model.toHand.clone().multiply(body.bindMatrix), back = toHand.clone().invert();
     yield;
-    seats.push(...nailBeds(surface).map(bed => ({ bed, unit: surface.unit, toHand, back })));
+    nailBeds(surface).forEach((bed, d) => {
+      let way;
+      // Only the skin asks for it, and finding it takes milliseconds.
+      const round = v => (way ??= roundTip(surface, d, bed))(v);
+      seats.push({ bed: { ...bed, round }, unit: surface.unit, toHand, back });
+    });
   }
   yield;
   return seats;
@@ -57,18 +63,24 @@ export function* nailSeats(body) {
 // Picks the edges of the skin along the outlines of the nails that are still
 // too long to follow them. One joint can carry several nails, as that of the toes does.
 export function* nailEdges(body, seats) {
-  const own = new Map(), p = [new Vector3(), new Vector3()];
+  const own = new Map(), p = [new Vector3(), new Vector3()], n = [new Vector3(), new Vector3()], q = new Vector3();
   for (const nail of seats ?? (yield* nailSeats(body))) {
     const { index } = nail.bed.joint.hinge;
     if (!own.has(index)) own.set(index, []);
     own.get(index).push({ ...nail, outside: outline(nail.bed) });
   }
-  return ({ position, skinIndex, skinWeight }) => (...ends) => {
+  return ({ position, normal, skinIndex, skinWeight }) => (...ends) => {
     let nails;
     for (const i of ends) for (let k = 0; k < 4 && !nails; k++) if (skinWeight.getComponent(i, k) > .5) nails = own.get(skinIndex.getComponent(i, k));
     return !!nails?.some(({ bed, unit, toHand, outside }) => {
       ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
       const long = p[0].distanceTo(p[1]);
+      if (bed.round) {
+        // How far the curve of the fingertip stands over the middle of the edge. The end allows least.
+        ends.forEach((i, k) => n[k].fromBufferAttribute(normal, i).transformDirection(toHand));
+        const rise = abs(q.subVectors(p[1], p[0]).dot(n[1].sub(n[0]))) / 8, before = max(0, 9 - .5 * (p[0].dot(bed.y) + p[1].dot(bed.y)));
+        if (rise > .05 + .008 * before || long > 2.8 + .25 * before) return true;
+      }
       if (!bed.onto && long < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - (bed.onto ? 20 : 6))) return false;
       const [a, b] = p.map(q => outside(q.dot(bed.x), q.dot(bed.y)));
       if (min(p[0].dot(bed.y), p[1].dot(bed.y)) > bed.edge + (bed.onto ? 12 : 1)) return false;
@@ -88,28 +100,29 @@ export function* nailEdges(body, seats) {
 export function* seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize, corners = plain(index), points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
-  // How far each vertex went, for solvers that need the same skin at every level.
-  const ways = mesh.geometry.userData.reshaped = new Map();
-  const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
+  // How far the folds took each vertex, for solvers that need the same skin at every level. They
+  // meet the round fingertips themselves, and `fingertips` lists the vertices of those.
+  const ways = mesh.geometry.userData.reshaped = new Map(), ends = mesh.geometry.userData.fingertips = new Set();
+  const p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
   const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
   // Send a vertex `far` along `p`, a way in the frame of its digit.
-  const go = (i, far, back) => {
+  const go = (i, far, back, known) => {
     if (far < 1e-9) return;
     p.transformDirection(back).multiplyScalar(far);
     for (const attribute of full ? [position, full] : [position]) {
       q.fromBufferAttribute(attribute, i).add(p);
       attribute.setXYZ(i, q.x, q.y, q.z);
     }
-    moved.add(i);
-    ways.set(i, p.toArray().map((v, k) => v + (ways.get(i)?.[k] ?? 0)));
+    if (known) ends.add(i);
+    else ways.set(i, p.toArray().map((v, k) => v + (ways.get(i)?.[k] ?? 0)));
     for (let k = 0; k < 3; k++) points[3 * i + k] += p.getComponent(k);
   };
-  const lay = (near, bed, unit, back) => {
+  const lay = (near, bed, unit, back, known) => {
     for (const [i, { from, to }] of near) {
       const way = to.map((v, k) => v - from[k]);
       if (way.reduce((sum, v) => sum + abs(v), 0) < 1e-3) continue;
       p.set(0, 0, 0).addScaledVector(bed.x, way[0]).addScaledVector(bed.y, way[1]).addScaledVector(bed.z, way[2]);
-      go(i, p.length() * unit, back);
+      go(i, p.length() * unit, back, known);
     }
   };
   // The skin of each fingertip and its edges, found in one pass over the body.
@@ -131,19 +144,20 @@ export function* seatNails(mesh, nails) {
     const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2];
     if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b);
   }
-  // A bed that brings a round surface for the whole end of its digit gets it first.
-  for (const { own, bed, unit, toHand, back } of nails) if (bed.onto) {
+  // A round surface for the whole end of the digit comes first.
+  for (const nail of nails) if (nail.bed.onto || nail.bed.round) {
     yield;
-    const all = new Map();
-    for (const i of own(mesh.geometry)) {
+    const all = new Map(), { bed, unit, toHand, back } = nail, { round, onto = round } = bed;
+    for (const i of tips.get(keyOf(nail)).skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const from = [p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)];
-      all.set(i, { from, to: bed.onto(from), soft: bed.uneven(from) });
+      all.set(i, { from, to: onto(from), soft: bed.uneven?.(from) });
     }
-    yield* soften(all, plain(index), place, 30, .5);
-    lay(all, bed, unit, back);
+    if (bed.uneven) yield* soften(all, plain(index), place, 30, .5);
+    else for (const [i, { from, to }] of all) turnNormal(normal, i, toHand, back, bed, from, to, onto);
+    lay(all, bed, unit, back, !!round);
   }
-  if (moved.size) yield* smoothNormals(mesh.geometry, moved);
+  if (ways.size) yield* smoothNormals(mesh.geometry, ways.keys());
   for (const nail of nails) {
     const { bed, unit, toHand, back } = nail;
     yield;
@@ -223,7 +237,23 @@ export function* seatNails(mesh, nails) {
     lay(near, bed, unit, back);
   }
   yield;
-  if (moved.size) yield* smoothNormals(mesh.geometry, moved);
+  if (ways.size) yield* smoothNormals(mesh.geometry, ways.keys());
+}
+
+// The normal of a vertex that a smooth way takes from one place to another
+// turns as the skin round it does.
+function turnNormal(normal, i, toHand, back, { x, y, z }, from, to, way) {
+  const axes = [x, y, z], n = new Vector3().fromBufferAttribute(normal, i).transformDirection(toHand), own = new Vector3(...axes.map(a => n.dot(a)));
+  const beside = new Vector3(+(abs(own.x) < .6), +(abs(own.x) >= .6), 0).cross(own).normalize();
+  const [a, b] = [beside, new Vector3().crossVectors(own, beside)].map(t => {
+    const next = way(from.map((v, k) => v + .05 * t.getComponent(k)));
+    return new Vector3(...next.map((v, k) => v - to[k]));
+  });
+  a.cross(b).normalize();
+  n.set(0, 0, 0);
+  axes.forEach((axis, k) => n.addScaledVector(axis, a.getComponent(k)));
+  n.transformDirection(back);
+  normal.setXYZ(i, n.x, n.y, n.z);
 }
 
 // Even out the skin round the corners of a nail, where it turns over into the
@@ -267,9 +297,9 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
 }
 
 // Normals of moved vertices, shared along the seam of the texture.
-function* smoothNormals({ index, attributes: { position, normal } }, moved) {
-  const at = i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join();
-  const sums = new Map([...moved].map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
+function* smoothNormals({ index, attributes: { position, normal } }, vertices) {
+  const moved = [...vertices], at = i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join();
+  const sums = new Map(moved.map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
   const faces = [], corners = plain(index), marked = new Uint8Array(position.count);
   for (const i of moved) marked[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);

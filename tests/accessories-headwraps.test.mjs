@@ -18,7 +18,7 @@ registerHeadwraps();
 enableWardrobeStyling();
 
 const wardrobes = ['basic_top', 'long_sleeve', 'jacket'].map(top => [top, 'trousers']);
-accessorySuite(['hijab', 'turban'].map(id => ({ id, wardrobes })), { inPoses: ['neutral', 'turn', 'seated'], catalog: headwrapsCatalog });
+accessorySuite(['hijab', 'turban', 'kippah', 'kufi'].map(id => ({ id, wardrobes })), { inPoses: ['neutral', 'turn', 'seated'], catalog: headwrapsCatalog });
 const wraps = meshes => meshes.filter(m => /^Accessory_(hijab|turban)_/.test(m.material.name));
 
 test('the wraps gather long hair and use lighter cloth at crowd detail', () => {

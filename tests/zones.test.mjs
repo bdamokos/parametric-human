@@ -65,7 +65,8 @@ const homes = {
 test('the core is small and brings no feature, clothes or hair', () => {
   const core = [...closure(exports['./core'].slice(2))];
   assert.deepEqual(core.filter(path => /^src\/(features|wardrobe|hair|accessories|skin|optics|mouth|hands|population|props|solvers|crowd|node)\//.test(path) || Object.values(homes).some(home => home.test(path))), []);
-  assert.ok(core.length <= 60, core.length + ' modules');
+  // The 61st is gravity-field, split off from math so that it loads without Three.js.
+  assert.ok(core.length <= 61, core.length + ' modules');
   assert.ok(closure(exports['./plugin'].slice(2)).size <= 5);
 });
 

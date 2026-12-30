@@ -1,9 +1,9 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, clothedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { armTest, has } from './patterns.mjs';
+import { armTest, has, outsideThigh } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
-import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
+import { beltAngle, beltTurn, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock, frontPocket } from './pants-trim.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { draftLeg } from './pants-break.mjs';
@@ -31,14 +31,15 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
-  const stitches = [], hem = [];
-  function vertex({ p, skin, hemData, stitchData, color, uv: coords }, metal = 0) {
+  const stitches = [], belt = [], hem = [];
+  function vertex({ p, skin, hemData, stitchData, beltData, color, uv: coords }, metal = 0) {
     const id = positions.length / 3;
     positions.push(p.x, p.y, p.z);
     colors.push(color.r, color.g, color.b);
     metalness.push(metal);
     if (hemData) hem.push({ id, ...hemData });
     if (stitchData) stitches.push({ id, ...stitchData });
+    if (beltData) belt.push({ id, ...beltData });
     uv.push(...coords);
     for (let j = 0; j < 4; j++) {
       joints.push(skin[j]?.[0] ?? 0);
@@ -52,7 +53,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     fit.belly.lay(p);
   }
   const edge = rim.edge.map(v => ({
-    a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
+    a: v.a, id: vertex({ ...v, beltData: { x: v.a, d: 0, t: beltTurn(v.a) }, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
   if (spec.band && paired && !tucked) spec.band(rim.edge, rise, figure.recipe);
   function quad(a, b, c, d, reverse) {
@@ -132,7 +133,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
   });
   yield;
-  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem);
+  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem, belt);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
   yield;
@@ -152,9 +153,11 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
       * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * (.028 + .028 * MathUtils.smoothstep(Math.abs(points[3 * i]), .05, .1))
       : MathUtils.smoothstep(-p.z, -.016, .074) * .07;
     const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
-    // The wide opening of a sitter shows the top and the outside of the thigh further up.
-    const [up, from] = spec.elastic ? [.05, .08] : [.085, .04];
-    const seen = up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), from, from + .04);
+    // The wide opening of a sitter shows the top and the outside of the thigh further up,
+    // but what is under the lap of a soft one who leans forward comes through at the waistband,
+    // and the inside of a thigh that is raised and drawn in comes through above the hem.
+    const x = points[3 * i], [up, from] = spec.elastic ? [.035, .08] : [MathUtils.lerp(.028, .055, MathUtils.smoothstep(Math.abs(x) - Math.abs(hip.x), -.035, 0)), .04], outside = spec.elastic ? 0 : .09 * outsideThigh(x, points[3 * i + 2], hip);
+    const seen = Math.max(outside, up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(x), from, from + .04));
     return length - .010 - raised - pull - seen - p.dot(axisOf(legOf(i)));
   };
   const dispose = hideCovered(body, i => {
@@ -167,11 +170,5 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     if (over < .09) at.addScaledVector(axisOf(legOf(i)), over);
   }) });
   if (!spec.shorts || figure.meta.stage !== 'adult') return { update, afterPose, sit, dispose };
-  const knees = followKnees(mesh);
-  return {
-    update() { knees.update(); update(); },
-    afterPose() { knees.update(); afterPose(); knees.afterPose(); },
-    sit() { knees.update(); sit(); knees.afterPose(); },
-    dispose,
-  };
+  return { ...followKnees(mesh, { update, afterPose, sit }), dispose };
 }

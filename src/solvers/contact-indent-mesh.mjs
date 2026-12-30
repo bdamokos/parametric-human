@@ -1,5 +1,5 @@
 import { Float32BufferAttribute, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
-import { baseGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, mountGeometry, releaseShared, shareGeometry, unmountGeometry } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 import { extendGeometry, refine } from './contact-indent-refine.mjs';
 
@@ -206,4 +206,53 @@ export function paint({ mesh, before, points, index, shadow, refinement }, previ
     if (geometry !== previous?.geometry) releaseShared(geometry, source);
     throw error;
   }
+}
+
+// Each source of pressure owns a removable layer. Prepare all its meshes
+// before mounting any, and restore the old bounds when the pressure lifts.
+export function impressions() {
+  const cache = new Map(), active = [];
+
+  function clear() {
+    for (const { mesh, geometry, box, sphere, culling } of active.splice(0)) {
+      unmountGeometry(geometry);
+      mesh.frustumCulled = culling;
+      if (mesh.isSkinnedMesh) {
+        mesh.boundingBox = box;
+        mesh.boundingSphere = sphere;
+      }
+    }
+  }
+
+  return {
+    clear,
+    apply(surfaces) {
+      const ready = [];
+      for (const surface of surfaces) {
+        const { mesh } = surface;
+        const previous = cache.get(mesh);
+        if (previous && previous.source !== mesh.geometry) {
+          releaseShared(previous.geometry, previous.source);
+          cache.delete(mesh);
+        }
+        const posing = paint(surface, cache.get(mesh));
+        if (posing) {
+          cache.set(mesh, posing);
+          ready.push(posing);
+        }
+      }
+      for (const posing of ready) {
+        const { mesh, geometry, source, refresh } = posing;
+        active.push({ ...posing, box: mesh.boundingBox, sphere: mesh.boundingSphere, culling: mesh.frustumCulled });
+        mountGeometry(mesh, geometry, source, refresh);
+        mesh.frustumCulled = false;
+        if (mesh.isSkinnedMesh) mesh.boundingBox = mesh.boundingSphere = null;
+      }
+    },
+    dispose() {
+      clear();
+      for (const { source, geometry } of cache.values()) releaseShared(geometry, source);
+      cache.clear();
+    },
+  };
 }

@@ -22,6 +22,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
+| `parametric-human/solvers/hand-ik` | `gripTarget`, `solveFingerGrasp`, `solveHandChain`, `solveTwoHandTargets` |
+| `parametric-human/solvers/whole-body-ik` | `solveWholeBodyReach` |
+| `parametric-human/solvers/footstep` | `evaluateLocomotionPose`, `measureLegLength`, `measureLegs`, `planFootsteps`, `plateauSpeed`, `walkDuration`. See [Walking](docs/solvers.md#walking) |
+| `parametric-human/solvers/grip` | `solveGrip`. No Three.js. See [Grips and loads](docs/solvers.md#grips-and-loads) |
+| `parametric-human/solvers/load` | `assessLoad`, `frictionPresets`, `gripStrength`, `hardwarePresets`, `strengthReferences`. No Three.js |
+| `parametric-human/solvers/rigid-motion` | `directionAt`, `motionPath`, `movingGeometry`, `partVertices`, `pointAt`. No Three.js |
 | `parametric-human/solvers/gravity` | `EARTH_GRAVITY`, `GRAVITY_PRESETS`, `resolveGravity`, `floorGravity` |
 | `parametric-human/solvers/biofluids` | `FLUIDS`, `describeImpact`, `describeJet`, `flightAt`, `planFluid`, `playFluidEvents`, `readFluid`, `sampleFilm`, `sampleFluid`, `sampleStrand`, `viscosityAt`. See [Liquids](docs/fluids.md) |
 | `parametric-human/solvers/fluid-surface` | `meshSurface`, `planeSurface`. See [Liquids](docs/fluids.md) |
@@ -34,6 +40,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate`, `planRecovery`, `sampleRecovery`. See [Getting the breath back](docs/life.md#getting-the-breath-back) |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
+| `parametric-human/solvers/muscle-tissue` | `MUSCLE_GROUPS`, `forearmTwistProfile`, `measureForearmTwist`, `distributeForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `createMuscleTissue`. See [Muscle tension, forearm twist and seated compression](docs/muscle-tissue.md) |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders`. See [hair wrapping and contact](docs/hair-physics.md#the-surface) |
 | `parametric-human/solvers/idle-life` | `createIdleLife`. See [Ordinary ways to stand](docs/life.md#ordinary-ways-to-stand) |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
@@ -62,6 +69,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
 | `parametric-human/solvers/packets` | `planPacketOpening`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/misstep` | `MISSTEP_KINDS`, `MISSTEP_LIMITS`, `planMisstep`, `evaluateMisstep`, `createMisstepActor`. See [Missteps and suitcase heel-clips](docs/misstep.md) |
 | `parametric-human/solvers/transition` | `TRANSITION_JOINT_LIMITS`, `TRANSITION_PIN_SITES`, `clampSwingTwist`, `createTransitionSolver`, `minJerk`, `minJerkDerivative`, `minJerkSecondDerivative`, `swingTwistDecompose`. See [Keyframe transitions](docs/solvers.md#keyframe-transitions) |
 | `parametric-human/solvers/cyclical` | `CYCLICAL_PRESETS`, `clampedMinJerkWave`, `coupleBreathPhase`, `createCyclicalDriver`, `createTriplePoleFilter`, `stepExactSpring`, `stepExactSpringQuat`, `stepExactSpringVec3`, `stepTriplePole`. See [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) |
 | `parametric-human/mouth/aperture` | `APERTURE_PRESETS`, `aperturePose`, `createMouthAperture`, `driveMouthAperture`, `measureMouthAperture`. See [Mouth aperture frame](docs/mouth.md#mouth-aperture-frame) |
@@ -76,13 +84,14 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/kiosk` | `createKioskProps` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/physiology` | `cold`, a plugin for [cold skin](docs/cold.md), `readCold`, and `legVeinsFor`, [typical veins](docs/veins.md#typical-amounts) |
-| `parametric-human/accessories/orthotics` | `orthotics`, `registerOrthotics`, `fitOrthotics`. Opt-in accessories. See [Face masks, braces and an insulin pump](docs/orthotics.md) |
+| `parametric-human/accessories/orthotics` | `orthotics`, `registerOrthotics`, `fitOrthotics`. Opt-in accessories. See [Face masks, braces, an insulin pump and an ostomy pouch](docs/orthotics.md) |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
 | `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
 | `parametric-human/children/sample` | `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
 | `parametric-human/babies` | `assembleBaby`, `prepareBaby`, `babyOutfits`, `babyExpressions`, `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `BABY_MODES`, `BABY_MONTHS`, `survey`, `fitBabyInPram`, `evaluateBabyInPram`, `fitBabyInPushchair`, `planBabyHold`, `evaluateBabyHold`, `planBabySling`, `createCarrier`, `wearCarrier`, `evaluateBabySling`. Dressed babies from 3 to 12 months |
 | `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
 | `parametric-human/solvers/encounters` | `planHandshake`, `evaluateHandshake`, `planHandover`, `evaluateHandover`, `planGuiding`, `evaluateGuiding`. See [Two people together](docs/encounters.md) |
+| `parametric-human/solvers/recovery` | `planBalanceRecovery`, `sampleBalanceRecovery`, `evaluateBalanceRecovery`. See [Trips, slips, shoves and waits](docs/recovery.md) |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
@@ -90,6 +99,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/legwear` | `legwear`, `registerLegwear`. See [Legwear](docs/legwear.md) |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
+| `parametric-human/props/napkins` | `createNapkin`, `updateNapkin` |
+| `parametric-human/solvers/napkins` | `NAPKIN_ACTIONS`, `planNapkin`. See [Napkins and tissues](docs/napkins.md) |
 | `parametric-human/props/dining` | `diningObject` |
 | `parametric-human/wardrobe/variety` | `wardrobeVariety`. See [Zip hoodie and belted coat](docs/wardrobe-variety.md) |
 | `parametric-human/props/street` | `createStreet`, `streetWear`. See [Street props](docs/street.md) |
@@ -126,11 +137,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/hands/wear` | `handDetails`. See [Worn joints and calluses](docs/hands.md#worn-joints-and-calluses) |
 | `parametric-human/hair/hairline` | `babyHairs`. See [Baby hairs](docs/hair.md#baby-hairs) |
 | `parametric-human/solvers/lying` | `LYING_WAYS`, `planLying`. See [Lying down](docs/lying.md) |
+| `parametric-human/solvers/bed-transfer` | `planBedTransfer`. See [Getting into and out of bed](docs/bed-transfer.md) |
 | `parametric-human/solvers/fixtures` | `FIXTURES`, `planFixture`. See [Bathroom fixtures](docs/fixtures.md) |
 | `parametric-human/solvers/gestures-physio` | `PHYSIO_GESTURES`, `planGesture`. See [Yawns, coughs and other gestures](docs/gestures-physio.md) |
 | `parametric-human/solvers/doors` | `planDoor`, `evaluateDoor`. See [Doors](docs/doors.md) |
 | `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
-| `parametric-human/solvers/close-pose` | `planClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
+| `parametric-human/solvers/close-pose` | `planClosePose`, `prepareClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
 | `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
 | `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
@@ -170,6 +182,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/library/adult` | `library` |
 | `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
 | `parametric-human/wardrobe/adaptive` | `adaptive`, `registerAdaptive`. See [Dressing for a seated pose](docs/wardrobe.md#dressing-for-a-seated-pose) |
+| `parametric-human/wardrobe/cultural` | `cultural`, `registerCultural`. See [Robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) |
 | `parametric-human/wardrobe/seated-folds` | `enableSeatedFolds`. See [Fit and movement](docs/wardrobe.md#fit-and-movement) |
 | `parametric-human/wardrobe/styling` | `enableWardrobeStyling`. See [Styling](docs/styling.md) |
 | `parametric-human/wardrobe/shirts` | `shirts` |
@@ -354,7 +367,7 @@ The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figur
 | `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
-| `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1, and `mastectomy`, `implant` or `flap` with `left`, `right` or `both` |
+| `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1, and `mastectomy`, `implant` or `flap` with `left`, `right` or `both`. `print` from 0 to 1 lets the nipples show [through a thin top](docs/chest.md#through-a-thin-top) (default 0) |
 | `skin` | [Freckles, moles, oil, veins, the colour of the lips, conditions, scars and other marks](docs/skin.md#traits-of-a-person), and the [tattoos](docs/skin.md#tattoos) of an adult |
 | `swelling` | [Fluid under the skin](docs/veins.md#swelling) of `feet` and `hands`, each from 0 to 1 |
 | `navel` | [Shape of an adult navel](docs/navel.md) with `size`, `aspect`, `depth`, `button`, `hood`, `bar`, `height` and `turn`. See `contract.navel` for ranges. Omit for the default shape or use `false` for a smooth belly |
@@ -422,7 +435,7 @@ For stills, call `human.refinePaused()` after the last pose or solver update. On
 
 ## Base assets
 
-Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
+Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes and the mouth. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
 
 An adult base can hold a second scene named `clothes` with garments sewn for its body, one unskinned mesh for each, such as `shirt`. The default scene doesn’t contain them, so other viewers show the bare figure. The attributes `_JOINTS`, `_WEIGHTS`, `_EDGE` and `_LIFT` and the `parts` in the extras of the mesh are for the assembler and can change with the schema. A base without this scene is complete.
 
@@ -530,13 +543,13 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
-3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
+3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |
-| [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes`, `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton`, `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey`, `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket`, `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts`, `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt`, `wrap_dress`, `shirt_dress`, `shift_dress`, `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel`, `dinner_jacket`, `dinner_trousers`, `oxford_shoes`, `evening_pump`, `seated_trousers`, `magnetic_shirt` |
+| [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes`, `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton`, `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey`, `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket`, `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts`, `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt`, `wrap_dress`, `shirt_dress`, `shift_dress`, `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel`, `dinner_jacket`, `dinner_trousers`, `oxford_shoes`, `evening_pump`, `seated_trousers`, `magnetic_shirt`, `easy_jacket`, `thobe`, `kurta`, `shalwar` |
 | [Hair](docs/hair.md#styles) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long`, `buzz`, `shaved`, `textured_crop`, `fade`, `side_part`, `pixie`, `french_bob`, `wavy_bob`, `lob`, `shag`, `shoulder_layers`, `curtain_bangs`, `long_straight`, `long_waves`, `long_layers`, `half_up`, `long_fringe`, `afro`, `short_curls`, `twist_out`, `curly_bob`, `long_curls`, `locs`, `low_ponytail`, `chignon`, `pigtails`, `twin_braids`, `side_braid` |
-| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headscarf`, `hijab`, `turban`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant`, `glucose_sensor`, `cast`, `arm_sling`, `helix_stud`, `helix_ring`, `tragus_stud`, `conch_stud`, `lobe_stud`, `nostril_stud`, `nostril_ring`, `septum_ring`, `septum_horseshoe`, `eyebrow_barbell`, `lip_stud`, `lip_ring`, `navel_barbell` |
+| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headscarf`, `hijab`, `turban`, `kippah`, `kufi`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant`, `glucose_sensor`, `cast`, `arm_sling`, `helix_stud`, `helix_ring`, `tragus_stud`, `conch_stud`, `lobe_stud`, `nostril_stud`, `nostril_ring`, `septum_ring`, `septum_horseshoe`, `eyebrow_barbell`, `lip_stud`, `lip_ring`, `navel_barbell` |
 
 ### Sockets
 
@@ -628,7 +641,7 @@ For close-fitting clothes, `cutGarment(bodyMesh, cover, { thickness, ease })` re
 
 For triangles crossing the hem, `hideCovered(bodyMesh, covered, { tuck: i => metres })` can draw the covered end inward without moving the exposed end. The [wardrobe guide](docs/wardrobe.md) covers layering and fit checks.
 
-Options for how a garment is worn: `open` (a share from 0 to 1, `true` or `false`) on [pieces that fasten in front](docs/wardrobe.md#open-fronts), `sleeves` (`forearm`, `elbow`) and `tuck` (`in`, `front`, `out`) on [shirts and knits](docs/styling.md).
+Options for how a garment is worn: `open` (a share from 0 to 1, `true` or `false`) on [pieces that fasten in front](docs/wardrobe.md#open-fronts), `sleeves` (`forearm`, `elbow`), `tuck` (`in`, `front`, `out`), `collar` (`up`, `down`), `cuff` (`buttoned`, `unbuttoned`) and `wear` (`0` to `1`) on [styled garments](docs/styling.md).
 
 Allow for garment thickness plus 6 to 8 mm when solving a hand onto a clothed body.
 

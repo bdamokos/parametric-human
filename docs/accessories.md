@@ -57,6 +57,8 @@ Socket `head`.
 | `headscarf` | Headscarf tied at the nape | Cotton |
 | `hijab` | Headscarf closed under the chin | Scarf |
 | `turban` | Eight turns of cloth crossed at the brow | Cloth |
+| `kippah` | Small round cap on the crown, knitted with a patterned rim or sewn from four velvet panels | Cloth |
+| `kufi` | Upright brimless cap with an embroidered band | Cloth |
 
 Set `fabric` to `twill`, `tweed`, `knit`, `felt` or `straw` for the main cloth. The seams, lining and hardware keep their own finishes. Use `trim` for the cap bill, beanie label, bucket brim or hat ribbon. The beanie takes `slouch` from 0 (fitted) to 1 (loose), with a default of 0.5.
 
@@ -269,6 +271,8 @@ Every colour option takes a Three.js colour.
 | `pattern` | `glasses`, `rectangle_acetate`, `cat_eye`, `browline`, `bold_acetate` | `solid`, `tortoise`, `crystal` or `matte`. The default is `tortoise` on `rectangle_acetate`, `crystal` on `cat_eye`, `matte` on `browline` and `solid` on the others. |
 | `style` | `hijab` | `draped` (default) brings one end across the chest to the opposite shoulder. `tucked` ends at the neckline. |
 | `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
+| `style` | `kippah` | `knitted` (default) or `velvet` |
+| `trim` | `kippah`, `kufi` | Colour of the pattern on the knitted rim or of the embroidery |
 | `volume` | `turban` | Fullness of the wrap, from 0 to 1. The default is 0.55. |
 | `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
 | `material` | `headband` | `satin` or `acetate` |
@@ -280,7 +284,8 @@ Every colour option takes a Three.js colour.
 | `hairCover` | `cochlear_implant` | [How the hair falls over the transmitter](#with-hair). Choose `auto` (default), `over`, `mixed` or `exposed`. |
 | `coilColor` | `cochlear_implant` | Colour of the coil cover. Accepts the same [colours as the housing](#hearing-devices). |
 | `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
-| `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
+| `side` | `crossbody_bag`, `messenger_bag` | The wearer's hip. Choose `left` or `l` (default) for a strap over the right shoulder, `right` or `r` for the left shoulder. |
+| `side` | `document_bag` | `l` or `r`, the hip the bag hangs on |
 | `charm` | `crossbody_bag`, `messenger_bag` | `tag` or `ball`, on a short chain at the ring of the strap |
 | `strap` | `smart_watch` | `sport` or `milanese`. The woven steel loop takes no `color`. |
 | `face` | `smart_watch` | `digital` or `analog` |
@@ -303,7 +308,7 @@ const human = assembleHuman(base, {
     { id: 'smart_watch', case: 'graphite', metal: 'steel', strap: 'milanese', face: 'analog' },
     { id: 'running_watch', socket: 'wrist_r', color: '#26334a', accent: '#e2722e' },
     { id: 'solitaire_ring', stone: '#9fc4e8' },
-    { id: 'crossbody_bag', side: 'r' },
+    { id: 'crossbody_bag', side: 'right' },
   ],
 });
 ```
@@ -368,7 +373,7 @@ The smartwatches are `smart_watch` and `round_smart_watch`. The `orbit` face sho
 
 Hats and headphones press the [hair](hair.md) below them to within about 4 mm of the scalp, so a full style such as `afro` fits under a beanie. Hair below the rim keeps its shape. Only the first hat or pair of headphones in `accessories` does this, so wear one at a time.
 
-Import `registerHeadwraps` from `parametric-human/accessories/headwear` and call it once to add the hijab and turban to the library. The hijab covers all the hair. The turban leaves short cuts visible at the temples and nape and gathers longer styles inside. Both keep facial hair.
+Import `registerHeadwraps` from `parametric-human/accessories/headwear` and call it once to add the hijab, turban, kippah and kufi to the library. The hijab covers all the hair. The turban leaves short cuts visible at the temples and nape and gathers longer styles inside. The kippah lies on top of the hair and the kufi presses what is under it. All four keep facial hair and are for adults.
 
 Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
 
@@ -397,7 +402,9 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 | Skinned to the body and clothes | The hijab, necklaces except `collar`, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
 | Fitted again after every pose | Bags |
 
-Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`.
+Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. With settled clothing, `evaluateLocomotionPose` and the [motion composer](motion-composer.md) also fit the crossbody bag to the moving thigh as the wearer climbs stairs.
+
+After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`. For a bag the hook returns a generator. Run it to completion to apply the fit.
 
 Accessories never affect floor or seat contact. Hearing devices leave room for glasses. Other combinations can overlap, such as a watch and a bracelet on the same socket. Tight grips can bring neighbouring fingers into contact with a band.
 

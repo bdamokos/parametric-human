@@ -8,6 +8,7 @@ import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { createChestLoads } from './chest-loads.mjs';
 import { readSurgery, swingOf } from './chest-support.mjs';
 import { contract } from './contract.mjs';
+import { readPrint } from './chest-print.mjs';
 import { addIdentity, plain, turnedNormals } from './geometry.mjs';
 import { fittedPositions } from './garment.mjs';
 import { finite, worldPoint } from './math.mjs';
@@ -18,16 +19,18 @@ const { traits, range, surgery } = contract.chest, { smoothstep, clamp, lerp } =
 const { abs, atan2, cos, exp, hypot, max, min, sin, sqrt, PI } = Math;
 const sides = { l: 1, r: -1 };
 
-/** `{ size: .5, implant: 'left' }` checked, or null for the chest of the base. */
+/** `{ size: .5, implant: 'left' }` checked, or null for the shape of the base. */
 export function readChest(value = {}) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected chest as an object of traits');
   readSurgery(value);
-  for (const [name, v] of Object.entries(value)) {
+  readPrint(value);
+  const { print: _, ...shape } = value;
+  for (const [name, v] of Object.entries(shape)) {
     if (surgery.includes(name)) continue;
-    if (!traits.includes(name)) throw new RangeError('Unknown chest trait ' + name + ', not one of ' + [...traits, ...surgery].join(', '));
+    if (!traits.includes(name)) throw new RangeError('Unknown chest trait ' + name + ', not one of ' + [...traits, ...surgery, 'print'].join(', '));
     if (finite(v, 'chest.' + name) < range[0] || v > range[1]) throw new RangeError('Expected chest.' + name + ' from ' + range[0] + ' to ' + range[1]);
   }
-  return Object.values(value).some(Boolean) ? value : null;
+  return Object.values(shape).some(Boolean) ? shape : null;
 }
 
 // The trunk in cylinder coordinates about an upright axis inside it: the way

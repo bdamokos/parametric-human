@@ -286,13 +286,15 @@ for (const family of ['male', 'female']) {
         for (const side of ['left', 'right']) {
           assert.ok(start.feet[side].plant.position.z < edge, 'foot stays on the near side');
           near(start.feet[side].ankle, end.feet[side].ankle, 1e-8, 'foot waits during the check');
+          assert.ok(Math.abs(start.feet[side].pitch) < .02, 'a heel is up during the check');
         }
+        assert.ok(start.feet.left.ankle.clone().sub(start.feet.right.ankle).dot(ahead(start.yaw)) ** 2 < .06 ** 2, 'the feet stand side by side');
         assert.ok(Math.abs(start.tip.z - edge) < .045, 'tip stops at the near edge');
         assert.ok(end.tip.z > edge + .045, 'tip reads the far side');
         assert.ok(Math.abs(end.tip.y - ground(end.tip.x, end.tip.z)) < .003, 'tip finds the far surface');
         let past = walk.sample(0);
-        for (let i = 1; i <= 144; i++) {
-          const next = walk.sample(i / 144 * walk.duration);
+        for (let i = 1; i <= Math.ceil(18 * walk.duration); i++) {
+          const next = walk.sample(i / 18);
           const moved = next.tip.distanceTo(past.tip);
           assert.ok(moved < .095, kind + ' probe moved ' + moved + ' m at ' + next.time);
           if (i % 3 === 0) assertRoom(next);

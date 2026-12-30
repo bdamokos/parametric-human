@@ -26,8 +26,9 @@ const sag = .35, deepest = .022;
 // Half the hand just past the wrist, and how far it can push a sleeve up.
 const heel = .034, highest = .030;
 
-// `drawn` says how far a watch holds the cuff of a side back.
-export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn }) {
+// `drawn` says how far a watch holds the cuff of a side back, and `band` how long a
+// cuff is that is sewn on past the end of the sleeve and goes along with it.
+export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn, band = 0 }) {
   const p = new Vector3(), rests = [];
   for (const [n, { side, elbow, axis, cuff: sewn }] of panels[0].data.entries()) {
     yield;
@@ -41,7 +42,7 @@ export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry:
     const patches = panels.map(({ mesh, data }) => {
       const { cut } = data[n], ids = [], places = [];
       for (let i = 0; i < cut.length / 3; i++) {
-        const t = near(cut, i, cuff - reach, cuff + .018, .11);
+        const t = near(cut, i, cuff - reach, cuff + .018 + band, .11);
         if (t === null) continue;
         ids.push(i);
         places.push(p.dot(across), p.dot(front), smoothstep(t, cuff - reach, cuff - .02), t - cuff);
@@ -49,7 +50,7 @@ export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry:
       return { position: mesh.geometry.attributes.position, ids, places, kept: new Float32Array(3 * ids.length) };
     }).filter(({ ids }) => ids.length);
     const ring = (from, to) => patches.flatMap(({ ids, places }) => ids.flatMap((_, j) => places[4 * j + 3] > from && places[4 * j + 3] <= to ? [[places[4 * j], places[4 * j + 1]]] : []));
-    const rim = ring(-.022, Infinity);
+    const rim = ring(-.022, .018);
     const middle = [0, 1].map(a => .5 * (Math.min(...rim.map(q => q[a])) + Math.max(...rim.map(q => q[a]))));
     const turn = (x, y) => (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1 * turns;
     // The inside of a stretch of the sleeve, as a radius for each direction.

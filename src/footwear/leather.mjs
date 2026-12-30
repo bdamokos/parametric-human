@@ -2,13 +2,20 @@ import { MathUtils } from 'three';
 import { backSeam, laceUp, overlay, pullTab } from './uppers.mjs';
 
 const { PI, sin, cos } = Math;
-const { lerp } = MathUtils;
+const { lerp, clamp, smoothstep } = MathUtils;
 const mirrored = [-1, 1];
+const toeCapFirm = (span, edge, strength) => (theta, row) => {
+  const x = theta / span;
+  return Math.abs(x) > 1.15 ? 0 : strength * (1 - smoothstep(row - edge(clamp(x, -1, 1)), -.2, .5));
+};
 
 export function* derby(ctx, colors) {
   const { main, panel: hide, trim, shade, thread } = colors;
-  const { simple, eyelet, panel, stitches, cord } = ctx;
-  const cap = overlay(ctx, 0, 1.14, x => 4.86 - 4.68 * x ** 2, hide, thread, .00142);
+  const { simple, eyelet, panel, stitches, cord, last } = ctx;
+  const capEdge = x => 4.86 - 4.68 * x ** 2;
+  const cap = overlay(ctx, 0, 1.14, capEdge, hide, thread, .00142);
+  // A structured toe cap holds its dome; creases break cleanly behind the seam.
+  (last.firm ??= []).push(toeCapFirm(1.14, capEdge, .94));
   // Broguing between two rows of saddle stitch and a smaller medallion
   // on the toe. Alternate large holes with paired pinpricks.
   stitches(t => cap(.07 + .86 * t, .825), 43, thread, .0018);
@@ -54,7 +61,11 @@ export function* loafer(ctx, colors) {
   };
   panel(apron, 20, ctx.simple ? 12 : 30, hide, .0016);
   // The seam round it is as thick as a cord and creases less than the leather.
-  (ctx.last.firm ??= []).push((theta, row) => .6 * Math.exp(-(((Math.abs(theta) - .7) / .16) ** 2)) * MathUtils.smoothstep(row, 2.9, 3.6));
+  (ctx.last.firm ??= []).push(
+    toeCapFirm(1.05, x => 3.1 - 2.6 * x ** 2, .80),
+    (theta, row) => .6 * Math.exp(-(((Math.abs(theta) - .7) / .16) ** 2)) * smoothstep(row, 2.9, 3.6),
+    (theta, row) => .72 * (1 - smoothstep(Math.abs(theta), 1.05, 1.48)) * smoothstep(row, 5.5, 6.1) * (1 - smoothstep(row, 7.1, 7.8)),
+  );
   const moccasin = t => t < .3 ? apron(0, 1 - t / .3)
     : t > .7 ? apron(1, (t - .7) / .3) : apron((t - .3) / .4, 0);
   cord(moccasin, 70, main, .00175, .00203);
@@ -82,7 +93,9 @@ export function* loafer(ctx, colors) {
 
 export function* chelsea(ctx, colors) {
   const { main, trim, shade, panel: hide, thread, welt } = colors;
-  const { simple, panel, stitches, cord } = ctx;
+  const { simple, panel, stitches, cord, last } = ctx;
+  // Structured toe puff stays rounded while the wholecut vamp breaks behind it.
+  (last.firm ??= []).push(toeCapFirm(1.08, x => 3.35 - 2.85 * x ** 2, .82));
   for (const s of mirrored) {
     yield;
     // Stretch gores run almost to the opening. The rounded lower edge
@@ -114,7 +127,9 @@ export function* chelsea(ctx, colors) {
 export function blockHeel(ctx, colors) {
   const { main, trim, brass, thread } = colors;
   const { cord, stitches, panel, last } = ctx;
-  const cap = overlay(ctx, 0, 1.03, x => 4.12 - 3.93 * x ** 2, trim);
+  const capEdge = x => 4.12 - 3.93 * x ** 2;
+  const cap = overlay(ctx, 0, 1.03, capEdge, trim);
+  (last.firm ??= []).push(toeCapFirm(1.03, capEdge, .85));
   cord(t => cap(t, .98), 36, main, .00187, .00091);
   stitches(t => cap(.035 + .93 * t, .91), 47, thread, .00212, .00031);
   overlay(ctx, PI, 1.1, x => 7.79 - 7.66 * x ** 2, trim, thread);
