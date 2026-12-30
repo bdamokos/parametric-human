@@ -1587,7 +1587,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
   }
   // Somebody who squats has the thighs up beside the belly. They leave no room for
-  // a tuck at the sides, and half as much in front.
+  // a tuck at the sides, and a quarter of it in front.
   const thigh = new Vector3(), shin = new Vector3();
   function squats() {
     const [left, right] = [1, 3].map(k => {
@@ -1607,7 +1607,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
-        const beside = tuck && 1 - squats(), fold = tuck && .425 * smoothstep(taut, .5, 1) * (1 + beside);
+        const beside = tuck && 1 - squats(), fold = tuck && .85 * smoothstep(taut, .5, 1) * lerp(.25, 1, beside);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {

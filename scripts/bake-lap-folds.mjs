@@ -1,6 +1,7 @@
 // Buckle the cloth of seated chinos over their smooth shape and store the folds
 // for src/wardrobe/lap-folds.mjs:
-//   HUMAN_BASES=<folder> node scripts/bake-lap-folds.mjs [family]
+//   HUMAN_BASES=<folder> node scripts/bake-lap-folds.mjs [family] [--lap]
+// With --lap it leaves the stored folds behind the knee, which a walk shows too, as they are.
 // A stitch line that the pose shortens would pile up into folds. The solver
 // gives part of that surplus back to the cloth and keeps every point within a
 // hand's thickness of the smooth shape, as wrinkle meshes do (Müller and
@@ -15,8 +16,8 @@ import { calledUp, carry, courseAt, courses, net, turnOf, unit } from '../src/wa
 import { enableSeatedFolds } from '../src/wardrobe/seated-folds.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
-const family = process.argv[2] ?? 'male', seen = new Map();
-const TUNE = { surplus: .5, out: .024, into: .011, bend: .02, hold: .001, gain: 1, belt: .075, bag: .20, rounds: 2400, seed: 3, ...JSON.parse(process.env.TUNE ?? '{}') };
+const lapOnly = process.argv.includes('--lap'), family = process.argv.slice(2).find(a => a !== '--lap') ?? 'male', seen = new Map();
+const TUNE = { surplus: .8, out: .024, into: .011, bend: .01, hold: .001, gain: 1, belt: .075, bag: .20, rounds: 2400, seed: 3, ...JSON.parse(process.env.TUNE ?? '{}') };
 enableSeatedFolds();
 drafts.see = (mesh, stitches, fit) => seen.set(mesh, { stitches, fit });
 const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'chinos', 'derby'] });
@@ -92,7 +93,7 @@ const move = new Float64Array(3 * n); for (let i = 0; i < 3 * n; i++) move[i] = 
 for (let pass = 0; pass < 1; pass++) { const was = move.slice(); for (let i = 0; i < n; i++) if (free[i] && ring[i].length) for (let c = 0; c < 3; c++) move[3 * i + c] = .5 * was[3 * i + c] + .5 * ring[i].reduce((sum, j) => sum + was[3 * j + c], 0) / ring[i].length; }
 
 const sum = new Float64Array(2 * 3 * courses * net.round), weight = new Float64Array(2 * courses * net.round), angle = bent * MathUtils.DEG2RAD;
-const lift = smoothstep(bent, 35, 83), bend = smoothstep(bent, 46, 103);
+const lift = smoothstep(bent, 35, 83), bend = smoothstep(bent, 46, 84);
 let most = 0;
 for (let i = 0; i < n; i++) {
   const s = at.get(i); if (!s || find(i) !== shell) continue;
@@ -105,5 +106,11 @@ for (let i = 0; i < n; i++) {
   }
 }
 const bytes = Int8Array.from(sum, (v, k) => clamp(Math.round(v / (weight[Math.floor(k / 3)] || 1) / unit), -127, 127));
+if (lapOnly) {
+  const stored = new Int8Array(Uint8Array.from(atob((await import('../src/wardrobe/lap-folds-data.mjs')).default), c => c.charCodeAt(0)).buffer);
+  // The folds of the hip and of the knee take over from each other below this course.
+  const low = net.rise + Math.floor(net.thigh * (cap - .19 - fork) / (cap - fork)) - 1;
+  for (let k = 0; k < bytes.length; k++) bytes[k] = Math.round(lerp(bytes[k], stored[k], smoothstep(Math.floor(k / 3 / net.round) % courses, low - 8, low)));
+}
 console.log(family, 'largest', (1e3 * most).toFixed(1), 'mm, clipped', bytes.filter(v => Math.abs(v) === 127).length);
 await writeFile(new URL('../src/wardrobe/lap-folds-data.mjs', import.meta.url), `// Made by scripts/bake-lap-folds.mjs from the ${family} base. Our own data, CC0.\nexport default '${Buffer.from(bytes.buffer).toString('base64')}';\n`);
