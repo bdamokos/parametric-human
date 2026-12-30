@@ -131,6 +131,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/hands/wear` | `handDetails`. See [Worn joints and calluses](docs/hands.md#worn-joints-and-calluses) |
 | `parametric-human/hair/hairline` | `babyHairs`. See [Baby hairs](docs/hair.md#baby-hairs) |
 | `parametric-human/solvers/lying` | `LYING_WAYS`, `planLying`. See [Lying down](docs/lying.md) |
+| `parametric-human/solvers/bed-transfer` | `planBedTransfer`. See [Getting into and out of bed](docs/bed-transfer.md) |
 | `parametric-human/solvers/fixtures` | `FIXTURES`, `planFixture`. See [Bathroom fixtures](docs/fixtures.md) |
 | `parametric-human/solvers/gestures-physio` | `PHYSIO_GESTURES`, `planGesture`. See [Yawns, coughs and other gestures](docs/gestures-physio.md) |
 | `parametric-human/solvers/doors` | `planDoor`, `evaluateDoor`. See [Doors](docs/doors.md) |

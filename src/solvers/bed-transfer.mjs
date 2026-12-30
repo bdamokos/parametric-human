@@ -1,0 +1,363 @@
+// A transfer is timed in seconds from the back to the side and then the edge.
+// Entry runs that path the other way, with its own descent to the seat.
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
+import { drapes } from '../shared/cloth.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
+import { handModel } from '../shared/hand-model.mjs';
+import { createSurfaceReader } from '../shared/worn-surface.mjs';
+import { bodyCapsules } from './body-capsules.mjs';
+import { clamp, other, sign } from './footstep-plan.mjs';
+import { armChain, solveHandChain } from './hand-ik.mjs';
+import { planLying } from './lying.mjs';
+import { eachWornPoint, partOf } from './lying-body.mjs';
+import { bed as bedding, bedSurface } from './lying-dent.mjs';
+import { rigFor, sides } from './locomotion-rig.mjs';
+import { checkObjectOptions } from './object-options.mjs';
+import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
+
+// How far the neck bends down to the pillow on the side, in degrees, and the
+// share of its height that the pillow keeps there. On the back it gives more.
+const TILT = 34, KEEP = .75;
+const lateral = 2.15, seated = 4.45, rise = 4.75;
+const mix = (a, b, t) => a + t * (b - a);
+function ramp(t, a, b) {
+  const x = clamp((t - a) / (b - a));
+  return x ** 3 * (10 + x * (6 * x - 15));
+}
+const at = bone => bone.getWorldPosition(new Vector3());
+
+function read(options) {
+  checkObjectOptions(options, ['motion', 'stand', 'posture', 'from', 'bed']);
+  const { motion = 'bed_exit', stand = true, posture = 'supine', from = 'supine', bed = {} } = options;
+  checkObjectOptions(bed, ['height', 'length', 'width', 'softness', 'edgeSide']);
+  const { height = .5, length = 2.1, width = 1, softness = 0, edgeSide = 'left' } = bed;
+  if (!['bed_exit', 'bed_entry', 'roll_over'].includes(motion)) throw RangeError('Expected bed_exit, bed_entry or roll_over');
+  if (typeof stand !== 'boolean') throw TypeError('Expected a boolean stand');
+  if (!sides.includes(edgeSide)) throw RangeError('Expected edgeSide left or right');
+  if (![from, posture].every(p => ['supine', 'lateral'].includes(p))) throw RangeError('Expected supine or lateral');
+  if (motion === 'roll_over' ? options.stand !== undefined || options.posture !== undefined : options.from !== undefined)
+    throw RangeError('Use from for roll_over, stand and posture for bed_exit and bed_entry');
+  if (![height, length, width, softness].every(Number.isFinite) || height <= 0 || length <= 0 || width <= 0 || softness < 0 || softness > .12)
+    throw RangeError('Expected positive bed dimensions and softness from 0 to .12 metres');
+  return { motion, stand: stand && motion !== 'roll_over', posture, from, bed: { height, length, width, softness, edgeSide } };
+}
+
+// Retain the indices, not a snapshot of the fabric. The skin and the hem can
+// exchange which one is lowest as the hips turn.
+function surfaces(human, { width, length }) {
+  const reader = createSurfaceReader(human), world = new Matrix4(), patches = [];
+  for (const mesh of human.lod[0]) {
+    if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^(Human_skin$|Garment_)/.test(mesh.material.name)) continue;
+    const parts = mesh.skeleton.bones.map(b => partOf(b.name));
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    const groups = { body: [], hand_l: [], hand_r: [], all: [] };
+    for (let i = 0; i < skinIndex.count; i++) {
+      let k = 0;
+      for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j;
+      const part = parts[skinIndex.getComponent(i, k)];
+      if (!part) continue;
+      groups.all.push(3 * i);
+      if (/^(hand|fingers)/.test(part)) groups['hand_' + part.at(-1)].push(3 * i);
+      else if (!/^(forearm|upperarm)/.test(part)) groups.body.push(3 * i);
+    }
+    patches.push({ mesh, groups });
+  }
+  return (name = 'all') => {
+    let bed = Infinity, floor = Infinity;
+    for (const { mesh, groups } of patches) {
+      if (!groups[name].length) continue;
+      const p = reader.points(mesh, world);
+      for (const i of groups[name]) {
+        if (p[i + 1] < floor) floor = p[i + 1];
+        if (p[i + 1] < bed && Math.abs(p[i]) <= width / 2 && Math.abs(p[i + 2]) <= length / 2) bed = p[i + 1];
+      }
+    }
+    return { bed, floor };
+  };
+}
+
+function snapshot(bones) {
+  const turns = bones.map(b => b.quaternion.clone());
+  return weight => bones.forEach((b, i) => b.quaternion.slerp(turns[i], weight));
+}
+
+function handShape(flat) {
+  const finger = (bend, spread) => ({ mcp: mix(bend, -4, flat), pip: mix(1.5 * bend, 3, flat), dip: mix(.6 * bend, 1, flat), spread: flat * spread });
+  return { thumb: { abduct: -30, flex: -12, roll: 0, mcp: 0, ip: 2 },
+    index: finger(15, 6), middle: finger(18, 0), ring: finger(21, -4), pinky: finger(24, -10) };
+}
+
+export function planBedTransfer(human, options = {}) {
+  const { motion, bed, stand, posture, from } = read(options);
+  adultsOnly(human, 'Bed transfers', [], 18);
+  const { skeleton, bones, root } = human, { edgeSide: lower, width, length } = bed;
+  const upper = other(lower), dir = sign(lower), edge = width / 2, surface = bed.height - bed.softness;
+  const roll = motion === 'roll_over', back = motion === 'bed_entry' || roll && from === 'lateral';
+  human.setPose({ surfaceY: 0 });
+  const rig = rigFor(skeleton), L = rig.legLength;
+  if (surface < .38 * L || surface > .85 * L || width < L || length < 2 * L)
+    throw RangeError('Bed dimensions out of range for this figure');
+  const radius = bodyCapsules(human).find(p => p.part === 'pelvis').radius;
+  const bottom = surfaces(human, bed);
+  let start = null;
+  const point = (inset, y, z) => new Vector3(dir * (edge - inset * L), surface + y * L, z * L);
+  const hip = () => at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
+  const move = delta => {
+    const { pelvis } = bones;
+    pelvis.position.copy(pelvis.parent.worldToLocal(at(pelvis).add(delta)));
+    pelvis.updateWorldMatrix(false, true);
+  };
+  const settle = () => {
+    root.updateMatrixWorld(true);
+    drapes.get(skeleton)?.lay();
+    drapes.get(skeleton)?.sleeves();
+    root.updateMatrixWorld(true);
+  };
+  const arms = {}, hands = {};
+  for (const side of sides) {
+    const s = side[0];
+    arms[side] = ['clavicle', 'scapula', 'upperarm', 'lowerarm', 'hand'].map(name => bones[name + '_' + s]);
+    hands[side] = skeleton.bones.filter(b => b.name.endsWith('_' + s) && /^(thumb|index|middle|ring|pinky)/.test(b.name));
+  }
+
+  // The chair solver uses a seat patch .48 leg lengths deep. Put its
+  // front rim exactly on the mattress edge, with the feet on the floor
+  // even when that is a step below a normal chair's footrest.
+  const step = Math.max(0, surface - .72 * L);
+  const chair = !roll && planSitToStand({ skeleton, direction: back ? 'sit' : 'rise', yaw: -dir * Math.PI / 2,
+    seatHeight: surface - step, position: { x: dir * (edge + .21 * L), y: step } });
+  if (chair) {
+    chair.seat.x = dir * (edge - .24 * L);
+    for (const ankle of Object.values(chair.ankles)) ankle.y -= step;
+  }
+  function standAt(time) {
+    human.setPose({ root: { roll: dir * 90 } });
+    const state = evaluateSitToStandPose(skeleton, chair, time);
+    root.updateMatrixWorld(true);
+    return state;
+  }
+  let sit, lap, sitting;
+  if (!roll) {
+    standAt(back ? chair.duration : 0);
+    sitting = hip();
+    sit = snapshot(skeleton.bones.filter(b => !sides.some(side => arms[side].includes(b) || hands[side].includes(b))));
+    // A hand comes down into the lap from above, so that it clears the thigh.
+    lap = Object.fromEntries(sides.map(side => {
+      const s = side[0], hand = bones['hand_' + s], palm = handModel(skeleton, side).palm;
+      const down = arms[side].map(b => b.quaternion.clone()), fingers = snapshot(hands[side]);
+      solveHandChain(skeleton, side, { position: at(hand).add(new Vector3(-.1 * dir, .38, 0).multiplyScalar(L)),
+        palmNormal: palm.normal.clone().transformDirection(hand.matrixWorld), fingerDir: palm.along.clone().transformDirection(hand.matrixWorld) }, { spine: false });
+      const over = arms[side].map(b => b.quaternion.clone()), q = new Quaternion();
+      return [side, w => {
+        arms[side].forEach((b, i) => b.quaternion.slerp(over[i], w).slerp(q.copy(over[i]).slerp(down[i], w * w), w));
+        fingers(w);
+      }];
+    }));
+  }
+
+  // The elbow moves on a circle about the line from shoulder to wrist.
+  // Choose its height above the mattress first. Of the two points at that
+  // height take the one towards the foot of the bed.
+  const rests = {}, leaving = {}, chain = armChain.rig(skeleton);
+  function plant(side, up, over) {
+    const near = side === lower, s = side[0];
+    const wrist = near ? point(.07, .05, -.7) : point(.14, .035, -.28);
+    const target = { position: wrist, palmNormal: new Vector3(0, -1, 0), fingerDir: new Vector3(dir, 0, near ? -.65 : .9) };
+    // Both hands end flat, with the elbow out in front of the chest or behind the lower
+    // shoulder. The lower one gets there from its first pose while the trunk comes up.
+    function lean(first) {
+      target.elbowFixed = true;
+      target.elbowPole = near ? point(.55, .3, -.1) : point(.14, .48, -.3);
+      if (near) target.fingerDir.set(dir * .8, 0, -1).normalize();
+      if (first) {
+        target.elbowPole.lerpVectors(first.elbow, target.elbowPole, over);
+        target.fingerDir.lerpVectors(first.fingers, target.fingerDir, over);
+        target.palmNormal.lerpVectors(first.palm, target.palmNormal, over);
+      }
+      for (let i = 0; i < 2; i++) {
+        solveHandChain(skeleton, side, target, { spine: false });
+        wrist.y += surface - bottom('hand_' + s).bed;
+      }
+      solveHandChain(skeleton, side, target, { spine: false });
+      return target;
+    }
+    if (!near || over === 1) return lean();
+    const g = armChain.request(chain[s], target);
+    armChain.setup(chain, [g], false);
+    g.radius = .073 * g.length;
+    const axes = armChain.bodyAxes(chain);
+    function elbow() {
+      const c = armChain.circle(g, g.position, axes);
+      const { centre, p, tangent, radius } = c;
+      const span = Math.hypot(p.y, tangent.y);
+      const high = Math.atan2(tangent.y, p.y);
+      const height = surface + L * (.062 + .3 * ramp(up, .035, .68));
+      const angle = Math.acos(clamp((height - centre.y) / Math.max(1e-8, radius * span), -.985, .985));
+      const bend = armChain.bender(g, c, axes);
+      const swivel = high + dir * angle;
+      const arm = bend(swivel);
+      const { f, h } = arm;
+      // First the little-finger edge of the hand, then the heel of the palm.
+      const normal = h.clone().multiplyScalar(dir);
+      const along = f.clone().setY(0).normalize();
+      const roll = normal.angleTo(new Vector3(0, -1, 0).projectOnPlane(f).normalize());
+      g.dir.copy(along);
+      g.normal.copy(normal.applyAxisAngle(f, dir * Math.min(1.56, roll))).projectOnPlane(along).normalize();
+      bend(swivel);
+      return { ...arm, angle: swivel, elbowFlex: c.elbowFlex };
+    }
+    armChain.collar(g, axes);
+    for (let i = 0; i < 3; i++) armChain.collar(g, axes, elbow());
+    const place = () => armChain.place(g, elbow(), []);
+    place();
+    for (let i = 0; i < 2; i++) {
+      g.position.y += surface - bottom('hand_' + s).bed;
+      place();
+    }
+    if (over) {
+      const hand = bones['hand_' + s], { palm } = handModel(skeleton, side);
+      wrist.copy(at(hand));
+      return lean({ elbow: at(bones['lowerarm_' + s]), palm: palm.normal.clone().transformDirection(hand.matrixWorld),
+        fingers: palm.along.clone().transformDirection(hand.matrixWorld) });
+    }
+  }
+
+  const stop = { [lower]: 3.4, [upper]: 2.72 };
+
+  // The farther knee comes up before the pelvis turns. The shoulder girdle
+  // follows the pelvis, with the lower arm already clear of the rolling hip.
+  function transfer(t, fitting = false) {
+    const turn = ramp(t, .55, lateral), pelvis = ramp(t, .42, lateral - .14);
+    const draw = ramp(t, .06, 1.28);
+    const lift = ramp(t, lateral + .33, 4), lapTime = ramp(t, 3.35, seated);
+    const advance = ramp(t, lateral, 3.83), load = ramp(t, .98, lateral);
+    const rollAngle = 90 * turn, initial = start?.joints ?? {};
+    const rootPitch = mix(start?.root.pitch ?? -90, -90, turn) + 90 * lift;
+    const rootRoll = mix(start?.root.roll ?? 0, dir * 90, turn);
+    const joints = {}, fingers = {};
+    const blend = (name, to, w) => {
+      const first = initial[name] ?? {};
+      joints[name] = Object.fromEntries(Object.keys({ ...first, ...to }).map(k => [k, mix(first[k] ?? 0, to[k] ?? 0, w)]));
+    };
+    blend('spine', { lean: 6 + 8 * Math.sin(lift * Math.PI), twist: dir * 18 * (1 - lift), side: -dir * (1 - lift) }, turn);
+    joints.pelvis = { twist: dir * (90 * pelvis - rollAngle) };
+    blend('neck', {}, draw);
+    blend('head', { pitch: 12, yaw: dir * (16 * (1 - turn) + 5 * turn * (1 - lift)), tilt: dir * (TILT * (1 - lift) - 16 * Math.sin(lift * Math.PI)) }, draw);
+    for (const side of sides) {
+      const s = side[0], near = side === lower;
+      const sweep = ramp(t, lateral + (near ? 0 : .08), 2.92);
+      const bend = near ? turn : draw;
+      blend('hip_' + s, { raise: mix(near ? 20 : 62, 86, sweep), abduct: mix(near ? 3.6 : -23, 0, near ? sweep : ramp(t, lateral, 2.6)), twist: 0 }, bend);
+      blend('knee_' + s, { flex: mix(near ? 32 : 72, 69 + 17 * lift, sweep) }, bend);
+      blend('ankle_' + s, { flex: mix(near ? 37 : 27, 8, sweep) }, bend);
+      // The near arm leads. Each hand rises beside the hip before it crosses.
+      const first = near ? .08 : .3, reach = ramp(t, first, first + 1.28), cross = ramp(t, first + .4, first + 1.5);
+      const { raise = 0, abduct = 0, twist = 0 } = initial['shoulder_' + s] ?? {};
+      joints['shoulder_' + s] = { raise: mix(raise, near ? 56 : 37, reach), twist: mix(twist, near ? 8 : -36, cross),
+        abduct: mix(abduct, near ? -12 : -19, cross) + 15 * reach * (1 - cross) };
+      blend('elbow_' + s, { flex: near ? 43 : 69 }, reach);
+      blend('wrist_' + s, {}, reach);
+      fingers[side] = handShape(reach);
+    }
+    human.setPose({ root: { pitch: rootPitch, roll: rootRoll }, joints, fingers });
+    if (lapTime) sit(lapTime);
+    const pos = point(mix(Math.min(.67, edge / L + .1), .54, pelvis), radius / L, -.085);
+    if (advance) pos.lerp(point(.17, 0, 0).lerp(sitting, ramp(t, 3, 3.83)), advance);
+    move(pos.sub(hip()));
+    if (lapTime) settle();
+    const body = bottom('body');
+    // Keep weight on the mattress until the soles can take it. Allow the
+    // seated fit its own contact clearance at the very end.
+    const contact = (surface - body.bed) * (1 - ramp(t, 4.2, seated));
+    move(new Vector3(0, Math.max(contact, -body.floor), 0));
+
+    // The wrists are fixed in the room while loaded. As the shoulder
+    // passes the hand, carry the last reachable arm pose along with it.
+    function brace() {
+      for (const side of sides) {
+        const near = side === lower, off = stop[side];
+        const release = ramp(t, off - .05, seated);
+        if (t >= lateral && t < off + .16) {
+          const hand = plant(side, lift, ramp(t, 2.65, 3.05));
+          if (fitting && t === lateral) rests[side] = snapshot(arms[side]);
+          if (fitting && t === off) {
+            // The upper hand lifts as it lets go, or the turning trunk would push it down.
+            if (!near) {
+              hand.position.y += .06 * L;
+              solveHandChain(skeleton, side, hand, { spine: false });
+            }
+            leaving[side] = snapshot(arms[side]);
+          }
+          // Start carrying the hand only after unloading. Blending towards
+          // a later pose too soon would push it down through the mattress.
+          if (t > off) leaving[side](ramp(t, off, off + .16));
+        } else if (load && t < lateral) rests[side](load);
+        else if (t > off) leaving[side](1);
+        if (release) lap[side](release);
+      }
+      settle();
+    }
+    brace();
+    // Turning an arm also moves its shoulder cap. Settle again under
+    // load so raising the shoulder doesn't lift the palm with it.
+    let gap = bottom().bed - surface;
+    if (t >= lateral && t < stop[lower] && gap < 0) {
+      move(new Vector3(0, -gap, 0));
+      brace();
+      gap = bottom().bed - surface;
+    }
+    if (gap < 0) move(new Vector3(0, -gap, 0));
+  }
+  transfer(lateral, true);
+  // One pillow for the back and the side. It is as high as the side needs.
+  const ground = bedding({ angle: 0 }), head = new Box3(), middle = new Vector3();
+  eachWornPoint(human, (part, x, y, z) => { if (part === 'head') head.expandByPoint(middle.set(x, y, z)); });
+  head.getCenter(middle);
+  const pillow = ground.pillow = { x: middle.x - dir * .1, z: middle.z - .042,
+    height: clamp((head.min.y - surface) / KEEP, .05, .25), length: .46, width: .7 };
+  if (posture === 'supine') {
+    const { height, length, width } = pillow;
+    start = planLying(human, { arms: 'sides', eyesClosed: false, pillow: { height, length, width }, softness: 0 }).pose;
+  }
+  if (!roll) {
+    transfer(stop[upper], true);
+    transfer(stop[lower], true);
+  }
+  const a = posture === 'lateral' ? lateral : 0, b = roll ? lateral : stand ? rise + chair.duration : seated;
+  const duration = b - a;
+  const when = t => back ? b - t : t - a;
+  const times = { side: when(lateral), ...!roll && { seat: when(seated) }, ...stand && { chair: when(rise) } };
+  // World height of the bed with its pillow, as the last evaluated moment presses it.
+  let cover;
+  function pressed(x, z) {
+    if (!cover) {
+      const points = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+      eachWornPoint(human, (part, X, Y, Z) => {
+        if (Y - surface > ground.loft(X, Z)) return;
+        points.push([X, Y - surface, Z]);
+        box[0] = Math.min(box[0], X); box[1] = Math.min(box[1], Z);
+        box[2] = Math.max(box[2], X); box[3] = Math.max(box[3], Z);
+      });
+      cover = bedSurface(ground, visit => points.forEach(p => visit(...p, true)), box).pressed;
+    }
+    return surface + cover(x, z);
+  }
+  function evaluate(seconds) {
+    if (!Number.isFinite(seconds)) throw TypeError('Expected finite seconds');
+    const time = clamp(seconds, 0, duration);
+    // Subtracting a reverse seek from the duration can miss a named
+    // instant by one floating-point step and pick the adjacent phase.
+    const t = time === times.side ? lateral : time === times.seat ? seated : time === times.chair ? rise : back ? b - time : a + time;
+    let phase;
+    cover = null;
+    if (t >= rise) {
+      const state = standAt(back ? b - t : t - rise);
+      phase = state.phase;
+    } else {
+      transfer(t);
+      phase = t >= seated ? 'seated' : t > lateral ? back ? 'lower' : 'push' : t === lateral ? 'lateral' : t > .55 ? 'roll' : 'prepare';
+    }
+    return { time, phase, pelvis: hip() };
+  }
+  return { motion, bed, surface, pillow: { ...pillow }, duration, times, evaluate, pressed };
+}

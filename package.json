@@ -200,6 +200,7 @@
     "./solvers/doors": "./src/solvers/doors.mjs",
     "./props/doors": "./src/props/doors.mjs",
     "./solvers/lying": "./src/solvers/lying.mjs",
+    "./solvers/bed-transfer": "./src/solvers/bed-transfer.mjs",
     "./solvers/interaction-mesh": "./src/solvers/interaction-mesh.mjs",
     "./solvers/close-pose": "./src/solvers/close-pose.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
