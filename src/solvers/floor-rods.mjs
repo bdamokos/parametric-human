@@ -5,8 +5,9 @@ import { Matrix4, Vector3 } from 'three';
 
 const { abs, sqrt, min, max, floor, PI } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-// How near cloth lies when it hides the skin.
-const NEAR = .013;
+// How near cloth lies when it hides the skin, and how far skin is drawn in to
+// stay under it.
+const NEAR = .013, IN = .05;
 
 const LONG = 9, CAP = 3, ALONG = LONG + 2 * CAP + 1, ROUND = 16;
 const RODS = [
@@ -37,11 +38,11 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
       for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
       const rod = rodOf[skinIndex.getComponent(i, most)];
       if (rod < 0) continue;
-      const p = [from.getX(i), from.getY(i), from.getZ(i)];
+      const p = [0, 0, 0];
       targets.forEach((target, t) => { if (shares?.[t]) for (let a = 0; a < 3; a++) p[a] += shares[t] * (target.getComponent(i, a) - (geometry.morphTargetsRelative ? 0 : from.getComponent(i, a))); });
       own[rod].push([p, i, [0, 1, 2, 3].map(k => [skinIndex.getComponent(i, k), skinWeight.getComponent(i, k)])]);
     }
-    own.forEach((list, rod) => { if (list.length) skins.push({ mesh, rod: rods[rod], count: list.length, ids: list.map(([, i]) => i), spots: new Float32Array(2 * list.length), p: Float32Array.from(list.flatMap(([p]) => p)), joints: Uint16Array.from(list.flatMap(([, , j]) => j.map(([i]) => 16 * i))), weights: Float32Array.from(list.flatMap(([, , j]) => j.map(([, w]) => w))) }); });
+    own.forEach((list, rod) => { if (list.length) skins.push({ mesh, rod: rods[rod], count: list.length, ids: list.map(([, i]) => i), spots: new Float32Array(2 * list.length), shaped: Float32Array.from(list.flatMap(([p]) => p)), p: Float32Array.from(list.flatMap(([p, i]) => p.map((v, a) => v + from.getComponent(i, a)))), joints: Uint16Array.from(list.flatMap(([, , j]) => j.map(([i]) => 16 * i))), weights: Float32Array.from(list.flatMap(([, , j]) => j.map(([, w]) => w))) }); });
   }
   const o = new Vector3(), e = new Vector3(), x = new Vector3(), z = new Vector3();
   function measure() {
@@ -55,8 +56,10 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
       is.set([o.x, o.y, o.z, length, e.x, e.y, e.z, x.x, x.y, x.z, z.x, z.y, z.z]);
       rod.now.fill(0);
     }
-    for (const { mesh, rod: { is, now }, count, ids, spots, p, joints, weights } of skins) {
-      if (drawn && mesh.material.name !== 'Human_skin') { const { array } = mesh.geometry.attributes.position; for (let i = 0; i < count; i++) { const k = 3 * ids[i]; p[3 * i] = array[k]; p[3 * i + 1] = array[k + 1]; p[3 * i + 2] = array[k + 2]; } }
+    for (const { mesh, rod: { is, now }, count, ids, spots, shaped, p, joints, weights } of skins) {
+      const { attributes: { position }, userData: { fullPosition = position } } = mesh.geometry, skin = mesh.material.name === 'Human_skin';
+      // The skin swells round a bent knee.
+      if (skin || drawn) { const { array } = skin ? fullPosition : position; for (let i = 0; i < count; i++) for (let k = 3 * ids[i], a = 0; a < 3; a++) p[3 * i + a] = array[k + a] + (skin ? shaped[3 * i + a] : 0); }
       skeleton.bones.forEach((b, i) => joint.multiplyMatrices(b.matrixWorld, mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix).toArray(palette, 16 * i));
       for (let i = 0; i < count; i++) {
         const px = p[3 * i], py = p[3 * i + 1], pz = p[3 * i + 2];
@@ -96,7 +99,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
   }
   // The skin of thighs and shins with cloth right over it, a little way in from
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
-  const lies = new Float32Array(ALONG * ROUND), legs = skins.filter(({ mesh, rod }) => rod.leg && mesh.material.name === 'Human_skin'), bared = legs.flatMap(({ ids }) => ids);
+  const lies = new Float32Array(ALONG * ROUND), legs = skins.filter(({ mesh, rod }) => rod.leg && mesh.material.name === 'Human_skin'), bared = legs.flatMap(({ ids }) => ids), top = legs.flatMap(({ ids, rod }) => ids.map(() => rod.from.startsWith('thigh')));
   function cover(p, last, marks, m, outside) {
     for (const { rod: { is, now, far, from }, count, spots } of legs) {
       lies.fill(0);
@@ -122,13 +125,18 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
       for (let s = 0; s < ALONG; s++) for (let f = 0; f < ROUND; f++) lies[s * ROUND + f] = min(copy[s * ROUND + f], copy[s * ROUND + (f + 1) % ROUND], copy[s * ROUND + (f + ROUND - 1) % ROUND], copy[max(0, s - 1) * ROUND + f], copy[min(ALONG - 1, s + 1) * ROUND + f]);
       for (let i = 0; i < count; i++, m++) {
         const S = spots[2 * i], F = spots[2 * i + 1], s = min(ALONG - 2, floor(S)), f = floor(F), a = S - s, b = F - f, c = s * ROUND + f % ROUND, d = s * ROUND + (f + 1) % ROUND;
-        // The top of a thigh swells through the waist when it is raised, and stays hidden there.
-        let out = false;
-        if (from.startsWith('thigh') && S < CAP + 8) {
-          const turn = F / ROUND * 2 * PI, x = Math.cos(turn), z = Math.sin(turn), reach = (1 - a) * ((1 - b) * now[c] + b * now[d]) + a * ((1 - b) * now[c + ROUND] + b * now[d + ROUND]), tip = max(0, CAP - S) / CAP * PI / 2, r = Math.cos(tip) * reach, t = tip ? -Math.sin(tip) * reach : (S - CAP) / LONG * is[3];
-          out = outside(is[5] > .3, is[0] + t * is[4] + r * (x * is[7] + z * is[10]), is[1] + t * is[5] + r * (x * is[8] + z * is[11]), is[2] + t * is[6] + r * (x * is[9] + z * is[12]));
+        // The top of a thigh swells through the waist when it is raised. There it is
+        // drawn in under the cloth, so that who looks in under the hem sees a whole
+        // leg. Only next to the hip it is left out.
+        const upper = from.startsWith('thigh') && S < CAP + 8;
+        let deep = 0;
+        if (upper) {
+          const turn = F / ROUND * 2 * PI, x = Math.cos(turn), z = Math.sin(turn), reach = (1 - a) * ((1 - b) * now[c] + b * now[d]) + a * ((1 - b) * now[c + ROUND] + b * now[d + ROUND]), tip = max(0, CAP - S) / CAP * PI / 2, t = tip ? 0 : (S - CAP) / LONG * is[3];
+          const [X, Y, Z] = [0, 1, 2].map(e => Math.cos(tip) * (x * is[7 + e] + z * is[10 + e]) - (tip ? Math.sin(tip) * is[4 + e] : 0));
+          deep = outside(is[0] + t * is[4] + reach * X, is[1] + t * is[5] + reach * Y, is[2] + t * is[6] + reach * Z, X, Y, Z);
         }
-        marks[m] = out ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
+        marks[m + bared.length] = min(deep, IN);
+        marks[m] = deep > IN || upper && S < CAP + 2 ? 1 : upper && S < CAP + 7 ? 0 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
       }
     }
   }
@@ -165,7 +173,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
     met.count = hits;
     return met;
   }
-  return { rods, cover, bared, skin, against,
+  return { rods, cover, bared, top, skin, against,
     begin() { measure(); for (const rod of rods) { rod.was.set(rod.is); rod.here.set(rod.is); rod.before.set(rod.now); rod.far = rod.now.reduce((m, r) => max(m, r), 0); } },
     next() { for (const rod of rods) { rod.was.set(rod.is); rod.before.set(rod.now); } measure(); },
     // Part of the way from the last pose to this one, and how that carries what lies on it.

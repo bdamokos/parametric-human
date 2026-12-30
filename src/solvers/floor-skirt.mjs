@@ -4,7 +4,7 @@
 // seat and over the knees, and skin that it leaves is drawn again.
 import { BufferAttribute, Vector3 } from 'three';
 import { motionPanels, wornLevels } from '../shared/cloth.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 import { AROUND, ROW, createNet, ease } from './floor-net.mjs';
 
 const { abs, sqrt, min, max, floor, ceil, PI } = Math;
@@ -114,17 +114,22 @@ export function createFloorSkirt(human, body, floorY) {
         const face = [fullIndex.getX(k), fullIndex.getX(k + 1), fullIndex.getX(k + 2)];
         if (face.every(mine) && !drawn.has(key(face, 0))) faces.push(...face);
       }
-      // Where the skin was cut it was also drawn in under the hem.
-      const inset = [...new Set(faces)].filter(i => [0, 1, 2].some(a => abs(position.array[3 * i + a] - fullPosition.array[3 * i + a]) > 1e-5));
-      Object.assign(skin, { faces: Uint32Array.from(faces), others: Uint32Array.from(others), places, inset, last: null });
+      // Where the skin was cut it was also drawn in under the hem, and thighs go in
+      // under the cloth.
+      const inset = [...new Set(faces)].filter(i => body.top[places[i]] || [0, 1, 2].some(a => abs(position.array[3 * i + a] - fullPosition.array[3 * i + a]) > 1e-5));
+      Object.assign(skin, { faces: Uint32Array.from(faces), others: Uint32Array.from(others), places, inset, spans: runs(inset, 64), at: new Float32Array(3 * inset.length), last: null });
     }
   }
   function bare(skin, marks) {
-    const { mesh: { geometry }, faces, others, places, inset, fullPosition } = skin;
-    bared.push({ geometry, index: geometry.index, inset, at: inset.flatMap(i => Array.from(geometry.attributes.position.array.subarray(3 * i, 3 * i + 3))) });
-    const { position } = geometry.attributes;
-    for (const i of inset) for (let a = 0; a < 3; a++) position.array[3 * i + a] = fullPosition.array[3 * i + a];
-    if (inset.length) upload(position, inset.map(i => [3 * i, 3]));
+    const { mesh: { geometry }, faces, others, places, inset, spans, at } = skin, { attributes: { position, normal }, userData: { fullPosition } } = geometry;
+    bared.push({ skin, index: geometry.index });
+    inset.forEach((i, n) => {
+      for (let a = 0; a < 3; a++) {
+        at[3 * n + a] = position.array[3 * i + a];
+        position.array[3 * i + a] = fullPosition.array[3 * i + a] - deep[places[i]] * normal.getComponent(i, a);
+      }
+    });
+    if (inset.length) upload(position, spans);
     if (!skin.last || marks.some((m, k) => m !== skin.marks[k])) {
       const shown = new Uint32Array(others.length + faces.length);
       let n = others.length;
@@ -136,22 +141,24 @@ export function createFloorSkirt(human, body, floorY) {
     geometry.setIndex(skin.last);
   }
 
-  // Whether a point is out through the upper part of the skirt as the net lies
-  // now. Over the seat it is cut close, and its pleats reach further in than the
-  // skin. With a raised thigh that part is folded, and hides all that is near it.
+  // How deep a point of a thigh has to go in, against the way it faces, to be under
+  // the upper part of the skirt as the net lies now. Over the seat that part is cut
+  // close, and its pleats reach further in than the skin.
   const upper = min(count, AROUND * ceil(.24 / ROW)), snug = Float32Array.from({ length: rows + 1 }, (_, j) => .03 * (1 - ease(TOP + j * net.high, .17, .24)));
-  function outside(raised, x, y, z) {
-    let near = raised ? .0144 : .0064, node = -1;
+  function outside(x, y, z, ax, ay, az) {
+    const { out } = posed;
+    let deep = 0;
     for (let n = 0; n < upper; n++) {
-      const dx = x - p[3 * n], dy = y - p[3 * n + 1], dz = z - p[3 * n + 2], r = dx * dx + dy * dy + dz * dz;
-      if (r < near) { near = r; node = n; }
+      const dx = p[3 * n] - x, dy = p[3 * n + 1] - y, dz = p[3 * n + 2] - z, r = dx * dx + dy * dy + dz * dz;
+      if (r > .0144) continue;
+      const t = dx * ax + dy * ay + dz * az, need = .008 + snug[floor(n / AROUND)] - t, o = posed.of(n);
+      // Only cloth that faces the same way lies over it.
+      if (need > deep && r - t * t < .0049 && (n < AROUND || out[o] * ax + out[o + 1] * ay + out[o + 2] * az > .1)) deep = need;
     }
-    if (node < AROUND || raised) return node >= 0;
-    const o = posed.of(node), { out } = posed;
-    return (x - p[3 * node]) * out[o] + (y - p[3 * node + 1]) * out[o + 1] + (z - p[3 * node + 2]) * out[o + 2] > -.004 - snug[floor(node / AROUND)];
+    return deep;
   }
 
-  const bared = [], marks = new Uint8Array(body.bared.length);
+  const bared = [], marks = new Uint8Array(body.bared.length), deep = new Float32Array(marks.length);
   return {
     ...net,
     begin() {
@@ -161,25 +168,26 @@ export function createFloorSkirt(human, body, floorY) {
     },
     step: (dt, u, first) => net.step(dt, u, first, sweep),
     take(frame) {
-      const shot = net.take(frame, marks.length);
+      const shot = net.take(frame, 2 * marks.length);
       posed.fit(p);
       body.cover(p, 3 * AROUND * (rows - 2), shot, size, outside);
       return shot;
     },
     // A snapshot between two others. Only what is hidden in both stays hidden.
-    mix: (a, b, by) => a.map((v, k) => k < size ? v + (b[k] - v) * by : min(v, b[k])),
-    wear(level, a, b) {
+    mix: (a, b, by) => a.map((v, k) => k < size || k >= size + marks.length ? v + (b[k] - v) * by : min(v, b[k])),
+    wear(level, a, b, u) {
       net.wear(level);
       // Between two moments only what the cloth hides in both of them is hidden.
       for (let k = 0; k < marks.length; k++) marks[k] = min(a[size + k], b[size + k]) > .5 ? 1 : 0;
+      for (let k = 0, o = size + marks.length; k < marks.length; k++) deep[k] = a[o + k] + (b[o + k] - a[o + k]) * u;
       if (skins[level]?.faces) bare(skins[level], marks);
     },
     undo() {
       net.undo();
-      for (const { geometry, index, inset, at } of bared.splice(0)) {
+      for (const { skin: { mesh: { geometry }, inset, spans, at }, index } of bared.splice(0)) {
         const { position } = geometry.attributes;
         inset.forEach((i, n) => { for (let a = 0; a < 3; a++) position.array[3 * i + a] = at[3 * n + a]; });
-        if (inset.length) upload(position, inset.map(i => [3 * i, 3]));
+        if (inset.length) upload(position, spans);
         geometry.setIndex(index);
       }
     },

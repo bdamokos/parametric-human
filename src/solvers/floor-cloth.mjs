@@ -244,7 +244,7 @@ export function createFloorCloth(human, floorY) {
         }
         press();
         for (const net of nets) { net.posed.fit(net.nodes, 4); net.clear(drawn, level, true); }
-        nets.forEach((net, k) => net.wear(level, a[k], b[k]));
+        nets.forEach((net, k) => net.wear(level, a[k], b[k], moment[2]));
       }
       short?.lay(level, (mesh, ids, move) => {
         const { position } = mesh.geometry.attributes, from = [];
