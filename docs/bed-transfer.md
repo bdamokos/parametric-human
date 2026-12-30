@@ -40,7 +40,7 @@ The floor is at Y = 0. Centre the bed at X = Z = 0 with the head towards −Z. L
 
 All lengths are in metres. The defaults are 1 wide, 2.1 long and .5 high, with a firm mattress and the left edge. `softness` is the compression under load, from 0 to .12. Draw the flat supporting surface at `exit.surface` (height less compression). The plan includes the resolved `bed` dimensions.
 
-The supported height after compression is 38–85% of the person's leg length, measured from hip to ankle. Use at least one leg length of width and two of length. Allow extra room at the head and foot for a tall person. The transfer uses a flat bed without a pillow, rails or a backrest.
+The supported height after compression is 38–85% of the person's leg length, measured from hip to ankle. Use at least one leg length of width and two of length. Allow extra room at the head and foot for a tall person. The transfer uses a flat bed without a pillow, rails or a backrest. On the side, the head stays 6 to 9 cm above the mattress, about the height of a pressed pillow. For a rest on the side, use [`planLying`](lying.md), which fits the pillow to the neck.
 
 ## Find a moment
 
