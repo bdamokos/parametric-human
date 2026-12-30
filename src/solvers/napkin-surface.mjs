@@ -68,7 +68,12 @@ export function palmOf(skin, scale) {
   const nx = Math.ceil((high.x - low.x) / step) + 1, ny = Math.ceil((high.y - low.y) / step) + 1;
   const h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[i + nx * j] = sample(low.x + i * step, low.y + j * step);
-  const raise = (k, from) => { h[k] = Math.max(h[k], h[from] - .48 * step); };
+  // It sags the more the wider the gap, so nothing spans fingers and thumb.
+  const span = new Uint8Array(nx * ny);
+  const raise = (k, from) => {
+    const height = h[from] - step * Math.min(2.2, .48 + .17 * span[from]);
+    if (height > h[k]) { h[k] = height; span[k] = Math.min(255, span[from] + 1); }
+  };
   for (let j = 0; j < ny; j++) {
     for (let i = 1; i < nx; i++) raise(i + j * nx, i - 1 + j * nx);
     for (let i = nx - 2; i >= 0; i--) raise(i + j * nx, i + 1 + j * nx);

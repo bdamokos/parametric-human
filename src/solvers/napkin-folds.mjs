@@ -62,7 +62,7 @@ export function gathered({ grip, turn, scale, kind, contact, fold, side, sway, b
       const furrow = paper ? abs(sin(PI * (2.6 * off + .13 * y))) - .5
         : sin(9 * off + 2 * y) + .4 * cos(15 * off - 4 * y);
       const crinkle = tissue ? .0016 * sin(22 * x - 9 * y) * cos(6 * x + 16 * y) : 0;
-      const wide = .023 + (width - .023) * sin(1.63 * end) * (1 - .16 * bunch - .2 * press);
+      const wide = .023 + (width - .023) * sin(1.63 * end) * (1 - .16 * bunch - .36 * press);
       const depth = (.006 * furrow + crinkle) * (abs(x) + end) * (1 - .74 * press)
         + .008 * bunch * end * sin(5 * x + 7 * y);
       // Fold the outside wing across the hanging sheet along a diagonal
@@ -70,8 +70,8 @@ export function gathered({ grip, turn, scale, kind, contact, fold, side, sway, b
       const wing = Math.max(0, bias - .27 + .34 * end) * wide;
       const angle = fold * (2.58 + .28 * end);
       // Bunched in the hand for a wipe, the far corners turn in.
-      const tuck = 1 - press * end * end * (.2 * x * x + .22 * x ** 4);
-      const dx = x * wide * tuck + side * (wing * (cos(angle) - 1) + end * (.016 * sin(PI * end) - .024 * end));
+      const tuck = 1 - .24 * press * end * end * x * x;
+      const dx = x * wide * tuck + side * (wing * (cos(angle) - 1) + end * (1 - press) * (.016 * sin(PI * end) - .024 * end));
       p.copy(grip).addScaledVector(across, dx * scale);
       p.addScaledVector(normal, scale * (depth + wing * sin(angle) + .008 * x * x));
       if (flap) {

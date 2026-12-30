@@ -180,7 +180,7 @@ function oneHand(ctx, action, hand, pull) {
   return { duration, contact: only ? 0 : contact, release: only ? start : release, napkinAt(t) {
     const phase = t - contact, take = rise(t, .11, start), away = rise(t, release, duration - .1);
     const reach = only ? 0 : rise(t, start, contact) * (1 - away);
-    const fold = only ? 0 : rise(t, release + .16, duration);
+    const fold = only || wipe ? 0 : rise(t, release + .16, duration);
     const sweep = wipe ? .5 - .5 * Math.cos(2 * Math.PI * rise(phase, 0, 1.25)) : 0;
     human.setPose(expression(pose, s, action, reach, phase));
     const home = world(s * .128 * scale, (pose.seat ? .256 : .184) * scale, .293 * scale);
@@ -218,7 +218,7 @@ function oneHand(ctx, action, hand, pull) {
     const carry = touch && grip.clone().sub(pressedAt).multiplyScalar(1 - rise(reach, .97, 1));
     const edge = (u, flap) => {
       const loose = grip.clone().addScaledVector(across, .032 * scale * u).addScaledVector(down, -.032 * scale).addScaledVector(normal, -.009 * scale);
-      if (wipe) loose.addScaledVector(normal, -.02 * scale).addScaledVector(down, .05 * scale);
+      if (wipe) loose.addScaledVector(across, -.01 * scale * u).addScaledVector(normal, -.014 * scale).addScaledVector(down, (.05 + .02 * u * u) * scale);
       if (!touch) return loose;
       const crease = touch.edge(u, flap).add(carry);
       if (face) {
