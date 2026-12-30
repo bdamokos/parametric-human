@@ -21,12 +21,12 @@ function save(out, texture) {
 }
 
 // The strands of a groom as one file: float32 xyz per point, radius per point
-// and RGB per strand, then uint32 points per strand.
-export function saveStrands(folder, name, { points, radius, color, counts, roughness }) {
+// and RGB per strand, or per point where hair is dyed, then uint32 points per strand.
+export function saveStrands(folder, name, { points, radius, color, colors = color, counts, roughness }) {
   mkdirSync(join(folder, 'strands'), { recursive: true });
   const file = join('strands', name + '.bin');
-  writeFileSync(join(folder, file), Buffer.concat([points, radius, color, counts].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
-  return { file, points: radius.length, strands: counts.length, roughness };
+  writeFileSync(join(folder, file), Buffer.concat([points, radius, colors, counts].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
+  return { file, points: radius.length, strands: counts.length, colours: colors.length / 3, roughness };
 }
 
 // `camera` holds the centre, azimuth, elevation, height and size of the shot.

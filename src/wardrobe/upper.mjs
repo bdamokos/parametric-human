@@ -5,7 +5,7 @@ import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, castWrists, headTest, has, coversTop, hasCoat, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { adornedWrists, armTest, castWrists, headTest, has, coversTop, hasCoat, limbLength, underNeck, waist } from './patterns.mjs';
 import { seatedRise } from './pants-block.mjs';
 import { bodice } from './bodice.mjs';
 import { readCut } from './cut.mjs';
@@ -91,7 +91,7 @@ export function upper(cut) {
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], rooms = [[], []], cuffs = [[], []];
       let web, trunk, net, parted;
-      const watches = watchedWrists(recipe);
+      const adorned = adornedWrists(recipe), shortCuff = long && !spec.up && sleeve <= .6;
       for (const level of [0, 1]) {
         yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = (open && body.geometry.userData.fullIndex || body.geometry.index).array.slice();
@@ -124,7 +124,7 @@ export function upper(cut) {
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
         yield;
-        const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked || spec.whole), collared: spec.collared, whole: spec.whole });
         if (!level && !simple) figure.chest?.print?.lay(geometry, sewn, spec.thin);
         const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
         yield;
@@ -149,12 +149,12 @@ export function upper(cut) {
         const lining = facings.length ? flapLining(details, facings) : null;
         const stays = spec.stays?.(ctx, mesh, details);
         levels.push({ mesh, tail, body, details, lining, stays, skin: fittedPositions(body), whole });
-        // One can look a long way into a cuff. A watch draws it back further.
-        // One worn up lies close, and the skin under it ends below the crook.
-        const reserve = i => spec.up ? spec.up.lined : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
-          ? bared + .060 : bared;
-        // What the gap of an open coat shows is left to the clothes beneath.
         const { position } = body.geometry.attributes;
+        // A watch or bracelet draws the cuff up. At mid-forearm the
+        // narrow opening needs less lining, clear of the closing crook.
+        const reserve = i => spec.up ? spec.up.lined : shortCuff ? .025
+          : adorned.has(position.getX(i) > 0 ? 'wrist_l' : 'wrist_r') ? bared + .060 : bared;
+        // What the gap of an open coat shows is left to the clothes beneath.
         const bare = i => open && position.getZ(i) > neck.z && Math.abs(position.getX(i)) < .7 * shoulder.x && !arm(i);
         // The skin seen in a deep opening stays closer to its place.
         const share = i => atNeck[i] === 2 ? MathUtils.lerp(.5, .3, ahead(body.geometry.attributes.position.getZ(i) - neck.z)) : .5;
@@ -166,7 +166,7 @@ export function upper(cut) {
           // Skin that runs on under a neckline as far as a full upper chest
           // or a broad shoulder would come through the cloth there.
           tuck: i => Math.min(depth[i] * share(i), atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
-            : level && long && arm(i) ? .028 : .015),
+            : (level || shortCuff) && long && arm(i) ? .028 : .015),
         }));
         // A sleeve worn up is close all round, and one looks into its end.
         if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .015 : 0) : 0);
@@ -202,10 +202,10 @@ export function upper(cut) {
       // Fit the folds to the finished clothes, once.
       function* fit() {
         if (!panels) return;
-        const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
+        const drawn = panels.length && adorned.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
         // A top that lies pressed under an open coat makes no folds of its own at the shoulder.
-        web = slot === 'top' && hasCoat(recipe) && !coversTop(recipe) ? { hang() {}, release() {}, ask() {}, clear() {}, raised: () => 0, *ahead() {} } : yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, long, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = slot === 'top' && hasCoat(recipe) && !coversTop(recipe) ? { hang() {}, release() {}, ask() {}, clear() {}, raised: () => 0, *ahead() {} } : yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, long, grips: !spec.extend && (spec.whole ? .30 : .06), lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers. The sleeves

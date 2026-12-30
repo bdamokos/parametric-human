@@ -95,6 +95,51 @@ Dyed locs grow out for months before they are dyed again. On dark skin, light on
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
+## Dyed hair
+
+`color` is the hair as it grows. `dye` puts colour over it, on every style except `shaved`:
+
+```js
+import { assembleHuman } from 'parametric-human';
+
+const looks = [
+  { id: 'long_waves', color: '#4a2f22', dye: { kind: 'balayage' } },
+  { id: 'ponytail', color: '#4a2f22', dye: { kind: 'highlights', color: ['#b8946c', '#9c7650'], share: .4 } },
+  { id: 'bob', color: '#6d4a2f', dye: { kind: 'full', color: '#c4568c', fade: .4, roots: 25 } },
+  { id: 'long_layers', color: '#231a15', dye: [{ kind: 'ombre', color: '#8a5f3a' }, { kind: 'stripes', color: '#3f7fae' }] },
+];
+const dyed = looks.map(hair => assembleHuman(base, { hair }));
+```
+
+| `kind` | Look | Options and their defaults |
+| --- | --- | --- |
+| `full` | All of the hair in one colour | |
+| `highlights` | Fine strands from near the root to the tip, more of them round the face and on top. A darker `color` gives lowlights | `share: .3`, `around: 'all'`, `'face'` or `'top'` |
+| `balayage` | Painted lighter towards the tips, from a different height on each lock | `share: .8`, `start: .4` |
+| `ombre` | One change along the length. `soft: 0` gives dipped tips | `start: .5`, `soft: .3` |
+| `stripes` | Broad strands at these angles from the middle of the forehead, positive to the left of the figure. In parted hair 45 is the first lock beside the face. On short hair they run straight back | `at: [-45, 45]` degrees, `width: 30` mm |
+| `split` | One half of the head, along the parting | `side: 'left'` or `'right'` |
+| `under` | The layer below the top hair, seen where it falls open. In hair that is tied up, the nape and behind the ears, or all of the hair that is left loose | `height: .5`, from ear to crown |
+
+`color` is `#rrggbb` or a list of up to four tones that the strands share out. `highlights`, `balayage` and `ombre` lighten the hair by a few levels when you leave it out. `start` is a share of the length. Every kind also takes:
+
+- `roots`: millimetres that have grown out since, 0 to 300, along an uneven line. Hair grows about 12 mm a month.
+- `fade`: 0 to 1, how far the colour has washed out towards bleached hair, most at the tips.
+- `seed`: a whole number for another arrangement of the same look.
+
+A list puts one dye over the other. The colour belongs to the strands: it goes through a braid or a bun, swings with [hair physics](hair-physics.md) and is the same at every level of detail and in [strands for film](#strands-for-film). [Grey](ageing.md) comes in at the roots, below the dye. Brows, beard and body hair keep their own colour.
+
+For any other pattern, `dye` takes a function that returns `#rrggbb` or nothing for each place on a strand:
+
+```js
+const dye = ({ root, side, angle, strand, distance, length }) => distance > length - 40 && strand < .5 ? '#2f6f8f' : null;
+const tipped = assembleHuman(base, { hair: { id: 'long_straight', dye } });
+```
+
+`root` is the direction from the middle of the head to where the strand grows, or on short hair to where it shows (x to the left of the figure, y up, z to the front), `angle` its bearing in degrees, `strand` a number from 0 to 1 that stays with the strand, and `distance` and `length` are millimetres from the scalp.
+
+`samplePeople({ dyedHair: true })` gives some [sampled adults](anthropometry.md) dyed hair, by age and by the length of their hair.
+
 ## Materials and export
 
 [The fibre generator](../src/hair/fibres.mjs) describes the hairs of a lock, straight, curly, coily or matted, and draws four of them side by side into a colour texture with coverage in alpha. A second texture of half that size holds the direction and height of the hairs. Both LODs share the pair, and so do all figures with the same structure and preset:
@@ -133,6 +178,7 @@ const { points, counts, radius, color, roughness } = hairStrands(human, { limit:
 | `counts` | points in each strand |
 | `radius` | metres for every point, thinner towards the tip |
 | `color` | linear RGB of each strand |
+| `colors` | linear RGB of each point, only for [dyed hair](#dyed-hair) |
 | `roughness` | one value for all the strands |
 
 A strand keeps its place in the list while the figure moves, so the frames of a shot fit together and motion blur works. `limit` is the most strands it returns, 250,000 by default. A style with more hairs keeps an even share of them, each a little thicker. `spacing` is the longest straight piece of a strand, 7 mm by default. A style takes about 1 to 10 s.
@@ -172,6 +218,8 @@ link(fibre.outputs[0], nodes['Material Output'].inputs['Surface'])
 hair.materials.append(material)
 bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
 ```
+
+For [dyed hair](#dyed-hair), write `colors` as well, and give the attribute `dye` its values with the domain `'POINT'` in place of `'CURVE'`.
 
 ## Hairline and partings
 

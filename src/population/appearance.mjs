@@ -8,6 +8,7 @@ import { speakingOf } from './speaking.mjs';
 import { bodyFormOf, celluliteOf, toenailsOf } from './form.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
+import { dyeOf } from './dyes.mjs';
 import { piercingsOf } from './piercings.mjs';
 import { tattoosOf } from './tattoos.mjs';
 import { nailsOf } from './nails.mjs';
@@ -166,9 +167,10 @@ function ageingOf(random) {
 // `surgery` and `underlayers` are off unless asked for: `true` for scars and changes
 // of the chest as common as they are, a number for that many times as many. `piercings: true`
 // and `tattoos: true` add those to adults, as often as surveys found them. By default
-// `surgery`, `piercings` and `tattoos` follow the options of `samplePeople`. `library`
+// `surgery`, `piercings`, `tattoos` and `dyedHair` follow the options of `samplePeople`.
+// `dyedHair: true` dyes the hair of some adults, by age and by the length of it. `library`
 // says which garments have a cut, if they are not the built-in ones.
-export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026, surgery = person.surgery ?? 0, underlayers = false, piercings = person.piercings ?? false, tattoos = person.tattoos ?? false, library } = {}) {
+export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026, surgery = person.surgery ?? 0, underlayers = false, piercings = person.piercings ?? false, tattoos = person.tattoos ?? false, dyedHair = person.dyedHair ?? false, library } = {}) {
   const { id = 0, nth, sex, age, look, dimensions, grewUpIn, presentation, hormone, pregnancy } = person;
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const style = presentation === undefined ? usualFor(sex) : checkPresentation(presentation), unusual = style !== usualFor(sex);
@@ -196,6 +198,8 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
   const worn = testosterone && thinning > .2 ? styles.filter(id => id !== 'afro') : styles;
   const natural = pick(colours.hair, random), hair = { id: worn[Math.floor(deal(1, random()) * worn.length)], color: natural };
   if (shaved) Object.assign(hair, { id: 'shaved', length });
+  const dye = dyedHair && dyeOf({ sex, age, presentation }, hair, mixSeed(hash, 54));
+  if (dye) hair.dye = dye;
   const skinHex = pick(colours.skin, random), irisHex = pick(colours.eyes, random);
 
   const wardrobe = weigh(from(outfits), () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make).map(part => unusual && CUTS[style] ? cutTo(CUTS[style], part, library?.wardrobe) : part);

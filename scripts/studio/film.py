@@ -988,7 +988,8 @@ def grown(folder, name, strands, limit, loose=False):
     """The strands a figure brings, thinned evenly to `limit` with thicker hairs."""
     counts = folder.array(strands['counts']).astype(np.int64)
     points = upright(folder.array(strands['points'], 3))
-    radius, tint = strands['radius'], strands.get('color')
+    # Dyed hair has a colour for every point.
+    radius, tint = strands['radius'], strands.get('colors') or strands.get('color')
     along = (np.arange(len(points))-np.repeat(np.cumsum(counts)-counts, counts))/np.repeat(np.maximum(counts-1, 1), counts)
     if isinstance(radius, dict):
         radius = folder.array(radius)
