@@ -50,7 +50,7 @@ function surfaces(human, { width, length }) {
     if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^(Human_skin$|Garment_)/.test(mesh.material.name)) continue;
     const parts = mesh.skeleton.bones.map(b => partOf(b.name));
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    const groups = { body: [], hand_l: [], hand_r: [], all: [] };
+    const groups = { body: [], hand_l: [], hand_r: [], forearm_l: [], forearm_r: [], all: [] };
     for (let i = 0; i < skinIndex.count; i++) {
       let k = 0;
       for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j;
@@ -58,7 +58,8 @@ function surfaces(human, { width, length }) {
       if (!part) continue;
       groups.all.push(3 * i);
       if (/^(hand|fingers)/.test(part)) groups['hand_' + part.at(-1)].push(3 * i);
-      else if (!/^(forearm|upperarm)/.test(part)) groups.body.push(3 * i);
+      else if (/^forearm/.test(part)) groups[part].push(3 * i);
+      else if (!/^upperarm/.test(part)) groups.body.push(3 * i);
     }
     patches.push({ mesh, groups });
   }
@@ -85,6 +86,32 @@ function handShape(flat) {
   const finger = (bend, spread) => ({ mcp: mix(bend, -4, flat), pip: mix(1.5 * bend, 3, flat), dip: mix(.6 * bend, 1, flat), spread: flat * spread });
   return { thumb: { abduct: -30, flex: -12, roll: 0, mcp: 0, ip: 2 },
     index: finger(15, 6), middle: finger(18, 0), ring: finger(21, -4), pinky: finger(24, -10) };
+}
+
+// The support passes from the shoulder to the arm to the thighs, and the cloth
+// under a thigh folds in steps. Followed exactly, the hips would stop dead, hop
+// and shake. Fill the short dips in the measured heights, then lay the smoothest
+// curve over them that stays close.
+const EVERY = 1 / 30, FILL = 4, STIFF = 30;
+function settleHeights(low) {
+  const n = low.length, last = n - 1, pick = (a, i) => a[clamp(i, 0, last)];
+  const around = (a, f) => a.map((_, i) => f(...Array.from({ length: 2 * FILL + 1 }, (_, k) => pick(a, i + k - FILL))));
+  // A step up can fall anywhere before the next sample.
+  const early = low.map((h, i) => Math.max(h, pick(low, i + 1)));
+  early[0] = low[0];
+  const floor = around(around(early, Math.max), Math.min), y = floor.slice();
+  y[0] = low[0]; y[last] = low[last];
+  // Both ends hold still, so that the poses at rest keep their exact height.
+  for (let pass = 0; pass < 4000; pass++) for (let i = 1; i < last; i++) {
+    const near = pick(y, i - 1) + pick(y, i + 1), far = pick(y, i - 2) + pick(y, i + 2);
+    y[i] = Math.max(floor[i], (floor[i] + STIFF * (4 * near - far)) / (1 + 6 * STIFF));
+  }
+  // A uniform cubic spline through the neighbourhood has no corners.
+  return t => {
+    const u = clamp((t - lateral) / (seated - lateral)) * last, i = Math.min(last - 1, Math.floor(u)), f = u - i, g = 1 - f;
+    const at = k => k < 0 ? 2 * y[0] - y[1] : k > last ? 2 * y[last] - y[last - 1] : y[k];
+    return (g ** 3 * at(i - 1) + (3 * f ** 3 - 6 * f * f + 4) * at(i) + (3 * g ** 3 - 6 * g * g + 4) * at(i + 1) + f ** 3 * at(i + 2)) / 6;
+  };
 }
 
 export function planBedTransfer(human, options = {}) {
@@ -159,15 +186,16 @@ export function planBedTransfer(human, options = {}) {
   // Choose its height above the mattress first. Of the two points at that
   // height take the one towards the foot of the bed.
   const rests = {}, leaving = {}, chain = armChain.rig(skeleton);
-  function plant(side, up, over) {
-    const near = side === lower, s = side[0];
+  function plant(side, t, up) {
+    const near = side === lower, s = side[0], over = ramp(t, 2.65, 3.05);
     const wrist = near ? point(.07, .05, -.7) : point(.14, .035, -.28);
     const target = { position: wrist, palmNormal: new Vector3(0, -1, 0), fingerDir: new Vector3(dir, 0, near ? -.65 : .9) };
     // Both hands end flat, with the elbow out in front of the chest or behind the lower
     // shoulder. The lower one gets there from its first pose while the trunk comes up.
     function lean(first) {
       target.elbowFixed = true;
-      target.elbowPole = near ? point(.55, .3, -.1) : point(.14, .48, -.3);
+      // The lower elbow stays up until the trunk has passed over the forearm.
+      target.elbowPole = near ? point(.55, .45 - .15 * ramp(t, 3.05, 3.4), -.1) : point(.14, .48, -.3);
       if (near) target.fingerDir.set(dir * .8, 0, -1).normalize();
       if (first) {
         target.elbowPole.lerpVectors(first.elbow, target.elbowPole, over);
@@ -177,6 +205,8 @@ export function planBedTransfer(human, options = {}) {
       for (let i = 0; i < 2; i++) {
         solveHandChain(skeleton, side, target, { spine: false });
         wrist.y += surface - bottom('hand_' + s).bed;
+        // Whatever forearm still presses into the mattress turns up with the elbow.
+        target.elbowPole.y += 15 * Math.max(0, surface - bottom('forearm_' + s).bed);
       }
       solveHandChain(skeleton, side, target, { spine: false });
       return target;
@@ -222,6 +252,7 @@ export function planBedTransfer(human, options = {}) {
     }
   }
 
+  let track = null, passes = 1;
   const stop = { [lower]: 3.4, [upper]: 2.72 };
 
   // The farther knee comes up before the pelvis turns. The shoulder girdle
@@ -270,6 +301,7 @@ export function planBedTransfer(human, options = {}) {
     // seated fit its own contact clearance at the very end.
     const contact = (surface - body.bed) * (1 - ramp(t, 4.2, seated));
     move(new Vector3(0, Math.max(contact, -body.floor), 0));
+    const settled = track && t > lateral && t < seated;
 
     // The wrists are fixed in the room while loaded. As the shoulder
     // passes the hand, carry the last reachable arm pose along with it.
@@ -278,7 +310,7 @@ export function planBedTransfer(human, options = {}) {
         const near = side === lower, off = stop[side];
         const release = ramp(t, off - .05, seated);
         if (t >= lateral && t < off + .16) {
-          const hand = plant(side, lift, ramp(t, 2.65, 3.05));
+          const hand = plant(side, t, lift);
           if (fitting && t === lateral) rests[side] = snapshot(arms[side]);
           if (fitting && t === off) {
             // The upper hand lifts as it lets go, or the turning trunk would push it down.
@@ -298,13 +330,20 @@ export function planBedTransfer(human, options = {}) {
       settle();
     }
     brace();
-    // Turning an arm also moves its shoulder cap. Settle again under
-    // load so raising the shoulder doesn't lift the palm with it.
-    let gap = bottom().bed - surface;
-    if (t >= lateral && t < stop[lower] && gap < 0) {
+    if (settled) {
+      move(new Vector3(0, track(t) - hip().y, 0));
+      if (t < stop[lower] + .16) brace();
+    }
+    // Turning an arm also moves its shoulder cap. Settle again under load,
+    // until raising the shoulder no longer lifts the palm with it.
+    // The smoothed height may press under a millimetre into the mattress.
+    const give = settled ? .0008 * ramp(t, lateral, lateral + .3) * (1 - ramp(t, seated - .3, seated)) : 0;
+    const clearance = () => bottom().bed - surface + give;
+    let gap = clearance();
+    for (let i = 0; i < passes && t >= lateral && t < stop[lower] && gap < -.00001; i++) {
       move(new Vector3(0, -gap, 0));
       brace();
-      gap = bottom().bed - surface;
+      gap = clearance();
     }
     if (gap < 0) move(new Vector3(0, -gap, 0));
   }
@@ -319,9 +358,18 @@ export function planBedTransfer(human, options = {}) {
     const { height, length, width } = pillow;
     start = planLying(human, { arms: 'sides', eyesClosed: false, pillow: { height, length, width }, softness: 0 }).pose;
   }
+  // The pose on the back follows from the pillow, and a hair's breadth of
+  // height can tip it into another one. So plant the hands fully only now.
+  passes = 5;
+  transfer(lateral, true);
   if (!roll) {
     transfer(stop[upper], true);
     transfer(stop[lower], true);
+    const count = Math.round((seated - lateral) / EVERY);
+    track = settleHeights(Array.from({ length: count + 1 }, (_, i) => {
+      transfer(mix(lateral, seated, i / count));
+      return hip().y;
+    }));
   }
   const a = posture === 'lateral' ? lateral : 0, b = roll ? lateral : stand ? rise + chair.duration : seated;
   const duration = b - a;
