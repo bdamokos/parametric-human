@@ -42,7 +42,7 @@ export function bandCover(meshes, height) {
   };
 }
 
-function clothGeometry(points, normals, triangles, body, legs, pattern, outer, exposed, hasNails) {
+function clothGeometry(points, normals, triangles, body, legs, pattern, outer, shown, tucked, hasNails) {
   const position = [], joints = [], weights = [], colors = [], welt = [], radial = [], rolls = [], faces = [], made = new Map();
   const seat = ['seat_l', 'seat_r'].flatMap(name => {
     const target = body.morphTargetDictionary?.[name];
@@ -72,7 +72,9 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
       ? .00075 * hump(depth, .0015, .004) + .00035 * hump(depth, width - .001, .0025) : 0;
     const foot = 1 - smoothstep(p.y, ankle.y - .025, ankle.y + .015);
     const clearance = lerp(.00038, hasNails ? .0023 : .00055, foot);
-    position.push(...p.addScaledVector(n, clearance + roll).toArray());
+    p.addScaledVector(n, clearance + roll);
+    if (tucked) p.add(q.fromArray(tucked, 3 * a).multiplyScalar(1 - t)).add(q.fromArray(tucked, 3 * b).multiplyScalar(t));
+    position.push(p.x, p.y, p.z);
     rolls.push(roll);
     for (const { source, delta } of seat) {
       p.fromBufferAttribute(source, a).lerp(q.fromBufferAttribute(source, b), t);
@@ -110,19 +112,22 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   }
 
   const onArm = armTest({ skeleton: body.skeleton }, body);
+  let covered = false;
   for (let k = 0; k < triangles.length; k += 3) {
     const a = triangles[k], b = triangles[k + 1], c = triangles[k + 2];
     const heights = [points[3 * a + 1], points[3 * b + 1], points[3 * c + 1]];
     const low = Math.min(...heights), high = Math.max(...heights);
     const leg = legs[points[3 * a] + points[3 * b] + points[3 * c] >= 0 ? 0 : 1];
     if (low >= leg.top || high <= leg.hem || onArm(a) || onArm(b) || onArm(c)) continue;
-    if (exposed && high < leg.ankle.y + .072 && !exposed.has(a + '/' + b + '/' + c)) continue;
+    if (!shown(a, b, c, high < leg.ankle.y + .072)) { covered = true; continue; }
     const ids = [a, b, c];
     for (let j = 1; j < leg.rows.length; j++) {
       const from = leg.rows[j - 1], to = leg.rows[j];
       if (high > from && low < to) panel(ids, heights, from, to, leg);
     }
   }
+  // Long trousers may cover all of a pair of leggings.
+  if (!faces.length && covered) return null;
   if (!faces.length) throw new RangeError('Legwear covers no part of the body');
   const geometry = new BufferGeometry()
     .setAttribute('position', new Float32BufferAttribute(position, 3))
@@ -168,8 +173,22 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   } };
 }
 
-export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails, bent) {
+// How far the skin at the edge of what clothes cover is drawn in under them.
+function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
+  if (!fullPosition || fullPosition === position) return null;
+  const out = new Float32Array(3 * ids.length), way = new Vector3(), was = new Vector3();
+  ids.forEach((at, i) => {
+    way.fromBufferAttribute(position, i).sub(was.fromBufferAttribute(fullPosition, i));
+    // Only one of the copies on a seam of the texture may be at the edge.
+    if (way.lengthSq() > was.fromArray(out, 3 * at).lengthSq()) way.toArray(out, 3 * at);
+  });
+  return out;
+}
+
+export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent }) {
   const { geometry } = body, fitted = fittedPositions(body);
+  // Skirts stand off the legs, and show more of them on a seat and on the floor.
+  const clad = bottoms.some(({ userData }) => !userData.hangs);
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
   const weld = new Map(), ids = new Uint32Array(fitted.length / 3), normals = new Float32Array(fitted.length);
@@ -181,14 +200,19 @@ export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails, be
   }
   const n = new Vector3();
   for (const i of weld.values()) n.fromArray(normals, 3 * i).normalize().toArray(normals, 3 * i);
-  const outer = legs.map(({ top }) => pattern.compress ? bandCover(outerMeshes, top) : null);
-  const visible = shod ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
+  const outer = legs.map(({ top }) => pattern.compress ? bandCover(bottoms, top) : null);
+  const bare = shod || clad ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
     const face = geometry.index.array.subarray(3 * k, 3 * k + 3);
     return Array.from(face, i => ids[i]).join('/');
   })) : null;
+  // Clothes leave out the skin that nobody sees under them, and may lie a little inside it there. The knit of
+  // legwear ends with the skin, or it would come through them.
+  const shown = (a, b, c, low) => !(low ? shod : clad) || bare.has(a + '/' + b + '/' + c);
   const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
   const ways = bent ? leanInFold(fitted, normals, faces, geometry.attributes, { bent, hip: hip.y, reach: .5 * (hip.y - knee.y) }) : normals;
-  const { made, ...shell } = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, visible, hasNails);
+  const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, clad && tuckOf(geometry, ids), hasNails);
+  if (!cloth) return null;
+  const { made, ...shell } = cloth;
   const stitches = Int32Array.from(ids, i => made.get(i) ?? -1);
   return { ...shell, fitted, normals, ids, outer, stitches };
 }
