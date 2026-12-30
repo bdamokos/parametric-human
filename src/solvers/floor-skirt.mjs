@@ -15,8 +15,8 @@ const TOP = .066;
 // The pull of the hands that arrange the skirt, in m/s².
 const SWEEP = 14;
 
-// `body` are the limbs that every net lies on.
-export function createFloorSkirt(human, body, floorY) {
+// `body` are the limbs that every net lies on. The waist may be `covered` by a coat.
+export function createFloorSkirt(human, body, floorY, covered) {
   const { skeleton } = human, worn = wornLevels.get(skeleton), panels = motionPanels(human).filter(({ kind, mesh }) => kind === 'skirt' && mesh.isSkinnedMesh);
   if (!panels.length || !worn) return null;
   const levelOf = ({ mesh }) => human.lod.findIndex(list => list.includes(mesh)), { fit, flare = 0 } = (panels.find(p => levelOf(p) === 0) ?? panels[0]).data, narrow = 1 - ease(flare, .02, .09);
@@ -42,7 +42,7 @@ export function createFloorSkirt(human, body, floorY) {
     };
   }
   const net = createNet(human, body, floorY, { panels: panels.map(({ mesh, data: { cloth } }) => ({ mesh, level: levelOf({ mesh }), cloth, belt: fit.belt, centre: fit.hip.z })),
-    top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, threads });
+    top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, lifts: !covered, threads });
   const { p, rows, count, sewn, size, nodes, posed } = net;
 
   // Who sits down on the floor sweeps the back of the skirt under the seat. The

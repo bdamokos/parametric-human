@@ -250,7 +250,7 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // place above the net. `below` are the nets that
 // it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
 // above.
-export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, below = [], threads: threadsOf }) {
+export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, lifts = true, below = [], threads: threadsOf }) {
   const { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
@@ -883,8 +883,10 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
     position.needsUpdate = normal.needsUpdate = true;
     readPalette(mesh);
   }
-  // What is above the net goes the way of its first row.
+  // What is above the net goes the way of its first row, unless that would take it
+  // through what is worn over it.
   function lift({ mesh, edge }) {
+    if (!lifts) return;
     const { attributes } = mesh.geometry, P = attributes.position.array;
     for (const { id, a, b, f } of edge) {
       const [x, y, z] = [0, 1, 2].map(e => (1 - f) * raised[3 * a + e] + f * raised[3 * b + e]);

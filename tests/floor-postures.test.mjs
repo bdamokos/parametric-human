@@ -8,7 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { release } from './support/release.mjs';
-import { placed, showing } from './support/showing.mjs';
+import { placed, showing, sides } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = 180 / Math.PI, p = new Vector3(), q = new Vector3();
@@ -238,6 +238,33 @@ function wrapped(cloth, faces, point) {
   }
   return Math.abs(view) > 2 * Math.PI;
 }
+
+// The waistband came out through the back of the coat for a moment.
+test('the waist of a skirt stays under a coat on the way up', { skip }, async () => {
+  const human = await figure('female', { wardrobe: LAYERS['a skirt under a coat'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), tails = human.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear' && mesh.userData.contact === false);
+  const { position } = skirt.geometry.attributes, high = Array.from({ length: position.count }, (_, i) => position.getY(i)), top = Math.max(...high), waist = high.map(y => y > top - .07 ? 1 : 0), rise = floorToStand(human, { from: 'cross_legged' });
+  for (const time of [3.1, 3.17, 3.25, 3.33, 3.4]) {
+    rise.sample(time);
+    human.root.updateMatrixWorld(true);
+    const out = showing(tails, [skirt], (_, i) => waist[i], [sides.left, sides.right]);
+    assert.ok(out < .5, `at ${time} s ${out} cm² of the waistband show through the coat`);
+  }
+});
+
+// Who looked in under the hem saw a thigh that ended in the air.
+test('the thigh on the floor stays whole under a skirt that the other knee lifts', { skip }, async () => {
+  const human = await figure('male', { wardrobe: LAYERS['a skirt under a coat'] }), { geometry, skeleton } = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { fullIndex, fullPosition } = geometry.userData;
+  const { skinIndex } = geometry.attributes, bone = i => skeleton.bones[skinIndex.getX(i)].name, high = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.findIndex(bone => bone.name === name)].clone().invert()).y, hip = high('thigh_l'), knee = high('calf_l');
+  const middle = i => /^thigh.*l$/.test(bone(i)) && Math.abs((hip - fullPosition.getY(i)) / (hip - knee) - .5) < .2, faces = Array.from({ length: fullIndex.count / 3 }, (_, k) => [0, 1, 2].map(e => fullIndex.getX(3 * k + e))).filter(face => face.every(middle));
+  const down = standToFloor(human, { to: 'side_sit' });
+  for (const time of [3.9, 4.2, 4.45]) {
+    down.sample(time);
+    const { array } = geometry.index, drawn = new Set();
+    for (let k = 0; k < array.length; k += 3) drawn.add(array.slice(k, k + 3).join());
+    const share = faces.filter(face => drawn.has(face.join())).length / faces.length;
+    assert.ok(share > .75, `at ${time} s only ${100 * share} % of the middle of the thigh is there`);
+  }
+});
 
 test('a skirt starts down as it hangs, with the hands outside', { skip }, async () => {
   const human = await figure(...PEOPLE.skirt), down = standToFloor(human, { to: 'cross_legged' });
