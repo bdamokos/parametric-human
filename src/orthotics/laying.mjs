@@ -52,6 +52,7 @@ export function covering(limb, body, layers) {
   return { hidden, clear, hide };
 }
 
+// Presses can meet on the same cloth. The last one is lifted first.
 // Whoever moves the clothes of a figure takes them out from under its straps
 // first and puts them back afterwards. All presses of a figure share one entry.
 const presses = new WeakMap();
@@ -60,7 +61,7 @@ function enlist(figure, own) {
   const quietly = work => { const clothes = motionStates.get(figure); return clothes ? clothes.quietly(work) : work(); };
   all.list.add(own);
   all.entry ??= {
-    lift() { let any = all.other?.lift(); quietly(() => { for (const { lift } of all.list) any = lift() || any; }); return any; },
+    lift() { let any = all.other?.lift(); quietly(() => { for (const { lift } of [...all.list].reverse()) any = lift() || any; }); return any; },
     // Clothes in motion are still to be laid, and are gathered at the next fit.
     press() {
       const clothes = motionStates.get(figure);
@@ -161,8 +162,15 @@ export function createPress(figure) {
     }
     limb.maps = {};
   }
-  const own = { press, lift, again };
-  return own;
+  const own = { lift, again };
+  // Parts are fitted in turn. One that comes out from under a later one lifts that too: it is fitted next.
+  function release() {
+    const list = [...presses.get(figure)?.list ?? []], place = list.indexOf(own);
+    let any = false;
+    for (const later of place < 0 ? [own] : list.slice(place).reverse()) any = later.lift() || any;
+    return any;
+  }
+  return { press, lift: release, again };
 }
 /** The room for gathered cloth: little and in folds under a brace from `first` to `last`. Beyond it, it runs out over `reach` metres. */
 export const gathers = (first, last, reach, least = .0022) => (angle, s) => {
