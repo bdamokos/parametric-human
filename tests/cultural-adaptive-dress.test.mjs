@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, Ray, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { registerHeadwraps } from 'parametric-human/accessories/headwear';
@@ -13,7 +13,8 @@ import { evaluatePropel, planPropel, planSitting } from 'parametric-human/solver
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
 import { cultural, registerCultural } from 'parametric-human/wardrobe/cultural';
-import { crossingTest } from './support/clearance.mjs';
+import { planLounging } from '../src/solvers/lounging.mjs';
+import { crossingTest, eachFace } from './support/clearance.mjs';
 import { cover } from './support/cover.mjs';
 import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -79,6 +80,57 @@ for (const family of ['female', 'male']) test('no skin comes through the robe, t
     human.dispose();
   }
   assert.deepEqual(faults, []);
+});
+
+// How much of the hands lies more than 15 mm below the cloth of the lap.
+function below(human) {
+  const hand = human.skeleton.bones.map(b => /^(hand|thumb|index|middle|ring|pinky)/.test(b.name)), arm = human.skeleton.bones.map((b, i) => hand[i] || /^(clavicle|scapula|upperarm|lowerarm)/.test(b.name));
+  const share = ({ geometry: { attributes: { skinIndex, skinWeight } } }, i, on) => [0, 1, 2, 3].reduce((sum, j) => sum + on[skinIndex.getComponent(i, j)] * skinWeight.getComponent(i, j), 0);
+  const points = [], cells = new Map(), cell = x => Math.floor(x / .02), shown = human.lod[0].filter(m => m.isSkinnedMesh && m.visible), normal = new Vector3(), edge = new Vector3();
+  for (const mesh of shown) {
+    if (mesh.material.name === 'Human_skin') for (let i = 0; i < mesh.geometry.attributes.position.count; i++) if (share(mesh, i, hand) > .9) points.push(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+    if (clothes.test(mesh.material.name)) eachFace(mesh, (face, { min, max }, ids) => {
+      const [a, b, c] = face;
+      if (normal.subVectors(b, a).cross(edge.subVectors(c, a)).normalize().y < .5 || ids.some(i => share(mesh, i, arm) > .1)) return;
+      for (let x = cell(min.x); x <= cell(max.x); x++) for (let z = cell(min.z); z <= cell(max.z); z++) cells.set(x + ' ' + z, [...cells.get(x + ' ' + z) ?? [], face]);
+    });
+  }
+  const ray = new Ray(new Vector3(), new Vector3(0, 1, 0)), hit = new Vector3();
+  assert.ok(points.length > 100, 'the hands are bare');
+  return points.filter(p => {
+    ray.origin.copy(p).y += .015;
+    return cells.get(cell(p.x) + ' ' + cell(p.z))?.some(face => ray.intersectTriangle(...face, false, hit) && hit.y - p.y < .15);
+  }).length / points.length;
+}
+
+// Hands that went between the knees passed through the robe and the tunic, and folded
+// hands sank into the tunic, which lies higher over the lap than it was cut. A thumb may
+// go under the fold at the waist.
+for (const family of ['female', 'male']) test('hands lie on the lap of the robe and the tunic: ' + family, on, async () => {
+  const base = await loadHuman(join(folder, family + '_base.glb')), faults = [];
+  for (const outfit of ['thobe', 'kurta']) {
+    const human = assembleHuman(base, { wardrobe: outfits[outfit] }), motion = createGarmentMotion(human);
+    for (let seed = 0; seed < 12; seed++) {
+      const { pose, hands, legs } = planSitting(human, { seat: .45, seed });
+      human.setPose(pose);
+      motion.settle();
+      human.root.updateMatrixWorld(true);
+      const share = below(human);
+      if (share > .15) faults.push(`${outfit} ${seed}: ${hands}, ${legs}, ${Math.round(100 * share)}% of the hands`);
+    }
+    motion.dispose();
+    human.dispose();
+  }
+  assert.deepEqual(faults, []);
+});
+
+test('an ankle on the other knee opens a robe and not a tunic over trousers', () => {
+  const [thobe, kurta] = ['thobe', 'kurta'].map(outfit => assembleHuman(syntheticHuman(), { wardrobe: outfits[outfit] })), legs = 'ankle_over_knee';
+  for (const plan of [planSitting, planLounging]) {
+    assert.throws(() => plan(thobe, { legs }), /skirt/);
+    assert.equal(plan(kurta, { legs }).legs, legs);
+  }
+  for (const human of [thobe, kurta]) human.dispose();
 });
 
 // A cap that is cut too small lets the scalp or the ears through, or the hair

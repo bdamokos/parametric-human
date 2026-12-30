@@ -1,5 +1,6 @@
 // An ankle-foot orthosis and a hinged knee brace.
 import { Color, CylinderGeometry } from 'three';
+import { wearsSkirt } from '../shared/lap-cloth.mjs';
 import { frameOf, loop, mergeParts } from './solids.mjs';
 import { clamp, lerp, smooth, tau, vec } from './field.mjs';
 import { fabrics } from './fabrics.mjs';
@@ -18,7 +19,6 @@ function legOf(figure, side, from, to) {
     on: joint => /^(thigh|calf|foot|ball)/.test(joint) && joint.endsWith(name('')),
   });
 }
-const wearsSkirt = figure => /skirt|dress/.test(JSON.stringify(figure.recipe?.wardrobe ?? ''));
 const shinOf = figure => vec().setFromMatrixPosition(figure.bones.calf_l.matrixWorld).distanceTo(vec().setFromMatrixPosition(figure.bones.foot_l.matrixWorld));
 
 // ---- Ankle-foot orthosis -------------------------------------------------
@@ -153,7 +153,7 @@ function* knee({ figure, options, own, addMesh, socket, sides }) {
         const i = v * field.columns + u;
         if (far[i]) { slack += max(0, far[i] - bare[i]); cells++; }
       }
-      const onTop = !wearsSkirt(figure) && cells > .9 * all && (outside ?? slack / cells < .05);
+      const onTop = !wearsSkirt(figure.recipe) && cells > .9 * all && (outside ?? slack / cells < .05);
       if (onTop) press(limb, bare, ['bottom'], gathers(-.158 * k, .158 * k, .15 * k));
       // One can look up under the hem of shorts, so only trousers down over the calf hide it.
       const body = onTop ? limb.draw(['skin', 'bottom']) : bare, { hidden: covered, clear, hide } = covering(limb, body, onTop ? [] : [{ kinds: ['bottom'], depth: .3 * k }]);

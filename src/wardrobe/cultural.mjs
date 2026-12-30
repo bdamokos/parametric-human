@@ -1,8 +1,9 @@
 // Dress from the Arab world and South Asia: an ankle-length robe, a long tunic
 // and the full trousers worn under it. The three are cut straight and share a
 // standing collar that is drafted on the measured neck.
-import { MathUtils } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { library as standard } from '../library/default.mjs';
+import { drapes, wornLevels } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { holdCollar, standingCollar } from './band-collar.mjs';
 import { buttonBand } from './button-band.mjs';
@@ -27,12 +28,26 @@ function placket(ctx, { length, count, width, dye, kind = 'pearl', edge }) {
 }
 
 // For adults, with the cut that it has unless the recipe asks for the other one.
-function grown(piece, name, cut) {
+function grown(piece, name, cut, ready) {
   const { install } = piece;
   return { ...piece, install: Object.assign(context => {
     adultsOnly(context.figure, name);
+    ready?.(context.figure);
     return install(cut ? { ...context, options: { cut, ...context.options } } : context);
   }, { dye: install.dye }) };
+}
+
+// A hand feels for a coat as it was cut, before it falls over the lap. The tunic is
+// thin and spans the thighs well above that cut, so a hand lies on it as it is drawn, up to where it climbs to the waist.
+function feelLap(figure) {
+  const { skeleton } = figure, parts = new WeakMap(), q = new Vector3();
+  wornLevels.get(skeleton).lap = () => figure.lod[drapes.get(skeleton).lay()].filter(mesh => mesh.userData.contact === false && mesh.material.name === 'Garment_top').map(mesh => {
+    const { index, attributes: { position: { count } } } = mesh.geometry;
+    if (!parts.has(mesh)) parts.set(mesh, { climbs: true, faces: index.array, ids: Uint32Array.from({ length: count }, (_, i) => i), points: new Float32Array(3 * count), flat: new Float64Array(3 * count) });
+    const part = parts.get(mesh);
+    for (let i = 0; i < count; i++) mesh.getVertexPosition(i, q).applyMatrix4(mesh.matrixWorld).toArray(part.points, 3 * i);
+    return part;
+  });
 }
 
 const thobe = skirt({
@@ -71,7 +86,7 @@ const shalwar = pantsPattern({
 });
 
 export const cultural = includePatterns({
-  thobe: grown(thobe, 'A thobe', 'straight'), kurta: grown(kurta, 'A kurta', 'straight'), shalwar: grown(shalwar, 'A shalwar'),
+  thobe: grown(thobe, 'A thobe', 'straight'), kurta: grown(kurta, 'A kurta', 'straight', feelLap), shalwar: grown(shalwar, 'A shalwar'),
 });
 
 const registered = new WeakSet();

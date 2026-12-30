@@ -118,6 +118,7 @@ healing
 helpers
 hinge-fold
 hung
+lap-cloth
 lap-hands
 limb-rig
 lip-edge

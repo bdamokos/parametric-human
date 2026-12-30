@@ -7,6 +7,7 @@ import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { contactSurfaces, drapes, wornLevels } from '../shared/cloth.mjs';
 import { liftOf, raiseThigh } from '../shared/limb-rig.mjs';
+import { clothOnLap, wearsSkirt } from '../shared/lap-cloth.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { backRoom, clothedBody } from '../shared/seat-contact.mjs';
@@ -157,21 +158,21 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   const noise = channel => sampleMotorNoise(0, { seed: 'sit ' + seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * noise(channel), low, high);
   const pick = (weights, x) => { let left = x * Object.values(weights).reduce((a, b) => a + b, 0); return Object.keys(weights).find(name => (left -= weights[name]) < 0); };
-  const ids = [...human.recipe.wardrobe ?? []].map(item => item.id ?? item), skirt = ids.some(id => /skirt|dress/.test(id)), rails = Object.keys(armrests).filter(side => armrests[side]);
+  const skirt = wearsSkirt(human.recipe), covered = clothOnLap(human.recipe), rails = Object.keys(armrests).filter(side => armrests[side]);
   if (backrest && !(backrest.lean >= 0 && backrest.lean < 45 && Number.isFinite(backrest.behind))) throw new RangeError('Expected backrest as { lean, behind }: degrees from 0 to 45 and metres');
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use knee_over_knee, or dress the figure in trousers');
   const weeks = pregnancyOf(human.skeleton), big = weeks >= 20, carried = pregnancyAmounts(weeks)?.sitting;
   const room = carried?.kneeOpenAdd ?? 0, ease = carried?.trunkLeanScale ?? 1;
   // Between crossed knees there is no room for a hand.
   const onLegs = hands === 'between' && crossed, rests = Boolean(backrest) && (hands !== 'between' || onLegs) && (upright ? upright === 'back' : chance(31) < .78);
-  const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests || crossed || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
+  const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (covered || rests || crossed || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
   const use = upright || onLegs ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
   if (skirt && crossed && !seatedExtras.crossed && !warnedCrossedSkirt) {
     warnedCrossedSkirt = true;
     console.warn('Crossed knees can come through a skirt or dress. Call enableSeatedFolds() from parametric-human/wardrobe/seated-folds before assembling the figure');
   }
-  const manner = legs ?? pick(Object.fromEntries(fit.filter(name => !(skirt && ['wide', 'ankles'].includes(name)) && !(big && ['together', 'ankles'].includes(name))).map(name => [name, LEGS[name].likely * (skirt && name === 'together' ? 3 : 1)])), chance(1));
+  const manner = legs ?? pick(Object.fromEntries(fit.filter(name => !(skirt && name === 'wide') && !(covered && name === 'ankles') && !(big && ['together', 'ankles'].includes(name))).map(name => [name, LEGS[name].likely * (skirt && name === 'together' ? 3 : 1)])), chance(1));
 
   // Standing tells how high the ankles are in these shoes.
   const at = name => human.bones[name].getWorldPosition(new Vector3());

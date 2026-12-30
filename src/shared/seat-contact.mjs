@@ -220,14 +220,14 @@ export function clothedBody(skeleton, level, others) {
       // Cells, their triangles one after the other, and the height of each cell.
       const half = 44, side = 2 * half, first = new Int32Array(side * side).fill(-1), top = new Float64Array(side * side).fill(-Infinity), next = [], which = [], tris = [];
       const made = new Uint8Array(tiles * tiles), relief = ++turn, ways = [normal, x, y, up];
-      function draw(points, flat, ids, faces, both = false) {
+      function draw(points, flat, ids, faces, both = false, most = high) {
         for (let k = 0; k < ids.length; k++) {
           const i = 3 * ids[k];
           flat[i + 2] = -1;
           if (Math.abs(points[i + 1] - center.y) > reach) continue;
           p.fromArray(points, i);
           const h = p.dot(normal) - cz;
-          if (h < 0 || h > high || p.distanceToSquared(center) > wide) continue;
+          if (h < 0 || h > most || p.distanceToSquared(center) > wide) continue;
           flat[i] = p.dot(x) - cx; flat[i + 1] = p.dot(y) - cy; flat[i + 2] = h;
         }
         for (let t = 0; t < faces.length; t += 3) {
@@ -269,7 +269,7 @@ export function clothedBody(skeleton, level, others) {
         // These outer panels are fitted once for both hands. Mirrored
         // pattern pieces have opposite winding before they become meshes.
         lap ??= worn.quietly(worn.lap);
-        for (const part of lap) draw(part.points, part.flat, part.ids, part.faces, true);
+        for (const part of lap) draw(part.points, part.flat, part.ids, part.faces, true, part.climbs ? .24 * length : high);
       }
       if (hand) for (const part of region.hands[hand[0]]) draw(part.pose(), part.flat, part.ids, part.faces);
       const over = (px, py, pz) => {
