@@ -56,10 +56,10 @@ function part(id, pattern) {
           }
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
-            const bottoms = pattern.compress ? meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_bottom')) : [];
-            const shod = meshes.some(mesh => [mesh.material].flat().some(m => m.name === 'Garment_feet'));
-            const nailed = meshes.some(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, bottoms, shod, nailed, bent);
+            const made = name => meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_' + name));
+            const shod = made('feet').length > 0, hasNails = meshes.some(mesh => mesh.name.endsWith('_toenails'));
+            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent });
+            if (!shell) continue;
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = this.fitsKneeSkin;
             if (relief || coversKnee) ownPoints(body, release => own({ dispose: release }));

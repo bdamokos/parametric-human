@@ -7,8 +7,10 @@ import { describeFigure } from 'parametric-human/export';
 import { legwear, registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps, planSitting } from 'parametric-human/solvers';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { createCard } from './support/card.mjs';
 import { crossings, firstCrossing } from './support/clearance.mjs';
+import { eye } from './support/eye.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -186,6 +188,46 @@ test('the waistband stays over the skin of a bent hip', { skip }, async () => {
       assert.equal(through.length, 0, family + ' ' + level);
     }
     figure.dispose();
+  }
+});
+
+// Fault: the knit was cut from all of the skin, also from what shorts and trousers leave out under them. Where
+// they are cut close it came through both buttocks and the thighs, standing and far more on a seat.
+test('shorts and trousers lie over leggings in every bend', { skip }, async () => {
+  registerLegwear();
+  const sit = legs => figure => figure.setPose(planSitting(figure, { seat: .45, seed: 1, legs }).pose);
+  const poses = { standing: figure => figure.setPose({}), 'on a chair': sit(), 'cross-legged': sit('ankle_over_knee'), 'on one knee': figure => createFloorPosture(figure, { posture: 'one_knee', side: 'right' }).pose() };
+  // The bone that carries most of a point.
+  const boneOf = ({ skeleton, geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
+    const k = [1, 2, 3].reduce((most, j) => skinWeight.getComponent(i, j) > skinWeight.getComponent(i, most) ? j : most, 0);
+    return skeleton.bones[skinIndex.getComponent(i, k)].name;
+  };
+  const step = .005, area = cells => Math.round(cells.length * step ** 2 * 1e6);
+  for (const family of ['female', 'male']) {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    for (const id of ['track_shorts', 'bermuda_shorts', ...family === 'female' ? ['joggers', 'jeans'] : []]) {
+      const figure = make(base, { level: 'live', wardrobe: ['basic_top', 'leggings', id] }), short = id.endsWith('shorts');
+      const cloth = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), knit = worn(figure), body = skin(figure), whole = body.geometry.attributes.position;
+      const knee = figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(figure.bones.calf_l)].clone().invert().elements[13];
+      for (const [name, pose] of Object.entries(poses).slice(0, short ? 4 : 2)) {
+        pose(figure);
+        figure.root.updateMatrixWorld(true);
+        const at = [family, id, name].join(' ');
+        // Nothing of leggings may be left under long trousers.
+        if (knit) for (const from of [[0, .1, -1], [1, .1, 0], [-1, .1, 0]]) {
+          const outside = eye(cloth, from, { step });
+          // A shank may lie across the shorts, but not a hip or a thigh.
+          const through = area([...eye([...cloth, knit], from, { step })].filter(([key, { mesh, id: i, near }]) => mesh === knit && /^(thigh|pelvis|spine)/.test(boneOf(knit, i)) && outside.get(key)?.outer && near < outside.get(key).near + .03));
+          assert.ok(through <= 100, `${at}: ${through} mm2 of the knit from ${from}`);
+        }
+        // Up a leg of the shorts the knit is on the thigh as far in as one can look.
+        if (short) for (const from of [[.2, -.1, 1], [-.5, -.3, 1]]) {
+          const bare = area([...eye([...cloth, knit, body], from, { step })].filter(([, { mesh, id: i, outer }]) => mesh === body && outer && /^thigh/.test(boneOf(body, i)) && whole.getY(i) > knee + .1));
+          assert.ok(bare <= 100, `${at}: ${bare} mm2 of bare thigh from ${from}`);
+        }
+      }
+      figure.dispose();
+    }
   }
 });
 
