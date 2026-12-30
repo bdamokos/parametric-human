@@ -241,8 +241,10 @@ export function follow(goals, t, { lag, long, value }) {
 // As someone approaches, one person meets their eye and welcomes them.
 // Someone leaving takes the initiative instead. Schedule both halves against
 // the actual walk, which may have had to wait for room.
-export function greetings({ people, present, duration }, notes, facing) {
+export function greetings({ people, present, duration }, notes, seen, facing) {
   const responses = notes.map(() => []);
+  // The first sign that somebody is welcome, from afar.
+  for (const { who, to, at } of seen) if (at >= 0 && at < duration) responses[who].push({ kind: 'notice', to, at, until: at + .62, depth: 8 });
   function exchange(i, at, kind) {
     if (at < 0 || at >= duration) return;
     const partners = present(at).filter(j => j !== i);

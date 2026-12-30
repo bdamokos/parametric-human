@@ -68,6 +68,24 @@ for (const file of folder ? await readdir(folder) : []) {
 
   // A vertex holds four joints. Where the resting and the raised arm need more
   // between them, dropping a heavy one leaves a notch in the skin.
+  test(file + ' skin follows a turn of the raised arm without a jump', () => {
+    const h = assembleHuman(source), skin = h.lod[0].find(mesh => mesh.material.name === 'Human_skin'), p = new Vector3();
+    const drawn = () => Float64Array.from({ length: 3 * skin.geometry.attributes.position.count }, (_, i) => (i % 3 || skin.getVertexPosition(i / 3, p), p.getComponent(i % 3)));
+    const far = (a, b) => { let most = 0; for (let i = 0; i < a.length; i += 3) most = Math.max(most, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return most; };
+    for (const raise of [120, 150, 175]) {
+      const joints = { shoulder_l: { raise }, shoulder_r: { raise } };
+      h.setPose({ joints });
+      let before = drawn();
+      for (let twist = 0; twist <= 60; twist += 2) {
+        h.setPose(raiseArms(raise, twist));
+        const now = drawn(), step = far(before, now);
+        assert.ok(step < (twist ? .008 : 1e-5), 'the skin moves by ' + 1000 * step + ' mm at ' + raise + '° as the twist comes to ' + twist + '°');
+        before = now;
+      }
+    }
+    h.dispose();
+  });
+
   test(file + ' skin of a raised arm keeps the joints that carry it', () => {
     const h = assembleHuman(source), skin = h.lod[0].find(m => m.material.name === contract.asset.materials.skin);
     const { attributes } = skin.geometry, points = fittedPositions(skin), round = armShaftWeights(attributes, skin.skeleton, points);

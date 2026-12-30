@@ -263,3 +263,24 @@ figure.setPose({ morphs: { expr_smile_duchenne: 1, jaw_open: .1 } });
 Brackets sit 4 to 5 mm from the biting edge and stand about 1.5 mm off the enamel. They follow the crowns of the fitted face, and the wire bends where a tooth stands out of line. The lower part moves with the jaw, and the lips close over the braces. They show on LOD0 only.
 
 With [`dentition`](#teeth-of-ones-own) as well, list it first: `plugins: [dentition({ missing: [14] }), braces()]`. The brackets then go on the teeth as it left them, and none on a lost one.
+
+## Mouth aperture frame
+
+`parametric-human/mouth/aperture` provides a standardized measurement and driving frame for everyday eating, drinking (straw, cup, spoon), speech, wind-instrument embouchure (flute, trumpet), and dental or medical exams. It reads and drives standard expression weights cleanly on both adults and clothed minors without touching adult-only skin layers.
+
+```js
+import { createMouthAperture } from 'parametric-human/mouth/aperture';
+
+const aperture = createMouthAperture(figure);
+const exam = aperture.drive({ preset: 'dental_exam' });
+const straw = aperture.drive({ preset: 'sip_straw' });
+const site = aperture.siteFrame();
+```
+
+| Export | Purpose |
+| --- | --- |
+| `measureMouthAperture(figure)` | Returns `frame` (world) and `localFrame` (head-local) with `origin`, `left`, `up`, `outward`, `entry` (`-outward`), `quaternion`, and `matrix`, plus `opening` (`height`, `width`, `radius`, `equivalentRadius`, `area`, `jawAngle`, lip/corner points), `seal`, and `cheek` distension |
+| `aperturePose(request)` | Pure pose-entry builder accepting `preset`, `radius`, `height`, `jawAngle`, `seal`, `rounding`, `spread`, `press`, `cheekDistension` (`[-1, 1]` or `{ left, right }`), `side`, `swallow`, and `tongue` |
+| `driveMouthAperture(figure, request, options?)` | Applies the pose and runs a short closed-loop calibration against the live lip opening when `radius` or `height` is given |
+| `createMouthAperture(figure, options?)` | Controller exposing `measure()`, `pose()`, `drive()`, and `siteFrame()` for docking |
+| `APERTURE_PRESETS` | Everyday presets: `rest`, `sip_straw`, `sip_cup`, `spoon`, `bite`, `speech_open`, `speech_round`, `flute`, `trumpet`, `dental_exam` |

@@ -6,7 +6,6 @@ import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
 import { skinFields } from '../skin/fields.mjs';
 import { skinSurface } from '../skin/layers.mjs';
@@ -244,7 +243,6 @@ export function handDetails({ arthritis = 0, calluses = 0, writes = 'right', see
     id: 'hands/details', needs: ['skin', 'hands', 'nails'],
     recipe: recipe => marks.length ? { ...recipe, skin: { ...recipe.skin, marks: [...recipe.skin?.marks ?? [], ...marks] } } : recipe,
     install({ figure }) {
-      adultsOnly(figure, 'handDetails');
       if (!marks.length || !figure.bones.thumb_03_l) return {};
       if (Object.isFrozen(figure.reshape)) throw new RangeError('Put handDetails before plugins for hair and accessories, which are laid on the finished hand');
       const skin = figure.lod[0].find(({ material }) => material.name === 'Human_skin');

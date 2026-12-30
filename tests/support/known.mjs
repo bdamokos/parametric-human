@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 
 // [the name of the test, its message], and what a user sees.
 export const faults = [
-  [/^the cloth of an armpit does not go through itself/, /^male soft folded through itself \{"raise":144,"abduct":14\}/, 'the breton of a man of soft build crosses itself by a few stitches at the front of the armpit, with the arm raised forward by 138 to 147 degrees'],
   [/^female.* headphones seal/, /^headphones_aluminum on bob floats 7\.1 mm over the crown$/, 'the band of headphones stands 7.1 mm above the crown of a bob, where 7 mm is the limit'],
 ];
 

@@ -10,7 +10,7 @@ const { exp, max, min } = Math;
  * Tint the vertices of a skin mesh. `cover(spot)` is the share of the skin that hair
  * of the colour `tint` hides, seen from a distance. Returns the function that takes it back.
  */
-export function shade(mesh, skeleton, tint, cover) {
+export function shade(mesh, skeleton, tint, cover, exclude) {
   const { geometry, material } = mesh, { position, color, skinIndex, skinWeight } = geometry.attributes;
   if (!color) return () => {};
   const { points, normals } = restingSkin(mesh), spot = bodyChart(skeleton, points, normals, geometry.attributes), p = new Vector3(), n = new Vector3(), size = skinIndex.itemSize;
@@ -25,7 +25,7 @@ export function shade(mesh, skeleton, tint, cover) {
     }
     const at = spot(p.fromArray(points, 3 * i), n.fromArray(normals, 3 * i), bones, amounts);
     at.base.fromBufferAttribute(position, i);
-    const share = 1 - exp(-cover(at));
+    const share = exclude?.(i) ? 0 : 1 - exp(-cover(at));
     if (share > .002) any = true;
     for (let c = 0; c < 3; c++) own[3 * i + c] = color.getComponent(i, c) * (1 - share + share * ratio[c]);
   }

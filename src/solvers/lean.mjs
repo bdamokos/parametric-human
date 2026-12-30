@@ -2,6 +2,7 @@
 // ahead in the support's frame. The floor is flat and both soles stay put.
 import { MathUtils, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { leanSurfaces } from './lean-surfaces.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { Y, rotation, rigFor, poseLeg, sides } from './locomotion-rig.mjs';
@@ -18,7 +19,7 @@ const uses = { wall: ['relaxed', 'pockets', 'folded'], counter: ['forearms', 'pa
 
 export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   height = kind === 'railing' ? 1.05 : 1, duration = 6, position = {}, yaw = 0 } = {}) {
-  if (human?.meta?.stage !== 'adult' || human.disposed) throw new TypeError('Expected an assembled adult');
+  if (!isAdult(human) || human.disposed) throw new TypeError('Expected an assembled adult');
   if (!Object.hasOwn(uses, kind)) throw new RangeError('Expected wall, counter or railing');
   hands ??= uses[kind][0];
   if (!uses[kind].includes(hands)) throw new RangeError(`Expected ${uses[kind].join(', ')} for ${kind}`);
