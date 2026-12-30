@@ -34,6 +34,12 @@ function outline(human) {
   return [...rows.values()].filter(row => row.every(Number.isFinite)).sort((a, b) => a[0] - b[0]);
 }
 
+/** How far in mm the corners of the mouth are from the middle. */
+function cornerOf(mesh) {
+  const { uv1 } = mesh.geometry.attributes, line = surface(mesh, i => abs(60 * (hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) - 1)) < 1.5);
+  return max(...line.faces.flat().map(p => abs(1000 * p.x)));
+}
+
 /** Width and height of the opening in mm, and by how many degrees the lower lip turns at most within 2 mm. */
 function measure(human) {
   const rows = outline(human), open = rows.filter(([, low, up]) => up - low > .4), edge = open.slice(8, -8), slope = (a, b) => atan2(b[1] - a[1], b[0] - a[0]) * 180 / PI;
@@ -41,8 +47,9 @@ function measure(human) {
   for (let i = 4; i < edge.length - 4; i++) turn = max(turn, abs(slope(edge[i], edge[i + 4]) - slope(edge[i - 4], edge[i])));
   // By how much the line of the closed lips climbs again on its way from the opening to a corner.
   let wave = 0;
+  const corner = cornerOf(body(human));
   for (const way of [-1, 1]) {
-    const beside = rows.filter(([x]) => abs(x) < 15 && (way < 0 ? x < open[0][0] : x > open.at(-1)[0])).sort((a, b) => way * (a[0] - b[0]));
+    const beside = rows.filter(([x]) => abs(x) < corner && (way < 0 ? x < open[0][0] : x > open.at(-1)[0])).sort((a, b) => way * (a[0] - b[0]));
     let least = Infinity;
     for (const [, , up] of beside) {
       least = min(least, up);

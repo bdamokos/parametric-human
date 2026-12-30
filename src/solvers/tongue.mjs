@@ -315,7 +315,7 @@ export function createTongueMotion(figure) {
       { ...entry, morphs: { ...entry.morphs, expr_smile_duchenne: expression('expr_smile_duchenne', .48), expr_brow_raise: expression('expr_brow_raise', .28) } });
     if (name === 'concentration') return pose({ protrusion: .76 * peak, sweep: .55, curl: -.45 },
       { ...entry, morphs: { ...entry.morphs, expr_brow_furrow: expression('expr_brow_furrow', .42), expr_lid_tighten: expression('expr_lid_tighten', .24) } }, .5);
-    if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: (name === 'upper' ? .65 : 1) * (2 * u - 1) }, entry);
+    if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: (name === 'upper' ? .72 : 1) * (2 * u - 1) }, entry);
     throw RangeError('Expected playful, concentration, upper or lower');
   }
   function lick(item, { hand = 'right' } = {}) {
