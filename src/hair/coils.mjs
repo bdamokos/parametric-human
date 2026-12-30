@@ -676,13 +676,17 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare = 0
       const size = radius * scale * (stray ? .55 : .7 + .6 * random());
       // Locks from the temples lie closer, against the cheek and the neck.
       const close = under ? .72 : abs(fall) < 1.45 ? low ? .8 : .6 : 1;
+      // A lock falls in front of the shoulder or behind it. The two kinds
+      // must not share a guide: their average would run through the shoulder
+      // and be thrown out of it as soon as the figure moves.
+      const over = fall + .08 * stray;
       const { path, length, facing } = hang(fit, body, random, {
-        turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare, short,
+        turn: turn + .1 * stray, t, fall: over, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare, short,
         volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray), clear: close * (16 + 1.3 * size), rest: (low || !hair.cards ? 1 : 1.3) * size + 5,
       });
       ringlet(hair, low, random, path, {
         length, radius: size, pitch: (low || !hair.cards ? 4.9 : 6.1) * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
-        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: short ? .48 : .24, core: !stray, lane: 2 * stray,
+        key: abs(over) < 1.5 ? over < 0 ? 4 : 9 : sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: short ? .48 : .24, core: !stray, lane: 2 * stray,
       });
     }
   }
