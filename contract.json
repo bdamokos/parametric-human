@@ -1539,6 +1539,40 @@
     "./signs/lsf": [
       "default"
     ],
+    "./solvers/hand-ik": [
+      "gripTarget",
+      "solveFingerGrasp",
+      "solveHandChain",
+      "solveTwoHandTargets"
+    ],
+    "./solvers/whole-body-ik": [
+      "solveWholeBodyReach"
+    ],
+    "./solvers/footstep": [
+      "evaluateLocomotionPose",
+      "measureLegLength",
+      "measureLegs",
+      "planFootsteps",
+      "plateauSpeed",
+      "walkDuration"
+    ],
+    "./solvers/grip": [
+      "solveGrip"
+    ],
+    "./solvers/load": [
+      "assessLoad",
+      "frictionPresets",
+      "gripStrength",
+      "hardwarePresets",
+      "strengthReferences"
+    ],
+    "./solvers/rigid-motion": [
+      "directionAt",
+      "motionPath",
+      "movingGeometry",
+      "partVertices",
+      "pointAt"
+    ],
     "./solvers/gravity": [
       "EARTH_GRAVITY",
       "GRAVITY_PRESETS",
