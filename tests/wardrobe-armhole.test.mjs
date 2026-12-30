@@ -284,8 +284,32 @@ function wholePieces(cloth) {
   }
 }
 
-// Her chest and steeper shoulders are the harder case, so he takes turns.
 const loaded = {};
+for (const file of bases) test(file + ' the peacoat falls straight from the sleeve head to the biceps', async () => {
+  const base = await (loaded[file] ??= loadHuman(join(folder, file)));
+  const { figure, count, pose } = dress(base, 'peacoat');
+  try {
+    const at = pose(lowered), shoulder = figure.bones.upperarm_l.getWorldPosition(new Vector3());
+    const down = figure.bones.lowerarm_l.getWorldPosition(new Vector3()).sub(shoulder).normalize();
+    const out = new Vector3(0, 0, 1).cross(down).normalize();
+    // Read the side silhouette on the outer half of the sleeve, clear of the chest.
+    const head = new Box3(), arm = new Box3();
+    for (let i = 0; i < count; i++) {
+      const p = at(i).sub(shoulder), t = p.dot(down);
+      if (p.dot(out) < 0) continue;
+      if (t >= 0 && t <= .04) head.expandByPoint(p);
+      if (t >= .10 && t <= .14) arm.expandByPoint(p);
+    }
+    const depth = box => box.max.z - box.min.z;
+    // Allow the round of the deltoid, without a second shoulder of padding.
+    assert.ok(depth(arm) > 0 && depth(head) > 0 && depth(head) < 1.25 * depth(arm),
+      `sleeve head ${depth(head).toFixed(3)} m deep over a ${depth(arm).toFixed(3)} m sleeve`);
+  } finally {
+    figure.dispose();
+  }
+});
+
+// Her chest and steeper shoulders are the harder case, so he takes turns.
 for (const file of bases) for (const garment of garments.filter((garment, i) => garment.sleeve || file.startsWith('female') || i % 4 === 0)) {
   const name = [file.slice(0, -9), garment.id ?? garment, garment.sleeve].filter(Boolean).join(' ');
   test(name + ' keeps its shape round the armhole when the arm goes up', { skip }, async t => {

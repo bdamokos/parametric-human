@@ -105,7 +105,7 @@ const step = createStepDown(human, { distance: .5, lead: 'left', terrain: kerb }
 
 ## Method
 
-Curves give the turn of pelvis, chest and head, the footprints and the arms. The hips then move until the centre of mass of the whole body lies where the movement needs it: over the standing foot in a quad stretch, on a parabola in a jump. Segment masses are those of Winter. In flight the centre of mass falls at 9.81 m/s². On the ground it follows curves that match its position, speed and acceleration at take-off and landing.
+Curves give the turn of pelvis, chest and head, the footprints and the arms. The hips then move until the centre of mass of the whole body lies where the movement needs it: over the standing foot in a quad stretch, on a parabola in a jump. Segment masses are those of Winter. In flight the centre of mass falls at the figure's [gravity](gravity.md), 9.81 m/s² unless you set another. On the ground it follows curves that match its position, speed and acceleration at take-off and landing.
 
 A throw turns the pelvis first, then the trunk, then swings the elbow open and snaps the wrist. In a pitch the pelvis is fastest at 28 to 35 % of the time from foot contact to release and the trunk at 47 to 53 % (Fortenbaugh). The curves keep that order for an easier throw. They come from one hand-made movement for each style, not from a recording, and so do the jump, the catches and the stretches. The depths and friction in `SURFACES` are typical choices.
 

@@ -1,6 +1,6 @@
 // The hair that a recipe asks for, as functions of a spot on the skin.
 import { Vector3 } from 'three';
-import { beardGrowth, beardHair } from '../facial-hair.mjs';
+import { beardGrowth, beardHair, beardSilver } from '../facial-hair.mjs';
 import { awkward, coverAt, flowOf, habit, readiness } from './areas.mjs';
 import { smooth } from './chart.mjs';
 import { fullLength, growingShare, growthRate, terminalDensity, terminalWidth, vellusDensity, vellusGrowth, vellusLength, vellusWidth } from './growth.mjs';
@@ -159,7 +159,7 @@ export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 
     out.tone = .8 + .5 * next();
     out.taper = cut ? .05 : .5;
     out.stray = .8;
-    out.white = next() < grey ? 1 : 0;
+    out.white = beardSilver(grey, next());
     out.flow = hair.flow;
     return out;
   };
@@ -180,7 +180,7 @@ export function thinBeard({ style, eyes, female, curl = .2, grey = 0, lost = 0 }
     }
     out.density = young + grown;
     if (!(out.density > .05)) return null;
-    out.white = next() < grey ? 1 : 0;
+    out.white = beardSilver(grey, next());
     // Wisps stand in a fine short down.
     if (down && next() * out.density < young) return Object.assign(out, { length: 1.5 + 2.5 * next(), width: .02 + .025 * next() ** 2, lift: .3, curl: .1, tone: 1.3, taper: 1, stray: 1.1, flow: hair.flow });
     if (!down && next() * out.density < young) return Object.assign(out, { length: .6 + 3.6 * next() ** 1.8, width: terminalWidth.face * (.35 + .6 * next()), lift: .5, curl: 0, tone: .85 + .4 * next(), taper: .3, stray: 1, flow: short.flow });

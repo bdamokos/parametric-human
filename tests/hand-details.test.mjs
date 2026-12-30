@@ -112,5 +112,5 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
   });
 }
 test('hand details are for adults', () => {
-  assert.throws(() => handDetails({ arthritis: 1 }).install({ figure: { meta: { stage: 'child' } } }), /adult/);
+  assert.deepEqual(handDetails({ arthritis: 1 }).stages, ['adult']);
 });

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createIdleLife, planArmMotion, planStanding } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, measureLegs, planArmMotion, planRecovery, planStanding, sampleRecovery } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
 import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -49,6 +49,30 @@ test('soles stay flat and still where they were put, whichever leg carries', () 
   }
 });
 
+// A hip that drops too far looks thrown out to the side. In ordinary standing it
+// drops by 4 to 6 degrees, and by up to 8 when somebody sinks right into it.
+test('the hip over the free leg drops, but is never thrown out', () => {
+  const drop = pose => {
+    show(human, pose);
+    const l = at(human, 'thigh_l'), r = at(human, 'thigh_r');
+    return Math.asin((l.y - r.y) / l.distanceTo(r)) * 180 / Math.PI;
+  };
+  const usual = [];
+  for (let seed = 0; seed < 40; seed++) {
+    const standing = planStanding(human, { seed, uses: 0 }), idle = createIdleLife({ seed, standing });
+    for (let t = 5; t < 60; t += 9) usual.push(Math.abs(drop(idle.sample(t, { pose: {} }).pose)));
+  }
+  usual.sort((a, b) => a - b);
+  const middle = usual[Math.floor(.5 * usual.length)];
+  assert.ok(usual.at(-1) < 8.05 && usual.at(-1) > 7 && middle > 4 && middle < 6.5, `${middle.toFixed(1)}, at most ${usual.at(-1).toFixed(1)} degrees`);
+  // Somebody who leans to a neighbour on top, with an arm out or both folded.
+  for (const side of [1, -1]) for (const [name, uses, pose] of [['an arm out', 0, { joints: { ['shoulder_' + (side > 0 ? 'l' : 'r')]: { abduct: 90 } } }], ['folded arms', ['crossed'], {}]]) {
+    const idle = createIdleLife({ seed: 4, standing: planStanding(human, { seed: 4, uses }), restlessness: 0, habit: side, lean: () => ({ load: side }) });
+    const by = drop(idle.sample(8, { pose }).pose) * side;
+    assert.ok(by > 6 && by < 8.05, `with ${name} the hip drops by ${by.toFixed(1)} degrees`);
+  }
+});
+
 test('each sole lies on its own ground, on a ramp, across a slope and on a kerb', async () => {
   // The sole of a shoe is flat. The bare foot of the stand-in is a little round.
   const shod = process.env.HUMAN_BASES, human = shod ? assembleHuman(await loadHuman(join(shod, 'female_base.glb')), { level: 'crowd', wardrobe: ['jeans', 'derby'] }) : assembleHuman(syntheticHuman());
@@ -81,6 +105,28 @@ test('each sole lies on its own ground, on a ramp, across a slope and on a kerb'
   // Half of a sole over an edge: the foot looks for a place that holds it.
   const { feet } = planStanding(human, { seed: 4, uses: 0, ground: (x, z) => z > .05 ? -.12 : 0, mark: { surfaceY: 0 } });
   assert.ok(Math.abs(feet.left.y - feet.right.y) < .01 && Math.abs(feet.left.z) > .05, JSON.stringify(feet));
+});
+
+test('people stand with their weight over the middle of the feet, not over the ankles', async () => {
+  const bases = process.env.HUMAN_BASES, figures = bases ? await Promise.all(['female', 'male'].map(async sex => assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { level: 'crowd' }))) : [human];
+  // Segment masses and centres as in solveWholeBodyReach.
+  const parts = [['pelvis', 'spine_01', .25, .142], ['spine_01', 'spine_03', .56, .138], ['spine_03', 'neck_01', .5, .217], ['head', 'head', 0, .081],
+    ...['_l', '_r'].flatMap(s => [['thigh', 'calf', .433, .1], ['calf', 'foot', .433, .0465], ['foot', 'ball', .5, .0145], ['upperarm', 'lowerarm', .436, .028], ['lowerarm', 'hand', .43, .016], ['hand', 'hand', 0, .006]].map(([a, b, ...rest]) => [a + s, b + s, ...rest]))];
+  for (const figure of figures) {
+    const z = name => at(figure, name).z, ankles = () => (z('foot_l') + z('foot_r')) / 2, legs = measureLegs(figure.skeleton);
+    const straight = (show(figure, { surfaceY: 0 }), z('neck_01') - (z('thigh_l') + z('thigh_r')) / 2);
+    for (const planned of [false, true]) {
+      let weight = 0, trunk = 0;
+      for (let seed = 0; seed < 24; seed++) {
+        show(figure, createIdleLife({ seed, ...planned ? { standing: planStanding(figure, { seed, uses: 0 }) } : { legs } }).sample(3 + seed, { pose: { surfaceY: 0 } }).pose);
+        weight += parts.reduce((sum, [a, b, share, mass]) => sum + mass * (z(a) + share * (z(b) - z(a))), -ankles()) / 24;
+        trunk += (z('neck_01') - (z('thigh_l') + z('thigh_r')) / 2 - straight) / 24;
+      }
+      assert.ok(weight > .03 && weight < .065, `the centre of mass is ${100 * weight} cm ahead of the ankles`);
+      assert.ok(Math.abs(trunk) < .02, `the trunk leans by ${100 * trunk} cm`);
+    }
+    if (figure !== human) figure.dispose();
+  }
 });
 
 test('hands have something to do until somebody needs an arm', () => {
@@ -282,6 +328,20 @@ if (bases) test('people of any build fold their arms one way or another, elbows 
     human.dispose();
   }
   assert.ok(seen.size > 1, [...seen].join());
+});
+
+// Folded arms ride on the ribs. Where the hang of a spent body rides with them,
+// the trunk bends by 37 degrees and swings by 17 with every breath.
+if (bases) test('somebody out of breath with folded arms hangs forward a little and does not pump', async () => {
+  for (const family of ['female', 'male']) {
+    const human = assembleHuman(await loadHuman(join(bases, family + '_base.glb')), { level: 'crowd', wardrobe: ['basic_top', 'joggers', 'court_sneaker'] });
+    const standing = planStanding(human, { seed: 4, uses: ['crossed'] }), idle = createIdleLife({ seed: 4, standing, way: 1 }), recovery = planRecovery({ exertion: .95, seed: 7 });
+    const lean = breath => t => idle.sample(t, { pose: { surfaceY: 0 }, ...breath && { breath: sampleRecovery(recovery, t) } }).pose.joints.spine.lean;
+    const over = f => Array.from({ length: 41 }, (_, i) => f(i / 10)), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+    const spent = over(lean(true)), hang = mean(spent) - mean(over(lean(false))), swing = Math.max(...spent) - Math.min(...spent);
+    assert.ok(hang > 4 && hang < 12 && swing < 9, `${family}: hangs by ${hang.toFixed(1)} degrees and swings by ${swing.toFixed(1)}`);
+    human.dispose();
+  }
 });
 
 // A skirt in front of the lap hangs on the legs, and hands planned on the trunk

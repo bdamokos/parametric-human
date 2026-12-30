@@ -7,6 +7,7 @@ import { readCut, shaping } from './cut.mjs';
 import { hasTop, includePatterns } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { empire, maternity } from './maternity.mjs';
+import { followNeck } from './neck-shape.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
 import { skirtShell } from './skirt-shell.mjs';
 import { textileInSteps } from './textiles.mjs';
@@ -20,7 +21,7 @@ function chambray(ctx) {
   const { belt, main, trim } = ctx;
   const at = neckline(ctx, true), start = opening(ctx) - .006;
   buttonBand(ctx, { dye: main, width: .026, top: start, bottom: belt + .001, count: 6 });
-  collar(ctx, at, { dye: main, start: .16, spread: .42, length: .067, tipping: trim });
+  collar(ctx, at, { dye: main, start: .06, spread: .52, length: .067, tipping: trim });
 }
 
 function shift(ctx) {
@@ -110,7 +111,7 @@ export const skirts = includePatterns({
   shirt_dress: skirt({
     cut: 'shirt', color: '#4c7294', trim: '#2c4865', weave: 'denim',
     length: 1.09, flare: .042, folds: 8, amplitude: .007, band: .032,
-    bodice: { long: true, sleeve: .47, neck: -.009, vee: .021, ease: .013, decorate: chambray },
+    bodice: { collared: true, long: true, sleeve: .47, neck: -.012, vee: .021, ease: .013, decorate: chambray, finishDetails: followNeck },
   }),
   shift_dress: skirt({
     cut: 'shift', color: '#c98d42', trim: '#273948', weave: 'pique',

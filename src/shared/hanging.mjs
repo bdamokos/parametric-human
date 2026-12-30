@@ -28,6 +28,7 @@
 // socket. It may leave in `travel` how far its surface has moved against the
 // anchor at most, summed over all frames.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { createChain } from './hanging-chain.mjs';
 
 const STEP = 1 / 240;
@@ -68,9 +69,16 @@ function outline({ shape, pivot, down, length, axis, radius, thickness, points, 
 }
 
 // `posed` says that the owner has brought all world matrices up to date.
-export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } = {}) {
-  const g = v3(gravity), pull = g.length(), falls = g.clone().normalize(), bodies = [];
-  let carried = 0, frame = 0;
+export function createHangingSolver({ gravity, posed = false } = {}) {
+  const g = new Vector3(), falls = new Vector3(), bodies = [];
+  let pull, carried = 0, frame = 0;
+  setGravity(gravity);
+
+  function setGravity(value) {
+    g.copy(resolveGravity(value).vector);
+    pull = g.length();
+    falls.copy(g).normalize();
+  }
 
   function add(spec) {
     if (spec.kind === 'chain') {
@@ -143,7 +151,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       if (!(limit < Math.PI)) continue;
       const angle = k ? Math.asin(x) : Math.atan2(s, u), over = Math.abs(angle) - .7 * limit;
       if (over <= 0) continue;
-      const K = omega / (.3 * limit);
+      const K = (pull ? omega : EARTH_GRAVITY / (body.swing * body.size)) / (.3 * Math.max(limit, 1e-6));
       // Along the ring the end moves on a smaller circle when it is tipped out.
       if (k) n.copy(body.axis); else n.copy(body.side).multiplyScalar(u).addScaledVector(body.down, -s).normalize();
       n.applyQuaternion(body.frameTurn);
@@ -311,7 +319,9 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       body.speed.set(0, 0, 0);
       if (!body.pierced) pierce(body);
       // Start inside the limits, on the side that gravity pulls to.
-      local.copy(falls).applyQuaternion(toLocal.copy(body.frameTurn).invert());
+      if (pull) local.copy(falls).applyQuaternion(toLocal.copy(body.frameTurn).invert());
+      // Start a free end out in the plane of its joint, where it can coast.
+      else local.copy(body.down).multiplyScalar(.35).add(body.side).normalize();
       const [along, across] = body.limits.map(l => Math.min(l, Math.PI));
       const y = MathUtils.clamp(Math.atan2(local.dot(body.side), local.dot(body.down)), -along, along), x = MathUtils.clamp(Math.asin(MathUtils.clamp(local.dot(body.axis), -1, 1)), -across, across);
       const flat = Math.hypot(local.dot(body.side), local.dot(body.down)) < 1e-4 ? 0 : y;
@@ -328,6 +338,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       for (let i = 0; i < 120; i++) {
         body.before.copy(body.d);
         const stiff = pullOf(body, omega);
+        if (!stiff) break;
         body.d.add(force.multiplyScalar(.7 / stiff).clampLength(0, .12)).normalize();
         orient(body);
         const touched = touch(body, false);
@@ -357,7 +368,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       for (const body of bodies) {
         if (asleep(body)) continue;
         if (body.chain) { body.step(carried); continue; }
-        const { d, speed } = body, omega = rate(body), length = pull / omega;
+        const { d, speed } = body, omega = rate(body), length = pull ? pull / omega : body.swing * body.size;
         // The far end keeps its way through the world while the joint moves on.
         body.before.copy(body.place);
         joint(body, carried);
@@ -388,7 +399,8 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
   }
 
   return {
-    add, settle, update,
+    add, settle, update, setGravity,
+    get gravity() { return g.clone(); },
     // How its chains were built, and whether something slides on them.
     chains: () => bodies.filter(body => body.chain).map(({ rest, beads }) => ({ rest, loaded: beads.length > 0 })),
     // Whether it moves this object.
@@ -415,4 +427,28 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       });
     },
   };
+}
+
+// What hangs loose on each figure, for the parts that add to it, the assembly
+// and the motion.
+const records = new WeakMap();
+export const hangingOf = figure => records.get(figure);
+export function hangingFor(figure) {
+  if (!records.has(figure)) records.set(figure, { solver: createHangingSolver({ posed: true, gravity: figure.gravity }), moving: null });
+  return records.get(figure);
+}
+
+// Bring everything to rest in the pose of this moment, also after the figure
+// was laid down or turned through its root.
+export function settleHanging(figure) {
+  const record = records.get(figure);
+  if (!record?.solver.bodies) return;
+  figure.root.updateWorldMatrix(true, false);
+  figure.root.updateMatrixWorld(true);
+  record.solver.settle();
+}
+
+// For the assembly, after each pose. A motion that runs keeps its swing.
+export function restHanging(figure) {
+  if (!records.get(figure)?.moving) settleHanging(figure);
 }

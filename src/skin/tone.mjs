@@ -88,6 +88,9 @@ export const bloodSeen = melanin => {
   return through / (through + .2);
 };
 
+/** How much of uneven blood shows on skin with this much melanin, against light skin. */
+export const bloodClouds = melanin => min(1, bloodSeen(melanin) / bloodSeen(.7));
+
 // A vein takes away red light, which reaches deep, and hardly any blue, so the
 // skin over it turns towards blue and green (Kienle et al. 1996, Appl Opt
 // 35:1151). Melanin above it hides the difference.
@@ -116,5 +119,25 @@ const MUCOSA = [.44, .13, .125], TINT = [.98, .43, .42];
 /** Factor on the skin colour inside the mouth. */
 export const lining = ({ rgb, melanin }, channel) => MUCOSA[channel] * exp(-.2 * melanin) / (max(rgb[channel], .002) * TINT[channel]);
 
-/** Melanin left on palms and soles, which hold little on any skin. */
-export const palmar = melanin => min(melanin, .28 + .24 * melanin);
+/**
+ * Melanin of palms and soles. They hold little on dark skin and as much as the back of the hand on light skin
+ * (776 pairs of both in the reflectance spectra of Lu et al. 2025, Sci Data 12:487).
+ */
+export const palmar = melanin => .45 + .34 * melanin;
+/** Melanin that shows through a nail. */
+export const nailBed = melanin => min(melanin, .28 + .24 * melanin);
+
+/**
+ * What a cloud of uneven colour absorbs per channel. From place to place, faces differ in more than melanin: with it alone,
+ * the darker places of dark skin turn into orange stains (forehead, cheek and chin in the spectra of Lu et al. 2025).
+ */
+export const cloudy = melanin => {
+  const x = max(0, min(1, (melanin - .7) / .9));
+  return [.5 + .38 * x * x * (3 - 2 * x), 1, 1.2];
+};
+
+/**
+ * Millimetres that red, green and blue light travel in skin of this much melanin, as the radius of a random walk that makes
+ * up for the colour by itself, like `RANDOM_WALK_SKIN` of Cycles. Pigment stops blue light first.
+ */
+export const lightReach = melanin => [[4, .76], [1.1, .67], [.85, 1.05]].map(([far, stops]) => far * exp(-stops * melanin));

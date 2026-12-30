@@ -61,6 +61,18 @@ test('a raised arm lifts the side of a shirt, also while the clothes move', opti
   }
 });
 
+// Catches a lined coat whose armpit hangs by its own weight in a deep web while the arm goes up.
+test('the armpit of a sewn coat rises with an arm raised to the side', options, async () => {
+  for (const [family, coat, least] of [['male', 'blazer', .015], ['female', 'field_jacket', .025]]) {
+    const { figure, shell, cut, shoulder, place } = await dress(family, 0, coat, 'trousers'), down = place(shell);
+    const ids = down.keys().filter(i => Math.abs(cut[3 * i] - shoulder.x) < .03 && Math.abs(cut[3 * i + 1] - shoulder.y + .13) < .04).toArray();
+    assert.ok(ids.length > 40);
+    figure.setPose(side(90));
+    const now = place(shell), rise = ids.reduce((sum, i) => sum + now[i].y - down[i].y, 0) / ids.length;
+    assert.ok(rise > least, `the armpit of the ${coat} rose ${rise}`);
+  }
+});
+
 test('nothing sewn to a shirt is left behind by a raised arm', options, async () => {
   const { figure, meshes, place } = await dress('female', 0, 'western_shirt', 'trousers');
   const sheets = meshes.filter(mesh => mesh.geometry.index), before = sheets.map(place);
@@ -100,6 +112,29 @@ test('the hem of a short sleeve stays round a raised arm', options, async () => 
   const now = held(), hem = sleeve.filter(i => before[i].y > reach - .01);
   assert.ok(hem.length > 20);
   for (const i of hem) assert.ok(now[i].distanceTo(before[i]) < .04, 'hem moved ' + now[i].distanceTo(before[i]) + ' off the arm');
+});
+
+test('a sleeve keeps its width round an arm that turns overhead', options, async () => {
+  for (const top of ['long_sleeve', 'bomber_jacket']) {
+    const { figure, shell, place } = await dress('male', 0, top, 'trousers');
+    const { skinIndex, skinWeight } = shell.geometry.attributes, limb = shell.skeleton.bones.map(b => /^(upper|lower)arm.*_r$/.test(b.name));
+    // Mean distance of the cloth from the middle of a ring 60 to 100 mm above the elbow.
+    const width = pose => {
+      figure.setPose(pose);
+      const points = place(shell).map(p => p.applyMatrix4(shell.matrixWorld)), elbow = new Vector3().setFromMatrixPosition(figure.bones.lowerarm_r.matrixWorld);
+      const up = new Vector3().setFromMatrixPosition(figure.bones.upperarm_r.matrixWorld).sub(elbow).normalize(), ring = [];
+      for (const [i, p] of points.entries()) {
+        const height = p.sub(elbow).dot(up);
+        if (height > .06 && height < .10 && [0, 1, 2, 3].reduce((sum, j) => sum + (limb[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .8) ring.push(p.addScaledVector(up, -height));
+      }
+      assert.ok(ring.length > 20);
+      const middle = ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(ring.length);
+      return ring.reduce((sum, p) => sum + p.distanceTo(middle), 0) / ring.length;
+    };
+    const elbow_r = { flex: 20 }, hanging = width({ joints: { shoulder_r: { abduct: 14 }, elbow_r } });
+    const turned = width({ joints: { shoulder_r: { raise: 155, abduct: 2, twist: 50 }, elbow_r } });
+    assert.ok(turned > .9 * hanging, top + ' narrows to ' + turned / hanging);
+  }
 });
 
 test('an armpit moves in small steps and does not depend on the way there', options, async () => {

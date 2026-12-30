@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { fitHandle } from '../src/solvers/object-grasp.mjs';
@@ -177,6 +177,21 @@ test('seeking before the pen touches paper removes the entire stroke', t => {
   assert.equal(visible(path.duration), done);
 });
 
+test('the pen slows in the bends of a letter and speeds up on the straights', () => {
+  const strokes = OBJECTS.pen.motion.poses.filter(({ offset }) => !offset[1]), pairs = [];
+  const step = i => strokes[i].offset.map((x, k) => x - strokes[i - 1].offset[k]), speeds = strokes.map((s, i) => i && Math.hypot(...step(i)) / s.seconds);
+  // Clear of both ends, where the pen gets up to speed.
+  for (let i = 6; i < strokes.length - 7; i++) {
+    const [a, , b] = step(i), [c, , d] = step(i + 1);
+    const bend = 2 * Math.abs(Math.atan2(a * d - b * c, a * c + b * d)) / (Math.hypot(a, b) + Math.hypot(c, d));
+    if (bend > 50) pairs.push([Math.log(bend), Math.log((speeds[i] + speeds[i + 1]) / 2)]);
+  }
+  const mean = k => pairs.reduce((sum, p) => sum + p[k], 0) / pairs.length, [x, y] = [mean(0), mean(1)];
+  const slope = pairs.reduce((sum, p) => sum + (p[0] - x) * (p[1] - y), 0) / pairs.reduce((sum, p) => sum + (p[0] - x) ** 2, 0);
+  assert.ok(slope > -.38 && slope < -.2, 'speed goes with curvature to the power of ' + slope);
+  assert.ok(Math.max(...speeds) < .15, 'the pen dashes at ' + Math.max(...speeds) + ' m/s');
+});
+
 const folder = process.env.HUMAN_BASES;
 // Default horizontal reach on the adult male base, with the work surface
 // moved to desk height or the lock raised above the elbow.
@@ -246,6 +261,23 @@ if (folder) test('a close lever across the body stays in the hand through the sp
     }
   }
 });
+
+if (folder) for (const family of ['female', 'male']) {
+  test('the index finger goes in front of the shirt on approach to a close lever: ' + family, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+    });
+    t.after(() => human.dispose());
+    const plan = planManipulation(human, OBJECTS.lever, { position: [.06, 1.05, .22] });
+    plan.sample(.46 * plan.contact);
+    human.root.updateMatrixWorld(true);
+    const shirt = human.lod[0].find(({ material }) => material.name === 'Garment_top');
+    const finger = human.bones.index_03_r.getWorldPosition(new Vector3());
+    const ray = new Raycaster(finger.clone().add(new Vector3(0, 0, 1)), new Vector3(0, 0, -1));
+    const [front] = ray.intersectObject(shirt);
+    assert.ok(front && finger.z > front.point.z, 'the finger must pass in front of the shirt at its height');
+  });
+}
 
 if (folder) test('a drawer grip clears the front or identifies the part blocking the fingers', async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {

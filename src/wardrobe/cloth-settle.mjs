@@ -3,6 +3,7 @@
 // independent of how the underlying body or the render mesh is triangulated.
 import { MathUtils, Vector3 } from 'three';
 import { clothSystem } from '../shared/cloth.mjs';
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 
 const { smoothstep, lerp } = MathUtils;
@@ -37,8 +38,12 @@ export function clothContact({ p, old, plane }, mu) {
 // A periodic proxy carries the long-wave motion. Interpolate only the
 // displacement so the high-resolution fold, hem and stitch relief survive.
 // Rows advance from the upper seam towards the hem. d grows downwards.
-function* settle(grid, weave, contact, tucked, returnWidth = 0) {
+function* settle(grid, weave, contact, tucked, returnWidth = 0, gravity) {
   const material = cloth[weave], last = grid.length - 1, count = grid[0].length;
+  const field = resolveGravity(gravity);
+  // Cut on an upright form. The posed garment responds to lateral pull
+  // and to the extra load above Earth gravity when it follows the figure.
+  const draftWeight = min(EARTH_GRAVITY, field.magnitude);
   const rows = min(last, tucked ? 12 : 22), cols = min(count, tucked ? 32 : 56);
   const points = [], indices = [], pins = [], planes = [];
   const rowAt = j => round(j * last / rows), colAt = i => round(i * count / cols);
@@ -58,7 +63,7 @@ function* settle(grid, weave, contact, tucked, returnWidth = 0) {
   const { density, warp, weft, bias, bend, friction, memory } = material;
   const byGrain = (i, j) => floor(i / cols) === floor(j / cols) ? weft : abs(i - j) === cols ? warp : bias;
   const system = clothSystem(points, indices, {
-    pins, density, bendCompliance: bend, creaseMemory: memory,
+    pins, density, bendCompliance: bend, creaseMemory: memory, gravity: draftWeight,
     drag: 19, dt: 1 / 240, iterations: 3,
   }, q => clothContact(q, friction), null, byGrain);
   for (const [i, q] of system.particles.entries()) {
@@ -78,6 +83,22 @@ function* settle(grid, weave, contact, tucked, returnWidth = 0) {
   }
   yield;
   for (const [i, p] of points.entries()) p.sub(planes[i].start);
+  // The sewn hem solves on a coarser mesh than it draws. Ease local changes
+  // in weight around each course before carrying them back to the pattern.
+  if (!tucked && !field.earth) {
+    const ease = .19 * (1 - draftWeight / EARTH_GRAVITY);
+    if (ease) {
+      const before = points.map(p => p.clone());
+      for (let j = 1; j <= rows; j++) for (let i = 0; i < cols; i++) {
+        const k = j * cols + i, p = points[k];
+        p.multiplyScalar(1 - 2 * ease)
+          .addScaledVector(before[j * cols + (i + cols - 1) % cols], ease)
+          .addScaledVector(before[j * cols + (i + 1) % cols], ease);
+        const { normal, offset, start } = planes[k];
+        p.addScaledVector(normal, max(0, offset - start.dot(normal) - p.dot(normal)));
+      }
+    }
+  }
   const delta = new Vector3();
   for (let j = 1, y = 0; j <= last; j++) {
     while (j > rowAt(y + 1)) y++;
@@ -97,14 +118,14 @@ function* settle(grid, weave, contact, tucked, returnWidth = 0) {
 }
 
 export const relaxSkirt = (...given) => finish(relaxingSkirt(...given));
-export function* relaxingSkirt(grid, fit, { weave }, returnWidth) {
+export function* relaxingSkirt(grid, fit, { weave }, returnWidth, gravity) {
   // At the hip the lining rests just inside the draft. Below the seat
   // the cloth can fall into the flare, down to the envelope of the legs.
   yield* settle(grid, weave, ({ x, z, d, a }) => {
     const r = hypot(x, z);
     const reach = 1 / hypot(sin(a) / (fit.leg + .013), cos(a) / (z > 0 ? fit.front : fit.back));
     return lerp(.0012, max(.0012, r - reach), smoothstep(d, .17, .36));
-  }, false, returnWidth);
+  }, false, returnWidth, gravity);
 }
 
 export const relaxJersey = (...given) => finish(relaxingJersey(...given));

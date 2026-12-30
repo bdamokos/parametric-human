@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DataTexture, RGBAFormat, SRGBColorSpace, Vector3 } from 'three';
+import { DataTexture, RGBAFormat, ShaderLib, SRGBColorSpace, Vector3 } from 'three';
 import { assembleHuman, nailTemplate } from 'parametric-human';
 import { rigFigure, writeGLB } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
@@ -131,6 +131,7 @@ function measure(mesh, k) {
   return { across, centre, tip: middle(1), right: middle(2), place };
 }
 
+const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   // One figure for the tests of a base: very long nails on the left hand, longer
@@ -210,6 +211,29 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     let kept;
     await writeGLB(rigFigure(human, { include: part => part === mesh, expressions: false }), { encodeImage: () => ({ mimeType: 'image/png', bytes: new Uint8Array(4) }), extend: gltf => { kept = gltf.materials.find(({ name }) => name === 'Human_nails'); } });
     assert.ok(kept.pbrMetallicRoughness.baseColorTexture && kept.extensions.KHR_materials_clearcoat.clearcoatTexture);
+  });
+
+  // Catches a press that shows on another finger, on the other hand, which shares
+  // the picture, or through polish, and a bed that is not where it is drawn.
+  test(file + ' shows the force of a finger under its own bare nail', async () => {
+    const plain = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe: [], nails: { color: { ring: '#a01020' } } });
+    const mesh = nailsOf(plain), { uv, skinIndex } = mesh.geometry.attributes, shader = { uniforms: {}, ...Object.fromEntries(['vertexShader', 'fragmentShader'].map(key => [key, ShaderLib.physical[key]])) };
+    mesh.material.onBeforeCompile(shader);
+    const { nailJoint, nailBed, nailBlood } = shader.uniforms, of = name => [...nailBlood.value.slice(3 * NAILS.indexOf(name), 3 * NAILS.indexOf(name) + 3)];
+    NAILS.forEach((name, k) => {
+      const joint = plain.skeleton.bones.indexOf(plain.bones[name.replace(/_([lr])$/, '_03_$1')]), [root, end, middle] = nailBed.value.slice(4 * k);
+      assert.equal(nailJoint.value[k], joint, name);
+      const own = Array.from({ length: uv.count }, (_, i) => i).filter(i => skinIndex.getX(i) === joint), [us, vs] = [own.map(i => uv.getX(i)), own.map(i => uv.getY(i))];
+      assert.ok(Math.min(...us) < middle && middle < Math.max(...us) && Math.min(...vs) <= root + 1e-6 && root < end && end < Math.max(...vs), 'bed of ' + name);
+    });
+    assert.ok(nailBlood.value.every(x => x === 0));
+    plain.setPose({ fingerForce: { right: { index: 4, thumb: 1, ring: 4 } } });
+    const [index, thumb] = [of('index_r'), of('thumb_r')];
+    assert.ok(index[1] > .2 && index[2] === 1 && thumb[0] > .3 && thumb[1] === 0, 'a band from 1 N on');
+    for (const name of NAILS) if (!/^(index|thumb)_r$/.test(name)) assert.deepEqual([of(name)[0], of(name)[2]], [0, 0], name + ' stays');
+    plain.setPose({});
+    assert.ok(nailBlood.value.every(x => x === 0), 'the blood comes back');
+    plain.dispose();
   });
 
   // Catches chips and grown-out bands that repeat from nail to nail or change from run to run.

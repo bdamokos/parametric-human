@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Box3, Quaternion, Ray, Raycaster, Triangle, Vector3 } from 'three';
+import { Box3, Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createTissueMotion, createTouch, TOUCH_GRIPS, TOUCH_PLACES } from 'parametric-human/solvers';
 import { handSkin, poseSkin } from '../src/shared/hand-contact.mjs';
 import { meet } from '../src/solvers/touch-settle.mjs';
+import { drawn } from './support/drawn-contact.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 test('places that a figure does not have are refused', () => {
@@ -34,61 +35,6 @@ test('the mixer hands a touch over joint by joint, and strokes in place', () => 
   assert.equal(close.under, undefined);
   assert.ok(close.position[1] > .001 && close.position[1] < .019);
 });
-
-// The surface that one hand meets, as drawn: how deep it sinks in and how far
-// its nearest point stays away, in metres. A point is only inside when the
-// surface also lies over it towards `out`: beside a lapel there is air behind
-// the lining.
-function drawn(human, side, out) {
-  const own = new RegExp(`^(?!clavicle|scapula|thigh|calf|foot|ball).*_${side}$`), hands = [], faces = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
-  human.root.updateMatrixWorld(true);
-  const wrist = human.bones['hand_' + side].getWorldPosition(new Vector3());
-  for (const mesh of human.lod[0]) {
-    const { geometry: { attributes, index }, material: { name } } = mesh;
-    if (!mesh.visible || /hair|eyes|lash|brow|tear|mouth|teeth/i.test(name)) continue;
-    const main = i => {
-      let best = 0;
-      for (let k = 1; k < 4; k++) if (attributes.skinWeight.getComponent(i, k) > attributes.skinWeight.getComponent(i, best)) best = k;
-      return mesh.skeleton.bones[attributes.skinIndex.getComponent(i, best)].name;
-    };
-    const points = new Map(), at = i => {
-      if (!points.has(i)) points.set(i, mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
-      return points.get(i);
-    };
-    // Beyond the open edge of a sheet there is no inside.
-    const near = [], edges = new Map(), key = (p, q) => [p, q].map(p => p.toArray().map(x => Math.round(x * 1e6)).join()).sort().join(' ');
-    for (let k = 0; k < index.count; k += 3) {
-      const ids = [0, 1, 2].map(j => index.getX(k + j));
-      if (at(ids[0]).distanceTo(wrist) > .3) continue;
-      near.push(ids);
-      ids.forEach((i, j) => { const edge = key(at(i), at(ids[(j + 1) % 3])); edges.set(edge, (edges.get(edge) ?? 0) + 1); });
-    }
-    for (const ids of near) {
-      const mine = mesh.isSkinnedMesh && ids.some(i => own.test(main(i)));
-      if (!mine) faces.push([...ids.map(at), ids.map((i, j) => edges.get(key(at(i), at(ids[(j + 1) % 3]))) === 1), name]);
-      else if (name === 'Human_skin') hands.push(...ids.filter(i => /thumb|index|middle|ring|pinky|hand/.test(main(i))).map(at));
-    }
-  }
-  const triangle = new Triangle(), q = new Vector3(), n = new Vector3(), worst = { sink: 0, gap: Infinity };
-  for (const p of new Set(hands)) {
-    let least = .012, sign = 0, into;
-    for (const [i, j, k, open, name] of faces) {
-      if (Math.abs(i.x - p.x) > .05 || Math.abs(i.y - p.y) > .05 || Math.abs(i.z - p.z) > .05) continue;
-      const d = triangle.set(i, j, k).closestPointToPoint(p, q).distanceTo(p);
-      if (d > least + 1e-7) continue;
-      if (d < least - 1e-7) sign = 0;
-      least = Math.min(d, least);
-      into = name;
-      const { x, y, z } = triangle.getBarycoord(q, n) ?? { x: 1, y: 1, z: 1 };
-      if (open[0] && z < 1e-3 || open[1] && x < 1e-3 || open[2] && y < 1e-3) sign += 1;
-      else sign += a.copy(p).sub(q).dot(n.copy(b.copy(j).sub(i)).cross(c.copy(k).sub(i)).normalize());
-    }
-    const ray = new Ray(p, new Vector3(...out).normalize()), over = ([i, j, k, , name]) => name === into && ray.intersectTriangle(k, j, i, true, q)?.distanceTo(p) < .02;
-    if (sign < 0 && least > worst.sink && faces.some(over)) Object.assign(worst, { sink: least, into });
-    worst.gap = Math.min(worst.gap, least);
-  }
-  return worst;
-}
 
 const folder = process.env.HUMAN_BASES;
 const front = { before: 'sternum', distance: .11, at: [0, .06], facing: [1, 0, 0] };
@@ -157,6 +103,21 @@ test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 's
   assert.ok(throat.reached && !hidden.length, `behind the scarf: ${hidden.map(bone => bone.name).join(', ')}`);
 });
 
+// The middle finger of a hand on a thick shoulder found no cloth within its reach.
+// It pointed into the air, straight between two bent ones.
+test('all fingers bend over the shoulder of a peacoat', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['henley', 'peacoat', 'chinos'] }), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const { pose, reached } = touch.hold({ place: 'shoulder_l', using: 'palm' }, { pose: {} });
+  assert.ok(reached);
+  human.setPose(pose);
+  human.root.updateMatrixWorld(true);
+  const at = name => human.bones[name + '_r'].getWorldPosition(new Vector3());
+  const bends = ['index', 'middle', 'ring', 'pinky'].map(digit => at(digit + '_01').sub(at('hand')).angleTo(at(digit + '_03').sub(at(digit + '_02'))) * 180 / Math.PI);
+  t.diagnostic('bent by ' + bends.map(Math.round).join(', ') + ' degrees');
+  for (let i = 1; i < 4; i++) assert.ok(Math.abs(bends[i] - bends[i - 1]) < 30, `neighbours bend ${Math.round(bends[i - 1])} and ${Math.round(bends[i])} degrees`);
+});
+
 // Glasses stood still while a finger pushed at them, and a pulled collar let
 // the fingers slide off it.
 test('glasses and a pinched collar go with the fingers and come back', { skip: !folder && 'set HUMAN_BASES' }, async t => {
@@ -200,7 +161,7 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   for (let i = 0; i < hand.count; i++) if (hand.model.hinges[hand.link[i]]?.name === 'index_03') box.expandByPoint(new Vector3().fromArray(hand.posed, 3 * i));
   const { min, max } = box;
   for (let x = 0; x <= 1; x += .1) for (let z = 0; z <= 1.4; z += .1) for (let up = -.004; up < .007; up += .001) if (up > 0 || z > 1) spots.push(min.x + x * (max.x - min.x), max.y + up, min.z + z * (max.z - min.z));
-  meet(hand, [{ kind: 'spots', faces: [], points: spots, vertices: spots.slice(0, spots.length / 3).map((_, i) => i), cells: new Map(), seen: [] }], { p: new Vector3(), q: new Quaternion() }, 0, (part, gap) => inside.push(gap));
+  meet(hand, [{ kind: 'spots', faces: [], points: spots, vertices: spots.slice(0, spots.length / 3).map((_, i) => i), grid: { x0: 0, y0: 0, z0: 0, sx: 0, sy: 0, sz: 0, start: [0], list: [] }, seen: [] }], { p: new Vector3(), q: new Quaternion() }, 0, (part, gap) => inside.push(gap));
   assert.equal(inside.length, 0, 'points in front of a fingertip count as inside it');
   // Two touches on one hand: that hand stays until the second one has gone.
   const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;

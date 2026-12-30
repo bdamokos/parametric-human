@@ -7,7 +7,7 @@ import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './shared/helpers.mjs';
 import { turnFolds } from './shared/hinge-fold.mjs';
-import { anglesOf, handModel } from './shared/hand-model.mjs';
+import { anglesOf, handModel, looseFingers, wristExtension } from './shared/hand-model.mjs';
 import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
 import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
@@ -65,6 +65,8 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   return frames;
 }
 
+// How a hanging hand stands on its forearm.
+const hangingWrist = sign => chain(turn(X, hang.wrist), turn(Y, sign * hang.hand));
 // A free arm drops from a leaning chest. The shoulder carries it part of the
 // way and turns it with the trunk.
 function hangingArm(chest, s, sign, offset = {}) {
@@ -72,7 +74,7 @@ function hangingArm(chest, s, sign, offset = {}) {
   const { ['shoulder_' + s]: shoulder = {}, ['elbow_' + s]: elbow = {}, ['wrist_' + s]: wrist } = offset;
   const upperarm = chain(blend(chest, plumb, .8), ball(shoulder, sign), turn(Z, sign * hang.abduct), turn(X, hang.back), turn(Y, -sign * hang.roll));
   const lowerarm = chain(upperarm, turn(X, -hang.flex), rx(-(elbow.flex ?? 0)), turn(Y, sign * hang.supinate));
-  const hand = chain(lowerarm, wristTurn(wrist, sign), turn(X, hang.wrist), turn(Y, sign * hang.hand));
+  const hand = chain(lowerarm, wristTurn(wrist, sign), hangingWrist(sign));
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
@@ -139,6 +141,22 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     const { model, angles: hung } = hands[i];
     if (!model) return;
     model.solve(anglesOf(model, angles, hung));
+    for (const { bone, local } of model.hinges) bone.quaternion.copy(local);
+  }
+
+  // How far controls bend a wrist back from `rest`, in radians. How the palm
+  // faces decides which of them do: beside the thigh it is `abduct`.
+  const palms = sides.map(([s], i) => hands[i].model?.palm.normal.clone().applyQuaternion(bind['hand_' + s].q));
+  function bentBack(i, { flex = 0, abduct = 0, twist = 0 } = {}, rest = new Quaternion()) {
+    if (!(flex || abduct) || !palms[i]) return 0;
+    const turned = chain(wristTurn({ flex, abduct, twist }, sides[i][1]), rest);
+    return wristExtension(DOWN, palms[i], turned) - wristExtension(DOWN, palms[i], rest);
+  }
+  // Loose fingers follow the wrist, from the hand as it hangs or from the bind pose.
+  function loosen(i, back, values) {
+    if (!back) return;
+    const { model } = hands[i];
+    model.solve(looseFingers(model, values, back));
     for (const { bone, local } of model.hinges) bone.quaternion.copy(local);
   }
 
@@ -226,9 +244,14 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
       const name = s === 'l' ? 'left' : 'right';
-      if (!free[name]) return;
-      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[name]));
+      if (!free[name]) {
+        if (!entry.fingers?.[name]) loosen(i, bentBack(i, joints['wrist_' + s]), hands[i].model?.rest);
+        return;
+      }
+      const offset = entry.armOffset?.[name];
+      Object.assign(frames, hangingArm(chest, s, sign, offset));
       for (const [bone, q] of hands[i].turns) bone.quaternion.copy(q);
+      if (!entry.fingers?.[name]) loosen(i, bentBack(i, offset?.['wrist_' + s], hangingWrist(sign)), hands[i].angles);
     });
     for (const [side, angles] of Object.entries(entry.fingers ?? {})) curl(side, angles);
     // `bend` leans the lower spine to one side while the chest stays as it is.
@@ -238,7 +261,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     for (const [s] of sides) {
       const { lift, protract } = joints['clavicle_' + s] ?? {}, side = s === 'l' ? 'left' : 'right', push = entry.handForce?.[side];
       const controls = girdle.controls[s] = {
-        lift, protract, dominant: entry.dominantHand === side,
+        lift, protract, dominant: entry.dominantHand === side, axial: joints['shoulder_' + s]?.twist,
         force: push && new Vector3().fromArray(push).applyQuaternion(chain(world, chest).invert()),
       };
       girdle.pose(s, toChest.clone().multiply(frames['upperarm_' + s]), controls);
@@ -276,6 +299,8 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     place(names[0], arm);
     place(names[1], forearm);
     place(names[2], chain(forearm, rz(ease(wrist.abduct) * sign), rx(-ease(wrist.flex)), ry(ease(wrist.twist) * sign), lowerarm.clone().invert(), hand));
+    const i = s === 'l' ? 0 : 1, back = bentBack(i, { flex: ease(wrist.flex), abduct: ease(wrist.abduct), twist: ease(wrist.twist) });
+    if (back) loosen(i, back, hands[i].model.measure());
   }
 
   // Sample the skinned armhole, then follow the corrected swing.

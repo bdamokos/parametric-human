@@ -2,6 +2,8 @@
 
 `createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, a hat, a scarf, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles: the hand takes the nearest free spot, above them if there is one. Skin and cloth give a little, hair lies flat, and eyes, head and trunk come to meet the hand.
 
+For a chin held in thought or a hand on the heart, [landmark contact](landmark-contact.md) picks the hand for you.
+
 ```js
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';

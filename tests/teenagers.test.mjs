@@ -138,7 +138,7 @@ for (const id of teenBases) {
   const [years, sex] = id.split('_'), age = Number(years);
   test('at ' + years + ' a ' + sex + ' teenager is dressed, and nothing else can be asked for', { skip: without(id) }, async () => {
     const base = await loadChild(file(id)), path = file(id);
-    for (const recipe of [{ outfit: 'none' }, { wardrobe: [] }, { morphs: {} }, { build: 1 }, { age: 16 }, { accessories: [] },
+    for (const recipe of [{ outfit: 'none' }, { wardrobe: [] }, { morphs: {} }, { build: 1 }, { age: 16 }, { age: 70 }, { ageing: { sag: .5 } }, { age: 70, ageing: {} }, { accessories: [] },
       { heightScale: 1 }, { chest: .5 }, { navel: .5 }, { plugins: [] }, { colors: { skin: '#ffffff' } }]) {
       assert.throws(() => assembleChild(base, recipe), Error, JSON.stringify(recipe));
     }

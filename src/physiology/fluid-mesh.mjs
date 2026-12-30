@@ -135,7 +135,17 @@ function material(wet, clear = false, haze = false, dark = false) {
         gl_FragColor = vec4((body * totalDiffuse + light) / max(shown, 1e-4), shown);`);
   };
   own.customProgramCacheKey = () => ['fluid', wet, clear, haze, dark].join('-');
+  // Whatever a group round it was hung on since, and for copies of the mesh too.
+  own.onBeforeRender = (renderer, scene, camera, geometry, mesh) => adultParents(mesh, WHAT);
   return own;
+}
+
+// A liquid that is put on a figure under age comes off again at once.
+function offTheYoung({ target }) {
+  try { adultParents(target, WHAT); } catch (error) {
+    target.removeFromParent();
+    throw error;
+  }
 }
 
 // How far round from its lowest point the skin holds a hanging drop, in radians.
@@ -159,6 +169,7 @@ function lookOf(fluid) {
 export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, most = 160000, relief = 1 } = {}) {
   const object = new Group(), look = lookOf(plan.fluid), clear = !plan.fluid.look && plan.fluid.cloud < .2, films = [], cleanup = [];
   object.name = 'Fluid';
+  object.addEventListener('added', offTheYoung);
   const add = (mesh, name) => {
     mesh.name = name;
     mesh.frustumCulled = false;
@@ -166,6 +177,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     mesh.renderOrder = name === 'Fluid_film' ? 0 : 1;
     mesh.receiveShadow = !clear && !plan.mist && name === 'Fluid_film';
     mesh.castShadow = !clear && !plan.mist && name !== 'Fluid_film';
+    mesh.addEventListener('added', offTheYoung);
     object.add(mesh);
     cleanup.push(() => {
       mesh.geometry.dispose();

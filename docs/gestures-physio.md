@@ -1,6 +1,6 @@
 # Yawns, coughs and other gestures of the body
 
-`planGesture` lays a yawn, a cough, a sneeze, a stretch or rubbed eyes over any pose, standing or seated.
+`planGesture` lays a yawn, a cough, a sneeze, a stretch or rubbed eyes over any pose of an adult, standing or seated.
 
 ```js
 import { planGesture } from 'parametric-human/solvers/gestures-physio';
@@ -20,6 +20,8 @@ human.setPose(yawn.pose(2.4)); // any second, in any order
 | `pose` | The [pose entry](../CONTRACT.md#pose-entries) underneath, or a function of time. Default: the one on show |
 
 The result has `duration`, `events` (named moments in seconds) and `pose(t)`. Before the start and after `duration` the pose is the one underneath. With a hand at the face it also has `reached`, which is `false` when the arm does not get there. Plan again after a change of clothes.
+
+The gestures are for adults. `planGesture` throws a `RangeError` for a child, a teenager or a baby, and their `setPose` refuses a pose that was planned for an adult, before anything on them moves.
 
 ## What happens
 

@@ -2,8 +2,9 @@
 // go back with it, which spreads the impact. Sources: docs/terrain-athletic.md.
 import { Quaternion, Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { G, REST, armKeys, createBody, holdBall, mix, track } from './athletic-body.mjs';
+import { REST, armKeys, createBody, holdBall, mix, track } from './athletic-body.mjs';
 import { launch } from './athletic-throw.mjs';
+import { EARTH_GRAVITY } from '../shared/gravity.mjs';
 import { finite, known, positive } from './vectors.mjs';
 
 const vector = (p, name) => new Vector3(...['x', 'y', 'z'].map(key => finite(p?.[key], name + '.' + key)));
@@ -18,13 +19,13 @@ export function createCatch(human, options = {}) {
   const radius = options.radius ?? (two ? .105 : .036);
   if (!(two ? radius >= .03 && radius <= .16 : radius >= .02 && radius <= .06)) throw new RangeError('Expected a ball radius from ' + (two ? '0.03 to 0.16' : '0.02 to 0.06') + ' m');
   if (!(finite(start, 'start') >= .25)) throw new RangeError('Expected the ball to leave at 0.25 s or later');
-  const body = createBody(human, { position, yaw, terrain }), { L } = body, main = two ? 'left' : hands, k = main === 'left' ? 1 : -1;
+  const body = createBody(human, { position, yaw, terrain }), { L, g } = body, main = two ? 'left' : hands, k = main === 'left' ? 1 : -1;
   const at = options.at ? vector(options.at, 'at') : two ? body.local(0, 1.45, .62) : body.local(.3 * k, 1.58, .46);
-  const from = options.from ? vector(options.from, 'from') : body.local(0, 1.6, 6.5), speed = positive(options.speed ?? (two ? 8 : 9), 'speed');
-  const shot = launch(at.clone().sub(from), speed);
+  const from = options.from ? vector(options.from, 'from') : body.local(0, 1.6, 6.5), speed = positive(options.speed ?? (two ? 8 : 9) * Math.sqrt(Math.max(1, g / EARTH_GRAVITY)), 'speed');
+  const shot = launch(at.clone().sub(from), speed, g);
   if (!shot) throw new RangeError('A ball at ' + speed + ' m/s does not get there');
   if (shot.flight < .3) throw new RangeError('The ball arrives after ' + shot.flight.toFixed(2) + ' s. Nobody reacts in less than 0.3 s');
-  const arrival = start + shot.flight, coming = shot.velocity.clone().add(v(0, -G * shot.flight, 0)), pace = coming.length(), along = coming.clone().normalize();
+  const arrival = start + shot.flight, coming = shot.velocity.clone().add(v(0, -g * shot.flight, 0)), pace = coming.length(), along = coming.clone().normalize();
 
   // Where things are for the figure itself.
   const inverse = body.facing.clone().invert(), own = p => p.clone().sub(body.origin).applyQuaternion(inverse).divideScalar(L), world = p => p.applyQuaternion(body.facing).normalize();
@@ -47,7 +48,7 @@ export function createCatch(human, options = {}) {
   const ballAtTime = t => {
     if (t >= arrival) return rideAt(t);
     const s = Math.max(0, t - start);
-    return from.clone().addScaledVector(shot.velocity, s).add(v(0, -.5 * G * s * s, 0));
+    return from.clone().addScaledVector(shot.velocity, s).add(v(0, -.5 * g * s * s, 0));
   };
   // Which way each palm faces, for a ball that arrives high or low, and at rest.
   const side = (hand, t) => {

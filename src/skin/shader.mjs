@@ -62,7 +62,7 @@ const opening = `
 uniform vec4 skinGive;
 vec2 skinOpen(vec2 press, vec2 lasting) {
   vec2 fold = smoothstep(skinGive.xx, skinGive.yy, press);
-  return min(vec2(1.25), lasting * exp(-9.0 * max(vec2(0.0), -press)) + (1.0 - 0.6 * lasting) * skinGive.z * fold);
+  return min(vec2(1.25 + 0.5 * skinGive.w), (1.0 + skinGive.w) * lasting * exp(-9.0 * max(vec2(0.0), -press)) + (1.0 - 0.6 * lasting) * skinGive.z * fold);
 }
 `;
 
@@ -73,8 +73,8 @@ varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack
 uniform vec2 skinAge;
 // Slopes of the creases, and above them their heights. Freckles, moles and patches, then the slopes of the grain and its pits.
 uniform sampler2D skinCrease, skinPattern;
-uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
-vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup;
+uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed, skinCloud; uniform vec2 skinShow; uniform float skinGradient;
+vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup, skinLost = 0.0;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
 vec2 skinOnto(vec3 p, int axis) { return axis == 0 ? p.yz : axis == 1 ? p.zx : p.xy; }
@@ -126,9 +126,13 @@ vec4 skinMarks(SkinSides s) {
     return texture(skinPattern, s.a);
   #endif
 }
+// Slopes add up as the square of alpha, which is the fourth power of roughness (Olano and Baker 2010).
+float skinRough(float rough, float slopes) { return sqrt(sqrt(min(1.0, pow4(rough) + slopes))); }
 vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
   vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx);
   float det = dot(sx, r1) * side;
+  // Inside a fold the shaded normal may lean far away from the face, and there any rise would turn the light over.
+  rise *= smoothstep(0.0, 0.35, abs(det) / max(1e-20, length(cross(sx, sy))));
   return normalize(abs(det) * n - sign(det) * (rise.x * r1 + rise.y * r2));
 }
 `;
@@ -172,10 +176,10 @@ vec2 sheenAt(vec3 at) {
 const hand = `
 float skinHand(vec2 at) {
   float u = at.x, v = at.y, scale = 1.0 / mix(0.36, 1.0, clamp(v, 0.0, 1.0));
-  float ends = smoothstep(0.02, 0.35, v) * smoothstep(1.02, 0.86, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
+  float ends = smoothstep(0.02, 0.35, v) * smoothstep(0.98, 0.78, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
   float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
-  float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
-  return 0.70 * tendon - 0.9 * hollow;
+  float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(0.96, 0.72, v) * inside;
+  return 1.1 * tendon - 1.6 * hollow;
 }
 `;
 
@@ -229,7 +233,7 @@ const pigment = `
   SkinSides sides = skinSides(${f(MARKS)}, skinSeed, placeX, placeY);
   vec4 marks = skinMarks(sides);
   vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.4), marks.xy) * step(0.001, skinShow);
-  float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
+  float melanin = seen.x * skinLook.x + seen.y * skinLook.y, uneven = (marks.z - 0.5) * skinLook.z;
   blood += (marks.w - 0.5) * skinLook.w;
   skinPatch = marks.z + marks.w - 1.0;
   #ifdef SKIN_OWN
@@ -244,7 +248,7 @@ const pigment = `
     float from = 0.68 - 0.56 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
     melanin += (0.32 + 0.5 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
-  diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
+  diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - uneven * skinCloud - blood * ${v3(BLOOD)});
 }
 `;
 
@@ -359,9 +363,8 @@ const relief = `
       skinPit = (1.0 - lost) * min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
     // Mean squared slopes of the pore and groove maps. Relief too small
-    // for a pixel spreads the highlight instead.
-    float spread = lost * dot(amount * amount, vec2(0.0033, 0.0053));
-    roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
+    // for a pixel spreads the highlight instead: 0.19 mm hide half of it.
+    skinLost = dot(amount * amount, vec2(0.0033, 0.0053)) * pixel * pixel / (pixel * pixel + 0.036);
   #endif
   normal = skinTurn(-vViewPosition, normal, rise, faceDirection);
 }
@@ -383,6 +386,7 @@ const gloss = `
     skinCoat = sheen.y;
     roughnessFactor = clamp(mix(roughnessFactor + sheen.x, 0.15, skinCoat * (2.0 - skinCoat)), 0.12, 1.0);
   #endif
+  roughnessFactor = skinRough(roughnessFactor, skinLost);
 }
 `;
 
@@ -397,7 +401,7 @@ const lit = `
     reflectedLight.directDiffuse += (inside * directLight.color + through * skinBehind) * diffuseBRDF * (1.0 - F);
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
-    film.roughness = max(0.2, material.roughness * 0.62);
+    film.roughness = max(0.2, skinRough(0.62 * sqrt(sqrt(max(0.0, pow4(material.roughness) - skinLost))), skinLost));
     reflectedLight.directSpecular += irradiance * (0.13 - skinCalm) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
     #ifdef SKIN_SHEENS
       film.roughness = 0.14;

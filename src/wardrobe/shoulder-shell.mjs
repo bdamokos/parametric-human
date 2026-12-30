@@ -11,21 +11,29 @@ import { crewOf } from '../shared/crew.mjs';
 // give    how much longer it gets under tension
 // spring  how firmly it goes back to its length before that
 // squash  how firmly it keeps its length when pushed together
+// relaxedSquash  the same for wool before the raised arm draws its canvas taut
 // fold    how near two stitches either side of a third may come, as a share
 //         of their distance in the cut, and firm how strongly it insists
 // thick   what is sewn behind its outer face
 // gap     how near two folds may lie
 // puff    how much the filling pushes it out while the arm goes up
-const cloth = values => ({ give: .02, spring: 0, squash: .5, fold: .9, firm: .2, thick: .006, gap: .014, puff: 1, ...values });
+// carried how much of the weight under the arm the lining takes
+// drag    how high the folds stand that run out from the armpit
+const cloth = values => ({ give: .02, spring: 0, squash: .5, fold: .9, firm: .2, thick: .006, gap: .014, puff: 1, carried: 0, drag: 0, ...values });
 const shirting = cloth({ give: .015, squash: .5, fold: .8, firm: .08, thick: .003, gap: .011 });
 const knit = cloth({ give: .16, spring: .15, squash: .22, fold: .93, firm: .3, thick: .005, gap: .013 });
 const suiting = cloth({ fold: .9, firm: .2, thick: .008 });
-const melton = cloth({ give: .015, fold: .95, firm: .45, thick: .011, gap: .018 });
+const melton = cloth({ give: .015, relaxedSquash: .32, fold: .95, firm: .45, thick: .011, gap: .018 });
 const quilt = cloth({ give: .015, squash: .4, fold: .92, firm: .3, thick: .014, gap: .020, puff: 3 });
 const denim = cloth({ give: .01, fold: .88, firm: .2, thick: .005 });
 const cloths = { oxford: shirting, crepe: shirting, satin: shirting, linen: shirting, cotton: knit, pique: knit, knit, rib: knit, wool: knit,
   cashmere: knit, fleece: knit, hopsack: suiting, tweed: suiting, twill: suiting, canvas: denim, melton, denim, leather: denim, nylon: shirting };
-export const shoulderCloth = ({ weave, slot }) => slot === 'outerwear' && weave === 'nylon' ? quilt : cloths[weave] ?? cloth();
+// A sewn coat has a lining and an interfaced armhole, which carry the weight of the side panel, and folds in drags.
+const drags = new Map([suiting, melton, denim].map(own => [own, { ...own, carried: 1, drag: .008 }]));
+export function shoulderCloth({ weave, slot, setIn }) {
+  const own = slot === 'outerwear' && weave === 'nylon' ? quilt : cloths[weave] ?? cloth();
+  return setIn && drags.get(own) || own;
+}
 
 export function shoulderWork() {
   const { sqrt, hypot, floor, min, max, abs, exp } = Math;
@@ -129,12 +137,14 @@ export function shoulderWork() {
   // body the skin it was cut over, lift how much of the rise of the armpit each
   // stitch of the side panel shares, worn the room for what is under it, and
   // high how far lapels and pockets stand up from it, which a sleeve minds.
-  // patches lists the stitches under each crest or pocket, which stiffens them.
-  function shoulderShell({ points, patches, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric }) {
+  // patches lists the stitches under each crest or pocket, which stiffens them, and
+  // armhole those along its seam, one after the other all the way round.
+  // sewn marks the seam round the armhole of a lined coat.
+  function shoulderShell({ points, patches, armhole, index, skin, hold, collar, lift, worn, high, sleeve, body, fabric, sewn }) {
     // A stitch that is held yields less to its neighbours.
     const count = points.length, size = count / 3, carry = skinned(skin, [...hold.keys()]), flesh = skinned(body.skin, Array.from({ length: body.points.length / 3 }, (_, n) => n));
     const free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
-    const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
+    const { edges, ends, limits: pattern } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
     // Pair each stitch with the skin under it, and keep the room it was cut
     // with up to the thickness of its layers.
     const under = new Int32Array(size), room = new Float64Array(size);
@@ -170,6 +180,16 @@ export function shoulderWork() {
     const far = (n, m) => hypot(points[3 * n] - points[3 * m], points[3 * n + 1] - points[3 * m + 1], points[3 * n + 2] - points[3 * m + 2]);
     const seam = [...hold.keys()].filter(n => beside[n].some(m => sleeve[m] !== sleeve[n])), heights = seam.map(n => points[3 * n + 1]), foot = heights.reduce((a, b) => min(a, b), 9), tall = heights.reduce((a, b) => max(a, b), -9) - foot;
   const beneath = Float64Array.from(hold, (_, n) => (1 - smoothstep(seam.reduce((d, m) => min(d, far(n, m)), 1), .03, .08)) * (1 - smoothstep(points[3 * n + 1] - foot, .4 * tall, .7 * tall)));
+    const weight = Float64Array.from(hold, (_, n) => 1 - fabric.carried * (1 - smoothstep(points[3 * n + 1] - foot, .25 * tall, .7 * tall)) * (sleeve[n] || smoothstep(points[3 * n + 1] - foot, -.14, -.04)));
+    const crown = Float64Array.from(hold, (h, n) => (1 - h) * (1 - smoothstep(seam.reduce((d, m) => min(d, far(n, m)), 1), .05, .11)) * smoothstep(points[3 * n + 1] - foot, .6 * tall, .85 * tall));
+    // The stitches that follow the lower half of that seam, and how much each of
+    // those on it counts for them.
+    const along = armhole.length ? [...hold.keys()].flatMap(n => {
+      const d = armhole.map(m => far(n, m)), least = d.reduce((a, b) => min(a, b)), all = free[n] ? 1 - smoothstep(least, 0, .07) : 0;
+      if (!all) return [];
+      const near = d.map(v => 1 / (v + 1e-4) ** 2), sum = near.reduce((a, b) => a + b);
+      return [{ n, all, share: near.map(v => v / sum) }];
+    }) : [];
     // Taut cloth hangs from the armpit. A pull travels one stitch at a time in
     // the loop below, so raise the side panel as a whole.
     const panel = [...lift.keys()].filter(n => lift[n] > 0), crest = panel.filter(n => lift[n] > .999);
@@ -199,7 +219,15 @@ export function shoulderWork() {
 
     // Gives the sheet and how far along the path the arm came. Where the cloth
     // finds no room there, it takes the last stage before that leaves some.
-    return function* solve(path) {
+    return function* solve(path, rise = 1) {
+      // The crown can compress until the canvas takes the strain of an
+      // overhead reach. Keep the resistance to sharp folds throughout.
+      let limits = pattern;
+      if (fabric.relaxedSquash && rise < .6) {
+        const slack = (1 - smoothstep(rise, .16, .6)) * (1 - fabric.relaxedSquash / fabric.squash);
+        limits = pattern.slice();
+        for (let k = 4; k < 9 * edges; k += 9) limits[k] *= 1 - slack;
+      }
       const now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
       const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice(), turns = stiff.map(() => [0, 0, 0, 1]);
       const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
@@ -286,7 +314,7 @@ export function shoulderWork() {
         const puff = falling ? 0 : 5e-4 * fabric.puff;
         for (let n = 0, i = 0; n < size; n++, i += 3) {
           for (let a = 0; a < 3; a++) {
-            if (free[n] && falling) now[i + a] += clamp(drag * speed[i + a], -most, most) - (a === 1 ? g : 0);
+            if (free[n] && falling) now[i + a] += clamp(drag * speed[i + a], -most, most) - (a === 1 ? g * weight[n] : 0);
             if (free[n]) now[i + a] += puff * normal[i + a];
             now[i + a] += pull[n] * (home[i + a] - now[i + a]);
           }
@@ -360,6 +388,84 @@ export function shoulderWork() {
         }
         clear(true, false);
       }
+      // Sewn to a lining, the seam runs round the armpit in one bow: draw it along the cloth, and the cloth round it with it.
+      function bow() {
+        const mean = new Float64Array(count), ring = [...sewn.keys()].filter(n => sewn[n]);
+        for (let pass = 0; pass < 12; pass++) {
+          face(now, index, normal);
+          mean.fill(0);
+          for (const n of ring) if (beneath[n] && free[n]) {
+            const line = beside[n].filter(m => sewn[m]), i = 3 * n;
+            if (line.length < 2) continue;
+            for (const m of line) for (let a = 0; a < 3; a++) mean[i + a] += .5 * beneath[n] * (now[3 * m + a] - now[i + a]) / line.length;
+            const out = mean[i] * normal[i] + mean[i + 1] * normal[i + 1] + mean[i + 2] * normal[i + 2];
+            for (let a = 0; a < 3; a++) mean[i + a] -= out * normal[i + a];
+          }
+          for (let wide = 0; wide < 3; wide++) for (let n = 0, i = 0; n < size; n++, i += 3) if (!sewn[n] && free[n]) for (let a = 0; a < 3; a++) {
+            let sum = 0;
+            for (const m of beside[n]) sum += mean[3 * m + a];
+            mean[i + a] = .95 * sum / beside[n].length;
+          }
+          for (let i = 0; i < count; i++) now[i] += mean[i];
+        }
+        clear(true, false);
+      }
+      // Its canvas draws the head of the sleeve flat where the arm pushes the cloth together.
+      function press() {
+        const mean = new Float64Array(count);
+        let slack = new Float64Array(size);
+        for (let e = 0; e < edges; e++) {
+          const a = ends[2 * e], b = ends[2 * e + 1], short = 1 - smoothstep(sqrt(((now[b] - now[a]) ** 2 + (now[b + 1] - now[a + 1]) ** 2 + (now[b + 2] - now[a + 2]) ** 2) / limits[9 * e + 1]), .75, .97);
+          for (const n of [a / 3, b / 3]) slack[n] = max(slack[n], short);
+        }
+        for (let wide = 0; wide < 3; wide++) slack = slack.map((own, n) => (own + beside[n].reduce((sum, m) => sum + slack[m], 0)) / (1 + beside[n].length));
+        for (let pass = 0; pass < 24; pass++) {
+          mean.fill(0);
+          for (let n = 0; n < size; n++) if (crown[n] && free[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += (now[3 * m + a] - now[3 * n + a]) / beside[n].length;
+          for (let i = 0; i < count; i++) { const n = floor(i / 3); now[i] += .5 * min(1, 2 * slack[n]) * crown[n] * mean[i]; }
+          if (pass % 4 === 3) clear(true, false);
+        }
+      }
+      // The front, the back, the side and the sleeve all meet in one stitch at the
+      // bottom of the armhole, which the pull draws to a point. The seam goes round
+      // there in a curve: slide it along the cloth, with what lies beside it. Where
+      // that takes the cloth through itself, go less far.
+      function* round() {
+        const far = new Float64Array(size).fill(1);
+        for (let slide = 0; slide < 3; slide++) {
+          const flat = now.slice();
+          curve();
+          const bent = now.slice();
+          for (let again = 0; ; again++) {
+            const crossed = yield* tangled(now, index);
+            if (!crossed.size) break;
+            if (again === 4) { now.set(flat); return; }
+            for (let ring = 0; ring < 2; ring++) for (const n of [...crossed]) for (const m of beside[n]) crossed.add(m);
+            for (const n of crossed) far[n] *= .5;
+            for (let i = 0; i < count; i++) now[i] = flat[i] + far[floor(i / 3)] * (bent[i] - flat[i]);
+          }
+        }
+      }
+      function curve() {
+        const long = armhole.length, line = new Float64Array(3 * long), next = new Float64Array(3 * long);
+        armhole.forEach((n, r) => { for (let a = 0; a < 3; a++) line[3 * r + a] = now[3 * n + a]; });
+        for (let pass = 0; pass < 4; pass++) {
+          for (let r = 0; r < long; r++) for (let a = 0; a < 3; a++) {
+            const p = line[3 * r + a];
+            next[3 * r + a] = p + .5 * beneath[armhole[r]] * ((line[3 * ((r + 1) % long) + a] + line[3 * ((r + long - 1) % long) + a]) / 2 - p);
+          }
+          line.set(next);
+        }
+        armhole.forEach((n, r) => { for (let a = 0; a < 3; a++) line[3 * r + a] -= now[3 * n + a]; });
+        face(now, index, normal);
+        for (const { n, share, all } of along) {
+          const i = 3 * n;
+          let x = 0, y = 0, z = 0;
+          for (let r = 0; r < long; r++) { x += share[r] * line[3 * r]; y += share[r] * line[3 * r + 1]; z += share[r] * line[3 * r + 2]; }
+          const off = x * normal[i] + y * normal[i + 1] + z * normal[i + 2], much = all * (1 - hold[n]);
+          now[i] += much * (x - off * normal[i]); now[i + 1] += much * (y - off * normal[i + 1]); now[i + 2] += much * (z - off * normal[i + 2]);
+        }
+      }
       const kept = [];
       for (let k = 0; k < raise; k++) {
         step(k);
@@ -381,7 +487,26 @@ export function shoulderWork() {
         }
         brace(now, turns, .8);
         even(10);
-        if ((yield* clean()) || !kept.length) return { shape: now, part };
+        if (!(yield* clean()) && kept.length) continue;
+        if (fabric.carried) {
+          press();
+          // Where the sheet would meet itself it goes less far, and a little further each time.
+          for (let turn = 0; turn < 6; turn++) {
+            const from = now.slice(), much = new Float64Array(size).fill(1);
+            bow();
+            const to = now.slice();
+            for (let round = 0; round < 9; round++) {
+              const crossed = yield* tangled(now, index);
+              if (!crossed.size) break;
+              for (const n of crossed) much[n] = 0;
+              for (let ring = 0; ring < 8; ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) much[n] = min(much[n], much[m] + .2);
+              for (let i = 0; i < count; i++) now[i] = from[i] + (round < 8 && smoothstep(much[floor(i / 3)], 0, 1)) * (to[i] - from[i]);
+              yield;
+            }
+          }
+        }
+        if (armhole.length) yield* round();
+        return { shape: now, part };
       }
     };
   }
@@ -475,8 +600,8 @@ export function shoulderWork() {
     return out;
   }
   // One turn of the arm in one go, with the joints at each step of the way.
-  function solve({ sheet, frames }) {
-    const turn = shoulderShell(sheet)(part => frames[part * raise - 1]);
+  function solve({ sheet, frames, rise }) {
+    const turn = shoulderShell(sheet)(part => frames[part * raise - 1], rise);
     let step;
     do step = turn.next(); while (!step.done);
     return step.value;

@@ -3,7 +3,7 @@
 // a second after the one below it. Sources: docs/terrain-athletic.md.
 import { Quaternion, Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { G, REST, armKeys, ballAt, createBody, holdBall, mirrorFrame, track } from './athletic-body.mjs';
+import { REST, armKeys, ballAt, createBody, holdBall, mirrorFrame, track } from './athletic-body.mjs';
 import { finite, handSide, known, positive } from './vectors.mjs';
 
 // Both hands round the ball in front of the breastbone.
@@ -72,15 +72,16 @@ function pacing(tempo, middle) {
   } };
 }
 
-// The launch that reaches `way` (metres, from the hand) at `speed`: the flat arc.
-export function launch(way, speed) {
-  const far = Math.hypot(way.x, way.z), s2 = speed * speed, root = s2 * s2 - G * (G * far * far + 2 * way.y * s2);
+// The launch that reaches `way` (metres, from the hand) at `speed` under the
+// gravity `g`: the flat arc, and a straight line without weight.
+export function launch(way, speed, g) {
+  const far = Math.hypot(way.x, way.z), s2 = speed * speed, root = s2 * s2 - g * (g * far * far + 2 * way.y * s2);
   if (root < 0) return null;
-  const angle = Math.atan2(s2 - Math.sqrt(root), G * far), heading = Math.atan2(way.x, way.z);
+  const angle = g ? Math.atan2(s2 - Math.sqrt(root), g * far) : Math.atan2(way.y, far), heading = Math.atan2(way.x, way.z);
   return { angle, velocity: new Vector3(Math.sin(heading) * Math.cos(angle), Math.sin(angle), Math.cos(heading) * Math.cos(angle)).multiplyScalar(speed), flight: far / (speed * Math.cos(angle)) };
 }
 // The least speed that gets there at all.
-const least = way => Math.sqrt(G * (way.y + way.length()));
+const least = (way, g) => Math.sqrt(g * (way.y + way.length()));
 
 export function createThrow(human, options = {}) {
   known(options, ['style', 'hand', 'target', 'speed', 'radius', 'position', 'yaw', 'terrain'], 'A throw');
@@ -88,7 +89,7 @@ export function createThrow(human, options = {}) {
   if (!plan) throw new RangeError('Unknown throw ' + style + '. Expected one of: ' + Object.keys(STYLES).join(', '));
   handSide(hand);
   if (!(radius >= .02 && radius <= .06)) throw new RangeError('Expected a ball radius from 0.02 to 0.06 m for one hand');
-  const body = createBody(human, { position, yaw, terrain }), { L } = body, mirror = hand === 'left', free = mirror ? 'right' : 'left';
+  const body = createBody(human, { position, yaw, terrain }), { L, g } = body, mirror = hand === 'left', free = mirror ? 'right' : 'left';
   const target = options.target ? new Vector3(finite(options.target.x, 'target.x'), finite(options.target.y, 'target.y'), finite(options.target.z, 'target.z'))
     : body.local(0, style === 'overhand' ? 1.45 : 1.3, style === 'overhand' ? 9 : 5);
   const centre = holdBall(body, hand, radius, { far: style === 'overhand' ? 1.06 : 1 });
@@ -120,9 +121,9 @@ export function createThrow(human, options = {}) {
   for (let round = 0; round < 16; round++) {
     from = ball(loosed);
     const way = target.clone().sub(from);
-    if (!speed) speed = Math.max(plan.speed, 1.12 * least(way));
-    shot = launch(way, speed);
-    if (!shot) throw new RangeError('A throw at ' + speed + ' m/s does not reach the target. It takes at least ' + least(way).toFixed(1) + ' m/s');
+    if (!speed) speed = Math.max(plan.speed, 1.12 * least(way, g));
+    shot = launch(way, speed, g);
+    if (!shot) throw new RangeError('A throw at ' + speed + ' m/s does not reach the target. It takes at least ' + least(way, g).toFixed(1) + ' m/s');
     const rise = v => Math.atan2(v.y, Math.hypot(v.x, v.z)) - shot.angle, down = style === 'overhand' ? 1 : -1;
     let [lo, hi] = plan.release;
     // Overhand the hand comes over and down, underhand it swings up.
@@ -135,7 +136,7 @@ export function createThrow(human, options = {}) {
     if (Math.abs(off) < .004 && Math.abs(now.length() / speed - 1) < .01 && round) break;
   }
   from = ball(loosed);
-  shot = launch(target.clone().sub(from), speed);
+  shot = launch(target.clone().sub(from), speed, g);
   const velocity = shot.velocity, handSpeed = speedAt(loosed), pace = pacing(tempo, loosed), release = pace.at(loosed), duration = pace.at(plan.end);
   const spin = new Vector3(1, 0, 0).applyQuaternion(body.facing).multiplyScalar(style === 'overhand' ? -28 : 9);
   let turnAtRelease = null, disposed = false;
@@ -147,7 +148,7 @@ export function createThrow(human, options = {}) {
     if (disposed || human.disposed) throw new Error('The throw is disposed');
     const t = clamp(finite(seconds, 'seconds'), 0, duration), after = seconds - release, u = pace.back(t);
     const state = body.pose(frameAt(u)), held = after <= 0;
-    const at = held ? ballAt(body, hand, centre) : from.clone().addScaledVector(velocity, after).add(new Vector3(0, -.5 * G * after * after, 0));
+    const at = held ? ballAt(body, hand, centre) : from.clone().addScaledVector(velocity, after).add(new Vector3(0, -.5 * g * after * after, 0));
     const turn = held ? turnOf() : turnAtRelease.clone().premultiply(new Quaternion().setFromAxisAngle(spin.clone().normalize(), spin.length() * after));
     const away = after > shot.flight;
     body.finish({ target: (away ? target : u < loosed - .1 ? target : at).toArray(), weight: 1 });

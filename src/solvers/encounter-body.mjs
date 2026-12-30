@@ -1,12 +1,14 @@
 // What two standing people need for something they do together: a body with
 // idle life whose arms go somewhere and come back, and a look at the other.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { easyElbow } from './easy-arm.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { createIdleLife } from './idle-life.mjs';
+import { REST } from './standing.mjs';
 import { planStanding } from './ways-to-stand.mjs';
 
 const { clamp, lerp } = MathUtils, DEG = Math.PI / 180;
@@ -33,7 +35,7 @@ export function facing(at = {}, distance) {
 export function checkPair(a, b, adult) {
   for (const human of [a, b]) if (!human?.skeleton || !human.setPose) throw new TypeError('Expected two figures from assembleHuman');
   if (a === b) throw new TypeError('Expected two different figures');
-  if (adult && [a, b].some(({ meta }) => meta?.stage !== 'adult')) throw new RangeError(adult + ' is for adult figures only');
+  if (adult) for (const human of [a, b]) adultsOnly(human, adult);
 }
 
 export const lengthOfArm = ({ bones }, side) => {
@@ -41,9 +43,11 @@ export const lengthOfArm = ({ bones }, side) => {
   return shoulder.distanceTo(elbow) + elbow.distanceTo(hand);
 };
 
-// Somebody who stands on a spot { x, z, yaw } in a way of their own.
+// Somebody who stands on a spot { x, z, yaw } in a way of their own. The hips are
+// over the spot. The feet are a little behind it, as people hang forward.
 export function createStander(human, { x, z, yaw }, { seed = 0, standing = planStanding(human, { seed, uses: 0 }) } = {}) {
-  const { bones, skeleton, setPose } = human, idle = createIdleLife({ seed, standing, way: 0, seekable: true }), root = { x, z, yaw }, drive = createHelperDriver(human);
+  const { legs } = standing, back = typeof legs === 'object' ? REST * (legs.thigh + legs.shank) : 0;
+  const { bones, skeleton, setPose } = human, idle = createIdleLife({ seed, standing, way: 0, seekable: true }), root = { x: x - back * Math.sin(yaw), z: z - back * Math.cos(yaw), yaw }, drive = createHelperDriver(human);
   const joints = side => [...chain.map(name => bones[name + '_' + side[0]]), ...fingers(side)];
   const fingers = side => DIGITS.flatMap(digit => handModel(skeleton, side).digits[digit].map(({ bone }) => bone));
   const eyes = () => bones.eye_l ? place(bones.eye_l).lerp(place(bones.eye_r), .5) : place(bones.head).add(new Vector3(0, .06, 0));

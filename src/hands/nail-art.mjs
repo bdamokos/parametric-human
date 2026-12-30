@@ -4,9 +4,11 @@
 // done to them.
 import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, RGBAFormat, SkinnedMesh, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
+import { showForce } from './nail-force.mjs';
 import { flatten, formOn, plateMesh, smooth } from './nail-forms.mjs';
 import { wearNails } from '../shared/nail-reach.mjs';
 import { describeNails, NAILS, readNails } from './nail-look.mjs';
@@ -324,8 +326,22 @@ export function* layPlates(figure, body, nails, { name, described, reach, yellow
   // Light passes a third of a millimetre of keratin and comes back pink.
   mesh.userData.film = { surface: { subsurface_weight: painted ? 0 : .35, subsurface_radius: .0012, specular_ior: 1.54 } };
   attachMesh(figure, mesh, { lod: 0 });
+  // Fingers press on what they hold, and the bed shows it through a clear plate.
+  const press = reach && isAdult(figure) && showForce(material, nails.map(nail => {
+    const { bed, form, flat, look } = nail, shown = plain ? drawn.find(({ digit, tone }) => digit === nail.digit && tone === nail.tone) : nail;
+    const on = (u, y) => place(shown, flat.at(u, y), false), line = u => on(u, form.natural(u) - .75 - GROWN[nail.digit]), [middle, end] = line(0), [side, back] = line(.7);
+    return { joint: bed.joint.hinge.index, bed: [on(0, form.root(0))[1], end, middle, (end - back) / (side - middle) ** 2],
+      seen: look.color || look.pictures ? 0 : look.built ? .35 : look.tip ? .5 : 1 };
+  }));
+  let pressed = false;
   return {
     mesh, seats: nails,
+    ...press && { update(entry) {
+      const forces = entry?.fingerForce;
+      if (!forces && !pressed) return;
+      pressed = Boolean(forces);
+      nails.forEach(({ name }, k) => press(k, forces?.[name.endsWith('_l') ? 'left' : 'right']?.[name.slice(0, -2)] ?? 0));
+    } },
     dispose() {
       mesh.removeFromParent();
       for (const resource of [map, normalMap, finish, material, geometry]) resource?.dispose();

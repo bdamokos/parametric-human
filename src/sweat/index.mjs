@@ -4,7 +4,6 @@
 import { Vector3 } from 'three';
 import { definePlugin } from '../plugins.mjs';
 import { finite } from '../math.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { amounts, ZONES } from '../skin/zones.mjs';
 import { wetness } from './rates.mjs';
 import { wetCloth } from './cloth.mjs';
@@ -45,7 +44,6 @@ export function readSweat(given = {}) {
 export const sweating = () => definePlugin({
   id: 'sweat', needs: ['skin'],
   install({ figure }) {
-    adultsOnly(figure, 'sweating');
     const uniforms = { skinSweat: { value: new Float32Array(ZONES.length) }, skinGlaze: { value: new Float32Array(ZONES.length) }, skinRunning: { value: 1 }, skinDrops: { value: new Vector3(1, 1, 0) }, skinArm: { value: new Vector3() } };
     let drawn = false, clothes;
     return {

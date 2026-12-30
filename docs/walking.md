@@ -24,6 +24,43 @@ function walk(seconds) {
 
 On an assembled figure the solver reads the sole of the shoe or bare foot the figure is wearing. Change shoes, scale or proportions, and plan again.
 
+## Carrying
+
+`carrying` leans the trunk over a load, so that the two together stay over the feet: `planFootsteps({ skeleton, targetPos, carrying: { share: .15 } })`. The lean comes in with the walk and goes out as it ends. The steps stay the same.
+
+| Field | Unit | Default | Meaning |
+| --- | --- | --- | --- |
+| `share` | – | 0 | Weight of the load as a share of body weight, 0 to 1 |
+| `behind` | m | 0.22 | How far the load lies behind the hips. A load in front is negative, such as −0.22 for a baby on the chest |
+| `above` | m | 0.3 | How far it lies above the hips |
+
+An array holds several loads. A [mood](#moods) that bends the trunk the same way shares its lean with the load: somebody tired under a pack of 30 % leans about 20°, less than the two leans added up.
+
+## Running on the level
+
+Set `gait: 'auto'` to let a route on firm, level ground accelerate from standing through a walk into a run and brake back to standing. Plan a straight route with room to build speed and slow down. If the route is too short to run or the requested pace is below the transition speed, the figure walks.
+
+```js
+const runningRoute = planFootsteps({
+  skeleton: human.skeleton,
+  targetPos: { x: 0, z: 20 },
+  gait: 'auto',
+  speed: 3.5,
+  strike: 'midfoot',
+});
+function move(seconds) {
+  return evaluateLocomotionPose(human.skeleton, runningRoute, seconds);
+}
+```
+
+- `speed` sets the cruise target in m/s. For a leg length of 0.82 m, 2.5 m/s is an easy jog, 3.5 m/s is a run and 4.5 m/s is the upper limit. Multiply these by `Math.sqrt(measureLegLength(skeleton) / .82)` for the same gait on a taller or shorter person. Omit `speed` for the scaled easy jog.
+- `strike` selects `'heel'`, `'midfoot'` or `'forefoot'`. The default is heel below the scaled equivalent of 3.35 m/s and midfoot above it. This default is an animation choice. Fukuchi et al. found no systematic change in strike pattern with speed in their runners.
+- The transition centres on Froude 0.5, about 2 m/s for a leg of 0.82 m. The overlapping contacts of a walk shorten until a gap opens between the trailing toe leaving the floor and the leading foot landing. Cadence, arm swing and posture change over the same steps.
+- On a running route, `route.steps` records each `lift`, `land` and `takeoff` in seconds. `route.flights` gives the open intervals between feet, as `{ from, to, step }`. During an interval `frame.airborne` is true and `frame.mass` follows a parabola under 9.81 m/s² of gravity. Mass is estimated from the posed body segments. `frame.feet[side].patch` gives `'heel'`, `'flat'` (midfoot), `'ball'` or `null`.
+- Running takes a route that faces straight ahead. Ground slopes, steps, loads, walking moods, mobility profiles and custom opening or closing stances belong to walking routes, and so does other [gravity](gravity.md). Use `assessRoute` on walking routes.
+
+The running curves use the shorter stance, loading dip and swing-knee timing described by [Novacheck (1998), Figures 2, 3 and 6](https://doi.org/10.1016/S0966-6362(97)00038-6). The cadence and lower-limb ranges use [Fukuchi et al. (2017), Figure 3 and Table 4](https://doi.org/10.7717/peerj.3298), which report 162, 171 and 183 footfalls/min and peak swing knee flexion of 94°, 109° and 119° across the three paces. The curves are procedural and the package includes no motion-capture data.
+
 ## Ground
 
 `ground` is a height callback `(x, z) => metres`, or an object. Every field except `height` takes a callback or a constant.

@@ -5,7 +5,8 @@ import { contract } from '../contract.mjs';
 import { hair as styles } from '../hair/index.mjs';
 import { createLibrary } from '../library/create.mjs';
 import { finite } from '../math.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { definePlugin } from '../plugins.mjs';
+import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { assembleYoung } from './assembly.mjs';
 import { childFeatures } from './features.mjs';
 import { childFields, childOptions } from './fields.mjs';
@@ -17,7 +18,10 @@ import { youngBrows, youngFace } from './traits.mjs';
 // Of the accessories only the hats fit a dressed base.
 const pick = (parts, names) => Object.fromEntries(names.map(id => [id, parts[id]]));
 const people = createLibrary({ hair: pick(styles, childHair), accessories: pick(hats, childHeadwear) });
-const library = { wardrobe: people.wardrobe, resolve: ({ hair, accessories }) => people.resolve({ hair, accessories }).map(plugin => ({ ...plugin, families: null })) };
+const library = {
+  wardrobe: people.wardrobe,
+  resolve: ({ hair, accessories }) => people.resolve({ hair, accessories }).map(plugin => definePlugin({ ...plugin, families: null, stages: ['adult', 'child'] })),
+};
 
 // A child's skin has finer pores and less shine than an adult's, and round cheeks fold without a sharp line.
 // From 13 it turns into the skin of a young adult.
@@ -95,6 +99,7 @@ export function* assembleDressed({ scene, meta }, child, fit, { form, manner, te
   const { setPose } = figure;
   figure.setPose = (entry = {}, level) => {
     refuseMakeup(entry, 'children and teenagers');
+    checkNailForce(figure, entry);
     figure.seated = entry.seat ? 1 : 0;
     return setPose(entry, level);
   };

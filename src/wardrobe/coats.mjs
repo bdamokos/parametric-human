@@ -7,18 +7,64 @@ import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
 import { armTest, includePatterns } from './patterns.mjs';
-import { sleevePadding } from './sleeve-pattern.mjs';
+import { coatDrag, sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const sides = [-1, 1];
 const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 
+// The interlining behind a patch pocket and the doubled cloth along
+// a seam resist sideways drag. Back the trim and the cloth under it
+// together, fading out above the waist band and around the pocket.
+function stays({ figure, spec, belt, shoulder, neck, parts, open }, shell, trim) {
+  const field = spec.weave === 'canvas';
+  if (parts || open || !spec.setIn || !(field || spec.weave === 'denim' || spec.weave === 'leather')) return;
+  const pieces = [shell, trim].map(mesh => {
+    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
+    const ids = [], keep = [];
+    for (let i = 0; i < position.count; i++) {
+      const x = .18 * Math.abs(position.getX(i)) / shoulder.x;
+      const y = .47 * (position.getY(i) - belt) / (neck.y - belt);
+      const z = position.getZ(i);
+      if (x > .17 || y < 0 || y > .36) continue;
+      const back = 1 - smoothstep(z, -.052, .005);
+      // The canvas is sewn to a separate tail at the belt. Leave the
+      // shared stitches free to follow the same motion on both panels.
+      const hem = field ? smoothstep(y, .012, .057) : 1;
+      const width = hem * (1 - smoothstep(x, .12, .17));
+      // On a short jacket the band sits below the fullness of the
+      // back. A stay ending at the fullest row leaves a shelf there.
+      const waist = back * (1 - smoothstep(y, .132, .286));
+      const stay = field ? smoothstep(y, .038, .146) * (1 - smoothstep(y, .298, .36)) : 0;
+      const pull = width * Math.max(.85 * waist, .72 * stay);
+      if (!pull || arm(i)) continue;
+      ids.push(3 * i);
+      keep.push(pull, .76 * width * waist, Math.max(.82 * width * waist, .35 * pull * back));
+    }
+    return { points: position.array, ids, keep, cut: new Float32Array(keep.length) };
+  });
+  return {
+    take() {
+      for (const { points, ids, cut } of pieces) {
+        let k = 0;
+        for (const i of ids) for (let j = 0; j < 3; j++) cut[k++] = points[i + j];
+      }
+    },
+    press() {
+      for (const { points, ids, cut, keep } of pieces) {
+        let k = 0;
+        for (const i of ids) for (let j = 0; j < 3; j++, k++) points[i + j] = lerp(points[i + j], cut[k], keep[k]);
+      }
+    },
+  };
+}
+
 // Work along the surface normal so changes in fullness carry round the
 // sides, across the back and under the sleeves. Leave every cut edge sewn.
 export function coat({ cut, decorate, padding = 0, ...spec }) {
   return upper({
-    slot: 'outerwear', long: true, sleeve: .97, ...spec,
+    slot: 'outerwear', long: true, sleeve: .97, setIn: !padding && !spec.dinner, ...spec,
     // Canvas or padding inside holds the trunk of a coat in shape.
     structured: padding > 0 || ['hopsack', 'melton', 'leather'].includes(spec.weave),
     shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
@@ -31,6 +77,13 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         const x = .18 * Math.abs(p.x) / shoulder.x, y = .47 * (p.y - belt) / (neck.y - belt);
         let fullness = padding + cut(x, y, inset[i]);
         n.fromBufferAttribute(normal, i);
+        // Canvas supports the shoulder slope, but ends at the sleeve head.
+        if (spec.setIn) {
+          const cap = smoothstep(x, .123, .192) * smoothstep(y, .28, .36);
+          const crown = smoothstep(p.y - shoulder.y, .008, .067) * (1 - smoothstep(x, .175, .222));
+          fullness *= 1 - cap * (1 - crown);
+          fullness += coatDrag(p, shoulder, axis);
+        }
         if (padding) {
           // Taper the batting across both sides of the armhole. A step
           // at the seam can bury the upper sleeve in the padded shell.
@@ -44,7 +97,8 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         position.setXYZ(i, p.x, p.y, p.z);
       }
     },
-    decorate: ctx => decorate(details(ctx), ctx),
+    stays,
+    decorate: ctx => decorate(details(ctx, ctx.spec.setIn && !ctx.parts && !ctx.open), ctx),
     * finishDetails(mesh, ctx) {
       mesh.userData.padding = padding;
       yield* easingCollar(ctx, mesh);
@@ -137,7 +191,7 @@ const bomber = coat({
       strip([s * .052, .179], [s * .112, .081], .031, dark);
       strip([s * .048, .176], [s * .108, .078], .026, shade(main, 1.14), .005);
       stud(s * .078, .127, .0068, trim, .01);
-      strip([0, .334], [s * .136, .298], .004, shade(main, .65), .003, reverse);
+      strip([0, .334], [s * .121, .302], .004, shade(main, .65), .0018, reverse);
     }
     // Orient the utility pocket along the left upper arm in bind pose.
     const elbow = worldPoint(figure.bones.lowerarm_l);

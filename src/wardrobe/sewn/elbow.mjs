@@ -4,6 +4,7 @@ import { MathUtils, Vector3 } from 'three';
 import { contract } from '../../contract.mjs';
 import { fittedPositions } from '../../garment.mjs';
 import { armTest } from '../patterns.mjs';
+import { posedPatch } from '../posed-patch.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
 import { girth, line } from './girth.mjs';
 import { blended, shift } from './rest.mjs';
@@ -83,6 +84,79 @@ export function overElbow(figure, { mesh, rest, seam }, { sign, shoulder, elbow,
       shift(p, q, m, -by * out.x, -by * out.y, -by * out.z);
       const turned = ((m[0] * n[q] + m[3] * n[q + 1] + m[6] * n[q + 2]) * out.x + (m[1] * n[q] + m[4] * n[q + 1] + m[7] * n[q + 2]) * out.y + (m[2] * n[q] + m[5] * n[q + 1] + m[8] * n[q + 2]) * out.z) * steep / (1 - steep);
       shift(n, q, m, turned * out.x, turned * out.y, turned * out.z);
+    }
+  };
+}
+
+// Release isolated hollows where several folds meet on the side of the
+// elbow. Leave the compressed centre of the crook and the outer point.
+export function easeElbowFolds({ mesh, rest, restNormal, cloth }, arm, ids) {
+  const { geometry } = mesh, surface = posedPatch(mesh), index = geometry.index.array;
+  const p = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
+  const patch = new Map(), seams = new Map(), points = new Set();
+  for (const i of ids) {
+    if (i >= cloth) continue;
+    p.fromArray(rest, 3 * i).sub(arm.elbow);
+    arm.frame(+(p.dot(arm.upper) + p.dot(arm.axis) > 0), along, across, front);
+    const side = p.dot(across), inner = p.dot(front);
+    const weight = (1 - smoothstep(Math.abs(p.dot(along)), .032, .102))
+      * (1 - smoothstep(inner / (Math.hypot(side, inner) || 1), .42, .88));
+    if (!weight) continue;
+    const key = rest.subarray(3 * i, 3 * i + 3).join();
+    const stitch = seams.get(key) ?? { i, weight, around: new Set(), moved: 0 };
+    seams.set(key, stitch);
+    patch.set(i, stitch);
+    points.add(i);
+  }
+  for (let k = 0; k < index.length; k += 3) {
+    for (let j = 0; j < 3; j++) {
+      const i = index[k + j], stitch = patch.get(i);
+      if (!stitch) continue;
+      for (let step = 1; step <= 2; step++) {
+        const other = index[k + (j + step) % 3];
+        if (other >= cloth || patch.get(other) === stitch) continue;
+        stitch.around.add(3 * other);
+        points.add(other);
+      }
+    }
+  }
+  const places = new Float64Array(rest.length), direction = new Float64Array(rest.length);
+  const start = new Float64Array(rest.length);
+  const normal = new Vector3(), light = surface.around([...patch.keys()], [...patch.values()].map(({ weight }) => weight));
+  return degrees => {
+    const bend = smoothstep(degrees, 78, 118);
+    if (!bend) return;
+    surface.refresh();
+    for (const i of points) surface.read(i, places);
+    start.set(places);
+    for (const stitch of seams.values()) {
+      const { i } = stitch, k = 3 * i;
+      surface.rotate(i, restNormal[k], restNormal[k + 1], restNormal[k + 2], direction, k);
+      normal.fromArray(direction, k).normalize().toArray(direction, k);
+      stitch.moved = 0;
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      for (const stitch of seams.values()) {
+        const { i, around, weight, moved } = stitch, k = 3 * i;
+        if (!around.size) continue;
+        let distance = 0;
+        for (const j of around) for (let c = 0; c < 3; c++) distance += (places[j + c] - places[k + c]) * direction[k + c];
+        const share = bend * weight, by = Math.min(.007 * share - moved, Math.max(0, .66 * share * distance / around.size));
+        if (by <= 0) continue;
+        for (let c = 0; c < 3; c++) places[k + c] += by * direction[k + c];
+        stitch.moved += by;
+      }
+    }
+    let changed = false;
+    for (const [i, stitch] of patch) if (stitch.moved) {
+      const k = 3 * i, origin = 3 * stitch.i;
+      surface.write(i, start[k] + places[origin] - start[origin], start[k + 1] + places[origin + 1] - start[origin + 1],
+        start[k + 2] + places[origin + 2] - start[origin + 2]);
+      changed = true;
+    }
+    if (changed) {
+      geometry.attributes.position.needsUpdate = true;
+      surface.shade(light, bend);
     }
   };
 }

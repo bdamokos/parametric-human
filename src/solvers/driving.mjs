@@ -3,6 +3,7 @@
 // function of time. Metres, seconds; radians, but degrees in options and pose
 // entries. Method and sources: docs/vehicles.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { hand, gearAt, onRim } from '../shared/vehicle.mjs';
 import { at, clamp, degree, dressUp, feetFor, mix, placeFeet, seated, sides, sign, sitIn, smooth, takeAlong, vec } from './car-seat.mjs';
@@ -30,7 +31,7 @@ const QUICK = 230, TAKE = .32;
 // any of slide, lift, back, reach and rise by hand. Only adults drive.
 export function fitCarDriver(human, car = {}, { seat = {} } = {}) {
   expectOptions(seat, ['slide', 'lift', 'back', 'reach', 'rise'], 'setting of the seat');
-  if (human?.meta?.stage !== 'adult') throw new RangeError('Driving a car is for adult figures only');
+  adultsOnly(human, 'Driving a car');
   const driver = fitHands(sitIn(human, car, seat)), inner = driver.k > 0 ? 'right' : 'left';
   driver.inner = inner;
   driver.knob = gripKnob(driver.hands[inner], driver.car.gear.radius);
@@ -301,6 +302,7 @@ const away = (holds, t) => holds.reduce((most, h, i) => h.spot ? Math.max(most, 
 export function evaluateDriving(driver, plan, seconds, { vehicle, life, belt } = {}) {
   if (!Number.isFinite(seconds)) throw TypeError('Expected time in seconds');
   if (plan.driver !== driver) throw RangeError('This plan was made for another driver');
+  adultsOnly(driver.human, 'Driving a car');
   const { human, inner } = driver, { bones, skeleton } = human, t = clamp(seconds, 0, plan.duration), angle = plan.wheel.steer(t), knob = knobAt(plan, t), look = lookAt(plan, t), pedals = feetAt(plan, t);
   driver.opens ??= Object.fromEntries(sides.map(s => [s, driver.hands[s].fits[1].open]));
   // The trunk goes along with the hands a little, and further for what lies far off.

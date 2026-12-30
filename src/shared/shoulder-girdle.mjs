@@ -14,6 +14,10 @@ const DOWN = new Vector3(0, -1, 0), Z = new Vector3(0, 0, 1);
 const matrix = new Matrix4(), cache = new WeakMap();
 const rotationOf = (source, target = new Quaternion()) => target.setFromRotationMatrix(matrix.extractRotation(source)).normalize();
 export const HALF = { share: .5, roll: .25 }, ROLL = { upperarm_twist_01: .25, upperarm_twist_02: .62 };
+// In a strongly turned reach the roll climbs the shaft in more even steps. A
+// wide gap between two neighbours would draw the limb in where they blend. The
+// first step stays the smallest, so that the cloth in the armpit is not wrung.
+const REACH = { upperarm_twist_01: .12, upperarm_twist_02: .48 };
 
 // Upper-arm roll is counted from the middle of its range, which depends on
 // where the arm points: the elbow crease faces ahead on a hanging arm and
@@ -88,11 +92,12 @@ export function shoulderGirdle(skeleton) {
       axis: along.clone().applyQuaternion(u.clone().invert()), restRoll: rollOf(s, hang), restTurn: hang,
       blade: new Quaternion(), half: index.has('upperarm_half_' + s) ? bone('upperarm_half_' + s) : null,
       elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
-      rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep })),
+      rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep, reach: REACH[name] })),
     };
   }
   const q = new Quaternion(), p = new Quaternion(), r = new Quaternion(), arm = new Quaternion();
   const world = new Quaternion(), frame = new Quaternion();
+  const shaftFits = new Set();
   const key = side => sides[side] ? side : side === 'left' ? 'l' : side === 'right' ? 'r' : missing();
   const missing = () => { throw new RangeError('Expected left or right shoulder'); };
 
@@ -147,13 +152,30 @@ export function shoulderGirdle(skeleton) {
     p.copy(chestInverse).invert().multiply(g.clavicle.quaternion).multiply(g.scapula.quaternion).multiply(g.scapulaInverse); // the blade's turn
     arm.copy(p).multiply(g.scapulaBind).multiply(g.upper.quaternion).multiply(g.toArm).normalize();
     const roll = rollOf(s, arm) - g.restRoll;
-    for (const { bone: b, keep } of g.rolls) b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - keep) * roll);
+    // On a forward reach with no axial turn, the crease faces away from the
+    // projection of the chest's forward axis onto the arm's cross section.
+    const projection = Math.hypot(direction.x, direction.y);
+    const twist = 1 + posed.z / (projection || 1);
+    const overhead = .75 * smoothstep(direction.y, .08, .68) * smoothstep(twist, .06, .33)
+      * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
+    // A pose that turns the arm far by itself has its shaft from how high it is
+    // raised. A slight turn starts from the shape of an arm that is only raised.
+    const authored = smoothstep(Math.abs(girdle.controls[s]?.axial ?? 0), 0, 50);
+    const shaft = MathUtils.lerp(smoothstep(overhead, .035, .36), smoothstep(direction.y, .48, .85), authored);
+    for (const fit of shaftFits) fit(s, shaft);
+    for (const { bone: b, keep, reach } of g.rolls) {
+      const share = MathUtils.lerp(keep, reach, overhead);
+      b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);
+    }
     for (const { bone: b } of g.rolls) b.updateMatrixWorld(true);
     turnFolds(skeleton, g.lower);
     for (const b of g.elbow) b.updateMatrixWorld(true);
     if (!g.half) return;
-    // From the resting arm to this one, with a quarter of the roll.
-    r.setFromAxisAngle(direction, g.sign * (1 - HALF.roll) * roll).multiply(arm).multiply(q.copy(g.restTurn).invert());
+    // At full reach the blade supports the cap. The deltoid stays with it as
+    // the rest of the arm takes up the roll.
+    const capRoll = MathUtils.lerp(HALF.roll, .075, overhead);
+    r.setFromAxisAngle(direction, g.sign * (1 - capRoll) * roll)
+      .multiply(arm).multiply(q.copy(g.restTurn).invert());
     r.premultiply(p.invert()).normalize();
     g.half.quaternion.copy(g.scapulaInverse).multiply(q.identity().slerp(r, HALF.share)).multiply(g.upperBind).normalize();
     g.half.updateMatrixWorld(true);
@@ -169,6 +191,10 @@ export function shoulderGirdle(skeleton) {
     // What the current pose asks of each shoulder beyond the rhythm. Solvers
     // that place a hand later keep it, so a shrug outlives a reach.
     controls: { l: {}, r: {} }, rhythm, pose, drive,
+    fitShaft(fit) {
+      shaftFits.add(fit);
+      return () => shaftFits.delete(fit);
+    },
     set(side, angles) {
       const s = key(side);
       seat(sides[s], s, angles);

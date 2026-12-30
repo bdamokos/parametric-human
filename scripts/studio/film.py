@@ -369,6 +369,37 @@ def sunk(shape, skin):
     return (xyz-shape['normal']*np.minimum(.005, .4*np.maximum(room-.002, 0))[:, None]).astype(np.float32)
 
 
+def clear_hosiery(shape, skins):
+    """Keep the knit outside the skin that Cycles rounds after posing."""
+    xyz, normal, faces = shape['position'], shape['normal'], shape['faces']
+    facing = normal[faces].mean(axis=1)
+    facing /= np.linalg.norm(facing, axis=1, keepdims=True).clip(1e-9)
+    reach = .004
+    clearance = .00024 + shape['layers']['hosieryRoll'][:, 0]
+
+    def lift(at, out, gap):
+        rise, least = 0, reach
+        point, aim = Vector(at), Vector(out)
+        for surface in skins:
+            hit, toward, _, distance = surface.find_nearest(point, reach)
+            if hit is None or distance > least:
+                continue
+            normal_share = toward.dot(aim)
+            if normal_share > .45:
+                rise = max(-.00065, (gap + (hit - point).dot(toward)) / normal_share)
+                least = distance
+        return rise
+
+    shift = np.fromiter((lift(at, out, gap) for at, out, gap in zip(xyz, normal, clearance)), np.float32, len(xyz))
+    snug = xyz + normal * shift[:, None]
+    centres, gaps = snug[faces].mean(axis=1), clearance[faces].mean(axis=1)
+    middle = np.fromiter((lift(at, out, gap) for at, out, gap in zip(centres, facing, gaps)), np.float32, len(faces))
+    room = np.zeros_like(shift)
+    np.maximum.at(room, faces.ravel(), middle.repeat(3))
+    shape['position'] = snug + normal * room[:, None]
+    true_normals(shape, 1)
+
+
 def flesh(xyz, eyes):
     """How freely light spreads under the skin, from 0 to 1. Lids are one sheet
     in front of the eyeball, and without the cartilage that stiffens real ones
@@ -591,6 +622,27 @@ class Surface(Graph):
         shifted = self.vector('MULTIPLY_ADD', colour, (x, y, 1), ((1-x)/2, (1-y)/2, 0))
         return self.node('NormalMap', {'Color': shifted}, uv_map='uv'+str(use['uv'])).outputs[0]
 
+    def hosiery_knit(self):
+        rest = self.attribute('rest', 'Vector')
+        height = self.node('SeparateXYZ', {'Vector': rest}).outputs['Z']
+        radial = self.node('UVMap', uv_map='uv0').outputs['UV']
+        xy = self.node('SeparateXYZ', {'Vector': radial}).outputs
+        phase = self.math('ARCTAN2', xy['Y'], xy['X'])
+        vertical = self.math('MULTIPLY', 3500, height)
+
+        def crosswise(rate):
+            return self.math('COSINE', self.math('MULTIPLY', rate, phase))
+
+        wale = crosswise(320)
+        course = self.math('COSINE', self.math('MULTIPLY_ADD', .72, wale, vertical))
+        thread = self.math('MULTIPLY', wale, course)
+        grain = [self.math('COSINE', self.vector('DOT_PRODUCT', rest, along))
+                 for along in ((725, -815, 1030), (1210, -440, -610))]
+        plain = self.math('MULTIPLY_ADD', .77, thread, self.math('MULTIPLY', .23, self.math('MULTIPLY', *grain)))
+        dye = self.node('SeparateXYZ', {'Vector': self.attribute('paint', 'Color')}).outputs['X']
+        welt = self.ramp(self.math('SUBTRACT', 1, dye), .018, .135)
+        return self.math('MULTIPLY_ADD', welt, self.math('SUBTRACT', crosswise(248), plain), plain)
+
     def wire(self, tint):
         spec, level, bsdf, put = self.spec, self.level, self.shader, self.set
         surface, pins = self.surface, self.shader.inputs
@@ -614,6 +666,12 @@ class Surface(Graph):
             base, rough, normal = self.woven(tint)
         elif self.textile == 'denim' and level['relief'] != 'map':
             base = self.washed(base)
+        hosiery_cosine = spec.get('extras', {}).get('hosieryCosineFloor')
+        if hosiery_cosine is not None:
+            knit = self.hosiery_knit()
+            base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', .12, knit, 1))
+            rough = self.math('MULTIPLY_ADD', .09, knit, rough, clamp=True)
+            normal = self.node('Bump', {'Height': knit, 'Strength': .45, 'Distance': .00017, 'Normal': normal}).outputs['Normal']
         put(pins['Base Color'], base)
         put(pins['Roughness'], rough)
         put(pins['Metallic'], self.value('base_metalness'))
@@ -654,6 +712,17 @@ class Surface(Graph):
             put(pins['Thin Film Thickness'], thickness*1000 if isinstance(thickness, (int, float)) else self.math('MULTIPLY', thickness, 1000))
             put(pins['Thin Film IOR'], self.value('thin_film_ior', 1.4))
         opacity = self.value('geometry_opacity', 1)
+        if hosiery_cosine is not None:
+            opacity = self.math('MULTIPLY', opacity, self.attribute('paint', 'Alpha'))
+            surface_vectors = self.node('NewGeometry').outputs
+            facing = self.vector('DOT_PRODUCT', surface_vectors['Normal'], surface_vectors['Incoming'])
+            cosine = self.math('MAXIMUM', hosiery_cosine, self.math('ABSOLUTE', facing), clamp=True)
+            thread = self.math('MULTIPLY', .24, knit)
+            extra = self.math('MULTIPLY', opacity, self.math('SUBTRACT', 1, opacity))
+            yarn = self.math('MULTIPLY_ADD', thread, extra, opacity, clamp=True)
+            transmittance = self.math('POWER', self.math('SUBTRACT', 1, yarn), self.math('DIVIDE', 1, cosine))
+            front = self.math('SUBTRACT', 1, surface_vectors['Backfacing'])
+            opacity = self.math('MULTIPLY', front, self.math('SUBTRACT', 1, transmittance))
         if spec['alpha']['mode'] == 'mask' and not isinstance(opacity, (int, float)):
             cut = spec['alpha']['cutoff']
             opacity = self.ramp(opacity, cut-.12, cut+.12) if cut else opacity
@@ -805,7 +874,9 @@ class Surface(Graph):
 # --- Hair --------------------------------------------------------------------
 
 def hair_material(name, strands):
-    """Principled Hair for one set of strands, coloured by melanin or by dye."""
+    """Principled Hair for one set of strands, coloured by melanin or by dye.
+    An `aspect` brings the model that knows oval hairs: it takes the narrow
+    side over the wide one, and drops what the curve is too wide for."""
     graph = Graph(name)
     graph.tree.nodes.remove(graph.tree.nodes['Principled BSDF'])
     info = graph.node('HairInfo').outputs
@@ -829,6 +900,11 @@ def hair_material(name, strands):
                            graph.ramp(info['Intercept'], 0, .12, .6, 1))
         shade = graph.math('MULTIPLY', shade, graph.ramp(info['Intercept'], .1, 1, .92, 1.16, smooth=False))
         graph.set(pins['Color'], graph.vector('SCALE', graph.attribute('tint', 'Color'), shade))
+    aspect = strands.get('aspect')
+    if aspect is not None:
+        # Last, because each model hides the inputs that only the other has.
+        hair.model = 'HUANG'
+        graph.set(pins['Aspect Ratio'], graph.attribute('aspect') if isinstance(aspect, dict) else aspect)
     graph.tree.links.new(hair.outputs[0], graph.output.inputs['Surface'])
     return graph.material
 
@@ -842,8 +918,33 @@ def fibre():
     return graph.material
 
 
-def grow(name, counts, points, radius, tint, material):
-    """Hair curves from points in Blender space. `radius` is per point."""
+def lying(counts, points):
+    """The way the wide side of each hair lies when nobody says: any way round
+    its axis, counted from the plane it bends in, so that it turns with the head."""
+    first = np.cumsum(counts)-counts
+    chord, middle = points[first+counts-1]-points[first], points[first+counts//2]-points[first]
+    chord /= np.linalg.norm(chord, axis=1, keepdims=True).clip(1e-12)
+    plane = np.cross(middle, chord)
+    straight = np.linalg.norm(plane, axis=1) < 1e-7
+    plane[straight] = np.cross(np.eye(3)[np.abs(chord[straight]).argmin(1)], chord[straight])
+    plane /= np.linalg.norm(plane, axis=1, keepdims=True).clip(1e-12)
+    turn = np.random.default_rng(29).uniform(0, math.pi, len(counts))[:, None]
+    return np.cos(turn)*plane+np.sin(turn)*np.cross(chord, plane)
+
+
+def grow(name, counts, points, radius, tint, material, aspect=None, across=None):
+    """Hair curves from points in Blender space. `radius` is per point.
+
+    With an `aspect`, one or one per hair, they are oval, and `radius` is that
+    of a round hair with the same area. `across` says which way the wide side
+    lies, per hair or per point."""
+    if aspect is not None:
+        counts, points = np.asarray(counts, np.int64), np.asarray(points, np.float64).reshape(-1, 3)
+        sides = np.broadcast_to(np.asarray(aspect, np.float32), len(counts))
+        radius = np.asarray(radius).ravel()/np.repeat(sides, counts)**.5
+        across = lying(counts, points) if across is None else across
+        if len(across) != len(points):
+            across = np.repeat(across, counts, 0)
     curves = bpy.data.hair_curves.new(name)
     curves.add_curves(np.asarray(counts, np.int32).tolist())
     curves.position_data.foreach_set('vector', np.asarray(points, np.float32).ravel())
@@ -853,6 +954,11 @@ def grow(name, counts, points, radius, tint, material):
         tint = np.asarray(tint, np.float32).reshape(-1, 3)
         domain = 'CURVE' if len(tint) == len(counts) else 'POINT'
         curves.attributes.new('tint', 'FLOAT_COLOR', domain).data.foreach_set('color', np.c_[tint, np.ones(len(tint), np.float32)].ravel())
+    if aspect is not None:
+        curves.attributes.new('aspect', 'FLOAT', 'CURVE').data.foreach_set('value', np.ascontiguousarray(sides))
+        # Mode 2 takes the normals as given. The wide side follows them.
+        curves.attributes.new('normal_mode', 'INT8', 'CURVE').data.foreach_set('value', np.full(len(counts), 2, np.int8))
+        curves.attributes.new('custom_normal', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.asarray(across, np.float32).ravel())
     curves.materials.append(material)
     return bpy.data.objects.new(name, curves)
 
@@ -890,6 +996,9 @@ def grown(folder, name, strands, limit, loose=False):
         root, tip = radius if isinstance(radius, list) else (radius, radius)
         radius = root+(tip-root)*along**1.6
     tint = folder.array(tint, 3) if isinstance(tint, dict) else np.tile(np.asarray(tint, np.float32), (len(counts), 1)) if tint else None
+    aspect = strands.get('aspect')
+    aspect = folder.array(aspect) if isinstance(aspect, dict) else aspect
+    across = upright(folder.array(strands['across'], 3)) if 'across' in strands else None
     if len(counts) > limit:
         keep = np.zeros(len(counts), bool)
         keep[np.linspace(0, len(counts)-1, limit).astype(int)] = True
@@ -898,10 +1007,14 @@ def grown(folder, name, strands, limit, loose=False):
         points = points[inside]
         if tint is not None:
             tint = tint[inside if len(tint) == len(inside) else keep]
+        if across is not None:
+            across = across[inside if len(across) == len(inside) else keep]
+        if isinstance(aspect, np.ndarray):
+            aspect = aspect[keep]
         counts = counts[keep]
     if loose:
         points = loosened(counts, points)
-    return grow(name, counts, points, radius, tint, hair_material(name, strands))
+    return grow(name, counts, points, radius, tint, hair_material(name, strands), aspect, across)
 
 
 def carried(tubes, rows, skins, sides=4):
@@ -1040,6 +1153,8 @@ def hang(parts, folder, fine):
     Triangles are about as large as `fine`."""
     worn, solids, shoes, straps, body, seen = [], [], [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes()+str(fine).encode())
     for mesh, spec, shape, _ in parts:
+        if 'hosieryCosineFloor' in spec.get('extras', {}):
+            continue
         thing = solids if mesh.get('stands') else shoes if spec['name'] == 'Garment_feet' else straps if spec['name'].startswith('Accessory_') else None
         if thing is not None:
             seen.update(shape['position'].tobytes())
@@ -1138,6 +1253,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
 
     # The skin is rounded first, so that brows and lashes stand on what the picture shows.
     coarse = []
+    hosiery = any('hosieryCosineFloor' in spec.get('extras', {}) for _, spec, _, _ in parts)
+    rounded_skin = []
+    if hosiery:
+        parts.sort(key=lambda part: part[1].get('role') != 'skin')
     for _, spec, shape, _ in parts:
         if spec.get('role') != 'skin' or not len(shape['faces']):
             continue
@@ -1240,6 +1359,13 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                 show(grow(mesh['name']+' fibres', [points.shape[1]]*len(points), points, radius, np.minimum(.9, 1.6*tint), fibre()))
         if spec['name'] in under:
             shape['position'] = sunk(shape, skin)
+        if hosiery and role == 'skin':
+            rounded_skin.append(BVHTree.FromPolygons(shape['position'].tolist(), shape['faces'].tolist(), all_triangles=True))
+        if rounded_skin and 'hosieryCosineFloor' in spec.get('extras', {}):
+            true_normals(shape)
+            rounded(shape, 1)
+            true_normals(shape)
+            clear_hosiery(shape, rounded_skin)
         data = build(mesh['name'] or spec['name'], shape, weld=moves)
         for one in surfaces:
             data.materials.append(one.material)

@@ -15,16 +15,22 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | Subpath | Exports |
 | --- | --- |
 | `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `breathVapor`, `nursingHold`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `hangs`, `figureContact`, `pierces`, `PREGNANT`, `readPregnancy`, `pregnancyAmounts`, `pregnancyOf`, `setWatchTime`, `castHold`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `WALKING_MOODS`, `shiver`, `sampleShivering`, `slingArm`, `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, `createHangingSolver`, `createHangingMotion`, `settleHanging`, and the shared entries in the solver subpaths below |
+| `parametric-human/solvers` | `WALKING_MOODS`, `shiver`, `sampleShivering`, `slingArm`, `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, `createHangingSolver`, `createHangingMotion`, `settleHanging`, and the shared exports listed in the solver subpaths below |
+| `parametric-human/solvers/corridor` | `sampleCorridor`, `corridorWalkLoad`, `applyCorridorPose`. See [Corridor passing](docs/corridor-passing.md) |
+| `parametric-human/solvers/composer` | `createMotionComposer`. See [Motion composition](docs/motion-composer.md) |
+| `parametric-human/solvers/chain` | `planChain`, `ChainError`. See [Solvers in a row](docs/motion-chain.md) |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
+| `parametric-human/solvers/gravity` | `EARTH_GRAVITY`, `GRAVITY_PRESETS`, `resolveGravity`, `floorGravity` |
 | `parametric-human/solvers/biofluids` | `FLUIDS`, `describeImpact`, `describeJet`, `flightAt`, `planFluid`, `playFluidEvents`, `readFluid`, `sampleFilm`, `sampleFluid`, `sampleStrand`, `viscosityAt`. See [Liquids](docs/fluids.md) |
 | `parametric-human/solvers/fluid-surface` | `meshSurface`, `planeSurface`. See [Liquids](docs/fluids.md) |
 | `parametric-human/physiology/fluid-mesh` | `createFluidMesh`, `figureOpenings`, `figureSurface`. See [Liquids](docs/fluids.md) |
 | `parametric-human/solvers/bleeding` | `BLEEDS`, `arterialPressure`, `bloodLook`, `bloodOf`, `bloodStage`, `bruiseAbsorption`, `bruisePigments`, `planBleeding`, `woundFlow`, `woundStage`. See [Bleeding](docs/fluids.md#bleeding) |
 | `parametric-human/physiology/reflexes` | `REFLEXES`, `breathCloud`, `planReflex`, `reflexFluids`, `sampleReflex`, `withReflex`. See [Reflexes](docs/fluids.md#reflexes) |
 | `parametric-human/solvers/touch` | `createTouch` |
+| `parametric-human/solvers/landmark-contact` | `createLandmarkContact`, `LANDMARKS`, `LANDMARK_ACTIONS`. See [Landmark contact](docs/landmark-contact.md) |
+| `parametric-human/solvers/contact-indent` | `createContactIndent`. See [Contact indentation](docs/contact-indent.md) |
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate`, `planRecovery`, `sampleRecovery`. See [Getting the breath back](docs/life.md#getting-the-breath-back) |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
@@ -53,7 +59,13 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
+| `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
+| `parametric-human/solvers/packets` | `planPacketOpening`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/transition` | `TRANSITION_JOINT_LIMITS`, `TRANSITION_PIN_SITES`, `clampSwingTwist`, `createTransitionSolver`, `minJerk`, `minJerkDerivative`, `minJerkSecondDerivative`, `swingTwistDecompose`. See [Keyframe transitions](docs/solvers.md#keyframe-transitions) |
+| `parametric-human/solvers/cyclical` | `CYCLICAL_PRESETS`, `clampedMinJerkWave`, `coupleBreathPhase`, `createCyclicalDriver`, `createTriplePoleFilter`, `stepExactSpring`, `stepExactSpringQuat`, `stepExactSpringVec3`, `stepTriplePole`. See [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) |
+| `parametric-human/mouth/aperture` | `APERTURE_PRESETS`, `aperturePose`, `createMouthAperture`, `driveMouthAperture`, `measureMouthAperture`. See [Mouth aperture frame](docs/mouth.md#mouth-aperture-frame) |
+| `parametric-human/solvers/docking` | `DOCKING_SITES`, `composeSiteFrame`, `createDockingSolver`, `readSiteFrame`, `relativeSiteError`, `solveDocking`. See [Site-frame docking](docs/solvers.md#site-frame-docking) |
 | `parametric-human/solvers/terrain` | `SURFACES`, `readTerrain`, `createTerrainWalk`, `createTerrainStance`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/athletic` | `createThrow`, `createCatch`, `createJump`, `createStepDown`, `createStretch`. See [Uneven ground and athletic movement](docs/terrain-athletic.md) |
 | `parametric-human/solvers/floor` | `createFloorMotion` |
@@ -75,6 +87,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `piercingRates`, `piercingsOf`, `sitOnChair`, `vaccineCountries`, `vaccineScarRates` |
+| `parametric-human/wardrobe/legwear` | `legwear`, `registerLegwear`. See [Legwear](docs/legwear.md) |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/dining` | `diningObject` |
@@ -122,6 +135,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
+| `parametric-human/props/packets` | `createPacketProp`. See [Opening a packet](docs/packets.md) |
 | `parametric-human/props/desk` | `createDesk`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
@@ -164,7 +178,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/pants` | `pants` |
 | `parametric-human/wardrobe/skirts` | `skirts` |
 | `parametric-human/wardrobe/evening` | `evening` |
-| `parametric-human/wardrobe/footwear` | `footwear`, `enableFootwearResponse` |
+| `parametric-human/wardrobe/footwear` | `footwear`, `enableFootwearResponse`, `createFootwear`, `openShoes`. See [Open footwear](docs/open-footwear.md) |
 | `parametric-human/hair/short` | `short`, `shortCatalog`. Styles for a library of your own, with their labels. See [hair](docs/hair.md) |
 | `parametric-human/hair/medium` | `medium`, `mediumCatalog` |
 | `parametric-human/hair/long` | `long`, `longCatalog` |
@@ -213,7 +227,7 @@ See the [solver guide](docs/solvers.md) for units and conventions.
 Both adult bases share the same 106-joint hierarchy. Children have it without the six elbow helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
-- **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and take half the swing of the arm and a quarter of its axial roll. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take 25% and 62% of the roll. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
+- **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and carry the shoulder cap. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take increasing shares of its axial roll. During strong overhead turns the cap stays closer to the blade, and the roll builds toward the elbow. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
 - **6 elbow helpers.** `lowerarm_half_l/r` take half the bend and hold the cap over the point of the elbow. `upperarm_fold_l/r` and `lowerarm_fold_l/r` rest in the skin of the crook, each on its own limb. Once forearm and upper arm touch, they turn towards the plane between the two, and the flesh presses flat.
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
@@ -282,6 +296,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `joints.spine` | `lean`, `twist`, `side`, and `bend`: the lower spine leans to one side while the chest stays level, positive to the left |
 | `joints.clavicle_l/r` | `lift`, `protract`, in degrees on top of the shoulder rhythm. A hand solver that moves the arm later keeps them |
 | `handForce: { left, right }` | Force on the hand in newtons, `[x, y, z]` in world space. The shoulder gives with it |
+| `fingerForce: { left, right }` | Newtons under the fingertips by digit, `{ thumb, index, middle, ring, pinky }`. The nail beds redden and pale at the free end |
 | `handRest: { left, right }` | Where a free hand of a seated figure rests: `along` the thigh from hip (0) to knee (1), `inward` towards the other leg in metres, `turn` of the fingers inwards in degrees. `on: 'left'` or `'right'` lays it on that hand, `rail: [x, y, z]` on an armrest with its front there. `planSitting` adds `held`, what the hand found on the lap, and it then lies still there while the figure breathes. Leave `held` out after a change of clothes or of the other values |
 | `pockets: { left, right }` | A hand in a [pocket](docs/solvers.md#hands-in-pockets): `{ pocket, thumb, depth }`, as `createPocketHands` takes it. Call that once for the figure first |
 | `dominantHand` | `'left'` or `'right'`. The blade of that arm hangs a little lower |
@@ -322,7 +337,7 @@ human.dispose();
 
 `base` has to be one of an adult. Children, teenagers and babies have [functions of their own](docs/children.md). `createAssembler` gives you one with [only the features and clothes that a page needs](docs/modules.md).
 
-The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
+The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figures, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
 `base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume, its apex points and `settle`, which lets it give way to gravity or a jolt.
 
@@ -330,7 +345,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | --- | --- |
 | `family`, `variant` | Must match the asset. Both default to it. |
 | `build`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
-| `age` | [Years](docs/ageing.md), from 18 to 95. Without it the figure keeps the face of its base |
+| `age` | [Years](docs/ageing.md), from 18 to 95. Refused for children. Without it the figure keeps the face of its base |
 | `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1. `hormone`, `'estrogen'` or `'testosterone'`, sets [which course](docs/ageing.md#hormones) the face, its lines and hair loss take. The default follows the base |
 | `pregnancy` | Weeks of pregnancy, from 0 to 40 (default 0), on either adult base. Changes belly, stance and, on the female base, the breasts. Refused for children and for an `age` under 18. Read `human.pregnancy`, or `pregnancyOf(skeleton)`. Clothes make room for it, and [`maternity`](docs/wardrobe.md#over-a-pregnant-belly) on a garment chooses how |
 | `postpartum` | `{ weeks, striae }`: [recovery after a birth](docs/chest.md#after-birth) from week 0 to 52, with stretch marks from 0 to 1 (default 0.8), on either adult base. Refused for children, for an `age` under 18 and together with a pregnancy. Read `human.postpartum` |
@@ -351,7 +366,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `feet` | [Arch, order of the toes, bunions and swelling](docs/feet.md), such as `{ arch: .3, toes: 'greek', bunion: { r: .4 } }`. Even `{}` lets the toes rest on the floor. Adults only |
 | `bodyFat` | [Where the body carries its fat, and loose skin](docs/body-fat.md): `{ distribution, loose_arms, belly_fold, neck }`. Adults only |
 | `glutes` | [Form of the buttocks](docs/body-fat.md#the-buttocks): `{ fullness, lift, width, fold, cleft }`, each from −1 to 1. Adults only |
-| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
+| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }`. For adults, `eyes` names [a shape of the eyes](docs/anthropometry.md#eyes-and-lids) or several with strengths: `{ eyes: { almond: .7 } }` |
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance, chest }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
@@ -399,7 +414,7 @@ A level says how much work a figure may take. [The guide](docs/levels.md) shows 
 
 Base maps belong to `skin`. A base built with `--quality low` has none and stays `plain`. `layered` skin requires a normal map.
 
-Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
+Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck and the long or curved ones of an adult’s bare feet, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
 
 For stills, call `human.refinePaused()` after the last pose or solver update. On subdivided LOD0 it corrects midpoint drift, shades folds on physical skin and returns `true`. Otherwise it returns `false`. The operation is idempotent. Before further bone edits, clear the corrections with `setPose`.
 
@@ -513,7 +528,7 @@ const human = assembleHuman(base, {
 
 Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw. `library.hair.get(id).options` lists the names that a part takes. Parts support [plugin hooks](#plugins), `families`, `targets` and `options`, the list of names that a recipe may set. Their `install` context includes the `options` of the recipe. Parts install after explicit plugins, in this order.
 
-1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
+1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
 3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
@@ -549,6 +564,7 @@ import { definePlugin } from 'parametric-human/plugin';
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
+  stages: ['adult'],                          // optional, default ['adult']; valid: 'adult', 'child', 'baby'
   needs: [],                                  // features it builds on, such as 'skin'. Without them it throws
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
@@ -569,6 +585,8 @@ export const hat = definePlugin({
   skin({ figure, recipe, meta }) { return []; }, // patches of paint and relief on the skin of an adult
 });
 ```
+
+`stages` defaults to `['adult']` and accepts any non-empty subset of `'adult'`, `'child'` and `'baby'`. Assembly refuses a plugin on any stage outside its `stages` before `recipe`, `paint`, `skin`, `refineEdges` or `install` runs. Even when a plugin opts into `'child'` or `'baby'`, `skin`, `refineEdges`, `figure.reshape` and `figure.finer` remain refused on non-adult figures.
 
 `install` runs in declaration order after `rebind` and before the first pose. `update`, `afterPose` and `setLOD` follow the same order. `dispose` runs in reverse. Register disposable resources with `own(resource)`.
 
@@ -624,5 +642,5 @@ Each controller takes an assembled adult and an options object. Call `sample(sec
 
 - **Floor.** `createFloorMotion(human, { stance: 'kneel', side: 'right', pickup: true })` lowers the right knee, grasps a handle and rises. Other stances are `crouch` (default, with `heels: 'flat'` or `'raised'`) and `stoop`. Omit `pickup` for the motion alone. Set `position` to the floor mark `{ x, y, z }`. Positive `yaw` turns right. For a bag with its origin on the floor and a horizontal grip along local X, copy the sampled `object.position` and `object.quaternion` to the bag. The grip centre is 0.21 m above the base and its radius is 0.012 m. Override these with `pickup: { height, radius, ahead, across }`. The last two distances are forward and towards the chosen hand. Leave 0.16 m of clear grip. An unreachable handle raises a range error. The hand takes the load at `contact` seconds.
 - **Supported lean.** `createLean(human, { kind: 'wall', stance: 'crossed', hands: 'folded' })` rests the back against a wall. The default stance is `staggered`. Hands can also be `relaxed` or in `pockets` on clothes with reachable pockets. Use `kind: 'counter'` with `hands: 'forearms'` or `'palms'`, or `kind: 'railing'` for palms on a flat cap. Set `height` between 0.85 and 1.15 m. Place the wall or near edge at `position` on the floor. The top extends along local +Z, with `yaw` about +Y.
-- **White cane.** Pass the prop factory to the walking controller, for example `createCaneWalk(human, { createProp: createWhiteCane, side: 'left', targetPos: { x: 0, z: 4 } })`. Add the controller’s `prop` to the scene. The cane fits the walker unless you specify `length`. On each travelling heel strike the tip taps ahead on the opposite side. The sweep models clear ground and does not detect obstacles.
+- **White cane.** Pass `createProp: createWhiteCane` to `createCaneWalk` and add the controller's `prop` to the scene. The cane fits the walker unless you specify `length`. Use `technique: 'constant-contact'` to sweep along the surface and check kerbs and detectable paving, or the default `'two-point'` to tap opposite the leading foot. See [white cane navigation](docs/solvers.md#white-cane-navigation) for prop variants, terrain and sample times.
 - **Kiosk.** Make `props` with `createKioskProps({ mode: 'card', stance: 'wheelchair' })`, then call `createKioskReach(human, { props, height: 1.08, lateral: -0.22, forward: 0.6 })`. Add each root in the controller’s `props` array to the scene. Modes are `button`, `card`, `phone` and `watch`. The defaults are a standing adult and the right hand. Set `hand` to `'left'` to switch sides. The reader sits at the given height above the floor, with positive lateral offset to the left. A sample reports the gap to the reader and whether contact succeeded. Check `unreachable` during the contact phase before treating a tap as successful.

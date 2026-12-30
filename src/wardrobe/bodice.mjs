@@ -79,13 +79,13 @@ function patternMesh() {
     }
     return inset.push(d) - 1;
   }
-  function finish(yoke, level, wrap, full) {
+  function finish(yoke, level, wrap, full, rings) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
     geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
     geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
     geometry.setIndex(indices);
-    easeShoulder(geometry, inset, yoke, level, wrap, full);
+    easeShoulder(geometry, inset, yoke, level, wrap, full, rings);
     geometry.computeVertexNormals();
     return { geometry, inset };
   }
@@ -93,8 +93,10 @@ function patternMesh() {
 }
 
 // Ease the sleeve head into its shorter armhole. Relax over several
-// rows on either side of the seam while keeping the neckline pinned.
-function easeShoulder(geometry, inset, pit, level, wrap, full) {
+// rows on either side of the seam while keeping the neckline pinned. At the bottom of
+// an armhole, where front, back, side and sleeve meet, the seam eases mostly along
+// itself: what lies round it there is not even, and would draw the curve to a point.
+function easeShoulder(geometry, inset, pit, level, wrap, full, rings = []) {
   const pos = geometry.attributes.position, tri = geometry.index.array;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(pos, i));
   const patch = new Map(), round = wrap ? full : 0, steps = level ? 3 : 10;
@@ -113,12 +115,21 @@ function easeShoulder(geometry, inset, pit, level, wrap, full) {
   for (let k = 0; k < tri.length; k += 3) for (let j = 0; j < 3; j++) {
     patch.get(tri[k + j])?.neighbours.push(points[tri[k + (j + 1) % 3]]);
   }
+  for (const ring of rings) {
+    const foot = ring.reduce((low, i) => min(low, points[i].y), Infinity);
+    ring.forEach((i, k) => {
+      const stitch = patch.get(i), low = .6 * (1 - smoothstep(points[i].y - foot, .02, .06));
+      if (stitch && low) stitch.seam = { low, beside: [points[ring.at(k - 1)], points[ring[(k + 1) % ring.length]]] };
+    });
+  }
   for (let pass = 0; pass < (round ? 2 * steps : steps); pass++) {
-    for (const { p, next, strength: first, chest, neighbours } of patch.values()) {
+    for (const { p, next, strength: first, chest, neighbours, seam } of patch.values()) {
       const strength = pass < steps ? first : chest;
       next.setScalar(0);
       for (const q of neighbours) next.add(q);
-      next.divideScalar(neighbours.length).lerp(p, 1 - strength * .43);
+      next.divideScalar(neighbours.length);
+      if (seam) next.multiplyScalar(1 - seam.low).addScaledVector(seam.beside[0], seam.low / 2).addScaledVector(seam.beside[1], seam.low / 2);
+      next.lerp(p, 1 - strength * .43);
     }
     for (const { p, next } of patch.values()) p.copy(next);
   }
@@ -172,6 +183,10 @@ export function* bodice(ctx, cover) {
     });
   });
   if (stretch) yield* relaxingJersey(rows, ctx.spec.weave);
+  // The armhole of a soft top is cut round at the bottom. Draw the cloth up where the
+  // edges of the front and the back would meet in a point above the side seam.
+  const { setIn, raglan, weave } = ctx.spec, tailored = weave === 'hopsack', round = setIn || tailored ? 0 : .009;
+  const curve = (amount, h) => (hypot(h, round) - h) * smoothstep(amount, .78, 1);
   for (const course of rows.reverse()) {
     const next = [];
     for (const { a, d, x, z } of course) {
@@ -179,6 +194,7 @@ export function* bodice(ctx, cover) {
       // The arm presses the side of the chest flat below the armhole.
       const press = .005 * (1 - smoothstep(d, .01, .10)) * sin(a) ** 4;
       const p = new Vector3(x - Math.sign(x) * press, h + belt, z);
+      p.y += curve(1 - abs(2 * abs(a) / PI - 1), 0) * (1 - smoothstep(d, 0, .09));
       let skin = rib(h);
       if (free < 1) {
         const seam = sample(waist, a);
@@ -199,13 +215,12 @@ export function* bodice(ctx, cover) {
   // Sew the front and back across each shoulder. Each outside edge is
   // half of an armhole. Its lowest point coincides with the side seam.
   const sides = ['r', 'l'], armholes = [[], []], shoulderSeam = new Map();
-  const tailored = ctx.spec.weave === 'hopsack';
   // Carry the canvas as far as the sleeve head. With a soft shoulder
   // the cloth begins to roll onto the deltoid slightly before the seam.
   const fitted = tailored && isFitted(ctx);
   yield;
   const skinBelow = nearestSkin(ctx.body, .06);
-  const radius = shoulder.x + (fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
+  const radius = shoulder.x + (fitted ? .046 : setIn ? .040 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
   const top = span + (fitted ? .071 : tailored ? .062 : .050 + .006 * heavy);
   const last = section(pit);
   const split = .375;
@@ -234,13 +249,17 @@ export function* bodice(ctx, cover) {
         // Each section sweeps smoothly from the side seam into the
         // armscye. Preserve the full circumference of the first row
         // rather than flattening every transverse line at the chest.
+        // A coat carries the yoke out to the point of the shoulder. Keep
+        // the armhole shallow at the front and leave room for the blade.
         const hollow = fitted ? .021 : .023 + .006 * heavy;
-        const sideX = lerp(last.width, radius, t) - hollow * arch;
+        const scoop = setIn ? .009 : hollow;
+        const sideX = lerp(last.width, radius, t) - scoop * arch;
         const crown = tailored ? .082 : close ? .073 : (ctx.spec.long ? .080 : .082) + .010 * heavy;
+        const edgeShare = setIn ? smoothstep(amount, .58, 1) : 0;
         const progression = sin(amount * PI / 2);
         const turn = 1 - cos(amount * PI / 2) * (1 + (.25 + .135 * heavy) * progression ** 2);
-        const sideZ = lerp(mid, shoulder.z, t) + face * crown * arch;
-        p.x -= sign * arch * hollow * progression;
+        const sideZ = lerp(mid, shoulder.z, t) + face * lerp(crown, face > 0 ? .062 : .074, edgeShare) * arch;
+        p.x -= sign * arch * lerp(hollow, scoop, edgeShare) * progression;
         p.x = lerp(p.x, sign * sideX * amount, .35 * arch);
         const centre = lerp(base.p.z, seam.z, t ** 1.65);
         p.z = centre + turn * (sideZ - lerp(mid, shoulder.z, t ** 1.65));
@@ -251,6 +270,7 @@ export function* bodice(ctx, cover) {
         p.y += .014 * stand;
         if (face < 0) p.z -= .016 * stand * (1 - smoothstep(v, .83, 1));
         if (i === 0 || i === across) { p.x = sign * sideX; p.z = sideZ; }
+        p.y += curve(amount, max(0, t * (seam.y - belt - pit))) - (1 - t) * curve(amount, 0);
         const side = sides[s], blade = [[joint('scapula_' + side), 1]];
         const sleeve = [[joint('upperarm_twist_01_' + side), 1]];
         const shoulderTurn = tailored ? .17 - .098 * smoothstep(t, .53, 1) : .17;
@@ -288,9 +308,10 @@ export function* bodice(ctx, cover) {
     sleevePattern({ ...ctx, side, rim: armholes[i], vertex, indices });
   }
   yield;
-  const shell = finish(belt + pit, level, ctx.spec.waistRise, full);
-  if (!ctx.spec.raglan) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
-  return { ...shell, depth, full };
+  const rings = raglan || !round ? undefined : armholes.map(ring => ring.map(({ id }) => id));
+  const shell = finish(belt + pit, level, ctx.spec.waistRise, full, rings);
+  if (!raglan) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
+  return { ...shell, rings, depth, full };
 }
 
 // The armhole is shared by the sleeve and yoke. Cut the seam into the

@@ -7,8 +7,9 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveGrip, solveHandChain } from 'parametric-human/solvers';
-import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
+import { BASE_ROLL, FINGERS, anglesOf, dragNeighbours, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
+import { claspHands } from '../src/solvers/hand-holding.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
 import { handFlesh } from '../src/shared/hand-flesh.mjs';
@@ -37,7 +38,45 @@ test('angles survive the trip through the joints', () => {
     model.apply(asked);
     model.measure().forEach((value, i) => near(value, asked[i], 1e-9, `${side} ${model.angles[i].digit} ${model.angles[i].control}`));
     assert.throws(() => anglesOf(model, { index: { cup: 5 } }), RangeError);
+    // Beyond what its base allows, the thumb goes on turning at its knuckle.
+    const opposed = anglesOf(model, { thumb: { abduct: 28, flex: 16, roll: 75, mcp: 20, ip: 10 } }), base = Float64Array.from(opposed), at = model.find['thumb.roll'].index;
+    base[at] = BASE_ROLL;
+    model.apply(base);
+    const turn = model.digits.thumb[0].bone.quaternion.clone(), knuckle = model.digits.thumb[1].bone.quaternion.clone();
+    model.apply(opposed);
+    assert.ok(model.digits.thumb[0].bone.quaternion.angleTo(turn) < 1e-6 && Math.abs(model.digits.thumb[1].bone.quaternion.angleTo(knuckle) - (opposed[at] - BASE_ROLL)) < 1e-6, side);
+    model.measure().forEach((value, i) => near(value, opposed[i], 1e-9, `${side} opposed ${model.angles[i].digit} ${model.angles[i].control}`));
   }
+});
+
+test('loose fingers curl as the wrist bends back and open as it drops', () => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human, models = ['left', 'right'].map(side => handModel(skeleton, side));
+  const curls = pose => (human.setPose(pose), models.map(model => namedAngles(model, model.measure())));
+  const hang = wrist => curls({ armOffset: Object.fromEntries(['left', 'right'].map(side => [side, { ['wrist_' + side[0]]: wrist }])) });
+  const locals = () => models.flatMap(model => model.hinges.map(({ bone }) => bone.quaternion.toArray()));
+  human.setPose({});
+  const still = locals(), rest = curls({});
+  // A straight or merely turned wrist leaves the hand as it was, to the last bit.
+  hang({ flex: 0, abduct: 0, twist: 25 });
+  assert.deepEqual(locals(), still);
+  // Beside the thigh the hand bends back as it swings out.
+  for (const [out, k] of [[30, 1], [-30, -1]]) for (const [i, hand] of hang({ abduct: out }).entries()) for (const digit of FINGERS) {
+    for (const [name, share] of [['mcp', .3], ['pip', .425], ['dip', .158]]) near(hand[digit][name] - rest[i][digit][name], Math.max(-rest[i][digit][name] - (name === 'dip' ? 8 : name === 'mcp' ? 25 : 0), k * 30 * share), .4, `${digit} ${name} at ${out}`);
+  }
+  // Fingers that the caller poses stay.
+  const own = { left: { index: { mcp: 10, pip: 20, dip: 5 } } }, bent = curls({ fingers: own, armOffset: { left: { wrist_l: { abduct: 30 } } } })[0];
+  for (const digit of FINGERS) for (const name of ['mcp', 'pip', 'dip']) near(bent[digit][name], own.left[digit]?.[name] ?? rest[0][digit][name], 1e-6, digit + ' ' + name);
+  human.dispose();
+});
+
+test('a finger draws its neighbours along, more in old age, but none that holds something', () => {
+  const human = assembleHuman(syntheticHuman()), model = handModel(human.skeleton, 'left'), from = anglesOf(model, Object.fromEntries(FINGERS.map(digit => [digit, { mcp: 20, pip: 20, dip: 10 }])));
+  const to = anglesOf(model, { index: { mcp: 50 } }, from), follow = options => { const angles = namedAngles(model, dragNeighbours(model, from, to, 'index', options)); return FINGERS.map(digit => angles[digit].mcp - 20); };
+  const [index, middle, ring, pinky] = follow({ age: 25 });
+  assert.ok(Math.abs(index - 30) < 1e-9 && middle > ring && ring > pinky && pinky >= 0);
+  assert.ok(follow({ age: 78 })[1] > 1.5 * middle);
+  near(follow({ held: ['middle'] })[1], 0, 1e-9, 'a finger that holds');
+  human.dispose();
 });
 
 test('half-rotation joints follow fingers posed by hand', () => {
@@ -160,12 +199,25 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         values.forEach((value, i) => assert.ok(value >= angles[i].low - 1e-4 && value <= angles[i].high + 1e-4, `${side} ${name} ${angles[i].digit} ${angles[i].control}`));
         const wanted = { ...HANDSHAPES, ...LETTERS }[name].contacts;
         for (const [i, { a, b, gap }] of contacts.entries()) assert.ok(Math.abs(gap - (wanted[i].gap ?? 0)) < .001, `${side} ${name} leaves ${gap} between ${a} and ${b}`);
+        // Pad to pad, not on the side of the thumb.
+        if (['pad_pinch', 'tip_pinch', 'tripod', 'F', 'O'].includes(name)) for (const { a, b, facing } of contacts) assert.ok(facing < 18, `${side} ${name}: ${a} meets ${b} ${facing} degrees askew`);
       }
       for (let radius = .006; radius < .043; radius += .0035) {
         solveFingerGrasp(h.skeleton, side, { type: 'cylinder', radius });
         const { digits, pair } = overlap(skin, skin.model.measure());
         assert.ok(digits < .0005, `${side} bar of ${radius} presses ${pair} together by ${digits}`);
       }
+    }
+  });
+
+  // Solved from nothing, the thumb of a slim hand came out beside the index finger.
+  test(file + ' keeps thumb and fingers in their order on other builds', async t => {
+    const base = await loadHuman(join(folder, file));
+    for (const build of ['lean', 'broad']) {
+      const h = assembleHuman(base, { build });
+      t.after(() => h.dispose());
+      for (const name of ['T', 'F', 'O']) for (const { a, b, gap, distance } of planHandshape(h.skeleton, 'left', name).contacts)
+        assert.ok(Math.abs(gap) < .001 && distance < .012, `${build} ${name}: ${a} is ${distance} from ${b}`);
     }
   });
 
@@ -245,3 +297,13 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 }
+
+test('an old man has a whole hand to hold', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const load = async (sex, age) => assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), { age, level: 'crowd' });
+  const wife = await load('female', 80), man = await load('male', 80), young = await load('male', 25);
+  const [old, before] = [man, young].map(who => claspHands(wife, 'right', who, 'left'));
+  // Age is a morph on the skin, and the bones below stay as wide.
+  near(old.hands[1].wide, before.hands[1].wide, .012, 'width of the palm');
+  assert.ok(old.grip > before.grip - 1, 'grip of ' + old.grip);
+  for (const figure of [wife, man, young]) figure.dispose();
+});

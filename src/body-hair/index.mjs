@@ -5,8 +5,10 @@
 // hair anywhere on the skin of an adult for a plugin that brings its own.
 import { Color, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
+import { beardRootMask } from '../facial-hair.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { reaches } from '../ladder.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { beardAfter, bodyGrowth, soreBody, soreFace } from './grow.mjs';
 import { hairLayer, hairMaterial, pack } from './material.mjs';
 import { greyOf } from './people.mjs';
@@ -20,8 +22,8 @@ export { hairAreas, shavingAreas } from './recipe.mjs';
 const { max, min } = Math, skinName = contract.asset.materials.skin;
 
 /** Hair of the body is for adults only. */
-export function expectAdult({ meta, recipe }, what = 'Body hair') {
-  if (meta?.stage !== 'adult') throw new RangeError(what + ' is for adult figures');
+export function expectAdult({ figure: { root, skeleton, lod } = {}, meta, recipe }, what = 'Body hair') {
+  adultsOnly({ meta, root, skeleton, lod }, what);
   if (recipe?.age !== undefined && !(recipe.age >= 18)) throw new RangeError(what + ' is for adults of 18 years or more');
 }
 
@@ -33,8 +35,10 @@ export function expectAdult({ meta, recipe }, what = 'Body hair') {
  * width, flow, lift, curl, tone, white, taper }`, with hairs per square centimetre,
  * millimetres, the way they lie as a Vector3 and shares from 0 to 1. `kinds` takes several
  * at once, `{ grow, coarse }`, where hair that is not `coarse` goes first from further off.
+ * `rootMask` can read the skin attributes and return a predicate over three vertex
+ * indices and their barycentric shares. A single index asks about that vertex.
  */
-export function growHair(context, { grow, kinds = [{ grow, coarse: true }], color = '#3b2a20', seed = 0, name = 'hair', most }) {
+export function growHair(context, { grow, kinds = [{ grow, coarse: true }], color = '#3b2a20', seed = 0, name = 'hair', most, rootMask }) {
   expectAdult(context);
   const { figure, own } = context, skin = figure.lod[0].find(mesh => mesh.material.name === skinName);
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected the colour of body hair as #rrggbb');
@@ -52,7 +56,7 @@ export function growHair(context, { grow, kinds = [{ grow, coarse: true }], colo
       const garments = figure.lod[0].filter(mesh => mesh.material.name?.startsWith('Garment_'));
       // No hair grows through a scar.
       const bald = figure.skin?.bald, bare = bald ? kinds.map(kind => ({ ...kind, grow: spot => bald(spot.base, true) ? null : kind.grow(spot) })) : kinds;
-      hairs = yield* scatter(skin, figure.skeleton, bare, { seed, most: room, garments });
+      hairs = yield* scatter(skin, figure.skeleton, bare, { seed, most: room, garments, exclude: rootMask?.(skin.geometry.attributes) });
       if (!hairs.count) return;
       yield;
       // Coils need more pieces than waves.
@@ -165,7 +169,7 @@ export function bodyHair(recipe) {
       const layers = [growHair(context, { kinds: bodyGrowth({ hair, shaving, family, grey, pale, lost }), color, seed })];
       const eyes = new Vector3().fromArray(meta.eyes.l).lerp(new Vector3().fromArray(meta.eyes.r), .5), face = shaving?.face;
       const beard = () => beardAfter({ razor: face, eyes, female: family === 'female', seed, curl: hair.curl ?? .2, grey: grey('face') });
-      if (face) layers.push(growHair(context, { grow: beard(), color, seed, name: 'stubble', most: 24000 }));
+      if (face) layers.push(growHair(context, { grow: beard(), color, seed, name: 'stubble', most: 24000, rootMask: beardRootMask }));
       // The flush of a sore face or leg covers more than the few places that show single marks.
       const sore = shaving && [soreBody({ shaving, seed }), face && soreFace({ razor: face, beard: beard(), eyes, seed })].filter(Boolean);
       const undo = [], tint = new Color(color), red = blush(figure.skinHex);
@@ -184,7 +188,7 @@ export function bodyHair(recipe) {
             if (shaved) undo.push(shade(mesh, figure.skeleton, beneath(tint), spot => {
               const at = shaved(spot);
               return at ? below(at) + (drawn ? 0 : hidden(at)) : 0;
-            }));
+            }, beardRootMask(mesh.geometry.attributes)));
             if (sore?.length) undo.push(shade(mesh, figure.skeleton, red, spot => .8 * Math.max(...sore.map(at => at(spot)))));
             yield;
           }

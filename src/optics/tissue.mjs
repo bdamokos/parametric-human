@@ -66,8 +66,9 @@ function shade({ attributes: { position: { array: p }, normal: { array: n } } },
 export function fitTissue(lids, shape, tone, { add, own }) {
   const { eyes, contact, forward } = lids, rims = lids.trace(.42);
   // The inner edge of the margin: the last closed contour before the skin
-  // turns back towards the eye.
-  const ledges = [0, .08, .16, .24, .32].map(lids.trace).find(rows => rows.every(Boolean)) ?? rims;
+  // turns back towards the eye. Skin that faces exactly sideways has no clear
+  // edge: on some bases the contour of one eye runs off along the lid there.
+  const ledges = [.08, .16, .24, .32].map(lids.trace).find(rows => rows.every(Boolean)) ?? rims;
   const columns = rims[0].upper.length, rows = ROWS.length + 2;
   const sheet = mesh(columns, rows, [false, true], 4), film = mesh(columns, TEAR, [false, true, true, false]);
   // Wet light on the rim comes from the tears alone. At its outer edge the lining would mirror the sky in one white line.

@@ -156,7 +156,7 @@ function measureHead({ figure, surfaces, local, recipe }) {
   const fit = scalp(figure), { centre } = fit, skin = surfaces.filter(s => s.material === 'Human_skin').flatMap(s => s.vertices);
   const hair = surfaces.filter(s => s.material.startsWith('Hair_')).flatMap(s => s.vertices);
   const beard = beards[recipe.facialHair?.id ?? recipe.facialHair] ?? 0;
-  const arms = (recipe.accessories ?? []).some(entry => /glasses/.test(entry?.id ?? entry)) ? 10 : 0;
+  const arms = (recipe.accessories ?? []).some(entry => /glasses/.test(entry?.id ?? entry)) ? 12.5 : 0;
   const eye = local('eye_l'), front = fit.offset(v(0, .3, 1), 0).z, back = fit.offset(v(0, .1, -1), 0).z;
   const top = fit.offset(v(0, 1, 0), 0).y, side = fit.radii.x;
   const brow = surfaces.filter(s => s.material === 'Human_brows').flatMap(s => s.vertices).reduce((y, p) => max(y, p.y), eye.y + 15);

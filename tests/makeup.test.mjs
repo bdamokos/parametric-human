@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readdir, readFile } from 'node:fs/promises';
 import { ShaderLib, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, definePlugin } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild } from 'parametric-human/children';
 import { finishes, makeup, makeupProducts, readMakeup } from 'parametric-human/makeup';
@@ -12,7 +12,10 @@ import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { facePainter } from '../src/makeup/face.mjs';
 import { COVER, SIZE } from '../src/makeup/film.mjs';
+import { faceGuides, lidded, restOf } from '../src/makeup/guides.mjs';
+import { WINDOWS } from '../src/makeup/picture.mjs';
 import { chartAt, onHead, uvAt } from '../src/skin/chart.mjs';
+import { raster } from '../src/skin/raster.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -37,7 +40,7 @@ test('nobody under 18 gets makeup', async () => {
   const adult = syntheticHuman();
   for (const age of [2, 13, 17, 17.99]) assert.throws(() => assembleHuman(adult, { age, level: 'crowd' }, { plugins: [makeup()] }), /18 years/);
   // Also when a plugin after it makes the person young, or it is handed the meta of another base.
-  const later = { id: 'younger', families: null, targets: { identity: [], signed: [], expression: [] }, recipe: recipe => ({ ...recipe, age: 16 }) };
+  const later = definePlugin({ id: 'younger', recipe: recipe => ({ ...recipe, age: 16 }) });
   assert.throws(() => assembleHuman(adult, { level: 'crowd' }, { plugins: [makeup({ chapped: 1 }), later] }), /18/);
   for (const meta of [{ stage: 'child' }, { stage: 'adult', kind: 'child' }, {}]) for (const hook of ['recipe', 'install']) assert.throws(() => makeup({ balm: 1 })[hook](hook === 'recipe' ? {} : { meta, recipe: {}, figure: {} }, { meta }), RangeError);
   assembleHuman(adult, { age: 18, level: 'crowd' }, { plugins: [makeup()] }).dispose();
@@ -138,6 +141,21 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
     assert.ok(cover(s, .51) < .06 && cover(s, .655) < .06, 'skin at ' + s + ': ' + [cover(s, .51), cover(s, .655)]);
   }
 
+  // The line along the lashes ends at the inner corner. The same row of the flat map runs on over the nose, where it left two dark marks.
+  human.setPose({ surfaceY: 0, makeup: { eyeliner: { wing: .5, lower: .5 } } });
+  const { image: line } = read(body).uniforms.skinFace.value, { uv } = body.geometry.attributes, place = restOf(body), dots = [0, 0];
+  raster(uv, body.geometry.index.array, WINDOWS.eye_l, line.width, (at, t, w) => { if (line.data[4 * at + 3] > 8) dots[Math.abs(t.reduce((x, i, k) => x + w[k] * place.getX(i), 0)) < .01 ? 0 : 1]++; });
+  assert.ok(!dots[0] && dots[1] > 500, dots + ' dots of eyeliner on the nose and round the eye');
+  // Near the corners the lids are so close that the line of the upper one came out on the lower one as well.
+  human.setPose({ surfaceY: 0, makeup: { eyeliner: { lower: 0 } } });
+  const upper = read(body).uniforms.skinFace.value.image, { lower } = faceGuides(body, human.meta).eyes[0], closing = lidded(body), below = [0, 0];
+  raster(uv, body.geometry.index.array, WINDOWS.eye_l, upper.width, (at, t, w) => {
+    const [x, y, z] = [0, 1, 2].map(c => t.reduce((sum, i, k) => sum + w[k] * closing[3 * i + c], 0)), k = lower.findIndex((p, i) => i && p[0] > x), rim = lower[k];
+    if (k > 3 && k < 29 && y < rim[1] - .0004 && y > rim[1] - .002 && Math.abs(z - rim[2]) < .002) below[upper.data[4 * at + 3] > 60 ? 0 : 1]++;
+  });
+  assert.ok(below[0] < .01 * below[1] && below[1] > 100, below + ' dots of the lower lid with and without the line of the upper one');
+
+  human.setPose({ surfaceY: 0, makeup: { lipstick: { color: '#c00010', coverage: 1 } } });
   // Exports and crowds get it in the map of all colours, and everything else in the map stays.
   const maps = [human, bare].map(figure => bodies(figure)[0].userData.wholeColour(1024).image), texel = ({ data, width }, s, y) => {
     const [u, v] = uvAt(s, y), at = 4 * (Math.floor(v * width) * width + Math.floor(u * width));

@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Line3, MathUtils, Quaternion, Vector3 } from 'three';
+import { Line3, MathUtils, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { assembleChild } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { createTissueMotion } from 'parametric-human/solvers';
 import { frontView } from './support/front.mjs';
+import { clearance, eyes, lidRegion } from './support/lids.mjs';
 import contract from '../src/contract-data.mjs';
 import { eyeShape } from '../src/optics/anatomy.mjs';
 import { rimLines } from '../src/optics/lidline.mjs';
@@ -23,44 +25,6 @@ const stacks = [
 ];
 const gazes = [-eyeAim.yaw, 0, eyeAim.yaw].flatMap(yaw => [-eyeAim.up, 0, eyeAim.down].map(pitch => ({ yaw, pitch })));
 const builds = [{}, { face_narrow: 1 }, { face_soft: 1, body_fat_soft: 1 }];
-// Shares of a triangle that find a dip in the middle of a face or an edge.
-const spots = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3, 1 / 3, 1 / 3]];
-
-function eyes(human, shape) {
-  const head = human.bones.head.getWorldQuaternion(new Quaternion());
-  return ['l', 'r'].map(side => {
-    const bone = human.bones['eye_' + side];
-    return { centre: bone.getWorldPosition(new Vector3()), forward: new Vector3(0, 1, 0).transformDirection(bone.matrixWorld), head, shape };
-  });
-}
-
-function clearance(body, sides, region) {
-  const { index } = body.geometry, points = new Map(), at = new Vector3();
-  const point = i => {
-    if (!points.has(i)) points.set(i, body.localToWorld(body.getVertexPosition(i, new Vector3())));
-    return points.get(i);
-  };
-  let least = Infinity;
-  for (const [k, e] of region) {
-    const { centre, forward, shape } = sides[e], face = [point(index.getX(k)), point(index.getX(k + 1)), point(index.getX(k + 2))];
-    for (const [a, b, c] of spots) {
-      at.set(0, 0, 0).addScaledVector(face[0], a).addScaledVector(face[1], b).addScaledVector(face[2], c).sub(centre);
-      const r = at.length();
-      least = Math.min(least, r - shape.reach(at.dot(forward) / r));
-    }
-  }
-  return least;
-}
-
-function lidRegion(body, sides) {
-  const { index } = body.geometry, out = [], p = new Vector3();
-  for (let k = 0; k < index.count; k += 3) {
-    body.localToWorld(body.getVertexPosition(index.getX(k), p));
-    const e = sides.findIndex(({ centre, forward }) => p.distanceTo(centre) < .0165 && p.clone().sub(centre).dot(forward) > .002);
-    if (e >= 0) out.push([k, e]);
-  }
-  return out;
-}
 
 // Least opening between the two margins, as an angle at the eye's centre: over
 // the middle of the lids, and towards the corners, where the upper lid laps
@@ -119,6 +83,19 @@ for (const file of folder ? await readdir(folder) : []) {
       }
       human.dispose();
     }
+  });
+}
+
+// Skin and eyes of the bases are the same on both sides, so the wet edge is too.
+for (const file of folder ? ['female_base.glb', 'male_base.glb', 'child_10.glb'] : []) {
+  test(file + ' opens both eyes equally wide between the wet edges', async () => {
+    const human = file.startsWith('child') ? assembleChild(await loadChild(join(folder, file)), { level: 'live' }) : assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
+    human.setPose({});
+    const { position } = human.lod[0].find(mesh => mesh.name === 'LOD0_waterline').geometry.attributes, half = position.count / 2, left = new Vector3(), right = new Vector3();
+    let off = 0;
+    for (let i = 0; i < half; i++) off = Math.max(off, left.fromBufferAttribute(position, i).distanceTo(right.fromBufferAttribute(position, half + i).multiply(new Vector3(-1, 1, 1))));
+    assert.ok(off < 2e-4, `the wet edges differ by ${off * 1e3} mm`);
+    human.dispose();
   });
 }
 

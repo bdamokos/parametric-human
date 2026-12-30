@@ -4,8 +4,8 @@
 
 | Page | With gzip | Imports |
 | --- | ---: | --- |
-| Everything for one adult | 940 KB | `parametric-human` |
-| [An assembler of your own](#an-assembler-of-your-own), without features or clothes | 127 KB | `parametric-human/core` |
+| Everything for one adult | 990 KB | `parametric-human` |
+| [An assembler of your own](#an-assembler-of-your-own), without features or clothes | 132 KB | `parametric-human/core` |
 | [A baked crowd](crowd.md), with people drawn from a country | 39 KB | `parametric-human/crowd/play`, `parametric-human/population/adults` |
 
 Three.js is not included. The base bodies that you [build](building.md) and load beside the code are not counted either: [make them smaller](pack.md) for the page at hand.
@@ -105,7 +105,7 @@ Each is at `parametric-human/features/` followed by its id.
 
 ## Plugins that need a feature
 
-A [plugin](../CONTRACT.md#plugins) that builds on a feature names it in `needs`. On a figure without that feature it throws, instead of doing nothing. A plugin with a `skin` hook needs `skin` without saying so.
+A [plugin](../CONTRACT.md#plugins) defaults to adult figures (`stages: ['adult']`) and fails closed on any other stage before its hooks run. A plugin that builds on a feature names it in `needs`. On a figure without that feature it throws, instead of doing nothing. A plugin with a `skin` hook needs `skin` without saying so.
 
 ```js
 import { definePlugin } from 'parametric-human/plugin';
@@ -127,7 +127,6 @@ export const feet = defineFeature({
   id: 'feet',
   fields: ['feet', 'toenails'],
   needs: ['skin', 'nails'],
-  applies: ({ adult }) => adult,
   refuse: 'The shape of feet and toenails is for adult figures',
   read(recipe, facts) { /* check the fields, return what later steps need */ },
   * shape(parts, facts, state) { /* move the body in its bind pose */ },
@@ -139,7 +138,7 @@ export const feet = defineFeature({
 | `id` | Lower case, unique in an assembler |
 | `fields` | Recipe fields that belong to it, out of those in [`contract.json`](../contract.json). `'asymmetry.face'` names one inside another |
 | `needs` | Ids of the features it builds on |
-| `applies(facts)` | False on figures that it is not for. Its fields then throw a `RangeError` with the message `refuse` |
+| `applies(facts)` | Defaults to `({ adult }) => adult`. Set `applies: () => true` (or a predicate on `facts`) to opt a feature into children or babies. Where false, its fields throw a `RangeError` with the message `refuse` |
 
 The other fields are its steps. `state` is what `read` returned, or an empty object. Steps marked `*` are generators, and each `yield` lets a page draw a frame.
 

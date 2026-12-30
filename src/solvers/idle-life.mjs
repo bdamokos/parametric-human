@@ -1,10 +1,11 @@
-import { breathingRate, sampleBreathing } from './breathing.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
+import { sampleBreathing } from './breathing.mjs';
 import { channelMask, composeChannels } from './channel-mixer.mjs';
 import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { joinBody, restlessnessOf, sampleAbout, sampleKept, sampleWays, settled, solveStanding, stepAtRest, strideOf } from './standing.mjs';
+import { REST, joinBody, restlessnessOf, sampleAbout, sampleKept, sampleWays, settled, solveStanding, stepAtRest, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -128,6 +129,13 @@ const HUSH = { glance: { out: .45, rest: .95, back: 1.1 }, stance: { out: 1.9, r
 // Hips, chest and head answer a moving arm in this order. The hips start
 // before the arm does. Seconds.
 const EARLY = { hips: .14, chest: .06 };
+// How far the hip over the free leg drops, in degrees. Up to `relaxed` it goes
+// with the weight. Even somebody who sinks right into one hip stays below `most`.
+const relaxed = 6, most = 8;
+const dropped = side => {
+  const over = Math.max(0, Math.abs(side) - relaxed), room = most - relaxed;
+  return over ? Math.sign(side) * (relaxed + room * Math.tanh(over / room)) : side;
+};
 // The chest follows the hips onto the other leg after this many seconds, and
 // the head follows the chest after as many again. Both travel a share of the
 // way. `bend` moves them by a share of the leg's length for each degree, and
@@ -173,7 +181,8 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false, gravity } = {}) {
+  const down = floorGravity(resolveGravity(gravity).vector);
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
@@ -256,7 +265,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,
-      breathPhase: state.breathPhase ?? t * breathingRate(state) + .3 * vary(90, .02, .08),
+      breathOffset: (state.breathOffset ?? 0) + .3 * vary(90, .02, .08),
       breathDepth: (state.breathDepth ?? 1) * (1 + .13 * clamp(vary(91, .03, .12), -2.5, 2.5)) });
     const joints = { ...base.joints }, morphs = { ...base.morphs, ...face.expressions };
     const pose = { ...base, joints, morphs };
@@ -276,36 +285,42 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       const own = 1 - Math.max(...['root', ...swayed].map(name => owned(name))), free = still * own;
       const { left, right } = step?.feet ?? standing?.feet ?? {};
       const { x: stride, z: along } = step ? strideOf({ legs: standing.legs, feet: step.feet }) : { x: usualStride, z: usualAlong };
-      if (standing) { usual = own; centre = own * (left.z + right.z) / 2; }
+      const rest = own * REST * length;
+      centre = rest;
+      if (standing) { usual = own; centre += own * (left.z + right.z) / 2; }
       const { load, moving, ahead } = stanceAt(t, step), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
-      lean.x = stride * weight + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
-      if ((standing ? own : free) && typeof legs === 'object') {
+      // The hips go less far out as well, but come right over a leg that carries
+      // alone while the other foot steps.
+      const deep = standing ? 1.6 : 1, sunk = x => dropped(5.5 * deep * x) / (5.5 * deep), sink = sunk(weight), over = sink + (step?.over ?? 0) * (weight - sink);
+      lean.x = stride * over + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
+      lean.z = along * over + centre + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
+      if (own && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
-        const deep = standing ? 1.6 : 1, list = -5.5 * deep * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
+        const list = dropped(-5.5 * deep * weight - free * 40 * hips.x), round = 2.6 * sink + free * 2 * hips.turn;
         hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round + own * (standing?.hips ?? 0) };
         const earlier = k => stanceAt(t - k * LATE, step && stepAtRest(standing, t - k * LATE)).load;
-        const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
+        const after = sunk(free * earlier(1)), push = down < 1e-5 ? 0 : free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * down);
         const chestLags = CHEST * (load - earlier(1)), headLags = HEAD * (load - earlier(2)), way = free * stride / length;
         const aside = way * (chestLags - headLags) / SIDE;
-        trunk.side = .4 * weight + aside;
-        trunk.bend = -9 * deep * weight - (way * chestLags + .0015 * aside) / BEND;
+        trunk.side = .4 * sink + aside;
+        trunk.bend = -9 * deep * sink - (way * chestLags + .0015 * aside) / BEND;
         trunk.shrug = -4 * deep * after;
         trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
         if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms, mood?.swing);
       } else trunk.side = -38 * stride * weight;
       const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0), apart: free * apart,
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
-      if (standing ? own : free) {
+      if (own) {
         stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };
-        shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);
+        const z = lean.z - rest;
+        shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + z * z);
       }
     }
     // Every burst of a laugh tosses the shoulders and bends the trunk forward.
-    const jolt = finite(breath.jolt ?? 0), slump = rides * finite(breath.slump ?? 0);
+    const jolt = finite(breath.jolt ?? 0), slump = finite(breath.slump ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
       joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (rides * finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] + (mood ? minds * mood.lift : 0),
@@ -322,8 +337,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const spontaneous = gain * (1 - finite(face.headMicroFreeze ?? 0));
     const attending = manual ? 0 : spontaneous;
     const scan = .7 * spontaneous * (1 - view.weight) * vary(96, .05, .4);
-    // Whoever waits looks round between glances, unless a score has the eyes. The
-    // look stays on a place while the head moves on.
+    // Whoever waits looks round between glances, unless a score has the eyes.
     const roam = standing && face.gazeYawDeg == null ? attending * (1 - view.weight) : 0;
     const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale, roam });
     if (base.gaze == null) {
@@ -335,7 +349,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + (2.8 - 4.5 * roam) * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
+        // The look stays on a place while the head moves on.
+        yaw: (face.gazeYawDeg ?? 0) - 1.7 * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
         pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? strays * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);

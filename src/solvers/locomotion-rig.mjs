@@ -17,16 +17,20 @@ export function rigFor(skeleton) {
   return rig;
 }
 
-export function poseLeg(leg, foot, yaw) {
-  const { hip, ankle, pitch, toeBend } = foot;
+export function legGeometry(leg, { hip, ankle, yaw: footYaw, lift = 0 }, yaw) {
   const axis = ankle.clone().sub(hip), d = axis.length();
   axis.divideScalar(d);
   const along = (d * d + leg.a ** 2 - leg.b ** 2) / (2 * d);
   const across = Math.sqrt(Math.max(0, leg.a ** 2 - along ** 2));
-  const facing = face(yaw + .55 * (foot.yaw - yaw));
+  const facing = face(yaw + .55 * (footYaw - yaw));
   // `lift` tips the knee upwards, for a leg that is held out level.
-  const pole = Z.clone().applyQuaternion(facing).addScaledVector(down, -(foot.lift ?? 0)).projectOnPlane(axis).normalize();
+  const pole = Z.clone().applyQuaternion(facing).addScaledVector(down, -lift).projectOnPlane(axis).normalize();
   const knee = hip.clone().addScaledVector(axis, along).addScaledVector(pole, across);
+  return { d, facing, knee };
+}
+
+export function poseLeg(leg, foot, yaw) {
+  const { hip, ankle, pitch, toeBend } = foot, { d, facing, knee } = legGeometry(leg, foot, yaw);
   function aim(link, from, to) {
     const local = to.clone().sub(from).normalize().applyQuaternion(facing.clone().invert());
     setWorld(link, facing.clone().multiply(new Quaternion().setFromUnitVectors(down, local)));

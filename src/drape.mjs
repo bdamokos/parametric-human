@@ -2,12 +2,13 @@
 // contacts stay under the control of the pattern and the pose bridge.
 import { MathUtils, Triangle, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
-import { worldPoint } from './math.mjs';
+import { resolveGravity, worldPoint } from './math.mjs';
 import { clothSystem } from './shared/cloth.mjs';
 
 export function panelFit(figure, mesh, depth, slot) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   const { bones } = figure, { smoothstep } = MathUtils;
+  const { vector: gravity, magnitude, earth } = resolveGravity(figure.gravity);
   const belt = worldPoint(bones.spine_01).y + .012, shoulder = worldPoint(bones.upperarm_l);
   const legs = slot === 'bottom', index = geometry.index.array;
   const knee = worldPoint(bones.calf_l);
@@ -69,7 +70,7 @@ export function panelFit(figure, mesh, depth, slot) {
     p.addVectors(start, delta);
   }
   const sim = clothSystem(points, triangles, {
-    pins, iterations: 5, drag: 30, creaseMemory: .56, bendCompliance: legs ? 2600 : 5200,
+    pins, gravity, iterations: 5, drag: 30, creaseMemory: .56, bendCompliance: legs ? 2600 : 5200,
   }, tether);
   for (const item of sim.particles) {
     item.start = new Vector3();
@@ -117,7 +118,9 @@ export function panelFit(figure, mesh, depth, slot) {
         const flex = pose.joints?.['knee_' + side]?.flex ?? 0;
         return smoothstep(legs ? Math.max(flex, hip) : hip, 30, 80);
       });
-      sim.gravity.set(0, -1, 0).transformDirection(mesh.bindMatrixInverse).multiplyScalar(9.81);
+      if (earth) sim.gravity.set(0, -1, 0);
+      else sim.gravity.copy(gravity);
+      sim.gravity.transformDirection(mesh.bindMatrixInverse).multiplyScalar(magnitude);
       sim.particles.forEach((item, k) => {
         const i = ids[k];
         mesh.getVertexPosition(i, item.p);

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Color, ShaderLib } from 'three';
+import { Color, MeshStandardMaterial, ShaderLib, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
+import { detailSettings, faceMaterial } from '../src/detail.mjs';
 import { fittedPositions } from '../src/garment.mjs';
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
@@ -15,7 +16,7 @@ import { paintedSkin } from '../src/skin/film.mjs';
 import { GRAIN, grainHeights } from '../src/skin/patterns.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
-import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
+import { cloudy, labOf, lightReach, living, palmar, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
 import { waist } from '../src/wardrobe/patterns.mjs';
 import { skinFields } from '../src/skin/fields.mjs';
 
@@ -118,6 +119,48 @@ test('two pigments rebuild every skin tone, and palms stay natural without melan
   }
 });
 
+// Backs of hands and the palms of the same people, as L* without the reflection of
+// the surface: means of 50, 66 and 155 people in Lu et al. 2025 (Sci Data 12:487).
+test('palms are lighter than the back of a dark hand by as much as in life, and alike on a light one', () => {
+  for (const [back, palm] of [[[25, 11.5, 15], 45.2], [[39.5, 13.7, 21.8], 52.5], [[62, 11.5, 17], 62.8]]) {
+    const rgb = rgbOf(back), { melanin, filter } = pigments(rgb), [l] = labOf(rgb.map((c, i) => c * shift(palmar(melanin) - melanin, 0, i, filter)));
+    close(l, palm, 3.5);
+  }
+});
+
+test('an uneven place is darker or lighter than the skin round it, not another colour', () => {
+  for (const hex of ['#96643f', '#855536', '#66412b', '#4b2b20', '#34231b']) {
+    const rgb = living(new Color(hex).toArray()), cloud = cloudy(pigments(rgb).melanin), [dark, light] = [.08, -.08].map(more => labOf(rgb.map((c, i) => c * Math.exp(-more * cloud[i]))));
+    const hue = ([, a, b]) => Math.atan2(b, a) * 180 / Math.PI;
+    assert.ok(light[0] - dark[0] > .05 * light[0], hex + ' is all alike');
+    assert.ok(Math.abs(hue(light) - hue(dark)) < 1.6, `${hex} turns by ${hue(dark) - hue(light)} degrees`);
+    assert.ok(Math.hypot(dark[1], dark[2]) < Math.hypot(light[1], light[2]), hex + ' has darker places of a stronger colour');
+  }
+});
+
+// `RANDOM_WALK_SKIN` of Cycles shortens the radius for light colours by itself
+// (`bssrdf_setup_radius`). The share that is left was fitted to such walks.
+test('light spreads further in fair skin than in dark skin, and red light furthest', () => {
+  const spread = hex => {
+    const rgb = living(new Color(hex).toArray());
+    return lightReach(pigments(rgb).melanin).map((r, i) => r * (.3664 - .5561 * rgb[i] + .2317 * rgb[i] ** 2));
+  };
+  const all = ['#e8b99c', '#96643f', '#66412b', '#34231b'].map(spread);
+  for (const [r, g, b] of all) assert.ok(r > 2 * g && g > 1.2 * b, [r, g, b].join());
+  for (let i = 1; i < all.length; i++) for (const c of [0, 1, 2]) assert.ok(all[i][c] < all[i - 1][c], `channel ${c} of skin ${i}: ${all[i][c]} after ${all[i - 1][c]}`);
+});
+
+test('wet tissue reflects like its film of saliva, without a second reflection of its own', () => {
+  const shine = (name, ior) => {
+    const { ior: n, specularIntensity, clearcoat } = faceMaterial(new MeshStandardMaterial({ name }), detailSettings({ level: 'live' }, { appearance: { quality: 'studio' } }).detail), film = (1.336 - 1) ** 2 / (1.336 + 1) ** 2;
+    const inner = ((n - 1) / (n + 1)) ** 2 * specularIntensity;
+    close(.04 * clearcoat, film, .001);
+    close(inner, ((ior - 1.336) / (ior + 1.336)) ** 2, .001);
+  };
+  shine('Human_teeth', 1.62);
+  for (const name of ['Human_gums', 'Human_tongue', 'Human_throat']) shine(name, 1.4);
+});
+
 test('any swatch becomes a colour that people have, and theirs stay as they are', () => {
   const seen = hex => labOf(living(new Color(hex).toArray()));
   for (const hex of ['#ffffff', '#f1cdb8', '#d9a588', '#a56b4c', '#854f39', '#3a2219', '#000000', '#ff0000', '#00ff00']) {
@@ -173,6 +216,29 @@ if (folder) test('living skin on a real base', async t => {
     assert.equal(h.skin, undefined);
     assert.ok(!Object.keys(body.geometry.attributes).some(name => /^skin(Zone|Fold|Flow|Mark|Place)$/.test(name)));
     h.dispose();
+  });
+
+  await t.test('the light skin of a palm stays off the back of the hand and ends softly at the wrist', t => {
+    const h = make({ level: 'live', skinHex: '#4b2b20' }), body = bodyOf(h), { position, normal } = body.geometry.attributes, p = new Vector3(), n = new Vector3();
+    t.after(() => h.dispose());
+    const { palm: bare } = skinFields(body);
+    const at = name => new Vector3().setFromMatrixPosition(body.skeleton.boneInverses[body.skeleton.bones.findIndex(b => b.name === name)].clone().invert());
+    const wrist = at('hand_l'), along = at('middle_01_l').sub(wrist), length = along.length(), out = at('pinky_01_l').sub(at('index_01_l')).cross(along).normalize();
+    const palm = [], back = [], edge = [];
+    for (let i = 0; i < position.count; i++) {
+      const v = p.fromBufferAttribute(position, i).sub(wrist).dot(along) / length ** 2, side = n.fromBufferAttribute(normal, i).dot(out);
+      if (p.length() > 1.3 * length || v < -.3 || v > .9) continue;
+      if (side > .8) (palm[Math.floor(10 * v) + 3] ??= []).push(bare.get(i));
+      if (side < -.35) back.push(bare.get(i));
+      if (Math.abs(side - .2) < .1 && v > .3) edge.push(bare.get(i));
+    }
+    assert.ok(back.length > 100 && Math.max(...back) < .1, 'light on the back of the hand: ' + Math.max(...back));
+    const sides = edge.reduce((sum, v) => sum + v) / edge.length;
+    assert.ok(sides > .1 && sides < .4, 'at the edge of the hand: ' + sides);
+    const mean = palm.map(row => row.reduce((sum, v) => sum + v) / row.length), steps = mean.slice(1).map((v, i) => v - mean[i]);
+    assert.ok(mean[1] < .02 && Math.min(...mean.slice(6)) > .9, 'from the wrist to the fingers: ' + mean.map(v => v.toFixed(2)));
+    // Rows are a tenth of the palm, 9 mm.
+    assert.ok(Math.max(...steps) < .65, 'a cuff at the wrist: ' + mean.map(v => v.toFixed(2)));
   });
 
   await t.test('the skin of the head runs into that of the neck where their maps are cut', () => {

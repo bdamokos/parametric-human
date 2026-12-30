@@ -113,7 +113,7 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   // Light that spreads in the skin rounds small relief off, so half of it goes into that.
   normal = skinTurn(-vViewPosition, normal, coldRise, faceDirection);
   skinSmooth = skinTurn(-vViewPosition, skinSmooth, 0.75 * coldRise, faceDirection);
-  roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + 0.03 * coldLost ));
+  roughnessFactor = skinRough(roughnessFactor, 0.013 * coldLost);
 }
 `,
 });

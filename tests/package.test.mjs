@@ -82,6 +82,7 @@ test('browser modules import only each other and three', async () => {
 const forSolvers = `
 aids
 arm-clearance
+bare-feet
 body-envelope
 body-zones
 cloth
@@ -89,6 +90,7 @@ cloth-shading
 door-geometry
 fingertips
 grown
+gravity
 hair-motion
 hair-surface
 hand-contact
@@ -110,6 +112,7 @@ nail-reach
 object-fields
 options
 own-geometry
+packet
 pocket-aside
 pocket-cloth
 pose-grid

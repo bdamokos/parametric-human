@@ -10,7 +10,7 @@ import { youngFeatures } from '../minors/features.mjs';
 import { babyForm } from '../minors/form.mjs';
 import { refuseMakeup } from '../minors/guards.mjs';
 import { finish } from '../shared/pose-grid.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { babyLength, checkMonths, weightAt } from './sample.mjs';
 import survey from './survey-data.mjs';
@@ -121,6 +121,7 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   const wearing = entry => ({ ...entry, morphs: { ...face, ...entry.morphs } });
   figure.setPose = (entry = {}, level) => {
     refuseMakeup(entry, 'babies');
+    checkNailForce(figure, entry);
     last = entry;
     return setPose(wearing(entry), level);
   };

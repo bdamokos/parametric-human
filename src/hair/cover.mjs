@@ -22,6 +22,9 @@ export function registerCover(id, { rim, room = 5, blend = .07, opening, backwar
     backward: backward && Object.freeze({ id, rim: backward, room, blend, gather }) }));
 }
 
+// Whether a piece of this name is worn over the hair.
+export const isCover = id => covers.has(id);
+
 // The cover of the first piece of registered headwear in a recipe.
 export function coverFor(recipe) {
   for (const entry of recipe?.accessories ?? []) {

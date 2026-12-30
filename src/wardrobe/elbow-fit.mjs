@@ -1,7 +1,8 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
-import { finish, poseGrid } from '../shared/pose-grid.mjs';
+import { finish, incomplete, poseGrid } from '../shared/pose-grid.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
+import { foldRelaxation } from './fold-relax.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -159,14 +160,14 @@ export function elbowDrape({ bones }, arm, profile, fabric) {
 // height above the averaged cloth. At every solved bend, store how far the
 // drape carries it from the skinned cut, in the frame of the limb it lies on.
 // A pose then only blends those displacements.
-export function elbowFit({ mesh, data }, drapes, level) {
+export function elbowFit({ mesh, data }, drapes, level, room) {
   const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton;
   // The cut belongs to the pattern. The state immediately before
   // the drape can already include a seated lap or a raised shoulder.
   const cut = position.array.slice(), lit = normal.array.slice(), index = mesh.geometry.index.array;
   function fit(arm) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
-    const stem = ['upperarm_', 'lowerarm_'].map(name => bones.findIndex(b => b.name === name + arm.side));
+    const stem = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones.findIndex(b => b.name === name + arm.side));
     let patch, pressed = null, raised = 0;
     // The stitches round the elbow, and what the solver needs to know of them.
     function* cutOut() {
@@ -213,7 +214,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
         share: Float64Array.from(corners, (i, v) => {
           if (v >= shaded) return -1;
           let w = 0;
-          for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1]) w += skinWeight.array[j];
+          for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1] || skinIndex.array[j] === stem[2]) w += skinWeight.array[j];
           return w;
         }),
         faces: Uint32Array.from(faces), threads: Uint32Array.from([...loose.values()].flat()), slack: Float64Array.from([...slack.values()].filter(v => v[2]).flat()) };
@@ -315,6 +316,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
         // makes room for the forearm itself.
         if (raised) for (let j = 0; j < cap.length; j++) if (cap[j]) for (let k = 6 * j; k < 6 * j + 6; k++) blend[k] *= 1 - raised * cap[j];
         if (roll) unwind(blend, roll);
+        room?.fold(arm.side, patch.ids, blend);
         carry(blend);
       } else restore();
       return degrees;
@@ -369,4 +371,79 @@ export function elbowFit({ mesh, data }, drapes, level) {
     };
   }
   return data.map(fit);
+}
+
+// The plain top and zip jacket are cut from the fitted body, with the joints of
+// its elbow. Cloth has no flesh to press flat: leave the bend to the two limbs,
+// as in a sewn sleeve, and the folds to the drape. The upper arm has made its
+// whole roll just above the elbow, so that the cloth has no step there.
+export function limbWeights({ bones }, { position, skinIndex: { array: joints }, skinWeight: { array: weights } }, lines) {
+  const at = new Map(bones.map((b, i) => [b.name, i]));
+  const to = bones.map(({ name }) => {
+    const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold)_([lr])$/.exec(name) ?? [];
+    if (!limb || name.startsWith('upperarm_half')) return null;
+    return name.includes('_fold_') ? [at.get(limb + '_' + side)] : [at.get('upperarm_' + side), at.get('lowerarm_' + side)];
+  });
+  const rolls = new Map(lines.flatMap(({ side, elbow, upper }) => ['01', '02'].map(k => [at.get('upperarm_twist_' + k + '_' + side), { whole: at.get('upperarm_' + side), elbow, upper }])));
+  const sum = new Map(), p = new Vector3();
+  for (let i = 0; i < joints.length; i += 4) {
+    if (![0, 1, 2, 3].some(j => weights[i + j] && (to[joints[i + j]] || rolls.has(joints[i + j])))) continue;
+    sum.clear();
+    p.fromBufferAttribute(position, i / 4);
+    for (let j = i; j < i + 4; j++) {
+      const own = to[joints[j]] ?? [joints[j]], roll = rolls.get(joints[j]);
+      if (roll && weights[j]) {
+        const kept = smoothstep(roll.elbow.clone().sub(p).dot(roll.upper), .03, .09);
+        sum.set(joints[j], (sum.get(joints[j]) ?? 0) + weights[j] * kept);
+        sum.set(roll.whole, (sum.get(roll.whole) ?? 0) + weights[j] * (1 - kept));
+      } else if (weights[j]) for (const joint of own) sum.set(joint, (sum.get(joint) ?? 0) + weights[j] / own.length);
+    }
+    const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), total = kept.reduce((t, [, w]) => t + w, 0);
+    for (let j = 0; j < 4; j++) {
+      joints[i + j] = kept[j]?.[0] ?? 0;
+      weights[i + j] = (kept[j]?.[1] ?? 0) / total;
+    }
+  }
+}
+
+// One drape for both levels of a close sleeve. Where its folds are laid over
+// each other in the crook, the cloth gives way.
+export function closeDrapes(figure, mesh, lines, fabric) {
+  const cut = mesh.geometry.attributes.position.array;
+  return Object.fromEntries(lines.flatMap(arm => {
+    const profile = sleeveProfile(mesh, cut, arm);
+    return profile ? [[arm.side, elbowDrape(figure, arm, profile, fabric)]] : [];
+  }));
+}
+export function closeElbow(mesh, lines, drapes, level, room) {
+  return elbowFit({ mesh, data: lines }, drapes, level, room).map(fit => {
+    let relax, eased = null;
+    function ease() {
+      const degrees = drapes[fit.side]?.bend() ?? 0;
+      if (degrees === eased) return;
+      eased = degrees;
+      const folded = smoothstep(degrees, 40, 70);
+      if (!folded) return;
+      const { cut, elbow } = fit;
+      const free = i => 1 - smoothstep(hypot(cut[3 * i] - elbow.x, cut[3 * i + 1] - elbow.y, cut[3 * i + 2] - elbow.z), .10, .15);
+      (relax ??= foldRelaxation(mesh, Array.from(fit.contact).filter(free), free, .012))(folded);
+    }
+    return Object.defineProperties({
+      press() {
+        fit.press();
+        if (eased !== null) ease();
+      },
+      hang(lift) {
+        fit.hang(lift);
+        if (incomplete()) return;
+        eased = -1;
+        ease();
+      },
+      release() {
+        fit.release();
+        eased = null;
+      },
+    }, Object.fromEntries(['side', 'sign', 'elbow', 'axis', 'length', 'cuff', 'climb', 'upper', 'upperLength', 'frame', 'cut', 'contact', 'ask', 'ahead', 'divide']
+      .map(name => [name, { enumerable: true, get: () => fit[name] }])));
+  });
 }

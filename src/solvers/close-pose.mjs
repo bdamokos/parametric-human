@@ -468,7 +468,7 @@ function fitSleeveGrips(plan, last, still = false) {
         const values = Float64Array.from(loose), p = v();
         wrapFingers(skin, values, q => {
           p.copy(q).applyMatrix4(into);
-          return parts.reduce((gap, part) => nearest(part, p.x, p.y, p.z, .06 / scale) ? Math.min(gap, found.gap * scale) : gap, .06);
+          return parts.reduce((gap, part) => nearest(part, p.x, p.y, p.z, .06 / scale) && trusted(part, p, scale) ? Math.min(gap, found.gap * scale) : gap, .06);
         }, 4);
         return values;
       };
@@ -552,8 +552,9 @@ function fitSleevePath(plan) {
         const elbow = at(partner.bones[anchor.bone]), line = at(partner.bones['hand_' + s]).sub(elbow), long = line.length();
         const centre = palm.along.clone().multiplyScalar(.75 * bind.middle_01.p.length()).applyMatrix4(hand.matrixWorld).sub(elbow);
         const share = clamp(centre.dot(line.normalize()) / long, .62, .85);
-        const off = centre.addScaledVector(line, -centre.dot(line)), away = v(s === 'l' ? -1 : 1, 0, 0).applyAxisAngle(Y, plan.at.yaw * degree);
-        const found = lay(plan, 1, side, { ...arm.restOn(plan, share, clamp(off.dot(away) / Math.max(.01, off.y), .15, .7)), draft: true });
+        // Follow the palm along the sleeve. Following it around the sleeve
+        // as well would roll it farther inwards on every pass.
+        const found = lay(plan, 1, side, { ...arm.restOn(plan, share), draft: true });
         const fit = found ? carrySleeve(partner, found) : anchor;
         const position = v(), turn = new Quaternion(), scale = v();
         fit.matrix.decompose(position, turn, scale);
@@ -652,6 +653,10 @@ function thumbInHand(skin, most = Infinity) {
   return deep;
 }
 
+// Beside the open edge of a sheet a point can lie behind it and be inside of
+// nothing. What `nearest` found there says nothing about a hand on the cloth.
+const trusted = (part, p, scale) => found.gap * scale > -.005 || inside(part, p.x, p.y, p.z, v(found.nx, found.ny, found.nz), .1 / scale);
+
 // Close the fingers on a back, a flank or an upper arm, each until its skin meets the
 // cloth: first at the knuckle, then in the finger if its tip is still off.
 function wrapFingers(skin, values, gapAt, lead = Infinity) {
@@ -738,7 +743,9 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
     const q = p.clone().applyMatrix4(into);
     let best = null;
     // A waistband under the shirt also has an inner side, which says nothing here.
-    for (const part of parts) if (nearest(part, q.x, q.y, q.z, limit) && (!best || found.gap < best.gap) && (shape === 'round' || outside.x * found.nx + outside.y * found.ny + outside.z * found.nz > -.2)) best = { gap: found.gap, point: v(found.x, found.y, found.z), normal: v(found.nx, found.ny, found.nz) };
+    for (const part of parts) if (nearest(part, q.x, q.y, q.z, limit) && (!best || found.gap < best.gap) && (shape === 'round' || outside.x * found.nx + outside.y * found.ny + outside.z * found.nz > -.2)) {
+      if (trusted(part, q, scale)) best = { gap: found.gap, point: v(found.x, found.y, found.z), normal: v(found.nx, found.ny, found.nz) };
+    }
     return best && { gap: best.gap * scale, point: best.point.applyMatrix4(back), normal: best.normal.transformDirection(back) };
   };
   // The same for one of many points that hardly move from one round to the next:
@@ -759,10 +766,13 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   }
   if (!spot) return null;
   const dir = fingers.clone(), normal = spot.normal.clone(), across = v();
-  for (let k = fixed || shape === 'round' ? 2 : 0; k < 2; k++) {
+  // A single face can belong to a fold, so the palm takes the slope of the cloth
+  // all over its area. Round an arm that area is narrower.
+  const spread = shape === 'round' ? [[.025, 0], [-.025, 0], [0, .035], [0, -.035], [0, .018], [0, -.018], [0, 0]] : [[.05, 0], [-.05, 0], [0, .035], [0, -.035], [0, 0]];
+  for (let k = fixed ? 2 : 0; k < 2; k++) {
     dir.addScaledVector(normal, -dir.dot(normal)).normalize();
     across.crossVectors(normal, dir);
-    const around = [[.05, 0], [-.05, 0], [0, .035], [0, -.035], [0, 0]].map(([u, w]) => surface(spot.point.clone().addScaledVector(dir, u).addScaledVector(across, w).addScaledVector(normal, .02), .06)).filter(Boolean);
+    const around = spread.map(([u, w]) => surface(spot.point.clone().addScaledVector(dir, u).addScaledVector(across, w).addScaledVector(normal, .02), .06)).filter(Boolean);
     normal.set(0, 0, 0);
     around.forEach(hit => normal.add(hit.normal));
     normal.normalize();
@@ -786,7 +796,9 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
     wrist.addScaledVector(normal, -gap - press);
   }
   let values = null, digitGap = .022, thumbGap = .022;
-  if (skin && model.complete && !draft && palmGap <= .008) {
+  // A thick sleeve can hold the palm a little off. The fingers still reach the
+  // cloth, but only those of a palm that lies on it say where the hand has to go.
+  if (skin && model.complete && !draft && palmGap <= .016) {
     const want = anglesOf(model, SHAPES[shape]), inverse = turn.clone().invert(), p = v();
     values = Float64Array.from(want);
     poseSkin(skin, values);
@@ -797,7 +809,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
       return hit ? { gap: hit.gap / size, normal: hit.normal.applyQuaternion(inverse).toArray() } : { gap: .022 / size, normal: normal.clone().applyQuaternion(inverse).toArray() };
     } } });
     values = [...values];
-    if (fixed) for (const [d, members] of skin.members.slice(0, 5).entries()) for (const k of members) {
+    if (fixed && palmGap <= .008) for (const [d, members] of skin.members.slice(0, 5).entries()) for (const k of members) {
       p.fromArray(skin.posed, 3 * k).multiplyScalar(size).applyQuaternion(turn).add(wrist);
       const { gap = .022 } = nearby(3 * k, p, .022) ?? {};
       if (d) digitGap = Math.min(digitGap, gap);
@@ -960,7 +972,9 @@ function clearElbow(plan, i, side, t, now, hung) {
     cost += 36 * Math.max(0, deep - .009);
     if (!best || cost < best.cost) best = { k, cost, pole, deep, along: wrist.clone().sub(elbow).normalize() };
   };
-  const sweep = plan.kind === 'dance_hold' ? 12 : 9;
+  // A near quarter-turn can clear the ribs while leaning forward but pull
+  // the helper's elbow into them as the torso straightens under the grip.
+  const sweep = plan.kind === 'dance_hold' ? 12 : plan.kind === 'assisted_rise' ? 6 : 9;
   for (let k = -sweep; k <= sweep; k++) tryElbow(k);
   const coarse = best.k;
   for (const step of [-.75, -.5, -.25, .25, .5, .75]) tryElbow(coarse + step);
@@ -1134,9 +1148,9 @@ export function planClosePose(a, b, options = {}) {
       const nominal = arm.held(plan, 1, side, t).position;
       const offer = () => { seek(1, side, true); seek(0, across); };
       let best;
-      for (const share of [.64, .76, .88]) for (const outer of [.3, .72, 1.2]) {
+      for (const share of [.64, .76, .88]) {
         offer();
-        const specs = arm.restOn(plan, share, outer), anchor = lay(plan, 1, side, { ...specs, draft: true });
+        const specs = arm.restOn(plan, share), anchor = lay(plan, 1, side, { ...specs, draft: true });
         if (!anchor) continue;
         const place = v().setFromMatrixPosition(anchor.matrix).applyMatrix4(a.bones[anchor.bone].matrixWorld);
         plan.anchors[1][side] = carrySleeve(a, anchor);
@@ -1145,11 +1159,11 @@ export function planClosePose(a, b, options = {}) {
         const tooNear = Math.max(0, .085 - body.distance(trunk, tip, v()));
         const cost = 2 * hand.position.distanceTo(place) + .4 * place.distanceTo(nominal) + .20 * hand.orientationError
           + 5 * helper.positionError + .20 * helper.orientationError + .08 * hand.wristFlex ** 2 + 5 * tooNear;
-        if (!best || cost < best.cost) best = { cost, specs, share, outer };
+        if (!best || cost < best.cost) best = { cost, specs, share };
       }
       offer();
       const anchor = best && lay(plan, 1, side, best.specs);
-      if (anchor) plan.anchors[1][side] = carrySleeve(a, { ...anchor, share: best.share, outer: best.outer });
+      if (anchor) plan.anchors[1][side] = carrySleeve(a, { ...anchor, share: best.share });
       else delete plan.anchors[1][side];
       if (model.complete) plan.values[1][side] = anglesOf(model, SHAPES.round);
     }

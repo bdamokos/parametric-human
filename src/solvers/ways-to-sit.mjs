@@ -5,8 +5,10 @@
 import { Quaternion, Vector3 } from 'three';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
-import { drapes } from '../shared/cloth.mjs';
+import { contactSurfaces, drapes, wornLevels } from '../shared/cloth.mjs';
+import { liftOf, raiseThigh } from '../shared/limb-rig.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
+import { visitLowest } from '../shared/lowest.mjs';
 import { backRoom, clothedBody } from '../shared/seat-contact.mjs';
 import { seatedExtras } from '../shared/seated.mjs';
 import { measureLegs } from './footstep-pose.mjs';
@@ -89,6 +91,46 @@ export function foldHands(human, pose, way, { over, raised = 0, scale, length })
   return { strain, pose: { ...pose, joints: { ...joinBody(joints, body, 1), ...arms }, fingers } };
 }
 
+// Height of the lowest point of each foot, with its shoe.
+function solesOf({ skeleton }) {
+  const p = new Vector3(), quietly = wornLevels.get(skeleton)?.quietly ?? (work => work());
+  return quietly(() => sides.map(([, name]) => {
+    const mine = skeleton.bones.map(bone => bone.name === 'foot_' + name || bone.name === 'ball_' + name);
+    let low = Infinity;
+    for (const mesh of contactSurfaces.get(skeleton) ?? []) {
+      if (mesh.skeleton !== skeleton || mesh.userData.contact === false) continue;
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      visitLowest(mesh, () => low, i => {
+        let share = 0;
+        for (let k = 0; k < 4; k++) if (mine[skinIndex.getComponent(i, k)]) share += skinWeight.getComponent(i, k);
+        if (share > .5) low = Math.min(low, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y);
+      }, mine);
+    }
+    return low;
+  }));
+}
+
+// Two hips are seldom equally high, and flesh and clothes give by different
+// amounts under each thigh. So the soles end a few millimetres off the floor.
+// Each thigh turns about the axis of its knee until its sole is down, while
+// shin and foot keep their angle. On a seat too high for the legs the feet hang.
+function settleFeet(human, pose) {
+  const { joints } = pose, start = { ...joints }, turned = { l: 0, r: 0 };
+  for (let pass = 0; pass < 3; pass++) {
+    human.setPose(pose);
+    human.root.updateMatrixWorld(true);
+    const soles = solesOf(human), upright = human.root.getWorldQuaternion(new Quaternion()).invert();
+    if (soles.every(low => Math.abs(low) < 2e-4)) return;
+    sides.forEach(([, name, sign], i) => {
+      if (!Number.isFinite(soles[i])) return;
+      const hip = 'hip_' + name, knee = 'knee_' + name, [top, end] = ['thigh_', 'calf_'].map(bone => human.bones[bone + name].getWorldPosition(new Vector3()));
+      turned[name] = clamp(turned[name] - soles[i] / Math.max(.15, liftOf(joints[hip], sign, end.sub(top).applyQuaternion(upright))) * degrees, -5, 5);
+      joints[hip] = raiseThigh(start[hip], sign, turned[name]);
+      joints[knee] = { ...start[knee], flex: start[knee].flex + turned[name] };
+    });
+  }
+}
+
 // `seat` is the height of the seat above the floor. `backrest` is a
 // { lean, behind }: how far it leans back, in degrees, and how far behind `root`
 // its front is at the height of the seat. Most people rest against it, their
@@ -116,9 +158,10 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use knee_over_knee, or dress the figure in trousers');
   const weeks = pregnancyOf(human.skeleton), big = weeks >= 20, carried = pregnancyAmounts(weeks)?.sitting;
   const room = carried?.kneeOpenAdd ?? 0, ease = carried?.trunkLeanScale ?? 1;
-  const rests = Boolean(backrest) && hands !== 'between' && (upright ? upright === 'back' : chance(31) < .78);
+  // Between crossed knees there is no room for a hand.
+  const onLegs = hands === 'between' && crossed, rests = Boolean(backrest) && (hands !== 'between' || onLegs) && (upright ? upright === 'back' : chance(31) < .78);
   const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests || crossed || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
-  const use = upright ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
+  const use = upright || onLegs ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
   if (skirt && crossed && !seatedExtras.crossed && !warnedCrossedSkirt) {
     warnedCrossedSkirt = true;
@@ -179,6 +222,10 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
     human.root.updateMatrixWorld(true);
   });
   if (backrest) settleBack(human, pose, backrest, rests);
+  // A skirt hangs from the thighs with no seat under it, and lower thighs would
+  // take it further in. Crossed legs have settled on each other, one foot in the air.
+  const lands = !skirt && !legsOver;
+  if (lands) settleFeet(human, pose);
   if (upright) return { pose, legs: manner };
 
   // One hand lies further along than the other, and on somebody who leans back
@@ -190,6 +237,8 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
     const { strain, ...folded } = foldHands(human, pose, way, { over, raised: way === 'clasp' ? vary(33, .1, .1, 0, .3) : 0, scale, length: thigh + shank });
     // Not everybody's arms go round the chest.
     if (way === 'crossed' && !hands && strain > .03) return together('clasp');
+    // The trunk goes along with the arms, and takes the hips with it.
+    if (lands) settleFeet(human, folded.pose);
     return { hands: way, legs: manner, pose: folded.pose };
   };
   if (['between', 'crossed', 'clasp'].includes(use)) return together(use);
@@ -205,7 +254,8 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
       // Nothing is left to lie on.
       if (Object.values(spots)[0] === 'hand') spots[legsOver.over] = spotsOn(legsOver, false, vary)[legsOver.under];
     }
-    const { reached, pose: laid } = layHands(human, pose, spots, { scale, yaw: root.yaw });
+    const { reached, bare, pose: laid } = layHands(human, pose, spots, { scale, yaw: root.yaw });
+    if (bare === false && hands) throw new RangeError(`This figure has no skin under its clothes for hands: '${hands}' on crossed legs. Use 'clasp' or 'crossed', or leave hands out`);
     if (!reached && !hands) { delete pose.handRest; return together('clasp'); }
     human.setPose(laid);
     human.root.updateMatrixWorld(true);
