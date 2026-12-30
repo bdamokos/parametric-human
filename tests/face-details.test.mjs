@@ -7,8 +7,10 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
+import { attachTargets } from '../src/geometry.mjs';
 import { chartAt } from '../src/skin/chart.mjs';
 import { body } from './support/mouth.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, { abs, hypot, max, min } = Math;
 const without = name => !folder ? 'Set HUMAN_BASES' : !existsSync(join(folder, name + '.glb')) && 'no ' + name + '.glb';
@@ -54,4 +56,21 @@ test('a child keeps the lobes and the nostrils of its base', { skip: without('ch
   assert.equal(child.form.lobesRound, false);
   assert.ok(nostrils(child) > .8, nostrils(child));
   child.dispose();
+});
+
+// A target that one figure adds in use would otherwise turn up in the skin of all, and the points would outlive their base.
+test('figures of one base share the skin with the round lobes, and it goes with the base', () => {
+  const base = syntheticHuman(), source = base.scene.getObjectByName('LOD0_body').geometry, [one, other] = [0, 1].map(() => body(assembleHuman(base, { level: 'crowd' }))), { geometry } = other, targets = geometry.morphAttributes.position?.length ?? 0;
+  assert.equal(one.geometry, geometry);
+  assert.notEqual(geometry, source);
+  const move = geometry.attributes.position.clone(), undo = [];
+  attachTargets(one, [{ name: 'own', move, tilt: move }], source, release => undo.push(release));
+  assert.equal(one.geometry.morphAttributes.position.length, targets + 1);
+  assert.equal(geometry.morphAttributes.position?.length ?? 0, targets);
+  let gone = 0;
+  geometry.addEventListener('dispose', () => gone++);
+  for (const release of undo) release();
+  assert.equal(gone, 0);
+  source.dispose();
+  assert.equal(gone, 1);
 });
