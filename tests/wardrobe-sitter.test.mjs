@@ -101,6 +101,19 @@ for (const family of ['male', 'female']) {
     figure.dispose();
   });
 
+  // On the way up the front of the leg was a round dome from the thigh to the shin, clear of the kneecap.
+  check('long trousers lie on the kneecap of a leg raised to a stair', async () => {
+    for (const id of ['jeans', 'chinos']) {
+      const { figure, fit: { cap }, stitches, lie } = await wear([id]), front = stitches.filter(s => s.x > 0 && abs(s.t) < .3 && s.d > cap - .05 && s.d < cap + .08);
+      for (const [raise, flex] of [[57, 91], [52, 69]]) {
+        const all = lie(seat(0, 0, 4, { hip_l: { raise, abduct: 4 }, knee_l: { flex } }), front), from = skinNear(figure, 'calf_l', .16);
+        const off = all.reduce((sum, s) => sum + from(s.here), 0) / all.length;
+        assert.ok(off < .0125, `${id}, thigh at ${raise} and knee at ${flex} degrees: the cloth is ${(1e3 * off).toFixed(1)} mm off the kneecap`);
+      }
+      figure.dispose();
+    }
+  });
+
   // It was pulled in under the fly, and the cloth of the seat stood out below as a small bulge between the thighs.
   check('the seam between the legs of a sitter has no dent under the fly', async () => {
     for (const id of ['jeans', 'chinos']) {

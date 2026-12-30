@@ -60,12 +60,12 @@ export function poser(mesh, ids) {
   };
 }
 
-// The bends of the hips, the knees and the trunk, read from the bones as they
-// stand, so a pose and a solver that moves the skeleton fold the cloth alike.
+// The bends of the hips and the knees, read from the bones as they stand, so
+// a pose and a solver that moves the skeleton fold the cloth alike.
 export function jointBends({ bones, boneInverses }, legs) {
-  const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis'), chest = id('spine_03');
+  const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis');
   const limbs = legs.map(({ side }) => ['thigh_', 'calf_', 'foot_'].map(name => bones[id(name + side)]));
-  const toPelvis = new Matrix4(), turned = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3(), down = new Vector3();
+  const toPelvis = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3(), down = new Vector3();
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
@@ -86,9 +86,8 @@ export function jointBends({ bones, boneInverses }, legs) {
       // over the other one, a leg keeps the cloth as its joints blend it.
       ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .75, .9)));
     }
-    const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
     down.set(0, -1, 0).transformDirection(toPelvis);
-    return { toPelvis, angles, flex, ahead, open, aside, thighs, down, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    return { toPelvis, angles, flex, ahead, open, aside, thighs, down };
   };
 }
 
@@ -224,25 +223,26 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     }
     return caps.length && max(...pull) > 0;
   }
-  // On a sitter the front of a long leg lies on the kneecap and falls from there, and behind
-  // the knee the cloth goes into the hollow.
+  // On a sitter and on somebody who climbs a stair, the front of a long leg lies on the kneecap
+  // and falls from there, and behind the knee the cloth goes into the hollow.
   function draw(seats) {
     for (const { k, side, x, y, z } of drawn) {
       const by = seats[side];
       position.array[k] += by * x; position.array[k + 1] += by * y; position.array[k + 2] += by * z;
     }
   }
-  const sitting = (raise, flex) => max(raise, smoothstep(flex, 66, 100)) * smoothstep(flex, 46, 84);
-  function bendAll({ toPelvis, angles, flex, ahead, open, lean, ...contact }) {
+  const onKnee = (raise, flex) => max(smoothstep(raise, 34, 54), smoothstep(flex, 66, 100)) * smoothstep(flex, 40, 74);
+  function bendAll({ toPelvis, angles, flex, ahead, open, ...contact }) {
     const lift = angles.map((a, i) => min(ahead[i], open[i]) * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map((a, i) => ahead[i] * smoothstep(a, 46, 103));
+    const knees = angles.map((a, i) => onKnee(min(ahead[i], open[i]) * a * MathUtils.RAD2DEG, flex[i]));
     const heavy = angles.map(a => pressed ? smoothstep(a * MathUtils.RAD2DEG, ...RAMP) : 0);
-    const folds = max(...lift, ...bend, ...heavy) > 0;
+    const folds = max(...lift, ...bend, ...knees, ...heavy) > 0;
     if (folds) {
       active = position.needsUpdate = true;
-      if (drawn.length) draw(flex.map((a, i) => ahead[i] * sitting(lift[i], a)));
+      if (drawn.length) draw(knees.map((a, i) => ahead[i] * a));
       skin.pose(toPelvis);
-      fold(angles, flex, lift, bend, smoothstep(lean, 10, 34), framesOf(toPelvis));
+      fold(angles, flex, lift, bend, knees, framesOf(toPelvis));
       press(heavy);
     }
     settled = seat?.settle({ toPelvis, angles, ...contact });
@@ -279,9 +279,10 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     const live = position.array.slice(), a = raise * MathUtils.DEG2RAD;
     position.array.set(rest);
     tighten([knee, knee]);
-    if (drawn.length) draw(Array(2).fill(sitting(smoothstep(raise, 35, 83), knee)));
+    const knees = Array(2).fill(onKnee(raise, knee));
+    if (drawn.length) draw(knees);
     skin.pose(null, blends);
-    fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), 0, framesOf(null, blends));
+    fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), knees, framesOf(null, blends));
     press(Array(2).fill(smoothstep(raise, ...RAMP)));
     const shape = position.array.slice();
     position.array.set(live);
@@ -302,9 +303,15 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
       const side = x < 0 ? 1 : 0, { knee, top } = fit.knees[side];
       knees.read(i, p).sub(knee);
       kneeLine(p.y, p.z, line);
-      const out = (side ? -1 : 1) * p.x, below = line.x - ROUND, front = smoothstep(Math.cos(t * Math.PI / 2), .1, .75);
-      // What the thigh and the kneecap hold up, and below it a line that comes back to the leg as it hangs.
-      const lies = below < .02 ? top(out, line.x) : max(top(out, line.x), lerp(top(out, ROUND + .01), line.y, smoothstep(below, .02, .24)));
+      const out = (side ? -1 : 1) * p.x, below = line.x - ROUND, front = smoothstep(Math.cos(t * Math.PI / 2), .1, .75), turn = min(line.x, ROUND) / .06;
+      // The thigh and the kneecap hold the cloth up. From where the kneecap reaches furthest forward
+      // it falls in one line, which comes back to the leg as it hangs.
+      let lies = top(out, line.x);
+      if (turn > 1) {
+        let edge = 0;
+        for (let at = .06; at < ROUND; at += .006) edge = max(edge, top(out, at) * Math.sin(at / .06));
+        lies = max(lies, lerp(edge / Math.sin(turn), line.y, clamp(below / .24, 0, 1)) * smoothstep(turn, 1, 1.2));
+      }
       const by = min(0, max(-.035, lies + .009 + relief - line.y)) * front * smoothstep(line.x, -.19, -.10) * (1 - smoothstep(below, .15, .24));
       if (!by) return;
       const k = 3 * id, was = [0, 1, 2].map(c => position.array[k + c]), round = clamp(line.x / .06, 0, Math.PI / 2);
@@ -322,10 +329,10 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     for (let i = 0; i < position.count; i++) if (pressed[3 * i] || pressed[3 * i + 1] || pressed[3 * i + 2]) pressing.push(i);
     shadeAll = shader(geometry, [...new Set([...folds, ...pressing])]);
   }
-  function fold(angles, flex, lift, bend, lean, thighs) {
-    // The folds behind the knee of a sitter are all there before the shank hangs straight down.
+  function fold(angles, flex, lift, bend, knees, thighs) {
+    // The folds behind the knee are all there before the shank of a sitter hangs straight down.
     // Stiff denim makes none in a walk.
-    const creased = bend.map((b, i) => max(spec.style === 'denim' ? 0 : b, sitting(lift[i], flex[i])));
+    const creased = bend.map((b, i) => max(spec.style === 'denim' ? 0 : b, knees[i]));
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
     const seated = lift[0] * lift[1], [m, n] = thighs;
     ahead.set(0, -m[4] - n[4], -m[5] - n[5]).multiplyScalar(.5);
