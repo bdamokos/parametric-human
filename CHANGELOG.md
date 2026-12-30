@@ -79,7 +79,8 @@ Skin, faces and bodies:
 - `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
 - [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
 - Beards run softly into the cheek, the sideburns and the ends of the moustache, and their first grey hairs come one by one.
-- Sweat and rain darken skin and cloth the same, whichever comes first.
+- Sweat and rain darken skin and cloth the same, whichever comes first. Drops and trails stay clear on dark skin.
+- Adults have rounder ear lobes and nostrils that darken inside. The tip of the tongue lies on the lip it touches.
 - Strands that a mesh brings for [offline pictures](docs/offline.md#add-detail-that-webgl-cant-draw) can be oval (`aspect`, `across`), in exported figures and `film.py`.
 - [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more. Older hands are thinner, and tendons, middle joints and the end of the ulna stand out. The smile fold of older faces runs on round the corner of the mouth. Short coils keep the head round as they thin.
 - Bare [heels, soles, arches and ankles](docs/feet.md) of adults are drawn round from `live` up. With `parametric-human/solvers/foot-biomechanics` they [give way](docs/foot-biomechanics.md): the arch sinks under weight and rises when the toes bend back, heel, ball and toes press flat, and toes grip, lift and fan out. `raiseHeels` rolls a posed figure onto the balls of its feet.

@@ -77,8 +77,12 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
   });
 }
 
+// The nostrils of a base are shallow pits. Real ones lead on into the dark, so their insides get the shade of a deep hole.
+const nostril = (s, y) => smooth(1.4, .55, hypot((abs(s) - .027) / .012, (y - .4798) / .01));
+const HOLE = [.15, .085, .075];
+
 // Skin without a feature of its own.
-const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0 };
+const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0, hole: 0 };
 
 // Where the UV map of the head is cut from that of the neck: how far a vertex
 // of the head is from the cut, up to `reach` metres.
@@ -271,6 +275,11 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
       crease = max(crease, 1.1 * rim);
       // Where the lips meet, the brightest skin already has the colour of the lining.
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
+      // The young keep the skin of their base there.
+      if (!form.flatLips) {
+        r.hole = nostril(s, y);
+        for (const k of ['pores', 'oil', 'fuzz', 'thin', 'blush']) r[k] *= 1 - r.hole;
+      }
       // The skin of the head runs into that of the neck.
       const share = smooth(0, BLEND, fromNeck(p));
       if (share < 1) for (const k in plain) r[k] = lerp(trunk[k] ?? plain[k], r[k], share);
@@ -352,7 +361,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm, form.hollow * max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside) * lerp(1, HOLE[c], r.hole);
   }
   return { zone, flow, tone, marks, back };
 }

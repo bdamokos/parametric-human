@@ -10,7 +10,7 @@ import { assembleChild } from 'parametric-human/children';
 import { finishes, makeup, makeupProducts, readMakeup } from 'parametric-human/makeup';
 import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
-import { facePainter } from '../src/makeup/face.mjs';
+import { eyePainter, facePainter } from '../src/makeup/face.mjs';
 import { COVER, SIZE } from '../src/makeup/film.mjs';
 import { faceGuides, lidded, restOf } from '../src/makeup/guides.mjs';
 import { WINDOWS } from '../src/makeup/picture.mjs';
@@ -85,6 +85,27 @@ test('foundation lets the skin through by its coverage, on every tone', () => {
     return film[COVER];
   };
   assert.ok(at(.2) > .1 && at(.2) < .3 && at(.5) > at(.2) + .15 && at(1) > .8 && at(1) < .97, [.2, .5, 1].map(at).join());
+});
+
+test('eyeliner runs out to a point at the outer corner and leaves the lower lid bare', () => {
+  // An open eye 30 mm wide on a flat face, on which the map lies like a sheet of paper.
+  const down = y => .34 - (y - 1.6) / .333, lid = high => Array.from({ length: 33 }, (_, i) => [.018 + .03 * i / 32, 1.6 + high * Math.sin(Math.PI * i / 32), .1]), upper = lid(.006), lower = lid(-.004);
+  const eye = { sign: 1, upper, lower, upperAt: upper.map(p => down(p[1])), lowerAt: lower.map(p => down(p[1])) };
+  for (const wing of [0, .2, .8]) {
+    const paint = eyePainter(readMakeup({ eyeliner: { width: .6, wing, amount: 1 } }), { brows: new Map(), skin: [.4, .2, .13] }, eye);
+    const at = (x, y) => {
+      const film = new Float64Array(SIZE);
+      paint([.001 * x, 1.6 + .001 * y, .1], film, down(1.6 + .001 * y));
+      return film[COVER];
+    };
+    assert.ok(at(36, 6) > .8, 'no line over the pupil');
+    for (let x = 38; x < 52; x += .25) {
+      const edge = x < 48 ? -4 * Math.sin(Math.PI * (x - 18) / 30) : 0;
+      for (const below of [.3, .8]) assert.ok(at(x, edge - below) < .3, ['paint under the eye at', x, edge - below, at(x, edge - below)].join(' '));
+    }
+    // The line fades beyond the corner or a wing goes on from it. It never stops at a straight cut.
+    for (let x = 46; x < 50; x += .05) for (let y = .5; y < 3; y += .25) assert.ok(Math.abs(at(x, y) - at(x + .05, y)) < .3, ['a cut at', x, y, 'with wing', wing, at(x, y), at(x + .05, y)].join(' '));
+  }
 });
 
 const read = ({ material }, base = ShaderLib[material.isMeshPhysicalMaterial ? 'physical' : 'standard']) => {
@@ -164,6 +185,21 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
   const [painted, plainLip] = maps.map(map => texel(map, .02, .605));
   assert.ok(painted[0] > 170 && painted[1] < 60 && plainLip[1] > 80, [painted, plainLip].join(' | '));
   for (const at of [[.15, .4], [0, .3]]) assert.deepEqual(texel(maps[0], ...at), texel(maps[1], ...at));
+
+  // Eyeliner stays on the lids. The rows of the map that carry its edge go on over the bridge of the nose.
+  for (const width of [.35, 1]) {
+    human.setPose({ surfaceY: 0, makeup: { eyeliner: { width } } });
+    const { skinFace, makeParts } = read(body).uniforms, { data, width: size } = skinFace.value.image, side = { nose: 0, lid: 0 };
+    makeParts.value.forEach(({ x: u0, y: v0, z: scale, w: kind }, part) => {
+      if (kind === .5) for (let i = 0; i < size * size; i++) {
+        const u = u0 + (i % size + .5) / size / scale, v = v0 + (Math.floor(i / size) + .5) / size / scale;
+        if (!onHead(u, v) || data[4 * (2 * part * size * size + i) + 3] < 8) continue;
+        const [s, y] = chartAt(u, v);
+        if (y > .22 && y < .45) side[Math.abs(s) < .05 ? 'nose' : 'lid']++;
+      }
+    });
+    assert.ok(side.lid > 1000 && side.nose === 0, width + ': ' + JSON.stringify(side));
+  }
 
   // Mascara keeps every root where it was and makes the lashes longer and darker.
   const reach = figure => {

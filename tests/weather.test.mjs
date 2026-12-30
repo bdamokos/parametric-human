@@ -107,6 +107,43 @@ test('the wet look adds no attributes or textures, and goes without a trace', ()
   umbrella.userData.dispose();
 });
 
+test('drops of rain are clear water over the colour of the skin, and run along an arm that hangs', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt', 'jeans', 'shoes'], hair: 'long_layers', level: 'live' });
+  const { material } = human.lod.flat().find(mesh => mesh.material.name === 'Human_skin'), coat = material.clearcoat = 0, { onBeforeCompile } = material;
+  // Where a layer of the skin such as sweat has its say.
+  material.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', found => found + '\nmaterial.clearcoat = sweatCoat;');
+  };
+  const look = createWetLook(human, createWeather({ rain: 4, wetness: .7 }));
+  human.root.updateMatrixWorld(true);
+  look.update();
+  const { fragmentShader, uniforms } = compile(material), branch = /#if ! defined\( USE_CLEARCOAT \)[^#]*#endif/g;
+  // Skin tilted and smoothed like a drop has no gleam and shows as a brown stain, so only the layer of water does that.
+  assert.doesNotMatch(fragmentShader.replace(branch, ''), /[^\w]normal = [^;]*wetTop/);
+  assert.doesNotMatch(fragmentShader.replace(branch, ''), /roughnessFactor = [^;]*wetOn/);
+  assert.ok(material.clearcoat > 0, 'without a clear coat three.js would leave the drops out');
+  // Seen from the side, dark wet skin mirrors little, or a pale line would follow the jaw.
+  const [, veil] = /material\.specularF90 = (min\([^;]+);/.exec(fragmentShader), mix = (a, b, t) => a + (b - a) * t, smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const side = (tone, wetFilm) => Function('min', 'mix', 'material', 'wetPale', 'wetFilm', 'wetBare', 'return ' + veil)(Math.min, mix, { specularF90: 1 }, smoothstep(.05, .4, tone), wetFilm, 1);
+  assert.ok(side(.03, 0) === 1 && side(.03, 1) < .2 && side(.5, 1) > .5, [side(.03, 0), side(.03, 1), side(.5, 1)].join());
+  assert.match(fragmentShader, /normal = normalize\( mix\( normal, nonPerturbedNormal, [\d.]+ \* wetLevel \) \)/, 'veins break the gleam of dark skin into patches');
+  // Sweat sets the same coat, and the drops of rain lie on top of it.
+  const sweat = fragmentShader.indexOf('material.clearcoat = sweatCoat'), rain = fragmentShader.indexOf('material.clearcoat = mix( material.clearcoat, 1.0, wetOn )');
+  assert.ok(sweat > 0 && rain > sweat && fragmentShader.search(/#include <lights_fragment_begin>|vec3 geometryPosition/) > rain, 'sweat, rain, then the lights');
+  // At rest the arms stand out from the body with bent elbows, and the water follows either half.
+  const { wetArm, wetFore, wetShoulder, wetElbow, wetHangs } = uniforms, at = name => human.bones[name].getWorldPosition(new Vector3());
+  for (const { value } of [wetArm, wetFore]) assert.ok(Math.abs(value.length() - 1) < 1e-6 && value.y < 0, value.toArray().join());
+  const elbow = wetElbow.value.clone().sub(wetShoulder.value);
+  assert.ok(Math.abs(elbow.length() - at('lowerarm_l').distanceTo(at('upperarm_l'))) < 1e-3 && elbow.normalize().dot(wetArm.value) > .9999);
+  const down = (from, to) => at(from).sub(at(to)).normalize().y;
+  [['upperarm_', 'lowerarm_'], ['lowerarm_', 'hand_']].flatMap(([from, to]) => ['l', 'r'].map(side => down(from + side, to + side)))
+    .forEach((hangs, i) => assert.ok(Math.abs(hangs - wetHangs.value.getComponent(i)) < 1e-6));
+  look.dispose();
+  assert.equal(material.clearcoat, coat);
+  human.dispose();
+});
+
 test('whoever sweats in the rain keeps the clothes on', () => {
   assert.deepEqual(doubled('uniform float a, b; float f(float a) { float c = a; { float c; } return c; } float f(vec2 a); float f(vec2 a) { for (int i = 0; i < 2; i++) b; for (int i = 0; i < 2; i++) b; return a.x; }'), []);
   assert.deepEqual(doubled('varying vec3 a; float f(vec3 p) { float c = 1.0, d[2]; vec2 c; return c.x; } const float a = 1.0; float f(vec3 q) { return q.x; }'), ['c', 'a', 'f(vec3)']);
