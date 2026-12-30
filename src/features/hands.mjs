@@ -5,7 +5,7 @@ import { defineFeature } from '../plugins.mjs';
 
 /** Creases and prints of the hands, knuckles that stand out, and fingers that press flat. */
 export const hands = defineFeature({
-  id: 'hands', needs: ['nails'],
+  id: 'hands', needs: ['nails'], applies: () => true,
   under: figure => installHandRelief(figure),
   * edges(base) {
     return { edges: [knuckleEdges(base)] };

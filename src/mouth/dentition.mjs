@@ -5,7 +5,6 @@ import { BufferAttribute, Color, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { arrange, axesOf } from './dentition/arrange.mjs';
 import { readCrowns, shareAt } from './dentition/crowns.mjs';
 import { darknessOf, dressGums } from './dentition/dress.mjs';
@@ -32,7 +31,6 @@ export function dentition(options) {
   return definePlugin({
     id: 'mouth/dentition', needs: ['mouth'],
     install({ figure, recipe, meta, addMesh, own }) {
-      adultsOnly(figure, 'Dentition');
       if (!moved && !toned && !missing.length && !fillings.length && !retainer) return {};
       const find = name => figure.lod.flat().find(mesh => mesh.material.name === name), undo = [], back = f => undo.push(f);
       const teeth = find('Human_teeth'), gums = find('Human_gums'), light = figure.lod[1].find(mesh => mesh.material.name === asset.materials.mouth);

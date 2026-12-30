@@ -5,6 +5,30 @@ import { assembleHuman } from 'parametric-human';
 import { trimColor } from '../src/shared/trim.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
+test('the pale backing of the jacket zip does not zigzag across the dark tape', () => {
+  const figure = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['jacket'] });
+  for (const meshes of figure.lod) {
+    const { index, attributes: { position, color } } = meshes.find(m => m.material.name === 'Garment_outerwear').geometry;
+    // Sample the colour boundary halfway along every edge between
+    // backing and tape. The metal teeth are separate solid pieces.
+    const edges = [[], []];
+    for (let k = 0; k < index.count; k += 3) for (let j = 0; j < 3; j++) {
+      const a = index.getX(k + j), b = index.getX(k + (j + 1) % 3);
+      if (color.getX(a) < .6 || color.getX(b) > .1) continue;
+      // The two capsules of the synthetic torso also meet inside
+      // the chest. Only the outer surface carries the visible zip.
+      if (Math.min(position.getZ(a), position.getZ(b)) < .06) continue;
+      const x = (position.getX(a) + position.getX(b)) / 2;
+      edges[Number(x > 0)].push(Math.abs(x));
+    }
+    for (const side of edges) {
+      assert.ok(side.length > 10, 'missing edge of zip');
+      assert.ok(Math.max(...side) - Math.min(...side) < .001, 'uneven width of backing');
+    }
+  }
+  figure.dispose();
+});
+
 // Fault: a pale shirt given only its `color` kept the cuffs, neckband and hem
 // of the design, dyed for another cloth.
 test('clothes of one given colour have a trim of that colour', () => {
