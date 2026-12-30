@@ -193,15 +193,16 @@ test('the waistband stays over the skin of a bent hip', { skip }, async () => {
 
 // Fault: the knit was cut from all of the skin, also from what shorts and trousers leave out under them. Where
 // they are cut close it came through both buttocks and the thighs, standing and far more on a seat.
+// The bone that carries most of a point.
+const boneOf = ({ skeleton, geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
+  const k = [1, 2, 3].reduce((most, j) => skinWeight.getComponent(i, j) > skinWeight.getComponent(i, most) ? j : most, 0);
+  return skeleton.bones[skinIndex.getComponent(i, k)].name;
+};
+
 test('shorts and trousers lie over leggings in every bend', { skip }, async () => {
   registerLegwear();
   const sit = legs => figure => figure.setPose(planSitting(figure, { seat: .45, seed: 1, legs }).pose);
   const poses = { standing: figure => figure.setPose({}), 'on a chair': sit(), 'cross-legged': sit('ankle_over_knee'), 'on one knee': figure => createFloorPosture(figure, { posture: 'one_knee', side: 'right' }).pose() };
-  // The bone that carries most of a point.
-  const boneOf = ({ skeleton, geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
-    const k = [1, 2, 3].reduce((most, j) => skinWeight.getComponent(i, j) > skinWeight.getComponent(i, most) ? j : most, 0);
-    return skeleton.bones[skinIndex.getComponent(i, k)].name;
-  };
   const step = .005, area = cells => Math.round(cells.length * step ** 2 * 1e6);
   for (const family of ['female', 'male']) {
     const base = await loadHuman(join(folder, family + '_base.glb'));
@@ -228,6 +229,23 @@ test('shorts and trousers lie over leggings in every bend', { skip }, async () =
       }
       figure.dispose();
     }
+  }
+});
+
+// A skirt shows more of a raised thigh than of one that stands.
+test('leggings cover the legs as far up as a skirt shows them', { skip }, async () => {
+  registerLegwear();
+  const base = await loadHuman(join(folder, 'female_base.glb')), step = .005;
+  for (const id of ['a_line_skirt', 'pencil_skirt']) {
+    const figure = make(base, { level: 'live', wardrobe: ['basic_top', 'leggings', id] }), body = skin(figure), whole = body.geometry.attributes.position;
+    const cloth = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), ankle = figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(figure.bones.foot_l)].clone().invert().elements[13];
+    figure.setPose({ joints: { hip_l: { raise: 80 }, knee_l: { flex: 90 } } });
+    figure.root.updateMatrixWorld(true);
+    for (const from of [[.2, -.4, 1], [1, .1, .2]]) {
+      const bare = [...eye([...cloth, worn(figure), body], from, { step }).values()].filter(({ mesh, id: i, outer }) => mesh === body && outer && /^(thigh|calf|pelvis)/.test(boneOf(body, i)) && whole.getY(i) > ankle + .1).length * step ** 2 * 1e6;
+      assert.ok(bare <= 100, `${id}: ${Math.round(bare)} mm2 of bare leg from ${from}`);
+    }
+    figure.dispose();
   }
 });
 
