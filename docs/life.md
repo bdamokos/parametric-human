@@ -267,7 +267,7 @@ People never hold quite still and never repeat a movement exactly. These sampler
 | Sampler | Result |
 | --- | --- |
 | `samplePosturalSway(seconds, { seed, amount })` | Sway of the centre of mass, `x` to the left and `z` forward, and of the `pressure` point under the feet, in metres |
-| `sampleStance(seconds, { seed, restlessness, habit })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
+| `sampleStance(seconds, { seed, restlessness, habit, stays })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes. `stays` is the share of the time with the weight between the legs, 0.18 by default. |
 | `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `side` is `'left'` or `'right'`, and `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
 | `sampleGait(step, { seed })` | Fractions by which one step differs in `duration`, `length`, `width` and arm `swing`, and `yaw` of the foot in degrees |
 | `sampleMotorNoise(seconds, { seed, channel, slowest, fastest, fall })` | 1/f noise of unit variance with its `velocity` and `acceleration`, for anything else |

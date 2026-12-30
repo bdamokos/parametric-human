@@ -20,6 +20,9 @@ Everyday life:
 
 Walking and movement:
 
+- People who walk catch a trip, a slip or a shove: the next feet land where they hold the body, the arms fly out and come back in, and hips, trunk and pace answer each fright in their own way. People who wait on the way put the feet side by side and set off again (`planBalanceRecovery`, `parametric-human/solvers/recovery`). See [trips, slips, shoves and waits](docs/recovery.md).
+- Standing passengers live through hard brakes and jolts: they catch the fall with a step or two, take the speed out with the arm on a pole, lose their hold if they must, look for it and take it again (`plan.releases`, `hold.held`; `letGo: false` refuses such a ride instead). A free arm flies out with the step and sinks back. The elbow follows one path through the whole ride. Between pushes they shift their weight, correct their balance, lift a free hand and look around, each in their own way. See [passengers](docs/passengers.md).
+- `swivel` in the target of `solveHandChain` sets the elbow at an angle.
 - Adults [run](docs/walking.md#running-on-the-level) on level ground: `planFootsteps` with `gait: 'auto'` speeds up from a stand through a walk into a run of up to 4.5 m/s and slows down to a stand again. Feet land on the heel, the middle or the ball (`strike`).
 - The first step up a flight takes no higher a knee than the steps after it. Fingers close side by side round a [handrail](docs/solvers.md) that they hold at a slant.
 - [Moods of walking](docs/walking.md#moods): `tired`, `hurried`, `cold`, `relaxed`, `confident` and `sad`, in any mixture and strength, together with age, balance and a weaker side. Walkers also [lean over a load](docs/walking.md#carrying) (`carrying`).
