@@ -42,6 +42,10 @@ function sort(skeleton, meshes, cut) {
     };
     const corners = index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
     const kind = new Map(), pieces = [false, true].map(gives => ({ gives, map: new Map(), faces: [] })), own = new Map(), sleeves = { l: [], r: [] };
+    // Knuckles and pads round out with each picture. A hand that feels for the lap is
+    // measured as it was cut, or its place would depend on the picture before.
+    const skinned = name === 'Human_skin' && cut?.get(mesh), still = skinned?.length === 3 * position.count
+      ? ids => skinner(mesh, ids, Float64Array.from({ length: 3 * ids.length }, (_, k) => skinned[3 * ids[Math.floor(k / 3)] + k % 3])) : ids => skinner(mesh, ids);
     const { yields = [] } = mesh.userData, pieceOf = id => pieces[+yields.some(([from, to]) => id >= from && id < to)];
     for (const id of new Set(corners)) {
       const part = major(id);
@@ -64,12 +68,12 @@ function sort(skeleton, meshes, cut) {
     for (const s of ['l', 'r']) if (sleeves[s].length) {
       const map = new Map(sleeves[s].map((id, i) => [id, i])), faces = [];
       for (let i = 0; i < corners.length; i += 3) if ([0, 1, 2].every(k => map.has(corners[i + k]))) for (let k = 0; k < 3; k++) faces.push(map.get(corners[i + k]));
-      result.hands[s].push({ ...skinner(mesh, sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
+      result.hands[s].push({ ...still(sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
     }
-    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]).group(1, .008), cloth: name?.startsWith('Garment_') });
+    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...still(sleeves[s]).group(1, .008), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
       if (!result.patches.has(key)) result.patches.set(key, []);
-      result.patches.get(key).push(skinner(mesh, ids).group(1, .006));
+      result.patches.get(key).push(still(ids).group(1, .006));
       // Its edges too, on to the next segment. Those of a coarse hand are long
       // enough to cut through the edge of a fold.
       const mine = new Set(ids), ends = [];
@@ -78,7 +82,7 @@ function sort(skeleton, meshes, cut) {
         if (mine.has(a) && kind.get(b) && kind.get(b) !== 'lap') ends.push(a, b);
       }
       if (!result.edges.has(key)) result.edges.set(key, []);
-      result.edges.get(key).push(skinner(mesh, ends).group(2, .01));
+      result.edges.get(key).push(still(ends).group(2, .01));
     }
     // The shoulder blades belong to the back, and the arms do not.
     result.back.push(() => skinner(mesh, [...kind.keys()].filter(id => share(id, b => free[b]) < .5)).group(1, .03));

@@ -21,6 +21,11 @@ const smooth = (a, b, x) => {
 // show as terraces on skin that fills the picture.
 export const RELIEF_SPAN = 2;
 
+// How far along the skin a place on the round of a fingertip lies, given how far
+// out it is and how much the skin faces that way. Ridges drawn by the straight
+// distance spread out over the end of the finger.
+const around = (out, facing) => out + 7 * (Math.asin(max(-1, min(1, facing))) - facing);
+
 function hash(i, j) {
   const s = sin(i * 127.1 + j * 311.7) * 43758.5453;
   return s - floor(s);
@@ -253,7 +258,8 @@ function sampler(surface) {
     if (bone === 2 && up > -.2) {
       red += .5 * smooth(0, .6, up) * smooth(4, 14, y);
       if (fine) {
-        const cy = beds[digit].tip * .55, whorl = hypot(x * 1.15, (y - cy) * (y < cy ? .62 : 1)) + .5 * noise(.35 * x + 5 * digit, .35 * y);
+        const cy = beds[digit].tip * .55, a = around(x, n.dot(last.across)), b = around(y, n.dot(last.next));
+        const whorl = hypot(a * 1.15, (b - cy) * (b < cy ? .62 : 1)) + .5 * noise(.35 * a + 5 * digit, .35 * b);
         steady += .035 * sin(2 * Math.PI * whorl / .5) * smooth(0, .4, up) * smooth(3, 7, y);
       }
     }

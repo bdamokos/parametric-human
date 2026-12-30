@@ -633,17 +633,40 @@ function* looking(skin, reach) {
 // nearest skin can face away from a point that is outside.
 export const within = (skin, i, r) => encloses(skin, r, skin.posed[3 * i], skin.posed[3 * i + 1], skin.posed[3 * i + 2]);
 export function encloses(skin, r, x, y, z) {
-  const { posed: P, faces, region } = skin, corners = (skin.sheets ??= [])[r] ??= Int32Array.from(faces.filter(f => f.some(k => region[k] === r)).flat(), k => 3 * k);
+  const { posed: P, faces, region } = skin, sheet = (skin.sheets ??= [])[r] ??= sheetOf(faces.filter(f => f.some(k => region[k] === r)).flat());
+  const { own, corners, far } = sheet;
+  // Six faces share a corner: its way to the point is measured once.
+  let near = 0;
+  for (let k = 0, n = 0; k < own.length; k++, n += 4) {
+    const i = own[k], ax = P[i] - x, ay = P[i + 1] - y, az = P[i + 2] - z;
+    far[n] = ax; far[n + 1] = ay; far[n + 2] = az;
+    far[n + 3] = Math.sqrt(ax * ax + ay * ay + az * az);
+    if (far[n + 3] < far[near + 3]) near = n;
+  }
+  // A point with the whole sheet on one side of it, the side of its nearest corner,
+  // sees the sheet in half the sky at most: it is outside, and most points are.
+  const ux = far[near], uy = far[near + 1], uz = far[near + 2];
+  let n = 0;
+  while (n < far.length && far[n] * ux + far[n + 1] * uy + far[n + 2] * uz > 0) n += 4;
+  if (n === far.length) return false;
   let sum = 0;
   for (let f = 0; f < corners.length; f += 3) {
     const a = corners[f], b = corners[f + 1], c = corners[f + 2];
-    const ax = P[a] - x, ay = P[a + 1] - y, az = P[a + 2] - z, bx = P[b] - x, by = P[b + 1] - y, bz = P[b + 2] - z, cx = P[c] - x, cy = P[c + 1] - y, cz = P[c + 2] - z;
-    const A = Math.sqrt(ax * ax + ay * ay + az * az), B = Math.sqrt(bx * bx + by * by + bz * bz), C = Math.sqrt(cx * cx + cy * cy + cz * cz);
-    sum += Math.atan2(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx),
-      A * B * C + (ax * bx + ay * by + az * bz) * C + (ax * cx + ay * cy + az * cz) * B + (bx * cx + by * cy + bz * cz) * A);
+    const ax = far[a], ay = far[a + 1], az = far[a + 2], bx = far[b], by = far[b + 1], bz = far[b + 2], cx = far[c], cy = far[c + 1], cz = far[c + 2];
+    const A = far[a + 3], B = far[b + 3], C = far[c + 3];
+    const up = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    const over = A * B * C + (ax * bx + ay * by + az * bz) * C + (ax * cx + ay * cy + az * cz) * B + (bx * cx + by * cy + bz * cz) * A;
+    // Most faces are far off and turn the sum by a small angle: its series is exact to the last digit.
+    const t = up / over;
+    sum += over > 0 && t < .01 && t > -.01 ? t * (1 - t * t * (1 / 3 - t * t * (.2 - t * t / 7))) : Math.atan2(up, over);
   }
   // Two pi round a point inside, nothing outside, but for the open root.
   return sum > Math.PI;
+}
+// The corners of a sheet of faces, each once, and the faces by their place in that list.
+function sheetOf(flat) {
+  const own = [...new Set(flat)], place = new Map(own.map((i, k) => [i, 4 * k]));
+  return { own: Int32Array.from(own, i => 3 * i), corners: Int32Array.from(flat, i => place.get(i)), far: new Float64Array(4 * own.length) };
 }
 
 // A point deep behind the nearest skin of another digit is in it only if that

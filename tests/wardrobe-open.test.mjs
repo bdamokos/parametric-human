@@ -220,6 +220,51 @@ test('a front opened part of the way is shut below the slider', { skip: !folder 
   }
 });
 
+// What follows a raised arm fully at the waist and what only moves along with the chest
+// met in a step of 1.5 cm in the edge of the front.
+for (const family of ['female', 'male']) {
+  test(`the edge of an open cardigan runs down to the waist of the ${family} figure without a step`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: 'cardigan', open: 1 }, 'breton', 'chinos'], 'live', 34);
+    t.after(() => figure.dispose());
+    figure.setPose({ surfaceY: 0, joints: { shoulder_l: { abduct: 85 }, shoulder_r: { abduct: 85 } } });
+    const mesh = figure.lod[0].find(m => m.material.name === 'Garment_outerwear'), { index, attributes: { position } } = mesh.geometry;
+    const belt = figure.skeleton.bones.find(bone => bone.name === 'spine_01').getWorldPosition(new Vector3()).y;
+    for (const side of [1, -1]) {
+      const edge = new Array(24).fill(Infinity);
+      for (const i of index.array) {
+        const x = side * position.getX(i), row = Math.floor((position.getY(i) - belt - .06) / .0125);
+        if (x > 0 && position.getZ(i) > .05 && row in edge) edge[row] = Math.min(edge[row], x);
+      }
+      edge.slice(1).forEach((x, row) => {
+        const jump = Math.abs(x - edge[row]);
+        assert.ok(jump < .008, `${side > 0 ? 'left' : 'right'}, ${(1.25 * row + 7).toFixed(0)} cm above the waist: ${(100 * jump).toFixed(1)} cm`);
+      });
+    }
+  });
+}
+
+// The lower end of the band stands so far in front of the body that nothing moved it, and it tore
+// from the button and the cloth beside it.
+test('the band of an open cardigan stays whole down to its lowest button when the arms go up', { skip: !folder }, async t => {
+  const figure = await dress('female', [{ id: 'cardigan', open: 1 }, 'oxford_shirt', 'chinos'], 'live', 34);
+  t.after(() => figure.dispose());
+  const coat = figure.lod[0].filter(m => m.material.name === 'Garment_outerwear'), belt = figure.skeleton.bones.find(bone => bone.name === 'spine_01').getWorldPosition(new Vector3()).y;
+  const read = abduct => {
+    figure.setPose({ surfaceY: 0, joints: { shoulder_l: { abduct }, shoulder_r: { abduct } } });
+    return coat.map(m => m.geometry.attributes.position.clone());
+  };
+  const [down, up] = [read(0), read(85)], a = new Vector3(), b = new Vector3();
+  coat.forEach(({ geometry: { index } }, m) => {
+    const long = (at, i, j) => a.fromBufferAttribute(at[m], i).distanceTo(b.fromBufferAttribute(at[m], j));
+    for (let k = 0; k < index.count; k++) {
+      const i = index.getX(k), j = index.getX(k - k % 3 + (k + 1) % 3), y = down[m].getY(i) - belt;
+      if (y < 0 || y > .1 || down[m].getZ(i) < .05 || Math.abs(down[m].getX(i)) > .1) continue;
+      const short = long(down, i, j), more = long(up, i, j) - short;
+      if (short < .005) assert.ok(more < .010, `${(100 * y).toFixed(0)} cm above the waist: ${(100 * more).toFixed(1)} cm longer`);
+    }
+  });
+});
+
 test('an open front needs a garment that opens and a top beneath it', { skip: !folder }, async () => {
   await assert.rejects(dress('female', [{ id: 'basic_top', open: 1 }, 'jeans']), /open/);
   await assert.rejects(dress('female', [{ id: 'cardigan', open: 1 }, 'jeans']), /top/);

@@ -88,6 +88,9 @@ export const bloodSeen = melanin => {
   return through / (through + .2);
 };
 
+/** How well blood that leaves the skin shows under this much melanin. */
+export const lossSeen = melanin => .42 + .58 * exp(-.5 * melanin);
+
 /** How much of uneven blood shows on skin with this much melanin, against light skin. */
 export const bloodClouds = melanin => min(1, bloodSeen(melanin) / bloodSeen(.7));
 

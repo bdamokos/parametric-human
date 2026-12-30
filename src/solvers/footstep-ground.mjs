@@ -165,12 +165,12 @@ const KICK = 65;
 // after. Try a few timings and keep the one that asks for the calmest lift.
 function planSwing(rig, plan, step, prev, frame) {
   const { side, down = 0 } = step;
-  // The first edge up gets a generous lift. After two of them the feet know.
-  const fresh = step.edge * (1 - down) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
   const leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const planted = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time), span = (step.land - step.lift) / PARTS;
-  const ends = [step.lift, step.land].map(time => planted(time).offset), clear = (.013 + (.02 - .012 * down) * step.edge + .075 * fresh) * scale, wide = (.018 - .012 * down) * scale;
+  // The first riser needs the same toe room as the rest. On the longer
+  // approach swing, choose when to cross it instead of lifting higher.
+  const ends = [step.lift, step.land].map(time => planted(time).offset), clear = (.013 + (.02 - .012 * down) * step.edge) * scale, wide = (.018 - .012 * down) * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
   const hips = [], swings = Array.from({ length: PARTS + 1 }, (_, i) => {
     if (!i || i === PARTS) return null;

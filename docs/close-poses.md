@@ -16,7 +16,18 @@ evaluateClosePose(hug, 3); // poses both, any second, in any order
 
 The plan measures both figures as they are dressed. Plan again after a change of clothes or of proportions.
 
-In one run with the release bases on a busy Intel Core Ultra 9 185H, planning took 65 seconds for an embrace, 37 seconds for a dance hold and 289 seconds for an assisted rise. Plan these movements ahead of playback. To keep a page responsive, assemble and plan the scene in a worker and send the sampled poses back to the page.
+With the release bases on a four-core AMD EPYC machine, planning took 7 to 9 seconds for an embrace, 7 to 12 seconds for a dance hold and 19 to 28 seconds for an assisted rise, depending on the two figures. Plan these movements ahead of playback.
+
+`prepareClosePose` makes the same plan between the frames of a page:
+
+```js
+import { prepareClosePose } from 'parametric-human/solvers/close-pose';
+
+const leaving = new AbortController();
+const dance = await prepareClosePose(a, b, { kind: 'dance_hold', budget: 8, signal: leaving.signal });
+```
+
+It works for up to `budget` milliseconds at a time, 10 by default, and then lets the page draw. One step lays a hand on the partner or poses a body in its clothes. Most steps end within a few hundredths of a second, some thirty to a hundred take a tenth of a second or more, and a pose in which the clothes fold for the first time takes one to two seconds. The two figures take up one trial pose after the other while it runs, so keep them out of sight until the promise resolves. `signal` stops the work, and the promise rejects with the signal’s reason. A page that cannot spare such steps assembles and plans the scene in a worker and sends the sampled poses back.
 
 | Option | Meaning |
 | --- | --- |

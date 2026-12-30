@@ -26,6 +26,19 @@ All traits are optional, and 0 is the body of the base. They work together with 
 
 On the plain bases the ends change the ratio of waist to hips by about 0.1 in both sexes. Heavier bodies change more and thin ones less, since only fat can move. Among 738 women of 18 to 65 years the ratio was 0.75 with a standard deviation of 0.06, and 0.86 with 0.07 among 677 men ([Staynor et al. 2020](https://doi.org/10.1038/s41598-020-73631-x)). It rises with age in both, and so does the share of fat that lies round the belly ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110), 3,327 adults).
 
+## Groin and inner thighs
+
+Every adult has a soft fold from the lower belly to the front of the thigh, and thighs that stand as far apart as the build asks. There is nothing to set: both follow `weight`, `body_fat_soft`, `curvy`, `muscle` and `distribution`, and they cost no memory.
+
+| Build | Gap between the upper thighs, standing, 1 to 3 cm below the crotch |
+| --- | --- |
+| Lean | 20 to 35 mm |
+| Plain base | 5 to 20 mm, opening downwards from a narrow top |
+| `curvy: 1` | 3 to 12 mm |
+| Soft and heavy | None. The thighs touch from the crotch to about 6 cm below it |
+
+A heavy body walks with its feet up to 6 cm further apart, so that the thighs only press on each other as they pass. [Obese men](https://www.bisp-surf.de/Record/PU199305056034) step twice as wide as others. Set `stepWidth` in [`planFootsteps`](solvers.md#walking) for another width. Clothes are cut on the finished shape and span the fold. Tights follow it. The sizes are estimates.
+
 ## Loose skin
 
 These traits run from 0 to 1. They suit bodies that lost a lot of weight and old age.

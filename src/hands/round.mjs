@@ -68,6 +68,8 @@ export function* roundHands(figure, mesh, awake = () => true) {
   const { position, normal, skinIndex, skinWeight } = geometry.attributes, { skeleton } = figure, joints = flat(skinIndex), parts = flat(skinWeight), size = skinIndex.itemSize;
   // The points as they come, and how far flesh and knuckles have moved each.
   const first = position.array.slice(), plain = whole && whole.array.slice(), drift = new Float32Array(position.count);
+  // How much of its place each point has from the curve of a knuckle.
+  const curved = new Float32Array(position.count);
   const hands = [];
   for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
     hands.push(yield* build(side));
@@ -123,13 +125,19 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const soft = pressed.has(figure.level.name) ? yield* fleshed(side) : null, rounded = new Set(edges.map(edge => edge.id)), layered = new Set([...rounded, ...soft?.ids ?? []]);
     if (soft) soft.rounded = Uint8Array.from(soft.ids, id => +rounded.has(id));
     yield;
-    const knuckles = knucklesOf(skeleton, mesh.bindMatrix, side, near), over = [...new Set(knuckles.flatMap(knuckle => knuckle.points.map(({ id }) => id)))];
+    const knuckles = knucklesOf(skeleton, mesh.bindMatrix, side, near), over = [...new Set(knuckles.flatMap(knuckle => knuckle.points.map(({ id }) => id)))], around = [...new Set(knuckles.flatMap(knuckle => knuckle.around.map(({ id }) => id)))];
     const place = new Map(over.map((id, i) => [id, i])), tops = over.map(id => ({ id, weights: weights(id), at: morphed(id), alone: !layered.has(id), round: rounded.has(id) }));
     for (const knuckle of knuckles) {
       for (const key of ['bone', 'parent']) knuckle[key] = slot(knuckle[key]);
       for (const point of knuckle.points) point.top = place.get(point.id);
     }
-    const all = [...new Set([...layered, ...over])], shade = yield* shading(all, weights);
+    // The same points as if all digits were part of the hand behind them.
+    const palm = slot(skeleton.bones.indexOf(figure.bones['hand_' + side])), behind = new Map([...slots].map(([bone, slot]) => {
+      const digit = skeleton.bones[bone].name.match(/^([a-z]+)_0/)?.[1];
+      return [slot, digit === 'thumb' ? palm : knuckles.find(({ name }) => name === digit)?.parent ?? slot];
+    }));
+    const calm = shares(tops.map(({ weights }) => ({ weights: weights.map(([slot, w]) => [behind.get(slot), w]) })));
+    const all = [...new Set([...layered, ...over, ...around])], shade = yield* shading(all, weights);
     yield;
     const bones = [...slots.keys()], count = list.length;
     // Side by side in plain arrays, because every new pose goes through all of them.
@@ -138,7 +146,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
       points: { at: Float64Array.from(list.flatMap(({ at }) => at.toArray())), n: Float64Array.from(list.flatMap(({ n }) => n.toArray())), ...shares(list) },
       edges: { id: Uint32Array.from(edges, ({ id }) => id), a: Uint32Array.from(edges, ({ a }) => 3 * a), b: Uint32Array.from(edges, ({ b }) => 3 * b), next, at: spread('at'), own: spread('own'), whole: whole && spread('whole'), ...shares(edges) },
       frames: new Float64Array(12 * bones.length).fill(NaN), turning: new Uint8Array(bones.length), stirred: new Uint8Array(count), fresh: new Uint8Array(edges.length), round: new Float64Array(3 * edges.length),
-      ranges: runs(all, 64), shade, knuckles, tops: { list: tops, ...shares(tops) } };
+      ranges: runs(all, 64), shade, knuckles, around, tops: { list: tops, calm, ...shares(tops) } };
   }
 
   // Light falls on the skin as the layers leave it, not as the joints alone
@@ -168,8 +176,12 @@ export function* roundHands(figure, mesh, awake = () => true) {
       faces.push(face);
     }
     yield;
-    const beside = fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k)), room = () => new Float64Array(3 * points.length);
-    return { count: points.length, ids: Uint32Array.from(points, ({ id }) => id), at: Float64Array.from(points.flatMap(({ at }) => at.toArray())), weights: shares(points), faces: Uint32Array.from(faces.flat()), beside: joined(beside),
+    const beside = joined(fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k))), room = () => new Float64Array(3 * points.length);
+    const at = Float64Array.from(points.flatMap(({ at }) => at.toArray())), corners = Uint32Array.from(faces.flat()), facing = room(), rest = room(), way = new Vector3();
+    for (let f = 0; f < corners.length; f += 3) turn(corners, f, at, facing);
+    for (let k = 0; k < points.length; k++) even(facing, 3 * k);
+    for (let k = 0; k < points.length; k++) average(beside, k, facing, way).normalize().toArray(rest, 3 * k);
+    return { count: points.length, ids: Uint32Array.from(points, ({ id }) => id), at, weights: shares(points), faces: corners, beside, rest,
       all: joined(points.map(({ all }) => all.map(({ id }) => id))), own: Float64Array.from(points.flatMap(({ all }) => all.flatMap(({ n }) => n.toArray()))),
       posed: room(), plain: room(), now: room(), then: room(), asked: new Uint8Array(points.length), lit: new Uint8Array(points.length), any: false };
   }
@@ -378,8 +390,8 @@ export function* roundHands(figure, mesh, awake = () => true) {
   }
 
   // Lays the skin of bent knuckles on the bone below.
-  function curve({ knuckles, tops, frames, pressing }, { array }) {
-    const { list } = tops;
+  function curve({ knuckles, around, tops, frames, pressing }, { array }) {
+    const { list, calm } = tops;
     const set = (id, x, y, z) => {
       array[3 * id] = x;
       array[3 * id + 1] = y;
@@ -389,29 +401,77 @@ export function* roundHands(figure, mesh, awake = () => true) {
       if (!round) set(id, first[3 * id], first[3 * id + 1], first[3 * id + 2]);
       drift[id] = 0;
     }
-    for (const knuckle of knuckles) bendKnuckle(knuckle, frames, knuckle.bone, knuckle.parent, ({ id, top }, to, share) => {
-      const { at } = list[top], o = 3 * id;
+    for (const id of around) curved[id] = 0;
+    for (const { id } of list) curved[id] = 0;
+    for (const knuckle of knuckles) bendKnuckle(knuckle, frames, knuckle.bone, knuckle.parent, ({ id, top }, to, share, from, held) => {
+      const { at } = list[top], o = 3 * id, f = 12 * knuckle.parent;
+      // Behind the bend the skin goes with all the bones of the hand under it.
+      if (held) {
+        blend(frames, calm, top);
+        for (let k = 0; k < 12; k++) M[k] = held * (M[k] - frames[f + k]);
+        to.set(to.x + M[0] * from.x + M[1] * from.y + M[2] * from.z + M[3], to.y + M[4] * from.x + M[5] * from.y + M[6] * from.z + M[7], to.z + M[8] * from.x + M[9] * from.y + M[10] * from.z + M[11]);
+      }
       blend(frames, tops, top);
       const x = at.x + array[o] - first[o], y = at.y + array[o + 1] - first[o + 1], z = at.z + array[o + 2] - first[o + 2];
       if (!unbend(share * (to.x - M[0] * x - M[1] * y - M[2] * z - M[3]), share * (to.y - M[4] * x - M[5] * y - M[6] * z - M[7]), share * (to.z - M[8] * x - M[9] * y - M[10] * z - M[11]))) return;
       set(id, array[o] + way[0], array[o + 1] + way[1], array[o + 2] + way[2]);
       drift[id] += Math.abs(way[0]) + Math.abs(way[1]) + Math.abs(way[2]);
+      curved[id] += (1 - curved[id]) * share;
     });
+    for (const knuckle of knuckles) {
+      const strength = knuckleStrength(knuckle, frames, knuckle.bone, knuckle.parent);
+      if (strength) for (const { id, share } of knuckle.around) curved[id] = Math.max(curved[id], strength * share);
+    }
     if (whole) for (const { id } of list) for (let k = 3 * id; k < 3 * id + 3; k++) whole.array[k] = plain[k] + array[k] - first[k];
+  }
+
+  // The way the skin faces at a point, by the triangles round it, and by those
+  // of the points beside it: skin bends evenly where its triangles don't.
+  function turn(faces, f, from, to) {
+    const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2];
+    const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    to[a] += x;
+    to[a + 1] += y;
+    to[a + 2] += z;
+    to[b] += x;
+    to[b + 1] += y;
+    to[b + 2] += z;
+    to[c] += x;
+    to[c + 1] += y;
+    to[c + 2] += z;
+  }
+  function even(to, o) {
+    const l = Math.sqrt(to[o] * to[o] + to[o + 1] * to[o + 1] + to[o + 2] * to[o + 2]) || 1;
+    to[o] /= l;
+    to[o + 1] /= l;
+    to[o + 2] /= l;
+  }
+  function average({ start, list }, k, facings, to) {
+    let x = 2 * facings[3 * k], y = 2 * facings[3 * k + 1], z = 2 * facings[3 * k + 2];
+    for (let j = start[k]; j < start[k + 1]; j++) {
+      const o = 3 * list[j];
+      x += facings[o];
+      y += facings[o + 1];
+      z += facings[o + 2];
+    }
+    return to.set(x, y, z);
   }
 
   // Turns the normals of the points that flesh or a knuckle moved, by as much as
   // the triangles round them have turned. Where the skin has gone far, the
-  // normals of the bent joints say little and the triangles count alone.
+  // normals of the bent joints say little and the triangles count alone. A
+  // knuckle lies on the bone, not where the joints leave it, so there the light
+  // follows all that the triangles have turned since the hand was at rest.
   function light({ shade, frames, ranges }, { array }) {
     const { normal: lights } = mesh.geometry.attributes;
     if (lights.count !== position.count) return;
-    const { count, ids, at, weights, faces, beside, all, own, posed, plain: still, now, then, asked, lit } = shade, { list, start } = beside;
+    const { count, ids, at, weights, faces, beside, all, own, posed, plain: still, now, then, asked, lit, rest } = shade, { list, start } = beside;
     // The points to light, those beside them and the corners of the triangles
     // round all of these.
     let any = false;
     asked.fill(0);
-    for (let k = 0; k < count; k++) if (drift[ids[k]] > some) {
+    for (let k = 0; k < count; k++) if (drift[ids[k]] > some || curved[ids[k]] > .01) {
       any = true;
       asked[k] = 2;
       for (let j = start[k]; j < start[k + 1]; j++) asked[list[j]] = 2;
@@ -430,54 +490,28 @@ export function* roundHands(figure, mesh, awake = () => true) {
         now[o + row] = then[o + row] = 0;
       }
     }
-    // The way the skin faces at a point, by the triangles round it, and by those
-    // of the points beside it: skin bends evenly where its triangles don't.
-    const turn = (f, from, to) => {
-      const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2];
-      const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
-      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      to[a] += x;
-      to[a + 1] += y;
-      to[a + 2] += z;
-      to[b] += x;
-      to[b + 1] += y;
-      to[b + 2] += z;
-      to[c] += x;
-      to[c + 1] += y;
-      to[c + 2] += z;
-    };
     for (let f = 0; f < faces.length; f += 3) if (near(f)) {
-      turn(f, posed, now);
-      turn(f, still, then);
+      turn(faces, f, posed, now);
+      turn(faces, f, still, then);
     }
-    const even = (to, o) => {
-      const l = Math.sqrt(to[o] * to[o] + to[o + 1] * to[o + 1] + to[o + 2] * to[o + 2]) || 1;
-      to[o] /= l;
-      to[o + 1] /= l;
-      to[o + 2] /= l;
-    };
     for (let k = 0; k < count; k++) if (asked[k] === 2) {
       even(now, 3 * k);
       even(then, 3 * k);
     }
     const facing = (k, facings, to) => {
-      let x = 2 * facings[3 * k], y = 2 * facings[3 * k + 1], z = 2 * facings[3 * k + 2];
-      for (let j = start[k]; j < start[k + 1]; j++) {
-        const o = 3 * list[j];
-        x += facings[o];
-        y += facings[o + 1];
-        z += facings[o + 2];
-      }
-      if (!unbend(x, y, z)) return false;
+      average(beside, k, facings, to);
+      if (!unbend(to.x, to.y, to.z)) return false;
       to.fromArray(way);
       return to.lengthSq() > 0 && !!to.normalize();
     };
     const drawn = lights.array;
     for (let k = 0; k < count; k++) {
       const by = drift[ids[k]];
-      let on = by > some;
+      let bow = curved[ids[k]], on = by > some || bow > .01;
       if (on) {
         blend(frames, weights, k);
+        // Skin that is folded on itself faces both ways, and says less.
+        if (bow) bow *= smooth(.35, .75, average(beside, k, now, d).length() / (2 + start[k + 1] - start[k]));
         on = facing(k, now, d) && facing(k, then, was);
       }
       if (!on && !lit[k]) continue;
@@ -487,9 +521,9 @@ export function* roundHands(figure, mesh, awake = () => true) {
         const o = 3 * all.list[j], nx = own[3 * j], ny = own[3 * j + 1], nz = own[3 * j + 2];
         let x = nx, y = ny, z = nz, l = 1;
         if (on) {
-          x += share * (d.x - was.x + far * (was.x - nx));
-          y += share * (d.y - was.y + far * (was.y - ny));
-          z += share * (d.z - was.z + far * (was.z - nz));
+          x += (1 - bow) * share * (d.x - was.x + far * (was.x - nx)) + bow * (d.x - rest[3 * k]);
+          y += (1 - bow) * share * (d.y - was.y + far * (was.y - ny)) + bow * (d.y - rest[3 * k + 1]);
+          z += (1 - bow) * share * (d.z - was.z + far * (was.z - nz)) + bow * (d.z - rest[3 * k + 2]);
           l = Math.sqrt(x * x + y * y + z * z) || 1;
         }
         drawn[o] = x / l;

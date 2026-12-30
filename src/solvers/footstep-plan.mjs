@@ -426,7 +426,7 @@ const girth = (legLength, profile) => {
 export function buildPlan({
   legLength, targetPos, startPos = { x: 0, z: 0 }, startYaw = 0, targetYaw,
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
-  profile = 'adult', stanceWidth, pregnancy = 0, enableApa = true, apaDuration,
+  profile = 'adult', stanceWidth, pregnancy = 0, stepRoom = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities, mood: feeling,
   variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity,
 }) {
@@ -461,7 +461,7 @@ export function buildPlan({
   // the length so the ankle spheres still overlap in double support.
   const gait = moodyGait(walkingProfile(legLength, speed, { caution, profile, pregnancy }), mood);
   const { transfer } = gait, preferred = gait.stepLength * (1 - .18 * caution);
-  stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) + (carried?.stepWidthAdd ?? 0));
+  stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) + Math.max(carried?.stepWidthAdd ?? 0, stepRoom * Math.min(1, legLength / REFERENCE_LEG)));
   if (!(stepWidth >= .09 * small && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
   const walkRadius = (s, variation = 0) => Math.max(.045 * small, stepWidth / 2 * (load?.(s).width ?? 1) * (1 + variation));
   const sideShift = s => load?.(s).lateral ?? 0;
