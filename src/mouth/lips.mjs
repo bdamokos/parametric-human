@@ -22,7 +22,7 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .25; // How much further than the targets fully rounded lips draw in, as a share of their width.
 const FOLD = .3; // Share of the closed line beside a round opening that still shows. The rest folds in at the corners.
-const FULLER = .22; // By how much less high the red of rounded lips is.
+const FULLER = .3; // By how much less high the red of rounded lips is.
 const BOW = 1; // How far in mm the upper lip arches over a round opening.
 const ARCH = .03; // How fast the row of teeth falls back to the sides, per mm squared.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
@@ -444,8 +444,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
         // What folds in comes forward along the teeth.
         shift[q + 1] -= near * ARCH * ((drawn * (points[q] - centre)) ** 2 - (to - centre) ** 2);
         // The red gets thinner towards the corners, or folding would leave it with upright sides.
-        const thinner = full * smooth(1, .8, abs(points[q] - centre) / wide) * (1 - (1 - FULLER) * max(0, 1 - (.95 * (to - centre) / ends) ** 2) ** .5);
-        shift[q + 2] += near * thinner * min(9, max(0, d[v])) * (w > .5 ? -.45 : .8);
+        const thinner = full * smooth(1, .8, abs(points[q] - centre) / wide) * (1 - (1 - FULLER) * max(0, 1 - (.95 * (to - centre) / ends) ** 2) ** .85);
+        shift[q + 2] += near * thinner * min(13, max(0, d[v])) * (w > .5 ? -.55 : .8);
         shift[q + 2] += near * full * BOW * w * ellipse(points[q]) * smooth(9, 2, d[v]);
       }
     }
