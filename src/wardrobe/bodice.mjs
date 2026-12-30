@@ -158,6 +158,13 @@ export function* bodice(ctx, cover) {
     return mix(mix(spine[0], spine[1], low), spine[2], high);
   }
   function stitch(p, skin, d) {
+    // The stiff leather at the foot of the armhole travels with the
+    // sleeve. Leaving it on the ribs makes a shelf when the arm reaches.
+    if (ctx.spec.weave === 'leather') {
+      const r = hypot((abs(p.x) - shoulder.x + .014) / .070, (p.y - belt - pit) / .074, (p.z - shoulder.z) / .086);
+      const pull = .35 * (1 - smoothstep(r, .2, 1.3));
+      if (pull) skin = mix(skin, [[joint(p.x > 0 ? 'upperarm_l' : 'upperarm_r'), 1]], pull);
+    }
     return { id: vertex(p, skin, d), p, skin };
   }
   // Cloth that hangs below the waist has its own seam there. Space its

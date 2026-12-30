@@ -302,6 +302,37 @@ for (const file of folder ? await readdir(folder) : []) {
     });
   }
 
+  for (const top of ['cable_sweater', 'oxford_shirt']) {
+    test(file + ' ' + top + ' leaves the beads free without drawing up the other cuff', () => {
+      const figure = assembleHuman(base, {
+        level: 'live', wardrobe: [top], accessories: [{ id: 'beaded_bracelet', socket: 'wrist_l' }],
+      });
+      release(figure);
+      const motion = createGarmentMotion(figure);
+      const beads = figure.socket('wrist_l').children.filter(m => m.isMesh);
+      assert.ok(beads.length);
+      for (const [level, meshes] of figure.lod.entries()) {
+        figure.setLOD(level);
+        const sleeves = meshes.filter(m => m.material.name === 'Garment_top');
+        for (const joints of [{}, { shoulder_l: { raise: 45, twist: -30 }, elbow_l: { flex: 95 } }]) {
+          figure.setPose({ joints });
+          const crosses = crossingTest(beads);
+          assert.ok(!crosses(sleeves), 'beads through the cuff at level ' + level);
+          motion.settle();
+          assert.ok(!crosses(sleeves), 'beads through the settled cuff at level ' + level);
+        }
+        const wrist = at(figure.bones.hand_r), axis = wrist.clone().sub(at(figure.bones.lowerarm_r)).normalize();
+        const p = new Vector3();
+        let edge = -Infinity;
+        for (const mesh of sleeves) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(wrist);
+          if (p.length() < .06) edge = Math.max(edge, p.dot(axis));
+        }
+        assert.ok(edge > -.02, 'bare cuff pulled back at level ' + level);
+      }
+    });
+  }
+
   for (const [top, side] of [['oxford_shirt', 'r'], ['blazer', 'l'], ['peacoat', 'r']]) {
     test(file + ' ' + top + ' clears a sports watch at rest and on a reach', () => {
       const socket = 'wrist_' + side;
