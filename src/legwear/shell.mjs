@@ -2,6 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribut
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
 import { armTest } from '../wardrobe/patterns.mjs';
+import { leanInFold } from './lean.mjs';
 
 const { lerp, smoothstep } = MathUtils;
 const hump = (value, peak, width) => 1 - smoothstep(Math.abs(value - peak), 0, width);
@@ -55,7 +56,10 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     if (made.has(key)) return made.get(key);
     const t = a === b ? 0 : (y - points[3 * a + 1]) / (points[3 * b + 1] - points[3 * a + 1]);
     p.fromArray(points, 3 * a).lerp(q.fromArray(points, 3 * b), t);
-    n.fromArray(normals, 3 * a).lerp(q.fromArray(normals, 3 * b), t).normalize();
+    n.fromArray(normals, 3 * a);
+    // A stitch that leans out of a fold stands further off.
+    const far = lerp(n.length(), q.fromArray(normals, 3 * b).length(), t);
+    n.lerp(q, t).setLength(far);
     const { hip, knee, ankle } = leg, toward = p.y > knee.y ? hip : ankle;
     q.copy(knee).lerp(toward, MathUtils.clamp((p.y - knee.y) / (toward.y - knee.y), 0, 1));
     const trunk = smoothstep(p.y, hip.y - .045, hip.y + .025);
@@ -164,7 +168,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   } };
 }
 
-export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails) {
+export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails, bent) {
   const { geometry } = body, fitted = fittedPositions(body);
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
@@ -182,7 +186,9 @@ export function fittedShell(body, pattern, legs, outerMeshes, shod, hasNails) {
     const face = geometry.index.array.subarray(3 * k, 3 * k + 3);
     return Array.from(face, i => ids[i]).join('/');
   })) : null;
-  const { made, ...shell } = clothGeometry(fitted, normals, triangles.map(i => ids[i]), body, legs, pattern, outer, visible, hasNails);
+  const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
+  const ways = bent ? leanInFold(fitted, normals, faces, geometry.attributes, { bent, hip: hip.y, reach: .5 * (hip.y - knee.y) }) : normals;
+  const { made, ...shell } = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, visible, hasNails);
   const stitches = Int32Array.from(ids, i => made.get(i) ?? -1);
   return { ...shell, fitted, normals, ids, outer, stitches };
 }
