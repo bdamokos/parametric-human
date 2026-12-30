@@ -22,6 +22,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
+| `parametric-human/solvers/hand-ik` | `gripTarget`, `solveFingerGrasp`, `solveHandChain`, `solveTwoHandTargets` |
+| `parametric-human/solvers/whole-body-ik` | `solveWholeBodyReach` |
+| `parametric-human/solvers/footstep` | `evaluateLocomotionPose`, `measureLegLength`, `measureLegs`, `planFootsteps`, `plateauSpeed`, `walkDuration`. See [Walking](docs/solvers.md#walking) |
+| `parametric-human/solvers/grip` | `solveGrip`. No Three.js. See [Grips and loads](docs/solvers.md#grips-and-loads) |
+| `parametric-human/solvers/load` | `assessLoad`, `frictionPresets`, `gripStrength`, `hardwarePresets`, `strengthReferences`. No Three.js |
+| `parametric-human/solvers/rigid-motion` | `directionAt`, `motionPath`, `movingGeometry`, `partVertices`, `pointAt`. No Three.js |
 | `parametric-human/solvers/gravity` | `EARTH_GRAVITY`, `GRAVITY_PRESETS`, `resolveGravity`, `floorGravity` |
 | `parametric-human/solvers/biofluids` | `FLUIDS`, `describeImpact`, `describeJet`, `flightAt`, `planFluid`, `playFluidEvents`, `readFluid`, `sampleFilm`, `sampleFluid`, `sampleStrand`, `viscosityAt`. See [Liquids](docs/fluids.md) |
 | `parametric-human/solvers/fluid-surface` | `meshSurface`, `planeSurface`. See [Liquids](docs/fluids.md) |

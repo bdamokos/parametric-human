@@ -78,6 +78,19 @@ test('browser modules import only each other and three', async () => {
   assert.doesNotMatch(await read('src/shared/scapulohumeral.mjs'), /^import/m);
 });
 
+// A module Web Worker has no import map, so one import of three, however deep, keeps it from starting.
+test('the solvers for a worker reach no module of three', async () => {
+  const { exports } = JSON.parse(await read('package.json'));
+  for (const entry of ['load', 'grip', 'rigid-motion', 'scapulohumeral']) {
+    const start = posix.normalize(exports['./solvers/' + entry]), routes = new Map([[start, start]]);
+    for (const [path, route] of routes) for (const id of cut(await read(path)).imports) {
+      assert.match(id, /^\.\.?\//, route + ' → ' + id);
+      const next = posix.join(posix.dirname(path), id);
+      if (!routes.has(next)) routes.set(next, route + ' → ' + next);
+    }
+  }
+});
+
 // What solvers may take from `src/shared`. One name a line, so that two branches can add one each.
 const forSolvers = `
 aids
@@ -91,6 +104,7 @@ door-geometry
 fingertips
 grown
 gravity
+gravity-field
 hair-motion
 hair-surface
 hand-contact
