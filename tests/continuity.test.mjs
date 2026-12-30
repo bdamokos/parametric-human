@@ -523,7 +523,7 @@ test('every export is checked for continuity or has a reason not to be', async (
   const reasons = {
     'goes on from the frame before, with tests of its own': 'coupleBreathPhase createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion createTriplePoleFilter solveChestMotion stepBloodFlow stepBreathing stepExactSpring stepExactSpringQuat stepExactSpringVec3 stepTriplePole',
     'models breath recovery, with continuity checked in breathing.test.mjs': 'planRecovery sampleRecovery',
-    'moves a built figure, habits.test.mjs and sitting-varieties.test.mjs check it': 'planDeskWork planHabit planLounging',
+    'moves a built figure, bed-transfer.test.mjs, habits.test.mjs and sitting-varieties.test.mjs check it': 'planBedTransfer planDeskWork planHabit planLounging',
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createDockingSolver createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveDocking solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
     'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
