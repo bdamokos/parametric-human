@@ -2,6 +2,7 @@
 // horizontal carrying handle. Its transform is in world metres throughout.
 import { Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { floorStance } from './floor-stance.mjs';
@@ -57,7 +58,7 @@ export function createFloorMotion(human, options = {}) {
   known(options, ['stance', 'side', 'heels', 'position', 'yaw', 'pickup', 'duration'], 'Floor motion');
   const { stance = 'crouch', side = 'right', heels = 'flat', position = {}, yaw = 0,
     pickup = false, duration = pickup ? 3.6 : 2.8 } = options;
-  if (human?.meta?.stage !== 'adult' || human.disposed) throw TypeError('Floor motion requires an assembled adult');
+  if (!isAdult(human) || human.disposed) throw TypeError('Floor motion requires an assembled adult');
   handSide(side);
   finite(yaw, 'yaw');
   positive(duration, 'duration');

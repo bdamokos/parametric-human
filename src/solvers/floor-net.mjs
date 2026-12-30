@@ -3,6 +3,7 @@
 // drawn cloth rides on it with its own pleats, pockets and hems.
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { asCut, wornLevels } from '../shared/cloth.mjs';
+import { weightOf } from '../shared/gravity.mjs';
 
 const { abs, atan2, sqrt, min, max, exp, floor, ceil, round, PI } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -14,7 +15,7 @@ export const AROUND = 96, ROW = .02;
 export const ROOM = .008, OVER = .004, BETWEEN = .002;
 // How often the threads are pulled straight in a small step. The air slows cloth, and
 // far more where that moves flat against it, by the square of its speed.
-const PULLS = 8, DRAG = 5, FLAG = 12, GRAVITY = 9.81;
+const PULLS = 8, DRAG = 5, FLAG = 12;
 // How much of its hold on the waistband a thigh gives up.
 const LETS = .85;
 // Room between the cloth and a hand that passes, and how near cloth counts for it.
@@ -250,7 +251,7 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
 // above.
 export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, below = [], threads: threadsOf }) {
-  const { skeleton } = human, worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
+  const { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
   const length = given ?? cloth.reduce((most, { d }) => max(most, d), 0), rows = ceil((length - top) / ROW), count = (rows + 1) * AROUND, high = (length - top) / rows;
@@ -657,7 +658,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       for (let k = 0; k < 3 * sewn; k++) { old[k] = p[k]; p[k] = from[k] + (pin[k] - from[k]) * u; }
       for (let k = 3 * sewn; k < 3 * count; k += 3) {
         const [x, y, z] = normalAt(p, 3, k / 3), flat = speed[k] * x + speed[k + 1] * y + speed[k + 2] * z, less = flat * (exp(-FLAG * abs(flat) * dt) - 1);
-        speed[k] = stay * (speed[k] + less * x); speed[k + 1] = stay * (speed[k + 1] + less * y) - GRAVITY * dt; speed[k + 2] = stay * (speed[k + 2] + less * z);
+        speed[k] = stay * (speed[k] + less * x); speed[k + 1] = stay * (speed[k + 1] + less * y) - weight * dt; speed[k + 2] = stay * (speed[k + 2] + less * z);
       }
       for (let k = 3 * sewn; k < 3 * count; k++) { old[k] = p[k]; p[k] += dt * speed[k]; }
       sweep?.(dt);

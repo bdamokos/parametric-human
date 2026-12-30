@@ -1593,14 +1593,32 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
   // How much of the lap each stitch of a top takes on, and how much of that a trunk
   // bent forward takes away again. The back begins at `behind`.
   const chest = skeleton.bones.indexOf(bones.spine_03), behind = pattern.reduce((sum, v, k) => k % 3 === 2 ? sum + v : sum, 0) / size - (coated ? coatSide : 0);
-  // Over crossed legs the hem lies further up, on the thigh and not in the crease.
-  const [taken, slack, higher] = [(high, back) => lapShare(high, back, coated ? 1 : undefined), ...[0, .1].map(up => (high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up)))].map(share => skirt ? null : parts.map(({ mesh, ids }) => {
+  const lapWeights = share => skirt ? null : parts.map(({ mesh, ids }) => {
     const y = cut.get(mesh);
     return Float32Array.from(ids, i => share(y[3 * i + 1] - belt, behind - y[3 * i + 2]));
-  }));
+  });
+  const taken = lapWeights((high, back) => lapShare(high, back, coated ? 1 : undefined));
+  // Over crossed legs the hem lies further up, on the thigh and not in the crease.
+  const [slack, higher] = [0, .1].map(up => lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up))));
+  // A deep forward bend traps the buttoned front in the crease above
+  // the thighs. Carry the tuck farther down around the sides where a
+  // long coat has room to fall beside the legs.
+  const fastened = !partedFront && panels.some(p => p.kind === 'tails' && p.data.fastenedCoat && top.includes(p.mesh));
+  const [tuck, wide] = [0, .058].map(more => fastened && lapWeights((high, back) =>
+    lapTucked(high + more * smoothstep(back, -.14, -.04) * (1 - smoothstep(back, 0, .075)))));
   function drawn() {
     const e = setMatrix(joint, matrices, 12 * chest).premultiply(bind).elements;
     return lapDrawn(MathUtils.radToDeg(Math.atan2(-e[9], e[10])));
+  }
+  // Somebody who squats has the thighs up beside the belly. They leave no room for
+  // a tuck at the sides, and half as much in front.
+  const thigh = new Vector3(), shin = new Vector3();
+  function squats() {
+    const [left, right] = [1, 3].map(k => {
+      thigh.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k]), 1);
+      return MathUtils.radToDeg(thigh.angleTo(shin.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k + 1]), 1)));
+    });
+    return smoothstep(Math.min(left, right), 112, 128);
   }
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
@@ -1613,13 +1631,15 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
+        const beside = tuck && 1 - squats(), fold = tuck && .425 * smoothstep(taut, .5, 1) * (1 + beside);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
             const { points: a, normals: b } = moved[m], held = moved.crossed ? higher : slack;
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
-              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * held[m][v]));
+              const give = fold ? Math.max(held[m][v], fold * lerp(tuck[m][v], wide[m][v], beside)) : skirt ? 0 : held[m][v];
+              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * give));
               for (const end = q + 3; q < end; q++) { p[i + q % 3] += w * a[q]; n[i + q % 3] += w * b[q]; }
             }
           }

@@ -5,6 +5,7 @@ import { BufferAttribute, Vector3, Vector4 } from 'three';
 import { contract } from '../contract.mjs';
 import { plain, releaseShared, shareGeometry } from '../geometry.mjs';
 import { definePlugin } from '../plugins.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { readTexture } from '../shared/read.mjs';
 import { chartAt, onHead } from '../skin/chart.mjs';
 import { pigments } from '../skin/tone.mjs';
@@ -22,8 +23,8 @@ const { abs, max, min } = Math, KEY = '+makeup', ADULT = 18, COAT = .0011;
 const broad = ['foundation', 'concealer', 'blush', 'bronzer', 'highlighter'], onLips = ['chapped', 'balm', 'lipTint', 'lipstick', 'lipGloss'], onEyes = ['eyeshadow', 'eyeliner', 'browFill'];
 
 // Children and teenagers never get it, whatever brings them here.
-function expectAdult(meta, recipe) {
-  if (meta.stage !== 'adult' || meta.kind !== 'body' || recipe?.age < ADULT) throw new RangeError('Makeup is for figures of ' + ADULT + ' years and older');
+function expectAdult(meta, recipe, { root, skeleton, lod } = {}) {
+  if (!isAdult({ meta, recipe, root, skeleton, lod }) || meta.kind !== 'body') throw new RangeError('Makeup is for figures of ' + ADULT + ' years and older');
 }
 
 // The colour of the bare skin as it is drawn, linear, averaged over a part of the flat map.
@@ -58,7 +59,7 @@ export function makeup(look = {}) {
       return recipe;
     },
     install({ figure, meta, recipe }) {
-      expectAdult(meta, recipe);
+      expectAdult(meta, recipe, figure);
       const bodies = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === contract.asset.materials.skin && mesh.geometry.attributes.uv);
       const rich = mesh => Boolean(mesh.material.userData.skin), part = name => figure.lod[0].find(mesh => mesh.material.name === name);
       const drawn = new Map(), faded = new Map();

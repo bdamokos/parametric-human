@@ -3,6 +3,7 @@
 // fingers lie on the inside of that arm and the thumb on the outside, as round
 // a glass of water. World metres, +Y up, seconds.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { expectOptions } from '../shared/options.mjs';
@@ -168,6 +169,7 @@ function walk({ lead, follow, plans, clock }, t) {
 
 // Pose both at one moment. Any moment can be asked for in any order.
 export function evaluateGuiding(plan, t) {
+  for (const { human } of [plan.lead, plan.follow]) adultsOnly(human, 'Sighted guiding');
   const { lead, follow, hand, grip, hold, pole, drives } = plan, { guide, guided, heading } = walk(plan, t);
   const goal = goalOf(plan, lead.shoulder.matrixWorld, hold), elbow = pole.clone().applyQuaternion(heading).add(goal.position);
   const solved = solveHandChain(follow.human.skeleton, follow.side, { ...goal, elbowPole: elbow, elbowFixed: true }, { spine: false });

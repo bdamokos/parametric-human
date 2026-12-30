@@ -51,6 +51,13 @@ function hung(foot, k, outside, { x, y, z }) {
   return Math.sin(least) < out - 1e-9 ? foot.multiply(rotation(Z, outside * (Math.asin(clamp(Math.sin(least) / Math.hypot(out, high), -1, 1)) - Math.atan2(out, high)))) : foot;
 }
 
+// Where an ankle lies on the floor beside its knee: the shin keeps its length as
+// its ends rise and sink.
+function shinOn(knee, ankle, length) {
+  const flat = ankle.clone().sub(knee), run = Math.sqrt(Math.max(0, length * length - flat.y ** 2)) / Math.hypot(flat.x, flat.z);
+  return V(knee.x + flat.x * run, ankle.y, knee.z + flat.z * run);
+}
+
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
 // place, then has `moves` as { to, start, end, lift, ahead, lands }. A leg whose
 // knee or foot stays down through a move has `stays`. `sits` is a list of spans in
@@ -74,11 +81,6 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     return { from, to: from, u: 0 };
   }
   const seated = t => sits.some(([a, b]) => t >= a && t <= b);
-  // A shin on the floor keeps its length as its ends rise and sink.
-  function keep(knee, ankle, long) {
-    const flat = ankle.clone().sub(knee), run = Math.sqrt(Math.max(0, long * long - flat.y ** 2)) / Math.hypot(flat.x, flat.z);
-    return ankle.set(knee.x + flat.x * run, ankle.y, knee.z + flat.z * run);
-  }
 
   function stanceAt(t, fix) {
     const place = Object.fromEntries(axes.map(axis => [axis, curves[axis](t)])), pins = [], legs = {};
@@ -104,14 +106,14 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       const knee = from.knee.clone().lerp(to.knee, u);
       if (from.down && to.down && stays) {
         knee.y += raise.knee;
-        keep(knee, own.ankle, b);
+        own.ankle.copy(shinOn(knee, own.ankle, b));
         pins.push({ leg, to: knee, length: a });
         own.knee = knee;
       } else {
-        // Where the knee leaves the floor and meets it, at the height measured there.
+        // Where the knee leaves the floor and meets it, at the height measured there, and the foot with it.
         own.ends = [from, to].map((end, i) => {
           if (!end.down) return end;
-          const knee = end.knee.clone().setY(end.knee.y + raise.knee), lain = end.ankle.clone().setY(end.ankle.y + (end.on ? 0 : raise.ankle)), ankle = keep(knee, lain.clone(), b);
+          const knee = end.knee.clone().setY(end.knee.y + raise.knee), lain = end.ankle.clone().setY(end.ankle.y + (end.on ? 0 : raise.ankle)), ankle = shinOn(knee, lain, b);
           own.ankle.addScaledVector(lain.sub(ankle), i ? -u : u - 1);
           return { ...end, knee, ankle };
         });

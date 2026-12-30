@@ -5,7 +5,7 @@
 import { Vector3 } from 'three';
 import { random, smooth, UNIT } from './chart.mjs';
 import { cloud } from './noise.mjs';
-import { face, limb } from './places.mjs';
+import { face, limb, scalp } from './places.mjs';
 
 const { abs, cos, exp, floor, hypot, log, max, min, PI, sin } = Math, FRONT = new Vector3(0, 0, 1);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -25,6 +25,8 @@ export function vitiligo(surface, strength, { seed, skin }) {
   const next = random(seed), either = () => next() < .5 ? -1 : 1, items = [];
   const add = seeds => { if (seeds.length) items.push(patch(seeds, floor(1e6 * next()), strength, skin)); };
   add(onFace(surface, strength, next, either));
+  // It has numbers of its own, so that the rest of the body keeps its patches.
+  items.push(...onScalp(surface, strength, random(seed ^ 0x5ca1b)).map(({ seeds, seed }) => patch(seeds, seed, strength, skin)));
   // Both hands have the same kind, one of them more of it.
   const kind = next(), more = either();
   for (const [side, way] of [['l', 1], ['r', -1]]) {
@@ -79,6 +81,22 @@ function onFace(surface, strength, next, either) {
     });
   }
   return seeds;
+}
+
+// Up to three patches under the hair, whose hairs turn white with the skin.
+function onScalp(surface, strength, next) {
+  const at = scalp(surface), found = [];
+  if (at) for (const chance of [.15 + .45 * strength, .35 * strength, .2 * strength]) {
+    const go = next() < chance, turn = (next() < .5 ? -1 : 1) * PI * next() ** .8, up = .35 + .55 * next(), size = (9 + 15 * strength) * (.5 + .7 * next()), count = 3 + 6 * next(), way = 2 * PI * next(), seed = floor(1e6 * next()), seeds = [];
+    // Over the ears it starts higher than at the nape.
+    const y = max(up, .85 * abs(sin(turn))), root = new Vector3(sin(turn), 0, cos(turn)).multiplyScalar(Math.sqrt(1 - y * y)).setY(y), right = new Vector3(cos(turn), 0, -sin(turn)), above = root.clone().cross(right);
+    if (go) grow(size, count, way, next, (x, y, r) => {
+      const point = at(root.clone().addScaledVector(right, x / 95).addScaledVector(above, y / 95).normalize());
+      return point && seeds.push({ point, r });
+    });
+    if (seeds.length) found.push({ seeds, seed });
+  }
+  return found;
 }
 
 // Scattered patches, white ends of the fingers, or most of the hand.

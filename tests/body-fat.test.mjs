@@ -2,17 +2,37 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { BufferGeometry, Matrix4, Vector3 } from 'three';
 import { assembleHuman, contract, createHelperDriver, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps, solveWholeBodyReach } from 'parametric-human/solvers';
 import { measureHuman } from '../src/population/measure.mjs';
+import { addShape } from '../src/shared/body-shape.mjs';
 import { crossings, firstCrossing } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
 
 const folder = process.env.HUMAN_BASES, { abs, hypot, max } = Math;
 const skinOf = (figure, level = 0) => figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
 const indexOf = ({ geometry }) => (geometry.userData.fullIndex ?? geometry.index).array;
+
+// A body target moves the corner of one of two triangles. Their shared
+// edge is split for texture coordinates. Both copies must catch the light.
+test('a change in shape turns both sides of a skin seam together', t => {
+  const geometry = new BufferGeometry().setFromPoints([
+    new Vector3(), new Vector3(1), new Vector3(0, 1),
+    new Vector3(0, 1), new Vector3(1), new Vector3(1, 1),
+  ]).setIndex([0, 1, 2, 3, 4, 5]);
+  geometry.computeVertexNormals();
+  t.after(() => geometry.dispose());
+  const mesh = { geometry, material: { name: contract.asset.materials.skin } };
+  const corner = () => (i, x, y, z, out) => { if (!i) out[2] = .2; };
+  Array.from(addShape([mesh], {}, {}, 'fold', corner, release => t.after(release), { rest: false }));
+  const [normal] = mesh.geometry.morphAttributes.normal;
+  const turn = i => new Vector3().fromBufferAttribute(normal, i);
+  assert.ok(turn(1).length() > .1);
+  assert.deepEqual(turn(1), turn(4));
+  assert.deepEqual(turn(2), turn(3));
+});
 
 function volume(points, index) {
   let sum = 0;

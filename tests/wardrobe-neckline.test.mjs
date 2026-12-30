@@ -1,0 +1,70 @@
+// Collars and rollnecks on a thin and a heavy neck, on the built bases.
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Box3, Triangle, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { crossingTest } from './support/clearance.mjs';
+
+const folder = process.env.HUMAN_BASES, skip = !folder && 'needs built bases';
+const bases = folder ? (await readdir(folder)).filter(file => /^(fe)?male_base\.glb$/.test(file)) : [];
+const builds = { 'female_base.glb': 'lean', 'male_base.glb': 'broad' };
+// How far the top edge may stand off the neck on average, in millimetres. Beside
+// the opening of a camp shirt its collar lies on the chest.
+const garments = { rib_turtleneck: 4, pique_polo: 6, western_shirt: 6, shirt_dress: 6, camp_shirt: 7 };
+const directions = 16;
+
+// The inside of the top edge in each direction round the neck.
+function lip(meshes, neck) {
+  const edge = Array.from({ length: directions }, () => []), p = new Vector3();
+  for (const mesh of meshes) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+    mesh.localToWorld(mesh.getVertexPosition(i, p)).sub(neck);
+    if (p.y > -.1 && Math.hypot(p.x, p.z) < .14) edge[Math.floor((Math.atan2(p.x, p.z) / (2 * Math.PI) + .5) * directions) % directions].push(p.clone());
+  }
+  return edge.map(points => {
+    const top = Math.max(...points.map(q => q.y)) - .008;
+    return points.filter(q => q.y > top).reduce((a, b) => Math.hypot(a.x, a.z) < Math.hypot(b.x, b.z) ? a : b).add(neck);
+  });
+}
+
+// The skin under the clothes is left out of the drawn faces, not of the mesh.
+function skinFaces(body, box) {
+  const index = (body.geometry.userData.fullIndex ?? body.geometry.index).array, faces = [];
+  const at = i => body.localToWorld(body.getVertexPosition(i, new Vector3()));
+  for (let k = 0; k < index.length; k += 3) {
+    const a = at(index[k]);
+    if (box.containsPoint(a)) faces.push(new Triangle(a, at(index[k + 1]), at(index[k + 2])));
+  }
+  return faces;
+}
+
+for (const file of bases) test(`collars on a ${builds[file]} neck, ${file}`, { skip }, async t => {
+  const base = await loadHuman(join(folder, file));
+  for (const [id, room] of Object.entries(garments)) await t.test(id, () => {
+    const human = assembleHuman(base, { level: 'still', build: builds[file], wardrobe: [id] });
+    const body = human.lod[0].find(m => m.material.name === 'Human_skin'), cloth = human.lod[0].filter(m => m.isSkinnedMesh && m.material.name === 'Garment_top');
+    const near = new Vector3(), n = new Vector3();
+    // Cut for another neck it stands off like a hoop or sinks in. A collar
+    // that stays behind when the head turns ends up inside the neck.
+    for (const [facing, head] of [['ahead', {}], ['turned', { yaw: 50, pitch: 15 }]]) {
+      human.setPose({ joints: { head } });
+      human.root.updateMatrixWorld(true);
+      const neck = human.bones.neck_01.getWorldPosition(new Vector3()), box = new Box3().setFromCenterAndSize(neck, new Vector3(.3, .34, .3));
+      const faces = skinFaces(body, box), gaps = lip(cloth, neck).map(p => {
+        let gap = Infinity;
+        for (const face of faces) {
+          const d = 1000 * face.closestPointToPoint(p, near).distanceTo(p);
+          if (d < Math.abs(gap)) gap = d * (near.subVectors(p, near).dot(face.getNormal(n)) < 0 ? -1 : 1);
+        }
+        return gap;
+      });
+      const mean = gaps.reduce((sum, gap) => sum + gap) / directions;
+      assert.ok(mean <= room && Math.min(...gaps) > 0, `${id}, head ${facing}: ${gaps.map(gap => gap.toFixed(1))} mm off the neck`);
+      const hit = crossingTest([body], null, box)(cloth);
+      assert.ok(!hit, `${id}, head ${facing}: skin comes through at ${hit?.point.toArray().map(v => v.toFixed(3))}`);
+    }
+    human.dispose();
+  });
+});

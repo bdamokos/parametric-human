@@ -874,7 +874,9 @@ class Surface(Graph):
 # --- Hair --------------------------------------------------------------------
 
 def hair_material(name, strands):
-    """Principled Hair for one set of strands, coloured by melanin or by dye."""
+    """Principled Hair for one set of strands, coloured by melanin or by dye.
+    An `aspect` brings the model that knows oval hairs: it takes the narrow
+    side over the wide one, and drops what the curve is too wide for."""
     graph = Graph(name)
     graph.tree.nodes.remove(graph.tree.nodes['Principled BSDF'])
     info = graph.node('HairInfo').outputs
@@ -898,6 +900,11 @@ def hair_material(name, strands):
                            graph.ramp(info['Intercept'], 0, .12, .6, 1))
         shade = graph.math('MULTIPLY', shade, graph.ramp(info['Intercept'], .1, 1, .92, 1.16, smooth=False))
         graph.set(pins['Color'], graph.vector('SCALE', graph.attribute('tint', 'Color'), shade))
+    aspect = strands.get('aspect')
+    if aspect is not None:
+        # Last, because each model hides the inputs that only the other has.
+        hair.model = 'HUANG'
+        graph.set(pins['Aspect Ratio'], graph.attribute('aspect') if isinstance(aspect, dict) else aspect)
     graph.tree.links.new(hair.outputs[0], graph.output.inputs['Surface'])
     return graph.material
 
@@ -911,8 +918,33 @@ def fibre():
     return graph.material
 
 
-def grow(name, counts, points, radius, tint, material):
-    """Hair curves from points in Blender space. `radius` is per point."""
+def lying(counts, points):
+    """The way the wide side of each hair lies when nobody says: any way round
+    its axis, counted from the plane it bends in, so that it turns with the head."""
+    first = np.cumsum(counts)-counts
+    chord, middle = points[first+counts-1]-points[first], points[first+counts//2]-points[first]
+    chord /= np.linalg.norm(chord, axis=1, keepdims=True).clip(1e-12)
+    plane = np.cross(middle, chord)
+    straight = np.linalg.norm(plane, axis=1) < 1e-7
+    plane[straight] = np.cross(np.eye(3)[np.abs(chord[straight]).argmin(1)], chord[straight])
+    plane /= np.linalg.norm(plane, axis=1, keepdims=True).clip(1e-12)
+    turn = np.random.default_rng(29).uniform(0, math.pi, len(counts))[:, None]
+    return np.cos(turn)*plane+np.sin(turn)*np.cross(chord, plane)
+
+
+def grow(name, counts, points, radius, tint, material, aspect=None, across=None):
+    """Hair curves from points in Blender space. `radius` is per point.
+
+    With an `aspect`, one or one per hair, they are oval, and `radius` is that
+    of a round hair with the same area. `across` says which way the wide side
+    lies, per hair or per point."""
+    if aspect is not None:
+        counts, points = np.asarray(counts, np.int64), np.asarray(points, np.float64).reshape(-1, 3)
+        sides = np.broadcast_to(np.asarray(aspect, np.float32), len(counts))
+        radius = np.asarray(radius).ravel()/np.repeat(sides, counts)**.5
+        across = lying(counts, points) if across is None else across
+        if len(across) != len(points):
+            across = np.repeat(across, counts, 0)
     curves = bpy.data.hair_curves.new(name)
     curves.add_curves(np.asarray(counts, np.int32).tolist())
     curves.position_data.foreach_set('vector', np.asarray(points, np.float32).ravel())
@@ -922,6 +954,11 @@ def grow(name, counts, points, radius, tint, material):
         tint = np.asarray(tint, np.float32).reshape(-1, 3)
         domain = 'CURVE' if len(tint) == len(counts) else 'POINT'
         curves.attributes.new('tint', 'FLOAT_COLOR', domain).data.foreach_set('color', np.c_[tint, np.ones(len(tint), np.float32)].ravel())
+    if aspect is not None:
+        curves.attributes.new('aspect', 'FLOAT', 'CURVE').data.foreach_set('value', np.ascontiguousarray(sides))
+        # Mode 2 takes the normals as given. The wide side follows them.
+        curves.attributes.new('normal_mode', 'INT8', 'CURVE').data.foreach_set('value', np.full(len(counts), 2, np.int8))
+        curves.attributes.new('custom_normal', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.asarray(across, np.float32).ravel())
     curves.materials.append(material)
     return bpy.data.objects.new(name, curves)
 
@@ -959,6 +996,9 @@ def grown(folder, name, strands, limit, loose=False):
         root, tip = radius if isinstance(radius, list) else (radius, radius)
         radius = root+(tip-root)*along**1.6
     tint = folder.array(tint, 3) if isinstance(tint, dict) else np.tile(np.asarray(tint, np.float32), (len(counts), 1)) if tint else None
+    aspect = strands.get('aspect')
+    aspect = folder.array(aspect) if isinstance(aspect, dict) else aspect
+    across = upright(folder.array(strands['across'], 3)) if 'across' in strands else None
     if len(counts) > limit:
         keep = np.zeros(len(counts), bool)
         keep[np.linspace(0, len(counts)-1, limit).astype(int)] = True
@@ -967,10 +1007,14 @@ def grown(folder, name, strands, limit, loose=False):
         points = points[inside]
         if tint is not None:
             tint = tint[inside if len(tint) == len(inside) else keep]
+        if across is not None:
+            across = across[inside if len(across) == len(inside) else keep]
+        if isinstance(aspect, np.ndarray):
+            aspect = aspect[keep]
         counts = counts[keep]
     if loose:
         points = loosened(counts, points)
-    return grow(name, counts, points, radius, tint, hair_material(name, strands))
+    return grow(name, counts, points, radius, tint, hair_material(name, strands), aspect, across)
 
 
 def carried(tubes, rows, skins, sides=4):

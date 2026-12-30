@@ -1,6 +1,7 @@
 // Sitting, kneeling and squatting on the floor, and the way between there and
 // standing. Metres, seconds, radians, +Y up. See docs/floor-postures.md.
 import { Vector3 } from 'three';
+import { isAdult } from '../shared/grown.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
 import { createFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
@@ -19,7 +20,7 @@ const settings = ['side', 'variant', 'heels', 'task', 'age', 'strength', 'flexib
 
 function read(human, options, extra) {
   known(options, [...settings, ...extra], 'A floor posture');
-  if (human?.meta?.stage !== 'adult' || human.disposed) throw TypeError('Floor postures take an assembled adult');
+  if (!isAdult(human) || human.disposed) throw TypeError('Floor postures take an assembled adult');
   const { side = 'right', variant = 'symmetric', heels = 'auto', task = 'rest', age = 35, strength, flexibility, position = {}, yaw = 0 } = options;
   handSide(side);
   if (!['symmetric', 'relaxed'].includes(variant)) throw RangeError('Expected variant symmetric or relaxed');
