@@ -75,12 +75,13 @@ export function palmOf(skin, scale) {
   }
   for (let k = nx; k < h.length; k++) raise(k, k - nx);
   for (let k = h.length - nx - 1; k >= 0; k--) raise(k, k + nx);
+  // Past the edge of the hand nothing holds the sheet up, and it falls away.
   const cover = p => {
     const x = (p.x - low.x) / step, y = (p.y - low.y) / step;
     const a = clamp(x, 0, nx - 1), b = clamp(y, 0, ny - 1);
     const i = Math.min(nx - 2, Math.floor(a)), j = Math.min(ny - 2, Math.floor(b));
     const row = k => h[i + k * nx] * (1 - a + i) + h[i + 1 + k * nx] * (a - i);
-    return row(j) * (1 - b + j) + row(j + 1) * (b - j) - .48 * step * (Math.abs(x - a) + Math.abs(y - b));
+    return row(j) * (1 - b + j) + row(j + 1) * (b - j) - 2.2 * step * (Math.abs(x - a) + Math.abs(y - b));
   };
   return (position, quaternion) => {
     const back = quaternion.clone().invert(), up = normal.clone().applyQuaternion(quaternion);

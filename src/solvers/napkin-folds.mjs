@@ -62,14 +62,16 @@ export function gathered({ grip, turn, scale, kind, contact, fold, side, sway, b
       const furrow = paper ? abs(sin(PI * (2.6 * off + .13 * y))) - .5
         : sin(9 * off + 2 * y) + .4 * cos(15 * off - 4 * y);
       const crinkle = tissue ? .0016 * sin(22 * x - 9 * y) * cos(6 * x + 16 * y) : 0;
-      const wide = .023 + (width - .023) * sin(1.63 * end) * (1 - .16 * bunch);
+      const wide = .023 + (width - .023) * sin(1.63 * end) * (1 - .16 * bunch - .2 * press);
       const depth = (.006 * furrow + crinkle) * (abs(x) + end) * (1 - .74 * press)
         + .008 * bunch * end * sin(5 * x + 7 * y);
       // Fold the outside wing across the hanging sheet along a diagonal
       // crease. The hem keeps its length when the free corner turns over.
       const wing = Math.max(0, bias - .27 + .34 * end) * wide;
       const angle = fold * (2.58 + .28 * end);
-      const dx = x * wide + side * (wing * (cos(angle) - 1) + end * (.016 * sin(PI * end) - .024 * end));
+      // Bunched in the hand for a wipe, the far corners turn in.
+      const tuck = 1 - press * end * end * (.2 * x * x + .22 * x ** 4);
+      const dx = x * wide * tuck + side * (wing * (cos(angle) - 1) + end * (.016 * sin(PI * end) - .024 * end));
       p.copy(grip).addScaledVector(across, dx * scale);
       p.addScaledVector(normal, scale * (depth + wing * sin(angle) + .008 * x * x));
       if (flap) {
@@ -83,10 +85,12 @@ export function gathered({ grip, turn, scale, kind, contact, fold, side, sway, b
       } else if (wipe) {
         // Lie over the palm ahead of the pinch, under the wiping fingers,
         // before draping off the tips. The short flap runs back to the heel.
-        const rest = .043 * (1 - Math.exp(-7 * end)) + .014 * end;
+        // The sides and the far hem hang by their own weight. The palm
+        // carries whatever part of them lies on it.
+        const rest = .043 * (1 - Math.exp(-7 * end)) + .062 * end * end + 9 * dx * dx / (1 + 60 * abs(dx)) * end;
         const hang = end * (length - .016 * x * x + .011 * bias);
         p.addScaledVector(down, scale * mix(hang, rest, press));
-        p.addScaledVector(normal, scale * end * (.018 + .069 * press));
+        p.addScaledVector(normal, scale * end * (.018 + press * (.069 - .02 * end) * (1 - .45 * x ** 4 * end)));
       } else {
         const hem = .012 * sin(4 * off + 1) - .018 * bias - .013 * x * x;
         const drop = end * (length + hem - .012 * bunch + .006 * bunch * sin(6 * x + 4 * y));
