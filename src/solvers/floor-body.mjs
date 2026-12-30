@@ -113,6 +113,8 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
       feet[names[leg]] = { hip: h, knee: n, ankle: a };
     }
     pelvis.updateWorldMatrix(true, true);
+    // A folded knee swells, so it is measured as this pose folds it.
+    human.followJoints?.();
     const flat = Z.clone().applyQuaternion(chest).setY(0).normalize();
     return { feet, forward: flat, facing: new Quaternion().setFromUnitVectors(Z, flat), chest };
   }

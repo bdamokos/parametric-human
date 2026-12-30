@@ -166,3 +166,13 @@ test('a later hand claim starts and releases without a wrist jump', () => {
     }), /Overlapping grip contacts/);
   } finally { human.dispose(); }
 });
+
+test('a ramp that is all but full asks for no more than the whole gaze', t => {
+  const human = assembleHuman(base);
+  t.after(() => human.dispose());
+  const plan = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 3 } });
+  const composer = createMotionComposer(human, { locomotion: plan, tasks: [{ channel: 'gaze', start: 0, fadeIn: 1, goal: { target: new Vector3(.5, 1.5, 4) } }] });
+  // A millionth before the end of its ramp the quintic rounds above one, and the eyes refuse a weight like that.
+  const frame = composer.pose(.999999);
+  assert.ok(frame.gaze.weight <= 1 && frame.gaze.weight > .999999);
+});
