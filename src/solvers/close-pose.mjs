@@ -27,6 +27,8 @@ import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { encloses, handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf, FINGERS, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { finish } from '../shared/pose-grid.mjs';
+import { inTurn } from '../shared/spare-time.mjs';
 import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../shared/worn-surface.mjs';
 
 const { clamp } = MathUtils, degree = Math.PI / 180, sides = ['left', 'right'], who = ['a', 'b'];
@@ -196,6 +198,17 @@ function stand(person, now, t) {
   human.setPose({ surfaceY: 0, root: { x: hip.x, z: hip.z, yaw: yaw * degree }, joints: { ...joints, pelvis,
     spine: { lean, side, twist: body.twist ?? 0 }, head: { pitch: -.75 * lean + (head.pitch ?? 0), yaw: head.yaw ?? 0, tilt: -.6 * side + (head.tilt ?? 0) } }, morphs });
   return lean;
+}
+
+// Where every joint of a figure is, and all of them there again.
+const jointsOf = human => [human.root, ...human.skeleton.bones].flatMap(joint => [...joint.position.toArray(), ...joint.quaternion.toArray(), ...joint.scale.toArray()]);
+function putBack(human, joints) {
+  [human.root, ...human.skeleton.bones].forEach((joint, k) => {
+    joint.position.fromArray(joints, 10 * k);
+    joint.quaternion.fromArray(joints, 10 * k + 3);
+    joint.scale.fromArray(joints, 10 * k + 7);
+  });
+  human.root.updateMatrixWorld(true);
 }
 
 const armBones = (human, side) => human.skeleton.bones.filter(({ name }) => new RegExp('^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_.*' + side[0] + '$').test(name));
@@ -442,69 +455,77 @@ function seatDrawnGrip({ human, reader }, side, frame, parts, out, scale) {
 }
 
 // Skin and sleeves change shape together as the sitter stands. Measure the
-// fingers at intervals and interpolate their angles between those poses. With
-// `last` only the hands of that person are seated, on the sleeves as they are now,
-// and when they stay `still` only their fingers close again.
-function fitSleeveGrips(plan, last, still = false) {
+// fingers at intervals and interpolate their angles between those poses: here
+// at one of them, in the pose of that moment. With `last` only the hands of that
+// person are seated, on the sleeves as they are now, and when they stay `still`
+// only their fingers close again.
+function sleeveGripsAt(plan, u, last, still = false) {
   const fixed = last !== undefined;
-  const rows = sleeveTimes.map(u => {
-    evaluateClosePose(plan, u * plan.duration);
-    const values = plan.people.map(({ human }, i) => Object.fromEntries(sides.map(side => {
-      const previous = plan.sleeveGrips?.[i][side].find(row => row.u === u);
-      if (fixed && i !== last) return [side, previous];
-      const { human: partner, reader } = plan.people[1 - i], model = handModel(human.skeleton, side);
-      const skin = model.complete && handSkin(model.skeleton, side);
-      const anchor = sleeveAt(plan, i, side, u * plan.duration);
-      if (!skin?.members.every(list => list.length) || !anchor) return [side, null];
-      const suffix = anchor.bone.at(-1), arm = new RegExp(`^(upperarm|lowerarm).*_${suffix}$`);
-      const omit = new Set(partner.skeleton.bones.map(b => b.name).filter(name => !arm.test(name)));
-      const parts = reader.around(anchor.bone, v(), .24, omit).filter(({ kind }) => kind === 'skin' || kind === 'cloth');
-      if (!parts.length) return [side, null];
-      const frame = reader.space(anchor.bone), into = frame.clone().multiply(model.hand.matrixWorld);
-      const scale = partner.bones[anchor.bone].matrixWorld.getMaxScaleOnAxis();
-      const out = anchor.normal.clone().transformDirection(sleeveFrame(partner, anchor.bone)).transformDirection(frame);
-      const loose = anglesOf(model, i ? SHAPES.sleeve : { ...SHAPES.sleeve, thumb: SHAPES.round.thumb });
-      const grip = into => {
-        const values = Float64Array.from(loose), p = v();
-        wrapFingers(skin, values, q => {
-          p.copy(q).applyMatrix4(into);
-          return parts.reduce((gap, part) => nearest(part, p.x, p.y, p.z, .06 / scale) && trusted(part, p, scale) ? Math.min(gap, found.gap * scale) : gap, .06);
-        }, 4);
-        return values;
-      };
-      const values = previous?.values ?? grip(into);
-      const used = previous?.lift ?? 0;
-      if (fixed && previous) {
-        if (still) return [side, { ...previous, values: grip(into) }];
-        const drawn = seatDrawnGrip(plan.people[i], side, frame, parts, out, scale);
-        // The sleeve on top follows the hand below part of the way.
-        if (!i && drawn.depth !== undefined && drawn.shift.dot(out) > 0) drawn.shift.multiplyScalar(1.6);
-        {
-          const length = drawn.shift.length(), sleeve = sleeveFrame(partner, anchor.bone).invert();
-          const seated = into.clone().setPosition(v().setFromMatrixPosition(into).addScaledVector(drawn.shift, 1 / scale));
-          const adjust = drawn.shift.transformDirection(frame.clone().invert()).transformDirection(sleeve).multiplyScalar(length).add(previous.adjust ?? v());
-          return [side, { ...previous, values: grip(seated), adjust }];
+  return plan.people.map(({ human }, i) => Object.fromEntries(sides.map(side => {
+    const previous = plan.sleeveGrips?.[i][side].find(row => row.u === u);
+    if (fixed && i !== last) return [side, previous];
+    const { human: partner, reader } = plan.people[1 - i], model = handModel(human.skeleton, side);
+    const skin = model.complete && handSkin(model.skeleton, side);
+    const anchor = sleeveAt(plan, i, side, u * plan.duration);
+    if (!skin?.members.every(list => list.length) || !anchor) return [side, null];
+    const suffix = anchor.bone.at(-1), arm = new RegExp(`^(upperarm|lowerarm).*_${suffix}$`);
+    const omit = new Set(partner.skeleton.bones.map(b => b.name).filter(name => !arm.test(name)));
+    const parts = reader.around(anchor.bone, v(), .24, omit, soft);
+    if (!parts.length) return [side, null];
+    const frame = reader.space(anchor.bone), into = frame.clone().multiply(model.hand.matrixWorld);
+    const scale = partner.bones[anchor.bone].matrixWorld.getMaxScaleOnAxis();
+    const out = anchor.normal.clone().transformDirection(sleeveFrame(partner, anchor.bone)).transformDirection(frame);
+    const loose = anglesOf(model, i ? SHAPES.sleeve : { ...SHAPES.sleeve, thumb: SHAPES.round.thumb });
+    const grip = into => {
+      const values = Float64Array.from(loose), p = v();
+      let free = 0;
+      const gapAt = q => {
+        p.copy(q).applyMatrix4(into);
+        let gap = free = .06;
+        for (const part of parts) {
+          const met = nearest(part, p.x, p.y, p.z, .06 / scale);
+          // Room is known in front of a face, and where none is in reach. Behind a
+          // sheet and beside its rim a small step can change what the point meets.
+          free = (met ? found.gap < 0 : found.face >= 0) ? 0 : Math.min(free, found.far * scale);
+          if (met && trusted(part, p, scale)) gap = Math.min(gap, found.gap * scale);
         }
+        return gap;
+      };
+      // How far the last point was from any face, and what a step of the skin is in the metres of the gap.
+      wrapFingers(skin, values, Object.assign(gapAt, { free: () => free, size: scale * into.getMaxScaleOnAxis() }), 4);
+      return values;
+    };
+    const values = previous?.values ?? grip(into);
+    const used = previous?.lift ?? 0;
+    if (fixed && previous) {
+      if (still) return [side, { ...previous, values: grip(into) }];
+      const drawn = seatDrawnGrip(plan.people[i], side, frame, parts, out, scale);
+      // The sleeve on top follows the hand below part of the way.
+      if (!i && drawn.depth !== undefined && drawn.shift.dot(out) > 0) drawn.shift.multiplyScalar(1.6);
+      {
+        const length = drawn.shift.length(), sleeve = sleeveFrame(partner, anchor.bone).invert();
+        const seated = into.clone().setPosition(v().setFromMatrixPosition(into).addScaledVector(drawn.shift, 1 / scale));
+        const adjust = drawn.shift.transformDirection(frame.clone().invert()).transformDirection(sleeve).multiplyScalar(length).add(previous.adjust ?? v());
+        return [side, { ...previous, values: grip(seated), adjust }];
       }
-      if (previous) poseSkin(skin, values);
-      const { lift, gap, depth } = seatGrip(skin, parts, into, out, scale, used, fixed);
-      // The sitter can travel further from the guide when the palm would
-      // otherwise hover or be drawn into the sleeve. Keep the shorter reach where it already seats.
-      const oldReach = previous?.reach ?? .08;
-      const miss = depth > .005 ? depth : gap - .007;
-      const reach = i && !fixed && miss > .003 ? Math.min(.16, oldReach + 1.5 * miss) : oldReach;
-      if (lift === 0 && (!previous || depth <= .003)) return [side, { u, values, lift: used, reach, adjust: previous?.adjust }];
-      const position = v().setFromMatrixPosition(into).addScaledVector(out, lift / scale);
-      const seated = grip(into.setPosition(position));
-      return [side, { u, values: seated, lift: used + lift, reach, adjust: previous?.adjust }];
-    })));
-    return values;
-  });
-  return who.map((_, i) => Object.fromEntries(sides.map(side => [side, rows.map(values => values[i][side]).filter(Boolean)])));
+    }
+    if (previous) poseSkin(skin, values);
+    const { lift, gap, depth } = seatGrip(skin, parts, into, out, scale, used, fixed);
+    // The sitter can travel further from the guide when the palm would
+    // otherwise hover or be drawn into the sleeve. Keep the shorter reach where it already seats.
+    const oldReach = previous?.reach ?? .08;
+    const miss = depth > .005 ? depth : gap - .007;
+    const reach = i && !fixed && miss > .003 ? Math.min(.16, oldReach + 1.5 * miss) : oldReach;
+    if (lift === 0 && (!previous || depth <= .003)) return [side, { u, values, lift: used, reach, adjust: previous?.adjust }];
+    const position = v().setFromMatrixPosition(into).addScaledVector(out, lift / scale);
+    const seated = grip(into.setPosition(position));
+    return [side, { u, values: seated, lift: used + lift, reach, adjust: previous?.adjust }];
+  })));
 }
 
+// A time that is on a row but for its last digit reads that row and the one before it.
 function sleeveSpan(rows, u) {
-  const next = rows.findIndex(row => row.u >= u);
+  const next = rows.findIndex(row => row.u >= u - 1e-9);
   if (next <= 0) return [rows.at(next), rows.at(next), 0];
   const a = rows[next - 1], b = rows[next];
   return [a, b, (u - a.u) / (b.u - a.u)];
@@ -538,34 +559,61 @@ function carrySleeve(human, anchor) {
 
 // The two arms hold each other, so a place on each sleeve would push both on and
 // on. The sitter's arm goes ahead, the helper takes hold of it, and then the hand
-// comes straight down on the sleeve below it. A few rounds bring the arm there.
-function fitSleevePath(plan) {
+// comes straight down on the sleeve below it. A few rounds bring the arm there:
+// this is one of them at one moment, in the pose of that moment.
+function sleevePathAt(plan, u) {
   const { a: { human: partner }, b: { human } } = Object.fromEntries(plan.people.map((person, i) => [who[i], person]));
-  for (let k = 0; k < 4; k++) {
-    const rows = sleeveTimes.map(u => {
-      const t = u * plan.duration;
-      poseClose(plan, t, true);
-      return sides.map(side => {
-        const anchor = plan.anchors[1][side];
-        if (!anchor) return null;
-        const arm = plan.script.b.arms[side], { hand, palm, bind } = handModel(human.skeleton, side), s = anchor.bone.at(-1);
-        const elbow = at(partner.bones[anchor.bone]), line = at(partner.bones['hand_' + s]).sub(elbow), long = line.length();
-        const centre = palm.along.clone().multiplyScalar(.75 * bind.middle_01.p.length()).applyMatrix4(hand.matrixWorld).sub(elbow);
-        const share = clamp(centre.dot(line.normalize()) / long, .62, .85);
-        // Follow the palm along the sleeve. Following it around the sleeve
-        // as well would roll it farther inwards on every pass.
-        const found = lay(plan, 1, side, { ...arm.restOn(plan, share), draft: true });
-        const fit = found ? carrySleeve(partner, found) : anchor;
-        const position = v(), turn = new Quaternion(), scale = v();
-        fit.matrix.decompose(position, turn, scale);
-        const end = place(plan, 1, side, fit), start = arm.held(plan, 1, side, t);
-        return { u, position, turn, scale, normal: fit.normal, guide: { u, shift: end.position.sub(start.position), turn: end.turn.multiply(start.turn.invert()) } };
+  const t = u * plan.duration;
+  return sides.map(side => {
+    const anchor = plan.anchors[1][side];
+    if (!anchor) return null;
+    const arm = plan.script.b.arms[side], { hand, palm, bind } = handModel(human.skeleton, side), s = anchor.bone.at(-1);
+    const elbow = at(partner.bones[anchor.bone]), line = at(partner.bones['hand_' + s]).sub(elbow), long = line.length();
+    const centre = palm.along.clone().multiplyScalar(.75 * bind.middle_01.p.length()).applyMatrix4(hand.matrixWorld).sub(elbow);
+    const share = clamp(centre.dot(line.normalize()) / long, .62, .85);
+    // Follow the palm along the sleeve. Following it around the sleeve
+    // as well would roll it farther inwards on every pass.
+    const found = lay(plan, 1, side, { ...arm.restOn(plan, share), draft: true });
+    const fit = found ? carrySleeve(partner, found) : anchor;
+    const position = v(), turn = new Quaternion(), scale = v();
+    fit.matrix.decompose(position, turn, scale);
+    const end = place(plan, 1, side, fit), start = arm.held(plan, 1, side, t);
+    return { u, position, turn, scale, normal: fit.normal, guide: { u, shift: end.position.sub(start.position), turn: end.turn.multiply(start.turn.invert()) } };
+  });
+}
+
+// Four rounds for the path of the sitter's arms, then the grips: twice for all
+// hands, five times for one person after the other, and once more for the fingers
+// of each. A round reads what the round before it found at the same moment and
+// at the one before. So each moment goes through all the rounds by itself, and
+// the two bodies stand there once: only their arms go through the rounds.
+function* fitSleeves(plan) {
+  const lists = () => Object.fromEntries(sides.map(side => [side, []]));
+  const paths = [0, 1, 2, 3].map(() => ({ sleevePath: lists(), guide: lists() }));
+  const rounds = [[], [], [0], [1], [0], [1], [0], [0, true], [1, true]], grips = rounds.map(() => who.map(lists));
+  for (const u of sleeveTimes) {
+    const stood = {}, pose = ahead => poseClose(plan, u * plan.duration, ahead, stood);
+    for (const [k, path] of paths.entries()) {
+      Object.assign(plan, paths[k - 1] ?? { sleevePath: undefined, guide: undefined }, { sleeveGrips: undefined });
+      pose(true);
+      yield;
+      sleevePathAt(plan, u).forEach((row, i) => {
+        if (!row) return;
+        path.sleevePath[sides[i]].push(row);
+        path.guide[sides[i]].push(row.guide);
       });
-    });
-    const each = pick => Object.fromEntries(sides.map((side, i) => [side, rows.map(row => row[i]).filter(Boolean).map(pick)]));
-    plan.sleevePath = each(row => row);
-    plan.guide = each(row => row.guide);
+      yield;
+    }
+    Object.assign(plan, paths[3]);
+    for (const [r, [last, still]] of rounds.entries()) {
+      plan.sleeveGrips = grips[r - 1];
+      pose(false);
+      yield;
+      sleeveGripsAt(plan, u, last, still).forEach((hands, i) => sides.forEach(side => { if (hands[side]) grips[r][i][side].push(hands[side]); }));
+      yield;
+    }
   }
+  plan.sleeveGrips = grips.at(-1);
 }
 
 function sampleGuide(rows, u) {
@@ -594,6 +642,8 @@ function place(plan, i, side, anchor = plan.anchors[i][side]) {
 // --- Fitting to skin and clothes ---------------------------------------------
 
 const armNames = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/, headNames = /^(neck|head|jaw|eye|tongue)/;
+// Kinds of surface to read: what gives under a hand, or all that a hand does not lie flat on.
+const soft = kind => kind === 'skin' || kind === 'cloth', noHair = kind => kind !== 'hair';
 const named = (human, ...tests) => new Set(human.skeleton.bones.map(b => b.name).filter(name => tests.some(test => test.test(name))));
 
 // How deep the spots of one trunk are in the other one after a move by `d`. Who
@@ -619,8 +669,8 @@ function depth(parts, spots, d, clear) {
 // Move both along the line between them until their trunks touch by `press`.
 function bringTogether(plan, t, press) {
   const [a, b] = plan.people, inA = a.reader.space('pelvis'), centre = p => at(p.human.bones.spine_03).applyMatrix4(p.reader.space('pelvis'));
-  const partsA = a.reader.around('pelvis', centre(a), .42, named(a.human, armNames, headNames)).filter(p => p.kind !== 'hair');
-  const partsB = b.reader.around('pelvis', centre(b), .42, named(b.human, armNames, headNames)).filter(p => p.kind !== 'hair');
+  const partsA = a.reader.around('pelvis', centre(a), .42, named(a.human, armNames, headNames), noHair);
+  const partsB = b.reader.around('pelvis', centre(b), .42, named(b.human, armNames, headNames), noHair);
   const turn = new Quaternion().setFromAxisAngle(Y, plan.at.yaw * degree), line = v(0, 0, 1).applyQuaternion(turn), toA = b.human.bones.pelvis.matrixWorld.clone().premultiply(inA);
   const spots = [], towards = line.clone().transformDirection(inA), scale = a.human.root.scale.x;
   for (const { vertices, points } of partsB) for (let k = 0; k < vertices.length; k += 5) spots.push(v().fromArray(points, 3 * vertices[k]).applyMatrix4(toA));
@@ -637,17 +687,36 @@ function bringTogether(plan, t, press) {
 }
 
 // How deep the thumb sits in the fingers or the palm of its own hand, from the
-// middle of its second bone on, where the web ends: about `most` points of the posed skin.
-function thumbInHand(skin, most = Infinity) {
-  const { posed: P, members, model: { bind } } = skin, root = bind.thumb_02.p, along = bind.thumb_03.p.clone().sub(root), p = v();
-  const free = members[0].filter(k => p.fromArray(skin.rest, 3 * k).sub(root).dot(along) > .5 * along.lengthSq()), every = Math.max(1, Math.floor(free.length / most));
-  let deep = 0;
-  for (let n = 0; n < free.length; n += every) {
-    const [x, y, z] = P.subarray(3 * free[n], 3 * free[n] + 3);
+// middle of its second bone on, where the web ends. Less than `least` comes back as `least`.
+function thumbInHand(skin, least = 0) {
+  const { posed: P, members, model: { bind } } = skin;
+  const free = skin.thumbEnd ??= (() => {
+    const root = bind.thumb_02.p, along = bind.thumb_03.p.clone().sub(root), p = v();
+    return members[0].filter(k => p.fromArray(skin.rest, 3 * k).sub(root).dot(along) > .5 * along.lengthSq());
+  })();
+  // A ball round each finger and round the palm. A point over 3 cm outside it has no skin of theirs that near.
+  const balls = [1, 2, 3, 4, 5].map(digit => {
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+    for (const k of members[digit]) for (let c = 0; c < 3; c++) { const x = P[3 * k + c]; if (x < low[c]) low[c] = x; if (x > high[c]) high[c] = x; }
+    const [x, y, z] = low.map((l, c) => (l + high[c]) / 2);
+    let wide = 0;
+    for (const k of members[digit]) wide = Math.max(wide, (P[3 * k] - x) ** 2 + (P[3 * k + 1] - y) ** 2 + (P[3 * k + 2] - z) ** 2);
+    return [x, y, z, Math.sqrt(wide) + .030001];
+  });
+  const off = (k, x, y, z) => (P[3 * k] - x) ** 2 + (P[3 * k + 1] - y) ** 2 + (P[3 * k + 2] - z) ** 2;
+  let deep = least;
+  for (const point of free) {
+    const x = P[3 * point], y = P[3 * point + 1], z = P[3 * point + 2];
     for (const digit of [1, 2, 3, 4, 5]) {
-      let near = Infinity;
-      for (const k of members[digit]) near = Math.min(near, (P[3 * k] - x) ** 2 + (P[3 * k + 1] - y) ** 2 + (P[3 * k + 2] - z) ** 2);
-      if (near > deep ** 2 && near < .03 ** 2 && encloses(skin, digit, x, y, z)) deep = Math.sqrt(near);
+      const [bx, by, bz, reach] = balls[digit - 1], theirs = members[digit], floor = deep * deep;
+      if ((bx - x) ** 2 + (by - y) ** 2 + (bz - z) ** 2 > reach * reach) continue;
+      // The first skin within 3 cm says that the digit is near. Which skin is the nearest
+      // matters only to a point inside the digit, and not once some is nearer than the deepest so far.
+      let near = Infinity, n = 0;
+      for (; n < theirs.length && near >= .03 ** 2 && near > floor; n++) near = Math.min(near, off(theirs[n], x, y, z));
+      if (!(near > floor && near < .03 ** 2) || !encloses(skin, digit, x, y, z)) continue;
+      for (; n < theirs.length && near > floor; n++) near = Math.min(near, off(theirs[n], x, y, z));
+      if (near > floor) deep = Math.sqrt(near);
     }
   }
   return deep;
@@ -660,7 +729,22 @@ const trusted = (part, p, scale) => found.gap * scale > -.005 || inside(part, p.
 // Close the fingers on a back, a flank or an upper arm, each until its skin meets the
 // cloth: first at the knuckle, then in the finger if its tip is still off.
 function wrapFingers(skin, values, gapAt, lead = Infinity) {
-  const p = v();
+  const p = v(), P = skin.posed;
+  // A point that was clear of every face by some distance, and outside, is asked
+  // again only when it has moved that far: until then it has met nothing.
+  const asked = gapAt.free && new Float64Array(4 * P.length / 3);
+  const gapOf = k => {
+    const gap = gapAt(p.fromArray(P, 3 * k));
+    if (asked) asked.set([P[3 * k], P[3 * k + 1], P[3 * k + 2], gap < 0 ? 0 : gapAt.free()], 4 * k);
+    return gap;
+  };
+  // What is left of that room after its way since, if any is.
+  const least = k => {
+    if (!asked?.[4 * k + 3]) return -Infinity;
+    const left = asked[4 * k + 3] - gapAt.size * Math.hypot(P[3 * k] - asked[4 * k], P[3 * k + 1] - asked[4 * k + 1], P[3 * k + 2] - asked[4 * k + 2]);
+    return left > 0 ? left : -Infinity;
+  };
+  const under = (k, limit) => !(least(k) >= limit) && gapOf(k) < limit;
   const list = FINGERS.map((digit, d) => {
     const [mcp, pip, dip] = ['mcp', 'pip', 'dip'].map(control => skin.model.find[digit + '.' + control].index);
     const members = skin.members[d + 1].filter((_, k) => !(k % (lead < Infinity ? 3 : 6))), tip = patch(skin, digit + '.distal.pad');
@@ -684,11 +768,11 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
   // They stop as they touch, for the last step would press them in.
   const [steps, touch] = lead < Infinity ? [12, .0035] : [8, .0005];
   list.forEach(({ mcp }) => { values[mcp] -= 3 * steps * degree; });
-  row(steps + 12, lead + 1, ({ mcp }) => { values[mcp] += 3 * degree; }, ({ members }) => members.some(k => gapAt(p.fromArray(skin.posed, 3 * k)) < touch));
-  row(14, lead, ({ pip, dip }) => { values[pip] += 4 * degree; values[dip] += 2 * degree; }, ({ tip, members }) => gapAt(patchPoint(skin, tip)) <= .003 || lead < Infinity && members.some(k => gapAt(p.fromArray(skin.posed, 3 * k)) < -.001));
+  row(steps + 12, lead + 1, ({ mcp }) => { values[mcp] += 3 * degree; }, ({ members }) => members.some(k => under(k, touch)));
+  row(14, lead, ({ pip, dip }) => { values[pip] += 4 * degree; values[dip] += 2 * degree; }, ({ tip, members }) => gapAt(patchPoint(skin, tip)) <= .003 || lead < Infinity && members.some(k => under(k, -.001)));
   // Under an arm the last step can press a finger in. Such a finger opens again a little.
   if (lead < Infinity) for (const [d, { mcp }] of list.entries()) for (let k = 0; k < 8; k++) {
-    if (!skin.members[d + 1].some(i => gapAt(p.fromArray(skin.posed, 3 * i)) < -.002)) break;
+    if (!skin.members[d + 1].some(i => under(i, -.002))) break;
     values[mcp] -= degree;
     poseSkin(skin, values);
   }
@@ -696,11 +780,25 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
   // must not get clear of the cloth through its own hand.
   const thumb = skin.members[0].filter((_, k) => !(k % 6)), { low, high } = Object.fromEntries(['low', 'high'].map(name => [name, skin.model.angles.map(angle => angle[name])]));
   const find = control => skin.model.find['thumb.' + control].index;
+  // The search comes by the same place of the thumb more than once, and knows it then.
+  const tried = new Map();
   const offOf = (limit = Infinity) => {
-    poseSkin(skin, values);
-    const off = Math.abs(Math.min(...thumb.map(k => gapAt(p.fromArray(skin.posed, 3 * k)))) - .001);
-    if (off >= limit) return off;
-    return off + 20 * Math.max(0, thumbInHand(skin) - .001);
+    const place = ['abduct', 'flex', 'mcp'].map(control => values[find(control)]).join();
+    let known = tried.get(place);
+    const fresh = !known;
+    if (fresh) {
+      poseSkin(skin, values);
+      // The nearest point of the thumb: one that cannot be nearer than the nearest so far is not asked.
+      let near = Infinity;
+      for (const k of thumb) if (!(least(k) >= near)) near = Math.min(near, gapOf(k));
+      tried.set(place, known = { off: Math.abs(near - .001) });
+    }
+    if (known.off >= limit) return known.off;
+    if (known.inHand === undefined) {
+      if (!fresh) poseSkin(skin, values);
+      known.inHand = thumbInHand(skin, .001);
+    }
+    return known.off + 20 * Math.max(0, known.inHand - .001);
   };
   let off = offOf();
   // Small steps do not lead out of a thick arm.
@@ -736,7 +834,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   const me = plan.people[i], other = plan.people[1 - i], { skeleton } = me.human, model = handModel(skeleton, side);
   const into = other.reader.space(bone), back = into.clone().invert(), scale = v().setFromMatrixScale(back).x;
   const omit = only ? new Set(other.human.skeleton.bones.map(b => b.name).filter(name => !only.test(name))) : named(other.human, ...skip);
-  const parts = other.reader.around(bone, from.clone().applyMatrix4(into), wide, omit).filter(p => p.kind !== 'hair');
+  const parts = other.reader.around(bone, from.clone().applyMatrix4(into), wide, omit, noHair);
   const outside = out.clone().transformDirection(into);
   // Nearest cloth or skin to a point of the world: how far off, where and which way out.
   const surface = (p, limit = .09) => {
@@ -783,7 +881,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   const turn = handTurn(me, side, dir, palm), size = v().setFromMatrixScale(me.human.bones['hand_' + side[0]].matrixWorld).x;
   const skin = handSkin(skeleton, side), long = model.bind.middle_01.p.length() * size;
   // The flat hand itself: skin of the palm in the frame of the hand bone.
-  const own = me.reader.around('hand_' + side[0], v(), .14, named(me.human, /^(thumb|index|middle|ring|pinky)_/)).filter(p => p.kind === 'skin'), pads = [];
+  const own = me.reader.around('hand_' + side[0], v(), .14, named(me.human, /^(thumb|index|middle|ring|pinky)_/), kind => kind === 'skin'), pads = [];
   for (const { vertices, points } of own) for (const k of vertices.filter((_, n) => n % 2)) {
     const p = v().fromArray(points, 3 * k), far = p.dot(model.palm.along) * size;
     if (p.dot(model.palm.normal) > 0 && far > .015 && far < long + .01) pads.push(p.multiplyScalar(size).applyQuaternion(turn));
@@ -850,39 +948,38 @@ function wornTrunks(people) {
   return people.map(({ human }) => {
     const surface = createSurfaceReader(human);
     return { into: surface.space('spine_03'),
-      parts: surface.around('spine_03', v(), .48, named(human, armNames, headNames)).filter(p => p.kind !== 'hair'),
+      parts: surface.around('spine_03', v(), .48, named(human, armNames, headNames), noHair),
       scale: human.root.scale.x };
   });
 }
 
 // A capsule steers the elbow quickly. Check the last few degrees of swivel
 // against the drawn surfaces where it found very little clearance.
-function fitDanceElbows(plan, t, now) {
+function* fitDanceElbows(plan, t, now) {
   const pose = (time = t) => evaluateClosePose(plan, time);
   const times = [t, .49 * plan.duration, .525 * plan.duration];
-  pose();
-  for (const [i, side] of ['right', 'left'].entries()) {
+  // One reader of each dancer for both elbows: asked again in the same pose, it has its points.
+  const readers = plan.people.map(({ human }) => createSurfaceReader(human));
+  const arms = ['right', 'left'].flatMap((side, i) => {
     const anchor = plan.anchors[i][side], { human, reader } = plan.people[i], s = side[0];
-    if (!anchor) continue;
+    if (!anchor) return [];
     const arm = new RegExp(`^(upperarm|lowerarm).*_${s}$`), names = human.skeleton.bones.map(b => arm.test(b.name));
     const meshes = human.lod[0].filter(mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin').map(mesh => {
       const { skinIndex, skinWeight } = mesh.geometry.attributes, points = [];
       for (let k = 0; k < skinIndex.count; k += 4) if (skinWeight.getX(k) > .5 && names[skinIndex.getX(k)]) points.push(k);
       return { mesh, points };
     });
-    if (!meshes.some(({ points }) => points.length)) continue;
-    const sheets = plan.people.map(({ human }, j) => {
-      const read = createSurfaceReader(human);
-      return () => {
-        const parts = read.around('spine_03', v(), .72, j === i ? named(human, armNames, headNames) : new Set());
-        return { into: read.space('spine_03'), parts: parts.filter(p => p.kind === 'skin' || p.kind === 'cloth'), scale: human.root.scale.x };
-      };
+    if (!meshes.some(({ points }) => points.length)) return [];
+    const sheets = plan.people.map(({ human }, j) => () => {
+      const parts = readers[j].around('spine_03', v(), .72, j === i ? named(human, armNames, headNames) : new Set(), soft);
+      return { into: readers[j].space('spine_03'), parts, scale: human.root.scale.x };
     });
-    const measure = () => {
+    // How deep the elbow is, if deeper than `least`.
+    const measure = least => {
       const shoulder = at(human.bones['upperarm_' + s]), line = at(human.bones['lowerarm_' + s]).sub(shoulder);
       const p = v(), q = v(), n = v(), world = new Matrix4();
       const fields = sheets.map(read => read());
-      let depth = 0;
+      let depth = least;
       for (const { mesh, points } of meshes) {
         const skin = reader.points(mesh, world);
         for (const k of points) {
@@ -900,21 +997,35 @@ function fitDanceElbows(plan, t, now) {
       }
       return depth;
     };
-    const assess = () => {
-      let depth = 0, effort = 0;
-      for (const time of times) {
-        const shown = pose(time);
-        const { elbow, shoulder } = shown[who[i]].hands[side];
-        depth = Math.max(depth, measure());
-        const miss = Math.max(shown.a.hands.right.positionError, shown.b.hands.left.positionError);
-        effort = Math.max(effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
+    return [{ i, side, s, anchor, human, measure }];
+  });
+  // How deep each of these elbows is in somebody at the three moments, and what the arms pay for it.
+  // Both only grow from moment to moment: where `lost` says that they are too much already, nothing comes back.
+  const assess = function* (list, lost = () => false) {
+    const seen = list.map(() => ({ depth: 0, effort: 0 }));
+    if (lost(0)) return null;
+    for (const time of times) {
+      const shown = pose(time);
+      yield;
+      const miss = Math.max(shown.a.hands.right.positionError, shown.b.hands.left.positionError);
+      for (const [n, { i, side, measure }] of list.entries()) {
+        const { elbow, shoulder } = shown[who[i]].hands[side], so = seen[n];
+        so.effort = Math.max(so.effort, 4 * Math.max(0, miss - .01) + Math.max(0, elbow.y - shoulder.y + .05));
+        if (lost(so.depth + so.effort)) return null;
+        so.depth = measure(so.depth);
+        yield;
+        if (lost(so.depth + so.effort)) return null;
       }
-      return { depth, cost: depth + effort };
-    };
-    const pole = anchor.pole, first = assess();
+    }
+    return seen.map(({ depth, effort }) => ({ depth, cost: depth + effort }));
+  };
+  // Both elbows are looked at in the same three poses, as long as neither has moved since.
+  for (let seen; arms.length;) {
+    seen ??= yield* assess(arms);
+    const arm = arms.shift(), first = seen.shift(), { i, side, s, anchor, human } = arm, pole = anchor.pole;
     anchor.deep = first.depth;
-    pose();
     if (first.depth <= .013) continue;
+    pose();
     const { hip, yaw, lean, side: sway, elbow } = now[i], { bones } = human;
     const chest = turned(yaw, lean, 0, sway), back = chest.clone().invert();
     const base = hip.clone().setY(.5 * (at(bones.thigh_l).y + at(bones.thigh_r).y));
@@ -923,13 +1034,14 @@ function fitDanceElbows(plan, t, now) {
     let best = { pole, ...first };
     for (const angle of [-7, 7, -16, 16, -28, 28, -43, 43, -63, 63]) {
       anchor.pole = pole.clone().add(radial.clone().applyAxisAngle(axis, angle * degree).sub(radial).applyQuaternion(back));
-      const { depth, cost: strain } = assess(), cost = strain + .00002 * Math.abs(angle);
-      if (cost < best.cost) best = { pole: anchor.pole, depth, cost };
+      const turn = .00002 * Math.abs(angle), [{ depth, cost: strain }] = (yield* assess([arm], paid => paid + turn >= best.cost)) ?? [{}];
+      if (strain + turn < best.cost) best = { pole: anchor.pole, depth, cost: strain + turn };
     }
     anchor.pole = best.pole;
     anchor.deep = best.depth;
-    pose();
+    seen = null;
   }
+  pose();
 }
 
 // Swing the elbow round the line from shoulder to wrist until the arm is clear
@@ -992,7 +1104,18 @@ function clearElbow(plan, i, side, t, now, hung) {
  * duration: seconds. seed: which small differences of timing the two have.
  * press: metres that chests give in a hug.
  */
-export function planClosePose(a, b, options = {}) {
+export const planClosePose = (a, b, options = {}) => finish(planning(a, b, options));
+
+/**
+ * The same plan, made between the frames of a page for up to `budget` milliseconds
+ * at a time. A step is one hand laid or one body posed, so most steps take about a
+ * hundredth of a second and a body in its clothes a tenth and more. The two people
+ * take up one pose after the other meanwhile: keep them out of sight until this
+ * resolves to the plan. Rejects with the reason of `signal` when that is aborted.
+ */
+export const prepareClosePose = (a, b, { signal, budget, wait, ...options } = {}) => inTurn(planning(a, b, options), { signal, budget, wait });
+
+function* planning(a, b, options) {
   const names = ['kind', 'at', 'duration', 'seed', 'press', 'seatHeight'];
   checkObjectOptions(options, names);
   for (const human of [a, b]) if (!human?.setPose || !human.skeleton) throw new TypeError('Expected two people of assembleHuman');
@@ -1007,18 +1130,44 @@ export function planClosePose(a, b, options = {}) {
   if (!(duration >= least && duration <= most)) throw new RangeError(`Expected a duration from ${least} to ${most} seconds for ${kind}`);
   if (!(press >= 0 && press <= .02)) throw new RangeError('Expected press from 0 to .02 metres');
   for (const human of [a, b]) adultsOnly(human, 'Close poses');
-  const people = [a, b].map(measure), H = (people[0].height + people[1].height) / 2;
+  const people = [];
+  for (const human of [a, b]) {
+    people.push(measure(human));
+    yield;
+  }
+  const H = (people[0].height + people[1].height) / 2;
   const script = closeScripts[kind].write({ duration, seed, heights: people.map(p => p.height / H), H, people, seatHeight });
-  const count = Math.ceil(duration / .1), track = { step: duration / count, rows: Array.from({ length: count + 1 }, (_, k) => carry(script, people, duration * k / count, H)) };
+  const count = Math.ceil(duration / .1), track = { step: duration / count, rows: [] };
+  for (let k = 0; k <= count; k++) {
+    track.rows.push(carry(script, people, duration * k / count, H));
+    yield;
+  }
   const plan = { kind, duration, at: { x, z, yaw }, people, script, track, shift: [v(), v()], anchors: [{}, {}], values: [{}, {}], height: H };
-  const t = script.contact, bodies = () => { const now = read(plan, t); people.forEach((person, i) => stand(person, now[i], t)); return now; };
+  // The bodies at the moment of contact. One that is asked to stand as it stands
+  // already takes its arms back and keeps the rest, clothes and all.
+  const t = script.contact, stood = [], bodies = function* () {
+    const now = read(plan, t);
+    for (const [i, person] of people.entries()) {
+      const as = JSON.stringify(now[i]), { human } = person;
+      if (stood[i]?.as === as) {
+        putBack(human, stood[i].joints);
+        drapes.get(human.skeleton)?.sleeves();
+      } else {
+        stand(person, now[i], t);
+        stood[i] = { as, joints: jointsOf(human) };
+      }
+      yield;
+    }
+    return now;
+  };
   script.prepare?.(plan, handTurn);
-  let now = bodies();
+  let now = yield* bodies();
   if (script.touching || script.near !== undefined) {
     // Keep room for the dancers' frame, but let the leader reach the back.
     const free = bringTogether(plan, t, script.touching ? press : -script.near), closer = (script.touching ? free : Math.max(-.11, free)) / 2;
     plan.shift = [v(0, 0, -closer), v(0, 0, closer)];
-    now = bodies();
+    yield;
+    now = yield* bodies();
   }
   if (kind !== 'assisted_rise') plan.trunks = wornTrunks(people);
 
@@ -1041,22 +1190,25 @@ export function planClosePose(a, b, options = {}) {
     const fingers = along && !acrossBack ? along : along && along.dot(point) > .3 ? point.lerp(along, .55) : point;
     plan.anchors[i][side] = lay(plan, i, side, { bone: on.bone, from, out: v(...lie.out).normalize().applyQuaternion(turn), fingers, press: on.press, shape: on.shape, draft });
   };
-  who.forEach((_, i) => sides.forEach(side => settle(i, side)));
-  now = bodies();
+  for (const i of [0, 1]) for (const side of sides) {
+    settle(i, side);
+    yield;
+  }
+  now = yield* bodies();
   const hung = people.map(({ human }) => Object.fromEntries(sides.map(side => [side, armBones(human, side).map(b => b.quaternion.clone())])));
   // How far a wrist is from the turn it was asked for, and how much it bends.
-  script.settle?.(plan, (i, side) => {
+  yield* script.settle?.(plan, (i, side) => {
     armBones(people[i].human, side).forEach((b, k) => b.quaternion.copy(hung[i][side][k]));
     people[i].human.bones['clavicle_' + side[0]].updateWorldMatrix(true, true);
     const { orientationError, positionError, wristFlex, wristDeviation, pronation, clearance, elbow, shoulder } = reach(plan, i, side, t, now);
     return 2 * orientationError + 10 * positionError + .45 * (wristFlex ** 2 + 2 * wristDeviation ** 2) + .04 * pronation ** 2
       + 4 * Math.max(0, -.008 - clearance) + 3 * Math.max(0, elbow.y - shoulder.y + .04)
       + .5 * Math.abs(elbow.y - shoulder.y + .095);
-  }, clasp => fitClasp(plan, clasp));
-  now = bodies();
+  }, clasp => fitClasp(plan, clasp)) ?? [];
+  now = yield* bodies();
   (script.order ?? [0, 1]).forEach(i => sides.forEach(side => reach(plan, i, side, t, now)));
-  for (let pass = 0; pass < 2; pass++) who.forEach((_, i) => sides.forEach(side => {
-    if (!plan.anchors[i][side]) return;
+  for (let pass = 0; pass < 2; pass++) for (const i of [0, 1]) for (const side of sides) {
+    if (!plan.anchors[i][side]) continue;
     const { spots, world } = script[who[i]].arms[side].on;
     // The arm that this hand lies on has turned since its place was chosen.
     if (world && kind === 'dance_hold') {
@@ -1071,8 +1223,10 @@ export function planClosePose(a, b, options = {}) {
         let along;
         for (let round = 0; round < (spot.out ? 1 : 2); round++) {
           settle(i, side, { spot, along, draft: true });
+          yield;
           if (!plan.anchors[i][side]) break;
           const tried = clearElbow(plan, i, side, t, now, hung[i][side]);
+          yield;
           const cost = tried.cost + .002 * (spot.angle ?? 0);
           if (!kept || cost < kept.cost) kept = { cost, spot, along };
           along = tried.along;
@@ -1081,6 +1235,7 @@ export function planClosePose(a, b, options = {}) {
       if (kept) settle(i, side, kept);
     }
     let best = clearElbow(plan, i, side, t, now, hung[i][side]);
+    yield;
     // Round somebody stout an arm ends nearer to the flank it comes from.
     const { slide } = script[who[i]].arms[side].on;
     if (pass && slide && best.deep > .010) {
@@ -1090,6 +1245,7 @@ export function planClosePose(a, b, options = {}) {
         settle(i, side, { out: slide ** k, draft: true });
         const next = plan.anchors[i][side] && clearElbow(plan, i, side, t, now, hung[i][side]);
         if (next && next.cost < best.cost) { best = next; out = slide ** k; }
+        yield;
       }
       if (out === 1) plan.anchors[i][side] = before;
       else settle(i, side, { out });
@@ -1098,13 +1254,13 @@ export function planClosePose(a, b, options = {}) {
     }
     plan.anchors[i][side].pole = best.pole;
     plan.anchors[i][side].deep = best.deep;
-  }));
+  }
   // Seat the visible palm and pads at the final angle of the arm.
   for (const { human } of people) drapes.get(human.skeleton)?.sleeves();
   if (plan.trunks) plan.trunks = wornTrunks(people);
-  who.forEach((_, i) => sides.forEach(side => {
+  for (const i of [0, 1]) for (const side of sides) {
     const anchor = plan.anchors[i][side];
-    if (!anchor) return;
+    if (!anchor) continue;
     const list = armBones(people[i].human, side);
     const reset = () => {
       list.forEach((b, j) => b.quaternion.copy(hung[i][side][j]));
@@ -1119,6 +1275,7 @@ export function planClosePose(a, b, options = {}) {
         reset();
       }
       const { palmGap, digitGap, thumbGap, values } = fitPads(plan, i, side, anchor);
+      yield;
       anchor.values = values ?? anchor.values;
       // The wrist may press a little into the cloth, the hand goes with it.
       // Round a dancer's side the sleeve may rest a little deeper, or the hand stands off the back.
@@ -1132,7 +1289,7 @@ export function planClosePose(a, b, options = {}) {
       anchor.matrix.setPosition(position);
       reset();
     }
-  }));
+  }
   // Fit the second hand over the sleeve after the first has been placed below.
   if (kind === 'assisted_rise') {
     for (const anchor of Object.values(plan.anchors[0])) if (anchor) carrySleeve(b, anchor);
@@ -1160,6 +1317,7 @@ export function planClosePose(a, b, options = {}) {
         const cost = 2 * hand.position.distanceTo(place) + .4 * place.distanceTo(nominal) + .20 * hand.orientationError
           + 5 * helper.positionError + .20 * helper.orientationError + .08 * hand.wristFlex ** 2 + 5 * tooNear;
         if (!best || cost < best.cost) best = { cost, specs, share };
+        yield;
       }
       offer();
       const anchor = best && lay(plan, 1, side, best.specs);
@@ -1170,15 +1328,11 @@ export function planClosePose(a, b, options = {}) {
   }
 
   delete plan.trunks;
-  if (kind === 'dance_hold') fitDanceElbows(plan, t, now);
+  if (kind === 'dance_hold') yield* fitDanceElbows(plan, t, now);
   if (kind === 'assisted_rise') {
-    fitSleevePath(plan);
-    plan.sleeveGrips = fitSleeveGrips(plan);
-    // Seating one wrist moves the sleeve the other person is holding.
-    plan.sleeveGrips = fitSleeveGrips(plan);
-    // Each hand that settles moves the sleeve the other one lies on, so they take turns.
-    for (const last of [0, 1, 0, 1, 0]) plan.sleeveGrips = fitSleeveGrips(plan, last);
-    for (const last of [0, 1]) plan.sleeveGrips = fitSleeveGrips(plan, last, true);
+    // Seating one wrist moves the sleeve the other person is holding, and each hand
+    // that settles moves the sleeve the other one lies on, so they take turns.
+    yield* fitSleeves(plan);
     evaluateClosePose(plan, t);
   }
   return plan;
@@ -1193,9 +1347,13 @@ export function evaluateClosePose(plan, t) {
 }
 
 // With `ahead` the sitter's hand is still above the sleeve it will rest on.
-function poseClose(plan, t, ahead = false) {
+// `stood` keeps the bodies for more calls at this time: the first one fills it, and
+// for the others they stand as they did, each joint where it was before the arms moved.
+function poseClose(plan, t, ahead = false, stood) {
   const time = clamp(t, 0, plan.duration), now = read(plan, time), hands = [{}, {}];
-  const lean = plan.people.map((person, i) => stand(person, now[i], time));
+  const lean = stood?.lean ?? plan.people.map((person, i) => stand(person, now[i], time));
+  if (stood?.lean) plan.people.forEach(({ human }, i) => putBack(human, stood.joints[i]));
+  else if (stood) Object.assign(stood, { lean, joints: plan.people.map(({ human }) => jointsOf(human)) });
   const settle = (i, start, guide) => {
     const person = plan.people[i];
     for (const side of sides) {

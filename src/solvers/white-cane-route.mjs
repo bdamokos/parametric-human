@@ -1,9 +1,11 @@
 import { Vector3 } from 'three';
 import { clamp, left, sign, smooth } from './footstep-plan.mjs';
+import { planBalanceRecovery, sampleBalanceRecovery } from './recovery.mjs';
 
 // Distances are in metres. Only a sharp change in the height field counts as
 // a kerb: a comfortable slope or the texture of the paving is walked through.
-const ledge = .045, searchInterval = 1 / 120, settle = .14, check = .72;
+// Somebody who will stop slows down `lead` seconds before the last heel lands.
+const ledge = .045, searchInterval = 1 / 120, settle = .14, check = .72, lead = .35, fastest = 1.6;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function crossing(a, b, changed) {
@@ -31,12 +33,12 @@ function shoeRoom(plan, pose, radius) {
   });
 }
 
-function findChecks(plan, at, floor, tactile, radius, hand) {
+function findChecks(plan, at, floor, tactile, radius, hand, gathers) {
   const events = [];
   if (!plan.steps.length) return events;
   // Double support starts at contact and ends at the next toe-off.
   const windows = plan.steps.map((s, j) => ({ land: s.land, lift: plan.steps[j + 1]?.lift ?? plan.duration,
-    side: s.side, from: s.to, support: s.support }));
+    side: s.side, from: s.to, support: s.support, walks: s.kind === 'walk' && plan.steps[j + 2] }));
   const opening = plan.steps[0];
   windows.unshift({ land: 0, lift: opening.lift, side: opening.side, from: opening.from, support: opening.support });
   const first = opening.from.position.clone().lerp(opening.support.position, .5).setY(0);
@@ -71,6 +73,10 @@ function findChecks(plan, at, floor, tactile, radius, hand) {
       support.lift - .22 * (support.lift - support.land));
     if (old && stop - old.stop < 2 * settle + .15) continue;
 
+    // The foot behind comes beside the other one, unless that would take it over the edge.
+    const gathered = gathers && support.walks && beside(plan, support);
+    const stance = gathered && !onFarSide(gathered.support.position) ? gathered : support;
+
     const edge = crossing(a, point, onFarSide);
     // Estimate the face normal from the local height or texture boundary.
     const epsilon = .016;
@@ -86,13 +92,13 @@ function findChecks(plan, at, floor, tactile, radius, hand) {
     if (step && dy < 0 && plan.soles) {
       // As the trailing foot comes in, sound the same lip just beside
       // the shoe. Stay on that boundary when it curves or meets a ramp.
-      const clear = shoeRoom(plan, support, radius);
+      const clear = shoeRoom(plan, stance, radius);
       const along = new Vector3(towards.z, 0, -towards.x);
-      const outward = left(support.from.yaw).multiplyScalar(sign(hand));
-      const stance = support.from.position.clone().lerp(support.support.position, .5);
+      const outward = left(stance.from.yaw).multiplyScalar(sign(hand));
+      const middle = stance.from.position.clone().lerp(stance.support.position, .5);
       const direction = along.dot(outward) < 0 ? -1 : 1;
-      const beside = p => p.clone().sub(stance).dot(outward) > .13 * plan.legLength;
-      for (let i = 1; i <= 21 && !(clear(near) && beside(near)); i++) {
+      const aside = p => p.clone().sub(middle).dot(outward) > (stance === support ? .13 : .38) * plan.legLength;
+      for (let i = 1; i <= 38 && !(clear(near) && aside(near)); i++) {
         const candidate = sensed.clone().addScaledVector(along, direction * i * .02);
         if (!onFarSide(candidate) && onFarSide(candidate.clone().addScaledVector(towards, 2 * radius + .025)) && clear(candidate)) {
           near = candidate;
@@ -104,9 +110,54 @@ function findChecks(plan, at, floor, tactile, radius, hand) {
     const far = near.clone().addScaledVector(towards, reach + (step ? radius + .001 : .008));
     far.y = floor(far.x, far.z);
     const kind = step ? dy > 0 ? 'kerb-up' : 'kerb-down' : 'tactile';
-    events.push({ kind, edge, towards, sensed, near, far, stop, found: Math.min(time, stop) });
+    events.push({ kind, edge, towards, sensed, near, far, stop, found: Math.min(time, stop), ...stance !== support && { land: support.land, lift: support.lift } });
   }
   return events;
+}
+
+// The stance with the trailing foot beside the other one, as at the end of the walk.
+function beside(plan, { side, from }) {
+  const { to, support } = plan.steps.at(-1), apart = Math.hypot(to.position.x - support.position.x, to.position.z - support.position.z);
+  return { side, from, support: { ...from, position: from.position.clone().addScaledVector(left(from.yaw), -sign(side) * apart) } };
+}
+
+// Waits with both feet side by side, one after the other, as a plan of its own.
+// Null where the walk has no room for that.
+function gather(plan, events, skeleton) {
+  const waits = [];
+  let held = null;
+  for (const event of events) if (event.land !== undefined) {
+    const at = Math.max(0, held ? timeOf(held, event.land - lead) : event.land - lead);
+    waits.push({ type: 'wait', at, seconds: check });
+    try { held = planBalanceRecovery({ skeleton, route: plan, events: waits }); } catch (error) { if (error instanceof RangeError) return null; throw error; }
+    const [arrival, departure] = held.events.at(-1).stands, { clock } = sampleBalanceRecovery(held, arrival);
+    // Somebody who can't stop there in time would stop past the edge.
+    if (!(clock > event.land && clock < event.lift)) return null;
+    Object.assign(event, { arrival, departure, stop: clock, found: Math.min(event.found, clock) });
+  }
+  return held;
+}
+
+// When the walk of a plan with waits gets to a moment of the route.
+function timeOf(held, moment) {
+  let from = 0, to = held.duration;
+  for (let i = 0; i < 40; i++) {
+    const middle = (from + to) / 2;
+    if (sampleBalanceRecovery(held, middle).clock < moment) from = middle; else to = middle;
+  }
+  return to;
+}
+
+// All pauses on one clock. Who has no step left to gather the feet holds still.
+function pauses(plan, events, skeleton) {
+  const held = events.some(event => event.land !== undefined) ? gather(plan, events, skeleton) : null;
+  if (!held) return { ...clock(plan, events), gathered: !events.some(event => event.land !== undefined) };
+  const holds = events.filter(event => event.land === undefined);
+  for (const event of holds) for (const key of ['stop', 'found']) event[key + 'ped'] = event[key], event[key] = timeOf(held, event[key]);
+  const outer = clock(held, holds);
+  for (const event of holds) for (const key of ['stop', 'found']) event[key] = event[key + 'ped'];
+  for (const event of events) if (event.land !== undefined) for (const [key, time] of Object.entries({ arrival: event.arrival, departure: event.departure, hit: timeOf(held, event.found) })) event[key] = outer.wallTime(time);
+  return { held, gathered: true, duration: outer.duration, body: outer.at, at: time => sampleBalanceRecovery(held, outer.at(time)).clock, wallTime: moment => outer.wallTime(timeOf(held, moment)) };
 }
 
 function clock(plan, events) {
@@ -158,15 +209,17 @@ function probe(e, progress, floor) {
   return point;
 }
 
-export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand) {
-  const events = detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius, hand) : [];
-  const timing = clock(plan, events);
+export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand, skeleton) {
+  const find = gathers => detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius, hand, gathers) : [];
+  let events = find(true), timing = pauses(plan, events, skeleton);
+  if (!timing.gathered) timing = pauses(plan, events = find(false), skeleton);
   for (const [i, event] of events.entries()) {
     // When leaving a kerb, blend back to the walking arc on the far side.
     // The usual arc can be back on the near side at the end of the pause.
     const next = events[i + 1];
     const end = next ? Math.min(timing.duration, next.hit - .11) : timing.duration;
-    const recovery = event.kind === 'kerb-down' ? .93 : event.kind === 'tactile' ? .51 : .42;
+    // Who sets off with the feet side by side sends the cane ahead of the first step.
+    const recovery = event.land !== undefined ? .54 : event.kind === 'kerb-down' ? .93 : event.kind === 'tactile' ? .51 : .42;
     event.release = Math.min(end, event.departure + recovery);
     if (event.kind === 'tactile') continue;
     const latest = Math.min(end, event.departure + 1.15);
@@ -174,6 +227,15 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, han
       if (nominal(timing.at(event.release)).point.sub(event.edge).dot(event.towards) > radius + .006) break;
       event.release = Math.min(latest, event.release + .025);
     }
+  }
+  // Out of a standing start the tip has a long way to catch up with, at `fastest` metres a second.
+  for (const event of events) if (event.land !== undefined) {
+    const latest = event.release + .5, fast = () => {
+      let most = 0;
+      for (let t = event.departure, last = tip(t).point; t < event.release;) { const now = tip(t += .05).point.clone(); most = Math.max(most, now.distanceTo(last) / .05); last = now; }
+      return most;
+    };
+    while (event.release < latest && fast() > fastest) event.release += .03;
   }
   function tip(time, raw = nominal(timing.at(time))) {
     const point = raw.point;
@@ -190,7 +252,12 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, han
       const resume = smooth((time - e.departure) / (e.release - e.departure));
       if (e.kind !== 'tactile' && along < radius + .006)
         point.addScaledVector(e.towards, radius + .006 - along);
-      point.lerp(e.far, 1 - resume);
+      if (e.land === undefined) point.lerp(e.far, 1 - resume);
+      else {
+        // Ahead of the first step at once, and back in front of the body once the leg is past.
+        const u = (time - e.departure) / (e.release - e.departure), way = point.clone().sub(e.far), on = way.dot(e.towards);
+        point.copy(e.far).addScaledVector(e.towards, on * smooth(1.5 * u)).add(way.addScaledVector(e.towards, -on).multiplyScalar(smooth(1.5 * u - .5)));
+      }
       point.y = floor(point.x, point.z);
     }
     return { ...raw, point, event: e, checking: false };
