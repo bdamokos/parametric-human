@@ -19,18 +19,19 @@ const SWEEP = 14;
 export function createFloorSkirt(human, body, floorY, covered) {
   const { skeleton } = human, worn = wornLevels.get(skeleton), panels = motionPanels(human).filter(({ kind, mesh }) => kind === 'skirt' && mesh.isSkinnedMesh);
   if (!panels.length || !worn) return null;
-  const levelOf = ({ mesh }) => human.lod.findIndex(list => list.includes(mesh)), { fit, flare = 0 } = (panels.find(p => levelOf(p) === 0) ?? panels[0]).data, narrow = 1 - ease(flare, .02, .09);
+  const levelOf = ({ mesh }) => human.lod.findIndex(list => list.includes(mesh)), { fit, flare = 0, whole } = (panels.find(p => levelOf(p) === 0) ?? panels[0]).data, narrow = whole ? 0 : 1 - ease(flare, .02, .09);
   // Round and down the threads hardly stretch, and down the skirt they do not
   // bunch, so what is too long falls into folds. The bias gives, and two nodes
   // away the cloth only resists being creased.
   function threads({ rows, held, rest, rough }) {
     // How much cloth the folds and pleats hold.
     const spare = Float32Array.from(rough, r => 1.14 + .12 * narrow + min(.42, 24 * max(0, r - .003)));
-    // Crossed legs need this much hem. A wide skirt that has a little less gets it.
+    // Crossed legs need this much hem. A wide skirt that has a little less gets it, and
+    // so does a robe from the knees down, which is cut to sit on the floor in.
     let round = 0;
     for (let k = rows * AROUND, i = 0; i < AROUND; i++) { const a = 3 * (k + i), b = 3 * (k + (i + 1) % AROUND); round += sqrt((rest[a] - rest[b]) ** 2 + (rest[a + 1] - rest[b + 1]) ** 2 + (rest[a + 2] - rest[b + 2]) ** 2); }
-    const need = min(1.4, (.18 + 2.2 * (fit.thigh + fit.shin) + 14 * max(0, fit.leg - .176)) / round) * (1 - narrow);
-    for (let k = 0; k < spare.length; k++) spare[k] = max(spare[k], 1 + (need - 1) * ease(floor(k / AROUND) / rows, .1, .9));
+    const need = min(whole ? 2 : 1.4, (.18 + 2.2 * (fit.thigh + fit.shin) + 14 * max(0, fit.leg - .176)) / round) * (1 - narrow);
+    for (let k = 0; k < spare.length; k++) spare[k] = max(spare[k], 1 + (need - 1) * ease(floor(k / AROUND) / rows, .1, whole ? .4 : .9));
     return (k, j, i, thread) => {
       if (j >= held) {
         thread(0, 0, 1, 0, (spare[k] + spare[j * AROUND + (i + 1) % AROUND]) / 2, .9, .95, .12);

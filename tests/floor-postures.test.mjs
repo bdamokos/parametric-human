@@ -7,8 +7,9 @@ import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
+import { registerCultural } from 'parametric-human/wardrobe/cultural';
 import { release } from './support/release.mjs';
-import { placed, showing, sides } from './support/showing.mjs';
+import { bare, placed, showing, sides } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = 180 / Math.PI, p = new Vector3(), q = new Vector3();
@@ -316,6 +317,21 @@ test('a skirt stays whole over the knee that a hand leaves', { skip }, async () 
     assert.ok(out < 2, `at ${time} s ${out} cm² of the knee show through the skirt`);
   }
   down.dispose();
+});
+
+// It was too narrow for two bent legs, and slid up to the hips in a bundle.
+test('a robe is wide enough for crossed legs and for a raised knee', { skip }, async () => {
+  registerCultural();
+  const human = await figure('male', { wardrobe: ['thobe', 'penny_loafer'] }), robe = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { skinIndex } = skin.geometry.attributes, leg = Uint8Array.from({ length: skinIndex.count }, (_, i) => /^(thigh|calf)/.test(human.skeleton.bones[skinIndex.getX(i)].name) ? 1 : 0);
+  for (const posture of ['cross_legged', 'one_knee']) {
+    const floor = createFloorPosture(human, { posture });
+    floor.pose();
+    human.root.updateMatrixWorld(true);
+    const out = bare([robe], [skin], (_, i) => leg[i], [[0, 1, 2, 1]]);
+    assert.ok(out < 30, `${posture}: ${out} cm² of the legs are bare in front`);
+    floor.dispose();
+  }
 });
 
 // How far the nearest cloth is straight over a point, and straight under it.
