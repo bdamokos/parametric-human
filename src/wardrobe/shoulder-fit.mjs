@@ -410,10 +410,10 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     let folded = loosen(crossed);
     if (!pressed(.8) && !folded) return;
     const from = place.slice();
-    // Thin cloth goes on until it lies in order beside this turn too. Wadding and
-    // heavy wool keep their stand.
+    // Thin cloth that crosses beside this turn gets one round more. Further ones would
+    // draw in the sleeve down to the elbow. Wadding and heavy wool keep their stand.
     const beyond = () => fabric.thick < .01 && [pressed(1.1), pressed(.8)].includes(true);
-    for (let round = 0; round < 5 || round < 9 && folded || round < 12 && beyond(); round++) {
+    for (let round = 0; round < 5 || round < 9 && folded || round < 6 && beyond(); round++) {
       next.set(place);
       const share = .75 + .04 * round;
       for (let ring = 0; ring < 2 + round; ring++) {
