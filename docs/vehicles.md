@@ -57,7 +57,7 @@ const low = readCar({ sill: { top: .44 }, wheel: { radius: .175 } });
 
 ## Sit at the wheel
 
-`fitCarDriver(human, car, { seat })` slides and lifts the seat until the clutch goes down with a bent knee, and brings the column to the hands. It closes both hands round the rim and one over the gear knob, on the figure's own skin. Fix any of `slide`, `lift`, `back`, `reach` and `rise` in `seat` to set them yourself. Fit again after a change of clothes.
+`fitCarDriver(human, car, { seat })` sets the seat height for headroom, slides the seat so the knee stays bent with the clutch down, and brings the column to the hands. It closes both hands round the rim and one over the gear knob, on the figure's own skin. Fix any of `slide`, `lift`, `back`, `reach` and `rise` in `seat` to set them yourself. Fit again after a change of clothes.
 
 `planDriving(driver, options)`:
 
@@ -78,7 +78,9 @@ In hand over hand, the outer hand pushes the rim up while the other lets go, cro
 
 ## The belt
 
-`fitSeatbelt(driver)` gives a three-point belt with two answers. `lay()` puts it over the body as it is posed now, and `stow()` hangs it on the pillar. Lay it after each pose, or pass it as `belt` and draw what comes back in `state.belt`.
+`fitSeatbelt(driver)` gives a three-point belt with two answers. `lay()` puts it over the body as it is posed now, and `stow()` hangs it on the pillar. Lay it after each pose or change of detail level, or pass it as `belt` and draw what comes back in `state.belt`.
+
+On figures with moving cloth, the webbing presses a shallow channel into shirts, coats and trousers. The cloth springs back when you stow the belt or change the pose. Laying the belt again at the same pose leaves the same impression. For a passenger, rest the palms near the knees so that the wrists clear the lap strap. The belt adapts to the clothes and leaves the joints where you set them.
 
 The band runs from the guide over the collarbone and breastbone to the buckle, and low across the hips to the anchor. It is as short as the body lets it be, so it goes between or over the breasts, over a coat and under a belly, and bridges the hollows between. It lies on the outermost layer, so it follows breath, turns and [chest shapes](chest.md). `checkSeatbelt(driver, worn)` measures the fit: `through` is how far the body stands out in front of the band, and `touching` the share of the band that lies on something.
 
@@ -103,7 +105,7 @@ function getIn(seconds) {
 | `seconds` | how long it takes |
 | `open` | how far the door stands open, from 45 degrees |
 
-The body bows as deep as this head and this opening need. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. On the way one hand holds the frame of the door or the rim, and the other rests on the thigh until it pulls the door shut. The last frame is the first frame of `evaluateDriving`.
+The driver bends the knees and tips forward at the hips to clear the roof rail. The planner checks the head and chest against the opening as the driver turns. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. One hand braces against the door frame or the rim. The other rests on the thigh. In a seat-first turn the hand beside the hinges holds the pull of the door. The last frame is the first frame of `evaluateDriving`.
 
 ## Ride an e-scooter
 
@@ -122,7 +124,7 @@ const ride = planScooterRide(rider, {
 const roll = seconds => moveEScooter(scooter, evaluateScooterRide(rider, ride, seconds));
 ```
 
-The rider stands with one foot ahead of the other. The other one kicks, and comes back onto the deck or goes straight into the next kick. `fitScooterRider` takes the measures that differ from `E_SCOOTER`, such as `{ bar: { height: 1.2 } }`, and `front`, the foot that stands ahead.
+The front foot stays on the deck. The rider bends the supporting knee and looks ahead as the rear leg pushes off, swings back and returns to the deck or goes straight into the next kick. `fitScooterRider` takes the measures that differ from `E_SCOOTER`, such as `{ bar: { height: 1.2 } }`, and `front`, the foot that stands ahead.
 
 | Option | What it holds |
 |---|---|

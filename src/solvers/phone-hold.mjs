@@ -10,7 +10,7 @@ import { partDistance } from './part-distance.mjs';
 const { clamp } = MathUtils;
 // The skin rests this far off the case, which leaves room for the round of the
 // web between its points and for the root of the thumb to swell as it reaches.
-const gap = .0008, seated = .0018;
+const gap = .0009, seated = .0028;
 
 // `wrist` is measured in palm lengths from the near lower edge of the back.
 // `spots` name a place on a finger, the face of the phone it rests on, and
@@ -122,10 +122,11 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
       }
       wrist.copy(to);
       relax(skin, values, wish, [], { stiff, steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
-      // The phone stands on the little finger. A hand that lies too low comes up.
+      // The phone stands on the little finger. A hand that lies too low comes up,
+      // the last time only a little, as neither palm nor fingers settle after it.
       let below = Infinity;
       onObject(skin, (P, at) => outside(place(P, at)), ({ gap, normal }, i) => { if (skin.region[i] === 4 && normal[1] < -.99) below = Math.min(below, gap); });
-      if (round === 1 || round === 2) wrist.y += clamp(below - seated, 0, below < .01 ? .002 : 0);
+      if (round) wrist.y += clamp(below - seated, 0, below > .01 ? 0 : round < 3 ? .002 : .0006);
     }
   };
   // The fingers come from behind the phone, so none starts inside it. Long nails

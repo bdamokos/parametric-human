@@ -16,6 +16,7 @@ import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
+import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
@@ -57,7 +58,7 @@ export function planFootsteps(options = {}) {
     options = { ...options, speed: run.speed };
   }
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
-    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton),
+    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton), stepRoom: stepRoomOf(options.skeleton),
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
 }
 

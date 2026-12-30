@@ -1,7 +1,7 @@
 // Place the pad of the thumb on a point. The three joints share the reach the
 // way a relaxed thumb does: among all angles that put the pad on the point,
 // take those closest to a comfortable `home`.
-import { Matrix4, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { BASE_ROLL, syncHelpers } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
 
@@ -12,7 +12,10 @@ const STIFFNESS = [1, 1, 2.4, 1.5, 0.7];
 // thumb goes, so the joints move smoothly.
 const HOLD = 14,
   LEVEL = 6,
-  DIP = 0.86,
+  DIP = 0.7,
+  // A thumb comes to the glass from the side, on the half of its pad that faces
+  // the fingers. This much of the way across, the pad meets it at every reach.
+  LEAN = 0.17,
   // How far a nail stays off what the pad touches.
   CLEAR = 0.0004,
   // Lets a target out of reach go rather than strain every joint.
@@ -34,9 +37,9 @@ function eliminate(rows, n) {
 }
 
 // `target` and `normal` are in world space, the normal pointing out of the
-// surface under the pad. `support(normal, rise)` returns the lowest skin point of
-// the last joint along the normal, less `rise(point)`. With `tap: 'nail'` the end
-// of a long nail goes there instead of the pad. Returns where that ends up.
+// surface under the pad. `support(normal)` returns the lowest skin point of the
+// last joint along the normal. With `tap: 'nail'` the end of a long nail goes
+// there instead of the pad. Returns where that ends up.
 export function reachThumb(model, { target, normal, home, support, tap = 'pad' }) {
   const { hand } = model,
     chain = model.digits.thumb;
@@ -51,22 +54,19 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
     out = normal.clone().transformDirection(hand.matrixWorld.clone().invert());
   const values = Float64Array.from(model.rest);
   controls.forEach((c, i) => (values[c.index] = home[i]));
-  const toTip = new Matrix4();
   const place = () => {
     model.solve(values);
     for (const { bone, local } of chain) bone.quaternion.copy(local);
     syncHelpers(chain);
     chain[0].bone.updateMatrixWorld(true);
     tip.bone.updateWorldMatrix(true, false);
-    toTip.copy(tip.bone.matrixWorld).invert();
   };
-  // The skin a little way up from the tip, found again as the joint bends. A pad
-  // is flat across, so its middle goes before a point as low on one side.
-  const across = new Vector3(), aside = point => -25 * across.copy(point).applyMatrix4(toTip).x ** 2;
+  // The skin a little way up from the tip, found again as the joint bends.
+  const lean = (model.side === 'r' ? 1 : -1) * LEAN;
   const dip = new Vector3(), found = new Vector3();
   const findPatch = () => {
-    dip.set(0, -Math.sin(tilt), -Math.cos(tilt)).transformDirection(tip.bone.matrixWorld);
-    return tip.bone.worldToLocal(leads ? nailEnd(nail, tip.bone, dip.negate()) : support(dip, aside));
+    dip.set(lean, -Math.sin(tilt), -Math.cos(tilt)).transformDirection(tip.bone.matrixWorld);
+    return tip.bone.worldToLocal(leads ? nailEnd(nail, tip.bone, dip.negate()) : support(dip));
   };
   place();
   let patch = findPatch();

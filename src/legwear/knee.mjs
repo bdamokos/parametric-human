@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { posedWriter } from '../garment.mjs';
 import { shader } from '../shared/shade-again.mjs';
+import { upload } from '../shared/upload.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 
@@ -35,7 +36,8 @@ function fitSkin(cloth, { mesh, stitches }, patches) {
       if (!active) return;
       for (const [i, before] of saved) position.setXYZ(i, before.x, before.y, before.z);
       for (const [i, before] of normals) normal.setXYZ(i, before.x, before.y, before.z);
-      position.needsUpdate = normal.needsUpdate = true;
+      upload(position);
+      upload(normal);
       active = false;
     },
     apply(moved) {
@@ -64,8 +66,10 @@ function fitSkin(cloth, { mesh, stitches }, patches) {
           write(id, work, limit);
         }
       }
-      position.needsUpdate = active = true;
       shade();
+      upload(position);
+      upload(normal);
+      active = true;
     },
   };
 }

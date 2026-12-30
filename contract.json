@@ -1335,6 +1335,14 @@
     "./props/everyday": [
       "createEveryday"
     ],
+    "./props/napkins": [
+      "createNapkin",
+      "updateNapkin"
+    ],
+    "./solvers/napkins": [
+      "NAPKIN_ACTIONS",
+      "planNapkin"
+    ],
     "./props/dining": [
       "diningObject"
     ],
@@ -2209,6 +2217,13 @@
       "floorToStand",
       "standToFloor"
     ],
+    "./solvers/misstep": [
+      "MISSTEP_KINDS",
+      "MISSTEP_LIMITS",
+      "createMisstepActor",
+      "evaluateMisstep",
+      "planMisstep"
+    ],
     "./solvers/transition": [
       "TRANSITION_JOINT_LIMITS",
       "TRANSITION_PIN_SITES",
@@ -2542,6 +2557,10 @@
       "spacing",
       "splay",
       "pectoral"
+    ],
+    "print": [
+      0,
+      1
     ],
     "sides": [
       "left",

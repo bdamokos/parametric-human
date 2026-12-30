@@ -51,6 +51,19 @@ assembleHuman(base, { chest: { size: .5, droop: .3 }, underlayer: 'everyday' });
 
 The shapes and shares are estimates in the order that support has in practice, not measurements of a product.
 
+## Through a thin top
+
+`print` from 0 to 1 lets the nipples of an adult show a little through a thin top, on either base. The cloth rises by up to 3 mm over each. It is 0 unless you set it.
+
+```js
+import { cold } from 'parametric-human/physiology';
+
+const human = assembleHuman(base, { chest: { print: .3 }, wardrobe: ['basic_top', 'jeans'] }, { plugins: [cold()] });
+human.setPose({ cold: .6 });
+```
+
+It shows most in `basic_top`, and less in `long_sleeve`, `breton`, `contrast_v_neck` and `henley`. Other clothes are too thick or too stiff for it, and outerwear hides it. A `bralette` lets a third of it through, and `everyday`, `sports` and `binder` nothing. A side after a mastectomy has none. With the [cold](cold.md) plugin it rises further when the figure is cold. It needs the `live` [level](levels.md) or above.
+
 ## Gravity
 
 The chest gives way to its own weight in every posture. `setPose` does it from the turn of the trunk, so a figure that leans or lies needs nothing else:
@@ -234,7 +247,7 @@ The function poses the adult and returns `{ hold, side, pose, anchor }`. Choose 
 
 ## Adults only
 
-The bases of children have no `chest`, no apex, and take neither the field, `underlayer`, the scars of operations nor a plugin. A recipe with an `age` below 18 can't have an underlayer, an operation or its scars either.
+The bases of children have no `chest`, no apex, and take neither the field, `underlayer`, the scars of operations nor a plugin. A recipe with an `age` below 18 can't have an underlayer, a `print`, an operation or its scars either.
 
 ## Sources
 

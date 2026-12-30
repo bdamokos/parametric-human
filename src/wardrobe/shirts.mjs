@@ -123,11 +123,11 @@ const oxford = upper({
 
 export const shirts = includePatterns({
   contrast_v_neck: upper({
-    color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070, waist: waist(.013), extend: tails('jersey'),
+    color: '#e5d7ba', trim: '#234d44', weave: 'knit', thin: .85, sleeve: .59, ease: .010, neck: -.020, vee: .070, waist: waist(.013), extend: tails('jersey'),
     decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
   }),
   henley: upper({
-    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .95, worn: { depth: .009 }, ease: .008, neck: -.018, waist: waist(.013), extend: tails('jersey'),
+    color: '#874837', trim: '#58332e', weave: 'rib', thin: .75, long: true, ribbed: true, sleeve: .95, worn: { depth: .009 }, ease: .008, neck: -.018, waist: waist(.013), extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
       binding(ctx, at, .018);
@@ -171,7 +171,7 @@ export const shirts = includePatterns({
     finishDetails: followNeck,
   }),
   breton: upper({
-    color: '#f3eddb', trim: '#152e50', weave: 'knit', long: true, sleeve: .50, worn: { depth: .009, finish: bretonFolds }, ease: .014, neck: -.025, waist: waist(.013), extend: tails('jersey'),
+    color: '#f3eddb', trim: '#152e50', weave: 'knit', thin: .85, long: true, sleeve: .50, worn: { depth: .009, finish: bretonFolds }, ease: .014, neck: -.025, waist: waist(.013), extend: tails('jersey'),
     decorate: breton,
   }),
 });

@@ -4,6 +4,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { contactSurfaces, drapes } from '../shared/cloth.mjs';
 import { hand, hipOf, pedalAt, plain, readCar, rimOf } from '../shared/vehicle.mjs';
+import { bodyCapsules } from './body-capsules.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 
@@ -59,6 +60,10 @@ export function sitIn(human, options, given = {}) {
   human.setPose({});
   const scale = rig.scale, driver = { human, car, rig, k, scale, back: car.seat.back + setting.back, offset: { y: 0, z: 0 }, hip: new Vector3(), soles: Object.fromEntries(sides.map(s => [s, shoe(rig[s])])) };
   const middle = () => at(bones.thigh_l).add(at(bones.thigh_r)).multiplyScalar(.5);
+  // The head passes upright between the duck and the reclined driving
+  // pose. Measure that height before sitting, including room for hair.
+  const head = bodyCapsules(human).find(c => c.part === 'head');
+  const upright = Math.max(head.a[1], head.b[1]) + head.radius + .02 - middle().y;
   // A root height that brings the hip joints to where they are asked for.
   const settle = () => { human.setPose(seated(driver)); const miss = middle(); driver.offset.y += driver.hip.y - miss.y; driver.offset.z += driver.hip.z - miss.z; human.setPose(seated(driver)); };
   settle(); settle();
@@ -73,7 +78,10 @@ export function sitIn(human, options, given = {}) {
   }
   // The seat comes as far forward as the clutch asks, and up for a short person.
   const seat = setting => { const [x, y, z] = hipOf(car, setting); return new Vector3(k * x, y + below - SINK.cushion - SEAT.below, z + (behind - SINK.back - SEAT.behind) / Math.cos(a)); };
-  if (given.lift === undefined) setting.lift = clamp(.5 * (.79 * scale - .79) * -1, ...car.seat.lift);
+  if (given.lift === undefined) {
+    const room = car.roof - upright - seat(setting).y;
+    setting.lift = clamp(Math.min(room, .395 * (1 - scale)), ...car.seat.lift);
+  }
   if (given.slide === undefined) {
     const leg = rig.left, foot = clutchFoot(driver, 1), hip = seat(setting), reach = Math.sqrt(leg.a ** 2 + leg.b ** 2 + 2 * leg.a * leg.b * Math.cos(KNEE * degree));
     const dx = foot.ankle.x - hip.x - Math.abs(leg.offset.x), dy = foot.ankle.y - hip.y;
