@@ -1,7 +1,7 @@
 // Device-space gestures. +X is the reader's right, +Z comes out of the glass.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
 import { pads } from './hand-pads.mjs';

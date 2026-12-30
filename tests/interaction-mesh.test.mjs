@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { planArmMotion } from '../src/solvers/arm-motion.mjs';
 import { buildInteractionMesh, deformInteractionMesh } from '../src/solvers/interaction-mesh.mjs';
@@ -421,6 +421,15 @@ for (const [kind, times, limit] of [['dance_hold', [.262, .49, .525], .004], ['a
             const finger = model.palm.along.clone().transformDirection(model.hand.matrixWorld);
             const bend = fore.angleTo(finger) * 180 / Math.PI;
             if (bend > 40) failures.push(`b.${s} wrist bends ${bend.toFixed(1)}° at ${u}`);
+            // The final grip can turn the thumb under the sleeve even with
+            // little wrist bend. Undo that bend and measure the palm's roll
+            // from the neutral hand, perpendicular to the elbow plane.
+            const upper = at(me.bones['lowerarm_' + s]).sub(at(me.bones['upperarm_' + s]));
+            const neutral = upper.cross(fore).multiplyScalar(model.sign);
+            const palmNormal = model.palm.normal.clone().transformDirection(model.hand.matrixWorld);
+            palmNormal.applyQuaternion(new Quaternion().setFromUnitVectors(finger, fore.normalize()));
+            const roll = neutral.angleTo(palmNormal) * 180 / Math.PI;
+            if (roll > 100) failures.push(`b.${s} forearm rolls ${roll.toFixed(1)}° at ${u}`);
             for (const control of ['mcp', 'pip', 'dip']) {
               const angles = FINGERS.map(digit => measured[model.find[digit + '.' + control].index]);
               const difference = Math.max(...angles.slice(1).map((angle, k) => Math.abs(angle - angles[k]))) * 180 / Math.PI;

@@ -159,6 +159,15 @@ real('a hand finds the thin shin of somebody tall and lean', async t => {
   assert.equal(planSitting(human, { seed: 1, legs: 'ankle_over_knee', cross: 'left', hands: 'thighs' }).hands, 'thighs');
 });
 
+// Planned as over two legs side by side, the forearms go through the one that lies across.
+real('hands that are asked for between crossed knees lie on them', async t => {
+  const human = await figure(t, 'male', {});
+  for (const [legs, more] of [['knee_over_knee', {}], ['ankle_over_knee', { backrest: { lean: 12, behind: .2 } }]]) {
+    const [asked, usual] = ['between', 'thighs'].map(hands => planSitting(human, { seed: 1, legs, cross: 'left', hands, ...more }));
+    assert.deepEqual(asked, usual, legs);
+  }
+});
+
 real('both hips stay on the seat under crossed legs', async t => {
   for (const [family, cross] of [['female', 'left'], ['male', 'right']]) {
     const human = await figure(t, family, {}), seat = .45;
@@ -249,6 +258,18 @@ real('the hand stays on the mouse as it moves', async t => {
     assert.ok(far.size > 1, 'the mouse stays where it is');
     if (hand === 'right') smooth('mouse', posing(human)(s => human.setPose(work.pose(s))), { ...daily, to: 4 });
     desk.dispose();
+  }
+});
+
+// The thigh above sinks in and lifts the lower leg. Its foot stood up to 9 mm over the floor.
+real('the lower foot of crossed legs stands on the floor', async t => {
+  const human = await figure(t, 'female', { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+  for (const [seat, cross, seed, hands] of [[.48, 'left', 3, 'crossed'], [.42, 'right', 2, 'clasp']]) {
+    show(human, planSitting(human, { seat, legs: 'knee_over_knee', cross, seed, hands }).pose);
+    const lower = cross === 'left' ? 'r' : 'l';
+    let low = Infinity;
+    drawn(human, () => true, (p, bone) => { if (bone === 'foot_' + lower || bone === 'ball_' + lower) low = Math.min(low, p.y); });
+    assert.ok(Math.abs(low) < .001, `seat ${seat}: the sole is ${(1000 * low).toFixed(1)} mm off the floor`);
   }
 });
 

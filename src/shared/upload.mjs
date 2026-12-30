@@ -20,3 +20,14 @@ export function upload(attribute, ranges) {
   }
   attribute.needsUpdate = true;
 }
+
+// Runs of neighbouring vertices, so that a pose uploads a few kilobytes.
+export function runs(ids, gap) {
+  const out = [];
+  for (const i of [...ids].sort((a, b) => a - b)) {
+    const last = out.at(-1);
+    if (last && i - last[1] < gap) last[1] = i;
+    else out.push([i, i]);
+  }
+  return out.map(([a, b]) => [3 * a, 3 * (b - a + 1)]);
+}

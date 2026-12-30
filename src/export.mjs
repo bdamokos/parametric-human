@@ -154,9 +154,12 @@ function geometryNormals(position, index) {
 
 // Carry strands from the unposed mesh to the posed one. Points with their own
 // weights, or with those of their strand, go through the joints. Otherwise each strand rides on the triangle
-// under its root, which also follows a blink or a smile.
+// under its root, which also follows a blink or a smile. The wide side of an
+// oval strand turns along, one direction for each strand or for each point.
 function followMesh(mesh, set, surface, index) {
-  const { points, counts, skinIndex, skinWeight } = set, out = new Float32Array(points.length);
+  const { points, counts, skinIndex, skinWeight, across } = set, out = new Float32Array(points.length), wide = across && new Float32Array(across.length);
+  // The entry of `across` that starts with point `i`, the first of its strand or not.
+  const entry = (i, strand, first) => !across ? -1 : across.length === points.length ? i : first ? strand : -1;
   if (skinIndex && skinWeight) {
     if (!surface.joints) throw new TypeError('Weighted strands need a skinned mesh, not ' + mesh.name);
     // Fewer weights than points: every strand has one set, which all its points share.
@@ -164,12 +167,15 @@ function followMesh(mesh, set, surface, index) {
     if (!Number.isInteger(size) || skinWeight.length !== skinIndex.length) throw new RangeError('Expected joints and weights for every point or every strand on ' + mesh.name);
     let i = 0;
     counts.forEach((count, strand) => {
-      for (const end = i + count; i < end; i++) for (let j = 0, at = size * (shared ? strand : i); j < size; j++, at++) {
+      for (const start = i, end = i + count; i < end; i++) for (let j = 0, at = size * (shared ? strand : i), side = entry(i, strand, i === start); j < size; j++, at++) {
         const w = skinWeight[at];
-        if (w) for (let k = 0; k < 3; k++) out[3 * i + k] += w * point(joints[skinIndex[at]].at, points[3 * i], points[3 * i + 1], points[3 * i + 2], k);
+        if (!w) continue;
+        const e = joints[skinIndex[at]].at;
+        for (let k = 0; k < 3; k++) out[3 * i + k] += w * point(e, points[3 * i], points[3 * i + 1], points[3 * i + 2], k);
+        if (side >= 0) for (let k = 0; k < 3; k++) wide[3 * side + k] += w * (e[k] * across[3 * side] + e[k + 4] * across[3 * side + 1] + e[k + 8] * across[3 * side + 2]);
       }
     });
-    return out;
+    return { points: out, across: wide };
   }
   const rest = floats(mesh.geometry.attributes.position), cell = .01, grid = new Map();
   const key = (x, y, z) => (x * 4096 + y) * 4096 + z, at = v => Math.floor(v / cell);
@@ -204,25 +210,43 @@ function followMesh(mesh, set, surface, index) {
   };
   const scale = new Matrix4().makeScale(...Array(3).fill(mesh.matrixWorld.getMaxScaleOnAxis()));
   let start = 0;
-  for (const count of counts) {
+  for (const [strand, count] of counts.entries()) {
     const k = nearest(p.fromArray(points, 3 * start));
     const move = frame(surface.position, k).multiply(scale).multiply(frame(rest, k).invert());
-    for (let i = start; i < start + count; i++) p.fromArray(points, 3 * i).applyMatrix4(move).toArray(out, 3 * i);
+    for (let i = start; i < start + count; i++) {
+      p.fromArray(points, 3 * i).applyMatrix4(move).toArray(out, 3 * i);
+      const side = entry(i, strand, i === start);
+      if (side >= 0) p.fromArray(across, 3 * side).transformDirection(move).toArray(wide, 3 * side);
+    }
     start += count;
   }
-  return out;
+  return { points: out, across: wide };
+}
+
+function unitAll(list) {
+  for (let i = 0; i < list.length; i += 3) {
+    const size = Math.hypot(list[i], list[i + 1], list[i + 2]) || 1;
+    for (let k = i; k < i + 3; k++) list[k] /= size;
+  }
+  return list;
 }
 
 // Strands keep the values their owner gave them. Only the points move, and
-// only when they were given on the unposed mesh.
+// only when they were given on the unposed mesh. An oval strand has an `aspect`,
+// its narrow side over its wide one, and may say which way the wide one lies.
 function strandSet(mesh, set, surface, index) {
-  const { space = 'world', points, counts, radius, color, skinIndex, skinWeight, ...rest } = set;
+  const { space = 'world', points, counts, radius, aspect, across, color, skinIndex, skinWeight, ...rest } = set;
   if (!['world', 'bind'].includes(space)) throw new RangeError('Expected strands in space world or bind on ' + mesh.name);
   const lengths = Uint32Array.from(counts), total = lengths.reduce((sum, n) => sum + n, 0);
   if (3 * total !== points.length) throw new RangeError('Strand counts do not add up to the points on ' + mesh.name);
   const typed = v => ArrayBuffer.isView(v) ? Float32Array.from(v) : v;
-  const out = { points: space === 'world' ? Float32Array.from(points) : followMesh(mesh, { ...set, counts: lengths }, surface, index),
-    counts: lengths, radius: typed(radius ?? .000035) };
+  const many = typeof aspect === 'object', flat = v => v > 0 && v <= 1;
+  if (aspect != null && !(many ? aspect.length === lengths.length && aspect.every(flat) : flat(aspect))) throw new RangeError('Expected an aspect above 0 and up to 1, for all strands or for each, on ' + mesh.name);
+  if (across != null && across.length !== points.length && across.length !== 3 * lengths.length) throw new RangeError('Expected a direction across every strand or every point on ' + mesh.name);
+  const moved = space === 'world' ? { points: Float32Array.from(points), across: across && Float32Array.from(across) } : followMesh(mesh, { ...set, counts: lengths }, surface, index);
+  const out = { points: moved.points, counts: lengths, radius: typed(radius ?? .000035) };
+  if (aspect != null) out.aspect = many ? Float32Array.from(aspect) : aspect;
+  if (across != null) out.across = unitAll(moved.across);
   if (color != null) out.color = ArrayBuffer.isView(color) ? typed(color) : rgb(color);
   for (const [name, value] of Object.entries(rest)) {
     if (ArrayBuffer.isView(value)) out[name] = typed(value);

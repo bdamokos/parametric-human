@@ -158,9 +158,10 @@ export function shoulderGirdle(skeleton) {
     const twist = 1 + posed.z / (projection || 1);
     const overhead = .75 * smoothstep(direction.y, .08, .68) * smoothstep(twist, .06, .33)
       * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
-    const authored = girdle.controls[s]?.axial;
-    const shaft = authored === undefined ? smoothstep(overhead, .035, .36)
-      : smoothstep(direction.y, .48, .85) * smoothstep(Math.abs(authored), 25, 50);
+    // A pose that turns the arm far by itself has its shaft from how high it is
+    // raised. A slight turn starts from the shape of an arm that is only raised.
+    const authored = smoothstep(Math.abs(girdle.controls[s]?.axial ?? 0), 0, 50);
+    const shaft = MathUtils.lerp(smoothstep(overhead, .035, .36), smoothstep(direction.y, .48, .85), authored);
     for (const fit of shaftFits) fit(s, shaft);
     for (const { bone: b, keep, reach } of g.rolls) {
       const share = MathUtils.lerp(keep, reach, overhead);

@@ -7,7 +7,6 @@ import { definePlugin } from '../plugins.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { finite } from '../math.mjs';
-import { adultsOnly } from '../shared/grown.mjs';
 import { chartAt, onHead, smooth } from '../skin/chart.mjs';
 import { skinFields } from '../skin/fields.mjs';
 import { skinSurface } from '../skin/layers.mjs';
@@ -106,7 +105,6 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
   return definePlugin({
     id: 'sunburn',
     install({ figure, meta }) {
-      adultsOnly(figure, 'sunburn');
       const { skin } = contract.asset.materials, expressions = new Set(meta.targets.expression);
       const bodies = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === skin);
       const known = new Map(), rich = mesh => Boolean(mesh.material.userData.skin);

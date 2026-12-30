@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Quaternion, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { hangingOf } from '../src/shared/hung.mjs';
+import { hangingOf } from '../src/shared/hanging.mjs';
 import { accessorySuite, poses } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 

@@ -5,12 +5,16 @@ import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+import { sight } from './support/open-front.mjs';
+import { placed } from './support/showing.mjs';
 
 enableWardrobeStyling();
+registerAdaptive();
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 480;
-const dress = async (family, wardrobe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level: 'preview' });
+const dress = async (family, wardrobe, level = 'preview', age) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level, ...age && { age } });
 
 // How much of the top comes through the coat, in cm², seen from `turn` degrees
 // to the wearer's left: where it is in front and the outer side of the coat
@@ -84,6 +88,92 @@ for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], [
     figure.dispose();
   });
 }
+
+// Were too much of the top left out where the coat covers it, someone who stands
+// beside the wearer would look through the gap at a ragged edge.
+for (const [family, coat, top] of [['female', 'peacoat', 'breton'], ['male', 'denim_jacket', 'basic_top'], ['female', 'cardigan', 'oxford_shirt']]) {
+  test(`${top} under an open ${coat} goes on as far as one can look in`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: coat, open: 1 }, top, 'chinos']), motion = createGarmentMotion(figure);
+    t.after(() => figure.dispose());
+    figure.setPose({});
+    motion.settle();
+    for (const turn of [0, 35, -35, 65, -65]) {
+      const { cut } = sight(figure, turn);
+      assert.ok(cut < 8, `from ${turn}°: ${cut.toFixed(0)} cm of cut edge in sight`);
+    }
+  });
+}
+
+// Raised arms draw the coat up over the hips and the armholes. A top that lay too
+// close beneath it there showed in patches above the pockets and on the chest.
+for (const [family, coat, top] of [['female', 'cardigan', 'breton'], ['female', 'cardigan', 'oxford_shirt'], ['female', 'cardigan', 'camp_shirt'], ['male', 'cardigan', 'cable_sweater'], ['male', 'denim_jacket', 'magnetic_shirt']]) {
+  test(`${top} stays beneath the open ${coat} of the ${family} figure with raised arms`, { skip: !folder }, async t => {
+    const figure = await dress(family, [{ id: coat, open: 1 }, top, 'chinos', 'derby'], 'live', 34);
+    t.after(() => figure.dispose());
+    const both = turn => ({ shoulder_l: turn, shoulder_r: turn });
+    for (const [name, joints] of Object.entries({ 'out to the side': both({ abduct: 85 }), 'to the front': both({ raise: 100 }), 'one hand up': { shoulder_r: { raise: 60 }, elbow_r: { flex: 120 } } })) {
+      figure.setPose({ surfaceY: 0, joints });
+      for (const turn of [0, 35, -35, 60, -60]) {
+        const { through } = sight(figure, turn);
+        assert.ok(through < 5, `${name}, from ${turn}°: ${through.toFixed(1)} cm² of the ${top} comes through`);
+      }
+    }
+  });
+}
+
+// The cloth of the fronts sprang out of the folds of the first swing here, and the
+// jacket came to rest as a crumpled strip under the arms.
+test('an open denim jacket hangs whole over a shirt with a high collar', { skip: !folder }, async () => {
+  const figure = await dress('female', [{ id: 'denim_jacket', open: 1 }, 'magnetic_shirt', 'chinos', 'derby'], 'live', 34);
+  const [shell] = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_outerwear'), at = placed(shell), { array } = shell.geometry.index;
+  let longest = 0;
+  for (let k = 0; k < array.length; k++) {
+    const a = 3 * array[k], b = 3 * array[k % 3 < 2 ? k + 1 : k - 2];
+    longest = Math.max(longest, Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]));
+  }
+  figure.dispose();
+  assert.ok(longest < .06, `a thread ${(100 * longest).toFixed(1)} cm long`);
+});
+
+// How much of a collar is drawn: the share of its faces near the neck.
+function collarDrawn(figure) {
+  const neck = new Vector3().setFromMatrixPosition(figure.bones.neck_01.matrixWorld);
+  let drawn = 0, whole = 0;
+  for (const { geometry: { index, attributes: { position }, userData: { fullIndex, fullPosition } }, userData, material } of figure.lod[0]) {
+    if (material.name !== 'Garment_top' || !userData.coatInsert) continue;
+    const at = fullPosition ?? position, near = i => at.getY(i) > neck.y && Math.hypot(at.getX(i), at.getZ(i) - neck.z) < .14;
+    const count = ({ array }) => { let n = 0; for (let k = 0; k < array.length; k += 3) n += near(array[k]); return n; };
+    drawn += count(index);
+    whole += count(fullIndex ?? index);
+  }
+  return drawn / whole;
+}
+
+// Half a collar leaves a frayed strip beside the neck.
+test('a collar beneath an open coat is whole or turned in', { skip: !folder }, async () => {
+  for (const [top, coat, share] of [['oxford_shirt', 'cardigan', 1], ['pique_polo', 'peacoat', 1], ['oxford_shirt', 'denim_jacket', 1], ['western_shirt', 'denim_jacket', 1], ['camp_shirt', 'bomber_jacket', 1]]) {
+    const figure = await dress('female', [{ id: coat, open: 1 }, top, 'chinos']), drawn = collarDrawn(figure);
+    figure.dispose();
+    assert.ok(Math.abs(drawn - share) < .03, `${top} beneath a ${coat}: ${(100 * drawn).toFixed(0)} % of the collar is drawn`);
+  }
+});
+
+// The front of the skirt can begin a little below the waist. Taken for the edge, the
+// side of the coat was drawn to the front there and hung torn from the waist.
+test('the front of an open cardigan runs on across the waist', { skip: !folder }, async () => {
+  for (const top of ['basic_top', 'western_shirt']) {
+    const figure = await dress('female', [{ id: 'cardigan', open: 1 }, top, 'chinos'], 'live');
+    const shell = figure.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear'), at = placed(shell), { array } = shell.geometry.index;
+    const waist = figure.bones.spine_01.matrixWorld.elements[13];
+    let longest = 0;
+    for (let k = 0; k < array.length; k++) {
+      const a = 3 * array[k], b = 3 * array[k % 3 < 2 ? k + 1 : k - 2];
+      if (Math.abs(at[a + 1] - waist) < .12) longest = Math.max(longest, Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]));
+    }
+    figure.dispose();
+    assert.ok(longest < .04, `over a ${top}: a thread ${(100 * longest).toFixed(1)} cm long`);
+  }
+});
 
 test('a shirt under an open coat returns to its fitted hem after the first stride', { skip: !folder }, async t => {
   const figure = await dress('male', ['oxford_shirt', 'chinos', { id: 'peacoat', open: 1 }]);

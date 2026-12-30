@@ -1,10 +1,96 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
-import { Ray, Sphere, Triangle, Vector3 } from 'three';
+import { Ray, Raycaster, Sphere, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { eachFace } from './support/clearance.mjs';
+import { loadHuman } from 'parametric-human/node';
+import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { pieceOf } from './support/loose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+
+// An empty chest pocket needs room behind the snap, but the outside
+// corner of the flap should fall back against the cloth. A flap as
+// deep at the side as at the snap looks like a box in profile.
+for (const [id, x, y] of [['denim_jacket', .114, .315], ['field_jacket', .120, .287]]) {
+  test(id + ' chest flap lies close at its outside corners', () => {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id], level: 'live' });
+    release(figure);
+    const at = name => figure.bones[name].getWorldPosition(new Vector3());
+    const belt = at('spine_01').y + .012;
+    const sx = at('upperarm_l').x / .18, sy = (at('neck_01').y - belt) / .47;
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      const coat = meshes.filter(m => m.material.name === 'Garment_outerwear');
+      for (const side of [-1, 1]) {
+        const origin = new Vector3(side * x * sx, belt + y * sy, .5);
+        const hits = new Raycaster(origin, new Vector3(0, 0, -1)).intersectObjects(coat, false);
+        const shell = hits.find(h => !h.object.userData.coatInsert);
+        assert.ok(shell && hits[0].object.userData.coatInsert, 'missing flap');
+        const depth = shell.distance - hits[0].distance;
+        assert.ok(depth < .013, 'flap stands off by ' + depth);
+      }
+    }
+  });
+}
+
+// Find both layers just outside the snap while the arm is down. Follow
+// those two pieces when the shoulder pulls the corner of the flap up.
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  const base = await loadHuman(join(folder, file));
+  // With the hand forward the middle of the pleat used to pull all
+  // the way past one of its outer folds while the ends stayed put.
+  test(file + ' the field jacket box pleat stays between its folds on a reach', () => {
+    const figure = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', 'field_jacket', 'trousers'] });
+    release(figure);
+    figure.setLOD(0);
+    const at = name => figure.bones[name].getWorldPosition(new Vector3());
+    const belt = at('spine_01').y + .012, sx = at('upperarm_l').x / .18;
+    const x = -.080 * sx, y = belt + .25 * (at('neck_01').y - belt) / .47;
+    const ray = new Raycaster(new Vector3(x, y, .5), new Vector3(0, 0, -1));
+    const [hit] = ray.intersectObjects(figure.lod[0].filter(m => m.userData.coatInsert), false);
+    const mesh = hit.object, piece = pieceOf(mesh), patch = piece(hit.face.a);
+    const { position } = mesh.geometry.attributes, line = [];
+    for (let i = 0; i < position.count; i++) {
+      if (piece(i) === patch && Math.abs(position.getX(i) - x) < .0005) line.push(i);
+    }
+    assert.ok(line.length > 2, 'missing pleat');
+    figure.setPose({ joints: { shoulder_r: { raise: 90, abduct: 14 }, elbow_r: { flex: 10 } } });
+    const points = line.map(i => mesh.getVertexPosition(i, new Vector3())).sort((a, b) => a.y - b.y);
+    const a = points[0], b = points.at(-1), half = .11 * .088 * sx;
+    for (const p of points) {
+      const centre = a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y);
+      assert.ok(Math.abs(p.x - centre) < half, 'pleat bends outside its fold at ' + p.toArray());
+    }
+  });
+  for (const [id, height] of [['denim_jacket', .315], ['field_jacket', .297]]) {
+    test(file + ' ' + id + ' keeps the dark lining behind the flap on a reach', () => {
+      const figure = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', id, 'trousers'] });
+      release(figure);
+      figure.setLOD(0);
+      const at = name => figure.bones[name].getWorldPosition(new Vector3());
+      const belt = at('spine_01').y + .012;
+      const x = -.096 * at('upperarm_l').x / .18, y = belt + height * (at('neck_01').y - belt) / .47;
+      const ray = new Raycaster(new Vector3(x, y, .5), new Vector3(0, 0, -1));
+      const [face, back] = ray.intersectObjects(figure.lod[0].filter(m => m.userData.coatInsert), false);
+      const mesh = face.object, piece = pieceOf(mesh);
+      assert.equal(mesh, back.object);
+      const outer = piece(face.face.a), lining = piece(back.face.a);
+      assert.notEqual(outer, lining);
+      for (const shoulder_r of [{ raise: 90, abduct: 14 }, { abduct: 90 }]) {
+        figure.setPose({ joints: { shoulder_r, elbow_r: { flex: 10 } } });
+        const hit = firstCrossing([mesh], [mesh], {
+          includeA: (_, [i]) => piece(i) === outer,
+          includeB: (_, [i]) => piece(i) === lining,
+        });
+        assert.ok(!hit, 'lining breaks through the flap at ' + hit?.point.toArray());
+      }
+    });
+  }
+}
 
 // Probe the finished garment, including the flap, snaps, yoke and any
 // seams crossing behind the pocket. The lowest pair rides on the tails.

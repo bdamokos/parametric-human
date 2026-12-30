@@ -2,8 +2,8 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { X, Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { motionStates } from '../shared/cloth.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
-import { acceptsFigureObject } from '../shared/own-geometry.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { acceptsFigureObject, faces } from '../shared/own-geometry.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
 import { buildOpenShoe } from './open-geometry.mjs';
 import { shortHemSkin } from './open-hem.mjs';
@@ -701,6 +701,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     }
     forgetBed();
     skin.dispose();
+    if (!figure.disposed) faces.get(figure)?.();
     for (const { model } of owned.values()) {
       model.root.removeFromParent();
       model.dispose();

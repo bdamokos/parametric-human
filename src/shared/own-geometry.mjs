@@ -6,6 +6,10 @@ import { contract } from '../contract.mjs';
 // writes to these meshes lifts them first and presses them back afterwards.
 export const dents = new WeakMap();
 
+// Draws the eyes and the mouth of a figure once more. They shape only the geometry
+// on top, so whoever takes that off calls this for the one that comes out below.
+export const faces = new WeakMap();
+
 const roots = new WeakMap(), members = new WeakMap();
 const { userDataKey } = contract.asset;
 
@@ -69,11 +73,12 @@ export function mountGeometry(mesh, geometry, source, refresh) {
   mesh.geometry = geometry;
 }
 
-export function shapeChanged(geometry) {
+// `ranges` lists what changed as [start, count] in array elements. What the face and
+// the hands wrote to a layer above stays there. `refresh` may return a longer list.
+export function shapeChanged(geometry, ranges = [[0, 3 * geometry.attributes.position.count]]) {
   for (const layer of layers.get(geometry)?.readers ?? []) {
     if (!layer.on && !layer.readers.size) continue;
-    layer.refresh?.(layer.on);
-    shapeChanged(layer.geometry);
+    shapeChanged(layer.geometry, layer.refresh?.(layer.on, ranges) ?? ranges);
   }
 }
 
@@ -85,8 +90,7 @@ export function unmountGeometry(geometry) {
   if (mesh.geometry !== geometry) {
     // Readers keep this geometry until they go away. It now stands for its source.
     if (layer.readers.size) {
-      layer.refresh?.(false);
-      shapeChanged(geometry);
+      shapeChanged(geometry, layer.refresh?.(false, []));
     }
     return;
   }
@@ -117,9 +121,18 @@ export function releaseShared(geometry, source) {
   freeLayer(layer);
 }
 
+// A copy can be freed under one that was made from it. The upper one puts the
+// mesh back on what is left.
+const freed = new WeakMap();
+export function whatIsLeft(geometry) {
+  while (freed.has(geometry)) geometry = freed.get(geometry);
+  return geometry;
+}
+
 // Disposing a geometry frees every buffer it lists. Detach those that the
 // template still owns first.
 function freeShared(geometry, source) {
+  freed.set(geometry, source);
   if (geometry.index === source.index) geometry.index = null;
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (attribute === source.attributes[name]) delete geometry.attributes[name];
@@ -128,14 +141,14 @@ function freeShared(geometry, source) {
   geometry.dispose();
 }
 
-// Copy the shape without replacing any of a mounted layer's buffers.
-export function copyShape(geometry, source) {
-  for (const channel of ['position', 'normal']) {
-    const to = geometry.attributes[channel], from = source.attributes[channel];
+// Copy the `ranges` of a shape without replacing any of a mounted layer's buffers.
+export function copyShape(geometry, source, ranges) {
+  for (const channel of ['position', 'normal']) for (const [start, count] of ranges) {
+    const to = geometry.attributes[channel], from = source.attributes[channel], end = start + count;
     if (!from.isInterleavedBufferAttribute && to.array.constructor === from.array.constructor && to.normalized === from.normalized) {
-      to.array.set(from.array);
+      to.array.set(from.array.subarray(start, end), start);
     } else {
-      for (let i = 0; i < from.count; i++) for (let k = 0; k < from.itemSize; k++) to.setComponent(i, k, from.getComponent(i, k));
+      for (let i = start / 3; i < end / 3; i++) for (let k = 0; k < from.itemSize; k++) to.setComponent(i, k, from.getComponent(i, k));
     }
   }
 }

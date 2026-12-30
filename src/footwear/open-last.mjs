@@ -3,7 +3,7 @@ import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
 import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
-import { upload } from '../shared/upload.mjs';
+import { runs, upload } from '../shared/upload.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -515,10 +515,11 @@ export function skinFit(figure, lasts) {
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
         tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
     }
-    const copy = { source, geometry, changes };
-    mountGeometry(mesh, geometry, source, active => {
-      drawShape(copy, active);
+    const copy = { source, geometry, changes, ranges: runs(changes.map(({ i }) => i), 200) };
+    mountGeometry(mesh, geometry, source, (active, below) => {
+      drawShape(copy, active, below);
       if (mesh.geometry === geometry) follow(mesh);
+      return [...copy.ranges, ...below];
     });
     copies.set(mesh, copy);
     return copy;
@@ -528,9 +529,9 @@ export function skinFit(figure, lasts) {
     return [position.data?.version ?? position.version, normal.data?.version ?? normal.version];
   }
 
-  function drawShape(copy, active) {
-    const { source, geometry, changes } = copy, { position, normal } = geometry.attributes;
-    copyShape(geometry, source);
+  function drawShape(copy, active, below = []) {
+    const { source, geometry, changes } = copy, { position, normal } = geometry.attributes, ranges = [...copy.ranges, ...below];
+    copyShape(geometry, source, ranges);
     if (active) for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
       const f = past[side], t = past[side + 2];
       position.setXYZ(i, position.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
@@ -540,8 +541,8 @@ export function skinFit(figure, lasts) {
       p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
       normal.setXYZ(i, p.x, p.y, p.z);
     }
-    upload(position);
-    upload(normal);
+    upload(position, ranges);
+    upload(normal, ranges);
     copy.versions = versions(copy);
   }
 
@@ -553,7 +554,7 @@ export function skinFit(figure, lasts) {
       const copy = copies.get(mesh) ?? own(mesh);
       if (sameFit && copy.versions && versions(copy).every((v, i) => v === copy.versions[i])) continue;
       drawShape(copy, true);
-      shapeChanged(copy.geometry);
+      shapeChanged(copy.geometry, copy.ranges);
       follow(mesh);
     }
   }
