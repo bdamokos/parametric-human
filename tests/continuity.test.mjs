@@ -517,7 +517,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
-    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
+    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion prepareClosePose rideMotion',
     'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
     'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clampSwingTwist clavicleDelta composeSiteFrame compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs minJerk minJerkDerivative minJerkSecondDerivative motionPath movingGeometry partVertices

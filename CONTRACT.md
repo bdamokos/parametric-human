@@ -130,7 +130,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/gestures-physio` | `PHYSIO_GESTURES`, `planGesture`. See [Yawns, coughs and other gestures](docs/gestures-physio.md) |
 | `parametric-human/solvers/doors` | `planDoor`, `evaluateDoor`. See [Doors](docs/doors.md) |
 | `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
-| `parametric-human/solvers/close-pose` | `planClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
+| `parametric-human/solvers/close-pose` | `planClosePose`, `prepareClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
 | `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
 | `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |

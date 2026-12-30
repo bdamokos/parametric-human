@@ -6,13 +6,14 @@ import { assembleHuman } from '../src/assemble.mjs';
 import { planArmMotion } from '../src/solvers/arm-motion.mjs';
 import { buildInteractionMesh, deformInteractionMesh } from '../src/solvers/interaction-mesh.mjs';
 import { loadHuman } from '../src/node/index.mjs';
-import { createSurfaceReader, found, inside, nearest } from '../src/shared/worn-surface.mjs';
+import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../src/shared/worn-surface.mjs';
 import { encloses, handSkin, poseSkin } from '../src/shared/hand-contact.mjs';
 import { FINGERS, handModel } from '../src/shared/hand-model.mjs';
 import { bodyCapsules } from '../src/solvers/body-capsules.mjs';
-import { evaluateClosePose, planClosePose } from '../src/solvers/close-pose.mjs';
+import { evaluateClosePose, planClosePose, prepareClosePose } from '../src/solvers/close-pose.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { callsOf } from './support/work.mjs';
 
 const at = bone => bone.getWorldPosition(new Vector3()), apart = (a, b) => Math.hypot(...a.map((x, k) => x - b[k]));
 const largest = list => Math.max(...list);
@@ -102,6 +103,95 @@ test('an elbow goes where a fast swing asks for it, without jumps', () => {
   assert.ok(mean('out', 0) < mean('plain', 0) - .03 && mean('plain', 0) < mean('in', 0) - .1, 'the pole has no say in the side of the elbow');
   assert.ok(Math.abs(mean('up', 0) - mean('down', 0)) > .05, 'the bias has no say in the side of the elbow');
   human.dispose();
+});
+
+// Catches a search that walks the empty room round a figure again, cell by cell.
+// A hand some centimetres off its partner then looks into thousands of cells for
+// each of its points, and an assisted rise takes five minutes to plan instead
+// of one. Counted, so that no machine changes it.
+test('the nearest face is found without a walk through empty room', () => {
+  const points = [], faces = [];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) points.push(.01 * i, .01 * j, 0);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) faces.push(5 * j + i, 5 * j + i + 1, 5 * j + i + 6, 5 * j + i, 5 * j + i + 6, 5 * j + i + 5);
+  const sheet = surfaceOf(Float64Array.from(points), faces);
+  assert.ok(nearest(sheet, .02, .02, .004, .06) && Math.abs(found.gap - .004) < 1e-9, 'a point close over the sheet');
+  // From 30 cm above it and from 5 cm. Then from far beside it, where a sheet has no inside
+  // and no outside, and from where nothing is in reach.
+  const asked = [[.02, .02, .3, .5, .3], [.02, .02, .05, .06, .05], [.3, .02, .05, .5], [.5, .5, .5, .06]];
+  const work = callsOf(Math, ['max'], () => callsOf(Map.prototype, ['get'], () => {
+    for (const [x, y, z, reach, gap] of asked) {
+      const met = nearest(sheet, x, y, z, reach);
+      assert.equal(met, gap !== undefined, `from ${x} ${y} ${z}`);
+      if (met) assert.ok(Math.abs(found.gap - gap) < 1e-4, `from ${x} ${y} ${z}: ${found.gap}`);
+    }
+  }));
+  // A walk through every cell in reach takes hundreds of thousands.
+  assert.ok(work < 3000, work + ' steps for four questions');
+});
+
+// Catches a wrong answer to "does only this face use this edge", which is counted when a
+// search asks. Along a seam of the texture the vertices are there twice, a fraction of a
+// micrometre apart at most, and here the two halves of a ridge fall into different cells of
+// the search: called open, the ridge would be a rim, and a hand over it would meet nothing.
+test('a seam is no rim, and a rim is one', () => {
+  // A roof of two faces, 60 degrees steep. Its ridge runs along y at x = 2 cm, which is where two cells meet.
+  const tiny = 4e-7, drop = .02 * Math.sqrt(3);
+  const points = [.02 - tiny, 0, 0, .02 - tiny, .04, 0, 0, .02, -drop, .02 + tiny, 0, 0, .02 + tiny, .04, 0, .04, .02, -drop];
+  const roof = surfaceOf(Float64Array.from(points), [0, 1, 2, 3, 5, 4]);
+  // A centimetre over the ridge: nearer to the left half by less than a micrometre, and far off its plane.
+  const over = () => nearest(roof, .02 - tiny, .02, .01, .05), gap = () => `${found.gap} from face ${found.face}`;
+  assert.ok(over(), 'the ridge is taken for a rim');
+  assert.ok(Math.abs(found.gap - .01) < 1e-9 && found.face === 0, 'over the ridge: ' + gap());
+  // Beside the slanting edge of the left half, in the plane of that half: a sheet has no inside and no outside there.
+  const beside = () => nearest(roof, .008, .004, -.6 * drop, .05);
+  assert.equal(beside(), false, 'the edge of the roof is not taken for a rim: ' + gap());
+  assert.equal(found.face, 0);
+  // Asked again, the answers are the ones that were kept.
+  assert.ok(over() && !beside(), 'the second time');
+});
+
+// Catches a shortcut that calls a point outside a finger when it is in it. The
+// test of a point in a sheet of skin first looks for a plane that parts the two,
+// and only without one adds up how much of the sky the sheet takes. A finger is
+// bent, and open where it joins the hand, with a rim that is not flat: there a
+// plane is easily found for a point that is just inside.
+test('a point that a plane parts from a bent finger is outside it', () => {
+  const rings = 28, round = 14, bend = 150 * Math.PI / 180, long = .03, thick = .008, posed = [], faces = [];
+  for (let k = 0; k <= rings; k++) for (let n = 0; n < round; n++) {
+    // The first ring waves like the web between two fingers.
+    const turn = 2 * Math.PI * n / round, along = bend * k / rings + (k ? 0 : .12 * Math.cos(2 * turn)), out = long + thick * Math.cos(turn);
+    posed.push(out * Math.cos(along), out * Math.sin(along), thick * Math.sin(turn));
+  }
+  const tip = posed.length / 3;
+  posed.push(long * Math.cos(bend) - thick * Math.sin(bend), long * Math.sin(bend) + thick * Math.cos(bend), 0);
+  for (let k = 0; k < rings; k++) for (let n = 0; n < round; n++) {
+    const a = k * round + n, b = k * round + (n + 1) % round;
+    faces.push([a, b, b + round], [a, b + round, a + round]);
+  }
+  for (let n = 0; n < round; n++) faces.push([rings * round + n, rings * round + (n + 1) % round, tip]);
+  const skin = { posed: Float64Array.from(posed), faces, region: new Uint8Array(tip + 1).fill(1) };
+  // How much of the sky the faces take from a point, each from its own side, over two.
+  const sky = (x, y, z) => faces.reduce((sum, ids) => {
+    const [a, b, c] = ids.map(i => new Vector3(posed[3 * i] - x, posed[3 * i + 1] - y, posed[3 * i + 2] - z)), [A, B, C] = [a, b, c].map(p => p.length());
+    return sum + Math.atan2(a.dot(b.clone().cross(c)), A * B * C + a.dot(b) * C + a.dot(c) * B + b.dot(c) * A);
+  }, 0);
+  // Outside along the middle of the finger the sum is nothing, and inside it is all of the sky. Turn the faces if they face inwards.
+  const middle = [long * Math.cos(bend / 2), long * Math.sin(bend / 2), 0];
+  if (sky(...middle) < 0) faces.forEach(ids => ids.reverse());
+  assert.ok(Math.abs(sky(...middle) - 2 * Math.PI) < .2, 'the middle of the finger is inside: ' + sky(...middle));
+  let seed = 7, within = 0, mouth = 0;
+  const draw = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let k = 0; k < 6000; k++) {
+    // Most of them round the open end, where it is closest.
+    const near = k % 3 ? .012 : .06, [x, y, z] = k % 3 ? [long + near * (2 * draw() - 1), near * (2 * draw() - 1), near * (2 * draw() - 1)] : [near * (2 * draw() - 1), near * draw(), .02 * (2 * draw() - 1)];
+    const sum = sky(x, y, z);
+    // On the skin itself either answer is right.
+    if (Math.abs(sum - Math.PI) < 1e-6) continue;
+    const is = encloses(skin, 1, x, y, z);
+    assert.equal(is, sum > Math.PI, `at ${[x, y, z].map(n => n.toFixed(4)).join(' ')}, where the finger takes ${sum.toFixed(3)} of the sky`);
+    if (is) { within++; if (k % 3) mouth++; }
+  }
+  assert.ok(within > 300 && mouth > 100, `${within} points inside, ${mouth} of them by the open end`);
 });
 
 // --- Real people -------------------------------------------------------------
@@ -198,6 +288,43 @@ function palmContact(human, reader, side, partner, other) {
   }
   return { gap, angle };
 }
+
+// A reader keeps the points of a mesh that stands as it stood. This fails when it
+// keeps them although a joint, the face or the space has changed: hands would
+// then lie on the surface of an earlier pose.
+test('a surface that is read again is the surface as it stands now', { skip }, () => couple(...cast[0], a => {
+  const kept = createSurfaceReader(a), centre = new Vector3(0, 0, .08);
+  const read = (reader, bone, wanted) => reader.around(bone, centre, .3, new Set(), wanted).map(({ kind, faces, vertices, points }) => [kind, faces.length, Array.from(vertices, k => [points[3 * k], points[3 * k + 1], points[3 * k + 2]]).flat()]);
+  // The first difference in a few words: a whole surface is too much to print.
+  const differs = (one, two) => {
+    if (one.length !== two.length) return `${one.length} parts against ${two.length}`;
+    for (const [n, [kind, faces, at]] of one.entries()) {
+      const [kind2, faces2, at2] = two[n], i = at.findIndex((value, i) => value !== at2[i]);
+      if (kind !== kind2 || faces !== faces2 || at.length !== at2.length) return `part ${n}: ${kind} of ${faces} faces and ${at.length / 3} points against ${kind2} of ${faces2} and ${at2.length / 3}`;
+      if (i >= 0) return `part ${n}, ${kind}: point ${i / 3 | 0} at ${at[i]} against ${at2[i]}`;
+    }
+    return '';
+  };
+  const same = (bone, when) => {
+    const now = read(createSurfaceReader(a), bone);
+    assert.ok(now.some(([kind, faces]) => kind === 'skin' && faces > 300), `skin round ${bone} ${when}`);
+    assert.equal(differs(read(kept, bone), now), '', `round ${bone} ${when}`);
+  };
+  a.setPose({ surfaceY: 0 });
+  same('spine_03', 'at first');
+  same('spine_03', 'again, with nothing moved');
+  same('head', 'from another joint');
+  a.setPose({ surfaceY: 0, joints: { spine: { lean: 25 } } });
+  same('spine_03', 'after a bow');
+  a.setPose({ surfaceY: 0, joints: { spine: { lean: 25 } }, morphs: { smile: .5, blink: .9 } });
+  same('head', 'after a smile');
+  a.bones.upperarm_l.rotateZ(.4);
+  a.root.updateMatrixWorld(true);
+  same('upperarm_l', 'after an arm turned by hand');
+  same('spine_03', 'beside that arm');
+  const skin = kind => kind === 'skin';
+  assert.equal(differs(read(kept, 'spine_03', skin), read(createSurfaceReader(a), 'spine_03').filter(([kind]) => skin(kind))), '', 'only the kind that is asked for');
+}));
 
 for (const [one, two] of cast) test(`a hug of ${one[1]} and ${two[1]} touches with hands and chests and goes into nobody`, { skip }, check => couple(one, two, (a, b) => {
   const plan = planClosePose(a, b, { kind: 'embrace', at: { x: 1, z: -2, yaw: 70 } }), readers = [a, b].map(createSurfaceReader);
@@ -357,7 +484,18 @@ function riseForearms(plan, people, readers) {
 for (const [kind, times, limit] of [['dance_hold', [.262, .49, .525], .004], ['assisted_rise', [.31, .45, .48, .61, .84], .005]]) {
   for (const [one, two] of cast) test(`${kind} keeps fingertips out of the partner's grip for ${one[1]} and ${two[1]}`, { skip }, check => couple(one, two, (a, b) => {
     const people = [a, b], readers = people.map(createSurfaceReader), failures = [];
+    // Catches a plan that takes up the whole pose again for each round of fitting: the
+    // sleeves of a rise are fitted in thirteen rounds at nine moments, and with both
+    // bodies and all their clothes posed for each the plan takes twice as long.
+    // A dance hold poses them for each turn of an elbow that it tries, as often as it must.
+    let poses = 0;
+    for (const human of [a, b]) {
+      const { setPose } = human;
+      human.setPose = entry => { poses++; return setPose(entry); };
+    }
     const plan = planClosePose(a, b, { kind }), dance = kind === 'dance_hold';
+    check.diagnostic(`${poses} whole poses to plan it`);
+    if (!dance) assert.ok(poses < 60, poses + ' whole poses to plan it');
     for (const u of times) {
       const pose = evaluateClosePose(plan, plan.duration * u);
       failures.push(...thumbsThrough(people, u));
@@ -472,6 +610,40 @@ test('close poses move smoothly, in any order, over feet that stay', { skip }, (
     const foot = [.45, .5, .55, .6, .65].map(u => { evaluateClosePose(plan, u * plan.duration); return at(a.bones.foot_l); });
     assert.ok(largest(foot.map(p => p.distanceTo(foot[0]))) < .004, 'a foot slides');
   }
+}));
+
+// Catches a plan made between frames that is another plan than the one made at once,
+// one that keeps the page for a long part of the work in one turn (counted in whole
+// poses, since each takes a tenth of a second and more), and one that goes on
+// after it has been stopped.
+test('a hug planned between frames is the same hug, in turns of one pose at most', { skip }, check => couple(...cast[0], async (a, b) => {
+  const options = { kind: 'embrace', at: { x: 1, z: -2, yaw: 70 } };
+  const shape = plan => [.2, .5, .8].flatMap(u => {
+    evaluateClosePose(plan, u * plan.duration);
+    return [a, b].flatMap(human => human.skeleton.bones.flatMap(bone => bone.matrixWorld.elements));
+  });
+  const atOnce = shape(planClosePose(a, b, options));
+  let poses = 0, turns = 0, most = 0, before = 0;
+  for (const human of [a, b]) {
+    const { setPose } = human;
+    human.setPose = entry => { poses++; return setPose(entry); };
+  }
+  // With hardly any time for a turn, each turn is one step of the work.
+  const wait = () => {
+    turns++;
+    most = Math.max(most, poses - before);
+    before = poses;
+  };
+  const plan = await prepareClosePose(a, b, { ...options, budget: 1e-6, wait });
+  check.diagnostic(`${turns} turns, ${poses} whole poses`);
+  assert.ok(most <= 1, most + ' whole poses in one turn');
+  assert.ok(turns > 100, `the whole plan in ${turns} turns`);
+  assert.deepEqual(shape(plan), atOnce);
+  const stop = new AbortController();
+  turns = 0;
+  await assert.rejects(prepareClosePose(a, b, { ...options, budget: 1e-6, signal: stop.signal, wait() { if (++turns === 5) stop.abort(new Error('not wanted')); } }), /not wanted/);
+  assert.equal(turns, 5);
+  await assert.rejects(prepareClosePose(a, b, { kind: 'wrestle' }), /Expected embrace, dance_hold, assisted_rise/);
 }));
 
 test('close poses name what they do not know', { skip }, () => couple(...cast[0], (a, b) => {
