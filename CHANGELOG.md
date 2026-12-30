@@ -2,49 +2,6 @@
 
 ## Unreleased
 
-Movement:
-
-- Adults [run](docs/walking.md#running-on-the-level) on level ground: `planFootsteps` with `gait: 'auto'` speeds up from a stand through a walk into a run of up to 4.5 m/s and slows down to a stand again. Feet land on the heel, the middle or the ball (`strike`).
-- [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
-- Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).
-- In a turn the inner foot opens first and the other one follows round it, so feet no longer point at each other. The hip over the free leg of somebody who stands at ease drops by 4 to 6°, and by 8° at most.
-- [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
-- Behind a [rollator](docs/pushing.md) the knee bends less and the steps are lower, most in frail people. The back is upright over grips that fit and stoops over low ones, and thumbs stay round the grips while the fingers brake.
-- The lower foot of [crossed legs](docs/sitting.md) lies flat on the floor. All fingers of a hand bend over a thick shoulder, and a raised arm begins to turn without a jump.
-- Jumps, balls, scooters and skirts on the floor follow the [gravity](docs/gravity.md) of the figure.
-- Constrained [keyframe-to-keyframe transitions](docs/solvers.md#keyframe-transitions) with minimum-jerk easing, swing-twist joint limits, scheduled world/surface contact pins and capsule self-collision avoidance (`parametric-human/solvers/transition`).
-- [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) with C² triple-pole parameter filtering, partition-invariant minimum-jerk waveforms, exact matrix-exponential damped springs for scalar, vector and quaternion channels, and breath-phase coupling (`parametric-human/solvers/cyclical`).
-- Standardized [mouth aperture measurement and driving](docs/mouth.md#mouth-aperture-frame) for everyday eating, drinking, speech, wind instruments and dental exams on adults and clothed minors (`parametric-human/mouth/aperture`).
-- Multi-body relative 6-DoF [site-frame docking](docs/solvers.md#site-frame-docking) across figures and props with priority weights, compliance, ROM limits and contact-distance offsets (`parametric-human/solvers/docking`).
-
-Bodies and faces:
-
-- [Shapes of the eyes](docs/anthropometry.md#eyes-and-lids) by name for adults (`face: { eyes: 'almond' }`). Skin of the upper lid folds down in front of the inner corner (`inner_fold`), hangs over the crease (`lid_hood`), or runs smooth to the lashes (`lid_crease: -1`). Tilt, wide open, deep and prominent eyes and a low root of the nose reach further. In sampled people these traits vary one by one.
-- Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
-- [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
-- [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
-- `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
-- [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
-- Beards run softly into the cheek, the sideburns and the ends of the moustache, and their first grey hairs come one by one.
-- Sweat and rain darken skin and cloth the same, whichever comes first.
-- Strands that a mesh brings for [offline pictures](docs/offline.md#add-detail-that-webgl-cant-draw) can be oval (`aspect`, `across`), in exported figures and `film.py`.
-
-Clothes:
-
-- Trousers and shorts [settle on the thighs](docs/wardrobe.md#fit-and-movement) of a sitter and dip between them, with the side seams and pockets turned forward round the hips and the waistband even and in sight. Long legs lie on the kneecap, also on the way up stairs, the hem of shorts stays on the thigh, also in a squat, and the hem of a T-shirt runs in a line above them.
-- The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
-- The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
-- Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
-- A hijab covers the shoulders of an open coat.
-
-Changes to existing calls:
-
-- `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
-- Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
-- All of `parametric-human` takes 990 KB with gzip in place of 964 KB, and `parametric-human/core` 132 KB in place of 131 KB.
-
-## 0.3.3
-
 Everyday life:
 
 - [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
@@ -98,7 +55,7 @@ Clothes and accessories:
 - A crossbody or messenger bag hangs on either hip, with the strap over the other shoulder ([`side`](docs/accessories.md#options): `left` or `right`). The pouch of a crossbody bag moves round the hip as a knee rises, so that it stays clear of the thigh on stairs.
 - [A zip hoodie and a belted coat](docs/wardrobe-variety.md), and [reading glasses, a knit bow tie and a claw clip](docs/variety-accessories.md), to register one by one.
 - An arm raised overhead holds its shape better when it turns, and its sleeve keeps its width. The shoulders of jackets and coats follow it up. Fitted tops and zip jackets gather in the crook of a bent elbow like sewn sleeves. A seated shirt sleeve is round at the elbow. Folded hands lie on the sleeve in every reach.
-- The waistband of seated trousers stays even, and their hems lie on the shoe without teeth.
+- Trousers and shorts [settle on the thighs](docs/wardrobe.md#fit-and-movement) of a sitter and dip between them, with the side seams and pockets turned forward round the hips and the waistband even and in sight. Long legs lie on the kneecap, also on the way up stairs, and their hems on the shoe without teeth. The hem of shorts stays on the thigh, also in a squat, and the hem of a T-shirt runs in a line above them.
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
 
 Skin, faces and bodies:

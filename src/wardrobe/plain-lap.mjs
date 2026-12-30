@@ -14,7 +14,8 @@ const BAND = .03;
 
 /**
  * For the cloth of `mesh`, cut from `body`: the vertices of the lap (`ids`) and `lay(raise)`, which
- * moves them for the pose of the skeleton, or for both hips raised by so many degrees with `blends` of the joints.
+ * moves them for the pose of the skeleton, or for both hips raised and both knees bent by so many degrees with
+ * `blends` of the joints.
  */
 export function plainLap(figure, body, mesh, shorts, recipe) {
   const coated = hasCoat(recipe) && !has(recipe, 'jacket');
@@ -63,8 +64,10 @@ export function plainLap(figure, body, mesh, shorts, recipe) {
   const p = new Vector3(), was = new Vector3(), place = new Vector3();
   return {
     ids,
-    lay(raise, blends) {
-      let lift = [raise, raise].map(a => smoothstep(a, 35, 83)), toPelvis = null;
+    lay(raise, blends, flex) {
+      // A coat learns the lap here. With the knees bent as far as this somebody squats, and has none, as below.
+      const lapped = coated ? 1 - smoothstep(flex, 100, 130) : 1;
+      let lift = [raise, raise].map(a => smoothstep(a, 35, 83) * lapped), toPelvis = null;
       if (!blends) {
         const { angles, ahead, open, ...now } = bends();
         // The lap is a sitter's. A single raised thigh, or thighs that open wide in a deep squat, keep
