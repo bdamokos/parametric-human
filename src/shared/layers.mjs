@@ -1631,11 +1631,12 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
-        const beside = tuck && 1 - squats(), fold = tuck && .425 * smoothstep(taut, .5, 1) * (1 + beside);
+        const room = tuck && 1 - squats(), folds = tuck && .425 * smoothstep(taut, .5, 1);
         parts.forEach(({ mesh, ids }, m) => {
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
-            const { points: a, normals: b } = moved[m], held = moved.crossed ? higher : slack;
+            // Crossed legs leave as little room beside the belly as a squat.
+            const { points: a, normals: b } = moved[m], held = moved.crossed ? higher : slack, beside = moved.crossed ? 0 : room, fold = folds * (1 + beside);
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
               const give = fold ? Math.max(held[m][v], fold * lerp(tuck[m][v], wide[m][v], beside)) : skirt ? 0 : held[m][v];
