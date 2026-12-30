@@ -135,16 +135,19 @@ for (const [family, build, edgeSide, height] of cases) test(`${build} ${family} 
     assert.ok(trunk.y > .8, 'trunk still tipped when the hand lets go');
   });
 
-  await t.test('letting go with the lower hand does not bounce the hips off the mattress', () => {
-    let previous, velocity;
-    for (let frame = 0; frame <= 18; frame++) {
-      const { pelvis } = plan.evaluate(side + .55 + frame / 30);
-      if (previous) {
-        const next = (pelvis.y - previous.y) * 30;
-        if (velocity !== undefined) assert.ok(Math.abs(next - velocity) * 30 < 9.81, 'hips jolted on release');
-        velocity = next;
-      }
-      previous = pelvis;
+  // Fails when the hips drop onto the next part that carries them, hop, or follow a fold of the
+  // trousers that flips. 120 frames a second show corners that fall between those of a film.
+  await t.test('the hips settle onto the edge of the bed without a bounce or a jolt', () => {
+    const rate = 120, heights = [];
+    for (let time = side + .5; time < seat + .05; time += 1 / rate) heights.push(plan.evaluate(time).pelvis.y);
+    for (let i = 2; i < heights.length; i++) {
+      const pull = (heights[i] - 2 * heights[i - 1] + heights[i - 2]) * rate ** 2;
+      assert.ok(Math.abs(pull) < 9.81, `hips jolted by ${pull} m/s² at ${side + .5 + (i - 1) / rate}s`);
+    }
+    for (let time = side + .1; time < seat; time += .15) {
+      see(time);
+      const low = Math.min(...Object.values(gaps(human, plan).bed));
+      assert.ok(low > -.001 && low < .015, `lowest part ${low} m off the mattress at ${time}s`);
     }
   });
 
