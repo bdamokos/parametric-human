@@ -68,3 +68,38 @@ for (const file of bases) test(`collars on a ${builds[file]} neck, ${file}`, { s
     human.dispose();
   });
 });
+
+// The plain tops are cut from the body. Cut too high, they stand up the nape
+// like a funnel, most of all when the head bows. Where the cloth follows the
+// throat, its edge steps at the neck muscles under a bowed chin.
+for (const file of bases) test(`the crew neck of a plain top when the head moves, ${file}`, { skip }, async t => {
+  const base = await loadHuman(join(folder, file));
+  for (const id of ['basic_top', 'long_sleeve']) await t.test(id, () => {
+    const human = assembleHuman(base, { level: 'live', wardrobe: [id] }), front = new Map();
+    const body = human.lod[0].find(m => m.material.name === 'Human_skin'), cloth = human.lod[0].filter(m => m.isSkinnedMesh && m.material.name === 'Garment_top');
+    // Seen from the root of the neck.
+    const points = mesh => {
+      const neck = human.bones.neck_01.getWorldPosition(new Vector3());
+      return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.localToWorld(mesh.getVertexPosition(i, new Vector3())).sub(neck));
+    };
+    for (const [name, head] of Object.entries({ upright: {}, bowed: { pitch: 20 }, 'bowed low': { pitch: 39 }, back: { pitch: -25 }, turned: { yaw: 50, pitch: 15 } })) {
+      human.setPose({ joints: { head } });
+      human.root.updateMatrixWorld(true);
+      const now = cloth.map(points);
+      const nape = Math.max(...now.flat().filter(p => p.z < 0 && Math.abs(p.x) < .015).map(p => p.y)) / human.nativeHeight;
+      assert.ok(nape < .0175, `${id}, head ${name}: its back edge is ${(100 * nape).toFixed(2)} % of the body height above the root of the neck`);
+      // The top point of each strip of 6 mm across the front.
+      if (name === 'upright') now.forEach((all, m) => all.forEach((p, i) => {
+        const strip = Math.round(p.x / .006), top = front.get(strip);
+        if (p.z > .03 && Math.abs(p.x) < .066 && !(top?.p.y >= p.y)) front.set(strip, { p, m, i });
+      }));
+      const edge = [...front].sort(([a], [b]) => a - b).map(([, { p, m, i }]) => ({ p, moved: now[m][i].clone().sub(p) }));
+      const step = Math.max(...edge.slice(1).map(({ p, moved }, k) => moved.distanceTo(edge[k].moved) / p.distanceTo(edge[k].p)));
+      assert.ok(front.size > 18 && step < .5, `${id}, head ${name}: the front edge steps by ${step.toFixed(2)} mm per millimetre`);
+      const box = new Box3().setFromCenterAndSize(human.bones.neck_01.getWorldPosition(new Vector3()), new Vector3(.3, .34, .3));
+      const hit = crossingTest([body], null, box)(cloth);
+      assert.ok(!hit, `${id}, head ${name}: skin comes through at ${hit?.point.toArray().map(v => v.toFixed(3))}`);
+    }
+    human.dispose();
+  });
+});

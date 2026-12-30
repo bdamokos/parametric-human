@@ -81,6 +81,7 @@ function garment(slot, color, pattern, { trim, length = [], long = false, thin }
             geometry.setAttribute('skinWeight', shaft.weights);
           }
         }
+        if (slot === 'top') leaveHead(figure.skeleton, geometry.attributes);
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe), slot === 'top' ? clings(figure) : 0);
         if (straight) straighten(figure, geometry, inset, slot);
         if (slot !== 'bottom' && figure.pregnancy > 0) {
@@ -157,6 +158,23 @@ function garment(slot, color, pattern, { trim, length = [], long = false, thin }
       };
     }, { dye: color }),
   };
+}
+
+// The throat follows the head, except in a narrow furrow beside each neck
+// muscle. A neckline across it would step there when the head bows. It lies on
+// the neck alone.
+function leaveHead({ bones }, { skinIndex, skinWeight }) {
+  const [head, neck] = ['head', 'neck_01'].map(name => bones.findIndex(bone => bone.name === name)), slots = [0, 1, 2, 3];
+  for (let i = 0; i < skinIndex.count; i++) {
+    const from = slots.find(j => skinIndex.getComponent(i, j) === head && skinWeight.getComponent(i, j) > 0);
+    if (from === undefined) continue;
+    const to = slots.find(j => skinIndex.getComponent(i, j) === neck) ?? from, share = skinWeight.getComponent(i, from);
+    if (to === from) skinIndex.setComponent(i, from, neck);
+    else {
+      skinWeight.setComponent(i, from, 0);
+      skinWeight.setComponent(i, to, skinWeight.getComponent(i, to) + share);
+    }
+  }
 }
 
 // A close cuff follows the wrist. Ease is added gradually towards the
@@ -244,7 +262,8 @@ function top(full, jacket = false) {
     // Give the neck band an elliptical outline on the sloping shoulders.
     const band = p => {
       const radius = Math.hypot(p.x, p.z - neck.z);
-      return neck.y + (jacket ? .02 : .012) * figure.nativeHeight - p.y - .35 * (p.z - neck.z)
+      return neck.y + (jacket ? .02 : .002) * figure.nativeHeight - p.y - .35 * (p.z - neck.z)
+        - (jacket ? 0 : 3) * Math.max(0, p.z - neck.z) ** 2
         + .58 * Math.max(0, radius - .065);
     };
     // Under a full chin, or one that a bent neck brings down, it dips in front.
@@ -263,7 +282,9 @@ function top(full, jacket = false) {
       if (onArm(i)) return end;
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
-      atCollar[i] = depth <= .006 ? 1 : depth <= underNeck(p.z - neck.z) ? 2 : 0;
+      // From the low neckline of a shirt the skin beneath is soon on the shoulder,
+      // where a raised arm would lift it through the cloth.
+      atCollar[i] = depth <= .006 ? 1 : depth <= (jacket ? underNeck(p.z - neck.z) : .02) ? 2 : 0;
       return Math.min(p.y - hem + (low ? low(p) : 0) + (drop && drop * longer(p)), depth, end);
     }
     return { cover, atCollar, settle: !jacket, hangs: hangs || undefined, reserve: i => full && onArm(i) ? bared : 0 };

@@ -230,7 +230,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
         height = max(height, support(x - half, along), support(x + half, along));
         if (!tucked) height = max(height, support(x - 2 * half, along), support(x + 2 * half, along));
       }
-      const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
+      const gap = lerp(17, 5.5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
       const pull = tucked ? .95 + .86 * smoothstep(t, .5, 1) : .49;
       const slack = lerp(1, pull, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);

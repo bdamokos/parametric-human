@@ -52,6 +52,7 @@ Clothes and accessories:
 - Shirts and knits with the [sleeves rolled or pushed up, tucked in, half tucked or out](docs/styling.md) (`sleeves`, `tuck`). Jackets, the peacoat, cardigan, hoodie and track top [hang open](docs/wardrobe.md#open-fronts) over the top beneath, or part of the way (`open`). Call `enableWardrobeStyling` first.
 - After a call of [`enableSeatedFolds`](docs/wardrobe.md), trousers, skirts and dresses drape over crossed legs, and seated trousers fold across the groin, over the lap and behind the knee. An open coat can still [crumple over them](docs/sitting.md#crossed-legs). After a call of `enableFootwearResponse`, shoes crease over the ball as the heel comes up, each material in its own folds, with toe caps that stay firm, and foam soles give under the weight.
 - The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
+- The neckline of `basic_top` and `long_sleeve` lies at the base of the neck like that of a T-shirt, also when the head bows.
 - The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
 - Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
 - Coats, hoodies and skirts keep their shape however long somebody walks. Folds no longer add up from frame to frame.
