@@ -125,6 +125,7 @@ export function upper(cut) {
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
         yield;
         const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        if (!level && !simple) figure.chest?.print?.lay(geometry, sewn, spec.thin);
         const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });

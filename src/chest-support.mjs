@@ -10,13 +10,14 @@ const { underlayers, sides, surgery, adultFrom } = contract.chest;
  * `raise` how far it moves up the ribs, in metres, `gather` how far both sides move to the middle, `round` how much
  * the upper half fills, `press` the share of the depth that is pressed away and
  * `spread` how much wider that makes it. `free` is the share of the motion against
- * the trunk that is left, sideways, up and down, and forward.
+ * the trunk that is left, sideways, up and down, and forward, and `shows` how much of
+ * `chest.print` comes through: nothing where it is lined or pressed.
  */
 export const SUPPORT = Object.freeze({
-  bralette: { hold: .5, lift: .03, raise: .004, gather: .2, round: .1, press: 0, spread: 0, free: [.85, .8, .85] },
-  everyday: { hold: 1, lift: .2, raise: .014, gather: .8, round: .55, press: 0, spread: 0, free: [.68, .61, .7] },
-  sports: { hold: 1, lift: .12, raise: .011, gather: .5, round: .2, press: .2, spread: .07, free: [.44, .37, .42] },
-  binder: { hold: .8, lift: 0, raise: 0, gather: -.1, round: 0, press: .58, spread: .2, free: [.25, .2, .22] },
+  bralette: { hold: .5, lift: .03, raise: .004, gather: .2, round: .1, press: 0, spread: 0, free: [.85, .8, .85], shows: .35 },
+  everyday: { hold: 1, lift: .2, raise: .014, gather: .8, round: .55, press: 0, spread: 0, free: [.68, .61, .7], shows: 0 },
+  sports: { hold: 1, lift: .12, raise: .011, gather: .5, round: .2, press: .2, spread: .07, free: [.44, .37, .42], shows: 0 },
+  binder: { hold: .8, lift: 0, raise: 0, gather: -.1, round: 0, press: .58, spread: .2, free: [.25, .2, .22], shows: 0 },
 });
 if (underlayers.some(name => name !== 'none' && !SUPPORT[name])) throw new Error('An underlayer has no support');
 
@@ -46,9 +47,9 @@ export function readSurgery(chest = {}) {
   return out;
 }
 
-/** Refuse an underlayer and operations to an adult body whose recipe names a younger age. */
+/** Refuse an underlayer, operations and a print to an adult body whose recipe names a younger age. */
 export function adultFields({ chest, underlayer, age }) {
-  const [asked] = [underlayer !== undefined && 'underlayer', ...surgery.map(name => chest?.[name] !== undefined && 'chest.' + name)].filter(Boolean);
+  const [asked] = [underlayer !== undefined && 'underlayer', ...[...surgery, 'print'].map(name => chest?.[name] !== undefined && 'chest.' + name)].filter(Boolean);
   if (asked && age < adultFrom) throw new RangeError(asked + ' is for adult figures');
 }
 

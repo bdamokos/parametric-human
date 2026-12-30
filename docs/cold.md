@@ -31,6 +31,8 @@ Goose bumps show where light grazes the skin, on every skin tone. From further a
 
 A figure without the plugin, or one that has not been cold yet, has the same shader and the same buffers as before. The first cold pose measures the body once and adds 16 bytes to each vertex of the skin, 1 MB at `live`, the same ones that [sweat](sweat.md) and a [flush by region](skin.md#blood) use, and no texture. It needs the `live` [level](levels.md) or above.
 
+`chest.print` [rises further](chest.md#through-a-thin-top) in the cold.
+
 Cold skin is drawn in WebGL only. [Exported files](exports.md) and Blender renders show the skin as it is in the warm, and so do [baked people](crowd.md). The fingernails alone take their tint along, so pose the figure with `cold: 0` before you export it.
 
 ## Shivering

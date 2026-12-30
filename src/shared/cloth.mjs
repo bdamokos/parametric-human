@@ -166,7 +166,7 @@ export function registerMotion(figure, clothes) {
   const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
   // `dressed` says whether there is anything that folds or swings.
-  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), following, follow: level => finish(following(level)), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null };
+  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -272,7 +272,9 @@ export function registerMotion(figure, clothes) {
       }
     }
   }
-  // A solver can move the bones after the pose. Bring the clothes up to date.
+  // A solver can move the bones after the pose. Bring the clothes up to date. It
+  // runs quietly: a read halfway through would lay the clothes again and leave
+  // some of their folds in the cut.
   function* following(level) {
     driveHelpers();
     if (jointDriven()) return;
