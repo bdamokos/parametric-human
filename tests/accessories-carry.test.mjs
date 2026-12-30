@@ -6,9 +6,10 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createIdleLife, measureLegs } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, evaluateLocomotionPose, groundStairs, measureLegs, planFootsteps } from 'parametric-human/solvers';
+import { createMotionComposer } from 'parametric-human/solvers/composer';
 import { accessorySuite, poses, tried } from './support/catalog.mjs';
-import { crossingTest } from './support/clearance.mjs';
+import { crossingTest, firstCrossing } from './support/clearance.mjs';
 import { check } from './support/known.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -39,6 +40,23 @@ test('bags follow the side option and refuse an unknown side', () => {
   };
   assert.ok(centre('l') > .01 && centre('r') < -.01);
   assert.throws(() => assembleHuman(base, { accessories: [{ id: 'crossbody_bag', side: 'front' }] }), /side/);
+});
+
+test('switching the hip takes the strap over the opposite shoulder on both bags', () => {
+  const base = syntheticHuman();
+  for (const id of ['crossbody_bag', 'messenger_bag']) for (const side of [undefined, 'l', 'r', 'left', 'right']) {
+    const human = assembleHuman(base, { accessories: [side ? { id, side } : id] });
+    const sign = side?.startsWith('r') ? -1 : 1, p = new Vector3(), crest = new Vector3(0, -Infinity, 0);
+    const strap = bagMeshes(human).find(m => m.material.name === 'Accessory_' + id + '_strap');
+    for (let i = 0; i < strap.geometry.attributes.position.count; i++) {
+      strap.getVertexPosition(i, p);
+      if (p.y > crest.y) crest.copy(p);
+    }
+    const bag = bagMeshes(human).find(m => m.material.name.endsWith('_metal'));
+    bag.geometry.computeBoundingBox();
+    assert.ok(sign * bag.geometry.boundingBox.getCenter(p).x > 0 && sign * crest.x < 0, id + ' ' + side);
+    human.dispose();
+  }
 });
 
 test('a bag depends on the pose alone, not on the poses before it', () => {
@@ -94,6 +112,29 @@ test('a bag makes room for an arm little by little', () => {
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+for (const file of files) test(file + ' the raised thigh clears the crossbody bag on the way up stairs', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const side of ['l', 'r']) {
+    const human = assembleHuman(base, { level: 'live', wardrobe: ['long_sleeve', 'jeans', 'court_sneaker'], accessories: [{ id: 'crossbody_bag', side }] });
+    const { skeleton } = human, ground = groundStairs({ rise: .16, run: .3, count: 6, start: 1.6 });
+    const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4.5 }, ground, seed: 1 });
+    const composer = createMotionComposer(human, { locomotion: route });
+    const trousers = human.lod[0].filter(m => m.material.name === 'Garment_bottom');
+    const bag = bagMeshes(human);
+    assert.ok(trousers.length && bag.length);
+    const step = route.steps.filter(s => s.rise > .1 && s.side[0] === side)[1];
+    for (const share of [.55, .72, .9]) {
+      const time = step.lift + share * (step.land - step.lift);
+      if (share === .72) composer.pose(time);
+      else evaluateLocomotionPose(skeleton, route, time);
+      human.root.updateMatrixWorld(true);
+      const hit = firstCrossing(trousers, bag);
+      assert.ok(!hit, [side, time, hit?.meshB.material.name, hit?.point.toArray()].join(' '));
+    }
+    human.dispose();
+  }
+});
+
 for (const file of files) test(file + ' bag straps stay outside the trunk', async t => {
   const base = await loadHuman(join(folder, file));
   for (const identity of tried) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {

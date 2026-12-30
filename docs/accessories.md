@@ -280,7 +280,8 @@ Every colour option takes a Three.js colour.
 | `hairCover` | `cochlear_implant` | [How the hair falls over the transmitter](#with-hair). Choose `auto` (default), `over`, `mixed` or `exposed`. |
 | `coilColor` | `cochlear_implant` | Colour of the coil cover. Accepts the same [colours as the housing](#hearing-devices). |
 | `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
-| `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
+| `side` | `crossbody_bag`, `messenger_bag` | The wearer's hip. Choose `left` or `l` (default) for a strap over the right shoulder, `right` or `r` for the left shoulder. |
+| `side` | `document_bag` | `l` or `r`, the hip the bag hangs on |
 | `charm` | `crossbody_bag`, `messenger_bag` | `tag` or `ball`, on a short chain at the ring of the strap |
 | `strap` | `smart_watch` | `sport` or `milanese`. The woven steel loop takes no `color`. |
 | `face` | `smart_watch` | `digital` or `analog` |
@@ -303,7 +304,7 @@ const human = assembleHuman(base, {
     { id: 'smart_watch', case: 'graphite', metal: 'steel', strap: 'milanese', face: 'analog' },
     { id: 'running_watch', socket: 'wrist_r', color: '#26334a', accent: '#e2722e' },
     { id: 'solitaire_ring', stone: '#9fc4e8' },
-    { id: 'crossbody_bag', side: 'r' },
+    { id: 'crossbody_bag', side: 'right' },
   ],
 });
 ```
@@ -397,7 +398,9 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 | Skinned to the body and clothes | The hijab, necklaces except `collar`, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
 | Fitted again after every pose | Bags |
 
-Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`.
+Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. With settled clothing, `evaluateLocomotionPose` and the [motion composer](motion-composer.md) also fit the crossbody bag to the moving thigh as the wearer climbs stairs.
+
+After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`. For a bag the hook returns a generator. Run it to completion to apply the fit.
 
 Accessories never affect floor or seat contact. Hearing devices leave room for glasses. Other combinations can overlap, such as a watch and a bracelet on the same socket. Tight grips can bring neighbouring fingers into contact with a band.
 

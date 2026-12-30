@@ -83,6 +83,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/babies` | `assembleBaby`, `prepareBaby`, `babyOutfits`, `babyExpressions`, `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `BABY_MODES`, `BABY_MONTHS`, `survey`, `fitBabyInPram`, `evaluateBabyInPram`, `fitBabyInPushchair`, `planBabyHold`, `evaluateBabyHold`, `planBabySling`, `createCarrier`, `wearCarrier`, `evaluateBabySling`. Dressed babies from 3 to 12 months |
 | `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
 | `parametric-human/solvers/encounters` | `planHandshake`, `evaluateHandshake`, `planHandover`, `evaluateHandover`, `planGuiding`, `evaluateGuiding`. See [Two people together](docs/encounters.md) |
+| `parametric-human/solvers/recovery` | `planBalanceRecovery`, `sampleBalanceRecovery`, `evaluateBalanceRecovery`. See [Trips, slips, shoves and waits](docs/recovery.md) |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
@@ -130,7 +131,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/gestures-physio` | `PHYSIO_GESTURES`, `planGesture`. See [Yawns, coughs and other gestures](docs/gestures-physio.md) |
 | `parametric-human/solvers/doors` | `planDoor`, `evaluateDoor`. See [Doors](docs/doors.md) |
 | `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
-| `parametric-human/solvers/close-pose` | `planClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
+| `parametric-human/solvers/close-pose` | `planClosePose`, `prepareClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
 | `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
 | `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
@@ -530,7 +531,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
-3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
+3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |

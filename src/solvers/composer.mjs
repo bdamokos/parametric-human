@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { motionStates } from '../shared/cloth.mjs';
+import { motionStates, wornLevels } from '../shared/cloth.mjs';
 import { poseWalk } from './footstep-pose.mjs';
 import { armChain, gripTarget, solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { poseLeg, rigFor } from './locomotion-rig.mjs';
@@ -293,6 +293,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
     if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
+    if (walking) wornLevels.get(skeleton)?.afterWalk?.();
     return { ...frame, hands, solved, torso, head, gaze, pelvisShift, corridor: passage };
   }
 
