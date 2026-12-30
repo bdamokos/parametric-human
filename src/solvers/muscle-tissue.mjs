@@ -9,9 +9,9 @@
 // Zero base GLB changes and zero shader attribute, varying, or texture-unit additions.
 import { Float32BufferAttribute, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import {
-  baseGeometry, knownFigure, mountGeometry, releaseShared, shareGeometry, unmountGeometry,
+  baseGeometry, faces, knownFigure, mountGeometry, releaseShared, shareGeometry, unmountGeometry,
 } from '../shared/own-geometry.mjs';
-import { isAdult } from '../shared/pose-names.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { upload } from '../shared/upload.mjs';
 import { compressSoftTissue, sampleSoftTissue } from './soft-tissue.mjs';
 
@@ -1052,6 +1052,7 @@ export function createMuscleTissue(figure, options = {}) {
   let disposed = false;
 
   function clear() {
+    const worn = active.length > 0;
     for (const { mesh, geometry, box, sphere, culling, prevUpdate } of active.splice(0)) {
       if (prevUpdate) mesh.updateMatrixWorld = prevUpdate;
       unmountGeometry(geometry);
@@ -1061,6 +1062,8 @@ export function createMuscleTissue(figure, options = {}) {
         mesh.boundingSphere = sphere;
       }
     }
+    // A blink or a word since then was drawn on the layer that just came off.
+    if (worn && !figure.disposed) faces.get(figure)?.();
   }
 
   function apply(state = {}) {
