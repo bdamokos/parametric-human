@@ -144,7 +144,8 @@ function offSkin(body, seats, names) {
 }
 
 test('a burn goes with a chest that gives way and with sweat, whichever comes first', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
-  const base = await loadHuman(join(folder, 'female_base.glb')), recipe = { level: 'preview', skinHex: '#eac4ac', chest: { size: 1 }, wardrobe: ['basic_top', 'trousers'] };
+  // No top: under one, no skin that the chest moves is left to see.
+  const base = await loadHuman(join(folder, 'female_base.glb')), recipe = { level: 'preview', skinHex: '#eac4ac', chest: { size: 1 }, wardrobe: ['trousers'] };
   const human = assembleHuman(base, recipe, { plugins: [sunburn({ clothing: ['tank', 'shorts'] }), sweating()] }), body = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   const flakes = () => human.lod[0].filter(mesh => mesh.material.name === 'Skin_flakes'), points = () => flakes().map(({ geometry }) => geometry.attributes.position.array.slice());
   const program = () => {

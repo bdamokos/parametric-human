@@ -355,7 +355,7 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
     length: .001 * length * (.74 + .51 * random()) * (.42 + .58 * growth),
     lift: lift[0] + lift[1] * random(),
     width: (narrow + wide * random()) * finer * (.24 + .76 * growth),
-    front: (1 - smoothstep(spot.x, 13, 26)) * smoothstep(spot.z, -14, 2),
+    front: (1 - smoothstep(spot.x, 20, 36)) * smoothstep(spot.z, -14, 2),
     feather: hair.feather ?? 0,
     tone: shade * (.55 + .96 * random()), warm: 1, bend: 0, roll: 0,
   };
@@ -471,7 +471,7 @@ function bindHair(mesh, body, meta, profile, lod, grey, pigment, skin, lost, amo
   let at;
   function vertex(t, side, height, front) {
     point.copy(root).addScaledVector(along, t).addScaledVector(across, side).addScaledVector(normal, height);
-    // At the front of the mouth and chin, an expression can turn the skin
+    // Round the mouth and on the chin, an expression can turn the skin
     // sharply inwards. Let the tips brush over it instead of pointing back
     // through the lip or the gums. Leave the two root vertices on the skin.
     point.z += front * Math.max(0, root.z - point.z);
