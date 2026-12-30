@@ -247,7 +247,7 @@ export function hangSeat(figure, geometry, inset) {
     sit() { this.afterPose(); },
     lap(raise, flex, blends) {
       const live = position.array.slice(), taut = smoothstep(raise, 15, 75), heavy = smoothstep(raise, ...RAMP);
-      draw(() => taut, () => heavy, [raise, blends]);
+      draw(() => taut, () => heavy, [raise, blends, flex]);
       const shape = position.array.slice();
       position.array.set(live);
       return shape;
