@@ -439,6 +439,8 @@ export function registerMotion(figure, clothes) {
         if (step.done) return;
       }
     },
+    // Keep the clothes and the skin as they were cut. A first pose may bend both.
+    prepare: () => layers.prepare(),
     // A pose of a figure in the making, which `laying` takes up in short steps:
     // over and over from where it stands, until every fold of it is solved.
     * first(laying) {

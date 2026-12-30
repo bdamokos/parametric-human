@@ -2,6 +2,7 @@
 // impression through the layers together, fading it out at either edge.
 import { Line3, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { isAdult } from '../shared/grown.mjs';
 import { impressions, sample } from './contact-indent-mesh.mjs';
 
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
@@ -15,7 +16,7 @@ export function liftBelt(human) {
 
 export function pressBelt(human, width, bands) {
   const state = motionStates.get(human);
-  if (!state || human.meta.stage !== 'adult' || human.level.parts.motion === 'joints') return;
+  if (!state || !isAdult(human) || human.level.parts.motion === 'joints') return;
   const meshes = human.lod[state.level()].filter(m => m.skeleton === human.skeleton && /^Garment_(top|outerwear|bottom)/.test(m.material.name));
   if (!meshes.length) return;
   const cloth = state.belt ??= impressions(), surfaces = [], half = width / 2;

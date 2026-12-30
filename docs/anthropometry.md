@@ -334,7 +334,7 @@ vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody count
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, with estrogen more than with testosterone. These are our estimates.
 
-`face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep under a plainer lid, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). A `folded` eye is a little shorter and its lid plainer still. The amounts for these two are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
+`face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). The amounts are our estimate. People with `folded` eyes get [folds and lids of their own](#eyes-and-lids). Everybody keeps the full spread, so the groups overlap widely.The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -346,7 +346,7 @@ The colours of hair, beard and brows are those of youth, and [age](ageing.md) tu
 | Mouth | `lips`, `mouth_width`, `mouth_tilt`, `mouth_corners`, `mouth_projection` |
 | Kind of lips | `lip_balance` thin or full upper lip, `lip_bow` flat or peaked, `lip_seam` straight or curved |
 | Brow and eyes | `brow_ridge`, `brow_height`, `brow_tilt`, `eye_distance`, `eye_tilt`, `eye_opening`, `eye_width`, `eye_depth` |
-| Lids | `lid_crease`, `lid_hood` over the lid, `inner_fold` over the inner corner |
+| Lids | `lid_crease` from none to high, `lid_hood` over the crease, `inner_fold` over the inner corner |
 | Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap`, `brow_slant` with the outer ends low or high |
 | Ears | `ear_size`, `ear_angle` close to the head or standing out, `ear_lobe` |
 | Forehead | `forehead_slope`, `forehead_width` |
@@ -359,6 +359,49 @@ assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 16 mm wider over the ears and 26 mm longer at the back, or as much narrower and shorter, and its rear corners up to 13 mm fuller or flatter. The ears stay in place, so `fitPerson` gives each head its own length, breadth and circumference.
 
 `appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, raised brows or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .22 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
+
+### Eyes and lids
+
+![Nine pairs of adult eyes: almond, round, hooded, without a crease, with a low crease, upturned, downturned, deep set and prominent](media/eyes.webp)
+
+`eyes` in `face` names a shape, or several with their strengths from 0 to 1, which add up. A trait beside it wins. `contract.face.eyes` lists the traits behind each name. The names are for adults.
+
+```js
+assembleHuman(base, { face: { eyes: 'almond' } });
+assembleHuman(base, { face: { eyes: { single_lid: 1, upturned: .4 }, inner_fold: .6, nose_root: -.5 } });
+```
+
+| Name | The eye |
+| --- | --- |
+| `almond` | Long and narrow, outer corners slightly up |
+| `round` | Short and wide open |
+| `hooded` | Skin hangs over the crease, more towards the temple |
+| `single_lid` | A smooth, fuller upper lid without a crease |
+| `low_crease` | A crease close to the lashes |
+| `upturned`, `downturned` | Outer corners about 6° higher or lower than usual |
+| `deep_set` | Far back under a stronger brow, with a high crease |
+| `prominent` | Far forward under a flatter brow, with more of the lid in view |
+
+The skin of an adult upper lid folds where the traits say, and unfolds as the lid closes:
+
+- `lid_crease` runs from a high crease at 1 over a low one at -.5 to none at -1. The lower the crease, the more the upper lashes point down.
+- `lid_hood` above 0 is the hood of a healthy lid. The lid that sinks with [age](ageing.md) and the one that [hangs](optics.md#eyes-that-differ) come on top.
+- `inner_fold` draws skin of the upper lid down in front of the inner corner. It covers 1 mm at .3, 2 mm at .6 and 4 mm at 1, where the pink of the corner is hidden. Below 0 more of the corner shows.
+- `nose_root` at -1 puts the root of the nose 16 to 18 mm in front of the middle of the eyes.
+
+At level `crowd` the lids keep the outline of the base, while tilt, depth and distance of the eyes and the root of the nose still show.
+
+Women's eyes are 31 mm long, 9 mm open and tilted by 2° on the base, and men's 30 mm, 8 mm and 3°. Adults were measured at 25 to 33 mm, 8.5 to 11.5 mm and 5 to 7° in [Nigeria](https://doi.org/10.1159/000339800), [Australia](https://doi.org/10.1007/s10792-023-02669-3) and [Malaysia](https://doi.org/10.4103/1947-2714.101984).
+
+Sampled people get each of these traits by itself, so that people from one place do not share one eye:
+
+| | Share without a crease | From |
+| --- | --- | --- |
+| With `folded` eyes | 23% of women, 47% of men | [Lu et al. 2017](https://doi.org/10.1038/s41598-017-14829-4) counted lids without a crease on 19% of Chinese women and 41% of Chinese men in Malaysia. We share them out between people with and without the fold |
+| With a `broad` face alone | 10% of women, 28% of men | The same study |
+| Everybody else | 1% | Our estimate. The study found none among Malays |
+
+Inner folds run from a trace to a full one, and most lie between. How high the other creases lie, and how much hood there is, is our estimate.
 
 ### Uneven sides
 

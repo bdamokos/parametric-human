@@ -7,7 +7,7 @@ const { referenceHipHeight, referenceHeight } = contract.pose;
 
 /** Longer or shorter limbs, one shoulder above the other and a head that rests at an angle. */
 export const proportions = defineFeature({
-  id: 'proportions', fields: ['proportions', 'asymmetry.shoulders', 'asymmetry.head'],
+  id: 'proportions', fields: ['proportions', 'asymmetry.shoulders', 'asymmetry.head'], applies: () => true,
   * shape(parts, { meta, identity, recipe, own }, state) {
     const uneven = recipe.asymmetry ? readAsymmetry(recipe.asymmetry) : null;
     state.head = uneven?.head;

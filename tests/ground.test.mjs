@@ -10,6 +10,8 @@ import {
 } from 'parametric-human/solvers';
 import { loadHuman } from 'parametric-human/node';
 import { plainSole, readGround, restSole } from '../src/solvers/ground.mjs';
+import { rigFor } from '../src/solvers/locomotion-rig.mjs';
+import { rollPoint } from '../src/shared/sole-profile.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const legLength = .82, deg = 180 / Math.PI;
@@ -413,3 +415,53 @@ if (bases?.every(existsSync)) {
     }
   });
 }
+
+test('running strike and shoe roll retain ground contact through both transitions', async t => {
+  for (const [i, family] of ['female', 'male'].entries()) await t.test(family, async () => {
+    const human = assembleHuman(bases?.every(existsSync) ? await loadHuman(bases[i]) : syntheticHuman({ family }), { wardrobe: ['runner'] });
+    try {
+      const { skeleton } = human, rig = rigFor(skeleton), L = rig.legLength;
+      const speed = 3.5 * Math.sqrt(L / .82), height = .17;
+      const options = { skeleton, gait: 'auto', targetPos: { x: 8, z: 15 }, speed, ground: () => height };
+      const pose = (plan, t) => evaluateLocomotionPose(skeleton, plan, t);
+      for (const [strike, expected] of [['heel', 'heel'], ['midfoot', 'flat'], ['forefoot', 'ball'], [undefined, 'flat']]) {
+        const plan = planFootsteps({ ...options, strike });
+        const step = plan.steps[plan.steps.length >> 1];
+        const on = pose(plan, step.land).feet[step.side];
+        assert.equal(on.patch, expected);
+        assert.ok(on.planted && Math.abs(on.clearance) < 1e-10);
+        assert.equal(pose(plan, step.land - .0001).feet[step.side].planted, false);
+        assert.ok(pose(plan, step.takeoff).feet[step.side].planted);
+        assert.equal(pose(plan, step.takeoff + .0001).feet[step.side].planted, false);
+      }
+      const plan = planFootsteps({ ...options, strike: 'heel' });
+      const held = {};
+      const worldPoint = (foot, solePoint) => {
+        const [x, y, z] = rollPoint(solePoint, foot.pitch, foot.toeBend);
+        return new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), -foot.yaw).add(foot.ankle);
+      };
+      for (let frame = 0; frame / 60 < plan.duration; frame++) {
+        const time = frame / 60, p = pose(plan, time);
+        for (const f of Object.values(p.feet)) {
+          const leg = rig[f.side], h = held[f.side];
+          if (f.planted && h?.patch === 'flat' && f.patch === 'flat' && h.plant === f.plant) assert.ok(f.ankle.distanceTo(h.ankle) < 1e-8);
+          held[f.side] = f;
+          if (!leg.sole) continue;
+          let lowest, at;
+          for (const q of leg.under.points) {
+            const point = worldPoint(f, q);
+            if (!at || point.y < at.y) { lowest = q; at = point; }
+          }
+          assert.ok(at.y > height - .001, 'shoe sank through the floor at ' + time);
+          if (!f.planted) continue;
+          const next = pose(plan, time + .001).feet[f.side];
+          if (!next.planted || next.plant !== f.plant) continue;
+          const diff = worldPoint(next, lowest).sub(at);
+          assert.ok(Math.hypot(diff.x, diff.z) < .0015, 'contact slid at ' + time);
+          assert.ok(at.y < height + .014, 'shoe lost the floor at ' + time);
+        }
+      }
+      assert.throws(() => planFootsteps({ ...options, ground: groundSlope({ pitch: 8 }) }), /level ground/);
+    } finally { human.dispose(); }
+  });
+});

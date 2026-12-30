@@ -2,7 +2,7 @@
 
 Jets, drops, runs and puddles of water, juice, saliva, tears, mucus and blood, and the everyday reflexes that send some of them out. Use them for a drink that spills, a sneeze, first-aid training or a film. Everything is planned once and can then be read at any second, forwards or backwards. Units are metres, seconds and m³ (1 ml is 1e-6 m³).
 
-Liquids, bleeding, reflexes and injuries are for adult figures. Children, teenagers and babies refuse them with a `RangeError`.
+Liquids, bleeding, reflexes and injuries are for adult figures. Children, teenagers and babies refuse them with a `RangeError`: when you add the liquid to the figure, or to a clone or the base of one, and otherwise with the next `update` or picture.
 
 Nothing here touches the skin or its shader. The liquid has meshes of its own, and a figure without any costs the same as before.
 

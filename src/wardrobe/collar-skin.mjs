@@ -54,7 +54,10 @@ export function* smoothSkin(coat, geometry, neck, shoulder) {
       const joint = joints[4 * i + k];
       field.set(joint, (field.get(joint) ?? 0) + (1 - mix) * weights[4 * i + k]);
     }
-    const skin = [...field].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = skin.reduce((s, [, w]) => s + w, 0);
+    // Four joints fit. Take the share of the fifth off each, so that a joint
+    // fades out before another takes its place.
+    const all = [...field].sort((a, b) => b[1] - a[1]), rest = all[4]?.[1] ?? 0;
+    const skin = all.slice(0, 4).map(([joint, w]) => [joint, w - rest]), sum = skin.reduce((s, [, w]) => s + w, 0);
     for (let k = 0; k < 4; k++) {
       joints[4 * i + k] = skin[k]?.[0] ?? 0;
       weights[4 * i + k] = (skin[k]?.[1] ?? 0) / sum;

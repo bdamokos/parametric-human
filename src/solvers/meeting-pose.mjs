@@ -11,6 +11,7 @@ import { bagAt } from './bag.mjs';
 import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
+import { createPocketHands } from './pocket-hands.mjs';
 import { naturalSpeed } from './walker.mjs';
 import { planStance } from './ways-to-stand.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
@@ -369,6 +370,8 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
       }
     }
     const taken = aid && holdOn(human, track, t);
+    // The legs have moved the pocket since.
+    if (frame.handUse?.use === 'pocket') createPocketHands(human).apply();
     hands.pose(wait);
     // A look goes on top of the walk and of whatever the trunk does.
     if (minding) lookTo(human, facing, frame.pose, new Vector3(at.x, surfaceY + at.y + .8 * bag.record.size[1], at.z), minding, .8);

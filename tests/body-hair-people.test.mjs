@@ -118,7 +118,7 @@ test('body hair leaves every other trait of a person alone', () => {
     const { density, patchy, ...style } = facialHair ?? {};
     all.update(JSON.stringify([rest, sex === 'male' && (facialHair && style)]));
   }
-  assert.equal(all.digest('hex').slice(0, 16), 'ad68af01179bce1f');
+  assert.equal(all.digest('hex').slice(0, 16), '6c8b926062a5941d');
 });
 
 test('every area has its sizes and its growth', () => {

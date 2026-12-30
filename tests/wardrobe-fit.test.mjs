@@ -21,7 +21,7 @@ test('the polo turns close to the sides of the neck without cutting into it', { 
     const probes = [];
     for (const side of [-1, 1]) for (const a of [1.1, 1.4, 1.7, 2]) {
       const direction = new Vector3(side * Math.sin(a), 0, Math.cos(a));
-      probes.push(Array.from({ length: 24 }, (_, i) => ({
+      probes.push(Array.from({ length: 36 }, (_, i) => ({
         ray: new Ray(neck.clone().setY(neck.y - .012 + .002 * i), direction), skin: Infinity, cloth: Infinity,
       })));
     }
@@ -30,7 +30,7 @@ test('the polo turns close to the sides of the neck without cutting into it', { 
     const hit = new Vector3();
     for (const [layer, meshes] of Object.entries({ skin, cloth })) for (const mesh of meshes) {
       eachFace(mesh, (face, { min, max }) => {
-        if (max.y < neck.y - .012 || min.y > neck.y + .034) return;
+        if (max.y < neck.y - .012 || min.y > neck.y + .058) return;
         for (const profile of probes) for (const probe of profile) {
           const { ray } = probe;
           if (min.y <= ray.origin.y && max.y >= ray.origin.y && ray.intersectTriangle(...face, false, hit)) {

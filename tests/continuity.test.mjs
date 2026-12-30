@@ -13,6 +13,8 @@ import { followTrack, glance, towards } from 'parametric-human/crowd';
 import { assembleBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, fitBabyInPram, planBabyHold, planBabySling, wearCarrier } from 'parametric-human/babies';
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
+import { createPacketProp } from 'parametric-human/props/packets';
+import { planPacketOpening } from 'parametric-human/solvers/packets';
 import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
@@ -30,6 +32,8 @@ import {
   samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { FLOOR_POSTURES, FLOOR_SUPPORTS, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
+import { createTransitionSolver } from 'parametric-human/solvers/transition';
+import { clampedMinJerkWave, createCyclicalDriver } from 'parametric-human/solvers/cyclical';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
 import { random, twister, utter } from './support/speech.mjs';
@@ -207,6 +211,19 @@ test('strokes on a phone are continuous', () => {
     const { taps, openAngle } = samplePhoneGesture(t, options);
     return { openAngle, ...Object.fromEntries(Object.entries(taps).flatMap(([side, tap]) => ['u', 'v', 'lift'].map(key => [side + ' ' + key, tap[key] ?? 0]))) };
   }, { to: 3 });
+});
+
+test('a failed tug, change of grip and tear at the teeth have no jump on a backwards seek', { skip: !process.env.HUMAN_BASES }, async t => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { level: 'crowd' });
+  const plan = planPacketOpening(figure, { difficulty: .9, tryHandsFirst: true }), prop = createPacketProp(plan.packet);
+  t.after(() => { prop.dispose(); figure.dispose(); });
+  const strip = prop.root.getObjectByName('front_strip');
+  const moved = posing(figure)(t => prop.apply(plan.sample(t)));
+  smooth('opening a packet', t => {
+    const body = moved(t);
+    const corner = new Vector3().fromBufferAttribute(strip.geometry.attributes.position, 0);
+    return { ...body, foil: strip.localToWorld(corner) };
+  }, { to: plan.duration, step: 1 / 30, ...daily });
 });
 
 // The grip needs the skin of real fingertips.
@@ -456,23 +473,55 @@ test('shivering is continuous', () => {
   smooth('shivering', posed(t => human.setPose(shiver({ surfaceY: 0, joints: { elbow_l: { flex: 70 } } }, t, { seed: 5, level: 1 }))), { to: 12, step: 1 / 30, ...daily });
 });
 
+test('constrained keyframe transitions and cyclical waves are continuous', () => {
+  const from = { surfaceY: 0, joints: { spine: { lean: 12 }, hip_l: { raise: 75 }, hip_r: { raise: 75 }, knee_l: { flex: 80 }, knee_r: { flex: 80 } } };
+  const to = { surfaceY: 0, joints: { spine: { lean: 0 }, shoulder_l: { raise: 40 }, elbow_l: { flex: 50 } } };
+  human.setPose(from);
+  const footL = human.bones.foot_l.getWorldPosition(new Vector3());
+  const footR = human.bones.foot_r.getWorldPosition(new Vector3());
+  const transition = createTransitionSolver(human, {
+    from, to, duration: 2,
+    pins: [{ site: 'foot_l', target: footL }, { site: 'foot_r', target: footR }],
+  });
+  smooth('transition', posed(t => transition.sample(t)), { to: transition.duration, step: 1 / 30, ...touching });
+  smooth('cyclical wave', t => { const w = clampedMinJerkWave(t * 0.5, { duty: 0.45, dwellTop: 0.05 }); return { value: w.value, velocity: w.velocity }; }, { to: 4, step: 1 / 60, fastest: { value: 12, velocity: 80 } });
+  const driver = createCyclicalDriver({ preset: 'squat', followers: { head: { type: 'scalar', frequency: 3, dampingRatio: 0.85, gain: 0.25 } } });
+  let prevT = 0;
+  const frames = new Map();
+  const sampleDriver = t => {
+    const key = Math.round(t * 10000);
+    if (!frames.has(key)) {
+      driver.reset();
+      const steps = Math.max(1, Math.round(t * 60));
+      let f = driver.step(0);
+      for (let i = 0; i < steps; i++) f = driver.step(t / steps);
+      frames.set(key, { value: f.value, head: f.followers.head.value, chest: f.breath.chest });
+    }
+    prevT = t;
+    return frames.get(key);
+  };
+  smooth('cyclical driver', sampleDriver, { to: 2, step: 1 / 30, fastest: { value: 12, head: 10, chest: 0.2 } });
+  assert.ok(prevT >= 0);
+});
+
 // For every entry of the package that can move something.
 test('every export is checked for continuity or has a reason not to be', async () => {
   const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|teenagers|babies|props|crowd|export)\b/.test(entry));
   const exported = Object.assign({}, ...await Promise.all(entries.map(entry => import('parametric-human' + entry.slice(1)))));
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
-    'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion solveChestMotion stepBloodFlow stepBreathing',
+    'goes on from the frame before, with tests of its own': 'coupleBreathPhase createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion createTriplePoleFilter solveChestMotion stepBloodFlow stepBreathing stepExactSpring stepExactSpringQuat stepExactSpringVec3 stepTriplePole',
     'models breath recovery, with continuity checked in breathing.test.mjs': 'planRecovery sampleRecovery',
     'moves a built figure, habits.test.mjs and sitting-varieties.test.mjs check it': 'planDeskWork planHabit planLounging',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createDockingSolver createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveDocking solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
+    'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
     'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
-    'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
-      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
+    'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clampSwingTwist clavicleDelta composeSiteFrame compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs minJerk minJerkDerivative minJerkSecondDerivative motionPath movingGeometry partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor readSiteFrame relativeSiteError saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle swingTwistDecompose typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `createDoor readDoor babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createDesk createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };

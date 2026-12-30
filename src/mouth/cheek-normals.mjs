@@ -109,7 +109,9 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
   const raw = new Float32Array(3 * all.length), unit = new Float32Array(3 * all.length), lens = new Float32Array(all.length);
   const activeArr = Int32Array.from(active), maskArr = Float32Array.from(masks), sideArr = Int8Array.from(sides);
   const cheek = shade && all.map(i => shade.get(i));
-  let dirty = false;
+  // Buffers without a smile. A layer may give the mesh a copy that has one.
+  const calm = new WeakSet();
+  let smiled = false;
 
   return {
     update(weights) {
@@ -120,7 +122,7 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
       const out = mesh.geometry.attributes.normal, arr = out.array;
 
       if (sL <= 0 && sR <= 0) {
-        if (!dirty) return;
+        if (!smiled || calm.has(out)) return;
         let first = Infinity, last = -1;
         for (let a = 0; a < activeArr.length; a++) {
           const i = 3 * activeArr[a], k = 3 * a;
@@ -133,7 +135,7 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
           }
         }
         if (last >= 0) upload(out, [[first, last - first]]);
-        dirty = false;
+        calm.add(out);
         return;
       }
 
@@ -195,7 +197,8 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
         }
       }
       if (last >= 0) upload(out, [[first, last - first]]);
-      dirty = true;
+      calm.delete(out);
+      smiled = true;
     },
   };
 }

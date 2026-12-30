@@ -3,6 +3,8 @@
 // with one foot down. A function of time. Metres, seconds; radians, but degrees in
 // options and pose entries. Method and sources: docs/vehicles.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
+import { EARTH_GRAVITY, weightOf } from '../shared/gravity.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { barFrame, leverAt, readEScooter } from '../shared/vehicle.mjs';
 import { barTurn, fitBar, onBar } from './bar-grip.mjs';
@@ -13,7 +15,7 @@ import { rigFor } from './locomotion-rig.mjs';
 import { blur, above } from './push-plan.mjs';
 import { table } from './rolling.mjs';
 
-const G = 9.81, HZ = 120;
+const HZ = 120;
 const ramp = (t, a, b) => b > a ? smooth((t - a) / (b - a)) : Number(t >= b);
 // Where the middle of each foot is on the deck, and how far its toes turn out.
 const STAND = { front: { z: .115, yaw: 16 }, rear: { z: -.155, yaw: 40 } };
@@ -26,7 +28,8 @@ const SET = .055;
 // A kick: the foot lands so far ahead of the middle of the deck, and so far to its
 // side. It drives for `drive` seconds at most, along `reach` of ground.
 const KICK = { ahead: .14, aside: .062, drive: .44, reach: .66, lift: .075, swing: .52 };
-// How hard the motor pulls and the brakes hold, and what rolling costs, in m/s².
+// How hard the motor pulls and the brakes hold, and what rolling costs, in m/s²
+// on Earth. With less weight on it a tyre or a shoe grips the road less.
 const PULL = 1.1, BRAKE = 1.7, ROLL = .12;
 // The pelvis on its knees, for bumps: cycles per second and damping.
 const KNEE = { rate: 2 * Math.PI * 1.5, damping: .55 };
@@ -36,7 +39,7 @@ const KNEE = { rate: 2 * Math.PI * 1.5, damping: .55 };
 export function fitScooterRider(human, options = {}, { front = 'left' } = {}) {
   if (!sides.includes(front)) throw RangeError('Expected left or right as the foot in front');
   const scooter = readEScooter(options);
-  if (human?.meta?.stage !== 'adult') throw new RangeError('Riding an e-scooter is for adult figures only');
+  adultsOnly(human, 'Riding an e-scooter');
   const rig = rigFor(human.skeleton), { bones, skeleton } = human, rear = front === 'left' ? 'right' : 'left';
   human.setPose({});
   const middle = () => at(bones.thigh_l).add(at(bones.thigh_r)).multiplyScalar(.5), rider = { human, scooter, rig, scale: rig.scale, front, rear, k: sign(rear), high: middle().y, soles: Object.fromEntries(sides.map(s => [s, shoe(rig[s])])) };
@@ -99,6 +102,8 @@ function poseRider(rider, { hips, yaw, lean, side, twist, head, feet, list = 0, 
 export function planScooterRide(rider, options = {}) {
   expectOptions(options, ['duration', 'speed', 'cruise', 'throttle', 'pushes', 'turns', 'bumps', 'brake', 'position', 'yaw'], 'option for a ride');
   const { duration = 6, speed = 4.5, cruise = speed || 4.5, pushes = [], throttle = speed ? 0 : (pushes.at(-1) ?? .2) + .5, turns = [], bumps = [], brake, position = {}, yaw = 0 } = options, { scooter, k, scale } = rider;
+  const g = weightOf(rider.human), heavy = g / EARTH_GRAVITY, grip = Math.min(1, heavy);
+  if (!g) throw RangeError('A scooter needs gravity that holds it on the road');
   expectNumbers({ duration, speed, cruise, throttle, yaw }, 'the ride');
   if (!(duration > 0 && duration <= 600) || speed < 0 || speed > 8.5 || cruise < 0 || cruise > 8.5) throw RangeError('Expected a duration of up to 600 s and a speed from 0 to 8.5 m/s');
   for (const p of pushes) if (!(p >= .3 || !speed && p >= 0)) throw RangeError('The first push needs .3 s before it');
@@ -109,13 +114,13 @@ export function planScooterRide(rider, options = {}) {
   for (let i = 0; i < n; i++) {
     const t = i * dt;
     v.push(now); s.push(gone);
-    let a = now > .02 ? -ROLL : 0;
+    let a = now > .02 ? -ROLL * heavy : 0;
     for (const kick of kicks) if (t >= kick.time && kick.end === undefined) {
       kick.way ??= gone;
-      if (t - kick.time >= KICK.drive || gone - kick.way >= KICK.reach * scale) { kick.end = t; kick.far = gone - kick.way; } else a += (now < .4 ? 2.6 : 3) * Math.sin(Math.PI * clamp((t - kick.time) / KICK.drive, 0, 1));
+      if (t - kick.time >= KICK.drive || gone - kick.way >= KICK.reach * scale) { kick.end = t; kick.far = gone - kick.way; } else a += grip * (now < .4 ? 2.6 : 3) * Math.sin(Math.PI * clamp((t - kick.time) / KICK.drive, 0, 1));
     }
-    if (t >= throttle && !(brake && t >= brake.time) && now < cruise) a = Math.min(PULL * ramp(t, throttle, throttle + .5), 3 * (cruise - now));
-    if (brake && t >= brake.time && now > (brake.to ?? 0)) a = -BRAKE * ramp(t, brake.time, brake.time + .3) * Math.min(1, .25 + (now - (brake.to ?? 0)) / .8);
+    if (t >= throttle && !(brake && t >= brake.time) && now < cruise) a = Math.min(grip * PULL * ramp(t, throttle, throttle + .5), 3 * (cruise - now));
+    if (brake && t >= brake.time && now > (brake.to ?? 0)) a = -grip * BRAKE * ramp(t, brake.time, brake.time + .3) * Math.min(1, .25 + (now - (brake.to ?? 0)) / .8);
     now = Math.max(brake && t >= brake.time ? brake.to ?? 0 : 0, now + a * dt);
     if (brake && t >= brake.time && now < .03 && !brake.to) now = 0;
     gone += now * dt;
@@ -123,7 +128,7 @@ export function planScooterRide(rider, options = {}) {
   for (const kick of kicks) if (kick.end === undefined) throw RangeError(`The push at ${kick.time} s does not end within the ride`);
   const bend = t => turns.reduce((sum, { time, seconds = 2, radius }) => sum + ramp(t, time, time + .7) * (1 - ramp(t, time + seconds, time + seconds + .7)) / radius, 0);
   for (const { radius } of turns) if (!(Math.abs(radius) >= 1.2)) throw RangeError('Expected a radius of at least 1.2 m');
-  const curve = v.map((_, i) => bend(i * dt)), fall = curve.map((c, i) => Math.atan(v[i] ** 2 * c / G));
+  const curve = v.map((_, i) => bend(i * dt)), fall = curve.map((c, i) => Math.atan(v[i] ** 2 * c / g));
   if (Math.max(...fall.map(Math.abs)) > 27 * degree) throw RangeError('This bend is too tight for this speed: the scooter would lean by more than 27°');
   const x = [], z = [], turn = [];
   let [px, pz, angle] = [position.x ?? 0, position.z ?? 0, yaw];
@@ -138,7 +143,7 @@ export function planScooterRide(rider, options = {}) {
     vy += a * dt; y += vy * dt;
     // The trunk leans into the pull of the motor and back against the brake.
     const pull = i && i < n - 1 ? (v[i + 1] - v[i - 1]) / (2 * dt) : 0;
-    vl += (-81 * (lean - clamp(pull, -2.4, 2.4) / G) - 2 * .8 * 9 * vl) * dt; lean += vl * dt;
+    vl += (-81 * (lean - clamp(pull, -2.4, 2.4) / g) - 2 * .8 * 9 * vl) * dt; lean += vl * dt;
   }
   const read = Object.fromEntries(Object.entries({ x, z, turn, fall: blur(fall, 14), curve: blur(curve, 8), way: s, speed: v, heave, tilt, ride, push }).map(([key, list]) => [key, table(list, dt)]));
   const plan = { rider, duration, options, read, kicks, brake, rest: [] };
@@ -223,6 +228,7 @@ function lowering(plan, t) {
 export function evaluateScooterRide(rider, plan, seconds) {
   if (!Number.isFinite(seconds)) throw TypeError('Expected time in seconds');
   if (plan.rider !== rider) throw RangeError('This plan was made for another rider');
+  adultsOnly(rider.human, 'Riding an e-scooter');
   const { human, scooter, front, rear, k, deck, hip } = rider, { bones, skeleton } = human, { read, options: { brake } } = plan, t = clamp(seconds, 0, plan.duration), place = placeAt(plan, t), roll = read.fall(t), base = scooter.wheels.front - scooter.wheels.rear, curve = read.curve(t), speed = read.speed(t);
   // The bar turns by what the bend asks for, and never holds quite still.
   const steer = Math.atan(base * curve) / Math.cos(scooter.stem.rake * degree) + .012 * Math.sin(2.1 * t) * Math.exp(-speed / 3) * ramp(speed, 0, .8);

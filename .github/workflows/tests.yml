@@ -1,7 +1,7 @@
 # The tests, on figures that this workflow builds from public sources. See docs/testing.md.
 #   main            what the change can break: all other tests passed before on the same code
+#   tag v*          as on main: after a green run there, only the tests whose passes are never kept
 #   pull request    every test; if it changes documents alone, as on main
-#   tag v*          every test
 #   by hand         as on main, or every test, also with the wide sweeps
 name: Tests
 on:
@@ -35,7 +35,7 @@ jobs:
         with: { fetch-depth: 2 }
       - id: key
         name: What the figures are built from, and how much to run
-        env: { EVENT: "${{ github.event_name }}", FULL: "${{ inputs.full }}", SWEEP: "${{ inputs.sweep }}", REF: "${{ github.ref }}" }
+        env: { EVENT: "${{ github.event_name }}", FULL: "${{ inputs.full }}", SWEEP: "${{ inputs.sweep }}" }
         run: |
           sum="$({ git ls-files -s blender .github/actions/figures .github/blender.sh .github/figures.sh src/children/survey-data.mjs src/babies/survey-data.mjs; jq -c '.schema, .asset, .families, .targets, .skeleton' contract.json; } | sha256sum | cut -c1-16)"
           echo "figures=figures-$sum" >> "$GITHUB_OUTPUT"
@@ -43,7 +43,7 @@ jobs:
           runner="$(git ls-files -s scripts/test.mjs scripts/test package-lock.json .github/actions/ready .github/libraries.sh | sha256sum | cut -c1-16)"
           echo "passes=passes-$sum-$runner-" >> "$GITHUB_OUTPUT"
           words= sweep=false
-          if [ "$FULL" = true ] || [[ "$REF" = refs/tags/* ]]; then words=--fresh; fi
+          if [ "$FULL" = true ]; then words=--fresh; fi
           if [ "$SWEEP" = true ]; then words=--fresh sweep=true; fi
           if [ "$EVENT" = pull_request ] && git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then words=--fresh; fi
           printf 'words=%s\nsweep=%s\n' "$words" "$sweep" >> "$GITHUB_OUTPUT"
