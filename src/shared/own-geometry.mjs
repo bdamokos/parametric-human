@@ -60,6 +60,11 @@ export function baseGeometry(geometry) {
   return geometry;
 }
 
+// What a mesh falls back on as the layers above come off, from the top down.
+export function* geometriesBelow(geometry) {
+  while (layers.has(geometry)) yield geometry = layers.get(geometry).source;
+}
+
 export function mountGeometry(mesh, geometry, source, refresh) {
   let layer = layers.get(geometry);
   if (!layer) {

@@ -9,7 +9,7 @@ import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, groundCobbles, planFootsteps } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, groundCobbles, planFootsteps, planSitting } from 'parametric-human/solvers';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
 import { readBareFeet } from '../src/shared/bare-feet.mjs';
 import { poseLeg, rigFor } from '../src/solvers/locomotion-rig.mjs';
@@ -351,6 +351,18 @@ test('nails stay on their toes, off the floor', { skip }, async () => {
     assert.ok(lowest(foot.points(at)) > -.02, name + ': a nail goes into the floor');
   }
   solver.dispose();
+  figure.dispose();
+});
+
+// Sitting adds targets for the chest to a skin that the solver has laid its own copy
+// over. The mesh kept their names when that copy went, and drawing the face again failed.
+test('a woman who has sat down keeps every target when the solver of her feet goes', { skip }, async () => {
+  const figure = await standing('female', {}, { level: 'live' }), solver = createFootBiomechanics(figure), names = () => Object.keys(skinOf(figure).morphTargetDictionary).length, before = names();
+  figure.setPose(planSitting(figure, { seed: 12, seat: .46 }).pose);
+  solver.update();
+  assert.ok(names() > before, 'sitting no longer adds targets');
+  solver.dispose();
+  for (const mesh of figure.lod.flat()) for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) assert.ok(mesh.geometry.morphAttributes.position[k], mesh.name + ' lost ' + name);
   figure.dispose();
 });
 

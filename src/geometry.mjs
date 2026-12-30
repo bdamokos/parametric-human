@@ -1,4 +1,4 @@
-import { releaseShared, shareGeometry } from './shared/own-geometry.mjs';
+import { geometriesBelow, releaseShared, shareGeometry } from './shared/own-geometry.mjs';
 
 export { releaseShared, shareGeometry };
 
@@ -112,6 +112,11 @@ export function attachTargets(mesh, targets, source, own) {
     names[name] = from + k;
     influences[from + k] ??= 0;
   });
-  geometry.morphTargetsRelative = true;
-  geometry.morphAttributes = next;
+  // The mesh keeps listing these targets when a layer comes off, so the
+  // geometry that comes out below needs them too.
+  for (const each of [geometry, ...geometriesBelow(geometry)]) {
+    if (each === source) break;
+    each.morphTargetsRelative = true;
+    each.morphAttributes = next;
+  }
 }
