@@ -447,7 +447,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * rise;
-      if (gathered) shift[q] = -near * (rounded ? inward * max(-1, min(1, (points[q] - centre) / corner)) : GATHER * gathered * (points[q] - centre));
+      // The lining stays where it is, or it would run into the teeth beside the opening.
+      if (gathered) shift[q] = -near * (rounded ? inward * smooth(-12, 0, d[v]) * max(-1, min(1, (points[q] - centre) / corner)) : GATHER * gathered * (points[q] - centre));
     }
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
