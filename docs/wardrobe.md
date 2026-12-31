@@ -191,7 +191,7 @@ For continuous movement, [step a garment controller after posing](drape.md#anima
 
 [`cutGarment`](../CONTRACT.md#garments) fits a cut to each body LOD. At the waist the cuts share edge weights. `ease` adds room between seams before smoothing, in metres (default 0). The result includes `depth` per body vertex and `inset` per garment vertex.
 
-Use `fittedPositions` to measure the wearer, `transferSkin` to interpolate weights and `bindGarment` to include the mesh in support measurements. `hideCovered` removes fully covered triangles from the figure’s index. At hems, pass `{ tuck: i => metres }` as its third argument to move covered vertices inward along their normals. Subsequent garments still fit to the original surface. Disposal restores the body geometry.
+Use `fittedPositions` to measure the wearer, `transferSkin` to interpolate weights and `bindGarment` to include the mesh in support measurements. At a deeply bent knee a bound garment also follows the flesh below it: in full up to 2 cm over the skin, less up to 5 cm. It does so on a copy, so your geometry stays as it is. `hideCovered` removes fully covered triangles from the figure’s index. At hems, pass `{ tuck: i => metres }` as its third argument to move covered vertices inward along their normals. Subsequent garments still fit to the original surface. Disposal restores the body geometry.
 
 ## Checking the fit
 
