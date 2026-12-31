@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Bone, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { solveHandChain } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, planFootsteps, solveHandChain } from 'parametric-human/solvers';
 import {
   MUSCLE_GROUPS,
   createMuscleTissue,
@@ -187,6 +187,35 @@ test('muscle tension responds anatomically to pose, load, build and seated state
   assert.equal(manual.right.triceps, 0.5);
   assert.throws(() => sampleMuscleTension(athletic.skeleton, { load: 1.5 }));
   assert.throws(() => sampleMuscleTension(athletic.skeleton, { bodyFat: -0.1 }));
+});
+
+test('calves and thighs tense in the leg that works', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), both = joints => ({ joints: Object.fromEntries(Object.entries(joints).flatMap(([name, angles]) => [[name + '_l', angles], [name + '_r', angles]])) });
+  const legs = joints => { human.setPose(both(joints)); return sampleMuscleTension(human.skeleton).left; };
+  assert.ok(legs({ ankle: { flex: 35 } }).gastrocnemius > .8, 'on tiptoe');
+  assert.equal(legs({ ankle: { flex: -35 } }).gastrocnemius, 0, 'on the heels');
+  assert.ok(legs({ hip: { raise: 95 }, knee: { flex: 110 }, ankle: { flex: -20 } }).quadriceps > .5, 'in a deep squat');
+  assert.equal(legs({ hip: { raise: 90 }, knee: { flex: 90 } }).quadriceps, 0, 'on a chair');
+
+  const knees = legs({ hip: { raise: 55 }, knee: { flex: 100 } }).quadriceps;
+  human.root.rotation.x = -Math.PI / 2;
+  human.root.updateMatrixWorld(true);
+  assert.ok(knees > .3 && sampleMuscleTension(human.skeleton).left.quadriceps === 0, 'on the back with the knees up');
+  human.root.rotation.x = 0;
+
+  // In a walk the calf pushes the heel off the floor, and the thigh lets the shin swing.
+  human.setPose({});
+  const walk = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, seed: 1 }), most = { push: 0, swing: 0, thigh: 0 };
+  for (let t = 0; t < walk.duration; t += 1 / 30) {
+    evaluateLocomotionPose(human.skeleton, walk, t);
+    human.root.updateMatrixWorld(true);
+    const { gastrocnemius, quadriceps } = sampleMuscleTension(human.skeleton).left, at = name => new Vector3().setFromMatrixPosition(human.bones[name + '_l'].matrixWorld);
+    const knee = at('calf').sub(at('thigh')).angleTo(at('foot').sub(at('calf'))) / DEG, phase = knee > 55 ? 'swing' : 'push';
+    most[phase] = Math.max(most[phase], gastrocnemius);
+    most.thigh = Math.max(most.thigh, quadriceps);
+  }
+  assert.ok(most.push > .5 && most.swing < .05 && most.thigh < .05, JSON.stringify(most));
+  human.dispose();
 });
 
 test('distributeForearmTwist drives optional lowerarm_twist_01/02 bones when present', t => {

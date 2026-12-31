@@ -8,6 +8,10 @@ Clothes and accessories:
 - Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
 - Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
 
+Skin, faces and bodies:
+
+- [Calves tense](docs/muscle-tissue.md) on tiptoe and as a heel leaves the floor, where they stayed flat, and thighs tense in a deep squat and on stairs, no longer in the leg that swings (`sampleMuscleTension`, `createMuscleTissue`).
+
 ## 0.3.5 (1 January 2027)
 
 Everyday life:
