@@ -140,7 +140,8 @@ export function createShortTails(human, legs, skinOf, below = null) {
     near.set(p.x - x, p.y - y, p.z - z);
     dir.set(nx, ny, nz);
     const out = near.dot(dir), by = BETWEEN + below.standsOut(m) - out;
-    return by > 0 && out > -CAUGHT && near.lengthSq() - out * out < OFF * OFF && dir.dot(way) > 0 ? by : 0;
+    // The lap is always under the coat, also of somebody who leans so far that it hangs towards that.
+    return by > 0 && out > -CAUGHT && near.lengthSq() - out * out < OFF * OFF ? by * ease(Math.max(dir.dot(way), dir.y - .3), -.05, .1) : 0;
   }
   // How a point gets out of this leg: across it, the way the cloth hangs, or
   // straight out where that is along the leg.
@@ -171,18 +172,20 @@ export function createShortTails(human, legs, skinOf, below = null) {
         const ways = next.slice();
         move.fill(0);
         // First in broad folds, then what of a leg still shows.
-        PASSES.forEach((passes, stage) => {
+        // On a net at last each stitch by itself, out of a leg and then out of the net: it
+        // lies in small hollows that broad folds pass over.
+        (below ? [...PASSES, 1, 0, 0] : PASSES).forEach((passes, stage) => {
           add.fill(0);
           for (const n of ids) {
             p.set(now[3 * n] + move[3 * n], now[3 * n + 1] + move[3 * n + 1], now[3 * n + 2] + move[3 * n + 2]);
             way.fromArray(ways, 3 * n);
             let most = 0;
             for (const rod of legs.rods) {
-              const far = rod.leg ? through(rod, 3 * stage + .5) : 0;
+              const far = rod.leg ? through(rod, 3 * Math.min(stage, PASSES.length - 1) + .5) : 0;
               if (far > most) dir.multiplyScalar(Math.min(most = far, FAR) * loose[n]).toArray(add, 3 * n);
             }
             const far = below ? off(home[n]) : 0;
-            if (far > most) dir.multiplyScalar(far * loose[n]).toArray(add, 3 * n);
+            if (far > most) dir.multiplyScalar(far * (stage < PASSES.length ? loose[n] : Math.min(1, 3 * loose[n]))).toArray(add, 3 * n);
           }
           for (let pass = stage ? 1 : 0; pass <= passes; pass++) spread(!pass);
           for (let k = 0; k < 3 * count; k++) move[k] += add[k];
