@@ -179,9 +179,22 @@ function placeOf(plan, skeleton, rig, t) {
     if (plan.rises) ankle.y += plan.rises[side](t);
     // The toes of a foot in the air hang down, and no longer so as it meets the ground.
     const free = planted || !plan.hang ? 0 : Math.max(0, ankle.y - (route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(leg, pitch, bend).height);
-    now[side] = { ...foot, planted, pitch: pitch - (free && Math.min(plan.hang[side](t) * begun(plan, t), free / .18)), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
+    now[side] = { ...foot, planted, flies: planted ? 0 : fliesAt(route, side, clock), pitch: pitch - (free && Math.min(plan.hang[side](t) * begun(plan, t), free / .18)), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
   return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, waits, alarm: read.alarm(t) };
+}
+
+// How far a foot is from the floor in time: 0 as it leaves and lands, 1 in between.
+function fliesAt({ steps }, side, clock) {
+  const step = steps.find(s => s.side === side && clock > s.lift && clock < s.land), quarter = step && (step.land - step.lift) / 4;
+  return step ? smooth((clock - step.lift) / quarter) * smooth((step.land - clock) / quarter) : 0;
+}
+// The hips come down by `down`. They do so for a foot that stands. One that is in the air stays within the reach of its leg, softly from `NEAR` of it on.
+const NEAR = .95;
+function lower({ a, b }, foot, down) {
+  foot.hip.y -= down;
+  const { hip, ankle, before, flies } = foot, most = .9975 * (a + b), from = Math.min(most - .002, Math.max(NEAR * most, before.hip.distanceTo(before.ankle))), way = ankle.clone().sub(hip), far = way.length();
+  if (flies && far > from) ankle.addScaledVector(way, flies * ((from + (most - from) * Math.tanh((far - from) / (most - from))) / far - 1));
 }
 
 // How much higher or lower than in the walk each foot is over time. In the air it
@@ -257,7 +270,7 @@ function settle(plan, skeleton, rig, slips) {
     }
   }
   plan.heel = Object.fromEntries(sides.map(side => [side, table(calm(heels[side], 4), step)]));
-  const need = Array.from({ length: count }, (_, i) => { if (i < from) return 0; const { feet } = placeOf(plan, skeleton, rig, i * step); return Math.max(...sides.map(side => more(rig[side], feet[side]))); });
+  const need = Array.from({ length: count }, (_, i) => { if (i < from) return 0; const { feet } = placeOf(plan, skeleton, rig, i * step); return Math.max(...sides.map(side => (1 - feet[side].flies) * more(rig[side], feet[side]))); });
   plan.drop = table(calm(widest(need)), step);
   // With the hips that low the shin leans further than an ankle bends, so the
   // heel comes up some more. The toes of a foot in the air hang down as far as
@@ -296,7 +309,7 @@ function untangle(plan, skeleton, rig, from, count, step, calm) {
   const { turns, clear, far, fast } = PASS, n = turns.length, zero = turns.indexOf(0), room = clear * rig.legLength, lists = { left: Array(count).fill(0), right: Array(count).fill(0) }, frames = [];
   for (let i = Math.max(0, from); i < count; i++) {
     const t = i * step, { p, feet } = placeOf(plan, skeleton, rig, t), down = plan.drop(t) * begun(plan, t) + GIVE * rig.legLength * plan.read.low(t);
-    for (const side of sides) feet[side].hip.y -= down;
+    for (const side of sides) lower(rig[side], feet[side], down);
     const [left, right] = sides.map(side => angle => legOf(rig[side], feet[side], p.yaw - sign(side) * angle)), gap = between(left(0), right(0));
     // The legs of a runner go by closer than that anyway.
     const near = gap > room + .02 ? room : Math.min(room, between(...sides.map(side => legOf(rig[side], { ...feet[side], ...feet[side].before }, p.yaw))) - .004);
@@ -374,7 +387,7 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   center.y -= down;
   pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, tip(lean, HIPS).multiply(hipshot(waits, p.yaw, 1)).multiply(stands ? aim(pelvis).slerp(rests(stands.pelvis), still) : aim(pelvis)));
-  for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * plan.knee[side](time) * begun(plan, time)); }
+  for (const side of sides) { lower(rig[side], feet[side], down); poseLeg(rig[side], feet[side], p.yaw - sign(side) * plan.knee[side](time) * begun(plan, time)); }
   spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(hipshot(waits, p.yaw, 1 - (1 + WAITS.back) * (i + 1) / spine.length)).multiply(before[i])));
   // The head steadies itself a little late, and bows to look for the floor.
   if (neck && head) {

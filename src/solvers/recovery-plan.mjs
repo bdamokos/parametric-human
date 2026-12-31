@@ -220,7 +220,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     const { ahead, left } = axes(step.yaw), local = v => [dot(v, ahead), dot(v, left)], { speed } = nominal(s.clock), flies = s.clock >= step.lift, deaf = Math.max(0, s.blind - s.t);
     const beat = steps.slice(first, first + 7).map((next, j) => {
       const from = j ? steps[first + j - 1].support : null, at = j ? null : walk.foot(next.side, Math.max(s.clock, next.lift)), before = steps[first + j - 1], { speed: run } = nominal((next.lift + next.land) / 2);
-      return { base: local([next.to.x - next.support.x, next.to.z - next.support.z]), way: local(from ? [next.to.x - from.x, next.to.z - from.z] : [next.to.x - at.x, next.to.z - at.z]), air: Math.max(.03, next.land - Math.max(next.lift, j ? 0 : s.clock)), both: Math.max(0, next.lift - Math.max(j ? before.land : s.clock, before?.land ?? 0)), slick: slips.some(p => p.k === first + j), run: local(run), early: j || !flies ? next.early : 0, leap: local(run).map(x => x * (next.leaps ?? 0)), cross: walk.runs ? RUN.cross : undefined };
+      return { base: local([next.to.x - next.support.x, next.to.z - next.support.z]), way: local(from ? [next.to.x - from.x, next.to.z - from.z] : [next.to.x - at.x, next.to.z - at.z]), air: Math.max(.03, next.land - Math.max(next.lift, j ? 0 : s.clock)), both: Math.max(0, next.lift - Math.max(j ? before.land : s.clock, before?.land ?? 0)), slick: slips.some(p => p.k === first + j), run: local(run), early: j || !flies ? next.early : 0, leap: local(run).map(x => x * (next.leaps ?? 0)), cross: walk.runs ? RUN.cross : undefined, hips: walk.runs ? undefined : local(XZ.map(i => xz(next.to)[i] - xz(walk.body(next.land))[i])) };
     });
     const at0 = bound ? xz(walk.body(s.clock)) : null;
     const found = capture({ w, leg: leg * (.85 + .15 * balance), d: local(falls(s, speed)), c: local(s.e), feet: { left: local(s.feet.left), right: local(s.feet.right) },
@@ -311,7 +311,10 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     // A foot that hurries goes straight through the room, however the clock of the walk runs meanwhile. That of a runner keeps to
     // the swing of the run, which draws it back again before it lands.
     const free = !!given && !walk.runs, was = free && !from.free ? strides(step.side) : null, start = was ? { p: from.p.map((x, i) => x + was.p[i]), v: from.v.map((x, i) => x + was.v[i]), a: from.a.map((x, i) => x + was.a[i]) } : from;
-    air = { k, side: step.side, free, from: now.t, at: goal.at, start, to: free ? XZ.map(i => to[i] + xz(step.to)[i]) : to, home: goal.home, p: start.p, v: start.v, a: start.a };
+    const ends = free ? XZ.map(i => to[i] + xz(step.to)[i]) : to;
+    // What speeds it up now must not carry it past the place where it lands.
+    if (free) start.a = held(start, ends, goal.at - now.t);
+    air = { k, side: step.side, free, from: now.t, at: goal.at, start, to: ends, home: goal.home, p: start.p, v: start.v, a: start.a };
     if (far > .04 && !hops.some(h => h.k === k)) hops.push({ k, side: step.side, from: now.clock, till: step.land, size: Math.min(.05, .12 * far) });
     flat[k] = clamp((goal.along - .15) / .6);
     // A foot that has the other one close ahead of it needs no push off its toes.
@@ -444,11 +447,11 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     const w = wait, u = now.t - w.t, { e, v } = standsAt(), { closes } = w, off = XZ.map(j => rest.ahead * w.ahead[j]), press = {};
     for (const side of ['left', 'right']) press[side] = XZ.map(j => w.places[side][j] + now.feet[side][j] + off[j]);
     stumble = { w, off, u0: u, s: { t: now.t, e, v, turn: [...now.turn], spin: [...now.spin], home: mid(press.left, press.right, .5), lean: BRACE.lean, blind: now.blind, free: true }, press, load: .5, fly: null, last: null, quiet: 0, thought: 0, flights: [] };
-    const shuts = closes ? (u - closes.off) / closes.seconds : 1;
+    const shuts = closes ? (u - closes.off) / closes.seconds : 1, cut = standing.findIndex(f => f.till > out.clock.length), begun = cut < 0 ? null : standing.splice(cut, 1)[0];
     if (shuts > 0 && shuts < 1) {
       const at = x => ease(clamp((x - closes.off) / closes.seconds)), h = 1 / 120, slope = (at(u + h) - at(u - h)) / (2 * h), bent = (at(u + h) - 2 * at(u) + at(u - h)) / (h * h), way = XZ.map(j => closes.to[j] - closes.from[j]);
       stumble.fly = { side: closes.side, from: now.t, at: now.t + (1 - shuts) * closes.seconds, start: { p: press[closes.side], v: way.map(x => x * slope), a: way.map(x => x * bent) }, to: XZ.map(j => w.places[closes.side][j] + closes.to[j] + off[j]), done: shuts, high: closes.lift };
-      stumble.flights.push({ side: closes.side, from: out.clock.length, yaw: w.yaw });
+      stumble.flights.push({ side: closes.side, from: begun?.from ?? out.clock.length, yaw: w.yaw });
     }
     heard = now.blind; chase = false; dues.length = 0;
     const { quiet } = w.told; quiet.at(-1)[1] = Math.min(quiet.at(-1)[1], now.t); if (quiet.at(-1)[1] <= quiet.at(-1)[0]) quiet.pop();
@@ -473,7 +476,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
         const from = s.e, push = outer(s, { local, c: from, ahead, left }), rel = p => local(XZ.map(i => p[i] - from[i])), none = [0, 0], { fly } = stumble, all = fly && Math.max(.02, fly.at - s.t);
         return capture({ w: omega, leg: leg * (.85 + .15 * balance), d: rel(falls(s)), c: none, feet: { left: rel(press.left), right: rel(press.right) }, wide: rest.wide, times, push,
           legal: bound ? (k, side, to, at, old) => { const place = XZ.map(i => from[i] - off[i]); return clears(to, at, side, { place, stands: place, old, ahead, left, c: from }); } : undefined,
-          beats: (k, side) => k === 0 && fly ? { base: none, way: none, air: all, both: 0, run: none } : { base: none, way: none, air: STAND.air, both: k ? STAND.both : STAND.both / 2, run: none, loaded: k === 0 && (side === 'left' ? s.load > .55 : s.load < .45) },
+          beats: (k, side) => k === 0 && fly ? { base: none, way: none, hips: none, air: all, both: 0, run: none } : { base: none, way: none, hips: none, air: STAND.air, both: k ? STAND.both : STAND.both / 2, run: none, loaded: k === 0 && (side === 'left' ? s.load > .55 : s.load < .45) },
           sides: (k, last) => k ? [other(last)] : fly ? [fly.side] : stumble.last && now.t - stumble.last.t < .25 ? [other(stumble.last.side)] : ['left', 'right'], now: { flies: !!fly, deaf: 0, least: 0, since: 0 } });
       };
       const send = (found, first) => {
@@ -703,30 +706,38 @@ function goRound(out, walk, standing, began) {
 // How far a way [across, along] past a shoe has to move at each moment to keep
 // clear of it, with as little haste as possible. A shoe goes from
 // `heel` behind the ankle to `toe` ahead of it, less when it is tipped up. A runner's foot goes by over the shoe and has only
-// the `leg` to pass.
-const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: .03, tether: .002, lift: .25, tries: 14 };
+// the `leg` to pass. Where a foot stands is good enough, and it gets clear from there by `opens` metres a second.
+const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: 40, tether: .002, own: .3, opens: 2.5, lift: .25, tries: 40 };
 function round(way, runs) {
-  const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND;
+  const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND, beside = Math.min(ROUND.clear, ...[way[1][0], way[n + 2][0]].filter(x => x > .09).map(x => x - .003));
+  // The way out for a foot at [x, z], and how far that is.
+  const out = (i, x, z) => {
+    const ahead = Math.sign(z) || 1, [, , level, high, lies] = way[i], clear = mix(beside + ROUND.shin * smooth(-x / .06), ROUND.over, runs ? 1 : high), shoe = z > 0 ? mix(toe * lies, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
+    if (past <= 0 ? x >= clear : past >= clear || x > 0 && far >= clear) return null;
+    const need = past <= 0 ? [clear - x, 0] : x <= 0 ? clear - x < clear - past ? [clear - x, 0] : [0, ahead * (clear - past)] : [x * (clear / far - 1), ahead * past * (clear / far - 1)];
+    return { need, deep: Math.hypot(...need) };
+  };
+  const [first, last] = [1, n + 2].map(i => out(i, way[i][0], way[i][1])?.deep ?? 0), step = ROUND.opens / HZ;
   for (let k = 0; k < ROUND.tries; k++) {
     let short = 0;
     for (let i = 0; i < n; i++) {
-      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, [, , level, high, lies] = way[i + 2], clear = mix(ROUND.clear + ROUND.shin * smooth(-x / .06), ROUND.over, runs ? 1 : high), shoe = z > 0 ? mix(toe * lies, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
-      const need = past <= 0 ? [clear, null] : x <= 0 ? clear - x < clear - past ? [clear, null] : [null, ahead * (shoe + clear)] : [x * clear / far, ahead * (shoe + past * clear / far)];
-      if (past <= 0 ? x >= clear : past >= clear || x > 0 && far >= clear) continue;
-      short = Math.max(short, Math.hypot((need[0] ?? x) - x, (need[1] ?? z) - z));
-      for (const a of XZ) if (need[a] === null) hold[a].delete(i); else hold[a].set(i, need[a] - way[i + 2][a]);
+      const found = out(i + 2, way[i + 2][0] + by[0][i], way[i + 2][1] + by[1][i]), over = found ? found.deep - Math.max(0, first - step * (i + 1), last - step * (n - i)) : 0;
+      if (over <= 0) continue;
+      short = Math.max(short, over);
+      // What is still missing adds up until the whole way gives in.
+      for (const a of XZ) { const x = found.need[a] * over / found.deep; if (x) hold[a].set(i, (hold[a].get(i) ?? by[a][i]) + x); }
     }
-    if (short < .004) return k ? by : null;
+    if (short < .008) return k ? by : null;
     for (const a of XZ) by[a] = bend(way.map(p => p[a]), hold[a]);
   }
   return by;
 }
 // What to add to `way`, but for the two values at each end, so that it comes near
-// the `points` with the least bending of the whole.
+// the `points` with the least bending.
 function bend(way, points) {
   const n = way.length - 4, m = Array.from({ length: n }, () => new Float64Array(n + 1)), last = i => Math.min(n - 1, i + 2);
   for (let i = -1; i <= n; i++) {
-    const w = i + 2, bent = way[w - 1] - 2 * way[w] + way[w + 1], row = [[i - 1, 1], [i, -2], [i + 1, 1]].filter(([j]) => j >= 0 && j < n);
+    const w = i + 2, bent = ROUND.own * (way[w - 1] - 2 * way[w] + way[w + 1]), row = [[i - 1, 1], [i, -2], [i + 1, 1]].filter(([j]) => j >= 0 && j < n);
     for (const [j, x] of row) { m[j][n] -= ROUND.stiff * x * bent; for (const [k, y] of row) m[j][k] += ROUND.stiff * x * y; }
   }
   for (let i = 0; i < n; i++) m[i][i] += ROUND.tether;
@@ -742,6 +753,11 @@ const ease = u => u * u * u * (10 - u * (15 - 6 * u));
 function bridge([p, v, a], [q, w, b], T, t) {
   const u = clamp(t / T), c1 = v * T, c2 = a * T * T / 2, d = q - p - c1 - c2, e = w * T - c1 - 2 * c2, f = (b * T * T - 2 * c2) / 2;
   return p + u * (c1 + u * (c2 + u * (10 * d - 4 * e + f + u * (-15 * d + 7 * e - 2 * f + u * (6 * d - 3 * e + f)))));
+}
+// What speeds something up at the start of such a way, but no more than a way from rest to rest over that length takes.
+function held({ p, a }, to, T) {
+  const most = 6 * Math.hypot(...XZ.map(i => to[i] - p[i])) / (T * T), much = Math.hypot(...a);
+  return much > most ? a.map(x => x * most / much) : a;
 }
 // Minimum jerk from a place, a speed and a push to a place at rest.
 function curve({ from, at, start: { p, v, a }, to }, t) {

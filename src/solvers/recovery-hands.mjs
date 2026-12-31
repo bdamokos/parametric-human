@@ -1,6 +1,6 @@
 // The hands of somebody who falls towards a wall, a table or a rail: they reach for it, stay where they are while the
 // body moves, and let go. See docs/recovery.md.
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { handModel } from '../shared/hand-model.mjs';
 import { clamp, smooth } from './footstep-plan.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -12,8 +12,9 @@ const sign = side => side === 'left' ? 1 : -1, quintic = x => { const u = clamp(
 // closed hand.
 const BACK = .4, OFF = .12, SKIN = .034, ROUND = .05;
 // A hand that has no hold stays so far from a wall, and the last joint of the fingers so far from one that the hand lies on.
-const CLEAR = .05, TIP = .014;
+const CLEAR = .05, TIP = .014, OVER = .1;
 
+const Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const chains = new WeakMap();
 function chainOf(skeleton, side) {
   if (!chains.has(skeleton)) chains.set(skeleton, {});
@@ -34,15 +35,32 @@ export function placeHands(skeleton, { hands }, t, yaw) {
     // point away from the body.
     const up = new Vector3(0, 1, 0), beside = ahead.clone().addScaledVector(out, -ahead.dot(out)), fingers = way === 'pushes' ? up.clone().addScaledVector(beside, clamp(place.clone().sub(shoulder).dot(beside) / .3, -1, 1)).normalize() : out.clone().negate().addScaledVector(ahead, .25).setY(0).normalize();
     const normal = way === 'pushes' ? out.clone().negate() : new Vector3(0, -1, 0);
-    const wrist = place.clone().addScaledVector(fingers, -.55 * palm).addScaledVector(normal, -(way === 'holds' ? ROUND : SKIN)), pole = shoulder.clone().lerp(wrist, .45).addScaledVector(left, sign(side) * .12).addScaledVector(out, .06).setY(Math.min(shoulder.y, wrist.y + .1) - .3);
+    const wrist = place.clone().addScaledVector(fingers, -.55 * palm).addScaledVector(normal, -(way === 'holds' ? ROUND : SKIN)), pole = shoulder.clone().lerp(wrist, .45);
+    // The elbow points down, and out and back as the shoulder goes on over a hand that is low.
+    const low = way === 'pushes' ? 1 : smooth(wrist.clone().sub(shoulder).dot(ahead) / .25 + .2);
+    pole.addScaledVector(left, sign(side) * .12).addScaledVector(out, .06).addScaledVector(ahead, -.15 * (1 - low)).setY(pole.y - low * (pole.y - Math.min(shoulder.y, wrist.y + .1) + .3));
     const bones = chainOf(skeleton, side), free = bones.map(b => b.quaternion.clone());
+    // On its way the hand goes round the shoulder, from where it swings to where it holds: the joints of the arm would take any way round.
+    if (share < 1) {
+      const { hand, palm: { along, normal: inner } } = handModel(skeleton, side), q = hand.getWorldQuaternion(new Quaternion()), turn = q.multiply(frame(along, inner)).slerp(frame(fingers, normal), share);
+      wrist.copy(round(shoulder, at(skeleton, 'hand_' + s), wrist, share)); pole.copy(round(shoulder, at(skeleton, 'lowerarm_' + s), pole, share));
+      fingers.copy(Z).applyQuaternion(turn); normal.copy(Y).applyQuaternion(turn);
+    }
     solveHandChain(skeleton, side, { position: wrist, fingerDir: fingers, palmNormal: normal, elbowPole: pole, elbowFixed: true, grasp: way === 'holds' ? 'cylinder' : 'flat_palm' }, { spine: false });
-    finish(skeleton, bones, free, share);
+    const digits = /^(thumb|index|middle|ring|pinky)/, much = smooth(share / .25);
+    finish(skeleton, bones, free, bone => digits.test(bone.name) ? share : much);
   }
+}
+// The turn that takes Z to `along` and Y to `normal`, as far as it is square to it.
+const frame = (along, normal) => { const z = along.clone().normalize(), x = new Vector3().crossVectors(normal, z).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z)); };
+// From one place to another about a `middle`.
+function round(middle, from, to, share) {
+  const a = from.clone().sub(middle), b = to.clone().sub(middle), far = a.length() + share * (b.length() - a.length()), turn = new Quaternion().setFromUnitVectors(a.clone().normalize(), b.normalize());
+  return a.normalize().applyQuaternion(new Quaternion().slerp(turn, share)).multiplyScalar(far).add(middle);
 }
 function finish(skeleton, bones, free, share) {
   const q = new Quaternion();
-  if (share < 1) bones.forEach((b, i) => b.quaternion.copy(q.copy(free[i]).slerp(b.quaternion, share)));
+  bones.forEach((b, i) => { const much = share.call ? share(b) : share; if (much < 1) b.quaternion.copy(q.copy(free[i]).slerp(b.quaternion, much)); });
   bones[0].updateWorldMatrix(false, true);
   lend(skeleton, bones, free);
 }
@@ -57,8 +75,9 @@ export function keepOff(skeleton, { room, hands }, t, body) {
     for (let k = 0; k < 3; k++) {
       const s = side[0], [elbow, wrist, tip] = ['lowerarm_', 'hand_', 'middle_03_'].map(name => at(skeleton, name + s)), away = new Vector3();
       let most = 0;
-      for (const thing of room) for (const p of [elbow, wrist, tip]) if (p.y < thing.top - .1 * held) {
-        const { gap, out } = near(thing, [p.x, p.z], from), lacks = clear - gap;
+      for (const thing of room) for (const p of [elbow, wrist, tip]) {
+        // Over the top of it there is room, and more of it the higher the hand is.
+        const { gap, out } = near(thing, [p.x, p.z], from), lacks = (clear - gap) * smooth((thing.top + (1 - held) * OVER - p.y) / OVER);
         if (lacks > most) { most = lacks; away.set(out[0], 0, out[1]); }
       }
       if (most < .0005) break;
