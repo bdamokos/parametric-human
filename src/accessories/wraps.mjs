@@ -492,6 +492,7 @@ export function softParts({ figure, frame, addMesh, own, socket }, id) {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
+        mesh.userData.soft = true;
         addMesh(mesh);
         if (ends.size) motionPanel(figure, mesh, 'scarf', [...ends.values()]);
       }
