@@ -17,3 +17,12 @@ export const barAngle = ({ axis }, track) => track / axis.y;
 
 // Where a point of bar, fork or front wheel goes with the bar turned right.
 export const steered = ({ headTop, axis }, point, angle) => point.clone().sub(headTop).applyAxisAngle(axis, -angle).add(headTop);
+
+// The blade of a brake lever, { a, b, radius }, seen from the middle of its grip in
+// the axes of the bar, and the `pivot` it turns about, by `turn` round the upright.
+// `pull` 0 is at rest and 1 pulled, with the tip 32 mm closer to the bar.
+export function brakeLever(side, pull = 0) {
+  const k = side === 'left' ? 1 : -1, pivot = new Vector3(-k * .064, -.010, .030), turn = k * pull * Math.asin(.032 / .104);
+  const point = (x, y, z) => new Vector3(k * x, y, z).sub(pivot).applyAxisAngle(new Vector3(0, 1, 0), turn).add(pivot);
+  return { a: point(-.040, -.022, .062), b: point(.040, -.032, .066), radius: .0052, pivot, turn };
+}

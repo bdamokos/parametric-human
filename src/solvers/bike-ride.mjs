@@ -6,7 +6,8 @@ import { Quaternion, Vector3 } from 'three';
 import { barAngle, bikeJoints, steered } from '../shared/bicycle.mjs';
 import { EARTH_GRAVITY } from '../shared/gravity.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
-import { checkTime, dimensions, hold, setHips } from './activity-pose.mjs';
+import { checkTime, dimensions, hold, pair, setHips } from './activity-pose.mjs';
+import { fitBrake } from './bike-brake.mjs';
 import { planCycling } from './cycling.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
 import { face, legGeometry, poseLeg, rotation, setWorld, sides, X, Y, Z } from './locomotion-rig.mjs';
@@ -33,6 +34,9 @@ const LOW = 165 * degree, READY = 58 * degree;
 // The turn of a foot on its pedal through the stroke, in the saddle and out of it.
 const seatedFoot = phase => (-15 - 3 * Math.cos(phase) + 10 * Math.sin(phase)) * degree;
 const standingFoot = phase => (-22 - 4 * Math.cos(phase) + 10 * Math.sin(phase)) * degree;
+// The fists turn on the grips as the trunk comes up, so that the wrists stay straight:
+// in the saddle, out of it, on the brakes and at a stop.
+const FIST = { ride: .55, stand: .3, brake: .32, stop: .12 };
 const phaseOf = (side, angle) => angle + (side === 'left' ? 0 : Math.PI);
 
 // `standing` { time, seconds } out of the saddle, `turns` { time, seconds, radius }
@@ -138,6 +142,7 @@ export function planBikeRide(options) {
     plan.high = Math.min(plan.high, ankle.y + Math.sqrt(free) - hip.y - STAND.bob * L * Math.cos(2 * angle));
   }
   for (const r of plan.rest) r.low = lowering(plan, r);
+  if (plan.rest.length) plan.brakes = pair(side => fitBrake(rig, side, base.fits[side], [FIST.brake, FIST.stop]));
   return plan;
 }
 
@@ -237,14 +242,18 @@ export function evaluateBikeRide(skeleton, plan, seconds) {
     feet[side] = foot; pedals[side] = pedalOf(plan, side, angle); pedalPitch[side] = pedal;
     if (off === 1) down = 1;
   }
+  // On the brakes from the first slowing of the wheels to the first push.
+  const braking = rest ? ramp(t, rest.brake, rest.brake + .55) * (1 - ramp(t, rest.go - .35, rest.go + .1)) : 0;
+  let brake = 0;
   const bar = cycle.q.clone().multiply(new Quaternion().setFromAxisAngle(joints.axis, -steer));
   for (const side of sides) {
     const grip = cycle.at(steered(joints, bike.grips[side], steer)), pole = grip.clone().add(v(sign(side) * .17, -.08, -.4).applyQuaternion(body.q));
-    // The fists turn on the grips as the trunk comes up, so that the wrists stay straight.
-    hands[side] = hold(rig, side, plan.fits[side], grip, bar.clone().multiply(rotation(X, mix(mix(.55, .3, up), .12, fore))), pole);
+    const { values, lever } = plan.brakes?.[side].at(braking, fore) ?? { values: plan.fits[side].values, lever: 0 };
+    hands[side] = hold(rig, side, { ...plan.fits[side], values }, grip, bar.clone().multiply(rotation(X, mix(mix(mix(FIST.ride, FIST.stand, up), FIST.brake, braking), FIST.stop, fore))), pole);
+    brake = lever;
   }
   rig.pelvis.b.updateWorldMatrix(true, true);
-  return { time: t, origin: cycle.at(v(0, 0, 0)), orientation: cycle.q, angle, wheelAngle: read.way(t) / bike.wheelRadius, steer, lean: frame.roll, speed: frame.speed, pelvis, pedals, pedalPitch, feet, hands, down };
+  return { time: t, origin: cycle.at(v(0, 0, 0)), orientation: cycle.q, angle, wheelAngle: read.way(t) / bike.wheelRadius, steer, lean: frame.roll, speed: frame.speed, brake, pelvis, pedals, pedalPitch, feet, hands, down };
 }
 
 function setTrunk(rig, facing, pelvisTurn, { lean, look, roll, gaze, level }) {
