@@ -508,7 +508,9 @@ function bearing(y, x) {
 
 // The distance to the surface of the trunk, around an axis from the pelvis to
 // the chest and from there over the shoulders. Arms and head are left out.
-// Hands that handle a bag are over its straps, not under them.
+// Hands that handle a bag are over its straps, not under them. So is any arm in
+// front of somebody with a pack: the loose end of a strap would climb over the cuff at the
+// hand that holds it.
 function contour(body, handled) {
   const { centre, up, front, left, striding } = body, d = new Vector3();
   const map = new Float32Array(columns * rows), roof = new Float32Array(columns * rows).fill(9);
@@ -543,7 +545,7 @@ function contour(body, handled) {
       const cover = arm && low < depth + 10;
       if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
       if (leg && reach > .27) continue;
-      if (handled && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
+      if ((handled || body.skin) && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
       let bu = spots[3 * j], cu = spots[3 * l];
       bu -= columns * Math.round((bu - au) / columns);
       cu -= columns * Math.round((cu - au) / columns);

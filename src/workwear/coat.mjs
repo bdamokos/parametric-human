@@ -295,7 +295,10 @@ export function* coat({ figure, form, work, options, own, undo }) {
       top[c] = min(top[c], v);
     }
     form.cover({ map }, (u, v) => v >= top[u] - 2, (u, v) => lerp(lerp(.012, .0015, smooth(-cos(u / columns * tau), -.8, -.4)), .0045, smooth(v - top[u], 3, 9)));
-    form.collared = { skin, notch: [l, r].map(({ roll }) => { const c = skin.point(...roll[k0]); return [c, skin.point(...roll[k0 + 1]).sub(c).normalize()]; }) };
+    // Half the way from the fold of the collar to its edge, from the notch on one
+    // side at 0 round to the other at 1.
+    const beneath = t => { const s1 = Math.round(t * loop), a = vec(); path[s1].cross(.024 * lerp(.78, 1.06, smooth(min(t, 1 - t), 0, .22)), a, q); return a; };
+    form.collared = { skin, beneath, notch: [path[0], path[loop]].map(({ p, along }, i) => [p, along.clone().multiplyScalar(1 - 2 * i)]) };
   };
 }
 const lerpAt = (v0, v1, side, t) => [side, lerp(v0, v1, t)];

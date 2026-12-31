@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, evaluateSitToStandPose, createGarmentMotion, planFootsteps, planSitToStand } from 'parametric-human/solvers';
@@ -151,6 +151,31 @@ for (const file of bases) test(file + ' bags lie on a coat and a vest, whichever
   });
   assert.deepEqual(first, second, 'the bags depend on the order');
   assert.deepEqual(wrong, []);
+});
+
+// Catches a strap that lies on the collar of a coat, or that shows as a strip along its edge.
+for (const file of bases.filter(file => /^(fe)?male_/.test(file))) test(file + ' the strap of a badge goes round the neck under the collar of a lab coat', async t => {
+  registerWorkwear(library);
+  const human = assembleHuman(await loadHuman(join(folder, file)), { hair: null, level: 'live', wardrobe: ['oxford_shirt', 'jeans', 'lab_coat'], accessories: ['id_lanyard'] });
+  t.after(() => human.dispose());
+  human.root.updateMatrixWorld(true);
+  const named = name => human.lod[0].find(mesh => mesh.material.name === name), still = mesh => {
+    const geometry = mesh.geometry.clone(), { position } = geometry.attributes, p = new Vector3();
+    for (let i = 0; i < position.count; i++) position.setXYZ(i, ...mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
+    return new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
+  };
+  const coat = still(named('Accessory_lab_coat_cloth')), neck = human.bones.neck_01.getWorldPosition(new Vector3()), middle = neck.clone().add(new Vector3(0, -.09, -.01)), look = new Raycaster();
+  look.far = .04;
+  let behind = 0, bare = 0;
+  for (const mesh of human.lod[0].filter(mesh => mesh.material.name === 'Accessory_id_lanyard_strap')) {
+    const { position } = still(mesh).geometry.attributes, p = new Vector3();
+    for (let i = 0; i < position.count; i++) if (p.fromBufferAttribute(position, i).z < neck.z) {
+      look.set(p, p.clone().sub(middle).normalize());
+      behind++;
+      bare += !look.intersectObject(coat).length;
+    }
+  }
+  assert.ok(behind > 20 && bare < .02 * behind, `${bare} of ${behind} places of the strap are not under the collar`);
 });
 
 for (const file of bases.slice(0, 1)) test(file + ' cloth keeps its shape under a coat when it swings, and the coat is fitted to it again', async () => {

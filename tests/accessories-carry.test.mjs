@@ -6,8 +6,9 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createIdleLife, evaluateLocomotionPose, groundStairs, measureLegs, planFootsteps } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, evaluateLocomotionPose, groundStairs, measureLegs, planFootsteps, planStanding } from 'parametric-human/solvers';
 import { createMotionComposer } from 'parametric-human/solvers/composer';
+import { bags as worn } from '../src/shared/worn-handles.mjs';
 import { accessorySuite, poses, tried } from './support/catalog.mjs';
 import { crossingTest, firstCrossing } from './support/clearance.mjs';
 import { check } from './support/known.mjs';
@@ -112,6 +113,20 @@ test('a bag makes room for an arm little by little', () => {
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+
+// Catches the cuff of the hand on a strap that is taken for the chest: the loose end of
+// the strap then climbs over it in a zigzag.
+for (const file of files.filter(file => /^(fe)?male_/.test(file))) test(file + ' the strap of a backpack hangs straight at the hand that holds it', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe: ['oxford_shirt', 'peacoat', 'jeans'], accessories: ['backpack'] });
+  t.after(() => human.dispose());
+  const standing = planStanding(human, { seed: 5, uses: ['strap'] }), idle = createIdleLife({ seed: 5, standing, way: 1 }), [bag] = worn.get(human.skeleton).values();
+  for (const seconds of [2, 5, 8]) {
+    human.setPose(idle.sample(seconds, { pose: { surfaceY: 0 } }).pose);
+    const turns = bag.straps.map(({ frames }) => Math.max(...frames.slice(1).map(({ along }, i) => along.angleTo(frames[i].along) * 180 / Math.PI)));
+    t.diagnostic(`${seconds} s: ${turns.map(turn => turn.toFixed(0)).join(' ')} degrees`);
+    assert.ok(Math.max(...turns) < 32, `a strap turns by ${Math.max(...turns).toFixed(0)} degrees from one place to the next after ${seconds} s`);
+  }
+});
 
 // Catches a pack that stays stiff when the trunk leans under it. It stands off the
 // small of the back like a wedge, and the ends of its straps come loose.

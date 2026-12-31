@@ -30,25 +30,26 @@ export function* lanyard({ figure, form, work, options, own }) {
   return function* fit() {
     const { body, neck } = form, map = yield* hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = yield* clothOn(body, map), out = [0, 0, 0], p = vec(), n1 = vec();
     const locate = q => { form.world(...q, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
-    const chest = form.local(form.at.spine_03).y, end = [0, chest - .1, .14], under = form.collared, back = under ? [0, neck.y - .012, neck.z - .11] : [0, neck.y - .012, neck.z - .095];
+    const chest = form.local(form.at.spine_03).y, end = [0, chest - .1, .14], under = form.collared;
     for (const { way, tape } of straps) {
-      // From behind the neck, over the shoulder beside the collar or under it, to the joint.
-      const line = curve([back, ...under ? [[way * .074, neck.y - .012, neck.z - .088], [way * .102, neck.y - .02, neck.z - .012], [way * .1, neck.y - .07, neck.z + .062]] : [[way * .062, neck.y + .002, neck.z - .078], [way * .09, neck.y - .006, neck.z - .012], [way * .08, neck.y - .055, neck.z + .055]],
+      // From behind the neck, over the shoulder, hidden by a collar if there is one, to the joint.
+      const line = curve([...under ? [.5, .4, .3, .2, .1, 0].map(t => form.local(under.beneath(way > 0 ? t : 1 - t)).toArray()) : [[0, neck.y - .012, neck.z - .095], [way * .062, neck.y + .002, neck.z - .078], [way * .09, neck.y - .006, neck.z - .012], [way * .08, neck.y - .055, neck.z + .055]],
         [way * .05, lerp(neck.y - .055, end[1], .42), .11], [way * .025, lerp(neck.y - .055, end[1], .72), .13], [way * .004, end[1] + .004, .14]], 90);
       let last = way > 0 ? columns / 2 : -columns / 2;
       const places = line.map(q => { let [u, v] = locate(q); u -= columns * Math.round((u - last) / columns); last = u; return [u, v]; });
       const frames = taut(along(cloth, places, .0076));
       for (const { p, out } of frames) p.addScaledVector(out, .0016 + (way < 0 ? .0004 : 0));
-      // Above the notch of the lapels it runs between the coat and its collar.
+      // Above the notch of the lapels it runs between the coat and its collar. It
+      // goes down into the seam before the end of the collar, which lies lower.
       if (under) {
         const [corner, up] = under.notch[way > 0 ? 0 : 1];
         for (const f of frames) f.cross = (x, a, b) => {
           a.copy(f.p).addScaledVector(f.across, x * f.half);
           b.copy(f.out);
-          const w = smooth(p.subVectors(a, corner).dot(up), -.001, .003);
+          const w = smooth(p.subVectors(a, corner).dot(up), -.005, -.001);
           if (!w) return;
           body.locate(a.x, a.y, a.z, false, out);
-          a.lerp(under.skin.point(out[0], out[1], p).addScaledVector(under.skin.normal(out[0], out[1], n1), .0028), w);
+          a.lerp(under.skin.point(out[0], out[1], p).addScaledVector(under.skin.normal(out[0], out[1], n1), .0008), w);
         };
       }
       tape.lay(frames);
