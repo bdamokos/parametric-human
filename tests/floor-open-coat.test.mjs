@@ -40,3 +40,30 @@ test('an open coat stays parted over the lap, and the shirt under it lies there'
     human.setPose({ surfaceY: 0 });
   }
 });
+
+// A lip of a vent that goes with the cloth on the other side is drawn out into a
+// stiff pointed tail across the gap.
+test('the vents of an open coat part on the floor, and no cloth spans them', { skip }, async () => {
+  const file = await loadHuman(join(bases, 'male_base.glb'));
+  for (const id of ['field_jacket', 'peacoat']) {
+    const human = assembleHuman(file, { wardrobe: ['henley', 'chinos', { id, open: true }, 'derby'] }), coat = human.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear' && mesh.userData.contact === false), faces = coat.geometry.index.array;
+    const long = (points, i, j) => Math.hypot(...[0, 1, 2].map(e => points[3 * i + e] - points[3 * j + e]));
+    human.setPose({ surfaceY: 0 });
+    human.root.updateMatrixWorld(true);
+    const stood = placed(coat);
+    for (const posture of ['cross_legged', 'side_sit']) {
+      const own = createFloorPosture(human, { posture });
+      own.pose();
+      human.root.updateMatrixWorld(true);
+      const now = placed(coat);
+      let most = 0;
+      for (let k = 0; k < faces.length; k++) {
+        const i = faces[k], j = faces[k % 3 === 2 ? k - 2 : k + 1];
+        most = Math.max(most, long(now, i, j) - long(stood, i, j));
+      }
+      assert.ok(most < .1, `${id}, ${posture}: cloth is drawn out by ${Math.round(1000 * most)} mm`);
+      own.dispose();
+      human.setPose({ surfaceY: 0 });
+    }
+  }
+});
