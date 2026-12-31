@@ -8,6 +8,7 @@ import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, re
 import { evaluateFall, sampleFall } from './fall.mjs';
 import { clamp, degree, sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
+import { sitUp } from './get-up-sit.mjs';
 import { giveBack, lend } from './loan.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 import { add, angles, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
@@ -26,8 +27,12 @@ const MOST = { goes: 4, turns: 14 };
 const EVEN = .045, SOFT = .03;
 // Seconds in which the eyes of somebody who slept open, and in which the fright of a fall goes.
 const WAKES = .8;
+// Metres a second at which it hurts to land on them.
+const HARD = { head: 2.5, pelvis: 3.2, chest: 3.5 };
 // The steepest floor that somebody gets up on.
 const STEEP = .25;
+// How far somebody has to be turned from lying on the front to count as lying on the back, in degrees.
+const BACK = 120;
 const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], ['leg_' + s, ['foot_' + s]]]);
 
 /**
@@ -35,22 +40,23 @@ const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], 
  * `side` is the one to roll over, `age` and `strength` set the pace, `wait` is how long the body lies before.
  */
 export function planGetUp(options) {
-  expectOptions(options, ['skeleton', 'from', 'side', 'seed', 'age', 'strength', 'wait'], 'option for getting up');
-  const { skeleton, from, side, seed = 0, age = 35, strength, wait = from ? 1.2 : .3 } = options;
+  expectOptions(options, ['skeleton', 'from', 'way', 'side', 'seed', 'age', 'strength', 'wait'], 'option for getting up');
+  const { skeleton, from, way: wants, side, seed = 0, age = 35, strength, wait = from ? 1.2 : .3 } = options;
   adultParents(skeleton.bones[0], 'Getting up from the floor');
   if (from && !(from.frames && from.until)) throw new TypeError('Expected from, a plan of planFall()');
+  if (wants !== undefined && wants !== 'crouch' && wants !== 'knees') throw new RangeError("Expected way 'crouch' or 'knees'");
   if (side !== undefined && !sides.includes(side)) throw new RangeError("Expected side 'left' or 'right'");
   if (!(age >= 18 && age <= 110)) throw new RangeError('Expected an age from 18 to 110');
   if (strength !== undefined && !(strength >= 0 && strength <= 1)) throw new RangeError('Expected strength from 0 to 1');
   if (!(wait >= 0)) throw new RangeError('Expected seconds to wait');
   // The whole way is planned at a pace of 1 and takes `pace` times as long as it is shown, so that hands, knees and feet keep their places however fast it goes.
-  const old = clamp((age - 35) / 50, 0, 1), pace = .75 + .25 * old + .5 * (1 - (strength ?? 1 - .7 * old)) * (1 - old);
+  const old = clamp((age - 35) / 50, 0, 1), fit = strength ?? 1 - .7 * old, pace = .75 + .25 * old + .5 * (1 - fit) * (1 - old);
   if (from) giveBack(skeleton);
   const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? evaluateFall(skeleton, from, from.duration) : pose(skeleton, kept);
   try {
     const { ground, gravity } = from?.until.route ?? {}, body = build(skeleton, rig, { early: lies, now: lies, step: 1, uneven: ground }), start = snapshot(skeleton);
     if (!from && (low(body) > .1 || body.of.get('pelvis').p[1] > .4 * rig.legLength)) throw new RangeError('Expected a figure that lies on the floor, at the height 0');
-    const room = from?.until.room, way = draft(body, { skeleton, rig, side, seed, wait: wait / pace, ground, gravity, room }), frames = follow(body, way, floorOf(ground, room, body.of.get('pelvis').p));
+    const room = from?.until.room, way = draft(body, { skeleton, rig, crouches: wants ? wants === 'crouch' : crouches({ seed, age, fit, from }), wants, side, seed, wait: wait / pace, ground, gravity, room }), frames = follow(body, way, floorOf(ground, room, body.of.get('pelvis').p));
     return { before: from, from: from?.duration ?? 0, legLength: rig.legLength, pace, ...!from && { start }, walk: way.walk, parts: body.list.map(({ name, com }) => ({ name, com })), frames, opens: way.opens, times: Object.fromEntries(Object.entries(way.times).map(([key, t]) => [key, t * pace + (from?.duration ?? 0)])),
       stand: way.stand, duration: (from?.duration ?? 0) + way.duration * pace };
   } finally { pose(skeleton, kept); }
@@ -111,14 +117,20 @@ function clearOf(room, start, a, b, f, size) {
   throw new RangeError('Expected room to get up: walls or furniture stand too close to where the person lies');
 }
 
+// Whether somebody on the back sits up and rises out of a crouch: most of the young do, and nobody who is frail or has just hit the floor hard. Sources: docs/get-up.md.
+const crouches = ({ seed, age, fit, from }) => !from?.until.room && !(from?.touches.some(({ part, speed }) => speed > HARD[part])) && fit > .4 && draw(keyOf(seed, 983), 0) < .85 - .6 * ease((age - 40) / 35);
+
 // The way up: where the body wants to be at each moment.
-function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room }) {
+function draft(body, { skeleton, rig, crouches, wants, side, seed, wait, ground, gravity, room }) {
   const { of } = body, first = read(body), arms = Object.fromEntries(sides.map(side => [side, armOf(skeleton, rig, side, of)])), key = keyOf(seed, 977);
   const a = length(of.get('thigh_l').end), b = length(of.get('shin_l').end), size = (a + b) / .84, height = ([x, , z]) => ground ? ground.height(x, z) : 0;
-  // Everything points the way the head lies.
-  const along = turn(first.chest, UP), flat = turn(first.pelvis, UP), f = unit([along[0] + flat[0], 0, along[2] + flat[2]]), l = [f[2], 0, -f[0]], yaw = Math.atan2(-f[0], f[2]), upright = turned([l, UP, f]);
   // How far the body is rolled from lying on the front: up to 90 degrees on the left side, -90 on the right one, 180 on the back.
-  const front = add(turn(first.chest, [0, 0, 1]), turn(first.pelvis, [0, 0, 1])), lain = Math.atan2(-dot(front, l), -front[1]), rolls = Math.abs(lain) > 60 * degree;
+  const along = turn(first.chest, UP), flat = turn(first.pelvis, UP), head = unit([along[0] + flat[0], 0, along[2] + flat[2]]), front = add(turn(first.chest, [0, 0, 1]), turn(first.pelvis, [0, 0, 1])), lain = Math.atan2(-dot(front, [head[2], 0, -head[0]]), -front[1]), feet = head.map(x => -x), back = Math.abs(lain) > BACK * degree;
+  const sits = crouches && back && !(room && length(clearOf(room, first.hips, first.hips, add(first.hips, feet, .4 * size), feet, size)) > .01);
+  if (wants === 'crouch' && !sits) throw new RangeError(back ? "Expected room ahead of the feet for way 'crouch'" : "Expected somebody on the back for way 'crouch': from the front or a side one gets up over the knees");
+  // Everything points the way the head lies, and for somebody who sits up the way the feet do.
+  const f = sits ? feet : head, l = [f[2], 0, -f[0]], yaw = Math.atan2(-f[0], f[2]), upright = turned([l, UP, f]);
+  const rolls = Math.abs(lain) > 60 * degree;
   const turns = side && Math.abs(lain) > 100 * degree ? sign(side) : Math.abs(lain) > 160 * degree ? draw(key, 0) < .5 ? 1 : -1 : Math.sign(lain) || 1, d = l.map(x => -x * turns);
   const lead = rolls ? turns > 0 ? 'r' : 'l' : draw(key, 1) < .5 ? 'l' : 'r', stays = lead === 'l' ? 'r' : 'l', k = { l: 1, r: -1 };
   const trunk = (pitch, roll = 0) => times(times(upright, about(X, pitch * degree)), about(Y, -roll * degree)), sole = pitch => times(upright, about(X, pitch * degree));
@@ -128,6 +140,20 @@ function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room })
   // How high a joint is over the floor when the part behind it lies there turned like that, and a knee when the thigh stands on it.
   const least = (b, from, q) => -Math.min(...b.points.map(p => turn(q, add(p, from, -1))[1])), rests = (name, q) => { const { b, at } = body.joints.find(j => j.name === name); return least(b, at[1], q); };
   const knelt = Math.max(...['l', 'r'].flatMap(s => { const { a, at } = body.joints.find(j => j.name === 'shin_' + s); return [least(a, at[0], upright), rests('shin_' + s, sole(90))]; }));
+
+  const level = (from, ahead) => {
+    if (ground) for (const x of ahead) for (const y of [-.25, 0, .25]) {
+      const p = spot(from, x, y * size, 0), leans = way => { const e = add(p, way, .15), o = add(p, way, -.15); return Math.abs(height(e) - height(o)) / .3; };
+      if (Math.max(leans(f), leans(l)) > STEEP) throw new RangeError('Expected a level floor or a gentle slope where the person lies: getting up on a stair or over a step is not covered');
+    }
+  };
+  // A walk keeps how the arms hang as it is first drawn. The one to end in is a new one, so that it is not weighed on a body that lies.
+  const walkFrom = startPos => planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }), stood = startPos => { evaluateLocomotionPose(skeleton, walkFrom(startPos), 0); return { startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
+  const hipAt = Object.fromEntries(['l', 'r'].map(s => { const at = name => body.joints.find(j => j.name === name).at[0]; return [s, add(at('thigh_' + s), at('thigh_' + (s === 'l' ? 'r' : 'l')), -1).map(x => x / 2)]; }));
+  // Each limb goes from place to place, and stays there in between.
+  const track = place => ({ first: place, moves: [] }), limbs = Object.fromEntries(['l', 'r'].flatMap(s => ['leg_' + s, 'arm_' + s]).map(name => [name, track(first[name])])), go = (name, from, to, place, lift = 0, out = 0) => limbs[name].moves.push({ from, to, place, lift, out });
+  const shared = { body, arms, first, a, b, size, f, l, k, trunk, spot, rests, least, level, stood, wait, limbs, go, height, hipAt, walkFrom, yaw, key };
+  if (sits) return played(shared, sitUp(shared));
 
   const at = {}; let t = wait;
   at.start = t;
@@ -140,16 +166,10 @@ function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room })
   const fours = rolls ? spot(knees, -a * Math.cos(hip), 0, up) : spot(add(first.hips, away), -.1 * size, 0, up), chestAt = spot(fours, .5 * size, 0, 0);
   const knee = s => spot(fours, 0, k[s] * WIDE.knee * size, knelt), kneel = spot(knee(stays), .03 * size, k[lead] * WIDE.knee * size, .985 * a + knelt);
 
-  if (ground) for (const x of [-b, 0, .25 * size, .5 * size, .75 * size]) for (const y of [-.25, 0, .25]) {
-    const p = spot(fours, x, y * size, 0), leans = way => { const e = add(p, way, .15), o = add(p, way, -.15); return Math.abs(height(e) - height(o)) / .3; };
-    if (Math.max(leans(f), leans(l)) > STEEP) throw new RangeError('Expected a level floor or a gentle slope where the person lies: getting up on a stair or over a step is not covered');
-  }
+  level(fours, [-b, 0, .25 * size, .5 * size, .75 * size]);
   // The stand: the front foot stays where it was put.
-  // A walk keeps how the arms hang as it is first drawn. The one to end in is a new one, so that it is not weighed on a body that lies.
-  const walkFrom = startPos => planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }), stood = startPos => { evaluateLocomotionPose(skeleton, walkFrom(startPos), 0); return { startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
   const foot = spot(knee(stays), .4 * size, k[lead] * (WIDE.knee + WIDE.foot) * size, 0), guess = stood({ x: foot[0], z: foot[2] }), stand = stood({ x: 2 * foot[0] - guess['leg_' + lead].p[0], z: 2 * foot[2] - guess['leg_' + lead].p[2] });
 
-  const hipAt = Object.fromEntries(['l', 'r'].map(s => { const at = name => body.joints.find(j => j.name === name).at[0]; return [s, add(at('thigh_' + s), at('thigh_' + (s === 'l' ? 'r' : 'l')), -1).map(x => x / 2)]; }));
   const keys = [[0, first], [at.start, first]], add_ = (t, hips, pelvis, chest, head) => keys.push([t, { hips, pelvis, chest, head }]);
   if (rolls) add_(at.over, over, trunk(90, 80 * turns), trunk(84, 72 * turns), trunk(70, 60 * turns));
   else add_(hands, first.hips, first.pelvis, slerp(first.chest, trunk(78), .8), slerp(first.head, trunk(60), .8));
@@ -160,9 +180,13 @@ function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room })
   add_(at.push, spot(kneel, .23 * size, 0, .71 * size), trunk(34), trunk(46), trunk(20));
   add_(at.stand, stand.hips, stand.pelvis, stand.chest, stand.head);
 
-  // Each limb goes from place to place, and stays there in between.
-  const track = place => ({ first: place, moves: [] }), limbs = Object.fromEntries(['l', 'r'].flatMap(s => ['leg_' + s, 'arm_' + s]).map(name => [name, track(first[name])])), go = (name, from, to, place, lift = 0, out = 0) => limbs[name].moves.push({ from, to, place, lift, out });
   const kneels = s => ({ p: spot(knee(s), -b, 0, rests('foot_' + s, sole(143))), q: sole(143), pole: unit(add(f.map(x => .7 * x), UP, -.7)) });
+  // Legs that lie crossed go side by side while the hands are set down, the upper one first.
+  const beside = s => dot(add(first['leg_' + s].p, first.hips, -1), l), upper = first.leg_l.p[1] - height(first.leg_l.p) > first.leg_r.p[1] - height(first.leg_r.p) ? 'l' : 'r';
+  if (!rolls && beside('l') < beside('r')) for (const s of ['l', 'r']) {
+    const from = first['leg_' + s], [t0, t1] = s === upper ? [0, .75] : [.3, 1];
+    go('leg_' + s, at.start + t0 * (hands - at.start), at.start + t1 * (hands - at.start), { ...from, p: add(from.p, l, k[s] * .16 * size - beside(s)) }, s === upper ? .1 : .02);
+  }
   for (const s of ['l', 'r']) {
     if (rolls) go('leg_' + s, at.start + (s === lead ? 0 : .1) * (at.over - at.start), at.over, { p: spot(over, -(a * Math.cos(hip) + b * Math.sin(hip)), -turns * (a * Math.sin(hip) - b * Math.cos(hip)), s === lead ? .2 * size : .07), bends: about(X, 35 * degree), pole: unit(add(d.map(x => .26 * x), f, .15)) }, .02);
     const late = rolls ? 0 : s === lead ? .1 : .3;
@@ -185,12 +209,22 @@ function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room })
   go('arm_' + stays, at.fours + .15 * (at.step - at.fours), at.step + .5 * (at.kneel - at.step), { hangs: stays });
   go('arm_' + lead, at.push + .15 * (at.stand - at.push), at.stand, { hangs: lead });
 
+  // The knee that stays down carries the hips.
+  return played(shared, { at, keys, stand, held(now, t) {
+    const share = ease((t - at.fours + .25) / .25) * (1 - ease((t - at.kneel) / (.5 * (at.push - at.kneel)))), joint = add(now.hips, turn(now.pelvis, hipAt[stays])), off = add(joint, knee(stays), -1);
+    now.hips = add(now.hips, off, share * (a / length(off) - 1));
+  } });
+}
+
+// The draft at any moment, from the stations of the trunk and the places of the hands and feet.
+function played({ body, arms, limbs, size, f, l, k, height, hipAt, walkFrom, yaw }, { at, keys, stand, loose, held = () => {} }) {
+  const { of } = body;
   const count = Math.ceil((at.stand + .25) * HZ) + 1, even = smoothed(count, keys);
   const inside = { l: null, r: null }; for (const s of ['l', 'r']) inside[s] = { p: turn(inverse(stand.chest), add(stand['arm_' + s].p, stand.hips, -1)), q: times(inverse(stand.chest), stand['arm_' + s].q), pole: turn(inverse(stand.chest), stand['arm_' + s].pole) };
   // On its way a foot goes along with the shin and a hand with the forearm, from how they are bent at the start to how they are at the end. The hand is turned before it comes down.
   const bendsAt = (name, move) => move.bends ??= [move.from, move.to].map(t => { const ends = {}; place(body, arms, now(Math.round(t * HZ), true), ends); return ends[name]; });
   function now(n, still) {
-    const t = n / HZ, now = held({ ...even(n) }, t);
+    const t = n / HZ, now = { ...even(n) }; held(now, t);
     const put = (name, place) => {
       if (place.hangs) { const { p, q, pole } = inside[place.hangs]; return { p: add(now.hips, turn(now.chest, p)), q: times(now.chest, q), pole: turn(now.chest, pole) }; }
       if (place.thigh) {
@@ -216,14 +250,8 @@ function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room })
     }
     return now;
   }
-  // The knee that stays down carries the hips.
-  function held(now, t) {
-    const share = ease((t - at.fours + .25) / .25) * (1 - ease((t - at.kneel) / (.5 * (at.push - at.kneel)))), joint = add(now.hips, turn(now.pelvis, hipAt[stays])), off = add(joint, knee(stays), -1);
-    now.hips = add(now.hips, off, share * (a / length(off) - 1));
-    return now;
-  }
-  // The hands open for the floor and the knee.
-  const opens = Object.fromEntries(sides.map(side => { const { moves } = limbs['arm_' + side[0]], [open] = moves, close = moves.findLast(m => m.place.hangs); return [side, [open.from, open.to, close.from, close.to]]; }));
+  // The hands open for the floor and the knee. One that only reaches ahead stays as it hangs.
+  const opens = Object.fromEntries(sides.map(side => { const { moves } = limbs['arm_' + side[0]], [open] = moves, close = moves.findLast(m => m.place.hangs); return [side, side[0] === loose ? [1e6, 1e6 + 1, 1e6 + 2, 1e6 + 3] : [open.from, open.to, close.from, close.to]]; }));
   // A hand or a foot on its way stays over the floor, however it turns.
   const over_ = n => {
     const pose = now(n), parts = place(body, arms, pose); let low = false;
@@ -279,12 +307,12 @@ function follow({ list, of, joints, ...rest }, way, { floor }) {
   return evened(frames, SOFT * HZ);
 }
 
-/** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands',
+/** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'sits up', 'crouches', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands',
  * the `alarm` of the fall as it fades, and `blink`, 1 to 0, how far the eyes of somebody who slept are still shut. */
 export function sampleGetUp(plan, t) {
-  const { start, over = start, fours, step, kneel, push, stand } = plan.times;
-  const { before, from } = plan, woken = ease((t - from) / WAKES);
-  return { time: clamp(t, 0, plan.duration), alarm: before ? sampleFall(before, Math.min(t, from)).alarm * (1 - woken) : 0, blink: before ? 0 : 1 - woken, phase: t < start ? 'lies' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
+  const { start, over = start, fours, step, kneel, push, sit, crouch, stand } = plan.times;
+  const { before, from } = plan, woken = Math.min(1, ease((t - from) / WAKES));
+  return { time: clamp(t, 0, plan.duration), alarm: before ? sampleFall(before, Math.min(t, from)).alarm * (1 - woken) : 0, blink: before ? 0 : 1 - woken, phase: t < start ? 'lies' : t < sit ? 'sits up' : t < crouch ? 'crouches' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
 }
 
 /** Poses the skeleton at time t: the fall, if there is one, how the body lies, and how it gets up to the first moment of a walk from `plan.stand`. */
