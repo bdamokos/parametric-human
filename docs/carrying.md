@@ -42,7 +42,7 @@ The rest is for `planCarrying`:
 | `size` | Another size for the item or the box. A box takes `[width, height, depth]` |
 | `holds` | `'left'`, `'right'` or `'both'`: hands that hold the straps of a worn bag at the chest |
 
-Put on the bag itself with `accessories: ['backpack']`. The [bags](accessories.md) are separate from the walk.
+Put on the bag itself with `accessories: ['backpack']`. An arm that would swing into a bag at the hip swings less and keeps ahead of the bag or behind it. Plan while the figure stands at rest, `human.setPose({})`, because the bag is measured then. The [bags](accessories.md) are separate from the walk.
 
 A case in the hand pulls the arm straight and the shoulder down. The arm moves out until the case clears the leg and what is worn on it, and the case hangs plumb and sways a little with the step. On stairs, kerbs and slopes the elbow bends before the first tread and keeps at least 3 cm under the case until the last one. It does the same for a case that is too tall for a straight arm. One case in each hand keeps the trunk upright. `evaluateCarrying` returns the [walking pose](walking.md) with
 

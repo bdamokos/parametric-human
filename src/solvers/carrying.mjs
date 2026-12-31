@@ -10,6 +10,7 @@ import { expectNumbers } from '../shared/options.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { checkTime, dimensions, fitHand, hold, pair } from './activity-pose.mjs';
+import { roomForArms } from './arm-room.mjs';
 import { carriedLoad } from './carried-load.mjs';
 import { sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
@@ -115,7 +116,17 @@ export function planCarrying({ skeleton, loads, ...route }) {
   const body = dimensions(skeleton), { rig, length: L } = body;
   for (const side in straps) if (!(straps[side] = strapBefore(rig, side))) throw new RangeError(`No strap runs down the chest before the ${side} shoulder`);
   const carrying = carriedLoad(list.map(({ item, size, holds, ...load }) => load), { always: true }), busy = Object.fromEntries(Object.keys(straps).map(side => [side, false]));
-  const walk = planFootsteps({ ...route, skeleton, carrying, ...(box || straps.left && straps.right) ? { armSwing: false } : straps.left || straps.right ? { armSwing: busy } : {} });
+  const steps = () => planFootsteps({ ...route, skeleton, carrying, ...(box || straps.left && straps.right) ? { armSwing: false } : straps.left || straps.right ? { armSwing: busy } : {} });
+  let walk = steps();
+  // Arms that hang free keep clear of the bags that are worn.
+  const free = box ? [] : sides.filter(side => !(side in straps) && !held[side]), room = walk.steps.length > 2 && free.length ? roomForArms(rig, walk, free) : {};
+  for (const side of free) if (room[side]) {
+    const arm = carrying.gait[side], { swing, back, out } = room[side];
+    arm.swing *= swing;
+    arm.back += back;
+    arm.out += out;
+  }
+  if (free.some(side => room[side])) walk = steps();
   const plan = { ...body, walk, duration: walk.duration, held: Object.values(held), box: null, straps: Object.entries(straps).map(([side, strap]) => ({ side, ...strap, fit: fitHand(rig, side, .012) })) };
   for (const own of plan.held) {
     const { thing: { size: [length, height, thick], grip, radius }, side } = own;

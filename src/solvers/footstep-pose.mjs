@@ -607,7 +607,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     // Braking throws both arms a little forward.
     const angle = less * (dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry);
     const folded = Math.min(1, held('fold') / (30 * degree)), upright = .8 * borne * (1 - folded);
-    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck') + (own ? laden * own.out : 0)) - .8 * list).multiply(rotation(X, hang.back - angle - upright - forward))
+    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck') + (own ? laden * own.out : 0)) - .8 * list).multiply(rotation(X, hang.back + (own ? laden * own.back : 0) - angle - upright - forward))
       .multiply(rotation(Y, -dir * (hang.roll + held('fold'))));
     // Weight in the hand pulls the elbow straight.
     const straight = own ? 1 - laden * own.straight : 1;

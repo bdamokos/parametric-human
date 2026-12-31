@@ -63,7 +63,7 @@ function paired(loads) {
 export function carriedLoad(loads, { always = false } = {}) {
   const own = paired([loads].flat().map(read)), total = own.reduce((sum, { share }) => sum + share, 0);
   if (total > 1) throw new RangeError('Expected no more than the weight of the body');
-  const arm = () => ({ swing: 1, out: 0, straight: 0, lift: 0, protract: 0 });
+  const arm = () => ({ swing: 1, back: 0, out: 0, straight: 0, lift: 0, protract: 0 });
   const gait = {
     always, pace: 1 - .19 * total * total, width: 1,
     scale: { stepLength: 1 - .22 * total * total, pelvis: 1, thorax: 1 }, add: { transfer: .05 * total, preSwing: 0 },

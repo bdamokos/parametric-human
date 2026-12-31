@@ -206,6 +206,28 @@ if (folder) for (const [sex, accessory, load] of [['female', 'backpack', { as: '
   human.dispose();
 });
 
+if (folder) for (const sex of ['female', 'male']) for (const [accessory, load] of [['messenger_bag', { as: 'shoulder', side: 'left', share: .08 }], ['crossbody_bag', { as: 'crossbody', side: 'left', share: .06 }]]) test(`the arm swings clear of a ${accessory}, which hangs still, ${sex}`, async () => {
+  // An arm with its usual swing goes through the one and knocks the other from hip to belly at every step.
+  const human = assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live', wardrobe, accessories: [accessory] }), { skeleton, bones } = human, p = new Vector3();
+  human.setPose({});
+  const plan = planCarrying({ skeleton, targetPos: { x: 0, z: 4 }, loads: load }), bag = human.lod[0].filter(({ name }) => name.startsWith('Accessory_' + accessory) && !name.includes('strap')), places = [];
+  for (let i = 0; i < 16; i++) {
+    evaluateCarrying(skeleton, plan, plan.duration * (.35 + .3 * i / 16));
+    human.root.updateMatrixWorld(true);
+    const arm = ['lowerarm_l', 'hand_l', 'middle_01_l'].map(name => at(bones[name])), line = [0, 1].flatMap(j => [0, .25, .5, .75, 1].map(u => arm[j].clone().lerp(arm[j + 1], u))), middle = new Vector3();
+    let near = Infinity, count = 0;
+    for (const mesh of bag) for (let j = 0; j < mesh.geometry.attributes.position.count; j++, count++) {
+      middle.add(mesh.localToWorld(mesh.getVertexPosition(j, p)));
+      for (const point of line) near = Math.min(near, point.distanceTo(p));
+    }
+    assert.ok(near > .025, `the bones of the arm are ${near} m from the bag`);
+    places.push(middle.divideScalar(count).x - at(bones.pelvis).x);
+  }
+  const moves = Math.max(...places) - Math.min(...places);
+  assert.ok(moves < .045, `the bag moves by ${moves} m from side to side`);
+  human.dispose();
+});
+
 test('a box stays level before the chest, in both palms', async () => {
   const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { skeleton, bones } = human;
   const plan = planCarrying({ skeleton, targetPos: { x: 0, z: 4 }, loads: { as: 'box', share: .15 } });
