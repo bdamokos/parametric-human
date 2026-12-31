@@ -35,7 +35,7 @@ function sleeveWork() {
 
   // One half of the closed arm, mirrored about the bisector. a runs from
   // the joint along the limb, w from its axis towards the crook.
-  function halfArm(profile, { point, taut, fill = 0, thin = 1, hug = 0 }, sign, half, reach) {
+  function halfArm(profile, { point, taut, thick = 0, fill = 0, thin = 1, hug = 0 }, sign, half, reach) {
     const T = tan(half), alpha = PI / 2 - half, C = cos(half), S = sin(half);
     const measured = q => {
       const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, q));
@@ -53,10 +53,10 @@ function sleeveWork() {
     // The free inside line, up to where it meets the other half.
     const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
     // What the crook presses away swells the back of the limb, more of it on
-    // the soft upper arm. Filled quilting is swollen up to its very point,
-    // which rounds it off.
-    const swollen = sign < 0 ? .84 : .55, full = (.004 * (1 - taut) + .016 * fill) * closing;
-    const bulge = a => swollen * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .12, .205))
+    // the soft upper arm. Thick cloth spreads that swelling round the elbow, and stands
+    // off its point as filled quilting does, which rounds it off.
+    const swollen = sign < 0 ? .84 : .55, spare = a => 1 - .7 * thick * (1 - smoothstep(a, .03, .09)), full = (.004 * (1 - taut) + .008 * thick + .016 * fill) * closing;
+    const bulge = a => swollen * spare(a) * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .12, .205))
       + full * (1 - smoothstep(a, 0, .07));
     // Thin cloth runs straight from the back of the limb to the tip of the
     // elbow. Thick cloth rounds it off.

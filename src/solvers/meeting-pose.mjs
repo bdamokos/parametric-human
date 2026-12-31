@@ -375,7 +375,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     }
     const taken = aid && holdOn(human, track, t);
     // The legs have moved the pocket since.
-    if (frame.handUse?.use === 'pocket') createPocketHands(human).apply();
+    if (['pocket', 'hooked'].includes(frame.handUse?.use)) createPocketHands(human).apply();
     hands.pose(wait);
     // A look goes on top of the walk and of whatever the trunk does.
     if (minding) lookTo(human, facing, frame.pose, new Vector3(at.x, surfaceY + at.y + .8 * bag.record.size[1], at.z), minding, .8);

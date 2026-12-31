@@ -61,7 +61,7 @@ test('the body leans into a push, takes a hold for more, and steps before it fal
     assert.ok(held.balance.sample(2.6).forces[0][way] > 25, 'pulls ' + held.balance.sample(2.6).forces[0][way]);
     assert.equal(held.steps.length, 0);
   }
-  assert.throws(() => plan(5, null), /throws a person over without a hold/);
+  assert.throws(() => plan(5, null), /throws a person over without a hold.*falls in a vehicle are not covered: ask less of the floor, or give a `hold`/);
   assert.throws(() => planPassenger({ human, motion: push(1), hold: standHold(human, 'strap', { height: 2.6 }) }), /within reach/);
 });
 

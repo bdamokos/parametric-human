@@ -110,8 +110,8 @@ export function legsOf(human) {
 }
 
 // `measured` comes from measureLegs. `vary(channel, mean, spread, low, high)` draws what
-// differs from person to person.
-export function crossLegs(human, { way, over, measured: { thigh, shank }, scale, vary }) {
+// differs from person to person. `front` is how far a deep seat comes out below the knees.
+export function crossLegs(human, { way, over, measured: { thigh, shank }, scale, vary, front = -Infinity }) {
   const under = over === 'left' ? 'right' : 'left', o = over[0], u = under[0], su = under === 'left' ? 1 : -1, so = -su, knees = way === 'knee_over_knee';
   // With age and with weight the hip turns out less, and the knee stays higher.
   const { age = 30, build, morphs = {} } = human.recipe, limber = clamp(1 - Math.max(0, age - 40) / 55 - .35 * Math.max(0, morphs.weight ?? (['soft', 'broad'].includes(build) ? .6 : 0)), .2, 1);
@@ -139,7 +139,9 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
       if (knees) {
         top = v(knee.x + su * state.beyond, knee.y + state.rise, 0);
         top.z = from.z + Math.sqrt(Math.max(.01, thigh * thigh - (top.x - from.x) ** 2 - (top.y - from.y) ** 2));
-        down = v(su * Math.tan(state.out / degrees), -1, Math.tan(swing / degrees)).normalize();
+        // The heel hangs clear of the seat.
+        const free = Math.asin(clamp((front + .09 * scale - top.z) / shank, 0, .7)) * degrees;
+        down = v(su * Math.tan(state.out / degrees), -1, Math.tan(Math.max(swing, free) / degrees)).normalize();
       } else {
         const heel = hip.clone().lerp(knee, along).add(v(su * state.beyond, state.rise, 0)), high = shank * Math.sin(slope / degrees);
         // The knee falls out to the side as far as the hip lets it.

@@ -6,8 +6,8 @@ import { setHeels } from '../shared/heels.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { includePatterns } from '../wardrobe/patterns.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
+import { shoeBend } from './bend.mjs';
 import { pair, shell } from './construction.mjs';
-import { footwearResponse } from './response-hooks.mjs';
 import { fitLast } from './last.mjs';
 import { blockHeel, chelsea, derby, loafer } from './leather.mjs';
 import { oxford, polish } from './oxford.mjs';
@@ -56,15 +56,15 @@ function pattern(spec, decorate) {
       const mesh = bindGarment(figure, own(yield* build.finish()), material);
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
       yield;
-      // Creases and foam that move with the foot, from the level of woven cloth on.
-      const give = simple ? null : footwearResponse.give?.(figure, mesh, build.parts, { ...spec, pliable: build.pliable() });
+      const bend = simple ? null : shoeBend(figure, mesh, build.parts, { ...spec, pliable: build.pliable(), loose: build.loose() });
+      mesh.userData.stiff = simple;
       yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);
         const depth = i => lasts[fitted[3 * i] > 0 ? 0 : 1].depth(fitted[3 * i + 1], fitted[3 * i + 2]);
         return hideCovered(mesh, i => depth(i) > 0, { tuck: i => Math.min(.004, .35 * depth(i)) });
       });
-      return { ...give, dispose() { forget && forget(); for (const undo of restore) undo(); } };
+      return { ...bend, dispose() { forget && forget(); for (const undo of restore) undo(); } };
     },
   };
 }

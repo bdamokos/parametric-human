@@ -2,8 +2,10 @@
 // torso with everything worn over it, as one signed distance field. It is
 // measured once, with the arms hanging, and then follows the joints. Hair
 // chains and, on the GPU, every vertex of the strand cards read the same field.
-import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, Mesh, RGBAFormat, Vector3 } from 'three';
+import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, RGBAFormat, Vector3 } from 'three';
 import { restingPositions } from './hanging-arms.mjs';
+import { unposed } from './own-geometry.mjs';
+import { CARRIED, WRAP, isDressed, isSkin, liesUnderHair, wornAs } from './worn.mjs';
 
 const { abs, min, max, floor, ceil, sqrt, hypot } = Math;
 const clamp = (x, lo, hi) => min(hi, max(lo, x));
@@ -15,13 +17,10 @@ export const ramp = (x, lo, hi) => {
 // The joints that carry the field. The first is the frame it is stored in. The
 // others in the skeleton count for the nearest of these above them.
 export const surfaceJoints = Object.freeze(['spine_03', 'neck_01', 'clavicle_l', 'clavicle_r', 'spine_02', 'spine_01', 'head']);
-const SKIN = 'Human_skin';
 const arm = { abduct: 12 }, elbow = { flex: 7 }, standing = { joints: { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow } };
-// Hair falls over these, on top of the clothes.
-const WRAPS = /^Accessory_((backpack|[a-z]+_bag)_|knit_scarf_|neckerchief_)/;
 
-// Bags are fitted again for every pose, whatever joints they are skinned to.
-const BAG = /^Accessory_(backpack|[a-z]+_bag)_/, PACK = /^Accessory_backpack_(canvas|trim|leather|teeth|thread)$/;
+// The solid parts of a pack.
+const PACK = /^Accessory_backpack_(canvas|trim|leather|teeth|thread)$/;
 
 // A rigid pack is fitted against the posed back again for every pose. Its place
 // in the world comes from three of its own vertices, well apart.
@@ -65,7 +64,7 @@ function resting(figure, mesh, channel, whole) {
     for (let i = 0; i < points.length; i += 3) p.fromArray(points, i).applyMatrix4(mesh.bindMatrix).toArray(points, i);
     // The jaw turns with the head.
     const { skinIndex, skinWeight } = geometry.attributes, head = figure.skeleton.bones.indexOf(figure.bones.head);
-    if (mesh.material.name === SKIN && !whole) for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
+    if (isSkin(mesh) && !whole) for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
       if (skinIndex.getComponent(i, k) === head && skinWeight.getComponent(i, k) > .6) points[3 * i] = NaN;
     }
     const channels = figure.skeleton.bones.map(channel);
@@ -79,7 +78,7 @@ function resting(figure, mesh, channel, whole) {
   const { position } = geometry.attributes, points = new Float32Array(3 * position.count), p = new Vector3();
   figure.root.updateMatrixWorld(true);
   const toBind = new Matrix4().multiplyMatrices(bindOf(figure.skeleton, bone), new Matrix4().copy(bone.matrixWorld).invert()).multiply(mesh.matrixWorld);
-  for (let i = 0; i < position.count; i++) Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(toBind).toArray(points, 3 * i);
+  for (let i = 0; i < position.count; i++) unposed(mesh, i, p).applyMatrix4(toBind).toArray(points, 3 * i);
   const own = channel(bone);
   return { points, index, carriers: (i, add) => add(own, 1) };
 }
@@ -219,7 +218,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
   const { skeleton } = figure, joints = surfaceJoints.filter(name => figure.bones[name]);
   const at = name => new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
   const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l');
-  const worn = [], clothes = [], bags = [], total = joints.length + 1;
+  const worn = [], straps = [], bags = [], total = joints.length + 1;
   const channels = new Map(joints.map((name, k) => [figure.bones[name], k])).set(null, -1);
   if (!channels.has(figure.bones.pelvis)) channels.set(figure.bones.pelvis, joints.indexOf('spine_01'));
   const channel = bone => {
@@ -237,26 +236,29 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
   };
   figure.root.updateMatrixWorld(true);
   for (const mesh of meshes ?? figure.lod[0]) {
-    const name = mesh.material?.name ?? '';
     if (!mesh.isMesh || mesh.userData.hair) continue;
-    const wrap = WRAPS.test(name);
-    if (!wrap && name !== SKIN && !name.startsWith('Garment_') && !mesh.userData.overClothes) continue;
-    if (BAG.test(name)) {
+    // Hair falls over a scarf or a bag, on top of the clothes. The styles
+    // are cut over the scarf and the straps, not over the bag.
+    const { layer } = wornAs(mesh), wrap = layer >= WRAP;
+    if (!wrap && !isDressed(mesh)) continue;
+    // A bag is fitted again for every pose, whatever joints it is skinned to.
+    if (layer === CARRIED) {
       bags.push(mesh);
+      const sheet = liesUnderHair(mesh) && resting(figure, mesh, channel, whole);
+      if (sheet) straps.push(sheet);
       continue;
     }
     const sheet = resting(figure, mesh, channel, whole);
     if (!sheet) continue;
     worn.push(sheet);
     if (wrap) wraps = true;
-    else clothes.push(sheet);
-    if (name !== SKIN) raiseRim(sheet);
+    if (!isSkin(mesh)) raiseRim(sheet);
     hood ||= !!mesh.userData.coatInsert && figure.recipe?.wardrobe?.some(item => (item.id ?? item) === 'hoodie');
   }
   // Up to the jaw, or over the hood, the collar or the scarf where they rise
   // higher. Skin that turns with the head is not part of the surface. The bowl
   // of a hood or a scarf fills up over its rim.
-  const half = abs(shoulder.x) + side, bottom = neck.y - reach, dressed = clothes.length > 1;
+  const half = abs(shoulder.x) + side, bottom = neck.y - reach, dressed = worn.length > 1;
   const shoulderTop = min(head.y + .07, rim + (hood || wraps ? .06 : .025));
   // Fade out the artificial neck fill where the head takes over. Without
   // this overlap two vertices of the same lock can straddle the top plane,
@@ -274,9 +276,10 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
   const [nx, ny, nz] = size, layer = nx * ny;
   const closing = gap ?? (hood ? .036 : .018);
   const { x: ox, y: oy, z: oz } = grid.origin;
-  // What the styles are cut for, and with what lies on top.
-  const styled = bake(clothes, grid, closing, neck, whole);
-  let distance = worn.length > clothes.length ? bake(worn, grid, closing, neck, whole) : styled;
+  // The straps of a bag move over the clothes. What the styles are cut for has
+  // them where they lay then.
+  let distance = bake(worn, grid, closing, neck, whole);
+  const styled = straps.length ? bake([...worn, ...straps], grid, closing, neck, whole) : distance;
   // Which joints carry the surface near a point of the bind pose, on a grid
   // twice as coarse: the shares of the vertices around, the outer ones first,
   // carried on into the air.

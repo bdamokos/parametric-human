@@ -58,7 +58,7 @@ const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // o
 | `cardigan`, `hoodie`, `track_top` | The same. Open, they take the `outerwear` slot, so that the top beneath keeps its own |
 | `peacoat` | `true` or `false` |
 
-An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. The top below lies flat where the coat covers it. The fronts follow the body's motion after assembly.
+An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. Two hands can [do it up](habits.md). The top below lies flat where the coat covers it. The fronts follow the body's motion after assembly.
 
 ### Dressing for a seated pose
 
@@ -159,7 +159,9 @@ On a sitter the front of trousers and shorts leaves the waistband, settles on th
 
 Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts and trousers over crossed legs and to add wrinkles across the groin, over the lap and in the hollow of the knee. Denim and shorts fold less deeply than chinos. The folds rise with the hip and knee angles and clear on standing. A long coat keeps the lap flat beneath it. The folds were baked by simulating seated chinos in `scripts/bake-lap-folds.mjs`.
 
-Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to add material-aware vamp creases and midsole compression. As the heel comes up, the vamp bends along the oblique metatarsal line and creases over the ball — sharper on calfskin dress shoes and boots, softer on canvas and knit sneakers. Lace stays and reinforced, rubber or steel toe caps stay firm. Cushioned midsoles (`court_sneaker`, `runner`, `hiking_boot`, `high_top`, `work_boot` and `shoes`) swell by up to 4.2 mm where they leave the ground and bulge subtly where grounded contact carries the load. A shoe that stands flat keeps its cut. The evening pump does not crease.
+Shoes bend over the ball of the foot. As the heel comes up, the sole rolls off the floor in an arc and the vamp stays full over it, in a step and on somebody who kneels or squats on the toes. The heel of the shoe and the toe cap keep their shape.
+
+Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to add creases and foam. The vamp creases along the oblique metatarsal line — sharper on calfskin dress shoes and boots, softer on canvas and knit sneakers. Lace stays and reinforced, rubber or steel toe caps stay firm. Cushioned midsoles (`court_sneaker`, `runner`, `hiking_boot`, `high_top`, `work_boot` and `shoes`) swell by up to 4.2 mm where they leave the ground, and bulge under a grounded heel or ball and all round on a foot that carries the whole body. Under both feet of somebody who stands a shoe keeps its cut. The evening pump bends without creases. In `plain` cloth, shoes fold at the joint of the toes.
 
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 

@@ -260,6 +260,24 @@ test('the band of knee-high stockings stays over the skin', { skip }, async () =
   }
 });
 
+// Fault: the band sat on the swelling under the kneecap, and the skin of a bent knee drew its edge up and down by 8 mm.
+test('the edge of a knee-high stocking is a flat ring on a bent leg', { skip }, async () => {
+  registerLegwear();
+  for (const family of ['female', 'male']) {
+    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['knee_high_stockings'] }), knit = worn(figure), { position } = knit.geometry.attributes, spot = figure.root.position.clone();
+    const ids = Array.from({ length: position.count }, (_, i) => i), top = ids.reduce((best, i) => Math.max(best, position.getY(i)), 0), edge = ids.filter(i => position.getY(i) > top - .0015 && position.getX(i) > 0);
+    assert.ok(edge.length > 12);
+    figure.setPose({ joints: { hip_l: { raise: 90 }, knee_l: { flex: 90 } } });
+    figure.root.updateMatrixWorld(true);
+    // The shin hangs down. The plane that fits best goes through y = a x + b z + c.
+    const at = edge.map(i => knit.localToWorld(knit.getVertexPosition(i, spot)).toArray()), mid = [0, 1, 2].map(k => at.reduce((sum, p) => sum + p[k], 0) / at.length);
+    const sum = (j, k) => at.reduce((t, p) => t + (p[j] - mid[j]) * (p[k] - mid[k]), 0), det = sum(0, 0) * sum(2, 2) - sum(0, 2) ** 2, a = (sum(0, 1) * sum(2, 2) - sum(2, 1) * sum(0, 2)) / det, b = (sum(2, 1) * sum(0, 0) - sum(0, 1) * sum(0, 2)) / det;
+    const off = Math.max(...at.map(p => Math.abs(p[1] - mid[1] - a * (p[0] - mid[0]) - b * (p[2] - mid[2]))));
+    assert.ok(off < .003, `${family}: the edge strays ${(1000 * off).toFixed(1)} mm from a flat ring`);
+    figure.dispose();
+  }
+});
+
 // A skirt shows more of a raised thigh than of one that stands.
 test('leggings cover the legs as far up as a skirt shows them', { skip }, async () => {
   registerLegwear();

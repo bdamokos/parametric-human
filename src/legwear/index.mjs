@@ -10,6 +10,7 @@ import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
 import { followCuts, followCalf } from './cut.mjs';
 import { kneeFold } from './knee.mjs';
+import { onToes } from './lean.mjs';
 import { compressBand, fittedShell } from './shell.mjs';
 
 const designs = {
@@ -26,8 +27,10 @@ function cutLines(figure, pattern) {
   return ['l', 'r'].map((suffix, side) => {
     const hip = worldPoint(figure.bones['thigh_' + suffix]), knee = worldPoint(figure.bones['calf_' + suffix]);
     const ankle = worldPoint(figure.bones['foot_' + suffix]);
+    // Below the swelling under the kneecap, where the skin goes along with the shin alone.
+    // Any higher up a bent knee draws the band out of its plane.
     const centre = pattern.top === 'thigh' ? hip.clone().lerp(knee, .51)
-      : pattern.top === 'calf' ? knee.clone().lerp(ankle, .13) : null;
+      : pattern.top === 'calf' ? knee.clone().lerp(ankle, .22) : null;
     const top = centre?.y ?? waist(figure) - .009 * size;
     const hem = pattern.footless ? ankle.y + (pattern.ankleRise ?? .037) * size : -Infinity;
     const rows = [hem, ...(pattern.footless ? [hem + .007, hem + .019] : []),
@@ -50,16 +53,14 @@ function part(id, pattern) {
       return {
         fitsKneeSkin: pattern.top !== 'calf',
         * ready() {
-          let bent = null;
-          if (!pattern.top) {
-            const { frames, joints } = legsOf(figure, 0);
-            bent = joints(frames(85, 90));
-          }
+          const { frames, joints } = legsOf(figure, 0), [raise, flex] = pattern.top ? [0, 0] : [85, 90];
+          const balls = pattern.footless ? [] : ['ball_l', 'ball_r'].map(name => ({ bone: figure.bones[name], joint: worldPoint(figure.bones[name]) }));
+          const bent = onToes(figure.skeleton.bones, joints(frames(raise, flex)), balls);
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
             const made = name => meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_' + name));
             const shod = made('feet').length > 0, hasNails = meshes.some(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent });
+            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent, balls });
             if (!shell) continue;
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = this.fitsKneeSkin;
@@ -79,7 +80,10 @@ function part(id, pattern) {
               mesh.geometry.attributes.position.needsUpdate = true;
               mesh.geometry.computeVertexNormals();
             };
+            let laying = false;
             onFootFit.set(body, (before, after) => {
+              // A knee that bends far shapes the skin while the knit is being laid, which ends with the feet anyway.
+              if (laying) { shell.readFootFit(before, after); return; }
               const returned = shell.restoreFeet(), freed = cuts.reset();
               shell.readFootFit(before, after);
               const laid = cuts.apply();
@@ -88,8 +92,10 @@ function part(id, pattern) {
               stretch();
             });
             layers.push(() => {
+              laying = true;
               const returned = shell.restoreFeet();
               const freed = cuts.reset(), restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply(), laid = cuts.apply();
+              laying = false;
               if (shell.deformFeet() || returned || restored || seated || bent) redraw();
               else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();

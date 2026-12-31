@@ -509,8 +509,9 @@ function style(id, look = looks[id]) {
       edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open, kind: look.tied ? 'fine' : 'swept' } }, build.low);
     yield* mane(build, body, look);
     yield;
-    // The sides of a wide lock may dip where the body swells beside it.
-    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100));
+    // The sides of a wide lock may dip where the body swells beside it. Where the clothes
+    // lie in folds, a point must not leave its neighbours for that.
+    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100), 6);
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
   }, { overEars: true, structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
 }

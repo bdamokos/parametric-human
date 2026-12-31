@@ -74,9 +74,9 @@ export function* coat({ figure, form, work, options, own, undo }) {
     for (const { way, s, front, back, lapel, sleeve, cuff, pocket, lines, trims, hem: hemline } of pieces) {
       const tip = tipOf[s] = form.local(at['upperarm_' + s]), side = way * quarter, x = way * tip.x;
       // The neck is off the middle when the trunk leans over one hip.
-      const lean = way * neck.x, collarX = lean + min(.077, .45 * (x - lean));
-      // Along the shoulder line, over a distance from the middle.
-      const seamAt = d => { let best = 0, gap = 9; for (let v = 0; v < tube.top + 8; v += .5) { const c = form.local(skin.point(side, v, q)); if (abs(abs(c.x) - d) < gap) { gap = abs(abs(c.x) - d); best = v; } } return best; };
+      const lean = way * neck.x, collarX = min(.077, .45 * (x - lean));
+      // Along the shoulder line, over a distance from the neck.
+      const seamAt = d => { let best = 0, gap = 9; for (let v = 0; v < tube.top + 8; v += .5) { const c = form.local(skin.point(side, v, q)); if (abs(way * c.x - lean - d) < gap) { gap = abs(way * c.x - lean - d); best = v; } } return best; };
       const inner = seamAt(collarX), high = form.local(skin.point(side, inner, q)).clone();
       const up = form.raised[s], armhole = behind => span(9, t => {
         const a = t * PI, bow = sin(a);
@@ -113,14 +113,14 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const start = skin.beside(0, buttonRow, edge(way, buttonRow)), from = form.local(skin.point(start, buttonRow, q));
       // It bows outwards as far as leaves room for the lapel before the armhole,
       // and keeps to the chest beside a shoulder that rolls forward.
-      const spare = clamp(x - .102 - collarX * 2 / 3, 0, .048) * (1 - smooth(tip.z, .06, .13));
+      const spare = clamp(x - .102 - (lean + collarX) * 2 / 3, 0, .048) * (1 - smooth(tip.z, .06, .13));
       const roll = even(span(28, t => {
         if (!t) return [start, buttonRow];
-        return inward([lerp(from.x, way * collarX, t), lerp(from.y, high.y, t), lerp(from.z + .02, high.z, t)], spare * sin(PI * t ** 1.5));
+        return inward([lerp(from.x, neck.x + way * collarX, t), lerp(from.y, high.y, t), lerp(from.z + .02, high.z, t)], spare * sin(PI * t ** 1.5));
       }));
       const nape = span(28, t => {
-        const a = t * PI / 2, [u, v] = locate([way * collarX * sin(a), lerp(neck.y + .014, high.y, 1 - cos(a)), lerp(neck.z - .092, high.z, t ** 2)]);
-        return [t ? onto(side, u) : way * half, v];
+        const a = t * PI / 2, [u, v] = locate([neck.x + way * collarX * sin(a), lerp(neck.y + .016, high.y, 1 - cos(a)), lerp(neck.z - .062, high.z, t ** 2)]);
+        return [onto(side, u), v];
       });
       necks[s] = { roll, nape };
       const read = (list, t) => { const y = clamp(t, 0, 1) * (list.length - 1), i = min(list.length - 2, Math.floor(y)); return [0, 1].map(k => lerp(list[i][k], list[i + 1][k], y - i)); };
@@ -136,13 +136,21 @@ export function* coat({ figure, form, work, options, own, undo }) {
       };
       // The rows of the back run level from the armhole to the seam, and up it to
       // the neck, so that they never cross.
-      const over = closed && way > 0 ? .0036 : .0014, spotF = half1(roll, holeFront, middle), spotB = half1([...span(28, t => [way * half, lerp(holeBack[0][1], nape[0][1], t)]).slice(0, -1), ...nape], holeBack, () => way * half);
+      const over = closed && way > 0 ? .0036 : .0014, spotF = half1(roll, holeFront, middle), spotB = half1([...span(28, t => [lerp(way * half, nape[0][0], t * t), lerp(holeBack[0][1], nape[0][1], t)]).slice(0, -1), ...nape], holeBack, () => way * half);
       const cloth1 = (spot, base, s1, t, a, b) => { const [u, v] = spot(s1, 1 - t); place(skin, u, v, base, a, b); };
       front.lay((s1, t, a, b) => cloth1(spotF, lerp(over, .0014, smooth(s1, .15, .5)) + (closed ? 0 : .008 * (1 - smooth(s1, 0, .35)) * smooth(t, .3, .6)), s1, t, a, b));
       back.lay((s1, t, a, b) => cloth1(spotB, .0014, s1, t, a, b));
       // The lapel rolls out from the front edge and lies back on the chest.
       yield;
       const fold = along(skin, roll, 1), notch = gorge * 27;
+      // At its foot the lapel of the front beneath goes in under the one on top.
+      const upper = closed && way < 0 && necks.l?.roll;
+      const beneath = a => {
+        const [u, v] = tube.locate(a.x, a.y, a.z, false, [0, 0, 0]), k = upper.findIndex(place => place[1] <= v);
+        if (k < 0) return 0;
+        const [p0, p1] = [upper[max(0, k - 1)], upper[k]], rim = lerp(p0[0], p1[0], clamp((p0[1] - v) / max(1e-6, p0[1] - p1[1]), 0, 1));
+        return smooth(u - columns * Math.round((u - rim) / columns) - rim, -1, .6);
+      };
       const turnover = (s1, t, a, b) => {
         const k = (1 - t) * (1 - .1 * s1) * notch, i = min(26, Math.floor(k)), w = .074 * smooth((1 - t) + .04, 0, .95) ** .8 * s1;
         const lift = over + .0014 + .007 * sin(PI * min(1, .12 + s1 * 1.1)) * (1 - .5 * s1);
@@ -150,7 +158,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
         fold[i + 1].cross(way * w, p, q);
         a.lerp(p, k - i);
         b.lerp(q, k - i).normalize();
-        a.addScaledVector(b, lift);
+        a.addScaledVector(b, upper ? lerp(lift, .0006, beneath(a)) : lift);
       };
       lapel.lay(turnover);
       trims[0].lay(trace(40, t => [1.015, lerp(.99, 0, t)], turnover, .0011, -.0009));
@@ -276,7 +284,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const v = lerp(buttonRow + 1.5, last, i / (count - 1)), u = closed ? 0 : skin.beside(0, v, edge(-1, v) - .02), m = stand(skin, u, v, closed ? .0036 : .0085);
       for (const piece of pair) piece.lay(m);
     });
-    backSeam.lay(run(span(60, t => [half, lerp(l.nape[0][1] + 7, hem(half) - 1, t)]), .0004, .0016));
+    backSeam.lay(run(span(60, t => [lerp(l.nape[0][0], half, min(1, 4 * t)), lerp(l.nape[0][1] + 7, hem(half) - 1, t)]), .0004, .0016));
     yield;
     // What goes on next lies on the coat, and on its lapels and collar.
     const top = new Float32Array(columns).fill(tube.rows);

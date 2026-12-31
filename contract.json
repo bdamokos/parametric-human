@@ -1207,6 +1207,19 @@
       "sampleBalanceRecovery",
       "evaluateBalanceRecovery"
     ],
+    "./solvers/obstacles": [
+      "readObstacles"
+    ],
+    "./solvers/fall": [
+      "planFall",
+      "sampleFall",
+      "evaluateFall"
+    ],
+    "./solvers/get-up": [
+      "planGetUp",
+      "sampleGetUp",
+      "evaluateGetUp"
+    ],
     "./sunburn": [
       "sunburn",
       "readSunburn",
@@ -1725,6 +1738,19 @@
       "sampleBalanceRecovery",
       "evaluateBalanceRecovery"
     ],
+    "./solvers/obstacles": [
+      "readObstacles"
+    ],
+    "./solvers/fall": [
+      "planFall",
+      "sampleFall",
+      "evaluateFall"
+    ],
+    "./solvers/get-up": [
+      "planGetUp",
+      "sampleGetUp",
+      "evaluateGetUp"
+    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -2198,6 +2224,10 @@
     "./props/carried": [
       "CARRIED_THINGS",
       "createCarriedThing"
+    ],
+    "./solvers/bike-ride": [
+      "planBikeRide",
+      "evaluateBikeRide"
     ],
     "./solvers/dog-walk": [
       "planDogWalk",

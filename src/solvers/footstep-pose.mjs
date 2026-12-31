@@ -1,6 +1,6 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
-import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
 import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
 import { pregnancyOf } from '../shared/pregnancy.mjs';
@@ -21,6 +21,7 @@ import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const blend = (a, b, t) => a + (b - a) * t;
 // When in its swing a foot points down the most, and a knee bends the most.
@@ -557,7 +558,7 @@ function frontOf(skeleton, rig) {
     const shoulder = place('upperarm_l'), low = place('pelvis').y, high = place('spine_02').y, v = new Vector3();
     let front = shoulder.z;
     for (const mesh of contactSurfaces.get(skeleton) ?? []) if (mesh.skeleton === skeleton) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, v).applyMatrix4(mesh.bindMatrix);
+      unposed(mesh, i, v).applyMatrix4(mesh.bindMatrix);
       if (v.y > low && v.y < high && Math.abs(v.x) < .8 * shoulder.x) front = Math.max(front, v.z);
     }
     fronts.set(skeleton, front - shoulder.z);

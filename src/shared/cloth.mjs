@@ -4,8 +4,11 @@ import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
-import { layerContact } from './layers.mjs';
+import { blendInto, layerContact, paletteOf } from './layers.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
+
+// `enableWardrobeStyling` puts in here what holds flaps and bands stiff, see `stays.mjs`.
+export const stiffening = {};
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -178,6 +181,8 @@ export function registerMotion(figure, clothes) {
   // legs comes first, with the contact between the layers. The sleeves follow
   // once the arms have come to rest on it.
   // Last, a sleeve gives way under the other hand.
+  // Flaps, bands and zips take on the broad shape of what the folds have left.
+  const joints = paletteOf(figure), stays = stiffening.figureStays?.(figure, layers.cut, { read() { joints.read(); return joints.bones; }, blend: blendInto });
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
   const drape = (level, arms) => finish(draping(level, arms));
   function* draping(level, arms = true) {
@@ -207,6 +212,7 @@ export function registerMotion(figure, clothes) {
       yield* hook.sleeves.hang(level) ?? [];
       yield;
     }
+    stays?.hang(level);
     held.hang(level);
     trunk.note();
     arms.note();
@@ -218,6 +224,7 @@ export function registerMotion(figure, clothes) {
     if (own) own.still = false;
     for (const level of sleeved) {
       held.release(level);
+      stays?.release(level);
       for (const hook of clothes) hook.sleeves?.release(level);
     }
     sleeved.clear();
@@ -461,11 +468,14 @@ export function registerMotion(figure, clothes) {
       }
     },
     // Keep the clothes and the skin as they were cut. A first pose may bend both.
-    prepare: () => layers.prepare(),
+    prepare() {
+      layers.prepare();
+      stays?.prepare();
+    },
     // A pose of a figure in the making, which `laying` takes up in short steps:
     // over and over from where it stands, until every fold of it is solved.
     * first(laying) {
-      layers.prepare();
+      this.prepare();
       yield* layers.measure(shownLevel(figure));
       const before = standing();
       for (let works; (works = yield* asking(laying())).length;) {
@@ -499,7 +509,7 @@ export function registerMotion(figure, clothes) {
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
-      layers.prepare();
+      this.prepare();
       if (!panels.length) return;
       const { joints, seat } = applied;
       state.controls.seated = Boolean(seat);

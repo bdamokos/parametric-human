@@ -1,7 +1,7 @@
 // MIT code · CC0 1.0 procedural geometry. Fit camera and mat independently
 // at assembly time in millimetres of the chest socket.
 import { BoxGeometry, CatmullRomCurve3, CylinderGeometry, DoubleSide, LatheGeometry, TubeGeometry, PlaneGeometry, Vector2 } from 'three';
-import { dressedSurfaces, part, point, sorted, tau } from '../accessories/kit.mjs';
+import { outermost, part, point, sorted, tau } from '../accessories/kit.mjs';
 import { closedSurface, fall } from '../accessories/neck-fall.mjs';
 import { trunkContact } from '../accessories/trunk.mjs';
 
@@ -145,5 +145,5 @@ function* mat({ figure, finish, local, color, surfaces }) {
   finish('sling', '#233038', straps, 0, .89, { side: DoubleSide, kind: 'fabric' });
 }
 
-const wear = (id, make) => part(id, ['chest'], make, { measure: dressedSurfaces });
+const wear = (id, make) => part(id, ['chest'], make, { measure: outermost });
 export const streetWear = { mirrorless: wear('mirrorless', camera), yoga_mat: wear('yoga_mat', mat) };

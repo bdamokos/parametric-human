@@ -51,7 +51,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 **In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
 
-**In another project:** run `npm install three@^0.187.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js. Copy the `.glb` bases from `build/` to where your project reads or serves them.
+**In another project:** run `npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js, [release 187 or 188](docs/three.md). Copy the `.glb` bases from `build/` to where your project reads or serves them.
 
 ## Appearance
 
@@ -118,7 +118,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. `planRecovery` lets someone [get their breath back](docs/life.md#getting-the-breath-back). [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
-- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats.
+- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats. After a fall or a rest they [get up from lying flat](docs/get-up.md), over the hands and knees.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). [`planBalanceRecovery`](docs/recovery.md) catches trips, slips and shoves, and stops for a wait. On the level, people can [speed up into a run](docs/walking.md#running-on-the-level). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail), and recover from [heel clips, trodden toes, toe catches and rolling-suitcase heel clips](docs/misstep.md).
 - **Gravity.** [Set the gravity field](docs/gravity.md) for adult movement, hair, cloth, jewellery and loads, including free float at zero gravity.
 - **Bare feet.** Arches [sink under weight and rise with the heel](docs/foot-biomechanics.md), pads press flat, and toes grip, lift and fidget.
@@ -137,7 +137,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Cloth and hair.** Clothes [swing](docs/drape.md) and [moving hair](docs/hair-physics.md) slides over collars, hoods, scarves, straps and headphones.
 - **[Zip hoodie and belted coat](docs/wardrobe-variety.md).** Register two extra garments for adults.
 - **Wind, rain and umbrellas.** Hair, coats, skirts and scarves [share one gusty wind](docs/weather.md). Rain darkens cloth and wets skin, and a walker leans an umbrella into it.
-- **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider. [Pull a case on wheels](docs/luggage.md) over rough ground. [Walk with a load](docs/carrying.md): a backpack, a bag on a strap, a case or tote in the hand or a box change the steps, the trunk and the arms.
+- **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider, out of the saddle, through bends and to a stop on one foot. [Pull a case on wheels](docs/luggage.md) over rough ground. [Walk with a load](docs/carrying.md): a backpack, a bag on a strap, a case or tote in the hand or a box change the steps, the trunk and the arms.
 
 ![Four portraits of a woman spelling H, A, N and D with one hand in the German manual alphabet](docs/media/signing.webp)
 

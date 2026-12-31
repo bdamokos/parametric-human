@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { takesHardware } from '../attach.mjs';
 import { fabrics, swatch, weaving } from './materials.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 export { withHardware } from '../attach.mjs';
 
@@ -140,9 +141,9 @@ function sole(material, size) {
 // a raised arm shears the weave the threads have no common direction, so the shine
 // evens out there. Otherwise it flares up in single triangles.
 function seenSide(shader) {
-  shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>',
+  shader.vertexShader = '' + edit('clothes', shader.vertexShader).replace('#include <shadowmap_vertex>',
     'transformedNormal = faceforward(transformedNormal, mvPosition.xyz, transformedNormal);\n#include <shadowmap_vertex>');
-  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+  shader.fragmentShader = '' + edit('clothes', shader.fragmentShader).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   material.anisotropy *= smoothstep(.7, 1., 2. * length(cross(tbn[0], tbn[1])) / max(dot(tbn[0], tbn[0]) + dot(tbn[1], tbn[1]), 1e-9));
   material.alphaT = mix(pow2(material.roughness), 1., pow2(material.anisotropy));

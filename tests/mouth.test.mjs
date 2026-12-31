@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { ShaderLib, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { articulate, createTissueMotion, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
@@ -174,8 +174,7 @@ for (const file of files) {
     const human = assembleHuman(await loadHuman(join(folder, file)));
     const teeth = named(human, 'LOD0_teeth');
     if (!teeth) return human.dispose();
-    const chunks = ['skinning_vertex', 'roughnessmap_fragment', 'aomap_fragment'].map(name => '#include <' + name + '>\n').join('');
-    const shader = { uniforms: {}, vertexShader: chunks, fragmentShader: chunks };
+    const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { uniforms: {}, vertexShader, fragmentShader };
     teeth.material.onBeforeCompile(shader, {});
     // The function is plain arithmetic, so it runs here as it does on the card.
     const source = shader.fragmentShader.match(/float mouthLight\(\) \{([\s\S]*?)\n\}/)[1].replaceAll('float ', 'const ');

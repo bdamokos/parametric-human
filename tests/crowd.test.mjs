@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, ShaderLib, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -25,6 +25,7 @@ import { createTapes } from '../src/crowd/tape.mjs';
 import { drawn } from './support/drawn.mjs';
 import { passersby } from './support/passersby.mjs';
 import { createAid, moveAid } from '../src/props/aids.mjs';
+import { CARRIED, wear } from '../src/shared/worn.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
 import { comb, thin } from '../src/crowd/thin.mjs';
 import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
@@ -738,7 +739,7 @@ test('the double casts the shadow of its full figure until that fills the pictur
 
 test('a head turns to what its member looks at, on the double and on the full figure alike', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), [member, near] = [0, 0].map(() => crowd.add(people[0], { position: [0, 0, -2], heading: .4 })), { person } = member, release = crowd.promote(near, human, { clips: { nod }, at: 420 });
-  const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, shader = { ...ShaderLib.physical, uniforms: {} };
   image.onBeforeCompile(shader);
   const { data } = shader.uniforms.crowdJoints.value.image, front = [0, .05, .12], ahead = new Matrix4();
   // The face, 12 cm before the head joint, and the left hand, at a frame of the
@@ -783,7 +784,7 @@ test('people on their way glance about without a jerk, each in their own time', 
 // `seconds`. The hand sits on the last joint that has its name.
 const strides = (crowd, member, moments, act = {}) => {
   const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, places = [];
-  const j = member.person.joints.indexOf('hand_l'), row = [0, 1, 2].map(r => 12 * j + 4 * r + 3), shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  const j = member.person.joints.indexOf('hand_l'), row = [0, 1, 2].map(r => 12 * j + 4 * r + 3), shader = { ...ShaderLib.physical, uniforms: {} };
   image.onBeforeCompile(shader);
   const { data } = shader.uniforms.crowdJoints.value.image, from = 3 * Math.max(...crowd.members.map(m => m.person.joints.length)) * 4 * member.id;
   for (const t of moments) {
@@ -814,7 +815,7 @@ test('while a figure takes over it is hidden in the part of a pixel that its dou
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, { ...options, slots: [3, 3] }), member = crowd.add(people[0], { position: [0, 0, -3], heading: 1 }), groups = [];
   const release = crowd.promote(member, human, { clips: { nod }, at: 420 }), { seat } = member.hero, veil = seat.children.find(({ name }) => name === 'Crowd_veil'), { uniforms, fragmentShader } = veil.material;
   human.root.traverse(o => { if (o.isGroup) groups.push([o, o.renderOrder]); });
-  const image = crowd.root.children.find(({ name }) => name === 'Crowd_0_fading').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <clipping_planes_pars_fragment>\n#include <opaque_fragment>' };
+  const image = crowd.root.children.find(({ name }) => name === 'Crowd_0_fading').material, shader = { ...ShaderLib.physical, uniforms: {} };
   image.onBeforeCompile(shader);
   const order = /float partOfPixel[^}]*}/, share = () => Math.abs(shader.uniforms.crowdMembers.value.image.data[4 * member.id + 2]);
   assert.equal(shader.fragmentShader.match(order)[0], fragmentShader.match(order)[0], 'both go by the same order of pixels');
@@ -868,7 +869,7 @@ test('people who walk past together all keep one whole body while their figures 
   // Where the joints were when the bake began.
   const [hips, head] = ['pelvis', 'head'].map(name => rest.bones[name].getWorldPosition(new Vector3())), points = [hips.sub(head).add(new Vector3(...person.looks.head.at)), new Vector3(...person.looks.head.at)];
   for (const wait of [false, true]) {
-    const crowd = createCrowd(two, { ...options, slots: [1] }), shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }, place = new Matrix4();
+    const crowd = createCrowd(two, { ...options, slots: [1] }), shader = { ...ShaderLib.physical, uniforms: {} }, place = new Matrix4();
     crowd.root.children.find(({ name }) => name === 'Crowd_0').material.onBeforeCompile(shader);
     const { data } = shader.uniforms.crowdJoints.value.image;
     const members = humans.map((human, i) => {
@@ -1262,6 +1263,28 @@ test('meshes borrow a shorter list of triangles while they are drawn, and shadow
   assert.ok(a.onBeforeRender === own && seen.length === 1 && !Object.hasOwn(b, 'onBeforeRender') && !Object.hasOwn(a, 'onAfterShadow'));
 });
 
+// Otherwise the shirt sleeve comes out through the armpit of a lab coat, and
+// stays there.
+test('faces that a sleeve covers are drawn neither on a full figure nor on the ones of a crowd', async () => {
+  for (const side of [FrontSide, DoubleSide]) {
+    const geometry = new SphereGeometry(.1, 96, 64), { index, attributes: { position } } = geometry, shirt = new Mesh(geometry, new MeshStandardMaterial({ side })), kept = 3 * Math.floor(index.count / 6), low = v => position.getY(v) < -.01;
+    geometry.setDrawRange(0, kept);
+    assert.ok(!gather({ root: shirt, skeleton: { bones: [] } }, [shirt]).index.some(low), 'a covered face is baked');
+    const detail = createDetail([shirt]);
+    await detail.ready;
+    detail.fit(.003);
+    for (const pass of ['Render', 'Shadow']) {
+      shirt['onBefore' + pass]({}, null, new PerspectiveCamera());
+      const { drawRange: { start, count }, index: { array } } = geometry, drawn = Array.from(array.slice(start, start + count));
+      shirt['onAfter' + pass]();
+      assert.ok(drawn.length && drawn.length < .5 * kept, `${pass}: ${drawn.length / 3} of ${kept / 3} triangles`);
+      assert.ok(!drawn.some(low), `${pass}: a covered face is drawn`);
+      assert.deepEqual([geometry.index === index, geometry.drawRange.start, geometry.drawRange.count], [true, 0, kept], 'and the covered ones stay out of its own list');
+    }
+    detail.dispose();
+  }
+});
+
 // Otherwise the inside of a coat's far side is shaded first and then covered.
 test('the near side of clothes is drawn first, whichever way the figure and the camera turn', async () => {
   const geometry = new SphereGeometry(.2, 96, 64).translate(0, 1, 0), { index, attributes: { position } } = geometry, hip = new Bone(), body = new SkinnedMesh(geometry, new MeshStandardMaterial({ side: DoubleSide }));
@@ -1625,7 +1648,11 @@ test('a bag strap and its edges have one surface even when the strap stays over 
   const clothes = definePlugin({
     id: 'clothes',
     install({ addMesh, own }) {
-      const add = (name, geometry) => addMesh(new Mesh(own(geometry), own(new MeshStandardMaterial({ name }))), { bone: 'pelvis', space: 'template' });
+      const add = (name, geometry) => {
+        const mesh = new Mesh(own(geometry), own(new MeshStandardMaterial({ name })));
+        if (/_strap$/.test(name)) wear(mesh, { kind: 'strap', layer: CARRIED, slot: 'crossbody_bag' });
+        addMesh(mesh, { bone: 'pelvis', space: 'template' });
+      };
       add('Coat', new BoxGeometry(.3, .5, .2, 6, 10, 4).translate(0, 1, 0));
       add('Accessory_crossbody_bag_strap', new BoxGeometry(.03, .3, .004, 4, 20, 1).translate(.1, .95, .106));
       add('Accessory_crossbody_bag_edge_strap', new BoxGeometry(.002, .3, .004, 1, 20, 1).translate(.115, .95, .106));

@@ -83,7 +83,7 @@ Toes come down to ground up to 8 mm below them, so they follow a slope or a ston
 
 ## Cost
 
-At the `crowd` [level](levels.md) creating takes 0.1 to 0.4 seconds and `update()` 4 to 6 ms on a laptop processor, at `live` with toenails 0.5 to 0.8 seconds and about 31 ms. An unchanged pose and state on level ground costs almost nothing. All levels of detail are updated together.
+At the `crowd` [level](levels.md) creating takes 0.1 to 0.4 seconds and `update()` 2 to 3 ms on a laptop processor, at `live` with toenails 0.5 to 0.8 seconds and about 14 ms. An unchanged pose and state on level ground costs almost nothing. All levels of detail are updated together.
 
 ## Sources
 

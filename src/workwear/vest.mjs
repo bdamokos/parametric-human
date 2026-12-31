@@ -2,7 +2,7 @@
 // and over both shoulders, bound edges and a zip or hook-and-loop front.
 import { Color, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
+import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec, wrap } from './form.mjs';
 import { along, curve, place } from './sew.mjs';
 import { zipper } from './notions.mjs';
 
@@ -99,8 +99,24 @@ export function* vest({ figure, form, work, options, own }) {
       }
     });
     const fold = form.fold - 3;
+    // It comes to rest where the clothes beneath turn out onto the lap. Further down it
+    // would hang through them. The hem of a jacket there is no lap: it goes on over that.
+    const lies = (a, b) => body.map[clamp(Math.round(b), 0, body.rows - 1) * columns + Math.round(a) % columns];
+    const rest = new Float32Array(columns).fill(body.rows);
+    if (seated) for (let u = 0; u < columns; u++) if (straight(u)) for (let v = bend - 4; v < body.rows; v++) {
+      const p = skin.point(u, v), [a, b, far] = body.locate(p.x, p.y, p.z, false, [0, 0, 0]);
+      if (far > min(lies(a, b), lies(a, b + 6)) + .002) continue;
+      rest[u] = v - 1;
+      break;
+    }
+    // An even hem over the highest places, which comes down slowly towards the sides.
+    const even = Float32Array.from(rest, (_, u) => min(...Array.from({ length: 9 }, (_, k) => rest[wrap(u + k - 4)])));
+    for (let k = 0; k < 4 * columns; k++) { const u = k < 2 * columns ? k : 4 * columns - k; even[wrap(u)] = min(even[wrap(u)], even[wrap(u + (k < 2 * columns ? -1 : 1))] + .9); }
+    // A tool belt holds it down, so that it always comes out below the webbing.
+    const held = form.belted === undefined ? 0 : form.belted + .04 / step;
+    const laid = u => max(held, lerp(even[wrap(Math.floor(u))], even[wrap(Math.floor(u) + 1)], u - Math.floor(u)));
     const ends = past => u => {
-      const free = skin.below(u, waist, long), lap = lerp(fold, stop, straight(u));
+      const free = skin.below(u, waist, long), lap = min(lerp(fold, stop, straight(u)), laid(u));
       return lerp(free, min(free, lap + past), seated * smooth(cos(u / columns * tau), -.6, .1));
     };
     const hem = ends(0), level = ends(7);
