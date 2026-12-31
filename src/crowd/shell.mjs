@@ -427,7 +427,7 @@ function stepsTo(solid, [nx, ny], most, free) {
 // one looks farther in there, past the edge of the coat, so more cloth stays. On a
 // fine grid less of it does: what lies on nothing there follows the wrong joints
 // and sticks out when the figure moves.
-export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, parts = false, lines = 24, seen = 3, reach = .05, below = parts ? 20 * size : .08, rim = parts && size > .006 ? .1 : .05, gap = .05, open = .2 } = {}) {
+export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, parts = false, lines = 24, seen = 3, reach = .05, below = parts ? Math.min(.16, 24 * size) : .08, rim = parts && size > .006 ? .1 : .05, gap = .05, open = .2 } = {}) {
   const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, ways = [...directions(lines), ...parts ? fan(lines) : []], look = solid => even(expose({ solid, dims }, ways), solid, dims);
   let zone = null;
