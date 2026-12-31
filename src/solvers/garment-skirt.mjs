@@ -61,6 +61,8 @@ function beltTail({ start, rows, cols, length }, positions, map) {
 // Spend more samples across the bridge, where the skin weights switch
 // sides. Each grid point tracks a real stitch, including the lap correction.
 const hips = .213;
+// What a leg in its clothes, as the cloth meets it, has over the skin.
+const ON_SKIN = -.012;
 function lattice(cloth, { length }, hang, moving, flared, top) {
   const around = flared ? 48 : 36;
   const rows = Math.ceil((length - top) / (flared ? .037 : .062));
@@ -292,23 +294,44 @@ function leg(figure, side, fit) {
 // A swinging panel gives way to a hand hanging beside it. The hand is a flat
 // paddle from the wrist to the bent fingers, with its palm at the fabric.
 function paddle(figure, side) {
-  const wrist = new Vector3(), axis = new Vector3(), gap = new Vector3();
+  const wrist = new Vector3(), axis = new Vector3(), gap = new Vector3(), off = new Vector3();
+  let rests = 0;
   const hand = figure.bones['hand_' + side], finger = figure.bones['middle_03_' + side];
   return {
-    update(toPattern) {
+    update(toPattern, legs) {
       wrist.setFromMatrixPosition(hand.matrixWorld).applyMatrix4(toPattern);
       axis.setFromMatrixPosition(finger.matrixWorld).applyMatrix4(toPattern).sub(wrist);
+      // How far it rests on a raised thigh, and which way it is off that.
+      rests = 0;
+      for (const { hip, thigh } of legs) {
+        gap.copy(wrist).addScaledVector(axis, .6).sub(hip);
+        gap.addScaledVector(thigh, -clamp(gap.dot(thigh) / thigh.lengthSq(), 0, 1));
+        const far = gap.length(), on = smoothstep(thigh.z / thigh.length(), .35, .65) * smoothstep(gap.y / far, .3, .6) * (1 - smoothstep(far, .14, .19));
+        if (on > rests) { rests = on; off.copy(gap).divideScalar(far); }
+      }
+    },
+    // The cloth lies between the hand and the thigh that it rests on.
+    press(p, delta) {
+      if (!rests) return false;
+      gap.copy(p).add(delta).sub(wrist);
+      gap.addScaledVector(axis, -clamp(gap.dot(axis) / axis.lengthSq(), 0, 1));
+      const over = gap.dot(off), depth = over + .028;
+      if (depth <= 0 || depth > .12) return false;
+      const push = rests * depth * (1 - smoothstep(sqrt(max(0, gap.lengthSq() - over * over)), .05, .11)) * (1 - smoothstep(depth, .06, .12));
+      delta.addScaledVector(off, -push);
+      return push > 0;
     },
     collide(p, delta, side, front, margin) {
       gap.copy(p).add(delta).sub(wrist);
       gap.addScaledVector(axis, -clamp(gap.dot(axis) / axis.lengthSq(), 0, 1));
       const out = gap.x * side + gap.z * front, depth = out + .035 + margin;
-      if (depth <= 0 || depth > .14) return;
+      if (depth <= 0 || depth > .14) return false;
       const beside = sqrt(max(0, gap.lengthSq() - out * out));
       // Release the fabric before the hand could reach through to its back.
       const push = depth * (1 - smoothstep(beside, .08, .14)) * (1 - smoothstep(depth, .08, .14));
       delta.x -= push * side;
       delta.z -= push * front;
+      return push > 0;
     },
   };
 }
@@ -411,7 +434,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, wh
     }
     const gust = air && blown(frame, breeze), far = air ? gust.length() : 0, taut = far / (.44 * (length - top)), wave = air ? min(.034, .003 * frame.wind) * (1 - .75 * frame.wet) : 0;
     if (!frame.hidden) map.update(frame.toPattern);
-    for (const hand of hands) hand.update(frame.toPattern);
+    for (const hand of hands) hand.update(frame.toPattern, [left, right]);
     const tie = () => { for (const swing of ties) swing(frame, lag, lap); };
     if (frame.hidden || !alternateGravity && !lap && walking + abs(lag) + abs(dx) + abs(dy) + abs(dz) + abs(angle) + abs(out) + far < 1e-7) return tie();
     if (relief && !posed) {
@@ -438,7 +461,12 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, wh
       if (!lap && alternateGravity) for (const hand of hands) hand.collide(p, delta, side, front, depth);
       left.collide(p, delta, touch, guide);
       right.collide(p, delta, touch, guide);
-      if (!lap && !alternateGravity) for (const hand of hands) hand.collide(p, delta, side, front, depth);
+      if (!lap && !alternateGravity && hands.map(hand => hand.press(p, delta) || hand.collide(p, delta, side, front, depth)).some(Boolean)) {
+        // Between a hand and a leg it stays on the leg.
+        touch.margin = max(touch.margin, ON_SKIN);
+        left.collide(p, delta, touch, guide);
+        right.collide(p, delta, touch, guide);
+      }
     }
     for (let i = around; i < nodes.length; i++) {
       const { stitch, side, front, parts, release, drop, support } = nodes[i];
