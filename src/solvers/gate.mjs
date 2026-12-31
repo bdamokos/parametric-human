@@ -124,10 +124,14 @@ export function createGateTap(human, options = {}) {
   const common = { skeleton, startYaw: -yaw, targetYaw: -yaw, walker, mood, ...speed !== undefined && { speed } };
   for (const key in common) if (common[key] === undefined) delete common[key];
   // When the hips come by a place of the lane.
+  const passed = new Map();
   function passing(plan, z) {
-    const where = t => local(sampleHips(skeleton, plan, t).position).z;
+    if (!passed.has(plan)) passed.set(plan, new Map());
+    const known = passed.get(plan), where = t => local(sampleHips(skeleton, plan, t).position).z;
+    if (known.has(z)) return known.get(z);
     let lo = 0, hi = plan.duration;
-    for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (where(mid) < z) lo = mid; else hi = mid; }
+    for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (where(mid) < z) lo = mid; else hi = mid; }
+    known.set(z, hi);
     return hi;
   }
   const through = pause ? null : planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: floor(after), load: slow });
@@ -182,7 +186,7 @@ export function createGateTap(human, options = {}) {
     const posture = createMotionComposer(human, { locomotion, corridor: course.tuck, tasks: helping(effort, course) }), hips = () => at(rig.pelvis.b);
     let tried = ways.map(way => ({ ...way, spin: 0, off: 0, elbows: [] }));
     for (const [i, u] of shares.entries()) {
-      posture.pose(touch + u * hold);
+      posture.pose(touch + u * hold, { bones: true });
       if (i === 1) tried = tried.flatMap(way => SPINS.map(spin => ({ ...way, spin, cost: way.cost + .2 * Math.abs(spin), elbows: [...way.elbows] })));
       const centre = hips(), joint = at(rig[hand].arm.b), saved = chain.map(b => b.quaternion.clone());
       for (const way of tried) {
@@ -257,7 +261,7 @@ export function createGateTap(human, options = {}) {
     const motion = createMotionComposer(human, { locomotion, corridor: course.tuck, tasks: [...helping(effort, course),
       ...care[free] ? [{ channel: free + 'Hand', start: Math.max(0, enter - .7), end: Math.min(course.duration, exit + BACK), fadeIn: .7, fadeOut: BACK, goal: folded }] : [], { channel: hand + 'Hand', ...span, contact: true, goal }] });
     for (const u of [0, .12, .35, .6, .88, 1]) {
-      motion.pose(touch + u * (leave - touch));
+      motion.pose(touch + u * (leave - touch), { bones: true });
       if (!touching(gapNow().gap)) return null;
     }
     if (care[hand] || care[free]) return { motion, course, span };
@@ -268,7 +272,7 @@ export function createGateTap(human, options = {}) {
   function crowded(motion, from, to) {
     const tight = {};
     for (let time = from; time <= to; time += .1) {
-      motion.pose(time);
+      motion.pose(time, { bones: true });
       for (const side in limbs) for (const { a, b, room } of tight[side] ? [] : limbs[side]) {
         const start = local(at(a)), end = local(at(b));
         for (const u of [.2, .5, .8, 1]) for (const solid of solids) if (inside(solid, start.clone().lerp(end, u), room) > BRUSH) tight[side] = true;

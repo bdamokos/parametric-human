@@ -251,7 +251,8 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     plans[handName(side)] = [...set.filter(task => !task.contact), ...holds];
   }
 
-  function pose(seconds) {
+  // `bones: true` is for whoever plans on the joints alone: the clothes stay behind.
+  function pose(seconds, { bones = false } = {}) {
     const time = finite(seconds, 'time');
     const entry = sample(base, { time, human }) ?? {};
     human.setPose(entry);
@@ -293,7 +294,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     const hands = jobs.length ? solveHands(skeleton, jobs, groups) : {};
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
-    if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
+    if (cloth && !bones && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
     if (walking) wornLevels.get(skeleton)?.afterWalk?.();
     return { ...frame, hands, solved, torso, head, gaze, pelvisShift, corridor: passage };
   }
