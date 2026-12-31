@@ -187,7 +187,9 @@ for (const [name, wardrobe] of Object.entries(LAYERS)) for (const family of ['fe
     for (const mesh of [tails, below]) assert.ok(placed(mesh).every(Number.isFinite), `${label}: ${mesh.material.name} has points nowhere`);
     // Knees in trousers stand in front of a coat that hangs open over them.
     const sits = !options.posture || options.posture === 'side_sit';
-    if (sits || below.userData.hangs) { const out = showing(tails, [below], () => 1); assert.ok(out < 20, `${label}: ${out} cm² of the ${below.userData.hangs ? 'skirt' : 'trousers'} show through the coat`); }
+    // On one knee most of a skirt that lies before the coat is behind other folds. Count what can be seen of it.
+    const kneels = options.posture === 'one_knee', drawn = kneels ? human.lod[0].filter(mesh => /^(Human_skin|Garment_)/.test(mesh.material.name)) : [];
+    if (sits || below.userData.hangs) { const out = showing(tails, [below], () => 1, undefined, drawn); assert.ok(out < (kneels ? 4 : 20), `${label}: ${out} cm² of the ${below.userData.hangs ? 'skirt' : 'trousers'} show through the coat`); }
     if (below.userData.hangs) { const out = showing(below, [skin], (mesh, i) => mesh === skin ? leg[i] : 1); assert.ok(out < 14, `${label}: ${out} cm² of the legs show through the skirt`); }
     if (options.posture === 'one_knee') {
       // The front of the coat hangs over the raised thigh or beside it, not through it.
