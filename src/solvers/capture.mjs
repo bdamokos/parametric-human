@@ -13,10 +13,11 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 // What legs can do at the edge of a fall, as young adults did when they were let go from the
 // greatest lean that one step could save (Telonio and others 2005). `apart`, how far one ankle gets from the other
-// for each metre of leg. `speed`, that of the foot from lift-off to landing, on a mean. `least`, seconds in the
+// for each metre of leg. `speed`, that of the foot from lift-off to
+// landing, on a mean, against the body, which itself moved at 0.6 to 0.9 m/s then. `least`, seconds in the
 // air. `both`, seconds with both feet on the floor before the next one can go. A foot in the air can
 // come down `drop` seconds after the leg answers. A leg that carries the weight takes `unload` seconds more.
-export const LEGS = { apart: { ahead: 1.2, back: .85, side: 1.04 }, speed: { ahead: 4.3, other: 3.8 }, least: .17, both: .035, drop: .07, unload: .07 };
+export const LEGS = { apart: { ahead: 1.2, back: .85, side: 1.04 }, speed: { ahead: 3.4, other: 3.2 }, least: .17, both: .035, drop: .07, unload: .07 };
 // Side by side the ankles keep `beside`. One goes past the other by up to `cross`, when it lands `front`
 // ahead of it or `behind` it, so that the shoes and the shins have room.
 export const CROSS = { beside: .1, cross: .3, front: .42, behind: .4 };
@@ -111,6 +112,7 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
         if (seen.has(key)) continue; seen.add(key);
         const whole = both + air, rate = beat.run[0] || beat.run[1] ? usual / whole : 1, old = node.feet[side], at = node.feet[stands];
         let then = both > .001 ? roll(node, both, { w, from: old, to: at, wide: 1, since: k ? 0 : now.since, rate, run: beat.run, push }) : node;
+        const lifts = then.c;
         then = roll(then, air, { w, from: at, to: at, wide: 0, rate, run: beat.run, push });
         const tried = new Set();
         for (const beyond of BEYOND) {
@@ -121,7 +123,7 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
             if (!put) continue;
             let to = [put[0] - beat.base[0] + at[0], sign * put[1] - beat.base[1] + at[1]];
             // No faster than a leg swings.
-            const go = [0, 1].map(i => beat.way[i] + to[i] - old[i]), far = Math.hypot(...go), swing = Math.max(.02, air - (flying ? .3 * deaf : 0)), most = paceOf(...go) * swing;
+            const go = [0, 1].map(i => beat.way[i] + to[i] - old[i] - beat.run[i] * beat.air - then.c[i] + lifts[i]), far = Math.hypot(...go), swing = Math.max(.02, air - (flying ? .3 * deaf : 0)), most = paceOf(...go) * swing;
             let race = far / most;
             if (race > 1) {
               to = to.map((x, i) => x - (1 - 1 / race) * go[i]);

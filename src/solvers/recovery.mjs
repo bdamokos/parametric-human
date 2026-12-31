@@ -308,11 +308,14 @@ function standing(plan, skeleton, rig) {
 }
 
 // An arm goes out, ahead and bends from where the walk has it. It hangs down
-// from a trunk that leans, unless a push presses it to the ribs.
+// from a trunk that leans, unless a push presses it to the ribs. Hands that come up in
+// front stay `APART`, in radians.
+const APART = .3;
 function throwArm(skeleton, rig, side, yaw, { lean }, { out, ahead, bend, held }) {
   const { arm, forearm } = rig[side], k = sign(side), way = face(yaw), own = way.clone().invert();
   const upper = aim(arm), lower = aim(forearm), local = upper.clone().invert().multiply(lower);
-  const hangs = tip(lean, -.55 * (1 - held)), turned = hangs.multiply(way).multiply(rotation(Z, k * out)).multiply(rotation(X, -ahead)).multiply(own).multiply(upper);
+  // On the high side the trunk is in the way of an arm that would hang straight down.
+  const low = new Vector3(lean.x, 0, lean.z).applyQuaternion(own), hung = new Vector3(k * low.x > 0 ? low.x : 0, 0, low.z).applyQuaternion(way), raised = smooth(ahead / 1.2), hangs = tip(hung, -.55 * (1 - held) * (1 - raised)), turned = hangs.multiply(way).multiply(rotation(Y, k * APART * raised)).multiply(rotation(Z, k * out)).multiply(rotation(X, -ahead)).multiply(own).multiply(upper);
   carryArm(skeleton, side, arm, turned);
   setWorld(forearm, turned.clone().multiply(rotation(X, -Math.max(-.15, bend))).multiply(local));
 }

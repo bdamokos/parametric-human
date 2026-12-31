@@ -38,6 +38,9 @@ const BACK = { along: .03, across: .04, most: .09 };
 const TRIP = { held: .09, clear: .16, past: .12, spin: 1.5, short: .4, lift: .13, after: .11 };
 // Leans of the body, for each metre of its height, from which nobody gets up again: about 53 degrees.
 const DOWN = .8;
+// How much further the knees give in a fall back, how far the head bows, and further in a fall back, in radians, and how
+// much of its bend back a frightened trunk uses.
+const BRACE = { dip: .5, nod: .27, chin: .25, lean: .8 };
 // Seconds that the clock of the walk is late in speeding up.
 const LAG = .02;
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
@@ -88,7 +91,12 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     const wish = pace(s);
     // The clock of the walk speeds up and slows down as fast as a body can.
     const sharp = holding(s.t) ? 90 : s.t < s.calm || dues[s.k] ? 26 : s.sharp, jerk = sharp * sharp * (wish - s.rate) - 2 * sharp * s.turning;
-    s.turning += dt * jerk; s.rate = Math.max(0, s.rate + dt * s.turning);
+    s.turning += dt * jerk;
+    let next = Math.max(0, s.rate + dt * s.turning);
+    // A foot that stays in the air for longer doesn't land before its time.
+    const due = s.t < s.blind ? null : dues[s.k];
+    if (due && s.clock >= steps[s.k].lift && due.land - s.t > .02) { const even = (steps[s.k].land - s.clock) / (due.land - s.t); if (even < .7) next = Math.min(next, Math.max(2.5 * even, .02)); }
+    s.turning = (next - s.rate) / dt; s.rate = next;
     const { speed, push, yaw } = nominal(s.clock), { ahead, left } = axes(yaw), a = [0, 0];
     const short = XZ.map(i => s.e[i] + (s.v[i] + (dues[s.k] ? s.rate - 1 : Math.max(0, s.rate - 1)) * speed[i]) / w - s.home[i]), firm = s.t < s.blind ? 0 : 1 + ANKLE.firm;
     const place = XZ.map(i => s.home[i] + firm * short[i]), { at, wide } = support(s, place), goal = place.map((x, i) => x - at[i]), f = dot(goal, ahead), l = dot(goal, left), more = 1 + .8 * wide;
@@ -304,7 +312,7 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     now.feet[w.side] = [...w.home]; wait = null;
   }
   const soft = x => Math.sign(x) * Math.max(0, Math.abs(x) - TRUNK.idle) ** 2 / (Math.abs(x) || 1);
-  const note = ({ i, type }, more) => { frightened = true; now.calm = now.t + 1.1; now.wide = STEP.wide * HOW[more.kind].wide; now.lean = HOW[more.kind].lean; told.push({ i, type, ...more }); };
+  const note = ({ i, type }, more) => { frightened = true; now.calm = now.t + 1.1; now.wide = more.kind === 'side' ? 0 : STEP.wide; now.lean = BRACE.lean; told.push({ i, type, ...more }); };
   const most = (duration + 6 + events.reduce((sum, e) => sum + (e.type === 'wait' ? e.seconds + 3 : 0), 0)) * HZ * SUB;
   for (let n = 0; now.clock < duration && n < most; n++) {
     if (n % SUB === 0) record();
@@ -312,7 +320,7 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     if (wait) {
       standBy();
       alarm -= dt * alarm / .28; low += dt * (0 - low) / .12; nod += dt * (0 - nod) / .09;
-      swing(arms, { t: now.t, alarm, fall, startle, key });
+      swing(arms, { t: now.t, alarm, fall, startle, jolt: jolt(), key });
       if (queue[0]?.type === 'push' && wait && queue[0].at < now.t) throw RangeError(`The push at ${queue[0].at} s meets somebody who stands and waits: give it a time before or after the wait`);
       continue;
     }
@@ -351,12 +359,12 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     const off = Math.hypot(...lacks), { yaw } = nominal(now.clock), { ahead, left } = axes(yaw), wish = Math.max(smooth(off / .28), startle ? .5 * bump(now.t - startle.t, .04, .3, .3) : 0);
     alarm += dt * (wish - alarm) / (wish > alarm ? .05 : .28);
     if (off > .02) fall = fall.map((x, j) => x + dt * (lacks[j] / off - x) / .08);
-    const how = HOW[startle?.kind ?? 'side'];
-    low += dt * (alarm * how.dip - low) / .12; nod += dt * (alarm * how.nod - nod) / .09;
+    const back = Math.max(0, -fall[0]);
+    low += dt * (alarm * (1 + BRACE.dip * back) - low) / .12; nod += dt * (alarm * (BRACE.nod + BRACE.chin * back) - nod) / .09;
     for (const side of ['left', 'right']) rolling[side] += dt * ((rolls[now.k + (step?.side !== side)] ?? 1) - rolling[side]) / .05;
     for (const side of ['left', 'right']) flatter[side] += dt * ((flat[steps[now.k]?.side === side && air ? now.k : now.k - 1 - (steps[now.k - 1]?.side !== side)] ?? 1) - flatter[side]) / .03;
     worst = Math.max(worst, off);
-    swing(arms, { t: now.t, alarm, fall, startle, key });
+    swing(arms, { t: now.t, alarm, fall, startle, jolt: jolt(), key });
     // Further over the foot that stands than anybody gets up from, or faster than legs can follow.
     if (leans() > DOWN || Math.hypot(...XZ.map(i => now.v[i] + (now.rate - 1) * nominal(now.clock).speed[i])) > 3.2) throw RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`);
   }
@@ -385,6 +393,12 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     const at = walk.body(now.clock), flies = steps[now.k] && now.clock >= steps[now.k].lift ? steps[now.k].side : null;
     return Math.min(...['left', 'right'].filter(side => side !== flies).map(side => { const foot = walk.foot(side, now.clock); return Math.hypot(at.x + now.e[0] - foot.x - now.feet[side][0], at.z + now.e[1] - foot.z - now.feet[side][1]); })) / height;
   }
+  // What a push does to the shoulders, in m/s², ahead and to the left.
+  function jolt() {
+    const { yaw } = nominal(now.clock), { ahead, left } = axes(yaw), a = [0, 0];
+    for (const { from, till, force } of pushes) if (now.t >= from && now.t < till) for (const i of XZ) a[i] += Math.PI / 2 * Math.sin(Math.PI * (now.t - from) / (till - from)) * force[i] / mass;
+    return [dot(a, ahead), dot(a, left)];
+  }
   function record() {
     out.clock.push(now.clock); out.ex.push(now.e[0]); out.ez.push(now.e[1]); out.turnX.push(now.turn[0]); out.turnZ.push(now.turn[1]); out.alarm.push(alarm); out.low.push(low); out.nod.push(nod); out.still.push(now.still);
     for (const side of ['left', 'right']) {
@@ -397,7 +411,7 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
   }
 }
 const track = () => ({ x: [], z: [], up: [], knee: [], flat: [], roll: [], off: [], out: [], ahead: [], bend: [], held: [] });
-const limb = () => ({ out: [0, 0], ahead: [0, 0], bend: [0, 0], held: 0 });
+const limb = () => ({ out: [0, 0], ahead: [0, 0], bend: [0, 0], held: 0, turn: 0 });
 const other = side => side === 'left' ? 'right' : 'left';
 const mid = (a, b, u) => [mix(a[0], b[0], u), mix(a[1], b[1], u)];
 const xz = ({ x, z }) => [x, z];
@@ -496,40 +510,30 @@ function curve({ from, at, start: { p, v, a }, to }, t) {
   return out;
 }
 
-// What people do differently after each fright: how far they go down, how much
-// further the feet land from each other, how far the trunk may bend back and how
-// far the head bows, in radians. The arms, in radians away from how they hang:
-// `out` to the side, `ahead` for the leading arm and the other one, `bend` of the
-// elbow, and how wide they circle. A trip makes both hands reach for the floor
-// ahead, a push on the chest brings them up in front of it, one in the back
-// leaves them behind for a moment, and a slip throws one ahead and one out
-// at once, by `fling`, before the balance is lost, and `quick`er.
-const HOW = {
-  trip: { dip: 1, wide: 1, lean: 1, nod: .4, out: [.4, .6], ahead: [.9, .85], bend: [.6, .8], circle: .5 },
-  slip: { dip: 1.1, wide: 1.2, lean: .8, nod: .3, out: [.7, .95], ahead: [.6, -.15], bend: [1.15, .95], circle: .7, fling: .8, quick: 1.4 },
-  front: { dip: 1.7, wide: 1.5, lean: .7, nod: .6, out: [.3, .4], ahead: [.85, .7], bend: [1.6, 1.5], circle: .35 },
-  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.75, .85], ahead: [.4, -.1], bend: [.8, .7], circle: 1.7, behind: .3 },
-  side: { dip: 1, wide: 0, lean: 1, nod: .26, out: [.95, .95], ahead: [0, 0], bend: [.8, .8], circle: 1 },
-};
-// The arm away from the fall goes up by `most` more and the one on its side by as
-// much less. The arm that a push holds down is pressed to the ribs by `press`.
-const ARM = { most: .4, press: .16, circle: [.42, .28], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74, start: .07, stay: .45, back: .5, calm: .8 };
-function swing(arms, { t, alarm, fall: [along, across], startle, key }) {
+// The arms, in radians away from how they hang: `out` to the side, `ahead`, and `bend` of the elbow. One rule
+// for every fright. A shoulder that is pushed leaves its arm behind (`lag`). Then the arms turn the way the body
+// falls, which holds the body back: in a fall to the side the arm away from it goes up (`away`) and the other one
+// little (`near`), and ahead or back both circle like those of a swimmer, `beat` times a second, as wide as
+// `circle`. In a fall ahead the hands also reach for the floor (`reach`), in one back they come up in front (`up`).
+// An arm that a push holds down is pressed to the ribs.
+const ARM = { eager: 1.5, out: .55, away: .6, near: .28, reach: .85, up: .75, apart: .3, circle: [.5, .35], beat: 1.5, bend: [.55, .75, 1.1], lag: 3.2, press: .16, rate: 2 * Math.PI * 1.9, damping: .74, stay: .75, back: .6, calm: .8, limits: { out: [-.05, 1.9], ahead: [-.75, 1.9], bend: [0, 2.1] } };
+function swing(arms, { t, alarm, fall: [along, across], startle, jolt = [0, 0], key }) {
   if (!startle) return;
-  const how = HOW[startle.kind], since = t - startle.t;
+  const since = t - startle.t, dt = 1 / (HZ * SUB);
   for (const [side, k, slot] of [['left', 1, 0], ['right', -1, 1]]) {
-    const own = j => draw(key, 10 * slot + j) - .5, big = 1 + .35 * own(1), first = startle.lead === side ? 0 : 1, held = startle.held?.side === side && startle.held.till - startle.t, late = held || first * (.05 + .05 * (own(2) + .5));
-    const share = Math.max((how.fling ?? 0) * bump(since - late - ARM.start, .1, .14, .4), alarm * smooth((since - late) / .12)) * (1 - ARM.calm * smooth((since - ARM.stay) / ARM.back)), turn = 2 * Math.PI * (ARM.beat * since + .3 * own(3) + .35 * first), press = arms[side].held = held ? bump(since, .05, held - .05, .15) : 0;
+    const own = j => draw(key, 10 * slot + j) - .5, big = 1 + .35 * own(1), leads = startle.lead === side ? 1 : -1, held = startle.held?.side === side && startle.held.till - startle.t, late = held || (leads < 0 ? .04 + .05 * (own(2) + .5) : 0);
+    const arm = arms[side], share = big * Math.min(1, ARM.eager * alarm) * smooth((since - late) / .1) * (1 - ARM.calm * smooth((since - ARM.stay) / ARM.back)), press = arm.held = held ? bump(since, .05, held - .05, .15) : 0;
+    const ahead = Math.max(0, along), back = Math.max(0, -along), away = -k * across;
+    arm.turn += dt * 2 * Math.PI * ARM.beat * share * along * (1 + .25 * own(3));
     const goal = {
-      out: share * (how.out[first] * big * (1 - ARM.most * k * across) + how.circle * ARM.circle[1] * Math.cos(turn)) - ARM.press * press,
-      ahead: share * (how.ahead[first] * big + how.circle * ARM.circle[0] * Math.sin(turn)) - (how.behind ?? 0) * bump(since, .1, .06, .22),
-      bend: share * how.bend[first] * (1 + .5 * own(4)),
-    };
+      out: share * (ARM.out + (away > 0 ? ARM.away : ARM.near) * away + ARM.circle[1] * (1 - Math.cos(arm.turn)) / 2) - ARM.press * press,
+      ahead: share * (ARM.reach * ahead + ARM.up * back + ARM.apart * leads * (.4 * ahead + back) - ARM.circle[0] * Math.sin(arm.turn)),
+      bend: share * (ARM.bend[0] + ARM.bend[1] * back ** 2 + (ARM.bend[2] - ARM.bend[0]) * Math.max(0, -away) * .4) * (1 + .5 * own(4)),
+    }, left = { out: -k * jolt[1], ahead: -jolt[0], bend: 0 };
     for (const name in goal) {
-      const x = arms[side][name];
-      const rate = ARM.rate * (how.quick ?? 1);
-      x[1] += (rate ** 2 * (goal[name] - x[0]) - 2 * ARM.damping * rate * x[1]) / (HZ * SUB);
-      x[0] += x[1] / (HZ * SUB);
+      const x = arm[name], [low, high] = ARM.limits[name];
+      x[1] += dt * (ARM.rate ** 2 * (clamp(goal[name], low - (name === 'out' ? ARM.press : 0), high) - x[0]) - 2 * ARM.damping * ARM.rate * x[1] + (1 - press) * ARM.lag * left[name]);
+      x[0] += dt * x[1];
     }
   }
 }
