@@ -34,7 +34,7 @@ Each GLB contains both body LODs and occupies about 28 MiB at `low`, 39 MiB at `
 
 | Triangles in the file | Body | Both eyes | Together |
 | --- | ---: | ---: | ---: |
-| LOD0 | 28,976 | 1,664 | 30,640 |
+| LOD0 | 28,248 | 1,664 | 29,912 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
 Textured bases add 17,960 triangles at LOD0 (30,636 at `studio`) for brows, lashes, teeth, gums, tongue and throat. From `live` up, the figure divides the triangles further where the body curves. Contact measurements always use LOD0.
