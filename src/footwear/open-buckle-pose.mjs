@@ -6,6 +6,7 @@ import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, nearThigh, reach as reachArm } from '../shared/lap-hands.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { preparedHandshape } from '../shared/hand-library.mjs';
+import { knees } from './open-transfer-posture.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const at = link => link.b.getWorldPosition(new Vector3());
@@ -13,7 +14,27 @@ const frame = link => link.b.getWorldQuaternion(new Quaternion()).multiply(link.
 const sign = side => side === 'left' ? 1 : -1;
 const level = v => v.clone().setY(0).normalize();
 
-function lean(rig, { foot, style, weight, seated, stabilize, pinch, floorY, depart, pin }) {
+// How much further the trunk goes down to a shoe from a chair than from a low
+// stool, in radians: as far as the hands need. `bow` tries it.
+function deeper(rig, pivot, points, room, bow) {
+  let dip = 0;
+  for (let pass = 0; pass < 5; pass++) {
+    bow(dip);
+    let short = 0;
+    for (const side of sides) for (const point of points) {
+      const { arm, forearm, hand } = rig[side], shoulder = at(arm), span = rig.scale * (forearm.b.position.length() + hand.b.position.length() - .02);
+      // The wrist stays about a hand above what the fingers hold.
+      const wrist = point.clone().addScaledVector(Y, .08 * rig.scale), across = wrist.clone().sub(shoulder).setY(0).length();
+      const drop = shoulder.y - wrist.y - Math.sqrt(Math.max(0, span * span - across * across));
+      short = Math.max(short, drop / shoulder.sub(pivot).setY(0).length());
+    }
+    // The bow sets in without a jerk.
+    dip = Math.min(room, dip + (pass ? short : short * short / (short + .03)));
+  }
+  return dip;
+}
+
+function lean(rig, { foot, style, weight, seated, chair = 0, stabilize, pinch, floorY, depart, pin }) {
   const { pelvis, spine, neck, head } = rig;
   const left = at(rig.left.hip), right = at(rig.right.hip), axis = left.clone().sub(right).normalize();
   const pivot = left.lerp(right, .5), bend = rotation(axis, seated ? 0 : weight * .25);
@@ -21,27 +42,36 @@ function lean(rig, { foot, style, weight, seated, stabilize, pinch, floorY, depa
   const facing = rotation(Y, Math.atan2(forward.x, forward.z));
   const legs = sides.map(side => frame(rig[side].hip));
   const upright = [...spine, neck, head].map(frame);
-  if (!seated) {
-    const center = at(pelvis).sub(pivot).applyQuaternion(bend).add(pivot);
-    pelvis.b.position.copy(pelvis.b.parent.worldToLocal(center));
-    setWorld(pelvis, bend.multiply(frame(pelvis)));
+  const middle = at(pelvis), stood = frame(pelvis);
+  const tip = turn => {
+    pelvis.b.position.copy(pelvis.b.parent.worldToLocal(middle.clone().sub(pivot).applyQuaternion(turn).add(pivot)));
+    setWorld(pelvis, turn.multiply(stood));
     sides.forEach((side, i) => setWorld(rig[side].hip, legs[i]));
-  }
-  const turn = (i, pitch, yaw, sideBend) => upright[i].slerp(facing.clone()
+  };
+  if (!seated) tip(bend);
+  // The higher the seat, the further the thighs slope down out of the way.
+  const open = knees(chair), room = .15 + .35 * open + .35 * smoothstep(chair, .48, .66);
+  const turn = (i, pitch, yaw, sideBend, amount = weight) => upright[i].slerp(facing.clone()
     .multiply(rotation(Y, sign(foot) * yaw)).multiply(rotation(Z, -sign(foot) * sideBend))
-    .multiply(rotation(X, pitch)), weight);
+    .multiply(rotation(X, pitch)), amount);
   const graspHeight = (Math.min(stabilize.point.y, pinch.point.y) - floorY) / rig.scale;
   const reachDown = (1 - smoothstep(graspHeight, .012, .090)) * (1 - depart);
   const instep = style === 'mary_jane', sling = style === 'slingback';
   const twist = sling || instep ? .14 : lerp(.07, .12, reachDown);
   const clearance = sling ? .055 : instep ? (seated ? .038 * pin : .015) : .015 * reachDown;
-  spine.forEach((link, i) => {
-    const pitch = [.99, 1.06, 1.10][i] + [.13, .11, .08][i] * reachDown + clearance;
+  // On a chair the hips carry most of a deep bow, and the back stays long.
+  const bow = (dip, amount) => {
+    if (seated) tip(rotation(axis, amount * (.45 * open + .8 * dip)));
+    spine.forEach((link, i) => {
+    const pitch = [.99, 1.06, 1.10][i] + [.13, .11, .08][i] * reachDown + clearance + dip;
     const yaw = seated && instep ? [.08, .19, lerp(.56, .44, reachDown)][i] : twist * (i + 1);
-    setWorld(link, turn(i, pitch, yaw, [.07, .03, -.025][i]));
-  });
-  setWorld(neck, turn(3, .90, .22, .17));
-  setWorld(head, turn(4, 1.03, .22, .12));
+    setWorld(link, turn(i, pitch, yaw, [.07, .03, -.025][i], amount));
+    });
+  };
+  const dip = seated ? deeper(rig, pivot, [stabilize.point, pinch.point], room, dip => bow(dip, 1)) : 0;
+  bow(dip, weight);
+  setWorld(neck, turn(3, .90 + .8 * dip, .22, .17));
+  setWorld(head, turn(4, 1.03 + .5 * dip, .22, .12));
   pelvis.b.updateWorldMatrix(true, true);
   return { facing, forward, across };
 }
