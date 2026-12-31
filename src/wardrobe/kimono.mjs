@@ -232,7 +232,7 @@ const bodice = {
   },
 };
 const cuts = Object.fromEntries(styles.map(style => [style, skirt({
-  ...cloth, cut: 'wrap', length: 1.955, flare: 0, band: .016, tuck: style === 'women', lining: new Color(cloth.lining), draft: lower, bodice: { ...bodice, sleeve: style === 'women' ? .36 : .48 }, loose: true,
+  ...cloth, cut: 'wrap', length: 1.955, flare: 0, band: .016, tuck: style === 'women', lining: new Color(cloth.lining), draft: lower, bodice: { ...bodice, sleeve: style === 'women' ? .42 : .52 }, loose: true,
 })]));
 
 // The sleeve is as deep as custom has it: a third of the height for women, open to the

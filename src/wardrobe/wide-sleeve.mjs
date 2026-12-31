@@ -83,8 +83,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     // The two halves never pass through one another.
     const part = [];
     for (let i = 0; i < columns; i++) {
-      const way = [0, 0, 0];
-      for (let j = 1; j < across / 2; j++) part.push([3 * sheet.at(i, j), 3 * sheet.at(i, across - j), way, j * (across / 2 - j) > 1 && !(join.length && i === columns - 1) ? .008 : .002]);
+      for (let j = 1; j < across / 2; j++) part.push([3 * sheet.at(i, j), 3 * sheet.at(i, across - j), [0, 0, 0], j * (across / 2 - j) > 1 && !(join.length && i === columns - 1 && V(i, j) > mouth) ? .008 : .002]);
     }
     sides.push({ arm, sheet, held, join, part, width, step, fold, round: ring.mean });
     yield;
@@ -94,7 +93,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   // The same net carries a fine and a simple cloth. A facing is turned in at the
   // hand, and at the inner edge where that is open.
   for (const level of [0, 1]) {
-    const cols = level ? 12 : 40, rows = level ? 28 : 84, draft = clothDraft(), { index, turned, laid } = draft;
+    const cols = level ? 12 : 40, rows = level ? 28 : bell ? 60 : 84, draft = clothDraft(), { index, turned, laid } = draft;
     for (const s of sides) {
       const { arm, sheet, width, fold } = s, start = draft.count, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
       // Rows close to the edges, where the facing ends.
@@ -122,22 +121,22 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       if (!level) for (const [edge, from] of edges) {
         // It has the stitches of the cloth it lies against, so that neither cuts through the other.
         const inward = (edge ? list.map(t => 1 - t).reverse() : list).filter(t => t < facing / width + .01);
+        // It ends where the edge is sewn shut.
+        const js = Array.from({ length: rows + 1 }, (_, j) => j).filter(j => bell || !edge || min(j, rows - j) / rows * 2 * depth < mouth - .010);
         const backs = inward.map((t, n) => {
-          const lift = n ? .0024 : .0008;
-          const first = draft.count;
-          for (let j = 0; j <= rows; j++) {
-            // It ends where the edge is sewn shut.
-            const v = min(j, rows - j) / rows * 2 * depth, open = bell || !edge ? 1 : 1 - smooth(v, mouth, mouth + .02), at = from(t * open);
+          const first = draft.count, at = from(t);
+          for (const j of js) {
             vertex(at, j, lining);
-            turned.push({ id: first + j, lift: lift * open, by: start + near(at) * (rows + 1) + j });
+            turned.push({ id: draft.count - 1, lift: n ? .0024 : .0008, by: start + near(at) * (rows + 1) + j });
             stitches.push([at * (columns - 1), j / rows * across]);
           }
-          return first;
+          return n => first + n;
         });
-        const rim = start + edge * (rows + 1), flip = edge ? 1 : -1;
-        for (const [n, b] of backs.entries()) for (let j = 1; j <= rows; j++) {
+        const rim = n => start + edge * (rows + 1) + js[n], flip = edge ? 1 : -1;
+        for (const [n, b] of backs.entries()) for (let k = 1; k < js.length; k++) {
+          if (js[k] - js[k - 1] > 1) continue;
           const a = n ? backs[n - 1] : rim;
-          if (flip > 0) quad(a + j - 1, b + j - 1, b + j, a + j); else quad(a + j - 1, a + j, b + j, b + j - 1);
+          if (flip > 0) quad(a(k - 1), b(k - 1), b(k), a(k)); else quad(a(k - 1), a(k), b(k), b(k - 1));
         }
       }
       laid.push({ start, lay: onSheet(sheet, stitches, .55) });
@@ -152,7 +151,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   for (const s of sides) {
     const { side } = s.arm;
     s.rods = [rounds.rod('upperarm_' + side, 'lowerarm_' + side), rounds.rod('lowerarm_' + side, 'hand_' + side), rounds.rod('hand_' + side, 'middle_03_' + side)].map(r => rounds.rods.indexOf(r));
-    for (const [n, r] of [[0, [.062, .052]], [1, [.050, .034]], [2, [.045, .030]]]) Object.assign(rounds.rods[s.rods[n]], { ra: n ? r[0] * s.round / .058 : s.round - .008, rb: r[1] * s.round / .058 });
+    for (const [n, r] of [[0, [.062, .056]], [1, [.050, .034]], [2, [.045, .030]]]) Object.assign(rounds.rods[s.rods[n]], { ra: n ? r[0] * s.round / .058 : s.round - .004, rb: r[1] * s.round / .058 });
     const thigh = rounds.rods.indexOf(rounds.rod('thigh_' + side, 'calf_' + side, 1, .02));
     s.near = rounds.nearby(columns * across, .010, [[thigh, .010], [s.rods[0], .012, .8], [s.rods[1], .013, .8], [s.rods[2], .013, .8]]);
   }
@@ -176,7 +175,6 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       square(down, drop, a);
       // The front half stays in front of an arm held out, and at the inner side of one that hangs.
       b.crossVectors(a, down).multiplyScalar(-arm.sign);
-      for (let n = i * (across / 2 - 1), k = n; k < n + across / 2 - 1; k++) b.toArray(part[k][2]);
       // The two halves close below the arm, as far as they get away from it.
       const r = lerp(round - .004, .046, i / (columns - 1)) + .006, quarter = PI / 2 * r, away = Math.sqrt(max(0, 1 - drop.dot(a) ** 2));
       for (let j = 0; j < across; j++) {
@@ -199,7 +197,19 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       if (less > 0) { P[k] += less * low.x; P[k + 1] += less * low.y; P[k + 2] += less * low.z; }
     };
     near.begin(P);
-    sheet.settle(gravity, { clear, join, part, steps: 15, sweeps: 2, fall: .032 });
+    // The two halves stay on their sides of the cloth as it lies now: beside one another
+    // where the bag hangs, one on the other where it rests on a thigh.
+    const half = across / 2, mid = new Float64Array(3 * columns * (half + 1)), M = (i, j) => 3 * (i * (half + 1) + j);
+    const sides = () => {
+      for (let i = 0; i < columns; i++) for (let j = 0; j <= half; j++) for (let e = 0, m = M(i, j), k = 3 * sheet.at(i, j), l = 3 * sheet.at(i, across - j); e < 3; e++) mid[m + e] = .5 * (P[k + e] + P[l + e]);
+      for (let i = 0, n = 0; i < columns; i++) for (let j = 1; j < half; j++, n++) {
+        const o = M(min(columns - 1, i + 1), j), q = M(max(0, i - 1), j), r = M(i, j + 1), t = M(i, j - 1), way = part[n][2];
+        const ax = mid[o] - mid[q], ay = mid[o + 1] - mid[q + 1], az = mid[o + 2] - mid[q + 2], bx = mid[r] - mid[t], by = mid[r + 1] - mid[t + 1], bz = mid[r + 2] - mid[t + 2];
+        const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, long = -arm.sign * Math.sqrt(x * x + y * y + z * z);
+        if (long) { way[0] = x / long; way[1] = y / long; way[2] = z / long; }
+      }
+    };
+    sheet.settle(gravity, { clear, join, part, before: sides, steps: 12, sweeps: 2, fall: .038 });
   }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.
   function lay(gravities) {
