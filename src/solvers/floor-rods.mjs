@@ -80,7 +80,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
         spots[2 * i] = spot.s; spots[2 * i + 1] = spot.f;
       }
     }
-    for (const rod of rods) { fill(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); }
+    for (const rod of rods) { fill(rod.now); if (/^thigh.*calf/.test(rod.from + rod.to)) close(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); }
   }
   // A cell without a vertex takes the mean of its neighbours. Where no skin is
   // at all, as between hip and trunk, there is nothing to lie on.
@@ -96,6 +96,11 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
         if (count > 1) now[k] = sum / count;
       }
     }
+  }
+  // The kneecap sinks in between thigh and shin as the knee bends, so no skin is left right
+  // over the end of the thigh. Cloth would catch in that hole on its way over the knee.
+  function close(now) {
+    for (let k = (CAP + LONG) * ROUND; k < now.length - ROUND; k++) now[k + ROUND] ||= now[k];
   }
   // The skin of thighs and shins with cloth right over it, a little way in from
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
