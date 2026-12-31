@@ -4541,8 +4541,18 @@
    "male_base.glb shells enclose the pressed hair and sit above the brow": 47
   }
  },
+ "tests/workwear-standing.test.mjs": {
+  "seconds": 137,
+  "memory": 943,
+  "slow": {
+   "female_base.glb the vest stays whole at the neck and the armholes with the weight on one leg or folded arms": 24,
+   "male_base.glb the vest stays whole at the neck and the armholes with the weight on one leg or folded arms": 26,
+   "female_base.glb the straps of the apron stay between the neck and the shoulders when the arms are folded": 46,
+   "male_base.glb the straps of the apron stay between the neck and the shoulders when the arms are folded": 41
+  }
+ },
  "tests/workwear.test.mjs": {
-  "seconds": 424,
+  "seconds": 444,
   "memory": 2440,
   "slow": {
    "the layers follow a pose, use the attributes of a garment alone and leave no trace": 19,
@@ -4551,8 +4561,8 @@
    "female_base.glb nothing beneath comes through a layer, standing, reaching, sitting or walking": 159,
    "male_base.glb nothing beneath comes through a layer, standing, reaching, sitting or walking": 158,
    "female_base.glb cloth keeps its shape under a coat when it swings, and the coat is fitted to it again": 20,
-   "female_base.glb the vest stays whole at the neck and the armholes with the weight on one leg": 19,
-   "male_base.glb the vest stays whole at the neck and the armholes with the weight on one leg": 18
+   "female_base.glb bags lie on a coat and a vest, whichever is put on first": 31,
+   "male_base.glb bags lie on a coat and a vest, whichever is put on first": 26
   }
  },
  "tests/zones.test.mjs": {
