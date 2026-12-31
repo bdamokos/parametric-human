@@ -1,0 +1,69 @@
+// The parted fronts of a jacket as they close from the hem up. The nets of cloth of
+// worn-open.mjs are solved for a row of heights, and the jacket goes evenly from one
+// to the next. Metres and seconds, in the space of the pattern.
+import { fronts } from '../wardrobe/worn-open.mjs';
+import { clamp, vec } from './habit-body.mjs';
+import { straighten } from './habit-carry.mjs';
+
+const made = new WeakMap(), STAGES = 9;
+// Small pieces that are sewn on, by the triangles that hang together: buttons, the slider.
+function loosePieces({ index: { array }, attributes: { position } }, closed) {
+  const up = Int32Array.from({ length: position.count }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  // Neighbours share places, not always vertices.
+  const same = new Map();
+  for (const i of array) { const key = [0, 1, 2].map(c => Math.round(closed[3 * i + c] * 2e4)).join(); if (same.has(key)) up[root(i)] = root(same.get(key)); else same.set(key, i); }
+  for (let k = 0; k < array.length; k += 3) { up[root(array[k])] = root(array[k + 1]); up[root(array[k + 1])] = root(array[k + 2]); }
+  const all = new Map();
+  for (const i of new Set(array)) { const r = root(i); if (!all.has(r)) all.set(r, { ids: [], low: vec(9, 9, 9), high: vec(-9, -9, -9) }); const one = all.get(r), p = vec().fromArray(closed, 3 * i); one.ids.push(i); one.low.min(p); one.high.max(p); }
+  return [...all.values()].map(one => ({ ...one, middle: one.low.clone().lerp(one.high, .5), size: one.high.clone().sub(one.low) }));
+}
+
+// `at(share)` closes the jacket: 0 hangs open, 1 has the two hems together, and from there
+// to 2 the fastening goes up to the throat. `lift()` puts it back as it hung.
+export function closingFront(human) {
+  const front = fronts.get(human);
+  if (!front) throw new RangeError('The figure wears no jacket with both fronts open. Set `open` on one');
+  if (made.has(front)) return made.get(front);
+  const { pieces, fall, lay, seam, edge: rim, top, hem } = front, foot = share => hem + (top - hem) * clamp(share - 1), feet = Array.from({ length: STAGES }, (_, k) => hem + (top - hem) * k / (STAGES - 1));
+  const stand = ({ array, count }) => ({ count, array: new Float32Array(array.length), getX(i) { return this.array[3 * i]; }, getY(i) { return this.array[3 * i + 1]; }, getZ(i) { return this.array[3 * i + 2]; }, setXYZ(i, x, y, z) { this.array[3 * i] = x; this.array[3 * i + 1] = y; this.array[3 * i + 2] = z; } });
+  const placed = net => pieces.map(piece => { const { position, normal } = piece.geometry.attributes, p = stand(position), n = stand(normal); lay(piece, net, p, n); return [p.array, n.array]; });
+  const nets = [null, ...feet].map(fall), open = placed(nets[0]), moves = nets.slice(1).map(net => placed(net).map((pair, k) => pair.map((list, c) => { for (let i = 0; i < list.length; i++) list[i] -= open[k][c][i]; return list; })));
+  // What is sewn on, and the slider that sits at the foot of a zip.
+  const sewn = pieces.map(({ geometry, closed }) => loosePieces(geometry, closed[0]).filter(({ middle, size }) => size.length() < .045 && Math.abs(middle.x - seam(middle.y).x) < .03));
+  const slider = sewn.map(list => list.filter(({ middle, size }) => middle.y < hem + .05 && size.x < .02 && size.y < .03 && Math.abs(middle.x - seam(middle.y).x) < .008));
+  const stage = share => { const x = clamp(share - 1) * (STAGES - 1), a = Math.min(STAGES - 2, Math.floor(x)); return [a, x - a, clamp(share)]; };
+  // Where the edge of a front is at a height, in the pattern and in the pose. The latter goes by the
+  // stitch of the outer cloth that is nearest to it.
+  const edge = (share, side, y) => { const [a, u, first] = stage(share); return rim(nets[0], side, y).lerp(rim(nets[a + 1], side, y).lerp(rim(nets[a + 2], side, y), u), first); };
+  const near = new Map(), mesh = human.lod[0].find(one => one.geometry === pieces[0].geometry);
+  function worn(point, side, y) {
+    const key = `${side} ${Math.round(y * 100)}`;
+    if (!near.has(key)) { const { side: own, closed: [list] } = pieces[0], to = seam(y); let best = Infinity, spot = 0; for (let i = 0; i < own.length; i++) { const d = (list[3 * i] - to.x) ** 2 + (list[3 * i + 1] - y) ** 2 + (list[3 * i + 2] - to.z) ** 2; if (own[i] === side && d < best) { best = d; spot = i; } } near.set(key, spot); }
+    return mesh.localToWorld(mesh.applyBoneTransform(near.get(key), point));
+  }
+  let base = null;
+  function lift() {
+    if (!base) return;
+    pieces.forEach(({ geometry: { attributes: { position, normal } } }, k) => { position.array.set(base[k][0]); normal.array.set(base[k][1]); position.needsUpdate = normal.needsUpdate = true; });
+    base = null;
+  }
+  function at(share) {
+    lift();
+    if (share <= 0) return;
+    const [a, u, first] = stage(share), ride = seam(foot(share)).sub(seam(hem));
+    base = pieces.map(({ geometry: { attributes: { position, normal } } }, k) => {
+      const keep = [position.array.slice(), normal.array.slice()];
+      [position, normal].forEach((attribute, c) => {
+        const { array } = attribute, [from, to] = [moves[a][k][c], moves[a + 1][k][c]];
+        for (let i = 0; i < array.length; i++) array[i] += first * (from[i] + u * (to[i] - from[i]));
+        attribute.needsUpdate = true;
+      });
+      for (const { ids } of slider[k]) for (const i of ids) { position.array[3 * i] += ride.x; position.array[3 * i + 1] += ride.y; position.array[3 * i + 2] += ride.z; }
+      return keep;
+    });
+  }
+  straighten(human, () => { lift(); return () => {}; });
+  const out = { at, lift, edge, worn, pieces, seam, top, hem, foot, sewn, slider };
+  made.set(front, out);
+  return out;
+}
