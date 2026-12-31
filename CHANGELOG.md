@@ -7,6 +7,8 @@ Everyday life:
 - [Habits](docs/habits.md) with two hands: fold glasses and put them in a pocket, take over-ear headphones off, on and round the neck, swing a backpack on and off and pull its straps tight, sling a bag across the body, and do a jacket up or undo it by zip or buttons.
 - Thumbs hook in the waistband or the front pockets, as the standing rest `hooked` and as `thumb: 'hook'` in [`pockets`](docs/solvers.md).
 - On a [sofa](docs/sitting.md), `arms` takes `pockets`, `hooked`, `behind_head` and `propped`, `legs` takes `knee_over_knee`, and the back is rounder.
+- [Ride a bicycle](docs/activities.md#ride-through-a-bend-and-stop) out of the saddle, through a bend with the arm out before it, and to a stop with one foot down, and set off again (`planBikeRide`). The handlebar and front wheel of `createBicycle` turn.
+- A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
 
 Walking and movement:
 
@@ -26,7 +28,7 @@ Clothes and accessories:
 - After a call of `enableFootwearResponse`, closed shoes bend as a whole over the ball of the foot, in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full.
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
-- Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
+- Tights cover the roots of the toes when they bend back.
 
 Skin, faces and bodies:
 

@@ -89,6 +89,7 @@
     "./solvers/carrying": "./src/solvers/carrying.mjs",
     "./props/carried": "./src/props/carried.mjs",
     "./solvers/cycling": "./src/solvers/cycling.mjs",
+    "./solvers/bike-ride": "./src/solvers/bike-ride.mjs",
     "./solvers/dog-walk": "./src/solvers/dog-walk.mjs",
     "./solvers/biofluids": "./src/solvers/biofluids.mjs",
     "./solvers/fluid-surface": "./src/solvers/fluid-surface.mjs",
