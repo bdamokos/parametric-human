@@ -31,7 +31,7 @@ function fitSkin(cloth, { mesh: body, stitches }, patches) {
   }
   const shade = shader(geometry, ids), spans = runs(new Set([...ids, ...shaded]), 64);
   const normals = Array.from(shaded, i => [i, new Vector3()]), saved = new Map(Array.from(ids, i => [i, new Vector3()]));
-  const p = new Vector3(), q = new Vector3(), work = new Vector3(), out = new Vector3(), into = new Matrix4();
+  const p = new Vector3(), work = new Vector3(), out = new Vector3(), into = new Matrix4();
   let active = false;
   function changed() {
     upload(position, spans);
@@ -66,11 +66,7 @@ function fitSkin(cloth, { mesh: body, stitches }, patches) {
       for (const { i, limit, clearance } of moved) {
         const normal = sums.get(i);
         p.copy(world(i)).addScaledVector(normal.normalize(), -clearance).applyMatrix4(into);
-        for (const id of paired.get(i)) {
-          mesh.getVertexPosition(id, q);
-          mesh.applyBoneTransform(id, work.fromBufferAttribute(position, id)).add(p).sub(q);
-          write(id, work, limit);
-        }
+        for (const id of paired.get(i)) write(id, p, limit);
       }
       shade();
       changed();
