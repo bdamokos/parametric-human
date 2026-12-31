@@ -9,7 +9,6 @@ import { incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
@@ -169,7 +168,7 @@ function lowerBody(skeleton, rig, plan, motion) {
       for (const side of sides) {
         const leg = rig[side];
         const hip = leg.offset.clone().applyQuaternion(orientation).add(center);
-        const { ahead, lift, pitch } = motion[side], toeBend = pitch < 0 ? toesUnder(-pitch) : 0;
+        const { ahead, lift, pitch } = motion[side], toeBend = pitch < 0 ? leg.toes(-pitch) : 0;
         const ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, L * lift);
         if (pitch && leg.sole) {
           const support = leg.sole(pitch, toeBend);

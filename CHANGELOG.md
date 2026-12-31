@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Clothes and accessories:
+
+- Closed shoes have round toes, and the saddle of the penny loafer goes down into its welt.
+- Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
+- Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
+
 ## 0.3.5 (1 January 2027)
 
 Everyday life:
