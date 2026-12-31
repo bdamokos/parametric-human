@@ -99,6 +99,7 @@ bare-feet
 body-envelope
 body-zones
 cloth
+cloth-net
 cloth-shading
 door-geometry
 fingertips
