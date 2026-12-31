@@ -62,9 +62,7 @@ def head_weights(source, rest, joints):
     hands.weights(source, rest, w, column)
     for side in 'lr':
         forearm.weights(w, rest[source.body], joints, column, side)
-    w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
-    w[w < 1e-4] = 0
-    return names, w/w.sum(axis=1, keepdims=True)
+    return names, rig.four(w)
 
 
 def dress(ctx, outfit, slots):
