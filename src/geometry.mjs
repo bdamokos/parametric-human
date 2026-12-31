@@ -35,6 +35,9 @@ export function ownPoints(mesh, own) {
 export const plain = attribute => !attribute.normalized && !attribute.isInterleavedBufferAttribute ? attribute.array
   : Float64Array.from({ length: attribute.itemSize * attribute.count }, (_, k) => attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize));
 
+// A target for one look, without having it keep its numbers. See `lengthenLater` in detail.mjs.
+export const glance = target => target.glance?.() ?? target;
+
 // How the normals of a mesh turn when its points move, read from its triangles, for
 // each of the `moves`.
 export function turnedNormals({ geometry, morphTargetDictionary }, points, moves, identity, wholeSeams = false) {

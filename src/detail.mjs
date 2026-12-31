@@ -133,8 +133,20 @@ function lengthen({ array, itemSize, normalized }, edges, joint = false) {
   return new BufferAttribute(values, itemSize, normalized);
 }
 
+// Most targets of a body are only read for the table that the graphics card gets, or
+// not at all. So `array` of a longer one is made when somebody asks for it, and
+// `glance` gives the same without keeping it.
+function lengthenLater(target, ends) {
+  const { itemSize, normalized } = target, attribute = new BufferAttribute(new Float32Array(0), itemSize, normalized);
+  let known = false;
+  const keep = value => { known = true; Object.defineProperty(attribute, 'array', { value, writable: true, enumerable: true, configurable: true }); return value; };
+  attribute.count = target.count + ends.length / 2;
+  Object.defineProperty(attribute, 'array', { enumerable: true, configurable: true, get: () => keep(lengthen(target, ends).array), set: keep });
+  return Object.assign(attribute, { glance: () => known ? attribute : lengthen(target, ends) });
+}
+
 // Figures of one base ask for the same midpoints. While one of them is there, the
-// next takes its edges and the targets lengthened by them, 60 MB, as they are.
+// next takes its edges and the targets lengthened by them, up to 80 MB, as they are.
 const common = [], targets = new WeakMap();
 function midpoints(ends) {
   let edges;
@@ -150,7 +162,7 @@ function midpoints(ends) {
   }
   const made = targets.get(edges);
   return { edges, longer(target) {
-    if (!made.has(target)) made.set(target, lengthen(target, ends));
+    if (!made.has(target)) made.set(target, target.array instanceof Float32Array ? lengthenLater(target, ends) : lengthen(target, ends));
     return made.get(target);
   } };
 }

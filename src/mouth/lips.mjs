@@ -6,7 +6,7 @@
 // where the lips meet. The chart cuts both lips into columns, and each column
 // is a cross-section from the lining to the skin around the lip.
 import { BufferAttribute, Vector3 } from 'three';
-import { plain } from '../geometry.mjs';
+import { glance, plain } from '../geometry.mjs';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
 import { ATTRIBUTES } from '../skin/fields.mjs';
@@ -99,8 +99,9 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps, rounded
   // Morph targets that reach the mouth, turned into the same frame.
   const deltas = new Map();
   for (const name of names) {
-    const index = mesh.morphTargetDictionary[name], source = mesh.geometry.morphAttributes.position?.[index]?.array;
-    if (!source) continue;
+    const index = mesh.morphTargetDictionary[name], target = mesh.geometry.morphAttributes.position?.[index];
+    if (!target) continue;
+    const { array: source } = glance(target);
     const delta = new Float32Array(3 * n);
     let size = 0;
     for (let v = 0; v < n; v++) {

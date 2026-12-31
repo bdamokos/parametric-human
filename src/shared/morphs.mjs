@@ -4,7 +4,7 @@
 // moves, a tenth of that. Targets that only one figure has lie in a small table
 // of its own. `morphAttributes` stay as they are for whatever runs on the CPU.
 import { BufferAttribute, BufferGeometry, DataTexture, MeshDepthMaterial, MeshDistanceMaterial, RGBAIntegerFormat, UnsignedIntType } from 'three';
-import { baseTargets } from '../geometry.mjs';
+import { baseTargets, glance } from '../geometry.mjs';
 import { drawsFigures, edit, reshade } from './shader-edit.mjs';
 
 const WIDTH = 2048;
@@ -70,7 +70,7 @@ const tables = new WeakMap();
 function take(fill, position, normal) {
   const key = position.at(-1);
   if (!tables.has(key)) {
-    const make = () => fill(position.map(a => a.array), normal?.map(a => a.array), key.count);
+    const numbers = target => glance(target).array, make = () => fill(position.map(numbers), normal?.map(numbers), key.count);
     let made = make();
     const texture = new DataTexture(null, WIDTH, made.height, RGBAIntegerFormat, UnsignedIntType);
     // Nothing keeps the numbers once they are sent. A second renderer, or one
@@ -89,7 +89,7 @@ function take(fill, position, normal) {
   return table;
 }
 
-const plain = a => a.array instanceof Float32Array && a.itemSize === 3 && !a.isInterleavedBufferAttribute;
+const plain = a => (a.glance || a.array instanceof Float32Array) && a.itemSize === 3 && !a.isInterleavedBufferAttribute;
 
 // The geometry that one of our materials is drawing, and its targets while
 // `spare` shows three.js others.

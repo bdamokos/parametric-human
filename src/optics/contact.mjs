@@ -1,4 +1,5 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
+import { glance } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
@@ -122,8 +123,8 @@ function bindMesh(mesh, eyes, lines, size, folded) {
   read(source.normal, baseNormal);
   const targets = names.map(([name, index]) => {
     const delta = new Float32Array(3 * n), normal = new Float32Array(3 * n);
-    read(morph.position[index], delta, size);
-    if (morph.normal) read(morph.normal[index], normal);
+    read(glance(morph.position[index]), delta, size);
+    if (morph.normal) read(glance(morph.normal[index]), normal);
     const moves = [0, 1].map(e => delta.subarray(3 * from[e], 3 * from[e + 1]).some(v => abs(v) > 1e-6));
     return { name, index, delta, normal, moves };
   }).filter(({ moves }) => moves.some(Boolean));

@@ -1,6 +1,7 @@
 // Smooths jagged vertex normals beside the mouth during a smile or laugh by
 // blending them towards the mean of their 1-ring neighbours, leaving the edges
 // of the lips and nostrils untouched and keeping resting faces bit-for-bit identical.
+import { glance } from '../geometry.mjs';
 import { smooth } from './chart.mjs';
 import { broadLaugh } from './smile.mjs';
 import { upload } from '../shared/upload.mjs';
@@ -87,12 +88,15 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
   // Identity morph weights (everything outside `expressionNames`, including runtime
   // FACE/AGED/STANCE/PROPORTIONS targets) are fixed on `mesh.morphTargetInfluences`
   // at assembly time; expression morphs are summed dynamically per frame.
-  const exprSet = new Set(expressionNames), exprNormals = new Map();
+  const exprSet = new Set(expressionNames), exprNormals = new Map(), picked = target => {
+    const { array } = glance(target);
+    return Float32Array.from({ length: 3 * all.length }, (_, c) => array[3 * all[Math.floor(c / 3)] + c % 3]);
+  };
   for (const [name, idx] of Object.entries(names)) {
     const attr = morphNormals[idx];
     if (!attr) continue;
     if (exprSet.has(name)) {
-      exprNormals.set(name, attr.array);
+      exprNormals.set(name, picked(attr));
     } else {
       const w = influences[idx];
       if (!w) continue;
@@ -150,10 +154,9 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
       const laugh = cheek && broadLaugh(weights);
       for (let k = 0; k < all.length; k++) {
         let x = idN[3 * k], y = idN[3 * k + 1], z = idN[3 * k + 2];
-        const i = 3 * all[k];
         for (let m = 0; m < moved.length; m++) {
           const w = moved[m][0], d = moved[m][1];
-          x += w * d[i]; y += w * d[i + 1]; z += w * d[i + 2];
+          x += w * d[3 * k]; y += w * d[3 * k + 1]; z += w * d[3 * k + 2];
         }
         let len = hypot(x, y, z) || 1;
         raw[3 * k] = x; raw[3 * k + 1] = y; raw[3 * k + 2] = z;
