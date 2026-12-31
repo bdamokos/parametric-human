@@ -3,8 +3,8 @@
 import { metaOf } from './select.mjs';
 
 /** Changes `json`. Targets that the metadata does not list, such as that of clothes on a seat, always stay. */
-export function pruneTargets(json, { identity, expression }) {
-  const meta = metaOf(json), keep = new Set([...identity, ...expression]), gone = new Set([...meta.targets.identity, ...meta.targets.expression].filter(name => !keep.has(name)));
+export function pruneTargets(json, { identity, expression, pose }) {
+  const meta = metaOf(json), keep = new Set([...identity, ...expression, ...pose]), gone = new Set([...meta.targets.identity, ...meta.targets.expression, ...meta.targets.pose ?? []].filter(name => !keep.has(name)));
   for (const mesh of json.meshes) {
     const names = mesh.extras?.targetNames;
     if (!names) continue;
@@ -23,7 +23,7 @@ export function pruneTargets(json, { identity, expression }) {
     }
   }
   const cut = table => table && Object.fromEntries(Object.entries(table).filter(([name]) => !gone.has(name)));
-  meta.targets = { ...meta.targets, identity, signed: (meta.targets.signed ?? []).filter(name => keep.has(name)), expression };
+  meta.targets = { ...meta.targets, identity, signed: (meta.targets.signed ?? []).filter(name => keep.has(name)), expression, ...meta.targets.pose && { pose } };
   meta.jointOffsets = cut(meta.jointOffsets);
   meta.statureOffsets = cut(meta.statureOffsets);
 }

@@ -94,7 +94,9 @@ const small = await loadHuman('public/people/hero/female.3fa9c1d2.glb', { decode
 | `all` | 48 | |
 | `basic` | 16: all of body and face, `blink`, `blink_l`, `blink_r`, `smile`, `jaw_open` | speech, `facialExpression` scores, whole-face smiles, the faces of a conversation, the fold that tears follow, the raised brow over a drooping lid |
 | `identity` | 11 | all of that, blinking and lip-sync |
-| `none` | 0 | all of that, `build` presets, `fitPerson` and the bodies of `samplePeople`. Every figure has the body of the base |
+| `none` | 0 | all of that, `build` presets, `fitPerson` and the bodies of `samplePeople`. Every figure has the body of the base, and the shoulder of a raised arm folds more sharply |
+
+The two shapes of a raised arm are not counted here. They stay with every preset but `none`.
 
 For other sets give lists: `"morphs": { "identity": ["weight", "muscle"], "expression": "none" }`. A recipe that asks for a missing target throws `Unknown morph …`, and a pose `Not an expression target: …`. `eyeConditions({ ptosis })` needs `blink_l` or `blink_r`. Age, face shape, chest, body fat, feet, pregnancy and proportions are computed on the figure and work with every preset.
 
