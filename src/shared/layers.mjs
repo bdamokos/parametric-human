@@ -6,8 +6,8 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { poseShading } from './cloth-shading.mjs';
-import { finish, incomplete } from './pose-grid.mjs';
-import { apart, coatSide, lapDrawn, lapShapes, lapShare, lapTaut, lapTucked, limbs, seatedCloth } from './seated.mjs';
+import { finish, incomplete, made } from './pose-grid.mjs';
+import { apart, coatSide, fleshCuts, lapDrawn, lapShapes, lapShare, lapTaut, lapTucked, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
@@ -578,7 +578,7 @@ function limbsOf({ parts, points }, cut, { bones }) {
   function* pose(joints, raise, flex) {
     const out = new Float64Array(points.length);
     for (const { mesh, ids, at } of parts) {
-      const shape = lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh);
+      const shape = (yield* made(lapShapes.get(mesh)?.(raise, flex, joints))) ?? cut.get(mesh);
       yield;
       posePoints(mesh, ids, joints, out, at, shape);
       yield;
@@ -1081,7 +1081,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
     bent = smoothstep(lifted, -.80, -.25);
     let moved = false;
     for (const part of under.parts) {
-      const { mesh, ids, at, heights, carry } = part, pattern = isSkin(mesh) ? cut.get(mesh) : mesh.geometry.attributes.position.array, count = countAbove(heights, height);
+      const { mesh, ids, at, heights, carry } = part, pattern = isSkin(mesh) ? fleshCuts.get(mesh) ?? cut.get(mesh) : mesh.geometry.attributes.position.array, count = countAbove(heights, height);
       const lain = part.lain ??= new Float32Array(3 * ids.length), known = part.turn === palette.turn ? part.known : 0;
       for (let v = 0, q = 0; v < count; v++, q += 3) {
         const i = 3 * ids[v], x = pattern[i], y = pattern[i + 1], z = pattern[i + 2];
@@ -1099,7 +1099,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
     under.field.build(box, countAbove(under.lows, height), moved);
     yield;
     if (standing) {
-      for (const { mesh, ids, at } of standing.parts) posePoints(mesh, ids, matrices, standing.points, at, cut.get(mesh));
+      for (const { mesh, ids, at } of standing.parts) posePoints(mesh, ids, matrices, standing.points, at, fleshCuts.get(mesh) ?? cut.get(mesh));
       standing.field.build(box, standing.lows.length);
       yield;
     }

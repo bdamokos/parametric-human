@@ -428,6 +428,7 @@ function* bent(skin, key) {
   const shapes = yield* bendCage(fleshCage(skin));
   if (known.size > 3) known.delete(known.keys().next().value);
   known.set(key, shapes);
+  return shapes;
 }
 
 /**
@@ -435,13 +436,18 @@ function* bent(skin, key) {
  * level of its leg, for half a bend in radians. Nothing while somebody only asks what is missing.
  */
 export function kneeFlesh(legs) {
+  const { key, solve } = shapeOf(legs);
+  return !known.has(key) && missing(known, key, solve) ? null : finish(fleshOf(legs));
+}
+// The same in short steps.
+export function* fleshOf(legs) {
+  const { key, solve } = shapeOf(legs), shapes = known.get(key) ?? (yield* solve());
+  return legs.map(({ levels }) => reader(shapes, levels));
+}
+function shapeOf(legs) {
   const [left, right] = legs.map(({ levels, triangles }) => radii(levels[0], triangles));
-  const skin = left.map((r, k) => Math.round(5 * (r + right[k])) / 10), key = skin.join(), solve = () => shared(begun, key, () => bent(skin, key));
-  if (!known.has(key)) {
-    if (missing(known, key, solve)) return null;
-    finish(solve());
-  }
-  return legs.map(({ levels }) => reader(known.get(key), levels));
+  const skin = left.map((r, k) => Math.round(5 * (r + right[k])) / 10), key = skin.join();
+  return { key, solve: () => shared(begun, key, () => bent(skin, key)) };
 }
 
 function reader(shapes, levels) {

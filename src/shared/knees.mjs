@@ -4,10 +4,10 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
 import { kneeCloth } from './knee-cloth.mjs';
-import { EASE, kneeFlesh } from './knee-flesh.mjs';
+import { EASE, fleshOf, kneeFlesh } from './knee-flesh.mjs';
 import { ownBelow, shapeChanged } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
-import { straightLegs } from './seated.mjs';
+import { fleshCuts, lapShapes, straightLegs } from './seated.mjs';
 import { runs, upload } from './upload.mjs';
 
 export const kneeSkin = new WeakMap();
@@ -34,7 +34,8 @@ function normals(points, faces, same, out) {
   return out;
 }
 
-function legOf(bones, { rest, straighten }, side, mm) {
+function legOf(figure, { rest, straighten }, side, mm) {
+  const { bones } = figure;
   const thigh = bones['thigh_' + side], calf = bones['calf_' + side], foot = bones['foot_' + side];
   const origin = rest['calf_' + side], [up, down] = straighten[side];
   const thighDistance = origin.distanceTo(rest['thigh_' + side]);
@@ -98,7 +99,7 @@ function legOf(bones, { rest, straighten }, side, mm) {
     if (sign < 0) triangles.reverse();
     const skin = skinner(mesh, ids, cut), spans = runs(ids, 64);
     let nearest;
-    function apply(scale, by) {
+    function apply(scale, by, laid) {
       if (scale) {
         const world = skin.pose();
         for (let o = 0; o < 3 * n; o += 3) {
@@ -130,6 +131,7 @@ function legOf(bones, { rest, straighten }, side, mm) {
         }
         whole[i] = first[o] + move.x; whole[i + 1] = first[o + 1] + move.y; whole[i + 2] = first[o + 2] + move.z;
         if (bare) { drawn[i] = bare[o] + move.x; drawn[i + 1] = bare[o + 1] + move.y; drawn[i + 2] = bare[o + 2] + move.z; }
+        laid[i] = cut[o] + move.x; laid[i + 1] = cut[o + 1] + move.y; laid[i + 2] = cut[o + 2] + move.z;
         light[i] = nx; light[i + 1] = ny; light[i + 2] = nz;
         lean[o] = nx - shade[o]; lean[o + 1] = ny - shade[o + 1]; lean[o + 2] = nz - shade[o + 2];
       }
@@ -138,10 +140,22 @@ function legOf(bones, { rest, straighten }, side, mm) {
       // Feet and shoes keep a copy of this skin above it.
       shapeChanged(geometry, spans);
     }
-    return { points, triangles, shift, lean, apply, origin, pressure: 0,
-      nearest(point) {
+    // Adds the flesh to a cut for a blend of every joint that no figure stands in: what
+    // cloth is laid on. `shift` lies along these axes, and lengths are in metres.
+    function bend(shape, blends, shift, [ax, ay, az]) {
+      for (let q = 0; q < live.length; q++) {
+        const k = live[q], o = 3 * k, i = ids[k], s = mm * shift[o], t = mm * shift[o + 1], u = mm * shift[o + 2];
+        M.fill(0);
+        for (let j = 4 * i; j < 4 * i + 4; j++) for (let c = 0; c < 9; c++) M[c] += weights[j] * blends[12 * joints[j] + c];
+        const [a, b, c, d, e, f, g, h, j] = M, det = a * (e * j - f * h) + b * (f * g - d * j) + c * (d * h - e * g);
+        undo(w, a, b, c, d, e, f, g, h, j, det, s * ax.x + t * ay.x + u * az.x, s * ax.y + t * ay.y + u * az.y, s * ax.z + t * ay.z + u * az.z);
+        shape[3 * i] += w.x; shape[3 * i + 1] += w.y; shape[3 * i + 2] += w.z;
+      }
+    }
+    return { points, triangles, shift, lean, apply, bend, origin, pressure: 0,
+      nearest(point, reach = .065) {
         nearest ??= triangleGrid(cut, cut, triangles, .025);
-        return nearest(point, .065);
+        return nearest(point, reach);
       } };
   }
 
@@ -155,7 +169,20 @@ function legOf(bones, { rest, straighten }, side, mm) {
       solve = by;
       return patches[0];
     },
-    pose(prepare) {
+    // Adds the flesh to the cut of one level, for the blend of every joint of a pair of legs
+    // that stands nowhere: what cloth is laid on.
+    lay(shape, level, blends) {
+      const { skeleton } = figure, at = (bone, p) => {
+        const o = 12 * skeleton.bones.indexOf(bone), [a, b, c, d, e, f, g, h, j, k, l, m] = blends.subarray(o, o + 12);
+        return new Vector3(a * p.x + d * p.y + g * p.z + k, b * p.x + e * p.y + h * p.z + l, c * p.x + f * p.y + j * p.z + m);
+      };
+      const place = at(thigh, origin), up = at(thigh, rest['thigh_' + side]).sub(place).normalize(), low = at(calf, rest['foot_' + side]).sub(place).normalize();
+      if (up.dot(low) < CHECK) return;
+      const out = up.clone().add(low).normalize(), back = up.clone().sub(low).normalize(), wide = out.clone().cross(back).multiplyScalar(sign);
+      const shifts = patches.map(p => p.shift.slice());
+      if (solve(Math.atan2(up.dot(out), up.dot(back)), shifts)) patches[level].bend(shape, blends, shifts[level], [wide, out, back]);
+    },
+    pose(prepare, laid) {
       const active = patches?.[0].pressure;
       foot.updateWorldMatrix(true, false);
       knee.setFromMatrixPosition(calf.matrixWorld);
@@ -175,7 +202,7 @@ function legOf(bones, { rest, straighten }, side, mm) {
         pressure = solve(Math.atan2(above.dot(y), above.dot(z)), patches.map(p => p.shift));
       }
       if (!active && !pressure) return false;
-      for (const p of patches) p.apply(pressure ? scale : 0, pressure);
+      patches.forEach((p, k) => p.apply(pressure ? scale : 0, pressure, laid()[k]));
       patches[0].pressure = pressure;
       return true;
     } };
@@ -202,27 +229,37 @@ function turnTo(n, ax, ay, az, bx, by, bz, share) {
 export function knees(figure, meshes, take) {
   const mm = figure.nativeHeight / 1760;
   const bind = straightLegs(figure);
-  const legs = ['l', 'r'].map(side => legOf(figure.bones, bind, side, mm));
+  const legs = ['l', 'r'].map(side => legOf(figure, bind, side, mm));
   const weights = meshes.map(mesh => mesh.morphTargetInfluences.slice());
   const cloth = kneeCloth(figure);
   let read, skin;
-  function prepare() {
-    if (skin) return true;
-    if (!read) {
-      const geometries = meshes.map(mesh => ownBelow(mesh, take));
-      const fitted = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
-      read = legs.map(leg => leg.prepare(meshes, geometries, fitted));
-    }
-    const flesh = kneeFlesh(read);
-    if (flesh) skin = legs.map((leg, k) => leg.solved(flesh[k]));
-    return !!skin;
+  let cuts, now;
+  // The cuts with the flesh of the present pose.
+  const laid = () => now ??= cuts.map(cut => Float64Array.from(cut));
+  function measured() {
+    if (read) return read;
+    const geometries = meshes.map(mesh => ownBelow(mesh, take));
+    cuts = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
+    return read = legs.map(leg => leg.prepare(meshes, geometries, cuts));
   }
+  const solved = flesh => skin ??= flesh && legs.map((leg, k) => leg.solved(flesh[k]));
+  const prepare = () => !!(skin ?? solved(kneeFlesh(measured())));
+  // Skirts, robes and coats are laid on the same legs that the figure shows.
+  meshes.forEach((mesh, level) => lapShapes.set(mesh, function* (raise, flex, blends) {
+    if (flex < EASE[0]) return;
+    if (!skin) solved(yield* fleshOf(measured()));
+    const shape = Float64Array.from(cuts[level]);
+    for (const leg of legs) leg.lay(shape, level, blends);
+    return shape;
+  }));
   return { posed() {
-    const left = legs[0].pose(prepare);
-    const right = legs[1].pose(prepare);
+    const left = legs[0].pose(prepare, laid);
+    const right = legs[1].pose(prepare, laid);
     if (left || right) {
-      if (skin.some(p => p.pressure)) kneeSkin.set(figure.skeleton, skin);
+      const bent = skin.some(p => p.pressure);
+      if (bent) kneeSkin.set(figure.skeleton, skin);
       else kneeSkin.delete(figure.skeleton);
+      meshes.forEach((mesh, k) => bent ? fleshCuts.set(mesh, laid()[k]) : fleshCuts.delete(mesh));
     }
     if (left || right || kneeSkin.has(figure.skeleton)) cloth(skin, left || right);
     return left || right;
