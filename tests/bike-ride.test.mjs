@@ -8,6 +8,7 @@ import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createBicycle } from 'parametric-human/props/activities';
 import { evaluateBikeRide, planBikeRide } from 'parametric-human/solvers/bike-ride';
+import { brakeLever } from '../src/shared/bicycle.mjs';
 import { posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -85,7 +86,7 @@ for (const family of ['female', 'male']) {
     for (let s = 0; s <= plan.duration; s += .06) {
       const state = evaluateBikeRide(skeleton, plan, s); bicycle.update(state); drive(); human.root.updateMatrixWorld(true); bicycle.group.updateMatrixWorld(true);
       const steering = bicycle.group.getObjectByName('bicycle-steering');
-      for (const side of sides) for (const name of ['hand_', 'middle_01_', 'index_03_']) {
+      for (const side of sides) for (const name of ['hand_', 'middle_01_', 'ring_03_']) {
         const own = steering.worldToLocal(at(human, name + side[0])).sub(plan.bike.grips[side]);
         // The fist turns about the bar as the trunk rises. It never moves along it or off it.
         const now = [own.x, Math.hypot(own.y, own.z)], was = held[name + side] ??= now;
@@ -108,6 +109,30 @@ for (const family of ['female', 'male']) {
       }
     }
     assert.ok(stood > 40, 'the foot hardly stands');
+    bicycle.dispose();
+  });
+
+  // Fails when nobody brakes, when the lever stays behind or when a finger goes through it.
+  test(`${family}: two fingers pull each brake lever before a stop and let go after it`, needs, async t => {
+    const human = await rider(t), { skeleton } = human, plan = planBikeRide({ skeleton, duration: 10, stops: [{ time: 4, seconds: 2 }] }), bicycle = createBicycle(plan), p = v();
+    const skin = human.lod[0].filter(m => /Human_skin/.test(m.material.name)).map(mesh => { const { skinIndex, position } = mesh.geometry.attributes, ids = []; for (let i = 0; i < position.count; i++) { const [, digit, s] = /^(index|middle)_0[1-3].*_([lr])$/.exec(skeleton.bones[skinIndex.getX(i)].name) ?? []; if (digit) ids.push([i, digit + s]); } return { mesh, ids }; });
+    const look = s => {
+      const state = evaluateBikeRide(skeleton, plan, s); bicycle.update(state); human.root.updateMatrixWorld(true); bicycle.group.updateMatrixWorld(true);
+      const near = {};
+      for (const { mesh, ids } of skin) for (const [i, finger] of ids) {
+        const side = finger.endsWith('l') ? 'left' : 'right', lever = bicycle.group.getObjectByName('bicycle-brake-' + side), { a, b, pivot, radius } = brakeLever(side), way = b.clone().sub(a);
+        lever.worldToLocal(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld)).add(pivot).sub(a);
+        near[finger] = Math.min(near[finger] ?? 1, p.distanceTo(way.multiplyScalar(Math.min(1, Math.max(0, p.dot(way) / way.lengthSq())))) - radius);
+      }
+      return { brake: state.brake, near: Object.values(near), turn: bicycle.group.getObjectByName('bicycle-brake-left').rotation.y };
+    };
+    for (let s = 1; s < 7; s += .07) {
+      const { brake, near } = look(s);
+      // A finger may graze the lever for a frame or two on its way out.
+      assert.ok(Math.min(...near) > (brake > .75 ? -.002 : -.006), `a finger is ${(-1000 * Math.min(...near)).toFixed(1)} mm in the lever at ${s.toFixed(2)} s`);
+      if (brake > .75) assert.ok(near.every(d => d < .003), `fingers ${near.map(d => (1000 * d).toFixed(0))} mm off the lever at ${s.toFixed(2)} s`);
+    }
+    assert.ok(look(3).turn > .15 && look(3).brake > .75 && look(5).brake > .75 && look(1).brake === 0 && look(6.5).brake === 0);
     bicycle.dispose();
   });
 
