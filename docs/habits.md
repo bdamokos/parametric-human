@@ -42,7 +42,7 @@ The third argument takes `{ pose }`, the pose underneath, as a pose entry or a f
 | `backpack_adjust` | Both hands take the loose ends of the straps. The pack hops up and the straps are pulled tight. | A backpack |
 | `bag_on`, `bag_off` | One arm goes through the strap, a hand leads the strap over the head and lays it on the other shoulder. Off is the same way back. | A `crossbody_bag`, `messenger_bag` or `document_bag` |
 | `bag_adjust` | A hand lifts the strap off the shoulder and lays it down again | The same |
-| `jacket_close` | One hand holds the hem and the other joins the slider and pulls it up to the throat, or does the buttons up one by one from below. The fronts meet below the hands and hang open above them. | A jacket, coat or cardigan [worn open](styling.md), with `open: true` |
+| `jacket_close` | One hand holds the hem and the other joins the slider and pulls it up to the throat, or does the buttons up one by one from below. The fronts meet below the hands and hang open above them. | A jacket, coat or cardigan [worn open](wardrobe.md), with `open: true` |
 | `jacket_open` | The same way back | The same |
 | `earbud_out`, `earbud_in` | Thumb and index finger take the bud by its stem or rim, out of the ear with a small turn, and keep it before the chest. In is the same way back. | An earbud in the ear on the side of the hand |
 | `earbud_adjust` | The bud is pressed in and turned to and fro where it sits | The same |

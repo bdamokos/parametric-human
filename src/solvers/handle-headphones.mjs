@@ -50,12 +50,12 @@ function cupHold(human, side, cup, angle, lean) {
   const own = basis(model.palm.normal.clone().addScaledVector(line, -model.palm.normal.dot(line) / line.lengthSq()), line).invert(), d = vec(0, Math.sin(angle * DEG), Math.cos(angle * DEG));
   const into = vec(-s, 0, 0), q = basis(into.clone().multiplyScalar(Math.cos(lean * DEG)).addScaledVector(d, -Math.sin(lean * DEG)), d.clone().multiplyScalar(Math.cos(lean * DEG)).addScaledVector(into, Math.sin(lean * DEG))).multiply(own), start = { values: wish, q, p: centre.clone().sub(middle.applyQuaternion(q)).add(vec(s * .012, 0, 0)) };
   const lay = within => {
-  const goals = [['thumb.pad', 176], ['index.pad', 24], ['middle.pad', 0], ['ring.pad', -24]].map(([name, by]) => ({ patch: name, gap: -.0005, slide: .35, face: .6, ...rim(angle + by) }));
-  let state = start;
-  for (const steps of [14, 20]) state = settle(skin, surface, state, start, goals, { steps, within, loose: 3, wrist: { shift: .03, turn: 20 }, allow: () => .001 });
-  poseSkin(skin, state.values);
-  const off = goals.map(({ patch: name, point, normal }) => patchPoint(skin, patch(skin, name), vec()).applyQuaternion(state.q).add(state.p).sub(point).dot(normal));
-  return { hand: rigid(state.p, state.q), digits: Array.from(state.values), off, depth: state.depth };
+    const goals = [['thumb.pad', 176], ['index.pad', 24], ['middle.pad', 0], ['ring.pad', -24]].map(([name, by]) => ({ patch: name, gap: -.0005, slide: .35, face: .6, ...rim(angle + by) }));
+    let state = start;
+    for (const steps of [14, 20]) state = settle(skin, surface, state, start, goals, { steps, within, loose: 3, wrist: { shift: .03, turn: 20 }, allow: () => .001 });
+    poseSkin(skin, state.values);
+    const off = goals.map(({ patch: name, point, normal }) => patchPoint(skin, patch(skin, name), vec()).applyQuaternion(state.q).add(state.p).sub(point).dot(normal));
+    return { hand: rigid(state.p, state.q), digits: Array.from(state.values), off, depth: state.depth };
   };
   return { hand: rigid(start.p, start.q), angle, lean, lay };
 }
@@ -87,20 +87,20 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
   // How the hands lie on the cups: at ease at both ends of the way.
   const goal = to === 'ears' ? from : to, holds = {};
   const ends = side => [['head', null], ...(places[goal] ? [['spine_03', places[goal].clone().multiply(things.joint(side, { spread: goal === 'neck' ? neck.spread : 0 }))]] : [])];
-  const at_ = (side, hand) => ends(side).map(([frame, at]) => { const { p, q } = split(at ? at.multiply(hand) : hand); return { frame, at, ...reachFor(human, side, frame, p, q) }; }), ease_ = (side, hand) => at_(side, hand).reduce((sum, { cost }) => sum + Math.min(300, cost), 0);
+  const reaches = (side, hand) => ends(side).map(([frame, at]) => { const { p, q } = split(at ? at.multiply(hand) : hand); return { frame, at, ...reachFor(human, side, frame, p, q) }; }), strain = (side, hand) => reaches(side, hand).reduce((sum, { cost }) => sum + Math.min(300, cost), 0);
   // An elbow bends only so far. The wrist stays that far from the shoulder.
   const size = human.root.scale.x, [upper, fore] = ['lowerarm_l', 'hand_l'].map(name => bones[name].position.length()), short = Math.sqrt(upper ** 2 + fore ** 2 + 2 * upper * fore * Math.cos(2.56)) + .002;
-  const room = (side, hand) => at_(side, hand).map(({ frame, at, arm }) => {
+  const room = (side, hand) => reaches(side, hand).map(({ frame, at, arm }) => {
     const shoulder = bones[frame].worldToLocal(arm.shoulder.clone());
     if (at) shoulder.applyMatrix4(at.clone().invert());
     const normal = split(hand).p.sub(shoulder).normalize();
     return { normal, least: shoulder.dot(normal) + short };
   });
   // The same hold on both sides, as long as both can.
-  const tries = Array.from({ length: 18 }, (_, i) => 20 * i).flatMap(angle => [0, 25, 50, 70].map(lean => both.map(side => cupHold(human, side, cups[side], angle, lean)))).map(pair => ({ pair, cost: pair.reduce((sum, { hand }, k) => sum + ease_(both[k], hand), 0) + 2 * (pair[0].lean / 40) ** 2 })).sort((a, b) => a.cost - b.cost);
+  const tries = Array.from({ length: 18 }, (_, i) => 20 * i).flatMap(angle => [0, 25, 50, 70].map(lean => both.map(side => cupHold(human, side, cups[side], angle, lean)))).map(pair => ({ pair, cost: pair.reduce((sum, { hand }, k) => sum + strain(both[k], hand), 0) + 2 * (pair[0].lean / 40) ** 2 })).sort((a, b) => a.cost - b.cost);
   let best = null;
   for (const { pair } of tries.slice(0, 5)) {
-    const laid = pair.map((one, k) => one.lay(room(both[k], one.hand))), whole = laid.reduce((sum, hold, k) => sum + ease_(both[k], hold.hand) + hold.off.reduce((sum, x) => sum + (x / .002) ** 2, 0) + (hold.depth / .002) ** 2, 0);
+    const laid = pair.map((one, k) => one.lay(room(both[k], one.hand))), whole = laid.reduce((sum, hold, k) => sum + strain(both[k], hold.hand) + hold.off.reduce((sum, x) => sum + (x / .002) ** 2, 0) + (hold.depth / .002) ** 2, 0);
     if (!best || whole < best.whole) best = { laid, whole, angle: pair[0].angle, lean: pair[0].lean };
   }
   best.laid.forEach((hold, k) => { holds[both[k]] = hold; });
