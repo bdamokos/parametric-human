@@ -49,7 +49,7 @@ export function bodyRounds(figure, meshes, patch) {
     for (let c = 0; c < 3; c++) O[k + c] = lerp(one[c], two[c], t);
   };
 
-  // A rod runs from one joint to the next. Its thickness is measured halfway along each end.
+  // A rod runs from one joint to the next, and goes with the first of them, or its end with another as its `tip`. Its thickness is measured halfway along each end.
   const rods = [];
   function rod(name, to, end = 1, extra = 0) {
     const a = joint(name), b = joint(to), axis = b.clone().sub(a), long2 = axis.lengthSq(), p = new Vector3(), own = /arm|hand|_0/.test(name), sums = [[], []];
@@ -66,9 +66,10 @@ export function bodyRounds(figure, meshes, patch) {
     rods.push(item);
     return item;
   }
-  const R = [];
+  // A posed rod: where it starts, the way to its end and one over the square of that.
   const posed = [0, 0, 0];
-  return {
+  let R = new Float64Array(0);
+  const shape = {
     ovals, rods, rod,
     update() {
       ovals.forEach((o, n) => {
@@ -79,14 +80,16 @@ export function bodyRounds(figure, meshes, patch) {
         through(o, 0, o.y, o.mid + 1, k + 9);
         for (let c = 3; c < 12; c++) O[k + c] -= O[k + c % 3];
       });
-      rods.forEach(({ bone, a, b }, n) => {
+      if (R.length < 7 * rods.length) R = new Float64Array(7 * rods.length);
+      rods.forEach(({ bone, tip = bone, a, b }, n) => {
         patch.follow(bone, a.x, a.y, a.z, posed);
         const [x, y, z] = posed;
-        patch.follow(bone, b.x, b.y, b.z, posed);
-        R[n] = [x, y, z, posed[0] - x, posed[1] - y, posed[2] - z];
+        patch.follow(tip, b.x, b.y, b.z, posed);
+        const dx = posed[0] - x, dy = posed[1] - y, dz = posed[2] - z;
+        R.set([x, y, z, dx, dy, dz, 1 / (dx * dx + dy * dy + dz * dz)], 7 * n);
       });
     },
-    posed: n => R[n],
+    posed: n => R.subarray(7 * n, 7 * n + 6),
     // Out of the trunk, sideways only, so that nothing is lifted by the slope of a chest.
     trunk(P, k, margin) {
       const x = P[k], y = P[k + 1], z = P[k + 2];
@@ -105,36 +108,99 @@ export function bodyRounds(figure, meshes, patch) {
       const wide = lerp(A.wide, B.wide, t) + margin, deep = lerp(A.deep, B.deep, t) + margin;
       const u = (dx * sx + dy * sy + dz * sz) / wide, w = (dx * fx + dy * fy + dz * fz) / deep;
       // A trunk is squarer than an ellipse, above all across the shoulder blades.
-      const f = (abs(u) ** 2.6 + abs(w) ** 2.6) ** (1 / 2.6);
-      if (f >= 1) return;
+      const U = abs(u), W = abs(w);
+      if (U >= 1 || W >= 1) return;
+      const p = U * sqrt(U), q = W * sqrt(W), sum = U * p + W * q;
+      if (sum >= 1) return;
       // Along the steepest way out.
-      const gx = (abs(u) || 1e-9) ** 1.6 * sign(u) / wide, gz = (abs(w) || 1e-9) ** 1.6 * sign(w) / deep, g2 = gx * gx + gz * gz, out = (1 - f) * max(f, .2) ** 1.6 / g2;
+      const f = sum ** .4, gx = p * sign(u) / wide, gz = q * sign(w) / deep, e = max(f, .2), out = (1 - f) * e * sqrt(e) / (gx * gx + gz * gz || 1e-9);
       const du = min(out * abs(gx), wide * (1 - abs(u))) * sign(u), dw = min(out * abs(gz), deep * (1 - abs(w))) * sign(w);
       P[k] += du * sx + dw * fx; P[k + 1] += du * sy + dw * fy; P[k + 2] += du * sz + dw * fz;
     },
     // With `last`, where the points were a step ago, none of them slips through to the
     // other side, and the cloth holds on to the rod up to `grip` times its weight there.
     along(n, P, k, margin, last, grip = 0) {
-      const [ax, ay, az, bx, by, bz] = R[n], { ra, rb } = rods[n], x = P[k] - ax, y = P[k + 1] - ay, z = P[k + 2] - az;
-      const t = clamp01((x * bx + y * by + z * bz) / (bx * bx + by * by + bz * bz)), dx = x - t * bx, dy = y - t * by, dz = z - t * bz;
-      const r = lerp(ra, rb, t) + margin, d2 = dx * dx + dy * dy + dz * dz;
+      const m = 7 * n, ax = R[m], ay = R[m + 1], az = R[m + 2], bx = R[m + 3], by = R[m + 4], bz = R[m + 5], { ra, rb } = rods[n], x = P[k] - ax, y = P[k + 1] - ay, z = P[k + 2] - az;
+      let t = (x * bx + y * by + z * bz) * R[m + 6];
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = x - t * bx, dy = y - t * by, dz = z - t * bz, r = ra + (rb - ra) * t + margin, d2 = dx * dx + dy * dy + dz * dz;
+      if (!last && d2 >= r * r) return;
       if (last) {
-        const lx = last[k] - ax - t * bx, ly = last[k + 1] - ay - t * by, lz = last[k + 2] - az - t * bz, l = sqrt(lx * lx + ly * ly + lz * lz) || 1e-9;
+        const lx = last[k] - ax - t * bx, ly = last[k + 1] - ay - t * by, lz = last[k + 2] - az - t * bz;
+        // Outside, and on the side it was on.
+        if (d2 >= r * r && dx * lx + dy * ly + dz * lz >= 0) return;
+        const l = sqrt(lx * lx + ly * ly + lz * lz) || 1e-9;
         const nx = lx / l, ny = ly / l, nz = lz / l, out = dx * nx + dy * ny + dz * nz, w2 = d2 - out * out;
         if (w2 >= r * r) return;
         const push = sqrt(r * r - w2) - out;
         if (push <= 0) return;
         P[k] += push * nx; P[k + 1] += push * ny; P[k + 2] += push * nz;
-        const mx = P[k] - last[k], my = P[k + 1] - last[k + 1], mz = P[k + 2] - last[k + 2], m = mx * nx + my * ny + mz * nz;
-        const sx = mx - m * nx, sy = my - m * ny, sz = mz - m * nz, slid = sqrt(sx * sx + sy * sy + sz * sz);
+        const mx = P[k] - last[k], my = P[k + 1] - last[k + 1], mz = P[k + 2] - last[k + 2], off = mx * nx + my * ny + mz * nz;
+        const sx = mx - off * nx, sy = my - off * ny, sz = mz - off * nz, slid = sqrt(sx * sx + sy * sy + sz * sz);
         if (slid < 1e-9) return;
         const stay = min(1, grip * push / slid);
         P[k] -= stay * sx; P[k + 1] -= stay * sy; P[k + 2] -= stay * sz;
         return;
       }
-      if (d2 >= r * r) return;
       const d = sqrt(d2) || 1e-9, s = (r - d) / d;
       P[k] += s * dx; P[k + 1] += s * dy; P[k + 2] += s * dz;
     },
+    /**
+     * One test for all a net lies on: out of the trunk with `room` to spare, and out of the
+     * `list` of `[rod, margin, grip]`, with no grip for a rod the cloth need not stay on one side of.
+     * Each point remembers what is close to it, and looks again when it has moved as far as
+     * the next nearest thing was away. Call `begin(P)` when everything has a new pose.
+     */
+    nearby(count, room, list) {
+      const seen = new Float64Array(3 * count), free = new Float64Array(count), close = new Uint8Array(count * list.length), many = new Uint8Array(count), trunk = new Uint8Array(count), slack = .06, M = new Float64Array(3), before = new Float64Array(3);
+      function look(P, k) {
+        const i = k / 3, x = P[k], y = P[k + 1], z = P[k + 2];
+        seen[k] = x; seen[k + 1] = y; seen[k + 2] = z;
+        let least = .2, n = 0;
+        const far = shape.fromTrunk(x, y, z) - room;
+        trunk[i] = far < slack ? 1 : 0;
+        if (far >= slack) least = min(least, far);
+        for (let q = 0; q < list.length; q++) {
+          const m = 7 * list[q][0], { ra, rb } = rods[list[q][0]], a = x - R[m], b = y - R[m + 1], c = z - R[m + 2], t = clamp01((a * R[m + 3] + b * R[m + 4] + c * R[m + 5]) * R[m + 6]);
+          const dx = a - t * R[m + 3], dy = b - t * R[m + 4], dz = c - t * R[m + 5], off = sqrt(dx * dx + dy * dy + dz * dz) - max(ra, rb) - list[q][1];
+          if (off < slack) close[i * list.length + n++] = q; else least = min(least, off);
+        }
+        many[i] = n;
+        free[i] = least * least;
+      }
+      return {
+        begin(P) { for (let k = 0; k < 3 * count; k += 3) look(P, k); },
+        // The middle of the cloth between two points, or a hand would slip out between them.
+        between(P, a, b, last) {
+          const i = a / 3;
+          if (!many[i] || !many[b / 3]) return;
+          for (let c = 0; c < 3; c++) { M[c] = .5 * (P[a + c] + P[b + c]); before[c] = .5 * (last[a + c] + last[b + c]); }
+          const x = M[0], y = M[1], z = M[2];
+          for (let n = 0, from = i * list.length; n < many[i]; n++) { const one = list[close[from + n]]; if (one[2] !== undefined) shape.along(one[0], M, 0, one[1], before); }
+          for (let c = 0; c < 3; c++) { const d = M[c] - (c ? c > 1 ? z : y : x); P[a + c] += d; P[b + c] += d; }
+        },
+        // The same for a stitch at `k` of a finer cloth next to the point `i` of the net. It
+        // keeps off the rods that have a fourth number, by that.
+        touch(P, k, i) {
+          for (let n = 0, from = i * list.length; n < many[i]; n++) { const one = list[close[from + n]]; if (one[3] !== undefined) shape.along(one[0], P, k, one[3]); }
+        },
+        clear(P, k, last) {
+          const i = k / 3, x = P[k] - seen[k], y = P[k + 1] - seen[k + 1], z = P[k + 2] - seen[k + 2];
+          if (x * x + y * y + z * z > free[i]) look(P, k);
+          if (trunk[i]) shape.trunk(P, k, room);
+          for (let n = 0, from = i * list.length; n < many[i]; n++) { const one = list[close[from + n]]; shape.along(one[0], P, k, one[1], one[2] === undefined ? undefined : last, one[2]); }
+        },
+      };
+    },
+    // No more than how far a point is from the trunk.
+    fromTrunk(x, y, z) {
+      let least = 1;
+      for (let n = 0; n < ovals.length; n++) {
+        const o = 12 * n, dx = x - O[o], dy = y - O[o + 1], dz = z - O[o + 2], u = abs(dx * O[o + 3] + dy * O[o + 4] + dz * O[o + 5]) - ovals[n].wide, v = abs(dx * O[o + 6] + dy * O[o + 7] + dz * O[o + 8]) - step / 2, w = abs(dx * O[o + 9] + dy * O[o + 10] + dz * O[o + 11]) - ovals[n].deep;
+        least = min(least, max(u, v, w));
+      }
+      return least;
+    },
   };
+  return shape;
 }
