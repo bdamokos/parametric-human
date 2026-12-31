@@ -220,7 +220,7 @@ function evened(reach, rows, least) {
   return reach;
 }
 
-function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn } = {}) {
+function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn, snug } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -244,6 +244,18 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
     if (!evened(reach, rows, knee ? 3 : 6)) return;
+    // A tunic lies close to crossed legs, and the coat goes round it on each of them.
+    if (snug && limb < 4 && limb % 2 === (limb ? 1 : 0)) {
+      let thick = new Float64Array(reach.length);
+      for (let i = 0; i < snug.length; i += 3) {
+        const t = Math.round((p.fromArray(snug, i).sub(o).dot(y) + before) / step), u = p.dot(x), v = p.dot(z);
+        if (t < 0 || t >= rows) continue;
+        const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns, more = Math.hypot(u, v) + .006 - pad - reach[at];
+        if (more < .07) thick[at] = Math.max(thick[at], more);
+      }
+      for (let pass = 0; pass < 3; pass++) thick = thick.map((most, k) => Math.max(most, ...[k - turns, k + turns, k - k % turns + (k + 1) % turns, k - k % turns + (k + turns - 1) % turns].map(n => .85 * (thick[n] ?? 0))));
+      for (let k = 0; k < reach.length; k++) reach[k] += thick[k];
+    }
     // The lap gives way under the belly.
     if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
       const v = Math.cos(2 * Math.PI * c / turns);
@@ -503,7 +515,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
     const worn = twice && skirt && (yield* skirt().along(at));
-    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn });
+    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), [trousers ? 'snug' : 'worn']: worn });
     yield;
     const sat = twice ? seatedExtras.beneath(raise, wayOf(one)) : raise, load = twice ? [sides[1 - one % 2], new RegExp('pelvis|thigh_' + sides[1 - one % 2])] : [];
     const scene = { ...pull(sat, lean, yaw), seat: !microgravity && (one === undefined || twice) ? seatFor(bent, set, sat, flex, lean, ...load) : null };
