@@ -588,7 +588,7 @@ function gathers(random, depths) {
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
 const stiff = surfaces => surfaces.some(({ worn }) => worn.slot === 'outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const room = (surfaces, count, gap, over = 4) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? over : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -603,8 +603,10 @@ function knitScarf(context) {
   const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf', WRAP), random = generator(811);
   // The first turn sits close to the neck. The second lies over it, rests on
   // the shoulders and drops into a soft curve at the front.
-  const seat = (layers, i, { radius, a, b, front, sit, least = -Infinity }) => {
-    const r = radius(layers, i), shelf = shelfAt(layers, r, -8);
+  // Over a coat it lies down along the shoulders. Upright it would stand off the collar like a hoop.
+  const lies = i => stiff(surfaces) ? 1 - smoothstep(facing(i), .2, .75) : 0;
+  const seat = (layers, i, { radius, a, b: high, front, sit, least = -Infinity }) => {
+    const b = high * (1 - .3 * lies(i)), r = radius(layers, i), shelf = shelfAt(layers, r, -8);
     const ground = Number.isFinite(shelf) ? shelf : -60;
     // Beside the throat it must not sink into the neckline, but under the jaw
     // the surface above it is no support.
@@ -620,15 +622,15 @@ function knitScarf(context) {
     return i => {
       const angle = tau * i / count;
       return {
-        r: r[i], y: y[i] + plan.tilt * sin(angle + .4) + 2.6 * sag(angle), a: plan.a * (1 + .13 * full(angle)),
-        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle)), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
+        r: r[i], y: y[i] + plan.tilt * sin(angle + .4) + 2.6 * sag(angle), a: plan.a * (1 + .7 * lies(i)) * (1 + .13 * full(angle)),
+        b: plan.b * (1 - .3 * lies(i)) * (1 + .12 * facing(i) + .1 * spread(angle)), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2 + .4 * lies(i),
       };
     };
   }
   const scale = (u, v, across) => [u * across * 2 / ribs, v / (stitches * stitch)];
   const chin = chinHeight(surfaces);
   const inner = roll(stations, 30, settle(stations, {
-    radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, room: 34, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
+    radius: (layers, i) => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14 * (1 - lies(i)), a: 9, b: 18.5, front: chin - 38, room: 34, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
   }), {
     gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
     folds: gathers(random, [[2.2, .26, .34], [3.5, .34, .3], [4.5, .2, .4]]),
@@ -744,7 +746,7 @@ function neckerchief(context) {
   const band = roll(stations, 50, i => ({
     r: radii[i] + 6, y: level(i), a: 3.8 + 1.4 * near(i), b: lerp(16, 10, near(i)), lean: -.28,
   }), {
-    exponent: .7, gap: room(surfaces, count, stiff(surfaces) ? 8 : 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
+    exponent: .7, gap: room(surfaces, count, stiff(surfaces) ? 8 : 4.8, 13), soften: 0, shift: angle => 3.2 * wander(angle),
     // Three lengthwise folds that gather towards the knot.
     folds: (phi, angle) => {
       const layer = mod(6.2 * phi / tau, 1);
