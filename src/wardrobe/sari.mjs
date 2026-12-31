@@ -218,6 +218,8 @@ function* hangingEnd({ figure, own, shells, under, skirts, material, main, trim,
   }
   const thighs = ['l', 'r'].map(side => rounds.rods.indexOf(rounds.rod('thigh_' + side, 'calf_' + side, 1, .02)));
   const arm = [rounds.rod('upperarm_l', 'lowerarm_l'), rounds.rod('lowerarm_l', 'hand_l')].map(r => rounds.rods.indexOf(r));
+  // Standing, and on a seat, where it lies on the thighs too.
+  const sleeve = arm.map(n => [n, .008, .3]), [standing, seated] = [sleeve, [...sleeve, ...thighs.map(n => [n, .012])]].map(list => rounds.nearby(across * down, .012, list));
   const pelvis = index('pelvis'), o = [0, 0, 0], w = [0, 0, 0], back = new Vector3(), left = new Vector3(), dir = new Vector3(), g = new Vector3();
   const beside = max(...rounds.ovals.slice(0, 6).map(o => o.wide)) + .06;
   function settle(gravity, level = 0) {
@@ -248,11 +250,11 @@ function* hangingEnd({ figure, own, shells, under, skirts, material, main, trim,
     // Behind someone who stands it lies on the skirt as that hangs now.
     const skirt = skirts[level];
     if (sat <= .5) skirt.update(new Vector3(...legs[0]).lerp(dir.set(...legs[1]), .5).addScaledVector(g, -.12), left, g, back);
+    const near = sat > .5 ? seated : standing;
+    near.begin(P);
     const clear = (P, k, before) => {
-      rounds.trunk(P, k, .012);
-      if (sat > .5) for (const n of thighs) rounds.along(n, P, k, .012);
-      else skirt.clear(P, k, .015);
-      for (const n of arm) rounds.along(n, P, k, .008, before, .3);
+      near.clear(P, k, before);
+      if (sat <= .5) skirt.clear(P, k, .015);
       if (sat > .5) {
         const under = P[k] * g.x + P[k + 1] * g.y + P[k + 2] * g.z - (seat - .004);
         if (under > 0) {

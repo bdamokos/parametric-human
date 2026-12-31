@@ -7,7 +7,17 @@ const { ceil, floor, max, min } = Math;
 
 /** `width` by `height` metres of map, a depth every `cell`. */
 export function clothBehind(mesh, { width = .8, height = .8, cell = .025 } = {}) {
-  const patch = posedPatch(mesh), { count } = mesh.geometry.attributes.position, index = mesh.geometry.index.array;
+  const patch = posedPatch(mesh), { position } = mesh.geometry.attributes, { count } = position, all = mesh.geometry.index.array;
+  // The front of the garment never reaches that far.
+  const faces = [], back = [], near = new Uint8Array(count);
+  for (let n = 0; n < all.length; n += 3) {
+    const face = [all[n], all[n + 1], all[n + 2]];
+    if (min(...face.map(i => position.getZ(i))) > .03) continue;
+    faces.push(...face);
+    for (const i of face) near[i] = 1;
+  }
+  near.forEach((v, i) => { if (v) back.push(i); });
+  const index = Uint32Array.from(faces);
   const cols = ceil(width / cell) + 1, rows = ceil(height / cell) + 1, map = new Float64Array(cols * rows), S = new Float64Array(3 * count), p = [0, 0, 0];
   let O, U, V, W;
   return {
@@ -18,7 +28,7 @@ export function clothBehind(mesh, { width = .8, height = .8, cell = .025 } = {})
     update(o, u, v, w, least = 0) {
       O = o; U = u; V = v; W = w;
       patch.refresh();
-      for (let i = 0; i < count; i++) {
+      for (const i of back) {
         patch.read(i, p, 0);
         const x = p[0] - o.x, y = p[1] - o.y, z = p[2] - o.z;
         S[3 * i] = (x * u.x + y * u.y + z * u.z + width / 2) / cell; S[3 * i + 1] = (x * v.x + y * v.y + z * v.z) / cell; S[3 * i + 2] = x * w.x + y * w.y + z * w.z;

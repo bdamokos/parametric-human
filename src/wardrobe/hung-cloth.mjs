@@ -66,6 +66,17 @@ function facing(P, index, N) {
   }
 }
 
+// What faces another way once some stitches are turned in: they and the ones next to them.
+function besideTurned({ index, turned, count }) {
+  const own = new Uint8Array(count), near = new Uint8Array(count), faces = [], ids = [];
+  for (const { id } of turned) own[id] = near[id] = 1;
+  const any = (list, k) => list[index[k]] || list[index[k + 1]] || list[index[k + 2]];
+  for (let k = 0; k < index.length; k += 3) if (any(own, k)) near[index[k]] = near[index[k + 1]] = near[index[k + 2]] = 1;
+  for (let k = 0; k < index.length; k += 3) if (any(near, k)) faces.push(index[k], index[k + 1], index[k + 2]);
+  near.forEach((v, i) => { if (v) ids.push(3 * i, 3 * i + 1, 3 * i + 2); });
+  return { index: Uint32Array.from(faces), ids: Uint32Array.from(ids), N: new Float64Array(3 * count) };
+}
+
 /**
  * `drafts` are the cloths for the two levels. `laid` in them lists `{ start, lay }`,
  * with `lay(out)` from `onSheet`, and `turned` the stitches `{ id, by, lift }` that lie
@@ -87,10 +98,10 @@ export function* hungCloth({ figure, own, material, drafts, settle, touch, signs
     geometry.setIndex(draft.index);
     const mesh = bindGarment(figure, geometry, material, { lod: level });
     mesh.userData.sewn = true;
-    cloths.push({ ...draft, mesh, index: Uint32Array.from(draft.index), pattern: patternOf(mesh), P: new Float64Array(3 * count), N: new Float64Array(3 * count) });
+    cloths.push({ ...draft, mesh, index: Uint32Array.from(draft.index), beside: besideTurned(draft), pattern: patternOf(mesh), P: new Float64Array(3 * count), N: new Float64Array(3 * count) });
     yield;
   }
-  function show({ pattern, index, laid, turned, P, N }, level) {
+  function show({ pattern, index, laid, turned, beside, P, N }, level) {
     pattern.refresh();
     for (const { start, lay } of laid) lay(P.subarray(3 * start));
     touch?.(P, level);
@@ -100,7 +111,8 @@ export function* hungCloth({ figure, own, material, drafts, settle, touch, signs
         const k = 3 * id, b = 3 * by, x = N[b], y = N[b + 1], z = N[b + 2], s = lift / (Math.sqrt(x * x + y * y + z * z) || 1);
         P[k] = P[k] - s * x; P[k + 1] = P[k + 1] - s * y; P[k + 2] = P[k + 2] - s * z;
       }
-      facing(P, index, N);
+      facing(P, beside.index, beside.N);
+      for (const k of beside.ids) N[k] = beside.N[k];
     }
     pattern.store(P, N);
   }

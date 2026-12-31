@@ -42,7 +42,7 @@ function* drape({ figure, own, main, trim, material }) {
       const s = way(i, j);
       if (s > yoke(j) && i > 2) break;
       const last = column.at(-1), step = way(i, j) - way(i - 1, j);
-      column.push(lie(last.clone().addScaledVector(e, .9 * step).add(new Vector3(0, -.45 * step, 0)), lerp(.015 + .007 * min(1, s / .1), .010, sin(angleOf(j)) ** 2) + .010 * throat * max(0, 1 - s / .12)));
+      column.push(lie(last.clone().addScaledVector(e, .9 * step).add(new Vector3(0, -.45 * step, 0)), lerp(.015 + .007 * min(1, s / .1), .010, sin(angleOf(j)) ** 6) + .010 * throat * max(0, 1 - s / .12)));
     }
     cut.push(column);
   }
@@ -117,16 +117,24 @@ function* drape({ figure, own, main, trim, material }) {
   const arms = sides.flatMap(s => [rod('upperarm_' + s, 'lowerarm_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, .1, .020), ...['index', 'pinky'].map(f => hand('hand_' + s, f + '_01_' + s, 1.1, .034, .030)), hand('middle_01_' + s, 'middle_02_' + s, 1.6, .045, .084)]);
   // At the shoulder the cloth lies on the top of the joint, not on what is as deep as the
   // armpit, and on the way there from the neck on the muscle that goes up with the arm.
+  const surface = (x, y, way) => { let most = 0; for (let i = 0; i < position.count; i++) if (hypot(position.getX(i) - x, position.getY(i) - y) < .015) most = max(most, way * position.getZ(i)); return way * most; };
   const above = x => { let most = 0; for (let i = 0; i < position.count; i++) if (abs(position.getX(i) - x) < .012) most = max(most, position.getY(i)); return most; }, joint = above(shoulder.x) - shoulder.y, beside = neck.x + .085 * tall;
   sides.forEach((side, n) => {
     const to = n ? shoulder.clone().setX(-shoulder.x) : shoulder;
-    rounds.rods[arms[n * arms.length / 2]].ra = joint - .008;
+    const upper = rounds.rods[arms[n * arms.length / 2]];
+    upper.ra = joint - .008;
     // From front to back it is thicker than the joint is high: a ball below its top.
     const way = n ? -1 : 1, ball = .10, low = to.clone().setY(shoulder.y + joint - ball - .010);
     rounds.rods.push({ bone: index('clavicle_' + side), a: low.clone().setX(way * (shoulder.x - .05)), b: low.clone().setX(way * (shoulder.x - .015)), ra: ball, rb: ball });
+    // The muscle in front of the armpit, which an arm held out pulls up with it.
+    const x = .65 * shoulder.x, y = shoulder.y - .04, muscle = .06;
+    rounds.rods.push({ bone: spine, tip: index('upperarm_' + side), a: new Vector3(way * x, y, surface(x, y, 1) - muscle), b: upper.a.clone().lerp(upper.b, .3).add(new Vector3(0, 0, .02)), ra: muscle, rb: .055 });
+    // The blade behind, which goes back with the shoulder.
+    const blade = [[.35, .03], [.75, 0]].map(([a, b]) => new Vector3(way * a * shoulder.x, shoulder.y + b, surface(a * shoulder.x, shoulder.y + b, -1) + .05));
+    rounds.rods.push({ bone: index('clavicle_' + side), a: blade[0], b: blade[1], ra: .05, rb: .05 });
     rounds.rods.push({ bone: spine, tip: index('clavicle_' + side), a: new Vector3(n ? -beside : beside, above(beside) - .055, shoulder.z), b: to, ra: .055, rb: joint - .006 });
   });
-  const crest = [1, 2, 3, 4].map(n => rounds.rods.length - n);
+  const crest = rounds.rods.map((_, n) => n).slice(-8);
   const v = [0, 0, 0], g = new Vector3(), o = new Vector3(), forth = new Vector3(), side = new Vector3(), pins = held.map(() => new Vector3());
   const room = .020, near = rounds.nearby(down * around, room, [...legs.map(n => [n, .014, .25, .006]), ...arms.map((n, i) => [n, .020, 1, i % (arms.length / 2) > 2 ? .020 : .012]), ...crest.map(n => [n, .010, undefined, .006])]);
   // Everything below that the cloth must come over at first: spots with a size.
