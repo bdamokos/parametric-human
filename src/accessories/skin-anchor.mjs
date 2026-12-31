@@ -3,6 +3,7 @@
 import { Matrix4, Object3D, Ray, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { skinAtRest } from '../optics/contact.mjs';
 
 const { skin } = contract.asset.materials;
 
@@ -14,7 +15,9 @@ export function skinOf(figure, level, weight = (name, now) => now) {
   const mesh = figure.lod[level].find(object => object.material.name === skin);
   const { geometry, morphTargetInfluences: now = [] } = mesh, own = Array.from(now);
   for (const [name, i] of Object.entries(mesh.morphTargetDictionary ?? {})) own[i] = weight(name, now[i]);
-  const points = fittedPositions({ geometry, morphTargetInfluences: own }), index = (geometry.userData.fullIndex ?? geometry.index).array;
+  // What the lids do now, up to the brow, is no part of it.
+  const { userData: { fullPosition = skinAtRest(geometry).position }, morphAttributes, morphTargetsRelative } = geometry;
+  const points = fittedPositions({ geometry: { userData: { fullPosition }, morphAttributes, morphTargetsRelative }, morphTargetInfluences: own }), index = (geometry.userData.fullIndex ?? geometry.index).array;
   const at = i => new Vector3().fromArray(points, 3 * i);
   // The faces with a corner within `reach` of a point.
   function near(centre, reach) {
