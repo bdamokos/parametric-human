@@ -377,7 +377,7 @@ const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, do
 // root (metres). A bag keeps its place when the level changes, and only one
 // level of the clothes has to fold for it. Call pose() after the clothes have
 // settled. The parts below are fitted to these points again for each pose.
-function* wearer(figure, pressing = false) {
+function* wearer(figure, { pressing = false, light = false } = {}) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
     const i = limbs.findIndex(pattern => pattern.test(name));
@@ -395,7 +395,7 @@ function* wearer(figure, pressing = false) {
     for (let k = 0; k < index.count; k += 3) {
       if (!(k % 24576)) yield;
       const ids = [0, 1, 2].map(j => index.getX(k + j)), parts = ids.map(part);
-      if (parts.includes(REST)) continue;
+      if (parts.includes(REST) || mesh === fine && parts.every(part => part === ARM)) continue;
       (ids.every(low) ? lower : upper).push(...ids);
     }
     yield;
@@ -425,10 +425,12 @@ function* wearer(figure, pressing = false) {
     return { ids, source: () => still, counts: { points: [ids.length, ids.length], corners: [0, 0] }, points: new Float32Array(ids.length * 3), joints: Uint16Array.from(four(skinIndex)), weights: Float32Array.from(four(skinWeight)) };
   };
   const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && isDressed(mesh)));
+  // For a `light` body the coarse skin is enough on arms and hands, where the fine one has most of its faces.
+  const fine = light && near.find(isSkin) !== far.find(isSkin) ? near.find(isSkin) : null;
   const folds = mesh => settles(mesh) && !isWorkwear(mesh) && !near.includes(mesh);
   const layers = [];
   for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
-  const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
+  const palette = skeleton.bones.map(() => new Matrix4()), turns = new Float64Array(16 * palette.length), inverse = new Matrix4();
   const body = {
     layers, palette, striding: 0,
     // A bag in front of the hip makes way for a belly, from 0 to 1.
@@ -447,6 +449,7 @@ function* wearer(figure, pressing = false) {
       body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
       // Shins only matter when a knee is drawn up near the bag.
       const deep = +knees.some(knee => worldPoint(knee).applyMatrix4(inverse).sub(body.centre).dot(body.up) > -.7);
+      palette.forEach(({ elements }, i) => turns.set(elements, 16 * i));
       for (const layer of [...body.layers, ...body.skin ?? []]) {
         const { ids, joints, weights, points, source, counts } = layer, from = source();
         layer.count = counts.points[deep];
@@ -455,12 +458,11 @@ function* wearer(figure, pressing = false) {
           const i = 3 * ids[k], x = from[i], y = from[i + 1], z = from[i + 2];
           let a = 0, b = 0, c = 0;
           for (let j = 4 * k; j < 4 * k + 4; j++) {
-            const w = weights[j];
+            const w = weights[j], m = 16 * joints[j];
             if (!w) continue;
-            const m = palette[joints[j]].elements;
-            a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]);
-            b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]);
-            c += w * (m[2] * x + m[6] * y + m[10] * z + m[14]);
+            a += w * (turns[m] * x + turns[m + 4] * y + turns[m + 8] * z + turns[m + 12]);
+            b += w * (turns[m + 1] * x + turns[m + 5] * y + turns[m + 9] * z + turns[m + 13]);
+            c += w * (turns[m + 2] * x + turns[m + 6] * y + turns[m + 10] * z + turns[m + 14]);
           }
           points[3 * k] = a;
           points[3 * k + 1] = b;
@@ -517,12 +519,15 @@ function contour(body, handled) {
   // [column, row, distance] of a point.
   function locate(p, out = [0, 0, 0]) {
     d.subVectors(p, centre);
-    const x = d.dot(left), y = d.dot(up), z = d.dot(front), ring = Math.hypot(x, z);
-    out[0] = (Math.atan2(x, z) / tau + 1) % 1 * columns;
-    out[1] = depth + (y < 0 ? y : Math.atan2(y, ring) * dome) / step;
-    out[2] = y < 0 ? ring : Math.hypot(ring, y);
+    const x = d.dot(left), y = d.dot(up), z = d.dot(front), ring = Math.sqrt(x * x + z * z);
+    out[0] = bearing(x, z) / tau % 1 * columns;
+    out[1] = depth + (y < 0 ? y : bearing(y, ring) * dome) / step;
+    out[2] = y < 0 ? ring : Math.sqrt(ring * ring + y * y);
     return out;
   }
+  // Whether a face with these three parts has a corner on an arm (1) or a leg (2).
+  const kinds = Array.from({ length: 64 }, (_, k) => [k & 3, k >> 2 & 3, k >> 4].reduce((kind, part) => kind | [0, 1, 2, 0][part], 0));
+  const caps = { l: body.raised.l ? .262 : .31, r: body.raised.r ? .262 : .31 };
   const half = columns / 2, [cx, cy, cz] = centre, [lx, ly, lz] = left, [ux, uy, uz] = up, [fx, fy, fz] = front;
   for (const { points, triangles, parts, spots, count, corners } of body.layers) {
     for (let k = 0; k < 3 * count; k += 3) {
@@ -533,49 +538,54 @@ function contour(body, handled) {
       spots[k + 2] = y < 0 ? ring : Math.sqrt(ring * ring + y * y);
     }
     for (let k = 0; k < corners; k += 3) {
-      const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2];
-      const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = Math.min(av, bv, cv), high = Math.max(av, bv, cv);
-      const bottom = low > 0 ? Math.ceil(low) | 0 : 0, top = high < rows - 1 ? Math.floor(high) | 0 : rows - 1;
+      const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2], av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1];
+      const low = av < bv ? av < cv ? av : cv : bv < cv ? bv : cv, high = av > bv ? av > cv ? av : cv : bv > cv ? bv : cv;
+      const bottom = low > 0 ? Math.ceil(low) : 0, top = high < rows - 1 ? Math.floor(high) : rows - 1;
       if (bottom > top) continue;
-      const arm = parts[i] === ARM || parts[j] === ARM || parts[l] === ARM, leg = parts[i] === LEG || parts[j] === LEG || parts[l] === LEG;
-      const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], reach = Math.max(ar, br, cr), au = spots[3 * i];
+      const au = spots[3 * i];
+      let bu = spots[3 * j], cu = spots[3 * l];
+      if (bu - au > half) bu -= columns; else if (au - bu > half) bu += columns;
+      if (cu - au > half) cu -= columns; else if (au - cu > half) cu += columns;
+      const start = Math.ceil(au < bu ? au < cu ? au : cu : bu < cu ? bu : cu), end = Math.floor(au > bu ? au > cu ? au : cu : bu > cu ? bu : cu);
+      const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);
+      if (start > end || !area) continue;
+      const kind = parts[i] | parts[j] << 2 | parts[l] << 4, arm = kinds[kind] & 1, leg = kinds[kind] & 2;
+      const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], reach = ar > br ? ar > cr ? ar : cr : br > cr ? br : cr;
       // The shoulder cap lies next to the straps, unless it is raised. The rest
       // of the arm covers them from outside. Thighs of a seated figure reach
       // beyond the hips.
       const cover = arm && low < depth + 10;
-      if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
+      if (!cover && arm && reach > (au < half ? caps.l : caps.r)) continue;
       if (leg && reach > .27) continue;
       if ((handled || body.skin) && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
-      let bu = spots[3 * j], cu = spots[3 * l];
-      bu -= columns * Math.round((bu - au) / columns);
-      cu -= columns * Math.round((cu - au) / columns);
-      const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);
-      if (!area) continue;
-      const start = Math.ceil(Math.min(au, bu, cu)) | 0, end = Math.floor(Math.max(au, bu, cu)) | 0;
+      const pu = (cv - av) / area, pv = (au - cu) / area, qu = (av - bv) / area, qv = (bu - au) / area;
       for (let v = bottom; v <= top; v++) for (let u = start; u <= end; u++) {
-        const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area;
-        const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
+        const s = (u - au) * pu + (v - av) * pv, t = (u - au) * qu + (v - av) * qv;
         if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
         const cell = v * columns + (u < 0 ? u + columns : u < columns ? u : u - columns), r = ar + s * (br - ar) + t * (cr - ar);
-        if (cover) roof[cell] = Math.min(roof[cell], r + .1 * striding);
-        else if (r > map[cell]) map[cell] = r;
+        if (!cover) {
+          if (r > map[cell]) map[cell] = r;
+        } else if (r + .1 * striding < roof[cell]) roof[cell] = r + .1 * striding;
       }
     }
   }
-  // Bridge the armholes.
-  let empty = [];
-  map.forEach((r, cell) => { if (!r) empty.push(cell); });
-  for (let pass = 0; pass < 40; pass++) {
-    const fills = [], rest = [];
-    for (const cell of empty) {
-      const u = cell % columns, row = cell - u, near = [map[row + (u + 1) % columns], map[row + (u + columns - 1) % columns], map[cell + columns], map[cell - columns]];
-      const n = near.reduce((n, r) => n + !!r, 0);
-      if (n) fills.push([cell, near.reduce((sum, r) => sum + (r || 0), 0) / n]);
-      else rest.push(cell);
+  // Bridge the armholes, from their rims inwards: a cell takes the mean of what lies next to it.
+  const beside = (cell, k) => (k > 1 ? cell + (k > 2 ? columns : -columns) : k ? (cell % columns ? cell - 1 : cell + columns - 1) : (cell + 1) % columns ? cell + 1 : cell + 1 - columns);
+  let rim = [];
+  for (let cell = 0; cell < map.length; cell++) if (!map[cell] && (map[beside(cell, 0)] || map[beside(cell, 1)] || map[beside(cell, 2)] || map[beside(cell, 3)])) rim.push(cell);
+  for (let pass = 0; pass < 40 && rim.length; pass++) {
+    const fills = [], next = new Set();
+    for (const cell of rim) {
+      let sum = 0, n = 0;
+      for (let k = 0; k < 4; k++) {
+        const r = map[beside(cell, k)];
+        if (r) sum += r, n++;
+      }
+      fills.push(sum / n);
     }
-    if (!fills.length) break;
-    for (const [cell, r] of fills) map[cell] = r;
-    empty = rest;
+    for (let i = 0; i < rim.length; i++) map[rim[i]] = fills[i];
+    for (const cell of rim) for (let k = 0; k < 4; k++) if (map[beside(cell, k)] === 0) next.add(beside(cell, k));
+    rim = [...next];
   }
   body.spare?.forEach((r, cell) => { map[cell] += r; });
   const read = (u, v) => {
@@ -785,7 +795,9 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // The points around the height of the bag, relative to the axis.
   const near = [], p = point();
   for (const { points, parts, count } of body.layers) for (let i = 0; i < count; i++) {
-    p.set(points[3 * i] - axis.x, points[3 * i + 1] - axis.y, points[3 * i + 2] - axis.z);
+    const y = points[3 * i + 1] - axis.y;
+    if (!worn && (y <= -tall - .05 || y >= .2)) continue;
+    p.set(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z);
     if (worn) p.applyQuaternion(upright);
     if (p.y > -tall - .05 && p.y < .2) near.push(p.x, p.y, p.z, parts[i]);
   }
@@ -884,9 +896,11 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // Turn until the arm is free, or until turning further stops helping. A
   // forearm can lift off the bag within a few hundredths of a second, so the bag
   // takes the mean of what larger bags would do, which let go one by one.
-  let seen = view(0), fit = lean(seen), turn = 0;
-  const ways = [[seen, fit]];
-  for (const spare of body.striding === 1 ? [] : spares) {
+  // In the middle of a walk it is turned in full.
+  const free = body.striding < 1, ways = free ? [[view(0)]] : [];
+  if (free) ways[0].push(lean(ways[0][0]));
+  let [seen, fit] = ways[0] ?? [], turn = 0;
+  for (const spare of free ? spares : []) {
     const room = [blocked(seen, fit, spare)];
     for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
       if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
@@ -899,7 +913,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     }
   }
   turn += body.striding * (Math.abs(swing) - turn);
-  if (turn) {
+  if (turn || !free) {
     seen = view(turn);
     fit = lean(seen);
   }
@@ -934,7 +948,7 @@ function bag(id, sockets, design) {
     sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
       const side = hipSide(id, options.side ?? (socket.endsWith('_r') ? 'r' : 'l'));
-      const { skeleton } = figure, body = yield* wearer(figure, id === 'backpack'), finishes = new Map(), groups = [], straps = [];
+      const { skeleton } = figure, body = yield* wearer(figure, { pressing: id === 'backpack', light: id !== 'backpack' }), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
       let charm = null;
