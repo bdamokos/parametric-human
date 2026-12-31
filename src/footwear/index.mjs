@@ -72,7 +72,7 @@ function pattern(spec, decorate) {
 export { pattern };
 
 export const oxfordShoes = pattern({
-  weave: 'calfskin', polished: true, leather: { depth: .0034, width: .88, ridge: .0018 },
+  weave: 'calfskin', polished: true, leather: { depth: .0028, width: 1.32, ridge: .0014 },
   color: '#131519', trim: '#1e1e21', thread: .021,
   sole: '#231e1f', rubber: '#141315', welt: '#30292a',
   toe: .32, length: .024, ease: .0065, waist: .010, spring: .006, depth: .008,
