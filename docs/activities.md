@@ -126,7 +126,7 @@ function getOnAndRide(seconds) {
 }
 ```
 
-`planBikeMount` takes the plan of a ride that begins with a stop at time 0. The person stands beside the bicycle with both hands on the grips, tips it towards themselves, bends well forward and swings the far leg back and over the rear wheel. The foot lands on its pedal and the pose is the first one of the ride. With `off: true` the ride has to end with a stop without `seconds`, and the same movement runs backwards from its last pose. The person stands on the side of the foot that is down in that stop: `side: 'left'` is the usual one, away from the chain.
+`planBikeMount` takes the plan of a ride that begins with a stop at time 0. The person stands beside the bicycle with both hands on the grips, tips it towards themselves, bends well forward, rises onto the ball of the near foot and swings the far leg back and over the rear wheel. The foot lands on its pedal and the pose is the first one of the ride. With `off: true` the ride has to end with a stop without `seconds`, and the same movement runs backwards from its last pose. The person stands on the side of the foot that is down in that stop: `side: 'left'` is the usual one, away from the chain.
 
 | Option | Values | Default |
 | --- | --- | --- |
@@ -151,6 +151,6 @@ function pushBike(seconds) {
 
 The walk ends where the ride begins, in the first pose of `planBikeMount`. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off, and `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
 
-The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 1.5 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
+The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
 
 The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (5° while pushing, up to 18° for the leg), the distance beside it and the times of the swing are typical choices.

@@ -35,7 +35,7 @@ export function planBikeWalk(options) {
   const { rig, L, bike, joints } = ride, { skeleton } = rig.pelvis, { k } = rest, when = after ? ride.duration : 0, last = rideMoment(ride, when);
   const { speed = .86 * naturalSpeed(L) } = options, { position, quaternion } = groundAt(ride, when), yaw = ride.read.turn(when);
   expectNumbers({ turnRadius, speed, seed, variability }, 'pushing a bicycle');
-  if (!(turnRadius >= 1.5 && turnRadius <= 20) || !(speed >= .4 && speed <= 1.7)) throw new RangeError('Expected a turnRadius from 1.5 to 20 m and a speed from 0.4 to 1.7 m/s');
+  if (!(turnRadius >= 2 && turnRadius <= 20) || !(speed >= .4 && speed <= 1.7)) throw new RangeError('Expected a turnRadius from 2 to 20 m and a speed from 0.4 to 1.7 m/s');
   const here = [position.x, position.z], points = after ? [here, ...given.map(flatPoint)] : [...given.map(flatPoint), here], back = -bike.rear.z, way = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);
   const joint = after ? way(points[0], points[1]) : way(points.at(-2), points.at(-1)), off = Math.atan2(Math.sin(joint - yaw), Math.cos(joint - yaw));
   if (!(Math.abs(off) < 3 * degree)) throw new RangeError(`The walk has to ${after ? 'leave' : 'arrive'} the way the bicycle points there, ${(yaw / degree).toFixed(0)}° to the right of +Z`);
