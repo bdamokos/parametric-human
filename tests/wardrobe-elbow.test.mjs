@@ -143,7 +143,7 @@ function bentSleeve({ bones }, { mesh }) {
   const names = mesh.skeleton.bones.map(b => b.name), point = new Vector3();
   for (let i = 0; i < position.count; i++) {
     let turn = 0;
-    for (let j = 0; j < 4; j++) if (names[skinIndex.getComponent(i, j)] === 'lowerarm_r') turn += skinWeight.getComponent(i, j);
+    for (let j = 0; j < 4; j++) if (/^lowerarm_(twist_0\d_)?r$/.test(names[skinIndex.getComponent(i, j)])) turn += skinWeight.getComponent(i, j);
     mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).sub(elbow);
     if (point.length() < .3) (turn > .5 ? forearm : arm).push({ u: point.dot(into), v: point.dot(over), s: point.dot(hinge) });
   }
@@ -443,13 +443,13 @@ for (const family of ['male', 'female']) {
       const { bones } = figure, band = sleeve(figure);
       const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
       const fit = fittedPositions(skin), point = new Vector3();
-      const lowerBone = figure.skeleton.bones.indexOf(bones.lowerarm_r);
+      const forearm = new Set(figure.skeleton.bones.flatMap((bone, i) => /^lowerarm_(twist_0\d_)?r$/.test(bone.name) ? [i] : []));
       // Intersect the cut edges at the same station on both surfaces. A base
       // can have a long edge here and no vertex on the section itself.
       function section(mesh, cut, at) {
         const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes;
         const index = (geometry.userData.fullIndex ?? geometry.index).array;
-        const onForearm = i => [0, 1, 2, 3].some(j => skinIndex.getComponent(i, j) === lowerBone && skinWeight.getComponent(i, j) > .5);
+        const onForearm = i => [0, 1, 2, 3].reduce((sum, j) => sum + (forearm.has(skinIndex.getComponent(i, j)) ? skinWeight.getComponent(i, j) : 0), 0) > .5;
         const along = i => point.fromArray(cut, 3 * i).sub(band.elbow).dot(band.axis) - .115;
         const edges = new Set(), ring = [];
         for (let i = 0; i < index.length; i++) {
