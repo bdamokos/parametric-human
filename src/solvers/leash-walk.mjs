@@ -99,7 +99,7 @@ export function createLeashWalk(human, { side = 'left', length = 1.28, gripRadiu
     const hand = free.lerp(pulled, yank).lerp(close, back);
     const bearing = clamp(Math.atan2(away.dot(out), Math.max(.05, away.dot(forward))), -.75, .95) * Math.max(taut, .001);
     // A dog that pulls backwards has the fist point down and then after the lead.
-    const behind = ease(-1.6 * dir.z), drop = .22 + .3 * yank + .1 * back + behind * (1.5 * yank + .9 * back);
+    const behind = ease(-1.6 * dir.z), drop = .27 + .3 * yank + .1 * back + behind * (1.5 * yank + .9 * back);
     const turn = facing.clone().multiply(rotation(Y, k * bearing)).multiply(rotation(X, drop)).multiply(rotation(Z, -k * Math.PI / 2 * (1 - .35 * back)));
     const wrist = fit.position.clone().applyQuaternion(turn);
     hand.add(wrist).sub(joint).clampLength(0, .95 * arm).add(joint).sub(wrist);
