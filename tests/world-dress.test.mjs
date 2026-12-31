@@ -8,7 +8,7 @@ import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { walking } from 'parametric-human/export/formats';
 import { createAid, moveAid } from 'parametric-human/props/aids';
-import { evaluatePropel, planPropel, planSitting } from 'parametric-human/solvers';
+import { evaluatePropel, planPropel, planSitting, planStanding } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerWorld, world } from 'parametric-human/wardrobe/world';
 import { patternPoint } from '../src/shared/body-rounds.mjs';
@@ -105,6 +105,22 @@ test('a bent elbow stays inside a kimono sleeve', on, async () => {
     human.dispose();
   }
   assert.deepEqual(faults, []);
+});
+
+// Bent so tightly, the elbows came out of the sleeves, and people who stand about folded
+// their arms or put a hand on the hip by themselves.
+test('nobody in wide sleeves folds the arms or puts a hand on the hip unasked', on, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), planned = (wardrobe, uses) => {
+    const human = assembleHuman(base, { wardrobe }), { ways } = planStanding(human, { seed: 2, uses });
+    human.dispose();
+    return ways.filter(Boolean).map(way => way.use);
+  };
+  // As many as there are, so that it does not depend on the draw.
+  for (const outfit of ['kimono', 'abaya', 'cape']) {
+    const uses = planned(outfits[outfit], 6);
+    assert.ok(uses.length && !uses.some(use => /crossed|hip/.test(use)), outfit + ': ' + uses);
+  }
+  assert.deepEqual(planned(['kimono'], ['crossed', 'hip']), ['crossed', 'hip']);
 });
 
 // Loose cloth that remembered the last pose would look different each time a clip is

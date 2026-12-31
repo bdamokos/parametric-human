@@ -5,9 +5,10 @@
 // above the joint are pressed together on the way and those below it are drawn
 // out, so the vamp stays full and the sole rolls off the floor.
 import { MathUtils } from 'three';
+import { heelOver, toesUnder } from '../shared/sole-profile.mjs';
 
 const { clamp, lerp, smoothstep, DEG2RAD } = MathUtils;
-const { cos, max, sin, sqrt, tan } = Math;
+const { cos, floor, max, min, sin, sqrt, tan, PI } = Math;
 
 // Metres that a fibre takes behind and in front of the joint: at the outsole and
 // on the upper. In front of the ball the sole stays on the floor.
@@ -18,6 +19,10 @@ const SOLE = [.040, .008], UPPER = [.024, .018];
 const MORE = .72, HIGHEST = .05;
 // The joints of the toes lie on a slant that runs back to the little toe.
 const SLANT = .009;
+// The lifts of the heel at which the front of a bent shoe is measured on the floor, up to 90 degrees.
+const STEP = 1.5 * DEG2RAD, STEPS = 60;
+// The roots of the toes begin this far in front of the joint.
+const ROOT = .012;
 
 /** Metres behind and in front of the joint of the toes over which a fibre at the height `y` over that joint bends. `x` runs from the big toe (-1) to the outside (1). */
 export function reachOf(x, y) {
@@ -39,8 +44,8 @@ export function bendFibre(out, y, z, behind, before, { c, s, half }) {
 }
 
 export const turned = degrees => {
-  const angle = clamp(degrees, 0, 70) * DEG2RAD;
-  return { c: cos(angle), s: sin(angle), half: tan(angle / 2) };
+  const angle = clamp(degrees, 0, 70) * DEG2RAD, lift = heelOver(angle);
+  return { c: cos(angle), s: sin(angle), half: tan(angle / 2), lift, up: cos(lift), on: sin(lift) };
 };
 
 /**
@@ -48,7 +53,7 @@ export const turned = degrees => {
  * and `toe` the numbers of its two bones, `ball` the joint and `across` the place of a vertex from -1 to 1.
  */
 export function shoeFlex({ rest, skinIndex, skinWeight, ids, ankle, toe, ball, across, loose }) {
-  const bent = [], front = [];
+  const bent = [], front = [], near = [], lowest = new Map(), out = [0, 0, 0];
   for (const i of ids) {
     if (loose?.[i]) continue;
     let foot = 0, toes = 0;
@@ -58,49 +63,85 @@ export function shoeFlex({ rest, skinIndex, skinWeight, ids, ankle, toe, ball, a
     }
     // A shaft follows the shin.
     if (foot + toes < .5) continue;
-    const y = rest[3 * i + 1] - ball.y, z = rest[3 * i + 2] - ball.z, [behind, before] = reachOf(across(i), y), share = toes / (foot + toes);
+    const y = rest[3 * i + 1] - ball.y, z = rest[3 * i + 2] - ball.z, [behind, before] = reachOf(across(i), y), share = toes / (foot + toes), row = Math.round(z / .003), point = { i, y, z, row, behind, before, share };
+    if (foot + toes > .975 && z > -.06) {
+      lowest.set(row, min(lowest.get(row) ?? y, y));
+      near.push(point);
+    }
     // Folds and foam move a vertex by a few millimetres.
     if (z < -behind - .004 && share < 1e-4) continue;
-    if (z > before + .004 && share > 1 - 1e-4) front.push(i);
-    else bent.push({ i, behind, before, share });
+    (z > before + .004 && share > 1 - 1e-4 ? front : bent).push(point);
   }
-  const list = Uint32Array.from(bent, ({ i }) => i), reach = Float32Array.from(bent.flatMap(({ behind, before, share }) => [behind, before, share])), out = [0, 0];
-  // The toes move as one. Only what is shaded again matters there.
-  let ahead = front, lit = front;
+  const all = [...bent, ...front], number = ({ i }) => i;
+  // Whoever walks stands on the shoe as its bones fold it, which hangs lower at the roots of the toes than the bent one
+  // and rolls on a little differently. These points can touch the floor.
+  const sole = near.filter(({ y, row }) => y < lowest.get(row) + .004), tip = sole.reduce((most, { z }) => max(most, z), 2 * ROOT);
+  const folded = ({ y, z, share }, { c, s }) => [y + share * (z * s + y * c - y), z + share * (z * c - y * s - z)];
+  // Where a point goes when the shoe bends. The front goes `far` ahead as a whole. It goes down by `low` at the roots of the
+  // toes and stays where it is at the tip.
+  function laid({ i, behind, before }, turn, from, far = 0, low = 0) {
+    const z = from[3 * i + 2] - ball.z, u = smoothstep(z, -behind, before), k = u * min(1, max(0, tip - z) / (tip - ROOT));
+    bendFibre(out, from[3 * i + 1] - ball.y, z, behind, before, turn);
+    out[0] += u * far * turn.on - k * low * turn.up;
+    out[1] += u * far * turn.up + k * low * turn.on;
+    out[2] = k;
+    return out;
+  }
+  // How far the roots of the toes have to go down for the bent shoe to touch the floor of the folded one, and the points that touch it.
+  function touch(turn, from) {
+    const over = ([y, z]) => y * turn.up - z * turn.on;
+    const least = of => sole.reduce((found, q) => { const h = of(q); return h < found[0] ? [h, q] : found; }, [Infinity]);
+    const [floor, stood] = least(q => over(folded(q, turn)));
+    return [...least(q => (over(laid(q, turn, from)) - floor) / max(out[2], 1e-6)), stood];
+  }
+  // How far ahead the front of the bent shoe has to be for each lift of the heel, so that it stands still on the floor.
+  let ahead = null;
+  function measure() {
+    const at = n => turned(toesUnder(n * STEP) / DEG2RAD);
+    ahead = [0];
+    for (let n = 0; n < STEPS; n++) {
+      const [, point, stood] = touch(at(n + .5), rest);
+      const apart = k => { const turn = at(k), on = ([y, z]) => y * turn.on + z * turn.up; return on(folded(stood, turn)) - on(laid(point, turn, rest)); };
+      ahead.push(ahead[n] + apart(n + 1) - apart(n));
+    }
+  }
+  // What the bones do to a point with this share of the toes, the other way round.
+  function unfold(w, { c, s }, y, z) {
+    const a = w * c + 1 - w, b = w * s, size = a * a + b * b;
+    out[0] = (a * y - b * z) / size;
+    out[1] = (a * z + b * y) / size;
+  }
   return {
-    list,
-    /** Leave out the vertices that no triangle in `corners` has and the normals that are not `shaded` again. */
-    shade({ corners, shaded }) {
-      const seen = new Set(corners), own = new Set(shaded);
-      ahead = Uint32Array.from(front.filter(i => seen.has(3 * i)));
-      lit = ahead.filter(i => own.has(3 * i));
-    },
+    list: bent.map(number), front: front.map(number),
     /** Bend the shoe in `buffer`, less what its bones will do, and write what comes out to `posed`. */
     bend(buffer, posed, turn) {
-      const { c, s } = turn;
-      for (let n = 0; n < list.length; n++) {
-        const o = 3 * list[n], w = reach[3 * n + 2];
-        bendFibre(out, buffer[o + 1] - ball.y, buffer[o + 2] - ball.z, reach[3 * n], reach[3 * n + 1], turn);
-        const [y, z] = out, a = w * c + 1 - w, b = w * s, size = a * a + b * b;
-        posed[o + 1] = y + ball.y;
-        posed[o + 2] = z + ball.z;
-        buffer[o + 1] = ball.y + (a * y - b * z) / size;
-        buffer[o + 2] = ball.z + (a * z + b * y) / size;
+      // The front stands on the floor of a step, up to a heel that is lifted by 65 degrees. Nobody who walks comes to 88, only
+      // somebody who kneels.
+      const at = turn.lift / STEP, n = floor(at), stay = 1 - smoothstep(at, 43.3, 58.7);
+      let far = 0, low = 0;
+      if (stay && sole.length) {
+        if (!ahead) measure();
+        far = stay * lerp(ahead[n], ahead[n + 1], at - n);
+        low = stay * max(0, touch(turn, buffer)[0]);
       }
-      for (const i of ahead) {
-        const y = buffer[3 * i + 1] - ball.y, z = buffer[3 * i + 2] - ball.z;
-        posed[3 * i + 1] = ball.y + z * s + y * c;
-        posed[3 * i + 2] = ball.z + z * c - y * s;
+      for (const point of all) {
+        const o = 3 * point.i;
+        laid(point, turn, buffer, far, low);
+        posed[o + 1] = out[0] + ball.y;
+        posed[o + 2] = out[1] + ball.z;
+        unfold(point.share, turn, out[0], out[1]);
+        buffer[o + 1] = ball.y + out[0];
+        buffer[o + 2] = ball.z + out[1];
       }
     },
-    /** Turn normals of the bent shoe back to where its bones take them from. */
-    unturn(normals, { c, s }) {
-      const back = (o, w) => {
-        const a = w * c + 1 - w, b = w * s, size = a * a + b * b, x = normals[o], y = (a * normals[o + 1] - b * normals[o + 2]) / size, z = (a * normals[o + 2] + b * normals[o + 1]) / size, long = max(1e-9, sqrt(x * x + y * y + z * z));
-        normals[o] = x / long; normals[o + 1] = y / long; normals[o + 2] = z / long;
-      };
-      for (let n = 0; n < list.length; n++) back(3 * list[n], reach[3 * n + 2]);
-      for (const i of lit) back(3 * i, 1);
+    /** Turn the normals of the bent shoe that were `shaded` again back to where its bones take them from. The toes move as one. */
+    unturn(normals, turn, shaded) {
+      for (const { i, share } of all) if (shaded[i]) {
+        const o = 3 * i, x = normals[o];
+        unfold(share, turn, normals[o + 1], normals[o + 2]);
+        const long = max(1e-9, sqrt(x * x + out[0] * out[0] + out[1] * out[1]));
+        normals[o] = x / long; normals[o + 1] = out[0] / long; normals[o + 2] = out[1] / long;
+      }
     },
   };
 }

@@ -33,13 +33,12 @@ export function shoeBend(figure, mesh, parts, spec) {
     };
   });
   const give = footwearResponse.give?.(figure, mesh, parts, { ...spec, feet });
-  const ids = [...new Set([...feet.flatMap(({ flex }) => [...flex.list]), ...give?.ids ?? []])], paint = shader(geometry, ids, posed);
-  for (const { flex } of feet) flex.shade(paint);
+  const ids = [...feet.flatMap(({ flex }) => flex.list), ...give?.ids ?? []], paint = shader(geometry, ids, posed), moved = new Set([...ids, ...feet.flatMap(({ flex }) => flex.front)]);
   let active = false;
   function update() {
     if (!active) return;
     // Others move the bow. Leave it where it is.
-    for (const i of ids) for (let k = 3 * i; k < 3 * i + 3; k++) array[k] = rest[k];
+    for (const i of moved) for (let k = 3 * i; k < 3 * i + 3; k++) array[k] = rest[k];
     normal.array.set(normals);
     position.needsUpdate = normal.needsUpdate = true;
     active = false;
@@ -60,7 +59,7 @@ export function shoeBend(figure, mesh, parts, spec) {
     const bends = turns.map(angle => angle > .05 && turned(angle));
     feet.forEach(({ flex }, f) => bends[f] && flex.bend(array, posed, bends[f]));
     paint();
-    feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f]));
+    feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f], paint.touched));
     position.needsUpdate = true;
   }
   // For whoever turns the joints without laying the clothes. Toes that stay as they are need nothing.

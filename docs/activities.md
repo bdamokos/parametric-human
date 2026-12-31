@@ -152,18 +152,23 @@ Source for the balance: Meijaard JP, Papadopoulos JM, Ruina A, Schwab AL (2007),
 
 ```js
 import { planBikeMount, evaluateBikeMount } from 'parametric-human/solvers/bike-mount';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 
 const journey = planBikeRide({ skeleton, duration: 16, stops: [{ time: 0, seconds: 2 }, { time: 15 }] });
 const mount = planBikeMount({ ride: journey }), dismount = planBikeMount({ ride: journey, off: true });
 const city = createBicycle(journey);
 scene.add(city.group);
-function getOnAndRide(seconds) {
+const cloth = createGarmentMotion(human);
+function getOnAndRide(seconds, elapsed) {
   const riding = seconds - mount.duration, last = riding - journey.duration;
   city.update(riding < 0 ? evaluateBikeMount(skeleton, mount, seconds)
     : last < 0 ? evaluateBikeRide(skeleton, journey, riding) : evaluateBikeMount(skeleton, dismount, last));
   helpers();
+  cloth.step(elapsed);
 }
 ```
+
+Pass the seconds since the last picture as `elapsed`. [Garment motion](drape.md#animate-fitted-clothing) lays coats and skirts over the legs. Without it a thigh comes through the front of a long buttoned coat at each step. While the leg passes over the saddle, a small part of the standing thigh still shows through such a coat for a moment.
 
 `planBikeMount` takes the plan of a ride that begins with a stop at time 0. The person stands beside the bicycle with both hands on the grips, tips it towards themselves, bends well forward, rises onto the ball of the near foot and swings the far leg back and over the rear wheel. The foot lands on its pedal and the pose is the first one of the ride. With `off: true` the ride has to end with a stop without `seconds`, and the same movement runs backwards from its last pose. The person stands on the side of the foot that is down in that stop: `side: 'left'` is the usual one, away from the chain.
 
@@ -184,9 +189,10 @@ People who cannot lift a leg that high take a low frame: `planBikeRide({ skeleto
 import { planBikeWalk, evaluateBikeWalk } from 'parametric-human/solvers/bike-walk';
 
 const arrive = planBikeWalk({ ride: journey, route: [[3, -12], [3, -8], [0, -4]] });
-function pushBike(seconds) {
+function pushBike(seconds, elapsed) {
   city.update(evaluateBikeWalk(skeleton, arrive, seconds));
   helpers();
+  cloth.step(elapsed);
 }
 ```
 
@@ -194,4 +200,4 @@ The walk ends where the ride begins, in the first pose of `planBikeMount`. `rout
 
 The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
 
-The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (5° while pushing, up to 18° for the leg), the distance beside it and the times of the swing are typical choices.
+The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (10° while pushing, up to 16° for the leg), the distance beside it and the times of the swing are typical choices.
