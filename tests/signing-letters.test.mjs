@@ -118,6 +118,21 @@ for (const family of families) {
     human.dispose();
   });
 
+  // F lies across the back of the other hand and L in its palm. The way round the edge
+  // of that hand was too narrow, and the fingers went 12 mm through it.
+  test(`the ${family} brings a hand round the other from the palm to the back`, { skip }, async () => {
+    const { human, signer } = await open(family, bsl);
+    for (const word of ['LF', 'FM']) {
+      const plan = signer.spell(word, { mouth: false }), [from, to] = plan.stations;
+      for (let k = 1; k < 40; k++) {
+        human.setPose(plan.pose(from.end + (to.start - from.end) * k / 40));
+        const { depth } = signer.touch.measure('right', 'palm').sink;
+        assert.ok(depth < .003, `the hands are ${mm(depth)} in each other between ${word[0]} and ${word[1]}`);
+      }
+    }
+    human.dispose();
+  });
+
   // The thumb came last to an E, met fingers that were closed already, and the hand
   // opened for it: a K took twice as long to become an E as its fingers need.
   test(`the ${family} goes from K to E without opening the hand`, { skip }, async () => {

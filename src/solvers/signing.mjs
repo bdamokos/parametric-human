@@ -27,7 +27,7 @@ const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const turn = (a, b, t) => new Quaternion().fromArray(a).slerp(new Quaternion().fromArray(b), t).toArray();
 const smooth = u => { u = max(0, min(1, u)); return u * u * (3 - 2 * u); };
 const words = { left: 'right', right: 'left' };
-const nodes = 5, farthest = .09;
+const nodes = 5, farthest = .09, widest = .14;
 const bow = t => 16 * (t * (1 - t)) ** 2;
 
 // A signer's mouth has to be read, so it always moves in full.
@@ -503,7 +503,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     if (!place) return way.detour;
     const n = new Vector3(), toFrame = new Quaternion(), up = new Vector3();
     // Looks for every node. A hand on a long way passes a finger in a moment.
-    let per = end ? 8 : 4, last = per * (nodes + 1) - 1, looks = 0, stands;
+    let per = end ? 8 : 4, last = per * (nodes + 1) - 1, looks = 0, stands, room = farthest;
     // The skin of the base hand is read once for every shape that it takes.
     const grounds = new Map(), skin = handSkin(skeleton, hands.strong), base = handSkin(skeleton, hands.weak), at = { p: new Vector3(), q: new Quaternion() }, m = new Matrix4();
     function ground(weak) {
@@ -556,7 +556,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
           const i = (k + 1) / per - 1, near = Number.isInteger(i) ? [[i - 1, .5], [i, 1], [i + 1, .5]] : [[Math.floor(i), .8], [Math.ceil(i), .8]];
           for (const [node, share] of near) if (way.detour[node]) {
             const moved = way.detour[node].map((x, c) => x + share * (depth + .001) * n.getComponent(c));
-            way.detour[node] = moved.map(x => x * min(1, farthest / hypot(...moved)));
+            way.detour[node] = moved.map(x => x * min(1, room / hypot(...moved)));
             for (let around = per * node; around <= per * (node + 2) - 2; around++) next.add(around);
           }
         }
@@ -595,19 +595,23 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       const first = new Vector3(0, 1, 0).addScaledVector(across, -across.y).normalize(), second = across.clone().cross(first);
       for (let i = 0; i < 6; i++) sides.push(first.clone().multiplyScalar(Math.cos(i * Math.PI / 3)).addScaledVector(second, Math.sin(i * Math.PI / 3)));
     }
-    let best = { detour: taken(), cost: yield* price(Infinity) }, even = null;
-    for (const high of [.04, .07, .1]) {
-      for (const side of sides) {
+    let best = { detour: taken(), cost: yield* price(Infinity) };
+    // From the palm of a hand to its back only a wide bow goes past all fingers.
+    for (const highs of [[.04, .07, .1], [widest]]) {
+      let even = null;
+      for (const high of highs) for (const side of sides) {
         set([.6, .95, 1, .95, .6].map(share => side.toArray().map(x => x * share * high)));
         const cost = yield* price(even?.cost ?? Infinity);
         if (cost < (even?.cost ?? Infinity)) even = { detour: taken(), cost };
       }
+      set(even.detour);
+      yield* push(5);
+      const cost = yield* price(best.cost);
+      if (cost < best.cost) best = { detour: taken(), cost };
+      set(best.detour);
+      if (best.cost - bends() < .02) break;
+      room = widest;
     }
-    set(even.detour);
-    yield* push(5);
-    const cost = yield* price(best.cost);
-    if (cost < best.cost) best = { detour: taken(), cost };
-    set(best.detour);
     return yield* finish();
   }
 
