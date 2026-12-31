@@ -11,10 +11,12 @@ const { smoothstep, clamp, lerp, DEG2RAD } = MathUtils;
 const wide = 5 * DEG2RAD, most = 85 * DEG2RAD, pitch = .008, near = 4;
 // How far the slack sinks in, and how far apart two places of a strip on the lap are at least.
 const sunk = .005, least = .002;
-// How far cloth has to run forward again to count as turned. The crease lies at the mean of
-// what these give. The trunk ends over a stretch about the lap, and the cloth comes out
-// again over a stretch about that place. So a fold that grows moves the crease bit by bit.
-const turned = [.006, .009, .012, .015, .018], above = [-.004, .008], about = .006;
+// The lap ends where the cloth turns and runs forward again. Small folds do that too, so a
+// place further back counts less the higher the fold on the way there is, up to `fold`, and
+// it takes over bit by bit until it lies `deeper` than the one before. The trunk ends over
+// a stretch above the lap, and the cloth comes out again over a stretch about that place.
+// With a limit in any of these the crease would jump as a fold passes it.
+const fold = .04, deeper = .006, above = .03, about = .006;
 
 // `sides` are the two legs, and `sleeve` tells the stitches of an arm. `blended` gives the joints
 // of a stitch, and `shift` takes a way in the pose back into the cloth as it was cut.
@@ -75,6 +77,44 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
       for (let c = 0; c < cols; c++) list[c] = .25 * old[Math.max(0, c - 1)] + .5 * old[c] + .25 * old[Math.min(cols - 1, c + 1)];
     }
   }
+  // Where the trunk of a strip meets the lap, and where the cloth comes out from under it, when
+  // the lap ends at the row `back`. Adds its `part` of both.
+  function crossing(c, end, back, rear, part) {
+    for (let r = end, least = Infinity, rise = 0; r >= back; r--) {
+      if (laidOut[r * cols + c] < least) { least = laidOut[r * cols + c]; rise = laidUp[r * cols + c]; }
+      edge[r] = least;
+      high[r] = rise;
+    }
+    let turns = end;
+    for (let r = end - 1; r >= back; r--) turns -= (clamp((edge[r] - rear) / deeper, 0, 1) + clamp((edge[r + 1] - rear) / deeper, 0, 1)) / 2;
+    // The lap goes on level behind the last of it, and beyond the hem.
+    const level = lerp(high[Math.floor(turns)], high[Math.ceil(turns)], turns % 1);
+    const height = z => {
+      if (z <= rear) return level;
+      if (z >= edge[end]) return high[end];
+      let r = back;
+      while (edge[r + 1] < z) r++;
+      return lerp(high[r], high[r + 1], (z - edge[r]) / (edge[r + 1] - edge[r]));
+    };
+    let first = 0, last = end;
+    for (let r = 0, least = Infinity, before = 0; r <= back; r++) {
+      least = Math.min(least, hungUp[r * cols + c] - height(hungOut[r * cols + c]));
+      const free = clamp(least / above, 0, 1);
+      if (r) first += (before + free) / 2;
+      if (!free) break;
+      before = free;
+    }
+    first = Math.min(first, turns);
+    const z = along(hungOut, c, first);
+    for (let r = end, before = 0; r >= back; r--) {
+      const out = clamp((edge[r] - z) / (2 * about) + .5, 0, 1);
+      if (r < end) last -= (before + out) / 2;
+      if (!out) break;
+      before = out;
+    }
+    turnsIn[c] += part * first;
+    comesOut[c] += part * Math.max(last, turns);
+  }
   // Which way the thighs run, and straight up from them in the frame of the pelvis.
   const { pelvis } = sides[0], ahead = [0, 0, 0], up = [0, 0, 0];
   function unit(list) { const long = Math.hypot(...list) || 1; list.forEach((v, a) => { list[a] = v / long; }); }
@@ -101,49 +141,14 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
       measure(laid, up, laidUp);
       for (let c = 0; c < cols; c++) {
         const end = ends[c];
-        let known = -1, first = 0, last = 0;
-        for (const enough of turned) {
-          // On the lap the cloth runs back from the hem to where it turns, small folds aside.
-          let back = end, rear = Infinity;
-          for (let r = end; r > 0; r--) {
-            const at = laidOut[r * cols + c];
-            if (at < rear) { rear = at; back = r; }
-            else if (at > rear + enough) break;
-          }
-          if (back !== known) {
-            known = back;
-            for (let r = end, least = Infinity, rise = 0; r >= back; r--) {
-              if (laidOut[r * cols + c] < least) { least = laidOut[r * cols + c]; rise = laidUp[r * cols + c]; }
-              edge[r] = least;
-              high[r] = rise;
-            }
-            // The lap goes on level behind the last of it, and beyond the hem.
-            const height = z => {
-              if (z <= edge[back]) return high[back];
-              if (z >= edge[end]) return high[end];
-              let r = back;
-              while (edge[r + 1] < z) r++;
-              return lerp(high[r], high[r + 1], (z - edge[r]) / (edge[r + 1] - edge[r]));
-            };
-            first = 0;
-            for (let r = 0, least = Infinity, before = 0; r <= back; r++) {
-              least = Math.min(least, hungUp[r * cols + c] - height(hungOut[r * cols + c]));
-              const free = clamp((least - above[0]) / (above[1] - above[0]), 0, 1);
-              if (r) first += (before + free) / 2;
-              if (!free) break;
-              before = free;
-            }
-            const z = along(hungOut, c, first);
-            last = end;
-            for (let r = end, before = 0; r >= back; r--) {
-              const out = clamp((edge[r] - z) / (2 * about) + .5, 0, 1);
-              if (r < end) last -= (before + out) / 2;
-              if (!out) break;
-              before = out;
-            }
-          }
-          turnsIn[c] += first / turned.length;
-          comesOut[c] += last / turned.length;
+        let back = end, rear = laidOut[end * cols + c], highest = 0;
+        for (let r = end - 1; r >= 0 && highest < fold; r--) {
+          const at = r ? laidOut[r * cols + c] : Infinity, passed = Math.min(fold, Math.max(highest, at - rear));
+          if (at >= rear) {
+            // How much the place found so far counts: by the folds that would end the search there.
+            if (passed > highest) crossing(c, end, back, rear, (passed - highest) / fold);
+            highest = passed;
+          } else { rear = at; back = r; }
         }
       }
       ease(turnsIn, Math.min);
