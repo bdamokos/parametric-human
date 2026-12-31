@@ -7,7 +7,7 @@
 // joints alone, whoever turned them, and looks when the scene brings its
 // matrices up to date before it is drawn.
 import { Matrix3, Matrix4, Vector3 } from 'three';
-import { plain as flat } from '../geometry.mjs';
+import { placeKey, plain as flat } from '../geometry.mjs';
 import { measureDrawn, measureHand } from '../shared/hand-contact.mjs';
 import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
@@ -70,7 +70,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
   const first = position.array.slice(), plain = whole && whole.array.slice(), drift = new Float32Array(position.count);
   // How much of its place each point has from the curve of a knuckle.
   const curved = new Float32Array(position.count);
-  const hands = [];
+  const hands = [], moves = (geometry.morphAttributes.position ?? []).map((target, m) => [target, mesh.morphTargetInfluences?.[m]]).filter(([, w]) => w);
   for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
     hands.push(yield* build(side));
     yield;
@@ -97,11 +97,18 @@ export function* roundHands(figure, mesh, awake = () => true) {
       }
       return points.get(i);
     }
+    // How much point `a` has of its joints that `b` has not.
+    const more = (a, b) => {
+      let sum = 0;
+      for (let k = size * a; k < size * a + size; k++) {
+        let w = parts[k];
+        for (let l = size * b; l < size * b + size; l++) if (joints[l] === joints[k]) w -= parts[l];
+        sum += Math.max(w, 0);
+      }
+      return sum;
+    };
     const take = ([a, b], k) => {
-      if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away)) return;
-      const one = weigh(a), two = weigh(b), share = new Map(one);
-      for (const [bone, w] of two) share.set(bone, (share.get(bone) ?? 0) - w);
-      if ([...share.values()].reduce((sum, w) => sum + Math.abs(w), 0) < .1) return;
+      if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away) || more(a, b) + more(b, a) < .1) return;
       const id = sourceVertexCount + k, p = morphed(a), q = morphed(b);
       if (p.distanceTo(q) < shortest) return;
       // Leave alone what was shaped by other hands, such as the folds of a nail.
@@ -155,7 +162,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const own = new Map(), spot = new Map(), points = [], fans = [], faces = [], { index } = geometry;
     const point = i => {
       if (own.has(i)) return own.get(i);
-      const key = [position.getX(i), position.getY(i), position.getZ(i)].map(v => Math.round(1e6 * v)).join();
+      const key = placeKey(flat(position), i);
       if (!spot.has(key)) {
         spot.set(key, points.length);
         points.push({ id: i, all: [], at: morphed(i), weights: weights(i) });
@@ -213,10 +220,9 @@ export function* roundHands(figure, mesh, awake = () => true) {
 
   // Where the shape of the body puts a point before any joint moves.
   function morphed(i) {
-    const p = new Vector3().fromBufferAttribute(position, i), { position: targets = [] } = geometry.morphAttributes;
-    targets.forEach((target, m) => {
-      const w = mesh.morphTargetInfluences?.[m];
-      if (w) p.set(p.x + w * target.getX(i), p.y + w * target.getY(i), p.z + w * target.getZ(i));
+    const p = new Vector3().fromBufferAttribute(position, i);
+    moves.forEach(([target, w]) => {
+      p.set(p.x + w * target.getX(i), p.y + w * target.getY(i), p.z + w * target.getZ(i));
     });
     return p;
   }

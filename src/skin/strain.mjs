@@ -7,6 +7,7 @@
 // first layer of creases, across the second, and the change of area. The
 // shader and `sumStrain` add them up with the weights that move the face.
 import { DataTexture, DataUtils, HalfFloatType, NearestFilter, RGBAFormat } from 'three';
+import { placeKey } from '../geometry.mjs';
 import { directions, foldPull, openingAt } from './creases.mjs';
 import { chartAt, onHead } from './chart.mjs';
 import { contract } from '../contract.mjs';
@@ -35,7 +36,7 @@ export function* strainTable(mesh, names, adult = true) {
   const places = new Map(), place = new Int32Array(count).fill(-1);
   for (let i = 0; i < count; i++) {
     if (!onHead(uv.getX(i), uv.getY(i))) continue;
-    const key = Math.round(p[3 * i] * 1e6) + ',' + Math.round(p[3 * i + 1] * 1e6) + ',' + Math.round(p[3 * i + 2] * 1e6);
+    const key = placeKey(p, i);
     if (!places.has(key)) places.set(key, places.size);
     place[i] = places.get(key);
   }
@@ -59,9 +60,11 @@ export function* strainTable(mesh, names, adult = true) {
     if (fy < 1e-7) continue;
     for (let i = 0; i < 3; i++) y[i] /= fy;
     // Lengths along U and V on this triangle.
-    const u1 = uv.getX(b) - uv.getX(a), v1 = uv.getY(b) - uv.getY(a), u2 = uv.getX(c) - uv.getX(a), v2 = uv.getY(c) - uv.getY(a), det = u1 * v2 - u2 * v1, map = Math.abs(det) >= 1e-12 && { e, f, u1, v1, u2, v2, det };
-    tris.push({ a, b, c, x, y, l, fx, fy, size: l * fy, map });
-    if (map) for (const i of [a, b, c]) area[place[i]] += l * fy;
+    const u1 = uv.getX(b) - uv.getX(a), v1 = uv.getY(b) - uv.getY(a), u2 = uv.getX(c) - uv.getX(a), v2 = uv.getY(c) - uv.getY(a), det = u1 * v2 - u2 * v1, tri = { a, b, c, x, y, l, fx, fy, size: l * fy };
+    tris.push(tri);
+    if (Math.abs(det) < 1e-12) continue;
+    tri.along = e.map((v, j) => [(v * v2 - f[j] * v1) / det, (f[j] * u1 - v * u2) / det]);
+    for (const i of [a, b, c]) area[place[i]] += tri.size;
   }
 
   yield;
@@ -84,13 +87,12 @@ export function* strainTable(mesh, names, adult = true) {
     // The direction of the creases at each vertex as tangents on the surface.
     const open = new Float64Array(6 * places.size), direction = [0, 1, 1, 0];
     yield* directions(adult);
-    for (const { a, b, c, size, map } of tris) if (map) for (const i of [a, b, c]) {
-      const { e, f, u1, v1, u2, v2, det } = map, [s0, y0, s1, y1] = openingAt(uv.getX(i), uv.getY(i), direction, adult), at = 6 * place[i];
-      for (let j = 0; j < 3; j++) {
-        const du = (e[j] * v2 - f[j] * v1) / det, dv = (f[j] * u1 - e[j] * u2) / det;
+    for (const { a, b, c, size, along } of tris) if (along) for (const i of [a, b, c]) {
+      const [s0, y0, s1, y1] = openingAt(uv.getX(i), uv.getY(i), direction, adult), at = 6 * place[i];
+      along.forEach(([du, dv], j) => {
         open[at + j] += size * (y0 * du - s0 * dv);
         open[at + 3 + j] += size * (y1 * du - s1 * dv);
-      }
+      });
     }
     for (let i = 0; i < open.length; i += 3) {
       const l = Math.hypot(open[i], open[i + 1], open[i + 2]) || 1;

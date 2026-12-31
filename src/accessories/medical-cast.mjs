@@ -6,6 +6,7 @@
 // breadths below the elbow crease, the distal palmar crease in front, the
 // knuckles at the back, the thumb free at its base, the wrist a little extended.
 import { BufferAttribute, BufferGeometry, Color, MathUtils, Quaternion, Vector3 } from 'three';
+import { samePlace } from '../geometry.mjs';
 import { worldPoint } from '../math.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { clamp, fittedSkin, lerp, mod, noise, reliefTile, step, surface, wear, worn } from './medical-kit.mjs';
@@ -203,11 +204,7 @@ function relief({ thick }, smooth, seed) {
 
 // Normals of a mesh in which some corners are there twice, at a seam.
 function light(position, index) {
-  const points = new Float32Array(position), first = new Map(), own = Array.from({ length: points.length / 3 }, (_, i) => {
-    const key = [0, 1, 2].map(k => round(1e6 * points[3 * i + k])).join();
-    if (!first.has(key)) first.set(key, i);
-    return first.get(key);
-  });
+  const points = new Float32Array(position), own = Array.from(samePlace(points));
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(points, 3)).setIndex(index.map(i => own[i]));
   geometry.computeVertexNormals();
   return own.map(i => new Vector3().fromBufferAttribute(geometry.attributes.normal, i));

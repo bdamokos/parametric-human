@@ -161,14 +161,3 @@ export function normalsOf(points, index, same) {
   for (let i = 0; i < same.length; i++) a.fromArray(normals, 3 * same[i]).normalize().toArray(out, 3 * i);
   return out;
 }
-
-/** For each vertex the first one at the same place. */
-export function samePlace(points) {
-  const first = new Map(), same = new Uint32Array(points.length / 3);
-  for (let i = 0; i < same.length; i++) {
-    const key = [0, 1, 2].map(k => Math.round(points[3 * i + k] * 1e6)).join();
-    if (!first.has(key)) first.set(key, i);
-    same[i] = first.get(key);
-  }
-  return same;
-}

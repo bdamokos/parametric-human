@@ -3,7 +3,7 @@
 // so this lays the skin on it, by the angle between the two bones alone.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { plain } from '../geometry.mjs';
+import { placeKey, plain } from '../geometry.mjs';
 import { moveSkin } from './move-skin.mjs';
 
 export { moveSkin };
@@ -55,7 +55,7 @@ function* calmLight({ index, attributes: { normal } }, shares, points) {
   // Points in one place are one.
   const spot = i => {
     if (!known.has(i)) {
-      const key = [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
+      const key = placeKey(points, i);
       if (!slots.has(key)) spots.push(slots.set(key, { ids: [], share: 0, beside: new Set(), light: new Vector3(), next: new Vector3() }).get(key));
       const own = slots.get(key);
       own.ids.push(i);

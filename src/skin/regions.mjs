@@ -14,6 +14,7 @@
 // lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
 import { adultForm } from '../families.mjs';
+import { placeKey, plain as flat, samePlace } from '../geometry.mjs';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { foldShade } from './creases.mjs';
 import { bloodClouds, cloudy, lining, nailBed, palmar, shift } from './tone.mjs';
@@ -88,7 +89,7 @@ const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle:
 // of the head is from the cut, up to `reach` metres.
 const onLining = (u, v) => u > .75 && v > .86, onFace = (u, v) => onHead(u, v) && !onLining(u, v);
 function cutOfNeck({ position, uv }, reach) {
-  const key = i => [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
+  const key = i => placeKey(flat(position), i);
   const heads = new Set(), cut = [];
   let low = Infinity, high = -Infinity;
   for (let i = 0; i < position.count; i++) if (onFace(uv.getX(i), uv.getY(i))) {
@@ -118,11 +119,7 @@ const onNail = (u, v, bare) => {
 // How deep each vertex sits in a hollow narrower than about a centimetre, such
 // as the groove beside the nostril, from the bend of the surface along its edges.
 function* hollows({ attributes: { position, normal }, index }) {
-  const at = new Map(), same = Int32Array.from({ length: position.count }, (_, i) => {
-    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
-    if (!at.has(key)) at.set(key, i);
-    return at.get(key);
-  });
+  const same = samePlace(flat(position));
   const bend = new Float64Array(position.count), count = new Uint16Array(position.count), p = new Vector3(), q = new Vector3(), n = new Vector3();
   yield;
   function* pass(visit) {
@@ -177,7 +174,8 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
   yield;
-  const names = skeleton.bones.map(b => b.name);
+  const parts = [/^(thumb|index|middle|ring|pinky)_0/, /^(hand|\w+_metacarpal)/, /^(foot|ball)/, /^lowerarm/, /^(upperarm|clavicle|scapula)/, /^calf/, /^neck/, /^(head|eye|jaw)/, /^spine_03/, /^/];
+  const limbs = skeleton.bones.map(({ name }) => parts.findIndex(part => part.test(name))), share = new Float64Array(parts.length);
   // The palm faces the way the fingers close.
   const palms = Object.fromEntries(['l', 'r'].map(side => {
     const hand = at.get('hand_' + side), index = at.get('index_01_' + side), pinky = at.get('pinky_01_' + side), middle = at.get('middle_01_' + side);
@@ -237,19 +235,10 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
     Object.assign(r, plain);
-    let crease = 0, rim = 0, finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
-    for (let j = 0; j < skinWeight.itemSize; j++) {
-      const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
-      if (/^(thumb|index|middle|ring|pinky)_0/.test(name)) finger += w;
-      else if (/^(hand|\w+_metacarpal)/.test(name)) hand += w;
-      else if (/^(foot|ball)/.test(name)) foot += w;
-      else if (/^lowerarm/.test(name)) fore += w;
-      else if (/^(upperarm|clavicle|scapula)/.test(name)) upper += w;
-      else if (/^calf/.test(name)) calf += w;
-      else if (/^neck/.test(name)) neck += w;
-      else if (/^(head|eye|jaw)/.test(name)) head += w;
-      else if (/^spine_03/.test(name)) chest += w;
-    }
+    let crease = 0, rim = 0;
+    share.fill(0);
+    for (let j = 0; j < skinWeight.itemSize; j++) share[limbs[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
+    const [finger, hand, foot, fore, upper, calf, neck, head, chest] = share;
     const side = p.x > 0 ? 'l' : 'r', throat = neck + head;
     const trunk = { blood: -.03 - .05 * light, pores: plain.pores + .2 * fore, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };

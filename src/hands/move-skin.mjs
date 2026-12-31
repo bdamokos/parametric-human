@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { plain } from '../geometry.mjs';
+import { placeKey, plain } from '../geometry.mjs';
 
 // Moves points of the skin by `ways`, from their number to a vector in metres,
 // and lets the light turn with them. `known` tells solvers to leave the change out.
@@ -11,7 +11,7 @@ export function* moveSkin({ geometry }, ways, points, known = true) {
   yield;
   // The light turns with the triangles.
   const facing = () => {
-    const sums = new Map(), place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join(), corner = [new Vector3(), new Vector3(), new Vector3()];
+    const sums = new Map(), place = i => placeKey(points, i), corner = [new Vector3(), new Vector3(), new Vector3()];
     for (const i of ways.keys()) sums.set(place(i), new Vector3());
     for (const f of faces) {
       f.forEach((i, j) => corner[j].fromBufferAttribute(position, i));

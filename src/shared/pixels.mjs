@@ -5,10 +5,8 @@ import { finish, hurried } from './pose-grid.mjs';
 
 /** Let `read()` tell what `picture[name]` is, at once or when somebody asks. */
 export function later(picture, read, name = 'data') {
-  const put = value => Object.defineProperty(picture, name, { value, writable: true, enumerable: true, configurable: true })[name];
-  if (hurried()) Object.defineProperty(picture, name, { get: () => put(read()), enumerable: true, configurable: true });
-  else put(read());
-  return picture;
+  let known = hurried() ? null : read();
+  return Object.defineProperty(picture, name, { get: () => known ??= read(), set(value) { known = value; }, enumerable: true, configurable: true });
 }
 
 /** The same for `draw()`, which works in steps. */

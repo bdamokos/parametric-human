@@ -3,6 +3,7 @@
 // plate is gone its sore bed lies bare.
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { placeKey } from '../geometry.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { noise } from '../skin/noise.mjs';
@@ -94,7 +95,7 @@ export function closeFolds(figure) {
     yield;
     // What one point gives way its neighbours follow, so that no crease is left.
     // Points along a seam of the texture move together.
-    const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join(), spots = new Map(), spot = new Map();
+    const place = i => placeKey(points, i), spots = new Map(), spot = new Map();
     for (const [i, { down, out }] of near) {
       const key = place(i);
       if (!spots.has(key)) spots.set(key, { down, out, round: new Set() });

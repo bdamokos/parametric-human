@@ -2,7 +2,7 @@
 // folds of skin that lie on its root and its sides.
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { plain } from '../geometry.mjs';
+import { placeKey, plain } from '../geometry.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
 import { roundTip } from './tips.mjs';
 
@@ -104,7 +104,7 @@ export function* seatNails(mesh, nails) {
   // meet the round fingertips themselves, and `fingertips` lists the vertices of those.
   const ways = mesh.geometry.userData.reshaped = new Map(), ends = mesh.geometry.userData.fingertips = new Set();
   const p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
-  const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
+  const place = i => placeKey(points, i);
   // Send a vertex `far` along `p`, a way in the frame of its digit.
   const go = (i, far, back, known) => {
     if (far < 1e-9) return;
@@ -140,9 +140,13 @@ export function* seatNails(mesh, nails) {
     tips.get(own).skin.push(i);
     tipOf[i] = tips.get(own);
   }
-  for (let k = 0; k < corners.length; k++) {
-    const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2];
-    if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b);
+  // Only triangles at the tips take part from here on.
+  const around = [];
+  for (let k = 0; k < corners.length; k += 3) {
+    const face = [corners[k], corners[k + 1], corners[k + 2]];
+    if (!face.some(i => tipOf[i])) continue;
+    around.push(...face);
+    face.forEach((a, j) => { const b = face[(j + 1) % 3]; if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b); });
   }
   // A round surface for the whole end of the digit comes first.
   for (const nail of nails) if (nail.bed.onto || nail.bed.round) {
@@ -153,11 +157,11 @@ export function* seatNails(mesh, nails) {
       const from = [p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)];
       all.set(i, { from, to: onto(from), soft: bed.uneven?.(from) });
     }
-    if (bed.uneven) yield* soften(all, plain(index), place, 30, .5);
+    if (bed.uneven) yield* soften(all, around, place, 30, .5);
     else for (const [i, { from, to }] of all) turnNormal(normal, i, toHand, back, bed, from, to, onto);
     lay(all, bed, unit, back, !!round);
   }
-  if (ways.size) yield* smoothNormals(mesh.geometry, ways.keys());
+  if (ways.size) yield* smoothNormals(mesh.geometry, around, ways.keys());
   for (const nail of nails) {
     const { bed, unit, toHand, back } = nail;
     yield;
@@ -177,7 +181,7 @@ export function* seatNails(mesh, nails) {
         at.to = [x, y, out < 0 && y < rim(c) ? min(laid, level - .3 * smooth(0, .5, min(-out, rim(c) - y))) : laid];
         at.soft = smooth(.9, 1.8, out) * (1 - smooth(4, 6.5, out)) * front;
       }
-      yield* soften(near, plain(index), place, 12, .5);
+      yield* soften(near, around, place, 12, .5);
       lay(near, bed, unit, back);
       continue;
     }
@@ -232,12 +236,12 @@ export function* seatNails(mesh, nails) {
       at.soft = max(at.soft, c ** 4 * (1 - smooth(root(1) - .5, root(1) + 1.5, Y)) * smooth(.7, 1.2, out) * (1 - smooth(3, 4.4, out)));
     }
     yield;
-    yield* soften(near, plain(index), place);
+    yield* soften(near, around, place);
     yield;
     lay(near, bed, unit, back);
   }
   yield;
-  if (ways.size) yield* smoothNormals(mesh.geometry, ways.keys());
+  if (ways.size) yield* smoothNormals(mesh.geometry, around, ways.keys());
 }
 
 // The normal of a vertex that a smooth way takes from one place to another
@@ -268,12 +272,10 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
     of.set(i, spot);
   }
   yield;
-  const own = new Uint8Array(corners.reduce((most, i) => Math.max(most, i), 0) + 1);
-  for (const i of near.keys()) own[i] = 1;
   for (let k = 0; k < corners.length; k++) {
     const i = corners[k], j = corners[k % 3 === 2 ? k - 2 : k + 1];
-    if (!own[i] && !own[j]) continue;
     const a = of.get(i), b = of.get(j);
+    if (!a && !b) continue;
     if (a && b) a.round.add(b), b.round.add(a);
     else (a ?? b).soft = 0;
   }
@@ -297,10 +299,10 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
 }
 
 // Normals of moved vertices, shared along the seam of the texture.
-function* smoothNormals({ index, attributes: { position, normal } }, vertices) {
-  const moved = [...vertices], at = i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join();
+function* smoothNormals({ attributes: { position, normal } }, corners, vertices) {
+  const moved = [...vertices], at = i => placeKey(plain(position), i);
   const sums = new Map(moved.map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
-  const faces = [], corners = plain(index), marked = new Uint8Array(position.count);
+  const faces = [], marked = new Uint8Array(position.count);
   for (const i of moved) marked[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
   yield;

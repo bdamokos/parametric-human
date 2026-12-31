@@ -95,7 +95,12 @@ export function roundTip(surface, d, bed) {
     const k = A[r][i] / A[i][i];
     for (let j = i; j <= size; j++) A[r][j] -= k * A[i][j];
   }
-  const weights = A.map((row, i) => row[size] / row[i]), reach = at => terms(at).reduce((sum, f, i) => sum + f * weights[i], 0);
+  const weights = A.map((row, i) => row[size] / row[i]), reach = at => {
+    let sum = 0;
+    terms(at);
+    for (let i = 0; i < size; i++) sum += f[i] * weights[i];
+    return sum;
+  };
   let far = 0;
   for (let along = 1; along > .8; along -= .03) for (let turn = 0; turn < 2 * Math.PI; turn += .5) far = max(far, along * reach({ along, cs: cos(turn), sn: sin(turn), off: (1 - along * along) ** .5 }));
   const longer = (tip - top - far) / far ** 2;

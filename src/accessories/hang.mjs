@@ -3,6 +3,7 @@
 // under gravity, against the skin and clothes near them.
 import { Matrix4, Triangle, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { placeKey } from '../geometry.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { hangingFor } from '../shared/hanging.mjs';
 import { skinner } from '../shared/posed-points.mjs';
@@ -39,7 +40,7 @@ export function figureContact(figure, { socket, frame = figure.socket(socket), a
     // about inside and outside. A bit for each corner that faces such an edge.
     const edges = new Map(), edge = (k, i) => { const a = same(corners[k + (i + 1) % 3]), b = same(corners[k + (i + 2) % 3]); return a < b ? a + '/' + b : b + '/' + a; };
     // Seams of the texture have two vertices in one place.
-    const places = new Map(), same = i => { const key = [0, 1, 2].map(a => Math.round(points[3 * ids[i] + a] * 1e6)).join(); if (!places.has(key)) places.set(key, i); return places.get(key); };
+    const places = new Map(), same = i => { const key = placeKey(points, ids[i]); if (!places.has(key)) places.set(key, i); return places.get(key); };
     for (let k = 0; k < corners.length; k += 3) for (let i = 0; i < 3; i++) edges.set(edge(k, i), (edges.get(edge(k, i)) ?? 0) + 1);
     const open = Uint8Array.from({ length: corners.length / 3 }, (_, f) => [0, 1, 2].reduce((bits, i) => bits | (edges.get(edge(3 * f, i)) === 1) << i, 0));
     if (corners.length) patches.push({ mesh, ids, corners, open, planes: new Float64Array(7 * corners.length / 3), points: null });

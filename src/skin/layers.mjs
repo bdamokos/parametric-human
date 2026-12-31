@@ -4,6 +4,7 @@
 // something get a picture, in one array texture with two layers for each part.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGBAFormat, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { plain, samePlace } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
@@ -23,11 +24,7 @@ const SAMPLE = .0035;
 export const skinSurface = (mesh, skeleton) => finish(readSurface(mesh, skeleton));
 export function* readSurface(mesh, skeleton) {
   const { index, attributes: { position, uv, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), n = position.count;
-  const weld = new Map(), same = Int32Array.from({ length: n }, (_, i) => {
-    const key = [0, 1, 2].map(k => round(1e6 * position.getComponent(i, k))).join();
-    if (!weld.has(key)) weld.set(key, i);
-    return weld.get(key);
-  });
+  const same = samePlace(plain(position));
   const normals = new Float32Array(3 * n), [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
@@ -58,24 +55,34 @@ export function* readSurface(mesh, skeleton) {
 
 // A ray in the middle plane runs along the edges there and must not slip between two triangles.
 const EDGE = 1e-6;
+// The triangles that many rays ask: a corner, two sides and the square of the longer one.
+const packs = new WeakMap(), WIDE = 10;
+function pack({ points, index }, faces) {
+  const out = new Float64Array(WIDE * faces.length);
+  packs.set(faces, out);
+  faces.forEach((f, n) => {
+    const [a, b, c] = [0, 1, 2].map(k => 3 * index.getX(f + k)), side = i => [0, 1, 2].map(k => points[i + k] - points[a + k]), sides = [side(b), side(c)];
+    out.set([...points.subarray(a, a + 3), ...sides.flat(), 1.002 * max(...sides.map(([x, y, z]) => x * x + y * y + z * z))], WIDE * n);
+  });
+  return out;
+}
+
 /** Where a ray from inside the body leaves it through one of the triangles, or null. */
-export function exit({ points, index }, faces, from, way) {
+export function exit(surface, faces, from, way) {
+  const e = packs.get(faces) ?? pack(surface, faces), long = way.lengthSq();
   let best = Infinity;
-  const e = new Float64Array(6);
-  for (const f of faces) {
-    const a = 3 * index.getX(f), b = 3 * index.getX(f + 1), c = 3 * index.getX(f + 2);
-    for (let k = 0; k < 3; k++) {
-      e[k] = points[b + k] - points[a + k];
-      e[3 + k] = points[c + k] - points[a + k];
-    }
-    const px = way.y * e[5] - way.z * e[4], py = way.z * e[3] - way.x * e[5], pz = way.x * e[4] - way.y * e[3], det = e[0] * px + e[1] * py + e[2] * pz;
+  for (let o = 0; o < e.length; o += WIDE) {
+    const x = from.x - e[o], y = from.y - e[o + 1], z = from.z - e[o + 2];
+    // Most triangles lie further off the ray than they are wide.
+    if ((y * way.z - z * way.y) ** 2 + (z * way.x - x * way.z) ** 2 + (x * way.y - y * way.x) ** 2 > e[o + 9] * long) continue;
+    const px = way.y * e[o + 8] - way.z * e[o + 7], py = way.z * e[o + 6] - way.x * e[o + 8], pz = way.x * e[o + 7] - way.y * e[o + 6], det = e[o + 3] * px + e[o + 4] * py + e[o + 5] * pz;
     // Only faces seen from behind: the ray comes from the flesh.
     if (det > -1e-14) continue;
-    const x = from.x - points[a], y = from.y - points[a + 1], z = from.z - points[a + 2], u = (x * px + y * py + z * pz) / det;
+    const u = (x * px + y * py + z * pz) / det;
     if (u < -EDGE || u > 1 + EDGE) continue;
-    const qx = y * e[2] - z * e[1], qy = z * e[0] - x * e[2], qz = x * e[1] - y * e[0], v = (way.x * qx + way.y * qy + way.z * qz) / det;
+    const qx = y * e[o + 5] - z * e[o + 4], qy = z * e[o + 3] - x * e[o + 5], qz = x * e[o + 4] - y * e[o + 3], v = (way.x * qx + way.y * qy + way.z * qz) / det;
     if (v < -EDGE || u + v > 1 + EDGE) continue;
-    const t = (e[3] * qx + e[4] * qy + e[5] * qz) / det;
+    const t = (e[o + 6] * qx + e[o + 7] * qy + e[o + 8] * qz) / det;
     if (t > 0 && t < best) best = t;
   }
   return best < Infinity ? from.clone().addScaledVector(way, best) : null;

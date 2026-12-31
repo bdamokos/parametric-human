@@ -1,4 +1,5 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
+import { placeKey } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
@@ -132,7 +133,7 @@ function bindMesh(mesh, eyes, lines, size, folded) {
   const weld = new Uint16Array(n), at = new Map();
   let welded = 0;
   for (let k = 0; k < n; k++) {
-    const key = [0, 1, 2].map(j => Math.round(base[3 * k + j] * 1e6)).join();
+    const key = placeKey(base, k);
     if (!at.has(key)) at.set(key, welded++);
     weld[k] = at.get(key);
   }
