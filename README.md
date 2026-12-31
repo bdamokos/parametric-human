@@ -191,12 +191,6 @@ A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 
 
 [Export](docs/exports.md) figures and motion as GLB, VRM 1.0, VRM animation, USDZ or BVH, with walking, sitting down, phone use and gestures baked in.
 
-## Limits
-
-- In close-ups, skin looks waxy and cloth too smooth, including in Cycles. Figures look best from the chest up or wider.
-- Fitted tops and jackets can still pinch under the arm on some overhead turns ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
-- No deaf signer has reviewed the [three manual alphabets](docs/signing.md) yet.
-
 ## Extending the library
 
 A page can [load only what it needs](docs/modules.md): the core with the features and clothes of your choice, or a crowd in 39 KB. `npx parametric-human pack` makes [smaller copies of the bases](docs/pack.md) for it.
