@@ -765,14 +765,18 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
     return found;
   };
   const twist = h * (s > 0 ? 27 : 9) * degree, reachTurn = s < 0 && more > 0 ? -k * 8 * degree : 0;
-  const elbowBone = bone('lowerarm', hand), fingerBone = bone('middle_01', hand);
+  const fingerBone = bone('middle_01', hand);
   const plan = { retreat: 1, around: .15, leave: s < 0 ? .78 : LEAVE, door, hand, leafHand, stance: { x: stop.x, z: stop.z, yaw: door.yaw + stance.yaw }, approach, walkOn, skeleton, rig, saved, lean, twist, reachTurn, world, merge, through: out(free, through).setY(tall + .12) };
   let elbowGuide;
   // During the handover and the release the wrist can give towards its
   // forearm, before the next hold needs to fix its direction again.
-  plan.wrist = t => [split && t > plan.events.onLeaf - .1 ? null : giveWay(t), split ? layFlat(t) : null].filter(Boolean);
-  const giveWay = t => {
-    const { grasp, swap, onLeaf, release } = plan.events;
+  plan.wrist = t => {
+    const { onLeaf, release } = plan.events;
+    if (!split) return [giveWay(t)].filter(Boolean);
+    return [t > onLeaf - .1 ? null : giveWay(t), layFlat(t), t > release ? giveWay(t, leafHand) : null].filter(Boolean);
+  };
+  const giveWay = (t, side = hand) => {
+    const { grasp, swap, onLeaf, release } = plan.events, wristBone = bone('hand', side), elbowBone = bone('lowerarm', side), fingerBone = bone('middle_01', side);
     const free = 1 - ease((t - grasp + .14) / .14) + ease((t - swap) / .055) * (1 - ease((t - onLeaf + .055) / .055)) + ease((t - release) / .09);
     const edge = s < 0 && !keepHandle ? ease((t - onLeaf + .055) / .055) * (1 - ease((t - release) / .09)) : 0;
     if (!free && !edge) return null;
@@ -784,13 +788,24 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
     axis.applyQuaternion(turned(wristBone.parent).invert());
     wristBone.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis, give));
     wristBone.updateWorldMatrix(false, true);
-    return { side: hand, q };
+    return { side, q };
+  };
+  // Off the leaf, the wrist keeps the bend it had on it and loses that slowly.
+  // Following the leaf any longer would turn the hand over as the arm drops.
+  const part = (wrist, share) => {
+    if (!(share > 0) || !plan.parting) return null;
+    const up = turned(wrist.parent), q = new Quaternion().slerp(plan.parting, share);
+    wrist.quaternion.premultiply(q);
+    wrist.updateWorldMatrix(false, true);
+    return { side: leafHand, q: up.clone().multiply(q).multiply(up.invert()) };
   };
   // The forearm turns and the hand pivots on the leaf as it opens. The palm
   // keeps lying on it: the last few degrees come from the wrist.
   const layFlat = t => {
     if (!panelSkin) return null;
-    const share = ease((t - plan.events.onLeaf + .24) / .18) * (1 - ease((t - plan.events.release - .06) / .3)), wrist = bone('hand', leafHand);
+    const { onLeaf, release } = plan.events, wrist = bone('hand', leafHand);
+    if (t > release) return part(wrist, 1 - ease((t - release - .06) / .3));
+    const share = ease((t - onLeaf + .24) / .18);
     if (!(share > 0)) return null;
     const leaf = world.clone().multiply(leafIn(door, plan.leaf(t).angle)), normal = new Vector3(0, 0, 1).transformDirection(leaf);
     // The hold as it was fitted, turned about the normal of the leaf to where
@@ -865,15 +880,17 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       // It arrives a little early, so that it lies still when the leaf moves on.
       const over = keepHandle ? -1 : Math.min(1, (Math.min(t, release) - swap) / (.94 * limits.transfer)), matrix = world.clone().multiply(handleIn(door, angle, over > 0 ? 0 : handle));
       const goal = over > 0 ? goOver(matrix, over) : carry(matrix), on = over > .5, hold = on ? flatly : held;
-      // Off a bar the hand goes back the way it came.
-      const backwards = s < 0 && over <= 0 && type === 'pull_bar', withdraw = backwards ? new Vector3(0, -.01, -.09).addScaledVector(held.palmNormal, -.06) : keepHandle && type !== 'pull_bar' ? new Vector3(0, -.02, -.10) : s < 0 ? new Vector3(-h * .10, -.02, .02) : new Vector3(0, 0, -.075);
-      arrive.addScaledVector(withdraw, (backwards ? ease((t - release) / .34) : plan.retreat * ease((t - release) / (s < 0 ? .55 : .3)))).applyMatrix4(leaf);
+      // Off a bar the hand goes back the way it came, as far as the shoulder is still on that side.
+      const backwards = s < 0 && over <= 0 && type === 'pull_bar' ? 1 - (plan.beyond ?? 0) : 0, left = t - release;
+      const withdraw = keepHandle && type !== 'pull_bar' ? new Vector3(0, -.02, -.10) : s < 0 ? new Vector3(-h * .10, -.02, .02) : new Vector3(0, 0, -.075);
+      arrive.addScaledVector(withdraw, (1 - backwards) * plan.retreat * ease(left / (s < 0 ? .55 : .3)))
+        .addScaledVector(new Vector3(0, -.01, -.09).addScaledVector(held.palmNormal, -.06), backwards * ease(left / .34)).applyMatrix4(leaf);
       const fingers = on ? ease((over - .52) / .48) : shaped(t) * (1 - ease(over / .46));
       const contact = 1 - ease(over / .15) + ease((over - .85) / .15);
       const position = goal.position.add(arrive);
       const reaches = s < 0 && (door.width < .9 || type === 'lever' || more >= 14);
       const shoulder = reaches ? { protract: (type === 'lever' ? 13 : 8) * weight * ease((position.distanceTo(at(shoulderBone)) / length - .83) / .17) } : undefined;
-      return { [hand]: { position, fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, shoulder, weight, grasp: { ...hold.grasp, amount: fingers * (backwards ? 1 - .55 * ease((t - release) / .2) - .45 * ease((t - release - .3) / .3) : 1 - ease((t - release) / (s < 0 ? .35 : .16))) },
+      return { [hand]: { position, fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, shoulder, weight, grasp: { ...hold.grasp, amount: fingers * (1 - backwards * (.55 * ease(left / .2) + .45 * ease((left - .3) / .3)) - (1 - backwards) * ease(left / (s < 0 ? .35 : .16))) },
         elbowPole: plan.elbow(t, goal), contact, holdOrientation: true } };
     };
     plan.elbow = (t, { position }, side = hand) => {
@@ -1136,10 +1153,25 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
         const x = -h * (door.width - .04 * j), a = new Vector3(x, 0, door.thickness / 2).applyMatrix4(matrix);
         return { a, end: a.clone().addScaledVector(Y, door.height), radius: door.thickness / 2 };
       });
-      return solveHandChain(skeleton, hand, { ...plan.targets(t)[hand], grasp: undefined, weight: 1 }, { ...upright, capsules }).elbow;
+      try {
+        return solveHandChain(skeleton, hand, { ...plan.targets(t)[hand], grasp: undefined, weight: 1 }, { ...upright, capsules }).elbow;
+      } catch (error) {
+        // The edge passes too close to the shoulder for a way of its own. The
+        // elbow stays where it was, and the clearance below judges that.
+        if (!(error instanceof RangeError)) throw error;
+        return null;
+      }
     });
-    elbowGuide = { from, to, step, points };
+    const first = points.find(Boolean);
+    if (first) points.forEach((point, i) => { points[i] = point ?? points[i - 1] ?? first; });
+    elbowGuide = first && { from, to, step, points };
   };
+  // Who has gone round the free edge of a pull by then cannot draw the hand back
+  // to the side it came from. It slips off past the edge.
+  if (s < 0) {
+    poseBody(plan, events.release);
+    plan.beyond = ease(.5 + at(shoulderBone).applyMatrix4(world.clone().multiply(leafIn(door, plan.leaf(events.release).angle)).invert()).z / .1);
+  }
   let kept;
   for (const [retreat, around] of s < 0 ? [[1.5, .15], [1.5, .23], [2.6, .19], [1, .10], [3.5, .26], [1.5, .30]]
     : [[1, .10], [1.7, .17], [2.7, .24], [1.3, .055], [3.6, .10], [.4, .10]]) {
@@ -1147,6 +1179,12 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
     elbowGuide = undefined;
     if (kept) guideElbow();
     const arm = planArmMotion(skeleton, plan.targets, { ...upright, from: Math.max(0, reach - .1), to: late, pose: t => poseBody(plan, t) });
+    if (split && panelSkin) {
+      poseBody(plan, events.release);
+      arm.solve(events.release);
+      const { q } = layFlat(events.release), up = turned(bone('lowerarm', leafHand));
+      plan.parting = up.clone().invert().multiply(q).multiply(up);
+    }
     let air = Infinity, drift = 0, hurry = 0, highElbow = 0, thinAt, nearest, before;
     for (let t = reach; t < late + .4; t += STEP / 2) {
       poseBody(plan, t);
