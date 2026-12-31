@@ -81,7 +81,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
   const mouthZ = lipZ - 8;
   // The red of the lower lip ends 1.6 times as far down as its fullest point. Under
   // a full lip the skin is as thin as under any other, so the pull stops at 8.5 mm.
-  const lowerRed = min(8.5, 1.6 * max(2, mouthY - lowerY));
+  // A man's lower lip loses less than his upper one, and rolls in closer to the line between them.
+  const lowerRed = min(8.5, 1.75 * max(2, mouthY - lowerY) * (a.lowerRed / a.upperRed || 1));
   // The cheek behind the smile fold flattens out round the corner of the mouth, the fold below the corner ends on the jaw.
   const size = (smile.find(p => p[1] < mouthY - 3) ?? smile.at(-1))[2], long = corner.at(-1)[2];
   const { hollow, sag, clock, hood, bags, wasted, slack } = a;
