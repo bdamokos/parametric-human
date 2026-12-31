@@ -60,6 +60,15 @@ function beyond(r, wide) {
   return [x * out, Math.sign(y) * Math.max(0, Math.abs(y) - wide[1]), z * out];
 }
 
+// What goes too far in a step is held back at once. What was too far already comes back at no more than so many radians or metres
+// a second, or it would shoot out. Tells which share of it to take back now.
+const EASES = { turns: 1.5, parts: .4 };
+function late(own, far, much) {
+  const leaves = Math.min(far, Math.max(0, (own.far ?? Infinity) - much));
+  own.far = leaves;
+  return far > leaves ? 1 - leaves / far : 0;
+}
+
 // `floor(x, z, y)` gives { height, normal } below a point, `pairs` are [{ a, b, from, to, radius }], limbs that don't pass through each other:
 // each a line from `from[k]` to `to[k]` in the body, and how far the two lines stay apart.
 export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81, rub = .6 }) {
@@ -77,15 +86,15 @@ export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81
     for (const j of joints) {
       const { a, b, at, centre, wide, goal, firm, strong } = j;
       if (goal && firm > 0) twist(a, b, turn(a.q, angles(times(times(inverse(a.q), b.q), inverse(goal)))), 1 / (firm * h * h), strong * h * h);
-      const lies = times(a.q, centre), over = beyond(times(inverse(lies), b.q), wide);
-      if (over[0] || over[1] || over[2]) twist(a, b, turn(lies, over));
+      const lies = times(a.q, centre), over = beyond(times(inverse(lies), b.q), wide), share = late(j, length(over), EASES.turns * h);
+      if (share) twist(a, b, turn(lies, over).map(x => x * share));
       const ra = turn(a.q, at[0]), rb = turn(b.q, at[1]);
       join(a, ra, b, rb, add(add(a.p, ra), add(b.p, rb), -1));
     }
-    for (const { a, b, from, to, radius } of pairs) {
-      const [p, q] = [a, b].map((body, k) => [from[k], to[k]].map(x => add(body.p, turn(body.q, x)))), near = closest(p, q), by = add(near[0], near[1], -1), c = length(by);
-      if (c >= radius || c < 1e-6) continue;
-      join(a, add(near[0], a.p, -1), b, add(near[1], b.p, -1), by.map(x => x * (1 - radius / c)));
+    for (const pair of pairs) {
+      const { a, b, from, to, radius } = pair;
+      const [p, q] = [a, b].map((body, k) => [from[k], to[k]].map(x => add(body.p, turn(body.q, x)))), near = closest(p, q), by = add(near[0], near[1], -1), c = length(by), share = c > 1e-6 && late(pair, Math.max(0, radius - c), EASES.parts * h);
+      if (share) join(a, add(near[0], a.p, -1), b, add(near[1], b.p, -1), by.map(x => x * share * (1 - radius / c)));
     }
     if (floor) for (const b of bodies) for (const [k, point] of b.points.entries()) {
       let r = turn(b.q, point), at = add(b.p, r);
