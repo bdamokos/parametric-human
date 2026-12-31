@@ -34,6 +34,8 @@ On an assembled figure the solver reads the sole of the shoe or bare foot the fi
 | `behind` | m | 0.22 | How far the load lies behind the hips. A load in front is negative, such as −0.22 for a baby on the chest |
 | `above` | m | 0.3 | How far it lies above the hips |
 
+For the whole change of a walk, with shorter steps, the turn of the pelvis, the shoulders and the swing of each arm, take `carriedLoad` from `parametric-human/solvers/carrying`. [Walk with a load](carrying.md) describes it for backpacks, shoulder and crossbody bags, cases, totes and boxes, and closes the hands round them.
+
 An array holds several loads. A [mood](#moods) that bends the trunk the same way shares its lean with the load: somebody tired under a pack of 30 % leans about 20°, less than the two leans added up.
 
 ## Running on the level

@@ -365,6 +365,13 @@ function frameAt(rig, plan, time) {
   // Hitch the hip on the higher tread, reaching down with the lower one.
   if (p.ground?.stair) p.drop = (1 - p.ground.stair) * p.drop + degree * p.ground.list;
   p.wary = underWay(plan, time);
+  const { bearing } = plan;
+  if (bearing) {
+    // Whoever holds the load through the whole plan also stands with it.
+    p.laden = bearing.always ? 1 : p.wary;
+    p.drop += p.laden * bearing.hitch;
+    p.sway += p.laden * bearing.shift * plan.legLength;
+  }
   const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0) - p.gait.tip * p.wary);
   const orient = face(pelvisYaw).multiply(rotation(Z, p.drop)).multiply(rotation(X, tilt));
   if (plan.gravity) orient.premultiply(gravityLean(plan.gravity));
@@ -574,10 +581,12 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   const free = 1 + 1.1 * edge, turn = free * (p.chest ?? p.twist);
   const { wary } = p, bent = p.gait.lean * wary, guard = p.gait.guard * wary, held = key => p.gait[key] * wary * degree;
   // What is carried leans the trunk in the same way. The arms still hang down.
-  const borne = SPINE * (plan.carriedLean ?? 0) * wary;
+  const { bearing } = plan, { laden = wary } = p, borne = SPINE * (plan.carriedLean ?? 0) * laden;
+  // A load at one side also tips it the other way, most over the far leg.
+  const list = bearing ? laden * bearing.list : 0, rock = bearing ? laden * bearing.rock * (p.over ?? 0) : 0;
   const chestYaw = p.facing.chest + degree * (p.gait.thorax * turn * (1 - (p.ground?.stair ?? 0)) + (p.ground?.turn ?? 0));
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
-  const chest = face(chestYaw).multiply(rotation(Z, lean))
+  const chest = face(chestYaw).multiply(rotation(Z, lean * (bearing ? 1 + laden * (bearing.steady - 1) : 1) + list - rock))
     .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (bent + (p.ground?.lean ?? 0)) + borne));
   if (plan.gravity) chest.premultiply(gravityLean(plan.gravity));
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(chest, (i + 1) / rig.spine.length)));
@@ -593,13 +602,15 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   const girdle = shoulderGirdle(skeleton).controls;
   for (const side of sides) {
     if (plan.armSwing === false || plan.armSwing[side] === false) continue;
-    const arm = rig[side], dir = sign(side);
+    const arm = rig[side], dir = sign(side), own = bearing?.[side], less = own ? 1 + laden * (own.swing - 1) : 1;
     // Braking throws both arms a little forward.
-    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry;
+    const angle = less * (dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry);
     const folded = Math.min(1, held('fold') / (30 * degree)), upright = .8 * borne * (1 - folded);
-    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck'))).multiply(rotation(X, hang.back - angle - upright - forward))
+    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck') + (own ? laden * own.out : 0)) - .8 * list).multiply(rotation(X, hang.back - angle - upright - forward))
       .multiply(rotation(Y, -dir * (hang.roll + held('fold'))));
-    const flex = rotation(X, -hang.flex - held('bend') - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace);
+    // Weight in the hand pulls the elbow straight.
+    const straight = own ? 1 - laden * own.straight : 1;
+    const flex = rotation(X, -straight * (hang.flex + held('bend') + .35 * guard + less * (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace));
     let forward = 0;
     if (folded > 0) {
       const [a, b] = [[arm.arm, arm.forearm], [arm.forearm, arm.hand]].map(([from, to]) => to.b.getWorldPosition(new Vector3()).distanceTo(from.b.getWorldPosition(new Vector3())));
@@ -609,8 +620,8 @@ function poseUpper(skeleton, rig, plan, p, orient) {
       }, frontOf(skeleton, rig) + HAND * rig.scale);
     }
     const frame = chest.clone().multiply(upper(forward));
-    const { lift = 0, protract = 0, ...own } = girdle[side[0]];
-    carryArm(skeleton, side, arm.arm, frame, { ...own, lift: lift + p.gait.lift * wary, protract: protract + p.gait.round * wary });
+    const { lift = 0, protract = 0, ...rest } = girdle[side[0]];
+    carryArm(skeleton, side, arm.arm, frame, { ...rest, lift: lift + p.gait.lift * wary + (own ? laden * own.lift : 0), protract: protract + p.gait.round * wary + (own ? laden * own.protract : 0) });
     // The elbow gives a little more on the forward swing. The hand trails.
     frame.multiply(flex).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
@@ -659,10 +670,12 @@ export function sampleWalk(plan, t, breadth = .6) {
     feet[side] = { x: position.x, z: position.z, yaw, swing };
   }
   if (step) carryOver(plainRig(plan), plan, p, p.center);
+  if (plan.bearing) p.sway += (plan.bearing.always ? 1 : underWay(plan, time)) * plan.bearing.shift * plan.legLength;
   const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
-  const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
+  const { bearing } = plan, laden = bearing ? bearing.always ? 1 : underWay(plan, time) : 0, less = dir => bearing ? 1 + laden * (bearing[dir > 0 ? 'left' : 'right'].swing - 1) : 1;
+  const arm = dir => less(dir) * (dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry);
   const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace + p.gait.bend * degree;
-  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean) + (plan.carriedLean ?? 0) * underWay(plan, time), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
+  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean) + (plan.carriedLean ?? 0) * (bearing ? laden : underWay(plan, time)), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
     chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
     swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
 }

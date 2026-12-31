@@ -1,0 +1,158 @@
+// A load changes the whole walk, by published measurements, and what is in a hand
+// stays in it, plumb and clear of the legs.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { carriedLoad, evaluateCarrying, planCarrying } from 'parametric-human/solvers/carrying';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = bone => bone.getWorldPosition(new Vector3()), deg = 180 / Math.PI, targetPos = { x: 0, z: 9 };
+const folder = process.env.HUMAN_BASES, wardrobe = ['basic_top', 'trousers', 'shoes'], people = {
+  'stand-in': () => assembleHuman(syntheticHuman(), { level: 'crowd' }),
+  ...folder && Object.fromEntries(['female', 'male'].map(sex => [sex, async () => assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live', wardrobe })])),
+};
+
+// One stride in the middle of a walk, in degrees: how far the left side of the
+// pelvis is up, how far trunk and pelvis lean and turn, and where the arms swing.
+function stride(human, loads) {
+  const { skeleton, bones } = human;
+  human.setPose({});
+  const plan = planFootsteps({ skeleton, targetPos, variability: 0, ...loads && { carrying: carriedLoad(loads) } }), i = plan.steps.findIndex(({ side, start }) => side === 'left' && start > .35 * plan.duration), [a, b] = [plan.steps[i], plan.steps[i + 2]];
+  const rows = Array.from({ length: 48 }, (_, n) => {
+    const t = a.start + (b.start - a.start) * n / 48;
+    evaluateLocomotionPose(skeleton, plan, t);
+    const [hips, shoulders] = ['thigh_', 'upperarm_'].map(name => [at(bones[name + 'l']), at(bones[name + 'r'])]), across = hips[0].clone().sub(hips[1]);
+    const up = shoulders[0].clone().add(shoulders[1]).sub(hips[0]).sub(hips[1]), arm = side => { const d = at(bones['lowerarm_' + side]).sub(at(bones['upperarm_' + side])); return Math.atan2(d.z, -d.y) * deg; };
+    // The first half of this stride stands on the right leg.
+    return { over: n < 24 ? 'right' : 'left', left: Math.atan2(across.y, Math.hypot(across.x, across.z)) * deg, turn: Math.atan2(-across.z, across.x) * deg, aside: Math.atan2(up.x, up.y) * deg, chest: Math.atan2(shoulders[0].y - shoulders[1].y, shoulders[0].x - shoulders[1].x) * deg, ahead: Math.atan2(up.z, up.y) * deg, arms: { left: arm('l'), right: arm('r') } };
+  });
+  const range = read => { const all = rows.map(read); return Math.max(...all) - Math.min(...all); };
+  const mean = read => rows.reduce((sum, row) => sum + read(row), 0) / rows.length;
+  const over = side => rows.filter(row => row.over === side);
+  return { plan, rows, over, turn: range(row => row.turn) / 2, rocks: range(row => row.chest), ahead: mean(row => row.ahead), swing: side => range(row => row.arms[side]), aside: mean(row => row.aside), stance: 1 - (a.land - a.lift) / (b.start - a.start) };
+}
+
+for (const [who, make] of Object.entries(people)) test(`a load at one side holds up the hip next to it and tips the trunk away, ${who}`, async () => {
+  const human = await make(), free = stride(human), left = stride(human, { as: 'hand', side: 'left', share: .175 }), right = stride(human, { as: 'hand', side: 'right', share: .175 });
+  // Graber et al. 2021, with 15 to 20 % of body mass in one hand. Over the other
+  // leg the pelvis dropped 1.2 instead of 3.3 degrees towards the weight and the
+  // trunk leaned 3.6 instead of 1.4 away. Over the near leg neither pelvis nor
+  // trunk came down further.
+  const drop = ({ over }, stance) => Math.max(...over(stance).map(({ left }) => stance === 'right' ? -left : left));
+  assert.ok(Math.abs(drop(left, 'right') / drop(free, 'right') - 1.2 / 3.3) < .2, 'the pelvis drops towards the weight by ' + drop(left, 'right'));
+  assert.ok(Math.abs(drop(left, 'left') - drop(free, 'left')) < .5, 'the other side of the pelvis moves by ' + (drop(left, 'left') - drop(free, 'left')));
+  const lean = ({ over }, stance) => over(stance).reduce((most, { aside }) => Math.min(most, aside), Infinity);
+  const more = lean(free, 'right') - lean(left, 'right');
+  assert.ok(more > 1.4 && more < 3.2, 'the trunk leans away by ' + more);
+  assert.ok(left.swing('left') < .55 * free.swing('left') && left.swing('right') > .85 * free.swing('right'), 'the loaded arm swings');
+  // A load on the right is the mirror image.
+  assert.ok(Math.abs(left.aside + right.aside - 2 * free.aside) < .15 && Math.abs(left.turn - right.turn) < .15, 'left and right differ');
+  human.dispose();
+});
+
+for (const [who, make] of Object.entries(people)) test(`the pelvis turns less under a load and both feet stay down longer, ${who}`, async () => {
+  const human = await make(), free = stride(human);
+  // Share of the free rotation at 15 % of body mass: Hyung et al. 2016, table 2.
+  for (const [as, share] of [['backpack', 4.15 / 5.25], ['shoulder', 3.98 / 5.25], ['crossbody', 4.08 / 5.25], ['hand', 4.82 / 5.25]]) {
+    const own = stride(human, { as, share: .15 });
+    assert.ok(Math.abs(own.turn / free.turn - share) < .06, `${as}: the pelvis turns ${own.turn / free.turn} of its usual way instead of ${share}`);
+  }
+  // Middleton et al. 2022: the stance grows by about one per cent of the stride for each 20 % of body mass, and the pace hardly falls.
+  const heavy = stride(human, { as: 'backpack', share: .4 });
+  assert.ok(Math.abs(heavy.stance - free.stance - .02) < .006, 'stance grows by ' + (heavy.stance - free.stance));
+  assert.ok(Math.abs(heavy.plan.speed / free.plan.speed - .97) < .015 && heavy.plan.preferred < .98 * free.plan.preferred, 'pace and step');
+  // Lim and D'Souza 2020: with 9 to 14 kg shared by both hands the chest rocks
+  // from side to side by 3.8 instead of 5.6 degrees.
+  const pair = stride(human, ['left', 'right'].map(side => ({ as: 'hand', side, share: .1 }))), rocks = pair.rocks / free.rocks;
+  assert.ok(rocks > .55 && rocks < .85 && Math.abs(pair.aside - free.aside) < .05, `the chest rocks by ${rocks} of its usual way`);
+  human.dispose();
+});
+
+test('a load that only has a weight still moves neither feet nor arms', () => {
+  // The table must stay out of plans that do not ask for it.
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), plan = carrying => planFootsteps({ skeleton: human.skeleton, targetPos, ...carrying && { carrying } }), free = plan(), plain = plan([{ share: .2 }, { share: .05, behind: -.2 }]);
+  assert.deepEqual(plain.steps.map(({ start, land }) => [start, land]), free.steps.map(({ start, land }) => [start, land]));
+  assert.equal(plain.bearing, undefined);
+  for (const wrong of [{ as: 'hat', share: .1 }, { as: 'hand', share: 2 }, { as: 'hand', share: .1, side: 'both' }, { as: 'hand', shares: .1 }]) assert.throws(() => carriedLoad(wrong), RangeError);
+  assert.throws(() => planCarrying({ skeleton: human.skeleton, targetPos, loads: [{ as: 'box', share: .1 }, { as: 'hand', share: .1 }] }), /both hands/);
+  human.dispose();
+});
+
+// The deepest that skin or clothes go into the thing, in metres.
+function inside(human, { position, quaternion, thing: { size: [length, height, thick], grip } }) {
+  const back = quaternion.clone().invert(), p = new Vector3();
+  let most = 0;
+  human.root.updateMatrixWorld(true);
+  for (const mesh of human.lod[0]) {
+    if (!mesh.skeleton) continue;
+    const { position: points, skinIndex, skinWeight } = mesh.geometry.attributes, arms = mesh.skeleton.bones.map(({ name }) => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name));
+    for (let i = 0; i < points.count; i++) {
+      if (arms[skinIndex.getX(i)] && skinWeight.getX(i) > .3) continue;
+      mesh.getVertexPosition(i, p);
+      mesh.localToWorld(p).sub(position).applyQuaternion(back);
+      // The edges are round.
+      const depth = Math.min(thick / 2 - Math.abs(p.x), length / 2 - .02 - Math.abs(p.z), p.y + grip + height, -grip - .02 - p.y);
+      if (depth > most) most = depth;
+    }
+  }
+  return most;
+}
+
+for (const [who, make] of Object.entries(people)) test(`a case and a tote hang plumb from closed hands, clear of legs and floor, ${who}`, async () => {
+  const human = await make(), { skeleton, bones } = human;
+  human.setPose({});
+  const plan = planCarrying({ skeleton, targetPos: { x: 0, z: 4 }, loads: [{ as: 'hand', side: 'left', share: .15 }, { as: 'hand', side: 'right', share: .05, item: 'tote' }] });
+  const local = {};
+  for (let i = 0; i <= 40; i++) {
+    const t = plan.duration * i / 40, { things, feet } = evaluateCarrying(skeleton, plan, t), floor = Math.min(...['left', 'right'].map(side => feet[side].ankle.y - plan.rig[side].height));
+    for (const own of things) {
+      const { side, position, quaternion, thing: { size, grip } } = own, hand = bones['hand_' + side[0]], up = new Vector3(0, 1, 0).applyQuaternion(quaternion);
+      assert.ok(up.y > Math.cos(12 / deg), 'the ' + side + ' one tips over at ' + t);
+      assert.ok(position.y - grip - size[1] > floor + .05, 'the ' + side + ' one drags at ' + t);
+      const deep = inside(human, own);
+      assert.ok(deep < .012, `the ${side} one goes ${deep} m into the leg at ${t}`);
+      // The handle does not slip in the hand.
+      const held = hand.worldToLocal(position.clone());
+      local[side] ??= held.clone();
+      assert.ok(held.distanceTo(local[side]) < 1e-6, 'the handle slips at ' + t);
+      const flex = at(bones['lowerarm_' + side[0]]).sub(at(bones['upperarm_' + side[0]])).angleTo(at(hand).sub(at(bones['lowerarm_' + side[0]]))) * deg;
+      if (side === 'left') assert.ok(flex < 9, 'the elbow under the case bends by ' + flex);
+    }
+  }
+  human.dispose();
+});
+
+for (const [who, make] of Object.entries(people)) test(`the feet stay where the plan puts them under heavy loads, ${who}`, async () => {
+  // Hips that go too far over one leg would pull the other foot along the floor.
+  const human = await make(), { skeleton, bones } = human;
+  for (const loads of [[{ as: 'hand', side: 'left', share: .35 }], [{ as: 'backpack', share: .4 }, { as: 'shoulder', side: 'right', share: .15 }]]) {
+    human.setPose({});
+    const plan = planCarrying({ skeleton, targetPos: { x: -1, z: 4 }, loads });
+    for (let i = 0; i <= 150; i++) {
+      const { feet, time } = evaluateCarrying(skeleton, plan, plan.duration * i / 150);
+      for (const side of ['left', 'right']) {
+        const off = at(bones['foot_' + side[0]]).distanceTo(feet[side].ankle);
+        assert.ok(off < 1e-3, `the ${side} foot is ${off} m from its place at ${time}`);
+      }
+    }
+  }
+  human.dispose();
+});
+
+test('a box stays level before the chest, in both palms', async () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { skeleton, bones } = human;
+  const plan = planCarrying({ skeleton, targetPos: { x: 0, z: 4 }, loads: { as: 'box', share: .15 } });
+  for (let i = 0; i <= 30; i++) {
+    const { box } = evaluateCarrying(skeleton, plan, plan.duration * i / 30), back = box.quaternion.clone().invert();
+    for (const [side, k] of [['left', 1], ['right', -1]]) {
+      const hand = at(bones['hand_' + side[0]]).sub(box.position).applyQuaternion(back);
+      assert.ok(k * hand.x > .5 * box.size.x - .005 && k * hand.x < .5 * box.size.x + .06 && Math.abs(hand.y) < .5 * box.size.y, side + ' hand leaves the box: ' + hand.toArray());
+    }
+    assert.ok(new Vector3(0, 1, 0).applyQuaternion(box.quaternion).y > .9999, 'the box tips');
+  }
+  human.dispose();
+});
