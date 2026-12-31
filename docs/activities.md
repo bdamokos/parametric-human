@@ -158,7 +158,7 @@ function rideInASkirt(seconds) {
 - The air goes along with the rider, so nothing flutters and nothing is blown back.
 - Preparing takes about 15 to 30 seconds for getting on and five seconds of a ride, and about half as long again with a coat over a skirt. `prepareClothOver` leaves most of that to a worker. A picture then costs 40 to 80 ms of script, with a coat over a skirt 150 ms, so for a ride in real time record the movement, or ride in trousers.
 - As the leg swings over the saddle, the hem slips over its edge, and for a picture or two a corner of the saddle may show through.
-- Known limit: an open coat over a full skirt does not stay cleanly outside it, and the skirt shows through its back in patches while the person moves. Close the coat or take trousers or a narrow skirt.
+- Known limit: under an open coat, a full skirt shows through the back in patches while the person moves.
 
 Not every skirt is made for a bicycle, and people do something about it that this does not do for you:
 
