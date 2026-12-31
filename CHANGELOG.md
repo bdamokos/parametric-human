@@ -21,7 +21,7 @@ Everyday life:
 - [Everyday props](docs/everyday.md) with hand grips: an insulated flask, a coffee cup, a laptop and a hardback notebook with a pen. Standing adults carry a [camera, yoga mat or shopping basket](docs/street.md).
 - [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
 - [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip.
-- In a [crowd](docs/crowd.md), coats open below the last button in a stride, a loose shirt under an open coat stays free of dark patches, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
+- In a [crowd](docs/crowd.md), coats open below the last button in a stride, the clothes below show between the fronts of an open coat, a loose shirt under an open coat stays free of dark patches, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
 
 Walking and movement:
 
