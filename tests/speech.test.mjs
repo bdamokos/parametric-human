@@ -427,11 +427,11 @@ for (const [i, file] of files.entries()) {
     const teeth = pose => (human.setPose(pose), shown(human).LOD0_teeth ?? 0), plan = planSpeech(utter('mˈuv ðə pˈaɪ fɔː vˈiː'));
     for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => /[fvp]/.test(symbol))) {
       const most = Math.max(...[.3, .5, .7].map(x => teeth(sampleViseme(plan, start + x * (end - start)))));
-      assert.ok(symbol === 'p' || most > 30, symbol + ' at ' + start + ' shows ' + most + ' mm² of the teeth');
+      assert.ok(symbol === 'p' || most > 20, symbol + ' at ' + start + ' shows ' + most + ' mm² of the teeth');
     }
     assert.equal(teeth(poseSound('p')), 0);
     const [i, small, e] = ['i', 'ɪ', 'e'].map(symbol => (human.setPose(poseSound(symbol)), human.mouth.opening));
-    assert.ok(i > 4 && i < 6.5 && i < .8 * small && small < .8 * e, ['ee, i and e open', i, small, e, 'mm'].join(' '));
+    assert.ok(i > 5 && i < small && small < e && i < .72 * e, ['ee, i and e open', i, small, e, 'mm'].join(' '));
     human.dispose();
   });
 

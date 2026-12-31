@@ -67,7 +67,7 @@ function vowelShape([open, back, round], careful) {
     // running speech they come forward little at the back, and more at the front,
     // where lips alone part y from i. In i the jaw is as high as in u, behind spread lips.
     jaw: [.05 + .33 * open * (1 - .25 * round) + .03 * round + (.03 + .16 * open) * spread],
-    lips: [.5 * spread, .2 + .1 * spread - .15 * round, .06 + (.18 + .35 * open) * spread + .16 * open * (1 - round) - .06 * round, 0],
+    lips: [.5 * spread, .2 + .1 * spread - .15 * round, .06 + (.13 + .35 * open) * spread + .16 * open * (1 - round) - .06 * round, 0],
     // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
     round: mix([(.6 - .2 * back) * (1 - .5 * open), .12 + .2 * open, .1 + .15 * open], [.85 - .15 * open, .25 + .15 * open, .2 - .2 * open], careful + (1 - careful) * EVERYDAY * (1 - .3 * open)).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
