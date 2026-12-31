@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Bone, Object3D, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
-import { evaluateFall, planFall } from 'parametric-human/solvers/fall';
+import { evaluateFall, planFall, sampleFall } from 'parametric-human/solvers/fall';
 import { evaluateGetUp, planGetUp, sampleGetUp } from 'parametric-human/solvers/get-up';
 import { readObstacles } from 'parametric-human/solvers/obstacles';
 import { planBalanceRecovery } from 'parametric-human/solvers/recovery';
@@ -58,6 +58,20 @@ test('the way up begins as the fall ends, ends as the walk begins, and reads the
 });
 
 // The faults: somebody who gets up through the wall they fell against, and one who is slower when young.
+// setPose() refuses an alarm or a blink that is no number, and a face that freezes at the start of a fall jumps.
+test('the face can follow from the first step to the stand', () => {
+  const plan = plans.back; let last;
+  for (let t = 0; t <= plan.duration + .5; t += 1 / 30) {
+    const told = sampleGetUp(plan, t), { alarm, blink } = told;
+    human.setPose({ morphs: { blink: Math.max(blink, .4 * alarm) } });
+    assert.ok(alarm >= 0 && alarm <= 1 && blink === 0, JSON.stringify(told));
+    assert.equal(sampleFall(plan.before, Math.min(t, plan.from)).alarm >= alarm, true);
+    if (last !== undefined) assert.ok(Math.abs(alarm - last) < .4, `the alarm jumps from ${last} to ${alarm} at ${t}`);
+    last = alarm;
+  }
+  assert.equal(last, 0);
+});
+
 test('beside a wall one gets up clear of it, and older people take longer', () => {
   const wall = .9, beside = planGetUp({ skeleton, from: down([900, 0], { obstacles: readObstacles([{ from: { x: wall, z: -3 }, to: { x: wall, z: 14 } }]) }) });
   for (let t = beside.from; t <= beside.duration; t += 1 / 30) for (const [bone, q] of Object.entries(show(beside, t))) if (q.isVector3) assert.ok(q.x < wall + .01, `${bone} is ${q.x - wall} m in the wall after ${t - beside.from} s`);

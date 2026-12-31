@@ -5,7 +5,7 @@ import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, reachLeg, RUB, slerp, turned, unit, UP, X, Y } from './fall-body.mjs';
-import { evaluateFall } from './fall.mjs';
+import { evaluateFall, sampleFall } from './fall.mjs';
 import { clamp, degree, sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
 import { giveBack, lend } from './loan.mjs';
@@ -24,6 +24,8 @@ const FIRM = 25;
 const MOST = { goes: 4, turns: 14 };
 // The mean over so many seconds to each side, of the draft and of the way that the body then takes.
 const EVEN = .045, SOFT = .03;
+// Seconds in which the eyes of somebody who slept open, and in which the fright of a fall goes.
+const WAKES = .8;
 // The steepest floor that somebody gets up on.
 const STEEP = .25;
 const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], ['leg_' + s, ['foot_' + s]]]);
@@ -276,10 +278,12 @@ function follow({ list, of, joints, ...rest }, way, { floor }) {
   return evened(frames, SOFT * HZ);
 }
 
-/** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands'. */
+/** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands',
+ * the `alarm` of the fall as it fades, and `blink`, 1 to 0, how far the eyes of somebody who slept are still shut. */
 export function sampleGetUp(plan, t) {
   const { start, over = start, fours, step, kneel, push, stand } = plan.times;
-  return { time: clamp(t, 0, plan.duration), phase: t < start ? 'lies' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
+  const { before, from } = plan, woken = ease((t - from) / WAKES);
+  return { time: clamp(t, 0, plan.duration), alarm: before ? sampleFall(before, Math.min(t, from)).alarm * (1 - woken) : 0, blink: before ? 0 : 1 - woken, phase: t < start ? 'lies' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
 }
 
 /** Poses the skeleton at time t: the fall, if there is one, how the body lies, and how it gets up to the first moment of a walk from `plan.stand`. */
@@ -288,7 +292,7 @@ export function evaluateGetUp(skeleton, plan, t) {
   adultParents(skeleton.bones[0], 'Getting up from the floor');
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
-  if (plan.before && t < plan.from) return { ...evaluateFall(skeleton, plan.before, t), phase: 'lies' };
+  if (plan.before && t < plan.from) return { ...evaluateFall(skeleton, plan.before, t), ...sampleGetUp(plan, t) };
   // The arms are the solver's by the time the trunk moves: hanging on the chest as they lay, they would dip into the floor.
   const time = clamp(t, plan.from, plan.duration) - plan.from, { start, stand } = plan.times, rests = Math.min(.6, start - plan.from), sets = ease((time - start + plan.from + rests) / Math.max(.3, rests)), last = ease((time + plan.from - stand + .55) / .75);
   giveBack(skeleton);

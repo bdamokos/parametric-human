@@ -4,6 +4,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { adultParents } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
+import { evaluateCarrying } from './carrying.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { poseWalk } from './footstep-pose.mjs';
 import { handModel } from '../shared/hand-model.mjs';
@@ -79,13 +80,13 @@ function readEvent(event, L) {
 // Only adults lose their balance here. Anybody may wait.
 const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')) adultParents(skeleton.bones[0], 'Losing the balance'); };
 
-// `route` is the result of planFootsteps() for this skeleton. `events` happen at
+// `route` is the result of planFootsteps() for this skeleton, or of planCarrying(). `events` happen at
 // the second `at`: { type: 'trip', way }, a toe catches, { type: 'slip', friction },
 // the next heel slides, and { type: 'push', force, seconds, height } with newtons
 // to the left (x) and ahead (z) of the walker. `person` is { mass, strength }. `obstacles` are walls, rails and
 // furniture close by, from readObstacles() in obstacles.mjs.
 export function planBalanceRecovery(options) {
-  const { skeleton, route, events, person, obstacles: room, seed = 0 } = options;
+  const { skeleton, events, person, obstacles: room, seed = 0 } = options, carries = options.route?.held && options.route, route = carries ? carries.walk : options.route;
   expectOptions(options, ['skeleton', 'route', 'events', 'person', 'obstacles', 'seed'], 'option for a recovery');
   if (!route?.steps?.length || !route.knots && !(route.kind === 'run' && typeof route.gait === 'function')) throw new TypeError('Expected the route of somebody who walks, such as planFootsteps() returns');
   if (room !== undefined && typeof room?.clearFoot !== 'function') throw new TypeError("Expected obstacles as readObstacles([...]) gives them: import it from 'parametric-human/solvers/obstacles'");
@@ -100,7 +101,9 @@ export function planBalanceRecovery(options) {
   // How this person stands at the end of the walk.
   const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
   walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
-  const asked = { walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker?.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room?.arms(skeleton, rig, GIVE * L), busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) };
+  // An arm that the walk leaves alone holds something, and keeps it. So does one with a case.
+  const busy = sides.filter(side => !swings(route, side) || carries?.held.some(own => own.side === side));
+  const asked = { walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker?.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room?.arms(skeleton, rig, GIVE * L), busy, loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) };
   // Reading a run poses the figure.
   const restore = () => { if (before) { for (const [b, p, q] of before) { b.position.copy(p); b.quaternion.copy(q); } skeleton.bones[0].updateWorldMatrix(true, true); } };
   try {
@@ -115,7 +118,7 @@ export function planBalanceRecovery(options) {
 
   function drawUp({ out, ...found }) {
     const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
-    const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: room?.tell(found.hands, route.ground) ?? [], end: { x: found.end[0], z: found.end[1] } };
+    const plan = { route, carries, busy, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: room?.tell(found.hands, route.ground) ?? [], end: { x: found.end[0], z: found.end[1] } };
     plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
     plan.waits = found.events.filter(e => e.quiet).flatMap(({ i, quiet }) => quiet.map((stands, k) => ({ stands, looks: events[i].looks !== false, seed: seed + i + 100 * k })));
     if (route.ground) climbs(plan, skeleton, rig);
@@ -383,6 +386,11 @@ export function sampleBalanceRecovery(plan, t) {
 export function evaluateBalanceRecovery(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   grownUp(skeleton, plan.events);
+  const pose = t => poseCatch(skeleton, plan, t);
+  return plan.carries ? evaluateCarrying(skeleton, plan.carries, clamp(t, 0, plan.duration), { pose, duration: plan.duration, memo: plan.raises ??= [] }) : pose(t);
+}
+
+function poseCatch(skeleton, plan, t) {
   const rig = rigFor(skeleton), time = clamp(t, 0, plan.duration), { read, route } = plan;
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
   const stands = time > plan.from && read.still(time) > 0 && standing(plan, skeleton, rig);
@@ -404,8 +412,8 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
       setWorld(link, tip(left, 1).multiply(bow).multiply(frame));
     }
   }
-  const free = sides.filter(side => swings(route, side));
-  if (stands) for (const side of free) {
+  const free = sides.filter(side => !plan.busy.includes(side));
+  if (stands) for (const side of sides) if (swings(route, side)) {
     const { arm, forearm } = rig[side], [upper, lower] = [arm, forearm].map((link, i) => aim(link).slerp(rests(stands.arms[side][i]), still));
     carryArm(skeleton, side, arm, upper);
     setWorld(forearm, lower);
@@ -417,7 +425,6 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   return { ...walked, ...told, feet, pelvis: center, lean: { x: lean.x / degree, z: lean.z / degree } };
 }
 
-// An arm that the walk leaves alone holds something, and keeps it.
 const swings = ({ armSwing }, side) => armSwing !== false && armSwing?.[side] !== false;
 
 const linksOf = ({ spine, neck, head }) => [...spine, neck, head].filter(Boolean);

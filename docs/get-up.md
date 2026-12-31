@@ -36,11 +36,19 @@ const on = planFootsteps({ skeleton, startPos: up.stand.position, startYaw: up.s
 Without `from` the plan starts at 0 seconds from the pose that the figure is in. It has to lie on the floor, at the height 0. [`planLying`](lying.md) brings it there:
 
 ```js
+import { evaluateGetUp, planGetUp, sampleGetUp } from 'parametric-human/solvers/get-up';
 import { planLying } from 'parametric-human/solvers/lying';
 
 planLying(human, { way: 'supine', surface: 0, softness: 0, pillow: false });
 const up = planGetUp({ skeleton: human.skeleton });
+
+function draw(seconds) {
+  human.setPose({ morphs: { blink: sampleGetUp(up, seconds).blink } });
+  evaluateGetUp(human.skeleton, up, seconds);
+}
 ```
+
+`planLying` closes the eyes, and `blink` opens them in the first 0.8 seconds. Somebody who lies awake has them open from the start: `eyesClosed: false`.
 
 ## Options
 
@@ -52,7 +60,7 @@ const up = planGetUp({ skeleton: human.skeleton });
 
 From the front it takes about 5 seconds at 35 and 7 at 75, and from the back 1.5 to 2 seconds more.
 
-`plan.times` holds the seconds at which the person sets off (`start`), lies on the side (`over`, only when the body rolls), is on the hands and knees (`fours`), has the front foot on the floor (`step`), is upright on one knee (`kneel`), has the weight over the front foot (`push`) and stands (`stand`). `sampleGetUp(plan, t)` tells the `phase` without a pose: `'lies'`, `'rolls'`, `'rises'`, `'steps'`, `'kneels'`, `'pushes'` or `'stands'`.
+`plan.times` holds the seconds at which the person sets off (`start`), lies on the side (`over`, only when the body rolls), is on the hands and knees (`fours`), has the front foot on the floor (`step`), is upright on one knee (`kneel`), has the weight over the front foot (`push`) and stands (`stand`). `sampleGetUp(plan, t)` tells the `phase` without a pose: `'lies'`, `'rolls'`, `'rises'`, `'steps'`, `'kneels'`, `'pushes'` or `'stands'`, the `alarm` of the fall, which fades in the first 0.8 seconds, and `blink`.
 
 ## Where it works
 
