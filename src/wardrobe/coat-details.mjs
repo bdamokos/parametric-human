@@ -51,7 +51,7 @@ export function pressStud({ grid, level, simple }, at, radius, dye, metalness = 
 
 // Draft in metres on a .36 m shoulder span, .47 m waist-to-neck block.
 // Grade the cut with the wearer, keeping the depth of folds and hardware.
-export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure, options, vertexCount, facings }, pressed = false) {
+export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure, options, vertexCount, facings, spec }, pressed = false) {
   const fine = !level && !simple, sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const face = (x, y, z) => front(x * sx, belt + y * sy, z);
   const reverse = (x, y, z) => back(x * sx, belt + y * sy, z);
@@ -60,7 +60,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
 
   // A welt or seam follows the finished shell, including its waist folds.
   // A belt or a tab is stiff, a line of stitches goes along with the cloth.
-  const strip = (from, to, width, ...rest) => width < .012 ? sewStrip(from, to, width, ...rest) : stayed(grid, .04, () => sewStrip(from, to, width, ...rest));
+  const strip = (from, to, width, ...rest) => width < .012 ? sewStrip(from, to, width, ...rest) : stayed(grid, .04, () => sewStrip(from, to, width, ...rest), Boolean(open) && Math.max(Math.abs(from[0]), Math.abs(to[0])) < .03);
   function sewStrip([x, y], [X, Y], width, dye, lift = .003, surface = face, metalness = 0) {
     const dx = X - x, dy = Y - y, length = Math.hypot(dx, dy), roll = Math.min(.002, width * .13);
     const flat = pressed && !metalness;
@@ -149,9 +149,9 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
   const trimContext = { grid, face, band, on, trim, main, steps, open, fine, figure, options, sy };
   function closure([x, y], [X, Y], metal, pull = metal) {
     if (open < 1) zip([x, y], [lerp(X, x, open), lerp(Y, y, open)], metal, pull);
-    if (open) stayed(grid, .06, () => styling.openZip(trimContext, [x, y], [X, Y], metal, pull));
+    if (open) stayed(grid, .06, () => styling.openZip(trimContext, [x, y], [X, Y], metal, pull), true);
   }
-  const undone = (...args) => stayed(grid, .05, () => styling.openButtons(trimContext, ...args));
+  const undone = (...args) => stayed(grid, .05, () => styling.openButtons(trimContext, ...args), !spec?.fastening?.settleBand);
 
   // A pointed patch pocket for denim, or a box pleat and a heavier
   // bellows flap for canvas. Sew down the sides but leave the flap free.

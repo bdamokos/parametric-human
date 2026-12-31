@@ -35,10 +35,10 @@ export const staysOf = mesh => sewn.get(mesh) ?? [];
 export function stayMaker(grid, count) {
   const stays = [];
   let inside = false;
-  grid.stay = (reach, work) => {
+  grid.stay = (reach, work, asHung) => {
     // The stay of a flap holds what is sewn to it as well, but a button stays rigid.
     if (inside && reach) return work();
-    const own = { first: count(), end: 0, reach, rigid: !reach }, before = inside;
+    const own = { first: count(), end: 0, reach, rigid: !reach, asHung: asHung || !reach }, before = inside;
     stays.push(own);
     inside = true;
     const made = work();
@@ -48,8 +48,10 @@ export function stayMaker(grid, count) {
   };
   return { keep(mesh) { sewn.set(mesh, stays.filter(({ first, end }) => end > first).map(stay => ({ mesh, ...stay }))); } };
 }
-// Whatever `work` sews on becomes one stay of this reach, or a rigid piece for 0.
-export const stayed = (grid, reach, work) => grid.stay ? grid.stay(reach, work) : work();
+// Whatever `work` sews on becomes one stay of this reach, or a rigid piece for 0. It takes
+// its shape from the closed pattern, or with `asHung` from the coat as that hangs open: a
+// band that reaches past the edge of the cloth has nothing beneath to tell how it turned.
+export const stayed = (grid, reach, work, asHung = false) => grid.stay ? grid.stay(reach, work, asHung) : work();
 
 // How far beside a piece the shell still follows it, and how far a crest of the shell
 // may stand into the piece.
@@ -227,7 +229,7 @@ function sewnTo(p, own, reach, garment, shell, bands) {
 // shell around it, what that adds to the middle of the node and to the best linear
 // map from the pattern to the pose.
 function nodesOf(stay, own, garment, shell, bands) {
-  const { rest, normals } = stay.rigid ? { rest: garment.hung, normals: garment.hungNormals } : garment, at = spotOf(garment);
+  const { rest, normals } = stay.asHung ? { rest: garment.hung, normals: garment.hungNormals } : garment, at = spotOf(garment);
   const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k]))), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])));
   const middle = own.reduce((sum, i) => at(i).map((v, k) => sum[k] + v / own.length), Array(6).fill(0)), { rigid } = stay, reach = rigid ? Math.max(.012, .6 * Math.hypot(...high.map((v, k) => v - low[k]))) : stay.reach;
   const centres = [];
@@ -274,7 +276,7 @@ function nodesOf(stay, own, garment, shell, bands) {
     b.crossVectors(c, a);
     frames.push(...a.toArray(), ...b.toArray(), ...c.toArray());
   }
-  return { own, centres, reach, rigid, starts: Uint32Array.from(starts), ids: Uint32Array.from(ids), maps: Float64Array.from(maps), mean: Float64Array.from(mean), frames: Float64Array.from(frames) };
+  return { own, centres, reach, rigid, asHung: stay.asHung, starts: Uint32Array.from(starts), ids: Uint32Array.from(ids), maps: Float64Array.from(maps), mean: Float64Array.from(mean), frames: Float64Array.from(frames) };
 }
 
 // The turn and the shift that bring a rigid piece closest to where it hangs.
@@ -311,7 +313,7 @@ function placed(own, { rest, normals, hung, hungNormals }) {
 }
 
 // The stitches that go along, how much, and with which nodes.
-function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, under) {
+function carried({ own, centres, reach, rigid, asHung }, n, garment, isCloth, cloth, under) {
   const { rest, used, stayOf, count, all } = garment, at = spotOf(garment);
   const corners = [];
   for (let k = 0; k < all.length; k += 3) if (stayOf[all[k]] === n && stayOf[all[k + 1]] === n && stayOf[all[k + 2]] === n) {
@@ -351,8 +353,8 @@ function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, und
   ids.forEach((i, v) => {
     if (fit && stayOf[i] === n) return fit(i, places, facing, 3 * v);
     for (let k = 0; k < 3; k++) {
-      places[3 * v + k] = (rigid ? hung : rest)[3 * i + k];
-      facing[3 * v + k] = (rigid ? hungNormals : normals)[3 * i + k];
+      places[3 * v + k] = (asHung ? hung : rest)[3 * i + k];
+      facing[3 * v + k] = (asHung ? hungNormals : normals)[3 * i + k];
     }
   });
   return { ids: Uint32Array.from(ids), mine: Uint8Array.from(ids, i => +(stayOf[i] === n)), places, facing, shares: Float64Array.from(shares), shell: Float64Array.from(shell), starts: Uint32Array.from(starts), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
@@ -459,8 +461,8 @@ function stiffen(garment, cut, drafted, { read, blend }) {
 
   // Whoever opened the front may have shifted a band over the cloth. Where a piece lies in
   // the hanging garment as a whole stays as it is; only its shape comes from the pattern.
-  function keepPlace({ rigid, centres, moved: { ids, places, starts: from, near, weights, mine } }) {
-    if (rigid) return;
+  function keepPlace({ asHung, centres, moved: { ids, places, starts: from, near, weights, mine } }) {
+    if (asHung) return;
     const off = new Float64Array(4 * centres.length);
     for (let v = 0; v < ids.length; v++) if (mine[v]) {
       const X = places[3 * v], Y = places[3 * v + 1], Z = places[3 * v + 2], at = [0, 0, 0];
