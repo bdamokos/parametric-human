@@ -61,6 +61,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/dog-walk` | `planDogWalk`, `evaluateDogWalk` |
 | `parametric-human/solvers/box-lift` | `planBoxLift`, `evaluateBoxLift` |
+| `parametric-human/solvers/carrying` | `carriedLoad`, `planCarrying`, `evaluateCarrying`, `CARRIED`. See [Walk with a load](docs/carrying.md) |
+| `parametric-human/props/carried` | `createCarriedThing`, `CARRIED_THINGS` |
 | `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
 | `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |

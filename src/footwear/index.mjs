@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { setHeels } from '../shared/heels.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { includePatterns } from '../wardrobe/patterns.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
@@ -29,6 +30,8 @@ function palette(spec, options) {
   };
 }
 
+// Lower heels are those of flat shoes, in metres.
+const RAISED = .02;
 function pattern(spec, decorate) {
   return {
     slots: ['feet'], options: ['color', 'trim'],
@@ -37,6 +40,7 @@ function pattern(spec, decorate) {
       const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);
       const colors = palette(spec, options);
       const lasts = ['l', 'r'].map(side => fitLast(figure, points, side, spec));
+      const forget = spec.heel >= RAISED && setHeels(figure.skeleton, spec.heel);
       for (const last of lasts) {
         yield;
         const ctx = build.shoe(last, colors);
@@ -60,7 +64,7 @@ function pattern(spec, decorate) {
         const depth = i => lasts[fitted[3 * i] > 0 ? 0 : 1].depth(fitted[3 * i + 1], fitted[3 * i + 2]);
         return hideCovered(mesh, i => depth(i) > 0, { tuck: i => Math.min(.004, .35 * depth(i)) });
       });
-      return { ...give, dispose() { for (const undo of restore) undo(); } };
+      return { ...give, dispose() { forget && forget(); for (const undo of restore) undo(); } };
     },
   };
 }

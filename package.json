@@ -94,6 +94,8 @@
     "./solvers/rain": "./src/solvers/rain.mjs",
     "./props/activities": "./src/props/activities.mjs",
     "./solvers/box-lift": "./src/solvers/box-lift.mjs",
+    "./solvers/carrying": "./src/solvers/carrying.mjs",
+    "./props/carried": "./src/props/carried.mjs",
     "./solvers/cycling": "./src/solvers/cycling.mjs",
     "./solvers/dog-walk": "./src/solvers/dog-walk.mjs",
     "./solvers/biofluids": "./src/solvers/biofluids.mjs",

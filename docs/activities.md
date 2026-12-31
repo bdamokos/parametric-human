@@ -72,7 +72,7 @@ function liftBox(seconds) {
 
 The person starts in a squat with both palms against the box. To put a bench underneath, sample time zero and set its top to `frame.center.y - lift.size.y / 2`. Both feet stay planted as the legs straighten. After `lift.liftDuration` seconds the person can walk straight ahead. `lift.duration` includes the walk. The phases are `brace`, `lift` and `carry`.
 
-Set `position: { x, z }`, `yaw` in radians, `mass` from 0 to 20 kg, `distance` in metres (default 0), `speed` in m/s and `liftDuration` in seconds (at least 0.8). A heavier load draws the shoulders back and slows the default lift and walk. For hip-to-ankle length L the box accepts `width` 0.36–0.68 L, `height` 0.18–0.44 L and `depth` 0.23–0.42 L, all supplied in metres. The defaults are 0.51, 0.31 and 0.34 L.
+Set `position: { x, z }`, `yaw` in radians, `mass` from 0 to 20 kg, `distance` in metres (default 0), `speed` in m/s and `liftDuration` in seconds (at least 0.8). A heavier load draws the shoulders back and slows the default lift and walk. For hip-to-ankle length L the box accepts `width` 0.36–0.68 L, `height` 0.18–0.44 L and `depth` 0.23–0.42 L, all supplied in metres. The defaults are 0.51, 0.31 and 0.34 L. The walk is that of [any box in front of the body](carrying.md).
 
 ### Tired, or with a straight back
 

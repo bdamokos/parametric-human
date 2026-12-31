@@ -3,10 +3,15 @@
 import { Quaternion, Vector3 } from 'three';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { checkTime, dimensions, fitHand, hold, pair, setHips, setTrunk } from './activity-pose.mjs';
+import { carriedLoad } from './carried-load.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { planFootsteps, poseWalk } from './footstep-pose.mjs';
 import { fitDepth, liftTechnique, lumbarLoad } from './lift-technique.mjs';
 import { face, poseLeg, rotation, sides, X, Y, Z } from './locomotion-rig.mjs';
+import { SPINE } from './walking-mood.mjs';
+
+// Body mass in kilograms that the share of the box is taken of.
+const PERSON = 70;
 
 export function planBoxLift(options) {
   expectOptions(options, ['skeleton', 'position', 'yaw', 'width', 'height', 'depth', 'mass', 'liftDuration', 'distance', 'speed', 'fatigue'], 'lift option');
@@ -22,7 +27,7 @@ export function planBoxLift(options) {
     throw RangeError('Invalid load, box dimensions, distance, speed or lift duration');
   const startPos = { x, z }, targetPos = { x: x - distance * Math.sin(yaw), z: z + distance * Math.cos(yaw) };
   const walk = planFootsteps({ skeleton, startPos, targetPos, startYaw: yaw, targetYaw: yaw,
-    stanceWidth: .36 * L, speed, armSwing: false, variability: 0 });
+    stanceWidth: .36 * L, speed, armSwing: false, variability: 0, carrying: carriedLoad({ as: 'box', share: mass / PERSON }, { always: true }) });
   const plan = { ...body, walk, mass, size: new Vector3(width, height, depth), liftDuration, fatigue, technique: liftTechnique(0, mass / 20),
     duration: liftDuration + walk.duration, fits: pair(side => fitHand(rig, side)) };
   return fatigue ? tire(skeleton, plan) : plan;
@@ -59,7 +64,8 @@ function poseBody(skeleton, plan, seconds) {
       poseLeg(leg, foot, yaw - sign(side) * .34 * bend);
     }
   }
-  const lean = ((2 - 10 * load) * (1 - bow) + technique.lean * bow) * degree;
+  // Carrying, the trunk leans back under the box as in every walk with one.
+  const lean = (2 * degree + SPINE * walk.carriedLean) * (1 - bow) + technique.lean * degree * bow;
   const orientation = face(frame.chestYaw);
   setTrunk(rig, orientation, turn, lean, (.04 + .54 * bow));
   const shoulder = plan.shoulders();
