@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Skirts, dresses and the tails of long coats can [fall over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) as they do on the floor, over crossed legs as well and on the way down to the seat (`createSeatedCloth`, `prepareSeatedCloth`, `parametric-human/solvers/seated-cloth`).
+- [Postures on the floor](docs/floor-postures.md#clothes) can be planned between frames, with the cloth in a worker (`prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`).
+
 ## 0.3.4 (31 December 2026)
 
 Everyday life:
@@ -48,10 +53,6 @@ Walking and movement:
 
 Clothes and accessories:
 
-- [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch.
-- Tights and leggings keep the skin covered at the waistband of someone who sits, and behind the knee after they get up.
-- Skirts, dresses and the tails of long coats can [fall over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) as they do on the floor, over crossed legs as well and on the way down to the seat (`createSeatedCloth`, `prepareSeatedCloth`, `parametric-human/solvers/seated-cloth`).
-- The band of knee-high stockings covers the skin all round, also on a bent knee.
 - [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch. The knit stays over the skin of somebody who sits, at the waistband, behind the knee and at the band below it.
 - Shorts, trousers and jeans lie over tights and leggings, also on a chair, cross-legged and on one knee.
 - Knees are smooth again on somebody who gets up from crossed legs.
