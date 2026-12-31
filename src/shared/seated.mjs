@@ -245,7 +245,8 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
       const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
-    if (!evened(reach, rows, knee ? 3 : 6)) return;
+    // A kneecap has few stitches, and as it sinks in they lie in different rows. One tells its size.
+    if (!evened(reach, rows, knee ? 1 : 6)) return;
     // The lap gives way under the belly.
     if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
       const v = Math.cos(2 * Math.PI * c / turns);

@@ -9,6 +9,7 @@ import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { bendCage, fleshCage, RINGS } from '../src/shared/knee-flesh.mjs';
 import { unsolved } from '../src/shared/pose-grid.mjs';
 import { capDents, leftKnee } from './support/knee.mjs';
+import { showing } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { workOf } from './support/work.mjs';
 
@@ -257,3 +258,30 @@ for (const family of folder ? ['male', 'female'] : []) for (const build of ['lea
     unchanged(human, deep, 'the bend depends on the previous pose');
   });
 }
+
+// Catches a lap laid on legs without a kneecap, where the end of a thigh or a kneecap comes out of the skirt.
+for (const family of ['female', 'male']) test(`no knee comes through the skirt of somebody who sits, ${family}`, { skip: !folder }, async t => {
+  const base = await loadHuman(join(folder, family + '_base.glb'));
+  // From the front, both sides and above.
+  const views = [[0, 1, 2, 1], [2, 1, 0, 1], [2, 1, 0, -1], [0, 2, 1, 1]];
+  for (const name of ['pleated_skirt', 'pencil_skirt']) await t.test(name, () => {
+    const human = assembleHuman(base, { wardrobe: ['oxford_shirt', name] }), bones = human.skeleton.bones.map(bone => bone.name);
+    try {
+      for (const bend of [84, 90, 100]) {
+        const hip = { raise: bend, abduct: 8 }, knee = { flex: bend };
+        human.setPose({ seat: true, surfaceY: .45, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } });
+        for (const [level, meshes] of human.lod.entries()) {
+          const [body, cloth] = ['Human_skin', 'Garment_bottom'].map(part => meshes.find(mesh => mesh.material.name === part));
+          if (!body || !cloth) continue;
+          human.setLOD(level);
+          human.root.updateMatrixWorld(true);
+          for (const side of ['l', 'r']) {
+            const leg = new RegExp(`^(thigh|calf).*_${side}$`), { skinIndex } = body.geometry.attributes;
+            const out = showing(cloth, [body], (mesh, i) => mesh === cloth || leg.test(bones[skinIndex.getX(i)]) ? 1 : 0, views);
+            assert.ok(out < .3, `${out} cm² of the leg on side ${side} at ${bend} degrees, level ${level}`);
+          }
+        }
+      }
+    } finally { human.dispose(); }
+  });
+});

@@ -12,7 +12,7 @@ import { tails } from './coat-tails.mjs';
 import { upper } from './upper.mjs';
 import { styling } from './styling-hooks.mjs';
 import { sewn } from './sewn/garment.mjs';
-import { binding, collar, neckline, opening } from './shirt-collars.mjs';
+import { binding, collar, neckline, opening, trueNeckline } from './shirt-collars.mjs';
 import { breton, bretonFolds } from './shirt-breton.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -127,7 +127,7 @@ const oxford = upper({
 export const shirts = includePatterns({
   contrast_v_neck: upper({
     color: '#e5d7ba', trim: '#234d44', weave: 'knit', thin: .85, sleeve: .59, ease: .010, neck: -.020, vee: .070, waist: waist(.013), extend: tails('jersey'),
-    decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
+    decorate(ctx) { binding(ctx, trueNeckline(ctx), .020, ctx.main); },
   }),
   henley: upper({
     color: '#874837', trim: '#58332e', weave: 'rib', thin: .75, long: true, ribbed: true, sleeve: .95, worn: { depth: .009 }, ease: .008, neck: -.018, waist: waist(.013), extend: tails('jersey'),

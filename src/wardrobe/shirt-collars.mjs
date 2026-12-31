@@ -116,6 +116,16 @@ function measured(at) {
   };
 }
 
+// The neckline by actual distances. Along the sides of a V the contours of the
+// pattern crowd together: a band of 20 mm would shrink to 3 there and sink into the cloth.
+export function trueNeckline(ctx) {
+  const lay = measured(neckline(ctx));
+  return (angle, distance, lift = .002) => {
+    const { p, up } = lay(angle, distance);
+    return p.addScaledVector(up, lift);
+  };
+}
+
 // A layer that lies over the garment without following every ridge of it: the
 // middle of a stretch along the seam, raised over its highest ridge.
 function draped(at, angle, distance, lift, span = .08) {
