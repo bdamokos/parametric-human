@@ -61,14 +61,21 @@ export function poser(mesh, ids) {
 }
 
 // The bends of the hips and the knees, read from the bones as they stand, so
-// a pose and a solver that moves the skeleton fold the cloth alike.
+// a pose and a solver that moves the skeleton fold the cloth alike. Or from a blend of
+// every joint in the frame of the pelvis, of somebody who leans forward by some degrees.
 export function jointBends({ bones, boneInverses }, legs) {
   const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis');
   const limbs = legs.map(({ side }) => ['thigh_', 'calf_', 'foot_'].map(name => bones[id(name + side)]));
-  const toPelvis = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3(), down = new Vector3();
-  const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
-  return () => {
-    toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
+  const toPelvis = new Matrix4(), rest = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3(), down = new Vector3();
+  let of = null;
+  const at = (bone, p) => {
+    if (!of) return p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
+    const i = bones.indexOf(bone), { x, y, z } = p.setFromMatrixPosition(rest.copy(boneInverses[i]).invert());
+    return p.fromArray([12 * i, 12 * i + 1, 12 * i + 2].map(k => of[k] * x + of[k + 3] * y + of[k + 6] * z + of[k + 9]));
+  };
+  return (blends, lean = 0) => {
+    of = blends;
+    if (!of) toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
     const angles = [], flex = [], ahead = [], open = [], aside = [], thighs = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
@@ -86,8 +93,9 @@ export function jointBends({ bones, boneInverses }, legs) {
       // over the other one, a leg keeps the cloth as its joints blend it.
       ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .75, .9)));
     }
-    down.set(0, -1, 0).transformDirection(toPelvis);
-    return { toPelvis, angles, flex, ahead, open, aside, thighs, down };
+    if (of) down.set(0, -Math.cos(lean * MathUtils.DEG2RAD), Math.sin(lean * MathUtils.DEG2RAD));
+    else down.set(0, -1, 0).transformDirection(toPelvis);
+    return { toPelvis, blends, angles, flex, ahead, open, aside, thighs, down };
   };
 }
 
@@ -269,7 +277,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     }
   }
   const onKnee = (raise, flex) => max(smoothstep(raise, 34, 54), smoothstep(flex, 66, 100)) * smoothstep(flex, 40, 74);
-  function bendAll({ toPelvis, angles, flex, ahead, open, ...contact }) {
+  function bendAll({ toPelvis, blends, angles, flex, ahead, open, ...contact }) {
     const lift = angles.map((a, i) => min(ahead[i], open[i]) * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map((a, i) => ahead[i] * smoothstep(a, 46, 103));
     const knees = angles.map((a, i) => onKnee(min(ahead[i], open[i]) * a * MathUtils.RAD2DEG, flex[i]));
@@ -278,11 +286,11 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     if (folds) {
       active = position.needsUpdate = true;
       if (drawn.length) draw(knees.map((a, i) => ahead[i] * a));
-      skin.pose(toPelvis);
-      fold(angles, flex, lift, bend, knees, framesOf(toPelvis));
+      skin.pose(toPelvis, blends);
+      fold(angles, flex, lift, bend, knees, framesOf(toPelvis, blends));
       press(heavy);
     }
-    settled = seat?.settle({ toPelvis, angles, ...contact });
+    settled = seat?.settle({ toPelvis, blends, angles, ...contact });
     if (settled) active = position.needsUpdate = true;
     raised = min(...lift);
     return folds;
@@ -315,18 +323,25 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     bendAll(bends);
   }
   // The cut of these trousers for both legs raised and bent alike, with the
-  // blend of every joint. The live cloth stays as it is.
-  lapShapes.set(mesh, (raise, knee, blends) => {
-    const live = position.array.slice(), a = raise * MathUtils.DEG2RAD;
+  // blend of every joint. The live cloth stays as it is. What lies over crossed legs has
+  // to know how the cloth is drawn there, down to the seat below the hip on top.
+  lapShapes.set(mesh, (raise, knee, blends, lean) => {
+    const live = position.array.slice(), was = [active, settled, raised], a = raise * MathUtils.DEG2RAD, legs = seat && bendsOf(blends, lean);
     position.array.set(rest);
-    tighten([knee, knee]);
-    const knees = Array(2).fill(onKnee(raise, knee));
-    if (drawn.length) draw(knees);
-    skin.pose(null, blends);
-    fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), knees, framesOf(null, blends));
-    press(Array(2).fill(smoothstep(raise, ...RAMP)));
+    if (legs && max(...legs.aside) > .25) {
+      tighten(legs.flex);
+      bendAll(legs);
+    } else {
+      tighten([knee, knee]);
+      const knees = Array(2).fill(onKnee(raise, knee));
+      if (drawn.length) draw(knees);
+      skin.pose(null, blends);
+      fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), knees, framesOf(null, blends));
+      press(Array(2).fill(smoothstep(raise, ...RAMP)));
+    }
     const shape = position.array.slice();
     position.array.set(live);
+    [active, settled, raised] = was;
     return shape;
   });
   function press([left, right]) {

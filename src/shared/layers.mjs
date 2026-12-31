@@ -578,10 +578,10 @@ function limbsOf({ parts, points }, cut, { bones }) {
     });
   }
   // The same clothes under another set of joint blends.
-  function* pose(joints, raise, flex) {
+  function* pose(joints, raise, flex, lean) {
     const out = new Float64Array(points.length);
     for (const { mesh, ids, at } of parts) {
-      const shape = lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh);
+      const shape = lapShapes.get(mesh)?.(raise, flex, joints, lean) ?? cut.get(mesh);
       yield;
       posePoints(mesh, ids, joints, out, at, shape);
       yield;
