@@ -352,6 +352,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     // Beside the corners a child's lips are too short to hide the line between them.
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
+    // While the lower lip slides under the teeth, the gap in front of them jumps. The upper lip waits for it.
+    if (rounded && tuck) close[j] = min(close[j], 1 + 8 * smooth(.6, .4, tuck) + 4 * smooth(.3, .6, beside(j)));
   }
   // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
