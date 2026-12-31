@@ -34,7 +34,8 @@ for (const file of files) test(file + ' laughs, speaks and blinks at once', asyn
         assert.ok(eyeball < 1 && backs < 3, `${eyeball} mm² of an eye behind shut lids, ${backs} of their backs: ${label}`);
       }
       if (!teeth) continue;
-      const through = depth(band(human, -20, 12), surface(teeth)) / human.root.scale.x;
+      // Further in than this the lining of the cheek is out of sight.
+      const through = depth(band(human, -12, 12), surface(teeth)) / human.root.scale.x;
       assert.ok(through < .6, `lips ${through} mm inside the teeth: ${label}`);
     }
     human.dispose();
