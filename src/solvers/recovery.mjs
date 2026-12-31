@@ -99,7 +99,7 @@ export function planBalanceRecovery(options) {
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
-  plan.waits = found.events.filter(e => e.stands).map(({ i, stands }) => ({ stands, looks: events[i].looks !== false, seed: seed + i }));
+  plan.waits = found.events.filter(e => e.quiet).flatMap(({ i, quiet }) => quiet.map((stands, k) => ({ stands, looks: events[i].looks !== false, seed: seed + i + 100 * k })));
   if (route.ground) plan.rises = climbs(plan, skeleton);
   settle(plan, skeleton, rig, found.slips);
   // Where each one happened, for a kerb, a puddle or somebody who pushes.

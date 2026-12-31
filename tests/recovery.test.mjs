@@ -161,12 +161,41 @@ test('who waits closes the feet, stands on both soles and then walks on along th
     assert.ok(Math.hypot(p.end.x, p.end.z) < .03, 'ends ' + JSON.stringify(p.end));
     assert.ok(p.duration - way.duration > 2.2 && p.duration - way.duration < 4, 'takes ' + (p.duration - way.duration));
   }
-  // Who has just tripped finds the balance first. A shove at somebody who stands is refused.
+  // Who has just tripped finds the balance first.
   const [trip, wait] = plan({ type: 'trip', at: 2.2 }, { type: 'wait', at: 2.4 }).events;
   assert.ok(wait.at > trip.at + 1, 'waits at ' + wait.at);
-  assert.throws(() => plan({ type: 'wait', at: 2.2 }, shove('left', 80, { at: 3.5 })), /stands/);
   assert.throws(() => plan({ type: 'wait', at: 2.2, seconds: 0 }), RangeError);
   assert.throws(() => plan({ type: 'wait', at: route.duration }), RangeError);
+});
+
+// The faults: somebody who is shoved while standing doesn't move, floats aside with both feet on the floor, stays in a
+// lunge, or walks on from a place where nobody stands.
+test('who stands and is shoved steps with either foot, closes the feet and walks on from there', () => {
+  const used = new Set();
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, -.7]]) for (const size of [30, 170]) {
+    const p = plan({ type: 'wait', at: 2.2, seconds: 3 }, { type: 'push', at: 3.8, force: { x: size * x, z: size * z } }), said = `${size} N towards ${x}, ${z}: `, last = {}, went = { left: 0, right: 0 };
+    const [{ stands: [, until] }, { at: start }] = p.events;
+    let steps = 0;
+    for (let t = start - .2; t < until + 1.2; t += 1 / 60) {
+      const { planted, feet } = pose(human, p, t);
+      for (const side of sides) {
+        const ball = at(human, 'ball_' + side[0]), was = last[side];
+        if (was && t < until - .1) { if (planted[side] && was.down) assert.ok(ball.distanceTo(was.ball) < .004, said + `the ${side} foot slides by ${ball.distanceTo(was.ball)} at ${t}`); else went[side] += Math.hypot(ball.x - was.ball.x, ball.z - was.ball.z); }
+        if (was?.down && !planted[side] && t < start + .8) { steps++; used.add(side); }
+        assert.ok(ball.distanceTo(was?.ball ?? ball) < .16, said + `the ${side} foot jumps at ${t}`);
+        assert.ok(ball.y > .02, said + `the ${side} foot is in the floor at ${t}`);
+        last[side] = { ball, down: planted[side] };
+      }
+      assert.ok(at(human, 'ball_l').distanceTo(at(human, 'ball_r')) > .07, said + 'one foot is on the other at ' + t);
+    }
+    // A nudge takes no step, a shove one or more.
+    assert.ok(size < 100 ? !steps : steps, said + steps + ' steps');
+    pose(human, p, until - .15);
+    const apart = at(human, 'ball_l').sub(at(human, 'ball_r'));
+    assert.ok(Math.abs(apart.z) < .1 && apart.x > .07 && apart.x < .4, said + 'stands with the feet ' + JSON.stringify(apart));
+    assert.ok(Math.hypot(p.end.x, p.end.z) < .5, said + JSON.stringify(p.end));
+  }
+  assert.equal(used.size, 2, 'only the foot on the ' + [...used]);
 });
 
 // The fault: somebody who waits for long stands like a statue, or slides, tips or jumps while the weight goes over.

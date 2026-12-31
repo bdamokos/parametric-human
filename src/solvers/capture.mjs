@@ -69,6 +69,12 @@ export function shift(goal, from, to, since, until) {
   return clamp(wish, clamp(1 - until / LOAD), clamp(since / LOAD));
 }
 
+// The way to a place from the line between two others.
+export function outside(p, a, b) {
+  const way = [b[0] - a[0], b[1] - a[1]], u = clamp(((p[0] - a[0]) * way[0] + (p[1] - a[1]) * way[1]) / (way[0] ** 2 + way[1] ** 2 || 1));
+  return [0, 1].map(i => p[i] - a[i] - u * way[i]);
+}
+
 // The pressure under feet `from` the one place `to` the other pulls the capture point on for some seconds.
 // `lead` is how much faster than the walk the steps go. `push(t)` speeds the body up.
 function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) {
@@ -95,16 +101,18 @@ function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) 
 // turn it is. `now` is what the leg in the air is doing: { flies, deaf, least, since, whole }, seconds until it answers and until it can
 // land, since the other one has landed, and between two landings of the walk. `legal(k, side, to)` moves a
 // landing that the floor doesn't allow, or gives null. `push(t, d, c)` is what pushes the body from outside.
+// For somebody who stands with the feet `wide` apart, all places are on the floor itself, a beat has no `base` or
+// `way`, and the balance is back once the body comes to rest between the feet.
 //
 // Gives { steps: [{ side, both, air, to, way }], falls, left, cost }: the best way to stop the fall.
-export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal, push, times = TIMES, depth = DEPTH, room = CALM }) {
+export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal, push, wide: apart = 0, times = TIMES, depth = DEPTH, room = CALM }) {
   let live = [{ d, c, t: 0, feet, cost: 0, steps: [], last: null }], best = null, nearest = null;
   for (let k = 0; k < depth && live.length; k++) {
     const next = [];
     for (const node of live) for (const side of sides(k, node.last, node)) {
       const beat = beats(k, side, node), sign = side === 'left' ? 1 : -1, stands = side === 'left' ? 'right' : 'left', flying = k === 0 && now.flies;
       if (!beat) continue;
-      const seen = new Set(), usual = beat.air + beat.both;
+      const seen = new Set(), usual = beat.air + beat.both, normal = apart || sign * beat.base[1];
       // A foot that is about to land can stay in the air for a moment to go further.
       for (const share of flying ? [...times, ...LONGER.map(more => 1 + more / beat.air)] : times) {
         const both = flying ? 0 : Math.max(Math.min(beat.both, LEGS.both), beat.both * Math.min(1, share * share)) + (beat.loaded ? LEGS.unload : 0);
@@ -118,8 +126,8 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
         for (const beyond of BEYOND) {
           // From the foot that stands, as the legs see it.
           const want = [0, 1].map(i => beat.base[i] + beyond * (then.d[i] - at[i])), across = sign * want[1];
-          for (const way of across < Math.min(CROSS.beside, sign * beat.base[1]) ? ['front', 'behind', 'beside'] : ['beside']) {
-            const put = legalStep(want[0], across, leg, way, sign * beat.base[1]);
+          for (const way of across < Math.min(CROSS.beside, normal) ? ['front', 'behind', 'beside'] : ['beside']) {
+            const put = legalStep(want[0], across, leg, way, normal);
             if (!put) continue;
             let to = [put[0] - beat.base[0] + at[0], sign * put[1] - beat.base[1] + at[1]];
             // No faster than a leg swings.
@@ -129,14 +137,14 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
               to = to.map((x, i) => x - (1 - 1 / race) * go[i]);
               const now = [beat.base[0] + to[0] - at[0], sign * (beat.base[1] + to[1] - at[1])];
               // What is short of the way must not end up on the other shoe.
-              if (now[1] < Math.min(CROSS.beside, sign * beat.base[1]) - .01 && Math.abs(now[0]) < CROSS.front * smooth((CROSS.beside - now[1]) / .1) - .02) continue;
+              if (now[1] < Math.min(CROSS.beside, normal) - .01 && Math.abs(now[0]) < CROSS.front * smooth((CROSS.beside - now[1]) / .1) - .02) continue;
               race = 1;
             }
             if (legal) { to = legal(k, side, to, at); if (!to) continue; }
             const mark = Math.round(100 * to[0]) + ',' + Math.round(100 * to[1]);
             if (tried.has(mark)) continue; tried.add(mark);
-            const left = [0, 1].map(i => then.d[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], wide = Math.hypot(...step) / (leg * reachOf(step[0], step[1])), moved = Math.hypot(to[0] - at[0], to[1] - at[1]) / leg;
-            const speed = k || !now.whole ? Math.log(whole / usual) : Math.log(Math.max(.1, now.since + whole) / now.whole), over = Math.max(0, Math.min(CROSS.beside, sign * beat.base[1]) - sign * step[1]);
+            const left = apart ? outside(then.d, at, to) : [0, 1].map(i => then.d[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], wide = Math.hypot(...step) / (leg * reachOf(step[0], step[1])), moved = Math.hypot(to[0] - at[0], to[1] - at[1] - sign * apart) / leg;
+            const speed = k || !now.whole ? Math.log(whole / usual) : Math.log(Math.max(.1, now.since + whole) / now.whole), over = Math.max(0, Math.min(CROSS.beside, normal) - sign * step[1]);
             const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * Math.max(0, wide - .72) ** 2 + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2;
             const made = { d: then.d, c: then.c, t: then.t, feet: { ...node.feet, [side]: to }, cost, steps: [...node.steps, { side, both, air, to, way, at: then.t }], last: side, left: off };
             if (off <= 0) { if (!best || cost < best.cost) best = made; } else if (!best || cost < best.cost) next.push(made);

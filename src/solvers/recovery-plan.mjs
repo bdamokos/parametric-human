@@ -8,7 +8,7 @@
 // docs/recovery.md.
 import { floorGravity, resolveGravity } from './gravity.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
-import { CALM, capture, shift } from './capture.mjs';
+import { CALM, capture, outside, shift } from './capture.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const u = clamp(x); return u * u * (3 - 2 * u); };
@@ -53,6 +53,11 @@ const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6, behind: 
 // that foot, at `go` of its pace when the first step lands and up to the rest of it
 // as gently as `calm` says.
 const WAIT = { slow: .82, off: .09, close: .48, lift: .035, go: .9, calm: 3 };
+// Somebody who is shoved while standing puts the weight from one foot on the other in `load` seconds. A foot goes as soon as
+// the body would come to rest `beyond` metres further than the shoes can press, in about `air` seconds, `lift` metres high and
+// more by the share `more` of the way. `calm` seconds after the last one, with the body nearly still, the feet close again unless they
+// are `near` the way they stood.
+const STAND = { load: .07, beyond: .015, air: .36, both: .1, lift: .035, more: .09, calm: .3, still: .12, near: .05, stays: .5 };
 // `walk` gives the route, `rest`, how somebody who stands has the feet `wide` apart
 // and the hips `ahead` of them, and `steps`, each { side, lift, land, to, support, yaw }, its
 // `duration`, and `body(t)`, the hips as { x, z, yaw }. `height` is that of the
@@ -61,12 +66,14 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
   const { steps, duration, rest } = walk, gravity = floorGravity(resolveGravity(walk.gravity).vector), w2 = gravity / height, w = Math.sqrt(w2), dt = 1 / (HZ * SUB);
   const nominal = readBody(walk), key = keyOf(seed, 77), react = REACT + .06 * (1 - balance), long = STEP.long * leg * (.8 + .2 * balance);
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
-  const dues = [], flat = steps.map(() => 1), rolls = steps.map(() => 1), told = [], pushes = [], holds = [], slips = [], spins = [];
+  const dues = [], flat = steps.map(() => 1), rolls = steps.map(() => 1), told = [], standing = [], pushes = [], holds = [], slips = [], spins = [];
   const queue = events.map((event, i) => ({ ...event, i })).sort((a, b) => a.at - b.at);
   const now = { t: 0, clock: 0, rate: 1, turning: 0, e: [0, 0], v: [0, 0], turn: [0, 0], spin: [0, 0], feet: { left: [0, 0], right: [0, 0] }, home: [0, 0], k: 0, blind: -1, calm: -1, wide: 0, lean: 1, last: -1, down: 0, slow: 1, sharp: 7, still: 0 };
   // A foot in the air: a curve from how it moves now to where it lands. `hops` lift
   // it higher than the walk does, from one time of the walk to the landing.
-  let air = null, worst = 0, wait = null;
+  let air = null, worst = 0, wait = null, stumble = null;
+  // How high each foot is while the clock of the walk stands still.
+  const raised = { left: 0, right: 0 };
   const hops = [];
   const arms = { left: limb(), right: limb() }, out = { clock: [], ex: [], ez: [], turnX: [], turnZ: [], alarm: [], low: [], nod: [], still: [], left: track(), right: track() };
   const flatter = { left: 1, right: 1 }, rolling = { left: 1, right: 1 };
@@ -97,12 +104,21 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     const due = s.t < s.blind ? null : dues[s.k];
     if (due && s.clock >= steps[s.k].lift && due.land - s.t > .02) { const even = (steps[s.k].land - s.clock) / (due.land - s.t); if (even < .7) next = Math.min(next, Math.max(2.5 * even, .02)); }
     s.turning = (next - s.rate) / dt; s.rate = next;
-    const { speed, push, yaw } = nominal(s.clock), { ahead, left } = axes(yaw), a = [0, 0];
-    const short = XZ.map(i => s.e[i] + (s.v[i] + (dues[s.k] ? s.rate - 1 : Math.max(0, s.rate - 1)) * speed[i]) / w - s.home[i]), firm = s.t < s.blind ? 0 : 1 + ANKLE.firm;
+    const { speed, push, yaw } = nominal(s.clock), { ahead, left } = axes(yaw);
+    const lacks = carry(s, { ahead, left, more: speed.map(x => (dues[s.k] ? s.rate - 1 : Math.max(0, s.rate - 1)) * x), also: XZ.map(i => push[i] * (1 - s.rate * s.rate) - speed[i] * s.turning), support });
+    // Faster steps are shorter ones: the body does not run after them.
+    if (s.rate > 1) s.home = s.home.map((x, i) => x - dt * (s.rate - 1) * speed[i]);
+    s.clock = Math.min(duration, s.clock + dt * s.rate); s.t += dt;
+    return lacks;
+  }
+  // The body itself in this tick: ankles, hips and what pushes it. `more` is speed that it has beyond that of the
+  // walk, `also` what else speeds it up, and `support(s, place)` tells where the feet can press.
+  function carry(s, { ahead, left, more: beyond = [0, 0], also = [0, 0], support }) {
+    const a = [0, 0], short = XZ.map(i => s.e[i] + (s.v[i] + beyond[i]) / w - s.home[i]), firm = s.t < s.blind ? 0 : 1 + ANKLE.firm;
     const place = XZ.map(i => s.home[i] + firm * short[i]), { at, wide } = support(s, place), goal = place.map((x, i) => x - at[i]), f = dot(goal, ahead), l = dot(goal, left), more = 1 + .8 * wide;
     const under = [clamp(f, -ANKLE.back * more, ANKLE.ahead * more), clamp(l, -ANKLE.across * more, ANKLE.across * more)];
     const lacks = s.t < s.blind ? [0, 0] : [f - under[0], l - under[1]];
-    for (const i of XZ) a[i] = w2 * (s.e[i] - at[i] - under[0] * ahead[i] - under[1] * left[i]) + push[i] * (1 - s.rate * s.rate) - speed[i] * s.turning;
+    for (const i of XZ) a[i] = w2 * (s.e[i] - at[i] - under[0] * ahead[i] - under[1] * left[i]) + also[i];
     // The trunk bends the way the body falls and holds the hips back.
     const bend = [dot(s.turn, ahead), dot(s.turn, left)], rate = [dot(s.spin, ahead), dot(s.spin, left)];
     const hips = [0, 1].map(j => {
@@ -120,9 +136,6 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
       s.spin[i] -= dt * pull / inertia; s.turn[i] += dt * s.spin[i];
       s.v[i] += dt * (a[i] + pull); s.e[i] += dt * s.v[i];
     }
-    // Faster steps are shorter ones: the body does not run after them.
-    if (s.rate > 1) s.home = s.home.map((x, i) => x - dt * (s.rate - 1) * speed[i]);
-    s.clock = Math.min(duration, s.clock + dt * s.rate); s.t += dt;
     return lacks;
   }
   const holding = t => holds.some(([a, b]) => t >= a && t < b);
@@ -141,7 +154,7 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     while (ghost.clock < step.land && ghost.t < s.t + 2) advance(ghost);
     const { ahead, left } = axes(step.yaw), sign = step.side === 'left' ? 1 : -1, stands = s.feet[other(step.side)];
     const brisk = Math.max(0, ghost.rate - 1), { speed } = nominal(ghost.clock), reach = XZ.map(i => ghost.e[i] + (ghost.v[i] + brisk * speed[i]) / w), local = v => [dot(v, ahead), dot(v, left)];
-    const [far, side] = local(reach), give = (x, by) => Math.sign(x) * Math.max(0, Math.abs(x) - clamp(BACK.share * Math.abs(x), by, BACK.most));
+    const [far, side] = local(reach), give = (x, by) => k + 2 >= steps.length ? x : Math.sign(x) * Math.max(0, Math.abs(x) - clamp(BACK.share * Math.abs(x), by, BACK.most));
     const home = [give(far, BACK.along), give(side, BACK.across)], next = steps[k + 1], beat = next ? next.land - step.land : .5, gain = 1 / (1 - Math.exp(-w * beat));
     const world = v => XZ.map(i => v[0] * ahead[i] + v[1] * left[i]), base = local([step.to.x - step.support.x - stands[0], step.to.z - step.support.z - stands[1]]), normal = local([step.to.x - step.support.x, step.to.z - step.support.z]);
     // Within what the legs allow, between the two shoes in the frame of the step.
@@ -288,17 +301,19 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     // How long the clock and the body take to come to rest without going past it.
     const runs = 2.2 * (stop - clock) / rate, comes = clamp(2.6 * far / fast, .55, 1.2), shut = WAIT.off + WAIT.close, closed = shut + 2 / HZ, until = closed + event.seconds + 2 / HZ;
     const land = nominal(next.land), end = xz(walk.body(next.land)).map((x, j) => x + now.home[j]), goes = clamp(2.3 * Math.abs(dot(XZ.map(j => end[j] - stand[j]), ahead)) / (WAIT.go * Math.hypot(...land.speed)), .6, 1.2);
-    wait = { t, k, side: next.side, lead, from: [...now.feet[next.side]], to: XZ.map(j => place[j] - xz(before.support)[j]), shut, until, home: [...now.home], ahead, left, stand,
+    const to = XZ.map(j => place[j] - xz(before.support)[j]);
+    wait = { event, t, k, side: next.side, lead, yaw: next.yaw, stop, closes: { side: next.side, from: [...now.feet[next.side]], to, off: WAIT.off, seconds: WAIT.close, lift: WAIT.lift }, steps: true, rests: to, places: { [next.side]: xz(before.support), [lead]: xz(next.support) }, normal: { [next.side]: to, [lead]: [...now.feet[lead]] }, shut, until, home: [...now.home], ahead, left, stand,
       clock: u => u < until ? bridge([clock, rate, turning], [stop, 0, 0], runs, u) : bridge([stop, 0, 0], [next.land, WAIT.go, 0], goes, u - until),
       body: XZ.map(j => u => bridge([at[j], v[j], a[j]], [stand[j], 0, 0], comes, u)), goes, land: next.land, lift: next.lift,
       along: u => bridge([dot(stand, ahead), 0, 0], [dot(end, ahead), WAIT.go * dot(land.speed, ahead), WAIT.go ** 2 * dot(land.push, ahead)], goes, u - until) };
-    told.push({ i: event.i, type: 'wait', t, side: lead, way: null, kind: 'wait', from: event.from, stands: [t + closed, t + closed + event.seconds] });
+    told.push(wait.told = { i: event.i, type: 'wait', t, side: lead, way: null, kind: 'wait', from: event.from, stands: [t + closed, t + closed + event.seconds], quiet: [[t + closed, t + closed + event.seconds]] });
     return true;
   }
   // One tick of somebody who comes to a halt, stands and sets off again.
   function standBy() {
     const w = wait, u = now.t + dt - w.t, clock = w.clock(u), body = xz(walk.body(clock));
-    now.rate = Math.max(0, (clock - now.clock) / dt); now.clock = clock; now.t += dt;
+    const rate = Math.max(0, (clock - now.clock) / dt), { e: from, feet: { [w.side]: foot } } = now;
+    now.turning = (rate - now.rate) / dt; now.rate = rate; now.clock = clock; now.t += dt;
     let at = w.body.map(f => f(u));
     const go = clamp((u - w.until) / w.goes);
     if (go > 0) {
@@ -308,17 +323,127 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
       at = XZ.map(j => w.along(u) * w.ahead[j] + (dot(body, w.left) + aside) * w.left[j]);
     }
     now.e = XZ.map(j => at[j] - body[j]);
-    const shuts = clamp((u - WAIT.off) / WAIT.close), swings = clamp((clock - w.lift) / (w.land - w.lift)), part = shuts < 1 ? ease(shuts) : 1;
-    now.feet[w.side] = XZ.map(j => mix(mix(w.from[j], w.to[j], part), w.home[j], ease(swings)));
+    const { closes } = w, shuts = closes ? clamp((u - closes.off) / closes.seconds) : 1, swings = clamp((clock - w.lift) / (w.land - w.lift));
+    if (go > 0) now.feet[w.side] = XZ.map(j => mix(w.rests[j], w.home[j], ease(swings)));
+    else if (closes) now.feet[closes.side] = XZ.map(j => mix(closes.from[j], closes.to[j], ease(shuts)));
     // The heel behind comes up for the step beside the other foot, and there the sole lies flat.
-    rolling[w.side] = go > 0 ? .35 * smooth(go / .4) : (1 + .5 * Math.sin(Math.PI * Math.min(1, 1.6 * shuts))) * (1 - smooth(shuts / .85));
-    flatter[w.lead] = 1 - smooth(u / .22);
-    now.still = smooth((u - .05) / (w.shut + .1)) * (1 - smooth((u - w.until) / (.8 * w.goes)));
-    w.up = shuts < 1 ? WAIT.lift * Math.sin(Math.PI * shuts) ** 2 : 0;
+    if (w.steps || go > 0) rolling[w.side] = go > 0 ? .35 * smooth(go / .4) : (1 + .5 * Math.sin(Math.PI * Math.min(1, 1.6 * shuts))) * (1 - smooth(shuts / .85));
+    if (w.steps) flatter[w.lead] = 1 - smooth(u / .22);
+    now.still = (w.steps ? smooth((u - .05) / (w.shut + .1)) : 1 - (1 - w.still) * Math.exp(-u / .12)) * (1 - smooth((u - w.until) / (.8 * w.goes)));
+    if (closes) raised[closes.side] = shuts > 0 && shuts < 1 ? closes.lift * Math.sin(Math.PI * shuts) ** 2 : 0;
+    for (const j of XZ) { now.spin[j] -= dt * (TRUNK.rate ** 2 * now.turn[j] + 2 * TRUNK.rate * now.spin[j]); now.turn[j] += dt * now.spin[j]; }
+    now.v = XZ.map(j => (now.e[j] - from[j]) / dt); w.drift = XZ.map(j => (now.feet[w.side][j] - foot[j]) / dt);
     if (u < w.until + w.goes) return;
     Object.assign(now, { clock: w.land, rate: WAIT.go, turning: 0, e: [...w.home], v: [0, 0], home: [...w.home], k: w.k + 1, slow: 1, sharp: WAIT.calm, still: 0 });
     now.feet[w.side] = [...w.home]; wait = null;
   }
+  // Who has set off again and is shoved in the first step is somebody who walks.
+  function setOff() {
+    const { side, k, home, land, drift } = wait;
+    Object.assign(now, { k, home: [...home], slow: 1, sharp: WAIT.calm });
+    if (now.clock >= steps[k].lift) { const start = { p: [...now.feet[side]], v: drift, a: [0, 0] }; air = { k, side, from: now.t, at: now.t + (land - now.clock) / Math.max(.5, now.rate), start, to: [...home], home: [...home], ...start }; }
+    raised.left = raised.right = 0; wait = null;
+  }
+  // Where somebody who waits is now and how fast, on the floor itself.
+  function standsAt() {
+    const u = now.t - wait.t, h = 1 / 120;
+    return { e: wait.body.map(f => f(u)), v: wait.body.map(f => (f(u + h) - f(Math.max(0, u - h))) / (h + Math.min(h, u))) };
+  }
+  // A shove meets somebody who stands, comes to a halt or is about to set off: from here on the body is free to fall.
+  function shoved() {
+    const w = wait, u = now.t - w.t, { e, v } = standsAt(), { closes } = w, off = XZ.map(j => rest.ahead * w.ahead[j]), press = {};
+    for (const side of ['left', 'right']) press[side] = XZ.map(j => w.places[side][j] + now.feet[side][j] + off[j]);
+    stumble = { w, off, u0: u, s: { t: now.t, e, v, turn: [...now.turn], spin: [...now.spin], home: mid(press.left, press.right, .5), lean: BRACE.lean, blind: now.blind }, press, load: .5, fly: null, last: null, quiet: 0, thought: 0, flights: [] };
+    const shuts = closes ? (u - closes.off) / closes.seconds : 1;
+    if (shuts > 0 && shuts < 1) {
+      const at = x => ease(clamp((x - closes.off) / closes.seconds)), h = 1 / 120, slope = (at(u + h) - at(u - h)) / (2 * h), bent = (at(u + h) - 2 * at(u) + at(u - h)) / (h * h), way = XZ.map(j => closes.to[j] - closes.from[j]);
+      stumble.fly = { side: closes.side, from: now.t, at: now.t + (1 - shuts) * closes.seconds, start: { p: press[closes.side], v: way.map(x => x * slope), a: way.map(x => x * bent) }, to: XZ.map(j => w.places[closes.side][j] + closes.to[j] + off[j]), done: shuts, high: closes.lift };
+      stumble.flights.push({ side: closes.side, from: out.clock.length, yaw: w.yaw });
+    }
+    heard = now.blind; chase = false; dues.length = 0;
+    const { quiet } = w.told; quiet.at(-1)[1] = Math.min(quiet.at(-1)[1], now.t); if (quiet.at(-1)[1] <= quiet.at(-1)[0]) quiet.pop();
+  }
+  // One tick of it. The feet are free: whichever holds the body best goes first.
+  function totter() {
+    const omega = Math.sqrt(w2), { w, s, press, off } = stumble, { ahead, left } = w, local = v => [dot(v, ahead), dot(v, left)], world = v => XZ.map(i => v[0] * ahead[i] + v[1] * left[i]), { fly } = stumble;
+    s.blind = now.blind;
+    const falls = q => XZ.map(i => q.e[i] + inertia * q.turn[i] + (q.v[i] + inertia * q.spin[i]) / omega);
+    // The weight goes over to the foot that holds the body better. A foot in the air holds nothing.
+    const support = (q, place) => {
+      if (stumble.fly) { q.load = stumble.fly.side === 'left' ? 0 : 1; return { at: press[other(stumble.fly.side)], wide: 0 }; }
+      const wish = shift(place, press.right, press.left, 1, 1);
+      q.load += clamp(wish - q.load, -dt / STAND.load, dt / STAND.load);
+      return { at: mid(press.right, press.left, q.load), wide: 1 };
+    };
+    s.load ??= stumble.load;
+    const step = q => { const lacks = carry(q, { ahead, left, support }); q.t += dt; return lacks; };
+    if (now.t >= now.blind) {
+      const search = times => {
+        const push = pushes.some(p => p.till > s.t) ? t => { const a = [0, 0]; for (const p of pushes) if (s.t + t < p.till && s.t + t >= p.from) for (const i of XZ) a[i] += Math.PI / 2 * Math.sin(Math.PI * (s.t + t - p.from) / (p.till - p.from)) * p.force[i] / mass; return local(a); } : undefined;
+        const from = s.e, rel = p => local(XZ.map(i => p[i] - from[i])), none = [0, 0], { fly } = stumble, all = fly && Math.max(.02, fly.at - s.t);
+        return capture({ w: omega, leg: leg * (.85 + .15 * balance), d: rel(falls(s)), c: none, feet: { left: rel(press.left), right: rel(press.right) }, wide: rest.wide, times, push,
+          beats: (k, side) => k === 0 && fly ? { base: none, way: none, air: all, both: 0, run: none } : { base: none, way: none, air: STAND.air, both: k ? STAND.both : STAND.both / 2, run: none, loaded: k === 0 && (side === 'left' ? s.load > .55 : s.load < .45) },
+          sides: (k, last) => k ? [other(last)] : fly ? [fly.side] : stumble.last && now.t - stumble.last.t < .25 ? [other(stumble.last.side)] : ['left', 'right'], now: { flies: !!fly, deaf: 0, least: 0, since: 0 } });
+      };
+      const send = (found, first) => {
+        const [{ side, both, air, to }] = found.steps, goal = world(to).map((x, i) => x + s.e[i]);
+        if (first) { stumble.next = { side, lift: now.t + both, land: now.t + both + air, to: goal }; return; }
+        const far = Math.hypot(...XZ.map(i => goal[i] - fly.p[i]));
+        Object.assign(fly, { from: now.t, at: now.t + air, start: { p: fly.p, v: fly.v, a: fly.a }, to: goal, high: Math.max(fly.high, STAND.lift + STAND.more * far) });
+      };
+      if (fly?.p) { if (now.t - stumble.thought > .06 && fly.at - now.t > .1) { stumble.thought = now.t; const found = search([.85, 1, 1.18]); if (found) send(found); } }
+      else if (!fly && !stumble.next && now.t - stumble.thought > .02) {
+        // Whether ankles, hips and the weight on the other foot are enough shows in where the body would be a little later.
+        stumble.thought = now.t;
+        const ghost = { ...s, e: [...s.e], v: [...s.v], turn: [...s.turn], spin: [...s.spin] };
+        let out = 0;
+        while (ghost.t < s.t + .5) { step(ghost); const [f, l] = local(outside(falls(ghost), press.left, press.right)); out = Math.max(out, Math.max(f - ANKLE.ahead * 1.8, -ANKLE.back * 1.8 - f, Math.abs(l) - ANKLE.across * 1.8)); }
+        if (out > STAND.beyond) { const found = search(); if (found) send(found, true); }
+      }
+    }
+    const { next } = stumble;
+    if (next && now.t >= next.lift) {
+      const far = Math.hypot(...XZ.map(i => next.to[i] - press[next.side][i]));
+      stumble.fly = { side: next.side, from: now.t, at: next.land, start: { p: [...press[next.side]], v: [0, 0], a: [0, 0] }, to: next.to, done: 0, high: STAND.lift + STAND.more * far };
+      stumble.next = null; stumble.thought = now.t; stumble.flights.push({ side: next.side, from: out.clock.length, yaw: w.yaw });
+    }
+    const lacks = step(s), flies = stumble.fly;
+    now.t = s.t;
+    if (flies) {
+      Object.assign(flies, curve(flies, now.t));
+      flies.done += dt * (1 - flies.done) / Math.max(dt, flies.at - now.t + dt);
+      press[flies.side] = [...flies.p]; raised[flies.side] = flies.high * Math.sin(Math.PI * Math.min(1, flies.done)) ** 2;
+      if (now.t >= flies.at) { raised[flies.side] = 0; stumble.last = { side: flies.side, t: now.t }; stumble.flights.at(-1).till = out.clock.length; stumble.fly = null; s.load = flies.side === 'left' ? 0 : 1; stumble.thought = 0; }
+    }
+    s.home = mid(press.right, press.left, flies ? s.load : clamp(s.load, .15, .85));
+    // The walk of before goes on coming to its halt underneath.
+    const clock = w.clock(Math.min(now.t - w.t, w.until - 1e-6)), body = xz(walk.body(clock));
+    now.rate = Math.max(0, (clock - now.clock) / dt); now.clock = clock;
+    now.e = XZ.map(i => s.e[i] - body[i]); now.v = [...s.v]; now.turn = [...s.turn]; now.spin = [...s.spin];
+    for (const side of ['left', 'right']) { now.feet[side] = XZ.map(i => press[side][i] - off[i] - w.places[side][i]); rolling[side] -= dt * rolling[side] / .06; }
+    flatter[w.lead] -= dt * flatter[w.lead] / .06; now.still += dt * (1 - now.still) / .2;
+    const down = ['left', 'right'].filter(side => side !== stumble.fly?.side);
+    if (Math.min(...down.map(side => Math.hypot(...XZ.map(i => s.e[i] - press[side][i])))) / height > DOWN || Math.hypot(...s.v) > 3.2) throw thrown();
+    stumble.quiet = stumble.fly || stumble.next || pushes.some(p => p.till > now.t) || now.t < now.blind || Math.hypot(...s.v) > STAND.still ? 0 : stumble.quiet + dt;
+    if (stumble.quiet > STAND.calm) regroup();
+    return lacks;
+  }
+  // The feet close again, and the wait goes on where the person stands now.
+  function regroup() {
+    const { w, s, press, off, flights } = stumble, dev = side => XZ.map(i => now.feet[side][i] - w.normal[side][i]), devs = { left: dev('left'), right: dev('right') }, apart = XZ.map(i => devs.left[i] - devs.right[i]), far = Math.hypot(...apart);
+    // The foot with less weight goes to the other one.
+    const side = s.load > .5 ? 'right' : 'left', stays = other(side), moves = far > STAND.near, by = moves ? devs[stays] : mid(devs.left, devs.right, .5), seconds = .42 + .25 * far, shut = moves ? .15 + seconds : 0;
+    const stand = w.stand.map((x, i) => x + by[i]), u = now.t - w.t, until = Math.max(w.until - u, shut + STAND.stays), comes = moves ? .3 + seconds : .6, { e, v } = s, at = now.t;
+    standing.push(...flights);
+    const to = XZ.map(i => w.normal[side][i] + by[i]), home = XZ.map(i => w.home[i] + by[i]), end = xz(walk.body(w.land)).map((x, j) => x + home[j]), run = nominal(w.land), bodies = XZ.map(j => x => bridge([e[j], v[j], 0], [stand[j], 0, 0], comes, x));
+    wait = { ...w, t: at, steps: false, still: now.still, closes: moves && { side, from: [...now.feet[side]], to, off: .15, seconds, lift: STAND.lift }, rests: side === w.side && moves ? to : [...now.feet[w.side]], shut, until, stand, home, body: bodies,
+      normal: { ...w.normal }, clock: x => w.clock(x < until ? Math.min(u + x, w.until - 1e-6) : w.until + x - until),
+      along: x => bridge([dot(stand, w.ahead), 0, 0], [dot(end, w.ahead), WAIT.go * dot(run.speed, w.ahead), WAIT.go ** 2 * dot(run.push, w.ahead)], w.goes, x - until) };
+    if (moves) standing.push({ side, from: out.clock.length + Math.round(.15 * HZ), till: out.clock.length + Math.round((.15 + seconds) * HZ), yaw: w.yaw });
+    w.told.stands[1] = at + until; w.told.quiet.push([at + shut + .1, at + until]);
+    stumble = null;
+  }
+  const thrown = () => RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`);
   const soft = x => Math.sign(x) * Math.max(0, Math.abs(x) - TRUNK.idle) ** 2 / (Math.abs(x) || 1);
   const note = ({ i, type }, more) => { frightened = true; now.calm = now.t + 1.1; now.wide = more.kind === 'side' ? 0 : STEP.wide; now.lean = BRACE.lean; told.push({ i, type, ...more }); };
   const most = (duration + 6 + events.reduce((sum, e) => sum + (e.type === 'wait' ? e.seconds + 3 : 0), 0)) * HZ * SUB;
@@ -326,10 +451,13 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     if (n % SUB === 0) record();
     while (!wait && queue.length && queue[0].at <= now.t && begin(queue[0])) queue.shift();
     if (wait) {
-      standBy();
-      alarm -= dt * alarm / .28; low += dt * (0 - low) / .12; nod += dt * (0 - nod) / .09;
-      swing(arms, { t: now.t, alarm, fall, startle, jolt: jolt(), key });
-      if (queue[0]?.type === 'push' && wait && queue[0].at < now.t) throw RangeError(`The push at ${queue[0].at} s meets somebody who stands and waits: give it a time before or after the wait`);
+      if (queue[0]?.type === 'push' && queue[0].at <= now.t) {
+        if (!stumble && now.t - wait.t >= wait.until) { setOff(); continue; }
+        // Who still has both feet as in a stride catches it like one, and waits afterwards.
+        if (!stumble && wait.steps && now.t - wait.t <= wait.closes.off) { const { event, told: gone } = wait; setOff(); told.splice(told.indexOf(gone), 1); queue.splice(1, 0, event); continue; }
+        begin(queue.shift()); if (!stumble) shoved();
+      }
+      if (stumble) frighten(totter()); else { standBy(); frighten([0, 0]); }
       continue;
     }
     const step = steps[now.k];
@@ -341,6 +469,7 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     if (step && now.clock >= step.lift && (!air || air.k !== now.k)) { air = null; if (dues[now.k]) land(now.k); else send(now.k); air ??= still(now, step, now.k); }
     else if (!chase && air && now.t > now.blind && now.t - air.from > .06 && air.at - now.t > .12) send(now.k);
     const lacks = advance(now);
+    if (now.still) now.still = now.still < .002 ? 0 : now.still * (1 - dt / .12);
     if (air) {
       Object.assign(air, curve(air, now.t));
       const walks = air.free && xz(walk.foot(air.side, now.clock));
@@ -365,24 +494,27 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
       now.feet[s.side] = XZ.map(i => now.feet[s.side][i] + dt * s.v * s.way[i]);
       s.gone = (s.gone ?? 0) + dt * s.v;
     }
-    // How badly the body is off, and which way it falls.
-    const off = Math.hypot(...lacks), { yaw } = nominal(now.clock), { ahead, left } = axes(yaw), wish = Math.max(smooth(off / .28), startle ? .5 * bump(now.t - startle.t, .04, .3, .3) : 0);
+    for (const side of ['left', 'right']) flatter[side] += dt * ((flat[steps[now.k]?.side === side && air ? now.k : now.k - 1 - (steps[now.k - 1]?.side !== side)] ?? 1) - flatter[side]) / .03;
+    // A shoe that slides stays on its sole.
+    for (const side of ['left', 'right']) rolling[side] += dt * ((slips.some(p => p.side === side && p.v > 0) ? 0 : rolls[now.k + (step?.side !== side)] ?? 1) - rolling[side]) / .05;
+    frighten(lacks);
+    // Further over the foot that stands than anybody gets up from, or faster than legs can follow.
+    if (leans() > DOWN || Math.hypot(...XZ.map(i => now.v[i] + (now.rate - 1) * nominal(now.clock).speed[i])) > 3.2) throw thrown();
+  }
+  // How badly the body is off, and which way it falls: the alarm, the knees, the head and the arms.
+  function frighten(lacks) {
+    const off = Math.hypot(...lacks), wish = Math.max(smooth(off / .28), startle ? .5 * bump(now.t - startle.t, .04, .3, .3) : 0);
     alarm += dt * (wish - alarm) / (wish > alarm ? .05 : .28);
     if (off > .02) fall = fall.map((x, j) => x + dt * (lacks[j] / off - x) / .08);
     const back = Math.max(0, -fall[0]);
     low += dt * (alarm * (1 + BRACE.dip * back) - low) / .12; nod += dt * (alarm * (BRACE.nod + BRACE.chin * back) - nod) / .09;
-    // A shoe that slides stays on its sole.
-    for (const side of ['left', 'right']) rolling[side] += dt * ((slips.some(p => p.side === side && p.v > 0) ? 0 : rolls[now.k + (step?.side !== side)] ?? 1) - rolling[side]) / .05;
-    for (const side of ['left', 'right']) flatter[side] += dt * ((flat[steps[now.k]?.side === side && air ? now.k : now.k - 1 - (steps[now.k - 1]?.side !== side)] ?? 1) - flatter[side]) / .03;
     worst = Math.max(worst, off);
     swing(arms, { t: now.t, alarm, fall, startle, jolt: jolt(), key });
-    // Further over the foot that stands than anybody gets up from, or faster than legs can follow.
-    if (leans() > DOWN || Math.hypot(...XZ.map(i => now.v[i] + (now.rate - 1) * nominal(now.clock).speed[i])) > 3.2) throw RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`);
   }
   if (queue.length) throw RangeError(`Nothing left to ${queue[0].type} on at ${queue[0].at} s: this walk ends after ${now.t.toFixed(1)} s`);
   if (Math.hypot(...XZ.map(i => now.e[i] + now.v[i] / w - (now.feet.left[i] + now.feet.right[i]) / 2)) > .12) throw RangeError(`The walk ends before the person is steady again: let the ${told.at(-1).type} come earlier, or walk further`);
   record();
-  goRound(out, walk);
+  goRound(out, walk, standing);
   return { out, events: told, slips, duration: now.t, worst, end: now.home };
 
   function still(s, step, k) { return { k, side: step.side, from: s.t, at: s.t + 1, start: { p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }, to: [...s.feet[step.side]], home: s.home, p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }; }
@@ -414,8 +546,7 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     out.clock.push(now.clock); out.ex.push(now.e[0]); out.ez.push(now.e[1]); out.turnX.push(now.turn[0]); out.turnZ.push(now.turn[1]); out.alarm.push(alarm); out.low.push(low); out.nod.push(nod); out.still.push(now.still);
     for (const side of ['left', 'right']) {
       const o = out[side], a = arms[side], up = hops.reduce((sum, h) => h.side === side && now.k === h.k && now.clock > h.from && now.clock < h.till ? sum + h.size * Math.sin(Math.PI * ((now.clock - h.from) / (h.till - h.from)) ** (h.early ?? 1)) ** 2 : sum, 0);
-      const closes = wait?.side === side && wait.up > 0;
-      o.x.push(now.feet[side][0]); o.z.push(now.feet[side][1]); o.up.push(closes ? wait.up : up); o.off.push(closes ? 1 : 0); o.flat.push(flatter[side]); o.roll.push(rolling[side]);
+      o.x.push(now.feet[side][0]); o.z.push(now.feet[side][1]); o.up.push(raised[side] || up); o.off.push(raised[side] > 0 ? 1 : 0); o.flat.push(flatter[side]); o.roll.push(rolling[side]);
       for (const key of ['out', 'ahead', 'bend']) o[key].push(a[key][0]);
       o.held.push(a.held);
     }
@@ -446,10 +577,10 @@ function readBody({ body, duration }) {
 // the toes first and moves aside then; to come back it moves aside behind the
 // heel first and goes ahead then. The way round begins and ends at nothing, so
 // each foot lands where it holds the body.
-function goRound(out, { steps, foot }) {
-  let rush = 0;
-  for (const { side, lift, land, yaw } of steps) {
-    const from = out.clock.findIndex(c => c > lift), till = out.clock.findIndex(c => c >= land), n = till - from - 2, own = out[side], stands = out[other(side)];
+function goRound(out, { steps, foot }, standing) {
+  const flights = steps.map(({ side, lift, land, yaw }) => ({ side, yaw, from: out.clock.findIndex(c => c > lift), till: out.clock.findIndex(c => c >= land) }));
+  for (const { side, from, till, yaw } of [...flights, ...standing]) {
+    const n = till - from - 2, own = out[side], stands = out[other(side)];
     if (from < 0 || n < 6 || !XZ.some(i => { const key = 'xz'[i]; return Math.abs(own[key][till] - stands[key][till]) + Math.abs(own[key][from] - stands[key][from]) > .01; })) continue;
     const sign = side === 'left' ? 1 : -1, ahead = [-Math.sin(yaw), Math.cos(yaw)], left = [Math.cos(yaw), Math.sin(yaw)], way = [];
     for (let i = -2; i < n + 2; i++) {
@@ -460,10 +591,7 @@ function goRound(out, { steps, foot }) {
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
     // The foot comes up a little for it.
     if (by) for (let i = 0; i < n; i++) own.up[from + 1 + i] += ROUND.lift * Math.max(0, by[0][i]);
-    const at = (i, a) => way[i][a] + (by && i > 1 && i < n + 2 ? by[a][i - 2] : 0);
-    for (let i = 3; i < way.length; i++) rush = Math.max(rush, HZ / 3 * Math.hypot(at(i, 0) - at(i - 3, 0), at(i, 1) - at(i - 3, 1)));
   }
-  return rush;
 }
 
 // How far a way [across, along] past a shoe has to move at each moment to keep
