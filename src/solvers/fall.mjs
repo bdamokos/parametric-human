@@ -62,6 +62,8 @@ const REST = { slow: .5, tone: .02, hip: .45, knee: .7, elbow: 1, still: 1.8, st
 const TIP = { long: .02, thick: .009 };
 // Steps in which the wall of a stair is looked for, and how far, in metres.
 const STAIR = { least: .01, most: .25 }, UP = [0, 1, 0], ROUND = Array.from({ length: 16 }, (_, i) => [Math.sin(i * Math.PI / 8), Math.cos(i * Math.PI / 8)]);
+// How thick clothes and shoes are over the skin, in metres.
+const WORN = { cloth: .008, shoe: .014 };
 const RUB = { shoe: .5, cloth: .45, hand: .5 };
 
 /**
@@ -112,7 +114,7 @@ function build(skeleton, rig, plan, from) {
     const com = along ? end.map(x => along * x) : end ? end.map(x => .5 * x) : name === 'pelvis' ? [0, .02, 0] : name === 'head' ? [0, .07, .02] : name.startsWith('hand') ? [0, -.07, 0] : [0, -.03, .05];
     const m = 70 * scale * share, half = [size[0], along ? length(end) / 2 : size[1], size[2]], inertia = [0, 1, 2].map(i => m / 3.6 * half.reduce((sum, x, k) => k === i ? sum : sum + x * x, 0) + 4e-4);
     const old = early.get(name), p = add(at, turn(q, com)), was = add(old.at, turn(old.q, com));
-    const points = (part.name.startsWith('foot') ? shoe(rig[side]) : (skin?.get(name) ?? plain(half, com)).concat(open[name] ?? [])).map(x => add(x, com, -1));
+    const points = (name.startsWith('foot') ? shoe(rig[side]).concat(dressed(skin?.get(name) ?? [], com, WORN.shoe)) : name.startsWith('hand') ? (skin?.get(name) ?? plain(half, com)).concat(open[name]) : dressed(skin?.get(name) ?? plain(half, com), com, name === 'head' ? 0 : WORN.cloth)).map(x => add(x, com, -1));
     list.push({ name, side, com, end, mass: m, inertia, p, q, v: add(p, was, -1).map(x => x / step), w: angles(times(q, inverse(old.q))).map(x => x / step), points, rub: points.map(() => name.startsWith('foot') ? RUB.shoe : name.startsWith('hand') ? RUB.hand : RUB.cloth) });
   }
   const of = new Map(list.map(b => [b.name, b]));
@@ -128,6 +130,7 @@ function build(skeleton, rig, plan, from) {
 // Where a shoe meets the floor, from the ankle: the heel, the ball and the tip of the toes, on both edges.
 const shoe = ({ height, ball, heel }) => [[heel.z, 0], [ball.z, 0], [ball.z + .055, .012]].flatMap(([z, up]) => [-.032, .032].map(x => [x, up - height, z])).concat([[0, .02, heel.z], [0, -.02, ball.z]]);
 const WAYS_OUT = [-1, 0, 1].flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z]))).filter(d => d.some(x => x)).map(unit);
+const dressed = (points, com, thick) => points.map(p => add(p, unit(add(p, com, -1)), thick));
 const plain = ([x, y, z], com) => WAYS_OUT.map(d => add(com, [x * d[0], y * d[1], z * d[2]]));
 // An open hand: the last joint and the tip of each finger, on the side of the palm and of the back.
 function fingers(skeleton, rig, side, now) {
