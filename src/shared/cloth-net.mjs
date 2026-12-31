@@ -465,8 +465,8 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
     // each of the upper nodes goes is part of a snapshot, and shows the way to all that
     // is sewn to them.
     const folds = sewn + BELOW, lifted = new Float32Array(3 * folds), room = (below.length ? 2 : .5) * ROOM;
-    function deepest(legs) {
-      const met = legs.against(point[0], point[1], point[2], room, true);
+    function deepest(legs, [x, y, z] = point) {
+      const met = legs.against(x, y, z, room, true);
       let most = null;
       for (let h = 0; h < met.count; h++) if (met[h].leg && !(met[h].depth <= most?.depth)) most = met[h];
       return most?.depth > 1e-5 ? most : null;
