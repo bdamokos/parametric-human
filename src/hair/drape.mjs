@@ -155,11 +155,7 @@ export function* measure(figure, fit) {
   function normal(p) {
     const e = 4, at = (x, y, z) => depth(p.x + x, p.y + y, p.z + z);
     const n = v(at(e, 0, 0) - at(-e, 0, 0), at(0, e, 0) - at(0, -e, 0), at(0, 0, e) - at(0, 0, -e));
-    if (n.lengthSq() < 1e-3) return null;
-    // The rim of a standing collar slopes to the neck. It would gather the hair on
-    // the spine and leave a gap beside it.
-    if (n.normalize().x * p.x < 0) n.x *= 1 - .9 * smoothstep(-p.z, 20, 60);
-    return n.normalize();
+    return n.lengthSq() > 1e-3 ? n.normalize() : null;
   }
   function settle(p, gap) {
     for (let pass = 0; pass < 3; pass++) {
@@ -234,13 +230,22 @@ function riding(figure, fit) {
 export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p, fan = 0 }) {
   // It leaves the head on the course it was combed in, and its weight turns
   // it down over a few centimetres. The hair closes in a little on the neck.
-  const step = 7, length = from.y - hem, fall = [from.clone()], course = combed.clone().normalize(), down = v();
+  const step = 7, length = from.y - hem, fall = [from.clone()], back = v(0, 0, -1), course = combed.clone().normalize(), down = v();
+  const behind = p => {
+    const wall = body.clear(p, back, gap, 64);
+    return wall > 14 && wall < 64 ? wall : 0;
+  };
   let landed = false;
   for (let run = 0; run < length; run += step) {
     const p = fall.at(-1);
     down.set(-p.x, 0, fit.centre.z - 20 - p.z).normalize().multiplyScalar(.12 * smoothstep(body.top - 130 - p.y, 0, 60)).setY(-1);
     const next = beside(p.clone().addScaledVector(course.lerp(down, landed ? .6 : .2).normalize(), step));
-    if (body.near(next) < gap) {
+    // Behind the neck it falls outside a collar, not into the pocket within.
+    const wall = way < 0 && next.y < from.y - 25 ? behind(next) : 0;
+    if (wall && (body.near(next) >= gap || behind(p))) {
+      next.z -= wall;
+      landed = true;
+    } else if (body.near(next) < gap) {
       const n = body.normal(next), slide = v(0, -1, .55 * way);
       if (n) slide.addScaledVector(n, -slide.dot(n));
       // Its neighbours keep it from sliding off sideways.
@@ -259,12 +264,18 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
     const n = lies && body.normal(p);
     if (n) p.addScaledVector(n, Math.min(0, gap - body.near(p)));
   }
+  // It hangs taut over the rim, and does not step out over it.
+  const taut = () => {
+    if (way < 0) for (let j = fall.length - 1; j > 1 && fall[j - 1].y < from.y - 25; j--) fall[j - 1].z = min(fall[j - 1].z, fall[j].z + 1.6 * max(1, fall[j - 1].y - fall[j].y));
+  };
+  taut();
   // Hair bends in long curves.
   for (let pass = 0; pass < 48; pass++) {
     for (let j = 1; j < fall.length - 1; j++) fall[j].multiplyScalar(2).add(fall[j - 1]).add(fall[j + 1]).multiplyScalar(.25);
     // Towards the end it only has to clear the body.
     if (pass % 12 === 11) for (const p of fall.slice(1)) body.settle(beside(p), gap * (pass < 36 ? 1 : .8));
   }
+  taut();
   return fall;
 }
 

@@ -60,8 +60,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
     human.dispose();
   });
 
-  // Fails when a standing collar gathers the locks on the spine: the coat then
-  // shows through a slot a finger wide beside them.
+  // Fails when locks fall into the pocket between the neck and a standing collar.
+  // They stay in there, and the coat shows through a slot a finger wide.
   test(file + ' straight hair closes over the collar of a lab coat', async () => {
     base ??= await loadHuman(join(folder, file));
     const human = assembleHuman(base, { ...looks['a lab coat'], hair: 'long_straight', level: 'live', pose: { joints: relaxed } });
@@ -84,6 +84,23 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
     const cover = Array.from({ length: columns }, (_, x) => Array.from({ length: rows }, (_, y) => Math.min(3, layers[y * columns + x])).reduce((a, b) => a + b) / rows);
     const thin = cover.indexOf(Math.min(...cover));
     assert.ok(cover[thin] > 1, 'only ' + cover[thin].toFixed(2) + ' layers of hair ' + 4 * (thin - columns / 2) + ' mm beside the spine');
+    // Such a lock runs round the neck or climbs out as a hook when the head bows.
+    const physics = createHairPhysics(human);
+    human.setPose({ joints: { ...relaxed, head: { pitch: 30 } } });
+    physics.settle();
+    human.root.updateMatrixWorld(true);
+    human.bones.neck_01.getWorldPosition(neck);
+    points.forEach((p, i) => cards.getVertexPosition(i, p).applyMatrix4(cards.matrixWorld).sub(neck));
+    let level = 0;
+    for (let k = 0; k < index.count; k += 3) {
+      const [i, j, l] = [0, 1, 2].map(n => index.getX(k + n)), [a, b, c] = [i, j, l].map(n => points[n]);
+      if (a.z + b.z + c.z > -.06 || a.y + b.y + c.y > .3) continue;
+      // The direction in which the texture runs from the root to the tip.
+      const [u1, u2] = [j, l].map(n => uv.getX(n) - uv.getX(i)), along = new Vector3().subVectors(c, a).multiplyScalar(u1).addScaledVector(new Vector3().subVectors(b, a), -u2);
+      if (along.multiplyScalar(Math.sign(u1 * (uv.getY(l) - uv.getY(i)) - u2 * (uv.getY(j) - uv.getY(i)))).normalize().y > -.2) level++;
+    }
+    assert.ok(level < 20, level + ' faces of the hair behind the neck run level or upwards');
+    physics.dispose();
     human.dispose();
   });
 }
