@@ -2,9 +2,10 @@
 // so that it sits on the measured head, and registers a cover that presses
 // the hair under it against the scalp.
 import {
-  BufferGeometry, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter, MathUtils,
-  NoColorSpace, RepeatWrapping, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
+  BufferGeometry, Float32BufferAttribute, MathUtils,
+  NoColorSpace, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { registerCover } from '../hair/cover.mjs';
 import { scalp } from '../hair/kit.mjs';
 import { made } from '../shared/pose-grid.mjs';
@@ -266,17 +267,7 @@ const patterns = {
 };
 function cloth(name, bumpScale) {
   const [size, shade] = patterns[name], pixels = swatches[name] ?? swatch(name, size, shade);
-  const map = space => {
-    const texture = new DataTexture(pixels, size, size);
-    texture.name = name;
-    texture.colorSpace = space;
-    texture.wrapS = texture.wrapT = RepeatWrapping;
-    texture.magFilter = LinearFilter;
-    texture.minFilter = LinearMipmapLinearFilter;
-    texture.anisotropy = 4;
-    texture.generateMipmaps = texture.needsUpdate = true;
-    return texture;
-  };
+  const map = colorSpace => repeating(name, pixels, size, { colorSpace });
   // The finish disposes of each texture once, so the bump needs its own.
   return { uv: true, map: map(SRGBColorSpace), bumpMap: map(NoColorSpace), bumpScale };
 }

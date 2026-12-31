@@ -2,9 +2,10 @@
 // laid on the measured head and presses the hair under it to a thin layer, so
 // that locks lift again on both sides of it as they do under a real band.
 import {
-  BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, Quaternion, Ray, RepeatWrapping, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
+  BufferGeometry, Color, Float32BufferAttribute,
+  MathUtils, Matrix4, Quaternion, Ray, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { scalp } from '../hair/kit.mjs';
@@ -380,15 +381,7 @@ function swatch(name, size, seed, shade, coloured = false) {
     const value = shade(x, y, random), i = 4 * (y * size + x);
     pixels.set([...(Array.isArray(value) ? value : [value, value, value]).map(c => clamp(c, 0, 255)), 255], i);
   }
-  const map = new DataTexture(pixels, size, size);
-  map.name = name;
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.anisotropy = 4;
-  if (coloured) map.colorSpace = SRGBColorSpace;
-  map.generateMipmaps = map.needsUpdate = true;
-  return map;
+  return repeating(name, pixels, size, coloured && { colorSpace: SRGBColorSpace });
 }
 // Satin wrapped over a core: fine floats, and small puckers where it turns
 // under at both edges. One repeat spans the band, seam to seam.

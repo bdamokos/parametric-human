@@ -1,9 +1,10 @@
 // Scarves, a belt and pins: everything here lies on top of the clothes. Soft
 // parts are skinned with the body, hardware is rigid on its socket.
 import {
-  BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter, MathUtils,
-  MeshStandardMaterial, RepeatWrapping, SkinnedMesh, SphereGeometry, SRGBColorSpace, TorusGeometry, Uint16BufferAttribute, Vector3,
+  BufferGeometry, Color, Float32BufferAttribute, MathUtils,
+  MeshStandardMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TorusGeometry, Uint16BufferAttribute, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
@@ -26,16 +27,7 @@ export function tile(name, size, shade) {
     for (let k = 0; k < 3; k++) pixels[at + k] = clamp(value[k] ?? value, 0, 255);
     pixels[at + 3] = 255;
   }
-  const map = new DataTexture(pixels, size, size);
-  map.name = name;
-  map.colorSpace = SRGBColorSpace;
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.anisotropy = 8;
-  map.needsUpdate = true;
-  return map;
+  return repeating(name, pixels, size, { colorSpace: SRGBColorSpace, anisotropy: 8 });
 }
 
 // Smooth noise on a lattice that closes at the edges of the tile.

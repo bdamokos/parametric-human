@@ -4,9 +4,10 @@
 // weight and the shape of whoever wears it. Everything is in metres in the space
 // of the figure's root, apart from hardware, which is in millimetres.
 import {
-  BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Color, Matrix4, MeshStandardMaterial,
-  Quaternion, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  BufferAttribute, BufferGeometry, CylinderGeometry, Color, Matrix4, MeshStandardMaterial,
+  Quaternion, Uint16BufferAttribute, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { bindGarment } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
@@ -57,14 +58,7 @@ function swatch(name) {
       pixels[k + 3] = 255;
     }
   }
-  const map = new DataTexture(painted[name], texels, texels);
-  map.name = 'Sling_' + name;
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.anisotropy = 8;
-  map.generateMipmaps = map.needsUpdate = true;
-  return map;
+  return repeating('Sling_' + name, painted[name], texels, { anisotropy: 8 });
 }
 
 // ---- What the cloth lies on -------------------------------------------------

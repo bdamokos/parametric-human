@@ -2,9 +2,10 @@
 // the 3 o'clock direction of a dial, Y is 12 o'clock and Z leaves the back of
 // the wrist. Straps and links are drawn flat and bent onto the measured skin.
 import {
-  BufferGeometry, CatmullRomCurve3, Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, RepeatWrapping, SphereGeometry, Vector3,
+  BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute,
+  MathUtils, Matrix4, SphereGeometry, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { clock, count, gold, part, point, sea, section, tau, tube, turning } from './kit.mjs';
@@ -196,10 +197,7 @@ function* swatch(name, size, value) {
     const v = 255 * clamp(value((i % size) / size, Math.floor(i / size) / size), 0, 1);
     pixels.set([v, v, v, 255], 4 * i);
   }
-  const map = new DataTexture(pixels, size, size);
-  Object.assign(map, { name, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter,
-    minFilter: LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
-  return map;
+  return repeating(name, pixels, size);
 }
 // Distances to the nearest two of n x n scattered points, in cell widths. The
 // pattern repeats every unit.
