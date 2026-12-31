@@ -142,8 +142,9 @@ function fold(p, [, by, bz], share, behind, before, over, w, angle, ca, sa, half
     if (u > 0 && u < 1) {
       // The corner is nearer than the joint for skin above it.
       const above = max(0, y), below = y - above, near = above * half;
-      // It is pressed together more and more on the way there, or a sloping instep would get a step where that begins.
-      const a = max(4, behind - near * (1 + clamp(behind / near - 1, 0, 2) * u)) * (1 - u) ** 2, b = max(4, before - near) * u * u;
+      // It is pressed together bit by bit, or a sloping instep would get a step where that begins. That has evened out
+      // before the toes, where the skin has the least room.
+      const a = max(4, behind - near * (1 + clamp(behind / near - 1, 0, 2) * u * (1 - u) ** 2)) * (1 - u) ** 2, b = max(4, before - near) * u * u;
       up += over * (above + below * c + b * sa - up);
       ahead += over * (b * ca - a - near - below * s - ahead);
     }

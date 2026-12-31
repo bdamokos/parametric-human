@@ -43,24 +43,23 @@ export function shoeBend(figure, mesh, parts, spec) {
     position.needsUpdate = normal.needsUpdate = true;
     active = false;
   }
-  return {
-    update,
-    drape() {
-      update();
-      const turns = feet.map(({ toe, bind, hinge }) => {
-        q.copy(bind).multiply(toe.quaternion);
-        return max(0, -2 * atan2(hinge.dot(q) * (q.w < 0 ? -1 : 1), abs(q.w)) * RAD2DEG);
-      });
-      const cut = give?.change(array, turns);
-      active = cut || max(...turns) > .05;
-      if (!active) return;
-      // Folds and foam belong to the shoe as it was cut, and bend with it.
-      posed.set(array);
-      const bends = turns.map(angle => angle > .05 && turned(angle));
-      feet.forEach(({ flex }, f) => bends[f] && flex.bend(array, posed, bends[f]));
-      paint();
-      feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f]));
-      position.needsUpdate = true;
-    },
-  };
+  function drape() {
+    update();
+    const turns = feet.map(({ toe, bind, hinge }) => {
+      q.copy(bind).multiply(toe.quaternion);
+      return max(0, -2 * atan2(hinge.dot(q) * (q.w < 0 ? -1 : 1), abs(q.w)) * RAD2DEG);
+    });
+    const cut = give?.change(array, turns);
+    active = cut || max(...turns) > .05;
+    if (!active) return;
+    // Folds and foam belong to the shoe as it was cut, and bend with it.
+    posed.set(array);
+    const bends = turns.map(angle => angle > .05 && turned(angle));
+    feet.forEach(({ flex }, f) => bends[f] && flex.bend(array, posed, bends[f]));
+    paint();
+    feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f]));
+    position.needsUpdate = true;
+  }
+  // `tread` is for whoever turns the joints without laying the clothes.
+  return { update, drape, tread: drape };
 }

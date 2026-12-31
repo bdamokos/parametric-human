@@ -71,6 +71,8 @@ A bake needs no list of parts. It reads the finished meshes, including those add
 3. Colour and relief are traced from the real materials into one texture per level. Atlases of 512 pixels and above give the eyes more texels within the same texture.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
 
+[Open shoes](open-footwear.md) of `createFootwear` aren't part of the figure, so its double is barefoot. Bake people in shoes of the wardrobe.
+
 Somebody with a stick, a pram or a trolley becomes one double together with it. Pass the objects as `things` and let `pose` move them too, wherever they are in your scene:
 
 ```js

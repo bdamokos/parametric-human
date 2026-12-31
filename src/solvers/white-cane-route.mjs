@@ -194,10 +194,10 @@ function clock(plan, events) {
 }
 
 function probe(e, progress, floor) {
-  const u = smooth((progress - .17) / .64), point = e.near.clone().lerp(e.far, u);
+  const u = smooth((progress - .19) / .62), point = e.near.clone().lerp(e.far, u);
   if (e.kind === 'kerb-up') {
     // Lift beside the face, then reach onto the top before settling.
-    const rise = smooth(progress / .17);
+    const rise = smooth(progress / .19);
     point.y = lerp(e.near.y, e.far.y + .012, rise) - .012 * smooth((progress - .78) / .16);
   } else if (e.kind === 'kerb-down') {
     // Reach over the lip and lower the tip to feel the height of the step.
@@ -244,6 +244,9 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, han
     if (time < e.arrival) {
       point.lerp(e.sensed, smooth((time - e.hit + .10) / .10));
       if (time > e.hit) point.lerp(e.near, smooth((time - e.hit) / (e.arrival - e.hit)));
+      // The sweep that finds a kerb ends in front of it.
+      const past = e.kind === 'tactile' ? 0 : point.clone().sub(e.sensed).dot(e.towards);
+      if (past > 0) point.addScaledVector(e.towards, -past);
       point.y = floor(point.x, point.z);
     } else if (time <= e.departure) {
       return { ...raw, point: probe(e, (time - e.arrival) / check, floor), event: e, checking: true };

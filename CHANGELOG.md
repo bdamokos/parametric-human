@@ -9,12 +9,17 @@ Everyday life:
 - On a [sofa](docs/sitting.md), `arms` takes `pockets`, `hooked`, `behind_head` and `propped`, `legs` takes `knee_over_knee`, and the back is rounder.
 - [Ride a bicycle](docs/activities.md#ride-through-a-bend-and-stop) out of the saddle, through a bend with the arm out before it, and to a stop with one foot down, and set off again (`planBikeRide`). The handlebar and front wheel of `createBicycle` turn.
 - A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
+- A hand on the belly of somebody who [lies on the back](docs/lying.md) rests on the clothes, and its fingers do not sink into them.
+- The straps of a backpack go round the arms, not through them, while somebody [puts it on](docs/habits.md).
 
 Walking and movement:
 
 - [Walk with a load](docs/carrying.md): a backpack, a bag on one shoulder or across the chest, a case or tote in one hand or in both and a box before the body each change the steps, the turn and tilt of the pelvis, the lean of the trunk, the shoulders and the swing of the arms, after published measurements. Hands close round handles and straps, and cases hang plumb and clear of the legs (`carriedLoad`, `planCarrying`, `createCarriedThing`). On stairs the elbow lifts the case over the treads, and people who [pass and queue](docs/meeting.md) walk under the bags they wear (`loads`).
 - [Raised heels](docs/walking.md#raised-heels) shorten and flatten the steps and bend the knees that land on them, by the height of the shoes that are on (`heels`).
 - A baby sits [astride a hip](docs/babies.md#in-the-arms) or in a [carrier on the back](docs/babies.md#in-a-carrier), and adults lean and step as people do with a child on the hip, on the chest or on the back (`style: 'hip'`, `place: 'back'`, `carriedLoad`).
+- People who walk, run or stand [catch a trip, a slip or a shove](docs/recovery.md) from any side, on stairs, slopes and kerbs and with a load (`planBalanceRecovery`). One search finds where the next feet land, and hands go to a wall, a table or a rail close by (`obstacles`).
+- What nobody could catch is told as a fall, with its place and speed (`error.fall`), and `planFall` shows it: the knees give, the hands go to the floor, the head turns aside, and the body comes down and lies still (`parametric-human/solvers/fall`). Who is thrown down in a vehicle is told that such falls are not covered.
+- Somebody who has fallen or lies on the floor [gets up](docs/get-up.md): over a side, on the hands and knees, one foot ahead, a hand on that knee and to a stand, away from walls, at the pace of their age, and walks on from there (`planGetUp`, `evaluateGetUp`, `parametric-human/solvers/get-up`).
 
 Clothes and accessories:
 
@@ -25,9 +30,10 @@ Clothes and accessories:
 - Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
 - Hoodies, sweaters, jackets and coats fold deep in the crook of a bent elbow and go round its point in a wide curve. Padded jackets slope smoothly from the shoulder into the sleeve.
 - A backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it.
-- After a call of `enableFootwearResponse`, closed shoes bend as a whole over the ball of the foot, in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full.
+- Closed shoes, all but the evening pump, [bend over the ball of the foot](docs/wardrobe.md#fit-and-movement), in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full. So they do on the full figures of a crowd and in exported clips. `enableFootwearResponse` adds creases and foam.
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
+- Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 
@@ -42,6 +48,7 @@ Changes to existing calls:
 - `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
 - Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
 - With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
+- A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
 
 ## 0.3.4 (31 December 2026)
 

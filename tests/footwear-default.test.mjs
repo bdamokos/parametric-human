@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
+import { bakePerson, createCrowd, walkClip } from 'parametric-human/crowd';
+import { bakeClip, rigFigure, walking } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
@@ -81,4 +83,38 @@ test('the toe of a leather shoe is round', { skip }, async t => {
     assert.ok(edges.size > 200, `${family}: found the toe`);
     assert.ok(most < 15, `${family}: an edge of ${most.toFixed(0)} degrees on the toe`);
   }
+});
+
+// Fault: only what laid the clothes in every pose bent the shoes. They folded at the joint of the toes, or kept the
+// bend of an old pose, on a full figure that brings its cloth from the bake, in an exported walk and at `{ ms: 8 }`.
+test('shoes also bend where the clothes are not laid in every pose', { skip }, async t => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), wearing = recipe => {
+    const figure = assembleHuman(base, { family: 'female', ...recipe }), { geometry } = figure.lod[0].find(({ material }) => material.name === 'Garment_feet');
+    t.after(() => figure.dispose());
+    return { figure, points: () => geometry.attributes.position.array.slice() };
+  };
+  const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0);
+  const jointed = wearing({ wardrobe: ['derby'], level: { name: 'live', motion: 'joints' }, pose: { surfaceY: 0 } }), cut = jointed.points(), posture = createFloorPosture(jointed.figure, { posture: 'one_knee', side: 'right' });
+  posture.pose();
+  assert.ok(far(jointed.points(), cut) > .01, 'on one knee, with clothes that follow the joints');
+  posture.dispose();
+  jointed.figure.setPose({ surfaceY: 0 });
+  assert.ok(far(jointed.points(), cut) < 1e-6, 'and straight again');
+
+  const { figure, points } = wearing({ wardrobe: ['jeans', 'derby'], pose: { surfaceY: 0 } }), motion = walking(figure), rig = rigFigure(figure), clip = bakeClip(figure, rig, motion);
+  const shapes = rig.parts.find(({ name }) => /Garment_feet/.test(name)).morphs, curves = shapes.map(({ name }) => clip.weights[name]);
+  assert.ok(shapes.length >= 2 && shapes.length <= 10, `${shapes.length} shapes of the shoes in a file`);
+  assert.ok(curves.every(curve => Math.max(...curve) > .9 && Math.min(...curve) < .1), 'each shows once in the stride');
+
+  figure.setPose({ surfaceY: 0 });
+  const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }], person = bakePerson(figure, { levels: small, clips: { walk: walkClip }, cloth: true }), crowd = createCrowd([person]), camera = new PerspectiveCamera(40, 1, .1, 50);
+  t.after(() => crowd.dispose());
+  figure.setPose({ surfaceY: 0 });
+  const flat = points(), member = crowd.add(person, { position: [0, 0, -2.5], clip: 'walk' }), { duration } = person.clips.walk, seen = [];
+  t.after(crowd.promote(member, figure, { at: 420 }));
+  for (let i = 0; i < 6; i++) {
+    crowd.update(camera, 3 + duration * i / 6, { height: 1080, wait: true });
+    seen.push(far(points(), flat));
+  }
+  assert.ok(member.hero.shown && Math.max(...seen) > .01 && Math.min(...seen) < .003, `in a crowd by ${seen.map(v => (1e3 * v).toFixed(1))} mm`);
 });
