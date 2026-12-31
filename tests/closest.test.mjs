@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
+import { triangleGrid } from '../src/garment.mjs';
+import { samePlace } from '../src/geometry.mjs';
 import { closestOnTriangle, triangleCells } from '../src/shared/closest.mjs';
 
 // Numbers from -.5 to .5, the same on every run.
@@ -47,5 +49,45 @@ test('a search by cells finds the triangle that a look at all of them finds', ()
     });
     assert.equal(limit.least, least);
     assert(met < 300);
+  }
+});
+
+// Most points beside a sheet are nearest to a corner or an edge that several
+// triangles share. A stitch takes its joints from the one that is found, so
+// another choice moves cloth.
+test('leaving out cells that are too far away finds the same one of several triangles that are equally near', () => {
+  const next = numbers(5), wide = 24, size = .025, points = new Float64Array(3 * wide * wide), index = [];
+  for (let i = 0; i < wide * wide; i++) points.set([(i % wide) / wide - .5, Math.floor(i / wide) / wide - .5, .2 * next()], 3 * i);
+  for (let y = 0; y + 1 < wide; y++) for (let x = 0; x + 1 < wide; x++) {
+    const i = y * wide + x;
+    index.push(i, i + 1, i + wide, i + 1, i + wide + 1, i + wide);
+  }
+  const cells = triangleCells(Float64Array.from(index.flatMap(i => [...points.subarray(3 * i, 3 * i + 3)])), size), nearest = triangleGrid({}, points, index, size);
+  let shared = 0;
+  for (let n = 0; n < 2000; n++) {
+    const p = new Vector3(1.2 * next(), 1.2 * next(), next()), limit = { least: Infinity };
+    let first, ties = 0;
+    cells.begin();
+    for (let ring = 0; (ring - 1) * size <= limit.least; ring++) cells.ring(p.x, p.y, p.z, ring, limit, (k, [x, y, z]) => {
+      const d = Math.sqrt((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2);
+      ties = d === limit.least ? ties + 1 : d < limit.least ? 0 : ties;
+      if (d < limit.least) [limit.least, first] = [d, k];
+    });
+    shared += +(ties > 0);
+    assert.deepEqual(nearest(p, Infinity).ids, index.slice(3 * first, 3 * first + 3));
+  }
+  assert(shared > 500, shared + ' ties');
+});
+
+// Skin that is two points at a seam of its texture opens there when one of them is missed.
+test('points at one place are found, also on both sides of nought and where many share a slot', () => {
+  const next = numbers(7), at = Float32Array.from({ length: 3 * 5000 }, () => Math.round(10 * next()) / 5 * (next() > .3 ? -1 : 1));
+  for (const [exact, keyOf] of [[false, i => [0, 1, 2].map(k => Math.round(1e6 * at[3 * i + k]) + 0).join()], [true, i => [0, 1, 2].map(k => at[3 * i + k] + 0).join()]]) {
+    const first = new Map(), same = samePlace(at, exact);
+    for (let i = 0; i < same.length; i++) {
+      if (!first.has(keyOf(i))) first.set(keyOf(i), i);
+      assert.equal(same[i], first.get(keyOf(i)));
+    }
+    assert(first.size < 2000);
   }
 });
