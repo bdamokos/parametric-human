@@ -223,6 +223,29 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
 
   // What presses hardest on teeth and lids: thin lips over a receding chin in
   // a woman, and most traits near an end in a man.
+  // A step in the ageing at the mouth line once turned single points there upside down: dark knots on closed lips.
+  test(file + ' shades the red of closed lips the way they are drawn in old age', () => {
+    const old = assembleHuman(base, { age: 75 }), mesh = body(old), { uv, normal } = mesh.geometry.attributes, { array } = mesh.geometry.index;
+    old.setPose({}); old.root.updateMatrixWorld(true);
+    const eye = old.bones.eye_l.getWorldPosition(new Vector3()), points = Array.from(uv.array.subarray(0, uv.count), (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld)), places = points.map(p => p.toArray().map(x => Math.round(1e6 * x)).join());
+    const drawn = new Map(places.map(place => [place, new Vector3()])), turned = mesh.geometry.morphAttributes.normal;
+    for (let k = 0; k < array.length; k += 3) {
+      const corners = [...array.subarray(k, k + 3)], [a, b, c] = corners.map(i => points[i]), across = b.clone().sub(a).cross(c.clone().sub(a));
+      for (const i of corners) drawn.get(places[i]).add(across);
+    }
+    let seen = 0;
+    points.forEach((p, i) => {
+      if (abs(p.x) > .018 || p.y > eye.y - .06 || p.y < eye.y - .085 || p.z < eye.z + .02) return;
+      const shaded = new Vector3().fromBufferAttribute(normal, i);
+      turned.forEach((target, k) => shaded.addScaledVector(new Vector3().fromBufferAttribute(target, i), mesh.morphTargetInfluences[k]));
+      const angle = shaded.angleTo(drawn.get(places[i])) * 180 / Math.PI;
+      seen += 1;
+      assert.ok(angle < 75, `a point ${(1000 * p.x).toFixed(1)} mm beside the middle and ${(1000 * (eye.y - p.y)).toFixed(1)} below the eyes is shaded ${angle.toFixed()} degrees off`);
+    });
+    assert.ok(seen > 40, 'the lips are not where this looks');
+    old.dispose();
+  });
+
   test(file + ' closes its lips and lids and carries glasses in old age', () => {
     const recipe = { age: 88, ageing: all(1), face: male ? ends(1, .8) : { lips: -1, mouth_width: 1, chin_projection: -1, chin_width: -1 } };
     const id = male ? 'bold_acetate' : 'aviator', human = assembleHuman(base, { ...recipe, accessories: [id] });
