@@ -1,6 +1,6 @@
 # Trips, slips, shoves and waits
 
-Somebody who walks catches a toe, slides on a wet floor or is shoved, and gets the balance back. The next feet land where they can hold the body, the trunk swings against the fall, the arms fly out and come back in, and the walk goes on. Somebody who has to wait on the way, at a kerb or behind other people, puts the feet side by side, stands, and sets off again. The movement lies over a [walk](walking.md) and is a function of time, so you can seek to any frame.
+Somebody who walks, runs or stands catches a toe, slides on a wet floor or is shoved from any side, and gets the balance back. The next feet land where they can hold the body, a hand goes to the wall or the rail beside it, the trunk swings against the fall, the arms fly out and come back in, and the walk goes on. A shove that nobody could catch ends in a [fall](#falls). Somebody who has to wait on the way, at a kerb or behind other people, puts the feet side by side, stands, and sets off again. The movement lies over a [walk](walking.md), on the level, a slope or stairs, or over a [run](walking.md#running-on-the-level), and is a function of time, so you can seek to any frame.
 
 ```js
 import { planFootsteps } from 'parametric-human/solvers';
@@ -34,9 +34,10 @@ Lengths are in metres, forces in newtons and times in seconds. `evaluateBalanceR
 Other options of `planBalanceRecovery`:
 
 - `person`: `{ mass }` in kilograms, for pushes. By default it follows from the length of the legs.
+- `obstacles`: walls, rails and furniture close by, from `readObstacles()`, for feet that keep clear of them and hands that go there. See [below](#walls-rails-and-tables).
 - `seed`: other arms.
 
-The `walker` of the route counts as well: with a lower `balance` the legs answer later and the steps are shorter.
+The route counts as well. With a lower `balance` of its `walker` the legs answer later and the steps are shorter. What it is `carrying` makes the body heavier and higher and slower to turn. An arm that its `armSwing` leaves out holds something, and doesn't let go of it to reach or to flail.
 
 Trips, slips and pushes are for adults: a figure of a minor raises an error. Anybody can wait.
 
@@ -47,7 +48,54 @@ const plan = planBalanceRecovery({ skeleton, route, events: [{ type: 'wait', at:
 const [{ stands: [from, until], place }] = plan.events; // both soles are down
 ```
 
-A push that nobody could catch raises a `RangeError` that says when the person falls. So does an event too close to the end of the walk, and a catching step that would land on a stair or an edge. So does a push at somebody who stands and waits.
+In a run the same events work but for the wait: nobody stops to wait out of a run. The foot of a runner that catches goes over the thing, and one that slips stops sliding as it leaves the floor.
+
+## Walls, rails and tables
+
+```js
+import { readObstacles } from 'parametric-human/solvers/obstacles';
+
+const events = [{ type: 'push', at: 2.4, force: { x: -200, z: 0 } }];
+const plan = planBalanceRecovery({ skeleton, route, events, obstacles: readObstacles([
+  { from: { x: -.7, z: 0 }, to: { x: -.7, z: 6 } },              // a wall
+  { from: { x: .8, z: 0 }, to: { x: .8, z: 6 }, rail: true },    // a rail, .92 m high by default
+  { x: 1.4, z: 3, size: [.8, 1.2], yaw: .3, height: .9 },        // a table, with its yaw in radians
+  { x: -.4, z: 5, radius: .15 },                                 // a post
+]) });
+```
+
+Without a `height` a thing is taller than the person. All places are in the world of the route. Lay the route clear of them: a plan whose route leads into one is refused.
+
+Somebody who falls towards a wall or a table puts a hand on it, or both when it is ahead. A rail between 0.65 and 1.25 m high is also held in a fall away from it. The hand stays where it is while the body goes on, pushes with up to 300 N, pulls only on a rail, and lets go once it has nothing left to do or the body is past it. `plan.hands` lists each hold: `{ side, from, touch, leave, at, out, way }`, the seconds at which the hand sets off, arrives and lets go, the place, the direction away from the thing, and `'pushes'`, `'rests'` or `'holds'`.
+
+## Falls
+
+What nobody could catch raises a `RangeError` with `fall`: `{ at, event, place, velocity }`, the second at which the balance is lost, the index of the event, and where the body is then and how fast it goes, both `{ x, z }`. A heel that slips over the edge of a stair is such a fall. An error without `fall` means that the plan can't be made as asked: an event too close to the end of the walk, for example.
+
+`planFall` goes on from there and shows it. The steps that don't save the walker come first. Then the knees give, the hands go to the floor, the body comes down and lies still:
+
+```js
+import { planBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { evaluateFall, planFall } from 'parametric-human/solvers/fall';
+
+let down;
+try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.3, force: { x: 0, z: -900 } }] }); }
+catch (error) {
+  if (!error.fall) throw error;
+  down = planFall({ skeleton, fall: error.fall });
+}
+
+function drawFall(seconds) { // the walk, the shove and the fall
+  evaluateFall(skeleton, down, seconds);
+  helpers();
+}
+```
+
+- `seed` gives other small differences between two people who fall alike.
+- `plan.from`, `plan.rest` and `plan.duration`: the seconds at which the body starts to go down, at which it has landed, and at which nothing moves any more.
+- `plan.touches`: what comes to the floor or against a wall, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
+
+`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. What the hands carried is yours to drop. From the end of a fall [`planGetUp`](get-up.md) brings the person back to a stand.
 
 ## The plan
 
@@ -74,12 +122,17 @@ function show(seconds) {
 
 ## How it works
 
-1. **Balance.** The body goes over the standing foot like an inverted pendulum. A disturbance moves it away from the walk. Where it would come to rest follows from its place and its speed ([Hof 2005](https://doi.org/10.1016/j.jbiomech.2004.03.025)). The ankles move the pressure under the shoe by a few centimetres. What they lack, the hips add as the trunk turns towards the fall, by up to 36° ahead, 24° to the side and 21° back.
-2. **Steps.** From 0.12 s after a disturbance a foot in the air goes to a new place, chosen so that the step after it ends in balance. A person who is pushed sideways steps wide with the foot on that side, or crosses the other one in front, as people do on a treadmill ([Hof 2010](https://doi.org/10.1242/jeb.042572)). The foot that crosses passes the toes of the standing one before it moves aside, and on the way back it moves aside behind the heel. The knees turn out for each other, and both steps take a little longer. If one step is not enough, the next ones go on with it. After a trip, a slip or a push from ahead or behind the feet land 4 to 6 cm further out. Each step takes back a fifth of the way that the walk was moved, or 3 to 4 cm if that is more.
-3. **Pace.** The next steps are quicker. A push from the front breaks the stride off, and the walk goes on at about two thirds of its pace for a step or two. If the person would fall, the plan tries steps that are up to 1.55 times as quick or 0.55 times as slow. Of these it takes the one that gets the balance back soon, with feet that do not race and without a step so long that the hips go down a second time: most people walk as before about a second after a trip or a slip, and two seconds after a push from the front.
-4. **Trips.** In the first two thirds of the swing the foot is held for 0.09 s and then lifted over the thing. Later it comes down before it, and the other foot takes a high, quick step over it. A foot that cannot come down in time goes over the thing a little later in the swing as well. [Eng and others 1994](https://doi.org/10.1007/bf00227520) called these the elevating and the lowering strategy. The foot that is lifted over lands about 0.45 s after the toe caught. The one that comes down does so after 0.1 s, and the other one takes over 0.4 s after the toe caught.
-5. **Slips.** The heel slides as soon as it takes the weight. After 0.19 s the leg pulls it back, as in the falls that [Cham and Redfern 2001](https://doi.org/10.1016/s0021-9290(01)00116-6) saw people avoid. On a friction of 0.05 the shoe slides about 15 cm, and the trunk turns back over it. The foot behind has just left the floor. It breaks its swing off and comes down flat, close behind the other one, 0.38 s after the heel landed. [Moyer and others 2009](https://doi.org/10.1016/j.gaitpost.2008.12.012) saw this in all but the mildest slips. From there the legs walk on.
-6. **Arms.** They swing like damped springs, start within 0.1 s after the fright, as the shoulder muscles in [Pijnappels and others 2010](https://doi.org/10.1007/s00221-009-2088-7) did, and answer each fright in their own way:
+1. **Balance.** The body goes over the standing foot like an inverted pendulum. Where it would come to rest, its capture point, follows from its place and its speed ([Hof 2005](https://doi.org/10.1016/j.jbiomech.2004.03.025), [Hof 2008](https://doi.org/10.1016/j.humov.2007.08.003)). The capture point runs away from the pressure under the feet, faster the further it has got. The ankles move that pressure by a few centimetres. What they lack a hand on something gives, and the hips add the rest as the trunk turns towards the fall, by up to 36° ahead, 24° to the side and 21° back.
+2. **One search for every fright.** Somebody is in balance as soon as a foot can land on the capture point. When one step can't, it slows the fall for the next one ([Koolen and others 2012](https://doi.org/10.1177/0278364912452673)). From 0.12 s after a fright, and again as each foot lands, the plan looks through up to six steps ahead: how soon each foot lands, how far beyond the capture point, and whether it comes down beside the other foot or crosses in front of it or behind it. Of the ways that end in balance it takes the one that costs least in steps, haste, long strides and legs that cross. Wide steps, crossed ones, quick small ones and the choice between them all come out of this search, and so does a fall, when no way ends in balance.
+3. **What legs can do.** One foot gets up to 1.2 times the length of a leg ahead of the other, 1.04 times to the side and 0.85 times back, swings at up to 3.4 m/s against the body, and lands no further from the hips than 0.7 of the leg ahead, 0.66 to the side and 0.52 behind. These come from young adults who were let go out of a lean ([Telonio and others 2005](https://isbweb.org/images/conf/2005/abstracts/0430.pdf)). They saved themselves with one step from 31° ahead, 23° to the side and 16° back. In this model one step saves from about 25°, 16° and 16°, and several steps from 34°, 23° and 24°.
+4. **Feet and legs.** A foot that has to cross passes the toes of the standing one before it moves aside, and on the way back it moves aside behind the heel. The knees turn out for each other. After a fright that is not from the side the feet land 4 cm further out. Once the balance is back, each step gives back up to 11 cm of the way that the walk was moved.
+5. **Trips.** The foot is held for up to 0.09 s and then goes over the thing, or comes down before it, and the other foot takes a high, quick step over it. [Eng and others 1994](https://doi.org/10.1007/bf00227520) called these the elevating and the lowering strategy: people lift early in the swing and lower late in it. The same search weighs both for the moment at hand.
+6. **Slips.** The heel slides as soon as it takes the weight. After 0.19 s the leg pulls it back, as in the falls that [Cham and Redfern 2001](https://doi.org/10.1016/s0021-9290(01)00116-6) saw people avoid. On a friction of 0.05 the shoe slides about 15 cm, and the trunk turns back over it. The foot behind breaks its swing off and comes down flat, close behind the other one, as [Moyer and others 2009](https://doi.org/10.1016/j.gaitpost.2008.12.012) saw in all but the mildest slips.
+7. **Standing.** Somebody who waits and is shoved first shifts the weight and bends at the hips, and steps only if that is not enough, with whichever foot holds the body better. Then the feet close again.
+8. **Hands.** People near a rail reach for it at once, even in their first surprise ([Cejka and others 2005](https://isbweb.org/images/conf/2005/abstracts/0688.pdf)). A hand is there after 0.08 s and the time for its way at 2.8 m/s, and it is one more place to press on in the same search.
+9. **Uneven floors.** On stairs and beside a kerb each foot lands on a tread and not on its edge, and a higher one takes longer to reach. On a slope a foot that lands elsewhere finds the height and the tilt of the floor there.
+10. **Running.** In flight nothing holds the body, and in stance the foot carries the weight of the whole beat, as in [spring-like running](https://doi.org/10.1016/0021-9290(89)90224-8). A foot that is in the air before the other one lands can't take over earlier, and there is little time to cross.
+11. **Arms.** They swing like damped springs, start within 0.1 s after the fright, as the shoulder muscles in [Pijnappels and others 2010](https://doi.org/10.1007/s00221-009-2088-7) did, and answer each fright in their own way:
    - After a trip both hands reach for the floor ahead.
    - In a slip both arms go up, one ahead and one out to the side and a little back ([Marigold and others 2003](https://doi.org/10.1152/jn.00683.2002)).
    - A push on the chest brings both hands up in front of it, with bent elbows.
@@ -87,9 +140,10 @@ function show(seconds) {
    - A push from the side presses the arm there to the ribs until it is over. The arm on the other side of a fall goes furthest out.
 
    The fingers spread and the wrists bend back. As soon as the feet have the body again the arms sink back into the swing of the walk, which takes about a second.
-7. **Body.** A foot on the floor keeps its place. Only the shoe on a slippery floor slides. The hips come down so that both legs reach the floor, and further after a slip or a push from the front, the heel behind comes up before the ankle bends too far, and the head bows to look for the floor, least after a push in the back. On a slope and over a kerb a foot that lands elsewhere finds the height and the tilt of the floor there.
-8. **Waiting.** The walk slows down a little for the last step. The other foot comes beside the one in front in half a second, and the body comes to rest over both. In a wait of more than a second the weight then goes over to one leg and every few seconds to the other: the hips move by up to 5% of the leg, their free side drops by up to 6° and that knee bends, and the shoulders tilt back a little. The eyes look to one side or the other about every 3.6 seconds, and the head goes after them. A second before the end the weight is between the feet again. The person sets off with the foot whose turn it is, and is on the route again when that foot lands.
+12. **Body.** A foot on the floor keeps its place. Only the shoe on a slippery floor slides. The hips come down so that both legs reach the floor, and further after a slip or a push from the front, the heel behind comes up before the ankle bends too far, and the head bows to look for the floor, least after a push in the back.
+13. **Waiting.** The walk slows down a little for the last step. The other foot comes beside the one in front in half a second, and the body comes to rest over both. In a wait of more than a second the weight then goes over to one leg and every few seconds to the other: the hips move by up to 5% of the leg, their free side drops by up to 6° and that knee bends, and the shoulders tilt back a little. The eyes look to one side or the other about every 3.6 seconds, and the head goes after them. A second before the end the weight is between the feet again. The person sets off with the foot whose turn it is, and is on the route again when that foot lands.
+14. **Falls.** Beyond a lean of 0.36 of the height, or when a foot would have to go at more than 10 m/s, nothing holds the body any more. From there it is 18 solid parts with their share of the mass, joints that bend no further than those of people, and muscles of limited strength, reckoned 1440 times a second with [extended position based dynamics](https://doi.org/10.1111/cgf.14105). The muscles do what people do: they bend hips and knees on the way down, which takes speed out of the fall ([Robinovitch and others 2004](https://doi.org/10.1016/j.jbiomech.2003.12.015)), and bring both hands to the floor at about the moment at which the hips land ([Hsiao and Robinovitch 1998](https://doi.org/10.1016/s0021-9290(97)00114-0)). The elbows give as the hands take the weight. Ahead the face turns away from the shoulder that comes down lower, and the neck holds it up. Backwards the body sits down and draws the chin to the chest. Limbs that carry nothing go slack and sink to the floor or onto the body.
 
-A person of average build catches a trip and a slip at any moment of a step. A shove of a quarter of a second is caught at any moment up to 110 N from the side, 140 N from the front and 200 N from behind. At 200 N from the side the moment decides, and about half of the shoves are refused.
+A person of average build who walks catches a trip and a slip at any moment of a step, and a shove of a quarter of a second at any moment up to 200 N, from any side. Beyond that the moment decides. Of 64 shoves from eight sides, 59 are caught at 300 N and 53 at 400 N. Those from the side are the hardest.
 
-Planning takes 0.1 to 0.7 s and a frame 0.5 to 1.5 ms more than the walk alone, on one core of a small desktop computer. It costs nothing in a scene that doesn't import it.
+Planning takes 0.3 to 2 s, longest for a hard shove or several frights, so plan before the scene plays or in a worker. A frame takes 0.5 to 1.5 ms more than the walk alone, on one core of a small desktop computer. A fall takes another second or so to plan. It all costs nothing in a scene that doesn't import it, and walls, rails and falls have imports of their own.

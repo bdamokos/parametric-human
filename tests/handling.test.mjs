@@ -108,8 +108,8 @@ function besideArm(human, line, side) {
 }
 // A strap that ends up beside the arm instead of round it, or cuts through it on the
 // way: each arm goes through its own loop once, one after the other.
-test('a backpack goes on with one arm after the other through its straps', { skip }, async () => {
-  const human = await dressed('male', { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['backpack'] });
+for (const sex of ['male', 'female']) test(`a backpack goes on with one arm after the other through its straps, ${sex}`, { skip }, async () => {
+  const human = await dressed(sex, { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['backpack'] });
   human.setPose({});
   const still = strapsOf(human), plan = planHabit(human, { habit: 'backpack_on' }), { straps } = bagOf(human), half = straps.length / 2;
   // The padded strap and the webbing below it, up to the bag.
