@@ -24,9 +24,13 @@ export function raiseArms({ skeleton }, meshes) {
 }
 
 // Close cloth moves as the very skin under it does, and stays on the same side of it
-// where it turns. Loose cloth takes the mean move
-// of the skin round it, over a wider patch the farther it hangs.
+// where it turns. Loose cloth takes the mean move of the skin round it, over a wider
+// patch the farther it hangs.
 const REACH = .06, CELL = .03, SPREAD = .03, LOOSE = [.006, .02];
+// Sleeves span the hollows round a raised shoulder and go only part of the way with the
+// skin, or they bunch up against the neck. The farther the bare skin of the arm moves
+// beside them, the more they go along: a gap would open at a sleeve that ends there.
+const HANG = .45, BARE = [.015, .045];
 
 /** Hand the targets of the skin on to the clothes over it, in the resting pose. */
 export function* raiseClothes(skin, clothes, own) {
@@ -47,6 +51,10 @@ export function* raiseClothes(skin, clothes, own) {
     cells.get(cell).push(k);
   }
   const here = new Vector3(), part = new Vector3(), off = new Vector3(), before = new Vector3(), after = new Vector3(), turn = new Quaternion();
+  const joint = here.setFromMatrixPosition(skin.skeleton.boneInverses[skin.skeleton.bones.findIndex(bone => bone.name === 'upperarm_l')].clone().invert()).x;
+  let bare = 0;
+  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
+  const along = MathUtils.lerp(HANG, 1, smoothstep(bare, ...BARE));
   for (const mesh of clothes) {
     const at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length));
     let any = false;
@@ -83,6 +91,7 @@ export function* raiseClothes(skin, clothes, own) {
     }
     if (!any) continue;
     yield;
+    if (along < 1) for (const move of moved) for (let i = 0; i < move.length; i++) move[i] *= along;
     const turned = turnedNormals(mesh, at, moved, {}, true);
     attachTargets(mesh, Object.values(RAISED).map((name, t) => ({ name, move: new Float32BufferAttribute(moved[t], 3), tilt: new Float32BufferAttribute(turned[t], 3) })), undefined, own);
     yield;
