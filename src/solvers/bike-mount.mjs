@@ -7,7 +7,7 @@ import { steered } from '../shared/bicycle.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { checkTime, pair } from './activity-pose.mjs';
 import { BESIDE, barTurn, bicycleAt, elbowPole, leaning, legAt, poseOnBike } from './bike-pose.mjs';
-import { FIST, groundAt, groundFoot, rideMoment } from './bike-ride.mjs';
+import { FIST, groundAt, groundFoot, rideMoment } from './bike-moment.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
 import { frameOfWalk, planFootsteps } from './footstep-pose.mjs';
 import { rotation, sides, X, Y, Z } from './locomotion-rig.mjs';
