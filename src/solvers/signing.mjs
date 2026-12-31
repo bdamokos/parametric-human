@@ -220,12 +220,13 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     return new Vector3(...key.up).applyQuaternion(from.invert()).applyQuaternion(to);
   };
 
-  // Metres off the straight way at a point of it, through nodes with even spaces.
+  // Metres off the straight way at a point of it, through nodes with even spaces. It
+  // starts and ends at rest, or the hand jolts as it leaves a letter.
   const straight = () => Array.from({ length: nodes }, () => [0, 0, 0]);
   function around(detour, u) {
     const x = max(0, min(1, u)) * (nodes + 1), i = min(nodes, Math.floor(x)), t = x - i, [p, q, r, w] = [i - 2, i - 1, i, i + 1].map(k => detour[k] ?? [0, 0, 0]);
     return q.map((value, k) => {
-      const m = .5 * (r[k] - p[k]), n = .5 * (w[k] - value), d = r[k] - value;
+      const m = i ? .5 * (r[k] - p[k]) : 0, n = i < nodes ? .5 * (w[k] - value) : 0, d = r[k] - value;
       return value + t * (m + t * (3 * d - 2 * m - n + t * (m + n - 2 * d)));
     });
   }
