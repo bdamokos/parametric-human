@@ -10,6 +10,7 @@ import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { asideCloth, coversOf, reachable } from '../shared/pocket-aside.mjs';
 import { pocketCloth, pocketsOf } from '../shared/pocket-cloth.mjs';
 import { handSkin, poseSkin } from '../shared/hand-contact.mjs';
+import { hookThumb, waistbandOf } from './thumb-hook.mjs';
 
 const { smoothstep } = MathUtils;
 const down = new Vector3(0, -1, 0);
@@ -138,7 +139,8 @@ export function createPocketHands(figure, options = {}) {
   let written = null;
 
   // The pockets of one side that a hand can go in, the outermost clothes first.
-  function choose(side, name) {
+  function choose(side, name, thumb) {
+    if (thumb === 'hook') return chooseHook(side, name);
     const own = pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).sort((a, b) => outward.indexOf(a.slot) - outward.indexOf(b.slot));
     const found = name === 'auto' || name === true ? own[0] : own.find(p => p.name === name);
     if (!found) {
@@ -148,8 +150,27 @@ export function createPocketHands(figure, options = {}) {
     return found;
   }
 
+  // Where a thumb can hook in: the waistband where it shows, or a pocket of
+  // the trousers.
+  const bands = new Map();
+  function band(side, level) {
+    const key = side[0] + level;
+    if (!bands.has(key)) bands.set(key, waistbandOf(figure, side, level, cut));
+    return bands.get(key);
+  }
+  function hooks(side) {
+    const edge = band(side, 0), front = pocketsOf(figure).filter(p => p.slot === 'bottom' && p.side === side[0] && !p.level && reachable(figure, p));
+    const bare = edge && !coversOf(figure, edge).length;
+    return [...bare ? [edge] : [], ...front, ...!bare && edge && reachable(figure, edge) ? [edge] : []];
+  }
+  function chooseHook(side, name) {
+    const own = hooks(side), found = name === 'auto' || name === true ? own[0] : own.find(p => p.name === name);
+    if (!found) throw new RangeError(own.length ? `No ${name} for the thumb on the ${side}. This outfit has: ${own.map(p => p.name).join(', ')}` : `These clothes have nothing to hook the ${side} thumb in`);
+    return found;
+  }
+
   function clothFor(pocket, level) {
-    const own = pocketsOf(figure).find(p => p.side === pocket.side && p.name === pocket.name && p.level === level);
+    const own = pocket.rim ? band(pocket.side === 'l' ? 'left' : 'right', level) : pocketsOf(figure).find(p => p.side === pocket.side && p.name === pocket.name && p.level === level);
     if (!cloths.has(own)) cloths.set(own, pocketCloth(figure, own, cut));
     return cloths.get(own);
   }
@@ -173,6 +194,7 @@ export function createPocketHands(figure, options = {}) {
   function settled(side, pocket, thumb) {
     const key = [side, pocket.name, thumb].join();
     if (plans.has(key)) return plans.get(key);
+    if (thumb === 'hook') return plans.set(key, hooked(side, pocket, key)).get(key);
     const { chart, line, find, blendOf, front = -Infinity } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
     const values = anglesOf(model, { ...shapes[pocket.hand ?? 'flat'], thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
     const posed = poseSkin(skin, values), size = 2.2 * skin.size, heading = pocket.heading;
@@ -270,6 +292,16 @@ export function createPocketHands(figure, options = {}) {
     return plan;
   }
 
+  function hooked(side, pocket, key) {
+    const skin = handSkin(skeleton, side), model = handModel(skeleton, side), arm = armChain(skeleton, side, trunk()), cloth = clothFor(pocket, 0);
+    arm.shoulder.setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[skeleton.bones.indexOf(figure.bones['upperarm_' + side[0]])]).invert());
+    const hem = Math.min(Infinity, ...coversOf(figure, pocket).filter(cover => !cover.open).map(({ belt, length }) => belt - length));
+    const above = figure.lod[0].filter(mesh => /^Garment_(top|outerwear)$/.test(mesh.material.name)).flatMap(mesh => [...cut.get(mesh) ?? []]);
+    const plan = hookThumb({ side, pocket, cloth, skin, model, arm, hem, above, link: rig[side].hand, frame: palmFrame, rest: anglesOf(model, HANDSHAPES.relaxed.angles), inside(hand) { cloth.shape([hand]); cloth.holds = ''; } });
+    model.solve(plan.values);
+    return Object.assign(plan, { key, live: liveSkin(side, skin, model), local: model.hinges.map(h => h.local.clone()) });
+  }
+
   const m = new Matrix4(), sum = new Matrix4();
   function carry(anchor) {
     sum.elements.fill(0);
@@ -327,7 +359,7 @@ export function createPocketHands(figure, options = {}) {
   function asideFor(side, spec, level) {
     const plan = settled(side, spec.pocket, spec.thumb), key = plan.key + level;
     if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => {
-      const cloth = asideCloth(cover, side === 'left' ? 1 : -1, plan, cut);
+      const cloth = asideCloth(cover, side === 'left' ? 1 : -1, !cover.open && plan.brush || plan, cut);
       return cover.hold?.(cloth) ?? cloth;
     }));
     return asides.get(key);
@@ -423,17 +455,19 @@ export function createPocketHands(figure, options = {}) {
         const value = next[side];
         if (!value) { wanted[side] = null; continue; }
         const { pocket = 'auto', thumb = 'in', depth = 1, aside = 0 } = typeof value === 'object' ? value : { pocket: value };
-        if (!thumbs[thumb]) throw new RangeError("Expected thumb 'in' or 'out'");
+        if (!thumbs[thumb] && thumb !== 'hook') throw new RangeError("Expected thumb 'in', 'out' or 'hook'");
         if (!(depth >= 0 && depth <= 1)) throw new RangeError('Expected depth from 0 to 1');
         if (!(aside >= 0 && aside <= 1)) throw new RangeError('Expected aside from 0 to 1');
         // Clothes over the pocket go `aside` with the hand, or before it for what it brings.
-        wanted[side] = { pocket: choose(side, pocket), thumb, depth, aside };
+        wanted[side] = { pocket: choose(side, pocket, thumb), thumb, depth, aside };
       }
       return api;
     },
     // Call after every pose or step of a walk.
     apply: () => state.quietly(() => { put(); return api; }),
     pockets: side => pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).map(p => p.name),
+    // The same for a thumb that hooks in while the hand stays outside.
+    hooks: side => hooks(side).map(p => p.name),
     dispose() {
       restoreBones();
       if (state.pockets === hold) state.pocket(null);
