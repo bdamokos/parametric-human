@@ -95,14 +95,13 @@ export function* measure(figure, fit, over) {
   // Distance from a point to one surface, positive outside. Blend the planes of
   // the nearby vertices. A point beside the edge of a surface lies near its
   // plane but far from its vertices. Far from the skin there is no estimate.
-  const beside = [];
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) beside.push((i * 512 + j) * 512 + k);
   function from(cells, x, y, z) {
-    const id = key(x, y, z);
+    const id = key(x, y, z), least = (a, i) => (a -= (floor(a / cell) + max(0, i)) * cell, i ? a * a : 0);
     let sum = 0, total = 0, nearest = cell * cell;
-    for (const step of beside) {
-      const list = cells.get(id + step);
-      if (!list) continue;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const list = cells.get(id + (i * 512 + j) * 512 + k);
+      // A corner of the block may lie too far away to count.
+      if (!list || least(x, i) + least(y, j) + least(z, k) > cell * cell + 1) continue;
       for (let m = 0; m < list.length; m += 6) {
         const dx = x - list[m], dy = y - list[m + 1], dz = z - list[m + 2], square = dx * dx + dy * dy + dz * dz;
         if (square >= cell * cell) continue;
