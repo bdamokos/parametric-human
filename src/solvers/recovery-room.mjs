@@ -26,7 +26,7 @@ const REACH = { least: .08, speed: 2.8, low: .65, high: 1.25, below: .12, ahead:
 
 // `obstacles` as the scene gives them: walls and rails { from, to }, round things { x, z, radius } and square ones
 // { x, z, size: [w, d], yaw }. `height` is that of the top, `rail: true` something that a hand can close on.
-export function readRoom(obstacles = []) {
+export function readRoom(obstacles) {
   if (!Array.isArray(obstacles)) throw new TypeError('Expected obstacles, a list of walls, rails and furniture');
   return obstacles.map(thing => {
     expectOptions(thing, ['from', 'to', 'x', 'z', 'radius', 'size', 'yaw', 'height', 'rail'], 'part of an obstacle');
@@ -79,26 +79,6 @@ export function clearFoot(room, p, ahead, from) {
     if (!moved) return at;
   }
   return Math.hypot(...plus(at, p, -1)) < .6 && room.every(thing => near(thing, at, from).gap > SHOE.side - .01) ? at : null;
-}
-
-// Under an ankle the floor is level from `back` behind it to `front` ahead of it, `aside` to both sides: an `edge` where it drops
-// may lie under the toes or the heel, `under`, but one where it rises stops the shoe.
-const TREAD = { back: .06, front: .21, under: [.03, .11], aside: .03, edge: .03, most: .2 };
-const firm = (height, p, ahead) => {
-  const left = [ahead[1], -ahead[0]], { back, front, under, aside, edge } = TREAD;
-  for (const across of [-aside, aside]) for (const [way, far, needs] of [[1, front, under[1]], [-1, back, under[0]]]) {
-    let last = height(plus(p, left, across));
-    if (Math.abs(last - height(p)) > edge) return false;
-    for (let d = .03; d <= far + 1e-6; d += .03) { const y = height(plus(plus(p, ahead, way * d), left, across)); if (y - last > edge || last - y > edge && d <= needs) return false; if (last - y > edge) break; last = y; }
-  }
-  return true;
-};
-// Where a foot finds its footing, as close as possible to `p`: on a tread, a kerb or the street, and not on the edge between them. Null if there is none.
-export function footing(height, p, ahead) {
-  if (firm(height, p, ahead)) return p;
-  const left = [ahead[1], -ahead[0]];
-  for (let far = .02; far <= TREAD.most; far += .02) for (const [along, across] of [[far, 0], [-far, 0], [0, far], [0, -far]]) { const q = plus(plus(p, ahead, along), left, across); if (firm(height, q, ahead)) return q; }
-  return null;
 }
 
 // What a hand can find when the body, at `c`, would come to rest at `rest` and `goes(t)` is where the shoulders are then: { side, thing, at, out, y,
@@ -155,4 +135,47 @@ export function contact(room, hands, { t, c, v, turn = [0, 0], spin = [0, 0], le
 export function holds({ side, at, wrist, high, way }, { top, left, arms }) {
   const k = (side === 'left' ? 1 : -1) * arms.half, far = Math.hypot(top[0] + k * left[0] - wrist[0], top[1] + k * left[1] - wrist[1], arms.height - high);
   return far < HAND.long * arms.reach && (top[1] - at[1]) * left[0] - (top[0] - at[0]) * left[1] < HAND.behind[way];
+}
+
+// A hand that has found something stays there for `least` seconds, and as long as it has more than `idle` newtons to give or the
+// body is still off its balance, unless the arm is too short by then. An arm that lets go is free for the next
+// hold after `again` seconds, and until `after` seconds later it only `swings` by this share.
+const HOLD = { least: .3, idle: 12, calm: .22, again: .1, swings: .35, after: .6 };
+const XZ = [0, 1];
+// The hands and the walls through one recovery. `arms` is { half, reach, height, gives } of the shoulders, which come down by `gives` as the knees give, `mass` and `height`
+// are those of the body, `firm` how hard it falls, in 1/s², and `lever` how far the shoulders go for each radian of the trunk. Hands
+// that are `full` don't let go of what they have. `see()` tells { t, low, alarm, frightened }, and a tick takes `dt` seconds.
+export function beside(room, { arms, mass, height, firm, lever, full = [], dt, see }) {
+  const hands = [], share = arms.height / height / mass;
+  let looked = -1;
+  const shoulders = (more = 0) => ({ ...arms, height: arms.height - arms.gives * Math.min(1, see().low + more) });
+  // The push at the shoulders, in newtons, that would do what the shoes can't.
+  const wanted = ([f, l], ahead, left) => XZ.map(i => -firm / share * (f * ahead[i] + l * left[i]));
+  return {
+    // What hands and walls do to the body: `push`, in m/s², `tilt`, the same for the trunk, and `hurts`, how much of it is hard work.
+    gives({ ahead, left, lacks, ...state }) {
+      const f = contact(room, hands, { ...state, left, arms: shoulders(), lever, want: wanted(lacks, ahead, left) });
+      return { push: XZ.map(i => f[i] * share), tilt: XZ.map(i => .36 * clamp(arms.height / height - .9, -.1, .4) * f[i] / mass), hurts: f[2] / mass };
+    },
+    // Hands go to what they can push on or hold, once the arms answer. `rest` is where the body would come to rest, and `course()` takes it one tick
+    // further and gives where the shoulders are.
+    reach({ c, rest, ahead, left, course }) {
+      const { t, alarm, frightened } = see(), way = [];
+      if (!frightened || alarm < HOLD.calm || t - looked < .015) return;
+      looked = t;
+      const goes = t => { const n = Math.round(t / dt); while (way.length <= n) way.push(course()); return way[n]; }, busy = [...full, ...hands.filter(h => !(h.leave < t - HOLD.again)).map(h => h.side)];
+      for (const hand of handsFor(room, { c, goes, rest, ahead, left, arms: shoulders(.3), busy, since: t })) hands.push({ ...hand, from: t, leave: Infinity });
+    },
+    // A hand lets go when it has nothing left to do, or the body has gone on too far.
+    letGo({ c, turn, ahead, left, lacks = [0, 0] }) {
+      const { t, alarm } = see(), top = plus(c, turn, lever), want = wanted(lacks, ahead, left);
+      for (const h of hands) if (h.leave === Infinity) {
+        const works = contact([], [h], { t, c, v: [0, 0], turn, left, arms: shoulders(), lever, want })[2], gone = !holds(h, { top, left, arms: shoulders() });
+        if (gone && t > h.touch || alarm < HOLD.calm && t > h.touch + HOLD.least && works < HOLD.idle) h.leave = t; else if (gone && t < h.touch - .02 && t > h.touch - .06) h.leave = h.touch = t;
+      }
+    },
+    // How freely an arm swings.
+    frees: side => hands.some(h => h.side === side && see().t < h.leave + HOLD.after) ? HOLD.swings : 1,
+    held: () => hands.filter(h => h.leave > h.touch).map(h => ({ ...h, leave: Math.min(h.leave, see().t) })),
+  };
 }

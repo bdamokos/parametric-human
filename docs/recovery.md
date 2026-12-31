@@ -34,7 +34,7 @@ Lengths are in metres, forces in newtons and times in seconds. `evaluateBalanceR
 Other options of `planBalanceRecovery`:
 
 - `person`: `{ mass }` in kilograms, for pushes. By default it follows from the length of the legs.
-- `obstacles`: walls, rails and furniture close by, for feet that keep clear of them and hands that go there. See [below](#walls-rails-and-tables).
+- `obstacles`: walls, rails and furniture close by, from `readObstacles()`, for feet that keep clear of them and hands that go there. See [below](#walls-rails-and-tables).
 - `seed`: other arms.
 
 The route counts as well. With a lower `balance` of its `walker` the legs answer later and the steps are shorter. What it is `carrying` makes the body heavier and higher and slower to turn. An arm that its `armSwing` leaves out holds something, and doesn't let go of it to reach or to flail.
@@ -53,13 +53,15 @@ In a run the same events work but for the wait: nobody stops to wait out of a ru
 ## Walls, rails and tables
 
 ```js
+import { readObstacles } from 'parametric-human/solvers/obstacles';
+
 const events = [{ type: 'push', at: 2.4, force: { x: -200, z: 0 } }];
-const plan = planBalanceRecovery({ skeleton, route, events, obstacles: [
+const plan = planBalanceRecovery({ skeleton, route, events, obstacles: readObstacles([
   { from: { x: -.7, z: 0 }, to: { x: -.7, z: 6 } },              // a wall
   { from: { x: .8, z: 0 }, to: { x: .8, z: 6 }, rail: true },    // a rail, .92 m high by default
   { x: 1.4, z: 3, size: [.8, 1.2], yaw: .3, height: .9 },        // a table, with its yaw in radians
   { x: -.4, z: 5, radius: .15 },                                 // a post
-] });
+]) });
 ```
 
 Without a `height` a thing is taller than the person. All places are in the world of the route. Lay the route clear of them.
@@ -123,4 +125,4 @@ function show(seconds) {
 
 A person of average build who walks catches a trip and a slip at any moment of a step, and a shove of a quarter of a second at any moment up to 200 N, from any side. Beyond that the moment decides. Of 64 shoves from eight sides, 59 are caught at 300 N and 53 at 400 N. Those from the side are the hardest.
 
-Planning takes 0.3 to 2 s, longest for a hard shove or several frights, so plan before the scene plays or in a worker. A frame takes 0.5 to 1.5 ms more than the walk alone, on one core of a small desktop computer. It costs nothing in a scene that doesn't import it.
+Planning takes 0.3 to 2 s, longest for a hard shove or several frights, so plan before the scene plays or in a worker. A frame takes 0.5 to 1.5 ms more than the walk alone, on one core of a small desktop computer. It costs nothing in a scene that doesn't import it, and walls and rails have an import of their own.

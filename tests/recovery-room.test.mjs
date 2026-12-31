@@ -4,12 +4,13 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { planFootsteps } from 'parametric-human/solvers';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { readObstacles } from 'parametric-human/solvers/obstacles';
 import { near, readRoom } from '../src/solvers/recovery-room.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const human = assembleHuman(syntheticHuman()), { skeleton } = human;
 const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3 });
-const plan = (event, ...obstacles) => planBalanceRecovery({ skeleton, route, events: [{ at: 2.4, ...event }], obstacles });
+const plan = (event, ...obstacles) => planBalanceRecovery({ skeleton, route, events: [{ at: 2.4, ...event }], obstacles: readObstacles(obstacles) });
 const pose = (p, t) => { evaluateBalanceRecovery(skeleton, p, t); human.root.updateMatrixWorld(true); };
 const at = name => human.bones[name].getWorldPosition(new Vector3());
 const along = (x, more) => ({ from: { x, z: 0 }, to: { x, z: 9 }, ...more });
@@ -50,4 +51,6 @@ test('obstacles far away change nothing, and a wrong one is refused', () => {
   const event = { type: 'push', force: { x: 150 } }, [free, far] = [plan(event), plan(event, along(4), { x: -3, z: 4, radius: .3 })];
   for (let t = 2.4; t < 5; t += .1) assert.deepEqual(sampleBalanceRecovery(far, t), sampleBalanceRecovery(free, t));
   for (const wrong of [{ x: 1 }, { from: { x: 0, z: 0 }, to: { x: 0, z: 0 } }, { x: 0, z: 1, radius: .2, rail: true }, { from: { x: 1, z: 0 }, to: { x: 1, z: 3 }, hight: 1 }]) assert.throws(() => plan(event, wrong), /Expected/);
+  // A bare list says what to import.
+  assert.throws(() => planBalanceRecovery({ skeleton, route, events: [{ at: 2.4, ...event }], obstacles: [along(4)] }), /readObstacles.*parametric-human\/solvers\/obstacles/);
 });

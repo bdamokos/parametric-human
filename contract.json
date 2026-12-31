@@ -1207,6 +1207,9 @@
       "sampleBalanceRecovery",
       "evaluateBalanceRecovery"
     ],
+    "./solvers/obstacles": [
+      "readObstacles"
+    ],
     "./sunburn": [
       "sunburn",
       "readSunburn",
@@ -1724,6 +1727,9 @@
       "planBalanceRecovery",
       "sampleBalanceRecovery",
       "evaluateBalanceRecovery"
+    ],
+    "./solvers/obstacles": [
+      "readObstacles"
     ],
     "./solvers/speech": [
       "planSpeech",

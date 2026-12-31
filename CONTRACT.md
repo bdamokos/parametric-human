@@ -94,6 +94,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
 | `parametric-human/solvers/encounters` | `planHandshake`, `evaluateHandshake`, `planHandover`, `evaluateHandover`, `planGuiding`, `evaluateGuiding`. See [Two people together](docs/encounters.md) |
 | `parametric-human/solvers/recovery` | `planBalanceRecovery`, `sampleBalanceRecovery`, `evaluateBalanceRecovery`. See [Trips, slips, shoves and waits](docs/recovery.md) |
+| `parametric-human/solvers/obstacles` | `readObstacles`: walls, rails and furniture for a recovery. See [Walls, rails and tables](docs/recovery.md#walls-rails-and-tables) |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |

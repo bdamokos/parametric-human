@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { groundSlope, groundStairs, planFootsteps, planPassenger, vehicleMotion } from 'parametric-human/solvers';
 import { carriedLoad } from 'parametric-human/solvers/carrying';
+import { readObstacles } from 'parametric-human/solvers/obstacles';
 import { evaluateBalanceRecovery, planBalanceRecovery } from 'parametric-human/solvers/recovery';
 import { capture } from '../src/solvers/capture.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -77,7 +78,7 @@ test('frights drawn at random, on stairs, slopes and kerbs, beside walls and rai
     if (kind === 'stairs') ground = groundStairs({ rise: seed % 2 ? .16 : -.16, run: .29, count: 9, start: between(1.3, 2.1) });
     if (kind === 'slope') ground = groundSlope({ pitch: seed % 2 ? 7 : -7 });
     if (kind === 'kerb') { const x = between(.25, .5), side = seed % 2 ? 1 : -1; ground = p => side * p > x ? -.13 : 0; }
-    if (kind === 'wall' || kind === 'rail') { const x = (seed % 2 ? 1 : -1) * between(.5, 1); more.obstacles = [{ from: { x, z: -3 }, to: { x, z: 12 }, rail: kind === 'rail' }]; }
+    if (kind === 'wall' || kind === 'rail') { const x = (seed % 2 ? 1 : -1) * between(.5, 1); more.obstacles = readObstacles([{ from: { x, z: -3 }, to: { x, z: 12 }, rail: kind === 'rail' }]); }
     if (kind === 'run') { Object.assign(options, { gait: 'auto', speed: 3.1, targetPos: { x: 0, z: 22 } }); moment += 1.6; }
     for (let k = 0; k < 1 + seed % 2; k++, moment += between(.4, 1.2)) events.push({ ...[{ type: 'trip' }, { type: 'slip' }, shove(between(0, 360), between(80, 220)), shove(between(0, 360), between(80, 220))][Math.floor(4 * draw())], at: moment });
     const said = `${kind} ${seed}, ${JSON.stringify(events)}`, route = walk({ ...options, ...ground && { ground } });
