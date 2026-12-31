@@ -60,6 +60,7 @@ Clothes and accessories:
 Skin, faces and bodies:
 
 - Somebody who [kneels or squats on the toes](docs/floor-postures.md) has them flat on the floor.
+- [Calves tense](docs/muscle-tissue.md) on tiptoe and as a heel leaves the floor, where they stayed flat, and thighs tense in a deep squat and on stairs, no longer in the leg that swings (`sampleMuscleTension`, `createMuscleTissue`).
 - Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
 - Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. It falls smoothly over the rim of a hood, a scarf and the straps of a bag, without hair physics as well. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
 
