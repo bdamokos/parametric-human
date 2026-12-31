@@ -9,8 +9,10 @@ import { loadHuman } from 'parametric-human/node';
 import { planSitting } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerCultural } from 'parametric-human/wardrobe/cultural';
+import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { eye } from './support/eye.mjs';
 import { release } from './support/release.mjs';
+import { placed } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 registerCultural();
@@ -78,5 +80,25 @@ test('what one sees between a short jacket and a tunic has the colour of the tun
       if (down < .02) assert.ok(tunic, `level ${level}: ${down} m below the waist`);
       if (down > .1) assert.ok(!tunic, `level ${level}: ${down} m below the waist`);
     }
+  }
+});
+
+// Fault: over a tunic the skirt of a coat rolled up at the back with an ankle on the other knee, on some bodies as far as the waist.
+test('the back of a coat hangs over a tunic with an ankle on the other knee', { skip: !folder }, async () => {
+  enableSeatedFolds();
+  for (const [family, coat, age] of [['female', 'blazer'], ['male', 'peacoat', 75]]) {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', ...(age && { age }), wardrobe: ['kurta', 'shalwar', coat] }), motion = createGarmentMotion(figure);
+    const points = () => {
+      motion.settle();
+      figure.root.updateMatrixWorld(true);
+      return Float64Array.from(worn(figure, 'outerwear').flatMap(mesh => [...placed(mesh)]));
+    };
+    figure.setPose({});
+    const rest = points(), hip = figure.bones.thigh_l.getWorldPosition(new Vector3());
+    const back = Array.from({ length: rest.length / 3 }, (_, i) => i).filter(i => Math.abs(rest[3 * i]) < .12 && rest[3 * i + 1] < hip.y + .12 && rest[3 * i + 2] < hip.z), end = Math.min(...back.map(i => rest[3 * i + 1]));
+    figure.setPose(planSitting(figure, { seat: .45, seed: 3, legs: 'ankle_over_knee' }).pose);
+    const at = points(), up = back.filter(i => rest[3 * i + 1] < end + .012).map(i => at[3 * i + 1] - Math.min(...back.filter(j => Math.abs(rest[3 * j] - rest[3 * i]) < .015).map(j => at[3 * j + 1])));
+    assert.ok(up.length && Math.max(...up) < .035, `${family}, ${coat}: the hem lies ${Math.max(...up).toFixed(3)} m above the lowest part of the back`);
+    figure.dispose();
   }
 });

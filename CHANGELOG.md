@@ -46,6 +46,8 @@ Clothes and accessories:
 - Tights and leggings keep the skin covered at the waistband of somebody who sits, behind the knee after they get up, and under a skirt on one knee or on the floor.
 - The elastic edges of stockings and leggings run straight across the leg, all round, also on a low seat, in a squat and on one knee.
 - A tunic keeps loose trousers in at the hip that crossed legs raise.
+- With an ankle on the other knee, the back of a coat hangs over a tunic and does not roll up, and loose trousers stay beneath the tunic. They no longer show below the hem of a blazer on older people who sit.
+- The untucked `oxford_shirt` hangs on the hips over leggings, where its sides caught on the hands, and covers the drawstring of shorts and joggers.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 - A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
 - The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.

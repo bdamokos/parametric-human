@@ -121,8 +121,9 @@ function column(u, v, turns, hung) {
 const past = .10;
 // How far below the hips a coat may hang, and how the room opens beside it.
 const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
-// A skirt pressed under a coat stays under it a little past its edge.
-const pressed = { turns: 192, step: .004, edge: .03 };
+// A skirt pressed under a coat stays under it a little past its edge. Further out it
+// needs its room, or the trousers come through it.
+const pressed = { turns: 192, step: .004, edge: .012 };
 function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = 0, along = 3, around = 2, hung }) {
   const rows = Math.ceil((length + past) / step) + 1, all = rows * turns, room = new Float32Array(all).fill(Infinity);
   // Each point across, in front and along the limb.
@@ -526,8 +527,13 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // A leg by itself takes every fold on from the pose before. A coat over crossed
     // legs hangs beside a sitter or lies beneath, and does the same at every raise.
     const from = twice ? raise !== wayOf(one).raise && [wayOf(one).raise, flex, lean, one, yaw] : one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean, one, yaw] : before(raise, flex, one, yaw), eased = from && (yield* settled(from));
-    const start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
-    const shape = yield* drape(cloth, tubes, bent, frames, at, { ...scene, whole: twice && !eased }, start);
+    // A coat comes to lie on the legs first and a tunic then lifts it. Laid on both at
+    // once, its hem would roll up on the thicker cloth.
+    const bare = !eased && worn && trousers && (yield* tubesOf(rest, { ...beneath, points }, set, tubes)), legs = bare || bent;
+    const laid = bare ? { ...scene, seat: scene.seat && seatFor(legs, set, sat, flex, lean, ...load) } : scene;
+    let shape = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, legs, frames, at, laid));
+    shape = yield* drape(cloth, tubes, legs, frames, at, { ...laid, whole: twice && !eased }, shape);
+    if (bare) shape = yield* drape(cloth, tubes, bent, frames, at, scene, shape);
     return { shape, joints: pose, at };
   }
 
