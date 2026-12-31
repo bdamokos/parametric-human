@@ -31,7 +31,8 @@ export function bicycleRoom(human, ride, state, { every = 1, except = () => fals
       const on = `${mesh.material.name} at ${bone}`;
       for (const [part, [a, b, r]] of parts) { d.subVectors(b, a); const u = Math.min(1, Math.max(0, up.subVectors(p, a).dot(d) / d.lengthSq())); note(part, on, r - p.distanceTo(d.multiplyScalar(u).add(a))); }
       const { x, y, z } = d.subVectors(p, bike.saddle), half = z > -.021 ? .036 : .036 + .043 * Math.min(1, (-.021 - z) / .05);
-      note('saddle', on, Math.min(-y, y + .024, half - Math.abs(x), .135 - z, z + .14));
+      // It is so thin that its underside would be the nearest way out for a leg right through it.
+      if (y > -.09) note('saddle', on, Math.min(-y, half - Math.abs(x), .135 - z, z + .14));
       note('rear wheel', on, Math.min(bike.wheelRadius + .012 - Math.hypot(p.y - bike.rear.y, p.z - bike.rear.z), .024 - Math.abs(p.x)));
       const own = d.subVectors(p, hub).applyAxisAngle(joints.axis, state.steer); note('front wheel', on, Math.min(bike.wheelRadius + .012 - Math.hypot(own.y, own.z), .024 - Math.abs(own.x)));
       for (const side of ['left', 'right']) { const own = d.subVectors(p, state.pedals[side]).applyAxisAngle(X, state.pedalPitch[side]); note(side + ' pedal', on, Math.min(.0435 - Math.abs(own.x), .0375 - Math.abs(own.z), -own.y - .001, own.y + .018)); }
