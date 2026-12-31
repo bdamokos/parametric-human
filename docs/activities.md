@@ -198,9 +198,9 @@ function rideInASkirt(seconds) {
 }
 ```
 
-- `bikeMotion` takes the plan of `planBikeMount`, then that of the ride and, if you like, that of getting off. Getting on is needed: the cloth starts on somebody who stands beside the bicycle.
+- `bikeMotion` takes the plans in their order: [pushing](#push-a-bicycle) if you like, getting on, the ride, getting off, pushing again. The first one is pushing or getting on, because the cloth starts on somebody who stands beside the bicycle. A walk with the bicycle can also stand alone: `bikeMotion(human, [arrive])`.
 - The air goes along with the rider, so nothing flutters and nothing is blown back.
-- Preparing takes about 15 to 30 seconds for getting on and five seconds of a ride, and about half as long again with a coat over a skirt. `prepareClothOver` leaves most of that to a worker. A picture then costs 40 to 80 ms of script, with a coat over a skirt 150 ms, so for a ride in real time record the movement, or ride in trousers.
+- Preparing takes about 15 to 30 seconds for getting on and five seconds of a ride, and about half as long again with a coat over a skirt. Each second of pushing adds about three. `prepareClothOver` leaves most of that to a worker. A picture then costs 40 to 80 ms of script, with a coat over a skirt 150 ms, so for a ride in real time record the movement, or ride in trousers.
 - As the leg swings over the saddle, the hem slips over its edge, and for a picture or two a corner of the saddle may show through.
 - Known limit: under an open coat, a full skirt shows through the back in patches while the person moves.
 

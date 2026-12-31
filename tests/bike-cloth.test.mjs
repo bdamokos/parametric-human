@@ -9,7 +9,8 @@ import { loadHuman } from 'parametric-human/node';
 import { createBicycle } from 'parametric-human/props/activities';
 import { bikeMotion } from 'parametric-human/solvers/bike-cloth';
 import { planBikeMount } from 'parametric-human/solvers/bike-mount';
-import { planBikeRide } from 'parametric-human/solvers/bike-ride';
+import { planBikeRide, riddenAt } from 'parametric-human/solvers/bike-ride';
+import { planBikeWalk } from 'parametric-human/solvers/bike-walk';
 import { createClothOver } from 'parametric-human/solvers/cloth-over';
 import { solidsOf } from '../src/shared/cloth-net.mjs';
 import { solidsIn } from '../src/shared/solids.mjs';
@@ -37,7 +38,19 @@ test('the solids of a bicycle are where it is drawn, with either frame', () => {
   human.dispose();
 });
 
-test('getting on comes first: cloth starts on somebody who stands', () => {
+// Fails when the cloth lies on a bicycle beside the drawn one in any part of the way.
+test('the bicycle under the cloth is the drawn one while somebody pushes it, gets on, rides and gets off', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), ride = planBikeRide({ skeleton: human.skeleton, duration: 12, stops: [{ time: 0, seconds: 1.8 }, { time: 10 }] }), end = riddenAt(ride, ride.duration).at(new Vector3());
+  const plans = [planBikeWalk({ ride, route: [[2, -5], [0, -2.5]] }), planBikeMount({ ride }), ride, planBikeMount({ ride, off: true }), planBikeWalk({ ride, after: true, route: [[end.x, end.z + 2.5]] })];
+  const { motion, where } = bikeMotion(human, plans);
+  for (let t = 0; t <= motion.duration; t += .37) {
+    const { origin, orientation } = motion.sample(t), { position, quaternion } = where(t).bicycle;
+    assert.ok(origin.distanceTo(new Vector3(...position)) < 1e-6 && Math.abs(orientation.toArray().reduce((sum, q, i) => sum + q * quaternion[i], 0)) > 1 - 1e-9, `the bicycle under the cloth is elsewhere at ${t.toFixed(2)} s`);
+  }
+  human.dispose();
+});
+
+test('getting on or pushing comes first: cloth starts on somebody who stands', () => {
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), [mount, ride] = planned(human);
   for (const plans of [[ride], [], [planBikeMount({ ride: planBikeRide({ skeleton: human.skeleton, duration: 12, stops: [{ time: 11 }] }), off: true })]]) assert.throws(() => bikeMotion(human, plans), TypeError);
   assert.equal(bikeMotion(human, [mount, ride]).motion.duration, mount.duration + ride.duration);

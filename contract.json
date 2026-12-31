@@ -2304,7 +2304,8 @@
     ],
     "./solvers/bike-walk": [
       "planBikeWalk",
-      "evaluateBikeWalk"
+      "evaluateBikeWalk",
+      "pushedAt"
     ],
     "./solvers/dog-walk": [
       "planDogWalk",
