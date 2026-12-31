@@ -241,6 +241,21 @@ export default {
         "follows": "lowerarm_l",
         "fold": true
       },
+      "lowerarm_twist_00_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "turn": 0
+      },
+      "lowerarm_twist_01_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "turn": 0.43
+      },
+      "lowerarm_twist_02_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "turn": 0.86
+      },
       "upperarm_half_r": {
         "parent": "scapula_r",
         "follows": "upperarm_r",
@@ -271,6 +286,21 @@ export default {
         "parent": "lowerarm_r",
         "follows": "lowerarm_r",
         "fold": true
+      },
+      "lowerarm_twist_00_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "turn": 0
+      },
+      "lowerarm_twist_01_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "turn": 0.43
+      },
+      "lowerarm_twist_02_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "turn": 0.86
       },
       "index_01_half_l": {
         "parent": "hand_l",

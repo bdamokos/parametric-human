@@ -91,7 +91,7 @@ export function shoulderGirdle(skeleton) {
       toArm: u.clone().invert().multiply(hang), fromArm: hang.clone().invert().multiply(u),
       axis: along.clone().applyQuaternion(u.clone().invert()), restRoll: rollOf(s, hang), restTurn: hang,
       blade: new Quaternion(), half: index.has('upperarm_half_' + s) ? bone('upperarm_half_' + s) : null,
-      elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
+      elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
       rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep, reach: REACH[name] })),
     };
   }

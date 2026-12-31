@@ -2,6 +2,7 @@ import { Matrix4, Quaternion } from 'three';
 import { contract } from '../contract.mjs';
 import { Y } from '../math.mjs';
 import { followKnuckle } from './hand-model.mjs';
+import { followForearms } from './forearm-twist.mjs';
 import { shoulderGirdle } from './shoulder-girdle.mjs';
 
 // Local rest rotation from the inverse binds, so the figure may already be posed.
@@ -49,6 +50,7 @@ export function createHelperDriver(figure) {
     }
     links.push({ helper, limb, share, rest, axis: Y.clone().applyQuaternion(rest) });
   }
+  if (rig) followForearms(rig);
   const girdle = arms.length ? shoulderGirdle(rig) : null;
   const swing = new Quaternion(), axis = Y.clone();
   return function driveHelpers() {

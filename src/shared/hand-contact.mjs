@@ -113,6 +113,7 @@ function* build(model, mesh, shared) {
   });
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
+  model.skeleton.bones.forEach((b, i) => { if (/^lowerarm_twist_/.test(b.name) && b.name.endsWith('_' + model.side)) slots.set(i, 0); });
   // Without the folds round the nails, which differ a little between levels.
   if (shared) for (const [i, way] of geometry.userData.reshaped ?? []) for (let k = 0; k < 3; k++) points[3 * i + k] -= way[k];
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();

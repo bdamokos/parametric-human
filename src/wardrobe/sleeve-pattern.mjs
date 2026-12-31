@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { isFitted } from './cut.mjs';
+import { FOREARM_STATIONS, forearmTwists } from '../shared/forearm-twist.mjs';
 import { shaftRoll } from '../shared/arm-shaft.mjs';
 import { armTest, castWrists } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
@@ -88,7 +89,7 @@ export function sleeveData(figure, spec) {
 
 // How much of the elbow's bend each joint makes. A close cuff goes partly with
 // the hand, which the forearm carries.
-export const forearmShares = bones => bones.map(b => /^(lowerarm_(half_|fold_)?|hand_)[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
+export const forearmShares = bones => bones.map(b => /^(lowerarm_(half_|fold_|twist_0\d_)?|hand_)[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
 
 // Padding laid along the normals of two tight folds can cross itself
 // even on a straight arm. Lay the batting radially here, grading it
@@ -244,6 +245,13 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const half = joint('upperarm_half'), twist01 = joint('upperarm_twist_01'), twist02 = joint('upperarm_twist_02');
   const upperTwist = twist01 < 0 ? shoulder : twist01, lowerTwist = twist02 < 0 ? shoulder : twist02;
   const line = measure(figure, body, arm, end);
+  const twists = forearmTwists(side).map(name => figure.skeleton.bones.indexOf(figure.bones[name]));
+  // The sleeve turns with the skin in it, by the same stations.
+  const fore = (t, w) => {
+    if (twists[0] < 0) return [[lower, w]];
+    const s = MathUtils.clamp(t / arm.length / FOREARM_STATIONS[1], 0, 2), k = min(1, Math.floor(s));
+    return [[twists[k], w * (1 - s + k)], [twists[k + 1], w * (s - k)]];
+  };
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
   // Soft knits turn more gradually. Heavy wool and batting also need more
   // length inside the elbow.
@@ -327,7 +335,7 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
       // sleeve, build the twist on the same axis as the arm inside it.
       const rest = (1 - helper) * (1 - flex);
       const [cap, middleRoll, shaft] = roll(shoulderRun);
-      const skin = [[upperTwist, rest * cap], [lowerTwist, rest * middleRoll], [shoulder, rest * shaft], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
+      const skin = [[upperTwist, rest * cap], [lowerTwist, rest * middleRoll], [shoulder, rest * shaft], [half, helper * (1 - flex)], ...fore(t, flex)].filter(([, w]) => w);
       const loose = smoothstep(d, band + .003, band + .026);
       // The seam above the wrist braces a bank of folds. A slight
       // twist drags them further up the rear than the face of the arm.

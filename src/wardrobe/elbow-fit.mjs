@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
 import { finish, incomplete, poseGrid } from '../shared/pose-grid.mjs';
+import { forearmTwists } from '../shared/forearm-twist.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
 import { foldRelaxation } from './fold-relax.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
@@ -168,6 +169,9 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
   function fit(arm) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones.findIndex(b => b.name === name + arm.side));
+    // With twist joints the cloth is folded without the turn, as they put it back on the way to the cuff.
+    const twists = forearmTwists(arm.side).map(name => bones.findIndex(b => b.name === name)), whole = twists[0] < 0 ? [stem[1], stem[2]] : [...twists, stem[1], stem[2]];
+    if (twists[0] >= 0) stem[1] = twists[0];
     let patch, pressed = null, raised = 0;
     // The stitches round the elbow, and what the solver needs to know of them.
     function* cutOut() {
@@ -214,7 +218,7 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
         share: Float64Array.from(corners, (i, v) => {
           if (v >= shaded) return -1;
           let w = 0;
-          for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1] || skinIndex.array[j] === stem[2]) w += skinWeight.array[j];
+          for (let j = 4 * i; j < 4 * i + 4; j++) if (whole.includes(skinIndex.array[j])) w += skinWeight.array[j];
           return w;
         }),
         faces: Uint32Array.from(faces), threads: Uint32Array.from([...loose.values()].flat()), slack: Float64Array.from([...slack.values()].filter(v => v[2]).flat()) };
@@ -382,7 +386,8 @@ export function limbWeights({ bones }, { position, skinIndex: { array: joints },
   const to = bones.map(({ name }) => {
     const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold)_([lr])$/.exec(name) ?? [];
     if (!limb || name.startsWith('upperarm_half')) return null;
-    return name.includes('_fold_') ? [at.get(limb + '_' + side)] : [at.get('upperarm_' + side), at.get('lowerarm_' + side)];
+    const fore = at.get('lowerarm_twist_00_' + side) ?? at.get('lowerarm_' + side);
+    return name.includes('_fold_') ? [limb === 'lowerarm' ? fore : at.get(limb + '_' + side)] : [at.get('upperarm_' + side), fore];
   });
   const rolls = new Map(lines.flatMap(({ side, elbow, upper }) => ['01', '02'].map(k => [at.get('upperarm_twist_' + k + '_' + side), { whole: at.get('upperarm_' + side), elbow, upper }])));
   const sum = new Map(), p = new Vector3();
