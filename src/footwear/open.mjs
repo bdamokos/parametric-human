@@ -541,13 +541,14 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     clothMoved = active;
   }
 
-  function refuseBuckle(input, { source, posture }, buckle) {
+  function refuseBuckle(input, { source, posture, plan }, buckle) {
     const state = sample(input);
     followClothes(Boolean(state.seat));
     const ahead = posture.seatAnchor.clone().sub(source.ankle).setY(0).length();
     const miss = buckle && ` They stop ${Math.ceil(100 * Math.max(buckle.stabilizeError, buckle.pinchError))} cm short.`;
-    throw new RangeError('Both hands need to reach the buckle and strap.' + (miss ?? '') + (miss && ahead < .35 * rig.legLength && posture.seatHeight !== undefined
-      ? ' Use a lower seatHeight' : ` Set the shoe down closer to the foot: it is ${Math.round(100 * ahead)} cm away`));
+    const far = plan.action === 'don' && (!miss || ahead >= .35 * rig.legLength);
+    throw new RangeError('Both hands need to reach the buckle and strap.' + (miss ?? '') + (far ? ` Set the shoe down closer to the foot: it is ${Math.round(100 * ahead)} cm away`
+      : posture.seatHeight === undefined ? ' Give a seatHeight, to sit down for it' : ' Use a lower seatHeight'));
   }
 
   function checkBuckle(data, input) {
