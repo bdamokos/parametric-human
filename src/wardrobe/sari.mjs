@@ -109,10 +109,19 @@ function across(ctx, lie) {
   return { upper: through(upper), under: through(under) };
 }
 
-// The cloth is drawn tight: it spans the hollows, and lies on what stands out.
-function drawn(ctx, lie, { cols, rows }) {
-  const { upper, under } = across(ctx, lie), at = (i, j) => i * (rows + 1) + j, P = [];
-  for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) P.push(lie(upper(i / cols).lerp(under(i / cols), j / rows), .004));
+// The end, taken round the back and under the right arm, and tucked in beside the pleats.
+function roundTheBack(ctx, lie, row) {
+  const { belt, neck, shoulder, front, back } = ctx, s = shoulder.x / .18, high = neck.y - belt, y = f => belt + f * high;
+  const on = (x, h, z) => lie(new Vector3(x * s, y(h), z), 0), side = way => (x, h) => { const p = (way > 0 ? front : back)(x * s, y(h), 0, true); return p && way * (p.z - shoulder.z) > 0 ? p : on(x, h, shoulder.z + .16 * way); }, ahead = side(1), behind = side(-1);
+  const upper = [row[0], behind(.040, .74), behind(-.030, .60), behind(-.095, .46), on(-.24, .34, shoulder.z + .01), ahead(-.130, .24), ahead(-.070, .12), ahead(-.040, .02)];
+  const under = [row[1], behind(.120, .62), behind(.050, .40), behind(-.040, .22), on(-.24, .07, shoulder.z + .01), ahead(-.125, .05), ahead(-.080, .02), ahead(-.055, -.01)];
+  return { upper: through(upper), under: through(under) };
+}
+
+// The cloth is drawn tight: it spans the hollows, and lies on what stands out, `over` it.
+function drawn(ctx, lie, { cols, rows }, { upper, under }, over = () => .004) {
+  const at = (i, j) => i * (rows + 1) + j, P = [];
+  for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) P.push(lie(upper(i / cols).lerp(under(i / cols), j / rows), over(i / cols)));
   const n = new Vector3(), foot = new Vector3();
   for (let pass = 0; pass < 14; pass++) {
     const next = P.map((p, k) => {
@@ -125,7 +134,7 @@ function drawn(ctx, lie, { cols, rows }) {
     next.forEach((q, k) => {
       foot.copy(lie(q, 0, n));
       // Below the waist the skirt still comes over what it lies on here.
-      const off = q.clone().sub(foot).dot(n), least = lerp(.004, .013, smoothstep(ctx.belt - q.y, 0, .012));
+      const off = q.clone().sub(foot).dot(n), least = lerp(over(floor(k / (rows + 1)) / cols), .013, smoothstep(ctx.belt - q.y, 0, .012));
       P[k].copy(off < least || q.distanceTo(foot) > .035 ? foot.addScaledVector(n, off < least ? least : .035) : q);
     });
   }
@@ -144,7 +153,7 @@ function shawl(ctx) {
   const { grid, mesh, main, trim, level, simple, belt } = ctx, coarse = level || simple, skin = ctx.body, high = outside([mesh], onArm(.45)), hip = outside([skin], (m, i) => onArm(.45)(m, i) || skin.geometry.attributes.position.getY(i) > belt + .03);
   // The blouse ends at the waist. What lies lower is laid on the hips.
   const lie = (p, ...given) => (p.y < belt - .004 ? hip : high)(p, ...given);
-  const net = drawn(ctx, lie, coarse ? { cols: 22, rows: 8 } : { cols: 34, rows: 12 });
+  const net = drawn(ctx, lie, coarse ? { cols: 22, rows: 8 } : { cols: 34, rows: 12 }, across(ctx, lie));
   const vs = [...across5(coarse)], edge = coarse ? [.93] : [.915, .93, .945, .985];
   const list = [...new Set([...vs.filter(v => v < .9 || v === 1), ...edge])].sort((a, b) => a - b), cols = coarse ? 40 : 104, stitches = [];
   for (const v of list) for (let i = 0; i <= cols; i++) stitches.push([i / cols * (net.columns - 1), v * (net.rows - 1)]);
@@ -165,7 +174,31 @@ function shawl(ctx) {
     const w = list[round(v * width)], border = u < .70 && (w > .93 - 1e-6 && w < .985 || w === 1);
     return shade(border ? trim : main, (w > 0 && w < .9 && abs(w * folds - round(w * folds)) < 1e-6 ? lerp(.72, 1, smoothstep(u, .2, .6)) : 1) * (w === 1 ? .9 : 1));
   });
+  if (ctx.options.end === 'waist') tucked(ctx, lie, [P(0, 0), P(list.length - 1, 0)], coarse);
   ends.set(ctx.figure, [...ends.get(ctx.figure) ?? [], { mesh, row: list.map((v, j) => ({ v, p: P(j, 0) })), main, trim, lie }]);
+}
+
+// The end where it does not hang: it lies on the back and goes with the trunk, so that
+// nothing is in the way of the back of a chair.
+function tucked({ grid, main, trim, belt, ...ctx }, lie, row, coarse) {
+  // On the right it lies on the cloth that goes up from there.
+  const net = drawn({ ...ctx, belt }, lie, coarse ? { cols: 20, rows: 6 } : { cols: 30, rows: 10 }, roundTheBack({ ...ctx, belt }, lie, row), u => lerp(.004, .015, smoothstep(u, .08, .4)));
+  const vs = across5(coarse), edge = coarse ? [.93] : [.915, .93, .945, .985], list = [...new Set([...vs.filter(v => v < .9 || v === 1), ...edge])].sort((a, b) => a - b), cols = coarse ? 30 : 84, width = list.length - 1, stitches = [];
+  for (const v of list) for (let i = 0; i <= cols; i++) stitches.push([i / cols * (net.columns - 1), v * (net.rows - 1)]);
+  const out = onSheet({ ...net, loop: false }, stitches, .4)(new Float64Array(3 * stitches.length)), n = new Vector3(), a = new Vector3(), b = new Vector3(), P = (j, i) => new Vector3().fromArray(out, 3 * (clamp(j, 0, width) * (cols + 1) + clamp(i, 0, cols)));
+  grid(cols, width, (u, v) => {
+    const i = round(u * cols), j = round(v * width), p = P(j, i), w = list[j];
+    n.crossVectors(a.subVectors(P(j, i + 1), P(j, i - 1)), b.subVectors(P(j + 1, i), P(j - 1, i))).normalize();
+    lie(p, 0, a);
+    if (n.dot(a) < 0) n.negate();
+    // Its pleats open over the back and are gathered again where it is tucked in.
+    const gathered = max(1 - smoothstep(u, .1, .5), .8 * smoothstep(u, .72, .95)), under = smoothstep(u, .965, 1);
+    p.addScaledVector(n, .0065 * knife(w) * gathered + .004 * (1 - gathered) * (.5 + .5 * sin(2 * PI * (2.6 * w + .5 * u))) + .0015);
+    return p.addScaledVector(a, -.016 * under).setY(p.y - .012 * under);
+  }, (u, v) => {
+    const w = list[round(v * width)], border = w > .93 - 1e-6 && w < .985 || w === 1;
+    return shade(border ? trim : main, (w === 1 ? .9 : 1) * (u > .97 ? .75 : 1));
+  });
 }
 
 // The blouse has its own colour.
@@ -284,13 +317,15 @@ const drape = skirt({
 });
 
 const sariPiece = {
-  ...drape, options: ['color', 'trim', 'blouse', 'wear'],
+  ...drape, options: ['color', 'trim', 'blouse', 'end', 'wear'],
   install: Object.assign(function* (context) {
     const { figure, options, own } = context;
     adultsOnly(figure, 'A sari');
+    if (![undefined, 'back', 'waist'].includes(options.end)) throw new RangeError("Expected 'back' or 'waist' as the end of a sari");
     const first = figure.lod.map(level => level.length), body = yield* drape.install({ ...context, options: { cut: 'straight', ...options } });
     const made = figure.lod[0].slice(first[0]).filter(m => /^Garment_(top|bottom)$/.test(m.material.name)), [{ mesh, row, main, trim, lie }] = ends.get(figure);
     ends.delete(figure);
+    if (options.end === 'waist') return body;
     const skirts = figure.lod.slice(0, 2).map((level, n) => clothBehind(level.slice(first[n]).find(m => m.material.name === 'Garment_bottom')));
     const material = yield* textileInSteps('sleeves', own, !figure.atLeast('cloth', 'woven'), cloth.weave);
     const end = yield* hangingEnd({ figure, own, shells: [mesh], under: made, skirts, material, main, trim, row, lie });
