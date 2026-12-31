@@ -1799,6 +1799,8 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     * settling(level, moving, part = null) {
       if (settled[level]) return;
       settled[level] = true;
+      // Skirts and tails that are nets lie by themselves.
+      if (this.netted) return;
       const key = level + (part ? '-parted' + (part.key ?? '') : '');
       yield* casting(level);
       const skirt = skirtOn(level);

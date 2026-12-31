@@ -55,6 +55,36 @@ const proudAt = press => (1 - .5 * min(1, press)) * (1 - .7 * max(0, press - 1))
 
 const wrap = i => (i % AROUND + AROUND) % AROUND;
 
+// A seat is a box: { x, z } its middle, `wide` and `deep` its size, `top` its height
+// and `yaw` where its front faces. Its edges are round by this radius, in metres.
+const EDGE = .02, SAT = .05;
+export function seatBox({ x = 0, z = 0, wide, deep, top, yaw = 0 }) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
+  return {
+    // The way out for a point that is in the box or nearer to it than `room`.
+    against(X, Y, Z, room) {
+      const a = X - x, b = Z - z, u = c * a - s * b, v = s * a + c * b, du = abs(u) - W, dv = abs(v) - D, dy = Y - T, far = EDGE + room;
+      if (du >= far || dv >= far || dy >= far) return null;
+      let nu = max(0, du), nv = max(0, dv), ny = max(0, dy);
+      const l = sqrt(nu * nu + nv * nv + ny * ny);
+      if (l >= far) return null;
+      if (l) { out.depth = far - l; nu /= l; nv /= l; ny /= l; }
+      else {
+        // Right inside: by the nearest face.
+        const most = max(du, dv, dy);
+        out.depth = far - most; nu = +(du === most); nv = +(dv === most && !nu); ny = +!(nu || nv);
+      }
+      nu *= u < 0 ? -1 : 1; nv *= v < 0 ? -1 : 1;
+      out.x = c * nu + s * nv; out.y = ny; out.z = c * nv - s * nu;
+      return out;
+    },
+    // How high the ground is under a place: the seat, going over to the floor beside it.
+    ground(X, Z, floorY) { const a = X - x, b = Z - z; return floorY + (top - floorY) * ease(min(wide / 2 - abs(c * a - s * b), deep / 2 - abs(s * a + c * b)), -.06, .06); },
+    // Whether a point lies on it.
+    under(X, Y, Z) { const a = X - x, b = Z - z; return Y < top + SAT && Y > top - SAT && abs(c * a - s * b) < wide / 2 && abs(s * a + c * b) < deep / 2; },
+  };
+}
+
 // Where the net runs in columns: once round, with a border so that no lookup has
 // to turn round the back. A vent ends the cloth. On both of its sides the columns
 // go on for two more, straight ahead below its upper end.
@@ -247,8 +277,8 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // place above the net. `below` are the nets that
 // it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
 // above.
-export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, lifts = true, below = [], threads: threadsOf }) {
-  const { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
+export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, lifts = true, below = [], threads: threadsOf, bend = [0, 0] }) {
+  const chair = body.seat, sat = (x, y, z) => y < floorY + .05 || Boolean(chair?.under(x, y, z)), { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
   const length = given ?? cloth.reduce((most, { d }) => max(most, d), 0), rows = ceil((length - top) / ROW), count = (rows + 1) * AROUND, high = (length - top) / rows;
@@ -402,6 +432,28 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
     }
   }
 
+  // Cloth on a seat resists being bent, down its threads and round them: a node goes
+  // towards the middle of its neighbours, as far as it is more bent there than it is cut.
+  const triples = [], cuts = [];
+  if (chair) for (const [stiff, di, dj] of [[bend[0], 0, 1], [bend[1], 1, 0]]) if (stiff) for (let j = dj ? 1 : held + 1; j <= rows - dj; j++) for (let i = 0; i < AROUND; i++) {
+    if (di && parted(i - 1, 2, j)) continue;
+    const n = j * AROUND + i, a = di ? j * AROUND + wrap(i - 1) : n - AROUND, b = di ? j * AROUND + wrap(i + 1) : n + AROUND, own = [0, 1, 2].map(e => (rest[3 * a + e] + rest[3 * b + e]) / 2 - rest[3 * n + e]);
+    if (b < sewn) continue;
+    const wa = a < sewn ? 0 : .5, wm = n < sewn ? 0 : 1, wb = b < sewn ? 0 : .5, by = stiff / (wa / 2 + wm + wb / 2);
+    triples.push(3 * a, 3 * n, 3 * b); cuts.push(wa * by, wm * by, wb * by, scale * sqrt(own[0] ** 2 + own[1] ** 2 + own[2] ** 2));
+  }
+  const T = Uint32Array.from(triples), C = Float32Array.from(cuts), bends = T.length / 3;
+  function unbend() {
+    for (let t = 0; t < bends; t++) {
+      const a = T[3 * t], m = T[3 * t + 1], b = T[3 * t + 2], own = C[4 * t + 3], x = (p[a] + p[b]) / 2 - p[m], y = (p[a + 1] + p[b + 1]) / 2 - p[m + 1], z = (p[a + 2] + p[b + 2]) / 2 - p[m + 2], r2 = x * x + y * y + z * z;
+      if (r2 <= own * own) continue;
+      const more = 1 - own / sqrt(r2), ga = C[4 * t] * more, gm = C[4 * t + 1] * more, gb = C[4 * t + 2] * more;
+      p[m] += gm * x; p[m + 1] += gm * y; p[m + 2] += gm * z;
+      p[a] -= ga * x; p[a + 1] -= ga * y; p[a + 2] -= ga * z;
+      p[b] -= gb * x; p[b + 1] -= gb * y; p[b + 2] -= gb * z;
+    }
+  }
+
   function contact() {
     for (let n = sewn; n < count; n++) {
       const k = 3 * n, met = body.against(p[k], p[k + 1], p[k + 2], ROOM + .25 * deep[n]), give = free[floor(n / AROUND)];
@@ -409,7 +461,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       for (let h = 0; h < met.count; h++) {
         const { x, y, z, depth, shut, carry } = met[h], out = min(depth, .03) * give;
         // Nor does a seat push aside what it sits on.
-        if (shut || y < -.3 && p[k + 1] < floorY + .05) continue;
+        if (shut || y < -.3 && sat(p[k], p[k + 1], p[k + 2])) continue;
         p[k] += out * x; p[k + 1] += out * y; p[k + 2] += out * z;
         rub(k, x, y, z, LEG_GRIP * out, carry);
       }
@@ -418,6 +470,13 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         p[k + 1] += under;
         touch[n] = 1;
         rub(k, 0, 1, 0, FLOOR_GRIP * under, null);
+      }
+      const on = chair?.against(p[k], p[k + 1], p[k + 2], OVER + .15 * deep[n]);
+      if (on) {
+        const { x, y, z, depth } = on;
+        p[k] += depth * x; p[k + 1] += depth * y; p[k + 2] += depth * z;
+        touch[n] = 1;
+        rub(k, x, y, z, FLOOR_GRIP * depth, null);
       }
     }
   }
@@ -644,6 +703,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       touch.fill(0);
       for (let n = 0; n < PULLS; n++) {
         straighten(n % 2);
+        if (bends) unbend();
         if (n % 2 || n === PULLS - 1) { contact(); lieOn(first && n === 1); }
       }
       for (let k = 3 * sewn; k < 3 * count; k++) speed[k] = clamp((p[k] - old[k]) / dt, -3, 3);
@@ -743,7 +803,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           const met = drawn.against(nodes[k], nodes[k + 1], nodes[k + 2], .5 * ROOM + .25 * deep[n], true);
           for (let h = 0; h < met.count; h++) {
             const { x, y, z, depth, shut } = met[h], out = min(depth, .03) * give;
-            if (shut || y < -.3 && nodes[k + 1] < floorY + .05) continue;
+            if (shut || y < -.3 && sat(nodes[k], nodes[k + 1], nodes[k + 2])) continue;
             nodes[k] += out * x; nodes[k + 1] += out * y; nodes[k + 2] += out * z;
           }
         }
@@ -755,6 +815,8 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           if (depth > 0) { nodes[k] += depth * on.x; nodes[k + 1] += depth * on.y; nodes[k + 2] += depth * on.z; }
         }
         nodes[k + 1] = max(floorY + OVER, nodes[k + 1]);
+        const held = chair?.against(nodes[k], nodes[k + 1], nodes[k + 2], OVER);
+        if (held) { nodes[k] += held.depth * held.x; nodes[k + 1] += held.depth * held.y; nodes[k + 2] += held.depth * held.z; }
       }
       // A node that none of them lies on right there has what lies on the next one.
       for (const [b, { covers: cover }] of over.entries()) {
@@ -785,11 +847,17 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           const met = drawn.against(point[0], point[1], point[2], .4 * ROOM + .25 * deep[n], true);
           for (let h = 0; h < met.count; h++) {
             const { x, y, z, depth, shut, leg } = met[h], out = min(depth, .02) * free[j];
-            if (shut || !leg || y < -.3 && nodes[4 * n + 1] < floorY + .05) continue;
+            if (shut || !leg || y < -.3 && sat(nodes[4 * n], nodes[4 * n + 1], nodes[4 * n + 2])) continue;
             for (let m = -reach; m <= reach; m++) {
               const k = 4 * (j * AROUND + wrap(i + m));
               if (out > aside[k + 3]) { aside[k] = out * x; aside[k + 1] = out * y; aside[k + 2] = out * z; aside[k + 3] = out; }
             }
+          }
+          // Nor does the surface cut the edges of the seat.
+          const on = !moved && chair?.against(point[0], point[1], point[2], OVER + .25 * deep[n]);
+          if (on) for (let m = -reach; m <= reach; m++) {
+            const k = 4 * (j * AROUND + wrap(i + m));
+            if (on.depth > aside[k + 3]) { aside[k] = on.depth * on.x; aside[k + 1] = on.depth * on.y; aside[k + 2] = on.depth * on.z; aside[k + 3] = on.depth; }
           }
         }
         for (let k = 0; k < 4 * count; k += 4) for (let e = 0; e < 3; e++) nodes[k + e] += aside[k + e];
@@ -905,6 +973,8 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         [x, y, z] = point;
       }
       if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
+      const onSeat = chair?.against(x, y, z, .007);
+      if (onSeat) { const by = onSeat.depth - .0035 * onSeat.depth / (onSeat.depth + .0035); x += by * onSeat.x; y += by * onSeat.y; z += by * onSeat.z; }
       let m0 = 0, m1 = 0, m2 = 0, m4 = 0, m5 = 0, m6 = 0, m8 = 0, m9 = 0, ma = 0, mc = 0, md = 0, me = 0;
       const id = ids[n];
       for (let k = 4 * id; k < 4 * id + 4; k++) {

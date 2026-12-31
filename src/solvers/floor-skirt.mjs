@@ -12,6 +12,8 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 // Where the net starts below the waist.
 const TOP = .066;
+// How much of a bend a skirt gives back each time, down and round.
+const BEND = (globalThis.process?.env?.SKIRTBEND ?? '.04/.15').split('/').map(Number);
 // The pull of the hands that arrange the skirt, in m/s².
 const SWEEP = 14;
 
@@ -43,7 +45,7 @@ export function createFloorSkirt(human, body, floorY, covered) {
     };
   }
   const net = createNet(human, body, floorY, { panels: panels.map(({ mesh, data: { cloth } }) => ({ mesh, level: levelOf({ mesh }), cloth, belt: fit.belt, centre: fit.hip.z })),
-    top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, lifts: !covered, threads });
+    top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, lifts: !covered, threads, bend: BEND });
   const { p, rows, count, sewn, size, nodes, posed } = net;
 
   // Who sits down on the floor sweeps the back of the skirt under the seat. The
@@ -51,7 +53,7 @@ export function createFloorSkirt(human, body, floorY, covered) {
   const shins = body.rods.filter(({ from }) => from.startsWith('calf'));
   let tall = 0;
   function sweep(dt) {
-    const { here } = body.rods[0], [x, , z, wide, ex, , ez] = here, mx = x + wide * ex / 2, mz = z + wide * ez / 2, high = (here[1] + wide * here[5] / 2 - floorY) / tall;
+    const { here } = body.rods[0], [x, , z, wide, ex, , ez] = here, mx = x + wide * ex / 2, mz = z + wide * ez / 2, high = (here[1] + wide * here[5] / 2 - (body.seat?.ground(mx, mz, floorY) ?? floorY)) / tall;
     const seat = 1 - ease(high, .2, .4), lap = 1 - ease(high, .36, .56), r = sqrt(ex * ex + ez * ez) || 1, fx = -ez / r, fz = ex / r;
     if (!lap) return;
     // Each thread of the front goes towards its place between the knees. A little

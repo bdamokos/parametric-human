@@ -8,7 +8,7 @@ import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.
 import { visitLowest } from '../shared/lowest.mjs';
 import { clothedBody } from '../shared/seat-contact.mjs';
 import { createFloorCoats, createShortTails } from './floor-coat.mjs';
-import { BETWEEN, ROOM, ease } from './floor-net.mjs';
+import { BETWEEN, ROOM, ease, seatBox } from './floor-net.mjs';
 import { limbs } from './floor-rods.mjs';
 import { createFloorSkirt } from './floor-skirt.mjs';
 
@@ -35,12 +35,14 @@ function skinOf(mesh, id) {
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
 }
 
-export function createFloorCloth(human, floorY) {
+// `seat` is a box that the cloth rests on as well.
+export function createFloorCloth(human, floorY, seat = null) {
   const { skeleton } = human, state = motionStates.get(human), worn = wornLevels.get(skeleton), panels = worn ? motionPanels(human).filter(({ mesh }) => mesh.isSkinnedMesh) : [], bone = name => skeleton.getBoneByName(name);
   const skirted = panels.some(({ kind }) => kind === 'skirt'), dressed = skirted || panels.some(({ kind }) => kind === 'tails');
   // What nets lie on: the skin and the shoes, and trousers. Between two moments and
   // under the hands they have to lie on what is drawn.
   const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, body = dressed ? limbs(human, flesh) : null, drawn = dressed ? limbs(human, flesh, true) : null;
+  if (body && seat) body.seat = drawn.seat = seatBox(seat);
   const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed ? worn.quietly(() => createShortTails(human, drawn, skinOf)) : null;
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
   let kept = [], shots = [];
