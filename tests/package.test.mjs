@@ -96,6 +96,7 @@ const forSolvers = `
 aids
 arm-clearance
 bare-feet
+bicycle
 body-envelope
 body-zones
 cloth
