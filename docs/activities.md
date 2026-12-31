@@ -200,4 +200,4 @@ The walk ends where the ride begins, in the first pose of `planBikeMount`. `rout
 
 The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
 
-The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (5° while pushing, up to 18° for the leg), the distance beside it and the times of the swing are typical choices.
+The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (10° while pushing, up to 16° for the leg), the distance beside it and the times of the swing are typical choices.

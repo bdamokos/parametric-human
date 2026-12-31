@@ -424,16 +424,15 @@ function stepsTo(solid, [nx, ny], most, free) {
 // at `aside` metres. `slitOf(mesh)` may tell the points where a coat falls open:
 // what is beneath it there goes all the way up, and nothing closes the room
 // between. `parts` says that some front hangs open, even if it stays where it is:
-// one looks farther in there, past the edge of the coat, so more cloth stays, and
-// the inside of the coat goes on farther up from its hem. On a fine grid less of
-// it does: what lies on nothing there follows the wrong joints and sticks out when
-// the figure moves.
+// one looks farther in there, past the edge of the coat, so more cloth stays. On a
+// fine grid less of it does: what lies on nothing there follows the wrong joints
+// and sticks out when the figure moves.
 export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, parts = false, lines = 24, seen = 3, reach = .05, below = parts ? Math.min(.16, 24 * size) : .08, rim = parts && size > .006 ? .1 : .05, gap = .05, open = .2 } = {}) {
   const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, ways = [...directions(lines), ...parts ? fan(lines) : []], look = solid => even(expose({ solid, dims }, ways), solid, dims);
   let zone = null;
   if (hair) hair.solid = close(hair.solid, dims, Math.round(.016 / size));
-  const whole = hair && look(united(grids)), outfit = clothes.length ? united([grids[0], ...clothes]) : null, worn = outfit && look(outfit), all = whole ?? worn, deep = Math.round((parts && size > .006 ? .22 : .07) / size);
+  const whole = hair && look(united(grids)), outfit = clothes.length ? united([grids[0], ...clothes]) : null, worn = outfit && look(outfit), all = whole ?? worn, deep = Math.round(.07 / size);
   if (hair) {
     zone = stepsTo(voxelise(soup, size, t => layerOf(t) !== 1 && !soup.base?.[t]).solid, dims, Math.round(.04 / size)).map(steps => +(steps === 255));
     grids[0].solid = grids[0].solid.map((v, i) => v | hair.solid[i] & zone[i]);
