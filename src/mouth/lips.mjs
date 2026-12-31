@@ -22,6 +22,7 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
 const HOLE = 2.2;   // How much further in mm the lips part round a small opening, in bodies made for it.
+const WIDTH = .55;  // The share of the line between the drawn-in corners that rounded lips open.
 const FIRMER = 1.1; // How much harder in mm they press on each other beside it.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
@@ -329,14 +330,15 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0)), { rounded } = level;
   const close = new Array(COLUMNS);
   const parted = max(0, gapAt(level, middle) + level.fit[middle]);
-  // Between lips that push forward the hole is nearly as high as it is wide.
+  // Lips that push forward part further in the middle.
   const tall = parted + (rounded ? HOLE * pursed * smooth(.2, 4, parted) * smooth(12, 5, parted) : 0), reach = .18 + .03 * tall;
-  const centre = profile[slot(0, middle, SEAM)], small = (1.6 + .6 * tall) * (2 - pursed), corner = abs(profile[slot(0, 0, SEAM)] - centre);
+  const centre = profile[slot(0, middle, SEAM)], corner = abs(profile[slot(0, 0, SEAM)] - centre);
+  const small = max((1.6 + .6 * tall) * (2 - pursed), rounded ? WIDTH * corner * smooth(.5, 4, tall) : 0);
   // A mouth that opens wide opens up to its corners, and so do lips that round only a little.
   const half = rounded ? small + max(0, corner - small) * max(smooth(9.5, 14, tall), smooth(.75, .2, pursed)) : 3.75 + .75 * tall;
-  // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
+  // An adult's opening has the outline of a lens, a little rounder than two arcs.
   // Straight sides would come to a point in the middle of the lower lip.
-  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (rounded ? .5 : .45), oval = j => ellipse(profile[slot(0, j, SEAM)]);
+  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (rounded ? .85 : .45), oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
