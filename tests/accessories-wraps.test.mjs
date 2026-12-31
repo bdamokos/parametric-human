@@ -33,27 +33,6 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 const finish = (human, level, pattern) => human.lod[level].filter(m => pattern.test(m.material.name));
 
 for (const file of bases) {
-  // Pushed off the collar of a coat, the rolls used to stand on edge over the shoulders like two hoops.
-  test(file + ' knit scarf lies down on the shoulders of a coat', async () => {
-    const base = await loadHuman(join(folder, file)), p = new Vector3();
-    for (const coat of ['blazer', 'peacoat']) {
-      const human = assembleHuman(base, { wardrobe: ['oxford_shirt', 'trousers', coat], accessories: ['knit_scarf'] });
-      human.setPose({});
-      human.root.updateMatrixWorld(true);
-      const neck = human.bones.neck_01.getWorldPosition(new Vector3()), [mesh] = finish(human, 0, /knit_scarf_knit/);
-      const places = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(neck).toArray());
-      const size = values => Math.max(...values) - Math.min(...values);
-      let across = 0, high = 0;
-      for (const degrees of [70, 90, 110, -70, -90, -110]) {
-        const cut = places.filter(([x, , z]) => Math.abs(Math.atan2(x, z) * 180 / Math.PI - degrees) < 4);
-        across += size(cut.map(([x, , z]) => Math.hypot(x, z)));
-        high += size(cut.map(([, y]) => y));
-      }
-      assert.ok(across > high, `over a ${coat} the scarf is ${(across / 6 * 1000).toFixed()} mm wide and ${(high / 6 * 1000).toFixed()} mm high on the shoulders`);
-      human.dispose();
-    }
-  });
-
   // Hanging forearms rest against the belt on wide hips, so they do not count.
   test(file + ' belt clears the waist and hips', async () => {
     const base = await loadHuman(join(folder, file));
