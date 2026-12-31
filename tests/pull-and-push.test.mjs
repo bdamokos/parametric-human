@@ -98,7 +98,7 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
   await t.test('a heavy door', () => {
     for (const opens of ['push', 'pull']) {
       const plan = planDoor(human, { door: { width: .95, opens, handle: { type: 'pull_bar' } }, ...opens === 'push' && { lever: .42 } }), load = planDoorForce(human, plan, { mass: 60, closer: 4 }), { events: e } = load, way = opens === 'push' ? 1 : -1;
-      const own = time => { const s = load.door(time).angle; return s; }, feet = () => ['foot_l', 'foot_r'].map(name => at(bones[name]));
+      const own = time => { const s = load.door(time).angle; return s; };
       assert.ok(load.peak > 50 && load.peak < 250, `${opens}: ${load.peak.toFixed(0)} N`);
       // The closer still has to be held while the hands change over.
       if (opens === 'push') for (const time of times(e.swap, e.onLeaf + .1, 5)) assert.ok(sampleDoorForce(load, time).normal > 15, 'nobody holds the door at ' + time.toFixed(2));
@@ -115,7 +115,7 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       }
       let kept;
       for (const time of times(e.open, opens === 'push' ? e.onLeaf : e.release - .1, 9)) {
-        const { force, lean, angle } = show(s => evaluateDoorForce(human, load, s))(time), hand = at(bones['hand_' + plan.hand[0]]), standing = feet();
+        const { force, lean, angle } = show(s => evaluateDoorForce(human, load, s))(time), hand = at(bones['hand_' + plan.hand[0]]);
         if (force.normal > 20) {
           // Down with a push, up with a pull, and a body that leans the wrong way.
           assert.ok(way * force.vector.y < 0, `${opens}: the force goes ${force.vector.y.toFixed(0)} N up at ${time.toFixed(2)}`);
@@ -123,7 +123,6 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
         }
         assert.equal(angle, own(time));
         evaluateDoor(human, plan, load.clock(time)); human.root.updateMatrixWorld(true);
-        feet().forEach((foot, i) => assert.ok(foot.distanceTo(standing[i]) < 1e-3, `${opens}: a foot slides at ${time.toFixed(2)}`));
         const free = at(bones['hand_' + plan.hand[0]]);
         if (time < e.swap) assert.ok(free.distanceTo(hand) < .003, `${opens}: the hand leaves the handle by ${(1e3 * free.distanceTo(hand)).toFixed(0)} mm at ${time.toFixed(2)}`);
         else if (opens === 'push') { kept ??= hand; assert.ok(hand.distanceTo(kept) < .003, 'the first hand lets go before the other one has the door'); }
@@ -131,6 +130,50 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       const pose = posing(human)(s => evaluateDoorForce(human, load, s));
       smooth('heavy ' + opens, pose, { from: e.grasp - .2, to: e.open + .5, step: 1 / 15, ...walking });
       if (opens === 'push') smooth('change of hands', pose, { from: e.onLeaf - .1, to: e.onLeaf + .4, step: 1 / 15, ...walking });
+    }
+  });
+
+  await t.test('the stance at a heavy door', () => {
+    const feet = () => ['foot_l', 'foot_r'].map(name => at(bones[name])), middle = () => {
+      const [hips, neck] = [at(bones.pelvis), at(bones.neck_01)], [l, r] = feet();
+      return .322 * (.6 * hips.z + .2 * (l.z + r.z)) + .678 * (hips.z + .6 * (neck.z - hips.z));
+    };
+    for (const opens of ['push', 'pull']) {
+      const plan = planDoor(human, { door: { width: .95, opens, handle: { type: 'pull_bar' } }, ...opens === 'push' && { lever: .42 } }), way = opens === 'push' ? 1 : -1;
+      const read = [[25, 0], [60, 4], [60, 6]].map(([mass, closer]) => {
+        const load = planDoorForce(human, plan, { mass, closer }), { events: e } = load, see = show(s => evaluateDoorForce(human, load, s)), { force } = see(e.open);
+        const [l, r] = feet(), hips = at(bones.pelvis), trunk = at(bones.neck_01).sub(hips), stance = { newtons: force.normal, apart: Math.abs(l.z - r.z), lean: way * Math.atan2(trunk.z, trunk.y) * 180 / Math.PI };
+        if (closer === 6) {
+          // Somebody whom the door would pull over: the weight and the force have to meet between the heel behind and the toes ahead.
+          const meets = middle() - way * force.normal * at(bones['hand_' + plan.hand[0]]).y / (75 * 9.81);
+          assert.ok(meets > Math.min(l.z, r.z) - .06 && meets < Math.max(l.z, r.z) + .2, `${opens}: ${force.normal.toFixed(0)} N ask for a foot at ${meets.toFixed(2)}, the feet are at ${l.z.toFixed(2)} and ${r.z.toFixed(2)}`);
+        }
+        // A foot that is on the floor stays where it is, from the walk to the door until it is open.
+        const down = [Infinity, Infinity].map((_, i) => feet()[i].y);
+        let was, still = [null, null];
+        for (let time = e.grasp - 1; time < e.release; time += 1 / 30) {
+          see(time);
+          const now = feet();
+          now.forEach((foot, i) => {
+            const speed = was ? foot.distanceTo(was[i]) * 30 : 9;
+            if (speed > .3 || foot.y > down[i] + .012) still[i] = null;
+            else if (speed < .03) assert.ok(foot.distanceTo(still[i] ??= foot) < .012, `${opens}, closer ${closer}: a foot slides ${(1e3 * foot.distanceTo(still[i])).toFixed(0)} mm by ${time.toFixed(2)}`);
+          });
+          was = now;
+        }
+        if (!closer) for (const time of times(e.grasp - .5, e.release, 7)) {
+          // Who opens a light door stands and walks as planDoor has it.
+          see(time);
+          const now = feet();
+          evaluateDoor(human, plan, load.clock(time)); human.root.updateMatrixWorld(true);
+          feet().forEach((foot, i) => assert.ok(foot.distanceTo(now[i]) < 1e-6, `${opens}: a light door moves a foot`));
+        }
+        return stance;
+      });
+      const told = opens + ': ' + read.map(({ newtons, apart, lean }) => `${newtons.toFixed(0)} N, ${(100 * apart).toFixed(0)} cm, ${lean.toFixed(0)} degrees`).join('; ');
+      for (const [i, now] of read.entries()) if (i) assert.ok(now.newtons > read[i - 1].newtons && now.apart > read[i - 1].apart + .03 && now.lean > read[i - 1].lean + .5, told);
+      // About the length of a foot, and behind the vertical in a pull.
+      assert.ok(read[2].apart > .3 && read[2].lean > (opens === 'push' ? 15 : 6), told);
     }
   });
 

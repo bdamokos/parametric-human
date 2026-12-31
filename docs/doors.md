@@ -60,7 +60,7 @@ For doors on an accessible route in the United States, the [2010 ADA Standards](
 
 ## Heavy doors
 
-`planDoorForce` works out what a door asks of the hand and leans the body into it. It lies over a plan of `planDoor`, on the same steps.
+`planDoorForce` works out what a door asks of the hand and sets the feet and the body against it. It lies over a plan of `planDoor`.
 
 ```js
 import { evaluateDoorForce, planDoorForce } from 'parametric-human/solvers/door-force';
@@ -90,4 +90,8 @@ The force in the hand is the moment over its distance from the hinges. The momen
 | On the way, N·m | 2 | 3 | 4 | 6 | 8 | 11 |
 | Efficiency | 50% | 50% | 55% | 60% | 65% | 65% |
 
-People do not push level. The force leans towards the line from the shoulder to the hand, with a slope of 0.84 between the two angles ([Hoffman, Reed and Chaffin 2007](https://doi.org/10.1177/154193120705101513)). A hand below the shoulder therefore pushes down as it pushes and pulls up as it pulls. The trunk leans and the hips move over the planted feet until the weight balances the force, one foot ahead of the other, or until the face comes near the leaf or the arm is straight. On a push the first hand stays on the bar until the other one has the leaf. The forearm turns with the leaf because the hand keeps its hold.
+People do not push level. The force leans towards the line from the shoulder to the hand, with a slope of 0.84 between the two angles ([Hoffman, Reed and Chaffin 2007](https://doi.org/10.1177/154193120705101513)). A hand below the shoulder therefore pushes down as it pushes and pulls up as it pulls.
+
+Up to about 40 N to free the door, people stand as `planDoor` has them, and only lean a little. Against more they set one foot behind the other on the way to the door, 0.16 m apart for 60 N and 0.4 m for 135 N. The hand closes, and the body takes about half a second to lean on the door before it moves. In a push the weight goes behind the ball of the rear foot and the trunk leans up to 24 degrees. In a pull the front foot stands near the door and the body hangs back from its heel at the end of the arm, with the trunk up to 10 degrees behind the vertical and the knees a little bent. The hips go where the moment of the force about that foot is balanced, as far as the arm reaches and the face stays off the leaf. As the door gives way the lean eases, and the next step starts from the foot that is behind. How far apart the feet are and how far the trunk leans are choices, made by eye.
+
+On a push the first hand stays on the bar until the other one has the leaf. The forearm turns with the leaf because the hand keeps its hold.

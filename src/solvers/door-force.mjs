@@ -1,9 +1,10 @@
 // What a heavy door asks of whoever opens it. Lies over a plan of planDoor(): the
 // closer, the mass of the leaf and how fast it turns give the force in the hand,
-// and the body leans into it on the same feet. Method and sources: docs/doors.md.
+// and the body leans into it. Method and sources: docs/doors.md.
 import { Quaternion, Vector3 } from 'three';
 import { frameOf, leafIn, signsOf } from '../shared/door-geometry.mjs';
 import { expectOptions, expectNumbers } from '../shared/options.mjs';
+import { BENDS, braced, planBrace, turnAbout } from './door-brace.mjs';
 import { evaluateDoor } from './doors.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { rigFor, setWorld, sides } from './locomotion-rig.mjs';
@@ -58,8 +59,8 @@ export function planDoorForce(human, plan, options = {}) {
   const held = Object.fromEntries(['lever', 'rise', 'height'].map(key => [key, table(blur(holds.map(hold => hold[key]), 3), step)]));
 
   // The movement was planned for a light door. A heavy leaf takes the same way more slowly.
-  function attempt(rate) {
-    const { clock, back, duration } = slower(rate, e.open - .15, e.release - .1, plan.duration), n = Math.ceil(duration * HZ), hz = n / duration;
+  function attempt(rate, brace) {
+    const { clock, back, duration } = slower(rate, e.open - .15, e.release - .1, plan.duration, brace && { from: e.grasp, until: e.open + .02, by: .65 * brace.amount }), n = Math.ceil(duration * HZ), hz = n / duration;
     const calm = blur(Array.from({ length: n + 1 }, (_, i) => plan.door(clock(i / hz)).angle * degree), 3), lists = { moment: [], normal: [], lean: [] };
     for (let i = 0; i <= n; i++) {
       const t = clock(i / hz), holding = ease((t - e.open + .24) / .26) * (1 - ease((t - e.release + .1) / .1)), theta = calm[i];
@@ -72,7 +73,12 @@ export function planDoorForce(human, plan, options = {}) {
     }
     // The body leans a little before the hand needs it, into the mean of the force.
     const early = Math.round(.12 * hz), ahead = blur(lists.lean.map((_, i) => lists.lean[Math.min(n, i + early)]), Math.round(.2 * hz));
-    return { rate, clock, back, duration, peak: Math.max(...lists.normal), read: { rise: held.rise, ...Object.fromEntries(Object.entries({ ...lists, ahead }).map(([key, list]) => [key, table(list, 1 / hz)])) } };
+    const peak = Math.max(...lists.normal), hardest = Math.max(...ahead), braces = brace && {
+      under: blur(ahead.map((_, i) => brace.under(clock(i / hz))), Math.round(.18 * hz)),
+      press: ahead.map(share => { const u = clamp(share / (.4 * hardest)); return brace.amount * u * u * (3 - 2 * u); }) };
+    // What it takes to get the door off the latch, with the hand on the handle.
+    const first = Math.max(...lists.normal.filter((_, i) => clock(i / hz) < e.swap));
+    return { rate, clock, back, duration, peak, first, read: { rise: held.rise, ...Object.fromEntries(Object.entries({ ...lists, ahead, ...braces }).map(([key, list]) => [key, table(list, 1 / hz)])) } };
   }
   let kept = null;
   if (split) {
@@ -83,16 +89,20 @@ export function planDoorForce(human, plan, options = {}) {
   const easy = EASY * pusher.mass * G * pusher.strength;
   let found = attempt(1);
   while (found.peak > easy && found.rate > .5) found = attempt(found.rate - .04);
+  // Before a heavy door comes free, the person sets the feet apart and takes a moment to lean on it.
+  const brace = planBrace(human, plan, found.first / (pusher.mass * G * pusher.strength), pusher.legLength, t => evaluateDoor(human, plan, t));
+  if (brace) found = attempt(found.rate, brace);
   const { clock, back, read, duration, peak, rate } = found;
-  return { own: { human, plan, read, clock, pusher, kept }, mass, closer, peak, rate, duration, clock, events: Object.fromEntries(Object.entries(e).map(([name, t]) => [name, back(t)])), door: t => plan.door(clock(t)) };
+  return { own: { human, plan, read, clock, pusher, kept, brace }, mass, closer, peak, rate, duration, clock, events: Object.fromEntries(Object.entries(e).map(([name, t]) => [name, back(t)])), door: t => plan.door(clock(t)) };
 }
 
 // A clock that runs at `rate` between two seconds of the plan, and as usual before and after.
-function slower(rate, from, until, length) {
+function slower(rate, from, until, length, heave) {
   const at = [0], step = 1 / 240;
   for (let own = 0; own < length;) {
     const slow = ease((own - from) / .25) * (1 - ease((own - until) / .3));
-    own += step * (1 + (rate - 1) * slow);
+    const held = heave ? heave.by * ease((own - heave.from) / .08) * (1 - ease((own - heave.until) / .08)) : 0;
+    own += step * (1 + (rate - 1) * slow) * (1 - held);
     at.push(Math.min(length, own));
   }
   const clock = table(at, step), duration = (at.length - 1) * step;
@@ -109,33 +119,37 @@ export function sampleDoorForce({ own: { plan, read, clock }, duration }, t) {
 
 const fingersOf = hand => { const list = []; hand.traverse(b => { if (b.isBone && b !== hand) list.push([b, b.quaternion.clone()]); }); return list; };
 
-// Move the hips on planted feet. The knees bend the way they already do, and the
-// hips come down where a leg would get too long.
-function carryHips(rig, by) {
+// Move the hips over the feet and `turn` them. The knees bend the way they already do,
+// and the hips come down where a leg would get too long. `steps` moves the feet.
+function carryHips(rig, by, turn, steps) {
   const pelvis = rig.pelvis.b, legs = sides.map(side => {
-    const { hip, knee, foot, toe, a, b } = rig[side];
-    return { bones: [hip.b, knee.b, foot.b, toe.b], hip: at(hip.b), knee: at(knee.b), ankle: at(foot.b), turns: [hip.b, knee.b, foot.b, toe.b].map(turned), a, b };
+    const { hip, knee, foot, toe, a, b } = rig[side], from = at(hip.b), ankle = at(foot.b);
+    return { bones: [hip.b, knee.b, foot.b, toe.b], hip: from, knee: at(knee.b), ankle, toes: at(toe.b).sub(ankle).setY(0), goal: steps ? ankle.clone().add(steps[side]) : ankle, was: from.distanceTo(ankle), turns: [hip.b, knee.b, foot.b, toe.b].map(turned), a, b };
   });
-  const move = by.clone();
-  for (const { hip, ankle, a, b } of legs) {
-    const from = hip.clone().add(by), flat = Math.hypot(from.x - ankle.x, from.z - ankle.z), was = Math.min(a + b, Math.max(hip.distanceTo(ankle), .997 * (a + b)));
-    move.y = Math.min(move.y, ankle.y + Math.sqrt(Math.max(.04, was ** 2 - flat ** 2)) - hip.y);
-  }
-  const place = at(pelvis).add(move);
-  pelvis.position.copy(pelvis.parent.worldToLocal(place));
+  const move = by.clone(), centre = at(pelvis);
+  if (turn) pelvis.quaternion.copy(turned(pelvis.parent).invert().multiply(turn).multiply(turned(pelvis)));
+  const tops = legs.map(({ hip }) => turn ? hip.clone().sub(centre).applyQuaternion(turn).add(centre) : hip);
+  legs.forEach(({ goal, a, b, was }, i) => {
+    const from = tops[i].clone().add(by), flat = Math.hypot(from.x - goal.x, from.z - goal.z), most = Math.min(a + b, Math.max(was, .997 * (a + b)));
+    move.y = Math.min(move.y, goal.y + Math.sqrt(Math.max(.04, most ** 2 - flat ** 2)) - tops[i].y);
+  });
+  pelvis.position.copy(pelvis.parent.worldToLocal(centre.add(move)));
   pelvis.updateWorldMatrix(false, true);
-  for (const { bones, hip, knee, ankle, turns, a, b } of legs) {
-    const top = hip.clone().add(move), axis = ankle.clone().sub(top), d = Math.min(axis.length(), a + b - 1e-6);
+  legs.forEach(({ bones, hip, knee, ankle, toes, goal, turns, a, b }, i) => {
+    const top = tops[i].clone().add(move), axis = goal.clone().sub(top), d = Math.min(axis.length(), a + b - 1e-6);
     axis.normalize();
-    const along = (d * d + a * a - b * b) / (2 * d), pole = knee.clone().sub(hip).projectOnPlane(axis).normalize();
+    const along = (d * d + a * a - b * b) / (2 * d), pole = knee.clone().sub(hip);
+    // A straight leg does not say which way its knee goes. The toes do.
+    if (steps) pole.projectOnPlane(ankle.clone().sub(hip).normalize()).addScaledVector(toes.projectOnPlane(axis).normalize(), .08);
+    pole.projectOnPlane(axis).normalize();
     const bent = top.clone().addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)));
-    const aims = [[knee.clone().sub(hip), bent.clone().sub(top)], [ankle.clone().sub(knee), ankle.clone().sub(bent)]].map(([from, to]) => new Quaternion().setFromUnitVectors(from.normalize(), to.normalize()));
+    const aims = [[knee.clone().sub(hip), bent.clone().sub(top)], [ankle.clone().sub(knee), goal.clone().sub(bent)]].map(([from, to]) => new Quaternion().setFromUnitVectors(from.normalize(), to.normalize()));
     bones.forEach((bone, i) => {
       const goal = i < 2 ? aims[i].multiply(turns[i]) : turns[i];
       bone.quaternion.copy(turned(bone.parent).invert().multiply(goal));
       bone.updateWorldMatrix(false, true);
     });
-  }
+  });
   return move;
 }
 
@@ -170,19 +184,19 @@ function roomBehind(human, arms, flat, hips, lean) {
 
 /** In place of evaluateDoor(): the same pose, leaning into the force. */
 export function evaluateDoorForce(human, load, t) {
-  const { own: { human: whose, plan, read, clock, pusher, kept }, duration } = load;
+  const { own: { human: whose, plan, read, clock, pusher, kept, brace }, duration } = load;
   if (whose !== human) throw new TypeError('Expected the figure that planDoorForce was given');
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   const time = clamp(t, 0, duration), own = clock(time), pose = evaluateDoor(human, plan, own), force = sampleDoorForce(load, time), { skeleton } = human, rig = rigFor(skeleton), { events: e } = plan;
   const push = signsOf(plan.spec).s, ahead = push * read.ahead(time), wish = Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), Math.sin(MOST.back), Math.sin(MOST.ahead)));
-  if (Math.abs(ahead) < 1e-6) return { ...pose, force, lean: 0, arm: null };
+  if (Math.abs(ahead) < 1e-6 && !(brace && (brace.shift.left(own) || brace.shift.right(own)))) return { ...pose, force, lean: 0, arm: null };
   const flat = force.way.clone().multiplyScalar(push).setY(0).normalize();
   // What each hand holds, from just before the grasp until just after it lets go.
   const second = plan.leafHand ?? plan.hand, split = second !== plan.hand;
   const spans = { [plan.hand]: [e.grasp - .45, split ? e.onLeaf : e.release], ...split && { [second]: [e.onLeaf - .45, e.release] } };
   const arms = Object.entries(spans).map(([side, [from, until]]) => {
     const bone = human.bones['hand_' + side[0]], joint = human.bones['upperarm_' + side[0]];
-    const hold = { side, bone, joint, share: ease((own - from) / .28) * (1 - ease((own - until) / .35)), position: at(bone), quaternion: turned(bone), elbow: at(human.bones['lowerarm_' + side[0]]), shoulder: at(joint), fingers: fingersOf(bone) };
+    const hold = { side, bone, joint, share: ease((own - from) / .28) * (1 - ease((own - until) / .35)), early: ease((own - from + .3) / .6) * (1 - ease((own - until) / .35)), position: at(bone), quaternion: turned(bone), elbow: at(human.bones['lowerarm_' + side[0]]), shoulder: at(joint), fingers: fingersOf(bone) };
     // The hand on the handle waits there for the other one.
     if (kept && side === plan.hand && own > e.swap) {
       const share = 1 - ease((own - e.onLeaf) / .35);
@@ -193,13 +207,15 @@ export function evaluateDoorForce(human, load, t) {
     }
     return hold;
   });
-  const hips = clamp((1 - TRUNK) * ahead, -MOST.hips, MOST.hips), room = Math.min(roomAhead(human, plan.spec, pose.angle, hips, wish), roomBehind(human, arms, flat, hips, wish)), lean = room * wish;
-  carryHips(rig, flat.clone().multiplyScalar(room * hips));
+  const hips = clamp((1 - TRUNK) * ahead, -MOST.hips, MOST.hips), room = Math.min(roomAhead(human, plan.spec, pose.angle, hips, wish), roomBehind(human, arms, flat, hips, wish)), press = brace ? read.press(time) : 0;
+  const stand = brace && braced(human, brace, plan.spec, { angle: pose.angle, own, under: read.under(time), press, need: ahead, arms, usual: { lean: room * wish, hips: room * hips }, way: flat });
   // The trunk leans from the hips, and the head stays level.
-  const across = new Vector3(0, 1, 0).cross(flat).normalize(), links = [...rig.spine, rig.neck, rig.head].filter(Boolean), was = links.map(({ b }) => turned(b));
+  const { across, turn: lean } = stand || { across: new Vector3(0, 1, 0).cross(flat).normalize(), turn: room * wish }, links = [...rig.spine, rig.neck, rig.head].filter(Boolean), was = links.map(({ b }) => turned(b));
+  if (stand) carryHips(rig, stand.flat.clone().multiplyScalar(stand.hips).setY(-stand.drop), turnAbout(across, stand.bend), { left: stand.through.clone().multiplyScalar(stand.shift.left), right: stand.through.clone().multiplyScalar(stand.shift.right) });
+  else carryHips(rig, flat.clone().multiplyScalar(room * hips));
   links.forEach((link, i) => {
-    const { b, q } = link, part = i < rig.spine.length ? (i + 1) / rig.spine.length : b === rig.head?.b ? .15 : .6;
-    setWorld(link, new Quaternion().setFromAxisAngle(across, lean * part).multiply(was[i]).multiply(q.clone().invert()));
+    const { b, q } = link, back = i < rig.spine.length, part = back ? (i + 1) / rig.spine.length : b === rig.head?.b ? .15 : .6, whole = back ? BENDS.spine : b === rig.head?.b ? BENDS.head : BENDS.neck;
+    setWorld(link, new Quaternion().setFromAxisAngle(across, lean * (part + (whole - part) * (stand ? stand.coming : 0))).multiply(was[i]).multiply(q.clone().invert()));
   });
   rig.pelvis.b.updateWorldMatrix(true, true);
   let arm = null;
