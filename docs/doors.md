@@ -77,10 +77,11 @@ function drawHeavy(seconds) {   // from 0 to load.duration
 
 - `mass` of the leaf, 5 to 200 kg (default 40)
 - `closer`: the power size of the door closer, 0 for none to 6 (default 3)
+- `moment`, instead of `closer`: what the door asks in N·m, see [a door that you have measured](#a-door-that-you-have-measured)
 - `person`: `{ mass, strength }`, as `pusher` in [pushing](pushing.md)
 - `lever`, an option of `planDoor`, moves the second hand of a push away from the hinges, 0.26 to 0.6 m. Near them a hand needs far more force. Use about 0.42 m for a heavy door.
 
-`load` has the `peak` force in newtons, its own `events` and `duration`. A heavy leaf takes longer: the person opens it up to half as fast until the force stays below a quarter of their weight. `sampleDoorForce(load, seconds)` gives the force without a figure: `vector`, the part `normal` to the leaf, the `moment` about the hinges and the `rise` of the force above level, in degrees.
+`load` has the `peak` force in newtons, the hardest `moment` about the hinges in N·m, its own `events` and `duration`. A heavy leaf takes longer: the person opens it up to half as fast until the force stays below a quarter of their weight. `sampleDoorForce(load, seconds)` gives the force without a figure: `vector`, the part `normal` to the leaf, the `moment` about the hinges and the `rise` of the force above level, in degrees.
 
 The force in the hand is the moment over its distance from the hinges. The moment has three parts: the inertia of the leaf, the closer, and 1 N·m in the hinges. Closers follow EN 1154, with the middle of the range of the standard for the closing moment near the latch, the least moment on the way and the least efficiency:
 
@@ -95,3 +96,29 @@ People do not push level. The force leans towards the line from the shoulder to 
 Up to about 40 N to free the door, people stand as `planDoor` has them, and only lean a little. Against more they set one foot behind the other on the way to the door, 0.16 m apart for 60 N and 0.4 m for 135 N. The hand closes, and the body takes about half a second to lean on the door before it moves. In a push the weight goes behind the ball of the rear foot and the trunk leans up to 24 degrees. In a pull the front foot stands near the door and the body hangs back from its heel at the end of the arm, with the trunk up to 10 degrees behind the vertical and the knees a little bent. The hips go where the moment of the force about that foot is balanced, as far as the arm reaches and the face stays off the leaf. As the door gives way the lean eases, and the next step starts from the foot that is behind. How far apart the feet are and how far the trunk leans are choices, made by eye.
 
 On a push the first hand stays on the bar until the other one has the leaf. The forearm turns with the leaf because the hand keeps its hold.
+
+### A door that you have measured
+
+A door that sticks, a rubber seal, wind on the leaf or a garden gate is no closer. Give its moment about the hinges in N·m, as a number or as a function of the opening angle in degrees:
+
+```js
+// 80 N with a spring scale, square to the leaf and 0.75 m from the hinges, until the seal lets go. Then 16 N.
+const sealed = angle => angle < 2 ? 80 * .75 : 16 * .75;
+const stiff = planDoorForce(human, planDoor(human, { door: { ...fireDoor, opens: 'pull' } }), { mass: 35, moment: sealed });
+stiff.peak;     // newtons in the hand
+stiff.moment;   // N·m about the hinges, with the inertia of the leaf
+```
+
+To measure it, pull the leaf open slowly with a spring scale held square to it, and multiply the force by the distance of the scale from the hinges. That includes the friction of the hinges, so nothing is added for them. The inertia of the leaf comes on top, from its `mass`. A moment is from 0 to 1000 N·m. One that takes more than 60% of the weight of the person in the hand raises a `RangeError`, because their shoes would slip.
+
+The force at the handle is the moment over the distance of the handle from the hinges, 0.89 m on a leaf of 0.95 m:
+
+| Moment, N·m | At the handle, N | |
+|---|---|---|
+| 20 | 22 | most that the [ADA Standards](https://www.access-board.gov/ada/guides/chapter-4-entrances-doors-and-gates/) of the US allow for interior doors, fire doors aside (5 lbf) |
+| 28.5 | 32 | most that [Approved Document M](https://www.gov.uk/government/publications/access-to-and-use-of-buildings-approved-document-m) allows in England for the first 30 degrees (30 N at the free edge), then 21 N·m |
+| 30 | 34 | the limit that [Chang and Drury 2007](https://doi.org/10.1016/j.apergo.2006.04.023) advise after watching doors being used 2400 times |
+| 41 | 46 | a closer of size 3 near the latch, as above, with its efficiency and the hinges |
+| 109 | 123 | a closer of size 6 |
+
+Above the first three, a door is too heavy for many people with little strength in the upper body, with a pram or with their hands full.

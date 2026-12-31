@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Doors that stick, close against a seal or stand in the wind: give the [moment that you have measured](docs/doors.md#a-door-that-you-have-measured) in N·m, and see what it takes at the handle (`planDoorForce`: `moment`).
+
 ## 0.3.5 (1 January 2027)
 
 Everyday life:
