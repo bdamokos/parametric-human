@@ -17,9 +17,10 @@ from .sculpt import Sculptor, behind, smooth
 # many degrees the red of each lip turns out, and how much of its height is left in the
 # middle and beside the corners.
 FULL = .78   # the strength at which the shapes are as designed. Everyday speech uses .6 and careful speech .85.
+INSIDE = .7  # how much of its lost width the lining has back behind the lips
 POSES = {
-    'expr_lip_pucker': dict(width=.5, ahead=(6.8, 5.2), down=1., part=(0, 0), turn=(20, 14), tall=(1.12, .8)),
-    'expr_lip_funnel': dict(width=.72, ahead=(6., 3.2), down=0., part=(1.2, 3.2), turn=(24, 24), tall=(1.05, .85)),
+    'expr_lip_pucker': dict(width=.56, ahead=(6.8, 5.2), down=-.8, part=(0, 0), turn=(20, 14), tall=(1.12, .8)),
+    'expr_lip_funnel': dict(width=.72, ahead=(6., 3.2), down=-.8, part=(1.2, 3.2), turn=(24, 24), tall=(1.05, .85)),
 }
 # Part: box as in sculpt.py, then its movement out, up and forward in both shapes.
 PARTS = {
@@ -64,7 +65,8 @@ def lips(sculptor, width, ahead, down, part, turn, tall):
         share = (smooth(.5, 4, abs(face.d))*(top == half))[:, None]
         edge[:, 1:] += share*(plain-edge[:, 1:])
     t = np.clip(edge[:, 0]/s.xc, 0, 1)
-    to = width*edge[:, 0]
+    # Behind the lips the lining goes back to the width it had, or it would stand in the opening.
+    to = (width+(1-width)*INSIDE*smooth(-3, -9, face.d))*edge[:, 0]
     out = np.empty_like(edge)
     out[:, 0] = to
     out[:, 1] = at(to)-H*(ahead[0]+(ahead[1]-ahead[0])*t**2)

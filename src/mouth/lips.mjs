@@ -22,6 +22,7 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
 const HOLE = 2.2;   // How much further in mm the lips part round a small opening, in bodies made for it.
+const FIRMER = 1.1; // How much harder in mm they press on each other beside it.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
@@ -404,11 +405,11 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     const high = side => close.map((_, j) => profile[slot(side, j, SEAM) + 2]), [upper, lower] = [high(0), high(1)];
     const ends = .25 * (upper[0] + lower[0] + upper[COLUMNS - 1] + lower[COLUMNS - 1]), most = max(half + 1, abs(profile[slot(0, 0, SEAM)] - centre));
     // The corners of the mouth lie hardly lower than the middle of the opening.
-    const free = upper[middle] - UPPER_SHARE * (parted - tall) - .5 * tall, level = free - max(-3, min(3, .7 * (free - ends)));
+    const free = upper[middle] - UPPER_SHARE * parted + .6 * (tall - parted) - .5 * tall, level = free - max(-3, min(3, .5 * (free - ends)));
     for (let j = 0; j < COLUMNS; j++) {
       const left = tall * oval(j), line = level + (ends - level) * smooth(.8 * half, most, abs(profile[slot(0, j, SEAM)] - centre));
       // Where the skin of the two lips touches, their edges are this far apart.
-      const over = upper[j] - lower[j] - met[j];
+      const over = upper[j] - lower[j] - met[j] - FIRMER * smooth(.5, 0, oval(j));
       up[0][j] += hole * (line + .5 * (left + over) - upper[j] - up[0][j]);
       up[1][j] += hole * (line - .5 * (left + over) - lower[j] - up[1][j]);
       open[j] += hole * (left - open[j]);
