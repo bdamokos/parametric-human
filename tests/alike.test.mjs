@@ -11,7 +11,9 @@ import { check } from './support/known.mjs';
 
 // The largest differences of 255 that each may show: in the mean colour of all
 // its hair, and in patches of 15 mm.
-const styles = { bun: [5, 12], side_part: [5, 12], bob: [9, 30], ponytail: [18, 36] };
+// The bun has bare skin below it: at the nape the few triangles of the double end
+// a millimetre or two beside the hairline.
+const styles = { bun: [5, 17], side_part: [5, 12], bob: [9, 30], ponytail: [18, 36] };
 const folder = process.env.HUMAN_BASES, frame = { pixel: .0025, wide: 160, tall: 200 };
 
 // Fails when the bake loses a bun, a tail or a parting, cuts the ends of hair
