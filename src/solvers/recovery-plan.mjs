@@ -52,8 +52,8 @@ const RUN = { times: [.78, .85, .92, 1, 1.08, 1.16], again: [.95, 1, 1.05], pace
 const LAG = .02;
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
 // lands, how hard the leg pulls it back once it answers, and how fast the trunk
-// turns back over a foot that runs away, in radians a second without any grip.
-const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6, behind: .05 };
+// turns back over a foot that runs away, in radians a second without any grip. The other leg hurries on up to `pace` times as fast.
+const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6, behind: .05, pace: 2.1 };
 // Somebody who waits slows down to `slow` of the pace, and the first heel that then
 // lands is the last one. The other foot leaves the floor `off` seconds later, takes
 // `close` seconds to come beside it, `lift` metres high, and the walk goes on over
@@ -166,7 +166,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     if (holding(s.t)) return .04;
     const due = s.t < s.blind && !(caught?.way === 'down' && caught.k === s.k) ? null : dues[s.k], step = steps[s.k];
     if (!due) return s.slow;
-    const [least, most] = walk.runs ? RUN.pace : [.3, 4];
+    const [least, most] = walk.runs ? RUN.pace : [.3, told.at(-1)?.type === 'slip' ? SLIP.pace : 4];
     return s.clock < step.lift ? clamp((step.lift - s.clock) / Math.max(dt, due.lift - s.t - LAG), least, most) : clamp((step.land - s.clock) / Math.max(dt, due.land - s.t), least, most);
   }
 
