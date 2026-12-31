@@ -20,7 +20,7 @@ const LEFT = .003;
 // Any bag that is worn, without its straps, which lie on the body.
 const isBag = mesh => { const { layer, kind } = wornAs(mesh); return layer === CARRIED && kind !== 'strap'; };
 
-// The surface of the bags as the figure was fitted, by the joint that they ride on.
+// The surface of the bags as they hang now, in the figure as it was fitted, by the joint that they ride on.
 function surfaceOf(rig) {
   const { skeleton } = rig.pelvis, grain = GRAIN / rig.scale, corners = [0, 1, 2].map(() => new Vector3()), found = new Map(), p = new Vector3();
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
@@ -67,10 +67,13 @@ function depth({ shoulder, joints, points }, k, forward, out) {
  * radians. Poses the skeleton.
  */
 export function roomForArms(rig, walk, free) {
-  const { skeleton } = rig.pelvis, surface = surfaceOf(rig), found = { left: null, right: null }, { scale } = rig;
+  const { skeleton } = rig.pelvis, found = { left: null, right: null }, { scale } = rig;
+  let surface = surfaceOf(rig);
   if (!surface.length) return found;
   const middle = Math.max(0, Math.min(walk.steps.length - 3, Math.floor(walk.steps.length / 2) - 1)), from = walk.steps[middle].start, until = walk.steps[Math.min(walk.steps.length - 1, middle + 2)].start;
   const poses = { left: [], right: [] };
+  // In a walk with both arms free a bag hangs elsewhere than at rest.
+  if (evaluateLocomotionPose(skeleton, walk, (from + until) / 2).striding) surface = surfaceOf(rig);
   for (let i = 0; i < POSES; i++) {
     evaluateLocomotionPose(skeleton, walk, from + (until - from) * i / POSES);
     for (const side of free) {
