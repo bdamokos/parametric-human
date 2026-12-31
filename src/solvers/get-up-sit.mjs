@@ -35,7 +35,7 @@ export function sitUp({ body, arms, first, size, f, l, k, trunk, spot, least, le
       go('arm_' + s, at.start, at.start + .62 * TIMES.sit, { p: spot(hips, -.06 * size, k[s] * .3 * size, least(body.of.get('hand_' + s), body.joints.find(j => j.name === 'hand_' + s).at[1], palm)), q: palm, pole: unit(add(add(f.map(x => -x), l, k[s] * .5), UP, .1)) }, .05, .1);
       go('arm_' + s, at.sit + .22 * TIMES.crouch, at.crouch + .3, ahead(.4, .5), 0, .1);
     } else {
-      go('arm_' + s, at.start, at.sit, ahead(-.06, .5), .05, .05);
+      go('arm_' + s, at.start, at.sit, ahead(-.06, .5), .12, .05);
       go('arm_' + s, at.sit + .05 * TIMES.crouch, at.crouch - .1, ahead(.22, .5), 0, .04);
     }
     go('arm_' + s, at.crouch + (s === props ? .32 : .1), at.stand, { hangs: s }, 0, .12);
