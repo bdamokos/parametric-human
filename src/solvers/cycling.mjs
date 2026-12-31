@@ -15,12 +15,13 @@ function forefoot(leg) {
 }
 
 export function planCycling(options) {
-  expectOptions(options, ['skeleton', 'position', 'yaw', 'cadence', 'phase', 'speed', 'lean', 'crankLength', 'gripWidth'], 'cycling option');
-  const { skeleton, position = {}, yaw = 0, cadence = 68, phase = 0, speed = 0, lean = 32 } = options;
+  expectOptions(options, ['skeleton', 'position', 'yaw', 'cadence', 'phase', 'speed', 'lean', 'crankLength', 'gripWidth', 'stepThrough'], 'cycling option');
+  const { skeleton, position = {}, yaw = 0, cadence = 68, phase = 0, speed = 0, lean = 32, stepThrough = false } = options;
   const { x = 0, y = 0, z = 0 } = position;
   const { rig, arm, span, trunk, length: L } = dimensions(skeleton);
   const { crankLength = .202 * L, gripWidth = Math.max(.54 * L, 2 * span + .09) } = options;
   expectNumbers({ x, y, z, yaw, cadence, phase, speed, lean, crankLength, gripWidth }, 'cycling');
+  if (typeof stepThrough !== 'boolean') throw TypeError('Expected stepThrough as true or false');
   if (cadence < 10 || cadence > 150 || speed < 0 || lean < 20 || lean > 44 ||
       crankLength < .15 * L || crankLength > .225 * L || gripWidth < .48 * L || gripWidth > .8 * L)
     throw RangeError('Invalid cadence, speed, lean, crank length or grip spacing');
@@ -33,7 +34,7 @@ export function planCycling(options) {
   const shoulder = hip.clone().add(new Vector3(0, trunk, 0).applyAxisAngle(X, .88 * pitch));
   const wheelRadius = .395 * L, axle = .33 * L;
   const bike = {
-    wheelRadius, crankLength, pedalOffset: .17 * L, gripRadius: .016,
+    wheelRadius, crankLength, stepThrough, pedalOffset: .17 * L, gripRadius: .016,
     rear: new Vector3(0, wheelRadius - axle, -.53 * L),
     front: new Vector3(0, wheelRadius - axle, .76 * L),
     saddle: hip.clone().add(new Vector3(0, -.107 * L, -.02 * L)),
