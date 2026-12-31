@@ -9,9 +9,12 @@ import { MathUtils } from 'three';
 const { smoothstep, clamp, lerp, DEG2RAD } = MathUtils;
 // Strips by their turn about the trunk, in radians, and places along them, in metres.
 const wide = 5 * DEG2RAD, most = 85 * DEG2RAD, pitch = .008, near = 4;
-// How far the slack sinks in, and how far cloth has to run forward again to count as turned.
-// Two places of a strip on the lap lie at least this far apart.
-const sunk = .005, turned = .012, least = .002;
+// How far the slack sinks in, and how far apart two places of a strip on the lap are at least.
+const sunk = .005, least = .002;
+// How far cloth has to run forward again to count as turned, and how far above the lap the
+// trunk ends. The crease lies at the mean of what each pair of these gives, so that it
+// moves in small steps when a fold grows past one of them.
+const turned = [.006, .009, .012, .015, .018], above = [-.002, 0, .002, .004, .006];
 const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // `sides` are the two legs, and `sleeve` tells the stitches of an arm. `blended` gives the joints
@@ -89,14 +92,16 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
       turn();
       read(laid, spots[1]);
       aims.set(laid);
-      for (let c = 0; c < cols; c++) {
-        // On the lap the cloth runs back from the hem to where it turns, small folds aside.
+      turnsIn.fill(0);
+      comesOut.fill(0);
+      for (let c = 0; c < cols; c++) for (const enough of turned) {
         const end = ends[c];
+        // On the lap the cloth runs back from the hem to where it turns, small folds aside.
         let back = end, rear = Infinity;
         for (let r = end; r > 0; r--) {
           const at = along(laid, c, r, ahead);
           if (at < rear) { rear = at; back = r; }
-          else if (at > rear + turned) break;
+          else if (at > rear + enough) break;
         }
         // How high the lap is at a place, and level behind the last of it.
         const height = z => {
@@ -108,15 +113,18 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
           return -Infinity;
         };
         const over = s => along(hung, c, s, up) - height(along(hung, c, s, ahead));
-        let first = 0;
-        while (first < back && over(first + 1) > 0) first++;
-        if (first < back) { const a = over(first), b = over(first + 1); first += a > 0 ? a / Math.max(1e-6, a - b) : 0; }
-        turnsIn[c] = Math.min(first, back);
-        const z = along(hung, c, turnsIn[c], ahead);
-        let last = back;
-        while (last < end - 1 && along(laid, c, last + 1, ahead) < z) last++;
-        if (last < end) { const a = along(laid, c, last, ahead), b = along(laid, c, last + 1, ahead); if (z > a) last += clamp((z - a) / Math.max(1e-6, b - a), 0, 1); }
-        comesOut[c] = last;
+        for (const high of above) {
+          let first = 0;
+          while (first < back && over(first + 1) > high) first++;
+          if (first < back) { const a = over(first) - high, b = over(first + 1) - high; first += a > 0 ? a / Math.max(1e-6, a - b) : 0; }
+          first = Math.min(first, back);
+          const z = along(hung, c, first, ahead);
+          let last = back;
+          while (last < end - 1 && along(laid, c, last + 1, ahead) < z) last++;
+          if (last < end) { const a = along(laid, c, last, ahead), b = along(laid, c, last + 1, ahead); if (z > a) last += clamp((z - a) / Math.max(1e-6, b - a), 0, 1); }
+          turnsIn[c] += first / turned.length / above.length;
+          comesOut[c] += last / turned.length / above.length;
+        }
       }
       ease(turnsIn, Math.min);
       ease(comesOut, Math.max);
