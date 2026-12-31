@@ -2,7 +2,7 @@
 // front folds into a notch and a bag hangs out behind. The base holds one target for
 // each side that puts the skin back over the muscles of a raised shoulder
 // (blender/shoulder/raised.mjs). Here it follows the arm, and clothes follow the skin.
-import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
+import { Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three';
 import { attachTargets, plain, turnedNormals } from '../geometry.mjs';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { shoulderGirdle } from './shoulder-girdle.mjs';
@@ -23,14 +23,20 @@ export function raiseArms({ skeleton }, meshes) {
   });
 }
 
-// Close cloth moves as the very skin under it does. Loose cloth takes the mean move
-// of the skin round it, over a wider patch the farther it hangs.
+// Close cloth moves as the very skin under it does, and stays on the same side of it
+// where it turns. Loose cloth takes the mean move of the skin round it, over a wider
+// patch the farther it hangs.
 const REACH = .06, CELL = .03, SPREAD = .03, LOOSE = [.006, .02];
+// Sleeves span the hollows round a raised shoulder and go only part of the way with the
+// skin, or they bunch up against the neck. The farther the bare skin of the arm moves
+// beside them, the more they go along: a gap would open at a sleeve that ends there.
+const HANG = .45, BARE = [.015, .045];
 
 /** Hand the targets of the skin on to the clothes over it, in the resting pose. */
 export function* raiseClothes(skin, clothes, own) {
   const { geometry, morphTargetDictionary: names } = skin, points = fittedPositions(skin);
   const targets = Object.values(RAISED).map(name => plain(geometry.morphAttributes.position[names[name]]));
+  const normal = plain(geometry.attributes.normal), tilts = Object.values(RAISED).map(name => plain(geometry.morphAttributes.normal[names[name]]));
   const nearest = triangleGrid(geometry, points, plain(geometry.userData.fullIndex ?? geometry.index), .025);
   // The skin that moves, and what lies a hand's breadth round it.
   const low = [9, 9, 9], high = [-9, -9, -9], cells = new Map(), key = (x, y, z) => (x * 1024 + y) * 1024 + z;
@@ -44,7 +50,11 @@ export function* raiseClothes(skin, clothes, own) {
     if (!cells.has(cell)) cells.set(cell, []);
     cells.get(cell).push(k);
   }
-  const here = new Vector3(), part = new Vector3();
+  const here = new Vector3(), part = new Vector3(), off = new Vector3(), before = new Vector3(), after = new Vector3(), turn = new Quaternion();
+  const joint = here.setFromMatrixPosition(skin.skeleton.boneInverses[skin.skeleton.bones.findIndex(bone => bone.name === 'upperarm_l')].clone().invert()).x;
+  let bare = 0;
+  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
+  const along = MathUtils.lerp(HANG, 1, smoothstep(bare, ...BARE));
   for (const mesh of clothes) {
     const at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length));
     let any = false;
@@ -67,12 +77,23 @@ export function* raiseClothes(skin, clothes, own) {
       }
       targets.forEach((by, t) => {
         for (const [j, share] of mix) for (let c = 0; c < 3; c++) if (by[j + c]) { moved[t][k + c] += share * by[j + c]; any = true; }
+        if (loose === 1 || !hit.ids.some(i => tilts[t][3 * i] || tilts[t][3 * i + 1] || tilts[t][3 * i + 2])) return;
+        before.set(0, 0, 0);
+        after.set(0, 0, 0);
+        hit.ids.forEach((i, c) => {
+          before.addScaledVector(off.fromArray(normal, 3 * i), part.getComponent(c));
+          after.addScaledVector(off.fromArray(tilts[t], 3 * i), part.getComponent(c));
+        });
+        turn.setFromUnitVectors(before.normalize(), after.add(before).normalize());
+        before.copy(off.subVectors(here, hit.point)).applyQuaternion(turn).sub(off);
+        for (let c = 0; c < 3; c++) moved[t][k + c] += (1 - loose) * before.getComponent(c);
       });
     }
     if (!any) continue;
     yield;
-    const tilts = turnedNormals(mesh, at, moved, {}, true);
-    attachTargets(mesh, Object.values(RAISED).map((name, t) => ({ name, move: new Float32BufferAttribute(moved[t], 3), tilt: new Float32BufferAttribute(tilts[t], 3) })), undefined, own);
+    if (along < 1) for (const move of moved) for (let i = 0; i < move.length; i++) move[i] *= along;
+    const turned = turnedNormals(mesh, at, moved, {}, true);
+    attachTargets(mesh, Object.values(RAISED).map((name, t) => ({ name, move: new Float32BufferAttribute(moved[t], 3), tilt: new Float32BufferAttribute(turned[t], 3) })), undefined, own);
     yield;
   }
 }

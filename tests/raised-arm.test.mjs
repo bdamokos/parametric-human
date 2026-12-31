@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Float32BufferAttribute, Vector3 } from 'three';
+import { Bone, Float32BufferAttribute, MeshBasicMaterial, PlaneGeometry, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { bakeClip, rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
-import { RAISED, raisedShare } from '../src/shared/raised-arm.mjs';
+import { RAISED, raiseClothes, raisedShare } from '../src/shared/raised-arm.mjs';
 
 const needs = { skip: !process.env.HUMAN_BASES && 'Set HUMAN_BASES' };
 const arms = (raise, abduct = 0) => ({ joints: { shoulder_l: { raise, abduct }, shoulder_r: { raise, abduct } } });
@@ -72,6 +72,38 @@ for (const family of ['female', 'male']) test('cloth goes with the skin round a 
   for (const mesh of [skins[0], cloths[0]]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
   now.dispose();
   off.dispose();
+});
+
+for (const bare of [true, false]) test(bare ? 'close cloth keeps its distance from skin that turns' : 'a sleeve over covered skin goes only part of the way', () => {
+  // Fails if thin cloth only slides along with skin that the shape tilts: under the arm the skin then shows through.
+  // Or if a sleeve takes the whole move: it then bunches up against the neck and the jaw.
+  const sheet = height => {
+    const geometry = new PlaneGeometry(.2, .2, 8, 8).translate(0, 0, height), count = geometry.attributes.position.count;
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(new Uint16Array(4 * count), 4));
+    geometry.setAttribute('skinWeight', new Float32BufferAttribute(Float32Array.from({ length: 4 * count }, (_, i) => +(i % 4 === 0)), 4));
+    return Object.assign(new SkinnedMesh(geometry, new MeshBasicMaterial()), { morphTargetDictionary: {}, morphTargetInfluences: [] });
+  };
+  const arm = Object.assign(new Bone(), { name: 'upperarm_l' });
+  const skin = sheet(0), cloth = sheet(.006), angle = 1, { position, normal } = skin.geometry.attributes, axis = new Vector3(1, 0, 0), p = new Vector3(), q = new Vector3();
+  const turned = attribute => new Float32BufferAttribute(Array.from({ length: attribute.count }, (_, i) => p.fromBufferAttribute(attribute, i).applyAxisAngle(axis, angle).sub(q.fromBufferAttribute(attribute, i)).toArray()).flat(), 3);
+  skin.geometry.morphAttributes = { position: [turned(position), turned(position)], normal: [turned(normal), turned(normal)] };
+  skin.bind(new Skeleton([arm]));
+  skin.morphTargetDictionary = { [RAISED.l]: 0, [RAISED.r]: 1 };
+  if (!bare) {
+    skin.geometry.userData.fullIndex = skin.geometry.index;
+    skin.geometry.setIndex([]);
+  }
+  for (const _ of raiseClothes(skin, [cloth], () => {}));
+  const facing = new Vector3(0, 0, 1).applyAxisAngle(axis, angle), move = cloth.geometry.morphAttributes.position[cloth.morphTargetDictionary[RAISED.l]];
+  for (let i = 0; i < move.count; i++) {
+    if (!bare) {
+      p.fromBufferAttribute(cloth.geometry.attributes.position, i);
+      assert.ok(q.fromBufferAttribute(move, i).length() < .6 * p.distanceTo(p.clone().applyAxisAngle(axis, angle)) + 1e-9);
+      continue;
+    }
+    const height = p.fromBufferAttribute(cloth.geometry.attributes.position, i).add(q.fromBufferAttribute(move, i)).dot(facing);
+    assert.ok(Math.abs(height - .006) < 1e-5, 'cloth is ' + height + ' from the skin');
+  }
 });
 
 test('the shape comes and goes with the arm without a pop', needs, async () => {
