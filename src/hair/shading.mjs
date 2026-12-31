@@ -195,10 +195,11 @@ function compile(shader) {
         #endif
         transformed = hairMoved( transformed, hairMiddle );
         #ifdef USE_SKINNING
-          // The shade was measured on the hair as it was cut. It fades from
-          // inner hair that has since come away from its place on the head.
-          float hairGone = smoothstep( .03, .12, distance( hairSkull * modelMatrix * vec4( transformed, 1.0 ), bindMatrix * vec4( position, 1.0 ) ) );
-          float hairBare = mix( vOpen, max( vOpen, .65 ), hairGone );
+          // The shade was measured on the hair as it was cut. A lock that slides by
+          // a finger's width lays bare the one below, which would show as a dark patch.
+          // So the shade fades to the tone of the hair on top as a lock leaves its place.
+          float hairGone = smoothstep( .006, .03, distance( hairSkull * modelMatrix * vec4( transformed, 1.0 ), bindMatrix * vec4( position, 1.0 ) ) );
+          float hairBare = mix( vOpen, max( vOpen, .5 ), hairGone );
           vColor.rgb *= mix( hairShade, 1.0, hairBare ) / mix( hairShade, 1.0, vOpen );
           vOpen = hairBare;
         #endif`);
