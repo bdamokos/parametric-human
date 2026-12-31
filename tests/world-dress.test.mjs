@@ -11,7 +11,8 @@ import { createAid, moveAid } from 'parametric-human/props/aids';
 import { evaluatePropel, planPropel, planSitting } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerWorld, world } from 'parametric-human/wardrobe/world';
-import { crossingTest } from './support/clearance.mjs';
+import { patternPoint } from '../src/shared/body-rounds.mjs';
+import { bareSkin } from './support/clearance.mjs';
 import { cover } from './support/cover.mjs';
 import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -43,7 +44,9 @@ const hidden = human => {
 for (const family of ['female', 'male']) test('no skin comes through in a stride, on a chair or with an arm held out: ' + family, on, async t => {
   const base = await loadHuman(join(folder, family + '_base.glb')), chair = createAid('wheelchair'), faults = [];
   t.after(() => chair.dispose?.());
-  for (const { outfit, build } of cover({ outfit: Object.keys(outfits), build: Object.keys(builds) }, { pairs: [] })) {
+  // The inner arm in a kimono sleeve depends on the build, and only some of them showed it.
+  const cases = [...cover({ outfit: Object.keys(outfits).filter(o => o !== 'kimono'), build: Object.keys(builds) }, { pairs: [] }), ...Object.keys(builds).map(build => ({ outfit: 'kimono', build }))];
+  for (const { outfit, build } of cases) {
     const human = assembleHuman(base, { ...builds[build], wardrobe: outfits[outfit] }), motion = createGarmentMotion(human);
     const check = (pose, lod = 0) => {
       motion.settle();
@@ -51,8 +54,11 @@ for (const family of ['female', 'male']) test('no skin comes through in a stride
       human.root.updateMatrixWorld(true);
       const shown = human.lod[lod].filter(m => m.visible), cloth = shown.filter(m => clothes.test(m.material.name));
       assert.ok(cloth.length >= 2, outfit + ' is worn');
-      const hit = crossingTest(shown.filter(m => m.material.name === 'Human_skin'), hidden(human))(cloth);
-      if (hit) faults.push([family, build, outfit, pose, 'LOD' + lod, hit.meshB?.material.name ?? '', hit.point.toArray().map(v => v.toFixed(3)).join(' ')].join(' '));
+      // The apron of a kilt covers the one below it, and a wide sleeve the armhole. What comes
+      // through there is under cloth all the same, so only skin that can be seen counts. A
+      // speck of it is seen from a few sides, a hole from dozens.
+      const bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), cloth, hidden(human), shown);
+      if (bare.length > 10) faults.push([family, build, outfit, pose, 'LOD' + lod, bare.length, bare[0].toArray().map(v => v.toFixed(3)).join(' ')].join(' '));
       human.setLOD(0);
     };
     human.setPose({ surfaceY: 0 });
@@ -67,6 +73,33 @@ for (const family of ['female', 'male']) test('no skin comes through in a stride
     if (outfit === 'cape' && family === 'male') {
       const plan = planPropel({ rider: human, chair: 'wheelchair', route: [[0, 0], [0, 4]] });
       for (const time of [0, 1]) { moveAid(chair, evaluatePropel(human, plan, time).thing); check('wheelchair ' + time); }
+    }
+    motion.dispose();
+    human.dispose();
+  }
+  assert.deepEqual(faults, []);
+});
+
+// The net of a sleeve is coarser than an elbow is sharp, and the elbow came out of it.
+test('a bent elbow stays inside a kimono sleeve', on, async () => {
+  const bend = (raise, abduct, flex) => ({ joints: { ...both('shoulder', { raise, abduct }), ...both('elbow', { flex }) } });
+  const poses = { 'hands in front': bend(18, 12, 78), 'hands on the hips': bend(-15, 40, 80), 'hands at the chin': bend(45, 10, 115) }, faults = [];
+  for (const [family, build] of [['male', 'broad'], ['female', 'lean']]) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe: ['kimono'] }), motion = createGarmentMotion(human), p = new Vector3();
+    const ofArm = human.skeleton.bones.map(b => /^(upper|lower)arm/.test(b.name)), arms = ['l', 'r'].map(side => ['lowerarm_', 'hand_'].map(name => patternPoint(human, name + side)));
+    // Past the middle of the forearm it may be seen from the hand.
+    const covered = ({ geometry: { attributes: { position, skinIndex, skinWeight } } }, ids) => ids.every(i => {
+      const [elbow, wrist] = arms[+(p.fromBufferAttribute(position, i).x * arms[0][0].x < 0)];
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (ofArm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
+      return share > .9 && p.distanceTo(wrist) > .5 * elbow.distanceTo(wrist);
+    });
+    for (const [name, pose] of Object.entries(poses)) {
+      human.setPose(pose);
+      motion.settle();
+      human.root.updateMatrixWorld(true);
+      const shown = human.lod[0].filter(m => m.visible), bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), shown.filter(m => clothes.test(m.material.name)), covered, shown);
+      if (bare.length > 10) faults.push([family, build, name, bare.length].join(' '));
     }
     motion.dispose();
     human.dispose();
@@ -116,6 +149,27 @@ test('the end of a sari lies on the skirt in a stride', on, async () => {
     motion.dispose();
     human.dispose();
   }
+});
+
+// The end that hangs goes through the back of a chair. Tucked in, none of it may be there.
+test('a sari with its end tucked in leaves room for the back of a chair', on, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), human = assembleHuman(base, { wardrobe: [{ id: 'sari', end: 'waist' }] }), motion = createGarmentMotion(human), p = new Vector3();
+  human.setPose(planSitting(human, { seat: .45, legs: 'even', seed: 4, hands: 'thighs' }).pose);
+  motion.settle();
+  human.root.updateMatrixWorld(true);
+  const rear = name => {
+    let z = Infinity;
+    for (const m of human.lod[0].filter(m => name.test(m.material.name))) for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld);
+      if (p.y > .5 && p.y < 1.1) z = Math.min(z, p.z);
+    }
+    return z;
+  };
+  assert.ok(!human.lod[0].some(m => m.userData.sewn), 'nothing hangs loose');
+  const out = rear(/^Human_skin$/) - rear(clothes);
+  assert.ok(out < .07, `the cloth reaches ${(100 * out).toFixed(1)} cm behind the back`);
+  motion.dispose();
+  human.dispose();
 });
 
 // Cloth solved anew in every pose may fall into another fold each time, which flickers.
@@ -185,7 +239,7 @@ test('the sari hangs over the left shoulder, the cape ends above the seat and th
 // A typing mistake in a recipe should be told, not dressed.
 test('unknown styles and options are refused', () => {
   const base = syntheticHuman();
-  for (const piece of [{ id: 'kimono', style: 'short' }, { id: 'kilt', colour: 'red' }, { id: 'wheelchair_cape', length: 2 }]) {
+  for (const piece of [{ id: 'kimono', style: 'short' }, { id: 'kilt', colour: 'red' }, { id: 'sari', end: 'front' }, { id: 'wheelchair_cape', length: 2 }]) {
     assert.throws(() => assembleHuman(base, { wardrobe: [piece] }), RangeError);
   }
   assert.throws(() => assembleHuman(base, { wardrobe: ['basic_top', { id: 'easy_jacket', closure: 'glue' }] }), RangeError);

@@ -80,11 +80,21 @@ export function looseSheet({ columns, rows, apart, loop = false, press = .25, sh
       P[k] = P[h] + s * x; P[k + 1] = P[h + 1] + s * y; P[k + 2] = P[h + 2] + s * z;
     }
   }
+  function keepApart(part) {
+    for (let i = 0; i < part.length; i++) {
+      const pair = part[i], a = pair[0], b = pair[1], way = pair[2], gap = pair[3], nx = way[0], ny = way[1], nz = way[2], wa = free[a / 3], wb = free[b / 3], w = wa + wb, d = gap - (P[a] - P[b]) * nx - (P[a + 1] - P[b + 1]) * ny - (P[a + 2] - P[b + 2]) * nz;
+      if (!w || d <= 0) continue;
+      const ka = wa * d / w, kb = wb * d / w;
+      P[a] += ka * nx; P[a + 1] += ka * ny; P[a + 2] += ka * nz;
+      P[b] -= kb * nx; P[b + 1] -= kb * ny; P[b + 2] -= kb * nz;
+    }
+  }
   // `clear(P, k, last)`, every `often` sweeps, moves the point at `k` out of the body, `last` being where all
   // of them were before this step, and `between(P, a, b, last)` two free points next to one another. `join` pairs of points are sewn together, and of
-  // each `part` pair the first stays on its side of the other: `[a, b, way, gap]`.
-  function settle({ x, y, z }, { steps = 60, sweeps = 3, fall = .03, clear, join = [], part = [], often = 1, between } = {}) {
+  // each `part` pair the first stays on its side of the other: `[a, b, way, gap]`. `before` runs ahead of each step.
+  function settle({ x, y, z }, { steps = 60, sweeps = 3, fall = .03, clear, join = [], part = [], often = 1, between, before } = {}) {
     for (let n = 0; n < steps; n++) {
+      before?.();
       const t = 1 - n / steps, h = fall * (.04 + .96 * t * t);
       last.set(P);
       for (let k = 0; k < 3 * count; k += 3) if (free[k / 3]) { P[k] += h * x; P[k + 1] += h * y; P[k + 2] += h * z; }
@@ -98,13 +108,7 @@ export function looseSheet({ columns, rows, apart, loop = false, press = .25, sh
           P[b + c] -= wb * d / w;
         }
         hold(slings);
-        for (let i = 0; i < part.length; i++) {
-          const pair = part[i], a = pair[0], b = pair[1], way = pair[2], gap = pair[3], nx = way[0], ny = way[1], nz = way[2], wa = free[a / 3], wb = free[b / 3], w = wa + wb, d = gap - (P[a] - P[b]) * nx - (P[a + 1] - P[b + 1]) * ny - (P[a + 2] - P[b + 2]) * nz;
-          if (!w || d <= 0) continue;
-          const ka = wa * d / w, kb = wb * d / w;
-          P[a] += ka * nx; P[a + 1] += ka * ny; P[a + 2] += ka * nz;
-          P[b] -= kb * nx; P[b + 1] -= kb * ny; P[b + 2] -= kb * nz;
-        }
+        keepApart(part);
         if (clear && s % often === often - 1) {
           for (let k = 0; k < 3 * count; k += 3) if (free[k / 3]) clear(P, k, last);
           if (between) for (let i = 0; i < pairs.length; i++) if (free[pairs[i][0] / 3] && free[pairs[i][1] / 3]) between(P, pairs[i][0], pairs[i][1], last);
@@ -112,7 +116,11 @@ export function looseSheet({ columns, rows, apart, loop = false, press = .25, sh
       }
       hold(tethers);
     }
-    if (clear) for (let k = 0; k < 3 * count; k += 3) if (free[k / 3]) clear(P, k, last);
+    // Where one side rests on something the other goes up with it.
+    if (clear) for (let n = part.length ? 3 : 1; n; n--) {
+      for (let k = 0; k < 3 * count; k += 3) if (free[k / 3]) clear(P, k, last);
+      keepApart(part);
+    }
   }
   return { points: P, free, pin, sling, settle, columns, rows, at, loop };
 }
