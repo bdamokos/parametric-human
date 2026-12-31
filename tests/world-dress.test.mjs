@@ -144,20 +144,20 @@ test('an arm stays inside a kimono sleeve with folded arms, a hand on the hip an
   assert.deepEqual(faults, []);
 });
 
-// Bent so tightly, the elbows came out of the sleeves, and people who stand about folded
-// their arms or put a hand on the hip by themselves.
-test('nobody in wide sleeves folds the arms or puts a hand on the hip unasked', on, async () => {
-  const base = await loadHuman(join(folder, 'female_base.glb')), planned = (wardrobe, uses) => {
-    const human = assembleHuman(base, { wardrobe }), { ways } = planStanding(human, { seed: 2, uses });
+// Bent so tightly, the elbows come out of the sleeves or fling a cape open, and people who
+// stand about folded their arms or put a hand on the hip by themselves.
+test('nobody bends the arms unasked where the clothes do not follow', on, async () => {
+  const planned = async (family, wardrobe, uses) => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe }), { ways } = planStanding(human, { seed: 2, uses });
     human.dispose();
     return ways.filter(Boolean).map(way => way.use);
   };
   // As many as there are, so that it does not depend on the draw.
-  for (const outfit of ['kimono', 'abaya', 'cape']) {
-    const uses = planned(outfits[outfit], 6);
-    assert.ok(uses.length && !uses.some(use => /crossed|hip/.test(use)), outfit + ': ' + uses);
+  for (const [family, outfit, never] of [['female', 'abaya', /crossed|hip/], ['female', 'cape', /crossed|hip/], ['male', 'kimono', /hip/], ['female', 'kimono']]) {
+    const uses = await planned(family, outfits[outfit], 6);
+    assert.ok(never ? uses.length && !uses.some(use => never.test(use)) : uses.includes('hip'), `${family} ${outfit}: ${uses}`);
   }
-  assert.deepEqual(planned(['kimono'], ['crossed', 'hip']), ['crossed', 'hip']);
+  assert.deepEqual(await planned('female', ['abaya'], ['crossed', 'hip']), ['crossed', 'hip']);
 });
 
 // A bag that starts out square behind the arm stays there, as if the wind held it up.

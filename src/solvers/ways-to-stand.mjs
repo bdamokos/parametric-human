@@ -22,13 +22,15 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 // How likely each use of the hands is on what this figure wears and carries.
 // `behind` waits to be asked for: arms need room to come back from there. A bag
 // is in the way of hands before the lap, and from mid-pregnancy the belly is in
-// the way of hands folded or clasped in front. The elbows come out of loose
-// sleeves with folded arms or a hand on the hip, so both wait to be asked for there.
+// the way of hands folded or clasped in front. With folded arms or a hand on the hip the
+// elbows come out of the sleeves of an abaya and fling a cape open, and a hand on the hip
+// does it in a man's kimono, so these wait to be asked for there.
 function choices(human) {
   const { recipe, skeleton } = human, big = pregnancyOf(skeleton) >= 20;
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), loose = has(/^(kimono|abaya|wheelchair_cape)$/), { pockets } = createPocketHands(human);
-  return { crossed: big || loose ? 0 : 3, clasp: front || big ? 0 : 1.5, wrist: front ? 0 : 1, hip: loose ? 0 : .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), loose = has(/^(abaya|wheelchair_cape)$/), { pockets } = createPocketHands(human);
+  const kimono = recipe.wardrobe?.find(item => (item.id ?? item) === 'kimono'), men = kimono && (kimono.style ?? (human.meta?.family === 'male' ? 'men' : 'women')) === 'men';
+  return { crossed: big || loose ? 0 : 3, clasp: front || big ? 0 : 1.5, wrist: front ? 0 : 1, hip: loose || men ? 0 : .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.
