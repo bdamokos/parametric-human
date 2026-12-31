@@ -4,6 +4,7 @@ import { MathUtils } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { contract } from '../contract.mjs';
 import { worldPoint } from '../math.mjs';
+import { raster } from '../shared/raster.mjs';
 import { armTest, selected, waist } from './patterns.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils, { PI, abs, atan2, cos, exp, floor, ceil, hypot, log1p, max, min, sin } = Math;
@@ -39,16 +40,10 @@ function trace(raw, { rows, low, top, z }, points, index, skip) {
     if (ids.some(i => points[3 * i + 1] < low - .03 || points[3 * i + 1] > top + .03 || skip(i))) continue;
     const [a, b, c] = ids.map(at);
     for (const v of [b, c]) if (abs(v[0] - a[0]) > turns / 2) v[0] += turns * Math.sign(a[0] - v[0]);
-    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-    if (abs(area) < 1e-9) continue;
-    for (let j = max(0, ceil(min(a[1], b[1], c[1]))); j <= min(rows - 1, max(a[1], b[1], c[1])); j++) {
-      for (let i = ceil(min(a[0], b[0], c[0])); i <= max(a[0], b[0], c[0]); i++) {
-        const u = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / area, v = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / area;
-        if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-        const cell = j * turns + (i + turns) % turns;
-        raw[cell] = max(raw[cell], a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
-      }
-    }
+    raster(a, b, c, rows, 0, (i, j, r) => {
+      const cell = j * turns + (i + turns) % turns;
+      raw[cell] = max(raw[cell], r);
+    });
   }
 }
 

@@ -1,6 +1,7 @@
 // Teeth, gums and palate as height maps on a millimetre grid. Looking a point up
 // takes the place of a search through several thousand triangles.
 import { Vector3 } from 'three';
+import { areaOf, heightAt } from '../shared/raster.mjs';
 
 const STEP = 1, RIM = 20, AXES = { front: [0, 2, 1], edge: [0, 1, 2] };
 
@@ -14,17 +15,12 @@ class HeightMap {
 
   add(a, b, c) {
     const { x0, y0, w, h, sign, values } = this;
-    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    if (Math.abs(area) < 1e-9) return;
+    if (Math.abs(areaOf(a, b, c)) < 1e-9) return;
     const i0 = Math.max(0, Math.ceil((Math.min(a[0], b[0], c[0]) - x0) / STEP - 1e-6)), i1 = Math.min(w - 1, Math.floor((Math.max(a[0], b[0], c[0]) - x0) / STEP + 1e-6));
     const j0 = Math.max(0, Math.ceil((Math.min(a[1], b[1], c[1]) - y0) / STEP - 1e-6)), j1 = Math.min(h - 1, Math.floor((Math.max(a[1], b[1], c[1]) - y0) / STEP + 1e-6));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const x = x0 + i * STEP, y = y0 + j * STEP;
-      const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area;
-      const v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
-      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-      const value = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]), k = j * w + i;
-      if (!(sign * values[k] >= sign * value)) values[k] = value;
+      const value = heightAt(a, b, c, x0 + i * STEP, y0 + j * STEP), k = j * w + i;
+      if (value === value && !(sign * values[k] >= sign * value)) values[k] = value;
     }
   }
 

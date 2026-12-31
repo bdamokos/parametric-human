@@ -7,6 +7,7 @@ import { sewButton } from './coat-lapel-buttons.mjs';
 import { sew } from './notions.mjs';
 import { armTest, coverBeneath } from './patterns.mjs';
 import { textileInSteps, withHardware } from './textiles.mjs';
+import { raster } from '../shared/raster.mjs';
 
 const { abs, atan2, ceil, cos, floor, hypot, max, min, PI, sign, sin } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -59,16 +60,10 @@ function reach(meshes, z, low, top) {
       if (skip?.(index[k]) || skip?.(index[k + 1]) || skip?.(index[k + 2])) continue;
       const a = at(index[k]), b = at(index[k + 1]), c = at(index[k + 2]);
       for (const v of [b, c]) v[0] -= turns * Math.round((v[0] - a[0]) / turns);
-      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-      if (abs(area) < 1e-9) continue;
-      for (let j = max(0, ceil(min(a[1], b[1], c[1]))); j <= min(rows - 1, max(a[1], b[1], c[1])); j++) {
-        for (let i = ceil(min(a[0], b[0], c[0])); i <= max(a[0], b[0], c[0]); i++) {
-          const u = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / area, v = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / area;
-          if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-          const cell = j * turns + (i % turns + turns) % turns;
-          map[cell] = max(map[cell], a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
-        }
-      }
+      raster(a, b, c, rows, 0, (i, j, r) => {
+        const cell = j * turns + (i % turns + turns) % turns;
+        map[cell] = max(map[cell], r);
+      });
     }
   }
   // Over the slit itself lies no cloth, or only the turned edge far inside.

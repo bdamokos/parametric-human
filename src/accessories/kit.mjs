@@ -9,6 +9,7 @@ import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
+import { areaOf, heightAt } from '../shared/raster.mjs';
 import { isDressed, wornAs } from '../shared/worn.mjs';
 
 export { clock, setWatchTime } from './clock.mjs';
@@ -135,21 +136,18 @@ export function* sorted(surfaces, [a, b, c], keep = () => true) {
     if (k % 24576 === 24573) yield;
     const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
     if (!face.every(keep)) continue;
-    const bounds = [a, b].map(axis => [cell(min(...face.map(p => p[axis]))), cell(max(...face.map(p => p[axis])))]);
+    const flat = face.map(p => [p[a], p[b], p[c]]), bounds = [0, 1].map(axis => [cell(min(...flat.map(p => p[axis]))), cell(max(...flat.map(p => p[axis])))]);
     for (let i = bounds[0][0]; i <= bounds[0][1]; i++) for (let j = bounds[1][0]; j <= bounds[1][1]; j++) {
       const key = i * 4096 + j;
       if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push(face);
+      cells.get(key).push(flat);
     }
   }
   return (u, v) => {
     const depths = [];
     for (const [p, q, r] of cells.get(cell(u) * 4096 + cell(v)) ?? []) {
-      const det = (q[a] - p[a]) * (r[b] - p[b]) - (r[a] - p[a]) * (q[b] - p[b]);
-      if (abs(det) < 1e-9) continue;
-      const s = ((u - p[a]) * (r[b] - p[b]) - (r[a] - p[a]) * (v - p[b])) / det;
-      const t = ((q[a] - p[a]) * (v - p[b]) - (u - p[a]) * (q[b] - p[b])) / det;
-      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) depths.push(p[c] + s * (q[c] - p[c]) + t * (r[c] - p[c]));
+      const depth = abs(areaOf(p, q, r)) < 1e-9 ? NaN : heightAt(p, q, r, u, v);
+      if (depth === depth) depths.push(depth);
     }
     return depths;
   };
