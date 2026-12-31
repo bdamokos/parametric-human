@@ -89,8 +89,8 @@ function sheenAlbedo(rough) {
 
 // What a mesh is drawn as: one piece for each of its materials and copies.
 function piecesOf(mesh) {
-  const { geometry: { groups, index, attributes }, material } = mesh, all = (index ?? attributes.position).count;
-  const draws = Array.isArray(material) ? groups.map(({ start, count, materialIndex }) => ({ m: material[materialIndex], from: start, to: Math.min(all, start + count) })) : [{ m: material, from: 0, to: all }];
+  const { geometry: { groups, index, attributes, drawRange }, material } = mesh, all = (index ?? attributes.position).count;
+  const draws = Array.isArray(material) ? groups.map(({ start, count, materialIndex }) => ({ m: material[materialIndex], from: start, to: Math.min(all, start + count) })) : [{ m: material, from: 0, to: Math.min(all, drawRange.count) }];
   return Array.from({ length: mesh.isInstancedMesh ? mesh.count : 1 }, (_, copy) => draws.map(draw => ({ mesh, copy, ...draw }))).flat()
     // Glass and wet films only add glints.
     .filter(({ m, from, to }) => to > from && attributes.position.count && m?.visible && m.opacity > .2 && !(m.transmission > .5) && m.blending !== AdditiveBlending);
