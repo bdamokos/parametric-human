@@ -3,11 +3,9 @@
 // where it comes off the ground and bulges under concentrated load, or when one
 // leg carries the whole body. The shoe as it was cut stands under half of it, so
 // somebody who stands on both feet costs nothing. The pose alone decides both.
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix4, Vector3 } from 'three';
 import { loadsOf } from '../shared/foot-load.mjs';
-import { shader } from '../shared/shade-again.mjs';
-import { worldPoint, worldRotation } from '../math.mjs';
-import { reachOf, shoeFlex, turned } from './flex.mjs';
+import { reachOf } from './flex.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, exp, floor, max, min, sin, PI } = Math;
@@ -91,18 +89,13 @@ export function stiffen({ position, skinIndex, skinWeight }, { bones, boneInvers
 // `parts` says what a vertex belongs to: 2 for the sole, 1 for the upper itself
 // and 0 for what is sewn on to it. `leather` is the depth in metres, width and
 // ridge cap of the creases, `foam` how far a free sole swells and
-// `pliable` the share of the creases that each vertex keeps. `loose` marks the free
-// ends of laces, which hang and swing by themselves.
-export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width: .92, ridge: .0018 }, foam = 0, pliable, loose } = {}) {
-  const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes;
-  const rest = position.array.slice(), normals = normal.array.slice(), posed = position.array.slice(), p = new Vector3();
+// `pliable` the share of the creases that each vertex keeps. `feet` are the two
+// shoes of the pair that bend.mjs drives.
+export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width: .92, ridge: .0018 }, foam = 0, pliable, feet: pair }) {
+  const { geometry: { attributes: { position } }, skeleton } = mesh, rest = position.array.slice(), p = new Vector3();
   const crest = leather.ridge ?? defaultRidge;
-  const feet = [['l', 1], ['r', -1]].map(([side, sign]) => {
-    const ankle = figure.bones['foot_' + side], toe = figure.bones['ball_' + side];
-    if (!ankle || !toe) return null;
-    const ankleIdx = skeleton.bones.indexOf(ankle), toeIdx = skeleton.bones.indexOf(toe);
-    const ball = worldPoint(toe), ids = [], bins = [];
-    for (let i = 0; i < position.count; i++) if (rest[3 * i] * sign > 0) ids.push(i);
+  const feet = pair.map(({ sign, ball, ids }) => {
+    const bins = [];
     // The underside, one centimetre at a time from the heel.
     const back = ids.reduce((least, i) => min(least, rest[3 * i + 2]), Infinity);
     const across = [Infinity, -Infinity];
@@ -158,46 +151,16 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
       if (abs(fold) < 2e-5) continue;
       folds.push(3 * i, dir.x * fold, dir.y * fold, dir.z * fold);
     }
-    return {
-      ankle, toe, bins, restGap,
-      folds: Float32Array.from(folds),
-      walls,
-      flex: shoeFlex({ rest, skinIndex, skinWeight, ids, ankle: ankleIdx, toe: toeIdx, ball, loose, across: i => clamp(sign * (rest[3 * i] - centre) / half, -1.2, 1.2) }),
-      bind: toe.quaternion.clone().invert(),
-      hinge: new Vector3(1, 0, 0).applyQuaternion(worldRotation(toe).invert()),
-    };
-  }).filter(Boolean);
-  const movedSet = new Set();
-  for (const { folds, walls, flex } of feet) {
-    for (let k = 0; k < folds.length; k += 4) movedSet.add(folds[k] / 3);
-    for (const i of flex.list) movedSet.add(i);
-    for (const { i } of walls) movedSet.add(i);
-  }
-  const ids = [...movedSet];
-  const paint = shader(geometry, ids, posed);
-  for (const { flex } of feet) flex.shade(paint);
-  const q = new Quaternion();
-  // Degrees that the toes are bent back against the foot.
-  function bent({ toe, bind, hinge }) {
-    q.copy(bind).multiply(toe.quaternion);
-    return -2 * Math.atan2((hinge.x * q.x + hinge.y * q.y + hinge.z * q.z) * (q.w < 0 ? -1 : 1), abs(q.w)) * MathUtils.RAD2DEG;
-  }
+    return { bins, restGap, folds: Float32Array.from(folds), walls };
+  });
+  const ids = feet.flatMap(({ folds, walls }) => [...walls.map(({ i }) => i), ...folds.filter((_, k) => !(k % 4)).map(o => o / 3)]);
   // World height of a vertex of the underside as the bones stand.
   function height(i) {
     return mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y;
   }
-  let active = false;
-  function update() {
-    if (!active) return;
-    // Others move the bow. Leave it where it is.
-    for (const i of ids) for (let k = 3 * i; k < 3 * i + 3; k++) position.array[k] = rest[k];
-    normal.array.set(normals);
-    position.needsUpdate = normal.needsUpdate = true;
-    active = false;
-  }
-  function lay() {
-    update();
-    const buffer = position.array;
+  /** Crease and press the shoes in `buffer`, whose toes are bent back by so many degrees. Says whether anything moved. */
+  function change(buffer, angles) {
+    let active = false;
     // Measure sole heights for both feet first so airborne swing feet do not bulge.
     const soleHeights = feet.map(foot => foot.walls.length ? foot.bins.map(({ id }) => height(id)) : null);
     const lows = soleHeights.map(hs => hs ? min(...hs) : Infinity);
@@ -207,7 +170,6 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
 
     const contacts = lows.map(low => 1 - smoothstep(onSurface ? max(0, low - sy) : 0, .006, .024));
     const loads = foam && onSurface && feet.length > 1 ? Object.values(loadsOf(skeleton, { l: contacts[0], r: contacts[1] }, figure.entry?.seat)) : [0, 0];
-    const angles = feet.map(foot => max(0, bent(foot)));
     for (let f = 0; f < feet.length; f++) {
       const foot = feet[f], { folds, walls } = foot;
       const angle = angles[f];
@@ -221,7 +183,6 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
           buffer[o + 2] += broken * folds[k + 3];
         }
       }
-      if (angle > .05) active = true;
       const heights = soleHeights[f];
       if (!heights) continue;
       const low = lows[f], clearance = onSurface ? max(0, low - sy) : 0, grounded = contacts[f];
@@ -247,14 +208,7 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
         buffer[3 * i + 2] += oz * bg;
       }
     }
-    if (!active) return;
-    // Folds and foam belong to the shoe as it was cut, and bend with it.
-    posed.set(buffer);
-    const turns = angles.map(angle => angle > .05 ? turned(angle) : null);
-    feet.forEach(({ flex }, f) => turns[f] && flex.bend(buffer, posed, turns[f]));
-    paint();
-    feet.forEach(({ flex }, f) => turns[f] && flex.unturn(normal.array, turns[f]));
-    position.needsUpdate = true;
+    return active;
   }
-  return { update, drape: lay };
+  return { ids, change };
 }

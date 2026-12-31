@@ -25,7 +25,7 @@ Clothes and accessories:
 - Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
 - Hoodies, sweaters, jackets and coats fold deep in the crook of a bent elbow and go round its point in a wide curve. Padded jackets slope smoothly from the shoulder into the sleeve.
 - A backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it.
-- After a call of `enableFootwearResponse`, closed shoes bend as a whole over the ball of the foot, in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full.
+- Closed shoes [bend over the ball of the foot](docs/wardrobe.md#fit-and-movement), in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full. `enableFootwearResponse` adds creases and foam.
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
 - Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
