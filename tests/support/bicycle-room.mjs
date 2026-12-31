@@ -17,8 +17,8 @@ export function bicycleRoom(human, ride, state, { every = 1 } = {}) {
   const { bike, joints } = ride, { bones } = human.skeleton, parts = Object.entries(rods(ride, state.steer)), into = state.orientation.clone().invert(), hits = {}, p = v(), d = v(), hub = steered(joints, bike.front, state.steer);
   const note = (part, on, deep) => { if (deep > (hits[part]?.deep ?? 0)) hits[part] = { deep, on }; };
   for (const mesh of human.lod[0]) {
-    if (!mesh.visible) continue;
     const { position, skinIndex } = mesh.geometry.attributes;
+    if (!mesh.visible || !skinIndex) continue; // a helmet is rigid and never comes near
     for (let i = 0; i < position.count; i += every) {
       const bone = bones[skinIndex.getX(i)].name;
       if (/^(hand|thumb|index|middle|ring|pinky|lowerarm)/.test(bone)) continue;
