@@ -197,11 +197,21 @@ function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
   return out;
 }
 
-export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, balls }) {
+// The hem of a top can end a little above the last face left out behind it. The knit goes on behind
+// that hem, drawn in as far as the skin beside it is.
+const behindHem = .012;
+function drawIn(tucked, fitted, normals, hem) {
+  for (let i = 0; i < tucked.length; i += 3) {
+    const above = fitted[i + 1] - hem;
+    if (above > 0 && above < .1 && !tucked[i] && !tucked[i + 1] && !tucked[i + 2]) for (let j = 0; j < 3; j++) tucked[i + j] = -.5 * above * normals[i + j];
+  }
+}
+
+export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, balls, under }) {
   const { geometry } = body, fitted = fittedPositions(body);
   // Skirts stand off the legs, and show more of them on a seat and on the floor. Only their yoke lies on the hips,
   // where nobody ever looks in.
-  const clad = bottoms.some(({ userData }) => !userData.hangs), yoke = bottoms.length && !clad ? legs[0].waist - YOKE : Infinity;
+  const clad = under !== undefined || bottoms.some(({ userData }) => !userData.hangs), yoke = bottoms.length && !clad ? legs[0].waist - YOKE : Infinity;
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
   const weld = new Map(), ids = new Uint32Array(fitted.length / 3), normals = new Float32Array(fitted.length);
@@ -214,16 +224,18 @@ export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent
   const n = new Vector3();
   for (const i of weld.values()) n.fromArray(normals, 3 * i).normalize().toArray(normals, 3 * i);
   const outer = legs.map(({ top }) => pattern.compress ? bandCover(bottoms, top) : null);
-  const bare = shod || bottoms.length ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
+  const bare = shod || clad || bottoms.length ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
     const face = geometry.index.array.subarray(3 * k, 3 * k + 3);
     return Array.from(face, i => ids[i]).join('/');
   })) : null;
   // Clothes leave out the skin that nobody sees under them, and may lie a little inside it there. The knit of
   // legwear ends with the skin, or it would come through them.
-  const shown = (a, b, c, low, high) => !(low ? shod : clad || high > yoke) || bare.has(a + '/' + b + '/' + c);
+  const shown = (a, b, c, low, high) => !(low ? shod : clad || high > yoke) || bare.has(a + '/' + b + '/' + c) || Math.min(fitted[3 * a + 1], fitted[3 * b + 1], fitted[3 * c + 1]) < under + behindHem && !low;
   const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
   const ways = leanInFold(fitted, normals, faces, geometry.attributes, { bent, balls, hip: pattern.top ? Infinity : hip.y, reach: .5 * (hip.y - knee.y) });
-  const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, clad && tuckOf(geometry, ids), hasNails);
+  const tucked = clad && tuckOf(geometry, ids);
+  if (tucked && under) drawIn(tucked, fitted, normals, under);
+  const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, tucked, hasNails);
   if (!cloth) return null;
   const { made, ...shell } = cloth;
   const stitches = Int32Array.from(ids, i => made.get(i) ?? -1);

@@ -29,6 +29,8 @@ Walking and movement:
 Clothes and accessories:
 
 - [A sari, a kimono, an abaya, a kilt and a cape for wheelchair users](docs/world-dress.md) for adults, each to load on its own. Wide sleeves, the end of the sari and the cape hang loose and lie over the arms and the lap in every pose. The `turban` can be tied as a `dumalla`, `patiala` or `safa`, and the `easy_jacket` can close with magnets.
+- Leggings and tights reach up behind the hem of a top. A strip of bare skin showed below `basic_top` and `long_sleeve`.
+- The lower part of a `kurta` hangs out below a closed coat, a blazer or a peacoat for example.
 - With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.
 - The two bands of a cardigan meet, the zip of a jacket runs in one line from chest to hem, and the collar of a lab coat stays on the neck of somebody who leans.
 - Scarves, pins, glasses chains and splints lie on a lab coat, and it soaks in the rain.

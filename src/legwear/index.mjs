@@ -23,7 +23,9 @@ const designs = {
   leggings: { denier: 120, color: '#282635', band: .037, footless: true, ankleRise: .058 },
 };
 
-function cutLines(figure, pattern) {
+// `under` a top with nothing else over them, tights and leggings reach up behind its hem, as they do on a wearer.
+// They would end on the bare skin just below it.
+function cutLines(figure, pattern, under) {
   const size = figure.nativeHeight / 1.7;
   return ['l', 'r'].map((suffix, side) => {
     const hip = worldPoint(figure.bones['thigh_' + suffix]), knee = worldPoint(figure.bones['calf_' + suffix]);
@@ -32,7 +34,7 @@ function cutLines(figure, pattern) {
     // Any higher up a bent knee draws the band out of its plane.
     const centre = pattern.top === 'thigh' ? hip.clone().lerp(knee, .51)
       : pattern.top === 'calf' ? knee.clone().lerp(ankle, .22) : null;
-    const top = centre?.y ?? waist(figure) - .009 * size;
+    const top = centre?.y ?? waist(figure) + (under ? pattern.band + .014 : -.009) * size;
     const hem = pattern.footless ? ankle.y + (pattern.ankleRise ?? .037) * size : -Infinity;
     // An elastic edge runs across its bone. The legs of the base stand apart, so that a level cut would slant on a
     // leg that stands straight.
@@ -62,10 +64,12 @@ function part(id, pattern) {
       }
       const { material, denier } = legwearMaterial(id, options, pattern);
       own(material);
-      const legs = cutLines(figure, pattern), layers = [], onFootFit = new Map();
+      const layers = [], onFootFit = new Map();
       return {
         fitsKneeSkin: pattern.top !== 'calf',
         * ready() {
+          const wears = name => figure.lod[0].some(mesh => [mesh.material].flat().some(m => m.name === 'Garment_' + name));
+          const under = !pattern.top && !wears('bottom') && (wears('top') || wears('outerwear')), legs = cutLines(figure, pattern, under);
           const { frames, joints } = legsOf(figure, 0), [raise, flex] = pattern.top ? [0, 0] : [85, 90];
           const balls = pattern.footless ? [] : ['ball_l', 'ball_r'].map(name => ({ bone: figure.bones[name], joint: worldPoint(figure.bones[name]) }));
           const bent = onToes(figure.skeleton.bones, joints(frames(raise, flex)), balls);
@@ -73,7 +77,7 @@ function part(id, pattern) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
             const made = name => meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_' + name));
             const shod = made('feet').length > 0, hasNails = meshes.some(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent, balls });
+            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent, balls, under: under ? waist(figure) : undefined });
             if (!shell) continue;
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = this.fitsKneeSkin;
