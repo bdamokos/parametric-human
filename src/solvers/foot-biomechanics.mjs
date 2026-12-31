@@ -10,11 +10,12 @@ import { baseGeometry, copyShape, dents, faces, mountGeometry, releaseShared, sh
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { runs, upload } from '../shared/upload.mjs';
-import { archOf, archUnder, bendFoot, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
+import { archOf, archUnder, bendFoot, carry, findPads, hangRound, learn, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
 
-const { max, min, hypot, atan2, PI } = Math, DEG = PI / 180;
+const { max, min, sqrt, atan2, PI } = Math, DEG = PI / 180;
+const length = (x, y, z) => sqrt(x * x + y * y + z * z);
 const inside = (value, low, high, name) => {
   if (!Number.isFinite(value) || value < low || value > high) throw new RangeError(`Expected ${name} from ${low} to ${high}`);
   return value;
@@ -35,89 +36,99 @@ function surface(mesh, tables, follow) {
   geometry.drawRange = { ...source.drawRange };
   geometry.attributes.position = position.clone().setUsage(DynamicDrawUsage);
   geometry.attributes.normal = normal.clone().setUsage(DynamicDrawUsage);
-  const slot = new Int32Array(position.count).fill(-1), points = [], places = new Map();
+  // The points of the tables one after another, those of one place on the skin under one number.
+  const starts = [], all = tables.flatMap(table => { starts.push((starts.at(-1) ?? 0) + (tables[starts.length - 1]?.count ?? 0)); return [...table.ids]; });
+  const slot = new Int32Array(position.count).fill(-1), place = new Int32Array(all.length), places = new Map(), first = [];
   tables.forEach((table, t) => table.ids.forEach((i, n) => {
     const key = t + ',' + [0, 1, 2].map(k => Math.round(1e3 * table.rest[3 * n + k])).join();
-    if (!places.has(key)) places.set(key, places.size);
-    slot[i] = points.push({ i, table, o: 3 * n, place: places.get(key) }) - 1;
+    if (!places.has(key)) { places.set(key, places.size); first.push(n); }
+    slot[i] = starts[t] + n;
+    place[slot[i]] = places.get(key);
   }));
-  const { index } = source, faces = [];
+  // The triangles of each table. None goes from one foot to the other.
+  const { index } = source, faces = tables.map(() => []);
   for (let f = 0; f < index.count; f += 3) {
     const face = [0, 1, 2].map(k => slot[index.getX(f + k)]);
-    if (face.every(at => at >= 0)) faces.push(...face);
+    if (face.every(at => at >= 0)) { const t = starts.findLastIndex(start => start <= face[0]); faces[t].push(...face.map(at => at - starts[t])); }
   }
   // The neighbours of each point, over the seams of the texture too.
-  const ring = Array.from({ length: places.size }, () => new Map()), first = [];
-  points.forEach(({ place }, n) => first[place] ??= n);
-  for (let f = 0; f < faces.length; f += 3) for (let e = 0; e < 3; e++) for (const other of [1, 2]) { const b = points[faces[f + (e + other) % 3]]; ring[points[faces[f + e]].place].set(b.place, points[first[b.place]].o / 3); }
-  for (const table of tables) if (!table.nails) { table.from = new Uint32Array(table.count + 1); table.near = []; }
-  for (const { table, o, place } of points) if (table.near) { table.near.push(...ring[place].values()); table.from[o / 3 + 1] = table.near.length; }
-  const place = Int32Array.from(points, p => p.place), at = key => {
-    const out = new Float64Array(3 * places.size);
-    for (let f = 0; f < faces.length; f += 3) {
-      const [a, b, c] = [points[faces[f]], points[faces[f + 1]], points[faces[f + 2]]], P = a.table[key], [i, j, k] = [a.o, b.o, c.o];
-      const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], vx = P[k] - P[i], vy = P[k + 1] - P[i + 1], vz = P[k + 2] - P[i + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      for (let e = 0; e < 3; e++) { const o = 3 * place[faces[f + e]]; out[o] += nx; out[o + 1] += ny; out[o + 2] += nz; }
-    }
+  const ring = Array.from({ length: places.size }, () => new Map());
+  faces.forEach((own, t) => own.forEach((n, c) => { for (const other of [1, 2]) { const b = place[starts[t] + own[c - c % 3 + (c + other) % 3]]; ring[place[starts[t] + n]].set(b, first[b]); } }));
+  tables.forEach((table, t) => {
+    if (table.nails) return;
+    table.from = new Uint32Array(table.count + 1);
+    table.near = [];
+    for (let n = 0; n < table.count; n++) { table.near.push(...ring[place[starts[t] + n]].values()); table.from[n + 1] = table.near.length; }
+    table.near = Uint32Array.from(table.near);
+  });
+  const at = (key, out = new Float64Array(3 * places.size)) => {
+    out.fill(0);
+    tables.forEach((table, t) => {
+      const own = faces[t], start = starts[t], P = table[key];
+      for (let f = 0; f < own.length; f += 3) {
+        const i = 3 * own[f], j = 3 * own[f + 1], k = 3 * own[f + 2];
+        const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], vx = P[k] - P[i], vy = P[k + 1] - P[i + 1], vz = P[k + 2] - P[i + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        for (let e = 0; e < 3; e++) { const o = 3 * place[start + own[f + e]]; out[o] += nx; out[o + 1] += ny; out[o + 2] += nz; }
+      }
+    });
     return out;
   };
-  const before = at('rest'), signs = tables.map(({ sign }) => sign);
+  const before = at('rest'), after = before.slice(), folded = before.slice();
   // A sixth of the cross products round a point is the area it stands for, a third of each triangle.
   const members = new Int32Array(places.size);
   for (const p of place) members[p]++;
-  points.forEach(({ table, o }, n) => { for (let k = 0; k < 3; k++) (table.area ??= new Float64Array(3 * table.count))[o + k] = before[3 * place[n] + k] / 6 / members[place[n]]; });
+  tables.forEach((table, t) => { table.area = Float64Array.from({ length: 3 * table.count }, (_, o) => { const p = place[starts[t] + (o / 3 | 0)]; return before[3 * p + o % 3] / 6 / members[p]; }); });
   // The normals as drawn, with those of the shape of this person.
-  const drawn = new Float64Array(3 * points.length);
-  points.forEach(({ i }, n) => { for (let k = 0; k < 3; k++) {
+  const drawn = new Float64Array(3 * all.length);
+  all.forEach((i, n) => { for (let k = 0; k < 3; k++) {
     drawn[3 * n + k] = normal.getComponent(i, k);
     source.morphAttributes.normal?.forEach((target, m) => { drawn[3 * n + k] += (mesh.morphTargetInfluences?.[m] ?? 0) * target.getComponent(i, k); });
   } });
   // Small gaps are closed, so that little is sent.
-  const ranges = runs(points.map(({ i }) => i), 200);
+  const ranges = runs(all, 200);
   let key;
   const drawShape = (key, below) => {
     const { source } = layer;
     if (below) copyShape(geometry, source, below);
-    const { position: to, normal: turned } = geometry.attributes, after = key && at(key);
-    const { position, normal } = source.attributes;
+    const { position: to, normal: turned } = geometry.attributes, { position, normal } = source.attributes;
+    if (key) at(key, after);
     // Triangles that bones fold against each other are not the ones of the bind pose.
-    const skin = key && !tables[0].nails;
-    if (skin) for (const table of tables) posedAs(table, table.frame);
-    const folded = skin && at('posed');
-    points.forEach(({ i, table, o }, n) => {
-      const s = signs[tables.indexOf(table)];
-      let mx = 0, my = 0, mz = 0;
-      if (key) { mx = s * (table.moved[o] - table.rest[o]) / 1e3; my = (table.moved[o + 1] - table.rest[o + 1]) / 1e3; mz = (table.moved[o + 2] - table.rest[o + 2]) / 1e3; }
-      to.setXYZ(i, position.getX(i) + mx, position.getY(i) + my, position.getZ(i) + mz);
-      let x = normal.getX(i), y = normal.getY(i), z = normal.getZ(i);
-      if (key) {
-        const q = 3 * place[n], a = hypot(before[q], before[q + 1], before[q + 2]);
-        let nx = after[q], ny = after[q + 1], nz = after[q + 2], b = hypot(nx, ny, nz);
-        const near = table.nails ? 0 : Math.max(smooth(.34, .46, table.t[o / 3]), table.share?.[o / 3] ?? 0);
-        if (near && b) {
-          const back = wayBack(table, table.frame, o / 3, folded[q], folded[q + 1], folded[q + 2]), c = hypot(...back);
-          if (c) {
-            // Reflecting the right table reverses its triangle winding. Match
-            // that winding before blending in the normal from the posed skin.
-            const area = s * b;
-            nx += near * (area * back[0] / c - nx);
-            ny += near * (area * back[1] / c - ny);
-            nz += near * (area * back[2] / c - nz);
-            b = hypot(nx, ny, nz);
-          }
-        }
+    if (key && !tables[0].nails) { for (const table of tables) posedAs(table); at('posed', folded); }
+    tables.forEach((table, t) => {
+      const { sign: s, ids, moved, rest, share, even, t: ahead } = table, start = starts[t];
+      for (let n = 0; n < ids.length; n++) {
+        const i = ids[n], o = 3 * n;
+        let x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+        if (key) { x += s * (moved[o] - rest[o]) / 1e3; y += (moved[o + 1] - rest[o + 1]) / 1e3; z += (moved[o + 2] - rest[o + 2]) / 1e3; }
+        to.setXYZ(i, x, y, z);
+        x = normal.getX(i); y = normal.getY(i); z = normal.getZ(i);
+        const q = 3 * place[start + n], a = key ? length(before[q], before[q + 1], before[q + 2]) : 0;
+        let nx = after[q], ny = after[q + 1], nz = after[q + 2], b = length(nx, ny, nz);
         if (a && b) {
+          const near = table.nails ? 0 : max(smooth(.34, .46, ahead[n]), share?.[n] ?? 0);
+          if (near) {
+            const back = wayBack(table, n, folded[q], folded[q + 1], folded[q + 2]), c = length(back[0], back[1], back[2]);
+            if (c) {
+              // Reflecting the right table reverses its triangle winding. Match
+              // that winding before blending in the normal from the posed skin.
+              const area = s * b / c;
+              nx += near * (area * back[0] - nx);
+              ny += near * (area * back[1] - ny);
+              nz += near * (area * back[2] - nz);
+              b = length(nx, ny, nz) || 1;
+            }
+          }
           // The table is mirrored on one side, which turns its triangles over. A pad that hangs round has lost the
           // flat faces that the difference would bring back.
-          const [hx, hy, hz] = [drawn[3 * n], drawn[3 * n + 1], drawn[3 * n + 2]], long = hypot(hx, hy, hz), old = 1 - (table.even?.[o / 3] ?? 0);
-          const tx = old * hx + long * (nx / b - old * before[q] / a), ty = old * hy + s * long * (ny / b - old * before[q + 1] / a), tz = old * hz + s * long * (nz / b - old * before[q + 2] / a), size = hypot(tx, ty, tz) || 1;
+          const d = 3 * (start + n), hx = drawn[d], hy = drawn[d + 1], hz = drawn[d + 2], long = length(hx, hy, hz), old = 1 - (even?.[n] ?? 0);
+          const tx = old * hx + long * (nx / b - old * before[q] / a), ty = old * hy + s * long * (ny / b - old * before[q + 1] / a), tz = old * hz + s * long * (nz / b - old * before[q + 2] / a), size = length(tx, ty, tz) || 1;
           x += tx * long / size - hx;
           y += ty * long / size - hy;
           z += tz * long / size - hz;
         }
+        turned.setXYZ(i, x, y, z);
       }
-      turned.setXYZ(i, x, y, z);
     });
     for (const attribute of [to, turned]) for (const list of [ranges, below ?? []]) upload(attribute, list);
   };
@@ -187,7 +198,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       toe.soles = soles.filter((_, i) => i % Math.ceil(soles.length / 36) === 0);
     });
   }
-  for (const foot of Object.values(sides)) for (const table of foot.tables) findPads(foot, table);
+  for (const foot of Object.values(sides)) for (const table of foot.tables) { findPads(foot, table); learn(foot, table); }
   // Walks measure the soles once, as they are in stance.
   rigFor(skeleton);
   const follow = mesh => {
@@ -260,7 +271,8 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       const bed = beds?.[side === 'l' ? 'left' : 'right'];
       return [side, bed ? (x, z) => max(floor(x, z), 1e3 * bed.height(x * unit / 1e3, z * unit / 1e3) / unit) : floor];
     }));
-    const resting = Object.fromEntries(SIDES.map(side => { const [finest] = sides[side].tables; return [side, restingOn(finest, finest.rest, frames[side], grounds[side])]; })), touch = Object.fromEntries(SIDES.map(side => [side, touching(resting[side])]));
+    for (const { tables } of Object.values(sides)) for (const table of tables) carry(table);
+    const resting = Object.fromEntries(SIDES.map(side => { const [finest] = sides[side].tables; return [side, restingOn(finest, finest.rest, grounds[side])]; })), touch = Object.fromEntries(SIDES.map(side => [side, touching(resting[side])]));
     const loads = loadsOf(skeleton, Object.fromEntries(SIDES.map(side => [side, max(...Object.values(touch[side]))])), figure.entry?.seat);
     report = {};
     for (const side of SIDES) {
@@ -275,9 +287,9 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       });
       const turns = toesOf(foot, own, frames[side], under), toes = bent + .5 * own.lift[0] + .1 * (own.lift[1] + own.lift[2] + own.lift[3] + own.lift[4]), by = archUnder({ ...own, toes }, foot.arch);
       for (const table of foot.tables) bendFoot(foot, table, by, turns, bent);
-      const low = restingOn(foot.tables[0], foot.tables[0].moved, frames[side], under), give = pressedBy(own.load, touching(low));
-      for (const table of foot.tables) roundOff(table, give, bent, frames[side]);
-      const wider = pressFoot(foot.tables, give, frames[side], under, max(0, -min(...Object.values(low))));
+      const low = restingOn(foot.tables[0], foot.tables[0].moved, under), give = pressedBy(own.load, touching(low));
+      for (const table of foot.tables) roundOff(table, give, bent);
+      const wider = pressFoot(foot.tables, give, under, max(0, -min(...Object.values(low))));
       report[side] = { load: own.load, toes: bent, arch: by.weight + by.wind, pressed: { heel: give[0], ball: give[1], toe: give[2] }, wider: { heel: wider.heel, ball: wider.ball } };
     }
     dents.get(figure)?.lift();
