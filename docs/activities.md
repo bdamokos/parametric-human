@@ -105,7 +105,7 @@ A stop at time 0 starts the ride on one foot. A stop without `seconds` ends it t
 
 The frame has the fields of `evaluateCycling` and `speed` in m/s, `lean` and `steer` in radians (positive to the right), `brake` (how far the levers are pulled, 0 to 1), `down` (1 while a foot stands on the road) and `pedalPitch`, by which each pedal follows its shoe. Backpacks, helmets, coats and full trousers need no option.
 
-The lean of a bend comes first and the path follows from it. For a rider whose weight is at height *h*, the curvature of the track is κ = (g tan φ − h φ″ / cos φ) / v². The second term makes the front wheel point out of the bend as the lean begins. The rear wheel leads the track and rolls where it points. The sway out of the saddle (5.5° to each side), the pace of braking (1.35 m/s² on average) and of setting off (1.25 m/s²) are typical choices.
+The lean of a bend comes first and the path follows from it. For a rider whose weight is at height *h*, the curvature of the track is κ = (g tan φ − h φ″ / cos φ) / v². The second term makes the front wheel point out of the bend as the lean begins. The rear wheel leads the track and rolls where it points. Riders asked to stop in comfort braked at 1.3 ± 0.6 m/s² from 12 km/h ([Lee and others 2020](https://doi.org/10.1016/j.aap.2020.105609)); the figure brakes at 1.35 on average. Out of the saddle a rider leans the bicycle away from the pedal that goes down ([Wilkinson and Kram 2021](https://doi.org/10.1016/j.jbiomech.2021.110595)). The size of that sway (5.5° to each side) and the pace of setting off (1.25 m/s²) are typical choices.
 
 Source for the balance: Meijaard JP, Papadopoulos JM, Ruina A, Schwab AL (2007), [Linearized dynamics equations for the balance and steer of a bicycle](https://doi.org/10.1098/rspa.2007.1857), Proc R Soc A 463:1955–1982.
 
@@ -127,6 +127,8 @@ function getOnAndRide(seconds) {
 ```
 
 `planBikeMount` takes the plan of a ride that begins with a stop at time 0. The person stands beside the bicycle with both hands on the grips, tips it towards themselves, bends well forward, rises onto the ball of the near foot and swings the far leg back and over the rear wheel. The foot lands on its pedal and the pose is the first one of the ride. With `off: true` the ride has to end with a stop without `seconds`, and the same movement runs backwards from its last pose. The person stands on the side of the foot that is down in that stop: `side: 'left'` is the usual one, away from the chain.
+
+Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to the bicycle first. Of 33 older ones (65 to 90 years) 80% put the outside foot on its pedal and pushed off from the ground with the other one ([Dubbeldam and others 2017](https://doi.org/10.1016/j.ssci.2016.01.010)).
 
 | Option | Values | Default |
 | --- | --- | --- |
