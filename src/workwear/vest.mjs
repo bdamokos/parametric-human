@@ -111,7 +111,9 @@ export function* vest({ figure, form, work, options, own }) {
     // An even hem over the highest places, which comes down slowly towards the sides.
     const even = Float32Array.from(rest, (_, u) => min(...Array.from({ length: 9 }, (_, k) => rest[wrap(u + k - 4)])));
     for (let k = 0; k < 4 * columns; k++) { const u = k < 2 * columns ? k : 4 * columns - k; even[wrap(u)] = min(even[wrap(u)], even[wrap(u + (k < 2 * columns ? -1 : 1))] + .9); }
-    const laid = u => lerp(even[wrap(Math.floor(u))], even[wrap(Math.floor(u) + 1)], u - Math.floor(u));
+    // A tool belt holds it down, so that it always comes out below the webbing.
+    const held = form.belted === undefined ? 0 : form.belted + .04 / step;
+    const laid = u => max(held, lerp(even[wrap(Math.floor(u))], even[wrap(Math.floor(u) + 1)], u - Math.floor(u)));
     const ends = past => u => {
       const free = skin.below(u, waist, long), lap = min(lerp(fold, stop, straight(u)), laid(u));
       return lerp(free, min(free, lap + past), seated * smooth(cos(u / columns * tau), -.6, .1));
