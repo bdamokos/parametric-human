@@ -46,6 +46,7 @@ Clothes and accessories:
 - The ends of a scarf swing on the full figure that takes the place of a double in a [crowd](docs/crowd.md#walk-up-to-somebody).
 - Under an open coat the shirt reaches up to the edges of the fronts when seen from the side. A dark strip of lining showed there.
 - The hem of a top stays beneath a pregnant belly in a crouch or a kneel. Before, it came out through the front, inside out.
+- Closed shoes have round toes, and the saddle of the penny loafer goes down into its welt.
 
 Skin, faces and bodies:
 

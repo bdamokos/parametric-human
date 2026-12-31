@@ -42,7 +42,7 @@ export function vampBreak(s, x, h, sign = 1, { depth = 1, width = 1 } = {}) {
   for (const [i, { at, lean, depth: deep, width: wide, from, to }] of breaks.entries()) {
     const own = (sign > 0 ? at : at * .94 + .0015 * (i - 1)) * fan + line + sign * lean * x;
     const across = smoothstep(x, from - .3, from + .25) * (1 - smoothstep(x, to - .25, to + .3));
-    if (across) sum += deep * across * (i % 3 ? 1 : smoothstep(h, .15, .8)) * furrow((s - own) / (wide * width * lerp(.78, 1, h)));
+    if (across) sum += deep * across * (i === 1 ? 1 : smoothstep(h, .3, .95)) * furrow((s - own) / (wide * width * lerp(1.35, 1, h)));
   }
   // Beside the sole the creases run together and die away cleanly.
   return depth * lerp(.30, 1, smoothstep(h, 0, .7)) * sum;
