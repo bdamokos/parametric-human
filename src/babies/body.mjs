@@ -101,11 +101,14 @@ export function surfaceOf(figure, size, keep) {
   });
 }
 
-// The frame that the chest carries: x to the left, y up and z ahead of it.
-export function chestFrame({ skeleton, bones: { spine_03: bone } }) {
+// The frame that the chest carries: x to the left, y up and z ahead of it. With
+// a `turn` it is the one that the waist carries, with z that far to the left.
+export function chestFrame({ skeleton, bones: { spine_01, spine_03 } }, turn) {
+  const bone = turn ? spine_01 : spine_03;
   matrix.multiplyMatrices(bone.matrixWorld, skeleton.boneInverses[skeleton.bones.indexOf(bone)]);
   const quaternion = new Quaternion(), scale = V();
   matrix.decompose(V(), quaternion, scale);
+  if (turn) quaternion.multiply(new Quaternion().setFromAxisAngle(V(0, 1, 0), turn * deg));
   return { position: at(bone), quaternion: quaternion.normalize(), scale: scale.x };
 }
 export const into = ({ position, quaternion }, p) => p.clone().sub(position).applyQuaternion(quaternion.clone().invert());

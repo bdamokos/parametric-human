@@ -29,9 +29,9 @@ function carry(seconds) {
 
 | Field | Meaning |
 | --- | --- |
-| `as` | `'backpack'` on both shoulders, `'shoulder'` for a bag on one shoulder, `'crossbody'` for a strap across the chest, `'hand'` for a case or bag in one hand, `'box'` for something held before the body with both hands |
+| `as` | `'backpack'` on both shoulders, `'shoulder'` for a bag on one shoulder, `'crossbody'` for a strap across the chest, `'hand'` for a case or bag in one hand, `'box'` for something held before the body with both hands. For a child: `'hip'` astride one hip, `'front'` and `'back'` in a carrier |
 | `share` | Weight as a share of body weight, 0 to 0.5. A 10 kg case is 0.14 for somebody of 70 kg |
-| `side` | `'left'` or `'right'`, the side of the body where a bag or case hangs. The default is `'right'` |
+| `side` | `'left'` or `'right'`, the side of the body where a bag or case hangs or a child sits. The default is `'right'` |
 | `behind`, `above` | Where the weight lies from the hips, in metres, if it differs from the usual place |
 
 The rest is for `planCarrying`:
@@ -70,5 +70,10 @@ The change comes in with the first step and goes out with the last, so the walk 
 | Rock of the chest with 9 to 14 kg in two hands | 3.8° instead of 5.6° | [Lim and D'Souza 2020](https://doi.org/10.3390/s20185206) |
 | Stance | 1 % of the stride longer for each 20 % of body weight | [Middleton and others 2022](https://doi.org/10.3390/ijerph19073927) |
 | Pace and step | 3 % slower and about 3 % shorter at 40 %, hardly changed at 20 % | [Middleton and others 2022](https://doi.org/10.3390/ijerph19073927) |
+
+| Trunk with 10 kg in a carrier on the chest | 7 to 8° further back, with no change in the tilt of the pelvis from side to side | [Junqueira and others 2015](https://doi.org/10.1016/j.gaitpost.2015.02.014) |
+| Trunk, step and stance with an infant | Trunk 4° further back in the arms and 7° in a carrier, steps 2 % shorter in the arms, stance 1 to 3 % longer | [Havens and others 2020](https://doi.org/10.1016/j.gaitpost.2020.05.013) |
+
+We know of no measured angles for a child on the hip. The hip that it sits on is up by about 3°, the trunk leans about 5° to the other side, and the pelvis turns less. These sizes are our choices, in the range of a case of the same weight in one hand.
 
 [Gsell and others 2018](https://doi.org/10.1016/j.gaitpost.2018.08.028) found that a load in the hand reduces the swing of the arm. How much it does here, the height of the shoulder under a strap and the shift of the hips away from a case are our choices.

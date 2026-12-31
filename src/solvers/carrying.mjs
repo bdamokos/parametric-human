@@ -58,7 +58,7 @@ const shoulderHeight = ({ pelvis: { skeleton }, scale }, side) => new Vector3().
 
 // A hand on a strap: how far below the shoulder, as a share of the leg, how far the
 // middle of the fist is off the strap in metres, and how it turns out and slants up.
-const STRAP = .14, AHEAD = .02, OUTWARD = .3, SLANT = .45;
+const STRAP = .14, AHEAD = .02, OUTWARD = .3, SLANT = .65;
 // Where the strap of a worn bag runs down the chest before one shoulder: a point
 // and its direction, in the frame of the ribcage as the figure was fitted.
 function strapBefore(rig, side) {
@@ -176,7 +176,7 @@ function holdStrap({ rig }, { side, point, along, fit }) {
   fingers.addScaledVector(out, -fingers.dot(out)).normalize().applyAxisAngle(out, -k * SLANT);
   const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(out.clone().cross(fingers), out, fingers));
   const center = chest.localToWorld(point.clone()).addScaledVector(out, AHEAD);
-  const pole = rig[side].arm.b.getWorldPosition(new Vector3()).add(new Vector3(k * .2, -.2, -.24).applyQuaternion(ribs));
+  const pole = rig[side].arm.b.getWorldPosition(new Vector3()).add(new Vector3(k * .12, -.4, -.12).applyQuaternion(ribs));
   return { side, ...hold(rig, side, fit, center, turn, pole) };
 }
 
