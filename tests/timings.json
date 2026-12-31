@@ -4512,6 +4512,14 @@
    "male_base.glb keeps the skin beside a smiling mouth right side out": 5.8
   }
  },
+ "tests/workwear-coat.test.mjs": {
+  "seconds": 218,
+  "memory": 1014,
+  "slow": {
+   "female_base.glb an open coat stays on both shoulders with the weight on one leg and the arms crossed or the hands clasped": 121,
+   "male_base.glb an open coat stays on both shoulders with the weight on one leg and the arms crossed or the hands clasped": 95
+  }
+ },
  "tests/workwear-hair.test.mjs": {
   "seconds": 135,
   "memory": 1477,
