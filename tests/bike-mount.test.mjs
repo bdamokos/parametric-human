@@ -152,6 +152,8 @@ for (const [family, who, recipe] of people) test(who + ' gets on and pushes with
 });
 
 // Fails when a sleeve goes through a belly or a coat: broad trunks leave the least room for it.
+// The limit is that of the last moment, the pose of a ride at a stop: there two thick layers
+// press on each other by 28 mm on the man in a peacoat. Before it hardly anything touches.
 const bellies = [['male', 'a heavy man in a closed peacoat', ['basic_top', 'peacoat', 'jeans', 'derby']], ['male', 'a heavy man in an open field jacket', ['basic_top', { id: 'field_jacket', open: true }, 'chinos', 'runner']], ['female', 'a heavy woman in an open puffer jacket', ['breton', { id: 'puffer_jacket', open: true }, 'jeans', 'runner']]];
 for (const [family, who, wardrobe] of bellies) test(who + ' keeps both sleeves out of the belly while getting on and pushing', needs, async t => {
   const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build: 'soft', wardrobe }), drive = createHelperDriver(human); t.after(() => human.dispose());
