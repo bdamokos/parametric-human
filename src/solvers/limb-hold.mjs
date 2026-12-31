@@ -112,40 +112,52 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
     }
     return least + 400 * Math.max(0, far - upper - fore);
   }
-  let best = null;
-  for (const { cost: extra, position, ...place } of placed) {
+  const ranked = placed.map(({ cost: extra, position, ...place }) => {
     const turn = handTurn(model, place.fingers, place.out.clone().negate());
     again();
     const solved = solveHandChain(skeleton, side, { position: position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(turn) }, { spine: false });
-    const cost = extra + 400 * solved.positionError + 5 * solved.orientationError + solved.wristFlex ** 2 + 1.5 * solved.wristDeviation ** 2;
-    if (!(cost >= best?.cost)) best = { cost, position, turn, place };
-  }
-  const skin = handSkin(skeleton, side), { position, turn } = best;
-  let fit = { position, turn, values: wish };
-  if (skin?.members.every(ids => ids.length)) {
-    // The fingers come round from an open hand.
-    const open = body.hands[side].shapes.open, list = touches.map(([patch, weight]) => ({ patch, solid: surface.solid, weight, face: .1 })), rest = { scale, solids: [surface.solid], hold };
-    fit.values = open;
-    for (const [share, steps] of [[.25, 8], [.5, 8], [.75, 8], [1, 50]]) fit = closeHand(skin, { ...rest, ...share < 1 && { hold: { shift: .004, turn: .03 } }, ...fit, wish: Array.from(wish, (v, i) => open[i] + (v - open[i]) * share), touches: share === 1 ? list : list.filter(t => t.patch.startsWith('palm')), steps });
-    const apart = relax(skin, fit.values.slice(), fit.values, [], { steps: 6 });
-    fit = closeHand(skin, { ...rest, hold: { shift: .003, turn: .03 }, ...fit, values: apart, wish: apart, touches: list, steps: 20 });
-  }
-  // Then the arm takes it there. Where the shoulder, elbow or wrist stop short, the
-  // hand stays and the fingers close once more from what the arm can do.
-  const back = q.clone().invert(), forearm = skeleton.getBoneByName('lowerarm_' + side[0]), elbow = new Vector3();
-  const reach = () => {
-    again();
-    const held = solveHandChain(skeleton, side, { position: fit.position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(fit.turn) }, { spine: false });
-    chain[0].updateWorldMatrix(true, true);
-    forearm.getWorldPosition(elbow).sub(p).applyQuaternion(back);
-    return held;
+    return { cost: extra + 400 * solved.positionError + 5 * solved.orientationError + solved.wristFlex ** 2 + 1.5 * solved.wristDeviation ** 2, position, turn, place };
+  }).sort((a, b) => a.cost - b.cost);
+  const skin = handSkin(skeleton, side), whole = skin?.members.every(ids => ids.length), list = touches.map(([patch, weight]) => ({ patch, solid: surface.solid, weight, face: .1 })), rest = { scale, solids: [surface.solid], hold };
+  const back = q.clone().invert(), forearm = skeleton.getBoneByName('lowerarm_' + side[0]);
+  // The skin of the hand closes on the limb from one of the tries, and the arm takes it there.
+  const settle = ({ position, turn, place, cost }) => {
+    let fit = { position, turn, values: wish }, held;
+    const elbow = new Vector3(), reach = () => {
+      again();
+      held = solveHandChain(skeleton, side, { position: fit.position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(fit.turn) }, { spine: false });
+      chain[0].updateWorldMatrix(true, true);
+      forearm.getWorldPosition(elbow).sub(p).applyQuaternion(back);
+    };
+    if (whole) {
+      // The fingers come round from an open hand.
+      const open = body.hands[side].shapes.open;
+      fit.values = open;
+      for (const [share, steps] of [[.25, 8], [.5, 8], [.75, 8], [1, 50]]) fit = closeHand(skin, { ...rest, ...share < 1 && { hold: { shift: .004, turn: .03 } }, ...fit, wish: Array.from(wish, (v, i) => open[i] + (v - open[i]) * share), touches: share === 1 ? list : list.filter(t => t.patch.startsWith('palm')), steps });
+      const apart = relax(skin, fit.values.slice(), fit.values, [], { steps: 6 });
+      fit = closeHand(skin, { ...rest, hold: { shift: .003, turn: .03 }, ...fit, values: apart, wish: apart, touches: list, steps: 20 });
+    }
+    reach();
+    // Where the shoulder, elbow or wrist stop short, the hand stays and the fingers
+    // close once more from what the arm can do.
+    if (whole && (held.orientationError > .5 * degree || held.positionError > .001)) {
+      const now = frameOf(model.hand), position = now.p.sub(p).applyQuaternion(back), turn = back.clone().multiply(now.q);
+      fit = closeHand(skin, { ...rest, ...fit, position, turn, wish: fit.values, touches: list, hold: { shift: .002, turn: .01 }, steps: 24 });
+      reach();
+    }
+    // How far the palm and the fingertips stay off.
+    const off = Math.max(0, ...(fit.contacts ?? []).filter(({ patch }) => patch !== 'thumb.pad').map(({ gap }) => gap));
+    return { fit, held, elbow, place, off, cost: cost + 100 * off + 400 * held.positionError };
   };
-  let held = reach();
-  if (skin && (held.orientationError > .5 * degree || held.positionError > .001)) {
-    const now = frameOf(model.hand), position = now.p.sub(p).applyQuaternion(back), turn = back.clone().multiply(now.q);
-    fit = closeHand(skin, { scale, solids: [surface.solid], ...fit, position, turn, wish: fit.values, touches: touches.map(([patch, weight]) => ({ patch, solid: surface.solid, weight, face: .1 })), hold: { shift: .002, turn: .01 }, steps: 24 });
-    held = reach();
+  // A hand that is stuck on a fold of cloth goes on to the next place.
+  let best = null, count = 0;
+  for (const one of ranked) {
+    if (best && one.place.point.distanceTo(best.place.point) < .015 && one.place.fingers.dot(best.place.fingers) > .97) continue;
+    const now = settle(one);
+    if (!(now.cost >= best?.cost)) best = now;
+    if (best.off < .007 || ++count > 2) break;
   }
+  const { fit, held, elbow } = best;
   again();
   const { along, normal } = model.palm, middle = along.clone().multiplyScalar(.6 * model.bind.middle_01.p.length());
   // Where the hand goes with the limb as it is now, `clear` metres off the surface.
