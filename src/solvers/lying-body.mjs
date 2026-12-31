@@ -350,7 +350,14 @@ function measureGap(a, only, b, limit) {
   for (const { g, reach, apart } of queue) {
     const group = groups[g];
     let count = 0;
-    for (let f = 0; f < last; f++) if (away[g * last + f] <= reach) close[count++] = f;
+    // The nearest first, so that a point can stop at the first out of its reach.
+    for (let f = 0; f < last; f++) {
+      const far = away[g * last + f];
+      if (far > reach) continue;
+      let h = count++;
+      for (; h > 0 && away[g * last + close[h - 1]] > far; h--) close[h] = close[h - 1];
+      close[h] = f;
+    }
     // Out of reach of the least gap so far, unless it lies well behind what is nearest.
     if (apart > least + .021 && 1.23 * apart > least + .041) {
       let behind = false;
@@ -370,7 +377,9 @@ function measureGap(a, only, b, limit) {
       const ex = x - q[at], ey = y - q[at + 1], ez = z - q[at + 2];
       let near = ex * ex + ey * ey + ez * ez;
       for (let h = 0; h < count; h++) {
-        const f = close[h], c = 6 * f, cx = x < bounds[c] ? x - bounds[c] : x > bounds[c + 3] ? x - bounds[c + 3] : 0;
+        const f = close[h], c = 6 * f;
+        if (away[g * last + f] * (1 - 1e-9) > near) break;
+        const cx = x < bounds[c] ? x - bounds[c] : x > bounds[c + 3] ? x - bounds[c + 3] : 0;
         const cy = y < bounds[c + 1] ? y - bounds[c + 1] : y > bounds[c + 4] ? y - bounds[c + 4] : 0, cz = z < bounds[c + 2] ? z - bounds[c + 2] : z > bounds[c + 5] ? z - bounds[c + 5] : 0;
         if (cx * cx + cy * cy + cz * cz > near) continue;
         for (let m = starts[f]; m < starts[f + 1]; m++) {
