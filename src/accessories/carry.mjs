@@ -592,6 +592,7 @@ const clear = .0026;
 // out of places where an arm would be in the way.
 // Shorten it like a pulled thread for `pull` rounds and keep it on the surface.
 function trace(map, stops, { count = 72, pull = 60, lift = clear, guides = [], fence } = {}) {
+  if (map.led) return map.led.path(map, stops, { count, pull, lift, guides, fence });
   const spots = stops.map(p => map.locate(p)), legs = spots.slice(1).map((b, i) => {
     const a = spots[i];
     let turn = b[0] - a[0];
@@ -644,6 +645,7 @@ const blur = (list, passes, mix) => {
 // Lay a flat ribbon on that path. It turns with the surface and no part of its
 // width goes below it. Returns the frames for ribbonRows.
 function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper = () => 1, thin = () => 1, start, end }) {
+  if (map.led) return map.led.lay(map, path, { count, half, thick, trim, lift, taper, thin, start, end });
   const p = resample(path, count, trim), at = [0, 0, 0], ray = point(), q = [point(), point()];
   const along = p.map((_, i) => p[Math.min(count - 1, i + 1)].clone().sub(p[Math.max(0, i - 1)]).normalize());
   blur(along, 2, .5);
@@ -752,6 +754,7 @@ const spares = [0, .015, .03, .045, .06, .075, .09]; // how much larger the bags
 const away = .02; // an arm farther off than this (m) no longer matters
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
+  if (body.led) return body.led.matrix(settings => rest({ ...body, led: null }, settings), { joint, rise, angle, side, box: [w, h, d], ends, swing, tuck, roll });
   const flat = v => v.clone().setY(0).normalize(), front = flat(body.front), left = flat(body.left);
   const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
   const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
@@ -870,6 +873,9 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
 }
 
 // ---- Parts ------------------------------------------------------------------
+
+// The bags that a figure wears, by name, for the hands that move them.
+export const bags = new WeakMap();
 
 // The bags that take a charm at the ring of their strap.
 const hung = ['crossbody_bag', 'messenger_bag'];
@@ -1017,12 +1023,28 @@ function bag(id, sockets, design) {
       function* afterPose() {
         body.pose();
         yield;
-        const map = contour(body);
+        led.map = null;
+        if (led.by) return;
+        const map = led.around();
         yield;
         fit(body, map);
         yield;
         write();
       }
+      // Hands that take the bag off or put it on lead it. They place it once it and
+      // its straps have a course for the pose.
+      const led = {
+        id, side, body, groups, straps, by: null, map: null,
+        around: () => led.map ??= contour(body),
+        place() {
+          const map = led.around();
+          body.led = led.by;
+          fit(body, led.by ? { ...map, led: led.by } : map);
+          body.led = null;
+          write();
+        },
+      };
+      bags.set(skeleton, new Map(bags.get(skeleton)).set(id, led));
       // Walking moves the thigh after setPose. Rest the pouch on the new
       // trouser surface and carry the ends of the strap along with it.
       if (id === 'crossbody_bag') wornLevels.get(skeleton).afterWalk = () => {
@@ -1030,7 +1052,7 @@ function bag(id, sockets, design) {
         motionStates.get(figure).follow(0);
         finish(afterPose());
       };
-      return { contact: true, dispose: () => charm?.dispose(), afterPose };
+      return { contact: true, dispose: () => { bags.get(skeleton).delete(id); charm?.dispose(); }, afterPose };
     },
   };
 }

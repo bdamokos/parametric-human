@@ -8,6 +8,7 @@ import { wearAll } from './habit-carry.mjs';
 import { planAdjust, planEarbud } from './habit-earbud.mjs';
 import { planGlasses } from './habit-glasses.mjs';
 import { planFold } from './handle-glasses.mjs';
+import { planBackpack } from './handle-bag.mjs';
 import { planHeadphones } from './handle-headphones.mjs';
 import { planTuck } from './habit-hair.mjs';
 import { planWatch, watchHand } from './habit-watch.mjs';
@@ -26,6 +27,8 @@ const KINDS = {
   headphones_down: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'neck', ...options }) },
   headphones_up: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'neck', to: 'ears', ...options }) },
   headphones_adjust: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'ears', ...options }) },
+  backpack_on: { plan: (scene, options) => planBackpack(scene, { off: false, ...options }) },
+  backpack_off: { plan: (scene, options) => planBackpack(scene, { off: true, ...options }) },
   earbud_in: { plan: (scene, options) => planEarbud(scene, { off: false, ...options }) },
   earbud_out: { plan: (scene, options) => planEarbud(scene, { off: true, ...options }) },
   earbud_adjust: { plan: planAdjust },

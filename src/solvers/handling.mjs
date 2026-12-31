@@ -10,7 +10,7 @@ import { handSkin } from '../shared/hand-contact.mjs';
 import { clamp, DEG, ease, facing, vec } from './habit-body.mjs';
 import { reachFor } from './habit-carry.mjs';
 
-const STEP = 1 / 30, sides = ['l', 'r'], one = new Vector3(1, 1, 1);
+const STEP = 1 / 30, LATE = .15, sides = ['l', 'r'], one = new Vector3(1, 1, 1);
 export const rigid = (p, q) => new Matrix4().compose(p, q, one);
 export const parts = m => { const p = vec(), q = new Quaternion(); m.decompose(p, q, vec()); return { p, q }; };
 // A turn about a line through a point.
@@ -65,11 +65,13 @@ export function seek(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12
 // `legs` say where the thing is: { frame, at(t), from, to }. Where two overlap in
 // time the thing goes over from the first to the second. `holds` say which hand has it:
 // { side, from, to, grip(t, turn), digits, way, reach, leave }, the hand in the space of
-// the thing. The fingers may turn about the thing by an angle in degrees that is found
+// the thing, or with `free(t, turn)` instead one that goes its own way as seen from the chest.
+// The fingers may turn about the thing by an angle in degrees that is found
 // here, from zero where `firm` says so, a number of seconds, and seldom by more than
 // `wide`. `way` points back out of the grip as seen from the hand. With `reach` the hand
 // comes from where the pose has it, with `leave` it goes back there. Without, it goes over
-// into the next hold of the same hand. `until` lets the thing follow the hand longer than
+// into the next hold of the same hand, and with `drop` it stops where it let go while the
+// thing goes on. `until` lets the thing follow the hand longer than
 // the hand follows the thing, and `towards` is where the elbow has to be at last, seen
 // from the chest: { elbow, over: [from, to] }. `body(t, entry)` moves head and trunk along and
 // `thing.show(matrix, t)` draws the thing.
@@ -80,6 +82,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   const stands = t => body(t, under(t)), count = Math.ceil((to - from) / STEP) + 1, samples = [], moment = i => from + i * STEP;
   const own = sides.map(side => holds.filter(hold => hold.side === side).sort((a, b) => a.from - b.from));
   for (const list of own) list.forEach((hold, i) => { hold.next = !hold.leave && list[i + 1] || null; if (hold.next) hold.next.before = hold; });
+  const handAt = (hold, local, t, turn) => hold.free ? hold.free(t, turn) : local.spine_03.clone().multiply(hold.grip(t, turn));
   const course = t => {
     let at = null, shares = {};
     for (const [i, leg] of legs.entries()) {
@@ -91,9 +94,13 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     }
     return { at, shares };
   };
+  // The joints at each step, to go back to without a new pose.
+  const joints = human.skeleton.bones.concat(human.root), frozen = [], again = i => { frozen[i].forEach(([p, q, s], k) => { joints[k].position.copy(p); joints[k].quaternion.copy(q); joints[k].scale.copy(s); }); human.root.updateMatrixWorld(true); };
   // Where hands and thing are at even steps, seen from every joint that they ride on.
   for (let i = 0; i < count; i++) {
     human.setPose(stands(moment(i)));
+    human.root.updateMatrixWorld(true);
+    frozen.push(joints.map(({ position, quaternion, scale }) => [position.clone(), quaternion.clone(), scale.clone()]));
     const { at, shares } = course(moment(i)), to = bones.spine_03.matrixWorld.clone().invert();
     samples.push({ shares, local: Object.fromEntries(frames.map(name => [name, bones[name].matrixWorld.clone().invert().multiply(at)])), chest: Object.fromEntries(frames.map(name => [name, to.clone().multiply(bones[name].matrixWorld)])) });
   }
@@ -109,13 +116,13 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   }
   for (let i = 0; i < count; i++) {
     const t = moment(i), { local } = samples[i];
-    human.setPose(stands(t));
+    again(i);
     const hands = {}, options = {};
-    for (const hold of holds) if (t >= (hold.before?.to ?? hold.from) - 2 * STEP && t <= (hold.next?.from ?? hold.to) + 2 * STEP) {
+    for (const hold of holds) if (t >= (hold.before?.to ?? hold.from) - 2 * STEP && t <= (hold.drop ? hold.to + LATE : hold.next?.from ?? hold.to) + 2 * STEP) {
       const tried = [];
       // A look at every third moment is enough for a slow turn.
       if (!(i % 3)) for (const turn of hold.firm !== undefined && t < hold.from + hold.firm ? [0] : TURNS) {
-        const { p, q } = parts(local.spine_03.clone().multiply(hold.grip(t, turn))), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q, (turn / (hold.wide ?? WIDE)) ** 2);
+        const { p, q } = parts(handAt(hold, local, t, turn)), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q, (turn / (hold.wide ?? WIDE)) ** 2);
         tried.push({ turn, cost, elbow: bones.spine_03.worldToLocal(arm.elbow.clone()) });
       }
       options[holds.indexOf(hold)] = tried;
@@ -138,12 +145,12 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     const firm = holds[k].firm === undefined ? null : holds[k].from + holds[k].firm;
     return t => { let sum = 0; for (let j = -4; j <= 4; j++) sum += (5 - Math.abs(j)) * line(t + j / 24); return firm !== null && t < firm + .25 ? sum / 25 * ease(t, firm - .15, firm + .25) : sum / 25; };
   });
-  const gripped = (hold, t) => hold.grip(t, turned[holds.indexOf(hold)](t));
+  const gripped = (hold, t) => (hold.free ?? hold.grip)(t, turned[holds.indexOf(hold)](t));
   samples.forEach(({ hands, options }, i) => {
     const t = moment(i);
-    human.setPose(stands(t));
+    again(i);
     for (const k of Object.keys(options)) {
-      const hold = holds[k], { p, q } = parts(samples[i].local.spine_03.clone().multiply(gripped(hold, t))), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q);
+      const hold = holds[k], { p, q } = parts(hold.free ? gripped(hold, t) : samples[i].local.spine_03.clone().multiply(gripped(hold, t))), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q);
       hands[k] = { elbow: bones.spine_03.worldToLocal(arm.elbow.clone()).toArray(), short: arm.positionError / human.root.scale.x, cost, arm };
     }
     delete samples[i].options;
@@ -162,7 +169,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   };
   const holding = (hold, t, back = 0, digits = hold.digits) => {
     const [a, b, u] = seen(t), k = holds.indexOf(hold), [e, f] = [a.hands[k] ?? b.hands[k], b.hands[k] ?? a.hands[k]], grip = gripped(hold, t).multiply(new Matrix4().makeTranslation(...hold.way.map(x => x * back)));
-    const rides = riding(t).map(([frame, at, w]) => ({ ...specOf(frame, at.multiply(grip)), weight: w })), [first] = rides.slice().sort((x, y) => y.weight - x.weight);
+    const rides = (hold.free ? [['spine_03', new Matrix4(), 1]] : riding(t)).map(([frame, at, w]) => ({ ...specOf(frame, at.multiply(grip)), weight: w })), [first] = rides.slice().sort((x, y) => y.weight - x.weight);
     return { ...first, ...(rides.length > 1 && { rides }), digits: Array.from(digits), weight: 1, fixed: true, ...(e && { elbow: e.elbow.map((x, c) => x + (f.elbow[c] - x) * u) }) };
   };
   // Fingers that let go open a little.
@@ -170,7 +177,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   const loosen = (digits, side, share) => digits.map((x, i) => x + share * (opened[side][i] - x));
   function change(hold, t) {
     const { next, side } = hold, u = clamp((t - hold.to) / (next.from - hold.to)), far = next.lift ?? .03, off = jerk(clamp(1.7 * u)), on = 1 - jerk(clamp(1.7 * u - .7)), open = next.open ?? .35;
-    const old = holding(hold, t, far * off, loosen(hold.digits, side, open * off));
+    const old = holding(hold, hold.drop ? hold.to + LATE * (1 - Math.exp((hold.to - t) / LATE)) : t, far * off, loosen(hold.digits, side, open * off));
     return u <= 0 ? old : { ...holding(next, t, far * on, loosen(next.digits, side, open * on)), weight: Math.max(1e-4, jerk(u)), under: old };
   }
 
@@ -206,7 +213,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     const rides = riding(t);
     let at = null, sum = 0;
     for (const [frame, local, w] of rides) { const here = bones[frame].matrixWorld.clone().multiply(local); sum += w; at = at ? mixed(at, here, w / sum) : here; }
-    const wants = holds.filter(hold => hold.ready && t >= hold.from && t <= (hold.until ?? hold.to)).map(hold => ({ hold, w: Math.min(1, (t - hold.from) / .12, hold.leave || hold.next ? (hold.to - t) / .12 : 1) })).filter(({ w }) => w > 0), all = wants.reduce((s, { w }) => s + w, 0);
+    const wants = holds.filter(hold => hold.grip && hold.ready && t >= hold.from && t <= (hold.until ?? hold.to)).map(hold => ({ hold, w: Math.min(1, (t - hold.from) / .12, hold.leave || hold.next ? (hold.to - t) / .12 : 1) })).filter(({ w }) => w > 0), all = wants.reduce((s, { w }) => s + w, 0);
     let held = null, got = 0;
     for (const { hold, w } of wants) { const here = bones['hand_' + hold.side].matrixWorld.clone().multiply(gripped(hold, t).invert()); got += w; held = held ? mixed(held, here, w / got) : here; }
     return into.copy(held ? mixed(at, held, Math.min(1, all)) : at);
