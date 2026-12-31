@@ -396,7 +396,7 @@ export function sampleViseme(timeline, t) {
   // The tongue comes out between the lips only once they let go.
   if (tongue.dental) tongue.dental *= free;
   // The upper lip makes way for a bite, or f would look like p.
-  const raise = upper * free * flat + .35 * bite;
+  const raise = upper * free * flat + .26 * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .5), bitten = even(bite, .4);
   // Parting the lips takes the jaw along. In a hiss the lower lip parts them alone, or dark
