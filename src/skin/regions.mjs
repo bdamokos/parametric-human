@@ -79,12 +79,12 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
 
 // The nostrils of a base are shallow pits. Real ones lead on into the dark, so their insides get the shade of a deep hole.
 const intoNose = (s, y) => hypot((abs(s) - .027) / .012, (y - .4798) / .01), nostril = (s, y) => smooth(1.4, .55, intoNose(s, y));
-// Where they do lead up into the nose, the rim stays light and all of the skin behind it is dark.
-const openNostril = (s, y) => smooth(1.15, .78, intoNose(s, y)), OPEN = .005;
+// Where they do lead up into the nose, the rim stays light, the skin behind it is dark and the end of the tube darker still.
+const openNostril = (s, y) => smooth(1.15, .8, intoNose(s, y)), upNose = (s, y) => smooth(.9, .55, intoNose(s, y)), OPEN = .005;
 const HOLE = [.15, .085, .075];
 
 // Skin without a feature of its own.
-const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0, hole: 0 };
+const plain = { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0, sun: .02, vessels: 0, shade: 0, hole: 0, deep: 0 };
 
 // Where the UV map of the head is cut from that of the neck: how far a vertex
 // of the head is from the cut, up to `reach` metres.
@@ -227,9 +227,9 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     if (abs(s) < .09 && y > .565 && y < .6) parting.push(new Vector3().fromBufferAttribute(position, i));
     const far = intoNose(s, y);
     if (far < .5) inmost = max(inmost, position.getY(i));
-    else if (far > 1 && far < 1.15) edge = max(edge, position.getY(i));
+    else if (far > .95 && far < 1.15) edge = max(edge, position.getY(i));
   }
-  const holeAt = inmost - edge > OPEN ? openNostril : nostril;
+  const open = inmost - edge > OPEN, holeAt = open ? openNostril : nostril;
   // How far the skin lies from the middle of each eye. It is closest where a lid touches the eye.
   const lidded = rich && uv ? ['eye_l', 'eye_r'].flatMap(name => at.get(name) ?? []).map(eye => {
     let least = Infinity;
@@ -285,6 +285,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
       // The young keep the skin of their base there.
       if (!form.flatLips) {
         r.hole = holeAt(s, y);
+        r.deep = open ? upNose(s, y) : 0;
         for (const k of ['pores', 'oil', 'fuzz', 'thin', 'blush']) r[k] *= 1 - r.hole;
       }
       // The skin of the head runs into that of the neck.
@@ -369,7 +370,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     // Inside a nostril nothing gleams.
     marks.set([r.mole, r.palm, max(form.hollow * max(hollow(i), crease), r.hole)], 3 * i);
     back[4 * i + 3] = r.sun;
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside) * lerp(1, HOLE[c], r.hole);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside) * lerp(1, HOLE[c], r.hole) * (1 - .7 * r.deep);
   }
   return { zone, flow, tone, marks, back };
 }
