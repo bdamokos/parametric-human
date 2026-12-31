@@ -6,7 +6,9 @@ import { Group, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { fitPerson } from 'parametric-human/population/bodies';
+import { planBedTransfer } from 'parametric-human/solvers/bed-transfer';
 import { evaluateCarEntry, fitCarDriver, planCarEntry } from 'parametric-human/solvers/driving';
+import { planSitToStand } from 'parametric-human/solvers';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { headRoom } from '../src/solvers/car-entry.mjs';
@@ -78,4 +80,8 @@ test('refusals say what to change', { skip }, async t => {
   assert.throws(() => footwear.planTransfer(shoe, { seatHeight: .9 }), /Choose a seatHeight from 0\.\d+ to 0\.\d+ m/);
   footwear.setDown(shoe, { position: [1.2, 0, .3] });
   assert.throws(() => footwear.update({ transfer: footwear.planTransfer(shoe), time: 2 }), /Set the shoe down closer to the foot: it is 1\d\d cm away/);
+  assert.throws(() => planSitToStand({ skeleton: human.skeleton, seatHeight: .7 }), /Choose a seatHeight from 0\.\d+ to 0\.\d+ m/);
+  const bed = dimensions => () => planBedTransfer(human, { bed: dimensions });
+  assert.throws(bed({ height: .8 }), /Choose a bed height from 0\.\d+ to 0\.\d+ m/);
+  assert.throws(bed({ width: .7 }), /Choose a bed at least 0\.\d+ m wide and 1\.\d+ m long/);
 });

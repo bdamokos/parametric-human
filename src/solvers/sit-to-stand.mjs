@@ -60,8 +60,10 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance, posit
   // Hands hold the front end of an armrest, the middle joints of the fingers just past the edge.
   const grip = armrestFront === undefined ? undefined : .064 * L, ahead = armrestFront === undefined ? .215 * L : armrestFront - grip;
   if (![x, y, z, yaw, duration, lean, ahead, seatHeight, armrestHeight, armrestWidth].every(Number.isFinite)
-      || duration <= 0 || seatHeight < .38 * L || seatHeight > .72 * L || armrestHeight <= 0 || armrestWidth <= 0 || Math.abs(ahead) > .5 * L || lean < 25 || lean > 60)
+      || duration <= 0 || armrestHeight <= 0 || armrestWidth <= 0 || Math.abs(ahead) > .5 * L || lean < 25 || lean > 60)
     throw RangeError('Invalid chair dimensions, placement, lean or duration');
+  if (seatHeight < .38 * L || seatHeight > .72 * L)
+    throw RangeError(`Choose a seatHeight from ${Math.ceil(38 * L) / 100} to ${Math.floor(72 * L) / 100} m for this person`);
   const origin = new Vector3(x, y, z), facing = face(yaw);
   const point = (x, y, z) => new Vector3(x, y, z).applyQuaternion(facing).add(origin);
   const seat = point(0, seatHeight, -.41 * L);

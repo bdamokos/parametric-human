@@ -211,8 +211,12 @@ export function planBedTransfer(human, options = {}) {
   const roll = motion === 'roll_over', back = motion === 'bed_entry' || roll && from === 'lateral';
   human.setPose({ surfaceY: 0 });
   const rig = rigFor(skeleton), L = rig.legLength;
-  if (surface < .38 * L || surface > .85 * L || width < L || length < 2 * L)
-    throw RangeError('Bed dimensions out of range for this figure');
+  // Both feet reach the floor from the edge, and nobody has to get up from a squat.
+  const [low, high] = [.38, .85].map(share => share * L);
+  if (surface < low || surface > high)
+    throw RangeError(`Choose a bed height from ${Math.ceil(100 * (low + bed.softness)) / 100} to ${Math.floor(100 * (high + bed.softness)) / 100} m for this person, so that both feet reach the floor from its edge`);
+  if (width < L || length < 2 * L)
+    throw RangeError(`Choose a bed at least ${Math.ceil(100 * L) / 100} m wide and ${Math.ceil(200 * L) / 100} m long for this person`);
   const radius = bodyCapsules(human).find(p => p.part === 'pelvis').radius;
   const placedAt = surfaces(human, bed), bottom = (name, keep) => placedAt(name, keep, passes > 1);
   let start = null;
