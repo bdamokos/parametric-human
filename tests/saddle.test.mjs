@@ -3,8 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { HAND_LIMITS, anglesOf, handModel } from '../src/shared/hand-model.mjs';
-import { SADDLE, saddleRoll, saddleTurn, shareRoll } from '../src/shared/saddle.mjs';
+import { HAND_LIMITS, SADDLE, anglesOf, handModel, saddleRoll, saddleTurn, shareRoll } from '../src/shared/hand-model.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = Math.PI / 180, { flex, roll } = HAND_LIMITS.thumb, abduct = [HAND_LIMITS.thumb.abduct[0], 20];

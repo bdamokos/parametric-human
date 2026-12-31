@@ -1,6 +1,6 @@
 import { fitPoppedCollar, poppedCasualCollar, poppedOxfordLeaf, poppedPoloCollar, poppedShirtCollar, readCollar, readCuff, unbuttonedCuff } from './collar-cuff.mjs';
 import { figureStays } from '../shared/stay-solver.mjs';
-import { stiffening } from '../shared/stays.mjs';
+import { stiffening } from '../shared/cloth.mjs';
 import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { tucked } from './shirt-tuck.mjs';
 import { styling } from './styling-hooks.mjs';
