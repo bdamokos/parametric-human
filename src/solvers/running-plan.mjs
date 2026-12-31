@@ -59,7 +59,7 @@ export function runningPlan(options, legLength) {
   const transitionSpeed = Math.sqrt(.5 * G * legLength);
   const fallback = () => ({ speed: Math.min(speed, transitionSpeed) });
   if (speed <= transitionSpeed || distance < 2 * acceleration(transitionSpeed, scale).distance + .45 * legLength) return fallback();
-  for (const key of ['leftFoot', 'rightFoot', 'load', 'carrying', 'standing', 'walker', 'mood', 'pregnancy', 'profile']) {
+  for (const key of ['leftFoot', 'rightFoot', 'load', 'carrying', 'standing', 'walker', 'mood', 'pregnancy', 'profile', 'stairs']) {
     if (options[key] !== undefined) throw new RangeError('Running does not support ' + key);
   }
   if (!resolveGravity(options.gravity).earth) throw new RangeError('Running requires the gravity of the Earth');

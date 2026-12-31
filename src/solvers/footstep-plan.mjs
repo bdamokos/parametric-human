@@ -9,7 +9,7 @@ import { heelGait } from './heel-gait.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 import { moodyGait, readMood, sharedLean, SPINE } from './walking-mood.mjs';
 import { plainSole, readGround, restSole } from './ground.mjs';
-import { findFootholds, lastStep, standingShift, surveyRoute } from './footstep-route.mjs';
+import { EDGE, findFootholds, lastStep, standingShift, surveyRoute } from './footstep-route.mjs';
 import { grownShare, legOf, typicalWalker } from './walker.mjs';
 
 export const degree = Math.PI / 180;
@@ -423,6 +423,17 @@ function lastFeet({ legs, feet, plants, mark }, goal, facing, ground) {
 // A gait with the shares and amounts by which a load or a heel changes it.
 const altered = (gait, by) => by ? Object.fromEntries(Object.entries(gait).map(([key, value]) => [key, value * (by.scale[key] ?? 1) + (by.add[key] ?? 0)])) : gait;
 
+// How to take stairs: as the legs allow, or with both feet on every step. Then
+// one foot goes first all the way: `lead`, or else the stronger one up and the
+// weaker one down, as physiotherapists teach it.
+function readStairs(stairs, weaker) {
+  if (stairs === undefined) return null;
+  const { pattern, lead, ...rest } = typeof stairs === 'string' ? { pattern: stairs } : stairs ?? {}, [unknown] = Object.keys(rest);
+  if (unknown) throw new TypeError(`Unknown ${unknown} in stairs. Use pattern, lead`);
+  if (pattern !== 'step-to' || !(lead === undefined || lead === 'left' || lead === 'right')) throw new RangeError("Expected stairs 'step-to' or { pattern: 'step-to', lead: 'left' or 'right' }");
+  return up => lead ?? (weaker ? up ? other(weaker.side) : weaker.side : 'right');
+}
+
 // Least widths of an adult stance shrink with the legs of a child.
 const girth = (legLength, profile) => {
   const grown = grownShare(profile), small = Math.min(1, legLength / REFERENCE_LEG);
@@ -434,7 +445,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, stepRoom = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities, mood: feeling,
-  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity, heels,
+  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity, heels, stairs,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -508,8 +519,11 @@ export function buildPlan({
   const path = route(points);
   const distance = path.length;
   const heading = distance ? startYaw + delta(path.heading(0) - startYaw) : startYaw;
+  // Which foot takes the edges on this way, if the other one has to join it.
+  const leader = readStairs(stairs, walker.weaker);
+  const rises = leader && ground && distance > 0 && Array.from({ length: 12 }, (_, i) => path.at((i + 1) / 12)).some(p => Math.abs(ground.height(p.x, p.z) - ground.height(origin.x, origin.z)) > EDGE);
   // A small way is one step to any side, or two if a load keeps steps ahead shorter.
-  const micro = distance <= .55 + 1e-8 && points.length <= 2 && !(load && distance > 1.15 * load(distance / 2).maxStep && Math.abs(heading - startYaw) < 35 * degree);
+  const micro = distance <= .55 + 1e-8 && points.length <= 2 && !(load && distance > 1.15 * load(distance / 2).maxStep && Math.abs(heading - startYaw) < 35 * degree) && !(rises && Math.abs(heading - startYaw) < 35 * degree);
   const finish = targetYaw ?? (distance && !micro ? path.heading(1) : startYaw);
   if (!Number.isFinite(finish)) throw RangeError('Invalid target yaw');
   const turn = delta(finish - startYaw);
@@ -581,7 +595,7 @@ export function buildPlan({
   const wary = Math.max(.3, clamp(1.3 * (spared || 0) + 1.2 * caution + clamp((1.3 - walker.strength) / .6)));
   const choose = () => {
     survey = surveyRoute(ground, { distance, legLength, at: s => path.at(clamp(s / distance)) });
-    return findFootholds({ ground, soles, survey, distance: reach, side, preferred, legLength, caution, wary, pace: arriving(distance), maxStep: load && (s => load(s).maxStep), foot: footAt,
+    return findFootholds({ ground, soles, survey, distance: reach, side, preferred, legLength, caution, wary, pace: arriving(distance), maxStep: load && (s => load(s).maxStep), foot: footAt, leader,
       start: ground.height(origin.x, origin.z),
       legs: { left: able('left'), right: able('right') } });
   };
@@ -806,7 +820,7 @@ export function buildPlan({
       meetGround(step, survey, legLength);
     }
     // Both feet on every tread: whoever needs that also takes the time for it.
-    const real = step => Math.abs(step?.ledge ?? 0) > .06;
+    const real = step => Math.abs(step?.ledge ?? 0) > EDGE;
     steps.forEach((step, i) => {
       if (!real(step) && step.edge > .1 && real(steps[i - 1]) && real(steps[i + 1])) steps[i - 1].paired = step.paired = steps[i + 1].paired = true;
     });
@@ -883,6 +897,6 @@ export function buildPlan({
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
   return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: borne, ...bearing && { bearing },
     ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale }, ...loads && { carrying: loads },
-    startFoot: steps[0]?.side ?? null, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
+    startFoot: steps[0]?.side ?? null, ...leader && { stairs: 'step-to' }, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
 }
