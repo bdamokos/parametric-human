@@ -83,10 +83,10 @@ export function createScreenTouch(human, options = {}) {
   if (human.disposed) throw Error('The adult figure has been disposed');
   if (!['left', 'right'].includes(hand)) throw RangeError('Expected left or right hand');
   const gestures = readGestures(options.gestures ?? USUAL[props.kind]), seated = props.stance === 'wheelchair';
-  const { forward = (seated ? .6 : .54), lateral = 0 } = options, base = v(...origin);
-  for (const [name, value] of Object.entries({ yaw, start, gaze, forward, lateral })) if (!Number.isFinite(value)) throw TypeError('Expected a finite touchscreen ' + name);
+  const { forward: asked, lateral = 0 } = options, base = v(...origin);
+  for (const [name, value] of Object.entries({ yaw, start, gaze, forward: asked === undefined ? 1 : asked, lateral })) if (!Number.isFinite(value)) throw TypeError('Expected a finite touchscreen ' + name);
   if (!Number.isFinite(base.lengthSq())) throw TypeError('Expected a finite origin');
-  if (forward <= 0 || start < 0 || gaze < 0 || gaze > 1) throw RangeError('Expected a positive forward distance, a start of at least 0 and gaze in [0, 1]');
+  if (asked <= 0 || start < 0 || gaze < 0 || gaze > 1) throw RangeError('Expected a positive forward distance, a start of at least 0 and gaze in [0, 1]');
 
   const { bones, skeleton } = human, side = hand[0], model = handModel(skeleton, side), k = model.sign, wrist = model.hand;
   const facing = new Quaternion().setFromAxisAngle(Y, yaw), home = facing.clone().invert(), world = p => p.applyQuaternion(facing).add(base);
@@ -94,6 +94,10 @@ export function createScreenTouch(human, options = {}) {
   const joints = { ...fit?.pose.joints }, stands = world(v(fit?.pose.root.x ?? 0, 0, fit?.pose.root.z ?? 0));
   if (seated) for (const s of ['l', 'r']) for (const joint of ['shoulder_', 'elbow_']) delete joints[joint + s];
   const stance = { ...fit?.pose, joints, surfaceY: base.y + (fit?.pose.surfaceY ?? 0), root: { x: stands.x, z: stands.z, yaw } };
+  human.setPose(stance);
+  human.root.updateMatrixWorld(true);
+  // Taller people stand further back, or they would bend down with the face to the glass.
+  const forward = asked ?? (seated ? .6 : Math.max(.54, .47 * (at(bones['upperarm_' + side]).y - base.y)));
   props.root.position.copy(world(v(lateral, 0, forward)));
   props.root.quaternion.copy(facing);
   props.root.updateMatrixWorld(true);
@@ -106,8 +110,6 @@ export function createScreenTouch(human, options = {}) {
   const place = ([a, b]) => centre.clone().addScaledVector(across, (.5 - a) * props.width).addScaledVector(up, (.5 - b) * props.tall);
 
   // A hand that hangs lower than the glass goes round its edge, which takes longer.
-  human.setPose(stance);
-  human.root.updateMatrixWorld(true);
   const lower = height => ease(.5 - height / .2), detour = .4 * lower(at(wrist).sub(centre).dot(normal)), reaching = .95 + detour, returning = .9 + detour;
   // The clock. A finger takes longer to a place further away (Fitts 1954).
   const touches = [];

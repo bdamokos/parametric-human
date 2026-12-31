@@ -80,7 +80,7 @@ for (const family of ['female', 'male']) test(family + ' taps and swipes on tick
   props.dispose();
 });
 
-// Keys that are too low for the tall, and hands of the short that come up through the edge of a screen that lies back.
+// Keys that are too low for the tall, who bend down until the face is at the glass, and hands of the short that come up through the edge of a screen that lies back.
 for (const [family, stature, kind, tilt, hand] of [['female', 1.5, 'ticket', 60, 'left'], ['male', 1.98, 'ticket', 0, 'right']]) test(`somebody of ${stature} m works a machine of the usual height`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const base = await loadHuman(join(folder, family + '_base.glb')), { recipe } = fitPerson(base, { sex: family, dimensions: { stature, bmi: 23 } });
   const human = assembleHuman(base, { ...recipe, wardrobe: clothes[family] }), helpers = createHelperDriver(human);
@@ -93,11 +93,13 @@ for (const [family, stature, kind, tilt, hand] of [['female', 1.5, 'ticket', 60,
   }
   for (let i = 0, was; i * .05 < motion.duration; i++) {
     const time = i * .05;
-    const { arm } = motion.sample(time);
+    const { arm, normal } = motion.sample(time);
     helpers();
     human.root.updateMatrixWorld(true);
     const { deepest, where } = i % 2 ? { deepest: 0 } : buried(human.lod[0].filter(mesh => mesh.visible && mesh.isSkinnedMesh), props.solids), now = at(wrist), speed = was ? now.distanceTo(was) / .05 : 0;
     assert.ok(deepest < .006, `${where}, ${(1e3 * deepest).toFixed(0)} mm deep at ${time.toFixed(2)}`);
+    const face = at(human.bones.head).sub(at(props.screen)).dot(normal);
+    assert.ok(face > .2, `the head comes within ${(1e2 * face).toFixed(0)} cm of the glass at ${time.toFixed(2)}`);
     assert.ok(speed < 4 && !(arm?.elbowFlex > 2.4), `the hand moves at ${speed.toFixed(1)} m/s with the elbow bent by ${arm?.elbowFlex.toFixed(2)} at ${time.toFixed(2)}`);
     was = now;
   }

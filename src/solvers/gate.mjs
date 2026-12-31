@@ -137,16 +137,20 @@ export function createGateTap(human, options = {}) {
   const through = pause ? null : planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: floor(after), load: slow });
   // The hand comes to the reader when the hips are `ahead` arms before it.
   // The free arm keeps to the body between the cabinets, more so when it is on the side of the reader.
-  const between = (enter, exit) => ({ time }) => ({ armTuck: { left: 0, right: 0, [hand === 'left' ? 'right' : 'left']: (hand === side ? .6 : 1.3) * ease((time - enter) / .5) * (1 - ease((time - exit) / .5)) } });
+  // The other one does as well once it has let go of the reader.
+  const between = (enter, exit, leave) => ({ time }) => {
+    const out = 1 - ease((time - exit) / .5);
+    return { armTuck: { [free]: (hand === side ? .6 : 1.3) * ease((time - enter) / .5) * out, [hand]: .6 * ease((time - leave) / .5) * out } };
+  };
   function pass(ahead, hold) {
     if (through) {
       const touch = passing(through, -ahead * arm);
-      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, inside: [passing(through, -.75), passing(through, 1.7)], tuck: between(passing(through, -.75), passing(through, 1.5)), clear: passing(through, props.wings + .55) };
+      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, inside: [passing(through, -.75), passing(through, 1.7)], tuck: between(passing(through, -.75), passing(through, 1.5), touch + hold), clear: passing(through, props.wings + .55) };
     }
     const stop = floor(-ahead * arm), first = planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: stop });
     const second = planFootsteps({ ...common, seed: seed + 1, startPos: stop, targetPos: floor(after), leftFoot: first.feet.left, rightFoot: first.feet.right });
     const touch = first.duration + .12, onward = first.duration + pause + hold + .28;
-    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, inside: [passing(first, -.75), onward + passing(second, 1.7)], tuck: between(passing(first, -.75), onward + passing(second, 1.5)), clear: onward + passing(second, props.wings + .55) };
+    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, inside: [passing(first, -.75), onward + passing(second, 1.7)], tuck: between(passing(first, -.75), onward + passing(second, 1.5), touch + pause + hold), clear: onward + passing(second, props.wings + .55) };
   }
   const spanOf = ({ touch, leave }) => ({ start: touch - THERE - AHEAD, end: leave + ASIDE + BACK, fadeIn: THERE, fadeOut: BACK });
   const helping = (effort, course) => [

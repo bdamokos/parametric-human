@@ -59,4 +59,4 @@ Points on the screen run from 0 to 1, from the left and from the top. The tip of
 | `height`, `size` | Middle of the screen above the floor and its width and height, in metres |
 | `texture` | A texture for the screen in place of the drawn one |
 
-Set the distance from the feet or the chair with `forward` and `lateral` in `createScreenTouch`. The machine stands at `origin` and `yaw` turns it with the person. A gesture out of reach raises a `RangeError`. The time between two touches grows with the distance and shrinks with the size of a key. Give a gesture `seconds` to set how long the finger stays down.
+Set the distance from the feet or the chair with `forward` and `lateral` in `createScreenTouch`. Taller people stand further back if you leave out `forward`. The machine stands at `origin` and `yaw` turns it with the person. A gesture out of reach raises a `RangeError`. The time between two touches grows with the distance and shrinks with the size of a key. Give a gesture `seconds` to set how long the finger stays down.

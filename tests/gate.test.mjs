@@ -54,8 +54,8 @@ for (const family of ['female', 'male']) test(family + ' taps on the way through
     if (!pause) for (const time of [reach - .05, touch, (touch + leave) / 2, leave + .2, swing + .02]) {
       show(time);
       const now = places(human), then = bare(time), free = time < reach || time > swing;
-      // The free arm is tucked in between the cabinets, and the fingers keep hold of the device.
-      const tucked = new RegExp('^(upperarm|lowerarm|hand)_' + (hand === 'left' ? 'r' : 'l'));
+      // Between the cabinets the arms are tucked in, the one with the device after the tap. The fingers keep hold of the device.
+      const tucked = new RegExp('^(upperarm|lowerarm|hand)_' + (time > leave ? '[lr]' : hand === 'left' ? 'r' : 'l'));
       for (const name of Object.keys(now)) if (free ? !tucked.test(name) && !/^(index|thumb|middle|head)/.test(name) : /^(foot|ball)_/.test(name) && !/turn/.test(name) && !(name.startsWith('ball')))
         assert.ok(new Vector3(...then[name].toArray?.() ?? then[name]).distanceTo(new Vector3(...now[name].toArray?.() ?? now[name])) < 1e-3, `${label}: ${name} leaves the walk at ${time}`);
     }
@@ -83,15 +83,15 @@ for (const family of ['female', 'male']) test(family + ' taps on the way through
   props.dispose();
 });
 
-// Arms of the broad that go through the cabinets, and readers that are too low for the tall.
-for (const [family, stature, bmi, mode, hand] of [['female', 1.55, 35, 'phone', 'left'], ['male', 1.98, 23, 'phone', 'right']]) test(`somebody of ${stature} m and ${bmi} kg/m² taps on the way through`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
+// Arms of the broad that go through the cabinets, readers that are too low for the tall, and a hand that swings into the cabinet after the tap.
+for (const [family, stature, bmi, mode, hand, side = 'right'] of [['female', 1.55, 35, 'phone', 'left'], ['male', 1.98, 23, 'phone', 'right'], ['female', 1.82, 22, 'phone', 'right', 'left']]) test(`somebody of ${stature} m and ${bmi} kg/m² taps on the way through`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const base = await loadHuman(join(folder, family + '_base.glb')), { recipe } = fitPerson(base, { sex: family, dimensions: { stature, bmi } });
   const human = assembleHuman(base, { ...recipe, wardrobe: clothes[family] }), helpers = createHelperDriver(human);
   t.after(() => human.dispose());
-  const props = createGateProps({ mode, side: 'right', height: .95 }), motion = createGateTap(human, { props, hand }), { reach, touch, leave, pass } = motion.events;
+  const props = createGateProps({ mode, side, height: .95 }), motion = createGateTap(human, { props, hand }), { reach, touch, leave, pass } = motion.events;
   t.after(() => motion.dispose());
   for (const u of [0, .5, 1]) assert.ok(motion.sample(touch + u * (leave - touch)).contact, `the ${mode} leaves the reader`);
-  for (let time = reach; time < pass + .3; time += .12) {
+  for (let time = reach; time < pass + .3; time += time > leave ? .06 : .12) {
     motion.sample(time);
     helpers();
     human.root.updateMatrixWorld(true);
