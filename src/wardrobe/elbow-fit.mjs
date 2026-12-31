@@ -1,7 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
 import { finish, incomplete, poseGrid } from '../shared/pose-grid.mjs';
-import { clothTurn, forearmTwists } from '../shared/forearm-twist.mjs';
+import { clothTurn, forearmTwists } from '../shared/helpers.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
 import { foldRelaxation } from './fold-relax.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';

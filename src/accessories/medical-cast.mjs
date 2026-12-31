@@ -7,8 +7,7 @@
 // knuckles at the back, the thumb free at its base, the wrist a little extended.
 import { BufferAttribute, BufferGeometry, Color, MathUtils, Quaternion, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
-import { wristCarrier } from '../shared/forearm-twist.mjs';
-import { createHelperDriver } from '../shared/helpers.mjs';
+import { createHelperDriver, wristCarrier } from '../shared/helpers.mjs';
 import { clamp, fittedSkin, lerp, mod, noise, reliefTile, step, surface, wear, worn } from './medical-kit.mjs';
 
 const { abs, atan2, ceil, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math, tau = 2 * PI;

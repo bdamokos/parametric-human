@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { rigFigure, writeVRM } from 'parametric-human/export/formats';
 import { bakePerson } from '../src/crowd/index.mjs';
 import { assembleHuman } from '../src/index.mjs';
-import { clothTurn, forearmTwists } from '../src/shared/forearm-twist.mjs';
+import { clothTurn, forearmTwists } from '../src/shared/helpers.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = Math.PI / 180, world = bone => bone.getWorldQuaternion(new Quaternion());

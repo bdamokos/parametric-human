@@ -1,7 +1,7 @@
 // A wrist splint: a padded sleeve with a stay in the palm, an opening for the
 // thumb and straps over the back.
 import { Matrix4 } from 'three';
-import { wristCarrier } from '../shared/forearm-twist.mjs';
+import { wristCarrier } from '../shared/helpers.mjs';
 import { lerp, smooth, tau, vec } from './field.mjs';
 import { fabrics } from './fabrics.mjs';
 import { covering, createPress, gathers, over, ring, strap, wrapAngle } from './laying.mjs';

@@ -1,6 +1,6 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
-import { wristCarrier } from '../shared/forearm-twist.mjs';
+import { wristCarrier } from '../shared/helpers.mjs';
 
 // A cuff is wider than the wrist in it. It drops until its upper side lies on
 // the wrist, and hangs open below. A hanging arm wears it evenly all round.

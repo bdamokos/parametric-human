@@ -1,7 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { isFitted } from './cut.mjs';
-import { clothTurn, forearmTwists } from '../shared/forearm-twist.mjs';
+import { clothTurn, forearmTwists } from '../shared/helpers.mjs';
 import { shaftRoll } from '../shared/arm-shaft.mjs';
 import { armTest, castWrists } from './patterns.mjs';
 import { jersey } from './foundation.mjs';

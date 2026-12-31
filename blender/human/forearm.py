@@ -1,7 +1,7 @@
 """The skin of a forearm turns with the palm: not at the elbow, nearly all of it at the wrist.
 
 Three joints at the elbow share it out. Each has its station along the forearm and its
-share of the turn in contract.json, and src/shared/forearm-twist.mjs turns them. The
+share of the turn in contract.json, and src/shared/helpers.mjs turns them. The
 forearm's own joint keeps its place and its meaning but carries no skin.
 """
 import json
@@ -33,7 +33,7 @@ def skin(run):
 
 
 def cloth(run):
-    """The same for a sleeve, as clothTurn in src/shared/forearm-twist.mjs. It keeps
+    """The same for a sleeve, as clothTurn in src/shared/helpers.mjs. It keeps
     to the hinge where the elbow folds it."""
     at = list(STATIONS.values())
     t = np.clip(run/at[2], 0, 1)

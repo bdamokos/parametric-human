@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { forearmTwists } from '../../src/shared/forearm-twist.mjs';
+import { forearmTwists } from '../../src/shared/helpers.mjs';
 
 // Catches a sleeve or a wrist left on the forearm's own joint, which would stay still while the palm turns.
 export function sleevesTurn(figure) {
