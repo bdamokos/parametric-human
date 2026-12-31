@@ -109,7 +109,7 @@ const sole = { depth: .026, breast: .34 };
 
 export const boots = {
   work_boot: pattern({
-    foam: .0014, leather: { depth: .0028, width: 1.05, ridge: .0014 },
+    firm: true, foam: .0014, leather: { depth: .0028, width: 1.05, ridge: .0014 },
     weave: 'leather', color: '#b47a3a', trim: '#4a2e1f', sole: '#2b2521', rubber: '#1b1a1a', welt: '#c98d4c', thread: .8, contrast: .95,
     toe: .86, toeExtension: .007, length: .018, ease: .016, waist: .002, spring: .011, ...sole, lug: .0015,
     heel: .014, narrow: .97,

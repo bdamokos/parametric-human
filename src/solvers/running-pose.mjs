@@ -1,6 +1,5 @@
 import { Vector3 } from 'three';
 import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { track, mix } from './motion-track.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, carryArm, face, legGeometry, poseLeg, rigFor, rotation, setWorld } from './locomotion-rig.mjs';
@@ -80,7 +79,7 @@ function footTrack(plan, side) {
     } else if (Number.isFinite(step.takeoff) && step.takeoff > step.land) {
       pitch = stancePitch(step.strike, step.push, (time - step.land) / (step.takeoff - step.land), step.profile?.run ?? 0);
     }
-    const toeBend = pitch < 0 ? toesUnder(-pitch) * toeShare : 0;
+    const toeBend = pitch < 0 ? leg.toes(-pitch) * toeShare : 0;
     const ankle = ankleOf(leg, plant, pitch, toeBend, plan.height + clearance);
     return { side, plant, yaw: plant.yaw, pitch, toeBend, ankle, clearance, swing, progress, knee, run,
       planted: swing === null, patch: swing !== null ? null : pitch > 0 ? 'heel' : pitch < 0 ? 'ball' : 'flat' };

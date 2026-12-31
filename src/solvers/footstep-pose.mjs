@@ -15,7 +15,6 @@ import { mixGait } from './walking-profile.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { heelsOf } from '../shared/heels.mjs';
 import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
@@ -299,7 +298,7 @@ function footAt(rig, plan, phase, side) {
       lift = plan.legLength * (.05 - .035 * heel) * Math.sin(Math.PI * swing ** 1.5) ** 2;
     }
   }
-  if (pitch < 0) toeBend = toesUnder(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .62) + (step.strike < 0 ? smooth((swing - .7) / .3) : 0));
+  if (pitch < 0) toeBend = leg.toes(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .62) + (step.strike < 0 ? smooth((swing - .7) / .3) : 0));
   let height, forward;
   if (leg.sole) {
     ({ height, forward } = leg.sole(pitch, toeBend));
