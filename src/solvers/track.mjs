@@ -10,8 +10,8 @@ import { DEG, smoothstep } from './vectors.mjs';
 import { handsOf, peekAt, shiftAt, stepAt, swayAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
-export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes, heels }) => ({
-  legLength, profile, variability, walker, stanceWidth, stepWidth, heels,
+export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes, heels, carrying }) => ({
+  legLength, profile, variability, walker, stanceWidth, stepWidth, heels, carrying,
   // The group takes degrees. Walks keep one separate outward angle in
   // radians, so the next walk starts with the foot's true heading.
   ...toes && { toeOut: { left: toes.left * DEG, right: toes.right * DEG } },

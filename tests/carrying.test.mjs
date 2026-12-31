@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
+import { createMeetingActor, describeWalker, evaluateLocomotionPose, groundStairs, measureOutline, planFootsteps, planPassing } from 'parametric-human/solvers';
 import { carriedLoad, evaluateCarrying, planCarrying } from 'parametric-human/solvers/carrying';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -217,5 +217,24 @@ test('a box stays level before the chest, in both palms', async () => {
     }
     assert.ok(new Vector3(0, 1, 0).applyQuaternion(box.quaternion).y > .9999, 'the box tips');
   }
+  human.dispose();
+});
+
+test('somebody who meets others walks under the bags they wear', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { bones } = human, outline = measureOutline(human);
+  const pass = loads => {
+    const people = ['start', 'end'].map((from, i) => ({ ...describeWalker(human, outline, { seed: 4 + i, ...!i && loads && { loads } }), from }));
+    const { people: tracks } = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 12 }], width: 3 }), [track] = tracks, draw = createMeetingActor(human, track, { people: tracks }), { start, plan } = track.walks.findLast(({ start }) => start > -Infinity);
+    const lean = Array.from({ length: 40 }, (_, i) => {
+      draw(start + plan.duration * (.4 + .2 * i / 40));
+      const up = at(bones.neck_01).sub(at(bones.pelvis));
+      return Math.atan2(up.z, up.y) * deg;
+    }).reduce((sum, v) => sum + v / 40, 0);
+    return { lean, step: tracks.map(({ walks }) => Math.max(...walks.map(({ plan }) => plan.preferred ?? 0))) };
+  };
+  const free = pass(), laden = pass({ as: 'backpack', share: .3 });
+  assert.ok(laden.lean - free.lean > 6, `the trunk leans ${laden.lean - free.lean} degrees more under a heavy pack`);
+  assert.ok(laden.step[0] < .99 * free.step[0] && laden.step[1] === free.step[1], 'steps under the pack, and of the other one: ' + [laden.step, free.step]);
+  assert.throws(() => describeWalker(human, outline, { loads: { as: 'hand', share: .1 } }), /worn/);
   human.dispose();
 });
