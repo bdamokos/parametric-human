@@ -77,6 +77,8 @@ seated.dispose();
 - `bears: true` marks what somebody sits on. Cloth is held there between body and object. With such a solid and no `seat` there is no other seat. `chairSolids({ x, z, yaw, height, wide, deep, thick, back })` lists a chair in this way.
 - `comes: [0, .6, 0]` keeps a thing so far from its place until somebody sits, and then moves it there, all for the cloth alone. `deskSolids` does so: who stands before the chair stands where the desk will be, and a board that comes from above presses a loose skirt down on the lap. Show the desk once the figure sits.
 - `part: 'frame'` puts a solid in the axes of something that moves. `where(seconds)` then returns `{ frame: { position, quaternion } }`, and cloth that lies on it goes along.
+- Round the edges of the chair that you draw by about 1 cm. Sharp ones can show as a thin line where cloth bends over them.
+- Leave room for the lap: a desk that presses on the legs pushes the cloth into folds along its edge.
 
 ## Work at a desk
 
