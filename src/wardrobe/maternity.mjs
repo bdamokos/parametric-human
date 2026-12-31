@@ -85,9 +85,10 @@ function domed(raw, rows) {
  * `ease` is its distance from the skin. Below the apex it comes back in by `fall`
  * metres per metre: little for a skirt, a lot for trousers. With `over` the cloth
  * lies on these meshes instead of the skin, and `around` is the share of it that
- * the back gets as well.
+ * the back gets as well. `fitted` cloth was cut to the hips already, so that only
+ * the front makes room.
  */
-export function bump(figure, { ease, fall, over, around = 0 }) {
+export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
   const belly = form(figure);
   if (!belly) return null;
   const shape = over ? { ...belly, raw: new Float64Array(belly.raw.length), cuts: new Map() } : belly;
@@ -117,8 +118,8 @@ export function bump(figure, { ease, fall, over, around = 0 }) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
       const ahead = max(around, smoothstep(cos(a), -.35, .15));
       if (!ahead || r < 1e-6 || p.y >= top) return p;
-      const hold = support(a, p.y), out = ease => {
-        const over = (r - lift - hold - ease * share) / .004;
+      const front = fitted ? smoothstep(cos(a), .1, .6) : 1, hold = lerp(radius(raw, a, p.y) - .004, support(a, p.y), front), out = ease => {
+        const over = (r - lift - hold - ease * share * front) / .004;
         return .004 * (over > 30 ? 0 : over < -30 ? -over : log1p(exp(-abs(over))) + max(0, -over));
       };
       // Over the ribs the room runs out into the cut of the garment itself, but

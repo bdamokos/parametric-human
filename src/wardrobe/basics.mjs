@@ -265,8 +265,8 @@ function top(full, jacket = false) {
     // Over a bump the hem hangs down over the waistband, most of all in front.
     const longer = p => .45 + .55 * ahead(figure, p);
     const drop = jacket || worn === 'none' ? 0 : hemDrop(figure) * (low ? 1.2 : 2.5), edge = p => hem - (low ? low(p) : 0);
-    // A band below the bump has its button and fly there, one over it is flat.
-    const hangs = drop && Object.assign(p => Math.min(1, hemDrop(figure) / .035) * longer(p) * (1 - MathUtils.smoothstep(p.y - edge(p), .01, .06)), { over: p => low ? .021 + .017 * MathUtils.smoothstep(p.y - edge(p), -.032, -.004) : .013 });
+    // In front a band below the bump has its button and fly, one over it is flat. At the hips the hem lies close.
+    const hangs = drop && Object.assign(p => Math.min(1, hemDrop(figure) / .035) * longer(p) * (1 - MathUtils.smoothstep(p.y - edge(p), .01, .06)), { over: p => MathUtils.lerp(.004, low ? .021 + .017 * MathUtils.smoothstep(p.y - edge(p), -.032, -.004) : .013, ahead(figure, p)) });
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
     // chest meet in an uneven line. Cut it round the whole arm instead. The skin
     // in there runs along the arm, a few millimetres outside of that cut: count
