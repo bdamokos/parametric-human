@@ -323,13 +323,13 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     bendAll(bends);
   }
   // The cut of these trousers for both legs raised and bent alike, with the
-  // blend of every joint. The live cloth stays as it is. Loose cloth stands off crossed
-  // legs, each bent in its own way, and is drawn down to the seat a long way below the
-  // hip of the upper one. What lies on it has to know.
+  // blend of every joint. The live cloth stays as it is. Loose cloth is drawn down to the
+  // seat a long way below the hip of a crossed leg, and what lies on it has to know. With
+  // an ankle on the other knee, it stands off legs that are each bent in their own way.
   lapShapes.set(mesh, (raise, knee, blends, lean) => {
     const live = position.array.slice(), was = [active, settled, raised], a = raise * MathUtils.DEG2RAD, legs = seat && spec.ease > .03 && bendsOf(blends, lean);
     position.array.set(rest);
-    if (legs && max(...legs.aside) > .25) {
+    if (legs && max(legs.thighs[0].x, -legs.thighs[1].x) > .25) {
       tighten(legs.flex);
       bendAll(legs);
     } else {
@@ -339,6 +339,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
       skin.pose(null, blends);
       fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), knees, framesOf(null, blends));
       press(Array(2).fill(smoothstep(raise, ...RAMP)));
+      if (legs) seat.settle(legs);
     }
     const shape = position.array.slice();
     position.array.set(live);

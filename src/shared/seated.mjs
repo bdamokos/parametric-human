@@ -503,11 +503,12 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
-    const worn = twice && skirt && (yield* skirt().along(at));
-    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn: !trousers && worn });
+    // A tunic lies close to its legs where an ankle is on the other knee, and a coat goes
+    // round it on each of them.
+    const worn = twice && skirt && (yield* skirt().along(at)), near = trousers && one > 3;
+    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn: !near && worn });
     yield;
-    // A tunic lies close to its legs, and a coat goes round it on each of them.
-    const bent = worn && trousers ? seatedExtras.thickened(legs, set, worn) : legs;
+    const bent = worn && near ? seatedExtras.thickened(legs, set, worn) : legs;
     const sat = twice ? seatedExtras.beneath(raise, wayOf(one)) : raise, load = twice ? [sides[1 - one % 2], new RegExp('pelvis|thigh_' + sides[1 - one % 2])] : [];
     const scene = { ...pull(sat, lean, yaw), seat: !microgravity && (one === undefined || twice) ? seatFor(bent, set, sat, flex, lean, ...load) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
