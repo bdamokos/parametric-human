@@ -34,6 +34,26 @@ The hand follows the opposite foot until the lead tightens. The other arm swings
 
 The 25 points of `frame.line` run from the loop to the collar. The default collar slows as the lead goes taut. If you animate the collar beyond reach, `extension` gives the extra metres needed to reach it. `slack` gives unused line when the sag reaches the ground.
 
+### A dog that lunges
+
+```js
+import { createLeashWalk } from 'parametric-human/solvers/leash-walk';
+
+const outing = createLeashWalk(human, { side: 'left', targetPos: { x: 0, z: 7 }, pulls: [{ at: 2.4, force: { x: 0, z: 200 } }] });
+const lead = createDogLeash(outing);
+scene.add(lead.group);
+function walkLively(seconds) {
+  const frame = outing.sample(seconds);
+  lead.update(frame);
+  helpers();
+  return frame.tension;
+}
+```
+
+Each of the `pulls` has a second `at` which it begins, a peak `force` in newtons, with x to the left of the walker and z ahead, and the `seconds` it lasts (0.45). The lead goes taut and draws the arm straight, and the shoulder and the chest go with it. The next steps land where they hold the body, as after a [shove](recovery.md). The eyes find the dog 0.13 s after the pull begins. From 0.3 s the person bends the arm again and leans back. Without `pulls`, one of 125 N comes ahead. Forces go up to 450 N, and a pull that nobody of this weight could hold on their feet raises a `RangeError`. How much that is depends on the direction and on the moment of the stride. Hard pulls to the side of the lead can fail from 125 N on. Try `at` 0.2 s earlier or later. `frame` has the `tension` in newtons, `taut` from 0 to 1, the `feet` and everything that `createDogLeash` needs. In between, the person glances at the dog every few seconds, which `glances: false` turns off.
+
+In 20 owners on their usual walks, half had a pull of 125 N or more, and the hardest reached 412.5 N at 2870 N/s ([Peebles et al. 2026](https://doi.org/10.1007/s10439-025-03954-1)). A half sine of 0.45 s rises that fast. The time from one step to the next varied more with a dog than without one. The model takes a variation of 2.2% in place of 1%. A model of the spine advises leaning back rather than forwards against a pull ([lumbar loads of leash pulls, 2026](https://doi.org/10.3390/biomechanics6020057)). The times at which eyes and arms answer are modelled.
+
 ## Lift and carry
 
 ```js
@@ -53,6 +73,25 @@ function liftBox(seconds) {
 The person starts in a squat with both palms against the box. To put a bench underneath, sample time zero and set its top to `frame.center.y - lift.size.y / 2`. Both feet stay planted as the legs straighten. After `lift.liftDuration` seconds the person can walk straight ahead. `lift.duration` includes the walk. The phases are `brace`, `lift` and `carry`.
 
 Set `position: { x, z }`, `yaw` in radians, `mass` from 0 to 20 kg, `distance` in metres (default 0), `speed` in m/s and `liftDuration` in seconds (at least 0.8). A heavier load draws the shoulders back and slows the default lift and walk. For hip-to-ankle length L the box accepts `width` 0.36–0.68 L, `height` 0.18–0.44 L and `depth` 0.23–0.42 L, all supplied in metres. The defaults are 0.51, 0.31 and 0.34 L. The walk is that of [any box in front of the body](carrying.md).
+
+### Tired, or with a straight back
+
+`fatigue: 0`, the default, is the lift that people are taught: deep knees and a back that stays nearly straight. At 1 it is the one of tired people. They bend the knees and hips less and the lower back more, and raise the hips before the trunk. The box starts in the same place, so you can put the two side by side.
+
+```js
+const tired = planBoxLift({ skeleton, mass: 12, fatigue: 1 });
+const { back } = evaluateBoxLift(skeleton, tired, .3 * tired.liftDuration);
+// { flexion: 59, share: 0.98, moment: 175, compression: 3000 }
+```
+
+`back.flexion` is the bend between pelvis and chest in degrees and `back.share` that bend as a share of the 60° that the model allows. `back.moment` is what the upper body and the box weigh about the lowest lumbar disc, in N·m, and `back.compression` the force on that disc in newtons, for back muscles that pull 6 cm behind it. Both hold for a slow lift. The lifting equation of NIOSH keeps the compression below 3400 N.
+
+| Bend of the lower back, share of its range | Model | Measured |
+|---|---|---|
+| Start of a session, `fatigue: 0.6` | 70% | 72% in the first minute |
+| Tired, `fatigue: 1` | 98% | 98% in the last minute |
+
+The measurements are those of Boocock and others (2019), of men who lifted a 13 kg box ten times a minute until they were exhausted, as quoted in a [narrative review of repetitive deadlifts](https://stacks.cdc.gov/view/cdc/123816). In two of the studies that it covers, tired people went from a squat towards a stoop, and in one of these their hips and lower back moved further out of step. In a third study, people who began with a stoop went towards a squat.
 
 ## Cycle
 

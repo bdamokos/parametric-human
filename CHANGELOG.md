@@ -13,6 +13,12 @@ Everyday life:
 - A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
 - A hand on the belly of somebody who [lies on the back](docs/lying.md) rests on the clothes, and its fingers do not sink into them.
 - The straps of a backpack go round the arms, not through them, while somebody [puts it on](docs/habits.md).
+- Adults [tap a card, phone or watch on a ticket gate](docs/gates-and-screens.md) while they walk through, without a break in their stride, and [tap and swipe on the touchscreen](docs/gates-and-screens.md#touchscreens) of a ticket or cash machine, standing or from a wheelchair (`createGateTap`, `createScreenTouch`).
+- [A dog that lunges](docs/activities.md#a-dog-that-lunges) pulls the arm straight and the shoulder with it. The person catches the pull with a step, looks at the dog and leans back (`createLeashWalk`).
+- [A case on two wheels](docs/luggage.md) follows the hand, rocks on rough ground and swings its grip against the arm (`createCasePull`).
+- [Heavy doors](docs/doors.md#heavy-doors) by the mass of the leaf and the size of the closer: the hand pushes down and forwards or pulls up and back, and the body leans into a push and hangs back from a pull on staggered feet (`planDoorForce`).
+- Hands come to a [door](docs/doors.md) and leave it without fingers in the leaf.
+- [A shopping trolley](docs/pushing.md#a-shopping-trolley) to push, with groceries (`createShoppingTrolley`), and [the stoop of tired people](docs/activities.md#tired-or-with-a-straight-back) who lift a box, with the load on the lower back (`planBoxLift`: `fatigue`).
 
 Walking and movement:
 
@@ -24,9 +30,13 @@ Walking and movement:
 - Somebody who has fallen or lies on the floor [gets up](docs/get-up.md): over a side, on the hands and knees, one foot ahead, a hand on that knee and to a stand, away from walls, at the pace of their age, and walks on from there (`planGetUp`, `evaluateGetUp`, `parametric-human/solvers/get-up`).
 - Crouching, stooping and kneeling with a pregnancy: the feet stand wider, the knees go beside the belly and the trunk bends less. Before, both thighs went through the belly.
 - A pregnant walker sways further from side to side, as measured, and no longer swings the legs further than without a pregnancy.
+- The steps with which a standing passenger catches a hard brake are planned in less than half the time.
 
 Clothes and accessories:
 
+- [A sari, a kimono, an abaya, a kilt and a cape for wheelchair users](docs/world-dress.md) for adults, each to load on its own. Wide sleeves, the end of the sari and the cape hang loose and lie over the arms and the lap in every pose. The `turban` can be tied as a `dumalla`, `patiala` or `safa`, and the `easy_jacket` can close with magnets.
+- Leggings and tights reach up behind the hem of a top. A strip of bare skin showed below `basic_top` and `long_sleeve`.
+- The lower part of a `kurta` hangs out below a closed coat, a blazer or a peacoat for example.
 - With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.
 - The two bands of a cardigan meet, the zip of a jacket runs in one line from chest to hem, and the collar of a lab coat stays on the neck of somebody who leans.
 - Scarves, pins, glasses chains and splints lie on a lab coat, and it soaks in the rain.
@@ -39,16 +49,19 @@ Clothes and accessories:
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
 - Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
+- Tights and leggings keep the skin covered at the waistband of somebody who sits, behind the knee after they get up, and under a skirt on one knee or on the floor.
+- The elastic edges of stockings and leggings run straight across the leg, all round, also on a low seat, in a squat and on one knee.
+- A tunic keeps loose trousers in at the hip that crossed legs raise.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 - A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
 - The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
-- A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders.
+- A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders and round the nape without a kink, and its sleeves stay joined to its body when the arms go up.
 - The tails of an open coat part at the vent on somebody who sits or kneels on the floor, and fall flat instead of standing up in points.
 - The strap of a badge lies hidden under the collar of a lab coat, a ribbon collar lies on the neck instead of standing off it, and the strap of a backpack hangs straight at the hand that holds it.
+- A bag at the hip, large or small, hangs behind it during a walk, clear of the swinging hands, and goes there and back without a jump.
 - The ends of a scarf swing on the full figure that takes the place of a double in a [crowd](docs/crowd.md#walk-up-to-somebody).
 - Under an open coat the shirt reaches up to the edges of the fronts when seen from the side. A dark strip of lining showed there.
 - The hem of a top stays beneath a pregnant belly in a crouch or a kneel. Before, it came out through the front, inside out.
-- Closed shoes have round toes, and the saddle of the penny loafer goes down into its welt.
 
 Skin, faces and bodies:
 
@@ -58,6 +71,8 @@ Skin, faces and bodies:
 
 Changes to existing calls:
 
+- `planStanding` folds the arms and clasps the hands with the left one on top about as often as with the right, so the same seed can give the other one.
+- `restlessness` also sets how often people in a [queue](docs/meeting.md) shift their hips. The default stays the same.
 - `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
 - Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
 - With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.

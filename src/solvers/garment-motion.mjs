@@ -280,6 +280,7 @@ export function createGarmentMotion(figure, { weather, gravity = figure?.gravity
     // Halfway through the action the fronts no longer overlap.
     if (!stands) yield* layers.settling(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
     if (frame.microgravity) for (const { mesh, bare } of pieces) if (mesh.visible && bare) exposed.push(bare.both());
+    state.laidOver(level);
     state.pockets?.show(level);
     state.swing?.(seconds, settle);
     fresh = false;

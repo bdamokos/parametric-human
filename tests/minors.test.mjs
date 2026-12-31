@@ -52,6 +52,7 @@ import { createTerrainStance, createTerrainWalk } from 'parametric-human/solvers
 import { adaptive } from 'parametric-human/wardrobe/adaptive';
 import { cultural } from 'parametric-human/wardrobe/cultural';
 import { wardrobeVariety } from 'parametric-human/wardrobe/variety';
+import { world } from 'parametric-human/wardrobe/world';
 import { headwraps } from 'parametric-human/accessories/headwear';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
@@ -382,7 +383,7 @@ for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting 
   assert.throws(() => evaluateDoor(figure, { own: { skeleton: figure.skeleton } }, 0), refusal);
   assert.throws(() => planClip({ people: [{ person }, { person: {} }] }, { front: 0, behind: 1 }), refusal);
 
-  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...cultural, ...wardrobeVariety };
+  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...cultural, ...world, ...wardrobeVariety };
   const fitting = { figure, options: {}, own: touched, addMesh: touched };
   for (const [id, part] of Object.entries(parts)) assert.throws(() => finish(part.install(fitting)), refusal, id);
   assert.throws(() => finish(library.wardrobe.get('peacoat').install({ ...fitting, options: { open: true } })), refusal);

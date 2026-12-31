@@ -72,7 +72,7 @@ export function* running(ctx, colors) {
     panel(sling, 32, 3, lining, .00135, s < 0);
     stitches(u => sling(u, .52), 33, thread, .00174);
   }
-  cord(t => [PI, 7.4 + 2.51 * t], 18, trim, t => .003 + .008 * sin(PI * t) ** 2, .006, .0013);
+  cord(t => [PI, 3.85 + 6.06 * t], 18, trim, t => .003 + .011 * sin(PI * t) ** 3, .006, .0013);
   yield;
   laceUp(ctx, colors, {
     eyes: [[.29, 4.65], [.345, 5.58], [.395, 6.46], [.47, 7.31], [.55, 8.25], [.56, 9.15]],

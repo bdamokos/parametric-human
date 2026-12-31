@@ -4,17 +4,15 @@ import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16B
 import { contract } from './contract.mjs';
 import { bindGarment, fittedPositions, hideCovered, skinBlender, transferring } from './garment.mjs';
 import { shoeBend } from './footwear/bend.mjs';
-import { around } from './footwear/last.mjs';
 import { footwearResponse } from './footwear/response-hooks.mjs';
 import { worldPoint } from './math.mjs';
 import { fabric } from './tailoring.mjs';
 
 const skin = meshes => meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
+const sides = 56;
 const { lerp, smoothstep } = MathUtils;
 
-function* trainers(body, ankles, upper, trim, simple) {
-  // Round the shoe, and from row to row. Creases need the finer steps.
-  const samples = 28, sides = simple ? 56 : 84, steps = simple ? 1 : 3;
+function* trainers(body, ankles, upper, trim) {
   const points = fittedPositions(body), anchors = [], bindings = [], parts = [], pliable = [];
   const positions = [], colors = [], indices = [], uv = [];
   const tread = new Color('#3c362f'), brass = new Color('#b8ab95');
@@ -73,7 +71,7 @@ function* trainers(body, ankles, upper, trim, simple) {
     // Transfer weights at regular samples of the last. All layers share
     // this field, so the tongue, laces and eyelets bend together even at
     // a boundary between two nearby triangles of the original foot.
-    const start = anchors.length / 3;
+    const start = anchors.length / 3, samples = sides / 2;
     const rows = [
       [.08, 0, .98], [.21, .01, .97], [.32, .045, .95], [.39, .13, .93],
       [.43, .23, .91], [.47, .35, .9], [.53, .47, .91], [.62, .61, .94],
@@ -96,7 +94,7 @@ function* trainers(body, ankles, upper, trim, simple) {
     function ring(color, rise, taper, scale, dy = 0, row = -1, padding = 0) {
       part = row < 0 ? 2 : 1;
       const loop = Array.from({ length: sides }, (_, i) => {
-        const theta = around(i, sides);
+        const theta = i * 2 * Math.PI / sides;
         const point = profile(theta, rise, taper, scale);
         point.y += dy;
         point.z -= padding * smoothstep(Math.cos(theta), .42, .96);
@@ -130,10 +128,7 @@ function* trainers(body, ankles, upper, trim, simple) {
     ring(welt, 0, 0, 1, .006);
     ring(edge, 0, 0, .975, .007);
 
-    rows.forEach((row, i) => {
-      const next = rows[i + 1] ?? row;
-      for (let k = 0; k < (next === row ? 1 : steps); k++) ring(i >= 10 ? suede : upper, ...row.map((v, j) => lerp(v, next[j], k / steps)), 0, i + k / steps);
-    });
+    rows.forEach((row, i) => ring(i >= 10 ? suede : upper, ...row, 0, i));
     // Roll the tongue inward over the instep. Keep the outside of the
     // collar in place so the same opening still works under trouser cuffs.
     ring(suede, 1.02, 1, .94, 0, 11, .004);
@@ -214,7 +209,7 @@ function* trainers(body, ankles, upper, trim, simple) {
         side * lerp(.66 + .66 * (1 - t) ** 2, 2.45 + .22 * t, u),
         .12 + t * (9.67 - 1.94 * Math.sin(u * Math.PI)),
       ];
-      panel(quarter, simple ? 24 : 48, 16, canvas, .0011, side < 0);
+      panel(quarter, 24, 16, canvas, .0011, side < 0);
       stitches(u => quarter(u, .965), 27, .00165);
       stitches(t => quarter(.025, t), 37, .0017);
 
@@ -264,9 +259,9 @@ function* trainers(body, ankles, upper, trim, simple) {
       lace(eye(1, i), eye(-1, i + 1), .006);
     }
   }
-  const last = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(anchors, 3));
+  const samples = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(anchors, 3));
   yield;
-  const { attributes } = yield* transferring(last, body);
+  const { attributes } = yield* transferring(samples, body);
   footwearResponse.stiffen?.(attributes, body.skeleton);
   const blend = skinBlender(attributes);
   yield;
@@ -290,10 +285,10 @@ export const shoes = {
   slots: ['feet'], options: ['color', 'trim'],
   * install({ figure, options, own }) {
     const ankles = [worldPoint(figure.bones.foot_l), worldPoint(figure.bones.foot_r)];
-    const body = skin(figure.lod[0]), simple = !figure.atLeast('cloth', 'woven');
-    const { geometry, parts, pliable } = yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb'), simple);
+    const body = skin(figure.lod[0]);
+    const { geometry, parts, pliable } = yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb'));
     own(geometry);
-    const material = fabric('feet', own, simple);
+    const simple = !figure.atLeast('cloth', 'woven'), material = fabric('feet', own, simple);
     material.bumpScale = .00055;
     const mesh = bindGarment(figure, geometry, material);
     const bend = simple ? null : shoeBend(figure, mesh, parts, { leather: { depth: .0026, width: 1.30, ridge: .0011 }, foam: .0020, pliable });

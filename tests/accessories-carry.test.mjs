@@ -188,6 +188,38 @@ for (const file of files) test(file + ' the raised thigh clears the crossbody ba
   }
 });
 
+// A bag that keeps the place it had before the legs moved lets the hand that
+// swings back pass through it. One that makes way for that hand alone jumps
+// from the hip to the back within a step, and one that sets out too early
+// slides away under somebody who still stands.
+for (const file of files.filter(file => /^(fe)?male_/.test(file))) test(file + ' a bag at the hip stays clear of the hands of somebody who walks', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const id of bags.slice(0, 3)) {
+    const human = assembleHuman(base, { level: 'live', wardrobe: ['blazer', 'trousers'], accessories: [id] });
+    const { skeleton } = human, route = planFootsteps({ skeleton, targetPos: { x: 0, z: 2.4 }, seed: 1 });
+    const pouch = bagMeshes(human).filter(m => !/strap/.test(m.material.name)), body = human.lod[0].filter(m => /^(Human_skin$|Garment_)/.test(m.material.name));
+    const sleeve = skeleton.bones.map(bone => /^(upperarm|lowerarm)_/.test(bone.name));
+    const bare = ({ material, geometry: { attributes: { skinIndex } } }, ids) => material.name === 'Human_skin' || !ids.some(i => sleeve[skinIndex.getX(i)]);
+    let before, idle = 0;
+    for (let k = 0; k < 30 * route.steps.at(-1).land; k++) {
+      const time = k / 30;
+      evaluateLocomotionPose(skeleton, route, time);
+      human.root.updateMatrixWorld(true);
+      const [mesh] = pouch, now = new Vector3(), p = new Vector3(), { count } = mesh.geometry.attributes.position;
+      for (let i = 0; i < count; i++) now.add(mesh.getVertexPosition(i, p));
+      human.bones.pelvis.worldToLocal(now.divideScalar(count).applyMatrix4(mesh.matrixWorld));
+      const step = before?.distanceTo(now) ?? 0;
+      assert.ok(step < .03, [id, 'jumps', step, 'at', time].join(' '));
+      if (time < route.steps[0].lift) assert.ok((idle += step) < .06, id + ' slides away before the first step');
+      before = now;
+      if (k % 6) continue;
+      const hit = crossingTest(body, bare)(pouch);
+      assert.ok(!hit, [id, 'cuts', hit?.meshA.material.name, 'at', time, hit?.point.toArray()].join(' '));
+    }
+    human.dispose();
+  }
+});
+
 for (const file of files) test(file + ' bag straps stay outside the trunk', async t => {
   const base = await loadHuman(join(folder, file));
   for (const identity of tried) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {

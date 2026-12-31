@@ -1904,6 +1904,30 @@
       "cultural",
       "registerCultural"
     ],
+    "./wardrobe/world": [
+      "registerWorld",
+      "world"
+    ],
+    "./wardrobe/abaya": [
+      "abaya",
+      "registerAbaya"
+    ],
+    "./wardrobe/kilt": [
+      "kilt",
+      "registerKilt"
+    ],
+    "./wardrobe/kimono": [
+      "kimono",
+      "registerKimono"
+    ],
+    "./wardrobe/sari": [
+      "registerSari",
+      "sari"
+    ],
+    "./wardrobe/wheelchair-cape": [
+      "cape",
+      "registerWheelchairCape"
+    ],
     "./wardrobe/seated-folds": [
       "enableSeatedFolds"
     ],
@@ -2134,6 +2158,35 @@
     ],
     "./props/kiosk": [
       "createKioskProps"
+    ],
+    "./solvers/gate": [
+      "createGateTap"
+    ],
+    "./props/gate": [
+      "createGateProps"
+    ],
+    "./solvers/leash-walk": [
+      "createLeashWalk"
+    ],
+    "./solvers/case-pull": [
+      "createCasePull"
+    ],
+    "./solvers/door-force": [
+      "doorClosers",
+      "evaluateDoorForce",
+      "planDoorForce",
+      "sampleDoorForce"
+    ],
+    "./props/shopping-trolley": [
+      "createShoppingTrolley",
+      "moveAid",
+      "shoppingTrolley"
+    ],
+    "./solvers/terminal": [
+      "createScreenTouch"
+    ],
+    "./props/terminal": [
+      "createTerminalProps"
     ],
     "./props/vehicle": [
       "CAR",

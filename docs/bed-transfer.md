@@ -2,6 +2,8 @@
 
 An adult bends one knee, rolls onto the shoulder and hip nearest the edge, braces on the mattress and swings both feet down. Stop on the edge or continue to standing. For someone already at rest, see [Lying down](lying.md).
 
+Getting up over the hip and elbow is the way of older people more than of young ones. Older women turned and bent the trunk sideways more often, and leaned more on hip and elbow ([Alexander and others 1995](https://doi.org/10.1111/j.1532-5415.1995.tb05804.x), 17 older and 22 young women). The times of the motion are our own choice.
+
 ```js
 import { planBedTransfer } from 'parametric-human/solvers/bed-transfer';
 

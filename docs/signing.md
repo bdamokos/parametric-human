@@ -39,6 +39,8 @@ Nothing in the kit loads a pack by itself.
 | `pose` | The pose underneath, or a function of time, for example [idle life](life.md) |
 | `start`, `raise`, `lower` | Seconds before the hands come up, to bring them up and to lower them. By default at least 0.85, and longer for a long way |
 
+Fluent signers of American Sign Language may spell 5 to 8 letters a second, as [Leannah and others (2022)](https://doi.org/10.1371/journal.pone.0272838) quote. The default of 2.4 is slower and easier to read. We found no measured speed for the three alphabets here.
+
 While a letter or a sign is held, the arms sway by a millimetre or two and fingers and wrists drift by up to about a degree. Hands that touch sway as one, and fingers that rest on something keep still, so the contact holds. The drift follows from the time alone: the same second always gives the same pose. At the end the fingers let go of the last shape as the hands go down.
 
 A second equal letter touches again in the British alphabet. In the German and the French one the hand slides a little to its own side. Accents that a pack does not list fall back to the plain letter. A character without a letter is an error.

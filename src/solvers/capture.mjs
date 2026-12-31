@@ -85,22 +85,19 @@ export function outside(p, a, b) {
 // The pressure under feet `from` the one place `to` the other pulls the capture point on for some seconds.
 // `lead` is how much faster than the walk the steps go. `push(t)` speeds the body up.
 function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) {
-  let { d, c, t, held = 0 } = node;
-  d = [...d]; c = [...c];
-  const n = Math.max(1, Math.round(seconds / TICK)), h = seconds / n, grow = Math.exp(w * h), ease = 1 - Math.exp(-w * h), more = 1 + SOLE.both * wide;
+  let { t, held = 0 } = node, [d0, d1] = node.d, [c0, c1] = node.c;
+  const n = Math.max(1, Math.round(seconds / TICK)), h = seconds / n, grow = Math.exp(w * h), ease = 1 - Math.exp(-w * h), more = 1 + SOLE.both * wide, on = 1 + SOLE.firm;
   for (let i = 0; i < n; i++) {
-    const u = wide ? shift(d.map((x, k) => to[k] + (1 + SOLE.firm) * (x - to[k])), from, to, since + (i + .5) * h, (n - i - .5) * h) : 1;
-    const wish = [0, 1].map(k => (1 + SOLE.firm) * (d[k] - mix(from[k], to[k], u))), soles = wish.map((x, k) => clamp(x, k ? -SOLE.across * more : -SOLE.back * more, (k ? SOLE.across : SOLE.ahead) * more)), a = push?.(t, d, c, wish.map((x, k) => x - soles[k]));
-    for (const k of [0, 1]) {
-      const p = mix(from[k], to[k], u) + soles[k];
-      const extra = (1 - rate) * run[k] + (a ? a[k] / w : 0);
-      c[k] += (d[k] - c[k]) * ease - (rate - 1) * run[k] * h * .5;
-      d[k] = p + (d[k] - p) * grow + extra * (grow - 1) / w;
-    }
+    const u = wide ? shift([to[0] + on * (d0 - to[0]), to[1] + on * (d1 - to[1])], from, to, since + (i + .5) * h, (n - i - .5) * h) : 1;
+    const p0 = mix(from[0], to[0], u), p1 = mix(from[1], to[1], u), wish0 = on * (d0 - p0), wish1 = on * (d1 - p1);
+    const sole0 = clamp(wish0, -SOLE.back * more, SOLE.ahead * more), sole1 = clamp(wish1, -SOLE.across * more, SOLE.across * more), a = push?.(t, [d0, d1], [c0, c1], [wish0 - sole0, wish1 - sole1]);
+    const under0 = p0 + sole0, under1 = p1 + sole1, extra0 = (1 - rate) * run[0] + (a ? a[0] / w : 0), extra1 = (1 - rate) * run[1] + (a ? a[1] / w : 0);
+    c0 += (d0 - c0) * ease - (rate - 1) * run[0] * h * .5; c1 += (d1 - c1) * ease - (rate - 1) * run[1] * h * .5;
+    d0 = under0 + (d0 - under0) * grow + extra0 * (grow - 1) / w; d1 = under1 + (d1 - under1) * grow + extra1 * (grow - 1) / w;
     if (a?.[2]) held += a[2] * h;
     t += h;
   }
-  return { d, c, t, held };
+  return { d: [d0, d1], c: [c0, c1], t, held };
 }
 
 // `d`, the capture point, and `c`, the centre of the body, are how far they are from where the walk, or somebody
