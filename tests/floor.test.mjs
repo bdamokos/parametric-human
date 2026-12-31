@@ -168,3 +168,28 @@ for (const [family, weeks, limit] of [['female', 38, .045], ['female', 26, .062]
     motion.dispose();
   }
 });
+
+// The hem stayed up in the crease of the lap and came out through the front of
+// the shirt, inside out. Look at the belly from the front, on a grid of 8 mm.
+for (const [family, pregnancy, wardrobe] of [['female', 37, ['long_sleeve', 'jeans', 'derby']], ['male', 28, ['basic_top', 'trousers', 'shoes']]]) test(`a ${wardrobe[0]} keeps its hem beneath the belly in week ${pregnancy}, ${family}`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { pregnancy, wardrobe }), motion = createFloorMotion(human, { pickup: true });
+  t.after(() => human.dispose());
+  motion.sample(motion.contact);
+  const top = human.lod[0].filter(mesh => mesh.material.name.startsWith('Garment_top')), middle = point(human.bones.pelvis), grid = .008, front = new Map(), corners = [0, 1, 2].map(() => new Vector3()), normal = new Vector3();
+  for (const mesh of top) for (let i = 0, { array } = mesh.geometry.index; i < array.length; i += 3) {
+    corners.forEach((corner, j) => mesh.getVertexPosition(array[i + j], corner).applyMatrix4(mesh.matrixWorld).sub(middle));
+    const [a, b, c] = corners, across = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+    if (!across) continue;
+    normal.subVectors(b, a).cross(c.clone().sub(a));
+    const range = axis => [Math.ceil(Math.max(-.1, Math.min(a[axis], b[axis], c[axis])) / grid), Math.floor(Math.min(.1, Math.max(a[axis], b[axis], c[axis])) / grid)], [x0, x1] = range('x'), [y0, y1] = range('y');
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const [u, v] = [x * grid, y * grid], q = ((u - a.x) * (c.y - a.y) - (c.x - a.x) * (v - a.y)) / across, r = ((b.x - a.x) * (v - a.y) - (u - a.x) * (b.y - a.y)) / across;
+      if (q < 0 || r < 0 || q + r > 1) continue;
+      const z = a.z + q * (b.z - a.z) + r * (c.z - a.z), key = x + ',' + y;
+      if (!(front.get(key)?.z > z)) front.set(key, { z, inside: normal.z < 0 });
+    }
+  }
+  const inside = [...front.values()].filter(cell => cell.inside).length;
+  assert.ok(front.size > 200, `only ${front.size} places on the belly`);
+  assert.ok(inside < 8, `the inside shows at ${inside} of ${front.size} places`);
+});
