@@ -20,6 +20,7 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
   const lines = [0, 1, 2, 3].map(() => work.tape(thread, 60, { color: seam, thick: .0005, spans: 1 }));
   const pocket = work.panel(cloth, 26, 14, { color: color.clone().multiplyScalar(.97), size: [.36, .2], thick: .0014 });
   const pocketHem = work.tape(cloth, 40, { color: color.clone().multiplyScalar(.92), thick: .001, spans: 2, length: .36 });
+  work.closes = true;
   work.lap = [body, ...hems, pocket, pocketHem];
   const pocketLines = [0, 1, 2].map(() => work.tape(thread, 40, { color: seam, thick: .0005, spans: 1 }));
   const waistband = bib ? null : work.tape(cloth, 80, { color: color.clone().multiplyScalar(.94), thick: .0016, spans: 3, length: .72 });

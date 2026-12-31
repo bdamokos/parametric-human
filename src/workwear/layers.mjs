@@ -1,6 +1,7 @@
 // The layers that go over the clothes.
 import { finish } from '../shared/pose-grid.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
+import { closeOver } from '../shared/pocket-aside.mjs';
 import { formOf, vec, wornBy } from './form.mjs';
 import { Work } from './sew.mjs';
 import { apron } from './apron.mjs';
@@ -56,6 +57,7 @@ export function layer(id, place, design, options = []) {
       yield* key.lay();
       yield;
       work.build(figure);
+      if (work.closes) undo.push(closeOver(figure, id));
       key.lap = work.lap;
       if (key.lap) wornLevels.get(figure.skeleton).lap = () => lapPanels(form, key);
       key.refit = function* (level) {
