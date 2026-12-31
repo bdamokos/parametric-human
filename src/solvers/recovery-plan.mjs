@@ -33,16 +33,18 @@ const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, d
 // metre of leg.
 const STEP = { quick: 2.6, fast: 5.2, climb: .42, left: .07, long: 1.13, beside: .1, cross: .17, clear: .48, wide: .04 };
 // What each step gives back of the way that the walk has been moved, ahead and
-// across: a share of it, in metres within these.
+// across: a share of it, in metres within these. The strides of a run are too long to make up any way ahead.
 const BACK = { share: .25, along: .03, across: .04, most: .09 };
-// A toe that catches is held for so long. In the first part of the swing the foot
+// A toe that catches is held for so long, up to the `usual` speed of a walk. In the first part of the swing the foot
 // then goes over the thing, later it comes down before it.
-const TRIP = { held: .09, clear: .16, past: .12, spin: 1.5, short: .4, lift: .13, after: .11 };
+const TRIP = { held: .09, usual: 1.7, clear: .16, past: .12, spin: 1.5, short: .4, lift: .13, after: .11 };
 // Leans of the body, for each metre of its height, from which nobody gets up again: about 53 degrees.
 const DOWN = .8;
 // How much further the knees give in a fall back, how far the head bows, and further in a fall back, in radians, and how
 // much of its bend back a frightened trunk uses.
 const BRACE = { dip: .5, nod: .27, chin: .25, lean: .8 };
+// Somebody who runs can't stay in the air for much longer or shorter: shares of the time that a step takes. Nor is there time to cross one foot far over the other.
+const RUN = { times: [.78, .85, .92, 1, 1.08, 1.16], again: [.95, 1, 1.05], pace: [.7, 1.45], cross: .02 };
 // Seconds that the clock of the walk is late in speeding up.
 const LAG = .02;
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
@@ -115,7 +117,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     let next = Math.max(0, s.rate + dt * s.turning);
     // A foot that stays in the air for longer doesn't land before its time.
     const due = s.t < s.blind ? null : dues[s.k];
-    if (due && s.clock >= steps[s.k].lift && due.land - s.t > .02) { const even = (steps[s.k].land - s.clock) / (due.land - s.t); if (even < .7) next = Math.min(next, Math.max(2.5 * even, .02)); }
+    if (due && s.clock >= steps[s.k].lift && due.land - s.t > .02) { const even = (steps[s.k].land - s.clock) / (due.land - s.t); if (even < .7 && !walk.runs) next = Math.min(next, Math.max(2.5 * even, .02)); }
     s.turning = (next - s.rate) / dt; s.rate = next;
     const { speed, push, yaw } = nominal(s.clock), { ahead, left } = axes(yaw);
     const lacks = carry(s, { ahead, left, more: speed.map(x => (dues[s.k] ? s.rate - 1 : Math.max(0, s.rate - 1)) * x), also: XZ.map(i => push[i] * (1 - s.rate * s.rate) - speed[i] * s.turning), support, speed });
@@ -138,7 +140,9 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
       s.lacks = [...lacks];
       for (const [i, way] of [ahead, left].entries()) { const help = dot(f, way) * build.height / height / mass / w2; if (help * lacks[i] < 0) lacks[i] = Math.sign(lacks[i]) * Math.max(0, Math.abs(lacks[i]) - Math.abs(help)); }
     }
-    for (const i of XZ) a[i] += w2 * (s.e[i] - at[i] - under[0] * ahead[i] - under[1] * left[i]) + also[i];
+    // In the air of a run nothing holds the body, and the trunk only turns against the legs.
+    const weight = !s.free && walk.weight ? walk.weight(s.clock) : 1, firmly = Math.min(1, weight);
+    for (const i of XZ) a[i] += weight * w2 * (s.e[i] - at[i] - under[0] * ahead[i] - under[1] * left[i]) + also[i];
     // The trunk bends the way the body falls and holds the hips back.
     const bend = [dot(s.turn, ahead), dot(s.turn, left)], rate = [dot(s.spin, ahead), dot(s.spin, left)];
     const hips = [0, 1].map(j => {
@@ -154,7 +158,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     for (const i of XZ) {
       const pull = hips[0] * ahead[i] + hips[1] * left[i];
       s.spin[i] -= dt * pull / inertia; s.turn[i] += dt * s.spin[i];
-      s.v[i] += dt * (a[i] + pull); s.e[i] += dt * s.v[i];
+      s.v[i] += dt * (a[i] + firmly * pull); s.e[i] += dt * s.v[i];
     }
     return lacks;
   }
@@ -164,7 +168,8 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     if (holding(s.t)) return .04;
     const due = s.t < s.blind && !(caught?.way === 'down' && caught.k === s.k) ? null : dues[s.k], step = steps[s.k];
     if (!due) return s.slow;
-    return s.clock < step.lift ? clamp((step.lift - s.clock) / Math.max(dt, due.lift - s.t - LAG), .3, 4) : clamp((step.land - s.clock) / Math.max(dt, due.land - s.t), .3, 4);
+    const [least, most] = walk.runs ? RUN.pace : [.3, 4];
+    return s.clock < step.lift ? clamp((step.lift - s.clock) / Math.max(dt, due.lift - s.t - LAG), least, most) : clamp((step.land - s.clock) / Math.max(dt, due.land - s.t), least, most);
   }
 
   // Where the foot of step k goes, and when: past the point that the body will
@@ -172,18 +177,18 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
   function aim(k, s = now) {
     const step = steps[k], ghost = { ...s, e: [...s.e], v: [...s.v], turn: [...s.turn], spin: [...s.spin] };
     while (ghost.clock < step.land && ghost.t < s.t + 2) advance(ghost);
-    const { ahead, left } = axes(step.yaw), sign = step.side === 'left' ? 1 : -1, stands = s.feet[other(step.side)];
+    const { ahead, left } = axes(step.yaw), sign = step.side === 'left' ? 1 : -1, stands = s.feet[other(step.side)], leap = (step.leaps ?? 0) * Math.hypot(...nominal(step.land).speed);
     const brisk = Math.max(0, ghost.rate - 1), { speed } = nominal(ghost.clock), reach = XZ.map(i => ghost.e[i] + (ghost.v[i] + brisk * speed[i]) / w), local = v => [dot(v, ahead), dot(v, left)];
     const [far, side] = local(reach), give = (x, by) => k + 2 >= steps.length ? x : Math.sign(x) * Math.max(0, Math.abs(x) - clamp(BACK.share * Math.abs(x), by, BACK.most));
-    const home = [give(far, BACK.along), give(side, BACK.across)], next = steps[k + 1], beat = next ? next.land - step.land : .5, gain = 1 / (1 - Math.exp(-w * beat));
+    const home = [walk.runs ? far : give(far, BACK.along), give(side, BACK.across)], next = steps[k + 1], beat = next ? next.land - step.land : .5, gain = 1 / (1 - Math.exp(-w * beat));
     const world = v => XZ.map(i => v[0] * ahead[i] + v[1] * left[i]), base = local([step.to.x - step.support.x - stands[0], step.to.z - step.support.z - stands[1]]), normal = local([step.to.x - step.support.x, step.to.z - step.support.z]);
     // Within what the legs allow, between the two shoes in the frame of the step.
     const legal = wish => {
       let along = base[0] + wish[0], across = sign * (base[1] + wish[1]);
       // One foot only crosses well ahead of the other.
       along = Math.max(along, STEP.clear * smooth((STEP.beside - across) / .12));
-      const over = Math.hypot(along, across);
-      if (over > long) { along *= long / over; across *= long / over; }
+      const over = Math.hypot(along - leap, across);
+      if (over > long) { along = leap + (along - leap) * long / over; across *= long / over; }
       across = Math.max(across, Math.min(sign * normal[1], mix(STEP.beside, -STEP.cross, smooth((Math.abs(along) - .16) / (STEP.clear - .16)))));
       return [along - base[0], sign * across - base[1]];
     };
@@ -214,11 +219,11 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     const { ahead, left } = axes(step.yaw), local = v => [dot(v, ahead), dot(v, left)], { speed } = nominal(s.clock), flies = s.clock >= step.lift, deaf = Math.max(0, s.blind - s.t);
     const beat = steps.slice(first, first + 7).map((next, j) => {
       const from = j ? steps[first + j - 1].support : null, at = j ? null : walk.foot(next.side, Math.max(s.clock, next.lift)), before = steps[first + j - 1], { speed: run } = nominal((next.lift + next.land) / 2);
-      return { base: local([next.to.x - next.support.x, next.to.z - next.support.z]), way: local(from ? [next.to.x - from.x, next.to.z - from.z] : [next.to.x - at.x, next.to.z - at.z]), air: Math.max(.03, next.land - Math.max(next.lift, j ? 0 : s.clock)), both: Math.max(0, next.lift - Math.max(j ? before.land : s.clock, before?.land ?? 0)), slick: slips.some(p => p.k === first + j), run: local(run) };
+      return { base: local([next.to.x - next.support.x, next.to.z - next.support.z]), way: local(from ? [next.to.x - from.x, next.to.z - from.z] : [next.to.x - at.x, next.to.z - at.z]), air: Math.max(.03, next.land - Math.max(next.lift, j ? 0 : s.clock)), both: Math.max(0, next.lift - Math.max(j ? before.land : s.clock, before?.land ?? 0)), slick: slips.some(p => p.k === first + j), run: local(run), early: j || !flies ? next.early : 0, leap: local(run).map(x => x * (next.leaps ?? 0)), cross: walk.runs ? RUN.cross : undefined };
     });
     const at0 = bound ? xz(walk.body(s.clock)) : null;
     const found = capture({ w, leg: leg * (.85 + .15 * balance), d: local(falls(s, speed)), c: local(s.e), feet: { left: local(s.feet.left), right: local(s.feet.right) },
-      beats: k => beat[k], sides: k => steps[first + k] ? [steps[first + k].side] : [], now: { flies, deaf, least, since: s.t - s.down, whole: step.land - (steps[first - 1]?.land ?? step.lift) }, times,
+      beats: k => beat[k], sides: k => steps[first + k] ? [steps[first + k].side] : [], now: { flies, deaf, least, since: s.t - s.down, whole: step.land - (steps[first - 1]?.land ?? step.lift) }, times: times ?? (walk.runs ? RUN.times : undefined),
       legal: legal || bound ? (k, side, to, at, old) => { const own = legal ? legal(k, side, to, local) : to; return own && bound ? clears(own, at, side, { place: xz(steps[first + k].to), stands: xz(steps[first + k].support), was: XZ.map(i => !k && flies ? xz(step.to)[i] + (dues[first]?.to[i] ?? 0) : xz(steps[first + k - 2]?.to ?? walk.foot(side, 0))[i] + old[0] * ahead[i] + old[1] * left[i]), ahead, left, c: at0 }) : own; } : undefined,
       push: outer(s, { local, c: at0, run: speed.map(x => x * s.rate), ahead, left }) });
     if (!found) return null;
@@ -297,13 +302,14 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     let to = XZ.map(i => place[i] + part * way[i]);
     if (frightened && !given) {
       // The way of the walk itself counts too.
-      const at = walk.foot(step.side, now.clock), { ahead } = axes(step.yaw), all = (step.to.x - at.x + to[0] - place[0]) * ahead[0] + (step.to.z - at.z + to[1] - place[1]) * ahead[1], over = Math.max(0, all - STEP.fast * left);
+      const at = walk.foot(step.side, now.clock), { ahead } = axes(step.yaw), all = (step.to.x - at.x + to[0] - place[0]) * ahead[0] + (step.to.z - at.z + to[1] - place[1]) * ahead[1], over = Math.max(0, all - (STEP.fast + (walk.runs ? 2 * Math.hypot(...nominal(now.clock).speed) : 0)) * left);
       to = to.map((x, i) => x - over * ahead[i]);
       // What is short of the way must not end up on the other shoe.
       if (part < 1 && goal.legal) to = goal.legal(to);
     }
-    // A foot that hurries goes straight through the room, however the clock of the walk runs meanwhile.
-    const free = !!given, was = free && !from.free ? strides(step.side) : null, start = was ? { p: from.p.map((x, i) => x + was.p[i]), v: from.v.map((x, i) => x + was.v[i]), a: from.a.map((x, i) => x + was.a[i]) } : from;
+    // A foot that hurries goes straight through the room, however the clock of the walk runs meanwhile. That of a runner keeps to
+    // the swing of the run, which draws it back again before it lands.
+    const free = !!given && !walk.runs, was = free && !from.free ? strides(step.side) : null, start = was ? { p: from.p.map((x, i) => x + was.p[i]), v: from.v.map((x, i) => x + was.v[i]), a: from.a.map((x, i) => x + was.a[i]) } : from;
     air = { k, side: step.side, free, from: now.t, at: goal.at, start, to: free ? XZ.map(i => to[i] + xz(step.to)[i]) : to, home: goal.home, p: start.p, v: start.v, a: start.a };
     if (far > .04 && !hops.some(h => h.k === k)) hops.push({ k, side: step.side, from: now.clock, till: step.land, size: Math.min(.05, .12 * far) });
     flat[k] = clamp((goal.along - .15) / .6);
@@ -334,12 +340,15 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
       return true;
     }
     if (type === 'trip') {
-      if (!flying) return false;
+      // A runner's toe catches while the other foot carries the weight.
+      if (!flying || step.leaps && now.clock > step.land - step.leaps - .06) return false;
       // The foot goes over the thing or comes down before it, whichever costs the next steps less.
-      const at = walk.foot(step.side, now.clock), here = [at.x + now.feet[step.side][0], at.z + now.feet[step.side][1]], choices = (event.way ? [event.way] : ['over', 'down']).map(way => { caught = { k: now.k, way, here, till: now.t + (way === 'over' ? TRIP.held + TRIP.clear : TRIP.held) }; const found = seek(rules()); return { caught, found, cost: found ? found.cost + 9 * found.left : Infinity }; });
+      // The faster somebody goes, the sooner the foot is torn loose.
+      const held = TRIP.held * Math.min(1, TRIP.usual / Math.hypot(...nominal(now.clock).speed));
+      const at = walk.foot(step.side, now.clock), here = [at.x + now.feet[step.side][0], at.z + now.feet[step.side][1]], choices = (event.way ? [event.way] : ['over', 'down']).map(way => { caught = { k: now.k, way, here, till: now.t + (way === 'over' ? held + TRIP.clear : held) }; const found = seek(rules()); return { caught, found, cost: found ? found.cost + 9 * found.left : Infinity }; });
       const { caught: chosen, found } = choices.reduce((a, b) => b.cost < a.cost ? b : a), { way } = chosen;
       caught = chosen;
-      holds.push([now.t, now.t + (way === 'over' ? TRIP.held : .04)]);
+      holds.push([now.t, now.t + (way === 'over' ? held : Math.min(held, .04))]);
       spins.push({ from: now.t, till: now.t + .12, by: ahead.map(x => x * TRIP.spin * (way === 'over' ? 1 : TRIP.short)) });
       note(event, { t: now.t, side: step.side, way, kind: 'trip', clock: now.clock });
       now.blind = now.t + react;
@@ -356,7 +365,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     }
     // A slip begins as the next heel takes the weight.
     const before = steps[now.k - 1];
-    if (!before || before.kind !== 'walk' || now.last === now.k - 1 || now.clock > before.land + .3 * (step ? step.lift - before.land : .1)) return false;
+    if (!before || before.kind !== 'walk' || now.last === now.k - 1 || now.clock > before.land + (walk.runs ? .05 : .3 * (step ? step.lift - before.land : .1))) return false;
     slips.push({ side: before.side, from: now.t + .015, v: SLIP.speed, way: ahead, grip: event.friction, answer: now.t + SLIP.answer + .08 * (1 - balance), k: now.k });
     spins.push({ from: now.t + .04, till: now.t + .22, by: ahead.map(x => -x * SLIP.spin * (1 - event.friction / SLIP.needs)) });
     note(event, { t: now.t, side: before.side, way: null, kind: 'slip', clock: now.clock });
@@ -551,7 +560,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     if (room.length && now.t >= now.blind) { const { speed, yaw } = nominal(now.clock), c = xz(walk.body(now.clock)).map((x, i) => x + now.e[i]), way = axes(yaw); if (chase || now.blind !== heard) reachOut(now, { c, v: XZ.map(i => now.v[i] + now.rate * speed[i]), ...way, course: q => { advance(q); return xz(walk.body(q.clock)).map((x, i) => x + q.e[i]); } }); letGo(c, now.turn, way.left, way.ahead, now.lacks); }
     if (now.t >= now.blind && now.blind !== heard) { heard = now.blind; follow(seek(rules())); }
     else if (chase && !dues[now.k] && step) follow(seek(rules()));
-    else if (chase && now.t - thought > .06 && dues[now.k]?.land - now.t > .12) { const all = dues[now.k].land - now.t, from = step.land - now.clock; follow(seek({ ...rules(), times: [.85, 1, 1.18].map(x => x * all / from) })); }
+    else if (chase && now.t - thought > .06 && dues[now.k]?.land - now.t > .12) { const all = dues[now.k].land - now.t, from = step.land - now.clock; follow(seek({ ...rules(), times: (walk.runs ? RUN.again : [.85, 1, 1.18]).map(x => x * all / from) })); }
     if (step && now.clock >= step.lift && (!air || air.k !== now.k)) { air = null; if (dues[now.k]) land(now.k); else send(now.k); air ??= still(now, step, now.k); }
     else if (!chase && air && now.t > now.blind && now.t - air.from > .06 && air.at - now.t > .12) send(now.k);
     const lacks = advance(now);
@@ -573,6 +582,8 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
       }
     }
     for (const s of slips) if (s.v > 0 && now.t >= s.from) {
+      // Off the floor it slides no more.
+      if (walk.runs && now.clock > steps[s.k + 1]?.off) { s.v = 0; s.stop = now.t; continue; }
       // Before the leg answers the heel runs away, then it is drawn back and stops.
       const pull = now.t < s.answer ? gravity * (SLIP.needs - s.grip) * smooth((now.t - s.from) / .06) : -gravity * s.grip - SLIP.pull * (.6 + .4 * balance);
       s.v = Math.max(0, s.v + dt * pull); s.stop = now.t;
@@ -606,14 +617,14 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
   if (queue.length) throw RangeError(`Nothing left to ${queue[0].type} on at ${queue[0].at} s: this walk ends after ${now.t.toFixed(1)} s`);
   if (Math.hypot(...XZ.map(i => now.e[i] + now.v[i] / w - (now.feet.left[i] + now.feet.right[i]) / 2)) > .12) throw RangeError(`The walk ends before the person is steady again: let the ${told.at(-1).type} come earlier, or walk further`);
   record();
-  goRound(out, walk, standing);
+  goRound(out, walk, standing, Math.floor(Math.min(...told.map(e => e.from ?? e.t)) * HZ));
   return { out, events: told, slips, hands: hands.filter(h => h.leave > h.touch).map(h => ({ ...h, leave: Math.min(h.leave, now.t) })), duration: now.t, worst, end: now.home };
 
   function still(s, step, k) { return { k, side: step.side, from: s.t, at: s.t + 1, start: { p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }, to: [...s.feet[step.side]], home: s.home, p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }; }
   // A foot that has caught on something needs time to get over it, or comes down before it. The floor ahead of
-  // a shoe that slides is not to be trusted, so the other foot stays behind it.
+  // a shoe that slides is not to be trusted, so the other foot of somebody who walks stays behind it.
   function rules() {
-    const slid = slips.find(p => p.k === now.k);
+    const slid = !walk.runs && slips.find(p => p.k === now.k);
     if (slid) return { legal: (k, side, at, local) => k ? at : [Math.min(at[0], local([0, 1].map(i => xz(steps[now.k].support)[i] - xz(steps[now.k].to)[i] + now.feet[slid.side][i]))[0] - SLIP.behind), at[1]] };
     if (caught?.k !== now.k) return {};
     const { way, here, till } = caught, { to, yaw } = steps[now.k], { ahead } = axes(yaw);
@@ -626,7 +637,8 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
   // How far the body leans away from the nearest foot on the floor, for each metre of its height.
   function leans() {
     const at = walk.body(now.clock), flies = steps[now.k] && now.clock >= steps[now.k].lift ? steps[now.k].side : null;
-    return Math.min(...['left', 'right'].filter(side => side !== flies).map(side => { const foot = walk.foot(side, now.clock); return Math.hypot(at.x + now.e[0] - foot.x - now.feet[side][0], at.z + now.e[1] - foot.z - now.feet[side][1]); })) / height;
+    // A runner is well ahead of the last foot anyway.
+    return Math.min(...['left', 'right'].filter(side => side !== flies).map(side => { const foot = walk.foot(side, now.clock), off = [at.x - foot.x, at.z - foot.z]; return Math.hypot(...XZ.map(i => off[i] + now.e[i] - now.feet[side][i])) - (walk.runs ? Math.max(0, Math.hypot(...off) - .3 * height) : 0); })) / height;
   }
   // What a push does to the shoulders, in m/s², ahead and to the left.
   function jolt() {
@@ -669,15 +681,16 @@ function readBody({ body, duration }) {
 // the toes first and moves aside then; to come back it moves aside behind the
 // heel first and goes ahead then. The way round begins and ends at nothing, so
 // each foot lands where it holds the body.
-function goRound(out, { steps, foot }, standing) {
-  const flights = steps.map(({ side, lift, land, yaw }) => ({ side, yaw, from: out.clock.findIndex(c => c > lift), till: out.clock.findIndex(c => c >= land) }));
+function goRound(out, walk, standing, began) {
+  const { steps, foot } = walk;
+  const flights = steps.map(({ side, lift, land, yaw }) => ({ side, yaw, from: Math.max(began, out.clock.findIndex(c => c > lift)), till: out.clock.findIndex(c => c >= land) }));
   for (const { side, from, till, yaw } of [...flights, ...standing]) {
     const n = till - from - 2, own = out[side], stands = out[other(side)];
-    if (from < 0 || n < 6 || !XZ.some(i => { const key = 'xz'[i]; return Math.abs(own[key][till] - stands[key][till]) + Math.abs(own[key][from] - stands[key][from]) > .01; })) continue;
+    if (till < 0 || n < 6 || !XZ.some(i => { const key = 'xz'[i]; return Math.abs(own[key][till] - stands[key][till]) + Math.abs(own[key][from] - stands[key][from]) > .01; })) continue;
     const sign = side === 'left' ? 1 : -1, ahead = [-Math.sin(yaw), Math.cos(yaw)], left = [Math.cos(yaw), Math.sin(yaw)], way = [];
     for (let i = -2; i < n + 2; i++) {
       const j = from + 1 + i, a = foot(side, out.clock[j]), b = foot(other(side), out.clock[j]), x = a.x + own.x[j] - b.x - stands.x[j], z = a.z + own.z[j] - b.z - stands.z[j];
-      way.push([sign * (x * left[0] + z * left[1]), x * ahead[0] + z * ahead[1], Math.cos(a.pitch)]);
+      way.push([sign * (x * left[0] + z * left[1]), x * ahead[0] + z * ahead[1], Math.cos(a.pitch), walk.runs ? smooth((Math.abs(a.y - b.y) - .03) / .08) : 0]);
     }
     const by = round(way);
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
@@ -688,14 +701,15 @@ function goRound(out, { steps, foot }, standing) {
 
 // How far a way [across, along] past a shoe has to move at each moment to keep
 // clear of it, with as little haste as possible. A shoe goes from
-// `heel` behind the ankle to `toe` ahead of it, less when it is tipped up.
-const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, stiff: .03, tether: .002, lift: .25, tries: 14 };
+// `heel` behind the ankle to `toe` ahead of it, less when it is tipped up. A runner's foot goes by over the shoe and has only
+// the `leg` to pass.
+const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: .03, tether: .002, lift: .25, tries: 14 };
 function round(way) {
   const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND;
   for (let k = 0; k < ROUND.tries; k++) {
     let short = 0;
     for (let i = 0; i < n; i++) {
-      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, level = way[i + 2][2], clear = ROUND.clear + ROUND.shin * smooth(-x / .06), shoe = z > 0 ? toe + heel * level : heel + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
+      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, [, , level, high] = way[i + 2], clear = mix(ROUND.clear + ROUND.shin * smooth(-x / .06), ROUND.over, high), shoe = z > 0 ? mix(toe, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
       const need = past <= 0 ? [clear, null] : x <= 0 ? clear - x < clear - past ? [clear, null] : [null, ahead * (shoe + clear)] : [x * clear / far, ahead * (shoe + past * clear / far)];
       if (past <= 0 ? x >= clear : past >= clear || x > 0 && far >= clear) continue;
       short = Math.max(short, Math.hypot((need[0] ?? x) - x, (need[1] ?? z) - z));

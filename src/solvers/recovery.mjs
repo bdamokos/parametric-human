@@ -5,7 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { adultParents } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
+import { poseWalk } from './footstep-pose.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
@@ -15,6 +15,7 @@ import { measureArms } from './push-plan.mjs';
 import { keepOff, placeHands } from './recovery-hands.mjs';
 import { HZ, planCatch } from './recovery-plan.mjs';
 import { readRoom } from './recovery-room.mjs';
+import { frameOf, readRun } from './recovery-run.mjs';
 import { table } from './rolling.mjs';
 import { samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { lookAround } from './waiting.mjs';
@@ -89,17 +90,19 @@ const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')
 export function planBalanceRecovery(options) {
   const { skeleton, route, events, person, obstacles, seed = 0 } = options, room = readRoom(obstacles);
   expectOptions(options, ['skeleton', 'route', 'events', 'person', 'obstacles', 'seed'], 'option for a recovery');
-  if (!route?.steps?.length || !route.knots) throw new TypeError('Expected the route of somebody who walks, such as planFootsteps() returns');
+  if (!route?.steps?.length || !route.knots && route.kind !== 'run') throw new TypeError('Expected the route of somebody who walks, such as planFootsteps() returns');
   if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push, or a wait');
   grownUp(skeleton, events);
-  const rig = rigFor(skeleton), L = rig.legLength, height = CENTRE * L + rig.left.height, flat = v => ({ x: v.x, z: v.z });
-  const walk = { gravity: route.gravity, duration: route.duration, steps: route.steps.map((step, i) => ({ side: step.side, kind: step.kind, lift: step.lift, land: step.land, to: flat(step.to.position), support: flat(step.support.position), yaw: route.knots[i + 1].yaw })),
-    body: t => { const { center, p } = frameOfWalk(skeleton, route, t); return { x: center.x, z: center.z, yaw: p.yaw }; },
-    foot: (side, t) => { const { ankle, pitch } = frameOfWalk(skeleton, route, t).feet[side]; return { ...flat(ankle), pitch }; } };
+  const runs = route.kind === 'run';
+  if (runs && events.some(e => e.type === 'wait')) throw new RangeError('Nobody stops to wait out of a run: plan a walk');
+  const rig = rigFor(skeleton), before = runs && skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]), L = rig.legLength, height = CENTRE * L + rig.left.height, flat = v => ({ x: v.x, z: v.z });
+  const walk = runs ? readRun(skeleton, route) : { gravity: route.gravity, duration: route.duration, steps: route.steps.map((step, i) => ({ side: step.side, kind: step.kind, lift: step.lift, land: step.land, to: flat(step.to.position), support: flat(step.support.position), yaw: route.knots[i + 1].yaw })),
+    body: t => { const { center, p } = frameOf(skeleton, route, t); return { x: center.x, z: center.z, yaw: p.yaw }; },
+    foot: (side, t) => { const { ankle, pitch } = frameOf(skeleton, route, t).feet[side]; return { ...flat(ankle), pitch }; } };
   // How this person stands at the end of the walk.
   const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
   walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
-  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room.length || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room.length ? armsOf(skeleton, rig) : undefined, busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) });
+  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room.length || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker?.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room.length ? armsOf(skeleton, rig) : undefined, busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) });
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: found.hands.map(({ side, from, touch, leave, at, y, out, way }) => ({ side, from, touch, leave, at: { x: at[0], y: y + (route.ground?.height(at[0], at[1]) ?? 0), z: at[1] }, out: { x: out[0], z: out[1] }, way })), end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
@@ -111,6 +114,8 @@ export function planBalanceRecovery(options) {
     const foot = side && placeOf(plan, skeleton, rig, t).feet[side], slid = found.slips.find(s => type === 'slip' && Math.abs(s.from - t) < .05)?.gone;
     return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...stands && { stands }, ...slid !== undefined && { slid } };
   });
+  // Reading a run poses the figure.
+  if (before) { for (const [b, p, q] of before) { b.position.copy(p); b.quaternion.copy(q); } skeleton.bones[0].updateWorldMatrix(true, true); }
   return plan;
 }
 
@@ -143,12 +148,12 @@ const hipshot = (waits, yaw, share) => { const load = share * (waits?.load ?? 0)
 
 // The body and the feet at time t, before the hips come down for the legs.
 function placeOf(plan, skeleton, rig, t) {
-  const { read, route, height } = plan, clock = read.clock(t), { p, feet, center, orient } = frameOfWalk(skeleton, route, clock), now = {};
+  const { read, route, height } = plan, clock = read.clock(t), { p, feet, center, orient } = frameOf(skeleton, route, clock), now = {};
   const e = { x: read.ex(t), z: read.ez(t) }, turn = { x: read.turnX(t), z: read.turnZ(t) }, moved = Object.fromEntries(sides.map(side => [side, { x: read[side].x(t), z: read[side].z(t) }]));
   const still = read.still(t);
   if (still > 0) {
     // Who waits stands as at the end of the walk, on straighter legs.
-    const { center: at, orient: way, p: { yaw } } = plan.stand ??= frameOfWalk(skeleton, route, route.duration), floor = ({ x, z }) => route.ground?.height(x, z) ?? 0;
+    const { center: at, orient: way, p: { yaw } } = plan.stand ??= frameOf(skeleton, route, route.duration), floor = ({ x, z }) => route.ground?.height(x, z) ?? 0;
     orient.slerp(face(p.yaw - yaw).multiply(way), still);
     center.y += still * (at.y - floor(at) + floor(center) - center.y);
   }
@@ -174,7 +179,7 @@ function placeOf(plan, skeleton, rig, t) {
     if (plan.rises) ankle.y += plan.rises[side](t);
     // The toes of a foot in the air hang down, and no longer so as it meets the ground.
     const free = planted || !plan.hang ? 0 : Math.max(0, ankle.y - (route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(leg, pitch, bend).height);
-    now[side] = { ...foot, planted, pitch: pitch - (free && Math.min(plan.hang[side](t), free / .18)), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
+    now[side] = { ...foot, planted, pitch: pitch - (free && Math.min(plan.hang[side](t) * begun(plan, t), free / .18)), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
   return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, waits, alarm: read.alarm(t) };
 }
@@ -184,14 +189,14 @@ function placeOf(plan, skeleton, rig, t) {
 function climbs(plan, skeleton, rig) {
   const { read, route } = plan, step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, lists = { left: [], right: [] };
   for (let i = 0; i < count; i++) {
-    const t = i * step, { feet } = t > plan.from ? frameOfWalk(skeleton, route, read.clock(t)) : {};
+    const t = i * step, { feet } = t > plan.from ? frameOf(skeleton, route, read.clock(t)) : {};
     for (const side of sides) lists[side].push(!feet ? 0 : feet[side].planted && read[side].off(t) < .5 ? rise(route, feet[side].plant.position, { x: read[side].x(t), z: read[side].z(t) }) : null);
   }
   for (const [side, list] of Object.entries(lists)) for (let i = 0; i < count; i++) if (list[i] === null) {
     let end = i; while (end < count && list[end] === null) end++;
     const from = list[i - 1] ?? 0, to = list[end] ?? from;
     // It is up early, and comes down late. What the walk climbs here in vain is left out as it comes.
-    const high = k => frameOfWalk(skeleton, route, read.clock(k * step)).feet[side].ankle.y, start = high(i - 1), climb = high(end) - start, vain = Math.abs(climb) > .05 && climb * (to - from) < 0;
+    const high = k => frameOf(skeleton, route, read.clock(k * step)).feet[side].ankle.y, start = high(i - 1), climb = high(end) - start, vain = Math.abs(climb) > .05 && climb * (to - from) < 0;
     for (let k = i, went = 0; k < end; k++) {
       const u = (k - i + 1) / (end - i + 1);
       if (vain) went = Math.max(went, clamp((high(k) - start) / climb / 1.15), smooth(u) ** 2);
@@ -213,7 +218,7 @@ function climbs(plan, skeleton, rig) {
     if (!over.some(x => x > .002)) continue;
     const wide = over.map((_, i) => { let most = 0; for (let k = -5; k <= 5; k++) most = Math.max(most, over[clamp(i + k, 0, count - 1)]); return most; }), lift = calmed(wide, 4);
     // Nothing is added where the foot stands.
-    const air = i => { let k = 0; while (k < 6 && !frameOfWalk(skeleton, route, read.clock((i - k) * step)).feet[side].planted && !frameOfWalk(skeleton, route, read.clock((i + k) * step)).feet[side].planted) k++; return smooth(k / 5); };
+    const air = i => { let k = 0; while (k < 6 && !frameOf(skeleton, route, read.clock((i - k) * step)).feet[side].planted && !frameOf(skeleton, route, read.clock((i + k) * step)).feet[side].planted) k++; return smooth(k / 5); };
     plan.rises[side] = table(lists[side].map((x, i) => lift[i] > 1e-4 ? x + lift[i] * air(i) : x), step);
   }
 }
@@ -257,21 +262,23 @@ function settle(plan, skeleton, rig, slips) {
   // With the hips that low the shin leans further than an ankle bends, so the
   // heel comes up some more. The toes of a foot in the air hang down as far as
   // the ground lets them.
-  const hang = {};
+  const hang = {}, runs = plan.route.kind === 'run';
   for (const side of sides) {
     let flat = 0;
     const keep = fades();
     const { a, b } = rig[side], hangs = Array(count).fill(0), bent = Array.from({ length: count }, (_, i) => {
       if (i < from) return 0;
-      const t = i * step, { hip, ankle, planted, pitch, yaw, toeBend } = placeOf(plan, skeleton, rig, t).feet[side];
+      const t = i * step, { hip, ankle, planted, pitch, yaw, toeBend, before } = placeOf(plan, skeleton, rig, t).feet[side];
       // A shoe that slides stays on its sole.
       flat = planted && pitch <= .02 && !slips.some(s => s.side === side && t > s.from && t < s.stop + .1) ? flat + step : 0;
       if (!flat && planted) return keep(true, 0);
-      const up = hip.y - ankle.y - plan.drop(t) - GIVE * rig.legLength * plan.read.low(t), ahead = (hip.x - ankle.x) * -Math.sin(yaw) + (hip.z - ankle.z) * Math.cos(yaw), far = Math.min(a + b - 1e-4, Math.hypot(up, ahead));
-      const shin = Math.atan2(ahead, up) + Math.acos(clamp((b * b + far * far - a * a) / (2 * b * far), -1, 1));
+      const ahead = (hip.x - ankle.x) * -Math.sin(yaw) + (hip.z - ankle.z) * Math.cos(yaw), leans = (up, ahead) => { const far = Math.min(a + b - 1e-4, Math.hypot(up, ahead)); return Math.atan2(ahead, up) + Math.acos(clamp((b * b + far * far - a * a) / (2 * b * far), -1, 1)); };
+      const shin = leans(hip.y - ankle.y - plan.drop(t) - GIVE * rig.legLength * plan.read.low(t), ahead);
       if (!planted) {
         const free = ankle.y - (plan.route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(rig[side], pitch, toeBend).height;
-        hangs[i] = Math.min(1.2 * Math.max(0, shin + pitch - ANKLE), Math.max(0, free - .015) / .15);
+        // The foot of a runner hangs by itself, behind a knee that is bent.
+        const own = runs ? Math.max(0, leans(before.hip.y - before.ankle.y, (before.hip.x - before.ankle.x) * -Math.sin(yaw) + (before.hip.z - before.ankle.z) * Math.cos(yaw)) + pitch - ANKLE) : 0;
+        hangs[i] = Math.min(1.2 * Math.max(0, shin + pitch - ANKLE - own), Math.max(0, free - .015) / .15);
         return keep(false);
       }
       return keep(true, heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(flat / .15) * smooth(ahead / (.15 * rig.legLength) + 1));
@@ -365,7 +372,7 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   center.y -= down;
   pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, tip(lean, HIPS).multiply(hipshot(waits, p.yaw, 1)).multiply(stands ? aim(pelvis).slerp(rests(stands.pelvis), still) : aim(pelvis)));
-  for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * plan.knee[side](time)); }
+  for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * plan.knee[side](time) * begun(plan, time)); }
   spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(hipshot(waits, p.yaw, 1 - (1 + WAITS.back) * (i + 1) / spine.length)).multiply(before[i])));
   // The head steadies itself a little late, and bows to look for the floor.
   if (neck && head) {
@@ -401,18 +408,18 @@ function standing(plan, skeleton, rig) {
 
 // An arm goes out, ahead and bends from where the walk has it. It hangs down
 // from a trunk that leans, unless a push presses it to the ribs. Hands that come up in
-// front stay `APART`, in radians.
-const APART = .3;
+// front stay `APART`, and an elbow keeps up to `BENT` of what it had, in radians.
+const APART = .3, BENT = 40 * degree;
 function throwArm(skeleton, rig, side, yaw, { lean, alarm }, { out, ahead, bend, held }) {
   const { arm, forearm } = rig[side], k = sign(side), way = face(yaw), own = way.clone().invert();
   const upper = aim(arm), lower = aim(forearm), local = upper.clone().invert().multiply(lower);
-  // A frightened arm gives up the swing of the walk.
-  const swung = new Vector3(0, -1, 0).applyQuaternion(upper).applyQuaternion(own);
-  ahead -= .65 * smooth(1.4 * alarm) * (1 - held) * Math.atan2(swung.z, -swung.y);
+  // A frightened arm gives up the swing of the walk, and the bent elbow of a run.
+  const swung = new Vector3(0, -1, 0).applyQuaternion(upper).applyQuaternion(own), gives = smooth(1.4 * alarm) * (1 - held);
+  ahead -= .65 * gives * Math.atan2(swung.z, -swung.y);
   // On the high side the trunk is in the way of an arm that would hang straight down.
   const low = new Vector3(lean.x, 0, lean.z).applyQuaternion(own), hung = new Vector3(k * low.x > 0 ? low.x : 0, 0, low.z).applyQuaternion(way), raised = smooth(ahead / 1.2), hangs = tip(hung, -.55 * (1 - held) * (1 - raised)), turned = hangs.multiply(way).multiply(rotation(Y, k * APART * raised)).multiply(rotation(Z, k * out)).multiply(rotation(X, -ahead)).multiply(own).multiply(upper);
   carryArm(skeleton, side, arm, turned);
-  setWorld(forearm, turned.clone().multiply(rotation(X, -Math.max(-.15, bend))).multiply(local));
+  setWorld(forearm, turned.clone().multiply(rotation(X, gives * Math.max(0, new Vector3(0, -1, 0).angleTo(new Vector3(0, -1, 0).applyQuaternion(local)) - BENT) - Math.max(-.15, bend))).multiply(local));
 }
 
 // How far a hand bends back at the wrist when somebody is frightened.

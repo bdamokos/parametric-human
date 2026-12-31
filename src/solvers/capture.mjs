@@ -47,13 +47,13 @@ const paceOf = (along, across) => { const far = Math.hypot(along, across) || 1; 
 
 // A landing `along` and `across`, outwards from the foot that stands, as legs of this length allow it.
 // Whoever would tread on the other foot goes past it in `front`, `behind` it, or comes down `beside` it.
-export function legalStep(along, across, leg, way, normal = Infinity) {
+export function legalStep(along, across, leg, way, normal = Infinity, cross = CROSS.cross) {
   const beside = Math.min(CROSS.beside, normal);
   if (across < beside) {
     if (way === 'beside') across = beside;
     else {
       const need = smooth((beside - across) / .1);
-      across = Math.max(across, -CROSS.cross);
+      across = Math.max(across, -cross);
       along = way === 'front' ? Math.max(along, CROSS.front * need) : Math.min(along, -CROSS.behind * need);
     }
   }
@@ -102,7 +102,8 @@ function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) 
 // `d`, the capture point, and `c`, the centre of the body, are how far they are from where the walk, or somebody
 // who stands, has them, and so are the `feet`, { left, right }. `beats(k, side)` tells of the k-th step from now:
 // { side, base, way, air, both, run }, where the walk lands from the foot that stands, the way the foot still has
-// to it, seconds in the air and with both feet down before, and the speed of the walk. `sides(k, last)` lists whose
+// to it, seconds in the air and with both feet down before, and the speed of the walk. A runner's foot has been in the air for
+// `early` seconds more, and the body flies on by `leap` before it lands. `cross` is how far the foot may cross over, in place of the usual. `sides(k, last)` lists whose
 // turn it is. `now` is what the leg in the air is doing: { flies, deaf, least, since, whole }, seconds until it answers and until it can
 // land, since the other one has landed, and between two landings of the walk. `legal(k, side, to, at, old)` moves a
 // landing that the floor doesn't allow, or gives null. With a third number it tells how far up the foot has to go from `old`. `push(t, d, c, lacks)` is what pushes the body from outside, in m/s²,
@@ -120,9 +121,9 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
     for (const node of live) for (const side of sides(k, node.last, node)) {
       const beat = beats(k, side, node), sign = side === 'left' ? 1 : -1, stands = side === 'left' ? 'right' : 'left', flying = k === 0 && now.flies;
       if (!beat) continue;
-      const seen = new Set(), usual = beat.air + beat.both, normal = apart || sign * beat.base[1];
+      const seen = new Set(), { early = 0, leap = [0, 0] } = beat, usual = beat.air + beat.both, normal = apart || sign * beat.base[1];
       // A foot that is about to land can stay in the air for a moment to go further.
-      for (const share of flying ? [...times, ...LONGER.map(more => 1 + more / beat.air)] : times) {
+      for (const share of flying && !early && !leap[0] ? [...times, ...LONGER.map(more => 1 + more / beat.air)] : times) {
         const both = flying ? 0 : Math.max(Math.min(beat.both, LEGS.both), beat.both * Math.min(1, share * share)) + (beat.loaded ? LEGS.unload : 0);
         const deaf = k ? 0 : now.deaf ?? 0, air = Math.max(flying ? Math.max(now.least ?? 0, Math.min(beat.air, deaf + LEGS.drop)) : Math.min(beat.air, LEGS.least), beat.air * share), key = Math.round(200 * (both + air));
         if (seen.has(key)) continue; seen.add(key);
@@ -135,11 +136,12 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
           // From the foot that stands, as the legs see it.
           const want = [0, 1].map(i => beat.base[i] + beyond * (goal[i] - at[i])), across = sign * want[1];
           for (const way of across < Math.min(CROSS.beside, normal) ? ['front', 'behind', 'beside'] : ['beside']) {
-            const put = legalStep(want[0], across, leg, way, normal);
+            const put = legalStep(want[0] - leap[0], across - sign * leap[1], leg, way, normal, beat.cross);
             if (!put) continue;
+            put[0] += leap[0]; put[1] += sign * leap[1];
             let to = [put[0] - beat.base[0] + at[0], sign * put[1] - beat.base[1] + at[1]];
             // No faster than a leg swings.
-            const go = [0, 1].map(i => beat.way[i] + to[i] - old[i] - beat.run[i] * beat.air - then.c[i] + lifts[i]), far = Math.hypot(...go), swing = Math.max(.02, air - (flying ? .3 * deaf : 0)), most = paceOf(...go) * swing;
+            const go = [0, 1].map(i => beat.way[i] + to[i] - old[i] - beat.run[i] * (beat.air + early) - then.c[i] + lifts[i]), far = Math.hypot(...go), swing = Math.max(.02, air + early - (flying ? .3 * deaf : 0)), most = paceOf(...go) * swing;
             let race = far / most;
             if (race > 1) {
               to = to.map((x, i) => x - (1 - 1 / race) * go[i]);
@@ -153,13 +155,13 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
               if (!found) continue;
               to = found.slice(0, 2);
               // A foothold further away, or higher, takes longer.
-              const climb = found[2] ?? 0, all = Math.hypot(...go.map((_, i) => beat.way[i] + to[i] - old[i] - beat.run[i] * beat.air - then.c[i] + lifts[i]), CLIMB * climb) / most;
+              const climb = found[2] ?? 0, all = Math.hypot(...go.map((_, i) => beat.way[i] + to[i] - old[i] - beat.run[i] * (beat.air + early) - then.c[i] + lifts[i]), CLIMB * climb) / most;
               if (all > 1.1) continue;
               race = Math.max(race, all);
             }
             const mark = Math.round(100 * to[0]) + ',' + Math.round(100 * to[1]);
             if (tried.has(mark)) continue; tried.add(mark);
-            const left = apart ? outside(goal, at, to) : [0, 1].map(i => goal[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], wide = Math.hypot(...step) / (leg * reachOf(step[0], step[1])), moved = Math.hypot(to[0] - at[0], to[1] - at[1] - sign * apart) / leg;
+            const left = apart ? outside(goal, at, to) : [0, 1].map(i => goal[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], reach = step.map((x, i) => x - leap[i]), wide = Math.hypot(...reach) / (leg * reachOf(...reach)), moved = Math.hypot(to[0] - at[0], to[1] - at[1] - sign * apart) / leg;
             const speed = k || !now.whole ? Math.log(whole / usual) : Math.log(Math.max(.1, now.since + whole) / now.whole), over = Math.max(0, Math.min(CROSS.beside, normal) - sign * step[1]);
             const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * Math.max(0, wide - .72) ** 2 + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2 + COST.leans * ((then.held ?? 0) - (node.held ?? 0));
             const made = { d: then.d, c: then.c, t: then.t, held: then.held, feet: { ...node.feet, [side]: to }, cost, steps: [...node.steps, { side, both, air, to, way, at: then.t }], last: side, left: off };
