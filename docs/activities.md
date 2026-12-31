@@ -73,3 +73,38 @@ function rideBike(seconds) {
 `ride.duration` is one revolution. Time can run past it. Set `cadence` in revolutions per minute (10–150, default 68) and `speed` in m/s (default 0 for stationary cycling). Start at `position: { x, y, z }` on the ground, with `yaw` and initial crank `phase` in radians. At phase zero the left pedal is at the top. Set the forward `lean` in degrees (20–44, default 32). `crankLength` takes 0.15–0.225 L and `gripWidth` 0.48–0.8 L in metres.
 
 To use another model, place its crank axle at `frame.origin` with `frame.orientation`. The fitted wheel centres, saddle top and grip centres in `ride.bike` and the pedal tops in `frame.pedals` are relative to that axle. Rotate wheels by `frame.wheelAngle` and cranks by `frame.angle` about local X.
+
+The handlebar, stem, fork and front wheel of the prop turn together about the head tube, in the group `bicycle-steering`, when a frame has a `steer` angle.
+
+## Ride through a bend and stop
+
+```js
+import { planBikeRide, evaluateBikeRide } from 'parametric-human/solvers/bike-ride';
+
+const trip = planBikeRide({ skeleton, duration: 19,
+  standing: [{ time: 1, seconds: 2.4 }],
+  turns: [{ time: 5, seconds: 2, radius: 7 }],
+  stops: [{ time: 12, seconds: 2.8, side: 'left' }] });
+const bicycle = createBicycle(trip);
+scene.add(bicycle.group);
+function rideOn(seconds) {
+  bicycle.update(evaluateBikeRide(skeleton, trip, seconds));
+  helpers();
+}
+```
+
+`planBikeRide` moves the bicycle along the road. It takes the options of `planCycling`, with a `speed` from 1.5 to 12 m/s (default 4), and lists of what happens on the way. Any second of the ride can be shown in any order.
+
+| List | Each entry | What the rider does |
+| --- | --- | --- |
+| `standing` | `time`, `seconds` (default 4) | Rises out of the saddle and pushes down on the pedals. The bicycle swings from side to side under the body |
+| `turns` | `time`, `seconds` (default 2), `radius` in metres, positive to the right | Steers the other way for a moment, leans in, holds the bend and comes up again. In a steeper bend the pedals rest with the inner one up |
+| `stops` | `time` when the wheels stand still, `seconds` (at least 1.8), `side` of the foot that goes down (default `left`) | Brakes, slides forward off the saddle, puts the foot down, draws the other pedal back up and pushes off |
+
+A stop at time 0 starts the ride on one foot. A stop without `seconds` ends it there. Bends lean up to 24°, so a faster rider needs a wider one: at 4 m/s at least 3.7 m. A request that leaves no room to brake, or a bend that falls into a stop, throws a `RangeError` that says what is missing.
+
+The frame has the fields of `evaluateCycling` and `speed` in m/s, `lean` and `steer` in radians (positive to the right), `down` (1 while a foot stands on the road) and `pedalPitch`, by which each pedal follows its shoe. Backpacks, helmets, coats and full trousers need no option.
+
+The lean of a bend comes first and the path follows from it. For a rider whose weight is at height *h*, the curvature of the track is κ = (g tan φ − h φ″ / cos φ) / v². The second term makes the front wheel point out of the bend as the lean begins. The rear wheel leads the track and rolls where it points. The sway out of the saddle (5.5° to each side), the pace of braking (1.35 m/s² on average) and of setting off (1.25 m/s²) are typical choices.
+
+Source for the balance: Meijaard JP, Papadopoulos JM, Ruina A, Schwab AL (2007), [Linearized dynamics equations for the balance and steer of a bicycle](https://doi.org/10.1098/rspa.2007.1857), Proc R Soc A 463:1955–1982.
