@@ -181,6 +181,12 @@ function draft(body, { skeleton, rig, crouches, wants, side, seed, wait, ground,
   add_(at.stand, stand.hips, stand.pelvis, stand.chest, stand.head);
 
   const kneels = s => ({ p: spot(knee(s), -b, 0, rests('foot_' + s, sole(143))), q: sole(143), pole: unit(add(f.map(x => .7 * x), UP, -.7)) });
+  // Legs that lie crossed go side by side while the hands are set down, the upper one first.
+  const beside = s => dot(add(first['leg_' + s].p, first.hips, -1), l), upper = first.leg_l.p[1] - height(first.leg_l.p) > first.leg_r.p[1] - height(first.leg_r.p) ? 'l' : 'r';
+  if (!rolls && beside('l') < beside('r')) for (const s of ['l', 'r']) {
+    const from = first['leg_' + s], [t0, t1] = s === upper ? [0, .75] : [.3, 1];
+    go('leg_' + s, at.start + t0 * (hands - at.start), at.start + t1 * (hands - at.start), { ...from, p: add(from.p, l, k[s] * .16 * size - beside(s)) }, s === upper ? .1 : .02);
+  }
   for (const s of ['l', 'r']) {
     if (rolls) go('leg_' + s, at.start + (s === lead ? 0 : .1) * (at.over - at.start), at.over, { p: spot(over, -(a * Math.cos(hip) + b * Math.sin(hip)), -turns * (a * Math.sin(hip) - b * Math.cos(hip)), s === lead ? .2 * size : .07), bends: about(X, 35 * degree), pole: unit(add(d.map(x => .26 * x), f, .15)) }, .02);
     const late = rolls ? 0 : s === lead ? .1 : .3;
@@ -305,7 +311,7 @@ function follow({ list, of, joints, ...rest }, way, { floor }) {
  * the `alarm` of the fall as it fades, and `blink`, 1 to 0, how far the eyes of somebody who slept are still shut. */
 export function sampleGetUp(plan, t) {
   const { start, over = start, fours, step, kneel, push, sit, crouch, stand } = plan.times;
-  const { before, from } = plan, woken = ease((t - from) / WAKES);
+  const { before, from } = plan, woken = Math.min(1, ease((t - from) / WAKES));
   return { time: clamp(t, 0, plan.duration), alarm: before ? sampleFall(before, Math.min(t, from)).alarm * (1 - woken) : 0, blink: before ? 0 : 1 - woken, phase: t < start ? 'lies' : t < sit ? 'sits up' : t < crouch ? 'crouches' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
 }
 
