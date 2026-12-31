@@ -5,7 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { handSkin, poseSkin } from '../shared/hand-contact.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
-import { closeHand, handTurn, rod } from './control-grip.mjs';
+import { closeFist, closeHand, handTurn, rod } from './control-grip.mjs';
 import { preparedWrap } from './handshapes.mjs';
 
 const degree = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -46,7 +46,7 @@ export function fitBar(skeleton, side, radius, { thumb = 'round', lever, solid =
   const wrap = preparedWrap(model, radius / scale) ?? anglesOf(model, { index: curl, middle: curl, ring: curl, pinky: curl }), values = thumb === 'round' ? wrap : anglesOf(model, { thumb: way.shape }, wrap);
   const pads = ['index.pad', 'middle.pad', 'ring.pad', 'pinky.pad'], spot = way.touch?.(k), at = spot && new Vector3(spot.x * palm / .09, spot.y * radius, spot.z * radius);
   const touches = [{ patch: 'palm', solid, weight: .4, face: .05 }, ...pads.map(patch => ({ patch, solid, weight: .12, face: .05 })), { patch: 'thumb.pad', solid, weight: .2, face: .1, ...at && { at, slide: .012 } }];
-  const held = closeHand(skin, { position: inPalm(skin, radius / scale).multiplyScalar(-scale).applyQuaternion(turn), turn, values, scale, solids: [solid], hold: { shift: .012, turn: .08 }, touches });
+  const held = closeFist(skin, { position: inPalm(skin, radius / scale).multiplyScalar(-scale).applyQuaternion(turn), turn, values, scale, solids: [solid], hold: { shift: .012, turn: .08 }, touches });
   const grip = { side, radius, scale, model, held, loose: opened(model, held.values, LOOSE, { flex: 6, mcp: 4 }), open: opened(model, held.values, OPEN, { abduct: -8, flex: 18, mcp: 10, ip: 12 }) };
   if (lever) {
     const blade = rod(lever.a, lever.b, lever.radius), reach = anglesOf(model, { index: { mcp: 34, pip: 44, dip: 22 }, middle: { mcp: 38, pip: 48, dip: 24 } }, held.values);

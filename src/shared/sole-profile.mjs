@@ -18,6 +18,11 @@ export function toesUnder(lift) {
   const x = Math.max(0, lift - FLAT);
   return lift - .85 * x * x / (x + GIVE);
 }
+// The other way round: how far the heel is up over toes that bend by `turn`.
+export function heelOver(turn) {
+  const flat = Math.min(turn, FLAT), x = turn - flat - GIVE;
+  return flat + (x + Math.sqrt(x * x + .6 * GIVE * (x + GIVE))) / .3;
+}
 const toeRate = lift => {
   const x = Math.max(0, lift - FLAT);
   return .85 * x * (x + 2 * GIVE) / (x + GIVE) ** 2;
