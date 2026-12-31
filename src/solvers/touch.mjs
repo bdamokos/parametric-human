@@ -892,7 +892,7 @@ export function createTouch(figure) {
     const like = (a, b, turned, by) => a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? turned : by));
     return (p, entry, close) => {
       const into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
-      const suits = cloth => now.every((a, j) => free[j] > 4 || like(a, cloth[j], .08 * free[j], .012 * free[j])), hangs = laid && (!close || suits(laid));
+      const suits = cloth => cloth && now.every((a, j) => free[j] > 4 || like(a, cloth[j], .08 * free[j], .012 * free[j])), hangs = !close || suits(laid);
       const alike = known.find(({ centre, seen, cloth }) => (!close || suits(cloth)) && centre.distanceTo(p) < .06 && now.every((a, j) => skip.has(joints[j].name) || Math.hypot(a[12] - p.x, a[13] - p.y, a[14] - p.z) > .45 || like(a, seen[j], .01, .0015)));
       if (alike) return alike.parts;
       if (!hangs) {
