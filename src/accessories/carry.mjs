@@ -755,9 +755,8 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // bag closest to where it would hang, so it ends up on the lap of a seated figure.
 // `tuck` lets the lower end lean in, and `ends` is the room for the rings on
 // either side. A `roll` in degrees lowers one end. A bag that is `worn` on the
-// back leans with the trunk instead of hanging straight down, touches as far as
-// `below` metres past its lower end and gives way to the hollow of the back. The
-// `bow` of its matrix is the depth of that half-way down and its height, in millimetres.
+// back leans with the trunk instead of hanging straight down. The body holds it off
+// as far as `below` metres past its lower end.
 //
 // Everything here changes gradually with the pose. A point that comes near
 // counts little by little, and choices are weighed, never switched. A sway or a
@@ -902,27 +901,8 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     upright.conjugate();
     for (const v of [across, climb, normal, at]) v.applyQuaternion(upright);
   }
-  const matrix = new Matrix4().makeBasis(across, climb, normal).setPosition(at.add(axis)).scale(point(.001, .001, .001))
+  return new Matrix4().makeBasis(across, climb, normal).setPosition(at.add(axis)).scale(point(.001, .001, .001))
     .multiply(new Matrix4().makeRotationZ(roll * DEG));
-  if (worn) {
-    const { solid } = seen;
-    let bow = .016;
-    for (let i = 0; i < solid.length; i += 2) {
-      const y = solid[i], z = solid[i + 1], t = (z * s - y * c - slip) / tall;
-      if (hollow(t) > .01) bow = Math.min(bow, (support - clear - z * c - y * s) / hollow(t));
-    }
-    matrix.bow = [1000 * Math.max(0, bow), h];
-  }
-  return matrix;
-}
-// How a bag with a bow gives way at a share of its height, and there at a point
-// of the bag or, with `turned`, at the direction out of its surface.
-const waist = t => Math.PI * Math.min(1, Math.max(0, (t - .2) / .8)), hollow = t => Math.sin(waist(t)) ** 2;
-function giveWay(p, { bow }, turned) {
-  if (!bow) return p;
-  const [deep, tall] = bow, t = -(turned ?? p).y / tall;
-  if (!turned) return p.setZ(p.z - deep * hollow(t));
-  return p.setY(p.y - p.z * deep / tall * Math.PI / .8 * Math.sin(2 * waist(t)));
 }
 
 // ---- Parts ------------------------------------------------------------------
@@ -983,7 +963,7 @@ function bag(id, sockets, design) {
           if (options.charm !== undefined && options.charm !== null) charm = { bag, rings, at, box };
         },
       };
-      const fit = yield* design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point(), spot = point();
+      const fit = yield* design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point();
       yield;
       body.pose();
       fit(body, contour(body));
@@ -1056,19 +1036,18 @@ function bag(id, sockets, design) {
         }
         for (const { geometry, items } of meshes) {
           const { position, normal: normals } = geometry.attributes;
-          const put = (matrix, source, from, to, start, shape = matrix) => {
+          const put = (matrix, source, from, to, start) => {
             normal.copy(matrix).setPosition(0, 0, 0);
             for (let i = from; i < to; i++) {
-              spot.fromArray(source.position, 3 * i);
-              giveWay(v.copy(spot), shape).applyMatrix4(matrix);
+              v.fromArray(source.position, 3 * i).applyMatrix4(matrix);
               position.setXYZ(start + i, v.x, v.y, v.z);
-              giveWay(v.fromArray(source.normal, 3 * i), shape, spot).applyMatrix4(normal).normalize();
+              v.fromArray(source.normal, 3 * i).applyMatrix4(normal).normalize();
               normals.setXYZ(start + i, v.x, v.y, v.z);
             }
           };
           for (const { strap, group, geometry: shape, rest: still, start, width, skin } of items) {
             if (!strap) {
-              if (skin) skin.forEach(([, , , back], i) => put(blend.multiplyMatrices(back, group.matrix), still, i, i + 1, start, group.matrix));
+              if (skin) skin.forEach(([, , , back], i) => put(blend.multiplyMatrices(back, group.matrix), still, i, i + 1, start));
               else put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
               continue;
             }
@@ -1479,8 +1458,8 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
     metal: [...main.metal, ...pocket.metal],
   }, soft);
   const harness = [1, -1].map(k => ({
-    k, pad: strap('pad_strap', 2, 'spine_01'), edges: [1, 1].map(() => strap('edge_strap', 1, 'spine_01')),
-    ...Object.fromEntries(['run', 'tail', 'loose', 'hemmed'].map(name => [name, strap('strap', 1, 'spine_01')])),
+    k, pad: strap('pad_strap', 2, 'spine_01'), ...Object.fromEntries(['run', 'tail', 'loose', 'hemmed'].map(name => [name, strap('strap', 1, 'spine_01')])),
+    edges: [1, 1].map(() => strap('edge_strap', 1, 'spine_01')),
     buckle: solid(null, { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
   }));
   yield;
@@ -1491,9 +1470,8 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
       const lean = (side, up, ahead) => onto(arm.clone().addScaledVector(body.left, k * side).addScaledVector(body.up, up).addScaledVector(body.front, ahead));
       // Over the shoulder, in front of the armpit and back under the arm. Across
       // the panel, x runs to the wearer's right.
-      const on = (...p) => giveWay(point(...p), matrix).applyMatrix4(matrix);
-      const path = trace(map, [on(-k * 52, -14, 4), onto(crestOf(body, name, body.raised[name] ? .3 : .44)),
-        lean(-.078, -.11, .09), lean(-.02, -.235, .02), on(-k * (w / 2 - 18), -h + 64, back + 4)], { count: 100, pull: 24, guides: [3] });
+      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(crestOf(body, name, body.raised[name] ? .3 : .44)),
+        lean(-.078, -.11, .09), lean(-.02, -.235, .02), point(-k * (w / 2 - 18), -h + 64, back + 4).applyMatrix4(matrix)], { count: 100, pull: 24, guides: [3] });
       const length = lengthOf(path), end = s => Math.max(0, (s - .62) / .38) ** 1.5;
       // A raised shoulder squeezes the padding against the neck.
       pad.frames = lay(map, path, { count: 36, lift: .0036, half: body.raised[name] ? .021 : .027, thick: .0105, trim: [0, length * .53], taper: s => 1 - .5 * end(s), thin: s => 1 - .6 * end(s) });
