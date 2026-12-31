@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import forearm, hands, hinge, shoulder
+from . import even_hinges, forearm, hands, hinge, shoulder
 from .source import smooth
 
 HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm', 'lowerarm_half': 'lowerarm',
@@ -128,6 +128,7 @@ def weights(source, rest, joints):
     for side in 'lr':
         hinge.weights(w, p, edges, joints, column, side, size)
         forearm.weights(w, p, joints, column, side)
+    even_hinges.weights(w, p, {name: np.array(joint['head']) for name, joint in joints.items()}, column, size, np.array([0, 0, 1.]), np.array([0, -1., 0]))
     # Subtracting the fifth weight leaves four without a jump where one drops out.
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0
