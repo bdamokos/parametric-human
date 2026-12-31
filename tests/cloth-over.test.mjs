@@ -8,7 +8,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planSitting, prepareClothes } from 'parametric-human/solvers';
-import { createSeatedCloth, prepareSeatedCloth } from 'parametric-human/solvers/seated-cloth';
+import { createClothOver, prepareClothOver } from 'parametric-human/solvers/cloth-over';
 import { bodyOf, fall, netCrew, netOf, seatBox } from '../src/shared/cloth-net.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
 import { placed } from './support/showing.mjs';
@@ -44,7 +44,7 @@ test('a worker lets a skirt fall to the last digit as the page does', async t =>
   let sent;
   t.after(() => { netCrew.ask = ask; human.dispose(); });
   netCrew.ask = function* (data) { sent = structuredClone(data); return null; };
-  createSeatedCloth(human, { seat: SEAT }).dispose();
+  createClothOver(human, { seat: SEAT }).dispose();
   const text = await readFile(new URL('../src/shared/cloth-net.mjs', import.meta.url), 'utf8'), from = text.indexOf('function netWork('), job = crewOf(text.slice(from, text.indexOf('\n}\n', from) + 2)).send(sent);
   await job.settled;
   const { body: { rods, skins, seat }, nets: list, track } = sent, body = bodyOf(rods, seatBox(seat)), nets = [];
@@ -59,10 +59,10 @@ test('a worker lets a skirt fall to the last digit as the page does', async t =>
 
 test('a seat, a pose or a movement that makes no sense is refused', () => {
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] });
-  assert.throws(() => createSeatedCloth(human, { chair: {} }), /chair/);
-  assert.throws(() => createSeatedCloth(human, { seat: { wide: 0 } }), /seat\.wide/);
-  assert.throws(() => createSeatedCloth(human, { seat: SEAT, motion: { duration: 1 } }), /motion\.sample/);
-  assert.throws(() => createSeatedCloth(human, { pose: {}, motion: { duration: 1, sample() {} } }), /not both/);
+  assert.throws(() => createClothOver(human, { chair: {} }), /chair/);
+  assert.throws(() => createClothOver(human, { seat: { wide: 0 } }), /seat\.wide/);
+  assert.throws(() => createClothOver(human, { seat: SEAT, motion: { duration: 1 } }), /motion\.sample/);
+  assert.throws(() => createClothOver(human, { pose: {}, motion: { duration: 1, sample() {} } }), /not both/);
   human.dispose();
 });
 
@@ -71,7 +71,7 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const stood = shape(human), { pose } = planSitting(human, { seat: SEAT.height, legs: 'knee_over_knee' });
-  const cloth = createSeatedCloth(human, { seat: SEAT, pose });
+  const cloth = createClothOver(human, { seat: SEAT, pose });
   cloth.pose();
   human.root.updateMatrixWorld(true);
   const sat = shape(human), { x, z, wide, deep } = cloth.seat, p = new Vector3();
@@ -101,7 +101,7 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   assert.ok(shape(human).every((own, k) => own.every((v, i) => Math.abs(v - stood[k][i]) < 1e-6)), 'the cut comes back');
   cloth.dispose();
   // Worked out by a worker, between frames.
-  const other = await prepareSeatedCloth(human, { seat: SEAT, pose, wait: async () => {} });
+  const other = await prepareClothOver(human, { seat: SEAT, pose, wait: async () => {} });
   other.pose();
   assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'the same with a worker');
   other.dispose();
@@ -126,7 +126,7 @@ function topOf(mesh, { x, z }, size = 110) {
 // inside of the skirt, that came through it in patches as large as a coin.
 test('a short jacket stays on the skirt of somebody who leans with the hands between the knees', { skip }, async () => {
   const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['blazer', 'oxford_shirt', 'pleated_skirt', 'derby'] }), { pose } = planSitting(human, { seat: SEAT.height, seed: 5, legs: 'even', hands: 'between' });
-  const cloth = createSeatedCloth(human, { seat: SEAT, pose });
+  const cloth = createClothOver(human, { seat: SEAT, pose });
   cloth.pose();
   human.root.updateMatrixWorld(true);
   const hip = human.bones.pelvis.getWorldPosition(new Vector3()).add(new Vector3(0, 0, .1)), size = 110;
@@ -149,7 +149,7 @@ test('without a skirt or long tails the clothes are those of the pose', { skip }
   const drawn = () => { human.root.updateMatrixWorld(true); return clothesOf(human).map(placed); };
   human.setPose({ surfaceY: 0 });
   human.setPose(pose);
-  const own = drawn(), cloth = createSeatedCloth(human, { seat: SEAT, pose });
+  const own = drawn(), cloth = createClothOver(human, { seat: SEAT, pose });
   cloth.pose();
   const most = drawn().reduce((most, at, k) => at.reduce((far, v, i) => Math.max(far, Math.abs(v - own[k][i])), most), 0);
   assert.ok(own.length > 1 && most < 1e-3, `${(1000 * most).toFixed(1)} mm`);

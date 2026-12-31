@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Skirts, dresses and the tails of long coats can [fall over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) as they do on the floor, over crossed legs as well and on the way down to the seat (`createSeatedCloth`, `prepareSeatedCloth`, `parametric-human/solvers/seated-cloth`).
-- [Postures on the floor](docs/floor-postures.md#clothes) can be planned between frames, with the cloth in a worker (`prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`).
+- Skirts, dresses and the tails of long coats can [fall over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) as they do on the floor, over crossed legs as well and on the way down to the seat (`createClothOver`, `prepareClothOver`, `parametric-human/solvers/cloth-over`).
+- [Postures on the floor](docs/floor-postures.md#clothes) can be planned between frames, in steps of less than half a second and with the cloth in a worker (`prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`).
+
 Bodies and faces:
 
 - Adults round their lips into a hole for "oo", "o" and "w", their shut lids and the crease above follow one curve, and the fold of a laugh fades out round the mouth.

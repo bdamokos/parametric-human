@@ -2298,9 +2298,9 @@
     "./props/desk": [
       "createDesk"
     ],
-    "./solvers/seated-cloth": [
-      "createSeatedCloth",
-      "prepareSeatedCloth"
+    "./solvers/cloth-over": [
+      "createClothOver",
+      "prepareClothOver"
     ],
     "./solvers/floor-postures": [
       "FLOOR_POSTURES",

@@ -154,7 +154,7 @@ function* making(human, options = {}) {
 
 // The cloth of a figure that sits, for a seated `pose` or a whole `motion`. It takes some
 // seconds.
-export const createSeatedCloth = (human, options) => finish(making(human, options));
+export const createClothOver = (human, options) => finish(making(human, options));
 
 // The same with the cloth in a worker, so that a page keeps drawing.
-export const prepareSeatedCloth = (human, { signal, budget, wait, ...options } = {}) => inTurn(making(human, options), { signal, budget, wait });
+export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(making(human, options), { signal, budget, wait });
