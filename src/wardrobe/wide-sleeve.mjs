@@ -54,10 +54,11 @@ function seamRing({ geometry, skeleton }, arm, down) {
  * the way from there to the wrist it covers, `depth` from the fold along the arm to
  * the lower edge, `hole` and `mouth` the openings at the shoulder and the hand,
  * measured from the fold, `closed` that the inner edge is sewn shut below the
- * shoulder as well, and `bell` a sleeve without a lower edge that gets wider towards the hand.
+ * shoulder as well, `bell` a sleeve without a lower edge that gets wider towards the hand,
+ * and `edging` lines of another colour, `{ dye, lines: [[from, to]] }` in metres off the hand.
  */
 export function* wideSleeves({ figure, own, shells, under, material, dye, lining, cut }) {
-  const { seam = .07, reach = 1, depth = .49, hole = .23, mouth = .23, closed, bell, columns = 13, facing = .035 } = cut;
+  const { seam = .07, reach = 1, depth = .49, hole = .23, mouth = .23, closed, bell, columns = 13, facing = .035, edging } = cut;
   const across = bell ? 20 : 28, sides = [], drafts = [], { skeleton } = figure;
   for (const side of ['r', 'l']) {
     const arm = armOf(figure, side), width = reach * (arm.upper - seam + arm.lower), step = width / (columns - 1);
@@ -98,13 +99,17 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       const { arm, sheet, width, fold } = s, start = draft.count, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
       // Rows close to the edges, where the facing ends.
       if (!level) list.splice(-1, 0, 1 - .012 / width);
+      const lines = edging?.lines ?? [];
+      if (!level) list.push(...lines.flatMap(([from, to]) => [from - .0008, from, to, to + .0008].map(x => 1 - x / width)));
+      list.sort((a, b) => a - b);
+      const gold = t => !level && lines.some(([from, to]) => (1 - t) * width > from - 1e-6 && (1 - t) * width < to + 1e-6);
       const tall = list.length;
       list.forEach(t => { for (let j = 0; j <= rows; j++) stitches.push([t * (columns - 1), j / rows * across]); });
       const vertex = (t, j, color) => {
         const s0 = seam + t * width, w = smooth(s0, arm.upper - .05, arm.upper + .05);
         draft.vertex(color, s0 / .064, j / rows * 2 * (bell ? lerp(hole, depth, t) : depth) / .064, [[upper(arm.side), 1 - w], [lower(arm.side), w]]);
       };
-      list.forEach(t => { for (let j = 0; j <= rows; j++) vertex(t, j, dye); });
+      list.forEach(t => { for (let j = 0; j <= rows; j++) vertex(t, j, gold(t) ? edging.dye : dye); });
       const near = t => list.reduce((best, x, i) => abs(x - t) < abs(list[best] - t) ? i : best, 0);
       const quad = (a, b, c, d) => arm.sign < 0 ? index.push(a, b, c, a, c, d) : index.push(a, c, b, a, d, c);
       for (let i = 1; i < tall; i++) for (let j = 1; j <= rows; j++) {
