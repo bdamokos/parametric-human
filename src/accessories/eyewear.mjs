@@ -165,27 +165,24 @@ function* frontOutline(loop, { rim: widths, bridge, lug, fillet = 5, bevel = .8 
   const [side, above, below] = widths.map(w => w * scale), nasal = min(...loop.map(p => p[0]));
   const arm = taperedBar(...lug.map(p => p.map(v => v * scale)));
   const [high, low, archTop, archLow] = bridge.map(v => v * scale);
+  const round = fillet * scale, widest = max(side, above, below), off = (x, y) => {
+    const { distance, away } = nearest(loop, x, y);
+    return distance - lerp(side, away[1] > 0 ? above : below, away[1] ** 2);
+  };
   const field = (x, y) => {
-    // Count both rims, so that the edges run level across the midline.
-    const [near, far] = [x, -x].map(x => {
-      const { distance, away } = nearest(loop, x, y);
-      return distance - (away[1] > 0 ? lerp(side, above, away[1] ** 2) : lerp(side, below, away[1] ** 2));
-    });
+    // Count both rims, so that the edges run level across the midline. From
+    // farther out the other one does not count.
+    const near = off(x, y), both = x + nasal - widest > near + round ? near : blend(near, x ? off(-x, y) : near, round);
     const u = (x / nasal) ** 2;
     const band = max(y - high + archTop * u, low - archLow * u - y, x - nasal - 2);
-    return blend(blend(blend(near, far, fillet * scale), band, fillet * scale), arm(x, y), fillet * scale);
+    return blend(blend(both, band, round), arm(x, y), round);
   };
-  function* cross(from, step) {
-    let y = from;
-    for (let n = 1; field(0, y) > 0; n++) {
-      if (n % 128 === 0) yield;
-      y += step;
-    }
+  // Go on by small steps, many at once while the edge is far away.
+  function cross(y, step) {
+    for (let d; (d = field(0, y)) > 0;) for (let n = max(d / .08, 1) | 0; n--;) y += step;
     return y;
   }
-  const top = yield* cross(high + 12, -.02);
-  yield;
-  const bottom = yield* cross(low - 12, .02);
+  const top = cross(high + 12, -.02), bottom = cross(low - 12, .02);
   yield;
   const path = yield* walk(field, { at: [0, top], normal: [0, 1] }, x => x < .6);
   path.push({ at: [0, bottom], normal: [0, -1] });
