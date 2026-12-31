@@ -88,7 +88,7 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
     return {
       root: { x: at.x, y: at.y, z: at.z, yaw: angle },
       joints: { ...joints, ...shoulderJoints, ...folded?.joints, pelvis,
-        spine: { lean: lean + .32 * breath + (body?.spine?.lean ?? 0), side: wall ? 2 : 1, twist: wall ? crossed ? -9 : -2 : tucked ? 7 : 1 },
+        spine: { lean: lean + .32 * breath + (body?.spine?.lean ?? 0), side: wall ? 2 : 1, twist: wall ? crossed ? -pelvis.twist : -2 : tucked ? 7 : 1 },
         head: { yaw: (wall ? -8 : 5) + 10 * look, pitch: (wall ? 13 + chin : -.72 * lean - 4) + 2.8 * breath, tilt: wall ? -3 : 1 } },
       armOffset: wall && hands === 'relaxed' ? { left: { shoulder_l: { raise: 6 } }, right: { shoulder_r: { raise: 6 } } } : undefined,
       fingers: folded?.fingers, pockets: pocketPose,
@@ -163,11 +163,20 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
     const up = measured(lowY, ['sole_r']) - y - pad;
     feet.right.y -= up;
     feet.right.position.y -= up;
-    const before = local(feet.right.position.clone()).z;
+    // At a wall the foot in front cannot go much further without a bent knee
+    // behind it. The other heel comes nearer to the wall, and the hips turn more.
+    // The hips sway there too.
+    const before = local(feet.left.position.clone()).z, turn = pelvis.twist, enough = wall ? ROOM + .01 : ROOM, most = (wall ? .05 : .10) * size;
     let best = room(), kept = 0;
-    for (let pass = 0; pass < 6 && best < ROOM; pass++) {
-      further = Math.min((wall ? .06 : .10) * size, further + Math.max(.01, 1.1 * (ROOM - best)));
-      const put = () => { if (wall) stand('right', before + further); settle(); };
+    for (let pass = 0; pass < 6 && best < enough; pass++) {
+      further = Math.min(most, further + Math.max(.01, 1.1 * (enough - best)));
+      const put = () => {
+        if (wall) {
+          stand('left', before - further);
+          pelvis.twist = turn + 9 * further / most;
+        }
+        settle();
+      };
       put();
       const now = room();
       if (now > best) { best = now; kept = further; }

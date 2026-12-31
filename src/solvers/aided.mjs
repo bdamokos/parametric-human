@@ -3,7 +3,7 @@
 // Method and sources: docs/walking-aids.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { fitAid, readArms, shortOf, standAid, standFrame } from './aid-fit.mjs';
-import { hipsOf, outOf, settleTip, shoeOf } from './aid-room.mjs';
+import { hipsOf, onTread, outOf, settleTip, shoeOf } from './aid-room.mjs';
 import { COUNTER, planSupports, sampleSupports, sideways, frameOf, tipOf } from './aid-steps.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
@@ -40,9 +40,13 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
   hand ??= other(weak.side);
   if (!sides.includes(hand)) throw RangeError('Expected hand left or right');
   const rig = rigFor(skeleton), arms = readArms(skeleton, rig), route = rollingRoute(points, { turnRadius }), ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
+  const single = aid.support.hands === 1 && pattern === 'with-weaker-leg';
+  let stepped = false;
   if (ground) for (let s = 0; s < route.length; s += .01) {
     const a = route.at(s), b = route.at(s + .01);
-    if (Math.abs(height(a.x, a.z) - height(b.x, b.z)) > .02) throw RangeError(`Expected ground without steps: there is one ${s.toFixed(1)} m along the route, and nobody climbs with ${aid.label.toLowerCase()} yet`);
+    if (Math.abs(height(a.x, a.z) - height(b.x, b.z)) <= .02) continue;
+    if (!single) throw RangeError(`Expected ground without steps: there is one ${s.toFixed(1)} m along the route, and nobody climbs with ${aid.label.toLowerCase()} yet`);
+    stepped = true;
   }
   const base = { aid, pattern, weaker: weak, arms, route, height, weight: readPusher(rig.legLength, person).weight };
   if (aid.support.hands === 1 && (pattern === 'with-weaker-leg' || pattern === 'two-point')) {
@@ -51,10 +55,10 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
     // What the arm carries, the weaker leg is spared.
     const relieved = { ...weak, strength: weak.strength + (1 - weak.strength) * help };
     const walk = planFootsteps({ skeleton, startPos: marks[0], startYaw: marks[0].yaw, targetPos: marks.at(-1), targetYaw: marks.at(-1).yaw, waypoints: marks.slice(1, -1), speed: v, seed, variability: .8 * variability, ground: surface,
-      walker: { weaker: relieved }, armSwing: { left: !holding.includes('left'), right: !holding.includes('right') } });
+      walker: { weaker: relieved }, ...stepped && { stairs: 'step-to' }, armSwing: { left: !holding.includes('left'), right: !holding.includes('right') } });
     // Between two crutches the trunk hardly turns.
     if (holding.length === 2) for (const knot of walk.knots) knot.gait = { ...knot.gait, pelvis: .42 * knot.gait.pelvis, thorax: .36 * knot.gait.thorax };
-    return { ...holdAlong({ skeleton, aid, walk, holding, most, height, arms, weight: base.weight }), ...base };
+    return { ...holdAlong({ skeleton, aid, walk, holding, most, height, stepped, arms, weight: base.weight }), ...base };
   }
   const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, weight: base.weight, bearing: bearing ?? (aid.support.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height, sloping: !!ground });
   return { ...base, supports, holding: sides, duration: supports.duration, legLength: rig.legLength };
@@ -63,9 +67,9 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
 // What the hands, the trunk and the tips do along a walk that is planned
 // already. `most` is the share of the weight that the hands take. `from` is where
 // the tips stand before the first step, { left, right }.
-export function holdAlong({ skeleton, aid, walk, holding, most = .1, height = () => 0, from = {}, arms = readArms(skeleton), weight = readPusher(rigFor(skeleton).legLength).weight }) {
+export function holdAlong({ skeleton, aid, walk, holding, most = .1, height = () => 0, stepped = false, from = {}, arms = readArms(skeleton), weight = readPusher(rigFor(skeleton).legLength).weight }) {
   const rig = rigFor(skeleton), upright = (holding.length === 2 ? 4.5 : 1.5) * degree, trace = follow(skeleton, rig, aid, arms, walk, holding, upright, most * weight);
-  const tips = Object.fromEntries(holding.map(side => [side, tipsAlong({ walk, side, aid, arms, height, trace, start: from[side] })])), { lean, bow, dip } = stoopAlong({ trace, tips, aid, arms, holding, upright });
+  const tips = Object.fromEntries(holding.map(side => [side, tipsAlong({ walk, side, aid, arms, height, stepped, trace, start: from[side] })])), { lean, bow, dip } = stoopAlong({ trace, tips, aid, arms, holding, upright });
   return { aid, arms, walk, tips, holding, upright, lean, bow, dip, most, duration: walk.duration, legLength: rig.legLength, weight };
 }
 
@@ -95,12 +99,12 @@ function leaning(arms, from) {
 // The tip goes with the foot on the other side: it lands with it, a little
 // ahead, and leaves the floor with it. It stands where the arm reaches it all
 // that time, and beside the own shoes.
-function tipsAlong({ walk, side, aid, arms, height, trace, start }) {
+function tipsAlong({ walk, side, aid, arms, height, stepped, trace, start }) {
   const partner = other(side), k = sign(side), out = arms.half + aid.support.beside.out;
   const beside = (foot, half, ahead) => {
     const c = Math.cos(foot.yaw), n = Math.sin(foot.yaw), x = k * (out + half);
     // Downhill the tip lands closer, within reach of an upright trunk.
-    ahead -= 1.4 * Math.max(0, height(foot.position.x, foot.position.z) - height(foot.position.x - .2 * n, foot.position.z + .2 * c)) / .2;
+    if (!stepped) ahead -= 1.4 * Math.max(0, height(foot.position.x, foot.position.z) - height(foot.position.x - .2 * n, foot.position.z + .2 * c)) / .2;
     return { x: foot.position.x + x * c - ahead * n, z: foot.position.z + x * n + ahead * c };
   };
   const half = walk.stanceWidth / 2, list = [], first = walk.steps.find(s => s.side === partner)?.from ?? walk.feet[partner];
@@ -110,28 +114,36 @@ function tipsAlong({ walk, side, aid, arms, height, trace, start }) {
     const last = !walk.steps.slice(i + 1).some(s => s.side === partner), to = beside(step.to, last ? half : walk.stepWidth / 2, aid.support.beside.ahead * (last ? 1 : .75));
     // Tiny shifts of the foot leave the tip where it is.
     if (Math.hypot(to.x - from.x, to.z - from.z) < .05 && !last) return;
-    list.push({ from, to, lift: step.lift - .1, land: step.land - .015 });
+    // Down a stair the stick goes first.
+    const down = step.to.rest && step.to.rest.height < step.from.rest.height - .02 ? .12 : 0;
+    list.push({ from, to, foot: step.to, lift: step.lift - .1 - down, land: step.land - .015 - down });
     from = to;
   });
   const moment = t => trace[clamp(Math.round(t * HZ), 0, trace.length - 1)], give = new Vector3(0, .015, 0), short = (shoulder, tip) => shortOf(aid, side, arms, shoulder.at, tip, shoulder.yaw);
   // At 1 m/s a body moves on by 3 cm from one entry to the next.
   const between = t => { const i = Math.min(Math.floor(t * HZ), trace.length - 2), a = trace[i], b = trace[i + 1]; return { yaw: a.yaw, shoulders: { [side]: a.shoulders[side].clone().lerp(b.shoulders[side], clamp(t * HZ - i)) } }; };
-  const settle = (usual, begin, end) => {
+  const settle = (usual, begin, end, foot) => {
     const during = trace.slice(Math.ceil(begin * HZ), Math.floor(end * HZ) + 1);
     // The hips may sink a little into the knees.
     const reach = [between(begin), ...during, between(end)].map(({ shoulders, yaw }) => ({ at: shoulders[side].clone().sub(give), yaw })), { x, z } = settleTip(usual, k, { reach, shoes: during.flatMap(m => m.shoes[side]), height, short });
-    return new Vector3(x, height(x, z), z);
+    return foot?.rest && stepped ? onTread({ x, z }, foot, height) : new Vector3(x, height(x, z), z);
   };
   const stands = [list[0]?.from, ...list.map(m => m.to)].map((usual, i) => {
     if (!i && start) return start.clone();
-    const begin = list[i - 1]?.land ?? 0, next = list[i], tip = settle(usual ?? from, begin, next?.lift ?? walk.duration);
+    const begin = list[i - 1]?.land ?? 0, next = list[i], foot = i ? list[i - 1].foot : first, tip = settle(usual ?? from, begin, next?.lift ?? walk.duration, foot);
     if (!next) return tip;
     // In a tight corner it leaves the floor before the arm gets too short.
     const last = next.lift, far = t => { const { shoulders, yaw } = moment(t); return short({ at: shoulders[side].clone().sub(give), yaw }, tip) > .004; };
     while (next.lift > last - (i ? .3 : .5) && far(next.lift)) next.lift -= 1 / HZ;
-    return next.lift < last ? settle(usual, begin, next.lift) : tip;
+    return next.lift < last ? settle(usual, begin, next.lift, foot) : tip;
   });
-  const swing = (m, u) => m.from.clone().lerp(m.to, u * u * (3 - 2 * u)).addScaledVector(m.aside, Math.sin(Math.PI * u) ** 2);
+  const swing = (m, u) => {
+    const rise = m.to.y - m.from.y, p = m.from.clone(), on = stepped && Math.abs(rise) > .02;
+    // Up a step it rises first and travels after, and down one it goes over the edge first.
+    p.lerp(m.to, on ? smooth(rise > 0 ? (u - .25) / .75 : u / .75) : u * u * (3 - 2 * u)).addScaledVector(m.aside, Math.sin(Math.PI * u) ** 2);
+    if (on) p.y = m.from.y + rise * smooth(rise > 0 ? u / .45 : (u - .55) / .45);
+    return p;
+  };
   list.forEach((m, i) => {
     Object.assign(m, { from: stands[i], to: stands[i + 1], aside: new Vector3() });
     // Round the own foot, which stands in between.
@@ -148,7 +160,7 @@ function tipsAlong({ walk, side, aid, arms, height, trace, start }) {
     if (t >= m.land) return { tip: m.to.clone(), planted: true, on: smooth((t - m.land) / .15) * (list[i + 1] ? smooth((list[i + 1].lift - t) / .15) : 1) };
     const u = (t - m.lift) / (m.land - m.lift), far = clamp(m.from.distanceTo(m.to) / .6), tip = swing(m, u);
     // On a cross slope the floor between two places is not on the line.
-    tip.y = Math.max(tip.y, height(tip.x, tip.z)) + (.01 + .035 * far) * Math.sin(Math.PI * u) ** 1.5;
+    tip.y = (stepped ? tip.y : Math.max(tip.y, height(tip.x, tip.z))) + (.01 + .035 * far) * Math.sin(Math.PI * u) ** 1.5;
     return { tip, planted: false, on: 0 };
   };
 }

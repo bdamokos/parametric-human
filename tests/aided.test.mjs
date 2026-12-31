@@ -102,6 +102,36 @@ test('a stick goes with the weaker leg on the other side and takes weight then',
   human.dispose();
 });
 
+// The faults to catch: the wrong leg first, a stick that is left behind on the step
+// below, a tip on an edge or through a riser, and a stick that hangs off the hand.
+test('on stairs the stronger leg goes up first, and the stick and the weaker leg go down first', () => {
+  const human = person();
+  for (const [rise, run, side] of [[.17, .29, 'left'], [-.17, .29, 'right'], [.2, .25, 'right'], [-.2, .25, 'left']]) {
+    const count = 3, ground = groundStairs({ rise, run, count, start: 1 }), plan = planAided({ human, aid: 'stick', weaker: { side, strength: .5 }, route: [[0, 0], [0, 1.8 + run * 2]], ground });
+    const what = `${rise} by ${run}, weak ${side}`, hand = side === 'left' ? 'right' : 'left', level = p => Math.round(ground(p.x, p.z) / rise), arrived = { stick: [], weaker: [], stronger: [] }, length = plan.aid.support.length;
+    let past = [];
+    walk(human, plan, (o, t) => {
+      const { position, quaternion, planted, gap } = o.aids[hand], shaft = up(quaternion);
+      for (const [name, at, down] of [['stick', position, planted], ['weaker', o.feet[side].ankle, o.feet[side].planted], ['stronger', o.feet[hand].ankle, o.feet[hand].planted]]) if (down) arrived[name][level(at)] ??= t;
+      assert.ok(gap < .002, `${what}: the stick hangs ${gap} m up at ${t} s`);
+      for (let y = 0; y < length; y += .03) {
+        const p = position.clone().addScaledVector(shaft, y), over = p.y - Math.max(ground(p.x, p.z - .012), ground(p.x, p.z + .012));
+        assert.ok(over > (y ? .01 : -.001), `${what}: the stick is in a step at ${t} s, ${y} m above its tip`);
+      }
+      if (planted) for (const by of [-.03, .03]) assert.equal(level({ x: position.x, z: position.z + by }), level(position), `${what}: the tip is on an edge at ${t} s`);
+      if (past.length === 2) assert.ok(position.clone().add(past[0]).addScaledVector(past[1], -2).length() < .008, `${what}: the stick jumps at ${t} s`);
+      past = [...past, position.clone()].slice(-2);
+    });
+    for (let k = 1; k <= count; k++) {
+      const [stick, weaker, stronger] = [arrived.stick[k], arrived.weaker[k], arrived.stronger[k]];
+      assert.ok(rise > 0 ? stronger < weaker && stronger < stick : stick < weaker && weaker < stronger, `${what}, step ${k}: stick ${stick}, weaker leg ${weaker}, stronger leg ${stronger}`);
+      assert.ok(Math.abs(stick - weaker) < .3, `${what}, step ${k}: the stick does not go with the weaker leg`);
+    }
+  }
+  assert.throws(() => planAided({ human, aid: 'crutches', route, ground: groundStairs() }), /nobody climbs with/);
+  human.dispose();
+});
+
 test('the weaker leg takes its share of the weight and the arms take the rest', () => {
   const human = person(), carried = (aid, pattern, options) => {
     const plan = planAided({ human, aid, pattern, route, ...options }), most = { leg: 0, arms: 0, off: 0, up: 0 };
