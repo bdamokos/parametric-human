@@ -3,7 +3,7 @@ import { Matrix3, Matrix4, MathUtils, Vector3 } from 'three';
 // How much of its stand off the skin the knit keeps in a bent hip, and how much more it gets for that at most.
 const HIP = [.8, 1];
 // The same at the root of the toes, where skin folds sharply, metres around their joint and how far they bend back.
-const TOES = [1.5, 2], ROOT = .05, BEND = 50 * MathUtils.DEG2RAD;
+const TOES = [1.5, 1.2], ROOT = .05, BEND = 50 * MathUtils.DEG2RAD;
 
 const move = ({ x, y, z }, by) => new Matrix4().makeTranslation(by * x, by * y, by * z);
 
