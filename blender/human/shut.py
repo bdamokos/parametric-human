@@ -13,6 +13,7 @@ OVER = .0003            # how far the upper lid reaches below the line, and the 
 PROUD = .0003           # the upper lid's edge before the lower lid
 FACE = .0009, .0007     # height and depth of the rounded edge of the upper lid over the line
 SPREAD, REACH = .0022, .0095    # of the change over the skin around the edges
+PASSES = 8              # of smoothing over the end of the crease
 CORNER = .16, .05       # share of the width over which the change grows from the inner and from the outer corner
 
 
@@ -92,6 +93,40 @@ def edges(skin, rest, shut, margin, cover):
     return ids, np.array([moves[i] for i in ids]), line
 
 
+def front(skin, line, start, ids):
+    """Which of these points lie on the skin in front of the lids, reached from `start` without crossing their edges."""
+    wanted, seen, stack = set(ids), {start}, [start]
+    while stack:
+        for v in skin.links[stack.pop()]:
+            if v in wanted and v not in seen and v not in line:
+                seen.add(v)
+                stack.append(v)
+    return seen
+
+
+def calm(skin, rest, end, line, start, around):
+    """The shut lid without the bump that its crease leaves near the outer corner."""
+    ids = np.array(sorted(front(skin, set(line), start, around)))
+    x = abs(rest[:, 0])
+    inner, outer = x[line].min(), x[line].max()
+    near = np.linalg.norm(rest[ids][:, None]-rest[line], axis=2).min(axis=1)
+    height = np.interp(x[ids], *np.array(sorted(zip(x[line], end[line][:, 2]))).T)
+    share = (x[ids]-inner)/(outer-inner)
+    give = smooth(.55, .72, share)*smooth(1.25, 1.08, share)*smooth(.0015, .0035, near)*smooth(.016, .011, near)*smooth(0, .002, end[ids][:, 2]-height)
+    place = {v: k for k, v in enumerate(ids)}
+    beside = [[place[w] for w in skin.links[v] if w in place] for v in ids]
+    mean = np.zeros((len(ids), len(ids)))
+    for k, others in enumerate(beside):
+        if len(others) < 3:
+            give[k] = 0
+        mean[k, others or [k]] = 1/max(len(others), 1)
+    bend = np.eye(len(ids))-mean
+    p = end[ids]
+    for _ in range(PASSES):
+        p = p-.4*give[:, None]*(bend@(bend@p))
+    return ids, p
+
+
 def level(ctx):
     """Let the lids of every blink meet in one curve."""
     skin = ctx.source.grid
@@ -108,7 +143,12 @@ def level(ctx):
         kernel = lambda a, b: np.exp(-np.linalg.norm(rest[a][:, None]-rest[b], axis=2)/SPREAD)
         near = np.linalg.norm(rest[around][:, None]-rest[knots], axis=2).min(axis=1)
         weights = np.linalg.solve(kernel(knots, knots)+1e-3*np.eye(len(knots)), values)
-        moved['l' if side > 0 else 'r'] = around, smooth(REACH, 0, near)[:, None]*(kernel(around, knots)@weights)
+        move = smooth(REACH, 0, near)[:, None]*(kernel(around, knots)@weights)
+        end = rest+blink
+        end[around] += move
+        calmed, to = calm(skin, rest, end, line, cover[0], around)
+        end[calmed] = to
+        moved['l' if side > 0 else 'r'] = around, (end-rest-blink)[around]
     for name, sides in (('blink', 'lr'), ('blink_l', 'l'), ('blink_r', 'r')):
         end = rest+ctx.expression[name]
         for side in sides:
