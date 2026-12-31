@@ -161,6 +161,20 @@ for (const [family, weeks, most] of [['female', 0, 4], ['male', 0, 4], ['female'
   }
 });
 
+// With the front foot halfway out the near arm went right through the knee.
+for (const weeks of [16, 21, 24, 28]) test(`the arms go beside the front knee at the shoelaces in week ${weeks}`, { skip }, async () => {
+  const human = await figure('female', { pregnancy: weeks }), own = createFloorPosture(human, { posture: 'one_knee', task: 'shoelace' });
+  own.pose();
+  human.root.updateMatrixWorld(true);
+  const along = (names, from, to) => Array.from({ length: 40 }, (_, i) => from + (to - from) * i / 39).map(t => at(human, names[Math.floor(t)]).lerp(at(human, names[Math.floor(t) + 1]), t % 1));
+  const front = at(human, 'calf_l').y > at(human, 'calf_r').y ? 'l' : 'r', leg = along(['thigh', 'calf', 'foot'].map(name => `${name}_${front}`), .4, 1.7);
+  for (const s of 'lr') {
+    const arm = along(['upperarm', 'lowerarm', 'hand'].map(name => `${name}_${s}`), 0, 1.7), room = 100 * Math.min(...arm.flatMap(q => leg.map(k => k.distanceTo(q))));
+    assert.ok(room > 7, `the middle of the ${s} arm is ${room} cm from the middle of the leg`);
+  }
+  own.dispose();
+});
+
 for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: every posture rests on the floor and bends as far as people do`, { skip }, async () => {
   const human = await figure(family, recipe), y = .3;
   for (const options of [...FLOOR_POSTURES.map(posture => ({ posture })), { variant: 'relaxed' }, { posture: 'deep_squat', heels: 'raised' }, ...KNEEL_TASKS.slice(1).map(task => ({ posture: 'one_knee', task }))]) {

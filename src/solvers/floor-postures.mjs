@@ -7,7 +7,7 @@ import { createFloorBody, V, mix } from './floor-body.mjs';
 import { createFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion } from './floor-motion.mjs';
-import { crossLegged, fitStance, frontFoot, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
+import { crossLegged, fitStance, frontFoot, halfKneel, holdKnees, opening, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
 import { clamp, finite, handSide, known, positive } from './vectors.mjs';
 
 const DEG = 180 / Math.PI, FOLDED = 113, POINTS = 46, EARLY = .2;
@@ -181,8 +181,8 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
   // From a seat the front foot lands nearer and further out, under its knee. It points
   // ahead beside a belly as well: turned out, it would pull the hips off the floor.
   let knee = [-.105, 0], turn = 0, kneel;
-  const front = from === 'one_knee' ? frontFoot(set.belly) : { across: .33 + .18 * set.belly, reach: .37 - .1 * set.belly };
-  const { belly } = set, open = from === 'one_knee' ? belly : 0;
+  const { belly } = set, open = from === 'one_knee' ? opening(set) : 0;
+  const front = from === 'one_knee' ? frontFoot(open) : { across: .33 + .18 * belly, reach: .37 - .1 * belly };
   const pushes = support !== 'none', reaches = support === 'floor';
   const hands = { near: pushes ? { kind: 'thigh', along: .8 } : { kind: 'hang' }, far: { kind: 'hang' } };
   if (from !== 'one_knee') {

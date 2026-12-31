@@ -147,19 +147,24 @@ export function sideSit({ ease = .6 }) {
 // The front foot of somebody on one knee, from that knee.
 export const frontFoot = (belly, { across, reach } = { across: .235, reach: .5 }) => ({ across: across + ROOM.kneel.across * belly, reach: reach + ROOM.kneel.reach * belly });
 
-export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across, reach, forward = 0, nod = 4, task, belly = 0, open = belly } = {}) {
-  ({ across, reach } = { ...frontFoot(belly), ...across && { across, reach } });
+// How far that foot goes out for a belly. At the shoelaces the arms are beside the knee or
+// between the knees: with the foot halfway out, one would go through the knee.
+export const opening = ({ task, belly }) => task !== 'shoelace' ? belly : belly ** 2 < .4 ? 0 : 1;
+
+export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across, reach, forward = 0, nod = 4, task, belly = 0, open = opening({ task, belly }) } = {}) {
+  ({ across, reach } = { ...frontFoot(open), ...across && { across, reach } });
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG), on = (x, z) => [knee[0] + x * c + z * s, knee[1] - x * s + z * c];
   const [fx, fz] = on(across, reach), [hx, hz] = on(.105, forward);
   const at = (across, up, ahead) => { const [x, z] = on(across, ahead); return [x, up, z]; };
   // Over a large belly the arms are too short for the bow, and the hands stay above it.
-  const foot = (7 + ROOM.kneel.turn * open) * DEG, short = smoothstep((belly ** 2 - .2) / .6), bow = s => at(
-    across + mix(s * .10 * Math.cos(foot) + .13 * Math.sin(foot), s * .10 - .06 * open, short), mix(.16, .225, short),
-    reach + mix(.13 * Math.cos(foot) - s * .10 * Math.sin(foot), .18, short));
+  const foot = (7 + ROOM.kneel.turn * open) * DEG, short = smoothstep((belly ** 2 - .2) / .6), bow = s => {
+    const out = s * .10, ahead = s > 0 ? .15 : .137;
+    return at(across + mix(out * Math.cos(foot) + ahead * Math.sin(foot), out - .06 * open, short), mix(.165, .225, short), reach + mix(ahead * Math.cos(foot) - out * Math.sin(foot), .18, short));
+  };
   // What the hands do on one knee, and how far the trunk comes down for it.
   const doing = {
-    // Both hands on the bow of the front shoe, the arms between the knees where that foot is turned out.
-    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: mix(9, -6, open), twist: mix(7, 0, open) }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
+    // Both hands on the bow of the front shoe, the arms between the knees if that foot is turned out.
+    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: open ? 14 * belly ** 2 - 20 : 9, twist: open ? 0 : 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
       { kind: 'at', at: bow(s), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
     pick_up: { trunk: { lean: 16, bend: 56, nod: 46, side: -12, twist: -4 }, hands: { near: { kind: 'thigh', along: .8, out: .5 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
     // Upright, the head level with somebody on a chair.
