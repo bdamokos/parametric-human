@@ -70,7 +70,7 @@ const letters = {
     strong: { shape: 'little', place: 'pinky.middle.pad', patch: 'pinky.middle.pad', along: [-.85, .5, .15], palm: [-.1, -.3, .95], turn: 18 } },
   T: { weak: palm, strong: { shape: 'point', place: 'palm@.6,-1.1', patch: 'index.tip', along: [-.5, .8, .3], palm: [-.6, -.65, .4], turn: 18 } },
   U: { weak: vowels, strong: tip('pinky.tip') },
-  V: { weak: palm, lift: .02, strong: { shape: 'fork', place: 'palm@.62,-.05', patch: 'middle.middle.pad', lie: ['index', 'middle'].map(digit => ({ patch: digit + '.distal.pad', weight: 3 })), along: [-.62, .6, .5], slide: 1, turn: 24, loose: .6 } },
+  V: { weak: palm, lift: .02, strong: { shape: 'fork', place: 'palm@.62,-.05', patch: 'middle.middle.pad', lie: ['index', 'middle'].map(digit => ({ patch: digit + '.distal.pad', weight: 5 })), along: [-.62, .6, .5], slide: 1, turn: 24, loose: .6 } },
   W: { weak: { shape: 'fan', space: [.03, -.05, .25], along: [-.55, .5, .67], palm: [-.84, -.33, -.44], turn: 8 },
     strong: { shape: 'fan', place: 'index.middle.radial', patch: 'index.middle.ulnar', lie: ['middle', 'ring'].map(digit => ({ patch: digit + '.middle.ulnar', on: digit + '.middle.radial', slide: .3, weight: 4 })), way: [.6, -.5, -.6], along: [-.55, .5, .67], palm: [-.84, -.33, -.44], turn: 8 } },
   X: { weak: { shape: 'point', space: [.03, -.03, .25], along: [-.55, .8, .25], palm: [-.8, -.55, 0] },
