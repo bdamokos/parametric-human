@@ -35,11 +35,6 @@ function skinOf(mesh, id) {
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
 }
 
-// All steps of a generator at once.
-function all(run) {
-  for (;;) { const { done, value } = run.next(); if (done) return value; }
-}
-
 // `seat` is a box that the cloth rests on as well.
 export function createFloorCloth(human, floorY, seat = null) {
   const { skeleton } = human, state = motionStates.get(human), worn = wornLevels.get(skeleton), panels = worn ? motionPanels(human).filter(({ mesh }) => mesh.isSkinnedMesh) : [], bone = name => skeleton.getBoneByName(name);
@@ -80,12 +75,7 @@ export function createFloorCloth(human, floorY, seat = null) {
   // Move the nets along with the legs. `pose` puts them where they are at a
   // moment of a movement which ends on both feet. On the `down` way it begins
   // there and may `rest` some seconds at last. Otherwise the cloth first comes
-  // down to the floor and settles.
-  function follow(pose, duration, down, rest = 0) {
-    if (!nets.length) return;
-    shots = all(fall(body.core, nets, all(track(pose, duration, down, rest))));
-  }
-  // The same in a worker, or here if there is none, for a solver that is a generator.
+  // down to the floor and settles. In short steps, and in a worker if there is one.
   function* followed(pose, duration, down, rest = 0) {
     if (!nets.length) return;
     const way = yield* track(pose, duration, down, rest);
@@ -295,6 +285,6 @@ export function createFloorCloth(human, floorY, seat = null) {
       }
     });
   }
-  const own = { nets, lap, follow, followed, wayOut, bed, lay, undo, dispose: undo };
+  const own = { nets, lap, followed, wayOut, bed, lay, undo, dispose: undo };
   return own;
 }

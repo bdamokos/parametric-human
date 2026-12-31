@@ -48,6 +48,8 @@ A knee, foot or hand that bears weight stays where it is until it is lifted. Cal
 
 Skin, soles, trousers and coats are measured in every stance, so a thick coat sits higher than thin trousers. Skirts, dresses and the tails of long coats move over the legs from standing on, each layer on the one it is worn over. They fold in the lap, spread on the floor, part at their vents and ride up as far as their cut makes them. Short jackets and shirts go round the thighs. Hems that would hang below the floor lie on it, and hands rest on the cloth and press it down. All this takes the movement from its start, so a plan needs a few seconds before the first `sample`, and more with a skirt under a coat.
 
+`prepareFloorPosture`, `prepareFloorToStand` and `prepareStandToFloor` take the same options and resolve to the same plan, with the cloth in a worker, so that a page keeps drawing. They also take `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. The figure goes through its poses meanwhile, so leave it alone and out of sight until the plan is there.
+
 ## How far joints go
 
 `FLOOR_LIMITS` holds the largest angles in degrees: 125 for the hip, 150 for the knee, and at the ankle 42 upwards, 50 downwards and 20 for a shin that leans to the outside over its foot.

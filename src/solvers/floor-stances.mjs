@@ -49,8 +49,8 @@ const calfTurn = (hip, knee, ankle) => {
 };
 
 // Fit a stance. Legs are `sole` on the floor, `shin` with the knee down, or
-// `lie` beside a seat. The seat bears weight if `sits`.
-export function fitStance(body, spec) {
+// `lie` beside a seat. The seat bears weight if `sits`. In short steps.
+export function* fitStance(body, spec) {
   const at = trunk(spec.trunk), up = { near: { knee: .06, ankle: .09 }, far: { knee: .06, ankle: .09 }, ...structuredClone(spec.up ?? {}) };
   let stance, place = at;
   for (let pass = 0; pass < 9; pass++) {
@@ -106,6 +106,7 @@ export function fitStance(body, spec) {
       if (want.kind === 'shin' || want.rests) give(gap, gap => { up[leg].knee -= gap; });
       else if (gap < 0) give(gap, gap => { up[leg].knee = Math.max(want.up ?? 0, up[leg].knee) - gap; });
     }
+    yield;
     if (worst < 2e-5) break;
   }
   // What tells later which way a knee points: its hip, and a foot's heading.
