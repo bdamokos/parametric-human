@@ -160,7 +160,15 @@ test('on stairs crutches go with the weaker leg, and a leg that may not bear tou
       assert.ok(Math.abs(o.load.left + o.load.right + (o.rail ?? 0) + tips.reduce((sum, [name]) => sum + o.force[name], 0) - plan.weight) < .001 * plan.weight, `${what}: the loads miss the weight at ${t} s`);
       if (!bearing) {
         assert.ok(!leg.planted);
-        for (const name of ['foot', 'ball']) { human.bones[`${name}_${side[0]}`].getWorldPosition(foot); assert.ok(foot.y - ground(foot.x, foot.z) > .04, `${what}: the ${name} touches a step at ${t} s`); }
+        // Under the heel, the ball and the tip of the shoe.
+        const along = new Vector3(Math.sin(leg.yaw) * Math.cos(leg.pitch), Math.sin(leg.pitch), Math.cos(leg.yaw) * Math.cos(leg.pitch));
+        for (const [name, on, under] of [['foot', -.06, .09], ['ball', 0, .035], ['ball', .085, .035]]) {
+          foot.copy(at(human.bones[`${name}_${side[0]}`])).addScaledVector(along, on).y -= under * Math.cos(leg.pitch);
+          assert.ok(foot.y - ground(foot.x, foot.z) > .02, `${what}: the shoe is ${foot.y - ground(foot.x, foot.z)} m above a step at ${t} s`);
+        }
+        const [a, b] = past.foot ?? [];
+        if (a) assert.ok(leg.ankle.clone().add(a).addScaledVector(b, -2).length() < .008, `${what}: the foot jumps at ${t} s`);
+        past.foot = [b, leg.ankle.clone()];
       }
     });
     for (let k = 1; k <= count; k++) {

@@ -76,27 +76,41 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
 // going up, and first going down. `holding` one side leaves the other hand for a
 // rail.
 function climb({ skeleton, rig, route, ground, weak, bearing, holding, speed, pace, seed, variability, aid, arms, height, weight }) {
-  const n = Math.max(1, Math.ceil(route.length / .45)), marks = Array.from({ length: n + 1 }, (_, i) => route.at(i * route.length / n)), held = bearing === 0;
+  const n = Math.max(1, Math.ceil(route.length / .45)), marks = Array.from({ length: n + 1 }, (_, i) => route.at(i * route.length / n));
   const walk = planFootsteps({ skeleton, startPos: marks[0], startYaw: marks[0].yaw, targetPos: marks.at(-1), targetYaw: marks.at(-1).yaw, waypoints: marks.slice(1, -1), speed: (speed ?? .5 * naturalSpeed(rig.legLength)) * pace, seed, variability: .8 * variability, ground,
     walker: { weaker: { side: weak.side, strength: .75 } }, stairs: 'step-to', armSwing: false });
   for (const knot of walk.knots) knot.gait = { ...knot.gait, pelvis: .42 * knot.gait.pelvis, thorax: .36 * knot.gait.thorax };
-  return { ...holdAlong({ skeleton, aid, walk, holding, partner: weak.side, knees: .08, most: (1 - bearing) / 2, height, stepped: true, arms, weight }), bearing, held, hang: held && hangAlong(skeleton, walk, height) };
+  return { ...holdAlong({ skeleton, aid, walk, holding, partner: weak.side, knees: .08, most: (1 - bearing) / 2, height, stepped: true, held: bearing === 0, arms, weight }), bearing };
 }
 
-// A leg that stays off the floor hangs behind the body. On the way down a stair,
-// where the last step is behind it, it is held out in front: 1.
-function hangAlong(skeleton, walk, height) {
-  const list = Array.from({ length: Math.ceil(walk.duration * HZ) + 1 }, (_, i) => {
+// A leg that stays off the floor hangs behind the body, and on the way down a
+// stair it is held out in front: 1. It folds up as far as the steps under it need.
+function hangAlong({ rig, walk, side, trace, dip, height }) {
+  const leg = rig[side], long = rig.legLength / .85, front = blur(blur(trace.map((_, i) => {
     const near = walk.steps.filter(({ lift, land }) => lift < i / HZ + 1.2 && land > i / HZ - .9);
     return near.some(({ from, to }) => to.rest.height < from.rest.height - .02) ? 1 : 0;
+  }), 9), 9);
+  const fold = trace.map(({ hung, yaw }, i) => {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    // Heel, ball and tip of the shoe.
+    const free = fold => { const { x, y, z, pitch } = hangs(leg, side, front[i], fold); return [[-.07, .1], [.13, .1], [.23, .1]].every(([on, under]) => {
+      const ahead = z + long * (on * Math.cos(pitch) + under * Math.sin(pitch)), low = hung.y - dip(i / HZ) + y + long * (on * Math.sin(pitch) - under * Math.cos(pitch)), px = hung.x + x * c + ahead * s, pz = hung.z - x * s + ahead * c;
+      return low - .035 > Math.max(height(px, pz), height(px + .03 * s, pz + .03 * c), height(px - .03 * s, pz - .03 * c));
+    }); };
+    let f = 0; while (f < 1 && !free(f)) f += .05;
+    return f;
   });
-  return table(blur(blur(list, 9), 9), 1 / HZ);
+  return [table(front, 1 / HZ), table(above(fold, 5), 1 / HZ)];
+}
+// From the hip to the ankle.
+function hangs(leg, side, front, fold) {
+  const thigh = (20 + 36 * front + 28 * fold) * degree, shin = (-52 + 57 * front - (38 - 30 * front) * fold) * degree;
+  return { x: sign(side) * .012, y: -leg.a * Math.cos(thigh) - leg.b * Math.cos(shin), z: leg.a * Math.sin(thigh) + leg.b * Math.sin(shin), pitch: Math.min(0, shin) * .7 * (1 - front) };
 }
 
-function hangLeg(rig, side, { pelvis, yaw }, front) {
-  const leg = rig[side], hip = at(leg.hip.b), thigh = (20 + 33 * front) * degree, shin = (-52 + 40 * front) * degree;
-  const ankle = new Vector3(sign(side) * .012, -leg.a * Math.cos(thigh) - leg.b * Math.cos(shin), leg.a * Math.sin(thigh) + leg.b * Math.sin(shin)).applyQuaternion(face(yaw)).add(hip);
-  const foot = { side, yaw: yaw - sign(side) * 5 * degree, pitch: shin * .8 * (1 - front), toeBend: 0, ankle, hip, planted: false, swing: null, held: true };
+function hangLeg(rig, side, { yaw }, [front, fold]) {
+  const leg = rig[side], hip = at(leg.hip.b), { x, y, z, pitch } = hangs(leg, side, front, fold), ankle = new Vector3(x, y, z).applyQuaternion(face(yaw)).add(hip);
+  const foot = { side, yaw: yaw - sign(side) * 5 * degree, pitch, toeBend: 0, ankle, hip, planted: false, swing: null, held: true };
   poseLeg(leg, foot, yaw);
   return foot;
 }
@@ -104,15 +118,15 @@ function hangLeg(rig, side, { pelvis, yaw }, front) {
 // What the hands, the trunk and the tips do along a walk that is planned
 // already. `most` is the share of the weight that the hands take. `from` is where
 // the tips stand before the first step, { left, right }.
-export function holdAlong({ skeleton, aid, walk, holding, partner, knees = .03, most = .1, height = () => 0, stepped = false, from = {}, arms = readArms(skeleton), weight = readPusher(rigFor(skeleton).legLength).weight }) {
-  const rig = rigFor(skeleton), upright = (holding.length === 2 ? 4.5 : 1.5) * degree, trace = follow(skeleton, rig, aid, arms, walk, holding, upright, most * weight);
+export function holdAlong({ skeleton, aid, walk, holding, partner, knees = .03, most = .1, height = () => 0, stepped = false, held = false, from = {}, arms = readArms(skeleton), weight = readPusher(rigFor(skeleton).legLength).weight }) {
+  const rig = rigFor(skeleton), upright = (holding.length === 2 ? 4.5 : 1.5) * degree, trace = follow(skeleton, rig, aid, arms, walk, holding, upright, most * weight, held && partner);
   const tips = Object.fromEntries(holding.map(side => [side, tipsAlong({ walk, side, partner: partner ?? other(side), aid, arms, height, stepped, trace, knees, sole: !!partner, start: from[side] })])), { lean, bow, dip } = stoopAlong({ trace, tips, aid, arms, holding, upright, knees });
-  return { aid, arms, walk, tips, holding, upright, lean, bow, dip, most, duration: walk.duration, legLength: rig.legLength, weight };
+  return { aid, arms, walk, tips, holding, upright, lean, bow, dip, most, ...held && { hang: hangAlong({ rig, walk, side: partner, trace, dip, height }) }, duration: walk.duration, legLength: rig.legLength, weight };
 }
 
 // Where shoulders and shoes are along the walk, HZ times a second. The figure
 // takes each pose for a moment and gets its own back.
-function follow(skeleton, rig, aid, arms, walk, holding, lean, load) {
+function follow(skeleton, rig, aid, arms, walk, holding, lean, load, held) {
   const before = skeleton.bones.map(b => [b.position.clone(), b.quaternion.clone()]), still = { ...walk, armSwing: false }, force = new Vector3(0, load, 0);
   const list = Array.from({ length: Math.max(1, Math.ceil(walk.duration * HZ)) + 1 }, (_, i) => {
     const { yaw, feet, pelvis } = evaluateLocomotionPose(skeleton, still, i / HZ);
@@ -120,7 +134,7 @@ function follow(skeleton, rig, aid, arms, walk, holding, lean, load) {
     bendTrunk(rig, yaw, lean);
     rig.pelvis.b.updateWorldMatrix(true, true);
     const shoulders = Object.fromEntries(holding.map(side => [side, at(rig[side].arm.b)]));
-    return { yaw, shoulders, shoes: Object.fromEntries(sides.map(side => [side, [hipsOf(arms, aid, pelvis, yaw), shoeOf(rig, side, aid, feet[side])]])) };
+    return { yaw, hung: held && feet[held].hip.clone(), shoulders, shoes: Object.fromEntries(sides.map(side => [side, [hipsOf(arms, aid, pelvis, yaw), shoeOf(rig, side, aid, feet[side])]])) };
   });
   skeleton.bones.forEach((b, i) => { b.position.copy(before[i][0]); b.quaternion.copy(before[i][1]); });
   rig.pelvis.b.updateWorldMatrix(true, true);
@@ -285,7 +299,7 @@ export function evaluateAided(human, plan, t) {
     body = evaluateLocomotionPose(skeleton, walk, time);
     marks = Object.fromEntries(holding.map(side => [side, plan.tips[side](time)]));
     sink(rig, body, plan.dip(time));
-    if (plan.held) body.feet[plan.weaker.side] = hangLeg(rig, plan.weaker.side, body, plan.hang(time));
+    if (plan.hang) body.feet[plan.weaker.side] = hangLeg(rig, plan.weaker.side, body, plan.hang.map(f => f(time)));
     lean = plan.lean(time);
     bendTrunk(rig, body.yaw, lean, plan.bow(time));
     // A stick takes most in the middle of the step that it helps with.
