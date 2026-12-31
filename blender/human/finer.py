@@ -158,15 +158,16 @@ class Skin:
         shares = [np.prod([(at-t[j])/(t[i]-t[j]) for j in range(4) if j != i]) for i in range(4)]
         return ids, shares
 
-    def split(self, edges):
-        """Split these edges and the faces beside them. Returns the new point of each edge."""
+    def split(self, edges, alike=False):
+        """Split these edges and the faces beside them. Returns the new point of each edge. With `alike`
+        the new quads fold the same way on both sides of the body."""
         edges = sorted(set(edges))
         new, rows, bent = {}, [], {}
         for k, (a, b) in enumerate(edges):
             new[a, b] = self.count+k
             bent[a, b] = self.middle(a, b)
             rows.append((*bent[a, b], [a, b], [.5, .5]))
-        faces, uv = [], []
+        faces, uv, fresh = [], [], []
         for f, t in zip(self.faces, self.uv):
             n = len(f)
             sides = [pair(f[k], f[(k+1) % n]) for k in range(n)]
@@ -213,14 +214,30 @@ class Skin:
                 k = next(k for k in marked if (k+1) % 4 in marked)
                 parts = [[on(k), at(k+1), on(k+1)], [at(k), on(k), at(k+3)], [on(k), on(k+1), at(k+3)], [on(k+1), at(k+2), at(k+3)]]
             for part in parts:
+                fresh.append(len(faces))
                 faces.append([i for i, _ in part])
                 uv.append([c for _, c in part])
         self.faces, self.uv = faces, uv
         self.points = np.vstack((self.points, [np.dot(w, self.points[i]) for i, w, _, _ in rows]))
         self.rounds.append((table([r[:2] for r in rows]), table([r[2:] for r in rows])))
         self.count += len(rows)
+        if alike:
+            self.fold(fresh)
         self.index()
         return new
+
+    def fold(self, chosen):
+        """Turn the corners of these quads until the first and the third are the closer pair: a quad is
+        drawn as two triangles that meet between them. Of two pairs alike it is the one
+        closer to the middle of the body."""
+        for k in chosen:
+            f = self.faces[k]
+            if len(f) == 4:
+                p = self.points[f]
+                one, two = (np.linalg.norm(p[i]-p[i+2]) for i in (0, 1))
+                far = [np.linalg.norm(p[i]+p[i+2]) for i in (0, 1)]
+                if two < .999*one or one > .999*two and far[1] < far[0]:
+                    self.faces[k], self.uv[k] = f[1:]+f[:1], self.uv[k][1:]+self.uv[k][:1]
 
 
 def columns(skin, edges, beyond, out, within):
@@ -252,7 +269,7 @@ def lids(skin):
     for margin, cover in zip(both(skin, MARGIN), both(skin, COVER)):
         line = skin.loop(*margin)
         marked += columns(skin, [(line[k], line[(k+1) % len(line)]) for k in LIDS], cover, 7, 6)
-    skin.split(marked)
+    skin.split(marked, alike=True)
 
 
 def cheeks(skin):
@@ -261,7 +278,7 @@ def cheeks(skin):
     for side in both(skin, FOLD):
         side = set(side)
         marked += [pair(a, b) for f in skin.faces if side.issuperset(f) for a, b in zip(f, f[1:]+f[:1])]
-    skin.split(marked)
+    skin.split(marked, alike=True)
 
 
 def nose(skin):
@@ -272,15 +289,15 @@ def nose(skin):
         line = skin.loop(*rim)
         # The strips start at the rim and go on past the wall to the closed end.
         marked += columns(skin, zip(line, line[1:]+line[:1]), wall, 2, 1)
-    skin.split(marked)
+    skin.split(marked, alike=True)
     rows = []
     for rim, wall in sides:
         outer, line = set(skin.loop(rim[0], skin.near(rim))), skin.loop(wall[0], skin.near(wall))
         for a, b in zip(line, line[1:]+line[:1]):
             face = next(skin.faces[k] for k in skin.around[pair(a, b)] if not outer & set(skin.faces[k]))
             rows += [pair(u, v) for u, v in zip(face, face[1:]+face[:1]) if (u in (a, b)) != (v in (a, b))]
-    halves = skin.split(rows)
-    skin.split([pair(end, new) for edge, new in halves.items() for end in edge])
+    halves = skin.split(rows, alike=True)
+    skin.split([pair(end, new) for edge, new in halves.items() for end in edge], alike=True)
 
 
 def chosen(text, allowed=PATCHES):
