@@ -194,10 +194,10 @@ function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
   return out;
 }
 
-export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent }) {
+export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, under }) {
   const { geometry } = body, fitted = fittedPositions(body);
   // Skirts stand off the legs, and show more of them on a seat and on the floor.
-  const clad = bottoms.some(({ userData }) => !userData.hangs);
+  const clad = under || bottoms.some(({ userData }) => !userData.hangs);
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
   const weld = new Map(), ids = new Uint32Array(fitted.length / 3), normals = new Float32Array(fitted.length);

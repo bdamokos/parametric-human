@@ -52,6 +52,7 @@ Clothes and accessories:
 - Tights and leggings keep the skin covered at the waistband of someone who sits, and behind the knee after they get up.
 - The band of knee-high stockings covers the skin all round, also on a bent knee.
 - Shorts, trousers and jeans lie over tights and leggings, also on a chair, cross-legged and on one knee.
+- Leggings and tights reach up behind the hem of a top. A strip of bare skin showed below `basic_top` and `long_sleeve`.
 - Knees are smooth again on somebody who gets up from crossed legs.
 - The nipples of an adult can show a little [through a thin top](docs/chest.md#through-a-thin-top), more in the cold and not through a lined underlayer (`chest.print`, 0 unless set).
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
