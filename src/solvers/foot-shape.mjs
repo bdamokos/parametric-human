@@ -54,8 +54,8 @@ export function archUnder({ load, toes, grip }, arch) {
 }
 
 // Turn a point about a level axis through `at`, across the way [x, z]: down for positive angles, and to the outside by `aside`.
-function hinge(p, at, [ax, az], down, aside, lift = 0) {
-  const x = p[0] - at[0], up = p[1] - at[1], z = p[2] - at[2], c = cos(down * RAD), s = sin(down * RAD);
+function hinge(p, at, way, down, aside, lift = 0) {
+  const ax = way[0], az = way[1], x = p[0] - at[0], up = p[1] - at[1], z = p[2] - at[2], c = cos(down * RAD), s = sin(down * RAD);
   let along = x * ax + z * az, side = x * az - z * ax;
   const forward = along;
   let high = up * c - along * s;
@@ -87,8 +87,8 @@ function curl(p, toe, s, k, { bends, first, aside }) {
     const at = toe.bends[j - 1], wide = k ? clamp(ROUND * ((toe.bends[j] ?? toe.reach) - at), 4, 7.5) : WIDE, share = smooth(at - wide, at + wide, s);
     if (share) hinge(p, toe.points[j], toe.ways[j], bends[j - 1] * share, 0);
   }
-  const share = smooth(...REACH, s);
-  if (share || first < 0) hinge(p, toe.points[0], toe.ways[0], first * share, aside * smooth(...ASIDE, s), max(0, -first) * RAD);
+  const share = smooth(REACH[0], REACH[1], s);
+  if (share || first < 0) hinge(p, toe.points[0], toe.ways[0], first * share, aside * smooth(ASIDE[0], ASIDE[1], s), max(0, -first) * RAD);
 }
 
 // How far the underside of a toe stands over the ground, as its joints and the last bone carry it.
@@ -228,6 +228,8 @@ export function bendFoot(foot, table, by, turns, bent) {
 export function findPads(foot, table) {
   const { rest, t: at, across, front, toe, count } = table, whose = table.whose = new Float64Array(4 * count), out = table.out = new Float64Array(3 * count);
   table.swell = new Float64Array(3 * count);
+  // How far its skin hangs down and goes out to the side for each millimetre, free of weight and under it.
+  const hangs = table.hangs = new Float64Array(3 * count);
   for (let n = 0; n < count; n++) {
     const t = at[n], heel = (1 - smooth(.2, .34, t)) * (1 - front[n]), ball = smooth(.47, .6, t) * (1 - front[n]), x = rest[3 * n], z = rest[3 * n + 2];
     whose.set([heel, ball, front[n], max(0, 1 - heel - ball - front[n]) * smooth(.35, .75, across[n])], 4 * n);
@@ -241,6 +243,9 @@ export function findPads(foot, table) {
     add(heel, foot.pads.heel, foot.wide[0], .155 * foot.length, 1);
     add(ball, foot.pads.ball, foot.wide[1], .12 * foot.length, 1);
     if (front[n]) for (let k = 0; k < 5; k++) add(front[n] * toe[5 * n + k], foot.toes[k].pad, k ? 7.5 : 11.5, k ? 9 : 14, .15);
+    if (table.nails) continue;
+    const y = rest[3 * n + 1], ends = whose[4 * n + 2], far = out[3 * n], over = max(0, y) / HIGHEST;
+    hangs.set([(1 - whose[4 * n + 3]) * max(-.7, 1 - far) * low(y, ends), min(1, far) * lerp(1 - smooth(6, 36, y), low(y, 1), ends), min(1, far) * lerp(over * exp(1 - over), low(y, 1), ends)], 3 * n);
   }
 }
 
@@ -418,11 +423,11 @@ export function pressFoot(tables, give, ground, depth) {
   // A foot far below the ground doesn't stand on it.
   const stands = 1 - smooth(14, 30, depth), lost = [0, 0, 0, 0], room = [0, 0, 0, 0];
   tables.forEach((table, first) => {
-    const { moved, rest, count, area, whose, swell, out: ways, nails } = table;
+    const { moved, count, area, whose, swell, out: ways, hangs } = table;
     for (let n = 0; n < count; n++) {
-      const o = 3 * n, w = 4 * n, by = whose[w] * give[0] + whose[w + 1] * give[1] + whose[w + 2] * give[2] + whose[w + 3] * give[3], far = ways[o];
+      const o = 3 * n, w = 4 * n, by = whose[w] * give[0] + whose[w + 1] * give[1] + whose[w + 2] * give[2] + whose[w + 3] * give[3];
       // A pad without weight hangs down round. `deeper` is how far its skin goes away from the bone.
-      let deeper = by < 0 && !nails ? -by * (1 - whose[w + 3]) * max(-.7, 1 - far) * low(rest[o + 1], whose[w + 2]) : 0;
+      let deeper = by < 0 ? -by * hangs[o] : 0;
       moved[o + 1] -= deeper;
       placed(table, n);
       const x = moved[o], y = moved[o + 1], z = moved[o + 2], h = spot(1, x, y, z) - ground(spot(0, x, y, z), spot(2, x, y, z));
@@ -442,10 +447,10 @@ export function pressFoot(tables, give, ground, depth) {
         }
       }
       // The sides of a pad go out, most a little over the floor.
-      const over = max(0, rest[o + 1]) / HIGHEST, out = nails ? 0 : min(1, far) * lerp(by < 0 ? 1 - smooth(6, 36, rest[o + 1]) : over * exp(1 - over), low(rest[o + 1], 1), whose[w + 2]), wx = ways[o + 1], wz = ways[o + 2];
+      const out = hangs[o + (by < 0 ? 1 : 2)], wx = ways[o + 1], wz = ways[o + 2];
       if (out) undo(out * onto(0, wx, 0, wz), 0, out * onto(2, wx, 0, wz));
-      else back.fill(0);
-      for (let k = 0; k < 3; k++) swell[o + k] = back[k];
+      else back[0] = back[1] = back[2] = 0;
+      swell[o] = back[0]; swell[o + 1] = back[1]; swell[o + 2] = back[2];
       if (!first) for (let k = 0; k < 4; k++) if (whose[w + k]) {
         // Only the underside changes how much there is between bone and floor.
         lost[k] -= whose[w + k] * min(0, area[o + 1]) * deeper;
