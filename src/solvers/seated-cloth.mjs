@@ -46,8 +46,20 @@ const hipsOf = ({ root, skeleton }) => {
   return ['thigh_l', 'thigh_r'].reduce((sum, name) => sum.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(name).matrixWorld)), new Vector3()).multiplyScalar(.5);
 };
 
+// What the clothes need for a pose, a sleeve above all, in short steps.
+function* folds(state, pose) {
+  const work = state.ahead(state.level(), [pose]);
+  for (let step; ; yield step.value) {
+    step = state.quietly(() => {
+      state.pause();
+      try { return work.next(); } finally { state.back(); }
+    });
+    if (step.done) return;
+  }
+}
+
 // The way down to a seated pose, or to the seat alone.
-function sitDown(human, { pose, height, yaw, floorY }) {
+function* sitDown(human, { pose, height, yaw, floorY }) {
   const { skeleton } = human, worn = drapes.get(skeleton), given = { skeleton, direction: 'sit', seatHeight: height, yaw: yaw * DEG };
   // While the nets fall only the legs count, which takes a third of the time.
   const bare = { ...worn, legs: true, lay: worn.level, sleeves() {} };
@@ -59,21 +71,25 @@ function sitDown(human, { pose, height, yaw, floorY }) {
     human.root.updateMatrixWorld(true);
   }
   down(plan.duration);
+  yield;
   if (pose) {
     const at = hipsOf(human);
     human.setPose(pose);
     const off = hipsOf(human).sub(at);
     to = jointsOf(human);
+    yield;
     plan = planSitToStand({ ...given, position: { x: off.x, y: floorY, z: off.z } });
     down(plan.duration);
   }
   let from = jointsOf(human);
+  yield;
   const sat = plan.duration, there = sat + (to ? ON : 0);
   return { sat, hips: hipsOf(human), duration: there + REST,
     // Hands are on the clothes from now on.
-    fallen() {
+    * fallen() {
       falls = false;
       if (!to) return;
+      yield* folds(motionStates.get(human), () => down(sat));
       down(sat);
       from = jointsOf(human);
     },
@@ -105,21 +121,24 @@ function* making(human, options = {}) {
   try {
     if (motion) {
       motion.sample(up ? 0 : motion.duration);
-      way = { hips: hipsOf(human), duration: motion.duration, pose: motion.sample, fallen() {} };
-    } else way = sitDown(human, { pose, height, yaw, floorY });
+      way = { hips: hipsOf(human), duration: motion.duration, pose: motion.sample, * fallen() {} };
+    } else way = yield* sitDown(human, { pose, height, yaw, floorY });
     const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
     const { duration } = way, box = { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG }, cloth = createFloorCloth(human, floorY, box);
+    yield;
     // The nets go through a movement from standing on. One that ends there comes last.
     yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
-    way.fallen();
+    // Nothing else folds what the nets carry. A short coat or top right over a skirt is
+    // laid on the lap as ever, and then on the net.
+    const netted = layers.netted = cloth.nets.length > 0 && !cloth.laps;
+    yield* way.fallen();
     let disposed = false;
     function sample(seconds) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
       const t = clamp(finite(seconds, 'seconds'), 0, duration);
       cloth.undo();
-      // Nothing else folds what the nets carry, until the next pose. A short coat or
-      // top right over a skirt is laid on the lap as ever, and then on the net.
-      layers.netted = cloth.nets.length > 0 && !cloth.laps;
+      // Until the next pose.
+      layers.netted = netted;
       way.pose(t);
       human.root.updateMatrixWorld(true);
       worn.lay();

@@ -7,7 +7,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { planSitting } from 'parametric-human/solvers';
+import { planSitting, prepareClothes } from 'parametric-human/solvers';
 import { createSeatedCloth, prepareSeatedCloth } from 'parametric-human/solvers/seated-cloth';
 import { bodyOf, fall, netCrew, netOf, seatBox } from '../src/shared/cloth-net.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
@@ -86,6 +86,9 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   cloth.sample(.4 * cloth.duration);
   cloth.pose();
   assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'another way to the same moment');
+  await prepareClothes(human, { poses: [() => cloth.sample(.3 * cloth.duration)], wait: async () => {} });
+  cloth.pose();
+  assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'the same once the folds of the way are ready');
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   assert.ok(shape(human).every((own, k) => own.every((v, i) => Math.abs(v - stood[k][i]) < 1e-6)), 'the cut comes back');

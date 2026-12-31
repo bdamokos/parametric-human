@@ -47,6 +47,15 @@ seated.dispose();
 - `motion: { duration, sample, ends }` takes a movement of your own instead. It begins on both feet and ends `'seated'`, or the other way round with `ends: 'standing'`. `sample(seconds)` poses the figure.
 - `prepareSeatedCloth` lets a worker do the long part, so that a page keeps drawing. It takes `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. The figure goes through its poses meanwhile, so leave it alone and out of sight until it is done. `createSeatedCloth` does all of it at once. Both need some seconds, most for a skirt under a coat.
 
+Before you play the way down, let the sleeves get ready for it as well. Otherwise the first pictures of it come late:
+
+```js
+import { prepareClothes } from 'parametric-human/solvers';
+
+const times = Array.from({ length: Math.ceil(10 * seated.duration) + 1 }, (_, i) => i / 10);
+await prepareClothes(human, { poses: times.map(time => () => seated.sample(time)) });
+```
+
 `pose` and `sample` give the same cloth in any order. With the next `setPose` the clothes hang as before. Trousers, short jackets and tops stay as they are in any other pose.
 
 ## Work at a desk
