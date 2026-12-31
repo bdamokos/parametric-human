@@ -18,10 +18,11 @@ const v = (x, y, z) => new Vector3(x, y, z), at = bone => bone.getWorldPosition(
 const X = v(1, 0, 0), Y = v(0, 1, 0), Z = v(0, 0, 1), NONE = v(0, 0, 0);
 const turn = (axis, degrees) => new Quaternion().setFromAxisAngle(axis, degToRad(degrees));
 // The device lies this far above the reader, in metres.
-const GAP = .001;
-// Seconds: the hand on its way there and back, the reader's answer, a wing swinging.
-const THERE = .72, BACK = .68, ANSWER = .16, SWING = .38;
-const FOREARM = .04, OFF = .0004, OUTER = 100;
+const GAP = .001, touching = gap => gap > -.0002 && gap < .0025;
+// Seconds: getting the device ready before the body and on to the reader, taking it
+// aside and letting the arm swing again, the reader's answer, a wing swinging.
+const THERE = .56, AHEAD = .3, ASIDE = .26, BACK = .6, ANSWER = .16, SWING = .38;
+const HOLDS = [.3, .2, .12], FOREARM = .04, OFF = .0004, OUTER = 100;
 const OPTIONS = ['props', 'hand', 'yaw', 'position', 'before', 'after', 'speed', 'hold', 'pause', 'gaze', 'walker', 'mood', 'seed'];
 
 function finite(value, name, least, most) {
@@ -34,15 +35,21 @@ function finite(value, name, least, most) {
 // +Y up along its face: how far the near end is lifted, where it points, which face.
 function presentations(mode) {
   const faces = mode === 'card' ? [0, 180] : mode === 'phone' ? [180] : [0];
-  const pitches = mode === 'watch' ? [0, 8, -8, 16, -16] : mode === 'phone' ? [8, 18, 30, 42, 55] : [6, 12, 20, 30, 42];
-  return pitches.flatMap(pitch => [0, 15, -15, 30, -30, 45, -45, 65, -65, 85, -85].flatMap(heading => faces.map(face =>
-    ({ pitch, turn: turn(Z, heading).multiply(turn(X, pitch)).multiply(turn(Y, face)) }))));
+  const pitches = mode === 'watch' ? [0, 10, -10] : mode === 'phone' ? [8, 18, 30, 42, 55] : [6, 12, 20, 30, 42];
+  // A wrist that cannot turn a watch right over lays its edge on the reader.
+  const rolls = mode === 'watch' ? [0, 18, -18, 36, -36] : [0];
+  return pitches.flatMap(pitch => rolls.flatMap(roll => [0, 15, -15, 30, -30, 45, -45, 65, -65, 85, -85].flatMap(heading => faces.map(face =>
+    ({ pitch: Math.abs(pitch) + .5 * Math.abs(roll), turn: turn(Z, heading).multiply(turn(X, pitch)).multiply(turn(Y, face + roll)) })))));
 }
 
 // Trunk turned, bent and leaning in degrees and hips moved in metres, the least first.
 const EFFORTS = [{ turn: 5, bend: 5 }, { turn: 14, bend: 8, side: 2, shift: .02 }, { turn: 26, bend: 11, side: 5, shift: .045 }, { turn: 40, bend: 15, side: 9, shift: .08 }];
+// Radians that the hand may turn on the reader while the body goes by.
+const SPINS = [0, .5, -.5, 1, -1];
 // What a wrist and a forearm feel of a position. They stop at about 70, 25 and 85 degrees.
 const strain = ({ wristFlex, wristDeviation, pronation, elbowFlex }) => .25 * (wristFlex / 1.2) ** 2 + .4 * (wristDeviation / .4) ** 2 + .3 * (pronation / 1.2) ** 4 + .3 * Math.max(0, .5 - elbowFlex);
+
+const offOf = ({ positionError, orientationError }) => positionError + .1 * orientationError;
 
 // How deep a point is inside a box, in metres.
 const inside = ([low, high], p, room) => Math.max(0, Math.min(...['x', 'y', 'z'].flatMap((axis, i) => [p[axis] - low[i] + room, high[i] - p[axis] + room])));
@@ -54,7 +61,7 @@ const inside = ([low, high], p, room) => Math.max(0, Math.min(...['x', 'y', 'z']
  */
 export function createGateTap(human, options = {}) {
   for (const key in options) if (!OPTIONS.includes(key)) throw TypeError(`Unknown gate option "${key}". Expected one of: ` + OPTIONS.join(', '));
-  const { props, yaw = 0, position = [0, 0, 0], before = 2.8, after = 2.8, speed, hold = .3, pause = 0, gaze = 1, walker, mood, seed = 0 } = options;
+  const { props, yaw = 0, position = [0, 0, 0], before = 2.8, after = 2.8, speed, hold: asked, pause = 0, gaze = 1, walker, mood, seed = 0 } = options;
   if (!props?.reader?.root?.isObject3D) throw TypeError('Expected gate props from createGateProps');
   if (props.disposed) throw Error('Gate props have been disposed');
   if (!isAdult(human) || typeof human.setPose !== 'function') throw TypeError('A gate tap requires an assembled adult');
@@ -64,7 +71,7 @@ export function createGateTap(human, options = {}) {
   finite(yaw, 'yaw', -OUTER, OUTER);
   finite(before, 'before', 1.4, 30);
   finite(after, 'after', 1.4, 30);
-  finite(hold, 'hold', .1, .5);
+  if (asked !== undefined) finite(asked, 'hold', .1, .5);
   finite(pause, 'pause', 0, 10);
   finite(gaze, 'gaze', 0, 1);
   const origin = v(...position);
@@ -84,16 +91,13 @@ export function createGateTap(human, options = {}) {
   device.quaternion.copy(grip.quaternion);
   device.scale.setScalar(1 / scale);
 
-  // The walk, a little slower beside the reader. Its lengths follow the arm.
   const rig = rigFor(skeleton), arm = (rig[hand].forearm.b.position.length() + rig[hand].hand.b.position.length()) * rig.scale;
-  const ahead = (pause ? .52 : .84) * arm, floor = z => { const { x, z: along } = world(0, 0, z); return { x, z: along }; };
+  // The walk, a little slower beside the reader.
+  const floor = z => { const { x, z: along } = world(0, 0, z); return { x, z: along }; };
   const slow = s => ({ pace: 1 - .2 * Math.exp(-(((s - before) / .7) ** 2)) });
   const k = hand === 'left' ? 1 : -1, toReader = Math.sign(props.position[0]);
   const common = { skeleton, startYaw: -yaw, targetYaw: -yaw, walker, mood, ...speed !== undefined && { speed } };
   for (const key in common) if (common[key] === undefined) delete common[key];
-  const first = planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: floor(pause ? -ahead : after), ...!pause && { load: slow } });
-  const second = pause ? planFootsteps({ ...common, seed: seed + 1, startPos: floor(-ahead), targetPos: floor(after), leftFoot: first.feet.left, rightFoot: first.feet.right }) : null;
-  const locomotion = second ? [{ plan: first, rest: pause + hold }, second] : first;
   // When the hips come by a place of the lane.
   function passing(plan, z) {
     const where = t => local(sampleHips(skeleton, plan, t).position).z;
@@ -101,16 +105,23 @@ export function createGateTap(human, options = {}) {
     for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (where(mid) < z) lo = mid; else hi = mid; }
     return hi;
   }
-  const touch = pause ? first.duration + .12 : passing(first, -ahead), leave = touch + hold + pause;
-  const reach = { start: touch - THERE, end: leave + BACK };
-  const duration = second ? first.duration + pause + hold + .28 + second.duration : first.duration;
-  if (reach.start < 0) throw RangeError('Start further before the gate: the hand needs ' + THERE + ' s to reach the reader');
-
-  const span = { start: reach.start, end: reach.end, fadeIn: THERE, fadeOut: BACK };
-  const helping = effort => [
-    { channel: 'torso', ...span, goal: { yaw: k * degToRad(effort.turn), pitch: degToRad(effort.bend), roll: toReader * degToRad(effort.side ?? 0) } },
-    ...effort.shift ? [{ channel: 'lowerBody', ...span, goal: { lateral: toReader * effort.shift } }] : [],
-    ...gaze ? [{ channel: 'gaze', start: touch - 1.15, end: touch + .3, fadeIn: .4, fadeOut: .38, weight: gaze, goal: { target: reader, headWeight: .72 } }] : [],
+  const through = pause ? null : planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: floor(after), load: slow });
+  // The hand comes to the reader when the hips are `ahead` arms before it.
+  function pass(ahead, hold) {
+    if (through) {
+      const touch = passing(through, -ahead * arm);
+      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, clear: passing(through, props.wings + .55) };
+    }
+    const stop = floor(-ahead * arm), first = planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: stop });
+    const second = planFootsteps({ ...common, seed: seed + 1, startPos: stop, targetPos: floor(after), leftFoot: first.feet.left, rightFoot: first.feet.right });
+    const touch = first.duration + .12, onward = first.duration + pause + hold + .28;
+    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, clear: onward + passing(second, props.wings + .55) };
+  }
+  const spanOf = ({ touch, leave }) => ({ start: touch - THERE - AHEAD, end: leave + ASIDE + BACK, fadeIn: THERE, fadeOut: BACK });
+  const helping = (effort, course) => [
+    { channel: 'torso', ...spanOf(course), goal: { yaw: k * degToRad(effort.turn), pitch: degToRad(effort.bend), roll: toReader * degToRad(effort.side ?? 0) } },
+    ...effort.shift ? [{ channel: 'lowerBody', ...spanOf(course), goal: { lateral: toReader * effort.shift } }] : [],
+    ...gaze ? [{ channel: 'gaze', start: course.touch - 1.15, end: course.touch + .3, fadeIn: .4, fadeOut: .38, weight: gaze, goal: { target: reader, headWeight: .72 } }] : [],
   ];
 
   // Lay the device on the reader. What it takes to hold it there is known without
@@ -129,61 +140,106 @@ export function createGateTap(human, options = {}) {
     const buried = support(transformPoints(handShape, quaternion, NONE), into, null).depth - low;
     if (buried > 0) return [];
     const centre = middle.clone().applyQuaternion(quaternion), goal = target.clone().sub(centre.projectOnPlane(normal)).addScaledVector(into, -low);
-    return [{ ...way, quaternion, goal, cost: way.pitch * .004 }];
+    return [{ ...way, quaternion, goal, cost: way.pitch * .012 }];
   });
   if (!ways.length) throw RangeError(`This ${mode} cannot lie on the reader without the hand in the way`);
-  const { solids } = props, moments = pause ? [touch] : [0, .25, .5, .75, 1].map(u => touch + u * hold);
-  const chain = [rig[hand].arm.b.parent.parent, rig[hand].arm.b, rig[hand].forearm.b, rig[hand].hand.b];
-  function easiest(effort) {
-    const posture = createMotionComposer(human, { locomotion, tasks: helping(effort) }), hips = () => at(rig.pelvis.b);
-    let tried = ways.map(way => ({ ...way, off: 0, elbows: [] }));
-    for (const moment of moments) {
-      posture.pose(moment);
-      const centre = hips(), saved = chain.map(b => b.quaternion.clone());
+  const { solids } = props;
+  const chain = [rig[hand].arm.b.parent.parent, rig[hand].arm.b.parent, rig[hand].arm.b, rig[hand].forearm.b, rig[hand].hand.b];
+  // The hand turns on the reader about the middle of the device as the body goes by.
+  function laid({ goal, quaternion, spin }, u) {
+    const by = new Quaternion().setFromAxisAngle(normal, spin * (u - .5));
+    return { position: goal.clone().sub(target).applyQuaternion(by).add(target), quaternion: by.multiply(quaternion) };
+  }
+  function easiest(effort, course) {
+    const { locomotion, touch, hold } = course, shares = pause ? [.5] : [.5, 0, 1, .25, .75];
+    const posture = createMotionComposer(human, { locomotion, tasks: helping(effort, course) }), hips = () => at(rig.pelvis.b);
+    let tried = ways.map(way => ({ ...way, spin: 0, off: 0, elbows: [] }));
+    for (const [i, u] of shares.entries()) {
+      posture.pose(touch + u * hold);
+      if (i === 1) tried = tried.flatMap(way => SPINS.map(spin => ({ ...way, spin, cost: way.cost + .2 * Math.abs(spin), elbows: [...way.elbows] })));
+      const centre = hips(), joint = at(rig[hand].arm.b), saved = chain.map(b => b.quaternion.clone());
       for (const way of tried) {
-        const pose = solveHandChain(skeleton, hand, { position: way.goal, quaternion: way.quaternion }, { spine: false });
+        const target = laid(way, u);
+        // Far out of reach, which needs no elbow to tell.
+        if (target.position.distanceTo(joint) > arm + .06 * scale) {
+          way.off = 1;
+          continue;
+        }
+        let pose = solveHandChain(skeleton, hand, target, { spine: false });
+        // Again as the movement will ask for it, with the elbow kept where it was easy.
+        if (offOf(pose) < OFF) pose = solveHandChain(skeleton, hand, { ...target, elbowPole: pose.elbow, elbowFixed: true }, { spine: false });
         const elbow = local(pose.elbow), end = local(pose.position);
         let hit = 0;
         for (const u of [0, .25, .5, .75, .9]) for (const solid of solids) hit = Math.max(hit, inside(solid, elbow.clone().lerp(end, u), FOREARM * scale));
-        way.elbows.push(pose.elbow.clone().sub(centre).applyQuaternion(toGate));
-        way.off = Math.max(way.off, pose.positionError + .1 * pose.orientationError);
+        if (way.elbows.length) way.cost += 6 * Math.max(0, Math.min(...way.elbows.map(old => old.at.distanceTo(pose.elbow))) - .1);
+        way.elbows.push({ time: u, at: pose.elbow.clone(), elbow: pose.elbow.clone().sub(centre).applyQuaternion(toGate) });
+        way.off = Math.max(way.off, offOf(pose));
         way.cost += 40 * pose.positionError + 20 * pose.orientationError + strain(pose) + 30 * hit;
       }
       chain.forEach((b, i) => b.quaternion.copy(saved[i]));
       tried = tried.sort((a, b) => (a.off > OFF) - (b.off > OFF) || a.cost - b.cost).slice(0, 24);
+      if (tried[0].off > OFF) break;
     }
-    return tried[0];
+    return tried.filter(way => way.off < OFF).slice(0, 5).map(way => ({ ...way, effort, course, cost: way.cost / shares.length + effort.turn * .012,
+      elbows: way.elbows.sort((a, b) => a.time - b.time).map(({ elbow }) => elbow) }));
   }
   // Whoever cannot reach it from an upright walk turns and leans over.
-  let effort, best;
-  for (effort of EFFORTS) if ((best = easiest(effort)).off < OFF) break;
-  if (best.off >= OFF) throw RangeError(`The ${hand} hand cannot lay this ${mode} on the reader of the ${side} side. Try the other hand or a height nearer the elbow`);
+  function gapNow() {
+    model.apply(grip.values);
+    human.root.updateMatrixWorld(true);
+    const { depth, point } = support(devicePoints(device, geometry), into, reader);
+    return { gap: reader.dot(into) - depth, point };
+  }
+  let found;
+  // A quick tap is easier than a long one while the body goes by.
+  search: for (const hold of asked ? [asked] : HOLDS) for (const effort of EFFORTS) {
+    const courses = (pause ? [1.02, .84, .66] : mode === 'watch' ? [1.25, 1.08, .9, .72, .54, .36] : [1.25, 1.08, .9]).map(ahead => pass(ahead, hold));
+    for (const way of courses.flatMap(course => easiest(effort, course)).sort((a, b) => a.cost - b.cost).slice(0, 8)) if (found = tap(way)) break search;
+  }
+  if (!found) throw RangeError(`The ${hand} hand cannot lay this ${mode} on the reader of the ${side} side. Try the other hand or a height nearer the elbow`);
+  const { motion, course: { touch, leave, duration, clear }, span } = found;
+  if (span.start < 0) throw RangeError('Start further before the gate: the hand sets out ' + (touch - span.start).toFixed(1) + ' s before it reaches the reader');
 
-  const lift = time => .11 * scale * Math.max(1 - ease((time - touch + .34) / .34), ease((time - leave) / .4));
-  // Where the elbow was easiest, seen from the hips, which carry it past the reader.
-  const elbows = best.elbows.length > 1 ? new CatmullRomCurve3(best.elbows, false, 'chordal') : null;
-  const elbowAt = time => (elbows ? elbows.getPoint(clamp((time - touch) / hold, 0, 1)) : best.elbows[0].clone()).applyQuaternion(facing).add(at(rig.pelvis.b));
-  const motion = createMotionComposer(human, { locomotion, tasks: [...helping(effort),
-    { channel: hand + 'Hand', ...span, contact: true, goal: ({ time }) => ({ position: best.goal.clone().addScaledVector(normal, lift(time)), quaternion: best.quaternion, elbowPole: elbowAt(time) }) }] });
+  // The movement for one way to lay the device, or nothing if the arm loses it on the way.
+  function tap(best) {
+    const { course, effort } = best, { locomotion, touch, leave, hold } = course, span = spanOf(course);
+    // Seen from the hips, which carry them past the reader: the elbow at its easiest,
+    // and where the hand has the device ready before and brings it back to after. There
+    // it is inside the lane and above the cabinets, so it never cuts through a corner.
+    const elbows = best.elbows.length > 1 ? new CatmullRomCurve3(best.elbows, false, 'chordal') : null;
+    const spun = time => pause ? .5 : clamp((time - touch) / hold, 0, 1);
+    const elbowAt = time => elbows ? elbows.getPoint(spun(time)) : best.elbows[0].clone();
+    const joint = () => at(rig[hand].arm.b), beside = toReader * Math.min(props.lane / 2 - .11, .22);
+    const ready = hips => v(beside, props.position[1] + .07 - local(hips).y, .33 * arm / .5);
+    const bent = hips => local(joint()).sub(local(hips)).add(v(k * .05, -.27, -.03).multiplyScalar(arm / .5));
+    const goal = ({ time }) => {
+      const hips = at(rig.pelvis.b), on = ease((time - touch + AHEAD + .1) / (AHEAD + .1)) * (1 - ease((time - leave) / (ASIDE + .12)));
+      const { position: there, quaternion } = laid(best, spun(time)), position = ready(hips).applyQuaternion(facing).add(hips).lerp(there, on).addScaledVector(normal, .05 * Math.sin(Math.PI * on));
+      return { position, quaternion, elbowPole: bent(hips).lerp(elbowAt(time), on).applyQuaternion(facing).add(hips) };
+    };
+    const motion = createMotionComposer(human, { locomotion, tasks: [...helping(effort, course), { channel: hand + 'Hand', ...span, contact: true, goal }] });
+    for (const u of [0, .12, .35, .6, .88, 1]) {
+      motion.pose(touch + u * (leave - touch));
+      if (!touching(gapNow().gap)) return null;
+    }
+    return { motion, course, span };
+  }
 
-  const opens = touch + ANSWER, clear = second ? first.duration + pause + hold + .28 + passing(second, props.wings + .55) : passing(first, props.wings + .55);
+  const opens = touch + ANSWER;
   let disposed = false;
   function sample(seconds) {
     if (disposed || props.disposed) throw Error('Gate tap has been disposed');
     if (human.disposed) throw Error('The adult figure has been disposed');
     if (!Number.isFinite(seconds)) throw TypeError('Expected finite gate sample time');
     const time = clamp(seconds, 0, duration), pose = motion.pose(time), solved = pose.hands[hand];
-    model.apply(grip.values);
-    human.root.updateMatrixWorld(true);
-    const { depth, point } = support(devicePoints(device, geometry), into, reader), gap = reader.dot(into) - depth;
-    const contact = time >= touch && time <= leave && Math.abs(gap - GAP) < .0005;
+    const { gap, point } = gapNow(), contact = time >= touch && time <= leave && touching(gap);
     const open = ease((time - opens) / SWING) * (1 - ease((time - clear) / SWING)), active = time >= opens && time <= clear;
     props.update(open, active);
-    return { time, phase: time <= reach.start || time >= reach.end ? 'walk' : time < touch ? 'approach' : time <= leave ? 'contact' : 'withdraw',
+    return { time, phase: time <= span.start || time >= span.end ? 'walk' : time < touch ? 'approach' : time <= leave ? 'contact' : 'withdraw',
       contact, unreachable: time >= touch && time <= leave && !contact, gap, point, reader: reader.clone(), normal: normal.clone(), open, active, hand: solved, walking: pose.walking };
   }
-  return { sample, duration, hand, device, gate: props.root, props: [props.root], 
-    events: { reach: reach.start, touch, leave, swing: reach.end, open: opens + SWING, pass: clear },
+  return { sample, duration, hand, device, gate: props.root, props: [props.root],
+    events: { reach: span.start, touch, leave, swing: span.end, open: opens + SWING, pass: clear },
     dispose() {
       if (disposed) return;
       disposed = true;
