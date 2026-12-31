@@ -4,16 +4,15 @@
 // it the cloth moves out the way it hangs, and takes the cloth round it along.
 import { Matrix3, Vector3 } from 'three';
 import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
-import { AROUND, createNet, ease } from './floor-net.mjs';
+import { ease } from '../shared/cloth-net.mjs';
+import { createNet } from './floor-net.mjs';
 
 const { atan2 } = Math;
 // Tails longer than this are nets, which start so far below the waist and are sewn
 // to it down to here, in metres. An open front is measured in steps of the last.
 const LONG = .17, TOP = .03, SEWN = .05, EDGE = .02;
 // How much of a bend wool gives back each time, down and round.
-export const BEND = (globalThis.process?.env?.COATBEND ?? '.8/.2').split('/').map(Number);
-// The pull of the hands that spread the tails, in m/s².
-const SPREAD = 30;
+const BEND = [.8, .2];
 // Metres between trousers and coat, how far cloth is moved at most, and how near
 // its neighbours are on the hanger. How often it is evened out in each round.
 const ROOM = .007, FAR = .13, NEAR = .016, PASSES = [10, 4, 2, 1];
@@ -63,21 +62,6 @@ const threads = ({ rows, held }) => (k, j, i, thread) => {
   thread(0, 0, 0, 3, 9, .75, 0, .3);
 };
 
-// Who sits down low spreads the tails over the thighs and out behind the seat.
-function spreading(net, body, floorY) {
-  const { p, count, sewn, rows } = net;
-  let tall = 0;
-  function spread(dt) {
-    const { here } = body.rods[0], x = here[0] + here[3] * here[4] / 2, z = here[2] + here[3] * here[6] / 2, low = 1 - ease((here[1] + here[3] * here[5] / 2 - (body.seat?.ground(x, z, floorY) ?? floorY)) / tall, .2, .34);
-    if (!low) return;
-    for (let n = sewn; n < count; n++) {
-      const k = 3 * n, dx = p[k] - x, dz = p[k + 2] - z, pull = SPREAD * low * Math.floor(n / AROUND) / rows * dt * dt * (body.seat ? 1 - ease(p[k + 1] - body.seat.ground(p[k], p[k + 2], floorY), .02, .08) : 1) / (Math.hypot(dx, dz) + 1e-6);
-      p[k] += pull * dx; p[k + 2] += pull * dz;
-    }
-  }
-  return { ...net, begin() { tall = body.rods.reduce((sum, { leg, is }) => leg ? sum + is[3] / 2 : sum, 0); net.begin(); }, step: (dt, u, first) => net.step(dt, u, first, spread) };
-}
-
 // The vents of a tail. An open front is one from top to bottom, and the others are
 // where it has taken them.
 function ventsOf({ mesh, data: { vents, stitches, belt, centre } }, turn) {
@@ -103,8 +87,8 @@ export function createFloorCoats(human, body, floorY, below) {
   const nets = [], long = tailsOf(human).filter(({ data }) => data.length > LONG), worn = wornLevels.get(human.skeleton);
   for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
     const panels = long.filter(p => orderOf(p) === order), main = panels.find(p => p.data.level === 0) ?? panels[0], turn = main.data.open && worn.quietly(() => roundFrom(main));
-    nets.push(spreading(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
-      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads, bend: BEND }), body, floorY));
+    nets.push(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
+      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads, bend: BEND }));
   }
   return nets;
 }

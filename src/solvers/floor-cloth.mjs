@@ -5,10 +5,10 @@
 // it hung. The cut comes back before the next pose.
 import { BufferGeometry, Matrix3, Matrix4, SkinnedMesh, Vector3 } from 'three';
 import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.mjs';
+import { ease, evenly, fall, netCrew, seatBox } from '../shared/cloth-net.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { clothedBody } from '../shared/seat-contact.mjs';
 import { createFloorCoats, createShortTails } from './floor-coat.mjs';
-import { BETWEEN, ROOM, ease, seatBox } from './floor-net.mjs';
 import { limbs } from './floor-rods.mjs';
 import { createFloorSkirt } from './floor-skirt.mjs';
 
@@ -41,13 +41,15 @@ export function createFloorCloth(human, floorY, seat = null) {
   const skirted = panels.some(({ kind }) => kind === 'skirt'), dressed = skirted || panels.some(({ kind }) => kind === 'tails');
   // What nets lie on: the skin and the shoes, and trousers. Between two moments and
   // under the hands they have to lie on what is drawn.
-  const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, body = dressed ? limbs(human, flesh) : null, drawn = dressed ? limbs(human, flesh, true) : null;
-  if (body && seat) body.seat = drawn.seat = seatBox(seat);
+  const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && seatBox(seat), body = dressed ? limbs(human, flesh, false, box) : null, drawn = dressed ? limbs(human, flesh, true, box) : null;
   const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed ? worn.quietly(() => createShortTails(human, drawn, skinOf)) : null;
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
   let kept = [], shots = [];
   function undo() {
-    if (state?.floor === own) state.floor = null;
+    if (state?.floor === own) {
+      state.floor = null;
+      if (seat) state.layers.netted = false;
+    }
     for (const net of nets) net.undo();
     if (!kept.length) return;
     worn.quietly(() => {
@@ -76,45 +78,54 @@ export function createFloorCloth(human, floorY, seat = null) {
   // down to the floor and settles.
   function follow(pose, duration, down, rest = 0) {
     if (!nets.length) return;
-    const count = Math.ceil(duration * RATE), step = duration / count;
-    function go(t, seconds) {
-      pose(t);
-      human.root.updateMatrixWorld(true);
-      body.next();
-      const straight = upright(), steps = Math.max(1, Math.round(seconds / STEP));
-      for (const net of nets) net.aim(straight);
-      for (let n = 1; n <= steps; n++) {
-        body.move(n / steps);
-        for (const net of nets) net.step(seconds / steps, n / steps, n === 1);
-      }
-      for (const net of nets) net.fold();
+    const run = fall(body.core, nets, track(pose, duration, down, rest));
+    let step;
+    do step = run.next(); while (!step.done);
+    shots = step.value;
+  }
+  // The same in a worker, or here if there is none, for a solver that is a generator.
+  function* followed(pose, duration, down, rest = 0) {
+    if (!nets.length) return;
+    const way = track(pose, duration, down, rest);
+    shots = (yield* netCrew.ask({ body: { ...body.data(), seat }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
+  }
+  // The poses of the way, as plain numbers.
+  function track(pose, duration, down, rest) {
+    const count = Math.ceil(duration * RATE), step = duration / count, times = new Map(), poses = [], ways = [];
+    const l = new Vector3(), r = new Vector3(), up = new Vector3(), ahead = new Vector3();
+    function read(straight) {
+      l.setFromMatrixPosition(left.matrixWorld); r.setFromMatrixPosition(right.matrixWorld);
+      const at = new Vector3().addVectors(l, r).multiplyScalar(.5);
+      l.sub(r).normalize(); up.setFromMatrixPosition(bone('spine_02').matrixWorld).sub(at).normalize(); ahead.crossVectors(l, up).normalize();
+      return { ...body.read(), frame: frame(), hips: [at, l, up, ahead].flatMap(v => v.toArray()), upright: straight };
     }
-    const take = () => { const at = frame(); return nets.map(net => net.take(at)); };
+    function go(t, seconds, shot = -1) {
+      if (!times.has(t)) {
+        pose(t);
+        human.root.updateMatrixWorld(true);
+        body.measure();
+        const straight = upright();
+        times.set(t, poses.push({ ...read(straight), nets: nets.map(net => net.hold(straight)) }) - 1);
+      }
+      ways.push([times.get(t), seconds, shot]);
+    }
     state?.floor?.undo();
     pose(duration);
     drapes.get(skeleton)?.lay();
     human.root.updateMatrixWorld(true);
     body.begin();
-    for (const net of nets) net.begin();
-    const stood = take();
-    shots = Array(count + 1);
+    const start = { pose: read(0), nets: nets.map(net => net.stand()) };
     if (down) for (let n = 0; n < .5 * RATE; n++) go(duration, 1 / RATE);
-    if (!down) {
+    else {
       for (let n = count; n > 0; n -= 2) go(Math.max(0, n - 2) * step, step);
       for (let n = 0; n < .7 * RATE; n++) go(0, step);
     }
-    for (let n = 0; n <= count; n++) {
-      const i = down ? count - n : n;
-      if (n) go(i * step, step);
-      shots[i] = take();
-    }
-    for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE);
-    if (rest) shots[0] = take();
-    nets.forEach((net, k) => net.slip(shots.map(shot => shot[k])));
-    // Who stands has the cloth as it hangs in any other pose, and gets it back smoothly.
-    for (let i = count; i > 0 && (count - i) * step < BACK; i--) shots[i] = nets.map((net, k) => net.mix(stood[k], shots[i][k], ease((count - i) * step / BACK, 0, 1)));
+    ways.push([ways.at(-1)[0], 0, down ? count : 0]);
+    for (let n = 1; n <= count; n++) { const i = down ? count - n : n; go(i * step, step, i); }
+    for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE, n + 1 < rest * RATE ? -1 : 0);
+    return { poses, start, ways, shots: count + 1, small: STEP, back: step / BACK };
   }
-  const between = at => { const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now)); return [shots[i], shots[i + 1], now - i]; };
+  const between = at => { const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now)); return seat ? evenly(shots, i, now - i) : [shots[i], shots[i + 1], now - i]; };
   // The nets as they lie `at` some way along. The legs are posed for that moment.
   function spread([a, b, u]) {
     human.root.updateMatrixWorld(true);
@@ -281,6 +292,6 @@ export function createFloorCloth(human, floorY, seat = null) {
       }
     });
   }
-  const own = { nets, lap, follow, wayOut, bed, lay, undo, dispose: undo };
+  const own = { nets, lap, follow, followed, wayOut, bed, lay, undo, dispose: undo };
   return own;
 }

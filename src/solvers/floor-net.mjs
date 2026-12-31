@@ -1,35 +1,19 @@
 // Clothes that hang from the hips as coarse nets. A net is sewn to the waist and
-// falls over the posed legs, over the nets below it and on to the floor. The
-// drawn cloth rides on it with its own pleats, pockets and hems.
+// falls over the posed legs, over the nets below it and on to the floor, as in
+// cloth-net.mjs. The drawn cloth rides on it with its own pleats, pockets and hems.
 import { Matrix4, Vector3 } from 'three';
 import { asCut, wornLevels } from '../shared/cloth.mjs';
+import { AROUND, BETWEEN, CAUGHT, OFF, OVER, RIM, ROOM, ROW, clamp, columnsOf, ease, netOf, surface, wrap } from '../shared/cloth-net.mjs';
 import { weightOf } from '../shared/gravity.mjs';
 
 const { abs, atan2, sqrt, min, max, exp, floor, ceil, round, PI } = Math;
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-export const ease = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-
-// The net: threads round the hips, and metres between its rows.
-export const AROUND = 96, ROW = .02;
-// Room between the body and a net, between a net and the floor, and between two nets.
-export const ROOM = .008, OVER = .004, BETWEEN = .002;
-// How often the threads are pulled straight in a small step. The air slows cloth, and
-// far more where that moves flat against it, by the square of its speed.
-const PULLS = 8, DRAG = 5, FLAG = 12;
 // How much of its hold on the waistband a thigh gives up.
 const LETS = .85;
 // Room between the cloth and a hand that passes, and how near cloth counts for it.
 // How much of a step aside takes it out of the cloth, at least.
 const AIR = .006, BESIDE = .14, SLANT = .4;
-// How far below the seam a lap still folds the cloth, in nodes, and how far above it,
-// in metres.
-const BELOW = 4 * AROUND, RIM = .2;
-// How deep in a leg cloth may be for a last touch, in metres, and how often the way out
-// of a fold is evened out in time.
-const TOUCH = [.02, .04], SLIPS = 2;
-const LEG_GRIP = .1, FLOOR_GRIP = .35;
-// How deep in the cloth below a net still knows the way out, and how far beside it.
-const CAUGHT = .07, OFF = .022;
+// How deep in a leg cloth may be for a last touch, in metres.
+const TOUCH = [.02, .04];
 // How far from the middle of a hand cloth goes down with it.
 const REACH = .16;
 // How steeply cloth comes up beside a hand that presses it down, and how near it is
@@ -52,56 +36,6 @@ const CLEAR = 3;
 // What is left of pleats and folds, out of the net and into it, where it lies on
 // something, for a press of 1, and between that and a hand, for one of 2.
 const proudAt = press => (1 - .5 * min(1, press)) * (1 - .7 * max(0, press - 1)), deepAt = press => (1 - .8 * min(1, press)) * (1 - .7 * max(0, press - 1));
-
-const wrap = i => (i % AROUND + AROUND) % AROUND;
-
-// A seat is a box: { x, z } its middle, `wide` and `deep` its size, `top` its height
-// and `yaw` where its front faces. Its edges are round by this radius, in metres.
-const EDGE = .02, SAT = .05;
-export function seatBox({ x = 0, z = 0, wide, deep, top, yaw = 0 }) {
-  const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
-  return {
-    // The way out for a point that is in the box or nearer to it than `room`.
-    against(X, Y, Z, room) {
-      const a = X - x, b = Z - z, u = c * a - s * b, v = s * a + c * b, du = abs(u) - W, dv = abs(v) - D, dy = Y - T, far = EDGE + room;
-      if (du >= far || dv >= far || dy >= far) return null;
-      let nu = max(0, du), nv = max(0, dv), ny = max(0, dy);
-      const l = sqrt(nu * nu + nv * nv + ny * ny);
-      if (l >= far) return null;
-      if (l) { out.depth = far - l; nu /= l; nv /= l; ny /= l; }
-      else {
-        // Right inside: by the nearest face.
-        const most = max(du, dv, dy);
-        out.depth = far - most; nu = +(du === most); nv = +(dv === most && !nu); ny = +!(nu || nv);
-      }
-      nu *= u < 0 ? -1 : 1; nv *= v < 0 ? -1 : 1;
-      out.x = c * nu + s * nv; out.y = ny; out.z = c * nv - s * nu;
-      return out;
-    },
-    // How high the ground is under a place: the seat, going over to the floor beside it.
-    ground(X, Z, floorY) { const a = X - x, b = Z - z; return floorY + (top - floorY) * ease(min(wide / 2 - abs(c * a - s * b), deep / 2 - abs(s * a + c * b)), -.06, .06); },
-    // Whether a point lies on it.
-    under(X, Y, Z) { const a = X - x, b = Z - z; return Y < top + SAT && Y > top - SAT && abs(c * a - s * b) < wide / 2 && abs(s * a + c * b) < deep / 2; },
-  };
-}
-
-// Where the net runs in columns: once round, with a border so that no lookup has
-// to turn round the back. A vent ends the cloth. On both of its sides the columns
-// go on for two more, straight ahead below its upper end.
-function columnsOf(breaks) {
-  const list = [], at = new Int32Array(AROUND), real = i => { at[i] = list.length; list.push({ node: i }); };
-  if (!breaks.length) {
-    list.push({ node: AROUND - 2 }, { node: AROUND - 1 });
-    for (let i = 0; i < AROUND; i++) real(i);
-    list.push({ node: 0 }, { node: 1 });
-  } else breaks.forEach(({ i: from, row }, b) => {
-    const next = breaks[(b + 1) % breaks.length], until = next.i > from ? next.i : next.i + AROUND;
-    for (const n of [2, 1]) list.push({ node: wrap(from + 1 - n), a: wrap(from + 1), b: wrap(from + 2), n, row });
-    for (let i = from + 1; i <= until; i++) real(wrap(i));
-    for (const n of [1, 2]) list.push({ node: wrap(until + n), a: wrap(until), b: wrap(until - 1), n, row: next.row });
-  });
-  return { list, at, wide: list.length };
-}
 
 // Each node is a plane fitted to the cloth round it, so the net runs through
 // the middle of pleats and folds and still ends right at the hem. A node with all
@@ -137,69 +71,6 @@ function gather({ start, ids, weights }, from, out) {
     out[3 * k] = x; out[3 * k + 1] = y; out[3 * k + 2] = z;
   }
   return out;
-}
-
-const cubic = (n, f) => n === 0 ? (1 - f) ** 3 / 6 : n === 1 ? (3 * f * f * f - 6 * f * f + 4) / 6 : n === 2 ? (1 + 3 * f + 3 * f * f - 3 * f * f * f) / 6 : f * f * f / 6;
-
-// A smooth surface through the net. `out` and `down` are its directions.
-function surface(rows, { list, at, wide }) {
-  const size = wide * (rows + 3), p = new Float32Array(3 * size), out = new Float32Array(3 * size), down = new Float32Array(3 * size);
-  const foot = new Float64Array(6), row = 3 * wide;
-  return { p, out, down, of: n => 3 * ((floor(n / AROUND) + 1) * wide + at[n % AROUND]),
-  // Where it runs beside the node at `k`: on the inner side of a bend.
-  mid(k, to) {
-    for (let e = 0; e < 3; e++) {
-      to[e] = 0;
-      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) to[e] += (i ? 1 : 4) * (j ? 1 : 4) / 36 * p[k + j * row + 3 * i + e];
-    }
-    return to;
-  },
-  // The place on it that is nearest to a point beside the node at `k`, and the way
-  // out there. The first row begins it, the last one ends it.
-  near(k, [x, y, z]) {
-    foot.fill(0);
-    let r = 0, s = 0, t = 0, a = 0, b = 0, c = 0;
-    for (let e = 0; e < 3; e++) {
-      const U = (p[k + 3 + e] - p[k - 3 + e]) / 2, V = (p[k + row + e] - p[k - row + e]) / 2;
-      let mid = 0;
-      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) mid += (i ? 1 : 4) * (j ? 1 : 4) / 36 * p[k + j * row + 3 * i + e];
-      const off = (e ? e > 1 ? z : y : x) - mid;
-      r += U * U; s += U * V; t += V * V; a += off * U; b += off * V;
-    }
-    c = r * t - s * s + 1e-18;
-    const u = clamp((a * t - b * s) / c, -1, 1), v = clamp((b * r - a * s) / c, k < 2 * row ? 0 : -1, k >= (rows + 1) * row ? 0 : 1), i = u > 0 ? 0 : -1, j = v > 0 || k < 2 * row ? 0 : -1, f = u - i, g = v - j, base = k + 3 * i + row * j;
-    for (let m = 0; m < 4; m++) for (let n = 0; n < 4; n++) {
-      const w = cubic(m, g) * cubic(n, f), q = base + (m - 1) * row + 3 * (n - 1);
-      foot[0] += w * p[q]; foot[1] += w * p[q + 1]; foot[2] += w * p[q + 2];
-    }
-    for (let m = 0; m < 2; m++) for (let n = 0; n < 2; n++) { const w = (m ? g : 1 - g) * (n ? f : 1 - f), q = base + m * row + 3 * n; foot[3] += w * out[q]; foot[4] += w * out[q + 1]; foot[5] += w * out[q + 2]; }
-    const l = 1 / (sqrt(foot[3] ** 2 + foot[4] ** 2 + foot[5] ** 2) + 1e-9);
-    foot[3] *= l; foot[4] *= l; foot[5] *= l;
-    return foot;
-  },
-  fit(nodes, stride = 3) {
-    for (let c = 0; c < wide; c++) {
-      const { node, a, b, n, row = Infinity } = list[c];
-      for (let j = 0; j <= rows; j++) {
-        const k = 3 * ((j + 1) * wide + c), first = stride * j * AROUND;
-        if (j < row) for (let e = 0; e < 3; e++) p[k + e] = nodes[first + stride * node + e];
-        else for (let e = 0; e < 3; e++) p[k + e] = (1 + n) * nodes[first + stride * a + e] - n * nodes[first + stride * b + e];
-      }
-    }
-    const last = (rows + 1) * row;
-    for (let k = 0; k < row; k++) {
-      p[k] = 2 * p[k + row] - p[k + 2 * row];
-      p[last + row + k] = 2 * p[last + k] - p[last - row + k];
-    }
-    for (let j = 1; j <= rows + 1; j++) for (let i = 1; i < wide - 1; i++) {
-      const k = 3 * (j * wide + i);
-      const dx = p[k + row] - p[k - row], dy = p[k + row + 1] - p[k - row + 1], dz = p[k + row + 2] - p[k - row + 2];
-      const ax = p[k + 3] - p[k - 3], ay = p[k + 4] - p[k - 2], az = p[k + 5] - p[k - 1];
-      const x = dy * az - dz * ay, y = dz * ax - dx * az, z = dx * ay - dy * ax, r = 1 / (sqrt(x * x + y * y + z * z) + 1e-9), s = 1 / (sqrt(dx * dx + dy * dy + dz * dz) + 1e-9);
-      out[k] = r * x; out[k + 1] = r * y; out[k + 2] = r * z;
-      down[k] = s * dx; down[k + 1] = s * dy; down[k + 2] = s * dz;
-    }
-  } };
 }
 
 // One drawn mesh: where on the net each vertex lies, and how far off it.
@@ -278,7 +149,7 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
 // above.
 export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, lifts = true, below = [], threads: threadsOf, bend = [0, 0] }) {
-  const chair = body.seat, sat = (x, y, z) => y < floorY + .05 || Boolean(chair?.under(x, y, z)), { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
+  const chair = body.seat, { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
   const length = given ?? cloth.reduce((most, { d }) => max(most, d), 0), rows = ceil((length - top) / ROW), count = (rows + 1) * AROUND, high = (length - top) / rows;
@@ -305,7 +176,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   const spots = cloth.map((stitch, n) => spot(stitch, sides[n])), u = Float32Array.from(spots, ({ u }) => u), v = Float32Array.from(spots, ({ v }) => v);
   const map = weave(cloth.length, rows, u, v, (n, i, j) => { const s = sides[n]; return s && j >= s.row && (i > s.i) !== s.right; });
   const rest = gather(map, Float32Array.from(cloth.flatMap(({ x, d, z }) => [x, -d, z])), new Float32Array(3 * count));
-  const plain = surface(rows, columns), posed = surface(rows, columns);
+  const plain = surface(rows, columns);
   plain.fit(rest);
   const riders = worn.quietly(() => panels.map(p => ({ level: p.level, ...rider(p.mesh, p, columns, rows, spot, plain, scale, own) })));
 
@@ -368,7 +239,6 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   const hangs = new Float32Array(count);
   for (let k = sewn; k < count; k++) hangs[k] = hangs[k - AROUND] + 1.015 * far(k, k - AROUND);
 
-  const p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * sewn), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count), under = new Uint8Array(count);
   const points = new Float32Array(3 * cloth.length), whole = new Float32Array(3 * count);
   // How many threads the widest faces of the drawn cloth reach to both sides, by level.
   const broad = riders.reduce((all, { mesh, ids, cells, share, level }) => {
@@ -409,150 +279,11 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   }
   const cut = riders.find(r => r.mesh === main.mesh).full, upTo = top + (held + 3) * high;
 
-  // On straight legs the cloth goes back to its cut, flare and all, so that a
-  // movement can begin and end with it as it hangs in any other pose.
-  const hung = new Float32Array(3 * count);
-  let upright = 0;
-
-  function straighten(back) {
-    const fixed = 3 * sewn;
-    for (let m = 0; m < threads; m++) {
-      const t = back ? threads - 1 - m : m, a = E[2 * t], b = E[2 * t + 1], wa = a < fixed ? 0 : 1, wb = b < fixed ? 0 : 1;
-      if (!(wa + wb)) continue;
-      const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], r2 = x * x + y * y + z * z, most = S[2 * t], least = S[2 * t + 1];
-      if (r2 <= most * most && r2 >= least * least) continue;
-      const r = sqrt(r2) + 1e-9, g = (r > most ? tight[t] * (r - most) : loose[t] * (r - least)) / (r * (wa + wb));
-      p[a] += wa * g * x; p[a + 1] += wa * g * y; p[a + 2] += wa * g * z;
-      p[b] -= wb * g * x; p[b + 1] -= wb * g * y; p[b + 2] -= wb * g * z;
-    }
-    // Nothing gets further from the waist than its thread is long.
-    for (let k = sewn; k < count; k++) {
-      const a = 3 * (held * AROUND + k % AROUND), b = 3 * k, most = hangs[k], x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], r2 = x * x + y * y + z * z;
-      if (r2 > most * most) { const g = most / sqrt(r2); p[b] = p[a] + g * x; p[b + 1] = p[a + 1] + g * y; p[b + 2] = p[a + 2] + g * z; }
-    }
-  }
-
-  // Cloth on a seat resists being bent, down its threads and round them: a node goes
-  // towards the middle of its neighbours, as far as it is more bent there than it is cut.
-  const triples = [], cuts = [];
-  if (chair) for (const [stiff, di, dj] of [[bend[0], 0, 1], [bend[1], 1, 0]]) if (stiff) for (let j = dj ? 1 : held + 1; j <= rows - dj; j++) for (let i = 0; i < AROUND; i++) {
-    if (di && parted(i - 1, 2, j)) continue;
-    const n = j * AROUND + i, a = di ? j * AROUND + wrap(i - 1) : n - AROUND, b = di ? j * AROUND + wrap(i + 1) : n + AROUND, own = [0, 1, 2].map(e => (rest[3 * a + e] + rest[3 * b + e]) / 2 - rest[3 * n + e]);
-    if (b < sewn) continue;
-    const wa = a < sewn ? 0 : .5, wm = n < sewn ? 0 : 1, wb = b < sewn ? 0 : .5, by = stiff / (wa / 2 + wm + wb / 2);
-    triples.push(3 * a, 3 * n, 3 * b); cuts.push(wa * by, wm * by, wb * by, scale * sqrt(own[0] ** 2 + own[1] ** 2 + own[2] ** 2));
-  }
-  const T = Uint32Array.from(triples), C = Float32Array.from(cuts), bends = T.length / 3;
-  function unbend() {
-    for (let t = 0; t < bends; t++) {
-      const a = T[3 * t], m = T[3 * t + 1], b = T[3 * t + 2], own = C[4 * t + 3], x = (p[a] + p[b]) / 2 - p[m], y = (p[a + 1] + p[b + 1]) / 2 - p[m + 1], z = (p[a + 2] + p[b + 2]) / 2 - p[m + 2], r2 = x * x + y * y + z * z;
-      if (r2 <= own * own) continue;
-      const more = 1 - own / sqrt(r2), ga = C[4 * t] * more, gm = C[4 * t + 1] * more, gb = C[4 * t + 2] * more;
-      p[m] += gm * x; p[m + 1] += gm * y; p[m + 2] += gm * z;
-      p[a] -= ga * x; p[a + 1] -= ga * y; p[a + 2] -= ga * z;
-      p[b] -= gb * x; p[b + 1] -= gb * y; p[b + 2] -= gb * z;
-    }
-  }
-
-  function contact() {
-    for (let n = sewn; n < count; n++) {
-      const k = 3 * n, met = body.against(p[k], p[k + 1], p[k + 2], ROOM + .25 * deep[n]), give = free[floor(n / AROUND)];
-      if (met.count) touch[n] = 1;
-      for (let h = 0; h < met.count; h++) {
-        const { x, y, z, depth, shut, carry } = met[h], out = min(depth, .03) * give;
-        // Nor does a seat push aside what it sits on.
-        if (shut || y < -.3 && sat(p[k], p[k + 1], p[k + 2])) continue;
-        p[k] += out * x; p[k + 1] += out * y; p[k + 2] += out * z;
-        rub(k, x, y, z, LEG_GRIP * out, carry);
-      }
-      const under = floorY + OVER + .15 * deep[n] - p[k + 1];
-      if (under > 0) {
-        p[k + 1] += under;
-        touch[n] = 1;
-        rub(k, 0, 1, 0, FLOOR_GRIP * under, null);
-      }
-      const on = chair?.against(p[k], p[k + 1], p[k + 2], OVER + .15 * deep[n]);
-      if (on) {
-        const { x, y, z, depth } = on;
-        p[k] += depth * x; p[k + 1] += depth * y; p[k + 2] += depth * z;
-        touch[n] = 1;
-        rub(k, x, y, z, FLOOR_GRIP * depth, null);
-      }
-    }
-  }
-  // Cloth that lies on something goes with it until it is pulled hard enough.
-  function rub(k, x, y, z, grip, carry) {
-    let a = old[k], b = old[k + 1], c = old[k + 2];
-    if (carry) [a, b, c] = [carry[0] * a + carry[1] * b + carry[2] * c + carry[9], carry[3] * a + carry[4] * b + carry[5] * c + carry[10], carry[6] * a + carry[7] * b + carry[8] * c + carry[11]];
-    slide(k, x, y, z, grip, a, b, c);
-  }
-  function slide(k, x, y, z, grip, a, b, c) {
-    a = p[k] - a; b = p[k + 1] - b; c = p[k + 2] - c;
-    const n = a * x + b * y + c * z;
-    a -= n * x; b -= n * y; c -= n * z;
-    const slid = sqrt(a * a + b * b + c * c), hold = slid > grip ? grip / slid : 1;
-    p[k] -= hold * a; p[k + 1] -= hold * b; p[k + 2] -= hold * c;
-  }
-
-  // ---- The nets below this one. Each node knows the one it lies on.
-
-  const beneath = below.map(inner => ({ inner, hint: Int32Array.from({ length: count }, (_, n) => {
-    const j = floor(n / AROUND), i = (n % AROUND + turn - inner.turn + AROUND) % AROUND;
-    return min(inner.rows, max(0, round((inner.belt - belt + top + j * high - inner.top) / inner.high))) * AROUND + wrap(round(i));
-  }) }));
-  const homes = beneath.map(({ hint }) => hint.slice());
-  // And the nodes of the nets above this one which each of its own nodes lies under.
+  // The net itself, and how it falls.
+  const data = { kind: lets ? 'skirt' : 'tails', floorY, weight, length, rows, held, top, high, belt, turn, breaks: breaks.map(({ i, row }) => ({ i, row })), scale, bend, rest, E, S, tight, loose, hangs, free, deep, proud };
+  const core = netOf(data, body, below), { posed, folds, seek, outOf, rests, deepest, beneath, homes } = core;
+  // The nodes of the nets above this one which each of its own nodes lies under.
   const above = [], over = beneath.map(({ inner }) => { const covers = new Int32Array(inner.count); inner.above.push({ get net() { return cloths; }, covers }); return { covers }; });
-  // The nearest node of another net: from its place on the pattern in a wide
-  // circle, or in small steps from the last one.
-  function seek({ rows }, q, stride, x, y, z, home, wide) {
-    let best = home, least = Infinity;
-    const look = m => { const a = q[stride * m] - x, b = q[stride * m + 1] - y, c = q[stride * m + 2] - z, r = a * a + b * b + c * c; if (r < least) { least = r; best = m; } };
-    if (wide) {
-      const j = floor(home / AROUND), i = home % AROUND;
-      for (let dj = -8; dj <= 8; dj += 2) if (j + dj >= 0 && j + dj <= rows) for (let di = -16; di <= 16; di += 2) look((j + dj) * AROUND + wrap(i + di));
-    } else look(home);
-    for (let moved = 0; moved < 8; moved++) {
-      const from = best, j = floor(from / AROUND), i = from % AROUND, l = i ? from - 1 : from + AROUND - 1, r = i < AROUND - 1 ? from + 1 : from - AROUND + 1;
-      look(l); look(r);
-      if (j) { look(from - AROUND); look(l - AROUND); look(r - AROUND); }
-      if (j < rows) { look(from + AROUND); look(l + AROUND); look(r + AROUND); }
-      if (best === from) break;
-    }
-    return best;
-  }
-  const lies = { x: 0, y: 0, z: 0, off: 0 };
-  // How far out a point is from another net at one of its nodes, and the way out there.
-  function outOf({ rows, normalAt }, q, stride, m, x, y, z) {
-    const [nx, ny, nz] = normalAt(q, stride, m), dx = x - q[stride * m], dy = y - q[stride * m + 1], dz = z - q[stride * m + 2], off = dx * nx + dy * ny + dz * nz;
-    if (off < -CAUGHT || dx * dx + dy * dy + dz * dz - off * off > OFF * OFF) return null;
-    lies.x = nx; lies.y = ny; lies.z = nz; lies.off = off;
-    return lies;
-  }
-  function lieOn(first) {
-    for (const [b, { inner, hint }] of beneath.entries()) {
-      const { p: q, old: was, proud: high, under } = inner;
-      if (first) under.fill(0);
-      for (let n = sewn; n < count; n++) {
-        const k = 3 * n, m = hint[n] = seek(inner, q, 3, p[k], p[k + 1], p[k + 2], first ? homes[b][n] : hint[n], first), on = outOf(inner, q, 3, m, p[k], p[k + 1], p[k + 2]);
-        if (!on) continue;
-        const { x, y, z, off } = on, depth = BETWEEN + .6 * high[m] + .4 * deep[n] - off;
-        if (depth <= 0) continue;
-        const out = min(depth, .03);
-        p[k] += out * x; p[k + 1] += out * y; p[k + 2] += out * z;
-        touch[n] = under[m] = 1;
-        slide(k, x, y, z, LEG_GRIP * out, old[k] + q[3 * m] - was[3 * m], old[k + 1] + q[3 * m + 1] - was[3 * m + 1], old[k + 2] + q[3 * m + 2] - was[3 * m + 2]);
-      }
-    }
-  }
-  const normal = [0, 0, 0];
-  function normalAt(q, stride, m) {
-    const j = floor(m / AROUND), i = m % AROUND, l = stride * (parted(i, -1, j) ? m : j * AROUND + wrap(i - 1)), r = stride * (parted(i, 1, j) ? m : j * AROUND + wrap(i + 1)), a = stride * (j ? m - AROUND : m), b = stride * (j < rows ? m + AROUND : m);
-    const dx = q[b] - q[a], dy = q[b + 1] - q[a + 1], dz = q[b + 2] - q[a + 2], ax = q[r] - q[l], ay = q[r + 1] - q[l + 1], az = q[r + 2] - q[l + 2];
-    const x = dy * az - dz * ay, y = dz * ax - dx * az, z = dx * ay - dy * ax, s = 1 / (sqrt(x * x + y * y + z * z) + 1e-12);
-    normal[0] = s * x; normal[1] = s * y; normal[2] = s * z;
-    return normal;
-  }
 
   // ---- What is drawn: the net between two moments, and the hands on it
 
@@ -628,107 +359,34 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   // side. The place alone tells which, so that all layers go the same way. How far
   // each of the upper nodes goes is part of a snapshot, and shows the way to all that
   // is sewn to them.
-  const folds = sewn + BELOW, lifted = new Float32Array(3 * folds), raised = new Float32Array(3 * folds), room = (below.length ? 2 : .5) * ROOM;
-  const waist = new Vector3(), seat = new Vector3(), upwards = new Vector3(), leftwards = new Vector3(), forwards = new Vector3(), [spine, ...roots] = ['spine_02', 'thigh_l', 'thigh_r'].map(name => skeleton.getBoneByName(name));
-  function deepest(legs) {
-    const met = legs.against(point[0], point[1], point[2], room, true);
-    let most = null;
-    for (let h = 0; h < met.count; h++) if (met[h].leg && !(met[h].depth <= most?.depth)) most = met[h];
-    return most?.depth > 1e-5 ? most : null;
-  }
-  function fold() {
-    leftwards.setFromMatrixPosition(roots[0].matrixWorld); waist.setFromMatrixPosition(roots[1].matrixWorld);
-    seat.addVectors(leftwards, waist).multiplyScalar(.5); leftwards.sub(waist).normalize();
-    upwards.setFromMatrixPosition(spine.matrixWorld).sub(seat).normalize();
-    forwards.crossVectors(leftwards, upwards).normalize();
-    for (let n = 0; n < folds; n++) {
-      const X = p[3 * n], Y = p[3 * n + 1], Z = p[3 * n + 2];
-      point[0] = X; point[1] = Y; point[2] = Z;
-      waist.fromArray(point).sub(seat);
-      const front = 1 - ease(abs(atan2(waist.dot(leftwards), waist.dot(forwards))), 1.1, 1.9);
-      for (let pass = 0, met; pass < 12 && (met = deepest(body)); pass++) {
-        const { x, y, z, depth, rod: { is } } = met, along = upwards.x * is[4] + upwards.y * is[5] + upwards.z * is[6], side = 1 - front * sqrt(max(0, 1 - along * along));
-        // Up, straight out of the leg.
-        place.set(side * x + front * (upwards.x - along * is[4]), side * y + front * (upwards.y - along * is[5]), side * z + front * (upwards.z - along * is[6])).normalize();
-        const by = min(.03, depth / max(.25, place.x * x + place.y * y + place.z * z));
-        point[0] += by * place.x; point[1] += by * place.y; point[2] += by * place.z;
-      }
-      lifted[3 * n] = point[0] - X; lifted[3 * n + 1] = point[1] - Y; lifted[3 * n + 2] = point[2] - Z;
-    }
-  }
+  const raised = new Float32Array(3 * folds);
   // Moves `point` the way of x, y, z as far as it is still in a leg as that is drawn,
   // and what is left a little in there straight out.
   function slipOut(x, y, z) {
-    let met = deepest(legs);
+    let met = deepest(legs, point);
     if (!met) return false;
     const long = sqrt(x * x + y * y + z * z);
-    for (let far = 0; met && far < long - 1e-4; met = deepest(legs)) {
+    for (let far = 0; met && far < long - 1e-4; met = deepest(legs, point)) {
       const by = min(.03, long - far, 1e-4 + met.depth / max(.25, (x * met.x + y * met.y + z * met.z) / long));
       far += by;
       point[0] += by * x / long; point[1] += by * y / long; point[2] += by * z / long;
     }
     const by = met ? 1 - ease(met.depth, ...TOUCH) : 0;
-    for (let pass = 0; by && met && pass < 3; pass++, met = deepest(legs)) { point[0] += by * met.depth * met.x; point[1] += by * met.depth * met.y; point[2] += by * met.depth * met.z; }
+    for (let pass = 0; by && met && pass < 3; pass++, met = deepest(legs, point)) { point[0] += by * met.depth * met.x; point[1] += by * met.depth * met.y; point[2] += by * met.depth * met.z; }
     return true;
   }
 
   const cloths = {
-    main, belt, top, length, rows, count, high, held, sewn, turn, rest, scale, p, old, speed, press, touch, under, deep, proud, nodes, posed, normalAt, riders, tightness, free, above, end: Uint8Array.from({ length: count }, (_, n) => { const j = floor(n / AROUND); return j === rows || parted(n % AROUND, 1, j) || parted(n % AROUND, -1, j) ? 1 : 0; }),
+    ...core, below, riders, nodes, tightness, above, end: Uint8Array.from({ length: count }, (_, n) => { const j = floor(n / AROUND); return j === rows || parted(n % AROUND, 1, j) || parted(n % AROUND, -1, j) ? 1 : 0; }),
     meshes: new Set(riders.map(({ mesh }) => mesh)),
     // What of a mesh the net moves.
     moves: mesh => { const { ids, own } = riders.find(rider => rider.mesh === mesh); return new Set(ids.filter((_, n) => own[n])); },
-    begin() {
-      const now = worn.quietly(() => skinned(main.mesh.geometry.attributes.position.array, Infinity));
-      p.set(now); old.set(now); speed.fill(0); press.fill(0); under.fill(0); lifted.fill(0);
-      pin.set(skinned(cut, upTo).subarray(0, pin.length)); from.set(pin);
-    },
-    // Where the waist is by now, on legs as straight as this.
-    aim(straight) {
-      upright = straight;
-      const now = skinned(cut, upright ? Infinity : upTo);
-      from.set(pin); pin.set(now.subarray(0, pin.length));
-      if (upright) hung.set(now);
-    },
-    step(dt, u, first, sweep) {
-      const stay = exp(-DRAG * dt);
-      for (let k = 0; k < 3 * sewn; k++) { old[k] = p[k]; p[k] = from[k] + (pin[k] - from[k]) * u; }
-      for (let k = 3 * sewn; k < 3 * count; k += 3) {
-        const [x, y, z] = normalAt(p, 3, k / 3), flat = speed[k] * x + speed[k + 1] * y + speed[k + 2] * z, less = flat * (exp(-FLAG * abs(flat) * dt) - 1);
-        speed[k] = stay * (speed[k] + less * x); speed[k + 1] = stay * (speed[k + 1] + less * y) - weight * dt; speed[k + 2] = stay * (speed[k + 2] + less * z);
-      }
-      for (let k = 3 * sewn; k < 3 * count; k++) { old[k] = p[k]; p[k] += dt * speed[k]; }
-      sweep?.(dt);
-      const home = 1 - exp(-6 * upright * dt);
-      if (home) for (let k = 3 * sewn; k < 3 * count; k++) p[k] += home * (hung[k] - p[k]);
-      touch.fill(0);
-      for (let n = 0; n < PULLS; n++) {
-        straighten(n % 2);
-        if (bends) unbend();
-        if (n % 2 || n === PULLS - 1) { contact(); lieOn(first && n === 1); }
-      }
-      for (let k = 3 * sewn; k < 3 * count; k++) speed[k] = clamp((p[k] - old[k]) / dt, -3, 3);
-      for (let k = 0; k < count; k++) press[k] += (max(touch[k], under[k]) - press[k]) * .12;
-    },
-    // The nodes as they lie now, in the frame of the hips on the floor.
-    size: 4 * count + 3 * folds,
-    take({ x, z, c, s }, more = 0) {
-      const shot = new Float32Array(4 * count + 3 * folds + more);
-      for (let n = 0; n < count; n++) {
-        const X = p[3 * n] - x, Z = p[3 * n + 2] - z;
-        shot[4 * n] = c * X + s * Z; shot[4 * n + 1] = p[3 * n + 1] - floorY; shot[4 * n + 2] = c * Z - s * X; shot[4 * n + 3] = press[n];
-      }
-      for (let k = 0, o = 4 * count; k < 3 * folds; k += 3) { shot[o + k] = c * lifted[k] + s * lifted[k + 2]; shot[o + k + 1] = lifted[k + 1]; shot[o + k + 2] = c * lifted[k + 2] - s * lifted[k]; }
-      return shot;
-    },
-    fold,
-    // Cloth slips out of a fold and into it in a few snapshots, not all at once.
-    slip(shots) {
-      for (let k = 4 * count; k < 4 * count + 3 * folds; k++) {
-        for (let pass = 0; pass < SLIPS; pass++) {
-          const was = shots.map(shot => shot[k]), last = was.length - 1;
-          for (let i = 1; i < last; i++) shots[i][k] = (was[max(0, i - 2)] + 4 * was[i - 1] + 6 * was[i] + 4 * was[i + 1] + was[min(last, i + 2)]) / 16;
-        }
-      }
+    // Where the cloth stands now, as it is drawn, and its waist, as it is cut.
+    stand: () => ({ whole: worn.quietly(() => skinned(main.mesh.geometry.attributes.position.array, Infinity)).slice(), pin: Float64Array.from(skinned(cut, upTo).subarray(0, 3 * sewn)) }),
+    // Where its waist is in this pose, and on legs that are straight all of its cut.
+    hold(straight) {
+      const now = skinned(cut, straight ? Infinity : upTo);
+      return { pin: Float64Array.from(now.subarray(0, 3 * sewn)), hung: straight ? now.slice() : null };
     },
     // The net at `u` of the way from one snapshot to the next.
     spread({ x, z, c, s }, a, b, u) {
@@ -743,7 +401,6 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       posed.fit(nodes, 4);
       hands = []; squeezed.fill(0);
     },
-    mix: (a, b, by) => a.map((v, k) => v + (b[k] - v) * by),
     // How thick the cloth is so far below the waist, pressed flat on a leg.
     thickAt(depth) {
       const j = round((depth - top) / high);
@@ -802,8 +459,8 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         if (drawn && n >= sewn) {
           const met = drawn.against(nodes[k], nodes[k + 1], nodes[k + 2], .5 * ROOM + .25 * deep[n], true);
           for (let h = 0; h < met.count; h++) {
-            const { x, y, z, depth, shut } = met[h], out = min(depth, .03) * give;
-            if (shut || y < -.3 && sat(nodes[k], nodes[k + 1], nodes[k + 2])) continue;
+            const { x, y, z, depth, shut } = met[h], held = rests(y, nodes[k], nodes[k + 1], nodes[k + 2]), out = min(depth, .03) * give * (1 - held);
+            if (shut || held === 1) continue;
             nodes[k] += out * x; nodes[k + 1] += out * y; nodes[k + 2] += out * z;
           }
         }
@@ -811,7 +468,9 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           const m = seek(inner, inner.nodes, 4, nodes[k], nodes[k + 1], nodes[k + 2], homes[b][n], true), on = outOf(inner, inner.nodes, 4, m, nodes[k], nodes[k + 1], nodes[k + 2]);
           if (!on) continue;
           over[b].covers[m] = n;
-          const depth = BETWEEN + inner.proud[m] * proudAt(inner.nodes[4 * m + 3]) * (1 - .85 * inner.tightness[m]) + .4 * deep[n] - on.off;
+          let depth = BETWEEN + inner.proud[m] * proudAt(inner.nodes[4 * m + 3]) * (1 - .85 * inner.tightness[m]) + .4 * deep[n] - on.off;
+          // Of a net in folds on a seat another layer may be nearest at the next moment.
+          if (depth > 0 && chair) depth = min(depth, .035) * (1 - ease(-on.off, .045, CAUGHT)) * (1 - ease(on.beside, .3 * OFF * OFF, OFF * OFF));
           if (depth > 0) { nodes[k] += depth * on.x; nodes[k + 1] += depth * on.y; nodes[k + 2] += depth * on.z; }
         }
         nodes[k + 1] = max(floorY + OVER, nodes[k + 1]);
@@ -828,6 +487,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
             cover[m] = max(lone[j * AROUND + wrap(i - 1)], lone[j * AROUND + wrap(i + 1)], j ? lone[m - AROUND] : -1, j < last ? lone[m + AROUND] : -1);
           }
         }
+        if (chair) find(beneath[b].inner, cover);
       }
     },
     crumple,
@@ -846,8 +506,8 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           if (reach) { posed.mid(posed.of(r), other); for (let e = 0; e < 3; e++) point[e] = (point[e] + other[e]) / 2; }
           const met = drawn.against(point[0], point[1], point[2], .4 * ROOM + .25 * deep[n], true);
           for (let h = 0; h < met.count; h++) {
-            const { x, y, z, depth, shut, leg } = met[h], out = min(depth, .02) * free[j];
-            if (shut || !leg || y < -.3 && sat(nodes[4 * n], nodes[4 * n + 1], nodes[4 * n + 2])) continue;
+            const { x, y, z, depth, shut, leg } = met[h], held = rests(y, nodes[4 * n], nodes[4 * n + 1], nodes[4 * n + 2]), out = min(depth, .02) * free[j] * (1 - held);
+            if (shut || !leg || held === 1) continue;
             for (let m = -reach; m <= reach; m++) {
               const k = 4 * (j * AROUND + wrap(i + m));
               if (out > aside[k + 3]) { aside[k] = out * x; aside[k + 1] = out * y; aside[k + 2] = out * z; aside[k + 3] = out; }
@@ -893,6 +553,21 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   };
   return cloths;
 
+  // On a seat a net lies in folds under this one, and every layer has it over itself:
+  // for each node without one, the nearest node of this net.
+  function find({ count: many, nodes: q }, cover) {
+    const cells = new Map(), key = (x, y, z) => (floor(x / CAUGHT) * 4001 + floor(y / CAUGHT)) * 4001 + floor(z / CAUGHT);
+    for (let n = 0; n < count; n++) { const k = key(nodes[4 * n], nodes[4 * n + 1], nodes[4 * n + 2]); cells.get(k)?.push(n) ?? cells.set(k, [n]); }
+    for (let m = 0; m < many; m++) if (cover[m] < 0) {
+      const x = q[4 * m], y = q[4 * m + 1], z = q[4 * m + 2];
+      let least = .5 * CAUGHT * CAUGHT;
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const n of cells.get(key(x + i * CAUGHT, y + j * CAUGHT, z + k * CAUGHT)) ?? []) {
+        const r = (nodes[4 * n] - x) ** 2 + (nodes[4 * n + 1] - y) ** 2 + (nodes[4 * n + 2] - z) ** 2;
+        if (r < least) { least = r; cover[m] = n; }
+      }
+    }
+  }
+
   // Keeps a drawn point under the nets that lie on this one. Pleats and folds are
   // finer than a net, and the cloth above presses them flat.
   function tuck(point, a, b, c, d) {
@@ -904,11 +579,11 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       m = seek(net, q, 4, point[0], point[1], point[2], m, false);
       const [x, y, z, nx, ny, nz] = posed.near(posed.of(m), point), X = point[0] - x, Y = point[1] - y, Z = point[2] - z, off = X * nx + Y * ny + Z * nz, beside = sqrt(max(0, X * X + Y * Y + Z * Z - off * off));
       // Where that cloth is folded back on itself, only the layers that lie the same way count.
-      if (nx * at[9] + ny * at[10] + nz * at[11] < -.3) continue;
+      if (nx * at[9] + ny * at[10] + nz * at[11] < -.3 && !(chair && tightness[m] < .3)) continue;
       const by = off + BETWEEN + deep[m] * deepAt(q[4 * m + 3]) * (1 - .85 * tightness[m]);
-      if (by <= 0 || off > THROUGH) continue;
+      if (by <= 0 || off > (chair ? 1.7 : 1) * THROUGH) continue;
       // Right beside its hem or a vent the cloth comes up again.
-      const part = end[m] ? by * (1 - ease(beside, .004, OFF)) : by;
+      const part = (end[m] ? by * (1 - ease(beside, .004, OFF)) : by) * (chair ? 1 - ease(off, THROUGH, 1.7 * THROUGH) : 1);
       point[0] -= part * nx; point[1] -= part * ny; point[2] -= part * nz;
     }
   }
