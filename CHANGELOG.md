@@ -28,6 +28,7 @@ Walking and movement:
 
 Clothes and accessories:
 
+- [A sari, a kimono, an abaya, a kilt and a cape for wheelchair users](docs/world-dress.md) for adults, each to load on its own. Wide sleeves, the end of the sari and the cape hang loose and lie over the arms and the lap in every pose. The `turban` can be tied as a `dumalla`, `patiala` or `safa`, and the `easy_jacket` can close with magnets.
 - With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.
 - The two bands of a cardigan meet, the zip of a jacket runs in one line from chest to hem, and the collar of a lab coat stays on the neck of somebody who leans.
 - Scarves, pins, glasses chains and splints lie on a lab coat, and it soaks in the rain.
@@ -40,6 +41,9 @@ Clothes and accessories:
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
 - Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
+- Tights and leggings keep the skin covered at the waistband of somebody who sits, behind the knee after they get up, and under a skirt on one knee or on the floor.
+- The elastic edges of stockings and leggings run straight across the leg, all round, also on a low seat, in a squat and on one knee.
+- A tunic keeps loose trousers in at the hip that crossed legs raise.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 - A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
 - The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
@@ -132,7 +136,6 @@ Clothes and accessories:
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
 - A draped or tucked `hijab`, which covers the shoulders of an open coat, with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
 - An ankle-length `thobe`, a knee-length `kurta` and tapered `shalwar` for adults ([`registerCultural`](docs/wardrobe.md#robe-tunic-and-shalwar)), and two caps to go with them or with anything else: a knitted or velvet `kippah` and an embroidered `kufi` (`registerHeadwraps`).
-- [A sari, a kimono, an abaya, a kilt and a cape for wheelchair users](docs/world-dress.md) for adults, each to load on its own. Wide sleeves, the end of the sari and the cape hang loose and lie over the arms and the lap in every pose. The `turban` can be tied as a `dumalla`, `patiala` or `safa`, and the `easy_jacket` can close with magnets.
 - An `easy_jacket` for [getting dressed in a chair](docs/wardrobe.md#dressing-for-a-seated-pose): two zips from hem to collar let the whole front come away, with loops to pull them and a hem that ends above the lap (`registerAdaptive`).
 - A crossbody or messenger bag hangs on either hip, with the strap over the other shoulder ([`side`](docs/accessories.md#options): `left` or `right`). The pouch of a crossbody bag moves round the hip as a knee rises, so that it stays clear of the thigh on stairs. Bags and their straps lie on a lab coat, safety vest, apron or tool belt, whichever is named first.
 - [Face masks, braces, an insulin pump and an ostomy pouch](docs/orthotics.md) for adults (`parametric-human/accessories/orthotics`): surgical mask, FFP2/N95 respirator, ankle-foot orthosis, hinged knee brace, wrist splint, a pump with tubing and an ostomy pouch, closed or drainable, on either side and from empty to full. They fit any pose, face and build, over and under clothes.

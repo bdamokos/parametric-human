@@ -1,4 +1,4 @@
-import { SkinnedMesh } from 'three';
+import { MathUtils, SkinnedMesh } from 'three';
 import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
 import { ownBelow } from '../shared/own-geometry.mjs';
@@ -11,7 +11,8 @@ import { legwearMaterial, stretchOf } from './material.mjs';
 import { followCuts, followCalf } from './cut.mjs';
 import { kneeFold } from './knee.mjs';
 import { onToes } from './lean.mjs';
-import { compressBand, fittedShell } from './shell.mjs';
+import { levelBand } from './level.mjs';
+import { compressBand, fittedShell, reliefOf } from './shell.mjs';
 
 const designs = {
   sheer_tights: { denier: 18, color: '#231e24', band: .024 },
@@ -33,11 +34,23 @@ function cutLines(figure, pattern) {
       : pattern.top === 'calf' ? knee.clone().lerp(ankle, .22) : null;
     const top = centre?.y ?? waist(figure) - .009 * size;
     const hem = pattern.footless ? ankle.y + (pattern.ankleRise ?? .037) * size : -Infinity;
+    // An elastic edge runs across its bone. The legs of the base stand apart, so that a level cut would slant on a
+    // leg that stands straight.
+    const [from, to, at] = pattern.top === 'thigh' ? [hip, knee, centre] : [knee, ankle, centre ?? ankle];
+    const up = from.clone().sub(to).normalize(), height = at.y, ends = pattern.footless ? [ankle.y + .12, ankle.y + .2] : null;
+    const level = p => MathUtils.lerp(height + (p.x - at.x) * up.x + (p.y - height) * up.y + (p.z - at.z) * up.z, p.y,
+      centre ? 0 : ends ? MathUtils.smoothstep(p.y, ...ends) : 1);
     const rows = [hem, ...(pattern.footless ? [hem + .007, hem + .019] : []),
       top - pattern.band - .002, top - pattern.band + .001, top - pattern.band + .004, top - .006, top - .0015, top];
-    return { top, hem, hip, knee, ankle, side, suffix, centre, rows };
+    return { waist: waist(figure), top, hem, hip, knee, ankle, side, suffix, centre, axis: up, on: edge => at.clone().addScaledVector(up, edge - height), level, rows };
   });
 }
+
+// The elastic edges of a leg, with the bone that each sits on.
+const ringsOf = ({ top, hem, suffix, axis, on }, { band, footless, top: ends }) => [
+  ...(ends ? [{ suffix, bone: ends + '_', centre: on(top), axis, band }] : []),
+  ...(footless ? [{ suffix, bone: 'calf_', centre: on(hem), axis: axis.clone().negate(), band: .019 }] : []),
+];
 
 function part(id, pattern) {
   return Object.freeze({
@@ -75,6 +88,7 @@ function part(id, pattern) {
             mesh.visible = body.visible;
             const fold = coversKnee ? kneeFold(mesh, legs, { mesh: body, stitches: shell.stitches }) : followCalf(mesh, body, shell);
             const cuts = followCuts(mesh, body, shell.cuts);
+            const ring = levelBand(mesh, legs.flatMap(leg => ringsOf(leg, pattern)), relief && reliefOf);
             const stretch = stretchOf(figure, mesh, denier, shell.welt);
             const redraw = () => {
               mesh.geometry.attributes.position.needsUpdate = true;
@@ -84,9 +98,9 @@ function part(id, pattern) {
             onFootFit.set(body, (before, after) => {
               // A knee that bends far shapes the skin while the knit is being laid, which ends with the feet anyway.
               if (laying) { shell.readFootFit(before, after); return; }
-              const returned = shell.restoreFeet(), freed = cuts.reset();
+              const returned = shell.restoreFeet(), freed = [ring.reset(), cuts.reset()].some(Boolean);
               shell.readFootFit(before, after);
-              const laid = cuts.apply();
+              const laid = [cuts.apply(), ring.apply()].some(Boolean);
               if (shell.deformFeet() || returned) redraw();
               else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();
@@ -94,7 +108,7 @@ function part(id, pattern) {
             layers.push(() => {
               laying = true;
               const returned = shell.restoreFeet();
-              const freed = cuts.reset(), restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply(), laid = cuts.apply();
+              const freed = [ring.reset(), cuts.reset()].some(Boolean), restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply(), laid = [cuts.apply(), ring.apply()].some(Boolean);
               laying = false;
               if (shell.deformFeet() || returned || restored || seated || bent) redraw();
               else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
