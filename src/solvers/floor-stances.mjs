@@ -153,9 +153,9 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
   const at = (across, up, ahead) => { const [x, z] = on(across, ahead); return [x, up, z]; };
   // What the hands do on one knee, and how far the trunk comes down for it.
   const doing = {
-    // Both hands on the bow of the front shoe.
-    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: 9, twist: 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
-      { kind: 'at', at: at(across + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
+    // Both hands on the bow of the front shoe, the arms between the knees where that foot is turned out.
+    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: mix(9, -6, open), twist: mix(7, 0, open) }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
+      { kind: 'at', at: at(across + s * .10 - .06 * open, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
     pick_up: { trunk: { lean: 16, bend: 56, nod: 46, side: -12, twist: -4 }, hands: { near: { kind: 'thigh', along: .8, out: .5 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
     // Upright, the head level with somebody on a chair.
     speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: 35, out: .1 } } },
