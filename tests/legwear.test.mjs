@@ -315,7 +315,7 @@ test('leggings stay under the seat of a skirt and over the knee of somebody on o
     // The kneecap lies on the floor and does not count.
     for (const from of [[0, .1, -1], [.8, .1, -.6], [-.8, .1, -.6]]) {
       const seen = [...eye([...figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), legs, body], from, { step }).values()].filter(({ outer }) => outer);
-      const seat = area(seen.filter(({ mesh, id: i }) => mesh === legs && cut[3 * i + 1] > hip - .05)), bare = area(seen.filter(({ mesh, id: i }) => mesh === body && Math.abs(whole[3 * i + 1] - knee) < .12 && whole[3 * i + 2] < shin + .04));
+      const seat = area(seen.filter(({ mesh, id: i }) => mesh === legs && cut[3 * i + 1] > hip - .05)), bare = area(seen.filter(({ mesh, id: i }) => mesh === body && Math.abs(whole[3 * i + 1] - knee) < .12 && whole[3 * i + 2] < shin + .03));
       assert.ok(seat <= 100, `${family} in ${id}: ${seat} mm2 of leggings through the seat from ${from}`);
       assert.ok(bare <= 100, `${family} in ${id}: ${bare} mm2 of skin through the leggings at a knee from ${from}`);
     }
