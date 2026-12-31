@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Everyday life:
+
+- In a [crowd](docs/crowd.md), a shirt sleeve stays hidden in the sleeve of a lab coat, and a bag that hangs over a lab coat or an apron follows the clothes below it in every moment of a clip.
+
+Clothes and accessories:
+
+- Leggings and tights reach up behind the hem of a top. A strip of bare skin showed below `basic_top` and `long_sleeve`.
+- The lower part of a `kurta` hangs out below a closed coat, a blazer or a peacoat for example.
+
 ## 0.3.4 (31 December 2026)
 
 Everyday life:
@@ -20,8 +31,6 @@ Everyday life:
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 - [Everyday props](docs/everyday.md) with hand grips: an insulated flask, a coffee cup, a laptop and a hardback notebook with a pen. Standing adults carry a [camera, yoga mat or shopping basket](docs/street.md).
 - [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
-- [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip, as does a bag that hangs over them.
-- In a [crowd](docs/crowd.md), coats open below the last button in a stride, a loose shirt under an open coat stays free of dark patches, a shirt sleeve stays hidden in the sleeve of a lab coat, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
 - [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip.
 - In a [crowd](docs/crowd.md), coats open below the last button in a stride, the clothes below show between the fronts of an open coat, a loose shirt under an open coat stays free of dark patches, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
 
@@ -52,7 +61,6 @@ Clothes and accessories:
 
 - [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch. The knit stays over the skin of somebody who sits, at the waistband, behind the knee and at the band below it.
 - Shorts, trousers and jeans lie over tights and leggings, also on a chair, cross-legged and on one knee.
-- Leggings and tights reach up behind the hem of a top. A strip of bare skin showed below `basic_top` and `long_sleeve`.
 - Knees are smooth again on somebody who gets up from crossed legs.
 - The nipples of an adult can show a little [through a thin top](docs/chest.md#through-a-thin-top), more in the cold and not through a lined underlayer (`chest.print`, 0 unless set).
 - [Open footwear](docs/open-footwear.md) on whole feet: sandals, slippers, flip-flops, mules, Mary Janes and slingbacks with straps that move, stepping in and out, and heels whose height you set.
