@@ -95,6 +95,7 @@ Skin, faces and bodies:
 - `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
 - [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
 - `curly_bob` and `long_curls` hang in rounder ringlets, with one curl on each side of the face. The fringe of `wavy_bob` covers the forehead without gaps, `long_layers` has even roots along the part, and hair in a low tie starts in fine strands at the temples and over the ears.
+- Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
 - Beards run softly into the cheek, the sideburns and the ends of the moustache, and their first grey hairs come one by one.
 - Sweat and rain darken skin and cloth the same, whichever comes first. Drops and trails stay clear on dark skin.
 - Adults have rounder ear lobes and nostrils that darken inside. The tip of the tongue lies on the lip it touches.
