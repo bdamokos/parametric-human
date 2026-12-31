@@ -55,18 +55,30 @@ test('a bag follows the coat that it hangs over, from the bake and without it', 
   assert.ok(Math.max(...off) < .01, `${off.map(v => v.toFixed(3))} m apart at ${at.join(' ')}`);
 });
 
+// Catches a bake file from before bags came along with the coat. The bag would
+// hang in the air, or wear the cloth of something else.
+test('a bake with a coat but without the bag over it asks to be baked again', () => {
+  const garments = person.cloth.length - bag.length, without = { ...person, cloth: person.cloth.slice(0, garments), clips: Object.fromEntries(Object.entries(person.clips).map(([name, clip]) => [name, { ...clip, cloth: clip.cloth.slice(0, garments) }])) };
+  const crowd = createCrowd([without], { switches: [], shadows: false }), member = crowd.add(without, { clip: 'walk' });
+  assert.throws(() => crowd.promote(member, human), /bake again/);
+  crowd.promote(member, human, { clips });
+  crowd.dispose();
+});
+
 // Catches a bag that stays behind when only the coat is shown from a tape, as it is
 // where nothing swings.
 test('a bag follows the coat through clips without a run-up', async t => {
   const own = { ...person, cloth: undefined }, scene = createCrowd([own], { switches: [], shadows: false }), member = scene.add(own, { clip: 'walk' }), off = [];
   t.after(() => scene.dispose());
   scene.promote(member, human, { clips: { walk: human => ({ ...clips.walk(human), settle: 0 }), bow: { ...bow, settle: 0 } } });
+  // It is compared at the same moments of a round each time, 60 pictures long.
+  const picture = person.clips.walk.duration / 60;
   let since = NaN;
   for (let f = 0; !(f > since + 110); f++) {
     if (f === since + 70) member.clip = 'bow';
-    scene.update(camera, f / 60, { height: 1080 });
+    scene.update(camera, f * picture, { height: 1080 });
     assert.ok(f < 4000, 'the figure never shows');
-    if (member.hero.shown && Number.isNaN(since)) since = f;
+    if (member.hero.shown && Number.isNaN(since) && f % 60 === 0) since = f;
     if ((f - since) % 9 === 0) off.push(fresh());
     await new Promise(done => setImmediate(done));
   }
