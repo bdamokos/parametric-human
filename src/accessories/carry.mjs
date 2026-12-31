@@ -494,7 +494,8 @@ function bearing(y, x) {
 
 // The distance to the surface of the trunk, around an axis from the pelvis to
 // the chest and from there over the shoulders. Arms and head are left out.
-function contour(body) {
+// Hands that handle a bag are over its straps, not under them.
+function contour(body, handled) {
   const { centre, up, front, left } = body, d = new Vector3();
   const map = new Float32Array(columns * rows), roof = new Float32Array(columns * rows).fill(9);
   // [column, row, distance] of a point.
@@ -528,6 +529,7 @@ function contour(body) {
       const cover = arm && low < depth + 10;
       if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
       if (leg && reach > .27) continue;
+      if (handled && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
       let bu = spots[3 * j], cu = spots[3 * l];
       bu -= columns * Math.round((bu - au) / columns);
       cu -= columns * Math.round((cu - au) / columns);
@@ -1034,8 +1036,8 @@ function bag(id, sockets, design) {
       // Hands that take the bag off or put it on lead it. They place it once it and
       // its straps have a course for the pose.
       const led = {
-        id, side, body, groups, straps, by: null, map: null,
-        around: () => led.map ??= contour(body),
+        id, side, body, groups, straps, by: null, map: null, handled: false,
+        around: () => led.map ??= contour(body, led.handled),
         place() {
           const map = led.around();
           body.led = led.by;

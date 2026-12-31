@@ -65,15 +65,20 @@ export function planBackpack(scene, { off = false, adjust = false, hand, start, 
   // How far each loop is along its arm: 0 off the fingertips, 1 at the wrist, 2 at the elbow, 3 at the shoulder.
   const along = [flowing([[.9, -.4], [1.5, 1], [2.1, 2], [T.let + .1, 2.8]]), flowing([[T.second, -.45], [T.second + .3, .9], [T.on - .75, 2], [T.on - .3, 2.85]])];
   // A loop from the pack round that place of the arm.
-  const around = (rods, side, far, top, low) => {
+  const around = (rods, side, far, top, low, length) => {
     const n = side === 'l' ? 0 : 3, [upper, fore, palm] = [rods[n], rods[n + 1], rods[n + 2]], [from, to, u] = far < 1 ? [palm[1], palm[0], far] : far < 2 ? [fore[1], fore[0], far - 1] : [upper[1], upper[0], far - 2];
     const c = from.clone().lerp(to, u), line = to.clone().sub(from).normalize(), out = c.clone().sub(top).addScaledVector(top.clone().sub(low), .5);
     out.addScaledVector(line, -out.dot(line)).normalize();
     const v = top.clone().sub(low);
     v.addScaledVector(line, -v.dot(line)).addScaledVector(out, -v.dot(out)).normalize();
     const room = held.solid.thick[far < 1 ? n + 2 : far < 2 ? n + 1 : n] + .02;
-    return pointsFrom(evenly([top, ...[[.9, .2], [.8, .8], [0, 1], [-.8, .8], [-.9, .2]].map(([a, b]) => c.clone().addScaledVector(v, a * room).addScaledVector(out, b * room)), low], 24));
+    // What the strap has to spare hangs down below the arm.
+    const loop = slack => [top, ...[[.9, .2], [.8, .8], [0, 1], [-.8, .8], [-.9, .2]].map(([a, b], i) => c.clone().addScaledVector(v, a * room).addScaledVector(out, b * room).setY(c.y + a * room * v.y + b * room * out.y - (i > 2 ? slack : 0))), low];
+    let less = 0, more = .3;
+    for (let k = 0; k < 9; k++) { const half = (less + more) / 2, points = loop(half); if (points.reduce((sum, p, i) => sum + (i ? p.distanceTo(points[i - 1]) : 0), 0) < .97 * length) less = half; else more = half; }
+    return pointsFrom(evenly(loop(less), 24));
   };
+  const ahead = vec(0, 0, 1).applyQuaternion(split(base).q);
   // The straps: the top and the lower end of each on the pack.
   const roots = k => [mm(-k * 52, -14, 4), mm(-k * 123, -356, 18)], local = vec(), hint = vec();
   const paths = held.run(plan, {
@@ -89,13 +94,15 @@ export function planBackpack(scene, { off = false, adjust = false, hand, start, 
     },
     pull(j, second, { bag: pack, rods, chest }) {
       const t = at(second), k = j ? -1 : 1, early = (first === 'r') === Boolean(j), length = held.lengths[j] * (1 + slack(t) + (early ? 0 : given(t))), [top, low] = roots(k), ends = [top, low].map(p => p.clone().applyMatrix4(pack)), bow = .33 * length;
-      const open = 1 - ease(t, ...(early ? [.7, 1] : [T.second - .35, T.second - .1])), rests = early ? ease(t, T.let, T.hung) : ease(t, T.on - .4, T.on - .05);
+      const open = 1 - ease(t, ...(early ? [.7, 1] : [T.second - .35, T.second - .1])), settles = early ? T.hung : T.on - .05, rests = ease(t, settles - .4, settles), round = adjust ? 0 : .08 * (1 - ease(t, settles + .05, settles + .4));
       // Before the arm comes the padding holds the loop open: a bow towards the wearer, or out to the side and back.
-      const [side, down, deep] = early ? [.35, 0, -.85] : [.75, -.3, .25], ring = around(rods, early ? first : other, along[early ? 0 : 1](t), ...ends);
-      return { length, ends, draw(s, out) {
+      const [side, down, deep] = early ? [.35, 0, -.85] : [.75, -.3, .25], ring = around(rods, early ? first : other, along[early ? 0 : 1](t), ...ends, length);
+      // Between a hanging arm and the trunk is no room to meet both.
+      return { length, ends, past: t > (early ? 2.3 : settles + .4) ? j : undefined, draw(s, out) {
         const h = Math.sin(Math.PI * s ** .85) * bow;
         local.copy(top).lerp(low, s ** 1.15).add(hint.set(-k * side * h, down * h, deep * h)).applyMatrix4(pack).lerp(placeOn(ring, s, hint), 1 - open);
-        if (rests) local.lerp(placeOn(held.rest[j], s, hint).applyMatrix4(chest), rests);
+        // Round the front of the shoulder to its place on the chest.
+        if (rests) local.lerp(placeOn(held.rest[j], s, hint).addScaledVector(ahead, round * Math.sin(Math.PI * s)).applyMatrix4(chest), rests);
         local.toArray(out);
         return .05 + .3 * (1 - open) * (1 - rests) + .07 * rests;
       } };

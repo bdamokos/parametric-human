@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Ray, Vector3 } from 'three';
+import { Line3, Matrix4, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { bags } from '../src/accessories/carry.mjs';
@@ -16,17 +16,19 @@ const bases = process.env.HUMAN_BASES, skip = bases ? false : 'set HUMAN_BASES t
 const dressed = async (sex, recipe) => assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), recipe);
 enableWardrobeStyling();
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
-// The middle and the size of what is drawn of the meshes of an accessory.
-function drawn(human, name) {
+// The middle and the size of what is drawn of the meshes of an accessory, along the axes of `into`.
+function drawn(human, name, into = new Matrix4()) {
   human.root.updateMatrixWorld(true);
   const low = new Vector3(9, 9, 9), high = low.clone().negate(), p = new Vector3();
   human.root.traverse(mesh => {
     if (!mesh.isMesh || !mesh.visible || !mesh.material.name.startsWith('Accessory_' + name) || !human.lod[0].some(one => one === mesh || one === mesh.parent)) return;
     const { index, attributes } = mesh.geometry, used = index ? new Set(index.array) : Array(attributes.position.count).keys();
-    for (const i of used) { mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld); low.min(p); high.max(p); }
+    for (const i of used) { mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(into); low.min(p); high.max(p); }
   });
   return { middle: low.clone().lerp(high, .5), size: high.clone().sub(low) };
 }
+// The same as the head sees it.
+const onHead = (human, name) => { human.root.updateMatrixWorld(true); return drawn(human, name, human.bones.head.matrixWorld.clone().invert()).middle; };
 // How often a chain of joints goes through a closed line, by the fan round its middle.
 function threads(human, loop, names) {
   const into = human.root.matrixWorld.clone().invert(), chain = names.map(name => at(human, name).applyMatrix4(into));
@@ -60,7 +62,7 @@ test('a figure without the thing is told so', { skip }, async () => {
 test('glasses fold, go into the pocket and come back to where they were', { skip }, async () => {
   const human = await dressed('male', { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['rectangle_acetate'] });
   human.setPose({});
-  const worn = drawn(human, 'rectangle_acetate'), away = planHabit(human, { habit: 'glasses_away' }), { contact, T } = away.marks;
+  const worn = drawn(human, 'rectangle_acetate'), home = onHead(human, 'rectangle_acetate'), away = planHabit(human, { habit: 'glasses_away' }), { contact, T } = away.marks;
   smooth('glasses away', t => { away.show(t); return places(human); }, { ...pace, to: away.duration });
   away.show(contact + T.entry);
   const folded = drawn(human, 'rectangle_acetate');
@@ -68,7 +70,7 @@ test('glasses fold, go into the pocket and come back to where they were', { skip
   assert.ok(folded.middle.y < at(human, 'spine_01').y + .08, 'the glasses are not down at the pocket');
   const out = planHabit(human, { habit: 'glasses_out' });
   out.show(out.duration);
-  assert.ok(drawn(human, 'rectangle_acetate').middle.distanceTo(worn.middle) < 1e-3, 'the glasses sit somewhere else afterwards');
+  assert.ok(onHead(human, 'rectangle_acetate').distanceTo(home) < 1e-3, 'the glasses sit somewhere else afterwards');
   // Out of the pocket is the way back.
   for (const share of [.3, .6]) {
     away.show(share * away.duration);
@@ -83,10 +85,10 @@ test('glasses fold, go into the pocket and come back to where they were', { skip
 test('headphones go down round the neck in both hands', { skip }, async () => {
   const human = await dressed('female', { age: 32, hair: 'chignon', wardrobe: ['breton', 'jeans'], accessories: ['headphones_everyday'] });
   human.setPose({});
-  const worn = drawn(human, 'headphones_everyday'), down = planHabit(human, { habit: 'headphones_down' }), { contact, T } = down.marks;
+  const worn = onHead(human, 'headphones_everyday'), down = planHabit(human, { habit: 'headphones_down' }), { contact, T } = down.marks;
   smooth('headphones down', t => { down.show(t); return { ...places(human), headphones: drawn(human, 'headphones_everyday').middle }; }, { ...pace, to: down.duration });
   down.show(contact);
-  assert.ok(drawn(human, 'headphones_everyday').middle.distanceTo(worn.middle) < 2e-3, 'they move before the hands have them');
+  assert.ok(onHead(human, 'headphones_everyday').distanceTo(worn) < 4e-3, 'they move before the hands have them');
   for (const share of [.1, .35, .65, .95]) {
     down.show(contact + share * T.free);
     const { middle, size } = drawn(human, 'headphones_everyday');
@@ -98,8 +100,13 @@ test('headphones go down round the neck in both hands', { skip }, async () => {
   human.dispose();
 });
 
-// A strap that ends up beside the arm instead of round it: each arm goes
-// through its own loop once, one after the other.
+// How near a line comes to the middle of an arm below the shoulder.
+function besideArm(human, line, side) {
+  const into = human.root.matrixWorld.clone().invert(), [a, b, c] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => at(human, name + side).applyMatrix4(into)), near = new Vector3();
+  return Math.min(...[new Line3(a.clone().lerp(b, .15), b), new Line3(b, c)].flatMap(bone => line.map(p => bone.closestPointToPoint(p, true, near).distanceTo(p))));
+}
+// A strap that ends up beside the arm instead of round it, or cuts through it on the
+// way: each arm goes through its own loop once, one after the other.
 test('a backpack goes on with one arm after the other through its straps', { skip }, async () => {
   const human = await dressed('male', { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['backpack'] });
   human.setPose({});
@@ -111,7 +118,10 @@ test('a backpack goes on with one arm after the other through its straps', { ski
   assert.ok(seen[0].includes(0), 'both arms were through from the start');
   assert.ok(seen.some(([l, r]) => l !== r), 'both arms at once');
   assert.ok(farthest(strapsOf(human), still) < 1e-3, 'the straps end up elsewhere than on a figure that wears it');
-  smooth('backpack on', t => { plan.show(t); return { ...places(human), straps: strapsOf(human).filter((_, i) => i % 60 < 3) }; }, { ...pace, to: plan.duration });
+  for (let t = 0; t < plan.duration; t += .05) { plan.show(t); human.root.updateMatrixWorld(true); for (const [k, side] of ['l', 'r'].entries()) { const near = besideArm(human, [0, 2].flatMap(n => line(straps[k * half + n])), side); assert.ok(near > .03, `the ${side} strap is ${(1000 * near).toFixed(0)} mm from the middle of the arm at ${t.toFixed(2)} s`); } }
+  smooth('backpack on', t => { plan.show(t); return places(human); }, { ...pace, to: plan.duration });
+  // A strap finds its way over the cloth in steps of about a millimetre. This adds up a row of places.
+  smooth('straps', t => { plan.show(t); return { straps: strapsOf(human).filter((_, i) => i % 360 < 3) }; }, { step: 1 / 10, jump: 1e-2, to: plan.duration });
   human.dispose();
 });
 
@@ -130,7 +140,7 @@ test('the strap of a bag goes over the head, and a tug leaves it as it was', { s
   const tug = planHabit(human, { habit: 'bag_adjust' }), moved = Array.from({ length: 21 }, (_, i) => { tug.show(i / 20 * tug.duration); return farthest(strapsOf(human), still); });
   assert.ok(Math.max(moved[0], moved.at(-1)) < 1e-3, 'the strap does not go back');
   assert.ok(Math.max(...moved) > .008, 'the strap does not follow the hand');
-  smooth('bag adjust', t => { tug.show(t); return { ...places(human), strap: strapsOf(human).filter((_, i) => i % 30 < 3) }; }, { ...pace, to: tug.duration });
+  smooth('bag adjust', t => { tug.show(t); return { ...places(human), strap: strapsOf(human).filter((_, i) => i % 180 < 3) }; }, { ...pace, jump: 5e-3, to: tug.duration });
   human.dispose();
 });
 

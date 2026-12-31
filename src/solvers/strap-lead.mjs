@@ -65,8 +65,10 @@ export function obstacles(human, led) {
     // Between two moments.
     clear(a, b, u, room) {
       const now = a.rods.map(([p, q], k) => [p.clone().lerp(b.rods[k][0], u), q.clone().lerp(b.rods[k][1], u)]), { map } = u < .5 ? a : b, spot = [0, 0, 0], ray = vec();
-      return (x, k) => {
+      // `past` is an arm, 0 or 1, that the strap is round already and lies close to.
+      return (x, k, past) => {
         for (const [i, [p, q]] of now.entries()) {
+          if (i < 6 && Math.floor(i / 3) === past) continue;
           const ax = q.x - p.x, ay = q.y - p.y, az = q.z - p.z, bx = x[k] - p.x, by = x[k + 1] - p.y, bz = x[k + 2] - p.z, s = clamp((ax * bx + ay * by + az * bz) / (ax * ax + ay * ay + az * az));
           const nx = bx - s * ax, ny = by - s * ay, nz = bz - s * az, l = Math.sqrt(nx * nx + ny * ny + nz * nz), r = thick[i] * (i % 3 || i > 5 ? 1 : .45 + .55 * clamp(s / .4)) + room;
           if (l < r && l > 1e-6) { const m = (r - l) / l; x[k] += m * nx; x[k + 1] += m * ny; x[k + 2] += m * nz; }
@@ -120,9 +122,9 @@ export function bagInHand({ human, under }, id, start) {
   // Where the neck is, in the figure's own directions.
   const base = rigid(chest.worldToLocal(vec().setFromMatrixPosition(bones.neck_01.matrixWorld)), chest.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, 'spine_03')));
   const solid = obstacles(human, led), quiet = () => { led.by = guide({ worn: 0 }); };
-  straighten(human, () => { const { by } = led; led.by = null; return () => { led.by = by; }; });
+  straighten(human, () => { const { by, handled } = led; led.by = null; led.handled = false; return () => { led.by = by; led.handled = handled; }; });
   // The straps on their way: `first(j, bag)` is the line that strap j starts from, and `pull(j, t, now)`
-  // what goes on with it at a second of the plan: { length, ends, pins, draw }. `meet(bag)` is what the bag itself does.
+  // what goes on with it at a second of the plan: { length, ends, pins, draw, past }. `meet(bag)` is what the bag itself does.
   function run(plan, { from, seconds, first, pull, meet }) {
     const count = Math.round(seconds / STEP) + 1, moments = [];
     quiet();
@@ -138,7 +140,7 @@ export function bagInHand({ human, under }, id, start) {
       for (let s = 1; s <= SUB; s++) {
         const u = s / SUB, bag = rigid(a.bag.p.clone().lerp(b.bag.p, u), a.bag.q.clone().slerp(b.bag.q, u)), clear = solid.clear(a, b, u, .004), off = meet(bag);
         const now = { bag, chest: b.chest, hands: Object.fromEntries(Object.entries(a.hands).map(([side, { p, q }]) => [side, rigid(p.clone().lerp(b.hands[side].p, u), q.clone().slerp(b.hands[side].q, u))])), rods: a.rods.map(([p, q], n) => [p.clone().lerp(b.rods[n][0], u), q.clone().lerp(b.rods[n][1], u)]) };
-        ropes.forEach((rope, j) => { const { length, ...by } = pull(j, t, now); rope.step(STEP / SUB, length, { ...by, meet(x, k) { clear(x, k); off(x, k); } }); });
+        ropes.forEach((rope, j) => { const { length, past, ...by } = pull(j, t, now); rope.step(STEP / SUB, length, { ...by, meet(x, k) { clear(x, k, past); off(x, k); } }); });
       }
       if (i >= 0) ropes.forEach((rope, j) => frames[j].push(pointsFrom(rope.x).map(p => p.applyMatrix4(back))));
     }
@@ -149,7 +151,7 @@ export function bagInHand({ human, under }, id, start) {
   function led_(plan, { from, seconds, paths, share, on = false }) {
     const lines = t => { const x = clamp((t - from) / STEP, 0, paths[0].length - 1), i = Math.min(paths[0].length - 2, Math.floor(x)), to = inRoot(); return paths.map(path => path[i].map((p, n) => p.clone().lerp(path[i + 1][n], x - i).applyMatrix4(to))); };
     return {
-      pose(t, entry) { if (t < from + seconds && !(on && t <= from)) { if (!led.by) quiet(); } else led.by = null; return plan.pose(t, entry); },
+      pose(t, entry) { if (t < from + seconds && !(on && t <= from)) { if (!led.by) quiet(); } else led.by = null; led.handled = true; return plan.pose(t, entry); },
       carry(t) {
         if (t >= from + seconds || on && t <= from) { led.by = null; led.place(); return; }
         show({ worn: share(t), matrix: root.matrixWorld.clone().invert().multiply(plan.where(t)).scale(vec(.001, .001, .001)), free: lines(t) });
