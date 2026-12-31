@@ -928,7 +928,8 @@ function hipSide(id, side) {
 // and returns fit(body, map), which places them on the wearer in the current pose.
 function bag(id, sockets, design) {
   return {
-    sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
+    // Loose hair falls over the straps.
+    beneathHair: 2, sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
       const side = hipSide(id, options.side ?? (socket.endsWith('_r') ? 'r' : 'l'));
       const { skeleton } = figure, body = yield* wearer(figure, id === 'backpack'), finishes = new Map(), groups = [], straps = [];

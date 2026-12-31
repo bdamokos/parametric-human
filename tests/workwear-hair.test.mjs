@@ -19,14 +19,15 @@ const looks = {
   'an apron and a lanyard': { wardrobe: ['basic_top', 'jeans'], accessories: ['bib_apron', 'id_lanyard'] },
 };
 
-// Fails when the hair is styled before an accessory that it falls over.
+// Fails when the hair is styled before an accessory that it falls over, or when a scarf
+// goes on before the vest that it covers.
 test('Accessories beneath the hair go on before it, all others after it', () => {
   const install = () => {}, parts = createLibrary({
     hair: { loose: { install } },
-    accessories: { bag: { sockets: ['waist'], install }, vest: { sockets: ['chest'], beneathHair: true, install } },
+    accessories: { bag: { sockets: ['waist'], install }, scarf: { sockets: ['neck'], beneathHair: 2, install }, vest: { sockets: ['chest'], beneathHair: true, install } },
   });
-  const order = parts.resolve({ hair: 'loose', accessories: ['bag', 'vest'] }).map(({ id }) => id.split('@')[0]);
-  assert.deepEqual(order, ['accessories/vest', 'hair/loose', 'accessories/bag']);
+  const order = parts.resolve({ hair: 'loose', accessories: ['bag', 'scarf', 'vest'] }).map(({ id }) => id.split('@')[0]);
+  assert.deepEqual(order, ['accessories/vest', 'accessories/scarf', 'hair/loose', 'accessories/bag']);
 });
 
 const folder = process.env.HUMAN_BASES;
@@ -57,6 +58,31 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
       check('moving, ' + label, 0);
     }
     physics.dispose();
+    human.dispose();
+  });
+
+  // Fails when single points are pushed out of the folds of a hood without their
+  // neighbours: the lock then ends in a flap, a hand's width long.
+  test(file + ' long hair lies over a hood without flaps', async () => {
+    base ??= await loadHuman(join(folder, file));
+    const human = assembleHuman(base, { wardrobe: ['hoodie', 'jeans'], hair: 'long_layers', level: 'live' });
+    const { index, attributes: { position } } = human.lod[0].find(mesh => mesh.userData.hair && /_cards$/.test(mesh.material.name)).geometry, a = new Vector3(), b = new Vector3();
+    let longest = 0;
+    for (let k = 0; k < index.count; k++) longest = Math.max(longest, a.fromBufferAttribute(position, index.getX(k)).distanceTo(b.fromBufferAttribute(position, index.getX(k % 3 === 2 ? k - 2 : k + 1))));
+    assert.ok(longest < .06, 'a face of the hair is ' + Math.round(1000 * longest) + ' mm long');
+    human.dispose();
+  });
+
+  // Fails when the hair is cut before the scarf or the straps go on: they come out
+  // through it in patches, with ragged ends.
+  for (const [worn, name] of [['knit_scarf', /knit_scarf/], ['backpack', /strap/]]) test(file + ' long hair that does not move lies over a ' + worn, async () => {
+    base ??= await loadHuman(join(folder, file));
+    const human = assembleHuman(base, { wardrobe: ['basic_top', 'jeans'], accessories: [worn], hair: file.startsWith('f') ? 'long_straight' : 'long', level: 'live', pose: { joints: relaxed } });
+    const meshes = [...new Set(human.lod[0])], under = meshes.filter(mesh => name.test(mesh.material.name));
+    assert.ok(under.length);
+    human.root.updateMatrixWorld(true);
+    const found = crossings(under, meshes.filter(mesh => mesh.userData.hair)).length;
+    assert.ok(found <= 100, 'hair crosses it in ' + found + ' places');
     human.dispose();
   });
 
