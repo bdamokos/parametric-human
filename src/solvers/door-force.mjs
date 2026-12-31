@@ -1,7 +1,7 @@
 // What a heavy door asks of whoever opens it. Lies over a plan of planDoor(): the
 // closer, the mass of the leaf and how fast it turns give the force in the hand,
 // and the body leans into it. Method and sources: docs/doors.md.
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector2, Vector3 } from 'three';
 import { frameOf, leafIn, signsOf } from '../shared/door-geometry.mjs';
 import { expectOptions, expectNumbers } from '../shared/options.mjs';
 import { BENDS, braced, planBrace, turnAbout } from './door-brace.mjs';
@@ -84,7 +84,7 @@ export function planDoorForce(human, plan, options = {}) {
   if (split) {
     evaluateDoor(human, plan, e.swap);
     const bone = human.bones['hand_' + plan.hand[0]];
-    kept = { position: at(bone), quaternion: turned(bone), fingers: fingersOf(bone) };
+    kept = { position: at(bone), quaternion: turned(bone), elbow: at(human.bones['lowerarm_' + plan.hand[0]]), shoulder: at(human.bones['upperarm_' + plan.hand[0]]), fingers: fingersOf(bone) };
   }
   const easy = EASY * pusher.mass * G * pusher.strength;
   let found = attempt(1);
@@ -182,6 +182,14 @@ function roomBehind(human, arms, flat, hips, lean) {
   }));
 }
 
+// How far an elbow lies off the line from the shoulder to the hand: to the outside,
+// and across that. The two mean the same on every line, so that they can be blended.
+function offLine(arm, out) {
+  const along = arm.clone().normalize(), side = out.clone().projectOnPlane(along).normalize();
+  return [side, along.cross(side)];
+}
+const offOf = (arm, out, elbow) => new Vector2(...offLine(arm, out).map(axis => elbow.dot(axis)));
+
 /** In place of evaluateDoor(): the same pose, leaning into the force. */
 export function evaluateDoorForce(human, load, t) {
   const { own: { human: whose, plan, read, clock, pusher, kept, brace }, duration } = load;
@@ -189,20 +197,22 @@ export function evaluateDoorForce(human, load, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   const time = clamp(t, 0, duration), own = clock(time), pose = evaluateDoor(human, plan, own), force = sampleDoorForce(load, time), { skeleton } = human, rig = rigFor(skeleton), { events: e } = plan;
   const push = signsOf(plan.spec).s, ahead = push * read.ahead(time), wish = Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), Math.sin(MOST.back), Math.sin(MOST.ahead)));
-  if (Math.abs(ahead) < 1e-6 && !(brace && (brace.shift.left(own) || brace.shift.right(own)))) return { ...pose, force, lean: 0, arm: null };
+  // Before the hands come and after they have left, all is as in the plan. In between
+  // the arms and the trunk still ease back when the door asks for nothing any more.
+  if (Math.abs(ahead) < 1e-6 && (own < e.grasp - .75 || own > Math.max(e.onLeaf, e.release) + .35) && !(brace && (brace.shift.left(own) || brace.shift.right(own)))) return { ...pose, force, lean: 0, arm: null };
   const flat = force.way.clone().multiplyScalar(push).setY(0).normalize();
   // What each hand holds, from just before the grasp until just after it lets go.
   const second = plan.leafHand ?? plan.hand, split = second !== plan.hand;
   const spans = { [plan.hand]: [e.grasp - .45, split ? e.onLeaf : e.release], ...split && { [second]: [e.onLeaf - .45, e.release] } };
   const arms = Object.entries(spans).map(([side, [from, until]]) => {
     const bone = human.bones['hand_' + side[0]], joint = human.bones['upperarm_' + side[0]];
-    const hold = { side, bone, joint, share: ease((own - from) / .28) * (1 - ease((own - until) / .35)), early: ease((own - from + .3) / .6) * (1 - ease((own - until) / .35)), position: at(bone), quaternion: turned(bone), elbow: at(human.bones['lowerarm_' + side[0]]), shoulder: at(joint), fingers: fingersOf(bone) };
+    const hold = { side, bone, joint, share: ease((own - from) / .28) * (1 - ease((own - until) / .35)), early: ease((own - from + .3) / .6) * (1 - ease((own - until) / .35)), position: at(bone), quaternion: turned(bone), elbow: at(human.bones['lowerarm_' + side[0]]), shoulder: at(joint), steady: 0, fingers: fingersOf(bone) };
     // The hand on the handle waits there for the other one.
     if (kept && side === plan.hand && own > e.swap) {
       const share = 1 - ease((own - e.onLeaf) / .35);
-      // Up to the hip the fingers turn over, further from the leaf than they are long.
-      hold.position.lerp(kept.position, share).addScaledVector(force.way, -AWAY * 4 * share * (1 - share));
-      hold.quaternion.slerp(kept.quaternion, share);
+      // Then it goes to the hip of a body that leans. On the way the fingers turn
+      // over, further from the leaf than they are long.
+      Object.assign(hold, { share: share * share, position: kept.position.clone().addScaledVector(force.way, -AWAY * 4 * (1 - share)), quaternion: kept.quaternion, elbow: kept.elbow.clone(), shoulder: kept.shoulder, steady: ease((own - e.swap) / .3) });
       hold.fingers.forEach(([, q], i) => q.slerp(kept.fingers[i][1], share));
     }
     return hold;
@@ -219,11 +229,22 @@ export function evaluateDoorForce(human, load, t) {
   });
   rig.pelvis.b.updateWorldMatrix(true, true);
   let arm = null;
-  for (const { side, bone, joint, share, position, quaternion, elbow, shoulder, fingers } of arms) if (share > 0) {
-    const goal = at(bone).lerp(position, share), turn = turned(bone).slerp(quaternion, share), pole = elbow.add(at(joint).sub(shoulder).multiplyScalar(.6));
+  for (const { side, bone, joint, share, position, quaternion, elbow, shoulder, steady, fingers } of arms) if (share > 0) {
+    // A free arm hangs from the shoulder as the trunk has it, and its elbow with it.
+    const goal = at(bone).lerp(position, share), turn = turned(bone).slerp(quaternion, share), from = at(joint), other = side === 'left' ? 'right' : 'left';
+    const out = at(rig[side].hip.b).sub(at(rig[other].hip.b)).setY(0), bent = elbow.sub(shoulder);
+    // The body walks on past a hand that waits at the door. That one keeps the angle it had.
+    const held = offOf(position.clone().sub(from), out, bent.clone().addScaledVector(from.clone().sub(shoulder), -.4));
+    if (steady) held.lerp(offOf(kept.position.clone().sub(shoulder), out, bent), steady);
+    // An arm that is all but straight has next to no say in where its elbow goes.
+    const free = offOf(at(bone).sub(from), out, at(human.bones['lowerarm_' + side[0]]).sub(from)), line = goal.clone().sub(from), off = free.lerp(held, share).setLength(.3), axes = offLine(line, out);
+    const pole = from.clone().addScaledVector(line, .5).addScaledVector(axes[0], off.x).addScaledVector(axes[1], off.y);
+    const chain = ['clavicle_', 'scapula_', 'upperarm_', 'lowerarm_', 'hand_'].map(name => human.bones[name + side[0]]).filter(Boolean), loose = chain.map(b => b.quaternion.clone());
     const solved = solveHandChain(skeleton, side, { position: goal, quaternion: turn, elbowPole: pole, elbowFixed: true, force: force.vector.clone().negate() }, { spine: false });
     // As in the plan, the wrist has the last few degrees that lay the palm on the leaf.
     bone.quaternion.copy(turned(bone.parent).invert().multiply(turn));
+    // An arm that is hardly held yet moves over to this from how it hung.
+    if (share < .2) chain.forEach((b, i) => b.quaternion.slerp(loose[i], 1 - ease(share / .2)));
     for (const [b, q] of fingers) b.quaternion.copy(q);
     if (share > .99) arm = { side, ...solved };
   }

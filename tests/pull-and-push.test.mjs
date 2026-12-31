@@ -177,6 +177,22 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
     }
   });
 
+  await t.test('the elbows at a heavy door', () => {
+    // A hand that lets go of the handle while the body walks on: its elbow used to
+    // swing to the other side of the arm within one frame, at up to 65 m/s.
+    for (const [opens, type, hingeSide, closer, lever] of [['push', 'pull_bar', 'left', 4, .42], ['push', 'lever', 'right', 4], ['push', 'knob', 'left', 6], ['pull', 'pull_bar', 'left', 6]]) {
+      const plan = planDoor(human, { door: { width: .95, opens, hingeSide, handle: { type } }, ...lever && { lever } }), load = planDoorForce(human, plan, { mass: 60, closer }), { grasp, release } = load.events, was = {};
+      for (let time = grasp - .5; time < release + 1; time += 1 / 60) {
+        evaluateDoorForce(human, load, time);
+        for (const name of ['lowerarm_l', 'lowerarm_r', 'upperarm_l', 'upperarm_r']) {
+          const now = at(bones[name]), step = was[name] ? now.distanceTo(was[name]) : 0;
+          assert.ok(step < .09, `${name} jumps ${(100 * step).toFixed(0)} cm in a frame at ${time.toFixed(2)} s: ${opens}, ${type}, closer ${closer}`);
+          was[name] = now;
+        }
+      }
+    }
+  });
+
   await t.test('the heaviest door', () => {
     // Whoever leans back against it further than the arm is long lets go of the handle.
     const plan = planDoor(human, { door: { width: .95, opens: 'pull', handle: { type: 'lever' } } }), load = planDoorForce(human, plan, { mass: 100, closer: 5 }), { events: e } = load, hand = bones['hand_' + plan.hand[0]];
