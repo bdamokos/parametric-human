@@ -44,7 +44,7 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity', 'gait', 'strike', 'heels'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity', 'gait', 'strike', 'heels', 'stairs'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));

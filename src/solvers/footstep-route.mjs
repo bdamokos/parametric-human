@@ -60,6 +60,8 @@ export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slo
 // and gives up a sixth of its length in a fast one.
 export const lastStep = pace => clamp(.86 - .22 * (pace - 1), .78, .95);
 const FIRST = .79;
+// A higher edge than this is a step to climb, and not a rough spot. In metres.
+export const EDGE = .06;
 
 // How badly a sole rests: 0 for a whole one.
 function poor(sole, rest) {
@@ -113,7 +115,7 @@ export function standingShift({ ground, soles, feet, yaw, legLength }) {
   return best < .6 * here ? found : 0;
 }
 
-export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, wary = 0, maxStep = null }) {
+export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, wary = 0, maxStep = null, leader = null }) {
   const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
   const scale = legLength / .82;
   const ds = clamp(distance / 900, .0125 * scale, .05 * scale), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
@@ -151,13 +153,28 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     const share = Math.abs(rise) * (1 + 1.5 * Math.max(0, reach / legLength - .4)) / (unit * strength);
     return (share < 1 ? 3 * share ** 4 : 12 * share - 9) + (rise ? .01 * tight * tight : 0);
   };
+  // With both feet on every tread one foot takes every edge, and the other one
+  // only comes to stand beside it.
+  if (leader) from.along = hold(0, side).rest.along;
+  const heights = leader ? Array.from({ length: Math.ceil(distance / .02) + 1 }, (_, i) => { const p = foot(i * .02, side); return ground.height(p.x, p.z); }) : [];
+  const joins = (up, a, was, s, now, which) => {
+    if (!leader || Math.abs(up) <= EDGE) return 0;
+    // Low steps would tempt them to take two at once: is there a tread between the feet?
+    const [low, high] = [was.height, now.height].sort((a, b) => a - b), end = Math.min(heights.length - 2, Math.floor(s / .02));
+    let over = 0;
+    for (let i = Math.max(1, Math.ceil(a / .02)); i <= end && !over; i++) {
+      const h = heights[i];
+      if (h > low + .02 && h < high - .02 && Math.abs(h - heights[i - 1]) < .003 && Math.abs(h - heights[i + 1]) < .003) over = 1;
+    }
+    return 50 * (over + (which !== leader(up > 0)));
+  };
   // A slope is no climb for the knee: only what stands out from the lie of
   // both feet counts. A foot that hangs off an edge lies on no slope.
   const lie = rest => rest.along * clamp(((rest.support ?? 1) - .6) / .3, 0, 1);
   const between = (a, was, s, now, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 ? FIRST : last ? final : 1);
     if (maxStep && advance > 1.1 * maxStep((a + s) / 2)) return Infinity;
-    const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = climb(up, which, advance * Math.max(survey.flight(a), survey.flight(s))), off = (advance / best - 1) ** 2;
+    const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = joins(up, a, was, s, now, which) + climb(up, which, advance * Math.max(survey.flight(a), survey.flight(s))), off = (advance / best - 1) ** 2;
     // Reaching far costs more than a short step, and one tread at a time is a
     // short step that nobody minds.
     return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(survey.flight(a), survey.flight(s)) * Math.min(1, Math.abs(up) / (.1 * legLength)) : 3.5) + rise;
@@ -174,7 +191,7 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     // Second pass: bring the other foot beside this one.
     if (gather) {
       if (!i || i === n || !(cost[1 - k][i] < Infinity) || back[1 - k][i] === i) continue;
-      const a = node(i, names[1 - k]), b = node(i, which), c = cost[1 - k][i] + b.cost + .5 + climb(b.rest.height - a.rest.height, which);
+      const a = node(i, names[1 - k]), b = node(i, which), rise = b.rest.height - a.rest.height, c = cost[1 - k][i] + b.cost + .5 + joins(rise, i * step, a.rest, i * step, b.rest, which) + climb(rise, which);
       if (c < cost[k][i] - 1e-9) { cost[k][i] = c; back[k][i] = i; }
       continue;
     }

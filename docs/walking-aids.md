@@ -51,7 +51,7 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 - `hand`: the hand that holds a single stick. The default is the side of the stronger leg.
 - `route`: points on the floor as `[x, z]`. Corners are rounded to `turnRadius`, 0.7 m by default.
 - `pace`: 1 is the usual speed of the gait.
-- `ground`: a height function `(x, z) => y`, such as `groundSlope({ pitch: 5 })` from the same entry. Soles and tips lie on it, on a slope across the way as well. On a ramp crutch and walker steps get shorter and the trunk leans with the slope. Steps and stairs are an error.
+- `ground`: a height function `(x, z) => y`, such as `groundSlope({ pitch: 5 })` from the same entry. Soles and tips lie on it, on a slope across the way as well. On a ramp crutch and walker steps get shorter and the trunk leans with the slope. A person with one stick also takes [stairs and kerbs](#a-stick-on-stairs). With any other aid they are an error.
 - `person`: `{ mass, strength }`.
 
 `evaluateAided` poses the figure and returns:
@@ -60,6 +60,17 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 - `hands` with elbow and wrist angles, and `feet`
 - `force`: how much of the weight each hand carries, and `load`: how much each foot carries
 - `lean` of the trunk
+
+## A stick on stairs
+
+Give `planAided` a `ground` with steps, such as `groundStairs({ rise: .17, run: .29, count: 5, start: 1 })`. The hand on the side of the stronger leg holds the stick, and both feet come on to every step:
+
+| | First | Then |
+|---|---|---|
+| Up | the stronger leg | the weaker leg, with the stick |
+| Down | the stick, and the weaker leg right after it | the stronger leg |
+
+This is what patients are taught: "up with the good, down with the bad" ([MedlinePlus](https://medlineplus.gov/ency/patientinstructions/000343.htm), [American Family Physician](https://www.aafp.org/afp/2011/0815/p412)). The tip stands clear of the edges and the shaft clear of the next step. For a rail on the other side, pass `plan.walk` as the `route` of [`planHandrail`](walking.md#a-hand-on-the-rail) and call `evaluateHandrail` after `evaluateAided`.
 
 ## Set the height
 

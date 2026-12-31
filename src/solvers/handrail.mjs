@@ -115,7 +115,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   if (style !== undefined && style !== 'slide' && style !== 'hold') throw new RangeError("Expected the grip 'slide' or 'hold'");
   if (!(variability >= 0 && variability <= 3)) throw new RangeError('Expected variability from 0 to 3');
   const rail = measure(points), flight = railTreads(route, rail);
-  const use = railUse({ steps: flight, walker: route.walker }, policy, seed);
+  const use = railUse({ steps: flight, walker: route.walker, stairs: route.stairs }, policy, seed);
   const pickup = use.from > 1 ? Math.ceil(flight[use.from - 1].lift / STEP) : 0;
   const finish = use.to < flight.length ? Math.ceil(flight[use.to - 1].land / STEP) : Infinity;
   giveBack(skeleton);
@@ -134,7 +134,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const length = scale * (lower.position.length() + wrist.position.length());
   const forward = nearest(rail, path.at(-1)).s >= nearest(rail, path[0]).s ? 1 : -1;
   const plan = { side: key === 'l' ? 'left' : 'right', key, rail, radius, size, length, forward, use, holds: [] };
-  const sure = !needsSupport(route.walker, policy === 'auto' && flight.some(s => s.ledge < 0));
+  const sure = !needsSupport(route.walker, policy === 'auto' && flight.some(s => s.ledge < 0), route.stairs);
   const support = policy === 'auto' && !sure;
   const lastRiser = flight.at(-1);
   // The foot behind may still be a tread below or above the landing.
