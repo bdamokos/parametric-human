@@ -53,6 +53,8 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 **In another project:** run `npm install three@^0.187.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js. Copy the `.glb` bases from `build/` to where your project reads or serves them.
 
+**From an older version:** bases of 0.3 have to be built again for 0.4. [Moving to 0.4](docs/moving-to-0.4.md) says how, and what else changes.
+
 ## Appearance
 
 ![Seven dressed adults full length in a grey studio wearing a dinner jacket, cable sweater, field jacket, wrap dress, peacoat, hoodie and blazer](docs/media/wardrobe.webp)

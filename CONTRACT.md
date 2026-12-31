@@ -4,7 +4,7 @@
 
 ## Asset schema
 
-`loadHuman` and `assembleHuman` require schema 3. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
+`loadHuman` and `assembleHuman` require schema 4. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
 
 ## Conventions
 
@@ -447,10 +447,10 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | Key | Value |
 | --- | --- |
 | `appearance` | `{ quality, resolution, assetIds, albedoReference }`. Resolution is the skin map width in pixels, zero for the map-free build |
-| `schema`, `kind` | `3`, `"body"`. The assembler asks you to rebuild bases with another number |
+| `schema`, `kind` | `4`, `"body"`. The assembler refuses bases with another number and says how to renew them. See [moving to 0.4](docs/moving-to-0.4.md) |
 | `family`, `variant`, `stage` | Registry identity |
 | `nativeHeight` | Metres |
-| `targets` | `{ identity, signed, expression }` for this asset |
+| `targets` | `{ identity, signed, expression, pose }` for this asset. The skeleton drives the ones in `pose` |
 | `jointOffsets` | Per identity target, the bind-space shift of each joint in metres |
 | `statureOffsets` | Per identity target, the change in stature in metres |
 | `eyes` | `{ radius, irisAngle, cornea, l, r }`, with the centres in bind space |
@@ -561,7 +561,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 | `head` | `head` joint | Figure axes |
 | `neck` | 40% from `neck_01` to `head` | Figure axes |
 | `ear_l/r` | Earlobe landmark | Figure axes |
-| `wrist_l/r` | 94% from `lowerarm` to `hand` | +Y towards the hand |
+| `wrist_l/r` | 94% from `lowerarm` to `hand`, on `lowerarm_twist_02`, which turns with the skin there | +Y towards the hand |
 | `finger_thumb_l/r` | 55% from `thumb_02` to `thumb_03` | +Y towards the tip |
 | `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 69 to 74% from joint `01` to `02` | +Y towards the tip |
 | `chest` | Halfway from `spine_03` to `neck_01` | Figure axes |

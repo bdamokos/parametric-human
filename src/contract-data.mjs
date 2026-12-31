@@ -2,7 +2,7 @@
 export default {
   "name": "parametric-human",
   "version": "0.3.2",
-  "schema": 3,
+  "schema": 4,
   "parts": {
     "body": {
       "coarse": 20,
@@ -557,7 +557,8 @@ export default {
       "expr_cheek_puff_r",
       "expr_cheek_suck",
       "expr_laugh"
-    ]
+    ],
+    "pose": []
   },
   "families": {
     "female": {
@@ -718,14 +719,14 @@ export default {
       "landmark": "ear_r"
     },
     "wrist_l": {
-      "bone": "lowerarm_l",
+      "bone": "lowerarm_twist_02_l",
       "from": "lowerarm_l",
       "to": "hand_l",
       "share": 0.94,
       "axis": "limb"
     },
     "wrist_r": {
-      "bone": "lowerarm_r",
+      "bone": "lowerarm_twist_02_r",
       "from": "lowerarm_r",
       "to": "hand_r",
       "share": 0.94,

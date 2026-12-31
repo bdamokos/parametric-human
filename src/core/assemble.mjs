@@ -4,7 +4,7 @@
 // the phases below. See docs/modules.md.
 import { Color, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
-import { contract } from '../contract.mjs';
+import { checkFormat, contract } from '../contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from '../detail.mjs';
 import { CLOTHED } from '../garment.mjs';
 import { adultForm, families } from '../families.mjs';
@@ -59,7 +59,7 @@ function readAsset(source, kind) {
   if (!scene?.isObject3D || meta?.kind !== kind) {
     throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
   }
-  if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
+  checkFormat(meta);
   // Clothes that were sewn for this base lie in a scene beside it.
   const clothes = source.scenes?.find(s => s.name === asset.clothes.scene);
   return { scene, meta, sewn: name => clothes?.getObjectByName(name) };

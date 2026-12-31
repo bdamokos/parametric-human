@@ -95,14 +95,15 @@ def zones(points, meta):
 
 
 def check_crossings(obj, meta):
-    """No skin passes through other skin, apart from what CROSSINGS allows."""
+    """No skin passes through other skin, apart from what CROSSINGS allows.
+    A shape for a pose belongs on bent joints and is left out here."""
     obj.data.calc_loop_triangles()
     triangles = np.array([tri.vertices[:] for tri in obj.data.loop_triangles])
     rest = positions(obj.data.vertices)
     same, most = join(rest), {}
     pieces = obj.name == 'LOD1_mouth'
     zone, piece = zones(rest[triangles].mean(axis=1), meta), parts(same[triangles])
-    ends = [(None, 0)]+[(key.name, end) for key in obj.data.shape_keys.key_blocks[1:] for end in ((1, -1) if key.name in meta['targets']['signed'] else (1,))]
+    ends = [(None, 0)]+[(key.name, end) for key in obj.data.shape_keys.key_blocks[1:] if key.name not in meta['targets']['pose'] for end in ((1, -1) if key.name in meta['targets']['signed'] else (1,))]
     for name, end in ends:
         moved = rest if name is None else rest+end*(positions(obj.data.shape_keys.key_blocks[name].data)-rest)
         pairs = crossings(moved, triangles, same)
@@ -172,12 +173,14 @@ def verify(path):
     family = CONTRACT['families'][meta['family']]
     check(meta['stage'] == family['stage'], 'Wrong stage')
     check(names == family['identity']+CONTRACT['targets']['expression'], 'Targets differ from the contract')
+    pose = meta['targets']['pose']
+    check(pose == CONTRACT['targets']['pose'], 'The shapes for poses are missing. They are added to a finished base, see docs/building.md')
     size = meta['nativeHeight']/1.745
     report = []
     for level in ASSET['lods']:
         body = bpy.data.objects[f'LOD{level}_body']
         keys = body.data.shape_keys.key_blocks
-        check([k.name for k in keys][1:] == names, 'Unexpected shape keys on '+body.name)
+        check([k.name for k in keys][1:] == names+pose, 'Unexpected shape keys on '+body.name)
         rest = positions(body.data.vertices)
         check(np.isfinite(rest).all(), 'Non-finite vertex')
         check(abs(np.ptp(rest[:, 2])-meta['nativeHeight']) < .006*size, 'Wrong stature')

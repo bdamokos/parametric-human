@@ -2,9 +2,6 @@
 import { Matrix4, Object3D, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { Y, Z, worldPoint } from './math.mjs';
-import { wristCarrier } from './shared/forearm-twist.mjs';
-
-const carrier = (bones, name, bone) => name.startsWith('wrist_') ? wristCarrier(bones, name.at(-1)) : bone;
 
 // Create it in the bind pose, after rebind. Returns socket(name), which gives an
 // Object3D that follows the body. 'figure' sockets start out aligned with the
@@ -12,8 +9,7 @@ const carrier = (bones, name, bone) => name.startsWith('wrist_') ? wristCarrier(
 export function createSockets({ root, bones, meta }, identity) {
   root.updateMatrixWorld(true);
   const matrices = {}, made = {};
-  for (const [name, { bone: own, from = own, to = from, share = 0, axis = 'figure', landmark }] of Object.entries(contract.sockets)) {
-    const bone = carrier(bones, name, own);
+  for (const [name, { bone, from = bone, to = from, share = 0, axis = 'figure', landmark }] of Object.entries(contract.sockets)) {
     const start = worldPoint(bones[from]), end = worldPoint(bones[to]), up = Y.clone(), front = Z.clone();
     let place = start.clone().lerp(end, share);
     if (landmark) {
@@ -38,7 +34,7 @@ export function createSockets({ root, bones, meta }, identity) {
     const object = made[name] = new Object3D();
     object.name = 'socket_' + name;
     matrices[name].decompose(object.position, object.quaternion, object.scale);
-    bones[carrier(bones, name, contract.sockets[name].bone)].add(object);
+    bones[contract.sockets[name].bone].add(object);
     object.updateMatrixWorld(true);
     return object;
   };

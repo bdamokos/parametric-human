@@ -238,7 +238,7 @@ def build(key, out, *, assets, quality, outfits):
     meta = dict(
         schema=CONTRACT['schema'], kind='child', family=family, variant='standard', stage='child', age=age, **({'sex': sex} if sex else {}),
         appearance=appearance, nativeHeight=round(float(ctx.rest[source.body][:, 2].max()*source.shrink)+skeleton.straightening(body), 5),
-        targets=dict(identity=[], signed=[], expression=list(ctx.expression)), jointOffsets={}, statureOffsets={},
+        targets=dict(identity=[], signed=[], expression=list(ctx.expression), pose=[]), jointOffsets={}, statureOffsets={},
         eyes=dict(radius=round(float(ctx.eyes['l'][1])*source.shrink, 7), irisAngle=lids.IRIS,
                   cornea=round(lids.CORNEA*lids.RADIUS*source.shrink, 7), **{s: real(ctx.eyes[s][0]) for s in 'lr'}),
         # A wall behind the shoulder blades touches the back here. Reach is measured from it.

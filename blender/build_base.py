@@ -152,7 +152,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         schema=CONTRACT['schema'], kind='body', family=family_id, variant=variant_id, stage=family['stage'],
         appearance=appearance,
         nativeHeight=source.height,
-        targets=dict(identity=list(ctx.identity), signed=[n for n in ctx.signed if n in ctx.identity], expression=list(ctx.expression)),
+        targets=dict(identity=list(ctx.identity), signed=[n for n in ctx.signed if n in ctx.identity], expression=list(ctx.expression), pose=[]),
         jointOffsets={name: {bone: to_gltf(d) for bone, d in shift.items() if abs(d).max() > 1e-6} for name, shift in joint_shift.items()},
         statureOffsets={name: round(float(top(ctx.rest+d)-top(ctx.rest)), 6) for name, d in ctx.identity.items()},
         eyes=dict(radius=round(float(ctx.eyes['l'][1]), 7), irisAngle=lids.IRIS, cornea=round(lids.CORNEA*lids.RADIUS, 7), **{s: to_gltf(ctx.eyes[s][0]) for s in 'lr'}),

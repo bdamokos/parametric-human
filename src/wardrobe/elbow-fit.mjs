@@ -169,9 +169,9 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
   function fit(arm) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones.findIndex(b => b.name === name + arm.side));
-    // With twist joints the cloth is folded without the turn, as they put it back on the way to the cuff.
-    const twists = forearmTwists(arm.side).map(name => bones.findIndex(b => b.name === name)), forearm = twists[0] < 0 ? [stem[1], stem[2]] : [...twists, stem[1], stem[2]];
-    if (twists[0] >= 0) stem[1] = twists[0];
+    // The cloth is folded without the turn of the palm. The twist joints put it back on the way to the cuff.
+    const twists = forearmTwists(arm.side).map(name => bones.findIndex(b => b.name === name)), forearm = [...twists, stem[1], stem[2]];
+    stem[1] = twists[0];
     let patch, pressed = null, raised = 0;
     // The stitches round the elbow, and what the solver needs to know of them.
     function* cutOut() {
@@ -386,11 +386,11 @@ export function limbWeights({ bones }, { position, skinIndex: { array: joints },
   const to = bones.map(({ name }) => {
     const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold|twist_0\d)_([lr])$/.exec(name) ?? [];
     if (!limb || /^upperarm_(half|twist)/.test(name)) return null;
-    const fore = at.get('lowerarm_twist_00_' + side) ?? at.get('lowerarm_' + side);
+    const fore = at.get('lowerarm_twist_00_' + side);
     return !name.includes('_half_') ? [limb === 'lowerarm' ? fore : at.get(limb + '_' + side)] : [at.get('upperarm_' + side), fore];
   });
   const rolls = new Map(lines.flatMap(({ side, elbow, upper }) => ['01', '02'].map(k => [at.get('upperarm_twist_' + k + '_' + side), { whole: at.get('upperarm_' + side), elbow, upper }])));
-  const fores = lines.flatMap(({ side, elbow, axis, length }) => at.has('lowerarm_twist_00_' + side) ? [{ all: forearmTwists(side).map(name => at.get(name)), elbow, axis, length }] : []);
+  const fores = lines.map(({ side, elbow, axis, length }) => ({ all: forearmTwists(side).map(name => at.get(name)), elbow, axis, length }));
   const sum = new Map(), p = new Vector3(), along = new Vector3();
   for (let i = 0; i < joints.length; i += 4) {
     if (![0, 1, 2, 3].some(j => weights[i + j] && (to[joints[i + j]] || rolls.has(joints[i + j])))) continue;

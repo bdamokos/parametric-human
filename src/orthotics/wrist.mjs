@@ -26,7 +26,7 @@ function* splint({ figure, options, own, addMesh, socket }) {
   const thumb = /^thumb/, size = hand.distanceTo(at('lowerarm')) / .26, reach = hand.distanceTo(knuckle);
   const make = on => new Limb(figure, {
     joints: ['lowerarm', 'hand', 'middle_01'].map(name), tip: knuckle.clone().sub(hand).setLength(.05), from: -.25 * size, to: reach + .02, reach: [.035, .015], front: palm, radius: .24,
-    turns: [{ bone: wristCarrier(figure.bones, side) }, { bone: name('hand'), from: -.17 * size, to: -.02 }], on,
+    turns: [{ bone: wristCarrier(side) }, { bone: name('hand'), from: -.17 * size, to: -.02 }], on,
   });
   const limb = make(joint => /^(lowerarm|upperarm|hand|index_metacarpal|middle_metacarpal|ring_metacarpal|pinky_metacarpal)/.test(joint) && joint.endsWith(name('')));
   yield;
@@ -42,7 +42,7 @@ function* splint({ figure, options, own, addMesh, socket }) {
     release();
     limb.pose();
     digit.pose();
-    const { number, field } = limb, skin = s => [number[wristCarrier(figure.bones, side)], number[name('hand')], smooth(s, -.035, .02)];
+    const { number, field } = limb, skin = s => [number[wristCarrier(side)], number[name('hand')], smooth(s, -.035, .02)];
     const bare = limb.draw(['skin']), cloth = ['top', 'outerwear'], far = limb.draw(cloth);
     let slack = 0, cells = 0;
     for (let v = Math.ceil(limb.row(-.17 * size)); v < limb.row(-.04); v++) for (let u = 0; u < field.columns; u++) if (far[v * columns + u]) { slack += far[v * columns + u] - bare[v * columns + u]; cells++; }

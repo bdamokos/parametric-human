@@ -217,7 +217,7 @@ def build(out, *, assets, quality):
     meta = dict(
         schema=CONTRACT['schema'], kind='baby', family=family, variant='standard', stage='baby', ageMonths=MONTHS,
         appearance=appearance, nativeHeight=round(float(ctx.rest[source.body][:, 2].max()*source.shrink)+skeleton.straightening(body), 5),
-        targets=dict(identity=[], signed=[], expression=list(ctx.expression)), jointOffsets={}, statureOffsets={},
+        targets=dict(identity=[], signed=[], expression=list(ctx.expression), pose=[]), jointOffsets={}, statureOffsets={},
         # A wrap that holds the arms also needs this target of the body at 1.
         outfitTargets=dict(swaddle=dict(swaddled=1)),
         eyes=dict(radius=round(float(ctx.eyes['l'][1])*source.shrink, 7), irisAngle=lids.IRIS,

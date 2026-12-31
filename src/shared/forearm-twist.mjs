@@ -7,7 +7,7 @@ import { contract } from '../contract.mjs';
 const live = new WeakSet(), name = (k, side) => 'lowerarm_twist_0' + k + '_' + side;
 export const forearmTwists = side => [0, 1, 2].map(k => name(k, side));
 // The joint that turns with the forearm's skin at the wrist, for what is worn there.
-export const wristCarrier = (bones, side) => bones[name(2, side)] ? name(2, side) : 'lowerarm_' + side;
+export const wristCarrier = side => name(2, side);
 // Where the three stand between elbow and wrist. The skin between two of them goes with both.
 export const FOREARM_STATIONS = forearmTwists('l').map(name => contract.skeleton.helpers[name].at);
 // The weights of the three in a sleeve, `share` along the forearm. Cloth keeps to the hinge

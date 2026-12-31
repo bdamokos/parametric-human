@@ -120,6 +120,8 @@ Hands and motion:
 
 Changes to existing calls:
 
+- Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.
+- Adults have [six more joints](docs/moving-to-0.4.md#six-more-joints), which carry the skin of the forearm. The socket at the wrist hangs on `lowerarm_twist_02`.
 - `distributeForearmTwist` is gone, since the joints of the forearm turn by themselves.
 - `present()` of a [refined still](docs/photo-studio.md#without-the-studio) always shows the best picture so far. A finished picture stays until the next size has caught up, within `budget`, so where memory is short the last size is a little smaller.
 - `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.

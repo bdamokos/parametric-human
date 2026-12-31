@@ -1,7 +1,7 @@
 // Loading and checking the bases of adults in Node.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { contract } from '../contract.mjs';
+import { checkFormat, contract } from '../contract.mjs';
 import { families } from '../families.mjs';
 import { checkPacked, chunks, parseGLB } from './glb.mjs';
 
@@ -19,7 +19,8 @@ export function verifyAsset(bytes, { extensions = false, registry = families } =
   const includes = (a, b) => b.every(v => a.includes(v));
   const same = (a, b) => a.length === b.length && includes(a, b);
   const matches = extensions ? includes : same;
-  check(meta?.schema === contract.schema && meta.kind === 'body', 'Missing or unsupported base metadata. Rebuild with the current builder.');
+  check(meta?.kind === 'body', 'Expected the base of an adult');
+  checkFormat(meta);
   const { packed } = meta;
   if (packed) checkPacked(json, meta);
   check(meta.dataHash === createHash('sha256').update(binary).digest('hex'), 'Binary data does not match its hash');
@@ -64,7 +65,10 @@ export function verifyAsset(bytes, { extensions = false, registry = families } =
   const kept = (have, all) => packed ? extensions || includes(all, have) : matches(have, all);
   check(kept(meta.targets.identity, family.identity), 'Unexpected identity targets');
   check(kept(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
-  const all = [...meta.targets.identity, ...meta.targets.expression];
+  // Shapes that a pose drives. The builder adds them last, to a base that loads without them.
+  const { pose = [] } = meta.targets, driven = contract.targets.pose;
+  check(!pose.length || kept(pose, driven), 'Unexpected pose targets');
+  const all = [...meta.targets.identity, ...meta.targets.expression, ...pose];
   for (const node of meshes) {
     const targets = json.meshes[node.mesh].extras?.targetNames ?? [];
     check(targets.every(name => all.includes(name)), 'Undeclared target on ' + node.name);

@@ -241,12 +241,12 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const end = long ? arm.cuff : (sleeve - 1) * length;
   const band = long ? .030 : spec.rolled ? .042 : .016, start = min(-.55 * length, end - band - .019);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name + '_' + side]);
-  const shoulder = joint('upperarm'), lower = joint('lowerarm');
+  const shoulder = joint('upperarm');
   const half = joint('upperarm_half'), twist01 = joint('upperarm_twist_01'), twist02 = joint('upperarm_twist_02');
   const upperTwist = twist01 < 0 ? shoulder : twist01, lowerTwist = twist02 < 0 ? shoulder : twist02;
   const line = measure(figure, body, arm, end);
   const twists = forearmTwists(side).map(name => figure.skeleton.bones.indexOf(figure.bones[name]));
-  const fore = (t, w) => twists[0] < 0 ? [[lower, w]] : clothTurn(t / arm.length).map((share, k) => [twists[k], w * share]);
+  const fore = (t, w) => clothTurn(t / arm.length).map((share, k) => [twists[k], w * share]);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
   // Soft knits turn more gradually. Heavy wool and batting also need more
   // length inside the elbow.
