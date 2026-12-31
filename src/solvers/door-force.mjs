@@ -146,7 +146,7 @@ function roomAhead(human, door, angle, hips, lean) {
   const leaf = frameOf(door).multiply(leafIn(door, angle)), way = new Vector3(0, 0, 1).transformDirection(leaf);
   const face = at(head).addScaledVector(way, FACE.ahead * size).add(new Vector3(0, FACE.up * size, 0)).applyMatrix4(leaf.invert());
   // Past the free edge nothing is in the way.
-  const free = -door.thickness / 2 - face.z - FACE.gap + .6 * ease((-h * face.x - door.width - .08) / .15), soft = .02;
+  const free = -door.thickness - face.z - FACE.gap + .6 * ease((-h * face.x - door.width - .08) / .15), soft = .02;
   return -soft * Math.log(Math.exp(-travel / soft) + Math.exp(-free / soft)) / Math.max(travel, .02);
 }
 

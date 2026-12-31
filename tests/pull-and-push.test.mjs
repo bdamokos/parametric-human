@@ -105,7 +105,7 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
         let deepest = 0, where;
         for (const mesh of human.lod[0]) if (mesh.visible && mesh.isSkinnedMesh) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
           mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(inward);
-          const depth = Math.min(p.z + plan.spec.thickness / 2, .3 - p.z), along = p.x * (plan.spec.hingeSide === 'left' ? -1 : 1);
+          const depth = Math.min(p.z + plan.spec.thickness, .3 - p.z), along = p.x * (plan.spec.hingeSide === 'left' ? -1 : 1);
           if (along > .005 && along < plan.spec.width - .005 && depth > deepest) { deepest = depth; where = mesh.material.name; }
         }
         assert.ok(deepest < .008, `push: ${where} is ${(1e3 * deepest).toFixed(0)} mm inside the door at ${time.toFixed(2)}`);
