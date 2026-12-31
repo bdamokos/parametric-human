@@ -95,18 +95,25 @@ const loopNormals = loop => loop.map((_, i) => {
 // The nearest point of a convex loop, with the distance and the direction
 // from it. Neighbouring points outside project to neighbouring points on it.
 function nearest(loop, x, y) {
-  let best = Infinity, at, inside = true;
-  loop.forEach(([ax, ay], i) => {
-    const [bx, by] = loop[(i + 1) % loop.length], ex = bx - ax, ey = by - ay;
+  let best = Infinity, atX, atY, inside = true, a = loop[0];
+  for (let i = loop.length; i--;) {
+    const b = a;
+    a = loop[i];
+    const ax = a[0], ay = a[1], ex = b[0] - ax, ey = b[1] - ay;
     if (ex * (y - ay) - ey * (x - ax) < 0) inside = false;
     const t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
     const px = ax + t * ex, py = ay + t * ey;
-    if ((x - px) ** 2 + (y - py) ** 2 > 1.001 * best ** 2) return;
+    if ((x - px) ** 2 + (y - py) ** 2 > 1.001 * best ** 2) continue;
     const d = hypot(x - px, y - py);
-    if (d < best) [best, at] = [d, [px, py]];
-  });
+    // The first of equally near sides counts.
+    if (d <= best) {
+      best = d;
+      atX = px;
+      atY = py;
+    }
+  }
   const s = inside ? -1 : 1;
-  return { at, distance: s * best, away: best > 1e-6 ? [s * (x - at[0]) / best, s * (y - at[1]) / best] : [0, 1] };
+  return { at: [atX, atY], distance: s * best, away: best > 1e-6 ? [s * (x - atX) / best, s * (y - atY) / best] : [0, 1] };
 }
 
 const blend = (a, b, k) => {

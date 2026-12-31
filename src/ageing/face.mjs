@@ -46,11 +46,11 @@ export function lineOn({ mesh, points }, path, eye) {
   }
   return out;
 }
+const near = [];
 // How far along such a line a point lies, and how far outside it. Both run on past its ends.
 // Nearby segments blend smoothly so the derivative stays continuous on the concave side of bends.
 export function besideLine(line, w, y) {
-  let best = Infinity;
-  const near = [];
+  let best = Infinity, n = 0;
   let sum = 0, along = 0, cx = 0, cy = 0, tx = 0, ty = 0;
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, u] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
@@ -58,16 +58,22 @@ export function besideLine(line, w, y) {
     const px = a + held * p / size, py = b + held * q / size;
     const r = sqrt((w - px) ** 2 + (y - py) ** 2 + 1e-4);
     best = min(best, sqrt((w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2 + 1e-4));
-    near.push([r, u + t, px, py, p, q, size]);
+    near[n++] = r;
+    near[n++] = u + t;
+    near[n++] = px;
+    near[n++] = py;
+    near[n++] = p;
+    near[n++] = q;
+    near[n++] = size;
   }
-  for (const [r, at, px, py, p, q, size] of near) {
-    const weight = exp(-(r - best) / 1.2);
+  for (let i = 0; i < n; i += 7) {
+    const weight = exp(-(near[i] - best) / 1.2), size = near[i + 6];
     sum += weight;
-    along += weight * at;
-    cx += weight * px;
-    cy += weight * py;
-    tx += weight * p / size;
-    ty += weight * q / size;
+    along += weight * near[i + 1];
+    cx += weight * near[i + 2];
+    cy += weight * near[i + 3];
+    tx += weight * near[i + 4] / size;
+    ty += weight * near[i + 5] / size;
   }
   const dx = w - cx / sum, dy = y - cy / sum, norm = hypot(tx, ty) || 1;
   return [along / sum, (tx * dy - ty * dx) / norm];
