@@ -552,9 +552,9 @@ export function planLying(human, options = {}) {
     for (let pass = 0; pass < 3; pass++) {
       const before = x, error = miss(), { palm: former, edge: formerEdge } = plan.limbs[s];
       x = settleArm(controls(x));
-      // Try a reachable flat orientation if fitting the current reach stalls.
+      // Try a reachable flat orientation, or the arm's usual place, if fitting the current reach stalls.
       body.pose(entryOf(x));
-      if (miss() > 0) for (const again of pillowSide ? ['here', 'palmUp'] : across ? ['here', 'start'] : frame === 'trunk' ? ['here', 'flat'] : ['here']) {
+      if (miss() > 0) for (const again of pillowSide ? ['here', 'palmUp'] : across ? ['here', 'start'] : frame === 'trunk' ? ['here', 'flat', 'start'] : ['here']) {
         body.pose(entryOf(x));
         if (miss() <= 0) break;
         const { palm: previousPalm, edge: previousEdge } = plan.limbs[s];
