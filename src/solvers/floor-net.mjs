@@ -470,7 +470,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
           over[b].covers[m] = n;
           let depth = BETWEEN + inner.proud[m] * proudAt(inner.nodes[4 * m + 3]) * (1 - .85 * inner.tightness[m]) + .4 * deep[n] - on.off;
           // Of a net in folds on a seat another layer may be nearest at the next moment.
-          if (depth > 0 && chair) depth = min(depth, .035) * (1 - ease(-on.off, .045, CAUGHT)) * (1 - ease(on.beside, .3 * OFF * OFF, OFF * OFF));
+          if (depth > 0 && chair) depth *= (1 - ease(depth, .012, .035)) * (1 - ease(on.beside, .3 * OFF * OFF, OFF * OFF));
           if (depth > 0) { nodes[k] += depth * on.x; nodes[k + 1] += depth * on.y; nodes[k + 2] += depth * on.z; }
         }
         nodes[k + 1] = max(floorY + OVER, nodes[k + 1]);
