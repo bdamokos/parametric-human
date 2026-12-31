@@ -81,14 +81,19 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const ofHand = new RegExp('^(?:hand|(?:thumb|index|middle|ring|pinky)_\\w+)_' + side + '$'), ownBones = skeleton.bones.map(({ name }) => ofHand.test(name)), away = skeleton.bones.map(bone => !below(bone));
     const slots = new Map(), slot = bone => slots.get(bone) ?? slots.set(bone, slots.size).get(bone);
     const points = new Map(), list = [], edges = [];
-    const weigh = i => Array.from({ length: size }, (_, k) => [joints[size * i + k], parts[size * i + k]]).filter(([, w]) => w > 0);
     const held = (i, bones, least = 0) => {
       for (let k = size * i; k < size * i + size; k++) if (parts[k] > least && bones[joints[k]]) return true;
       return false;
     };
     const weights = i => {
-      const own = weigh(i).filter(([bone]) => !away[bone]), sum = own.reduce((total, [, w]) => total + w, 0) || 1;
-      return own.map(([bone, w]) => [slot(bone), w / sum]);
+      const own = [];
+      let sum = 0;
+      for (let k = size * i; k < size * i + size; k++) if (parts[k] > 0 && !away[joints[k]]) {
+        own.push([slot(joints[k]), parts[k]]);
+        sum += parts[k];
+      }
+      for (const part of own) part[1] /= sum;
+      return own;
     };
     function point(i) {
       if (!points.has(i)) {
@@ -173,12 +178,13 @@ export function* roundHands(figure, mesh, awake = () => true) {
       points[k].all.push({ id: i, n: new Vector3().fromBufferAttribute(normal, i) });
       return k;
     };
-    const moving = new Set(ids);
+    const moving = new Uint8Array(position.count);
+    for (const i of ids) moving[i] = 1;
     for (let f = 0; f < index.count; f += 3) {
       if (f % 24576 === 24573) yield;
-      const corners = [0, 1, 2].map(k => index.getX(f + k));
-      if (!corners.some(i => moving.has(i))) continue;
-      const face = corners.map(point);
+      const a = index.getX(f), b = index.getX(f + 1), c = index.getX(f + 2);
+      if (!moving[a] && !moving[b] && !moving[c]) continue;
+      const face = [a, b, c].map(point);
       for (const k of face) fans[k].push(faces.length);
       faces.push(face);
     }
