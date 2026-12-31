@@ -107,6 +107,19 @@ function jointMaps(bones, factors, tilt, at) {
   return maps;
 }
 
+/** The maps of a figure whose parts turn, from the root out: `turned(name)` tells how, or nothing for a part that goes with its parent. */
+export function turnedMaps(bones, turned, at) {
+  const maps = new Map(), level = new Matrix3();
+  const visit = (bone, parent, before) => {
+    const { name } = bone, matrix = turned(name, level) ?? before, p = at(name);
+    const map = { matrix, shift: p.clone().applyMatrix3(parent.matrix).add(parent.shift).sub(p.applyMatrix3(matrix)) };
+    maps.set(name, map);
+    for (const child of bone.children) if (child.isBone) visit(child, map, matrix);
+  };
+  for (const bone of Object.values(bones)) if (!bone.parent?.isBone) visit(bone, { matrix: level, shift: new Vector3() }, level);
+  return maps;
+}
+
 // Add the proportions to a figure that is still in its bind pose and hasn't
 // been rebound. Returns the metadata with one more identity target, whose
 // weight is one, or null for a figure with neutral proportions. `asymmetry`

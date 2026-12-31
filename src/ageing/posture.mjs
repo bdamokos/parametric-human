@@ -1,8 +1,8 @@
 // The upright stance of an older person: the upper back curves more and the
 // head sits further forward, with a level gaze. The figure at rest gets this
 // shape, so gaits, reaches and clothes start from it.
-import { Matrix3, Matrix4, Vector3 } from 'three';
-import { applyJointMaps } from '../proportions.mjs';
+import { Matrix3, Matrix4 } from 'three';
+import { applyJointMaps, turnedMaps } from '../proportions.mjs';
 
 export const STANCE = 'stance';
 const rad = Math.PI / 180;
@@ -17,21 +17,12 @@ function turns({ stoop, headForward }) {
 }
 
 function maps(bones, amounts, at) {
-  const list = new Map(), angles = turns(amounts), level = new Matrix3();
+  const angles = turns(amounts);
   // The discs of the trunk lose height.
   const height = 1 - amounts.shorter / 1000 / at('neck_01').distanceTo(at('spine_01'));
-  const visit = (bone, parent, matrix) => {
-    const { name } = bone;
-    if (name in angles) matrix = turn(angles[name], name === 'neck_01' ? 1 : height);
-    // The head and the arms move with the trunk and keep their own direction.
-    else if (/^(head|upperarm_[lr]|thigh_[lr])$/.test(name)) matrix = level;
-    const p = at(name), moved = p.clone().applyMatrix3(parent.matrix).add(parent.shift);
-    const map = { matrix, shift: moved.sub(p.applyMatrix3(matrix)) };
-    list.set(name, map);
-    for (const child of bone.children) if (child.isBone) visit(child, map, matrix);
-  };
-  for (const bone of Object.values(bones)) if (!bone.parent?.isBone) visit(bone, { matrix: level, shift: new Vector3() }, level);
-  return list;
+  // The head and the arms move with the trunk and keep their own direction.
+  return turnedMaps(bones, (name, level) => name in angles ? turn(angles[name], name === 'neck_01' ? 1 : height)
+    : /^(head|upperarm_[lr]|thigh_[lr])$/.test(name) ? level : null, at);
 }
 
 /** Give a figure in its bind pose the stance of its age, or return null for the erect one of the base. */
