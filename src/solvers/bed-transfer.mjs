@@ -494,7 +494,10 @@ export function planBedTransfer(human, options = {}) {
   // height can tip it into another one. So plant the hands fully only now.
   passes = 5;
   transfer(lateral, true);
-  if (!roll) {
+  if (roll) {
+    const { y } = hip();
+    track = () => y;
+  } else {
     transfer(stop[upper], true);
     transfer(stop[lower], true);
     // The height needs where the body and its clothes are, not the face.
@@ -507,7 +510,7 @@ export function planBedTransfer(human, options = {}) {
   }
   pose = entry => human.setPose(entry);
   // On the side the arms rest as they do at the height of the push.
-  if (!roll) transfer(lateral, true);
+  transfer(lateral, true);
   const a = posture === 'lateral' ? lateral : 0, b = roll ? lateral : stand ? rise + chair.duration : seated;
   const duration = b - a;
   const when = t => back ? b - t : t - a;
