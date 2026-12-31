@@ -10,7 +10,7 @@ import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { hangs } from './hang.mjs';
-import { ink, outermost, part, point, silver, sorted, tau, tube } from './kit.mjs';
+import { ink, part, point, silver, sorted, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
 const { abs, ceil, cos, hypot, max, min, sign, sin } = Math;
@@ -795,6 +795,8 @@ const frames = {
 
 // --- Chain --------------------------------------------------------------
 
+const chainSurfaces = (socket, material) => material === 'Human_skin' || material.startsWith('Garment_');
+
 // The place on each temple tip that a loop grips: its centre, the direction
 // of the tip and half its size. Measure the frame that is already on, or work
 // out where the tips of the frames above would be.
@@ -882,7 +884,7 @@ function hang(ends, length, surfaces, clearance, axis) {
 
 // The joints that move the nearest skin or cloth, for each of the points.
 function carriers(figure, surfaces, points) {
-  const meshes = figure.lod.flat().filter(mesh => outermost('head', mesh.material.name, mesh));
+  const meshes = figure.lod.flat().filter(({ material }) => chainSurfaces('head', material.name));
   const worn = surfaces.slice(0, figure.lod[0].filter(mesh => meshes.includes(mesh)).length)
     .map(({ vertices }, i) => ({ vertices, weights: skinBlender(meshes[i].geometry.attributes) }));
   return points.map(p => {
@@ -991,7 +993,7 @@ const macro = { ...eyes, offset: [.012, -.004, .02], az: 24, height: .085 };
 // Only acetate takes a pattern.
 const acetates = ['rectangle_acetate', 'cat_eye', 'browline', 'bold_acetate'];
 export const parts = Object.fromEntries(Object.entries(frames).map(([id, make]) => [id, part(id, ['head'], make, { measure: faceSurfaces, options: acetates.includes(id) ? ['lens', 'pattern'] : ['lens'] })]));
-parts.glasses_chain = part('glasses_chain', ['head'], glassesChain, { measure: outermost });
+parts.glasses_chain = part('glasses_chain', ['head'], glassesChain, { measure: chainSurfaces });
 export const catalog = [
   ['glasses', 'Panto frames', 'female', [eyes, macro]],
   ['round_wire', 'Round wire frames', 'female', [eyes, profile, macro]],

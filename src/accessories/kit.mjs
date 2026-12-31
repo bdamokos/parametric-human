@@ -27,7 +27,7 @@ export const tube = (points, radius, closed = false) =>
 const skin = contract.asset.materials.skin;
 export const classicSurfaces = (socket, material) => !socket.startsWith('ear_') &&
   (material === skin || (socket === 'neck' && ['Garment_top', 'Garment_outerwear'].includes(material)));
-// What goes on over everything else, workwear included: a scarf, a pin or the chain of glasses.
+// What goes on over everything else, workwear included: a scarf or a pin.
 export const outermost = (socket, material, mesh) => material === skin || isDressed(mesh);
 // Skin and every garment, for parts that lie on top of the clothes but beneath workwear.
 export const dressedSurfaces = (socket, material) => material === skin || material.startsWith('Garment_');
