@@ -905,7 +905,8 @@ function bag(id, sockets, design) {
           finishes.set(name, { material, items: [], tile: look?.tile ?? 40 });
           return name;
         },
-        // Solid pieces that move as one, bent by `warp`. Set `matrix` from fit().
+        // Solid pieces that move as one with a joint, bent by `warp`. Without a
+        // joint they bend with the spine, as straps do. Set `matrix` from fit().
         solid(joint, shapes, warp) {
           if (warp) bend(Object.values(shapes).flat(), warp);
           const group = { matrix: new Matrix4(), joint: joints[joint] };
@@ -913,9 +914,10 @@ function bag(id, sockets, design) {
           for (const [finish, list] of Object.entries(shapes)) for (const geometry of list) add(finish, { geometry, group });
           return group;
         },
-        // A strap. Set `frames` from fit(), always with the same count.
-        strap(finish, spans = 2) {
-          const strap = { frames: null, spans };
+        // A strap. Set `frames` from fit(), always with the same count. `lowest`
+        // is the last joint of the spine that it follows.
+        strap(finish, spans = 2, lowest = 'pelvis') {
+          const strap = { frames: null, spans, lowest };
           straps.push(strap);
           add(finish, { strap });
           return strap;
@@ -931,6 +933,17 @@ function bag(id, sockets, design) {
       body.pose();
       fit(body, contour(body));
       yield;
+      // What bends with the spine follows the two joints around its height, from
+      // `lowest` up. Few different shares keep a new fit quick.
+      const heights = spine.map(name => body.joint(name).y), shares = new Map();
+      function along(y, lowest) {
+        const from = spine.indexOf(lowest), last = spine.length - 1;
+        let k = from;
+        while (k < last - 1 && y > heights[k + 1]) k++;
+        const t = Math.round(64 * Math.min(1, Math.max(0, (y - heights[k]) / (heights[k + 1] - heights[k])))) / 64;
+        if (!shares.has(k + t)) shares.set(k + t, [joints[spine[k]], joints[spine[k + 1]], t, new Matrix4()]);
+        return shares.get(k + t);
+      }
 
       const meshes = [...finishes.values()].map(({ material, items, tile }) => {
         const positions = [], normals = [], uvs = [], index = [], skin = [], weights = [];
@@ -945,19 +958,14 @@ function bag(id, sockets, design) {
           normals.push(...attributes.normal.array);
           for (const x of attributes.uv.array) uvs.push(x / tile * (rows ? 1000 : 1));
           if (rows) {
-            // Straps bend with the spine: each row follows the two joints
-            // around its height.
             item.width = count / rows.length;
-            item.skin = rows.map(row => {
-              const heights = spine.map(name => body.joint(name).y), y = row[0].y;
-              const k = Math.max(1, heights.findIndex(h => h > y)), above = y >= heights.at(-1);
-              if (above) return [joints.spine_03, joints.spine_03, 0];
-              const t = Math.min(1, Math.max(0, (y - heights[k - 1]) / (heights[k] - heights[k - 1])));
-              return [joints[spine[k - 1]], joints[spine[k]], t];
-            });
+            item.skin = rows.map(row => along(row[0].y, item.strap.lowest));
+          } else if (item.group.joint === undefined) {
+            item.width = 1;
+            item.skin = Array.from({ length: count }, (_, i) => along(v.fromBufferAttribute(attributes.position, i).applyMatrix4(item.group.matrix).y, 'spine_01'));
           }
           for (let i = 0; i < count; i++) {
-            const [a, b, t] = rows ? item.skin[Math.floor(i / item.width)] : [item.group.joint, 0, 0];
+            const [a, b, t] = item.skin ? item.skin[Math.floor(i / item.width)] : [item.group.joint, 0, 0];
             skin.push(a, t ? b : 0, 0, 0);
             weights.push(1 - t, t, 0, 0);
           }
@@ -986,6 +994,11 @@ function bag(id, sockets, design) {
       }
       // Take the fitted shapes back through the skinning of the current pose.
       function write() {
+        for (const [a, b, t, back] of shares.values()) {
+          const [m, n] = [body.palette[a].elements, body.palette[b].elements];
+          for (let k = 0; k < 16; k++) back.elements[k] = m[k] * (1 - t) + n[k] * t;
+          back.invert();
+        }
         for (const { geometry, items } of meshes) {
           const { position, normal: normals } = geometry.attributes;
           const put = (matrix, source, from, to, start) => {
@@ -999,16 +1012,13 @@ function bag(id, sockets, design) {
           };
           for (const { strap, group, geometry: shape, rest: still, start, width, skin } of items) {
             if (!strap) {
-              put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
+              if (skin) skin.forEach(([, , , back], i) => put(blend.multiplyMatrices(back, group.matrix), still, i, i + 1, start));
+              else put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
               continue;
             }
             shade(shape, ribbonRows(strap.frames, strap.spans));
             const now = { position: shape.attributes.position.array, normal: shape.attributes.normal.array };
-            skin.forEach(([a, b, t], row) => {
-              const [m, n] = [body.palette[a].elements, body.palette[b].elements];
-              for (let k = 0; k < 16; k++) blend.elements[k] = m[k] * (1 - t) + n[k] * t;
-              put(blend.invert(), now, row * width, (row + 1) * width, start);
-            });
+            skin.forEach(([, , , back], row) => put(back, now, row * width, (row + 1) * width, start));
           }
           position.needsUpdate = normals.needsUpdate = true;
         }
@@ -1395,11 +1405,11 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
   const arch = (from, to, n) => Array.from({ length: n }, (_, i) => Math.PI * (from + (to - from) * i / (n - 1)))
     .map(a => point(-44 * Math.cos(a), -12 + 46 * Math.sin(a) ** .7, back + 13)), away = p => point(p.x * .6, p.y + 16, 0);
   yield;
-  const pack = solid('spine_03', {
+  const pack = solid(null, {
     canvas: [pouch(shell, cloth),
       pouch([pw, ph, pd + 3], { top: 28, bottom: 34, edge: 6, bulge: 3, tall: 8 }).translate(0, top, d - 3)],
     trim: [...main.tape, ...pocket.tape, cord(face(1.6, pd - 1.4), 1.9, { closed: true, sides: 6 }), cord(face(-1, 3), 1.6, { closed: true, sides: 5 }),
-      ...[-1, 1].map(k => pouch([104, h - 70, back], { top: 30, bottom: 30, edge: 5, bulge: 0, tall: 1 }).translate(k * 62, -32, 0)),
+      ...[-1, 1].map(k => pouch([104, h - 70, back], { top: 30, bottom: 30, edge: 5, bulge: 0, tall: 12, wide: 1 }).translate(k * 62, -32, 0)),
       ...[-11.5, 11.5].map(k => cord(stretch(outline(w, h, 98, 42, -.4, 14), p => p.y > -h + 66).map(p => p.setZ(back + 74 + k)), 1.5, { sides: 5 }))],
     strap: [ribbon(track(arch(0, 1, 19), away, 11, 2.6), 1)],
     leather: [...main.leather, ...pocket.leather, ribbon(track(arch(.24, .76, 13), away, 13, 6)),
@@ -1413,8 +1423,9 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
     metal: [...main.metal, ...pocket.metal],
   }, soft);
   const harness = [1, -1].map(k => ({
-    k, pad: strap('pad_strap'), run: strap('strap', 1), tail: strap('strap', 1), loose: strap('strap', 1), hemmed: strap('strap', 1), edges: [strap('edge_strap', 1), strap('edge_strap', 1)],
-    buckle: solid('spine_03', { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
+    k, pad: strap('pad_strap', 2, 'spine_01'), edges: [1, 1].map(() => strap('edge_strap', 1, 'spine_01')),
+    ...Object.fromEntries(['run', 'tail', 'loose', 'hemmed'].map(name => [name, strap('strap', 1, 'spine_01')])),
+    buckle: solid(null, { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
   }));
   yield;
   return (body, map) => {
