@@ -121,9 +121,9 @@ function column(u, v, turns, hung) {
 const past = .10;
 // How far below the hips a coat may hang, and how the room opens beside it.
 const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
-// A skirt pressed under a coat stays under it a little past its edge. Further out it
-// needs its room, or the trousers come through it.
-const pressed = { turns: 192, step: .004, edge: .012 };
+// A skirt pressed under a coat stays under it a little past its edge. A tunic does for
+// less, or it has no room there for the trousers.
+const pressed = { turns: 192, step: .004, edge: .03 };
 function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = 0, along = 3, around = 2, hung }) {
   const rows = Math.ceil((length + past) / step) + 1, all = rows * turns, room = new Float32Array(all).fill(Infinity);
   // Each point across, in front and along the limb.
@@ -575,7 +575,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       side.addScaledVector(axis, -axis.x).normalize();
       return { o, axis, side, front: new Vector3().crossVectors(axis, side), length };
     };
-    const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { ...pressed, ...open }) });
+    const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { ...pressed, ...(!round && { edge: .012 }), ...open }) });
     // Right on the middle, where a roof has no other side to leave out.
     const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5).setX(0), hips = middle.clone().setY(rest.spine_01.y + .05);
     const [left, right] = sides.map((s, i) => {
