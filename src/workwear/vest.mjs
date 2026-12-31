@@ -100,11 +100,12 @@ export function* vest({ figure, form, work, options, own }) {
     });
     const fold = form.fold - 3;
     // It comes to rest where the clothes beneath turn out onto the lap. Further down it
-    // would hang through them.
+    // would hang through them. The hem of a jacket there is no lap: it goes on over that.
+    const lies = (a, b) => body.map[clamp(Math.round(b), 0, body.rows - 1) * columns + Math.round(a) % columns];
     const rest = new Float32Array(columns).fill(body.rows);
     if (seated) for (let u = 0; u < columns; u++) if (straight(u)) for (let v = bend - 4; v < body.rows; v++) {
       const p = skin.point(u, v), [a, b, far] = body.locate(p.x, p.y, p.z, false, [0, 0, 0]);
-      if (far > body.map[clamp(Math.round(b), 0, body.rows - 1) * columns + Math.round(a) % columns] + .002) continue;
+      if (far > min(lies(a, b), lies(a, b + 6)) + .002) continue;
       rest[u] = v - 1;
       break;
     }
