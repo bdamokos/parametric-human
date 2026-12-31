@@ -75,6 +75,16 @@ test('the cane stops at a wall, a post, a tapping rail and a plinth, and so does
   }
 });
 
+test('a narrow post that two sweeps would pass on either side still stops the walker', t => {
+  // Without this somebody at 1.2 m/s walks right through the post, and at 1 m/s the chest is against it before they stand.
+  for (const [speed, side, x] of [[1.2, 'right', .05], [1, 'left', .05], [1.3, 'left', -.2]]) {
+    const obstacle = room(['post', x, 1.1, 2.75, .09, 2.2, .09]), walk = walkIn(t, obstacle, { speed, side, targetPos: { x: 0, z: 6 } });
+    assert.equal(walk.events.at(-1)?.hit.thing, 'post', `${speed} m/s, ${side}`);
+    const left = 2.705 - walk.sample(walk.duration).pelvis.z;
+    assert.ok(left > .2, `${speed} m/s, ${side}: the hips end ${left} m before the post`);
+  }
+});
+
 test('along a wall every sweep to its side ends there and the next goes back in step', t => {
   const obstacle = room(['wall', .36, 1.2, 2.5, .2, 2.4, 8]);
   const free = walkIn(t, undefined), walk = walkIn(t, obstacle);
