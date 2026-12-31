@@ -27,7 +27,7 @@ const degree = Math.PI / 180, X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0)
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
 const sign = side => side === 'left' ? 1 : -1;
-const OPTIONS = ['door', 'start', 'through', 'hand', 'close', 'speed', 'seed', 'walker'];
+const OPTIONS = ['door', 'start', 'through', 'hand', 'close', 'speed', 'seed', 'walker', 'lever'];
 // Seconds. The hand sets off for the handle before the last foot lands, and is
 // there soon after. All of these are choices, made by eye.
 const REACH = .62, LAND = .1, CLOSE = .16, LEAVE = .5, MERGE = .55;
@@ -443,7 +443,7 @@ function findPassage(human, given) {
 
 function readPassage(options) {
   checkObjectOptions(options, OPTIONS);
-  const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker } = options, door = readDoor(options.door), start = options.start ?? { distance: 2 };
+  const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker, lever } = options, door = readDoor(options.door), start = options.start ?? { distance: 2 };
   if (!['auto', 'left', 'right'].includes(wish)) throw new RangeError("Expected hand 'auto', 'left' or 'right'");
   if (close !== false && close !== 'behind') throw new RangeError("Expected close false or 'behind'");
   if (!(through >= .6 && through <= 20)) throw new RangeError('Expected through from 0.6 to 20 m');
@@ -452,10 +452,11 @@ function readPassage(options) {
   if (start.distance !== undefined && (start.x !== undefined || start.z !== undefined)) throw new TypeError('Use either start.distance or start.x and start.z');
   if (start.distance !== undefined ? !(start.distance >= .8 && start.distance <= 30) : !Number.isFinite(start.x) || !Number.isFinite(start.z)) throw new RangeError('Expected start { x, z, yaw } or { distance } from 0.8 to 30 m');
   if (start.yaw !== undefined && !Number.isFinite(start.yaw)) throw new TypeError('Expected a finite start.yaw');
-  return { through, wish, close, speed, seed, walker, door, start };
+  if (lever !== undefined && !(lever >= .26 && lever <= .6)) throw new RangeError('Expected lever from 0.26 to 0.6 m');
+  return { through, wish, close, speed, seed, walker, lever, door, start };
 }
 
-function planWith(human, { through, wish, close, speed, seed, walker, door, start }, more, other, keepHandle, spring, aside = 0) {
+function planWith(human, { through, wish, close, speed, seed, walker, lever, door, start }, more, other, keepHandle, spring, aside = 0) {
   const { skeleton } = human, { h, s } = signsOf(door);
   human.setPose({});
   const rig = rigFor(skeleton), arms = measureArms(skeleton, rig), tall = shoulderHeight(rig, arms), saved = skeleton.bones.map(lent);
@@ -665,7 +666,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, door, star
   // elbow stays bent and hangs, so the forearm rises to the leaf. With the
   // fingers turned a little inward the wrist can lay the whole palm on it.
   const handleHeight = grip.y;
-  const patches = [[.08, .26], [.14, .26], [.08, .32], [.14, .32]].map(([below, fromHinge]) => [tall - below, door.width - fromHinge]);
+  const patches = (lever ? [[.08, lever], [.14, lever], [.08, lever + .05], [.14, lever + .05]] : [[.08, .26], [.14, .26], [.08, .32], [.14, .32]]).map(([below, fromHinge]) => [tall - below, door.width - fromHinge]);
   const alignAt = limits.from + (more >= 14 ? 20 : 0);
   const fromEdge = shoulderAtHold.clone().applyMatrix4(leafIn(door, 0).multiply(leafIn(door, alignAt).invert()));
   const edge = s < 0 ? edgeHolds(door, hand, fromEdge, arms, handleHeight + .025) : null;
