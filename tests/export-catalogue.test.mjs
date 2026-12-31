@@ -25,6 +25,8 @@ for (const id of wardrobe.ids()) {
 // The pixels don't matter here, only who points at them.
 const encodeImage = () => ({ mimeType: 'image/png', bytes: new Uint8Array(4) });
 
+const moving = [...contract.targets.expression, ...contract.targets.pose];
+
 async function writeAll(base, recipe) {
   const human = assembleHuman(base, { ...recipe, level: 'film' });
   try {
@@ -32,7 +34,7 @@ async function writeAll(base, recipe) {
     for (const film of [false, true]) {
       const rig = rigFigure(human, { film });
       for (const { name, position, normal, index } of rig.parts) assert.ok(index.length && [position, normal].every(values => values.every(Number.isFinite)), name);
-      assert.ok(rig.morphs.every(name => contract.targets.expression.includes(name)), 'only expressions: ' + rig.morphs);
+      assert.ok(rig.morphs.every(name => moving.includes(name)), 'only expressions and raised arms: ' + rig.morphs);
       const glb = await writeGLB(rig, { encodeImage }), json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer, glb.byteOffset).getUint32(12, true))));
       assert.equal(json.meshes.length, rig.parts.length);
       const usdz = await writeUSDZ(rig, { encodeImage }), view = new DataView(usdz.buffer, usdz.byteOffset), start = 30 + view.getUint16(26, true) + view.getUint16(28, true);

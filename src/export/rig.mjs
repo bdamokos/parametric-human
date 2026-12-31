@@ -179,7 +179,8 @@ const largest = values => values.reduce((most, v) => Math.max(most, Math.abs(v))
  *   parts      { name, material, index, position, normal, uv, color, morphs }
  *              in the bind pose, with `skin` { joints, weights, size } or, for
  *              what is worn rigidly, a single `joint`
- *   morphs     names of the expressions, `weights` what they are now
+ *   morphs     names of the expressions and of the skin round a raised arm,
+ *              `weights` what they are now
  *   materials, textures   as describeFigure gives them
  *
  * `expressions` is a list of names, true for all or false for none.
