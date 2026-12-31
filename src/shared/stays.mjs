@@ -285,7 +285,7 @@ function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, und
   const width = rigid ? .004 : beside, close = .004, size = .02, cells = triangleCells(Float64Array.from(corners), size), limit = { least: Infinity };
   const visit = (_, spot) => { limit.least = Math.min(limit.least, Math.hypot(spot[0] - p[0], spot[1] - p[1], spot[2] - p[2])); };
   const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k])) - width - close), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])) + width + close);
-  const ids = [], shares = [], near = [], weights = [], shell = [];
+  const ids = [], shares = [], starts = [0], near = [], weights = [], shell = [];
   let p;
   for (let i = 0; i < count; i++) {
     if (!used[i]) continue;
@@ -305,7 +305,10 @@ function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, und
     ids.push(i);
     shares.push(share);
     shell.push(isCloth[i] && stayOf[i] !== n ? share : 0);
-    for (let k = 0; k < most; k++) { near.push(to[k]?.j ?? 0); weights.push((w[k] ?? 0) / sum); }
+    // What counts for less than a fiftieth is left out.
+    const kept = w.map(x => x > .02 * sum ? x : 0), whole = kept.reduce((a, b) => a + b);
+    to.forEach(({ j }, k) => { if (kept[k]) { near.push(j); weights.push(kept[k] / whole); } });
+    starts.push(near.length);
   }
   // Where the stitches start from. Whoever opened the front has put a button in its
   // place, perhaps by pulling it out of shape: the place counts, and the shape of before.
@@ -317,7 +320,7 @@ function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, und
       facing[3 * v + k] = (rigid ? hungNormals : normals)[3 * i + k];
     }
   });
-  return { ids: Uint32Array.from(ids), mine: Uint8Array.from(ids, i => +(stayOf[i] === n)), places, facing, shares: Float64Array.from(shares), shell: Float64Array.from(shell), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
+  return { ids: Uint32Array.from(ids), mine: Uint8Array.from(ids, i => +(stayOf[i] === n)), places, facing, shares: Float64Array.from(shares), shell: Float64Array.from(shell), starts: Uint32Array.from(starts), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
 }
 
 function stiffen(garment, cut, drafted, { read, blend }) {
@@ -337,13 +340,13 @@ function stiffen(garment, cut, drafted, { read, blend }) {
   const sets = meshes.map((_, m) => lists[m].filter(i => moving[starts[m] + i]));
   const points = new Float64Array(3 * count), facing = new Float64Array(3 * count), before = new Float64Array(3 * count), lit = new Float64Array(3 * count);
   const saved = sets.map(ids => ({ points: new Float32Array(3 * ids.length), normals: new Float32Array(3 * ids.length) }));
-  const frame = new Float64Array(12 * Math.max(...stays.map(s => s.centres.length))), lift = new Float64Array(frame.length / 12);
+  const frame = new Float64Array(12 * Math.max(...stays.map(s => s.centres.length))), lift = new Float64Array(frame.length / 12), ways = new Float64Array(frame.length / 4);
   const goal = new Float64Array(3 * Math.max(...stays.map(s => s.moved.ids.length))), turned = new Float64Array(goal.length), m = new Float64Array(12);
   let on = false;
 
   // How the shell around each node lies: where its middle is, and the map of the
   // pattern to it. What stands up from the cloth keeps its height.
-  function settle({ starts: from, ids, maps, frames, rigid }) {
+  function settle({ starts: from, ids, maps, mean, frames, rigid }) {
     for (let n = 0; n < from.length - 1; n++) {
       let x = 0, y = 0, z = 0;
       const f = m.fill(0);
@@ -371,46 +374,42 @@ function stiffen(garment, cut, drafted, { read, blend }) {
       const out = [p, q, r];
       if (rigid) { v[0] = q * u[2] - r * u[1]; v[1] = r * u[0] - p * u[2]; v[2] = p * u[1] - q * u[0]; }
       for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) frame[t + 3 * j + k] = u[k] * frames[o + j] + v[k] * frames[o + 3 + j] + out[k] * frames[o + 6 + j];
-      frame[t + 9] = x; frame[t + 10] = y; frame[t + 11] = z;
+      // As one map: the middle of the pattern there goes to where it is now.
+      const X = mean[3 * n], Y = mean[3 * n + 1], Z = mean[3 * n + 2];
+      frame[t + 9] = x - frame[t] * X - frame[t + 3] * Y - frame[t + 6] * Z;
+      frame[t + 10] = y - frame[t + 1] * X - frame[t + 4] * Y - frame[t + 7] * Z;
+      frame[t + 11] = z - frame[t + 2] * X - frame[t + 5] * Y - frame[t + 8] * Z;
+      ways[3 * n] = p; ways[3 * n + 1] = q; ways[3 * n + 2] = r;
       lift[n] = 0;
     }
   }
-  function lay({ mean, frames, rigid, moved: { ids, places, facing: up, shares, shell, near, weights, mine } }) {
+  function lay({ rigid, moved: { ids, places, facing: up, shares, shell, starts: from, near, weights, mine } }) {
     for (let v = 0, o = 0; v < ids.length; v++, o += 3) {
-      const i = 3 * ids[v], X = places[o], Y = places[o + 1], Z = places[o + 2], A = up[o], B = up[o + 1], C = up[o + 2];
-      let x = 0, y = 0, z = 0, a = 0, b = 0, c = 0;
-      for (let k = most * v; k < most * (v + 1); k++) {
-        const w = weights[k], n = near[k], t = 12 * n;
-        if (!w) continue;
-        const dx = X - mean[3 * n], dy = Y - mean[3 * n + 1], dz = Z - mean[3 * n + 2];
-        x += w * (frame[t] * dx + frame[t + 3] * dy + frame[t + 6] * dz + frame[t + 9]);
-        y += w * (frame[t + 1] * dx + frame[t + 4] * dy + frame[t + 7] * dz + frame[t + 10]);
-        z += w * (frame[t + 2] * dx + frame[t + 5] * dy + frame[t + 8] * dz + frame[t + 11]);
-        a += w * (frame[t] * A + frame[t + 3] * B + frame[t + 6] * C);
-        b += w * (frame[t + 1] * A + frame[t + 4] * B + frame[t + 7] * C);
-        c += w * (frame[t + 2] * A + frame[t + 5] * B + frame[t + 8] * C);
+      const X = places[o], Y = places[o + 1], Z = places[o + 2], A = up[o], B = up[o + 1], C = up[o + 2];
+      let m0 = 0, m1 = 0, m2 = 0, m3 = 0, m4 = 0, m5 = 0, m6 = 0, m7 = 0, m8 = 0, m9 = 0, m10 = 0, m11 = 0;
+      for (let k = from[v]; k < from[v + 1]; k++) {
+        const w = weights[k], t = 12 * near[k];
+        m0 += w * frame[t]; m1 += w * frame[t + 1]; m2 += w * frame[t + 2]; m3 += w * frame[t + 3];
+        m4 += w * frame[t + 4]; m5 += w * frame[t + 5]; m6 += w * frame[t + 6]; m7 += w * frame[t + 7];
+        m8 += w * frame[t + 8]; m9 += w * frame[t + 9]; m10 += w * frame[t + 10]; m11 += w * frame[t + 11];
       }
-      goal[o] = x; goal[o + 1] = y; goal[o + 2] = z;
-      const s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
+      goal[o] = m0 * X + m3 * Y + m6 * Z + m9; goal[o + 1] = m1 * X + m4 * Y + m7 * Z + m10; goal[o + 2] = m2 * X + m5 * Y + m8 * Z + m11;
+      const a = m0 * A + m3 * B + m6 * C, b = m1 * A + m4 * B + m7 * C, c = m2 * A + m5 * B + m8 * C, s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
       turned[o] = s * a; turned[o + 1] = s * b; turned[o + 2] = s * c;
+      if (rigid || !shell[v]) continue;
       // A crest of the shell lifts the piece over it.
-      if (shell[v]) for (let k = most * v; k < most * (v + 1); k++) if (weights[k]) {
-        const n = near[k], t = 12 * n, f = 9 * n;
-        let high = -give;
-        for (let j = 0; j < 3; j++) high += (points[i + j] - goal[o + j]) * (frame[t + j] * frames[f + 6] + frame[t + 3 + j] * frames[f + 7] + frame[t + 6 + j] * frames[f + 8]);
-        high *= shell[v] * Math.min(1, 3 * weights[k]);
+      const i = 3 * ids[v], x = points[i] - goal[o], y = points[i + 1] - goal[o + 1], z = points[i + 2] - goal[o + 2];
+      for (let k = from[v]; k < from[v + 1]; k++) {
+        const n = near[k], high = (x * ways[3 * n] + y * ways[3 * n + 1] + z * ways[3 * n + 2] - give) * shell[v] * Math.min(1, 3 * weights[k]);
         if (high > lift[n]) lift[n] = high;
       }
     }
     for (let v = 0, o = 0; v < ids.length; v++, o += 3) {
       const i = 3 * ids[v], share = shares[v];
       let x = goal[o], y = goal[o + 1], z = goal[o + 2];
-      if (!rigid) for (let k = most * v; k < most * (v + 1); k++) {
-        const w = weights[k] * lift[near[k]], t = 12 * near[k], f = 9 * near[k];
-        if (!w) continue;
-        x += w * (frame[t] * frames[f + 6] + frame[t + 3] * frames[f + 7] + frame[t + 6] * frames[f + 8]);
-        y += w * (frame[t + 1] * frames[f + 6] + frame[t + 4] * frames[f + 7] + frame[t + 7] * frames[f + 8]);
-        z += w * (frame[t + 2] * frames[f + 6] + frame[t + 5] * frames[f + 7] + frame[t + 8] * frames[f + 8]);
+      if (!rigid) for (let k = from[v]; k < from[v + 1]; k++) {
+        const n = near[k], w = weights[k] * lift[n];
+        x += w * ways[3 * n]; y += w * ways[3 * n + 1]; z += w * ways[3 * n + 2];
       }
       if (!mine[v]) {
         const far = Math.hypot(x - points[i], y - points[i + 1], z - points[i + 2]), room = rigid ? held : along, k = far > 1e-9 ? room * Math.tanh(far / room) / far : 1;
