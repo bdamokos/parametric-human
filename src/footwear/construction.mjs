@@ -7,6 +7,12 @@ const { cos, sin, PI } = Math;
 const { lerp, euclideanModulo, clamp, smoothstep } = MathUtils;
 const tau = 2 * PI;
 
+/** A point of an upper, the way along its row and the way out. */
+export function tangents(surface, theta, row) {
+  const p = surface(theta, row), u = surface(theta + .01, row).sub(surface(theta - .01, row)).normalize();
+  return { p, u, n: u.clone().cross(surface(theta, row + .12).sub(surface(theta, row - .12))).normalize() };
+}
+
 // A compressed furrow and the lifted leather on either side. The break
 // fans out towards the outside of the ball. A second, much broader fold
 // forms where the ankle flexes at the bottom of a boot shaft.
@@ -91,10 +97,9 @@ export function pair(body, simple) {
     }
     // Local tangent frame for details measured in metres on the upper.
     function frame([theta, row], lift) {
-      const p = surface(theta, row);
-      const u = surface(theta + .01, row).sub(surface(theta - .01, row)).normalize();
-      const n = u.clone().cross(surface(theta, row + .12).sub(surface(theta, row - .12))).normalize();
-      return { p: p.addScaledVector(n, lift), n, u };
+      const at = tangents(surface, theta, row);
+      at.p.addScaledVector(at.n, lift);
+      return at;
     }
     function panel(sample, across, up, color, lift, flip = false) {
       // Turn the cut edge back to the upper. This also closes the ends

@@ -4,7 +4,7 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { generator } from '../strands.mjs';
 import { lift, measure, trace } from './drape.mjs';
-import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, openParting, partedCover, temple, v } from './kit.mjs';
+import { average, cap, defineStyle, fringeBands, hairlineHeight, lock, meander, openParting, partedCover, temple, v } from './kit.mjs';
 import { brow } from './brow.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { bends } from './thin.mjs';
@@ -350,8 +350,7 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
         });
         // They go under locks that are still in their shade this close to the
         // roots, and take on the tone of those.
-        let mean = 0;
-        for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+        const mean = average(colors, start);
         for (let c = start; c < colors.length; c++) colors[c] *= lerp(1, 1 / mean, .8);
       }
     }

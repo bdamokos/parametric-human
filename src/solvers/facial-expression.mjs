@@ -1,6 +1,7 @@
 // Time in seconds. Plan once, then evaluate the expression, its social
 // display and any interruption before applying the camera's detail level.
 import { laughs, sampleLaugh } from './laugh.mjs';
+import { createRandom } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
 
 const channels = [
@@ -27,12 +28,7 @@ const signed = x => Math.max(-1, Math.min(1, finite(x ?? 0)));
 function randomStream(seed) {
   let bits = 2166136261;
   for (const c of String(seed)) bits = Math.imul(bits ^ c.codePointAt(0), 16777619);
-  return () => {
-    bits = (bits + 0x6d2b79f5) | 0;
-    let x = Math.imul(bits ^ bits >>> 15, bits | 1);
-    x ^= x + Math.imul(x ^ x >>> 7, x | 61);
-    return ((x ^ x >>> 14) >>> 0) / 4294967296;
-  };
+  return createRandom(bits);
 }
 
 // A cause biases the mixture. It cannot be inferred from the visible face.

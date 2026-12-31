@@ -12,10 +12,10 @@ import { finite } from './math.mjs';
 import { WHITE } from './optics/fibres.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 import { adultsOnly } from './shared/grown.mjs';
+import { generator } from './shared/random.mjs';
 import { edit } from './shared/shader-edit.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
-const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 
 // Beard and scalp take their age from the same clock. A beard holds its
 // pigment longer through the first greys and catches up in old age.

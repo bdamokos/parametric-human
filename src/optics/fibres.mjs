@@ -1,12 +1,9 @@
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
+import { generator } from '../shared/random.mjs';
 import { edit } from '../shared/shader-edit.mjs';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, sin, cos, sqrt, abs, min, max } = Math;
-
-export function randomSource(seed) {
-  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-}
 
 // A lash is a twentieth of a millimetre thick. Once that is less than a pixel,
 // draw it a pixel wide and let the skin show through in proportion, so that
@@ -48,7 +45,7 @@ const plain = [1, 1, 1];
 export function whiten(strands, tint, share, seed) {
   const own = typeof share === 'function';
   if (!own && !(share > 0)) return strands;
-  const random = randomSource(seed), ratio = [WHITE.r / max(tint.r, .002), WHITE.g / max(tint.g, .002), WHITE.b / max(tint.b, .002)];
+  const random = generator(seed), ratio = [WHITE.r / max(tint.r, .002), WHITE.g / max(tint.g, .002), WHITE.b / max(tint.b, .002)];
   for (const strand of strands) if (random() < (own ? share(strand) : share)) {
     // The shades of dark hairs are wider apart than those of white ones.
     const level = (.55 + .3 * random()) / (strand.tone ?? 1);
@@ -151,7 +148,7 @@ export const LID = .028;                   // length of a margin, near enough to
 // Wet lashes stick together in fine points of two to five, with single ones left dry between them.
 // They fan out over the round eye, so to meet they lean in by `drawn` times the way their roots are apart.
 function gather(strands) {
-  const random = randomSource(2203), root = ({ at, spread }) => at * LID + spread;
+  const random = generator(2203), root = ({ at, spread }) => at * LID + spread;
   for (let i = 0; i < strands.length;) {
     let size = random() < .3 ? 1 : 2 + Math.floor(4 * random() ** .9);
     while (strands[i + size - 1]?.row !== strands[i].row) size--;
