@@ -34,7 +34,22 @@ On an assembled figure the solver reads the sole of the shoe or bare foot the fi
 | `behind` | m | 0.22 | How far the load lies behind the hips. A load in front is negative, such as −0.22 for a baby on the chest |
 | `above` | m | 0.3 | How far it lies above the hips |
 
+For the whole change of a walk, with shorter steps, the turn of the pelvis, the shoulders and the swing of each arm, take `carriedLoad` from `parametric-human/solvers/carrying`. [Walk with a load](carrying.md) describes it for backpacks, shoulder and crossbody bags, cases, totes and boxes, and closes the hands round them.
+
 An array holds several loads. A [mood](#moods) that bends the trunk the same way shares its lean with the load: somebody tired under a pack of 30 % leans about 20°, less than the two leans added up.
+
+## Raised heels
+
+A walk follows the heels of the shoes that a figure has on: the evening pump and the block heel of the [wardrobe](wardrobe.md), and open shoes with their `heelHeight`. Plan the route once the shoes are on. `heels` sets another height in metres, from 0 to 0.13, or `{ left, right }`. `heels: 0` walks as in flat shoes. People who [pass or queue](meeting.md) follow their shoes too.
+
+| At 6 cm over a flat shoe | Measured | Figure |
+| --- | --- | --- |
+| Speed and stride | 4 to 9 % less at the same beat, [Esenyel and others 2003](https://doi.org/10.7547/87507315-93-1-27), [Tanigawa and others 2025](https://doi.org/10.1371/journal.pone.0327250) | 6 to 7 % less |
+| Knee as the foot lands, under load and in the swing | 5° and 4° more, 4.5° less, Esenyel | 3.5° and 4° more, 5° less |
+| Foot to the floor as it lands and leaves | about 20 % flatter, Tanigawa | 18 and 21 % flatter |
+| Stance | 1.3 % of the stride longer at 8 cm, [Totorean and others 2026](https://doi.org/10.3390/life16060977) | 1.5 % longer |
+
+The pelvis tips forward by up to 2° and keeps its turn on the shorter steps. The hollow of the back changes no further, as [one study](https://pubmed.ncbi.nlm.nih.gov/28407504/) found it flatter in heels and others deeper.
 
 ## Running on the level
 

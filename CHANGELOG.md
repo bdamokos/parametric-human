@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Walking and movement:
+
+- [Walk with a load](docs/carrying.md): a backpack, a bag on one shoulder or across the chest, a case or tote in one hand or in both and a box before the body each change the steps, the turn and tilt of the pelvis, the lean of the trunk, the shoulders and the swing of the arms, after published measurements. Hands close round handles and straps, and cases hang plumb and clear of the legs (`carriedLoad`, `planCarrying`, `createCarriedThing`). On stairs the elbow lifts the case over the treads, and people who [pass and queue](docs/meeting.md) walk under the bags they wear (`loads`).
+- [Raised heels](docs/walking.md#raised-heels) shorten and flatten the steps and bend the knees that land on them, by the height of the shoes that are on (`heels`).
+- A baby sits [astride a hip](docs/babies.md#in-the-arms) or in a [carrier on the back](docs/babies.md#in-a-carrier), and adults lean and step as people do with a child on the hip, on the chest or on the back (`style: 'hip'`, `place: 'back'`, `carriedLoad`).
+
 Clothes and accessories:
 
 - With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.

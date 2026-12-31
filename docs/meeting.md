@@ -75,6 +75,7 @@ const driver = describeRider(human, 'power_chair');
 | `pulls` | A case that rolls behind one `hand` and follows it like a trailer |
 | `carries` | A bag with a loop on top, in one `hand`. In a queue it stands on the floor before the feet. When the line moves, the foot that steps pushes it on. They bend down to set it down when they join and to take it up when they leave. |
 | `uses: 'stick'` | They walk with a stick in `hand`, slower, and spare the other leg |
+| `loads` | The weight of the bags they wear, as for [`carriedLoad`](carrying.md#loads): `{ as: 'backpack', share: .15 }`. They walk under it in a crowd as they do alone. Put the bag on before `measureOutline`, so that others leave room for it. |
 
 `describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and come back for the next stroke, along the rim when they are slow. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
 

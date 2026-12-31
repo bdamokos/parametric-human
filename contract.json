@@ -2160,6 +2160,16 @@
       "planCycling",
       "evaluateCycling"
     ],
+    "./solvers/carrying": [
+      "CARRIED",
+      "carriedLoad",
+      "evaluateCarrying",
+      "planCarrying"
+    ],
+    "./props/carried": [
+      "CARRIED_THINGS",
+      "createCarriedThing"
+    ],
     "./solvers/dog-walk": [
       "planDogWalk",
       "evaluateDogWalk"
