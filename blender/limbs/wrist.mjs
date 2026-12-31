@@ -39,10 +39,10 @@ export function opened(bytes) {
   }
 }
 
-// Shares of the forearm over the wrist, from 1 where it begins to 0 past the middle. They
-// change without a kink, or the inside of a bend would show a dent on both sides of the joint.
-const ROUND = .25;
-const near = u => u < .5 - ROUND ? 1 - 2 * u : u > .5 + ROUND ? 0 : (.5 + ROUND - u) ** 2 / (2 * ROUND);
+// Share of the forearm over the wrist, from 1 where it begins to 0 where it ends. The hand has
+// the same from the other side. In the middle all three carry the skin, or the inside of a
+// bend would show a dent on both sides of the joint.
+const near = u => (1 - u) ** 2;
 
 /** Skin near the wrist goes with the forearm, a joint half-way and the hand in turn. */
 function bendWrists({ json, read, append, meta }) {
