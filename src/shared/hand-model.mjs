@@ -433,8 +433,8 @@ const LIFT = .447, BEND = .209, BOTH = -.937;
 export const saddleRoll = (abduct, flex) => LIFT * abduct + BEND * flex + BOTH * abduct * flex;
 
 // How far the loose joint turns past that, either way. From a flat hand to a
-// pinch the root of the thumb then turns by 40 to 50 degrees, as reviewed in
-// BioMed Res Int 2014, doi.org/10.1155/2014/157295.
+// pinch the root of the thumb then turns by 40 to 50 degrees, as the studies say
+// that Kuo et al. 2014 quote, BioMed Res Int 157295, doi.org/10.1155/2014/157295.
 export const PLAY = 30 * DEG;
 
 /**

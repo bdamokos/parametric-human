@@ -41,7 +41,7 @@ You set where the metacarpal points with `abduct` and `flex` and how far the pad
 | Half way round, `roll` 40 | 30° | 10° |
 | Pad on the index finger, `roll` 80 | 35° | 45° |
 
-From a flat hand to a pinch the base turns by 44°. A review gives 40 to 50° (*BioMed Research International*). The knuckle turns some 10° further than the 34° that Hamann et al. measured. The pads would not face each other without it: on both bases the metacarpal is 36 mm long, about 10 mm shorter than in life.
+From a flat hand to a pinch the base turns by 44°. Earlier studies give 40 to 50° (quoted by Kuo et al.). The knuckle turns some 10° further than the 34° that Hamann et al. measured. The pads would not face each other without it: on both bases the metacarpal is 36 mm long, about 10 mm shorter than in life.
 
 A metacarpal comes 48° out of the palm at most (de Kraker et al.). As modelled it stands at 34°, and `abduct` and `flex` take it to 53 to 56° in a pinch. Handshapes stop at 20° of `abduct` and a thumb on a screen at 38°. One that goes round a bottle uses the whole range: at 44° the short metacarpal brings the knuckle 35 mm out of the palm. In life, 46 mm of bone at 48° reach 34 mm. The axes lie up to 9 mm apart and the bone slides by up to 3 mm. The figure turns the bone about one point and leaves that out.
 
@@ -262,8 +262,8 @@ A plugin that shapes the skin itself adds a generator function to `figure.reshap
 - J. J. Crisco et al. (2015), *J. Hand Surgery Am.* 40(2), 289–296, [doi:10.1016/j.jhsa.2014.10.062](https://doi.org/10.1016/j.jhsa.2014.10.062). The two axes of the thumb base from computed tomography of 44 people, and how far they lie apart.
 - A. Hollister et al. (1992), *J. Orthopaedic Research* 10(3), 454–460, [doi:10.1002/jor.1100100319](https://doi.org/10.1002/jor.1100100319). Two fixed axes of the thumb base that are neither square to each other nor to the bones.
 - M. de Kraker et al. (2009), *J. Hand Surgery Am.* 34(3), 523–530, [doi:10.1016/j.jhsa.2008.10.028](https://doi.org/10.1016/j.jhsa.2008.10.028). How far the thumb comes out of the palm.
-- J. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
-- *BioMed Research International* (2014), 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). Rotation of the thumb base in opposition.
+- N. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
+- L.-C. Kuo et al. (2014), *BioMed Research International*, 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). The thumb base while pinching, in CT scans. Its introduction quotes 40 to 50° of axial rotation from earlier studies.
 - K.-S. Lee and M.-C. Jung (2014), *Int. J. Occupational Safety and Ergonomics* 20(1), 91–101, [doi:10.1080/10803548.2014.11077038](https://doi.org/10.1080/10803548.2014.11077038). Resting angles of the fingers.
 - K.-S. Lee and M.-C. Jung (2015), *Safety and Health at Work* 6(1), 9–17, [doi:10.1016/j.shaw.2014.09.002](https://doi.org/10.1016/j.shaw.2014.09.002). Ranges of motion from seven studies.
 - B. K. Mohamed Ibrahim et al. (2024), *Indian J. Plastic Surgery* 57(4), 248–255, [doi:10.1055/s-0044-1788593](https://doi.org/10.1055/s-0044-1788593). Active range of motion of the fingers in 195 people.
