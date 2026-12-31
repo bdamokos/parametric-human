@@ -68,20 +68,20 @@ function legsFirst(m, duck) {
 }
 
 function seatFirst(m, duck) {
-  const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1, low = Math.max(0, 75 * (duck - 1));
+  const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1, low = Math.max(0, (duck - 1) / .6);
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
-    length: 5, sits: 1.2, passes: [.4, 2.7],
+    length: 5, sits: 1.2, passes: [.4, 3.6],
     pelvis: through([[0, [m.edge + .25, stand.y, hip.z + .02]], [.45, [m.edge + .19, stand.y - .1, hip.z + .02]], [1.2, [.207, hip.y + .008, Math.max(.035, hip.z - .01)]], [1.77, [.13, hip.y - .002, Math.max(.012, hip.z - .03)]], [2.13, [.011, hip.y + .002, hip.z - .08]], [2.75, [0, hip.y + .002, hip.z]], [3.2, [0, hip.y, hip.z]]]),
     // Turn the shoulders away from the rising knee. Hinge from the hips
     // through the opening, with no second fold as the foot clears the sill.
     yaw: through([[0, 84], [1.3, 83], [1.71, 72], [2.12, 42], [2.7, 12], [3.2, 0]]),
-    spine: through([[0, 4], [.55, 30], [1.23, 36 * duck], [1.9, 32 * duck], [2.27, 27 * duck], [2.56, 23], [3.3, m.back.spine]]),
-    tip: through([[0, 0], [.55, 16], [1.2, 9], [1.7, 2], [2.5, -10], [3.3, m.back.pelvis]]),
+    spine: through([[0, 4], [.55, 30], [1.23, 36 * duck], [1.9, 32 * duck], [2.27, 27 * duck], [2.56, 23], [3.3 + .3 * low, m.back.spine]]),
+    tip: through([[0, 0], [.55, 16], [1.2, 9], [1.7, 2], [2.5, -10 - 18 * low], [3.2, m.back.pelvis - 14 * low], [3.3 + .5 * low, m.back.pelvis]]),
     side: through([[0, 0], [1.2, 0], [1.75, 3], [2.6, 0], [3, 0]]),
     duck: through([[0, 0], [.5, .4], [1.2, 1], [2.2, 1], [2.9, 0]]),
-    // A tall person sits upright below the roof before leaning back, with the chin down.
-    nod: through([[0, 0], [1.2, 0], [2, low], [2.8, low], [3.3, 0]]),
+    // A tall person slumps below the roof until the back leans, with the chin down.
+    nod: through([[0, 0], [1.2, 0], [2, 45 * low], [3.3, 45 * low], [3.9, 0]]),
     // Bring in the inner foot first. The other heel trails low outside
     // until the knee turns towards the sill, then rises to cross it.
     // Its knee stays near the way that the hips face, so that the thigh keeps its shape.

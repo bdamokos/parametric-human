@@ -66,8 +66,8 @@ export function sitIn(human, options, given = {}) {
   const middle = () => at(bones.thigh_l).add(at(bones.thigh_r)).multiplyScalar(.5);
   // The head passes upright between the duck and the reclined driving
   // pose. Measure that height before sitting, including room for hair.
-  const head = bodyCapsules(human).find(c => c.part === 'head');
-  const upright = Math.max(head.a[1], head.b[1]) + head.radius + .02 - middle().y;
+  const crown = () => { const { a, b, radius } = bodyCapsules(human).find(c => c.part === 'head'); return Math.max(a[1], b[1]) + radius + .02; };
+  const upright = crown() - middle().y;
   // A root height that brings the hip joints to where they are asked for.
   const settle = () => { human.setPose(seated(driver)); const miss = middle(); driver.offset.y += driver.hip.y - miss.y; driver.offset.z += driver.hip.z - miss.z; human.setPose(seated(driver)); };
   settle(); settle();
@@ -104,6 +104,9 @@ export function sitIn(human, options, given = {}) {
     driver.bend[side] = [Math.atan2(thigh.z, -thigh.y) / degree, legs[side].kneeFlex / degree];
   }
   settle();
+  // Whose head still meets the roof on the lowest seat leans further back.
+  const high = crown() - car.roof;
+  if (high > 0 && given.back === undefined) return sitIn(human, options, { ...given, back: Math.min(16, 3 + 300 * high) });
   // The column comes out to the hands and up over the thighs.
   const { wheel } = car, arm = (rig.left.forearm.b.position.length() + rig.left.hand.b.position.length()) * scale, shoulder = at(bones.upperarm_l).add(at(bones.upperarm_r)).multiplyScalar(.5);
   if (given.rise === undefined) {

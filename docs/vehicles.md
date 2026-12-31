@@ -57,7 +57,7 @@ const low = readCar({ sill: { top: .44 }, wheel: { radius: .175 } });
 
 ## Sit at the wheel
 
-`fitCarDriver(human, car, { seat })` sets the seat height for headroom, slides the seat so the knee stays bent with the clutch down, and brings the column to the hands. It closes both hands round the rim and one over the gear knob, on the figure's own skin. Fix any of `slide`, `lift`, `back`, `reach` and `rise` in `seat` to set them yourself. Fit again after a change of clothes.
+`fitCarDriver(human, car, { seat })` sets the seat height for headroom, leans the backrest further back for a tall person whose head still meets the roof, slides the seat so the knee stays bent with the clutch down, and brings the column to the hands. It closes both hands round the rim and one over the gear knob, on the figure's own skin. Fix any of `slide`, `lift`, `back`, `reach` and `rise` in `seat` to set them yourself. Fit again after a change of clothes.
 
 `planDriving(driver, options)`:
 
