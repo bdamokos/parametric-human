@@ -5,6 +5,7 @@ import { contract } from './contract.mjs';
 import { bindGarment, fittedPositions, hideCovered, skinBlender, transferring } from './garment.mjs';
 import { shoeBend } from './footwear/bend.mjs';
 import { footwearResponse } from './footwear/response-hooks.mjs';
+import { tangents } from './footwear/construction.mjs';
 import { worldPoint } from './math.mjs';
 import { fabric } from './tailoring.mjs';
 
@@ -141,12 +142,7 @@ function* trainers(body, ankles, upper, trim) {
       const i = MathUtils.clamp(Math.floor(row), 0, rows.length - 2);
       return profile(theta, ...rows[i]).lerp(profile(theta, ...rows[i + 1]), row - i);
     }
-    function frame(theta, row) {
-      const p = surface(theta, row);
-      const u = surface(theta + .01, row).sub(surface(theta - .01, row)).normalize();
-      const n = u.clone().cross(surface(theta, row + .12).sub(surface(theta, row - .12))).normalize();
-      return { p, u, n };
-    }
+    const frame = (theta, row) => tangents(surface, theta, row);
     function raised(theta, row, height) {
       const { p, n } = frame(theta, row);
       return p.addScaledVector(n, height);
