@@ -7,6 +7,7 @@
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
 import { seatedExtras } from '../../shared/seated.mjs';
+import { styling } from '../styling-hooks.mjs';
 
 const ball = 1 / (2 * .03), blur = .0025, slots = 4, folded = .003;
 
@@ -116,6 +117,7 @@ export function comeToRest(figure, garment, belt) {
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
   const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides, sleeve), tuck = tail(garment, bones, trousers, belt, middle, sides);
+  const buttons = styling.rigidButtons?.(garment, bones, blended, shift);
   let crease;
   return function settle() {
     palette(figure, bones);
@@ -141,6 +143,7 @@ export function comeToRest(figure, garment, belt) {
     if (leans) layers[0](leans, leans * folded);
     if (folds) crease.after(folds);
     tuck(least, across);
+    buttons?.();
   };
 }
 
