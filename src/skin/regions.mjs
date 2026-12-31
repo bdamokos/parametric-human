@@ -80,7 +80,7 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
 // The nostrils of a base are shallow pits. Real ones lead on into the dark, so their insides get the shade of a deep hole.
 const intoNose = (s, y) => hypot((abs(s) - .027) / .012, (y - .4798) / .01), nostril = (s, y) => smooth(1.4, .55, intoNose(s, y));
 // Where they do lead up into the nose, the rim stays light, the skin behind it is dark and the end of the tube darker still.
-const openNostril = (s, y) => smooth(1.15, .8, intoNose(s, y)), upNose = (s, y) => smooth(.9, .55, intoNose(s, y)), OPEN = .005;
+const openNostril = (s, y) => smooth(1.25, .82, intoNose(s, y)), upNose = (s, y) => smooth(.9, .55, intoNose(s, y)), OPEN = .005;
 const HOLE = [.15, .085, .075];
 
 // Skin without a feature of its own.
