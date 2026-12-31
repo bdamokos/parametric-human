@@ -142,7 +142,8 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, r
     if (Math.max(leans(f), leans(l)) > STEEP) throw new RangeError('Expected a level floor or a gentle slope where the person lies: getting up on a stair or over a step is not covered');
   }
   // The stand: the front foot stays where it was put.
-  const stood = startPos => { const walk = planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }); evaluateLocomotionPose(skeleton, walk, 0); return { walk, startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
+  // A walk keeps how the arms hang as it is first drawn. The one to end in is a new one, so that it is not weighed on a body that lies.
+  const walkFrom = startPos => planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }), stood = startPos => { evaluateLocomotionPose(skeleton, walkFrom(startPos), 0); return { startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
   const foot = spot(knee(stays), .4 * size, k[lead] * (WIDE.knee + WIDE.foot) * size, 0), guess = stood({ x: foot[0], z: foot[2] }), stand = stood({ x: 2 * foot[0] - guess['leg_' + lead].p[0], z: 2 * foot[2] - guess['leg_' + lead].p[2] });
 
   const hipAt = Object.fromEntries(['l', 'r'].map(s => { const at = name => body.joints.find(j => j.name === name).at[0]; return [s, add(at('thigh_' + s), at('thigh_' + (s === 'l' ? 'r' : 'l')), -1).map(x => x / 2)]; }));
@@ -229,7 +230,7 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, r
     }
     return low ? place(body, arms, pose) : parts;
   };
-  return { place: over_, count, opens, times: at, stand: { position: stand.startPos, yaw }, walk: stand.walk, duration: (count - 1) / HZ, settle: at.start };
+  return { place: over_, count, opens, times: at, stand: { position: stand.startPos, yaw }, walk: walkFrom(stand.startPos), duration: (count - 1) / HZ, settle: at.start };
 }
 
 // The trunk on one even way through its keys: straight from one to the next, and then the mean over a moment.
