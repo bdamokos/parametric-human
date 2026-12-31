@@ -104,6 +104,19 @@ for (const [family, coat, top] of [['female', 'peacoat', 'breton'], ['male', 'de
   });
 }
 
+// A shirt that lay far back behind the fronts left a strip of the lining in sight beside it.
+test('someone beside the wearer sees the shirt up to the edge of an open cardigan', { skip: !folder }, async t => {
+  const figure = await dress('male', [{ id: 'cardigan', open: 1 }, 'oxford_shirt', 'chinos']), motion = createGarmentMotion(figure);
+  t.after(() => figure.dispose());
+  figure.setPose({});
+  motion.settle();
+  // On the side of the buttons the front shows its facing too.
+  for (const [turn, most] of [[25, 45], [-25, 100]]) {
+    const { lining } = sight(figure, turn);
+    assert.ok(lining < most, `from ${turn}°: ${lining.toFixed(0)} cm² of the inside of the cardigan beside the shirt`);
+  }
+});
+
 // Raised arms draw the coat up over the hips and the armholes. A top that lay too
 // close beneath it there showed in patches above the pockets and on the chest.
 for (const [family, coat, top] of [['female', 'cardigan', 'breton'], ['female', 'cardigan', 'oxford_shirt'], ['female', 'cardigan', 'camp_shirt'], ['male', 'cardigan', 'cable_sweater'], ['male', 'denim_jacket', 'magnetic_shirt']]) {
