@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
 import { attachMesh, withHardware } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
-import { plain, releaseShared, shareGeometry } from './geometry.mjs';
+import { plain, releaseShared, samePlace, shareGeometry } from './geometry.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
 // The whole body surface, also after hideCovered has left part of it out.
@@ -230,11 +230,7 @@ export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0, room } =
   if (body.attributes.uv) {
     // UV islands split the same skin vertex in glTF. Sew the pattern on
     // its geometric neighbours so a texture boundary cannot tear cloth.
-    const first = new Map(), ids = Array.from({ length: points.length / 3 }, (_, i) => {
-      const key = points[3 * i] + ',' + points[3 * i + 1] + ',' + points[3 * i + 2];
-      if (!first.has(key)) first.set(key, i);
-      return first.get(key);
-    });
+    const ids = samePlace(points, true);
     index = new BufferAttribute(index.array.map(i => ids[i]), 1);
   }
   const surface = new BufferGeometry().setAttribute('position', new BufferAttribute(points, 3)).setIndex(index);

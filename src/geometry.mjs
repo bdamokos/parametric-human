@@ -38,9 +38,9 @@ export const plain = attribute => !attribute.normalized && !attribute.isInterlea
 /** Points at the same place have the same key, whatever seam of the texture divides them. */
 export const placeKey = (at, i) => Math.round(1e6 * at[3 * i]) + ',' + Math.round(1e6 * at[3 * i + 1]) + ',' + Math.round(1e6 * at[3 * i + 2]);
 
-/** For each point the first one at the same place. */
-export function samePlace(at) {
-  const place = Int32Array.from(at, v => Math.round(1e6 * v)), same = new Uint32Array(at.length / 3), mask = 2 ** (33 - Math.clz32(same.length)) - 1;
+/** For each point the first one at the same place, to a micrometre or, when `exact`, to the last digit. */
+export function samePlace(at, exact) {
+  const place = exact ? new Int32Array(Float32Array.from(at, v => v + 0).buffer) : Int32Array.from(at, v => Math.round(1e6 * v)), same = new Uint32Array(at.length / 3), mask = 2 ** (33 - Math.clz32(same.length)) - 1;
   // A point goes into the first free slot from where its numbers send it. A free one holds 0, a taken one its point and 1.
   const slots = new Uint32Array(mask + 1);
   for (let i = 0; i < same.length; i++) {
