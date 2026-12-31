@@ -28,8 +28,9 @@ const SOLE = { ahead: .07, back: .05, across: .022, firm: .9, both: .8 };
 // How far the capture point may be from under the foot that has landed when it is over.
 export const CALM = { ahead: .04, across: .02 };
 // What a plan costs: each step, haste and delay, feet far from where the walk has them, legs that cross, a
-// stride near the longest, a foot that races, each second on one foot that slides, and what is left over.
-const COST = { step: .1, haste: .5, slow: .9, far: .9, cross: .55, stretch: 9, race: .5, left: 3, slick: 1.2 };
+// stride near the longest, a foot that races, each second on one foot that slides, what is left over, and each m/s that
+// hands or a wall have to take.
+const COST = { step: .1, haste: .5, slow: .9, far: .9, cross: .55, stretch: 9, race: .5, left: 3, slick: 1.2, leans: .12 };
 // Share of the nominal time that a step may take, tried in turn, and how far beyond the capture point it lands.
 const TIMES = [.42, .52, .64, .78, .9, 1, 1.15, 1.35], BEYOND = [.75, 1, 1.18, 1.4];
 const LONGER = [.05, .1, .16];
@@ -78,20 +79,22 @@ export function outside(p, a, b) {
 // The pressure under feet `from` the one place `to` the other pulls the capture point on for some seconds.
 // `lead` is how much faster than the walk the steps go. `push(t)` speeds the body up.
 function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) {
-  let { d, c, t } = node;
+  let { d, c, t, held = 0 } = node;
   d = [...d]; c = [...c];
   const n = Math.max(1, Math.round(seconds / TICK)), h = seconds / n, grow = Math.exp(w * h), ease = 1 - Math.exp(-w * h), more = 1 + SOLE.both * wide;
   for (let i = 0; i < n; i++) {
-    const u = wide ? shift(d.map((x, k) => to[k] + (1 + SOLE.firm) * (x - to[k])), from, to, since + (i + .5) * h, (n - i - .5) * h) : 1, a = push?.(t, d, c);
+    const u = wide ? shift(d.map((x, k) => to[k] + (1 + SOLE.firm) * (x - to[k])), from, to, since + (i + .5) * h, (n - i - .5) * h) : 1;
+    const wish = [0, 1].map(k => (1 + SOLE.firm) * (d[k] - mix(from[k], to[k], u))), soles = wish.map((x, k) => clamp(x, k ? -SOLE.across * more : -SOLE.back * more, (k ? SOLE.across : SOLE.ahead) * more)), a = push?.(t, d, c, wish.map((x, k) => x - soles[k]));
     for (const k of [0, 1]) {
-      const at = mix(from[k], to[k], u), sole = clamp((1 + SOLE.firm) * (d[k] - at), k ? -SOLE.across * more : -SOLE.back * more, (k ? SOLE.across : SOLE.ahead) * more), p = at + sole;
+      const p = mix(from[k], to[k], u) + soles[k];
       const extra = (1 - rate) * run[k] + (a ? a[k] / w : 0);
       c[k] += (d[k] - c[k]) * ease - (rate - 1) * run[k] * h * .5;
       d[k] = p + (d[k] - p) * grow + extra * (grow - 1) / w;
     }
+    if (a?.[2]) held += a[2] * h;
     t += h;
   }
-  return { d, c, t };
+  return { d, c, t, held };
 }
 
 // `d`, the capture point, and `c`, the centre of the body, are how far they are from where the walk, or somebody
@@ -100,7 +103,9 @@ function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) 
 // to it, seconds in the air and with both feet down before, and the speed of the walk. `sides(k, last)` lists whose
 // turn it is. `now` is what the leg in the air is doing: { flies, deaf, least, since, whole }, seconds until it answers and until it can
 // land, since the other one has landed, and between two landings of the walk. `legal(k, side, to)` moves a
-// landing that the floor doesn't allow, or gives null. `push(t, d, c)` is what pushes the body from outside.
+// landing that the floor doesn't allow, or gives null. `push(t, d, c, lacks)` is what pushes the body from outside, in m/s²,
+// with a third number for how much of it comes from hands and walls, and `lacks` is how much further the pressure
+// would have to be than the shoes reach.
 // For somebody who stands with the feet `wide` apart, all places are on the floor itself, a beat has no `base` or
 // `way`, and the balance is back once the body comes to rest between the feet.
 //
@@ -145,8 +150,8 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
             if (tried.has(mark)) continue; tried.add(mark);
             const left = apart ? outside(then.d, at, to) : [0, 1].map(i => then.d[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], wide = Math.hypot(...step) / (leg * reachOf(step[0], step[1])), moved = Math.hypot(to[0] - at[0], to[1] - at[1] - sign * apart) / leg;
             const speed = k || !now.whole ? Math.log(whole / usual) : Math.log(Math.max(.1, now.since + whole) / now.whole), over = Math.max(0, Math.min(CROSS.beside, normal) - sign * step[1]);
-            const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * Math.max(0, wide - .72) ** 2 + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2;
-            const made = { d: then.d, c: then.c, t: then.t, feet: { ...node.feet, [side]: to }, cost, steps: [...node.steps, { side, both, air, to, way, at: then.t }], last: side, left: off };
+            const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * Math.max(0, wide - .72) ** 2 + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2 + COST.leans * ((then.held ?? 0) - (node.held ?? 0));
+            const made = { d: then.d, c: then.c, t: then.t, held: then.held, feet: { ...node.feet, [side]: to }, cost, steps: [...node.steps, { side, both, air, to, way, at: then.t }], last: side, left: off };
             if (off <= 0) { if (!best || cost < best.cost) best = made; } else if (!best || cost < best.cost) next.push(made);
           }
         }

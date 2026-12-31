@@ -11,7 +11,10 @@ import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
 import { X, Y, Z, carryArm, face, legGeometry, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
+import { measureArms } from './push-plan.mjs';
+import { keepOff, placeHands } from './recovery-hands.mjs';
 import { HZ, planCatch } from './recovery-plan.mjs';
+import { readRoom } from './recovery-room.mjs';
 import { table } from './rolling.mjs';
 import { samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { lookAround } from './waiting.mjs';
@@ -81,10 +84,11 @@ const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')
 // `route` is the result of planFootsteps() for this skeleton. `events` happen at
 // the second `at`: { type: 'trip', way }, a toe catches, { type: 'slip', friction },
 // the next heel slides, and { type: 'push', force, seconds, height } with newtons
-// to the left (x) and ahead (z) of the walker. `person` is { mass, strength }.
+// to the left (x) and ahead (z) of the walker. `person` is { mass, strength }. `obstacles` are walls, rails and
+// furniture close by: see readRoom() in recovery-room.mjs.
 export function planBalanceRecovery(options) {
-  const { skeleton, route, events, person, seed = 0 } = options;
-  expectOptions(options, ['skeleton', 'route', 'events', 'person', 'seed'], 'option for a recovery');
+  const { skeleton, route, events, person, obstacles, seed = 0 } = options, room = readRoom(obstacles);
+  expectOptions(options, ['skeleton', 'route', 'events', 'person', 'obstacles', 'seed'], 'option for a recovery');
   if (!route?.steps?.length || !route.knots) throw new TypeError('Expected the route of somebody who walks, such as planFootsteps() returns');
   if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push, or a wait');
   grownUp(skeleton, events);
@@ -95,9 +99,9 @@ export function planBalanceRecovery(options) {
   // How this person stands at the end of the walk.
   const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
   walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
-  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || events.some(e => e.type === 'push') ? readPusher(L, person).mass : 1, balance: route.walker.balance, seed });
+  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room.length || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker.balance, seed, room, arms: room.length ? armsOf(skeleton, rig) : undefined });
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
-  const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
+  const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: found.hands.map(({ side, from, touch, leave, at, y, out, way }) => ({ side, from, touch, leave, at: { x: at[0], y: y + (route.ground?.height(at[0], at[1]) ?? 0), z: at[1] }, out: { x: out[0], z: out[1] }, way })), end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
   plan.waits = found.events.filter(e => e.quiet).flatMap(({ i, quiet }) => quiet.map((stands, k) => ({ stands, looks: events[i].looks !== false, seed: seed + i + 100 * k })));
   if (route.ground) plan.rises = climbs(plan, skeleton);
@@ -108,6 +112,12 @@ export function planBalanceRecovery(options) {
     return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...stands && { stands }, ...slid !== undefined && { slid } };
   });
   return plan;
+}
+
+// The shoulders of somebody who stands: how far each is from the middle, how high, and how long the arms are to the palm.
+function armsOf(skeleton, rig) {
+  const { half, upper, fore, links } = measureArms(skeleton, rig);
+  return { half, reach: upper + fore + .05, gives: GIVE * rig.legLength, height: rig.left.height + rig.legLength + links.reduce((sum, [y]) => sum + y, 0) };
 }
 
 // How the sole carries the ankle at a pitch: up, and ahead over its plant.
@@ -350,6 +360,7 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   }
   if (swings) for (const side of sides) throwArm(skeleton, rig, side, p.yaw, now, Object.fromEntries(['out', 'ahead', 'bend', 'held'].map(key => [key, read[side][key](time)])));
   if (swings && alarm > .02) spreadHands(skeleton, .8 * smooth((alarm - .02) / .68));
+  if (plan.room.length) { placeHands(skeleton, plan, time, p.yaw); keepOff(skeleton, plan, time, center); }
   pelvis.b.updateWorldMatrix(true, true);
   return { ...walked, ...told, feet, pelvis: center, lean: { x: lean.x / degree, z: lean.z / degree } };
 }
