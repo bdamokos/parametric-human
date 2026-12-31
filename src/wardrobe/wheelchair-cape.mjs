@@ -16,7 +16,7 @@ import { textileInSteps } from './textiles.mjs';
 
 const { abs, cos, floor, hypot, max, min, PI, sin } = Math, { lerp, smoothstep } = MathUtils;
 const cloth = { color: '#4a5a4f', trim: '#c4c9cc', weave: 'melton' };
-const around = 44, down = 22, collar = .042, thick = .0035;
+const around = 36, down = 16, collar = .042, thick = .0035;
 const angleOf = j => 2 * PI * j / around;
 
 // From the neck to the hem, for a height of 1.65 m: 40 inches in front, 25 at the back.
@@ -31,25 +31,25 @@ function* drape({ figure, own, main, trim, material }) {
   const ring = girdle(points, neck, neck.y + .035 * tall, neck.y + .065 * tall), lie = outside([top]);
   const length = Array.from({ length: around }, (_, j) => tall * drop(angleOf(j))), way = (i, j) => i ? (i - 1) / (down - 2) * length[(j + around) % around] : -collar;
   // The part on the shoulders is cut to them and goes with them. From there it hangs.
-  const yoke = j => lerp(.085, shoulder.x - neck.x - .085, sin(angleOf(j)) ** 2);
+  const yoke = j => lerp(.085, shoulder.x - neck.x - .05, sin(angleOf(j)) ** 2);
   const cut = [], held = [], out = Array.from({ length: around }, (_, j) => new Vector3(sin(angleOf(j)), 0, cos(angleOf(j))));
   // The foot of the collar runs round evenly, whatever collar is worn below.
   let feet = out.map((e, j) => { const r = ring(angleOf(j)) + .010; return lie(new Vector3(neck.x + r * e.x, neck.y + .03 * tall, neck.z + r * e.z), .008); });
   for (let pass = 0; pass < 10; pass++) feet = feet.map((p, j) => p.clone().multiplyScalar(2).add(feet[(j + 1) % around]).add(feet[(j + around - 1) % around]).multiplyScalar(.25));
   for (let j = 0; j < around; j++) {
-    const e = out[j], base = feet[j].addScaledVector(e, .004), column = [base.clone().addScaledVector(e, .006).add(new Vector3(0, collar, 0)), base];
+    const e = out[j], throat = smoothstep(cos(angleOf(j)), .3, .9), base = feet[j].addScaledVector(e, .008 + .004 * throat), column = [base.clone().addScaledVector(e, .006).add(new Vector3(0, collar, 0)), base];
     for (let i = 2; i < down; i++) {
       const s = way(i, j);
       if (s > yoke(j) && i > 2) break;
       const last = column.at(-1), step = way(i, j) - way(i - 1, j);
-      column.push(lie(last.clone().addScaledVector(e, .9 * step).add(new Vector3(0, -.45 * step, 0)), .010 + .012 * min(1, s / .1)));
+      column.push(lie(last.clone().addScaledVector(e, .9 * step).add(new Vector3(0, -.45 * step, 0)), lerp(.015 + .007 * min(1, s / .1), .010, sin(angleOf(j)) ** 2) + .010 * throat * max(0, 1 - s / .12)));
     }
     cut.push(column);
   }
   const gap = (i, j) => { const row = k => cut[(k + around) % around], r = min(i, row(j).length - 1, row(j + 1).length - 1); return row(j)[r].distanceTo(row(j + 1)[r]); };
   // Below the shoulders the pieces widen.
-  const wide = (i, j) => { const k = (j + around) % around, r = min(cut[k].length, cut[(k + 1) % around].length) - 1; return gap(i, k) + 2.3 / around * max(0, way(i, k) - way(r, k)); };
-  const sheet = looseSheet({ columns: down, rows: around, loop: true, press: .55, shear: .2, stiff: .5, apart(i, j, i2, j2) {
+  const wide = (i, j) => { const k = (j + around) % around, r = min(cut[k].length, cut[(k + 1) % around].length) - 1; return gap(i, k) + 3.3 / around * max(0, way(i, k) - way(r, k) - .04); };
+  const sheet = looseSheet({ columns: down, rows: around, loop: true, press: .3, shear: .2, stiff: .5, apart(i, j, i2, j2) {
     const step = Math.sign(j2 - j), m = (i + i2) >> 1;
     let across = 0;
     for (let k = j; k !== j2; k += step) across += wide(m, step > 0 ? k : k - 1);
@@ -64,7 +64,7 @@ function* drape({ figure, own, main, trim, material }) {
   sheet.pin(held.map(h => h.k));
   yield;
 
-  const spine = index('spine_03'), drafts = [];
+  const spine = index('spine_03'), drafts = [], next = [];
   for (const level of [0, 1]) {
     const draft = clothDraft(), many = level ? 66 : 176, rows = level ? 24 : 70, stitches = [], band = [.045, .060].map(d => 1 - d);
     const first = 1 / (down - 1), steps = [...new Set([0, .004, .5 * first, first, ...Array.from({ length: rows }, (_, i) => lerp(first, 1, (i + 1) / rows)).filter(v => !band.some(b => abs(b - v) < .006)),
@@ -104,6 +104,7 @@ function* drape({ figure, own, main, trim, material }) {
       }
     }
     draft.laid.push({ start: 0, lay: onSheet(sheet, stitches, .45) });
+    next.push(Uint32Array.from(stitches, ([i, j]) => sheet.at(min(down - 1, Math.round(i)), Math.round(j))));
     drafts.push(draft);
     yield;
   }
@@ -112,8 +113,22 @@ function* drape({ figure, own, main, trim, material }) {
   const sides = ['l', 'r'], thighs = sides.map(s => rod('thigh_' + s, 'calf_' + s, 1, .006)), legs = [...thighs, ...sides.map(s => rod('calf_' + s, 'foot_' + s))];
   // The point of a bent elbow stands out more than the arm on either side of it, and the
   // fingers need more room than their size, for the net is wide where they can reach.
-  const arms = sides.flatMap(s => [rod('upperarm_' + s, 'lowerarm_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, .1, .020), ...['index', 'middle', 'pinky'].map(f => rod('hand_' + s, f + '_01_' + s, 1.1, .010)), rod('middle_01_' + s, 'middle_02_' + s, 2.4, .045)]);
+  const hand = (from, to, end, ra, rb) => { const r = rounds.rod(from, to, end); Object.assign(r, { ra, rb }); return rounds.rods.indexOf(r); };
+  const arms = sides.flatMap(s => [rod('upperarm_' + s, 'lowerarm_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, .1, .020), ...['index', 'pinky'].map(f => hand('hand_' + s, f + '_01_' + s, 1.1, .034, .030)), hand('middle_01_' + s, 'middle_02_' + s, 1.6, .045, .084)]);
+  // At the shoulder the cloth lies on the top of the joint, not on what is as deep as the
+  // armpit, and on the way there from the neck on the muscle that goes up with the arm.
+  const above = x => { let most = 0; for (let i = 0; i < position.count; i++) if (abs(position.getX(i) - x) < .012) most = max(most, position.getY(i)); return most; }, joint = above(shoulder.x) - shoulder.y, beside = neck.x + .085 * tall;
+  sides.forEach((side, n) => {
+    const to = n ? shoulder.clone().setX(-shoulder.x) : shoulder;
+    rounds.rods[arms[n * arms.length / 2]].ra = joint - .008;
+    // From front to back it is thicker than the joint is high: a ball below its top.
+    const way = n ? -1 : 1, ball = .10, low = to.clone().setY(shoulder.y + joint - ball - .010);
+    rounds.rods.push({ bone: index('clavicle_' + side), a: low.clone().setX(way * (shoulder.x - .05)), b: low.clone().setX(way * (shoulder.x - .015)), ra: ball, rb: ball });
+    rounds.rods.push({ bone: spine, tip: index('clavicle_' + side), a: new Vector3(n ? -beside : beside, above(beside) - .055, shoulder.z), b: to, ra: .055, rb: joint - .006 });
+  });
+  const crest = [1, 2, 3, 4].map(n => rounds.rods.length - n);
   const v = [0, 0, 0], g = new Vector3(), o = new Vector3(), forth = new Vector3(), side = new Vector3(), pins = held.map(() => new Vector3());
+  const room = .020, near = rounds.nearby(down * around, room, [...legs.map(n => [n, .014, .25, .006]), ...arms.map((n, i) => [n, .020, 1, i % (arms.length / 2) > 2 ? .020 : .012]), ...crest.map(n => [n, .010, undefined, .006])]);
   // Everything below that the cloth must come over at first: spots with a size.
   function spots() {
     const list = [];
@@ -166,10 +181,13 @@ function* drape({ figure, own, main, trim, material }) {
       c.steep = min(c.steep, a.steep + .22, b.steep + .22);
       c.far = max(c.far, a.far - .15, b.far - .15);
     });
+    // Evened out, but never into what it goes over.
+    const own = columns.map(c => [c.steep, c.far]);
     for (let pass = 0; pass < 3; pass++) for (const key of ['steep', 'far']) {
       const all = columns.map(c => c[key]);
       columns.forEach((c, j) => { c[key] = .5 * all[j] + .25 * (all[(j + 1) % around] + all[(j + around - 1) % around]); });
     }
+    columns.forEach((c, j) => { c.steep = min(c.steep, own[j][0]); c.far = max(c.far, own[j][1]); });
     columns.forEach(({ last, start, e, steep, far }, j) => {
       p.copy(start);
       // Over a hand held out it stays level until it is past the fingertips.
@@ -183,12 +201,12 @@ function* drape({ figure, own, main, trim, material }) {
     // Between the thighs of a person who sits it rests on what they wear there.
     const lap = thighs.map(n => rounds.posed(n)), sat = min(...lap.map(r => 1 - smoothstep((r[3] * g.x + r[4] * g.y + r[5] * g.z) / hypot(r[3], r[4], r[5]), .35, .75)));
     // Cloth over an arm held out hangs down on both sides of it, never below it.
-    const over = arms.map(n => {
+    const over = arms.filter((n, i) => i % (arms.length / 2) < 2).map(n => {
       const [x, y, z, a, b, c] = rounds.posed(n), down = a * g.x + b * g.y + c * g.z, flat = new Vector3(a, b, c).addScaledVector(g, -down), far = flat.lengthSq(), { ra, rb } = rounds.rods[n];
       const share = smoothstep(Math.sqrt(far) / hypot(a, b, c), .6, .9);
       return share > 0 && { x, y, z, a, b, c, ra, rb, share, long: Math.sqrt(far), way: flat.clone().cross(g).normalize(), flat: flat.divideScalar(far) };
     }).filter(Boolean);
-    const beside = (P, k, before) => {
+    const hangs = (P, k, before) => {
       for (const { x, y, z, a, b, c, ra, rb, flat, way, long, share } of over) {
         const t = (P[k] - x) * flat.x + (P[k + 1] - y) * flat.y + (P[k + 2] - z) * flat.z;
         // Round at both ends.
@@ -202,12 +220,9 @@ function* drape({ figure, own, main, trim, material }) {
         P[k] += s * way.x; P[k + 1] += s * way.y; P[k + 2] += s * way.z;
       }
     };
-    // The seat of a skirt stands out more on a chair.
-    const room = lerp(.020, .036, sat), clear = (P, k, before) => {
-      rounds.trunk(P, k, room);
-      for (const n of legs) rounds.along(n, P, k, .020, before, .25);
-      for (const n of arms) rounds.along(n, P, k, .028, before, 1);
-      beside(P, k, before);
+    const clear = (P, k, before) => {
+      near.clear(P, k, before);
+      hangs(P, k, before);
       if (sat < .5) return;
       const [a, b] = lap, x = P[k] - (a[0] + b[0]) / 2, y = P[k + 1] - (a[1] + b[1]) / 2, z = P[k + 2] - (a[2] + b[2]) / 2, dx = (a[3] + b[3]) / 2, dy = (a[4] + b[4]) / 2, dz = (a[5] + b[5]) / 2;
       const t = (x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz);
@@ -217,9 +232,10 @@ function* drape({ figure, own, main, trim, material }) {
       const deep = (x - t * dx) * g.x + (y - t * dy) * g.y + (z - t * dz) * g.z + .55 * rounds.rods[thighs[0]].rb;
       if (deep > 0) { P[k] -= deep * g.x; P[k + 1] -= deep * g.y; P[k + 2] -= deep * g.z; }
     };
-    sheet.settle(g, { clear, often: 3, steps: 14, sweeps: 6, fall: .026 });
+    near.begin(P);
+    sheet.settle(g, { clear, between: near.between, often: 3, steps: 12, sweeps: 3, fall: .026 });
   }
-  const hung = yield* hungCloth({ figure, own, material, drafts, settle });
+  const hung = yield* hungCloth({ figure, own, material, drafts, settle, touch: (P, level) => { const at = next[level]; for (let n = 0; n < at.length; n++) if (sheet.free[at[n]]) near.touch(P, 3 * n, at[n]); } });
   for (const { userData } of hung.meshes) Object.assign(userData, { contact: false, overArms: true });
   return hung;
 }
