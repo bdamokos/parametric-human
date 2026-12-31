@@ -81,6 +81,9 @@ export function createFloorCloth(human, floorY, seat = null) {
     const way = yield* track(pose, duration, down, rest);
     shots = (yield* netCrew.ask({ body: { ...body.data(), seat }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
   }
+  // Points along the bones of both hands, which push down what lies over a lap.
+  const joints = seat ? ['l', 'r'].flatMap(s => [...[.4, .7].map(u => ['lowerarm_', 'hand_', u]), ['hand_', 'middle_01_', 0], ['hand_', 'middle_01_', .5], ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(f => [[f + '_01_', f + '_02_', 0], [f + '_02_', f + '_03_', 0], [f + '_02_', f + '_03_', 1], [f + '_02_', f + '_03_', 1.8]])].map(([a, b, u]) => [bone(a + s), bone(b + s), u])).filter(([a, b]) => a && b) : [];
+  const palmsNow = () => seat && Float32Array.from(joints.flatMap(([a, b, u]) => l.setFromMatrixPosition(a.matrixWorld).lerp(r.setFromMatrixPosition(b.matrixWorld), u).toArray()));
   // The poses of the way, as plain numbers.
   function* track(pose, duration, down, rest) {
     const count = Math.ceil(duration * RATE), step = duration / count, times = new Map(), poses = [], ways = [];
@@ -89,7 +92,7 @@ export function createFloorCloth(human, floorY, seat = null) {
       l.setFromMatrixPosition(left.matrixWorld); r.setFromMatrixPosition(right.matrixWorld);
       const at = new Vector3().addVectors(l, r).multiplyScalar(.5);
       l.sub(r).normalize(); up.setFromMatrixPosition(bone('spine_02').matrixWorld).sub(at).normalize(); ahead.crossVectors(l, up).normalize();
-      return { ...body.read(), frame: frame(), hips: [at, l, up, ahead].flatMap(v => v.toArray()), upright: straight };
+      return { ...body.read(), hands: palmsNow(), frame: frame(), hips: [at, l, up, ahead].flatMap(v => v.toArray()), upright: straight };
     }
     function* go(t, seconds, shot = -1) {
       if (!times.has(t)) {

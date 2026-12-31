@@ -29,6 +29,9 @@ function netWork() {
   const CAUGHT = .07, OFF = .022;
   // How far apart two layers of one net are, on a seat.
   const APART = .014, MEETS = .028, LOOK = 5;
+  // How thick a hand is round its bones, how steeply cloth goes down to one that is in
+  // it, from how far above, and how fast. A leg has to be able to hold it up.
+  const PALM = .012, DIP = 2, DEPTH = .16, SINKS = .6;
   // How often the way out of a fold is evened out in time.
   const SLIPS = 2;
 
@@ -277,13 +280,17 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
       met.count = hits;
       return met;
     }
-    return { rods, seat, skins, points, cover, skin, against,
+    // Points along the bones of both hands at the last pose, this one and the step at hand.
+    let hands = null, held = null;
+    const palms = [];
+    return { rods, seat, skins, points, cover, skin, against, palms,
       // How thick the flesh is, once it is measured.
       filled() { for (const rod of rods) { fill(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); } },
       begin() { for (const rod of rods) { rod.was.set(rod.is); rod.here.set(rod.is); rod.before.set(rod.now); rod.far = rod.now.reduce((m, r) => max(m, r), 0); } },
       // One pose, as plain numbers, and back again. The last one is then the one before.
       read: () => ({ is: Float64Array.from(rods.flatMap(({ is }) => [...is])), now: joined(rods.map(({ now }) => now)), spots: joined(skins.map(({ spots }) => spots)) }),
-      write({ is, now, spots }) {
+      write({ is, now, spots, hands: next }) {
+        held = hands ?? next; hands = next;
         rods.forEach((rod, k) => {
           rod.was.set(rod.is); rod.before.set(rod.now);
           rod.is.set(is.subarray(13 * k, 13 * k + 13)); rod.now.set(now.subarray(ALONG * ROUND * k, ALONG * ROUND * (k + 1)));
@@ -294,6 +301,7 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
       },
       // Part of the way from the last pose to this one, and how that carries what lies on it.
       move(u) {
+        for (let k = 0; k < (hands?.length ?? 0); k++) palms[k] = held[k] + (hands[k] - held[k]) * u;
         for (const rod of rods) {
           const { last, here, carry } = rod;
           last.set(here); mixed(here, rod.was, rod.is, u); mixed(rod.radius, rod.before, rod.now, u);
@@ -476,6 +484,35 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
         p[q] -= by * X; p[q + 1] -= by * Y; p[q + 2] -= by * Z;
       }
     }
+    // Hands in the lap of somebody who sits push down what lies over it.
+    function shelter(dt) {
+      const { palms: all, rods: [{ here }] } = body, x = here[0] + here[3] * here[4] / 2, z = here[2] + here[3] * here[6] / 2, sits = 1 - ease(here[1] - chair.ground(x, z, floorY), .2, .3);
+      if (!sits || !all.length) return;
+      // A hand that is in a leg pushes nothing into it.
+      const palms = [];
+      for (let q = 0; q < all.length; q += 3) {
+        const met = body.against(all[q], all[q + 1], all[q + 2], .004);
+        let leg = false;
+        for (let h = 0; h < met.count; h++) leg ||= !!met[h].leg;
+        if (!leg) palms.push(all[q], all[q + 1], all[q + 2]);
+      }
+      if (!palms.length) return;
+      let [ax, bx, az, bz] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let q = 0; q < palms.length; q += 3) { ax = min(ax, palms[q]); bx = max(bx, palms[q]); az = min(az, palms[q + 2]); bz = max(bz, palms[q + 2]); }
+      const wide = DEPTH / DIP;
+      for (let n = sewn; n < count; n++) {
+        const k = 3 * n, X = p[k], Y = p[k + 1], Z = p[k + 2];
+        if (X < ax - wide || X > bx + wide || Z < az - wide || Z > bz + wide) continue;
+        let low = Infinity;
+        for (let q = 0; q < palms.length; q += 3) {
+          const over = Y - palms[q + 1];
+          if (over < -PALM || over > DEPTH) continue;
+          low = min(low, palms[q + 1] - PALM + DIP * max(0, sqrt((X - palms[q]) ** 2 + (Z - palms[q + 2]) ** 2) - PALM));
+        }
+        // Only what lies over the lap, not what hangs beside a hand.
+        if (low < Y) p[k + 1] -= min(SINKS * dt, Y - low) * sits * ease(abs(normalAt(p, 3, n)[1]), .3, .6);
+      }
+    }
     // The floor, or a seat, holds up what lies on it: how much of a push down, along `y`,
     // it takes from the cloth at a place.
     const rests = (y, X, Y, Z) => chair ? ease(-y, .2, .4) * (Y < floorY + .05 ? 1 : chair.under(X, Y, Z)) : y < -.3 && Y < floorY + .05 ? 1 : 0;
@@ -559,7 +596,7 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
         const home = 1 - exp(-6 * upright * dt);
         if (home) for (let k = 3 * sewn; k < 3 * count; k++) p[k] += home * (hung[k] - p[k]);
         touch.fill(0);
-        if (chair) meet();
+        if (chair) { meet(); shelter(dt); }
         for (let n = 0; n < PULLS; n++) {
           straighten(n % 2);
           if (bends) unbend();
