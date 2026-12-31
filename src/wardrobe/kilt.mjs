@@ -1,12 +1,15 @@
 // The kilt: one length of tartan with a flat apron at each end and knife pleats between
 // them. It goes round the wearer's back, and the outer apron closes on the wearer's
 // right. docs/world-dress.md tells where this comes from.
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping, SRGBColorSpace } from 'three';
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
 import { library as standard } from '../library/default.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
+import { clothDraft, hungCloth } from './hung-cloth.mjs';
 import { includePatterns } from './patterns.mjs';
+import { posedPatch } from './posed-patch.mjs';
 import { skirt } from './skirt.mjs';
 import { shade } from './coat-details.mjs';
+import { textile } from './textiles.mjs';
 
 const { abs, cos, exp, max, min, PI, round, sin } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -112,36 +115,94 @@ function draft(pattern, fit, level, main) {
       return [px + 1000 * mm * thin * cos(w), top + tall * v, over + .003 + thin * sin(w), metal];
     });
     grid(level ? 10 : 20, 2, (u, v) => { const w = 2 * PI * u, s = lerp(.35, 1, v); return [px + 8 * mm * s * cos(w), top + .010 + .008 * s * sin(w), over + .0062 - .002 * v, metal]; });
-    if (pattern.sporran) pouch(grid, { mm, level, over });
+    if (pattern.sporran) chain(grid, { mm, level, over });
   }
   return { rows, columns: ordered, point, edge: shade(main, .85), details };
 }
 
 // The sporran: a leather pouch that hangs from a chain in front, a hand below the waist.
-function pouch(grid, { mm, level, over }) {
-  const top = .175, tall = .165, half = 74, hide = new Color('#3b2a20'), cols = level ? 12 : 26, rows = level ? 10 : 22;
-  const wide = v => half * (.80 + .20 * sin(PI * clamp(.12 + .8 * v, 0, 1))) * (1 - .55 * smoothstep(v, .72, 1) ** 2.2);
-  const outline = (u, v, s = 1) => [(2 * u - 1) * wide(v) * s, v * tall];
-  grid(cols, rows, (u, v) => {
-    const [x, d] = outline(u, v), across = 1 - abs(2 * u - 1) ** 5, down = min(1, 7 * v) * min(1, 5 * (1 - v));
-    return [x * mm, top + d, over - .004 + .026 * across ** .6 * max(0, down) ** .5, shade(hide, u === 0 || u === 1 || v === 0 || v === 1 ? .6 : 1)];
-  });
-  // The flap, with a stud in the middle.
-  grid(cols, rows >> 1, (u, v) => {
-    const s = 2 * u - 1, low = .088 * (1 - .32 * s * s), across = 1 - abs(s) ** 5;
-    return [s * wide(v * low / tall) * 1.01 * mm, top - .001 + low * v, over + .0265 * across ** .6 * min(1, 7 * v * low / tall + .08) ** .5 + (v === 1 ? -.001 : .0025), shade(hide, v === 1 || u === 0 || u === 1 ? .55 : 1.25)];
-  });
-  grid(12, 3, (u, v) => { const w = 2 * PI * u, r = 6 * (1 - v); return [r * mm * cos(w), top + .070 + .001 * r * sin(w), over + .0305 + .004 * sin(PI / 2 * v), metal]; });
-  // Three tassels hang over it from fine chains.
-  for (const x0 of [-34, 0, 34]) {
-    const from = .078 + (x0 ? 0 : .012);
-    grid(6, 8, (u, v) => { const w = 2 * PI * u, r = v < .2 ? 1.6 : lerp(4.5, 7, (v - .2) / .8); return [(x0 + r * cos(w)) * mm, top + from + .060 * v, over + .031 - .010 * v * (x0 ? 1.1 : .8) + .001 * r * sin(w) * .8, v < .3 && v > .1 ? metal : shade(hide, .7)]; });
-  }
-  // Chain and strap run round the hips from its two upper corners.
+// Chain and strap run round the hips from its two upper corners.
+const pouch = { top: .175, tall: .165, half: 74 };
+function chain(grid, { mm, level, over }) {
+  const { top, half } = pouch;
   for (const s of [-1, 1]) grid(level ? 10 : 26, 3, (u, v) => {
     const a = s * lerp(half * .72 * mm, PI, u), w = 2 * PI * v / 3;
     return [a, lerp(top + .006, .085, smoothstep(u, 0, .55)) + .0028 * cos(w), lerp(over, .0032, smoothstep(u, .12, .45)) + .0008 + .0016 * sin(w), u < .42 ? metal : leather];
   });
+}
+
+// The pouch itself, `[x, d, out]` in metres: across, down from its upper edge and off the kilt.
+function pouched(grid, level) {
+  const { tall, half } = pouch, mm = .001, hide = new Color('#3b2a20'), cols = level ? 12 : 26, rows = level ? 10 : 22;
+  const wide = v => half * (.80 + .20 * sin(PI * clamp(.12 + .8 * v, 0, 1))) * (1 - .55 * smoothstep(v, .72, 1) ** 2.2);
+  grid(cols, rows, (u, v) => {
+    const s = 2 * u - 1, across = 1 - abs(s) ** 5, down = min(1, 7 * v) * min(1, 5 * (1 - v));
+    return [s * wide(v) * mm, v * tall, .026 * across ** .6 * max(0, down) ** .5 - .004, shade(hide, u === 0 || u === 1 || v === 0 || v === 1 ? .6 : 1)];
+  });
+  // Its back, which shows where it stands off the lap.
+  grid(cols, rows, (u, v) => [(1 - 2 * u) * wide(v) * mm, v * tall, -.004, shade(hide, .6)]);
+  // The flap, with a stud in the middle.
+  grid(cols, rows >> 1, (u, v) => {
+    const s = 2 * u - 1, low = .088 * (1 - .32 * s * s), across = 1 - abs(s) ** 5;
+    return [s * wide(v * low / tall) * 1.01 * mm, low * v - .001, .0265 * across ** .6 * min(1, 7 * v * low / tall + .08) ** .5 + (v === 1 ? -.001 : .0025), shade(hide, v === 1 || u === 0 || u === 1 ? .55 : 1.25)];
+  });
+  grid(12, 3, (u, v) => { const w = 2 * PI * u, r = 6 * (1 - v); return [r * mm * cos(w), .070 + .001 * r * sin(w), .0305 + .004 * sin(PI / 2 * v), metal]; });
+  // Three tassels hang over it from fine chains.
+  for (const x0 of [-34, 0, 34]) {
+    const from = .078 + (x0 ? 0 : .012);
+    grid(6, 8, (u, v) => { const w = 2 * PI * u, r = v < .2 ? 1.6 : lerp(4.5, 7, (v - .2) / .8); return [(x0 + r * cos(w)) * mm, from + .060 * v, .031 - .010 * v * (x0 ? 1.1 : .8) + .001 * r * sin(w) * .8, v < .3 && v > .1 ? metal : shade(hide, .7)]; });
+  }
+}
+
+// Leather does not bend with the cloth: the pouch hangs from its upper edge, and lies as
+// a whole on what the apron lies on, in a stride or on a lap.
+function* sporran({ figure, own, skirts }) {
+  const pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis), drafts = [], x = new Vector3(), y = new Vector3(), z = new Vector3(), at = new Vector3(), v = [0, 0, 0];
+  const fronts = skirts.map(mesh => {
+    const { position } = mesh.geometry.attributes, spots = [];
+    let belt = -Infinity;
+    for (let i = 0; i < position.count; i++) belt = max(belt, position.getY(i));
+    for (let i = 0; i < position.count; i++) {
+      const d = belt - position.getY(i) - pouch.top;
+      if (position.getZ(i) > .02 && abs(position.getX(i)) < .001 * pouch.half && d > -.015 && d < pouch.tall) spots.push({ i, x: position.getX(i), d, p: new Vector3() });
+    }
+    // Three places to hold it by: the middle of the upper edge, and both sides below it.
+    const beside = (a, b, c, d) => spots.filter(s => s.x >= a && s.x <= b && s.d >= c && s.d <= d);
+    return { patch: posedPatch(mesh), spots, holds: [beside(-.045, .045, -.015, .02), beside(-.074, -.02, .06, .13), beside(.02, .074, .06, .13)] };
+  });
+  for (const level of [0, 1]) {
+    const draft = clothDraft(), points = [];
+    pouched((cols, rows, spot) => {
+      const from = draft.count, n = cols + 1;
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+        const [px, d, out, color] = spot(i / cols, j / rows);
+        draft.vertex(color, px / pitch, d / pitch, [[pelvis, 1]]);
+        points.push([px, d, out]);
+      }
+      for (let j = 1; j <= rows; j++) for (let i = 1; i <= cols; i++) { const c = from + j * n + i; draft.index.push(c - n - 1, c - 1, c, c - n - 1, c, c - n); }
+    }, level);
+    draft.laid.push({ start: 0, lay(P) { points.forEach(([a, b, c], n) => { for (const [e, k] of ['x', 'y', 'z'].entries()) P[3 * n + e] = at[k] + a * x[k] + b * y[k] + c * z[k]; }); } });
+    drafts.push(draft);
+    yield;
+  }
+  const middle = (list, to) => { to.set(0, 0, 0); for (const s of list) to.add(s.p); return to.divideScalar(list.length || 1); }, right = new Vector3(), left = new Vector3();
+  function settle(gravity, level = 0) {
+    const { patch, spots, holds } = fronts[level];
+    patch.refresh();
+    for (const s of spots) { patch.read(s.i, v, 0); s.p.set(...v); }
+    middle(holds[0], at); middle(holds[1], right); middle(holds[2], left);
+    x.subVectors(left, right).normalize();
+    y.addVectors(left, right).multiplyScalar(.5).sub(at);
+    y.addScaledVector(x, -y.dot(x)).normalize();
+    // Down, across and out: it lies on the outside of the apron.
+    z.crossVectors(y, x);
+    // Where the thighs stand out on both sides it rests on them, and the cloth gives a little.
+    let most = 0, sum = 1;
+    for (const s of spots) { const w = Math.exp(min(20, s.p.sub(at).dot(z) / .003)); sum += w; most += w * s.p.dot(z); }
+    at.addScaledVector(z, max(0, most / sum) - .001);
+  }
+  const signs = level => { const { array } = skirts[level].geometry.attributes.position, { spots } = fronts[level]; return Array.from({ length: 40 }, (_, n) => array[3 * spots[Math.floor(n / 40 * spots.length)].i + n % 3]); };
+  return yield* hungCloth({ figure, own, material: textile('sleeves', own, true, 'melton'), drafts, settle, signs });
 }
 
 // ---- The whole garment
@@ -153,13 +214,20 @@ const cuts = { true: cut(true), false: cut(false) };
 const kiltPiece = {
   ...cuts.true, options: ['color', 'second', 'trim', 'sporran', 'wear'],
   install: Object.assign(function* (context) {
-    const { figure, options: { color = cloth.color, second = cloth.second, trim = cloth.trim, sporran = true, ...options }, own } = context;
+    const { figure, options: { color = cloth.color, second = cloth.second, trim = cloth.trim, sporran: worn = true, ...options }, own } = context;
     adultsOnly(figure, 'A kilt');
-    if (typeof sporran !== 'boolean') throw new TypeError('Expected true or false for the sporran of a kilt');
-    const first = figure.lod.map(level => level.length), body = yield* cuts[sporran].install({ ...context, options: { cut: 'straight', ...options } });
+    if (typeof worn !== 'boolean') throw new TypeError('Expected true or false for the sporran of a kilt');
+    const first = figure.lod.map(level => level.length), body = yield* cuts[worn].install({ ...context, options: { cut: 'straight', ...options } });
     const dyes = { ground: new Color(color), second: new Color(second), line: new Color(trim), dark: new Color('#15181c'), white: new Color('#ffffff') }, map = tartan(own, dyes);
     for (const [n, level] of figure.lod.entries()) for (const { material } of level.slice(first[n])) if (material.name === 'Garment_bottom') material.map = map;
-    return body;
+    if (!worn) return body;
+    const hung = yield* sporran({ figure, own, skirts: figure.lod.slice(0, 2).map((level, n) => level.slice(first[n]).find(m => m.material.name === 'Garment_bottom')) }), { sleeves } = body;
+    return { ...body, sleeves: {
+      * hang(level) { yield* sleeves?.hang(level) ?? []; yield; hung.hang(level); },
+      over: level => hung.hang(level),
+      release(level) { hung.release(level); sleeves?.release(level); },
+      * ahead(level) { yield* sleeves?.ahead?.(level) ?? []; },
+    } };
   }, { dye: cloth.color }),
 };
 
