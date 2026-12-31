@@ -74,13 +74,13 @@ const { pose } = planLounging(human, {
 });
 ```
 
-The hips slide forward, the pelvis rolls back and the shoulders rest on the backrest. `root` is the middle of the line where the seat meets the backrest. `seat` is the height of the seat with nobody on it, and the figure sinks into it by `give`: your cushion has to give way there. `height` is that of the backrest above the seat.
+The hips slide forward, the pelvis rolls back, the back rounds and the shoulders rest on the backrest. `root` is the middle of the line where the seat meets the backrest. `seat` is the height of the seat with nobody on it, and the figure sinks into it by `give`: your cushion has to give way there. `height` is that of the backrest above the seat.
 
 | `legs` | |
 | --- | --- |
 | `stretched` | Both out in front on their heels |
 | `ankles` | One ankle in front of the other. Throws a `RangeError` where the seat is too high for short legs to slope |
-| `ankle_over_knee` | As above |
+| `ankle_over_knee`, `knee_over_knee` | As above |
 | `bent` | Both soles on the floor |
 
 | `arms` | |
@@ -89,8 +89,11 @@ The hips slide forward, the pelvis rolls back and the shoulders rest on the back
 | `armrest` | One hand on `sofa.armrests`, `{ left: [x, y, z], right }` |
 | `belly` | Hands folded on the belly |
 | `thighs` | One on each thigh |
+| `pockets` | Both hands in the outermost [pockets](solvers.md#hands-in-pockets), such as the pouch of a hoodie |
+| `hooked` | Both thumbs in the waistband or the front pockets |
+| `behind_head` | Both palms on the back of the head, the elbows out |
 
-What you leave out comes from the seed. `side` picks the arm on the backrest or the armrest, and the leg on top. `look: 'down'` bends the head to something in the hands.
+What you leave out comes from the seed, which never picks `knee_over_knee`, `pockets`, `hooked` or `behind_head`. `side` picks the arm on the backrest or the armrest, and the leg on top. `look: 'down'` bends the head to something in the hands.
 
 ## Where the numbers come from
 
