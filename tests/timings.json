@@ -4561,7 +4561,7 @@
  },
  "tests/workwear.test.mjs": {
   "seconds": 444,
-  "memory": 2440,
+  "memory": 2541,
   "slow": {
    "the layers follow a pose, use the attributes of a garment alone and leave no trace": 19,
    "the options change the piece, and wrong ones throw": 5.2,
