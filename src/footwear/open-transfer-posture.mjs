@@ -5,6 +5,7 @@ import { Y, rotation } from '../shared/limb-rig.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { seatBottom } from '../shared/seat-contact.mjs';
 import { pitch, seated } from './open-motion.mjs';
+import { MOST } from './open-stance.mjs';
 
 const { smoothstep } = MathUtils;
 const sign = side => side === 'left' ? 1 : -1;
@@ -20,7 +21,7 @@ function kneeBottom(mesh, knee, length) {
   return low;
 }
 
-function stepBack(leg, start, end, heading, weight, { rearLast, rearFrame, supportOf, floorY }) {
+function stepBack(leg, start, end, heading, weight, { rearLast, rearFrame, supportOf, bendSole, floorY }) {
   // Lift the foot clear first. Set the toes down before the knee arrives,
   // keeping them still during the last part of the descent.
   const step = smoothstep(weight, 0, .82), swing = 4 * step * (1 - step);
@@ -28,13 +29,13 @@ function stepBack(leg, start, end, heading, weight, { rearLast, rearFrame, suppo
   const ankle = start.ankle.clone().lerp(end, step);
   const turn = start.heading.clone().slerp(heading, step);
   const support = swing ? 0 : 1;
-  const heelLift = 1.56, angle = heelLift * step;
   if (rearFrame) {
-    // A rigid sole rolls onto its own toe. Recover the ankle in that shoe's
-    // frame, including the offset of a raised heel, before placing the pair.
-    const { shoe, q, origin } = rearFrame;
-    q.slerp(heading.clone().multiply(pitch(heelLift)), step);
-    const target = seated(rearLast, shoe.bed, new Vector3(), q, 0, 0, support);
+    // The sole bends as far as it can, with its front flat on the floor. Recover the ankle in
+    // that shoe's frame, including the offset of a raised heel, before placing the pair.
+    const { shoe, q, origin } = rearFrame, flex = MOST * step;
+    q.slerp(heading.clone().multiply(pitch(MOST)), step);
+    rearFrame.bend = bendSole(shoe, flex);
+    const target = seated(rearLast, shoe.bed, new Vector3(), q, 0, 0, support, flex);
     origin.copy(ankle).sub(target.ankle);
     origin.y = level - supportOf(shoe.model, q, false);
     target.ankle.add(origin);
@@ -43,7 +44,7 @@ function stepBack(leg, start, end, heading, weight, { rearLast, rearFrame, suppo
   }
   // Bare toes can extend at the ball. The calibrated sole follows the
   // moving contact from the metatarsal heads towards the toe pads.
-  const toeBend = 1.18, bend = toeBend * step;
+  const heelLift = 1.56, angle = heelLift * step, toeBend = 1.18, bend = toeBend * step;
   const foot = start.foot.clone().slerp(heading.clone().multiply(pitch(heelLift)), step);
   const toe = start.toe.clone().slerp(heading.clone().multiply(pitch(heelLift - toeBend)), step);
   const height = leg.sole?.(-angle, bend).height ?? rearLast.ankle.y;

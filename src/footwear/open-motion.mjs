@@ -52,17 +52,22 @@ export function profile(last, { soleHeight, heelHeight }) {
 
 // Reuse the live limb lengths and contract bone frames. Route both knees
 // around their original bending plane while the pelvis takes up the height.
-function aimLeg(leg, target, hip, heading) {
+// A straight leg follows the foot. One that is `bent` keeps the plane of its
+// knee and turns no further than it has to.
+function aimLeg(leg, target, hip, heading, { bent, ...was }) {
   const span = target.ankle.clone().sub(hip), d = Math.max(1e-6, span.length());
   const axis = span.divideScalar(d), pole = Z.clone().applyQuaternion(heading).projectOnPlane(axis).normalize();
+  if (bent) pole.lerp(was.knee.clone().sub(was.hip).projectOnPlane(axis).normalize(), bent).normalize();
   const along = (d * d + leg.a ** 2 - leg.b ** 2) / (2 * d);
   const knee = hip.clone().addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(Math.max(0, leg.a ** 2 - along ** 2)));
-  const aim = (link, from, to) => {
-    const direction = to.clone().sub(from).normalize().applyQuaternion(heading.clone().invert());
-    setWorld(link, heading.clone().multiply(new Quaternion().setFromUnitVectors(down, direction)));
+  const aim = (link, from, to, old) => {
+    const way = to.clone().sub(from).normalize(), direction = way.clone().applyQuaternion(heading.clone().invert());
+    const frame = heading.clone().multiply(new Quaternion().setFromUnitVectors(down, direction));
+    if (bent) frame.slerp(new Quaternion().setFromUnitVectors(down.clone().applyQuaternion(old), way).multiply(old), bent);
+    setWorld(link, frame);
   };
-  aim(leg.hip, hip, knee);
-  aim(leg.knee, knee, target.ankle);
+  aim(leg.hip, hip, knee, was.thigh);
+  aim(leg.knee, knee, target.ankle, was.shin);
   setWorld(leg.foot, target.foot);
   setWorld(leg.toe, target.toe);
   return knee;
@@ -76,16 +81,16 @@ export function baseline(rig) {
     const ahead = Z.clone().applyQuaternion(foot);
     const yaw = Math.atan2(ahead.x, ahead.z);
     const heading = rotation(Y, yaw);
-    legs[side] = { hip: worldAt(leg.hip.b), ankle: worldAt(leg.foot.b), foot, toe: frameOf(leg.toe), heading };
+    legs[side] = { hip: worldAt(leg.hip.b), knee: worldAt(leg.knee.b), thigh: frameOf(leg.hip), shin: frameOf(leg.knee), bent: 0, ankle: worldAt(leg.foot.b), foot, toe: frameOf(leg.toe), heading };
   }
   return { pelvis, from, turn, legs };
 }
 
 export function solveLegs(rig, base, targets, weightShift) {
-  const { from, pelvis, posture } = base;
+  const { from, pelvis, posture, still = 0 } = base;
   // Fade out the original stance as the knee or seat takes the load.
   // Retain insole corrections, but don't lift the hips with the rear step.
-  const { stance = targets, standing = 1 } = posture ?? {};
+  const { stance = targets, standing = 1 - still } = posture ?? {};
   const [left, right] = sides.map(side => targets[side].ankle.y - base.legs[side].ankle.y - (targets[side].stepRise ?? 0));
   const balance = from.clone().add(weightShift);
   const weight = stance.left.support / Math.max(1e-6, stance.left.support + stance.right.support);
@@ -111,7 +116,7 @@ export function solveLegs(rig, base, targets, weightShift) {
     setWorld(rig.pelvis, q);
     for (const side of sides) {
       const target = targets[side], hip = shifts[side].clone().add(balance);
-      target.knee = aimLeg(rig[side], target, hip, target.heading);
+      target.knee = aimLeg(rig[side], target, hip, target.heading, base.legs[side]);
     }
     pelvis.updateWorldMatrix(true, true);
     if (!posture?.adjust) break;

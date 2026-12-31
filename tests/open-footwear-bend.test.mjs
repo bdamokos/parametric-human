@@ -1,11 +1,12 @@
-// Open shoes on a raised heel.
+// Open shoes on a raised heel, and on people who kneel or sit.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Group, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, planFootsteps, planSitting } from 'parametric-human/solvers';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { firstCrossing } from './support/clearance.mjs';
@@ -46,6 +47,8 @@ test('open shoes bend at the ball and stay flat on the floor under the toes of a
         assert.ok(high < .003, `${family}, ${style} on tiptoe: the front of the ${shoe.side} sole is ${(1e3 * high).toFixed(1)} mm up`);
       }
       assert.ok(feet.left.ankle.y > .13, `${family}, ${style}: the heel is up`);
+      // The bones push the skin under the ball out of a bent foot, which held the rest of the foot 7 mm above the insole.
+      assert.ok(feet.left.heelGap < .005, `${family}, ${style} on tiptoe: the foot hovers ${(1e3 * feet.left.heelGap).toFixed(1)} mm above the insole`);
       const hit = firstCrossing([skin], uppers);
       assert.ok(!hit, `${family}, ${style} on tiptoe: ${hit?.meshB.name} cuts the skin`);
       // The front of a sole that carries somebody doesn't slide while the heel goes up behind it.
@@ -60,4 +63,52 @@ test('open shoes bend at the ball and stay flat on the floor under the toes of a
       shoes.forEach(controller.remove);
     }
   }
+});
+
+// Fault: the sandals and mules of whoever knelt or sat lifted the whole body as if it stood on them. The knee hung 30 to
+// 60 mm above the floor, people on a chair rose off it, and a shoe in the air under crossed legs was turned upright.
+test('open shoes leave a knee on the floor and a sitter on the seat', { skip }, async t => {
+  const figure = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { family: 'female', level: 'live', feet: {}, wardrobe: ['basic_top', 'bermuda_shorts'], pose: { surfaceY: 0 } });
+  const scene = new Group(), p = new Vector3();
+  scene.add(figure.root);
+  const controller = createFootwear(figure, { parent: scene }), skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { position } = skin.geometry.attributes;
+  t.after(() => { controller.dispose(); figure.dispose(); });
+  const knees = ['left', 'right'].map(side => [...new Set(skin.geometry.index.array)].filter(i => (position.getX(i) > 0) === (side === 'left') && Math.abs(position.getX(i)) < .35 && position.getY(i) > .38 && position.getY(i) < .6));
+  const low = (side = 0) => Math.min(...knees[side].map(i => skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).y));
+  const at = name => figure.bones[name].getWorldPosition(new Vector3());
+  const poses = {
+    'on one knee': () => { const floor = createFloorPosture(figure, { posture: 'one_knee', side: 'right' }); floor.pose(); floor.dispose(); },
+    'on a chair': () => figure.setPose(planSitting(figure, { seat: .45, legs: 'knee_over_knee', cross: 'left' }).pose),
+    'cross-legged': () => { const floor = createFloorPosture(figure, { posture: 'cross_legged' }); floor.pose(); floor.dispose(); },
+  };
+  for (const [name, pose] of Object.entries(poses)) {
+    figure.setPose({ surfaceY: 0 });
+    pose();
+    figure.root.updateMatrixWorld(true);
+    const before = { knee: low(), hips: at('pelvis'), foot: at('foot_l') };
+    for (const style of ['sandal', 'mule']) {
+      const shoes = ['left', 'right'].map(side => controller.makeShoe(style, side));
+      shoes.forEach(shoe => controller.wear(shoe));
+      const { feet } = controller.update();
+      figure.root.updateMatrixWorld(true);
+      const rise = at('pelvis').y - before.hips.y, lifted = low() - before.knee, moved = at('foot_l').distanceTo(before.foot);
+      assert.ok(Math.abs(lifted) < .008, `${name} in ${style}s: the left knee goes ${(1e3 * lifted).toFixed(1)} mm up`);
+      if (name === 'on one knee') assert.ok(feet.left.heelGap < .005, `${name} in ${style}s: the foot hovers ${(1e3 * feet.left.heelGap).toFixed(1)} mm above the insole`);
+      else {
+        assert.ok(Math.abs(rise) < .001, `${name} in ${style}s: the hips go ${(1e3 * rise).toFixed(1)} mm up`);
+        assert.ok(moved < .015, `${name} in ${style}s: the foot in the air moves ${(1e3 * moved).toFixed(1)} mm`);
+      }
+      shoes.forEach(controller.remove);
+      controller.update();
+    }
+  }
+  // Fault: whoever knelt to buckle one sandal stood on the tip of the other, straight up behind them.
+  figure.setPose({ surfaceY: 0 });
+  const [left, right] = ['left', 'right'].map(side => controller.makeShoe('sandal', side));
+  controller.wear(right);
+  controller.setDown(left, { position: at('foot_l').add(new Vector3(.012, 0, .2)).setY(0) });
+  const transfer = controller.planTransfer(left), { buckle } = controller.update({ transfer, time: .72 * transfer.duration }), { high } = front(right);
+  assert.ok(buckle?.reached, 'both hands are at the buckle');
+  assert.ok(high < .003, `kneeling to buckle a sandal: the front of the other sole is ${(1e3 * high).toFixed(1)} mm up`);
+  assert.ok(low(1) < .02, `kneeling to buckle a sandal: the knee is ${(1e3 * low(1)).toFixed(1)} mm up`);
 });

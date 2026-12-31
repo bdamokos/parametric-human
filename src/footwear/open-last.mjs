@@ -4,6 +4,7 @@ import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
 import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { runs, upload } from '../shared/upload.mjs';
+import { bends, skinBend } from './open-bend.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -39,7 +40,7 @@ function outside(hull, x, y, dx, dy, pad) {
   return Number.isFinite(radius) ? Math.max(0, radius) : pad;
 }
 
-const p = new Vector3();
+const p = new Vector3(), q = new Vector3(), X = new Vector3(1, 0, 0);
 function bindPoint(mesh, i, into) {
   return Mesh.prototype.getVertexPosition.call(mesh, i, into).applyMatrix4(mesh.bindMatrix);
 }
@@ -503,9 +504,12 @@ export function skinFit(figure, lasts) {
       vertices.push({ i, side, x, y, z });
     }
     const round = mesh === skinMesh([mesh]) ? heelRelief(source, vertices, [left, right]) : [];
-    const changes = [];
+    const changes = [], { skinIndex, skinWeight } = source.attributes, toes = mesh.skeleton.bones.map(({ name }) => name.startsWith('ball_'));
     for (const { i, side, x, y, z } of vertices) {
       const last = side ? right : left;
+      let toe = 0;
+      for (let k = 0; k < skinIndex.itemSize; k++) if (toes[skinIndex.getComponent(i, k)]) toe += skinWeight.getComponent(i, k);
+      const bent = bends(last, z, toe > .995 ? 1 : toe) ? { y, z, toe } : null;
       const t = z / last.length, forward = smoothstep(t, .44, .91) * (1 - smoothstep(y, .038, .09));
       const calf = smoothstep(y - last.ankle.y, .015, .118) * (1 - smoothstep(y - last.ankle.y, .118, .15));
       const tendon = (1 - smoothstep(Math.abs(x - last.ankle.x), .005, .020))
@@ -513,9 +517,9 @@ export function skinFit(figure, lasts) {
         * smoothstep(y - last.ankle.y, -.012, .037) * (1 - smoothstep(y - last.ankle.y, .045, .12));
       const centre = lerp(last.ankle.x, last.joint.x, smoothstep(t, .45, .8));
       const heel = round[i]?.weight ? round[i] : null;
-      if (forward || calf || tendon || heel) changes.push({ i, side, dx: (centre - x) * .075 * forward / last.scale,
+      if (forward || calf || tendon || heel || bent) changes.push({ i, side, dx: (centre - x) * .075 * forward / last.scale,
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
-        tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
+        tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel, bent });
     }
     const copy = { geometry, changes, ranges: runs(changes.map(({ i }) => i), 200) };
     copy.layer = mountGeometry(mesh, geometry, source, (active, below) => {
@@ -534,13 +538,20 @@ export function skinFit(figure, lasts) {
   function drawShape(copy, active, below = []) {
     const { layer: { source }, geometry, changes } = copy, { position, normal } = geometry.attributes, ranges = [...copy.ranges, ...below];
     copyShape(geometry, source, ranges);
-    if (active) for (const { i, side, dx, dy, calf, tendon, forward, heel } of changes) {
+    const lasts = [left, right], folds = lasts.map((last, side) => skinBend(last, past[side + 4] ?? 0));
+    if (active) for (const { i, side, dx, dy, calf, tendon, forward, heel, bent } of changes) {
       const f = past[side], t = past[side + 2];
       position.setXYZ(i, position.getX(i) + f * dx + t * calf + (heel?.delta.x ?? 0),
         position.getY(i) + f * dy + (heel?.delta.y ?? 0), position.getZ(i) + t * tendon + (heel?.delta.z ?? 0));
       p.fromBufferAttribute(normal, i);
       if (heel) p.add(heel.normal).sub(heel.axis);
       p.set(p.x / (1 - .075 * f * forward), p.y / (1 - .055 * f * forward), p.z).normalize();
+      if (bent && folds[side]) {
+        const { scale } = lasts[side], turn = folds[side](q.set(0, bent.y, bent.z), bent.toe);
+        position.setY(i, position.getY(i) + (q.y - bent.y) / scale);
+        position.setZ(i, position.getZ(i) + (q.z - bent.z) / scale);
+        p.applyAxisAngle(X, -turn);
+      }
       normal.setXYZ(i, p.x, p.y, p.z);
     }
     upload(position, ranges);
@@ -548,8 +559,8 @@ export function skinFit(figure, lasts) {
     copy.versions = versions(copy);
   }
 
-  function apply(fit, tension) {
-    const next = [fit.left, fit.right, tension.left, tension.right];
+  function apply(fit, tension, bend) {
+    const next = [fit.left, fit.right, tension.left, tension.right, bend.left, bend.right];
     const sameFit = next.every((v, i) => v === past[i]);
     past = next;
     for (const mesh of meshList) {
