@@ -85,7 +85,7 @@ function riding(garment, sides, axis) {
   // What is sewn on top keeps clear of the ridges between its own points.
   for (const { name, start, count } of parts) if (/patch|flap|stitch|button/.test(name)) for (let k = start; k < start + count; k++) onto[index[k]] = 1;
   return Object.values(sides).map(({ side, sign, shoulder, elbow, upper, lower, length }) => {
-    const ids = [], lift = [], fold = [], sleeve = [], slide = [], away = [], pit = [], apart = [];
+    const ids = [], lift = [], fold = [], sleeve = [], slide = [], away = [], pit = [], apart = [], shared = [];
     for (let i = 0; i < seam.length; i++) {
       const s = seam[i] * 1e-4, own = rest[3 * i] * sign, y = rest[3 * i + 1], below = shoulder.y - y;
       // Front and back part in the armpit, or they would pass through each other.
@@ -94,7 +94,7 @@ function riding(garment, sides, axis) {
       if (s < 0) {
         const across = 1 - smoothstep(own, -.16, .15), hold = .25 + .67 * smoothstep(y, shoulder.y - .40, shoulder.y - .20);
         const part = smoothstep(below, -.09, .28) * (1 - across * hold) * (1 - smoothstep(s, -.32, .02));
-        if (part > .002) { ids.push(i); lift.push(part); fold.push(drawn(rest[3 * i], y, rest[3 * i + 2] - axis, shoulder.y - .08, sign) * (1 - smoothstep(s, -.05, 0)) + .14 * onto[i] * part); }
+        if (part > .002) { ids.push(i); lift.push(part); shared.push(1 - smoothstep(own, 0, .16)); fold.push(drawn(rest[3 * i], y, rest[3 * i + 2] - axis, shoulder.y - .08, sign) * (1 - smoothstep(s, -.05, 0)) + .14 * onto[i] * part); }
       } else if (own > 0) {
         const part = smoothstep(s, from, to);
         if (part <= 0) continue;
@@ -104,7 +104,7 @@ function riding(garment, sides, axis) {
         away.push(...[0, 1, 2].map(c => -upper.getComponent(c) * (1 - bent) - lower.getComponent(c) * bent));
       }
     }
-    return { side, upper, length, ids: Uint32Array.from(ids), lift: Float32Array.from(lift), fold: Float32Array.from(fold), sleeve: Uint32Array.from(sleeve), slide: Float32Array.from(slide), away: Float32Array.from(away), pit: Uint32Array.from(pit), apart: Float32Array.from(apart) };
+    return { side, upper, length, ids: Uint32Array.from(ids), lift: Float32Array.from(lift), shared: Float32Array.from(shared), fold: Float32Array.from(fold), sleeve: Uint32Array.from(sleeve), slide: Float32Array.from(slide), away: Float32Array.from(away), pit: Uint32Array.from(pit), apart: Float32Array.from(apart) };
   });
 }
 
@@ -213,10 +213,11 @@ export function* steps(figure, garment) {
       if (folded || max(...up) > 1e-4) {
         total.fill(0);
         height.fill(0);
-        for (const [j, { ids, lift: part, fold: ridge, sleeve, slide: share, away, pit, apart }] of arms.entries()) {
+        for (const [j, { ids, lift: part, shared, fold: ridge, sleeve, slide: share, away, pit, apart }] of arms.entries()) {
           if (up[j] <= 1e-4) continue;
-          const tight = pull[long] * (1 - (1 - up[j]) ** 3);
-          for (let k = 0; k < ids.length; k++) { const i = ids[k], more = part[k] * up[j]; total[i] += more - total[i] * more; height[i] += tight * ridge[k]; }
+          // Between two raised arms the cloth is drawn both ways, and no fold crosses it.
+          const other = up[1 - j], tight = pull[long] * (1 - (1 - up[j]) ** 3);
+          for (let k = 0; k < ids.length; k++) { const i = ids[k], more = part[k] * up[j]; total[i] += more - total[i] * more; height[i] += tight * ridge[k] * (1 - other * shared[k]); }
           const wider = gusset * up[j];
           for (let k = 0; k < pit.length; k++) p[3 * pit[k] + 2] += wider * apart[k];
           const back = slide * (1 - (1 - up[j]) ** 2);
