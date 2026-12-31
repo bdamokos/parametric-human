@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Box3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { walking } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps, planSitting } from 'parametric-human/solvers';
+import { planSitting } from 'parametric-human/solvers';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerCultural } from 'parametric-human/wardrobe/cultural';
 import { eye } from './support/eye.mjs';
 import { release } from './support/release.mjs';
@@ -37,20 +39,19 @@ test('a coat lies over the skirt of the tunic', { skip: !folder }, async () => {
     standing: figure => figure.setPose({}), seated: figure => figure.setPose(planSitting(figure, { seat: .45, seed: 3 }).pose),
     'arms up': figure => figure.setPose({ joints: { shoulder_l: { raise: 165 }, shoulder_r: { raise: 165 } } }),
     walking(figure) {
-      figure.setPose({});
-      const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 6 } });
-      evaluateLocomotionPose(figure.skeleton, plan, plan.duration / 2);
-      figure.root.updateMatrixWorld(true);
-      figure.followJoints();
+      const walk = walking(figure);
+      walk.begin();
+      walk.pose(.3 * walk.duration);
     },
   };
   for (const family of ['female', 'male']) {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     for (const coat of ['blazer', 'peacoat']) {
-      const figure = assembleHuman(base, { level: 'live', wardrobe: ['kurta', 'shalwar', coat] });
+      const figure = assembleHuman(base, { level: 'live', wardrobe: ['kurta', 'shalwar', coat] }), motion = createGarmentMotion(figure);
       for (const [name, pose] of Object.entries(poses)) for (const level of [0, 1]) {
         figure.setLOD(level);
         pose(figure);
+        motion.settle();
         figure.root.updateMatrixWorld(true);
         const over = worn(figure, 'outerwear', level), under = worn(figure, 'top', level);
         for (const from of [[0, .1, 1], [0, .1, -1], [1, .1, .2]]) {
