@@ -128,7 +128,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
     const heights = [a, b, c].map(i => leg.level(p.fromArray(points, 3 * i)));
     const low = Math.min(...heights), high = Math.max(...heights);
     if (low >= leg.top || high <= leg.hem || onArm(a) || onArm(b) || onArm(c)) continue;
-    if (!shown(a, b, c, high < leg.ankle.y + .072)) { covered = true; continue; }
+    if (!shown(a, b, c, high < leg.ankle.y + .072, low)) { covered = true; continue; }
     const ids = [a, b, c];
     for (let j = 1; j < leg.rows.length; j++) {
       const from = leg.rows[j - 1], to = leg.rows[j];
@@ -182,6 +182,9 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
   } };
 }
 
+// How far down from the waist a skirt is sewn to the hips.
+const YOKE = .12;
+
 // How far the skin at the edge of what clothes cover is drawn in under them.
 function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
   if (!fullPosition || fullPosition === position) return null;
@@ -196,8 +199,9 @@ function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
 
 export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent }) {
   const { geometry } = body, fitted = fittedPositions(body);
-  // Skirts stand off the legs, and show more of them on a seat and on the floor.
-  const clad = bottoms.some(({ userData }) => !userData.hangs);
+  // Skirts stand off the legs, and show more of them on a seat and on the floor. Only their yoke lies on the hips,
+  // where nobody ever looks in.
+  const clad = bottoms.some(({ userData }) => !userData.hangs), yoke = bottoms.length && !clad ? legs[0].waist - YOKE : Infinity;
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
   const weld = new Map(), ids = new Uint32Array(fitted.length / 3), normals = new Float32Array(fitted.length);
@@ -210,13 +214,13 @@ export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent
   const n = new Vector3();
   for (const i of weld.values()) n.fromArray(normals, 3 * i).normalize().toArray(normals, 3 * i);
   const outer = legs.map(({ top }) => pattern.compress ? bandCover(bottoms, top) : null);
-  const bare = shod || clad ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
+  const bare = shod || bottoms.length ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
     const face = geometry.index.array.subarray(3 * k, 3 * k + 3);
     return Array.from(face, i => ids[i]).join('/');
   })) : null;
   // Clothes leave out the skin that nobody sees under them, and may lie a little inside it there. The knit of
   // legwear ends with the skin, or it would come through them.
-  const shown = (a, b, c, low) => !(low ? shod : clad) || bare.has(a + '/' + b + '/' + c);
+  const shown = (a, b, c, low, high) => !(low ? shod : clad || high > yoke) || bare.has(a + '/' + b + '/' + c);
   const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
   const ways = bent ? leanInFold(fitted, normals, faces, geometry.attributes, { bent, hip: hip.y, reach: .5 * (hip.y - knee.y) }) : normals;
   const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, clad && tuckOf(geometry, ids), hasNails);

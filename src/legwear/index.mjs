@@ -41,7 +41,7 @@ function cutLines(figure, pattern) {
       centre ? 0 : ends ? MathUtils.smoothstep(p.y, ...ends) : 1);
     const rows = [hem, ...(pattern.footless ? [hem + .007, hem + .019] : []),
       top - pattern.band - .002, top - pattern.band + .001, top - pattern.band + .004, top - .006, top - .0015, top];
-    return { top, hem, hip, knee, ankle, side, suffix, centre, axis: up, on: edge => at.clone().addScaledVector(up, edge - height), level, rows };
+    return { waist: waist(figure), top, hem, hip, knee, ankle, side, suffix, centre, axis: up, on: edge => at.clone().addScaledVector(up, edge - height), level, rows };
   });
 }
 
