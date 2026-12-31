@@ -458,7 +458,7 @@ export function sampleEmphasis({ beats, phrases }, t) {
 // and lids speak along on top of the mood.
 export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, face = true, glances = false, ...options } = {}) {
   const spans = [];
-  for (const { start, end } of timeline.phrases) {
+  for (const { start: from, end, breath: start = from } of timeline.phrases) {
     if (spans.length && start - spans.at(-1).end < pause) spans.at(-1).end = end;
     else spans.push({ start, end });
   }
