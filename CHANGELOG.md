@@ -1,10 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- [Ride a bicycle](docs/activities.md#ride-through-a-bend-and-stop) out of the saddle, through a bend with the arm out before it, and to a stop with one foot down, and set off again (`planBikeRide`). The handlebar and front wheel of `createBicycle` turn.
-- A calf stretch, free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
-
 ## 0.3.4 (31 December 2026)
 
 Everyday life:
