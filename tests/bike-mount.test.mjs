@@ -12,6 +12,7 @@ import { evaluateBikeWalk, planBikeWalk } from 'parametric-human/solvers/bike-wa
 import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
 import { MASS } from '../src/solvers/segment-mass.mjs';
 import { bicycleRoom } from './support/bicycle-room.mjs';
+import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 registerWorkwear(library);
@@ -107,6 +108,21 @@ test('both wheels roll where they point while somebody pushes, and stand still a
   }
 });
 
+// Fails when somebody who leans over the bar has a forearm in the belly. A trunk without
+// clothes is an ellipse here, `room` is what a forearm in a sleeve needs beside it.
+test('both forearms stay out of the trunk while somebody gets on, gets off and pushes', () => {
+  const room = .04, low = rideOf(stand, { stepThrough: true }), ride = rideOf(stand);
+  for (const [name, evaluate, plan, step] of [['over', evaluateBikeMount, planBikeMount({ ride }), .05], ['through', evaluateBikeMount, planBikeMount({ ride: low }), .05], ['off', evaluateBikeMount, planBikeMount({ ride, off: true }), .05], ['pushing', evaluateBikeWalk, wayTo(ride), .1], ['pushing the other way round', evaluateBikeWalk, wayTo(ride, -1), .1]]) for (let s = 0; s <= plan.duration; s += step) {
+    evaluate(skeleton, plan, s); stand.root.updateMatrixWorld(true);
+    const low = at(stand, 'pelvis'), up = at(stand, 'spine_03').sub(low), tall = up.length(); up.divideScalar(tall);
+    const aside = at(stand, 'upperarm_l').sub(at(stand, 'upperarm_r')).projectOnPlane(up).normalize(), front = aside.clone().cross(up);
+    for (const x of ['l', 'r']) for (let i = 0; i <= 8; i++) {
+      const p = at(stand, 'lowerarm_' + x).lerp(at(stand, 'hand_' + x), i / 8).sub(low), h = p.dot(up);
+      if (h > 0 && h < tall) assert.ok(Math.hypot(p.dot(aside) / (.17 + room), p.dot(front) / (.12 + room)) > 1, `the ${x === 'l' ? 'left' : 'right'} forearm is in the trunk, ${name} at ${s.toFixed(2)} s`);
+    }
+  }
+});
+
 test('what cannot be done is refused in words', () => {
   const ride = rideOf(stand), plain = planBikeRide({ skeleton }), no = (f, say) => assert.throws(f, say);
   no(() => planBikeMount({ ride: plain }), /begins with a stop/); no(() => planBikeMount({ ride: plain, off: true }), /last stop/); no(() => planBikeMount({}), /begins with a stop/);
@@ -132,5 +148,17 @@ for (const [family, who, recipe] of people) test(who + ' gets on and pushes with
       assert.ok(elbowFlex < 142 * degree, `the ${side} elbow folds ${(elbowFlex / degree).toFixed(0)}°, ${when}`);
     }
     for (const [part, { deep, on }] of Object.entries(bicycleRoom(human, plan.ride, state, { every: 2, except: (part, on) => part === 'saddle' && /outerwear|top at pelvis/i.test(on) }))) assert.ok(deep < .012, `${on} is ${(1000 * deep).toFixed(0)} mm in the ${part}, ${when}`);
+  }
+});
+
+// Fails when a sleeve goes through a belly or a coat: broad trunks leave the least room for it.
+const bellies = [['male', 'a heavy man in a closed peacoat', ['basic_top', 'peacoat', 'jeans', 'derby']], ['male', 'a heavy man in an open field jacket', ['basic_top', { id: 'field_jacket', open: true }, 'chinos', 'runner']], ['female', 'a heavy woman in an open puffer jacket', ['breton', { id: 'puffer_jacket', open: true }, 'jeans', 'runner']]];
+for (const [family, who, wardrobe] of bellies) test(who + ' keeps both sleeves out of the belly while getting on and pushing', needs, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build: 'soft', wardrobe }), drive = createHelperDriver(human); t.after(() => human.dispose());
+  const [ride, low] = [false, true].map(stepThrough => rideOf(human, { stepThrough }));
+  for (const [name, evaluate, plan, step] of [['over', evaluateBikeMount, planBikeMount({ ride }), .3], ['through', evaluateBikeMount, planBikeMount({ ride: low }), .5], ['pushing', evaluateBikeWalk, wayTo(ride), 1.1]]) for (let s = 0; s <= plan.duration; s += step) {
+    evaluate(human.skeleton, plan, s); drive();
+    const { sleeves, hands } = sinking(human);
+    assert.ok(sleeves < .03 && hands < .01, `a sleeve is ${(1000 * sleeves).toFixed(0)} mm in the trunk and a hand ${(1000 * hands).toFixed(0)} mm, ${name} at ${s.toFixed(2)} s`);
   }
 });
