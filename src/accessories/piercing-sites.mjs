@@ -6,9 +6,10 @@ import { cast } from './skin-anchor.mjs';
 import { chartAt } from '../skin/chart.mjs';
 import { underLip } from '../skin/regions.mjs';
 
-// Hole of a ring above the rim of the wing, how far behind the tip of the nose, and hole of
-// a ring below the middle of the soft border of the red.
-const RIM = 3.5, BACK = 14, BELOW = 5.3, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
+// How thick the wall between the nostrils may be for a ring, hole of a ring above the rim of the
+// wing, how far behind the tip of the nose, and hole of a ring below the middle of the soft
+// border of the red.
+const THIN = 5, RIM = 3.5, BACK = 14, BELOW = 5.3, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
 const along = (p, d, by) => p.clone().addScaledVector(d, by);
 const fail = name => { throw new RangeError('This figure has no skin for a piercing at ' + name); };
 
@@ -41,6 +42,18 @@ function profile(faces, eye) {
   };
   const tip = best(4, 34, 1), base = best(tip + 6, tip + 22, -1), upper = best(base + 3, base + 16, 1), parting = best(upper + 3, upper + 14, -1);
   return { tip: line[tip], base: line[base], upper: line[upper], parting: line[parting] };
+}
+
+// Where nostrils go up into the nose, the wall between them gets thin some way above the skin
+// that joins them. A hole goes through the lowest place where it is, as far forward as it can.
+function betweenNostrils(faces, foot, tip) {
+  const places = [];
+  for (let up = 3; up < 8; up += .5) for (let back = 8; back < 16; back += .5) {
+    const at = V(0, foot + up * mm, tip - back * mm), [left, right] = [1, -1].map(side => cast(faces, at, V(side, 0, 0), THIN / 2 * mm)[0]?.point);
+    if (left && right) places.push({ position: left.clone().lerp(right, .5), normal: V(0, -1, 0), tangent: V(1, 0, 0), biteMm: 1000 * left.distanceTo(right), dark: true });
+  }
+  const least = Math.min(...places.map(({ biteMm }) => biteMm));
+  return places.find(({ biteMm }) => biteMm < least + .6);
 }
 
 export function createSites(figure, surface) {
@@ -80,6 +93,8 @@ export function createSites(figure, surface) {
       const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm), under = x => cast(faces, V(x, base.y - 1.5 * mm, z), V(0, 1, 0), .02)[0]?.point;
       const middle = under(1e-5);
       if (!middle) fail('the septum');
+      const thin = betweenNostrils(faces, middle.y, tip.z);
+      if (thin) return thin;
       // The nostrils are shallow, so the flesh between them hides the holes. The arms of a
       // ring go up where each of them begins, some way above the skin between them.
       const [right, left] = [-1, 1].map(side => {
