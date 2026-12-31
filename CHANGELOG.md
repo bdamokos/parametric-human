@@ -12,6 +12,10 @@ Skin, faces and bodies:
 
 - [Calves tense](docs/muscle-tissue.md) on tiptoe and as a heel leaves the floor, where they stayed flat, and thighs tense in a deep squat and on stairs, no longer in the leg that swings (`sampleMuscleTension`, `createMuscleTissue`).
 
+Walking and movement:
+
+- The [white cane](docs/solvers.md#walls-posts-and-rails) meets walls, posts, plinths and rails (`obstacle`): the tip stops there, the next sweep starts back from it, and the walker stops within reach of what is in the way.
+
 ## 0.3.5 (1 January 2027)
 
 Everyday life:

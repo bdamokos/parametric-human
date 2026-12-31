@@ -6,6 +6,8 @@ import { planBalanceRecovery, sampleBalanceRecovery } from './recovery.mjs';
 // a kerb: a comfortable slope or the texture of the paving is walked through.
 // Somebody who will stop slows down `lead` seconds before the last heel lands.
 const ledge = .045, searchInterval = 1 / 120, settle = .14, check = .72, lead = .35, fastest = 1.6;
+// How soon somebody who meets a thing with the cane begins to stop, and how long the figure then stands.
+const reaction = .1, rest = .6;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function crossing(a, b, changed) {
@@ -152,12 +154,41 @@ function timeOf(held, moment) {
 function pauses(plan, events, skeleton) {
   const held = events.some(event => event.land !== undefined) ? gather(plan, events, skeleton) : null;
   if (!held) return { ...clock(plan, events), gathered: !events.some(event => event.land !== undefined) };
+  return { ...onto(plan, held, events), gathered: true };
+}
+
+function onto(plan, held, events) {
   const holds = events.filter(event => event.land === undefined);
   for (const event of holds) for (const key of ['stop', 'found']) event[key + 'ped'] = event[key], event[key] = timeOf(held, event[key]);
   const outer = clock(held, holds);
   for (const event of holds) for (const key of ['stop', 'found']) event[key] = event[key + 'ped'];
   for (const event of events) if (event.land !== undefined) for (const [key, time] of Object.entries({ arrival: event.arrival, departure: event.departure, hit: timeOf(held, event.found) })) event[key] = outer.wallTime(time);
-  return { held, gathered: true, duration: outer.duration, body: outer.at, at: time => sampleBalanceRecovery(held, outer.at(time)).clock, wallTime: moment => outer.wallTime(timeOf(held, moment)) };
+  return { held, wall: outer.wallTime, duration: outer.duration, body: outer.at, at: time => sampleBalanceRecovery(held, outer.at(time)).clock, wallTime: moment => outer.wallTime(timeOf(held, moment)) };
+}
+
+// The walk ends in front of a thing that the cane has met at `clock`. Who has just lifted a foot can't always
+// stop before the next, at `lift`, so the wait may begin a little before the touch.
+function stopShort(plan, events, timing, skeleton, { clock: met, lift }) {
+  const { held } = timing, hit = held ? timeOf(held, met) : met, waits = held?.events.map(({ type, at, seconds }) => ({ type, at, seconds })) ?? [];
+  let best = null;
+  const first = plan.steps[0].lift;
+  const early = lift ? [.15, .25, .35].map(before => Math.min(reaction, lift - met - before)).filter(late => late > -.25) : [];
+  for (const late of met > first ? [...early, reaction] : []) {
+    try {
+      const stopped = planBalanceRecovery({ skeleton, route: plan, events: [...waits, { type: 'wait', at: hit + late, seconds: 2 * rest, looks: false }] }), [stand] = stopped.events.at(-1).stands;
+      const { clock } = sampleBalanceRecovery(stopped, stand);
+      if (clock > met && (clock < lift || late === reaction)) best = { stopped, stand };
+    } catch (error) { if (!(error instanceof RangeError)) throw error; }
+    if (best) break;
+  }
+  if (best) {
+    const next = onto(plan, best.stopped, events), stand = next.wall(best.stand);
+    return { ...next, stand, duration: stand + rest };
+  }
+  // Without room for that the walker holds still in the next double support, or does not set off.
+  const at = met <= first ? met : plan.steps.find(step => step.land >= met)?.land + .02 || plan.duration;
+  const end = { stop: Math.min(at, plan.duration), found: met }, all = [...events, end], next = held ? onto(plan, held, all) : clock(plan, all);
+  return { ...next, stand: end.arrival, duration: end.arrival + rest };
 }
 
 function clock(plan, events) {
@@ -209,10 +240,11 @@ function probe(e, progress, floor) {
   return point;
 }
 
-export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand, skeleton) {
-  const find = gathers => detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius, hand, gathers) : [];
+export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand, skeleton, halt) {
+  const find = gathers => detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius, hand, gathers).filter(event => !(event.stop >= halt?.clock)) : [];
   let events = find(true), timing = pauses(plan, events, skeleton);
   if (!timing.gathered) timing = pauses(plan, events = find(false), skeleton);
+  if (halt) timing = stopShort(plan, events, timing, skeleton, halt);
   for (const [i, event] of events.entries()) {
     // When leaving a kerb, blend back to the walking arc on the far side.
     // The usual arc can be back on the near side at the end of the pause.
