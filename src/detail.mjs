@@ -1,6 +1,7 @@
 import { BackSide, BufferAttribute, BufferGeometry, MathUtils, MeshPhysicalMaterial, Uint16BufferAttribute, Uint32BufferAttribute, Vector3 } from 'three';
 import { posedWriter, skinBlender } from './garment.mjs';
 import { plan, reaches } from './ladder.mjs';
+import { passCover } from './shared/own-geometry.mjs';
 import { upload } from './shared/upload.mjs';
 
 export function detailSettings(recipe, meta) {
@@ -258,6 +259,7 @@ function* divide(source, eyes, rounds, feet) {
   split.reduce((o, edges) => { ends.set(edges, o); return o + edges.length; }, 0);
   const done = { position, normal, skinIndex, skinWeight };
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, done[name] ?? lengthen(attribute, ends, name === 'skinFold'));
+  passCover(source.attributes, geometry.attributes, ends);
   geometry.morphTargetsRelative = source.morphTargetsRelative;
   yield;
   const { edges, longer } = midpoints(ends);

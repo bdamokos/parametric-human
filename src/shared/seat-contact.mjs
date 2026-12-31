@@ -3,6 +3,7 @@
 import { Vector3 } from 'three';
 import { drapes, wornLevels } from './cloth.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
+import { coverOf } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
 
 const cache = new WeakMap();
@@ -33,10 +34,10 @@ function sort(skeleton, meshes, cut) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
-    const major = id => {
+    const cover = coverOf(mesh.geometry), major = id => {
       let most = 0;
-      for (let k = 1; k < 4; k++) if (skinWeight.getComponent(id, k) > skinWeight.getComponent(id, most)) most = k;
-      return label[skinIndex.getComponent(id, most)];
+      for (let k = 1; k < 4; k++) if (cover.skinWeight.getComponent(id, k) > cover.skinWeight.getComponent(id, most)) most = k;
+      return label[cover.skinIndex.getComponent(id, most)];
     };
     const share = (id, on) => {
       let sum = 0;

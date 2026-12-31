@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bendFibre, reachOf, turned } from '../src/footwear/flex.mjs';
+import { MathUtils } from 'three';
+import { bendFibre, reachOf, shoeFlex, turned } from '../src/footwear/flex.mjs';
+import { toesUnder } from '../src/shared/sole-profile.mjs';
 
 const DEG = Math.PI / 180, across = [-1.2, -.6, 0, .6, 1.2];
 // Heights over the joint of the toes from the tread of a thick sole to the top of the vamp.
@@ -57,5 +59,39 @@ test('the sole rolls off the floor in a curve and the vamp stays full', () => {
       if (off < near) { near = off; high = Math.hypot(up, ahead); }
     }
     assert.ok(high > y && high < y + .013, `the vamp is ${(1e3 * high).toFixed(1)} mm over the joint instead of ${1e3 * y} at ${angle} degrees`);
+  }
+});
+
+// Fault: a walk stands on the shoe as its two bones fold it. The bent sole hung up to 2.6 mm over the floor as the heel
+// came up, and its front slid along the floor.
+test('the front of a bent shoe stands still on the floor of a step', () => {
+  const ball = { x: 0, y: .03, z: 0 }, rest = [], toes = [];
+  for (let z = -.14; z < .1; z += .002) for (const x of [-.04, 0, .04]) {
+    rest.push(x, .002 + .8 * Math.max(0, z - .03) ** 2, z);
+    toes.push(MathUtils.smoothstep(z, -.015, .04));
+  }
+  const weights = { getComponent: (i, j) => [1 - toes[i], toes[i], 0, 0][j] }, joints = { getComponent: (i, j) => j };
+  const flex = shoeFlex({ rest, skinIndex: joints, skinWeight: weights, ids: toes.keys(), ankle: 0, toe: 1, ball, across: i => rest[3 * i] / .04 });
+  // Up and ahead in the world, for points that the bones then carry.
+  const stand = (points, lift, bend) => toes.map((w, i) => {
+    const y = points[3 * i + 1] - ball.y, z = points[3 * i + 2] - ball.z, c = Math.cos(bend), s = Math.sin(bend);
+    const up = y + w * (z * s + y * c - y), ahead = z + w * (z * c - y * s - z);
+    return [up * Math.cos(lift) - ahead * Math.sin(lift), up * Math.sin(lift) + ahead * Math.cos(lift)];
+  });
+  const lowest = points => points.reduce((a, [up], i) => (up < points[a][0] ? i : a), 0);
+  let last = null;
+  for (let degrees = 1; degrees <= 60; degrees++) {
+    const lift = degrees * DEG, bend = toesUnder(lift), buffer = rest.slice(), posed = rest.slice();
+    flex.bend(buffer, posed, turned(bend / DEG));
+    const folded = stand(rest, lift, bend), shown = stand(buffer, lift, bend), floor = folded[lowest(folded)][0], gap = 1e3 * (shown[lowest(shown)][0] - floor);
+    assert.ok(Math.abs(gap) < .02, `the sole is ${gap.toFixed(2)} mm over the floor with the heel up by ${degrees} degrees`);
+    // The walk goes on by as much as keeps the lowest point of the folded shoe where it is.
+    if (last && shown[last.shown][0] - floor < 1e-4) {
+      const slid = 1e3 * (shown[last.shown][1] - last.at - folded[last.folded][1] + last.under);
+      assert.ok(Math.abs(slid) < .1, `the front slides by ${slid.toFixed(2)} mm at ${degrees} degrees`);
+    }
+    last = { shown: lowest(shown), folded: lowest(folded) };
+    last.at = shown[last.shown][1];
+    last.under = folded[last.folded][1];
   }
 });

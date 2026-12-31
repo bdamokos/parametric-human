@@ -177,10 +177,11 @@ export function createScreenTouch(human, options = {}) {
     throw RangeError(`gestures[${touch.index}] is out of the reach of the ${hand} hand. Change height, forward or lateral`);
   }
   spots.forEach((spot, i) => Object.assign(spot, best.at[i]));
-  // The forearm along +Y with the plane of the bent elbow across it.
+  // The forearm along +Y with the plane of the bent elbow across it. An arm that
+  // is all but straight has no such plane, so the solved ones take it from their pole.
   const elbowBone = bones['lowerarm_' + side];
-  function forearm() {
-    const joint = at(elbowBone), along = at(wrist).sub(joint).normalize(), across = joint.sub(at(shoulder)).cross(along).normalize();
+  function forearm(pole) {
+    const joint = at(elbowBone), along = at(wrist).sub(joint).normalize(), top = at(shoulder), across = (pole?.clone() ?? joint).sub(top).cross(pole ? at(wrist).sub(top) : along).projectOnPlane(along).normalize();
     return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across, along, across.clone().cross(along)));
   }
   // The pad of the finger, fixed to its last bone.
@@ -253,7 +254,7 @@ export function createScreenTouch(human, options = {}) {
         // is never asked for a turn that it cannot make.
         const hangs = at(wrist), turn = turned(wrist), loose = forearm().invert().multiply(turn), there = goalOf(best, p).addScaledVector(normal, off);
         reach(there, best.quaternion, pole);
-        const placed = forearm().invert().multiply(best.quaternion);
+        const placed = forearm(pole).invert().multiply(best.quaternion);
         // It comes up in front of the glass. A hand that hangs lower than a screen
         // that lies back comes up before its lower edge first, beside the machine,
         // and turns in over the glass once it is above that edge.
@@ -266,7 +267,7 @@ export function createScreenTouch(human, options = {}) {
         const ahead = v(0, 0, 1).applyQuaternion(facing), apart = position.clone().sub(at(shoulder)), front = apart.dot(ahead), least = Math.sqrt(soft((NEAR * length * size) ** 2 - apart.lengthSq() + front ** 2, .02));
         position.addScaledVector(ahead, ease(share / .35) * (1 - ease((share - .65) / .35)) * soft(least - front, .05));
         reach(position, turn.slerp(best.quaternion, share), pole);
-        reach(position, forearm().multiply(loose.slerp(placed, lerp(share, ease(share / .85), below))), pole);
+        reach(position, forearm(pole).multiply(loose.slerp(placed, lerp(share, ease(share / .85), below))), pole);
       } else {
         // The finger and the hand are one rigid thing, which tells where the wrist goes.
         const position = goal.clone().sub(fingertip.localToWorld(padAt.clone()).sub(at(wrist)).applyQuaternion(best.quaternion.clone().multiply(turned(wrist).invert())));

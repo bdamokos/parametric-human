@@ -5,7 +5,7 @@ import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec, wrap } from './form.mjs';
 import { along, curve, place } from './sew.mjs';
 import { zipper } from './notions.mjs';
-import { spread } from './spread.mjs';
+import { evenly, spread } from './spread.mjs';
 
 const { abs, sin, cos, max, min, PI } = Math;
 const quarter = columns / 4, half = columns / 2;
@@ -148,7 +148,7 @@ export function* vest({ figure, form, work, options, own }) {
         const a = inner(t), b = outer(t), u = lerp(a[0], b[0], s) + (over && t < knee ? (lap - middle) * (1 - smooth(s, 0, .35)) : 0), v = lerp(a[1], b[1], s);
         // The hem follows its own line between the edges.
         return t < .12 ? [u, v + (hem(u) - lerp(hem(middle), hem(side), s)) * (1 - t / .12)] : [u, v];
-      }, at = back ? spread(rows, nu, nv, 30) : rows;
+      }, flow = back ? spread(rows, nu, nv, 30) : rows, at = back ? evenly(flow, nu, nv, 30, line => pace(skin, line)) : rows;
       panel.lay((s, t, p, n) => { place(skin, ...at(s, 1 - t), .0016 + up(s), p, n); });
       const run = (list, h, lift) => along(skin, list, h, lift), sample = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
       armhole.lay(run(sample(40, t => at(1, lerp(knee, 1, t))), .0065, .0016));
@@ -156,9 +156,9 @@ export function* vest({ figure, form, work, options, own }) {
       if (over) rim.lay(run(sample(40, t => at(0, lerp(.004, knee, t))), .0065, .0016 + up(0)));
       low.lay(run(sample(24, s => at(s, .012)), .0065, s => .0016 + up(s)));
       // One tape runs over the shoulder from hem to hem.
-      const strip = sample(56, t => at(lerp(.46, .5, t), lerp(.02, 1, t)));
+      const strip = sample(56, t => flow(lerp(.46, .5, t), lerp(.02, 1, t)));
       const wide = sample(56, t => min(.025, .5 * skin.point(...at(0, lerp(.02, 1, t))).distanceTo(skin.point(...at(1, lerp(.02, 1, t)))) - .009));
-      if (back) halves.find(half => half.way === way && !half.back).brace.lay(along(skin, [...front.strip, ...strip.toReversed().slice(1)], s => read([...front.wide, ...wide.toReversed().slice(1)].map(w => [w, 0]), s)[0], s => .0027 + .0015 * cut.overhead * smooth(abs(s - .5), .3, .1)));
+      if (back) halves.find(half => half.way === way && !half.back).brace.lay(along(skin, [...front.strip, ...strip.toReversed().slice(1)], s => read([...front.wide, ...wide.toReversed().slice(1)].map(w => [w, 0]), s)[0], s => .0027 + .0015 * cut.overhead * smooth(abs(s - .5), .3, .1) + .0005 * smooth(s, .5, .6) * smooth(s, .85, .75)));
       else front = { strip, wide };
       bands.forEach((band, k) => band.lay(run(sample(30, s => {
         const u = lerp(over ? lap : middle, side, s), base = skin.below(u, (k ? level : hem)(u), -.055 - .13 * k);

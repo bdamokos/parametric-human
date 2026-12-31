@@ -44,7 +44,7 @@ Clothes and accessories:
 - Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
 - Hoodies, sweaters, jackets and coats fold deep in the crook of a bent elbow and go round its point in a wide curve. Padded jackets slope smoothly from the shoulder into the sleeve.
 - A backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it.
-- Closed shoes, all but the evening pump, [bend over the ball of the foot](docs/wardrobe.md#fit-and-movement), in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full. So they do on the full figures of a crowd and in exported clips. `enableFootwearResponse` adds creases and foam.
+- Closed shoes, all but the evening pump, [bend over the ball of the foot](docs/wardrobe.md#fit-and-movement), in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full. So they do on the full figures of a crowd, in exported clips and where your own code only turns the joints. `enableFootwearResponse` adds creases and foam.
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
 - Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
@@ -53,12 +53,13 @@ Clothes and accessories:
 - The elastic edges of stockings and leggings run straight across the leg, all round, also on a low seat, in a squat and on one knee.
 - A tunic keeps loose trousers in at the hip that crossed legs raise.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
+- With `createMuscleTissue` on, an arm can go up in a shirt or a jacket without an error, and the cloth folds at the shoulder as it does without the solver.
 - A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
 - The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
 - A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders and round the nape without a kink, and its sleeves stay joined to its body when the arms go up.
 - The tails of an open coat part at the vent on somebody who sits or kneels on the floor, and fall flat instead of standing up in points.
 - The strap of a badge lies hidden under the collar of a lab coat, a ribbon collar lies on the neck instead of standing off it, and the strap of a backpack hangs straight at the hand that holds it.
-- A bag at the hip, large or small, hangs behind it during a walk, clear of the swinging hands, and goes there and back without a jump.
+- A messenger bag or a document bag hangs behind the hip during a walk, clear of the swinging hands, and a crossbody bag hangs in front without a jump.
 - The ends of a scarf swing on the full figure that takes the place of a double in a [crowd](docs/crowd.md#walk-up-to-somebody).
 - Under an open coat the shirt reaches up to the edges of the fronts when seen from the side. A dark strip of lining showed there.
 - The hem of a top stays beneath a pregnant belly in a crouch or a kneel. Before, it came out through the front, inside out.
@@ -68,6 +69,11 @@ Skin, faces and bodies:
 - Somebody who [kneels or squats on the toes](docs/floor-postures.md) has them flat on the floor.
 - Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
 - Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. It falls smoothly over the rim of a hood, a scarf and the straps of a bag, without hair physics as well. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
+
+Hands and motion:
+
+- The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
+- Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
 
 Changes to existing calls:
 
@@ -79,6 +85,8 @@ Changes to existing calls:
 - A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
 - `planBoxLift` with the same arguments walks and leans differently: the weight of the box now changes the walk, as in `planCarrying`.
 - `planFootsteps` for a figure in high heels, such as pumps, is 6 to 7 % slower by default. `heels: 0` keeps the old pace.
+- `thumb` angles of your own in `solveHandshape` put the tip of the thumb about 7 mm from where it was, unless `contacts` say what it touches: the thumb now turns in a [saddle joint](docs/hands.md#the-saddle-joint).
+- `planBalanceRecovery` takes other steps for the same events than in 0.3.4.
 
 ## 0.3.4 (31 December 2026)
 

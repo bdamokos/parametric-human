@@ -3,6 +3,7 @@
 // points are in the space of one joint, in metres at the size of the base, so a
 // surface that travels with that joint keeps its numbers.
 import { Matrix4, Vector3 } from 'three';
+import { coverOf } from './own-geometry.mjs';
 import { WORKWEAR, gives, wornAs } from './worn.mjs';
 
 // What a hand meets there. Cloth and skin give, hard things do not, and hair
@@ -149,13 +150,13 @@ const CELL = .01;
 
 // Faces of one mesh near the place, sorted into a grid.
 function region(r, kind, { centre, radius, skip, axes }) {
-  const { points, index, joints, weights, bones, mesh } = r, near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
+  const { points, index, joints, weights, bones, mesh } = r, cover = bones && coverOf(r.geometry), near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
   for (let i = 0; i < r.count; i++) {
     const d = (points[3 * i] - centre.x) ** 2 + (points[3 * i + 1] - centre.y) ** 2 + (points[3 * i + 2] - centre.z) ** 2;
     if (!(d < r2)) continue;
     if (bones) {
       let own = 0;
-      for (let k = 4 * i; k < 4 * i + 4; k++) if (skipped[joints[k]]) own += weights[k];
+      for (let k = 0; k < 4; k++) if (skipped[cover.skinIndex.getComponent(i, k)]) own += cover.skinWeight.getComponent(i, k);
       if (own > .5) continue;
     }
     near[i] = 1;

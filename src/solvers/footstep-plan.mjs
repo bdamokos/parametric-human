@@ -19,9 +19,10 @@ export function smooth(value) {
   return t * t * (3 - 2 * t);
 }
 
-// How far a walk or run is under way, from 0 to 1. It rises once the first foot
-// leaves the ground and is back at 0 when the last one lands.
-export const strideShare = ({ steps }, time) => steps.length ? smooth((time - steps[0].lift) / .7) * smooth((steps.at(-1).land - time) / .7) : 0;
+// How far a bag at the hip makes way for the arms of a walk or run, from 0 to 1. It rises
+// once the first foot leaves the ground and is back at 0 when the last one lands. With an
+// arm that does not swing the bag stays: the hand may hold its strap.
+export const strideShare = ({ steps, armSwing }, time) => steps.length && armSwing && armSwing.left !== false && armSwing.right !== false ? smooth((time - steps[0].lift) / .7) * smooth((steps.at(-1).land - time) / .7) : 0;
 
 export const sign = side => side === 'left' ? 1 : -1;
 export const other = side => side === 'left' ? 'right' : 'left';
