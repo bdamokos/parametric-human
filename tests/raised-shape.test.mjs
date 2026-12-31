@@ -9,7 +9,7 @@ import { loadHuman } from 'parametric-human/node';
 import { raisedShape, withRaisedArms } from '../blender/shoulder/raised.mjs';
 import { RAISED } from '../src/shared/raised-arm.mjs';
 
-const file = join(process.env.HUMAN_BASES, 'female_base.glb'), skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+const file = join(process.env.HUMAN_BASES ?? '', 'female_base.glb'), skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 
 // How much of its resting distance from the bone the front of the upper arm keeps overhead, 2 to 12 cm below the joint.
 function thickness(source, side) {
@@ -28,7 +28,7 @@ function thickness(source, side) {
   return kept.reduce((sum, k) => sum + k, 0) / kept.length;
 }
 
-test('the builder keeps the front of a raised arm full, on both sides, in a base that loads', { timeout: 240e3 }, async t => {
+test('the builder keeps the front of a raised arm full, on both sides, in a base that loads', { timeout: 240e3, skip: !process.env.HUMAN_BASES && 'Set HUMAN_BASES' }, async t => {
   // Fails if the skin falls back into the notch that joints alone leave, if the right arm is no mirror image or if the file breaks.
   const bytes = await readFile(file), source = await loadHuman(file), names = skinOf(assembleHuman(source, { family: 'female' })).morphTargetDictionary;
   if (names[RAISED.l] !== undefined) return t.skip('This base is finished. The builder writes to one without the targets.');

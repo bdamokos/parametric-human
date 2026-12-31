@@ -7,6 +7,7 @@ import { bakeClip, rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { RAISED, raisedShare } from '../src/shared/raised-arm.mjs';
 
+const needs = { skip: !process.env.HUMAN_BASES && 'Set HUMAN_BASES' };
 const arms = (raise, abduct = 0) => ({ joints: { shoulder_l: { raise, abduct }, shoulder_r: { raise, abduct } } });
 const top = { id: 'basic_top', sleeve: .21 };
 const skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
@@ -49,7 +50,7 @@ test('the share of the raised arm grows without a step and is gone below the sho
   assert.ok(last > .98);
 });
 
-for (const family of ['female', 'male']) test('cloth goes with the skin round a raised arm, ' + family, async () => {
+for (const family of ['female', 'male']) test('cloth goes with the skin round a raised arm, ' + family, needs, async () => {
   // Fails if cloth stays behind when the skin moves in, or takes the move twice:
   // once as a shape of its own and once where a sleeve is relaxed in its posed shape.
   const recipe = { family, level: 'live', wardrobe: [top, 'trousers'] }, [now, off] = [assembleHuman(await base(family), recipe), assembleHuman(await base(family), recipe)];
@@ -73,7 +74,7 @@ for (const family of ['female', 'male']) test('cloth goes with the skin round a 
   off.dispose();
 });
 
-test('the shape comes and goes with the arm without a pop', async () => {
+test('the shape comes and goes with the arm without a pop', needs, async () => {
   // Fails if skin or cloth jumps from one degree to the next on the way up.
   const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] }), meshes = [skinOf(figure), clothOf(figure)];
   const at = raise => { figure.setPose(arms(raise, 8)); return meshes.map(mesh => posed(mesh, figure)); };
@@ -91,7 +92,7 @@ test('the shape comes and goes with the arm without a pop', async () => {
   figure.dispose();
 });
 
-test('a base without the targets keeps its clothes as they were', async () => {
+test('a base without the targets keeps its clothes as they were', needs, async () => {
   // Fails if every garment gets empty shapes, which cost memory, on bases that have none.
   const figure = assembleHuman(await base('female', false), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] });
   figure.setPose(arms(168));
@@ -99,7 +100,7 @@ test('a base without the targets keeps its clothes as they were', async () => {
   figure.dispose();
 });
 
-test('an exported clip carries the shape, and a rig made with raised arms can lower them', async () => {
+test('an exported clip carries the shape, and a rig made with raised arms can lower them', needs, async () => {
   // Fails if a file shows the shoulder that joints alone make, or keeps the shape of raised arms on hanging ones.
   const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] }), skinIn = rig => rig.parts.find(part => part.morphs.some(({ name }) => name === RAISED.l));
   figure.setPose(arms(0));

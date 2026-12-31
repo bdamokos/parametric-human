@@ -160,7 +160,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/node/babies` | `loadBaby` |
 | `parametric-human/core` | `bindGarment`, `contract`, `createAssembler`, `createFamilyRegistry`, `createGazeDriver`, `createHelperDriver`, `createLibrary`, `createPoseBridge`, `cutGarment`, `defineFeature`, `definePart`, `definePlugin`, `families`, `fittedPositions`, `groundPose`, `hideCovered`, `planLevel`, `rebind`, `restingHeight`, `supportHeights`, `transferSkin`. See [modules](docs/modules.md) |
 | `parametric-human/plugin` | `defineFeature`, `definePlugin` |
-| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `skin`, `swelling` |
+| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `raisedArm`, `skin`, `swelling` |
 | `parametric-human/features/skin` | `skin` |
 | `parametric-human/features/optics` | `optics` |
 | `parametric-human/features/mouth` | `mouth` |
