@@ -103,3 +103,25 @@ for (const file of bases) test(`the crew neck of a plain top when the head moves
     human.dispose();
   });
 });
+
+for (const file of bases) test(`the band of a V-neck keeps its width along the V, ${file}`, { skip }, async () => {
+  // Fails if the band follows the contours of the pattern, which crowd together along the V:
+  // it then shrinks to a thread there and frays where the cloth swallows it.
+  const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe: [{ id: 'contrast_v_neck', color: '#ffffff', trim: '#00ff00' }] });
+  const neck = human.bones.neck_01.getWorldPosition(new Vector3()), face = new Triangle(), middle = new Vector3();
+  for (const lod of [0, 1]) {
+    let area = 0;
+    for (const mesh of human.lod[lod]) {
+      const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index?.array;
+      if (mesh.material.name !== 'Garment_top' || !color) continue;
+      for (let k = 0; k < index.length; k += 3) {
+        const ids = index.subarray(k, k + 3);
+        if (ids.some(i => color.getX(i) > .5 * color.getY(i))) continue;
+        face.setFromAttributeAndIndices(position, ...ids).getMidpoint(middle).sub(neck);
+        if (Math.abs(middle.x) < .11 && middle.y > -.2 && middle.z > .02) area += 1e4 * face.getArea();
+      }
+    }
+    assert.ok(area > 45, `level ${lod}: the band covers ${area.toFixed(1)} cm² in front`);
+  }
+  human.dispose();
+});
