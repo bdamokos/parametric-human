@@ -46,7 +46,7 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
   if (ground) for (let s = 0; s < route.length; s += .01) {
     const a = route.at(s), b = route.at(s + .01);
     if (Math.abs(height(a.x, a.z) - height(b.x, b.z)) <= .02) continue;
-    if (aid.support.hands === 2) throw RangeError(`Expected ground without steps: there is one ${s.toFixed(1)} m along the route, and ${aid.label.toLowerCase()} stands on level ground only. Take the stairs with a stick or crutches and a rail`);
+    if (aid.support.hands === 2) throw RangeError(`Expected ground without steps: there is one ${s.toFixed(1)} m along the route, and ${aid.label.toLowerCase()} does not go up or down steps. Take them with a stick or crutches`);
     stepped = true;
   }
   const crutches = stepped && pattern !== 'with-weaker-leg';

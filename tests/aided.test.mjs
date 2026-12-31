@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateAided, evaluateLocomotionPose, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planFootsteps, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
+import { evaluateAided, evaluateHandrail, evaluateLocomotionPose, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planFootsteps, planHandrail, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
 import { aids, createAid, readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
@@ -170,6 +170,23 @@ test('on stairs crutches go with the weaker leg, and a leg that may not bear tou
     }
   }
   assert.throws(() => planAided({ human, aid: 'crutches', pattern: 'swing-through', route, ground: groundStairs() }), /three-point on steps/);
+  human.dispose();
+});
+
+test('on stairs the other hand meets the rail without a jump', () => {
+  const human = person();
+  for (const [aid, rise] of [['crutches', .17], ['crutches', -.17], ['stick', -.17]]) {
+    const run = .29, end = .8 + run * 2, top = rise * 3, y = .9, ground = groundStairs({ rise, run, count: 3, start: .8 }), plan = planAided({ human, aid, hand: 'left', bearing: aid === 'stick' ? undefined : 0, weaker: { side: 'right' }, route: [[0, 0], [0, end + 1]], ground });
+    const rail = planHandrail({ skeleton: human.skeleton, route: plan.walk, body: t => evaluateAided(human, plan, t), points: [[-.4, y, .35], [-.4, y + Math.max(0, rise), .8], [-.4, y + top - Math.min(0, rise), end], [-.4, y + top, end + .45]] });
+    let past = [], held = 0;
+    walk(human, plan, (_, t) => {
+      if (evaluateHandrail(human.skeleton, rail, t).hold !== null) held++;
+      const p = at(human.bones.hand_r);
+      if (past.length === 2) assert.ok(p.clone().add(past[0]).addScaledVector(past[1], -2).length() < .015, `${aid} ${rise}: the hand jumps at ${t} s`);
+      past = [...past, p].slice(-2);
+    });
+    assert.ok(held > 60, `${aid} ${rise}: the hand holds the rail for ${held} frames`);
+  }
   human.dispose();
 });
 
