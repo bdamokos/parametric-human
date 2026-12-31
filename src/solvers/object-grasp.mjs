@@ -660,7 +660,9 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const skin = handSkin(human.skeleton, side);
   if (!skin) throw TypeError('Manipulation requires fitted hand skin');
   const { model } = skin;
-  const scale = model.hand.getWorldScale(new Vector3()).x;
+  // The arm above the hand leaves rounding in its scale, and a grip with several
+  // ways to close may take another one for it.
+  const scale = Math.round(1e5 * model.hand.getWorldScale(new Vector3()).x) / 1e5;
   // Fingertips on a lid come down beside the neck and the shoulder of the
   // vessel. Everywhere else the hand and what it holds move together.
   const parts = solids.filter(p => spec.style === 'cap' || !!p.fixed === !!spec.part.fixed);
