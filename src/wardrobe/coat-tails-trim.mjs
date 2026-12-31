@@ -1,7 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { made } from '../shared/pose-grid.mjs';
 import { stayed } from '../shared/stays.mjs';
-import { details, forepart, frontTurn, overlapSide, shade } from './coat-details.mjs';
+import { details, forepart, frontTurn, overlapSide, shade, taping } from './coat-details.mjs';
 import { isFitted } from './cut.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
@@ -177,7 +177,8 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     // The overlap rolls up out of the shadow of the fly. Its stitched
     // edge continues the offset closure above the waist.
     const parted = ctx.open === 1, lap = (...side) => overlap(1 - .011 / length, t => sx * (parted ? -.020 : lerp(-.068, -.064, t)), ...side);
-    if (parted) for (const s of sides) ctx.on(s, () => { lap(s); lap(s, .003); });
+    const row = forepart(true, sx, true).length;
+    if (parted) for (const s of sides) ctx.on(s, () => stayed(grid, .08, () => { lap(s); lap(s, .003); }, false, k => k % row < taping));
     else lap(over);
     seam(PI, 0, length * .48);
     brassButtons(ctx, grid, front, sx, sy);

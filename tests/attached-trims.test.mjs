@@ -21,6 +21,8 @@ const poses = {
 };
 const outfits = {
   peacoat: ['oxford_shirt', 'peacoat', 'trousers'], 'jacket with two zips': ['basic_top', 'easy_jacket', 'trousers'], 'denim jacket worn open': ['pique_polo', { id: 'denim_jacket', open: true }, 'trousers'],
+  // The folds of the waist and the lap used to notch the front edges of this one.
+  'peacoat worn open': ['oxford_shirt', { id: 'peacoat', open: true }, 'trousers'],
 };
 const clothes = figure => figure.lod[0].filter(mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_'));
 const spot = new Vector3();
@@ -33,12 +35,13 @@ const apart = (p, i, j) => Math.hypot(p[3 * i] - p[3 * j], p[3 * i + 1] - p[3 * 
 
 const rest = figure => new Map(clothes(figure).map(mesh => [mesh, mesh.geometry.attributes.position.array.slice()]));
 
-// Each button and each flap in the pattern, with its stitches that are drawn.
+// Each button and each flap in the pattern, with its stitches that are drawn. Of a broad
+// piece with a tape along its edge only the tape is stiff.
 function pieces(figure) {
   const cut = rest(figure);
   return clothes(figure).flatMap(mesh => staysOf(mesh).map(stay => {
     const used = new Set(mesh.geometry.index.array), ids = [];
-    for (let i = stay.first; i < stay.end; i++) if (used.has(i)) ids.push(i);
+    for (let i = stay.first; i < stay.end; i++) if (used.has(i) && (!stay.edge || stay.edge(i - stay.first))) ids.push(i);
     return { ...stay, mesh, ids, cut: cut.get(mesh) };
   })).filter(({ ids }) => ids.length > 3);
 }
