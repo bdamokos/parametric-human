@@ -163,6 +163,10 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
     for (let k = 0; k < faces.length; k++) {
       if (!(k % 6144)) yield;
       const a = faces[k], b = faces[k % 3 === 2 ? k - 2 : k + 1], i = Math.min(a, b), end = Math.max(a, b);
+      // Most edges are short.
+      let far = 0;
+      for (let j = 0; j < 3; j++) far += (places[3 * i + j] - places[3 * end + j]) ** 2;
+      if (far <= strip * strip) continue;
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
       for (let n = 1; n < pieces; n++) {
         p.lerpVectors(from, to, n / pieces);
