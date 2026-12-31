@@ -178,7 +178,7 @@ export function measureForearmTwist(skeleton, side) {
   // Measure actual axial twist of every helper/twist bone on this forearm
   // (never assume whether driveHelpers/turnFolds ran after hand-ik or lap-hands).
   const helperTwists = {};
-  for (const tag of ['lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_01_', 'lowerarm_twist_02_']) {
+  for (const tag of ['lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_']) {
     const name = tag + s;
     if (!index.has(name)) continue;
     const bone = skeleton.bones[index.get(name)];
@@ -583,7 +583,7 @@ function buildAnatomy(skeleton) {
   const boneCount = skeleton.bones.length;
   const boneRole = {
     forearmSide: new Int8Array(boneCount).fill(-1), // 0 = l, 1 = r
-    forearmKind: new Uint8Array(boneCount), // 1=lower, 2=hand/digit, 3=half/fold, 4=twist01, 5=twist02
+    forearmKind: new Uint8Array(boneCount), // 1=lower, 2=hand/digit, 3=half/fold, 4=twist01, 5=twist02, 6=fold, 7=twist00
     upperArmSide: new Int8Array(boneCount).fill(-1),
     shoulderSide: new Int8Array(boneCount).fill(-1),
     neck: new Uint8Array(boneCount),
@@ -613,6 +613,9 @@ function buildAnatomy(skeleton) {
     } else if (/^lowerarm_twist_02_[lr]$/.test(name)) {
       boneRole.forearmSide[i] = s;
       boneRole.forearmKind[i] = 5;
+    } else if (/^lowerarm_twist_00_[lr]$/.test(name)) {
+      boneRole.forearmSide[i] = s;
+      boneRole.forearmKind[i] = 7;
     }
     if (/^upperarm(?:_half|_twist_0[12]|_fold)?_[lr]$/.test(name)) {
       boneRole.upperArmSide[i] = s;
@@ -1249,7 +1252,7 @@ export function createMuscleTissue(figure, options = {}) {
           const { total, elbow, elbowPos, wristPos, forearmAxis, handAxis, bend, bendAxis, helperTwists } = info;
           const s = sideIdx === 0 ? 'l' : 'r';
           // The turn that each kind of joint carries now, by `forearmKind`.
-          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
+          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold', 'twist_00'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
 
           const rebuilt = smoothstep(turnOf(info), 0, 0.1);
           for (const { i, t, mask } of verts) {
