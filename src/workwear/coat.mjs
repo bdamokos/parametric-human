@@ -255,11 +255,24 @@ export function* coat({ figure, form, work, options, own, undo }) {
     // One collar from notch to notch, standing up behind and turned down.
     const { l, r } = necks, k0 = Math.round(gorge * 27), line = [...l.roll.slice(k0, -1), ...l.nape.toReversed().slice(0, -1), ...r.nape.map(([u, v]) => [u + columns, v]).slice(0, -1), ...r.roll.slice(k0).toReversed().map(([u, v]) => [u + columns, v])];
     const smoothLine = curve(line.filter((_, i) => i % 3 === 0 || i === line.length - 1), loop + 1), path = along(skin, smoothLine, 1);
+    // It is turned down a step at a time, each laid on the cloth. The columns run
+    // together at the neck, where one long step would throw its edge aside.
+    const pace = .0125, turns = path.map(({ across }, i) => { const sum = vec(); for (let k = -3; k <= 3; k++) sum.addScaledVector((path[i + k] ?? path[i]).across, 4 - abs(k)); return sum.normalize().lerp(across, smooth(abs(i / loop - .5), .3, .5)); });
+    const ways = path.map(({ p: c }, i) => {
+      const list = [smoothLine[i]], at = c.clone();
+      for (let k = 0; k < 4; k++) {
+        const [u, v] = list[k], n = skin.normal(u, v, q), d = turns[i].clone().addScaledVector(n, -n.dot(turns[i])).setLength(pace);
+        tube.locate(...at.add(d).toArray(), false, out);
+        list.push([onto(u, out[0]), out[1]]);
+        skin.point(...list[k + 1], at);
+      }
+      return list;
+    });
+    const over = (i, x, lift, a, b) => { const k = clamp(Math.floor(x / pace), 0, 3), t = x / pace - k, [c, d] = [ways[i][k], ways[i][k + 1]]; place(skin, lerp(c[0], d[0], t), lerp(c[1], d[1], t), lift, a, b); };
     const profile = [[0, 0], [-.003, .007], [-.0025, .0135], [.0015, .016], [.008, .0142], [.018, .0102], [.028, .0074], [.037, .0058], [.043, .005], [.046, .0048]];
     const folded = (i, j, a, b) => {
       const s1 = i / loop, ends = smooth(min(s1, 1 - s1), 0, .22), [x, lift] = profile[j];
-      path[i].cross(x * lerp(.78, 1.06, ends), a, b);
-      a.addScaledVector(b, .0014 + lift * lerp(.42, 1, ends));
+      over(i, x * lerp(.78, 1.06, ends), .0014 + lift * lerp(.42, 1, ends), a, b);
       const [x0, y0] = profile[max(0, j - 1)], [x1, y1] = profile[min(9, j + 1)], d = Math.hypot(x1 - x0, y1 - y0);
       // Lean the normal with the roll of the collar.
       b.multiplyScalar((x1 - x0) / d).addScaledVector(path[i].across, -(y1 - y0) / d).normalize();

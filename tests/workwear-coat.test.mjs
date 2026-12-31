@@ -112,6 +112,22 @@ for (const file of bases) test(file + ' the back of a coat lies right side out b
   assert.ok(over.length < 20, over.length + ' faces behind the shoulders lie inside out');
 });
 
+// The turned-down part was laid in one long step along the columns of the cloth,
+// which run together at the neck. Its edge ran back on itself at the nape.
+for (const file of bases) test(file + ' the edge of the collar runs on round the nape', async t => {
+  const human = await worn(file, t);
+  for (const seed of [2, 5]) {
+    human.setPose(stood(human, seed, 'crossed'));
+    const { points, part, uv } = cloth(human), at = name => human.bones[name].getWorldPosition(new Vector3()), neck = at('neck_01'), left = at('upperarm_l').sub(at('upperarm_r')).normalize(), front = left.clone().cross(neck.clone().sub(at('spine_01'))).normalize();
+    // The collar lies close round the neck, on both sides. Its outer face comes first.
+    const lists = Map.groupBy(points.keys(), i => part[i]), collar = [...lists.values()].filter(list => [1, -1].every(way => list.some(i => way * points[i].clone().sub(neck).dot(left) > .05)) && list.every(i => points[i].distanceTo(neck) < .25) && list.some(i => points[i].clone().sub(neck).dot(front) < -.05));
+    assert.ok(collar.length);
+    const low = Math.min(...collar[0].map(i => uv[i][1])), row = [...Map.groupBy(collar[0].filter(i => uv[i][1] < low + 1e-6), i => uv[i][0]).values()].map(([i]) => i).sort((a, b) => uv[a][0] - uv[b][0]).map(i => points[i]);
+    const steps = row.slice(1).map((p, i) => p.clone().sub(row[i])).slice(row.length * .32, row.length * .68), turns = steps.slice(1).map((step, i) => step.angleTo(steps[i]) * 180 / Math.PI);
+    assert.ok(Math.max(...turns) < 40, `seed ${seed}: the edge turns by ${Math.max(...turns).toFixed()} degrees at one point`);
+  }
+});
+
 // In front of an arm that lies against the chest the sleeve sank into the crease
 // between them, deeper than the shirt, which showed at the bottom.
 for (const file of bases) test(file + ' the shirt stays covered in front of the armhole with the hands clasped', async t => {
