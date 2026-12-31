@@ -181,7 +181,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       const y = height(r), apart = foot === null ? 1 : smoothstep(y, foot, foot + .04);
       const gap = scale * (foot === null ? spread(share(y)) : notch(y - foot)) + apart * abs(line(y));
       // Two rows of buttons make for fronts that close further of themselves.
-      return s * (edge ? max(.004, .6 * gap - edge(y)) : gap);
+      return s * (edge ? apart * max(.004, .6 * gap - edge(y)) : gap);
     };
     // Each front swings aside like a door, all of it bending a little, until its
     // edge is where it belongs. From there the cloth falls.
