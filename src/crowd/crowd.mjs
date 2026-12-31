@@ -15,10 +15,10 @@ import { drawsFigures, edit, plainFill } from '../shared/shader-edit.mjs';
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;
 
+// `crowdMember`: start of the joints, texture layer, share of pixels (above 0 when nearer).
 const head = /* glsl */`
 uniform highp sampler2D crowdJoints, crowdMembers;
 varying vec2 vCrowd;
-// Start of the joints, texture layer, share of pixels (above 0 when nearer).
 vec4 crowdMember;
 mat4 crowdJoint(float j) {
   int at = int(crowdMember.x) + 3 * int(j);
