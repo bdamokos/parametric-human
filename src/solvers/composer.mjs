@@ -191,13 +191,14 @@ function sharedFeet(a, b) {
 
 function walkSequence(human, walks) {
   const { skeleton } = human, { bones } = skeleton, seam = .28;
-  if (!walks.length || walks.some(plan => !(plan.duration >= 0) || !Number.isFinite(plan.duration)))
+  walks = walks.map(entry => entry?.plan ? { rest: 0, ...entry } : { plan: entry, rest: 0 });
+  if (!walks.length || walks.some(({ plan, rest }) => !(plan?.duration >= 0) || !Number.isFinite(plan.duration) || !(rest >= 0) || !Number.isFinite(rest)))
     throw new TypeError('Expected a nonempty array of footstep plans');
   const sections = [];
   let start = 0;
-  for (const plan of walks) {
+  for (const { plan, rest } of walks) {
     groundedPlan(plan);
-    const end = start + plan.duration;
+    const end = start + plan.duration + rest;
     sections.push({ plan, start, end });
     start = end + seam;
   }
