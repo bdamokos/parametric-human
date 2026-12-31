@@ -121,7 +121,7 @@ const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { w
 
 The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve. With a walk, idle standing and a talk it adds 1 to 3 MB per person to the file, compressed. In a list for the command above, write `"cloth": true` beside the recipe of those people.
 
-Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it. A bag over a lab coat or a vest comes along with it, but not a [charm](accessories.md) on that bag.
+Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it. A bag over a lab coat or a vest comes along with it, turned to the back or the front where the arms swing past. A [charm](accessories.md) on that bag does not come along.
 
 Without it a full figure works out its own cloth behind its double, a few milliseconds per picture, and takes over when that is done. See [a walk through a mixed crowd](#a-walk-through-a-mixed-crowd).
 
