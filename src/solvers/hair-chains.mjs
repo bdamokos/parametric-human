@@ -2,6 +2,7 @@
 // They follow a moving rest shape with inertia and slide over capsules and
 // over the measured surface of a dressed figure.
 import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+import { readGround } from './ground.mjs';
 
 export function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
@@ -62,10 +63,13 @@ const segmentGap = (p0, p1, q0, q1) => {
 // thickness against it, and it gives way where the body pinches the hair
 // against it or where the chain cannot keep its length.
 //
+// `ground`, heights over x and z in the world, is what the chains come to lie on:
+// a floor, a mattress, a pillow.
+//
 // `air` on the solver, when set, holds the push of the wind on every point as
 // an acceleration, and `wet` from 0 to 1 how much water weighs the hair down.
 export function createChainSolver(chains, {
-  surface, gravity, colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
+  surface, ground, gravity, colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
   if (!(finite(substep) > 0)) throw RangeError('Expected a positive substep in seconds');
   const { vector: fieldGravity, magnitude, earth, microgravity } = resolveGravity(gravity);
@@ -83,7 +87,7 @@ export function createChainSolver(chains, {
     offsets.push(n);
     n += points.length;
   }
-  const h = substep, m = colliders.length;
+  const h = substep, m = colliders.length, bed = readGround(ground);
   const many = k => new Float64Array(k * n);
   const targets = many(3), turns = many(4), positions = many(3), rotations = many(4);
   const pos = many(3), prev = many(3), from = many(3), aim = many(3), load = many(3), tangent = many(3), was = many(4), unspread = many(4);
@@ -105,7 +109,7 @@ export function createChainSolver(chains, {
   // How much closer to the surface each point started than it may come, and the
   // point halfway to the one before. They ease out to their room over a fraction
   // of a second instead of jumping there.
-  const owed = many(1), owedHalfway = many(1);
+  const owed = many(1), owedHalfway = many(1), thick = many(1);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through, room: rooms }, c) => {
     let moving = 0;
@@ -147,6 +151,7 @@ export function createChainSolver(chains, {
         // The margin never exceeds the rest clearance, so a collider cannot
         // push the styled shape around.
         const size = finite(radius[j] ?? radius);
+        thick[i] = Math.min(.015, size);
         if (surface) {
           room[i] = finite(rooms?.[j] ?? sheet);
           // A chain that bends round the body cuts the corner between two points.
@@ -444,6 +449,21 @@ export function createChainSolver(chains, {
     return deepest;
   }
 
+  // The points against the ground. Under the body they give way to it.
+  function land() {
+    const s = solver.scale;
+    let deepest = 0;
+    for (let i = 0; i < n; i++) {
+      const a = 3 * i;
+      if (!free[i] || pos[a + 1] > bed.height(pos[a], pos[a + 2]) + thick[i] * s) continue;
+      const { height, normal: up } = bed.at(pos[a], pos[a + 2]), push = (height + thick[i] * s - pos[a + 1]) * up[1];
+      for (let k = 0; k < 3; k++) normal[k] = up[k];
+      deepest = Math.max(deepest, push);
+      slip(i, 1, push, 0, 0, 0, true);
+    }
+    return deepest;
+  }
+
   // Advance the targets and colliders by fraction `f` of what is left of
   // their motion, then the particles by one fixed substep.
   function advance(f, calm) {
@@ -525,7 +545,7 @@ export function createChainSolver(chains, {
     collide();
     for (let k = 0; k < rounds; k++) {
       lengths(true);
-      const push = collide();
+      const push = Math.max(bed ? land() : 0, collide());
       const over = surface ? lay(false) : 0;
       const between = surface && k % 2 ? lay(true) : 0;
       if (over < slack && push < slack && between < slack && k) break;

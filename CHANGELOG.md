@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Skin, faces and bodies:
+
+- The long hair of somebody who [lies down](docs/hair-physics.md#lying-down) comes to rest on the pillow, the mattress or the floor (`ground` of `createHairPhysics`). It hung down through the bed.
+
 ## 0.3.5 (1 January 2027)
 
 Everyday life:

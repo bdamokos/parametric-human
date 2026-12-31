@@ -10,6 +10,7 @@ import { hairMotion } from '../shared/hair-motion.mjs';
 import { createHairSurface } from '../shared/hair-surface.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { pushOfAir } from './garment-air.mjs';
+import { readGround } from './ground.mjs';
 import { unposed } from '../shared/own-geometry.mjs';
 
 // Hair has far more surface for its weight than cloth, but its strands shelter
@@ -304,7 +305,7 @@ const holding = ({ centre, radii, cover }) => {
 // posing, once per frame. `weather` from createWeather blows through it.
 export function createHairPhysics(figure, {
   gravity = figure.gravity, stiffness = 1, damping = 1, bend = 1, anchor, reach, structure, particles = 144,
-  colliders = extractHairColliders(figure), surface: given, substep, maxSubsteps, weather,
+  colliders = extractHairColliders(figure), surface: given, ground, substep, maxSubsteps, weather,
 } = {}) {
   const field = resolveGravity(gravity);
   const all = [...new Set(figure.lod.flat())].filter(mesh => mesh.userData.groom);
@@ -315,7 +316,7 @@ export function createHairPhysics(figure, {
   if (all.some(mesh => mesh.geometry.attributes.hairMove)) throw new Error('This figure already has hair physics');
   const { skeleton } = figure, held = holding(all[0].userData.groom), surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
-    { gravity: field.vector, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
+    { gravity: field.vector, stiffness, damping, bend, anchor, reach, particles, colliders, ground, substep, maxSubsteps, held }) : null;
   const wind = weather && windOn(weather, all[0].userData.groom, chains?.solver);
 
   // Each vertex gets its room off the surface and its share of the sway, which
@@ -526,7 +527,7 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
 }
 
 // The chains of the free lengths and the skeleton that carries their cards.
-function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held: hat }) {
+function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, ground, substep, maxSubsteps, held: hat }) {
   // Both levels of detail move on the chains of the finer one.
   const sets = [...new Set(meshes.map(mesh => mesh.userData.hair.guides))], [primary] = sets;
   const count = Math.min(primary.length, Math.floor(particles / 6));
@@ -656,7 +657,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     if (!figure.bones[bone]) throw RangeError('Unknown collider joint ' + bone);
     return { bone: figure.bones[bone], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[bone])], a: new Vector3(...a), b: new Vector3(...b) };
   });
-  const solver = createChainSolver(chains, { surface, colliders, gravity, ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
+  const solver = createChainSolver(chains, { surface, ground, colliders, gravity, ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
 
   const bones = rests.flat().map(() => new Bone());
   const inverses = rests.flat().map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z));
@@ -669,6 +670,16 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
   };
   for (const { mesh, geometry } of bound) bind(mesh, geometry, hairSkeleton);
 
+  // A lock that comes to lie on a bed or a floor spreads out flat on it, or the
+  // hair beside its chain would stand up.
+  const bed = readGround(ground), squash = new Matrix4();
+  function flatten(place) {
+    const { height, normal } = bed.at(p.x, p.z), flat = .75 * (1 - ramp(p.y - height, .02 * size.x, .06 * size.x));
+    if (!flat) return;
+    const [x, y, z] = normal;
+    squash.set(1 - flat * x * x, -flat * x * y, -flat * x * z, 0, -flat * x * y, 1 - flat * y * y, -flat * y * z, 0, -flat * x * z, -flat * y * z, 1 - flat * z * z, 0, 0, 0, 0, 1);
+    place.setPosition(0, 0, 0).premultiply(squash).setPosition(p);
+  }
   const turn = new Quaternion(), size = new Vector3(), matrix = new Matrix4(), flat = rests.flat();
   function pose() {
     let first;
@@ -702,7 +713,10 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
       pose();
       if (solver[action](value) === false) return;
       size.setScalar(solver.scale);
-      bones.forEach((bone, i) => bone.matrixWorld.compose(p.fromArray(solver.positions, 3 * i), turn.fromArray(solver.rotations, 4 * i), size));
+      bones.forEach((bone, i) => {
+        bone.matrixWorld.compose(p.fromArray(solver.positions, 3 * i), turn.fromArray(solver.rotations, 4 * i), size);
+        if (bed && solver.free[i]) flatten(bone.matrixWorld);
+      });
     },
     dispose() {
       for (const { mesh, source, geometry } of bound) {

@@ -160,6 +160,30 @@ test('styles without free lengths and low detail cost nothing or still move', ()
 
 // Vertices that touch at rest but belong to different locks stay together in
 // a turn, on both levels of detail.
+test('the hair of somebody who lies down comes to rest on the pillow, not in the bed below it', () => {
+  const pillow = (x, z) => -.16 + .04 * Math.cos(2 * x), human = assembleHuman(syntheticHuman(), { hair: 'long' });
+  human.root.rotation.x = -Math.PI / 2;
+  human.root.updateMatrixWorld(true);
+  const sunk = options => {
+    const physics = createHairPhysics(human, options), { solver } = physics, depth = () => Math.max(...[...solver.free].map((moves, i) => {
+      const [x, y, z] = point(solver.positions, i);
+      return moves ? pillow(x, z) - y : -1;
+    }));
+    physics.settle();
+    const settled = depth(), { positions } = solver, before = positions.slice();
+    for (let i = 0; i < 60; i++) physics.step(1 / 60);
+    const moved = Math.max(...before.map((v, i) => Math.abs(v - positions[i])));
+    physics.dispose();
+    return [settled, depth(), moved];
+  };
+  assert.ok(sunk({})[0] > .1, 'without it the hair hangs through the bed');
+  const [settled, later, moved] = sunk({ ground: pillow });
+  assert.ok(settled < .002 && later < .002, `it lies on top, not ${Math.round(1000 * Math.max(settled, later))} mm deep`);
+  assert.ok(moved < .001, 'and lies still');
+  assert.throws(() => createHairPhysics(human, { ground: 1 }), TypeError);
+  human.dispose();
+});
+
 test('neighbouring locks part in a shake, stay together and close again', () => {
   const human = assembleHuman(syntheticHuman(), { hair: 'long' });
   human.setPose({});

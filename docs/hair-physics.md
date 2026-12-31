@@ -51,6 +51,18 @@ Every strand card goes as a whole with the two chains that run nearest to it. Ne
 
 The field follows the figure with the joint weights of the skin and clothes it was measured on. The contact directions are smoothed over the clavicles, collar rims and straps, so a lock can slide across a ridge together. At the top of the field the neck contact fades into the region handled by the head colliders. A backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
 
+## Lying down
+
+Loose hair needs to know what a figure lies on, or it hangs down through the bed. `ground` is a height callback `(x, z) => metres` in the world, or `{ height }` as for [walking](walking.md). [`planLying`](lying.md) and the [way out of bed](bed-transfer.md) have one with the pillow and the hollow under the head.
+
+```js
+const night = planLying(human, { way: 'supine', surface: .5 });
+const hair = createHairPhysics(human, { ground: night.pressed });
+hair.settle();
+```
+
+On a floor pass `ground: () => 0`.
+
 ## Tuning
 
 A style sets `structure` when it is defined. Pass `structure` to override it, or scale single properties.
@@ -71,6 +83,7 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 | `gravity` | `[0, -9.81, 0]` | World gravity in m/s² |
 | `colliders` | `extractHairColliders(human)` | Capsules for the head, the upper arms and what is worn on the head |
 | `surface` | `createHairSurface(human)` | The skin and clothes to lie on |
+| `ground` | – | What the hair of somebody who lies down [comes to rest on](#lying-down) |
 | `substep`, `maxSubsteps` | 1/120, 8 | Longest substep and the most substeps in one step |
 
 `HAIR_STRUCTURES` lists the presets. `stiffness` 1 swings like a free-hanging strand of the same length. `shape` adds a spring back to the styled position, `bend` and `anchor` run from 0 to 1, `damping` is the decay per second and `reach` is in metres.
@@ -120,6 +133,7 @@ Give a capsule a `kind` to treat it as worn and `thin: true` for anything narrow
 | Option | Default | Effect |
 | --- | --- | --- |
 | `gravity` | `[0, -9.81, 0]` | m/s² |
+| `ground` | – | Height callback `(x, z) => metres` in the world, or `{ height }` |
 | `colliders` | `[]` | `{ a, b, radius, kind, thin, leaves }` in the same rest space |
 | `substep`, `maxSubsteps` | 1/120, 8 | Longest substep and the most substeps in one step |
 | `friction` | 0.1 | Share of the sliding motion a contact takes away each substep |

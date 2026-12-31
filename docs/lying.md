@@ -45,6 +45,8 @@ const height = night.pressed(x, z); // world height at the pillow centre
 | `backrest` | `{ angle, x, z }`: where it starts to rise, or `false` |
 | `support` | Metres between each part of the body and the untouched bed, negative where it sinks in |
 
+Loose [hair lies on the pillow](hair-physics.md#lying-down) with `createHairPhysics(human, { ground: night.pressed })`.
+
 Planning takes some seconds and leaves the figure lying. Plan again after a change of clothes.
 
 ## Sources
