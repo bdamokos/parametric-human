@@ -10,6 +10,11 @@ Clothes and accessories:
 - In a [crowd](docs/crowd.md), a bag over a lab coat or a vest follows it through every clip and hangs clear of the swinging arms, also with the cloth of the bake. The sleeve of a shirt stays hidden in that of a lab coat.
 - Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
 
+Hands and motion:
+
+- The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
+- Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
+
 ## 0.3.4 (31 December 2026)
 
 Everyday life:
