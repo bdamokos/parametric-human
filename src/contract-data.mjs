@@ -1,7 +1,7 @@
 // Generated from contract.json by scripts/make-contract.mjs. Do not edit.
 export default {
   "name": "parametric-human",
-  "version": "0.3.2",
+  "version": "0.3.4",
   "schema": 4,
   "parts": {
     "body": {

@@ -387,7 +387,11 @@ export class Form {
   // The next layer lies on this one where `inside(column, row)` holds.
   cover({ map }, inside, thick = .0015, tube = this.body) {
     const deep = typeof thick === 'function' ? thick : () => thick;
-    for (let v = 0; v < tube.rows; v++) for (let u = 0; u < columns; u++) if (inside(u, v)) tube.map[v * columns + u] = max(tube.map[v * columns + u], map[v * columns + u] + deep(u, v));
+    for (let v = 0; v < tube.rows; v++) for (let u = 0; u < columns; u++) if (inside(u, v)) {
+      const k = v * columns + u, r = map[k] + deep(u, v);
+      tube.map[k] = max(tube.map[k], r);
+      if (tube.chest) tube.chest[k] = max(tube.chest[k], r);
+    }
   }
   // The row of a tool belt, if one is worn. What lies under it is drawn in.
   get belted() {
@@ -465,6 +469,9 @@ export class Form {
       { length: max(.03, lap - (cut - above) * cos(thigh) - cut - crook * Math.tan(abs(calf) / 2) + .02), angle: abs(calf) < 1e-3 ? 0 : calf, pivot: crook },
       { length: .3 },
     ] });
+    // The same map without the sleeves and with gaps, for what passes between
+    // an arm and the chest.
+    this.body.chest = new Float32Array(this.body.map.length);
     this.flexed = thigh;
     this.neck = this.local(at.neck_01);
     yield* this.fill(this.body, (part, side) => (part === ARM || part === HAND ? 2 : part === REST ? 0 : part === LEG ? 3 : 1));
@@ -480,13 +487,13 @@ export class Form {
   world(x, y, z, out = vec()) { return out.copy(this.body.origin).addScaledVector(this.body.left, x).addScaledVector(this.up, y).addScaledVector(this.front, z); }
   // Layers end short of the neck, so its collar must not lift them.
   clearNeck() {
-    const { body: { map, top }, body, neck } = this, foot = vec(), way = vec();
+    const { body: { map, chest, top }, body, neck } = this, foot = vec(), way = vec();
     for (let v = 0; v < top; v++) for (let u = 0; u < columns; u++) {
       const cell = v * columns + u;
       if (!map[cell]) continue;
       body.ray(u, v, foot, way);
       const p = this.local(foot.addScaledVector(way, map[cell]));
-      if (hypot(p.x - neck.x, p.z - neck.z) < .078 && p.y > neck.y - .03) map[cell] = 0;
+      if (hypot(p.x - neck.x, p.z - neck.z) < .078 && p.y > neck.y - .03) map[cell] = chest[cell] = 0;
     }
   }
   // How far the front of the trunk stands out at a height.
@@ -516,7 +523,7 @@ export class Form {
   }
   // Where some corners of a piece are on a tube.
   place(tube, role, { points, parts, sides, spots, kind }, corners) {
-    const { map, rows } = tube, out = [0, 0, 0];
+    const { map, chest, rows } = tube, out = [0, 0, 0];
     for (let c = 0; c < corners.length; c++) {
       const k = corners[c];
       kind[k] = role(parts[k], sides[k], points[3 * k], points[3 * k + 1], points[3 * k + 2]);
@@ -529,10 +536,11 @@ export class Form {
       if (kind[k] === 2 || !(out[1] >= 0 && out[1] < rows - .5)) continue;
       const cell = Math.round(out[1]) * columns + Math.round(out[0]) % columns;
       map[cell] = max(map[cell], out[2]);
+      if (chest) chest[cell] = max(chest[cell], out[2]);
     }
   }
   draw(tube, { points, spots, kind }, triangles) {
-    const { map, roof, rows, top } = tube, cap = top - 4, trunk = tube === this.body, { left, origin } = this.body;
+    const { map, chest, roof, rows, top } = tube, cap = top - 4, trunk = tube === this.body, { left, origin } = this.body;
     const joints = ['l', 'r'].map(s => this.at['upperarm_' + s]), tips = joints.map(p => abs(p.clone().sub(origin).dot(left)) - .004);
     const beyond = (p, k) => {
       const x = p[3 * k], y = p[3 * k + 1], z = p[3 * k + 2], across = (x - origin.x) * left.x + (y - origin.y) * left.y + (z - origin.z) * left.z, s = +(across < 0), q = joints[s];
@@ -544,7 +552,8 @@ export class Form {
       const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = min(av, bv, cv), high = max(av, bv, cv);
       if (high < 0 || low > rows - 1 || high - low > 14) continue;
       const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], au = spots[3 * i];
-      let cover = a === 2 || b === 2 || c === 2;
+      const sleeve = a === 2 || b === 2 || c === 2;
+      let cover = sleeve;
       if (cover && trunk && high < cap) {
         // The cloth of a sleeve counts up to the shoulder joint.
         if (beyond(points, i) || beyond(points, j) || beyond(points, l)) continue;
@@ -559,7 +568,10 @@ export class Form {
         const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area, t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
         if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
         const cell = v * columns + (u < 0 ? u + columns : u >= columns ? u - columns : u), r = ar + s * (br - ar) + t * (cr - ar);
-        if (cover) { if (r < roof[cell]) roof[cell] = r; } else if (r > map[cell]) map[cell] = r;
+        if (cover) { if (r < roof[cell]) roof[cell] = r; } else {
+          if (r > map[cell]) map[cell] = r;
+          if (chest && !sleeve && r > chest[cell]) chest[cell] = r;
+        }
       }
     }
   }
@@ -609,8 +621,8 @@ export class Form {
 // draw in on the way down, `taut` whether it spans hollows from side to side and
 // `soft` how many times it is smoothed. A string or belt draws it in at the row
 // `cinch`. `lift` gives folds, outwards only.
-export function* hang(tube, { ease = .004, fall = .25, taut = true, soft = 8, from = 0, to = tube.rows - 1, lift, cinch, clear = .0015, close = true } = {}) {
-  const { rows, top, map: under, roof } = tube, map = new Float32Array(under.length), foot = vec(), way = vec(), next = vec(), other = vec();
+export function* hang(tube, { ease = .004, fall = .25, taut = true, soft = 8, from = 0, to = tube.rows - 1, lift, cinch, clear = .0015, close = true, map: under = tube.map } = {}) {
+  const { rows, top, roof } = tube, map = new Float32Array(under.length), foot = vec(), way = vec(), next = vec(), other = vec();
   for (let k = 0; k < map.length; k++) map[k] = under[k] + (under[k] ? ease : 0);
   if (taut) for (let v = top; v < rows; v++) {
     tighten(map, v);

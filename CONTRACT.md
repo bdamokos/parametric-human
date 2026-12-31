@@ -544,7 +544,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
-3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
+3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. With `beneathHair: true`, a part goes on before the hair, so that long hair is styled over it. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |
