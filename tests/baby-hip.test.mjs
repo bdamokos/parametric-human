@@ -36,8 +36,8 @@ test('whoever carries a child leans away from it', () => {
   assert.ok(front.ahead - free.ahead < -5 && front.ahead - free.ahead > -9, 'the trunk leans by ' + (front.ahead - free.ahead) + ' under a front carrier');
   assert.ok(Math.abs(front.rock / free.rock - 1) < .05 && front.arm < .9 * free.arm, 'pelvis and arms under a front carrier');
   assert.ok(back.ahead - free.ahead > 3 && back.ahead - free.ahead < 8, 'the trunk leans by ' + (back.ahead - free.ahead) + ' under a back carrier');
-  // The hip that the child sits on is up, the trunk leans to the other side and the pelvis turns less.
-  assert.ok(hip.hip > 2 && hip.hip < 5 && hip.left - free.left < -3 && hip.left - free.left > -8, `the hip is up by ${hip.hip}, the trunk leans by ${hip.left - free.left}`);
+  // The hip that the child sits on is up, the pelvis turns less and the trunk leans to the other side, a little more than under a sling (Singh 2009: less than 2 degrees).
+  assert.ok(hip.hip > 2 && hip.hip < 5 && hip.left - free.left < -3 && hip.left - free.left > -4.5, `the hip is up by ${hip.hip}, the trunk leans by ${hip.left - free.left}`);
   assert.ok(hip.turn < .85 * free.turn && hip.arm < .5 * free.arm, 'pelvis and arm beside a child');
   assert.ok(Math.abs(hip.hip + right.hip) < .1 && Math.abs(hip.left + right.left - 2 * free.left) < .15, 'left and right differ');
   human.dispose();
