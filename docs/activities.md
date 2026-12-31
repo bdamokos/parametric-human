@@ -158,6 +158,7 @@ function rideInASkirt(seconds) {
 - The air goes along with the rider, so nothing flutters and nothing is blown back.
 - Preparing takes about 15 to 30 seconds for getting on and five seconds of a ride, and about half as long again with a coat over a skirt. `prepareClothOver` leaves most of that to a worker. A picture then costs 40 to 80 ms of script, with a coat over a skirt 150 ms, so for a ride in real time record the movement, or ride in trousers.
 - As the leg swings over the saddle, the hem slips over its edge, and for a picture or two a corner of the saddle may show through.
+- Known limit: an open coat over a full skirt does not stay cleanly outside it, and the skirt shows through its back in patches while the person moves. Close the coat or take trousers or a narrow skirt.
 
 Not every skirt is made for a bicycle, and people do something about it that this does not do for you:
 
@@ -167,7 +168,7 @@ Not every skirt is made for a bicycle, and people do something about it that thi
 | Skirts to the ankle | Knots, clips or tucks up the hem, or takes a low frame. A chain guard and a skirt guard on the rear wheel keep the rest out | The cloth stays outside the wheel, but the hem comes near pedals and chain, which it does not feel |
 | Wrap skirts and wrap dresses | Pins the front, or wears something else | The front falls open and bares the thigh |
 | Narrow skirts | Hitches them up, or gets on through a low frame | The hem is stretched over the thighs |
-| Long coats | Opens the lower buttons and lets the tails hang on both sides, or sits on them | Open coats part over the thighs. At the back a full skirt shows through one in patches for moments. Short and belted ones keep the folds they have on a chair |
+| Long coats | Opens the lower buttons and lets the tails hang on both sides, or sits on them | Open coats part over the thighs. Short and belted ones keep the folds they have on a chair |
 
 For long skirts plan the ride with `stepThrough: true`: the leg then goes through the frame and lifts the hem less.
 
