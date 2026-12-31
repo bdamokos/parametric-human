@@ -32,18 +32,15 @@ export function* smoothSkin(coat, geometry, neck, shoulder) {
   const joints = Uint16Array.from(skinIndex.array), weights = Float32Array.from(skinWeight.array);
   // The share of every joint so far, and which have one, as they came.
   const shares = new Float64Array(bone.reduce((most, joint) => max(most, joint), 0) + 1);
-  for (let i = 0; i < position.count; i++) {
-    if (!(i % 512)) yield;
-    const x = position.getX(i), y = position.getY(i), z = position.getZ(i), mix = smoothstep(y, low, high)
-      * (1 - smoothstep(abs(x) / shoulder.x, .66, .86));
-    if (!mix) continue;
-    const found = new Set();
+  const found = new Set();
+  function gather(x, y, z) {
     let total = 0;
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
-      for (const j of cells.get(cell(x + a * radius, y + b * radius, z + c * radius)) ?? []) {
-        const d = (at[j] - x) ** 2 + (at[j + 1] - y) ** 2 + (at[j + 2] - z) ** 2;
-        const share = max(0, 1 - d / radius ** 2) ** 2;
-        if (!share) continue;
+      const list = cells.get(cell(x + a * radius, y + b * radius, z + c * radius));
+      for (let m = 0; m < list?.length; m++) {
+        const j = list[m], d = (at[j] - x) ** 2 + (at[j + 1] - y) ** 2 + (at[j + 2] - z) ** 2;
+        if (d >= radius ** 2) continue;
+        const share = (1 - d / radius ** 2) ** 2;
         total += share;
         for (let k = j / 3 * 4, end = k + 4; k < end; k++) {
           if (!shares[bone[k]]) found.add(bone[k]);
@@ -51,6 +48,15 @@ export function* smoothSkin(coat, geometry, neck, shoulder) {
         }
       }
     }
+    return total;
+  }
+  for (let i = 0; i < position.count; i++) {
+    if (!(i % 512)) yield;
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i), mix = smoothstep(y, low, high)
+      * (1 - smoothstep(abs(x) / shoulder.x, .66, .86));
+    if (!mix) continue;
+    found.clear();
+    const total = gather(x, y, z);
     if (!total) continue;
     const field = new Map();
     for (const joint of found) {
