@@ -8,9 +8,11 @@ import { neighbours } from './posed-points.mjs';
 // lie side by side in the pattern. The triangles come in groups of neighbours,
 // with their points and their spots.
 const pitch = .005, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, apart = .005;
-export function groupsOf(body) {
+export function* groupsOf(body) {
   const taken = new Set(), a = new Vector3(), b = new Vector3(), c = new Vector3(), normal = new Vector3(), cell = v => Math.floor(v / apart) & 1023;
-  return body.map(({ faces, pattern, movers }, n) => {
+  const groups = [];
+  for (const [n, { faces, pattern, movers }] of body.entries()) {
+    if (n) yield;
     const middles = new Float64Array(faces.length), spots = [];
     for (let t = 0; t < faces.length; t += 3) {
       const ids = [3 * faces[t], 3 * faces[t + 1], 3 * faces[t + 2]], own = spots[t / 3] = { corners: [], shares: [] };
@@ -30,13 +32,14 @@ export function groupsOf(body) {
         own.shares.push(u, v, w);
       }
     }
-    return neighbours(middles, .045, 96).map(list => {
+    groups.push(neighbours(middles, .045, 96).map(list => {
       const mine = Uint32Array.from([...list].flatMap(t => [faces[3 * t], faces[3 * t + 1], faces[3 * t + 2]]));
       const corners = Uint32Array.from([...list].flatMap(t => spots[t].corners)), ids = Uint32Array.from(new Set(mine));
       return { faces: mine, ids, bones: movers(ids), rests: new Float64Array(6), middle: [0, 1, 2].map(a => list.reduce((sum, t) => sum + middles[3 * t + a], 0) / list.length),
         corners, shares: Float64Array.from([...list].flatMap(t => spots[t].shares)), at: new Float64Array(2 * corners.length), posed: 0, placed: 0, drawn: [], box: 0, part: n };
-    });
-  });
+    }));
+  }
+  return groups;
 }
 // A tree of boxes round the groups. The two halves of box k are 2k and 2k + 1.
 export function treeOf(groups) {
