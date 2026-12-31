@@ -25,6 +25,12 @@ import { bends, simplify, trim, unbury } from './thin.mjs';
 const { sin, cos, abs, floor, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
 export const tau = PI * 2;
+/** The mean of the numbers from `start` on. */
+export function average(colors, start = 0) {
+  let mean = 0;
+  for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+  return mean;
+}
 
 // A convex envelope of the scalp. Work in a unit ball first, so that a
 // support plane at the temples doesn't widen the crown. Leave the ears and
@@ -947,9 +953,7 @@ export function defineStyle(id, build, {
         // tone and the slope of the surface, or the cuts show as patches.
         pressed?.forEach((moved, k) => {
           if (!moved) return;
-          const { strand, colors, normals, positions, uv } = parts[k], out = v(), n = v();
-          let tone = 0;
-          for (const value of colors) tone += value / colors.length;
+          const { strand, colors, normals, positions, uv } = parts[k], out = v(), n = v(), tone = average(colors);
           moved.forEach((d, i) => {
             const flat = smoothstep(d, 1, 7), at = 3 * i;
             if (!flat) return;
