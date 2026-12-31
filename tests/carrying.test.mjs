@@ -143,6 +143,39 @@ for (const [who, make] of Object.entries(people)) test(`the feet stay where the 
   human.dispose();
 });
 
+test('a hand that holds a strap needs one', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), plan = loads => () => planCarrying({ skeleton: human.skeleton, targetPos, loads });
+  assert.throws(plan({ as: 'backpack', share: .1, holds: 'both' }), /No strap/);
+  assert.throws(plan([{ as: 'backpack', share: .1, holds: 'left' }, { as: 'hand', share: .1, side: 'left' }]), /One hand/);
+  human.dispose();
+});
+
+if (folder) for (const [sex, accessory, load] of [['female', 'backpack', { as: 'backpack', share: .15, holds: 'both' }], ['male', 'crossbody_bag', { as: 'crossbody', side: 'left', share: .06, holds: 'right' }]]) test(`fists close round the straps of a ${accessory}, thumbs up, ${sex}`, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live', wardrobe, accessories: [accessory] }), { skeleton, bones } = human, p = new Vector3();
+  human.setPose({});
+  const plan = planCarrying({ skeleton, targetPos: { x: 0, z: 4 }, loads: load }), first = {};
+  assert.equal(plan.straps.length, load.holds === 'both' ? 2 : 1);
+  const webbing = [];
+  human.root.traverse(mesh => /^Accessory_.*_strap_/.test(mesh.name) && webbing.push(mesh));
+  for (let i = 0; i <= 12; i++) {
+    const { straps } = evaluateCarrying(skeleton, plan, plan.duration * i / 12);
+    human.root.updateMatrixWorld(true);
+    for (const { side, point, positionError, orientationError } of straps) {
+      const s = side[0], hand = bones['hand_' + s], up = at(bones['index_01_' + s]).sub(at(bones['pinky_01_' + s])).normalize();
+      assert.ok(positionError < .003 && orientationError < .05, `the ${side} hand stops short: ${positionError} m, ${orientationError} rad`);
+      assert.ok(up.y > .7, `the ${side} fist is turned over: ${up.toArray()}`);
+      // Knuckles before the webbing and fingertips at it.
+      let near = Infinity;
+      for (const mesh of webbing) for (let j = 0; j < mesh.geometry.attributes.position.count; j++) near = Math.min(near, mesh.localToWorld(mesh.getVertexPosition(j, p)).distanceTo(point));
+      assert.ok(near < .025, `the ${side} fist is ${near} m from the strap`);
+      const held = bones.spine_03.worldToLocal(at(hand));
+      first[side] ??= held;
+      assert.ok(held.distanceTo(first[side]) < .01, `the ${side} hand slides along the strap by ${held.distanceTo(first[side])}`);
+    }
+  }
+  human.dispose();
+});
+
 test('a box stays level before the chest, in both palms', async () => {
   const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { skeleton, bones } = human;
   const plan = planCarrying({ skeleton, targetPos: { x: 0, z: 4 }, loads: { as: 'box', share: .15 } });

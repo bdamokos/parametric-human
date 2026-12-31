@@ -56,9 +56,11 @@ function reachBeside(rig, side, low, high, along, half) {
 
 const shoulderHeight = ({ pelvis: { skeleton }, scale }, side) => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.findIndex(bone => bone.name === 'upperarm_' + side[0])].clone().invert()).y * scale;
 
+// A hand on a strap: how far below the shoulder, as a share of the leg, how far the
+// middle of the fist is off the strap in metres, and how it turns out and slants up.
+const STRAP = .14, AHEAD = .02, OUTWARD = .3, SLANT = .45;
 // Where the strap of a worn bag runs down the chest before one shoulder: a point
 // and its direction, in the frame of the ribcage as the figure was fitted.
-const STRAP = .125, AHEAD = .006;
 function strapBefore(rig, side) {
   const { skeleton } = rig.pelvis, k = sign(side), { scale } = rig, bone = name => skeleton.bones.findIndex(bone => bone.name === name), v = new Vector3();
   const shoulder = v.clone().setFromMatrixPosition(skeleton.boneInverses[bone('upperarm_' + side[0])].clone().invert()), level = shoulder.y - STRAP * rig.legLength / scale, found = [];
@@ -163,14 +165,17 @@ function holdBefore({ rig, arm, shoulders, box: { size, fits, share } }, frame) 
   return { size, position: center, quaternion: orientation, hands };
 }
 
-// A fist round the webbing from the outside: knuckles ahead, the elbow back.
+// A fist round the webbing with the thumb up: the back of the hand looks ahead
+// and the fingers go across the strap and a little up, as the forearm comes.
 function holdStrap({ rig }, { side, point, along, fit }) {
   const { skeleton } = rig.pelvis, k = sign(side), chest = skeleton.getBoneByName('spine_03'), ribs = rig.spine[2].b.getWorldQuaternion(new Quaternion()).multiply(rig.spine[2].q.clone().invert());
-  const up = along.clone().transformDirection(chest.matrixWorld), palm = new Vector3(-k, 0, -.45).applyQuaternion(ribs);
-  palm.addScaledVector(up, -palm.dot(up)).normalize();
+  const up = along.clone().transformDirection(chest.matrixWorld), out = new Vector3(k * OUTWARD, 0, 1).applyQuaternion(ribs);
+  out.addScaledVector(up, -out.dot(up)).normalize();
   // In the frame of the grip the bar runs along X, the palm looks down and the fingers point along Z.
-  const y = palm.clone().negate(), x = up.clone().multiplyScalar(k), turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)));
-  const center = chest.localToWorld(point.clone()).add(new Vector3(k * .3, 0, 1).applyQuaternion(ribs).multiplyScalar(AHEAD));
+  const fingers = new Vector3(-k, 0, 0).applyQuaternion(ribs);
+  fingers.addScaledVector(out, -fingers.dot(out)).normalize().applyAxisAngle(out, -k * SLANT);
+  const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(out.clone().cross(fingers), out, fingers));
+  const center = chest.localToWorld(point.clone()).addScaledVector(out, AHEAD);
   const pole = rig[side].arm.b.getWorldPosition(new Vector3()).add(new Vector3(k * .2, -.2, -.24).applyQuaternion(ribs));
   return { side, ...hold(rig, side, fit, center, turn, pole) };
 }
