@@ -54,7 +54,7 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const legs = { thigh: .5 * (rig.left.a + rig.right.a), shank: .5 * (rig.left.b + rig.right.b), hips: { l: rig.left.offset.toArray(), r: rig.right.offset.toArray() } };
   const wall = kind === 'wall', forearms = hands === 'forearms';
   const shoulderY = Math.min(upright - .028 * size, height + (forearms ? .77 * upper : .37 * (upper + lower)));
-  const lean = wall ? -16 : clamp(17 + 125 * (upright - shoulderY), 16, 65);
+  let lean = wall ? -16 : clamp(17 + 125 * (upright - shoulderY), 16, 65);
   const pelvis = wall ? { lean: -5, side: -3, twist: 2 } : { lean: .55 * lean, side: -1.5, twist: -2 };
   // At a wall one foot crosses in front of the other. Over a counter the left leg
   // carries, and the right foot rests on its toes behind it.
@@ -64,9 +64,9 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const shoulderZ = forearms ? .046 * size - upper * .70 : wristZ - Math.sqrt((.92 * (upper + lower)) ** 2 - (shoulderY - height) ** 2);
   const feet = Object.fromEntries(sides.map(side => {
     const left = side === 'left', toes = tucked && !left && rig[side].sole.resting(52 * DEG);
-    const u = crossed ? (wall ? left ? .052 : .089 : left ? .012 : .105) * size : sign(side) * Math.max(.095 * size, Math.abs(rest[side].ankle.x));
-    const w = size * (wall ? left ? .30 : crossed ? .56 : .44 : left ? -.43 : crossed ? -.70 : -.61);
-    const turn = wall && crossed ? left ? 7 : 22 : left ? 10 : tucked ? 6 : -15;
+    const u = crossed ? (wall ? left ? .052 : .089 : left ? .004 : .135) * size : sign(side) * Math.max(.095 * size, Math.abs(rest[side].ankle.x));
+    const w = size * (wall ? left ? .30 : crossed ? .56 : .44 : left ? crossed ? -.47 : -.43 : crossed ? -.63 : -.61);
+    const turn = wall && crossed ? left ? 7 : 22 : left ? 10 : tucked ? 4 : -15;
     const up = toes ? toes.height + rest[side].height - rig[side].height : rest[side].height;
     return [side, { x: u - rig[side].offset.x, z: w - rig[side].offset.z, y: up - rest[side].ankle.y, turn, pitch: toes ? -52 * DEG : 0, toeBend: toes ? toes.bend : 0,
       position: world(u, up, w) }];
@@ -125,11 +125,15 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const settle = wall ? () => human.setPose(entry(base, 0)) : () => {
     // Fit the hinge and soft knees to the person's own shoulder height and
     // arm reach. Lower counters bring more of the bend into the hips.
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < (tucked ? 9 : 5); i++) {
       human.setPose(entry(base, 0));
       const [a, b] = shoulders(), middle = a.lerp(b, .5);
       base.z += (shoulderZ - middle.z) * .85;
-      base.ease = clamp(base.ease + (middle.y - shoulderY) * .95, .003 * size, .22 * size);
+      // On one leg the knee stays nearly straight, and all of it goes into the hips.
+      if (tucked) {
+        lean = clamp(lean + (middle.y - shoulderY) / size * 65, 16, 70);
+        pelvis.lean = .55 * lean;
+      } else base.ease = clamp(base.ease + (middle.y - shoulderY) * .95, .003 * size, .22 * size);
     }
   };
   if (!wall || crossed) settle();
