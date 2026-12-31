@@ -40,7 +40,9 @@ export function planBikeWalk(options) {
   if (!(Math.abs(off) < 1 * degree)) throw new RangeError(`The walk has to ${after ? 'leave' : 'arrive'} the way the bicycle points there, ${(yaw / degree).toFixed(0)}° to the right of +Z`);
   // The route of the rear wheel, a chain stay behind that of the crank axle.
   const ends = [way(points[0], points[1]), way(points.at(-2), points.at(-1))], shift = ([x, z], a) => [x + Math.sin(a) * back, z - Math.cos(a) * back];
-  const route = rollingRoute([shift(points[0], ends[0]), ...points.slice(1, -1), shift(points.at(-1), ends[1])], { turnRadius });
+  const goal = shift(points.at(-1), ends[1]), rolled = rollingRoute([shift(points[0], ends[0]), ...points.slice(1, -1), goal], { turnRadius }), { length: full } = rolled, short = rolled.at(full);
+  // The rounding of its corners leaves some millimetres at the end. Spread them over the way.
+  const route = { length: full, at(s) { const p = rolled.at(s), share = clamp(s / full); return { ...p, x: p.x + share * (goal[0] - short.x), z: p.z + share * (goal[1] - short.z) }; } };
   const bends = tabulate(route.length, .02, s => steering(bike, route.at(s).curvature)), bar = table(blur(bends.list, 6), bends.d);
   // The body goes along beside it, and a little round the bar as that turns.
   const beside = s => {
