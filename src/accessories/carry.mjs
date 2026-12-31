@@ -372,6 +372,28 @@ const limbs = [/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/, /^(thi
 const [TRUNK, ARM, LEG, REST] = [0, 1, 2, 3];
 const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, dome = .17;
 
+// The points of a limb that stand out furthest from any side, for each joint and every 2.5 cm.
+const around = [-1, 0, 1].flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z]))).filter(way => way.some(Boolean));
+function outermost(ids, points, skinIndex, skinWeight) {
+  const patches = new Map(), found = new Set();
+  for (const i of ids) {
+    let most = 0;
+    for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, most)) most = j;
+    const key = [skinIndex.getComponent(i, most), ...[0, 1, 2].map(j => Math.floor(points[3 * i + j] / .025))].join();
+    if (!patches.has(key)) patches.set(key, []);
+    patches.get(key).push(i);
+  }
+  for (const patch of patches.values()) for (const [x, y, z] of around) {
+    let far = -Infinity, best;
+    for (const i of patch) {
+      const out = x * points[3 * i] + y * points[3 * i + 1] + z * points[3 * i + 2];
+      if (out > far) far = out, best = i;
+    }
+    found.add(best);
+  }
+  return found;
+}
+
 // Every visible vertex of the skin at both levels of detail and of the clothes
 // and the workwear over them at the detailed one, in the space of the figure's
 // root (metres). A bag keeps its place when the level changes, and only one
@@ -385,7 +407,7 @@ function* wearer(figure, { pressing = false, light = false } = {}) {
   });
   const shin = names.map(name => /^calf/.test(name)), knees = ['calf_l', 'calf_r'].map(name => bones[name]);
   const layerOf = function* (mesh) {
-    const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [];
+    const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [], bare = new Set();
     const part = i => {
       const share = [0, 0, 0, 0];
       for (let j = 0; j < 4; j++) share[group[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
@@ -395,13 +417,19 @@ function* wearer(figure, { pressing = false, light = false } = {}) {
     for (let k = 0; k < index.count; k += 3) {
       if (!(k % 24576)) yield;
       const ids = [0, 1, 2].map(j => index.getX(k + j)), parts = ids.map(part);
-      if (parts.includes(REST) || mesh === fine && parts.every(part => part === ARM)) continue;
+      if (parts.includes(REST)) continue;
+      if (mesh === fine && parts.every(part => part === ARM)) {
+        ids.forEach(i => bare.add(i));
+        continue;
+      }
       (ids.every(low) ? lower : upper).push(...ids);
     }
     yield;
     // The shins come last, so that they can be left out.
     const number = i => used.get(i) ?? used.set(i, used.size).get(i);
-    const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
+    const triangles = Uint32Array.from(upper, number);
+    if (bare.size) outermost(bare, fittedPositions(mesh), skinIndex, skinWeight).forEach(number);
+    const high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
     const still = settles(mesh) ? null : fittedPositions(mesh);
@@ -425,7 +453,8 @@ function* wearer(figure, { pressing = false, light = false } = {}) {
     return { ids, source: () => still, counts: { points: [ids.length, ids.length], corners: [0, 0] }, points: new Float32Array(ids.length * 3), joints: Uint16Array.from(four(skinIndex)), weights: Float32Array.from(four(skinWeight)) };
   };
   const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && isDressed(mesh)));
-  // For a `light` body the coarse skin is enough on arms and hands, where the fine one has most of its faces.
+  // The fine skin has most of its faces on arms and hands. A `light` body takes those of the coarse one,
+  // and the outermost points of the fine one, which say how near an arm comes to the bag.
   const fine = light && near.find(isSkin) !== far.find(isSkin) ? near.find(isSkin) : null;
   const folds = mesh => settles(mesh) && !isWorkwear(mesh) && !near.includes(mesh);
   const layers = [];
