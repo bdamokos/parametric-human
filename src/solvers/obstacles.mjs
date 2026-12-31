@@ -2,7 +2,7 @@
 // Only a scene that has some needs this. The rest of a recovery: recovery.mjs. Method and sources: docs/recovery.md.
 import { measureArms } from './push-plan.mjs';
 import { keepOff, placeHands } from './recovery-hands.mjs';
-import { beside, clearFoot, readRoom, wayOut } from './recovery-room.mjs';
+import { beside, blocked, clearFoot, readRoom, wayOut } from './recovery-room.mjs';
 
 /**
  * Reads what stands around for the `obstacles` of `planBalanceRecovery()`: walls and rails `{ from, to }`, round things
@@ -13,6 +13,7 @@ export function readObstacles(list) {
   return Object.freeze({
     clearFoot: (p, ahead, from) => clearFoot(room, p, ahead, from),
     wayOut: (p, from) => wayOut(room, p, from),
+    blocked: path => blocked(room, path),
     begin: state => beside(room, state),
     // The shoulders of somebody who stands: how far each is from the middle, how high, and how long the arms are to the palm.
     arms(skeleton, rig, gives) {

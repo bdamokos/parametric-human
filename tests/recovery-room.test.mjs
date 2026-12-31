@@ -51,6 +51,8 @@ test('obstacles far away change nothing, and a wrong one is refused', () => {
   const event = { type: 'push', force: { x: 150 } }, [free, far] = [plan(event), plan(event, along(4), { x: -3, z: 4, radius: .3 })];
   for (let t = 2.4; t < 5; t += .1) assert.deepEqual(sampleBalanceRecovery(far, t), sampleBalanceRecovery(free, t));
   for (const wrong of [{ x: 1 }, { from: { x: 0, z: 0 }, to: { x: 0, z: 0 } }, { x: 0, z: 1, radius: .2, rail: true }, { from: { x: 1, z: 0 }, to: { x: 1, z: 3 }, hight: 1 }]) assert.throws(() => plan(event, wrong), /Expected/);
+  // The fault: a walker who strides on through a wall or a table.
+  for (const across of [{ from: { x: -1, z: 4 }, to: { x: 1, z: 4 } }, { x: .1, z: 4, size: [1, .6] }]) assert.throws(() => plan(event, across), /route clear of the obstacles.*z (3\.[6-9]|4)/);
   // A bare list says what to import.
   assert.throws(() => planBalanceRecovery({ skeleton, route, events: [{ at: 2.4, ...event }], obstacles: [along(4)] }), /readObstacles.*parametric-human\/solvers\/obstacles/);
 });

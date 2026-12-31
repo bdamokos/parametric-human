@@ -103,7 +103,11 @@ export function planBalanceRecovery(options) {
   const asked = { walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker?.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room?.arms(skeleton, rig, GIVE * L), busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) };
   // Reading a run poses the figure.
   const restore = () => { if (before) { for (const [b, p, q] of before) { b.position.copy(p); b.quaternion.copy(q); } skeleton.bones[0].updateWorldMatrix(true, true); } };
-  try { return drawUp(planCatch(asked)); } catch (error) {
+  try {
+    const into = room?.blocked(Array.from({ length: Math.ceil(route.duration * 10) + 1 }, (_, i) => { const { x, z } = walk.body(Math.min(i / 10, route.duration)); return [x, z]; }));
+    if (into) throw new RangeError(`Expected a route clear of the obstacles: it leads into one at x ${into[0].toFixed(1)}, z ${into[1].toFixed(1)}`);
+    return drawUp(planCatch(asked));
+  } catch (error) {
     // A fall can be shown up to where the balance is lost: see fall.mjs.
     if (error.fall) { const { sofar } = error; delete error.sofar; lost.set(error.fall, () => drawUp(sofar())); }
     throw error;

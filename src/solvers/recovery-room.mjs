@@ -81,6 +81,18 @@ export function wayOut(room, [x, y, z], from) {
   return found;
 }
 
+// Where a way through the points `path`, each [x, z], first leads into something, or null.
+export function blocked(room, path) {
+  for (const [i, p] of path.entries()) for (const { shape, a, b, ...thing } of room) {
+    if (shape !== 'wall') { if (near({ shape, ...thing }, p).gap < 0) return p; continue; }
+    if (!i) continue;
+    // A wall lies across the way when each of the two has its ends on both sides of the other.
+    const q = path[i - 1], aside = (from, to, x) => (to[0] - from[0]) * (x[1] - from[1]) - (to[1] - from[1]) * (x[0] - from[0]);
+    if (aside(a, b, p) * aside(a, b, q) < 0 && aside(q, p, a) * aside(q, p, b) < 0) return p;
+  }
+  return null;
+}
+
 // Where an ankle can be, as close as possible to `p`, with a shoe that points `ahead`. Null when there is no place within reach.
 export function clearFoot(room, p, ahead, from) {
   let at = p;

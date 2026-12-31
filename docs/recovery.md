@@ -64,7 +64,7 @@ const plan = planBalanceRecovery({ skeleton, route, events, obstacles: readObsta
 ]) });
 ```
 
-Without a `height` a thing is taller than the person. All places are in the world of the route. Lay the route clear of them.
+Without a `height` a thing is taller than the person. All places are in the world of the route. Lay the route clear of them: a plan whose route leads into one is refused.
 
 Somebody who falls towards a wall or a table puts a hand on it, or both when it is ahead. A rail between 0.65 and 1.25 m high is also held in a fall away from it. The hand stays where it is while the body goes on, pushes with up to 300 N, pulls only on a rail, and lets go once it has nothing left to do or the body is past it. `plan.hands` lists each hold: `{ side, from, touch, leave, at, out, way }`, the seconds at which the hand sets off, arrives and lets go, the place, the direction away from the thing, and `'pushes'`, `'rests'` or `'holds'`.
 
