@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Group, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps, planSitting } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitting, planSitToStand } from 'parametric-human/solvers';
 import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
@@ -102,6 +102,20 @@ test('open shoes leave a knee on the floor and a sitter on the seat', { skip }, 
       controller.update();
     }
   }
+  // Fault: a movement that ends or begins on a chair says nothing about a seat, and its sitter hung 47 mm above it.
+  const chair = planSitToStand({ skeleton: figure.skeleton, direction: 'rise' }), mules = ['left', 'right'].map(side => controller.makeShoe('mule', side));
+  mules.forEach(shoe => controller.wear(shoe));
+  const lift = time => {
+    figure.setPose({ surfaceY: 0 });
+    evaluateSitToStandPose(figure.skeleton, chair, time);
+    const { y } = at('pelvis');
+    controller.update();
+    return at('pelvis').y - y;
+  };
+  const [seated, standing] = [0, chair.duration].map(lift);
+  assert.ok(Math.abs(seated) < .002, `about to rise from a chair in mules: the hips are ${(1e3 * seated).toFixed(1)} mm above the seat`);
+  assert.ok(standing > .03, `risen from a chair in mules: the hips are only ${(1e3 * standing).toFixed(1)} mm higher than barefoot`);
+  mules.forEach(controller.remove);
   // Fault: whoever knelt to buckle one sandal stood on the tip of the other, straight up behind them.
   figure.setPose({ surfaceY: 0 });
   const [left, right] = ['left', 'right'].map(side => controller.makeShoe('sandal', side));
