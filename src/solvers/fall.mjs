@@ -55,9 +55,9 @@ const WAYS = { ahead: { hip: .35, knee: 1.1, foot: .5, spine: -.15, neck: -.4 },
 // the shoulder is `past` metres beyond it.
 const HANDS = { lead: .24, wide: .1, long: .94, late: .06, ease: .12, push: .14, brakes: .4, past: .2 };
 // Once the body is `slow` it holds itself where it is, on the hands and knees that carry it. Limbs that carry nothing sink to the floor with a muscle `tone` this
-// low, bent as somebody lies: hips, knees and elbows, in radians. It is still after `still` seconds. The legs of somebody who comes against a wall give in after `stands` seconds. Whoever is not down after
+// low, bent as somebody lies: hips, knees and elbows, in radians, and hips beyond `tuck` hold against it. It is still after `still` seconds. The legs of somebody who comes against a wall give in after `stands` seconds. Somebody who still rolls down a stair or a slope stops `rolls` seconds after coming down. Whoever is not down after
 // `late` seconds, over a rail for example, stays there.
-const REST = { slow: .5, tone: .02, hip: .45, knee: .7, elbow: 1, still: 1.8, stands: .15, late: 3 };
+const REST = { slow: .5, tone: .02, hip: .45, tuck: 1.2, knee: .7, elbow: 1, still: 1.8, stands: .15, rolls: 3, late: 4.5 };
 // Whoever comes down on the front turns the face aside, until it looks less than `floor` into the floor, with 1 straight into it, and holds it `up`. How far neck and head
 // turn together, in radians, and how fast. The face changes sides when the body rolls `over` to the other shoulder, looked `ahead` seconds.
 const FACE = { floor: .15, up: .35, aside: 1.15, soon: .08, over: .2, ahead: .15 };
@@ -198,6 +198,8 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
   let down = null, leant = null, rest = null, held = null, to = 0, aside = 0, prone = 0;
   const plant = {}, carries = {};
   const h = 1 / HZ / SUB, strength = joints.map(({ strong, firm, damp }) => ({ strong, firm, damp }));
+  // Nobody lets the legs go over the head: from 0 to .5 as the hip bends that far.
+  const tucked = ({ a, b }) => { const down = turn(inverse(a.q), turn(b.q, [0, -1, 0])); return .5 * smooth((Math.atan2(down[2], -down[1]) - REST.tuck) / .6); };
   // How a limb lies that carries nothing, or null for one that does. The arms of somebody on the back lie beside the body.
   const works = names => names.some(name => carries[name] > .3);
   function limp({ name }, lies) {
@@ -225,7 +227,7 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
       const own = strength[i], loose = sinks && limp(j, lies);
       j.limp = (j.limp ?? 0) + (sinks * (loose ? 1 : 0) - (j.limp ?? 0)) * .12;
       if (loose) j.goal = slerp(j.goal, loose, j.limp);
-      const tone = (1 - (1 - REST.tone * (/upper|fore/.test(j.name) ? 1 + 3 * prone : 1)) * j.limp) * (lies ? 1 - .7 * calm * (face ? 1 - prone : 1) : 1) * (/thigh|shin/.test(j.name) ? 1 - .85 * tires : 1);
+      const tone = (1 - (1 - REST.tone * (/upper|fore/.test(j.name) ? 1 + 3 * prone : 1) - (/thigh/.test(j.name) ? tucked(j) : 0)) * j.limp) * (lies ? 1 - .7 * calm * (face ? 1 - prone : 1) : 1) * (/thigh|shin/.test(j.name) ? 1 - .85 * tires : 1);
       j.strong = own.strong * tone; j.firm = own.firm * tone; j.damp = own.damp * (1 - .8 * j.limp) * (1 + calm);
     });
     for (const name in carries) carries[name] *= .9;
@@ -238,7 +240,7 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
       if (rest !== null) { const slow = Math.exp(-h * (1 + 2 * calm + 40 * smooth((t - rest - .6 * REST.still) / (.4 * REST.still)))); for (const b of list) { b.v = b.v.map(x => x * slow); b.w = b.w.map(x => x * slow); } }
     }
     if (rest === null && t > REST.late) rest = t;
-    if (rest === null && down !== null && t > down + .25 && (length(pelvis.v) < REST.slow && length(chest.v) < REST.slow || t > down + 1.4)) rest = t;
+    if (rest === null && down !== null && t > down + .25 && (length(pelvis.v) < REST.slow && length(chest.v) < REST.slow || t > down + REST.rolls)) rest = t;
   }
   return { frames, touches, rest: rest ?? (frames.length - 1) / HZ };
 
