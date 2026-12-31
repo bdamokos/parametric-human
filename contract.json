@@ -2291,11 +2291,16 @@
     ],
     "./solvers/bike-ride": [
       "planBikeRide",
-      "evaluateBikeRide"
+      "evaluateBikeRide",
+      "riddenAt"
+    ],
+    "./solvers/bike-cloth": [
+      "bikeMotion"
     ],
     "./solvers/bike-mount": [
       "planBikeMount",
-      "evaluateBikeMount"
+      "evaluateBikeMount",
+      "mountedAt"
     ],
     "./solvers/bike-walk": [
       "planBikeWalk",

@@ -164,9 +164,13 @@ function lowering(plan) {
   return table(above(list, 3), step);
 }
 
+const timeOn = ({ duration, length, off }, seconds) => { const u = clamp(seconds, 0, duration) / duration * length; return off ? length - u : u; };
+// Where the bicycle is, without a pose.
+export const mountedAt = (plan, seconds) => frameAt(plan, timeOn(plan, seconds)).cycle;
+
 export function evaluateBikeMount(skeleton, plan, seconds) {
   checkTime(skeleton, plan, seconds);
-  const { ride, last, k, side } = plan, time = clamp(seconds, 0, plan.duration), u = time / plan.duration * plan.length, t = plan.off ? plan.length - u : u;
+  const { ride, last, k, side } = plan, time = clamp(seconds, 0, plan.duration), t = timeOn(plan, seconds);
   const frame = frameAt(plan, t), { cycle, steer, roll, turn, center } = frame;
   const feet = pair(s => footAt(plan, frame, s)), fore = ramp(t, 2.4, plan.length), braking = ramp(t, plan.length - .7, plan.length - .05), bar = barTurn(ride, cycle.q, steer);
   let brake = 0;

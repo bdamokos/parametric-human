@@ -46,7 +46,7 @@ export function solidsIn(solids, where, arrived) {
     return { ...shape, part: own };
   });
   const turn = new Quaternion();
-  return { list, parts: parts.length, at: parts.length ? seconds => {
+  return { list, parts: parts.length, rides: parts.findIndex(({ from }) => !from), at: parts.length ? seconds => {
     const now = parts.some(({ from }) => !from) ? where(seconds) : null, out = new Float64Array(12 * parts.length);
     parts.forEach(({ from, part }, k) => {
       const far = from && 1 - arrived(seconds), place = from ? null : now?.[part];

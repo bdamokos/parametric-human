@@ -183,6 +183,39 @@ Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to 
 
 People who cannot lift a leg that high take a low frame: `planBikeRide({ skeleton, stepThrough: true, stops: [{ time: 0, seconds: 2 }] })`. The knee comes up in front of the body and the foot passes above the tube, with the trunk nearly upright.
 
+## Skirts and long coats on a bicycle
+
+Skirts, dresses and the tails of long coats can fall over the bicycle as they do [over a chair](sitting.md#skirts-and-coats-that-fall-over-the-seat). They go over the saddle with the leg, hang on both sides of the top tube and stay off the rear wheel. Without this, they pass through the frame.
+
+```js
+import { bikeMotion } from 'parametric-human/solvers/bike-cloth';
+import { prepareClothOver } from 'parametric-human/solvers/cloth-over';
+
+const cycling = await prepareClothOver(human, bikeMotion(human, [mount, journey, dismount]));
+function rideInASkirt(seconds) {
+  city.update(cycling.sample(seconds).frame);
+  helpers();
+}
+```
+
+- `bikeMotion` takes the plan of `planBikeMount`, then that of the ride and, if you like, that of getting off. Getting on is needed: the cloth starts on somebody who stands beside the bicycle.
+- The air goes along with the rider, so nothing flutters and nothing is blown back.
+- Preparing takes about 15 to 30 seconds for getting on and five seconds of a ride, and about half as long again with a coat over a skirt. `prepareClothOver` leaves most of that to a worker. A picture then costs 40 to 80 ms of script, with a coat over a skirt 150 ms, so for a ride in real time record the movement, or ride in trousers.
+- As the leg swings over the saddle, the hem slips over its edge, and for a picture or two a corner of the saddle may show through.
+- Known limit: under an open coat, a full skirt shows through the back in patches while the person moves.
+
+Not every skirt is made for a bicycle, and people do something about it that this does not do for you:
+
+| Clothes | What a rider does | What you see here |
+|---|---|---|
+| Pleated and A-line skirts to the knee or the calf | Rides in them as they are | They hang on both sides of the tube |
+| Skirts to the ankle | Knots, clips or tucks up the hem, or takes a low frame. A chain guard and a skirt guard on the rear wheel keep the rest out | The cloth stays outside the wheel, but the hem comes near pedals and chain, which it does not feel |
+| Wrap skirts and wrap dresses | Pins the front, or wears something else | The front falls open and bares the thigh |
+| Narrow skirts | Hitches them up, or gets on through a low frame | The hem is stretched over the thighs |
+| Long coats | Opens the lower buttons and lets the tails hang on both sides, or sits on them | Open coats part over the thighs. Short and belted ones keep the folds they have on a chair |
+
+For long skirts plan the ride with `stepThrough: true`: the leg then goes through the frame and lifts the hem less.
+
 ## Push a bicycle
 
 ```js
