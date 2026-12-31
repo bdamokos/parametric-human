@@ -74,8 +74,8 @@ for (const file of folder ? await readdir(folder) : []) if (/^(fe)?male_base\.gl
   bases.push([file, async () => base ??= await loadHuman(join(folder, file))]);
 }
 for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entries(outfits)) {
-  const dressed = async () => {
-    const figure = assembleHuman(await base(), { level: 'live', wardrobe });
+  const dressed = async (morphs = {}) => {
+    const figure = assembleHuman(await base(), { level: 'live', wardrobe, morphs });
     release(figure);
     figure.setLOD(0);
     return figure;
@@ -164,14 +164,17 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
     assert.ok(sitting > .95 * standing, `the fronts are ${(1000 * sitting).toFixed()} mm apart on a chair and ${(1000 * standing).toFixed()} mm standing`);
   });
 
-  // The band of the chest ended a centimetre or two beside that of the skirt.
-  if (outfit.startsWith('cardigan')) test(`${name} ${outfit}: the bands of the chest and of the skirt meet at the waist`, async () => {
-    const figure = await dressed(), ends = piece => { const ys = piece.ids.map(i => piece.cut[3 * i + 1]); return { ...piece, low: Math.min(...ys), high: Math.max(...ys), side: Math.sign(piece.cut[3 * piece.ids[0]]) }; };
-    const bands = pieces(figure).filter(({ rigid }) => !rigid).map(ends).filter(({ low, high }) => high - low > .15), skirt = bands.reduce((a, b) => b.low < a.low ? b : a), { high: y, side } = skirt;
-    const edge = pieces => Math.min(...pieces.flatMap(({ ids, cut }) => ids.filter(i => Math.abs(cut[3 * i + 1] - y) < .015 && side * cut[3 * i] > 0).map(i => side * cut[3 * i])));
-    const chest = bands.filter(({ low }) => Math.abs(low - y) < .015);
-    assert.ok(chest.length, 'expected a band that ends at the waist');
-    assert.ok(Math.abs(edge([skirt]) - edge(chest)) < .006, `the free edges are ${(1000 * edge([skirt])).toFixed(1)} and ${(1000 * edge(chest)).toFixed(1)} mm from the middle`);
+  // The band of the chest ended a centimetre or two beside that of the skirt. On a full
+  // body it ended as far in front of it, and that of the skirt flared and folded over.
+  if (outfit.startsWith('cardigan')) for (const weight of name === 'synthetic' ? [0] : [0, -.6, .9]) test(`${name} ${outfit}: the bands of the chest and of the skirt meet at the waist, at a weight of ${weight}`, async () => {
+    const figure = await dressed(weight ? { weight } : {}), bands = pieces(figure).filter(({ rigid }) => !rigid).map(({ ids, cut }) => { const ys = ids.map(i => cut[3 * i + 1]); return { ids, cut, low: Math.min(...ys), high: Math.max(...ys) }; }).filter(({ low, high }) => high - low > .15);
+    const waist = Math.min(...bands.map(({ high }) => high)), isSkirt = ({ high }) => high < waist + .01;
+    // The free edge of a band where it ends at the waist.
+    const tip = (list, side) => list.flatMap(({ ids, cut, low, high }) => ids.filter(i => Math.abs(cut[3 * i + 1] - (high < waist + .01 ? high : low)) < .004 && side * cut[3 * i] > 0).map(i => [cut[3 * i], cut[3 * i + 2]])).reduce((a, b) => side * b[0] < side * a[0] ? b : a);
+    for (const side of [1, -1]) {
+      const skirt = tip(bands.filter(isSkirt), side), chest = tip(bands.filter(band => !isSkirt(band) && Math.abs(band.low - waist) < .015), side), gap = Math.hypot(skirt[0] - chest[0], skirt[1] - chest[1]);
+      assert.ok(gap < .008, `${side > 0 ? 'left' : 'right'}: the free edges are ${(1000 * gap).toFixed(1)} mm apart`);
+    }
   });
 
   // The stays start from the settled clothes. A figure that remembered the pose before
