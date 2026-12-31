@@ -84,7 +84,7 @@ test('beside a wall one gets up clear of it, and older people take longer', () =
 
 // The fault: a pose that makes no sense in place of an error that says what is missing.
 test('stairs, narrow rooms, people who stand, minors and wrong options are refused', () => {
-  assert.throws(() => planGetUp({ skeleton, from: down([700, 300], { ground: stairs }) }), /level floor or a gentle slope/);
+  assert.throws(() => planGetUp({ skeleton, from: down([300, 800], { ground: stairs }) }), /level floor or a gentle slope/);
   human.setPose({ surfaceY: 0 }); human.root.updateMatrixWorld(true);
   assert.throws(() => planGetUp({ skeleton }), /lies on the floor/);
   for (const [wrong, says] of [[{ from: {} }, /planFall/], [{ side: 'up' }, /side/], [{ age: 9 }, /age/], [{ strength: 2 }, /strength/], [{ wait: -1 }, /wait/], [{ speed: 2 }, /option/]]) assert.throws(() => planGetUp({ skeleton, ...wrong }), says);
