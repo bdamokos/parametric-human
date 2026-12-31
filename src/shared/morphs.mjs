@@ -5,6 +5,8 @@
 // of its own. `morphAttributes` stay as they are for whatever runs on the CPU.
 import { BufferAttribute, BufferGeometry, DataTexture, MeshDepthMaterial, MeshDistanceMaterial, RGBAIntegerFormat, UnsignedIntType } from 'three';
 import { baseTargets } from '../geometry.mjs';
+import { drawsFigures } from './renderer.mjs';
+import { edit } from './shader-edit.mjs';
 
 const WIDTH = 2048;
 // Moves and tilts are whole numbers of 2 µm, 21 bits each, up to 2 m either way.
@@ -172,10 +174,15 @@ export function readMorphs(material, mesh) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey(), swaps = Object.entries({ '#include <morphtarget_pars_vertex>': head(from.base), ...parts });
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    // A shader that does not look like one of three.js keeps to its ways too.
-    if (!owners.get(material) || !swaps.every(([chunk]) => shader.vertexShader.includes(chunk))) return;
-    Object.assign(shader.uniforms, from.uniforms);
-    for (const [chunk, text] of swaps) shader.vertexShader = shader.vertexShader.replace(chunk, () => text);
+    if (!owners.get(material)) return;
+    try {
+      const text = '' + swaps.reduce((made, [chunk, text]) => made.replace(chunk, () => text), edit('the shapes of a body', shader.vertexShader));
+      Object.assign(shader.uniforms, from.uniforms);
+      shader.vertexShader = text;
+    } catch ({ message }) {
+      // Three.js draws the shapes itself then, from a table ten times the size.
+      if (!material.isShaderMaterial) console.warn(message);
+    }
   };
   material.customProgramCacheKey = () => key + (owners.get(material) ? ':morphs' + from.base : '');
   return material;
@@ -211,7 +218,7 @@ function watch(geometry) {
 
 function spare(renderer, scene, camera, geometry, material, object, group) {
   drawn = null;
-  if (!renderer.isWebGLRenderer || !owners.has(material) || !claim(material, object)) return;
+  if (!drawsFigures(renderer) || !owners.has(material) || !claim(material, object)) return;
   const small = watched.get(geometry) ?? watch(geometry), { properties } = renderer, compiled = () => properties.get(material).uniforms;
   // Whether a material reads the tables shows only once it is compiled.
   if (!small.has(properties) || !compiled()) {

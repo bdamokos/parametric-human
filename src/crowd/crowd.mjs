@@ -11,6 +11,7 @@ import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 import { plainFill } from '../shared/fill-light.mjs';
+import { drawsFigures } from '../shared/renderer.mjs';
 import { edit } from '../shared/shader-edit.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
@@ -69,10 +70,10 @@ function patch(material, uniforms, { shadow, fades } = {}) {
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = vCrowdSurface.x;');
     swap('fragmentShader', 'metalnessmap_fragment', 'float metalnessFactor = vCrowdSurface.y;');
     swap('fragmentShader', 'lights_physical_fragment', '#include <lights_physical_fragment>\nmaterial.specularColorBlended *= mix(vCrowdSurface.z, 1., metalnessFactor);\nmaterial.specularF90 *= mix(vCrowdSurface.z, 1., metalnessFactor);');
+    // A stride pulls loose cloth round further than its joints turn. No
+    // normal leans more than 45 degrees from the face that is drawn.
     swap('fragmentShader', 'normal_fragment_maps', /* glsl */`
       vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
-      // A stride pulls loose cloth round further than its joints turn. No
-      // normal leans more than 45 degrees from the face that is drawn.
       vec3 face = normalize(cross(dx, dy));
       float upright = dot(normal, face);
       if (upright < .7) normal = normalize(normalize(normal - upright * face) + face);
@@ -265,6 +266,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   {
     const [{ mesh }] = batches, draw = mesh.onBeforeRender.bind(mesh);
     mesh.onBeforeRender = (renderer, scene, camera, ...rest) => {
+      drawsFigures(renderer);
       stage = { renderer, scene, camera, target: renderer.getRenderTarget() };
       draw(renderer, scene, camera, ...rest);
     };

@@ -8,6 +8,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, Vector3, Vector4 } from 'three';
 import { expectOptions } from '../shared/options.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 import { smooth } from './chart.mjs';
 import { drawing, inkColour, strokes } from './ink-draw.mjs';
 import { ageing, around, blur, clearing, flakes, soreness } from './ink-wear.mjs';
@@ -243,10 +244,7 @@ export function inkShader(shader, { skinInk, skinInkParts, skinOver }) {
   // Marks and ink of one person share an array.
   const own = shader.uniforms.skinParts?.value.length ?? 0, map = own ? 'skinOwn' : 'skinInk';
   Object.assign(shader.uniforms, { [map]: skinInk, skinInkParts, skinOver });
-  const swap = (chunk, text) => {
-    if (!shader.fragmentShader.includes(chunk)) throw new Error('The ink does not fit this skin shader: ' + chunk);
-    shader.fragmentShader = shader.fragmentShader.replace(chunk, () => text);
-  };
+  const swap = (chunk, text) => shader.fragmentShader = '' + edit('ink', shader.fragmentShader).replace(chunk, () => text);
   swap('void main() {', `#define SKIN_INK ${skinInkParts.value.length}
 ${own ? '' : 'uniform sampler2DArray skinInk; '}uniform vec4 skinInkParts[SKIN_INK]; uniform vec3 skinOver;
 vec4 readInk(vec2 at, vec2 gx, vec2 gy) {

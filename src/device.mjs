@@ -4,6 +4,7 @@ import {
   Bone, BufferAttribute, DataTexture, DirectionalLight, Matrix4, Mesh, MeshPhysicalMaterial, OrthographicCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, WebGLRenderTarget,
 } from 'three';
 import costs from './ladder-costs.mjs';
+import { needWebGL } from './shared/renderer.mjs';
 
 const middle = list => list.sort((a, b) => a - b)[list.length >> 1];
 
@@ -56,6 +57,7 @@ export function loopTime() {
 
 // Takes under a second and leaves the renderer as it was.
 export async function measureDevice(renderer) {
+  needWebGL(renderer, 'measureDevice');
   const gl = renderer.getContext(), clock = gpuClock(gl), size = 1024, own = [];
   const keep = thing => { own.push(thing); return thing; };
   const target = keep(new WebGLRenderTarget(size, size)), before = renderer.getRenderTarget(), shadows = renderer.shadowMap.enabled;

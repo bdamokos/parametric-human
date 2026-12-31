@@ -111,11 +111,11 @@ export function studioSkin(shader, uniforms) {
   let text = shader.fragmentShader;
   for (const map of ['skinPattern', 'skinCrease']) text = swap(text, `textureGrad(${map},`, `studioGrad(${map},`);
   text = swap(text, '#include <common>', '#include <common>\n' + grain + room);
-  if (text.includes('#include <map_fragment>')) text = swap(text, '#include <map_fragment>', swap(ShaderChunk.map_fragment, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )'));
+  // Another part of the figure may have these lines in full already.
+  for (const name of ['map_fragment', 'lights_fragment_begin', 'lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
+  text = swap(text, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )');
   text = swap(swap(text, 'if (lost < 1.0) {', close), 'skinPit = (1.0 - lost)', finer + 'skinPit = (1.0 - lost)');
   text = swap(text, 'void main() {', through + 'void main() {');
-  if (text.includes('#include <lights_fragment_begin>')) text = swap(text, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin);
-  for (const name of ['lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
   text = swap(text, /texture(?:2D|Lod)\( dfgLUT, (vec2\( [^;]+? \))(?:, 0\.0)? \)\.rg;/g, (_, at) => `studioDfg( ${at} );`);
   text = swap(text, /textureLod\( envMap, envMapRotation \* (\w+), (ENVMAP_MAX_LOD|roughnessToMip\( roughness \)) \)/g, (_, way, mip) => `vec4( studioRoom( ${way}, ${mip === 'ENVMAP_MAX_LOD' ? '1.0' : 'roughness'} ), 1.0 )`);
   text = swap(text, /(getDirectionalLightInfo[^]*?)(RE_Direct\()/, (_, info, call) => info + 'studioBehind( directLight, geometryPosition, geometryNormal, diffuseColor.rgb, reflectedLight );\n\t\t' + call);

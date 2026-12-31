@@ -224,7 +224,7 @@ function patch(shader, kind, uniforms) {
       .replace('transformed = hairMoved( transformed, hairMiddle );', 'transformed = hairMoved( mix( transformed, hairMiddle, .7 * wetAmount ), hairMiddle );')
       .replace('float hairNear( vec3 world', 'uniform float wetAmount;\nfloat hairNear( vec3 world')
       .replace('    world += u - out_ * min( 0.0, dot( u, out_ ) );', '    world += u - out_ * min( 0.0, dot( u, out_ ) ) - out_ * ( .016 * wetAmount * min( 1.0, hairMove.y ) * hairSize );');
-    if (shader.vertexShader.split('uniform float wetAmount;').length > 2) shader.vertexShader = shader.vertexShader.replace('varying vec3 vWetPlace;\nuniform float wetAmount;\n', 'varying vec3 vWetPlace;\n');
+    if (shader.vertexShader.split('uniform float wetAmount;').length > 2) shader.vertexShader = '' + edit('wet hair', shader.vertexShader).replace('varying vec3 vWetPlace;\nuniform float wetAmount;\n', 'varying vec3 vWetPlace;\n');
     shader.uniforms.hairWidthDry = shader.uniforms.hairWidth;
     shader.fragmentShader = '' + edit('wet hair', shader.fragmentShader).replace('uniform float hairWidth,', 'float hairWidth;\n      uniform float hairWidthDry,');
   }
