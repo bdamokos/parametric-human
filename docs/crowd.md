@@ -97,7 +97,7 @@ A double has the folds of the pose it was baked in, `reference`, which is standi
 
 Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Its materials are those whose name starts with `Hair_`; name others that hang loose with `loose: material => …`.
 
-A coat or a cardigan gets a surface of its own as well when the clips move it away from what it lies on by more than 25 millimetres. The bake finds such clothes by itself. Trousers and shirts go on a little way below them, so the hem can swing without pulling them along. Where its two fronts part below the last button, as those of a lab coat do in a stride, they get an edge each and open as they do on the full figure.
+A coat or a cardigan gets a surface of its own as well when the clips move it away from what it lies on by more than 25 millimetres. The bake finds such clothes by itself. Trousers and shirts go on a little way below them, so the hem can swing without pulling them along. Where its two fronts part below the last button, as those of a lab coat do in a stride, they get an edge each and open as they do on the full figure. Between the fronts of a coat worn [`open`](wardrobe.md#open-fronts) the double shows the top and what is below it, as the full figure does. On a man in an `oxford_shirt` under an open cardigan, a dark strip about 3 cm wide with a patch of skin shows beside one front when seen from nearby. On a woman in a `field_jacket` and jeans, a patch of the shirt of about 2 by 3 cm shows through the back of the jacket at the waist.
 
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result: per vertex with `mesh.userData.colorAt = index => color`, or as a texture for the mesh's `uv` with `mesh.userData.wholeColour = width => texture`.
 
@@ -121,9 +121,9 @@ const met = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { w
 
 The folds and the swing of every clip with `settle` then come along in the file, for every corner of the clothes and to about a millimetre. The figure has no cloth to solve. With a walk, idle standing and a talk it adds 1 to 3 MB per person to the file, compressed. In a list for the command above, write `"cloth": true` beside the recipe of those people.
 
-Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it.
+Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it. Leave it out for people with a bag over their coat as well: the bag does not follow the cloth of the bake, and hangs up to 25 cm away from its place.
 
-Without it a full figure works out its own cloth behind its double, a few milliseconds per picture, and takes over when that is done. See [a walk through a mixed crowd](#a-walk-through-a-mixed-crowd).
+Without it a full figure works out its own cloth behind its double, a few milliseconds per picture, and takes over when that is done. A crossbody bag can still hang crooked on that figure after the person stops, with the strap sunk into the collar of a coat. See [a walk through a mixed crowd](#a-walk-through-a-mixed-crowd).
 
 ## Draw them
 

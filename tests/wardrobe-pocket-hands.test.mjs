@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createGarmentMotion, createPocketHands, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { createGarmentMotion, createPocketHands, evaluateLocomotionPose, planFootsteps, planStanding } from 'parametric-human/solvers';
+import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
 import { motionStates } from '../src/shared/cloth.mjs';
 import { pocketCloth, pocketsOf } from '../src/shared/pocket-cloth.mjs';
 import { outside } from './support/pocket-fingers.mjs';
@@ -12,8 +13,8 @@ import { release } from './support/release.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const base = family => loadHuman(join(folder, family + '_base.glb'));
-const dress = async (family, wardrobe, level = 'live') => {
-  const figure = assembleHuman(await base(family), { family, level, wardrobe: [...wardrobe, 'court_sneaker'] });
+const dress = async (family, wardrobe, level = 'live', accessories = []) => {
+  const figure = assembleHuman(await base(family), { family, level, accessories, wardrobe: [...wardrobe, 'court_sneaker'] });
   release(figure);
   return figure;
 };
@@ -59,6 +60,23 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
           assert.ok(gap < 0, `${wardrobe[0]} on ${family}, ${side} hand at ${time ?? 'rest'}, depth ${depth}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
         }
       }
+    }
+  }
+});
+
+// The cloth of a thigh that turns out slides over a hand that stays with the
+// mouth of the pocket. Raised only where the hand was measured, it let the tips
+// of the fingers through the front of the jeans.
+test('fingers stay under the cloth when somebody stands with a leg turned out', { skip: !folder }, async () => {
+  for (const family of ['female', 'male']) {
+    const figure = await dress(family, ['basic_top', 'jeans']), hands = createPocketHands(figure, { left: { pocket: 'front', thumb: 'out' } });
+    for (const level of [0, 1]) {
+      figure.setLOD(level);
+      figure.setPose({ joints: { hip_l: { raise: 8, abduct: 10, twist: 40 }, knee_l: { flex: 12 } } });
+      hands.apply();
+      // With the thumb out the knuckles stand above the mouth.
+      const gap = outside(figure, 'left', level, .7);
+      assert.ok(gap < -.002, `${family}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
     }
   }
 });
@@ -113,4 +131,16 @@ test('clothes without a pocket in reach say so', { skip: !folder }, async () => 
   const coat = await dress('male', ['western_shirt', 'peacoat', 'jeans'], 'crowd'), hands = createPocketHands(coat);
   assert.throws(() => hands.set({ right: 'front' }), /No pocket front on the right.*side/);
   assert.throws(() => hands.set({ right: { depth: 1.2 } }), /depth from 0 to 1/);
+});
+
+// The seeds are those that put a hand through the cloth into the trousers.
+test('no hand goes through workwear into a pocket beneath it', { skip: !folder }, async () => {
+  registerWorkwear(library);
+  const shirt = ['oxford_shirt', 'chinos'];
+  for (const [family, id, wardrobe, accessories] of [['male', 'lab_coat', [...shirt, 'lab_coat']], ['female', 'lab_coat', [...shirt, { id: 'lab_coat', closed: false }]], ['female', 'bib_apron', shirt, ['bib_apron']], ['male', 'waist_apron', ['hoodie', 'jeans'], ['waist_apron']]]) {
+    const human = await dress(family, wardrobe, 'crowd', accessories);
+    for (const seed of [0, 3, 4, 6]) assert.ok(planStanding(human, { seed }).ways.every(way => way?.use !== 'pocket'), `${family}, ${id}, seed ${seed}`);
+    assert.throws(() => planStanding(human, { uses: ['pocket'] }), new RegExp(`The ${id} covers the pocket`));
+    assert.throws(() => createPocketHands(human).set({ left: 'front' }), new RegExp(`The ${id} covers the pocket for the left hand`));
+  }
 });
