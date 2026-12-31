@@ -80,6 +80,28 @@ export function band(human, low, high, lower, level = 0) {
   return out;
 }
 
+// The rims of both lips in mm, in columns from corner to corner: a function that reads them from the pose.
+export function rims(human, columns = 24) {
+  const mesh = body(human), { uv1 } = mesh.geometry.attributes, ids = [];
+  for (let i = 0; i < uv1.count; i++) {
+    const u = 4 * uv1.getX(i) - 2, v = 2 - 4 * uv1.getY(i), r = Math.hypot(u, v);
+    if (Math.abs(60 * (r - 1)) < 5) ids.push({ i, upper: v > 0, column: Math.round((u / r + 1) * columns / 2) });
+  }
+  return () => {
+    human.root.updateMatrixWorld(true);
+    const points = ids.map(({ i }) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).multiplyScalar(1000));
+    const lines = Array.from({ length: columns + 1 }, () => ({ x: [], top: Infinity, low: -Infinity }));
+    ids.forEach(({ upper, column }, k) => {
+      const line = lines[column], { x, y } = points[k];
+      line.x.push(x);
+      if (upper) line.top = Math.min(line.top, y);
+      else line.low = Math.max(line.low, y);
+    });
+    const open = lines.map(({ x, top, low }) => ({ x: x.reduce((sum, v) => sum + v, 0) / x.length, gap: Math.max(0, top - low) }));
+    return { points, open, upper: ids.map(id => id.upper), column: ids.map(id => id.column) };
+  };
+}
+
 // Names of the surfaces that show around the mouth from three sides, by more
 // than half a square millimetre up close or one from further away.
 export function seen(human, level) {

@@ -57,7 +57,9 @@ function measure(human) {
       wave = max(wave, up - least);
     }
   }
-  return { wide: open.length * STEP, tall: max(0, ...open.map(([, low, up]) => up - low)), turn, wave };
+  // The part of the line between the corners that stays shut, on the side where it is longer.
+  const shutBeside = (corner - min(-open[0][0], open.at(-1)[0])) / (2 * corner);
+  return { wide: open.length * STEP, tall: max(0, ...open.map(([, low, up]) => up - low)), turn, wave, shut: shutBeside };
 }
 
 const at = (list, t) => sampleViseme(planSpeech(list, { effort: 'normal' }), t), long = phoneme => at([{ phoneme, start: 0, end: 1 }], .5);
@@ -67,11 +69,14 @@ for (const variant of ['female', 'male']) {
   test(variant + ' lips round to an oval without a corner in the lower lip', { skip: without(variant + '_base') }, async () => {
     const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'preview', wardrobe: [], hair: null });
     assert.ok(human.meta.mouth.rounded, 'this body was built without finer lips');
-    const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː'));
-    // Seen from across a table these are holes, not slits: hardly more than twice as wide as high.
+    const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː')), ee = of(long('iː'));
+    // Ten people open their lips 15.2 mm wide and 5.1 mm high in o, and 12.3 by 3.3 mm in y, with the corners of
+    // the mouth 45 mm apart, so a third of the line stays shut on each side (Bonneau et al. 2009). Less than that
+    // looks like a hole punched into a pinched mouth.
     for (const [name, pose] of [['oo', long('uː')], ['w', we], ['o', long('oː')], ['or', long('ɔː')]]) {
       const m = of(pose), says = name + ' ' + JSON.stringify(m);
-      assert.ok(m.tall > 4 && m.wide > 1.2 * m.tall && m.wide < 2.4 * m.tall && m.wide < .7 * open.wide, says);
+      assert.ok(m.tall > 4 && m.wide > 1.2 * m.tall && m.wide < 3.2 * m.tall && m.wide < .7 * min(open.wide, ee.wide), says);
+      assert.ok(m.shut < .3, 'the lips stay shut beside a hole: ' + says);
       assert.ok(m.turn < 28, 'a corner in the lower lip: ' + says);
       if (name !== 'or') assert.ok(m.wave < .85, 'the shut lips beside the hole climb again: ' + says);
     }
