@@ -97,14 +97,30 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
     });
     if (bib) {
       yield;
-      const over = yield* clothOn(tube, yield* hang(tube, { ease: .003, fall: .9, soft: 9 }));
-      // One line from corner to corner, drawn tight behind the neck, so that the
+      // The straps go down between the chest and the arms.
+      yield* form.bridge({ rows: tube.rows, top: tube.top, map: tube.chest });
+      const over = yield* clothOn(tube, yield* hang(tube, { ease: .003, fall: .9, soft: 9, map: tube.chest }));
+      // One line from corner to corner, drawn tight behind the neck, which is off
+      // the middle when the trunk leans over one hip, so that the
       // two halves of the strap meet without a point.
       const halves = straps.map((_, k) => {
         const way = k ? -1 : 1, corner = form.local(skin.point(...spot(k ? .09 : .91, .075)));
         let last = way * 20;
-        return curve([corner.toArray(), [way * .098, lerp(corner.y, neck.y - .03, .55), .1], [way * .095, neck.y - .01, neck.z + .005], [way * .066, neck.y + .002, neck.z - .074], [way * .036, neck.y - .004, neck.z - .092], [0, neck.y - .006, neck.z - .098]], 70)
-          .map(q => { let [u, v] = locate(q); u -= columns * Math.round((u - last) / columns); last = u; return [u, v]; });
+        return curve([corner.toArray(), [neck.x + way * .098, lerp(corner.y, neck.y - .03, .55), .1], [neck.x + way * .095, neck.y - .01, neck.z + .005], [neck.x + way * .066, neck.y + .002, neck.z - .074], [neck.x + way * .036, neck.y - .004, neck.z - .092], [neck.x, neck.y - .006, neck.z - .098]], 70)
+          .map((q, i) => {
+            let [u, v] = locate(q);
+            // A shoulder that rolls forward would carry the strap out with it.
+            // Walk back over the cloth to where a strap may lie.
+            const most = way * q[0] + lerp(.037, .022, smooth(i / 69, .25, .36));
+            for (let pass = 0; pass < 6; pass++) {
+              const here = form.local(over.point(u, v));
+              if (way * here.x < most + .001) break;
+              [u, v] = locate([way * most, here.y, here.z]);
+            }
+            u -= columns * Math.round((u - last) / columns);
+            last = u;
+            return [u, v];
+          });
       });
       const frames = taut(along(over, [...halves[0], ...halves[1].toReversed().slice(1).map(([u, v]) => [u + columns, v])], .0105), 90);
       straps.forEach((strip, k) => {

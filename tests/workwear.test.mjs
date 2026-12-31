@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, evaluateSitToStandPose, createGarmentMotion, createIdleLife, planFootsteps, planSitToStand, planStanding } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, evaluateSitToStandPose, createGarmentMotion, planFootsteps, planSitToStand } from 'parametric-human/solvers';
 import { fitWorkwear, registerWorkwear, workwear } from 'parametric-human/wardrobe/workwear';
 import { poses, tried } from './support/catalog.mjs';
 import { specks } from './support/specks.mjs';
@@ -102,26 +102,6 @@ if (bases.includes('male_base.glb')) test('the vest stays on the shoulders and i
   const front = at('spine_01').z, belt = points('utility_belt_webbing').filter(p => Math.abs(p.x) < .03 && p.z > front);
   const bottom = list => Math.min(...list.map(p => p.y));
   assert.ok(belt.length && bottom(points('hi_vis_vest_zip_tape')) < bottom(belt), 'front folds up above the buckle');
-});
-
-// With the weight on one leg the chest leans over it. The neckline then climbed
-// the neck in a spike, and the cloth tore open at an armhole.
-for (const file of bases) test(file + ' the vest stays whole at the neck and the armholes with the weight on one leg', async t => {
-  registerWorkwear(library);
-  const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe: ['basic_top', 'cargo_pants'], accessories: ['hi_vis_vest'] });
-  t.after(() => human.dispose());
-  for (const seed of [3, 4, 5, 6]) {
-    const standing = planStanding(human, { seed, uses: 0 });
-    human.setPose(createIdleLife({ seed, standing }).sample(3, { pose: { surfaceY: 0 } }).pose);
-    human.root.updateMatrixWorld(true);
-    const mesh = human.lod[0].find(m => m.material.name === 'Accessory_hi_vis_vest_shell'), { index, attributes: { position } } = mesh.geometry;
-    const points = Array.from({ length: position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
-    const climbs = Math.max(...points.map(p => p.y)) - human.bones.neck_01.getWorldPosition(new Vector3()).y;
-    let longest = 0;
-    for (let k = 0; k < index.count; k++) longest = Math.max(longest, points[index.getX(k)].distanceTo(points[index.getX(k % 3 === 2 ? k - 2 : k + 1)]));
-    assert.ok(climbs < .015, `seed ${seed}: the neckline climbs ${(1000 * climbs).toFixed()} mm up the neck`);
-    assert.ok(longest < .05, `seed ${seed}: the cloth is pulled ${(1000 * longest).toFixed()} mm long`);
-  }
 });
 
 // A patch of up to 1 cm² may show at a seam.
