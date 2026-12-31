@@ -82,7 +82,7 @@ const barista = assembleHuman(base, {
 
 ## Layers
 
-The coat, the vest, the aprons, the belt and the lanyard are laid over whatever the figure wears, from a T-shirt to a bomber jacket. List them from the inside out: the vest or apron first, then the belt, then the lanyard. A belt draws in the cloth beneath it. A lanyard runs under the collar of the coat and its badge rests on the outermost layer.
+The coat, the vest, the aprons, the belt and the lanyard are laid over whatever the figure wears, from a T-shirt to a bomber jacket. List them from the inside out: the vest or apron first, then the belt, then the lanyard. A belt draws in the cloth beneath it. A lanyard runs under the collar of the coat and its badge rests on the outermost layer. The straps of a [bag](accessories.md#options) lie on top of all of them, wherever the bag stands in the list.
 
 Unlike other [outerwear](wardrobe.md#choosing-pieces), the lab coat keeps the top, the dress or the scrubs beneath it. It hides the parts that it covers.
 

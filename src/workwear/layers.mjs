@@ -34,10 +34,15 @@ function lapPanels(form, last) {
 }
 
 // For whoever moves the bones without setPose(), as a crowd does: laying(level)
-// lays every layer over the clothes as they are on that level, in short steps.
+// lays every layer over the clothes as they are on that level, in short steps,
+// and then what hangs `above` them, such as a bag.
 // While they are `held`, setPose() leaves that to them.
 function overClothes(figure, form) {
-  motionStates.get(figure).over ??= { held: false, * laying(level) { for (const { refit } of form.layers) yield* refit(level); } };
+  const above = [];
+  motionStates.get(figure).over ??= { held: false, above, * laying(level) {
+    for (const { refit } of form.layers) yield* refit(level);
+    for (const refit of above) yield* refit();
+  } };
 }
 
 // A layer for the library. `design(kit)` makes the pieces and returns fit(form),
@@ -81,9 +86,11 @@ export function layer(id, place, design, options = []) {
   };
 }
 
-// Fit every layer again, after bones have been moved without setPose().
+// Fit every layer again and the bags on them, after bones have been moved
+// without setPose().
 export function fitWorkwear(human) {
   for (const { refit } of wornBy(human)) finish(refit());
+  for (const refit of motionStates.get(human)?.over?.above ?? []) finish(refit());
   return human;
 }
 

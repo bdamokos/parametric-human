@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, evaluateSitToStandPose, createGarmentMotion, createIdleLife, planFootsteps, planSitToStand, planStanding } from 'parametric-human/solvers';
 import { fitWorkwear, registerWorkwear, workwear } from 'parametric-human/wardrobe/workwear';
 import { poses, tried } from './support/catalog.mjs';
+import { crossingTest } from './support/clearance.mjs';
 import { specks } from './support/specks.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -142,6 +143,33 @@ for (const file of bases) test(file + ' nothing beneath comes through a layer, s
     }
     human.dispose();
   }
+  assert.deepEqual(wrong, []);
+});
+
+// Catches a bag that is laid on the clothes beneath, so that the coat or the
+// vest swallows its straps, and one that depends on its place in the list.
+for (const file of bases) test(file + ' bags lie on a coat and a vest, whichever is put on first', async () => {
+  registerWorkwear(library);
+  const base = await loadHuman(join(folder, file)), clothes = ['basic_top', 'jeans'], bags = ['backpack', 'crossbody_bag'], wrong = [];
+  const looks = [[[...clothes, 'lab_coat'], bags], [clothes, ['hi_vis_vest', ...bags]], [clothes, [...bags, 'hi_vis_vest']]];
+  const [, first, second] = looks.map(([wardrobe, accessories]) => {
+    const human = assembleHuman(base, { wardrobe, accessories, hair: null, level: 'live' });
+    const carried = human.lod[0].filter(mesh => bags.some(id => mesh.material.name.startsWith('Accessory_' + id)));
+    // The sleeves of the coat hang beside the bags.
+    const arms = human.skeleton.bones.map(bone => /^(upperarm|lowerarm|hand)_/.test(bone.name));
+    const onTrunk = ({ geometry: { attributes: { skinIndex, skinWeight } } }, ids) => ids.every(i => ![0, 1, 2, 3].some(j => skinWeight.getComponent(i, j) && arms[skinIndex.getComponent(i, j)]));
+    for (const [name, move] of [['walking', moves.walking], ['neutral', poses.neutral], ['turn', poses.turn]]) {
+      human.setPose(typeof move === 'function' ? {} : move);
+      if (typeof move === 'function') { move(human); fitWorkwear(human); }
+      human.root.updateMatrixWorld(true);
+      const crosses = crossingTest(worn(human), onTrunk);
+      for (const mesh of carried) if (crosses([mesh])) wrong.push([mesh.name, name, wardrobe, accessories].join(' '));
+    }
+    const shapes = carried.map(mesh => mesh.geometry.attributes.position.array.slice());
+    human.dispose();
+    return shapes;
+  });
+  assert.deepEqual(first, second, 'the bags depend on the order');
   assert.deepEqual(wrong, []);
 });
 
