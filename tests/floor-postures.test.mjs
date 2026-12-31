@@ -8,6 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { registerCultural } from 'parametric-human/wardrobe/cultural';
+import { bellyInThighs } from './support/belly.mjs';
 import { release } from './support/release.mjs';
 import { bare, placed, showing, sides } from './support/showing.mjs';
 import { sinking } from './support/sinking.mjs';
@@ -166,6 +167,22 @@ for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: ev
       if (options.posture === 'deep_squat') assert.ok(hem < hips + .12, `${label}: the front of the coat is ${hem - hips} m over the hips`);
     }
     own.dispose();
+  }
+});
+
+// The postures were made for a flat belly: at term a thigh went 5 cm into it in a
+// squat, and 7 cm on the way up from one knee and from a seat.
+for (const [family, pregnancy] of [['female', 38], ['female', 26], ['male', 34]]) test(`the thighs go beside the belly on the floor in week ${pregnancy}, ${family}`, { skip }, async () => {
+  const human = await figure(family, { pregnancy }), depth = bellyInThighs(human);
+  for (const from of FLOOR_POSTURES) {
+    const rise = floorToStand(human, { from });
+    for (let i = 0; i <= 14; i++) {
+      within(rise.sample(i / 20 * rise.duration).feet, `${from} at ${i / 20}`);
+      human.root.updateMatrixWorld(true);
+      const deep = depth();
+      assert.ok(deep < .035, `${from} at ${i / 20}: ${Math.round(1000 * deep)} mm`);
+    }
+    rise.dispose();
   }
 });
 
