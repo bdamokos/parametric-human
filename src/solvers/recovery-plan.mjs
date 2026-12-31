@@ -564,7 +564,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     if (room.length && now.t >= now.blind) { const { speed, yaw } = nominal(now.clock), c = xz(walk.body(now.clock)).map((x, i) => x + now.e[i]), way = axes(yaw); if (chase || now.blind !== heard) reachOut(now, { c, v: XZ.map(i => now.v[i] + now.rate * speed[i]), ...way, course: q => { advance(q); return xz(walk.body(q.clock)).map((x, i) => x + q.e[i]); } }); letGo(c, now.turn, way.left, way.ahead, now.lacks); }
     if (now.t >= now.blind && now.blind !== heard) { heard = now.blind; follow(seek(rules())); }
     else if (chase && !dues[now.k] && step) follow(seek(rules()));
-    else if (chase && now.t - thought > .06 && dues[now.k]?.land - now.t > .12) { const all = dues[now.k].land - now.t, from = step.land - now.clock; follow(seek({ ...rules(), times: (walk.runs ? RUN.again : [.85, 1, 1.18]).map(x => x * all / from) })); }
+    else if (chase && now.t - thought > .06 && dues[now.k]?.land - now.t > .12 && step.land - now.clock > .02) { const all = dues[now.k].land - now.t, from = step.land - now.clock; follow(seek({ ...rules(), times: (walk.runs ? RUN.again : [.85, 1, 1.18]).map(x => x * all / from) })); }
     // On an uneven floor the balance can go once more on the way back into the walk.
     else if (!chase && frightened && alarm > .5 && now.t > now.blind && now.t - thought > .1) { thought = now.t; follow(seek(rules())); }
     if (step && now.clock >= step.lift && (!air || air.k !== now.k)) { air = null; if (dues[now.k]) land(now.k); else send(now.k); air ??= still(now, step, now.k); }

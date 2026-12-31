@@ -189,12 +189,15 @@ function fliesAt({ steps }, side, clock) {
   const step = steps.find(s => s.side === side && clock > s.lift && clock < s.land), quarter = step && (step.land - step.lift) / 4;
   return step ? smooth((clock - step.lift) / quarter) * smooth((step.land - clock) / quarter) : 0;
 }
-// The hips come down by `down`. They do so for a foot that stands. One that is in the air stays within the reach of its leg, softly from `NEAR` of it on.
-const NEAR = .95;
+// The hips come down by `down`. They do so for a foot that stands. One that is in the air stays within the reach of its leg, softly from `NEAR` of it on,
+// and as far below the hips as a leg that is folded up to `FOLDED` of its length.
+const NEAR = .95, FOLDED = .3;
 function lower({ a, b }, foot, down) {
   foot.hip.y -= down;
   const { hip, ankle, before, flies } = foot, most = .9975 * (a + b), from = Math.min(most - .002, Math.max(NEAR * most, before.hip.distanceTo(before.ankle))), way = ankle.clone().sub(hip), far = way.length();
   if (flies && far > from) ankle.addScaledVector(way, flies * ((from + (most - from) * Math.tanh((far - from) / (most - from))) / far - 1));
+  const flat = Math.hypot(way.x, way.z), over = flies && flat < FOLDED * most ? ankle.y - hip.y + Math.sqrt((FOLDED * most) ** 2 - flat ** 2) : 0;
+  if (over > 0) ankle.y -= flies * over * smooth(over / .06);
 }
 
 // How much higher or lower than in the walk each foot is over time. In the air it

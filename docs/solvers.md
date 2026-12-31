@@ -60,7 +60,7 @@ The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also 
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
-| `planBalanceRecovery(options)`, `evaluateBalanceRecovery(skeleton, plan, t)` and `sampleBalanceRecovery` | [Trips, slips and shoves](recovery.md) caught in the middle of a walk. From `parametric-human/solvers/recovery` |
+| `planBalanceRecovery(options)`, `evaluateBalanceRecovery(skeleton, plan, t)` and `sampleBalanceRecovery` | [Trips, slips and shoves](recovery.md) caught in a walk, in a run or standing, or told as a fall. From `parametric-human/solvers/recovery` |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |

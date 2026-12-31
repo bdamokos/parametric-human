@@ -18,7 +18,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 // air. `both`, seconds with both feet on the floor before the next one can go. A foot in the air can
 // come down `drop` seconds after the leg answers. A leg that carries the weight takes `unload` seconds more. No
 // foot lands further than `hips` from under the hips, for each metre of leg: they are down to two thirds of it then.
-export const LEGS = { apart: { ahead: 1.2, back: .85, side: 1.04 }, speed: { ahead: 3.4, other: 3.2 }, least: .17, both: .035, drop: .07, unload: .07, hips: .76 };
+export const LEGS = { apart: { ahead: 1.2, back: .85, side: 1.04 }, speed: { ahead: 3.4, other: 3.2 }, least: .17, both: .035, drop: .07, unload: .07, hips: { ahead: .7, back: .52, side: .66 } };
 // Side by side the ankles keep `beside`. One goes past the other by up to `cross`, when it lands `front`
 // ahead of it or `behind` it, so that the shoes and the shins have room.
 export const CROSS = { beside: .1, cross: .3, front: .46, behind: .46 };
@@ -40,8 +40,8 @@ const LONGER = [.05, .1, .16];
 const DEPTH = 6, BEAM = 40, TICK = .02;
 
 // Furthest that one ankle gets from the other in a direction, for each metre of leg.
-export function reachOf(along, across) {
-  const far = Math.hypot(along, across) || 1, { ahead, back, side } = LEGS.apart;
+export function reachOf(along, across, { ahead, back, side } = LEGS.apart) {
+  const far = Math.hypot(along, across) || 1;
   return 1 / Math.hypot(along / far / (along < 0 ? back : ahead), across / far / side);
 }
 const paceOf = (along, across) => { const far = Math.hypot(along, across) || 1; return mix(LEGS.speed.other, LEGS.speed.ahead, Math.max(0, along / far) ** 2); };
@@ -153,9 +153,9 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
               race = 1;
             }
             // Nor further from the hips than a leg gets.
-            const under = beat.hips && [0, 1].map(i => beat.hips[i] + to[i] - then.c[i]), long = under ? Math.hypot(...under) / leg : 0;
-            if (long > LEGS.hips) {
-              to = to.map((x, i) => x - (1 - LEGS.hips / long) * under[i]);
+            const under = beat.hips && [0, 1].map(i => beat.hips[i] + to[i] - then.c[i]), long = under ? Math.hypot(...under) / (leg * reachOf(...under, LEGS.hips)) : 0;
+            if (long > 1) {
+              to = to.map((x, i) => x - (1 - 1 / long) * under[i]);
               if (treads([beat.base[0] + to[0] - at[0], sign * (beat.base[1] + to[1] - at[1])], normal)) continue;
             }
             if (legal) {
@@ -171,7 +171,7 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
             if (tried.has(mark)) continue; tried.add(mark);
             const left = apart ? outside(goal, at, to) : [0, 1].map(i => goal[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], reach = step.map((x, i) => x - leap[i]), wide = Math.hypot(...reach) / (leg * reachOf(...reach)), moved = Math.hypot(to[0] - at[0], to[1] - at[1] - sign * apart) / leg;
             const speed = k || !now.whole ? Math.log(whole / usual) : Math.log(Math.max(.1, now.since + whole) / now.whole), over = Math.max(0, Math.min(CROSS.beside, normal) - sign * step[1]);
-            const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * (Math.max(0, wide - .72) ** 2 + Math.max(0, Math.min(long, LEGS.hips) - .56) ** 2) + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2 + COST.leans * ((then.held ?? 0) - (node.held ?? 0));
+            const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * (Math.max(0, wide - .72) ** 2 + Math.max(0, Math.min(long, 1) - .74) ** 2) + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2 + COST.leans * ((then.held ?? 0) - (node.held ?? 0));
             const made = { d: then.d, c: then.c, t: then.t, held: then.held, feet: { ...node.feet, [side]: to }, cost, steps: [...node.steps, { side, both, air, to, way, at: then.t }], last: side, left: off };
             if (off <= 0) { if (!best || cost < best.cost) best = made; } else if (!best || cost < best.cost) next.push(made);
           }
