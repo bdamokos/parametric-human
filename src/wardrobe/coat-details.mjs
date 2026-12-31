@@ -18,6 +18,9 @@ export const frontTurn = [
   [.054, .00195], [.064, .00117], [.074, .00025], [.084, -.00085],
 ];
 
+// How many columns of a forepart the tape along its edge holds: two centimetres.
+export const taping = 7;
+
 // Keep a full layer of wool across the fastening. The double breast
 // extends past both button rows. Grade its width with the button pitch
 // while keeping the rolled edge and the layer thickness in millimetres.

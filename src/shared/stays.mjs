@@ -35,10 +35,10 @@ export const staysOf = mesh => sewn.get(mesh) ?? [];
 export function stayMaker(grid, count) {
   const stays = [];
   let inside = false;
-  grid.stay = (reach, work, asHung) => {
+  grid.stay = (reach, work, asHung, edge) => {
     // The stay of a flap holds what is sewn to it as well, but a button stays rigid.
     if (inside && reach) return work();
-    const own = { first: count(), end: 0, reach, rigid: !reach, asHung: asHung || !reach }, before = inside;
+    const own = { first: count(), end: 0, reach, rigid: !reach, asHung: asHung || !reach, edge }, before = inside;
     stays.push(own);
     inside = true;
     const made = work();
@@ -51,7 +51,9 @@ export function stayMaker(grid, count) {
 // Whatever `work` sews on becomes one stay of this reach, or a rigid piece for 0. It takes
 // its shape from the closed pattern, or with `asHung` from the coat as that hangs open: a
 // band that reaches past the edge of the cloth has nothing beneath to tell how it turned.
-export const stayed = (grid, reach, work, asHung = false) => grid.stay ? grid.stay(reach, work, asHung) : work();
+// A tape along the edge of a broad piece holds only the stitches that `edge` picks out by
+// their number, and the rest goes over from it to the cloth.
+export const stayed = (grid, reach, work, asHung = false, edge = null) => grid.stay ? grid.stay(reach, work, asHung, edge) : work();
 
 // How far beside a piece the shell still follows it, and how far a crest of the shell
 // may stand into the piece.
@@ -83,10 +85,10 @@ function layOut({ shells, stays }, cut, drafted) {
       if (k < faces) cloth.push(i);
     }
   });
-  stays.forEach(({ mesh, first, end }, n) => {
+  stays.forEach(({ mesh, first, end, edge }, n) => {
     const m = meshes.findIndex(part => part.mesh === mesh);
     // The smaller piece on top comes later in the list.
-    stayOf.fill(n, starts[m] + first, starts[m] + end);
+    for (let i = first; i < end; i++) if (!edge || edge(i - first)) stayOf[starts[m] + i] = n;
   });
   // The lip of an opened front was cut from a piece after that was made.
   for (let pass = 0; pass < 2; pass++) for (let k = 0; k < all.length; k += 3) {
