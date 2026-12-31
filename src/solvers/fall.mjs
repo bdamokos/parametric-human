@@ -195,11 +195,11 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
   let down = null, leant = null, rest = null, held = null;
   const plant = {}, carries = {};
   const h = 1 / HZ / SUB, strength = joints.map(({ strong, firm, damp }) => ({ strong, firm, damp }));
-  // How a limb lies that carries nothing, or null for one that does.
+  // How a limb lies that carries nothing, or null for one that does. The arms of somebody on the back lie beside the body.
   const works = names => names.some(name => carries[name] > .3);
   function limp({ name }, lies) {
     const s = name.at(-1), part = name.slice(0, -2), k = s === 'l' ? 1 : -1;
-    if (/upper|fore|hand/.test(part)) { if (!lies && works([`hand_${s}`, `fore_${s}`])) return null; return part === 'upper' ? times(about(Z, k * .5), about(X, -.6)) : part === 'fore' ? about(X, -REST.elbow) : about(X, 0); }
+    if (/upper|fore|hand/.test(part)) { if (!lies && works([`hand_${s}`, `fore_${s}`])) return null; const up = smooth(.5 + 2 * turn(chest.q, [0, 0, 1])[1]); return part === 'upper' ? times(about(Z, k * .5), about(X, .7 * up - .6)) : part === 'fore' ? about(X, -REST.elbow * (1 - .7 * up)) : about(X, 0); }
     if (/thigh|shin|foot/.test(part)) { if (!lies && !carries.pelvis && works([`shin_${s}`, `foot_${s}`])) return null; return part === 'thigh' ? times(about(Z, k * .12), about(X, -REST.hip)) : about(X, part === 'shin' ? REST.knee : .35); }
     return null;
   }
