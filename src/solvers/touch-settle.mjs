@@ -232,7 +232,8 @@ export function turnTo(to, from, out) {
 
 // goals: { patch, point, normal, gap, weight, slide, face } bring a patch of
 //   the hand to a point. `slide` near 0 lets it wander along the surface.
-// lie: patches that settle on whatever is under them, with a weight each.
+// lie: patches that settle on whatever is under them, with a weight each, or
+//   on a spot of their own, `at` { point, normal }.
 // within: planes { normal, least } that the wrist stays on the far side of, and
 //   turns { axis, q } that it takes no less of, because the arm bends no further.
 // allow(vertex, part): how far a point of the hand may sink in, in metres.
@@ -358,6 +359,10 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     for (const goal of goals) target(goal.own ??= contactPatch(skin, goal.patch), goal.point, goal.normal, goal.gap ?? 0, (goal.weight ?? 1) / .0008 ** 2, goal.slide ?? .5, goal.face ?? .3);
     for (const item of lie) {
       const own = patch(skin, item.patch);
+      if (item.at) {
+        target(own, item.at.point, item.at.normal, 0, (item.weight ?? 1) / .004 ** 2, item.slide ?? .7, item.face ?? .15);
+        continue;
+      }
       patchPoint(skin, own, pa).applyQuaternion(at.q).add(at.p);
       let best = null;
       // A finger past the round of a shoulder looks further, or it alone would stay straight.

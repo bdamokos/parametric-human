@@ -1,4 +1,5 @@
 import { BufferAttribute } from 'three';
+import { passCover } from '../shared/own-geometry.mjs';
 import { project } from './contact-indent-field.mjs';
 
 // At most a tenth of a radius per edge through both the dent and the rim.
@@ -199,7 +200,10 @@ export function extendGeometry(geometry, { edges, index, groups, drawRange }) {
     // The inverse pose correction can exceed the range of a packed normal.
     attributes[name] = extend(attribute, edges, joint, name === 'position' || name === 'normal');
   }
-  if (skin) blend(attributes, start, edges);
+  if (skin) {
+    blend(attributes, start, edges);
+    passCover({ skinWeight: skin }, attributes, edges);
+  }
   geometry.morphAttributes = {};
   for (const [name, targets] of Object.entries(morphAttributes)) {
     geometry.morphAttributes[name] = targets.map(attribute => extend(attribute, edges));

@@ -2,6 +2,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { fittedPoints } from '../shared/hand-contact.mjs';
+import { coverOf } from '../shared/own-geometry.mjs';
 
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // Each part with the joint it follows and the one it points to. Trunk and
@@ -14,7 +15,7 @@ const cache = new WeakMap();
 function fit(human) {
   const { skeleton } = human, mesh = contactSurfaces.get(skeleton)?.find(m => m.material.name === 'Human_skin');
   if (!mesh) throw RangeError('This figure has no skin to measure');
-  const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPoints(mesh), number = new Map(skeleton.bones.map((b, i) => [b.name, i]));
+  const { skinIndex, skinWeight } = coverOf(mesh.geometry), points = fittedPoints(mesh), number = new Map(skeleton.bones.map((b, i) => [b.name, i]));
   const parts = [...PARTS.map(([part, joint, to]) => ({ part, side: null, joint, to })), ...[['left', '_l'], ['right', '_r']].flatMap(([side, s]) => PAIRS.map(([part, joint, to]) => ({ part, side, joint: joint + s, to: to && to + s })))].filter(p => number.has(p.joint));
   const own = new Map(parts.map(p => [p.joint, p])), of = skeleton.bones.map(bone => { let b = bone; while (b && !own.has(b.name)) b = b.parent; return b ? own.get(b.name) : null; });
   const toBone = parts.map(p => new Matrix4().multiplyMatrices(skeleton.boneInverses[number.get(p.joint)], mesh.bindMatrix)), held = new Map(parts.map((p, i) => [p, { matrix: toBone[i], points: [] }]));

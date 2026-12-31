@@ -69,6 +69,11 @@ Skin, faces and bodies:
 - Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
 - Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. It falls smoothly over the rim of a hood, a scarf and the straps of a bag, without hair physics as well. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
 
+Hands and motion:
+
+- The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
+- Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
+
 Changes to existing calls:
 
 - `planStanding` folds the arms and clasps the hands with the left one on top about as often as with the right, so the same seed can give the other one.

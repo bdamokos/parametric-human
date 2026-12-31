@@ -40,7 +40,7 @@ function opening(skin, closed, { lead, press, brief, contacts = [] }, fists) {
     // One short step at a time, so that the way between two of them is free too.
     for (let k = 1; k < 90; k++) {
       const share = Math.max(hold, before * (1 - 2 * k / count)), soft = press && { digits: share * press.digits, palm: share * press.palm };
-      relax(skin, values, mix(from, to, Math.min(1, k / count)), [], { steps: 1, loose: .6, stride: .03, press: soft });
+      relax(skin, values, mix(from, to, Math.min(1, k / count)), [], { easy: true, steps: 1, loose: .6, stride: .03, press: soft });
       const pose = pressed(values, soft), step = span(pose, way.at(-1));
       way.push(pose);
       if (k >= count && step < .004) break;
@@ -49,13 +49,13 @@ function opening(skin, closed, { lead, press, brief, contacts = [] }, fists) {
   const thumb = spot => ({ digit, control }) => digit === 'thumb' && control in spot ? spot[control] * DEG : undefined;
   const last = lead && !lead.includes('thumb');
   if (last) {
-    go(thumb(brief ? { abduct: 38, flex: 12, mcp: 12, ip: 12 } : { abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24, 1);
+    go(thumb(brief ? { abduct: 20, flex: 12, mcp: 12, ip: 12 } : { abduct: 20, flex: -16, mcp: 0, ip: 0 }), 24, 1);
   }
   // On a brief way, fingers stay closed that are closed in both shapes, and so do
   // closed ones beside fingers that stand up. Where the thumb has to come out
   // from under a finger, it leaves to the side and the fingers let it go.
   const under = contacts.some(({ a, b }) => /^thumb\..*back$/.test(a) && fists.includes(b.split('.')[0]));
-  const free = thumb(brief ? { abduct: 32, flex: under ? 0 : 14, mcp: 10, ip: 10 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
+  const free = thumb(brief ? { abduct: 20, flex: under ? 0 : 14, mcp: 10, ip: 10 } : { abduct: 20, flex: -12, roll: 0, mcp: 0, ip: 0 });
   const bends = model.angles.filter(({ digit, control }) => digit !== 'thumb' && control === 'pip'), up = brief && bends.some(({ index }) => closed[index] < .8);
   const stay = new Set([...under ? [] : fists, ...up ? bends.filter(({ index }) => closed[index] > 1.5).map(({ digit }) => digit) : []]);
   go((a, now) => {
@@ -68,16 +68,31 @@ function opening(skin, closed, { lead, press, brief, contacts = [] }, fists) {
   return way;
 }
 
-// The fingers go straight from one shape to the other while the thumb stands a
+// Thumb and fingers go at the same time, or the thumb slips in or out while the
+// fingers are half open: when it starts and ends, and how many degrees it lifts.
+const together = [[0, 1, 0], [.2, .8, 0], [.3, .9, 7], [.1, .7, 7], [.2, .8, 10], [0, 1, 7]];
+// Else the fingers go straight from one shape to the other while the thumb stands a
 // little off them: degrees to the side and back, and how far the parts overlap.
-// Fingers that brush each other on the way are parted later.
+// Fingers that brush each other on the way are parted later. Ways where they
+// hardly do come first.
 const lifts = [[0, 0], [6, 8], [14, 14], [4, 26], [22, 24]].flatMap(([abduct, flex]) => [.3, .12].map(overlap => ({ abduct: abduct * DEG, flex: flex * DEG, overlap })));
-const brushes = .0025;
+const brushes = [.0008, .0025];
 const eased = u => { u = max(0, min(1, u)); return u * u * (3 - 2 * u); };
-function lifted(skin, one, two) {
+function* lifted(skin, one, two) {
   const { angles } = skin.model, steps = Math.max(16, Math.ceil(span(one, two) / (2 * DEG)));
+  const ways = [], passes = (way, by) => way.slice(1, -1).every(pose => clear(skin, pose, null, 0, by));
+  for (const [from, to, lift] of together) {
+    const way = Array.from({ length: steps + 1 }, (_, k) => {
+      const t = k / steps, thumb = (t - from) / (to - from), off = lift * DEG * 4 * eased(thumb) * (1 - eased(thumb));
+      return one.map((value, i) => {
+        const { digit, control, low, easy } = angles[i] ?? {}, now = value + (two[i] - value) * eased(digit === 'thumb' ? thumb : t);
+        return digit === 'thumb' && off ? max(low, min(max(easy, now), control === 'abduct' ? now + off : control === 'flex' ? now - off : now)) : now;
+      });
+    });
+    ways.push(way);
+  }
   for (const { abduct, flex, overlap: over } of lifts) {
-    const off = angles.map(({ digit, control, low, high }, i) => digit !== 'thumb' ? null : max(low, min(high, control === 'abduct' ? max(one[i], two[i]) + abduct : control === 'flex' ? min(one[i], two[i]) - flex : control === 'roll' ? (one[i] + two[i]) / 2 : min(one[i], two[i]))));
+    const off = angles.map(({ digit, control, low, easy }, i) => digit !== 'thumb' ? null : max(low, min(max(easy, one[i], two[i]), control === 'abduct' ? max(one[i], two[i]) + abduct : control === 'flex' ? min(one[i], two[i]) - flex : control === 'roll' ? (one[i] + two[i]) / 2 : min(one[i], two[i]))));
     const way = Array.from({ length: steps + 1 }, (_, k) => {
       const t = k / steps, out = eased(t / .4), back = eased((t - .6) / .4), fingers = eased((t - .4 + over) / (.2 + 2 * over));
       return one.map((value, i) => {
@@ -85,9 +100,12 @@ function lifted(skin, one, two) {
         return value + (off[i] - value) * out + (two[i] - off[i]) * back;
       });
     });
-    if (way.slice(1, -1).every(pose => clear(skin, pose, null, 0, brushes))) return way;
+    ways.push(way);
   }
-  return null;
+  for (const by of brushes) for (const [i, way] of ways.entries()) if (way && passes(way, by)) {
+    ways[i] = null;
+    yield way;
+  }
 }
 
 // A handshape that was solved before brings its `values`.
@@ -111,11 +129,19 @@ function wayOut(skeleton, side, shape, fists) {
 // pass with no more than a lift of the thumb.
 export function planHandTransition(skeleton, side, from, to, { brief = false } = {}) {
   const model = handModel(skeleton, side), skin = handSkin(skeleton, side), ends = [from, to].map(shape => pressed(finished(skeleton, side, shape), readHandshape(shape).press));
-  let way = skin ? null : ends;
   const fists = brief ? model.angles.filter(({ control, index }) => control === 'pip' && ends.every(end => end[index] > 1.5)).map(({ digit }) => digit) : [];
+  // Two fingers may still be in each other once a way is smooth. Then another one
+  // is tried, and the way where they press least is taken.
+  let best = null;
+  if (skin && brief) for (const way of lifted(skin, ...ends)) {
+    const plan = smoothed(model, skin, way, ends, brief);
+    if (!best || plan.worst < best.worst) best = plan;
+    if (best.worst < fine) break;
+  }
+  if (best?.worst < rough) return best;
   // Most hands get from one to the other straight away. The rest open first, as
   // little as they need to.
-  if (brief && !way) way = lifted(skin, ...ends);
+  let way = skin ? null : ends;
   const parts = 12, part = (list, share) => list.slice(0, 1 + Math.round(share * (list.length - 1)));
   for (let k = 0; k <= parts && !way; k++) {
     const [a, b] = k ? [from, to].map(shape => part(wayOut(skeleton, side, shape, fists), k / parts)) : ends.map(end => [end]), one = a.at(-1), two = b.at(-1);
@@ -128,6 +154,14 @@ export function planHandTransition(skeleton, side, from, to, { brief = false } =
     if (free) way = [...a, ...between, ...b.reverse()];
     else if (k === parts) way = [...a, ...b.reverse()];
   }
+  const plan = smoothed(model, skin, way, ends, brief);
+  return best && best.worst <= plan.worst ? best : plan;
+}
+
+// How deep fingers may be in each other on a smooth way, beyond what they press:
+// good enough to stop looking, and too much to be shown.
+const fine = .0006, rough = .001;
+function smoothed(model, skin, way, ends, brief) {
   // Even steps along the way, with its corners rounded off. A finger that swings
   // sideways past its neighbour takes its time.
   const weights = Array.from(ends[0], (_, i) => model.angles[i]?.control === 'spread' ? 2.5 : 1), turn = (a, b) => a.reduce((most, value, i) => max(most, weights[i] * Math.abs(value - b[i])), 0);
@@ -182,7 +216,7 @@ export function planHandTransition(skeleton, side, from, to, { brief = false } =
     for (let i = 0; i < samples; i++) if (deep(1, i) > .0004) tight[i] = tight[i + 1] = true;
     tight[0] = tight[samples] = false;
     if (!tight.some(Boolean)) break;
-    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4, press: { digits: soft(p), palm: p.at(-1) } }) : p);
+    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { easy: true, steps: 4, press: { digits: soft(p), palm: p.at(-1) } }) : p);
     // Only what moved, and the curve beside it, needs another look.
     tight.forEach((moved, i) => {
       if (!moved) return;
@@ -190,9 +224,10 @@ export function planHandTransition(skeleton, side, from, to, { brief = false } =
       for (let k = i - 2; k <= i + 1; k++) delete depths[1][k];
     });
   }
+  const worst = skin && brief ? path.reduce((most, _, i) => max(most, i && i < samples ? deep(0, i) : 0, i < samples ? deep(1, i) : 0), 0) : 0;
   function at(u) {
     const t = max(0, min(1, u)), s = samples * t * t * (.25 * (3 - 2 * t) + .75 * t * (t * (6 * t - 15) + 10)), i = min(samples - 1, Math.floor(s));
     return curve(i, s - i).slice(0, -2);
   }
-  return { model, at, length: length.at(-1), angles: u => namedAngles(model, at(u)), apply(u) { model.apply(at(u)); } };
+  return { model, at, worst, length: length.at(-1), angles: u => namedAngles(model, at(u)), apply(u) { model.apply(at(u)); } };
 }
