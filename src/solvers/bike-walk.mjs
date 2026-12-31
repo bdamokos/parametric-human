@@ -17,9 +17,10 @@ import { naturalSpeed } from './walker.mjs';
 
 const HZ = 60, v = (x, y, z) => new Vector3(x, y, z);
 // How much of a turn of the bar the body and the chest follow. Where it turns away from
-// them people step out round it. Where it turns towards them the far grip goes ahead: the
-// chest comes round to it, the near elbow goes in and the far one up, in metres for a radian.
-const FOLLOW = { body: .3, chest: .45, turn: .6, reach: .1, near: .6, far: .8 };
+// them people step out round it, clear of the back of the wheel. Where it turns towards
+// them the far grip goes ahead: the chest comes round to it, the near elbow goes in and
+// the far one up, in metres for a radian.
+const FOLLOW = { body: .3, chest: .45, turn: .6, reach: .1, room: .09, near: .6, far: .8 };
 // The part of an angle above zero, without a corner.
 const over = a => (a + Math.hypot(a, .06) - .06) / 2;
 
@@ -49,7 +50,7 @@ export function planBikeWalk(options) {
   const bends = tabulate(route.length, .02, s => steering(bike, route.at(s).curvature)), bar = table(blur(bends.list, 6), bends.d);
   // The body goes along beside it, and a little round the bar as that turns.
   const beside = s => {
-    const p = route.at(s), to = -k * bar(s), turn = k * FOLLOW.body * over(-to), at = v(k * BESIDE.aside * L, 0, BESIDE.ahead * L + FOLLOW.reach * over(to) - joints.headTop.z).applyQuaternion(face(turn)).add(v(0, 0, joints.headTop.z + back)).applyQuaternion(face(p.yaw));
+    const p = route.at(s), to = -k * bar(s), turn = k * FOLLOW.body * over(-to), at = v(k * (BESIDE.aside * L + FOLLOW.room * over(-to)), 0, BESIDE.ahead * L + FOLLOW.reach * over(to) - joints.headTop.z).applyQuaternion(face(turn)).add(v(0, 0, joints.headTop.z + back)).applyQuaternion(face(p.yaw));
     return { x: p.x + at.x, z: p.z + at.z, yaw: p.yaw };
   };
   const { d, list } = tabulate(route.length, .02, beside), walked = [0];

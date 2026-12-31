@@ -1,5 +1,6 @@
 // How deep a figure and its clothes reach into a bicycle, part by part, in metres.
-// Hands and forearms are left out: they hold it.
+// Hands and forearms are left out: they hold it. So is what `except` says of a part and
+// what is on it.
 import { Vector3 } from 'three';
 import { steered } from '../../src/shared/bicycle.mjs';
 
@@ -13,9 +14,9 @@ function rods({ bike, joints: j }, steer) {
   return out;
 }
 
-export function bicycleRoom(human, ride, state, { every = 1 } = {}) {
+export function bicycleRoom(human, ride, state, { every = 1, except = () => false } = {}) {
   const { bike, joints } = ride, { bones } = human.skeleton, parts = Object.entries(rods(ride, state.steer)), into = state.orientation.clone().invert(), hits = {}, p = v(), d = v(), hub = steered(joints, bike.front, state.steer);
-  const note = (part, on, deep) => { if (deep > (hits[part]?.deep ?? 0)) hits[part] = { deep, on }; };
+  const note = (part, on, deep) => { if (deep > (hits[part]?.deep ?? 0) && !except(part, on)) hits[part] = { deep, on }; };
   for (const mesh of human.lod[0]) {
     const { position, skinIndex } = mesh.geometry.attributes;
     if (!mesh.visible || !skinIndex) continue; // a helmet is rigid and never comes near
