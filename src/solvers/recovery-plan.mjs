@@ -691,7 +691,21 @@ function goRound(out, walk, standing, began) {
     const by = round(way, walk.runs, k >= flights.length);
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
     // The foot comes up a little for it.
-    if (by) for (let i = 0; i < n; i++) own.up[from + 1 + i] += ROUND.lift * Math.max(0, by[0][i]);
+    if (by) calm(own, j => foot(side, out.clock[j]), from, till, [0, ...by[0].map(x => ROUND.lift * Math.max(0, x)), 0, 0]);
+  }
+}
+// A foot that goes round the other one keeps to its way, but takes the corner no faster than `ROUND.fast` where the rest of the swing leaves time for it.
+function calm(own, foot, from, till, lift) {
+  const at = Array.from({ length: till - from + 1 }, (_, i) => { const p = foot(from + i); return [p.x + own.x[from + i], p.z + own.z[from + i]]; }), n = till - from;
+  let goes = Array.from({ length: n }, (_, i) => Math.hypot(at[i + 1][0] - at[i][0], at[i + 1][1] - at[i][1]));
+  const far = [0]; for (const x of goes) far.push(far.at(-1) + x);
+  for (let k = 0; k < 60 && Math.max(...goes) * HZ > ROUND.fast; k++) goes = goes.map((x, i) => { const room = Math.min(2, i, n - 1 - i); let sum = 0; for (let j = i - room; j <= i + room; j++) sum += goes[j]; return sum / (2 * room + 1); });
+  const whole = goes.reduce((a, b) => a + b) / far[n];
+  for (let i = 1, s = 0, j = 0; i < n; i++) {
+    s += goes[i - 1] / whole;
+    while (j < n - 1 && far[j + 1] < s) j++;
+    const u = clamp((s - far[j]) / (far[j + 1] - far[j] || 1)), p = foot(from + i);
+    own.x[from + i] = mix(at[j][0], at[j + 1][0], u) - p.x; own.z[from + i] = mix(at[j][1], at[j + 1][1], u) - p.z; own.up[from + i] += mix(lift[j], lift[j + 1], u);
   }
 }
 
@@ -699,7 +713,7 @@ function goRound(out, walk, standing, began) {
 // clear of it, with as little haste as possible. A shoe goes from
 // `heel` behind the ankle to `toe` ahead of it, less when it is tipped up. A runner's foot goes by over the shoe and has only
 // the `leg` to pass. Where a foot of somebody who waits has `stood` is good enough, and any foot gets clear from there by `opens` metres a second.
-const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: 40, tether: .002, own: .3, opens: 2.5, lift: .25, tries: 40 };
+const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: 40, tether: .002, own: .3, opens: 2.5, lift: .25, tries: 40, fast: 8 };
 function round(way, runs, stood) {
   const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND, beside = Math.min(ROUND.clear, ...!stood ? [] : [way[1][0], way[n + 2][0]].filter(x => x > .09).map(x => x - .003));
   // The way out for a foot at [x, z], and how far that is.
