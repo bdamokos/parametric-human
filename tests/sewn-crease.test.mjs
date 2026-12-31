@@ -76,27 +76,29 @@ test('the front of the shirt does not turn its inside out as the trunk comes dow
 
 // Which places of a strip the lap holds changes from one pose to the next. When that went by
 // a single measure, a stitch jumped by 29 mm between two poses less than a degree apart,
-// and by 26 mm with one knee drawn up when a fold passed one of five measures.
+// and by 26 mm with one knee drawn up when a fold passed one of five measures. Folded up, the
+// cloth on the lap goes along with the trunk; a row left behind jumped by 35 to 50 mm.
 test('the front goes down on the lap without a jump', options, async t => {
   const ways = {
     'leaning forward': s => ({ hip: 86, lean: 32 * s }),
     'drawing the knees up': s => ({ hip: 80 + 30 * s, lean: 12 }),
     'drawing up one knee': s => ({ hip: 85, other: 85 + 30 * s, lean: 25 }),
+    'folding up': s => ({ hip: 120, lean: 48 * s, pelvis: 25, most: 32 }),
   }, steps = 50;
   for (const family of families) {
     const human = await dress(family), cloth = human.lod[0].find(mesh => mesh.userData.sewn), jumps = [];
     for (const [name, way] of Object.entries(ways)) {
       let [before, last] = [], worst = 0, when = 0;
       for (let k = 0; k <= steps; k++) {
-        const { hip, other = hip, lean } = way(k / steps);
-        human.setPose({ joints: { hip_l: { raise: hip, abduct: 7 }, hip_r: { raise: other, abduct: 7 }, knee_l: { flex: hip }, knee_r: { flex: other }, ...both('shoulder', { abduct: 14, raise: 18 }), ...both('elbow', { flex: 45 }), spine: { lean } } });
+        const { hip, other = hip, lean, pelvis = 0 } = way(k / steps);
+        human.setPose({ joints: { hip_l: { raise: hip, abduct: 7 }, hip_r: { raise: other, abduct: 7 }, knee_l: { flex: hip }, knee_r: { flex: other }, ...both('shoulder', { abduct: 14, raise: 18 }), ...both('elbow', { flex: 45 }), spine: { lean }, pelvis: { lean: pelvis } } });
         const now = placed(cloth);
         if (before) for (let i = 0; i < now.length; i += 3) { const far = Math.hypot(...[0, 1, 2].map(a => now[i + a] - 2 * last[i + a] + before[i + a])); if (far > worst) [worst, when] = [far, k]; }
         [before, last] = [last, now];
       }
       t.diagnostic(`${family} ${name}: ${(1000 * worst).toFixed(1)} mm at step ${when}`);
-      jumps.push(worst);
+      jumps.push([name, 1000 * worst, way(0).most ?? 20]);
     }
-    assert.ok(Math.max(...jumps) < .02, `${family}: a stitch jumps by ${(1000 * Math.max(...jumps)).toFixed(1)} mm`);
+    for (const [name, far, most] of jumps) assert.ok(far < most, `${family}, ${name}: a stitch jumps by ${far.toFixed(1)} mm`);
   }
 });
