@@ -14,8 +14,8 @@ import { relaxed } from './support/worn.mjs';
 function fade(material) {
   const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
   material.onBeforeCompile(shader);
-  const [, near, far] = shader.vertexShader.match(/hairGone = smoothstep\( ([\d.]+), ([\d.]+), distance/), [, floor] = shader.vertexShader.match(/hairBare = mix\( vOpen, max\( vOpen, ([\d.]+) \), hairGone/);
-  return [near, far, floor].map(Number);
+  const [, near, far] = shader.vertexShader.match(/hairGone = hairLoose \* smoothstep\( ([\d.]+), ([\d.]+), distance/), [, floor] = shader.vertexShader.match(/hairBare = mix\( vOpen, max\( vOpen, ([\d.]+) \), hairGone/);
+  return [near, far, floor, shader.uniforms.hairLoose.value].map(Number);
 }
 
 // The share of the strands in sight that are drawn as if they lay deep in the hair.
@@ -26,9 +26,9 @@ function dark(human, turn) {
     const { position, strand } = mesh.geometry.attributes;
     if (!strand) return () => 1;
     if (!mesh.isSkinnedMesh) return i => strand.getW(i);
-    const [near, far, floor] = fade(mesh.material), shown = Array.from({ length: position.count }, (_, i) => {
+    const [near, far, floor, loose] = fade(mesh.material), shown = Array.from({ length: position.count }, (_, i) => {
       const moved = mesh.getVertexPosition(i, place).applyMatrix4(mesh.matrixWorld).applyMatrix4(back).distanceTo(styled.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix)), open = strand.getW(i);
-      return MathUtils.lerp(open, Math.max(open, floor), MathUtils.smoothstep(moved, near, far));
+      return MathUtils.lerp(open, Math.max(open, floor), loose * MathUtils.smoothstep(moved, near, far));
     });
     return i => shown[i];
   };
@@ -51,6 +51,19 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
         const share = dark(human, 2.7);
         assert.ok(share < .06, hair + ', ' + pose + ': ' + (100 * share).toFixed(1) + '% of the hair in sight is dark');
       }
+      physics.dispose();
+      human.dispose();
+    }
+  });
+
+  // Fails when a tail fades like loose locks: all of it then lights up in each
+  // swing, though its strands lie as deep in it as before.
+  test(file + ' ponytail and braid keep their shade in a swing', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const hair of ['ponytail', 'braid']) {
+      const human = assembleHuman(base, { hair, level: 'live' }), physics = createHairPhysics(human);
+      const tail = human.lod[0].find(mesh => mesh.isSkinnedMesh && mesh.geometry.attributes.strand);
+      assert.equal(fade(tail.material)[3], 0, hair);
       physics.dispose();
       human.dispose();
     }
