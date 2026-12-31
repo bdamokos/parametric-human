@@ -21,9 +21,10 @@ const K = ROWS.length, REACH = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
-const HOLE = 2.2;   // How much further in mm the lips part round a small opening, in bodies made for it.
-const WIDTH = .68;  // The share of the line between the drawn-in corners that rounded lips open, with ends that taper off.
-const INWARD = 2.5; // How much further in mm the corners come in for oo and w, in bodies made for it.
+const HOLE = 1.2;   // How much further in mm the lips part for an open o, in bodies made for it.
+const FLAT = 4;     // How far in mm they part for oo and w.
+const WIDTH = .74;  // The share of the line between the drawn-in corners that they open for an open o, with ends that taper off.
+const INWARD = 1;   // How much further in mm the corners come in for oo and w, in bodies made for it.
 const FIRMER = 1.1; // How much harder in mm they press on each other beside it.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
@@ -332,14 +333,15 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0)), { rounded } = level;
   const close = new Array(COLUMNS);
   const parted = max(0, gapAt(level, middle) + level.fit[middle]);
-  // Lips that push forward part further in the middle.
-  const tall = parted + (rounded ? HOLE * pursed * smooth(.2, 4, parted) * smooth(12, 5, parted) : 0), reach = .18 + .03 * tall;
+  // For oo and w the lips part about as far on every face, for an open o a little further than the jaw takes them.
+  const tall = parted + (rounded ? pursed * ((FLAT - parted) * smooth(1, 2.6, parted) * smooth(6.5, 4.4, parted) + HOLE * smooth(4.4, 6.5, parted) * smooth(12, 6, parted)) : 0), reach = .18 + .03 * tall;
   const centre = profile[slot(0, middle, SEAM)], corner = abs(profile[slot(0, 0, SEAM)] - centre);
-  const small = max((1.6 + .6 * tall) * (2 - pursed), rounded ? WIDTH * corner * smooth(.5, 4, tall) : 0);
+  // The opening for oo hardly depends on how far the corners have come in.
+  const small = max((1.6 + .6 * tall) * (2 - pursed), rounded ? (WIDTH * corner + (3.9 + .3 * corner - WIDTH * corner) * smooth(7, 4, tall)) * smooth(.5, 4, tall) : 0);
   // A mouth that opens wide opens up to its corners, and so do lips that round only a little.
   const half = rounded ? small + max(0, corner - small) * max(smooth(9.5, 14, tall), smooth(.75, .2, pursed)) : 3.75 + .75 * tall;
   // An adult's opening tapers off into the shut line, or the lips would step down beside it.
-  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (rounded ? 1.4 : .45), oval = j => ellipse(profile[slot(0, j, SEAM)]);
+  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (rounded ? 1.2 : .45), oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
@@ -407,7 +409,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   }
   // A body with targets for it gets the opening straight away: an ellipse on the level where the
   // lips meet beside it, and from there an even line to the corners.
-  const hole = rounded ? smooth(.2, 1, pursed) * (1 - min(1, 2 * tuck)) * smooth(.9, .3, seal) : 0;
+  // A low opening lies mostly below that level, or the upper lip would rise over it in a narrow arch.
+  const above = .35 + .15 * smooth(4, 7, tall), hole = rounded ? smooth(.2, 1, pursed) * (1 - min(1, 2 * tuck)) * smooth(.9, .3, seal) : 0;
   if (hole) {
     const high = side => close.map((_, j) => profile[slot(side, j, SEAM) + 2]), [upper, lower] = [high(0), high(1)];
     const ends = .25 * (upper[0] + lower[0] + upper[COLUMNS - 1] + lower[COLUMNS - 1]), most = max(half + 1, abs(profile[slot(0, 0, SEAM)] - centre));
@@ -415,10 +418,11 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     const free = upper[middle] - UPPER_SHARE * parted + .6 * (tall - parted) - .5 * tall, level = free - max(-3, min(3, .5 * (free - ends)));
     for (let j = 0; j < COLUMNS; j++) {
       const left = tall * oval(j), line = level + (ends - level) * smooth(.8 * half, most, abs(profile[slot(0, j, SEAM)] - centre));
-      // Where the skin of the two lips touches, their edges are this far apart.
-      const over = upper[j] - lower[j] - met[j] - FIRMER * smooth(.5, 0, oval(j));
-      up[0][j] += hole * (line + .5 * (left + over) - upper[j] - up[0][j]);
-      up[1][j] += hole * (line - .5 * (left + over) - lower[j] - up[1][j]);
+      // Where the skin of the two lips touches, their edges are this far apart. Round the opening they
+      // touch nowhere, and what is uneven in them at rest would bend its outline.
+      const over = (upper[j] - lower[j] - met[j]) * smooth(.5, .05, oval(j)) - FIRMER * smooth(.5, 0, oval(j));
+      up[0][j] += hole * (line + .5 * over + above * left - upper[j] - up[0][j]);
+      up[1][j] += hole * (line - .5 * over - (1 - above) * left - lower[j] - up[1][j]);
       open[j] += hole * (left - open[j]);
     }
   }
@@ -443,7 +447,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       if (curved) {
         const bow = list => ((a, b, c, e) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))))(list[j - 1] ?? list[j], list[j], list[j + 1], list[j + 2] ?? list[j + 1]);
         const both = lists => (1 - w) * bow(lists[1]) + w * bow(lists[0]), far = smooth(1, 9, d[v]);
-        const wider = open[middle] * ellipse(points[q]) - max(0, bow(open)), widen = (1 - hole) * (w - .7) * max(0, wider) + hole * (w - .5) * wider;
+        const wider = open[middle] * ellipse(points[q]) - max(0, bow(open)), widen = (1 - hole) * (w - .7) * max(0, wider) + hole * (w - 1 + above) * wider;
         rise += curved * ((1 - far) * (both(up) + widen) + far * both(outer) - rise);
       }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));

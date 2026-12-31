@@ -72,10 +72,11 @@ for (const variant of ['female', 'male']) {
     const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː')), ee = of(long('iː'));
     // Ten people open their lips 15.2 mm wide and 5.1 mm high in o, and 12.3 by 3.3 mm in y, with the corners of
     // the mouth 45 mm apart, so a third of the line stays shut on each side (Bonneau et al. 2009). Less than that
-    // looks like a hole punched into a pinched mouth.
-    for (const [name, pose] of [['oo', long('uː')], ['w', we], ['o', long('oː')], ['or', long('ɔː')]]) {
+    // looks like a hole punched into a pinched mouth. They did not measure oo. It gets the limits of y, because a
+    // higher opening still looks punched from across a table.
+    for (const [name, pose, tall, flat] of [['oo', long('uː'), 2.5, 4], ['y', long('yː'), 2.5, 4], ['w', we, 2.5, 4], ['o', long('oː'), 4, 3.2], ['or', long('ɔː'), 4, 3.2]]) {
       const m = of(pose), says = name + ' ' + JSON.stringify(m);
-      assert.ok(m.tall > 4 && m.wide > 1.2 * m.tall && m.wide < 3.2 * m.tall && m.wide < .7 * min(open.wide, ee.wide), says);
+      assert.ok(m.tall > tall && m.wide > 1.2 * m.tall && m.wide < flat * m.tall && m.wide < .7 * min(open.wide, ee.wide), says);
       assert.ok(m.shut < .3, 'the lips stay shut beside a hole: ' + says);
       assert.ok(m.turn < 28, 'a corner in the lower lip: ' + says);
       if (name !== 'or') assert.ok(m.wave < .85, 'the shut lips beside the hole climb again: ' + says);
