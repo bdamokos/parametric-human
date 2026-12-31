@@ -2,7 +2,7 @@
 // fall over the legs from standing on, each on what is worn below it and on the seat.
 // Every pose is reached in one way: down on to the seat as people sit down, and from
 // there straight to the pose. So the cloth lies the same whatever the figure did before.
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { drapes, motionStates } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { finish } from '../shared/pose-grid.mjs';
@@ -14,12 +14,31 @@ import { DEG, clamp, finite, positive } from './vectors.mjs';
 
 // Seconds from the seat to the pose, and in which the cloth comes to rest there.
 const ON = 1, REST = .6, ease = u => u * u * (3 - 2 * u);
+// A knee or a hand that goes further than this on the way is lifted by up to so many
+// degrees, so that a leg gets over the other one and a hand over the lap.
+const LIFTS = [['thigh_', 'calf_', .25, 16], ['lowerarm_', 'hand_', .2, 24]];
+
+const limbs = LIFTS.flatMap(([from, to, far, most]) => ['l', 'r'].map(side => ({ from: from + side, to: to + side, far, most: most * DEG })));
+const UP = new Vector3(0, 1, 0), at = (bone, to = new Vector3()) => to.setFromMatrixPosition(bone.matrixWorld);
 
 // Where every joint of a figure is, and what lies between two such places.
-const jointsOf = ({ root, skeleton: { bones } }) => [root, ...bones].map(({ position, quaternion }) => [position.clone(), quaternion.clone()]);
-function put({ root, skeleton: { bones } }, a, b, u) {
-  [root, ...bones].forEach((bone, i) => { bone.position.lerpVectors(a[i][0], b[i][0], u); bone.quaternion.slerpQuaternions(a[i][1], b[i][1], u); });
+function jointsOf({ root, skeleton }) {
   root.updateMatrixWorld(true);
+  return { joints: [root, ...skeleton.bones].map(({ position, quaternion }) => [position.clone(), quaternion.clone()]), ends: limbs.map(({ to }) => at(skeleton.getBoneByName(to))) };
+}
+function put({ root, skeleton }, a, b, u) {
+  [root, ...skeleton.bones].forEach((bone, i) => { bone.position.lerpVectors(a.joints[i][0], b.joints[i][0], u); bone.quaternion.slerpQuaternions(a.joints[i][1], b.joints[i][1], u); });
+  root.updateMatrixWorld(true);
+  const way = new Vector3(), turn = new Quaternion(), above = new Quaternion();
+  limbs.forEach(({ from, to, far, most }, k) => {
+    const lift = most * Math.min(1, a.ends[k].distanceTo(b.ends[k]) / far) * Math.sin(Math.PI * u) ** 2, bone = skeleton.getBoneByName(from);
+    if (lift < 1e-6) return;
+    at(skeleton.getBoneByName(to), way).sub(at(bone)).cross(UP);
+    turn.setFromAxisAngle(way.normalize(), lift);
+    bone.parent.getWorldQuaternion(above);
+    bone.quaternion.premultiply(above).premultiply(turn).premultiply(above.invert());
+    bone.updateWorldMatrix(false, true);
+  });
 }
 const hipsOf = ({ root, skeleton }) => {
   root.updateMatrixWorld(true);
