@@ -36,7 +36,7 @@ function fresh(human) {
 // the legs come through its skirt.
 test('a coat over the clothes is laid on them again for every moment of a baked clip', () => {
   const at = [.21, .53, .87], hangs = person => {
-    const crowd = createCrowd([person], { switches: [], shadows: false }), member = crowd.add(person, { clip: 'walk' }), release = crowd.promote(member, human, { clips: { walk: clips.walk } });
+    const crowd = createCrowd([person], { switches: [], shadows: false }), member = crowd.add(person, { clip: 'walk' }), release = crowd.promote(member, human);
     const seen = at.map(t => {
       crowd.update(camera, t, { height: 1080, wait: true });
       const lies = drawn(coat(human));
