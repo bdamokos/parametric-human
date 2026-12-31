@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Float32BufferAttribute, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { bakeClip, rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { RAISED, raisedShare } from '../src/shared/raised-arm.mjs';
 
@@ -95,5 +96,21 @@ test('a base without the targets keeps its clothes as they were', async () => {
   const figure = assembleHuman(await base('female', false), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] });
   figure.setPose(arms(168));
   assert.equal(clothOf(figure).morphTargetDictionary?.raised_l, undefined);
+  figure.dispose();
+});
+
+test('an exported clip carries the shape, and a rig made with raised arms can lower them', async () => {
+  // Fails if a file shows the shoulder that joints alone make, or keeps the shape of raised arms on hanging ones.
+  const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] }), skinIn = rig => rig.parts.find(part => part.morphs.some(({ name }) => name === RAISED.l));
+  figure.setPose(arms(0));
+  const rest = rigFigure(figure), clip = bakeClip(figure, rest, { name: 'reach', duration: 1, pose: t => figure.setPose(arms(168 * t, 8)) }, { fps: 4, cloth: 0 });
+  assert.equal(rest.weights[RAISED.l], 0);
+  for (const name of Object.values(RAISED)) assert.ok(clip.weights[name][0] === 0 && clip.weights[name].at(-1) > .9, name + ' in the clip: ' + clip.weights[name]);
+  figure.setPose(arms(168, 8));
+  for (const expressions of [true, false]) {
+    const up = rigFigure(figure, { expressions }), [a, b] = [rest, up].map(rig => skinIn(rig).position);
+    assert.ok(up.weights[RAISED.l] > .9);
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 2e-3), 'the shape is baked into the bind pose');
+  }
   figure.dispose();
 });
