@@ -64,7 +64,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     const arm = armOf(figure, side), width = reach * (arm.upper - seam + arm.lower), step = width / (columns - 1);
     const girth = i => 2 * (bell ? lerp(hole, depth, i / (columns - 1)) : depth), V = (i, j) => j / across * girth(i);
     const apart = (i, j, i2, j2) => Math.hypot((i2 - i) * step, (j2 - j) / across * (girth(i) + girth(i2)) / 2);
-    const sheet = looseSheet({ columns, rows: across, apart, loop: true, press: .2, shear: .1, stiff: .22 });
+    const sheet = looseSheet({ columns, rows: across, apart, loop: true, press: .03, shear: .03, stiff: .05 });
     // Half of it lies in front of the arm, the other half behind.
     const fold = (i, j) => { const v = V(i, j), all = girth(i); return v > all / 2 ? v - all : v; };
     const held = [], join = [], ring = seamRing(shells[0], arm, seam), shell = shells[0];
@@ -196,7 +196,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       const less = at - (P[k] - l[0]) * low.x - (P[k + 1] - l[1]) * low.y - (P[k + 2] - l[2]) * low.z;
       if (less > 0) { P[k] += less * low.x; P[k + 1] += less * low.y; P[k + 2] += less * low.z; }
     };
-    sheet.settle(gravity, { clear, join, part, steps: 70, sweeps: 4, fall: .032 });
+    sheet.settle(gravity, { clear, join, part, steps: 15, sweeps: 2, fall: .032 });
   }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.
   function lay(gravities) {
