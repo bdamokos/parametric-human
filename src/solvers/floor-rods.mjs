@@ -42,6 +42,11 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false, 
     own.forEach((list, rod) => { if (list.length) skins.push({ mesh, rod: rods[rod], count: list.length, ids: list.map(([, i]) => i), spots: new Float32Array(2 * list.length), shaped: Float32Array.from(list.flatMap(([p]) => p)), p: Float32Array.from(list.flatMap(([p, i]) => p.map((v, a) => v + from.getComponent(i, a)))), joints: Uint16Array.from(list.flatMap(([, , j]) => j.map(([i]) => 16 * i))), weights: Float32Array.from(list.flatMap(([, , j]) => j.map(([, w]) => w))) }); });
   }
   const o = new Vector3(), e = new Vector3(), x = new Vector3(), z = new Vector3();
+  // The end of a rod, each ring where no skin is as thick as the one before.
+  function closed(now) {
+    for (let k = (CAP + LONG) * ROUND; k < now.length - ROUND; k++) now[k + ROUND] ||= now[k];
+    return now;
+  }
   function measure() {
     lids.l.fill(0); lids.r.fill(0);
     for (const rod of rods) {
@@ -84,8 +89,13 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false, 
         for (let s = floor(spot.s + .3), S = min(ALONG - 1, floor(spot.s + .7)); s <= S; s++) for (let f = floor(spot.f + .3), F = floor(spot.f + .7); f <= F; f++) lids[above.leg][s * ROUND + f % ROUND] = max(lids[above.leg][s * ROUND + f % ROUND], far);
       }
     }
-    for (const { leg, above } of rods) if (above) lids[leg].forEach((r, k) => { above.now[k] ||= r; });
+    // Where the end of the thigh itself is rounder than that skin, it is as round as there.
+    for (const { leg, above } of rods) if (above) {
+      const round = closed(above.now.slice());
+      lids[leg].forEach((r, k) => { above.now[k] ||= min(r, round[k] || r); });
+    }
     core.filled();
+    for (const { above } of rods) if (above) closed(above.now);
   }
   // The skin of thighs and shins, which cloth may hide.
   const legs = skins.filter(({ mesh, rod }) => rod.leg && mesh.material.name === 'Human_skin'), bared = legs.flatMap(({ ids }) => ids), top = legs.flatMap(({ ids, rod }) => ids.map(() => rod.from.startsWith('thigh')));
