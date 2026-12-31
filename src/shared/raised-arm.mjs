@@ -56,7 +56,7 @@ export function* raiseClothes(skin, clothes, own) {
   for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
   const along = MathUtils.lerp(HANG, 1, smoothstep(bare, ...BARE));
   for (const mesh of clothes) {
-    const at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length));
+    const at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length)), shares = new Float32Array(at.length / 3).fill(along);
     let any = false;
     for (let k = 0; k < at.length; k += 3) {
       if (k % 6000 === 5997) yield;
@@ -64,6 +64,8 @@ export function* raiseClothes(skin, clothes, own) {
       const hit = nearest(here.fromArray(at, k), REACH);
       if (!hit) continue;
       const least = hit.point.distanceTo(here), loose = smoothstep(least, ...LOOSE), reach = 1.5 * (least + SPREAD), near = [];
+      // What is worn on the skin itself stays on it.
+      if (mesh.userData.soft) shares[k / 3] = MathUtils.lerp(1, along, loose);
       hit.triangle.getBarycoord(hit.point, part);
       const mix = hit.ids.map((i, c) => [3 * i, (1 - loose) * part.getComponent(c)]);
       let sum = 0;
@@ -91,7 +93,7 @@ export function* raiseClothes(skin, clothes, own) {
     }
     if (!any) continue;
     yield;
-    if (along < 1) for (const move of moved) for (let i = 0; i < move.length; i++) move[i] *= along;
+    if (along < 1) for (const move of moved) for (let i = 0; i < move.length; i++) move[i] *= shares[floor(i / 3)];
     const turned = turnedNormals(mesh, at, moved, {}, true);
     attachTargets(mesh, Object.values(RAISED).map((name, t) => ({ name, move: new Float32BufferAttribute(moved[t], 3), tilt: new Float32BufferAttribute(turned[t], 3) })), undefined, own);
     yield;
