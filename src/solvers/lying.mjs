@@ -401,7 +401,8 @@ export function planLying(human, options = {}) {
       }
       if (way === 'supine') {
         const apart = body.at('foot_l').x - body.at('foot_r').x;
-        out.push((apart - clamp(apart, .15, .25)) / .018);
+        // A step that swings one shin through the other must not pay, whatever else it settles.
+        out.push((apart - clamp(apart, .15, .25)) / .018 + Math.min(0, apart - .08) / .0005);
       }
     }
     // A shin that lies takes its foot down on the side of it and not on the toes.
