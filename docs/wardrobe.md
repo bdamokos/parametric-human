@@ -42,7 +42,7 @@ For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. T
 
 ### Open fronts
 
-Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below.
+Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below. From an angle, a strip of the inside of the coat can show beside the shirt at chest height, up to a few centimetres wide.
 
 ```js
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
