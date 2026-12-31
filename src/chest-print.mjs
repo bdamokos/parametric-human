@@ -6,6 +6,7 @@ import { contract } from './contract.mjs';
 import { fittedPositions, skinBlender } from './garment.mjs';
 import { plain, turnedNormals } from './geometry.mjs';
 import { finite } from './math.mjs';
+import { split } from './shared/split.mjs';
 
 const { exp, hypot, max, min } = Math, { lerp, smoothstep } = MathUtils, [least, most] = contract.chest.print;
 /** The target that raises the cloth. */
@@ -42,16 +43,9 @@ function finer(geometry, inset, middles) {
       }
       return middle.get(key);
     };
-    const split = (i, j, k, ij, jk, ki) => {
-      if (ij < 0 && jk < 0 && ki < 0) out.push(i, j, k);
-      else if (ij >= 0 && jk >= 0 && ki >= 0) out.push(i, ij, ki, j, jk, ij, k, ki, jk, ij, jk, ki);
-      else if (ij < 0 || ki >= 0) split(j, k, i, jk, ki, ij);
-      else if (jk < 0) out.push(i, ij, k, ij, j, k);
-      else out.push(ij, j, jk, i, ij, jk, i, jk, k);
-    };
     for (let f = 0; f < index.count; f += 3) {
       const [i, j, k] = [0, 1, 2].map(c => index.getX(f + c));
-      split(i, j, k, between(i, j), between(j, k), between(k, i));
+      split(out, i, j, k, between(i, j), between(j, k), between(k, i));
     }
     if (!ends.length) return;
     const blend = skinBlender({ skinIndex, skinWeight });
