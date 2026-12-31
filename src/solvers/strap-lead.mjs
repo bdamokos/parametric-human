@@ -145,12 +145,13 @@ export function bagInHand({ human, under }, id, start) {
     return frames;
   }
   // The plan with the bag in it: `share(t)` is how much the straps lie as they are worn.
-  function led_(plan, { from, seconds, paths, share }) {
+  // A bag that is `on` from the start is as it is worn before that too.
+  function led_(plan, { from, seconds, paths, share, on = false }) {
     const lines = t => { const x = clamp((t - from) / STEP, 0, paths[0].length - 1), i = Math.min(paths[0].length - 2, Math.floor(x)), to = inRoot(); return paths.map(path => path[i].map((p, n) => p.clone().lerp(path[i + 1][n], x - i).applyMatrix4(to))); };
     return {
-      pose(t, entry) { if (t < from + seconds) { if (!led.by) quiet(); } else led.by = null; return plan.pose(t, entry); },
+      pose(t, entry) { if (t < from + seconds && !(on && t <= from)) { if (!led.by) quiet(); } else led.by = null; return plan.pose(t, entry); },
       carry(t) {
-        if (t >= from + seconds) { led.by = null; led.place(); return; }
+        if (t >= from + seconds || on && t <= from) { led.by = null; led.place(); return; }
         show({ worn: share(t), matrix: root.matrixWorld.clone().invert().multiply(plan.where(t)).scale(vec(.001, .001, .001)), free: lines(t) });
       },
     };
