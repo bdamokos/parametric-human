@@ -4,15 +4,17 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
-import { assembleHuman, createHelperDriver } from 'parametric-human';
+import { assembleHuman, createHelperDriver, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateBikeMount, planBikeMount } from 'parametric-human/solvers/bike-mount';
 import { evaluateBikeRide, planBikeRide } from 'parametric-human/solvers/bike-ride';
 import { evaluateBikeWalk, planBikeWalk } from 'parametric-human/solvers/bike-walk';
+import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
 import { MASS } from '../src/solvers/segment-mass.mjs';
 import { bicycleRoom } from './support/bicycle-room.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
+registerWorkwear(library);
 const folder = process.env.HUMAN_BASES, needs = { skip: !folder && 'set HUMAN_BASES' }, sides = ['left', 'right'], degree = Math.PI / 180, X = new Vector3(1, 0, 0);
 const v = (x, y, z) => new Vector3(x, y, z), at = (human, name) => human.bones[name].getWorldPosition(v()), other = side => side === 'left' ? 'right' : 'left';
 const stand = assembleHuman(syntheticHuman()), { skeleton } = stand;
