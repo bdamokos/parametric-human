@@ -247,6 +247,22 @@ for (const [base, recipe] of Object.entries(figures)) {
   });
 }
 
+const female = folder && join(folder, 'female_base.glb');
+test('the arm that lets go of a pushed lever comes down without a jerk', { skip: !female || !existsSync(female) }, async t => {
+  const human = assembleHuman(await loadHuman(female));
+  t.after(() => human.dispose());
+  const plan = planDoor(human, { door: { width: .95, opens: 'push', hingeSide: 'right', handle: { type: 'lever' } } }), { swap, release } = plan.events;
+  const elbow = human.skeleton.getBoneByName('lowerarm_' + plan.hand[0]), rate = 240;
+  let last, fastest = 0;
+  for (let s = swap; s < release; s += 1 / rate) {
+    evaluateDoor(human, plan, s);
+    const now = elbow.getWorldPosition(new Vector3());
+    if (last) fastest = Math.max(fastest, now.distanceTo(last) * rate);
+    last = now;
+  }
+  assert.ok(fastest < 4, `the elbow moves at ${fastest.toFixed(1)} m/s`);
+});
+
 const male = folder && join(folder, 'male_base.glb');
 test('an older figure pulls a bar on a standard door', { skip: !male || !existsSync(male) }, async t => {
   const human = assembleHuman(await loadHuman(male), { age: 71, wardrobe: ['oxford_shirt', 'chinos', 'penny_loafer'] });

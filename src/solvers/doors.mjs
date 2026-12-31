@@ -858,11 +858,12 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
         // The latch hand lets go near its own side. The hinge hand comes up
         // from below to take the panel while it waits.
         // Both first and last move straight off the leaf and on to it. The old
-        // hand goes down to the body only once its fingers are clear.
+        // hand goes down to the body only once its fingers are clear. It draws back
+        // no further than the arm reaches, or the elbow would jerk straight.
         const change = (t - swap) / limits.transfer, touch = ease((change + .12) / 1);
         const gone = t - swap, off = ease(gone / .2), aside = ease((gone - .04) / .28), down = ease((gone - .12) / .45), letGo = ease((gone - .26) / .5);
         const old = carry(world.clone().multiply(handleIn(door, angle, handle)));
-        old.position.add(arrive.addScaledVector(new Vector3(0, 0, -.06), off).addScaledVector(new Vector3(h * .15, 0, 0), aside).addScaledVector(new Vector3(0, -.2, -.17 * plan.retreat), down).applyMatrix4(leaf));
+        old.position.add(arrive.addScaledVector(new Vector3(0, 0, -.06), off).addScaledVector(new Vector3(h * .15, 0, 0), aside).addScaledVector(new Vector3(0, -.2, -.17 * Math.min(plan.retreat, 1)), down).applyMatrix4(leaf));
         const next = carry(world.clone().multiply(handleIn(door, angle)), flatly);
         const back = ease((t - release) / .28), sink = ease((t - release - .08) / .85);
         // While the arm comes up, leave room for the forearm on this side
