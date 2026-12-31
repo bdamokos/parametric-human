@@ -226,6 +226,8 @@ export function createFloorCloth(human, floorY, seat = null) {
     const own = RegExp(`^(hand|thumb|index|middle|ring|pinky)_.*${s}$`), { index, attributes: { skinIndex } } = skin.geometry, all = [...new Set(index.array)].filter(i => own.test(skeleton.bones[skinIndex.getX(i)].name));
     return all.filter((_, n) => !(n % Math.max(1, Math.floor(all.length / 260))));
   }) : [];
+  // How thick a net is on the middle of a thigh. On a lap the ones over it stay so far off the leg.
+  const flat = new Map(), pressedFlat = net => flat.get(net) ?? flat.set(net, net.thickAt(net.belt - waist + .5 * (waist - kneel))).get(net);
   // Cloth goes down with the hand that lies on it.
   function press() {
     for (const ids of palms) {
@@ -236,7 +238,7 @@ export function createFloorCloth(human, floorY, seat = null) {
       const to = toLeg(centre), low = 1 - ease(centre.y - floorY, ...LOW), near = (1 - low) * (1 - ease(to.length(), ...ON));
       for (const [share, way, most] of [[near, to.normalize(), .05], [low, DOWN, .03]]) if (share) {
         let above = .001;
-        for (const net of [...nets].reverse()) above += net.pressed({ points, centre, to: way, share, most, above, legs: drawn });
+        nets.toReversed().forEach((net, k, all) => { above += net.pressed({ points, centre, to: way, share, most, above, below: seat ? all.slice(k + 1).reduce((sum, inner) => sum + pressedFlat(inner), 0) : 0, legs: drawn }); });
       }
     }
   }
