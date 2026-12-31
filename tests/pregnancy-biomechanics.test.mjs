@@ -35,7 +35,12 @@ test('gait slows, widens, stays longer on both feet and twists less', () => {
   const stance = (plan, i) => Math.abs(plan.steps.at(-1).to.position.x - plan.steps.at(-1).support.position.x);
   const start = plan => Math.abs(plan.steps[0].from.position.x - plan.steps[0].support.position.x);
   const stride = plan => Math.abs(plan.steps[2].to.position.x - plan.steps[2].support.position.x);
-  for (const width of [stance, start, stride]) assert.ok(width(late) > width(none) + .02, String(width(late) - width(none)));
+  // Standing: 27.7 cm in week 13 and 29.9 in week 36, Opala-Berdzik et al. 2015.
+  for (const width of [stance, start]) assert.ok(width(late) > width(none) + .02, String(width(late) - width(none)));
+  // Steps while walking: 1.0 cm wider in week 36 than without a pregnancy, McCrory
+  // et al. 2014, and 1.2 cm wider in week 38 than in week 24, Gilleard 2013.
+  const wider = stride(late) - stride(none);
+  assert.ok(wider > .008 && wider < .016, String(wider));
   assert.deepEqual(walk(flat, { pregnancy: 0 }).steps.map(s => s.gait), none.steps.map(s => s.gait));
 });
 
