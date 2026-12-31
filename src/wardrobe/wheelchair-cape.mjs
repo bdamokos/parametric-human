@@ -219,7 +219,9 @@ function* drape({ figure, own, main, trim, material }) {
     };
     sheet.settle(g, { clear, often: 3, steps: 14, sweeps: 6, fall: .026 });
   }
-  return yield* hungCloth({ figure, own, material, drafts, settle });
+  const hung = yield* hungCloth({ figure, own, material, drafts, settle });
+  for (const { userData } of hung.meshes) Object.assign(userData, { contact: false, overArms: true });
+  return hung;
 }
 
 const piece = {
