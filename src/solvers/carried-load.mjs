@@ -2,7 +2,7 @@
 // steps, the turn and tilt of pelvis and chest, the shoulders and the swing of
 // each arm all come from it, so that every load follows the same rules and
 // several add up. Shares of body mass, metres, degrees. Sources and measured
-// values: docs/walking.md.
+// values: docs/carrying.md.
 import { expectOptions } from '../shared/options.mjs';
 import { shoulderYield } from '../shared/scapulohumeral.mjs';
 import { SPINE } from './walking-mood.mjs';

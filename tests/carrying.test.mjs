@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
 import { carriedLoad, evaluateCarrying, planCarrying } from 'parametric-human/solvers/carrying';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -123,6 +123,36 @@ for (const [who, make] of Object.entries(people)) test(`a case and a tote hang p
       if (side === 'left') assert.ok(flex < 9, 'the elbow under the case bends by ' + flex);
     }
   }
+  human.dispose();
+});
+
+for (const [who, make] of Object.entries(people)) test(`the arm bends to keep a tote off the stairs and a tall case off the floor, ${who}`, async () => {
+  const human = await make(), { skeleton, bones } = human, tall = { size: [.3, .66, .14], grip: .04, radius: .011 };
+  for (const [name, rise, item] of [['up', .17, 'tote'], ['down', -.17, 'tote'], ['level', 0, tall]]) {
+    const ground = rise ? groundStairs({ rise, run: .29, count: 4, start: .9 }) : undefined, plan = () => { human.setPose({}); return planCarrying({ skeleton, targetPos: { x: 0, z: 3.4 }, ...ground && { ground }, loads: { as: 'hand', side: 'right', share: .05, item } }); };
+    const walk = plan(), hz = 60, handles = [];
+    let held = null;
+    for (let i = 0; i <= walk.duration * hz; i++) {
+      const { things: [{ position, quaternion, thing: { size: [length, height, thick], grip } }] } = evaluateCarrying(skeleton, walk, i / hz);
+      for (const x of [-.5, .5]) for (let j = 0; j <= 10; j++) {
+        const p = new Vector3(x * thick, -grip - height, (j / 10 - .5) * length).applyQuaternion(quaternion).add(position), gap = p.y - (ground?.(p.x, p.z) ?? 0);
+        assert.ok(gap > .03, `${name}: ${gap} m over the ground at ${i / hz}`);
+      }
+      const own = bones.hand_r.worldToLocal(position.clone());
+      held ??= own;
+      assert.ok(own.distanceTo(held) < 1e-6, name + ': the handle slips at ' + i / hz);
+      handles.push(position.clone());
+    }
+    for (let i = 1; i < handles.length - 1; i++) {
+      const rate = handles[i + 1].clone().add(handles[i - 1]).addScaledVector(handles[i], -2).length() * hz * hz;
+      assert.ok(rate < 25, `${name}: the hand jumps by ${rate} m/s² at ${i / hz}`);
+    }
+    // Any second can come first.
+    const again = plan(), n = Math.round(handles.length * .6);
+    assert.ok(evaluateCarrying(skeleton, again, n / hz).things[0].position.distanceTo(handles[n]) < 1e-9, name + ': another order gives another pose');
+  }
+  human.setPose({});
+  assert.throws(() => planCarrying({ skeleton, targetPos, loads: { as: 'hand', share: .1, item: { ...tall, size: [.3, 1.1, .14] } } }), /too tall/);
   human.dispose();
 });
 

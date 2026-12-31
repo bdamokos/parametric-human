@@ -22,6 +22,12 @@ export { CARRIED, carriedLoad } from './carried-load.mjs';
 const AIR = .012, GIVE = .02, OUT = .34;
 // Share of the swing of the arm that the thing in the hand takes part in.
 const PENDULUM = .35;
+// Room under a thing in the hand, in metres: the least that a walk may leave, and
+// how far before and behind it a riser already counts. The most that an elbow
+// bends to make that room, and the time in which it does so.
+const ROOM = .04, RISER = .03, BEND = 1.9, RAISE = .6, TICK = .05;
+// What that bend is worth, as a share of the arm.
+const LIFT = .38;
 
 function readThing({ item = 'suitcase', size }) {
   const own = typeof item === 'string' ? CARRIED_THINGS[item] : item;
@@ -116,8 +122,10 @@ export function planCarrying({ skeleton, loads, ...route }) {
     own.fit = fitHand(rig, side, radius);
     // An arm that hangs straight down, in the resting place of the shoulder.
     const top = shoulderHeight(rig, side) - plan.arm - rig.legLength * .09 - grip;
+    if (top - height + LIFT * plan.arm < ROOM) throw new RangeError('This thing is too tall to carry by its handle');
     // The foot that swings goes round the other one about as wide as it stands.
-    own.beside = reachBeside(rig, side, top - height, top, length / 2, walk.stanceWidth / 2 + .025 * L) + thick / 2 + AIR;
+    own.besideAt = bend => reachBeside(rig, side, top - height, top + LIFT * plan.arm * Math.min(1, bend / BEND), length / 2, walk.stanceWidth / 2 + .025 * L) + thick / 2 + AIR;
+    own.beside = own.besideAt(0);
   }
   if (box) {
     const [width, height, depth] = box.size ?? [.51 * L, .31 * L, .34 * L];
@@ -128,24 +136,77 @@ export function planCarrying({ skeleton, loads, ...route }) {
   return plan;
 }
 
+// The lengths of an arm and the bend of its elbow as it is.
+function bendOf({ arm, forearm, hand }) {
+  const [shoulder, elbow, wrist] = [arm, forearm, hand].map(({ b }) => b.getWorldPosition(new Vector3())), upper = elbow.clone().sub(shoulder), lower = wrist.clone().sub(elbow);
+  return { a: upper.length(), b: lower.length(), bend: upper.angleTo(lower), line: wrist.sub(shoulder) };
+}
+
+// Bend the elbow further by `more` and take it back, so that the hand comes up
+// along the line from the shoulder that it was on.
+function raiseHand({ arm, forearm, hand }, more) {
+  const turnOf = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clone().invert()), place = ({ b }) => b.getWorldPosition(new Vector3());
+  const upper = turnOf(arm), lower = turnOf(forearm), shoulder = place(arm), elbow = place(forearm), wrist = place(hand);
+  const flex = new Quaternion().setFromAxisAngle(X.clone().applyQuaternion(upper), -more);
+  const bent = wrist.clone().sub(elbow).applyQuaternion(flex).add(elbow).sub(shoulder).normalize();
+  const back = new Quaternion().setFromUnitVectors(bent, wrist.sub(shoulder).normalize());
+  setWorld(arm, back.clone().multiply(upper));
+  arm.b.updateWorldMatrix(false, true);
+  setWorld(forearm, back.multiply(flex).multiply(lower));
+  arm.b.updateWorldMatrix(false, true);
+}
+
+// How much further the elbow bends at every moment of the walk to keep a thing off
+// stairs, kerbs and slopes, or a tall one off the floor. The arm is up before the
+// first tread and stays up until the last one, as the most of what a moment before
+// and after asks for. Worked out once, in order, so that any second can come first.
+function raises(plan, own, skeleton) {
+  const { walk, rig, duration } = plan, count = Math.ceil(duration / TICK), arm = rig[own.side], { size: [length, height, thick], grip } = own.thing, need = [];
+  const p = new Vector3(), rows = Math.ceil(length / .04), reach = length + 2 * RISER;
+  for (let i = 0; i <= count; i++) {
+    const frame = evaluateLocomotionPose(skeleton, walk, Math.min(duration, i * TICK)), { position, quaternion } = hangFrom(plan, own, frame, 0);
+    const floor = walk.ground ? null : Math.min(...sides.map(side => frame.feet[side].ankle.y - rig[side].height));
+    let gap = Infinity;
+    for (let j = 0; j <= rows; j++) for (const x of [-.5, .5]) {
+      p.set(x * thick, -grip - height, (j / rows - .5) * reach).applyQuaternion(quaternion).add(position);
+      gap = Math.min(gap, p.y - (floor ?? walk.ground.height(p.x, p.z)));
+    }
+    const { a, b, bend, line } = bendOf(arm), left = line.length() - Math.max(0, ROOM - gap) * line.length() / Math.max(1e-6, -line.y);
+    need.push(gap >= ROOM ? 0 : Math.min(BEND, Math.max(0, Math.acos(Math.max(-1, (left * left - a * a - b * b) / (2 * a * b))) - bend)));
+  }
+  if (!need.some(more => more > 0)) return [];
+  // Higher up it may meet the hips.
+  own.beside = Math.max(own.beside, own.besideAt(Math.max(...need)));
+  const wide = Math.round(RAISE / TICK);
+  return need.map((_, i) => Math.max(...need.slice(Math.max(0, i - wide), i + wide + 1)));
+}
+
+function raiseAt(plan, own, skeleton, seconds) {
+  const all = own.raises ??= raises(plan, own, skeleton), wide = Math.round(RAISE / TICK), x = seconds / TICK;
+  let sum = 0;
+  if (all.length) for (let i = Math.ceil(x - wide); i <= x + wide; i++) sum += all[Math.max(0, Math.min(all.length - 1, i))] * (1 + Math.cos(Math.PI * (x - i) / wide)) / (2 * wide);
+  return sum;
+}
+
 // Zero far below, the difference far above, without a corner between them.
 const over = x => x <= -GIVE ? 0 : x >= GIVE ? x : (x + GIVE) ** 2 / (4 * GIVE);
 
-function hangFrom(plan, own, frame) {
+function hangFrom(plan, own, frame, raise) {
   const { rig } = plan, { skeleton } = rig.pelvis, { side, fit, beside } = own, k = sign(side), { arm, forearm, hand } = rig[side];
   const place = link => link.b.getWorldPosition(new Vector3());
   const facing = face(frame.yaw), out = X.clone().applyQuaternion(face(frame.pelvisYaw)).multiplyScalar(k), ahead = Z.clone().applyQuaternion(facing);
   const shoulder = place(arm), swing = place(hand).sub(shoulder), pitch = -PENDULUM * Math.atan2(swing.dot(ahead), -swing.y);
+  if (raise > 0) raiseHand(rig[side], raise);
   // The handle runs along the way, the palm faces the leg and the fingers point down.
   const turn = facing.clone().multiply(rotation(X, pitch)).multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(0, 0, -k), new Vector3(k, 0, 0), new Vector3(0, -1, 0))));
   const wrist = fit.position.clone().applyQuaternion(turn), bar = () => place(hand).sub(wrist);
-  const near = bar().sub(frame.pelvis).dot(out), apart = Math.min(OUT, over(beside - near) / Math.hypot(swing.x, swing.y, swing.z));
+  const near = bar().sub(frame.pelvis).dot(out), apart = Math.min(OUT, over(beside - near) / place(hand).distanceTo(shoulder));
   if (apart > 0) {
     // The whole arm goes out from the shoulder.
     const own = arm.b.getWorldQuaternion(new Quaternion()).multiply(arm.q.clone().invert());
     setWorld(arm, new Quaternion().setFromAxisAngle(ahead, k * apart).multiply(own));
-    shoulderGirdle(skeleton).drive(side[0]);
   }
+  if (apart > 0 || raise > 0) shoulderGirdle(skeleton).drive(side[0]);
   arm.b.updateWorldMatrix(true, true);
   setWorld({ ...hand, q: new Quaternion() }, turn.clone().multiply(fit.turn));
   handModel(skeleton, side).apply(fit.values);
@@ -187,8 +248,9 @@ function holdStrap({ rig }, { side, point, along, fit }) {
  */
 export function evaluateCarrying(skeleton, plan, seconds) {
   checkTime(skeleton, plan, seconds);
+  const up = plan.held.map(own => raiseAt(plan, own, skeleton, seconds));
   const frame = evaluateLocomotionPose(skeleton, plan.walk, seconds);
-  const things = plan.held.map(own => hangFrom(plan, own, frame)), box = plan.box && holdBefore(plan, frame);
+  const things = plan.held.map((own, i) => hangFrom(plan, own, frame, up[i])), box = plan.box && holdBefore(plan, frame);
   const straps = plan.straps.map(own => holdStrap(plan, own));
   plan.rig.pelvis.b.updateWorldMatrix(true, true);
   return { ...frame, things, box, straps };

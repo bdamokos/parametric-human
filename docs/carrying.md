@@ -44,7 +44,7 @@ The rest is for `planCarrying`:
 
 Put on the bag itself with `accessories: ['backpack']`. The [bags](accessories.md) are separate from the walk.
 
-A case in the hand pulls the arm straight and the shoulder down. The arm moves out until the case clears the leg and what is worn on it, and the case hangs plumb and sways a little with the step. One case in each hand keeps the trunk upright. `evaluateCarrying` returns the [walking pose](walking.md) with
+A case in the hand pulls the arm straight and the shoulder down. The arm moves out until the case clears the leg and what is worn on it, and the case hangs plumb and sways a little with the step. On stairs, kerbs and slopes the elbow bends before the first tread and keeps at least 3 cm under the case until the last one. It does the same for a case that is too tall for a straight arm. One case in each hand keeps the trunk upright. `evaluateCarrying` returns the [walking pose](walking.md) with
 
 - `things`: for each hand that carries, `side`, the `position` of the middle of the handle and the `quaternion` of the thing, with its length along Z
 - `box`: `position` of the centre, `quaternion` and `size`. For `createCarryBox(walk.box)` pass `{ center: box.position, orientation: box.quaternion }`
@@ -70,7 +70,6 @@ The change comes in with the first step and goes out with the last, so the walk 
 | Rock of the chest with 9 to 14 kg in two hands | 3.8° instead of 5.6° | [Lim and D'Souza 2020](https://doi.org/10.3390/s20185206) |
 | Stance | 1 % of the stride longer for each 20 % of body weight | [Middleton and others 2022](https://doi.org/10.3390/ijerph19073927) |
 | Pace and step | 3 % slower and about 3 % shorter at 40 %, hardly changed at 20 % | [Middleton and others 2022](https://doi.org/10.3390/ijerph19073927) |
-
 | Trunk with 10 kg in a carrier on the chest | 7 to 8° further back, with no change in the tilt of the pelvis from side to side | [Junqueira and others 2015](https://doi.org/10.1016/j.gaitpost.2015.02.014) |
 | Trunk, step and stance with an infant | Trunk 4° further back in the arms and 7° in a carrier, steps 2 % shorter in the arms, stance 1 to 3 % longer | [Havens and others 2020](https://doi.org/10.1016/j.gaitpost.2020.05.013) |
 
