@@ -27,9 +27,9 @@ function facets(human, side) {
   return turns.sort((a, b) => a - b);
 }
 
-for (const variant of ['female', 'male']) test(variant + ' has round lids when they shut', { skip: without(variant + '_base') }, async t => {
+for (const variant of ['female', 'male']) test(variant + ' has round lids when they shut', { skip: without(variant + '_base') }, async () => {
   const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'live', wardrobe: [], hair: null });
-  if (!human.meta.mouth.rounded) return t.skip('a body without finer lids');
+  assert.ok(human.meta.mouth.rounded, 'this body was built without a finer face');
   for (const blink of [.5, 1]) for (const side of 'lr') {
     human.setPose({ morphs: { blink } });
     const turns = facets(human, side), most = turns[Math.floor(.9 * turns.length)];
