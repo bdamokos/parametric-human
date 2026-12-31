@@ -515,7 +515,7 @@ function roll(stations, columns, section, { exponent = .84, least = () => 0, gap
   const count = stations.length, middle = section(0), steps = outlineSteps(middle.a, middle.b, exponent, columns);
   // The outer lower edge can sag closer to the shoulder than the rest. Where the
   // roll is pressed flat, its outer layer still lies over the inner one.
-  const clear = (i, [u, v]) => gap(i) * (1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7)) + ply * smoothstep(u, -.4, .3);
+  const clear = (i, [u, v]) => gap(i) * lerp(.2, 1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7), smoothstep(u + v, -.8, .4)) + ply * smoothstep(u, -.4, .3);
   const cuts = stations.map((layers, i) => {
     const { r, y, a, b, lean = 0, droop = 0 } = section(i), angle = tau * i / count;
     let heart = press(layers, [r, y], a * .6);
@@ -603,13 +603,15 @@ function knitScarf(context) {
   const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf', WRAP), random = generator(811);
   // The first turn sits close to the neck. The second lies over it, rests on
   // the shoulders and drops into a soft curve at the front.
-  const seat = (layers, i, { radius, a, b, front, sit, least = -Infinity }) => {
+  const seat = (layers, i, { radius, a, b, front, sit, least = -Infinity, above }) => {
     const r = radius(layers, i), shelf = shelfAt(layers, r, -8);
     const ground = Number.isFinite(shelf) ? shelf : -60;
     // Beside the throat it must not sink into the neckline, but under the jaw
     // the surface above it is no support.
     const floor = min(ground + least * b, front + 14 * (1 - smoothstep(facing(i), .6, .95)));
-    return { r, rest: ground + sit * b, floor, a, b, front };
+    // On the back a turn neither climbs on to the one above nor slips far below it.
+    const rest = ground + sit * b, top = above?.(i);
+    return { r, rest: above ? max(top - 48, min(rest, top + 22 * min(0, facing(i)))) : rest, floor, a, b, front };
   };
   function settle(layered, plan) {
     const lift = climb(stations, () => plan.front, 10, plan.room);
@@ -621,7 +623,7 @@ function knitScarf(context) {
       const angle = tau * i / count;
       return {
         r: r[i], y: y[i] + plan.tilt * sin(angle + .4) + 2.6 * sag(angle), a: plan.a * (1 + .13 * full(angle)),
-        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle)), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
+        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle) - (stiff(surfaces) ? .35 : 0) * sin(angle) ** 2), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
       };
     };
   }
@@ -639,7 +641,7 @@ function knitScarf(context) {
     return [...layers, inner.segments[i], [[r, y, r, y - 90]]];
   });
   const outer = roll(over, 38, settle(over, {
-    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, tilt: -6, lean: -.3, droop: .3,
+    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, above: i => inner.profiles[i].centre[1], tilt: -6, lean: -.3, droop: .3,
   }), {
     gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
     folds: gathers(random, [[1.75, .22, .3], [2.65, .38, .26], [3.75, .3, .34], [4.75, .24, .28]]),
