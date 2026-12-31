@@ -53,6 +53,7 @@ In a run the same events work but for the wait: nobody stops to wait out of a ru
 ## Walls, rails and tables
 
 ```js
+const events = [{ type: 'push', at: 2.4, force: { x: -200, z: 0 } }];
 const plan = planBalanceRecovery({ skeleton, route, events, obstacles: [
   { from: { x: -.7, z: 0 }, to: { x: -.7, z: 6 } },              // a wall
   { from: { x: .8, z: 0 }, to: { x: .8, z: 6 }, rail: true },    // a rail, .92 m high by default
