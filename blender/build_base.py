@@ -53,7 +53,7 @@ def landmarks(ctx):
     return points
 
 
-def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='low', patches=()):
+def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='low', patches=(), rounding='finer'):
     reset()
     family = CONTRACT['families'][family_id]
     variant = family['variants'][variant_id]
@@ -97,7 +97,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     finer.refine(ctx, patches)
     if 'nose' in patches:
         tubes = nostrils.hollow(ctx.source, ctx.rest)
-    turns = whole.draw(ctx.source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, patches=patches)
+    turns = whole.draw(ctx.source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, patches=patches, rounding=rounding)
     if 'nose' in patches:
         nostrils.hold(ctx.source, tubes, {**ctx.identity, **ctx.expression})
     joints = rig.joints(source, ctx.rest, ctx.eyes)
@@ -196,6 +196,7 @@ def main():
     parser.add_argument('--variant', help="defaults to the family's default variant")
     parser.add_argument('--stature', type=float, help='choose a variant by its native height in metres')
     parser.add_argument('--finer', default='all', help='parts of the face with more points: '+', '.join(finer.PATCHES)+', all or none')
+    parser.add_argument('--rounding', choices=['finer', 'source'], default='finer', help='whose lips oo and o have: drawn for the finer lips, or those of MakeHuman')
     parser.add_argument('--extension', type=Path, action='append', default=[], help='Python file with builder hooks')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     if args.family == 'core' and (args.variant or args.stature):
@@ -211,7 +212,7 @@ def main():
             variant = next((k for k, v in variants.items() if abs(v['nativeHeight']-args.stature) < .005), None)
         if variant not in variants:
             parser.error(f'{name} has the variants ' + ', '.join(f"{k} ({v['nativeHeight']} m)" for k, v in variants.items()))
-        build(name, variant, args.out.resolve(), extensions, assets=args.assets_dir, quality=args.quality, patches=finer.chosen(args.finer))
+        build(name, variant, args.out.resolve(), extensions, assets=args.assets_dir, quality=args.quality, patches=finer.chosen(args.finer), rounding=args.rounding)
 
 
 if __name__ == '__main__':

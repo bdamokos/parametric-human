@@ -150,12 +150,13 @@ def turns(face, smile, laugh):
     return {'expr_smile_duchenne': first, 'expr_laugh': face.normals(face.p+laugh)-rest-first-LAUGH['expr_jaw_drop']*jaw}
 
 
-def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=1., patches=()):
+def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=1., patches=(), rounding='finer'):
     """Replace the smiles and, where the lips are finer, the rounded lips, add the laugh, and return the normals of the felt smile
     and the laugh for the vertices of the body. The smiles are designed on the face
     `start` and lead there from `rest`. `bite` holds the points of the upper and the lower
     teeth and gums, `swing(weights, points)` moves the lower ones, and `size` is
-    the real size of a head that is built larger."""
+    the real size of a head that is built larger. With the `rounding` of the source the
+    rounded lips stay as MakeHuman has them."""
     mm = 1000*size
     middle = np.array([0, *eyes['l'][0][1:]])
     place = lambda q: (q-middle)*mm
@@ -178,7 +179,7 @@ def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=
     face.fine = 'cheeks' in patches
     smile, laugh, polite = design(face)
     made = targets(face, smile, laugh, polite)
-    if 'lips' in patches:
+    if 'lips' in patches and rounding == 'finer':
         made.update(round_lips(face))
     for name, move in made.items():
         whole = np.zeros_like(rest)
