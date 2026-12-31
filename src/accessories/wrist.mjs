@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
-import { clock, count, gold, part, point, sea, section, tau, tube, turning } from './kit.mjs';
+import { between, clock, count, gold, part, point, sea, section, shaped, tau, tube, turning } from './kit.mjs';
 
 const { abs, cos, hypot, max, min, round, sin, sqrt } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -40,26 +40,12 @@ function solid(points, faces, { crease = 32, uv, closed = true } = {}) {
       if (uv) uvs.push(...uv[id]);
     }
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  if (uv) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(index.flatMap(([p, q, r]) => closed && volume < 0 ? [p, r, q] : [p, q, r]));
-  geometry.computeVertexNormals();
-  return geometry;
+  return shaped(positions, uv && uvs, index, closed && volume < 0);
 }
 
 // Join rings of equal length. Open sweeps end in flat caps.
 function sweep(rings, { closed = false, ...options } = {}) {
-  const n = rings[0].length, points = rings.flat(), faces = [];
-  for (let i = 0; i < rings.length - (closed ? 0 : 1); i++) for (let j = 0; j < n; j++) {
-    const a = i * n + j, b = i * n + (j + 1) % n, next = (i + 1) % rings.length * n;
-    faces.push([a, next + j, b], [b, next + j, next + (j + 1) % n]);
-  }
-  if (!closed) for (let j = 1; j < n - 1; j++) {
-    const last = (rings.length - 1) * n;
-    faces.push([0, j, j + 1], [last, last + j + 1, last + j]);
-  }
-  return solid(points, faces, options);
+  return solid(rings.flat(), between(rings, closed), options);
 }
 
 // A lathe about Z. `profile` lists [radius, z] around a closed cross-section,
