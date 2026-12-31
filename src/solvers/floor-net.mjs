@@ -371,7 +371,8 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       far += by;
       point[0] += by * x / long; point[1] += by * y / long; point[2] += by * z / long;
     }
-    const by = met ? 1 - ease(met.depth, ...TOUCH) : 0;
+    // Not at once as the fold begins.
+    const by = met ? (1 - ease(met.depth, ...TOUCH)) * (chair ? ease(long, 0, .015) : 1) : 0;
     for (let pass = 0; by && met && pass < 3; pass++, met = deepest(legs, point)) { point[0] += by * met.depth * met.x; point[1] += by * met.depth * met.y; point[2] += by * met.depth * met.z; }
     return true;
   }
