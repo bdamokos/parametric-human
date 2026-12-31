@@ -365,11 +365,11 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
   return solver.press();
 }
 
-export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false, skirt }, beneath, over) {
+export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false, skirt, trousers }, beneath, over) {
   const { vector: field, earth, magnitude, microgravity } = resolveGravity(figure.gravity);
   const tilted = field.x !== 0 || field.z !== 0;
   const headings = [0, 60, 120, 180, 240, 300];
-  const wayOf = round || skirt ? inSkirt : inTrousers, { rest, frames, joints } = legsOf(figure, apart, wayOf), tubes = yield* tubesOf(rest, beneath);
+  const wayOf = round || skirt && !trousers ? inSkirt : inTrousers, { rest, frames, joints } = legsOf(figure, apart, wayOf), tubes = yield* tubesOf(rest, beneath);
   const hip = rest.thigh_l, knee = rest.calf_l;
   // Hand the cloth over from the pelvis to the thighs and on to the shins, and
   // from the left leg to the right across the lap.

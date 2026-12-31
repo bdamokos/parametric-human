@@ -624,7 +624,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
   // With nothing worn below, the lap is bare.
   if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isBare));
   const belt = skirt ? skirt.data.fit.belt - (skirt.data.fit.lift ?? 0) : new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
-  const fade = skirt ? [-.065, -.02] : blend;
+  // It starts at the belt, as the lower part of a tunic does by itself.
+  const waisted = skirt || tunic?.data.tunic.alone, fade = waisted ? [-.065, -.02] : blend;
   const limb = skeleton.bones.map(b => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
   const isArm = ({ geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
     let sum = 0;
@@ -634,7 +635,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
   if (!inner.length || !top.length) return null;
   const partedFront = closed || !skirt && top.some(m => m.userData.open);
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = yield* net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, partedFront, skirt ? belt - .02 : undefined);
+  const cloth = yield* net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, partedFront, waisted ? belt - .02 : undefined);
   if (!cloth) return null;
   yield;
   const { parts, count, faced: sewn, faces, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
@@ -663,7 +664,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
   const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isBare(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
   yield;
   const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
-    skirt: beneathSkirt && beneath,
+    skirt: beneathSkirt && beneath, trousers: beneathSkirt && !panels.some(p => p.kind === 'skirt'),
     parted: j => partedFront && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
   legwear, above?.over));
   yield;

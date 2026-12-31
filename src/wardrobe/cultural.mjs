@@ -87,8 +87,9 @@ const whole = upper(tunic);
 const kurta = { ...whole, install: Object.assign(function* (context) {
   const { figure, recipe } = context;
   let worn = yield* whole.install(context);
-  if (coversTop(recipe) && !wearsSkirt(recipe)) worn = yield* skirtBelow(tunic, context);
-  if (hasCoat(recipe)) for (const { kind, mesh, data } of motionPanels(figure)) if (kind === 'tails' && mesh.material.name === 'Garment_top') data.tunic = true;
+  const alone = coversTop(recipe) && !wearsSkirt(recipe);
+  if (alone) worn = yield* skirtBelow(tunic, context);
+  if (hasCoat(recipe)) for (const { kind, mesh, data } of motionPanels(figure)) if (kind === 'tails' && mesh.material.name === 'Garment_top') data.tunic = { alone };
   return worn;
 }, { dye: whole.install.dye }) };
 
