@@ -5,6 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { adultsOnly } from '../shared/grown.mjs';
 import { wearsSkirt } from '../shared/lap-cloth.mjs';
 import { holdLap } from '../shared/lap-hands.mjs';
+import { seatedExtras } from '../shared/seated.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -48,7 +49,10 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * noise(channel), low, high), pick = (list, x) => list[min(list.length - 1, Math.floor(x * list.length))];
   const skirt = wearsSkirt(human.recipe);
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use ankles, or dress the figure in trousers');
-  const use = arms ?? pick(USUAL.arms.filter(name => name !== 'armrest' || rails.length), chance(1));
+  const high = legs === 'knee_over_knee';
+  if (high && arms === 'belly') throw new RangeError('A knee over the other leaves no room for folded hands before a round belly. Use thighs');
+  if (high && skirt && !seatedExtras.crossed) throw new RangeError('Crossed knees come through a skirt or a dress. Call enableSeatedFolds() from parametric-human/wardrobe/seated-folds before assembling the figure');
+  const use = arms ?? pick(USUAL.arms.filter(name => !(name === 'armrest' && !rails.length) && !(name === 'belly' && high)), chance(1));
   const dear = side ?? (use === 'armrest' ? pick(rails, chance(2)) : chance(2) < .5 ? 'left' : 'right');
 
   const at = name => human.bones[name].getWorldPosition(v());
@@ -73,7 +77,7 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   Object.assign(pose.root, (({ x, z }) => ({ x, z }))(inRoom(v(0, 0, .2 * scale))));
   const show = () => { human.setPose(pose); human.root.updateMatrixWorld(true); };
 
-  const crossed = CROSSED.includes(manner) && crossLegs(human, { way: manner, over: dear, measured, scale, vary });
+  const crossed = CROSSED.includes(manner) && crossLegs(human, { way: manner, over: dear, measured, scale, vary, front: depth + .03 });
   const point = Object.fromEntries(sides.map(([name], i) => [name, vary(11 + i, 28, 5, 18, 38)])), wide = vary(13, .07, .03, .02, .14) * scale;
   // How high the ankle joints are above where they stand.
   const lift = { left: .01, right: .01 }, state = { apart: .14 };
@@ -135,11 +139,19 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   show();
 
   const done = pose => ({ pose, legs: manner, arms: use, side: dear });
-  if (use === 'belly') return done(foldHands(human, pose, 'clasp', { over: dear, raised: vary(16, .5, .15, .2, .8), scale, length: thigh + shank }).pose);
+  if (use === 'belly') return done(foldHands(human, pose, 'clasp', { over: dear, raised: vary(16, 0, .15, -.3, .3), crossed: Boolean(crossed), scale, length: thigh + shank }).pose);
+  const onThigh = channel => ({ along: vary(channel, .5, .05, .4, .6), inward: vary(channel + 1, .01, .015, -.01, .04) * scale, turn: vary(channel + 2, 22, 8, 6, 40) });
   if (use === 'pockets' || use === 'hooked') {
     const ways = createPocketHands(human), places = side => use === 'hooked' ? ways.hooks(side) : ways.pockets(side);
     if (!sides.every(([side]) => places(side).length)) throw new RangeError(`These clothes have no place for both hands: arms '${use}'`);
-    pose.pockets = Object.fromEntries(sides.map(([side]) => [side, { pocket: places(side)[0], thumb: use === 'hooked' ? 'hook' : 'in' }]));
+    // The pocket of a thigh that is drawn up is shut. That hand lies on the thigh.
+    const shut = side => side === dear && crossed && places(side)[0] !== 'waistband';
+    pose.pockets = Object.fromEntries(sides.filter(([side]) => !shut(side)).map(([side]) => [side, { pocket: places(side)[0], thumb: use === 'hooked' ? 'hook' : 'in' }]));
+    if (shut(dear)) {
+      const handRest = { [dear]: onThigh(20) };
+      human.setPose({ ...pose, handRest });
+      pose.handRest = holdLap(human.skeleton, handRest);
+    }
     show();
     return done(pose);
   }
@@ -149,7 +161,6 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
     show();
     return done(pose);
   }
-  const onThigh = channel => ({ along: vary(channel, .5, .05, .4, .6), inward: vary(channel + 1, .01, .015, -.01, .04) * scale, turn: vary(channel + 2, 22, 8, 6, 40) });
   const handRest = { left: onThigh(20), right: onThigh(24) };
   if (use === 'armrest') handRest[dear] = { rail: armrests[dear] };
   if (use === 'backrest') {
