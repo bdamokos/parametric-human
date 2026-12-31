@@ -827,7 +827,10 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       const out = fingers.dot(normal), into = fore.dot(normal), flatFingers = fingers.clone().addScaledVector(normal, -out), flatFore = fore.clone().addScaledVector(normal, -into);
       const size = flatFingers.length() * flatFore.length(), between = flatFingers.angleTo(flatFore);
       const goal = Math.acos(clamp((Math.cos((over + 89 - give) * degree) - out * into) / size, -1, 1));
-      const axis = flatFingers.cross(flatFore).normalize(), pivot = new Quaternion().setFromAxisAngle(axis, share * clamp(between - goal, 0, 50 * degree));
+      // A forearm square to the leaf has no direction along it, and no pivot
+      // would straighten the wrist.
+      const slanted = ease((size - .1) / .3);
+      const axis = flatFingers.cross(flatFore).normalize(), pivot = new Quaternion().setFromAxisAngle(axis, share * slanted * clamp(between - goal, 0, 50 * degree));
       turn(pivot);
       q.premultiply(pivot);
     }
