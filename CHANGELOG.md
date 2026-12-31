@@ -2,11 +2,19 @@
 
 ## Unreleased
 
+Everyday life:
+
+- Planning a habit with two hands, such as headphones, a backpack or a coat, takes less time.
+- In [idle life](docs/life.md) and in a line, the weight mostly goes off a leg and comes back, and only one time in five stays on the other. `restlessness` 0.5 now gives the rate measured in long standing.
+- Crossed legs in a [supported lean](docs/solvers.md) stay clear of each other at a wall, a counter and a railing, in wide trousers and thick boots too.
+- The second palm lands on a pushed [door](docs/doors.md) without turning on the spot.
+
 Clothes and accessories:
 
 - Closed shoes have round toes, and the saddle of the penny loafer goes down into its welt.
 - Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
 - Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
+- The band of an open cardigan runs on from the chest to the skirt without a gap.
 
 Skin, faces and bodies:
 
@@ -14,6 +22,10 @@ Skin, faces and bodies:
 
 Walking and movement:
 
+- Walkers bring [both feet on to every step](docs/walking.md#both-feet-on-every-step) of a stair with `stairs: 'step-to'`, up and down.
+- Somebody with one stick takes [stairs and kerbs](docs/walking-aids.md#a-stick-on-stairs).
+- From the back, most young people [get up](docs/get-up.md#which-way) by sitting up and rising out of a crouch. `way` chooses it or the way over the knees.
+- In a [fall](docs/recovery.md) to a side, the arm catches the body and the head mostly stays off the floor.
 - The [white cane](docs/solvers.md#walls-posts-and-rails) meets walls, posts, plinths and rails (`obstacle`): the tip stops there, the next sweep starts back from it, and the walker stops within reach of what is in the way.
 
 ## 0.3.5 (1 January 2027)
