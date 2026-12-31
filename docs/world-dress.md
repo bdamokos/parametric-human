@@ -69,7 +69,7 @@ The tartan is made from `color`, `second` and `trim` and belongs to no clan, dis
 
 ## Cape for wheelchair users
 
-Long in front to cover the lap and the knees, short at the sides and the back, so that it stays clear of the wheels and nobody sits on it. No arm has to go through a sleeve, and the hands are free for the rims. Pairs of magnets under the flap close the front. The stitched squares show where they sit. `trim` colours the band along the hem, a pale one that shows up in the dark.
+Long in front to cover the lap and the knees, short at the sides and the back, so that it stays clear of the wheels and nobody sits on it. No arm has to go through a sleeve, and the hands are free for the rims. Pairs of magnets under the flap close the front. The stitched squares show where they sit. `trim` colours the band along the hem, a pale one that shows up in the dark. Wear it over a top without a hood.
 
 The [`easy_jacket`](wardrobe.md#dressing-for-a-seated-pose) also closes with magnets when you set `closure: 'magnets'`.
 
