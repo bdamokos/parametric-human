@@ -371,10 +371,10 @@ const [TRUNK, ARM, LEG, REST] = [0, 1, 2, 3];
 const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, dome = .17;
 
 // Every visible vertex of the skin at both levels of detail and of the clothes
-// at the detailed one, in the space of the figure's root (metres). A bag keeps
-// its place when the level changes, and only one level of the clothes has to
-// fold for it. Call pose() after the clothes have settled. The parts below are
-// fitted to these points again for each pose.
+// and the workwear over them at the detailed one, in the space of the figure's
+// root (metres). A bag keeps its place when the level changes, and only one
+// level of the clothes has to fold for it. Call pose() after the clothes have
+// settled. The parts below are fitted to these points again for each pose.
 function* wearer(figure) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
@@ -402,7 +402,7 @@ function* wearer(figure) {
     const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
-    const still = mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
+    const still = mesh.userData.overClothes || mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
     yield;
     return {
       ids, source: () => still ?? geometry.attributes.position.array, counts: { points: [high, ids.length], corners: [triangles.length, all.length] }, triangles: all, parts: Uint8Array.from(ids, part),
@@ -411,7 +411,7 @@ function* wearer(figure) {
       weights: Float32Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
     };
   };
-  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)));
+  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && (mesh.userData.overClothes || dressedSurfaces('', mesh.material.name))));
   const folds = mesh => mesh.material.name.startsWith('Garment_') && !near.includes(mesh);
   const layers = [];
   for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
@@ -1030,6 +1030,7 @@ function bag(id, sockets, design) {
         motionStates.get(figure).follow(0);
         finish(afterPose());
       };
+      motionStates.get(figure)?.over?.above.push(afterPose);
       return { contact: true, dispose: () => charm?.dispose(), afterPose };
     },
   };
