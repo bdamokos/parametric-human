@@ -1072,8 +1072,11 @@ function bag(id, sockets, design) {
       write();
       // The workwear beneath it. In a crowd both are laid later.
       const over = motionStates.get(figure)?.over;
+      const worn = wornLevels.get(skeleton);
       function* afterPose() {
-        if (!over?.held) yield* refit();
+        // Before a walk moves the legs a fit would be for nothing.
+        if (over?.held || led.walk && !led.by && worn.waits && figure.level.parts.motion !== 'joints') return;
+        yield* refit();
       }
       // On somebody who is `striding` a bag stays turned out of the way of both arms.
       // Otherwise it turns as far as an arm needs. Between 0 and 1 a walk begins or ends.
@@ -1105,12 +1108,13 @@ function bag(id, sockets, design) {
       bags.set(skeleton, new Map(bags.get(skeleton)).set(id, led));
       // Walking moves the thighs after setPose. Rest a bag at the hip on the new
       // surface of the clothes and carry the ends of its strap along with it.
-      if (!body.skin) wornLevels.get(skeleton).afterWalk = share => {
+      if (!body.skin) led.walk = share => {
         if (figure.level.parts.motion === 'joints') return;
         if (over?.held) return;
         motionStates.get(figure).follow(0);
         finish(refit(share));
       };
+      worn.afterWalk = share => { for (const { walk } of bags.get(skeleton).values()) walk?.(share); };
       // A bag that hands lead is placed again, too, once the coat lies.
       over?.above.push(function* (striding) { yield* refit(striding); led.by?.again?.(); });
       return { contact: true, dispose: () => { bags.get(skeleton).delete(id); charm?.dispose(); }, afterPose };
