@@ -6,8 +6,8 @@
 //
 // A body is { p, q, v, w, mass, inertia, points }: its centre, how it is turned, how it moves and turns, its inertia about
 // its own three axes, and the points of its surface, [x, y, z], that can touch something.
-// A joint is { a, b, at: [inA, inB], centre, wide, goal, strong, firm, damp }. The turn of `b` in `a` stays within the angles
-// `wide` about x, y and z round the turn `centre`: x and z are the swing of the y axis, y is the twist about it.
+// A joint is { a, b, at: [inA, inB], centre, own, wide, goal, strong, firm, damp }. The turn of `b` in `a` stays within the angles
+// `wide` about x, y and z round the turn `centre`: x and z are the swing of the y axis, y is the twist about it. `own` is how the axes of the joint lie in `b`.
 // A muscle draws it to the turn `goal` like a spring of `firm` newton metres a radian, with no more than `strong` newton metres.
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -19,6 +19,7 @@ export function turn(q, v) {
   const [x, y, z, w] = q, a = 2 * (y * v[2] - z * v[1]), b = 2 * (z * v[0] - x * v[2]), c = 2 * (x * v[1] - y * v[0]);
   return [v[0] + w * a + y * c - z * b, v[1] + w * b + z * a - x * c, v[2] + w * c + x * b - y * a];
 }
+const STILL = [0, 0, 0, 1];
 const back = (q, v) => turn(inverse(q), v);
 const even = q => { const l = 1 / Math.hypot(...q); return [q[0] * l, q[1] * l, q[2] * l, q[3] * l]; };
 // A turn as its axis times its angle, the short way round.
@@ -53,11 +54,16 @@ function twist(a, b, by, soft = 0, most = Infinity) {
   spin(a, ia.map(x => x * l)); spin(b, ib.map(x => -x * l));
 }
 
-// How far a turn is beyond what the joint allows, about the axes of its middle.
+// How far a turn is beyond what the joint allows: the turn, in the axes of its middle, that is too much.
 function beyond(r, wide) {
-  const l = Math.hypot(r[1], r[3]), t = l < 1e-9 ? [0, 0, 0, 1] : [0, r[1] / l, 0, r[3] / l], [x, , z] = angles(times(r, inverse(t))), y = angles(t)[1], over = Math.hypot(x / wide[0], z / wide[2]);
-  const out = over > 1 ? 1 - 1 / over : 0;
-  return [x * out, Math.sign(y) * Math.max(0, Math.abs(y) - wide[1]), z * out];
+  const l = Math.hypot(r[1], r[3]), t = l < 1e-9 ? [0, 0, 0, 1] : [0, r[1] / l, 0, r[3] / l], swing = times(r, inverse(t)), s = angles(swing), [x, , z] = s, y = angles(t)[1], over = Math.hypot(x / wide[0], z / wide[2]), twisted = Math.sign(y) * Math.max(0, Math.abs(y) - wide[1]);
+  let all = [0, 0, 0];
+  if (over > 1) {
+    // The short way back to the edge, as a turn that leaves the twist as it is: a bent knee is not straightened or twisted to take out a sideways bend.
+    const gx = x / wide[0] ** 2, gz = z / wide[2] ** 2, k = (over - 1) * over / (gx * gx + gz * gz), d = [k * gx, 0, k * gz], c = length(s), sd = cross(s, d);
+    all = add(add(d, sd, (1 - Math.cos(c)) / (c * c)), cross(s, sd), (c - Math.sin(c)) / c ** 3);
+  }
+  return twisted ? add(all, turn(swing, [0, twisted, 0])) : all;
 }
 
 // What goes too far in a step is held back at once. What was too far already comes back at no more than so many radians or metres
@@ -84,9 +90,9 @@ export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81
       spin(b, b.w.map(x => x * h));
     }
     for (const j of joints) {
-      const { a, b, at, centre, wide, goal, firm, strong } = j;
+      const { a, b, at, centre, own = STILL, wide, goal, firm, strong } = j;
       if (goal && firm > 0) twist(a, b, turn(a.q, angles(times(times(inverse(a.q), b.q), inverse(goal)))), 1 / (firm * h * h), strong * h * h);
-      const lies = times(a.q, centre), over = beyond(times(inverse(lies), b.q), wide), share = late(j, length(over), EASES.turns * h);
+      const lies = times(a.q, centre), over = beyond(times(inverse(lies), times(b.q, own)), wide), share = late(j, length(over), EASES.turns * h);
       if (share) twist(a, b, turn(lies, over).map(x => x * share));
       const ra = turn(a.q, at[0]), rb = turn(b.q, at[1]);
       join(a, ra, b, rb, add(add(a.p, ra), add(b.p, rb), -1));
