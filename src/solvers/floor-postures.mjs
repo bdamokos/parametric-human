@@ -3,11 +3,12 @@
 import { Vector3 } from 'three';
 import { isAdult } from '../shared/grown.mjs';
 import { finish as now } from '../shared/pose-grid.mjs';
+import { sortedAhead } from '../shared/seat-contact.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
 import { createFloorCloth, laying } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
-import { createStanceMotion } from './floor-motion.mjs';
+import { createStanceMotion, measured } from './floor-motion.mjs';
 import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
 import { clamp, finite, handSide, known, positive } from './vectors.mjs';
 
@@ -49,9 +50,14 @@ function specOf(posture, set) {
 }
 
 // Every stance is fitted once, and the hands find their places in it.
-function stage(human, set) {
+function* stage(human, set) {
   human.setPose({ surfaceY: set.origin.y });
-  const body = createFloorBody(human, set), cloth = createFloorCloth(human, set.origin.y), hands = createFloorHands(body, cloth.lap);
+  yield;
+  const body = createFloorBody(human, set);
+  yield;
+  const cloth = createFloorCloth(human, set.origin.y);
+  yield;
+  const hands = createFloorHands(body, cloth.lap);
   function* fit(spec) {
     for (let pass = 0; ; pass++) {
       let stance = yield* fitStance(body, spec), frames = body.pose(stance);
@@ -61,6 +67,11 @@ function stage(human, set) {
         if (body.worn) yield* laying(body.worn.lay);
       }
       stance.holds = {};
+      if (Object.values(spec.hands ?? {}).some(want => want?.kind === 'thigh')) {
+        yield;
+        yield* sortedAhead(human.skeleton, 0);
+        if (cloth.lap) yield* cloth.lap.ready();
+      }
       for (const hand of ['near', 'far']) {
         yield;
         stance.holds[hand] = hands.find(hand, spec.hands?.[hand], stance, frames);
@@ -123,9 +134,9 @@ function controller(scene, duration) {
 export const createFloorPosture = (human, options) => now(resting(human, options));
 function* resting(human, options = {}) {
   const { posture = 'cross_legged', ...given } = options, set = read(human, given, []);
-  const built = stage(human, set), { body, cloth, hands, fit } = built, stance = yield* fit(specOf(posture, set));
+  const built = yield* stage(human, set), { body, cloth, hands, fit } = built, stance = yield* fit(specOf(posture, set));
   const still = at => ({ at, trunk: stance.trunk }), keep = part => ({ first: part, moves: [] });
-  const motion = createStanceMotion(body, { stops: [still(0), still(.1)], near: keep(stance.near), far: keep(stance.far), sits: stance.sits ? [[0, .1]] : [], duration: .1,
+  const motion = yield* measured(body, { stops: [still(0), still(.1)], near: keep(stance.near), far: keep(stance.far), sits: stance.sits ? [[0, .1]] : [], duration: .1,
     hands: { near: keep(stance.holds.near), far: keep(stance.holds.far) } });
   if (cloth.nets.length) {
     // Down from standing, by way of a squat to the seat.
@@ -278,8 +289,8 @@ function* rising(human, options = {}) {
 function* travel(human, set, posture, support, wished, down) {
   if (!FLOOR_POSTURES.includes(posture)) throw RangeError('Expected posture ' + FLOOR_POSTURES.join(', '));
   if (wished !== undefined) positive(wished, 'duration');
-  const built = stage(human, set), route = yield* routeUp(posture, set, built, support), { body, cloth, hands } = built;
-  const motion = createStanceMotion(body, route);
+  const built = yield* stage(human, set), route = yield* routeUp(posture, set, built, support), { body, cloth, hands } = built;
+  const motion = yield* measured(body, route);
   const own = route.duration, duration = wished ?? own * (down ? 1.1 : 1), { x, z, turn } = route.high.trunk;
   // The way down is the way up backwards, moved so that it begins where asked.
   const yaw = set.yaw + (down ? body.k * turn : 0), place = (p, yaw) => { const { x, y, z } = body.point(p); return { position: { x, y, z }, yaw }; };

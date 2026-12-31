@@ -8,7 +8,7 @@ import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.
 import { ease, evenly, fall, netCrew, seatBox } from '../shared/cloth-net.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { together, unsolved } from '../shared/pose-grid.mjs';
-import { clothedBody } from '../shared/seat-contact.mjs';
+import { clothedBody, sortedAhead } from '../shared/seat-contact.mjs';
 import { createFloorCoats, createShortTails } from './floor-coat.mjs';
 import { limbs } from './floor-rods.mjs';
 import { createFloorSkirt } from './floor-skirt.mjs';
@@ -199,6 +199,8 @@ export function createFloorCloth(human, floorY, seat = null) {
   }
   const thickness = along => nets.reduce((sum, net) => sum + net.thickAt(net.belt - waist + along * (waist - kneel)), 0);
   const lap = nets.length ? {
+    // What the hands will feel for, sorted in short steps.
+    ready: () => sortedAhead(skeleton, 0, felt ??= under()),
     feel(along) {
       const thick = thickness(along), clothes = clothedBody(skeleton, 0, felt ??= under());
       return { ...clothes, thigh(...where) {

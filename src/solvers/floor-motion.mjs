@@ -3,6 +3,7 @@
 // where it is, and between two places it travels through the air. The heights at
 // which the clothed body touches the floor are measured along the way, once.
 import { Quaternion } from 'three';
+import { finish } from '../shared/pose-grid.mjs';
 import { holdKnees } from './floor-stances.mjs';
 import { V, mix } from './floor-body.mjs';
 import { X, Z, rotation } from './locomotion-rig.mjs';
@@ -62,7 +63,9 @@ function shinOn(knee, ankle, length) {
 // place, then has `moves` as { to, start, end, lift, ahead, lands }. A leg whose
 // knee or foot stays down through a move has `stays`. `sits` is a list of spans in
 // which the seat bears weight. A `rough` movement is not measured on the floor.
-export function createStanceMotion(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
+export const createStanceMotion = (...given) => finish(measured(...given));
+// The same in short steps.
+export function* measured(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
   const tracks = { near, far }, times = stops.map(s => s.at);
   const axes = Object.keys(stops[0].trunk), curves = Object.fromEntries(axes.map(axis => [axis, curve(times, stops.map(s => s.trunk[axis]))]));
 
@@ -186,6 +189,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     }
     if (t === end) held = fix.seat;
     fixes.push(fix);
+    if (!rough) yield;
   }
   const course = (part, from = 0) => curve(at.slice(from), fixes.slice(from).map(part));
   const lets = at.indexOf(end), seat = course(({ seat }) => seat), after = lets > 0 && course(({ seat }, n) => seat - (n ? trails(at[lets + n]) : held), lets);
