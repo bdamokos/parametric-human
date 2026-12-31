@@ -28,6 +28,7 @@ Clothes and accessories:
 - After a call of `enableFootwearResponse`, closed shoes bend as a whole over the ball of the foot, in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full.
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
+- Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 

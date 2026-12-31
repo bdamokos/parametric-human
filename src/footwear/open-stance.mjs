@@ -24,7 +24,7 @@ export function bentBack({ foot, toe }) {
  */
 export function readStance(rig, { legs }, lasts, floor, seat) {
   const long = rig.legLength, low = (y, near, far) => 1 - smoothstep(y - floor, near * long, far * long), p = new Vector3();
-  const out = { still: seat ? 1 : 0 };
+  const out = { still: seat ? 1 : 0 }, middle = {};
   for (const side of sides) {
     const { hip, knee, ankle, foot, toe } = legs[side], last = lasts[side], joint = last.joint.clone().sub(last.ankle).applyQuaternion(foot).add(ankle);
     let sole = Infinity;
@@ -39,7 +39,13 @@ export function readStance(rig, { legs }, lasts, floor, seat) {
     const along = ankle.clone().sub(hip).normalize(), bent = Math.max(smoothstep(knee.clone().sub(hip).projectOnPlane(along).length(), .05 * long, .15 * long), smoothstep(1 + along.y, .15, .4));
     out[side] = { planted, kneels, bent, pitch: Math.asin(clamp(-p.copy(Z).applyQuaternion(foot).y, -1, 1)) };
     out.still = Math.max(out.still, kneels, low(hip.y, .2, .28));
+    middle[side] = ankle.clone().lerp(joint, .5).setY(0);
   }
+  // Whoever is not over the feet on the floor sits, or leans on something. People who rise from a chair come over their
+  // feet just as they leave it.
+  const body = rig.pelvis.b.getWorldPosition(new Vector3()).lerp(rig.spine.at(-1).b.getWorldPosition(p), .5).setY(0), way = middle.right.clone().sub(middle.left);
+  const over = clamp(body.clone().sub(middle.left).dot(way) / Math.max(1e-6, way.lengthSq()), 1 - out.left.planted, out.right.planted);
+  out.still = Math.max(out.still, smoothstep(body.distanceTo(middle.left.addScaledVector(way, over)), .22 * long, .34 * long));
   return out;
 }
 

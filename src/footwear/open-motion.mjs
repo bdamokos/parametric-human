@@ -24,9 +24,11 @@ export function coupling(pattern, foot, fasten, independent = 1) {
   if (!foot) return { tip: 0, slide: 0 };
   const push = pattern.push * smoothstep(-(foot.pitch ?? 0), .03, .61);
   const u = unit(foot.swing ?? 0);
-  const lag = pattern.lag * Math.sin(Math.PI * u) ** 2 * (1.45 - .7 * u);
+  // Over the edge of a step a heel hangs down no further than there is room.
+  const lag = Math.min(pattern.lag, (foot.clearance ?? Infinity) / .2) * Math.sin(Math.PI * u) ** 2 * (1.45 - .7 * u);
   const release = independent * (1 + .49 * (1 - fasten));
-  return { tip: release * (push * (1 - u) + lag), slide: release * pattern.slide * Math.sin(Math.PI * u) ** 2 };
+  // On the way down stairs the ball of the foot lands first, with the heel up as in push-off.
+  return { tip: release * (push * (1 - u + smoothstep(u, .7, 1)) + lag), slide: release * pattern.slide * Math.sin(Math.PI * u) ** 2 };
 }
 
 export function profile(last, { soleHeight, heelHeight }) {
