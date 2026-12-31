@@ -15,6 +15,7 @@ import { roomForArms } from './arm-room.mjs';
 import { carriedLoad } from './carried-load.mjs';
 import { sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
+import { lend } from './loan.mjs';
 import { face, rotation, setWorld, sides, X, Y, Z } from './locomotion-rig.mjs';
 
 export { CARRIED, carriedLoad } from './carried-load.mjs';
@@ -221,7 +222,9 @@ function hangFrom(plan, own, frame, raise) {
   if (apart > 0 || raise > 0) shoulderGirdle(skeleton).drive(side[0]);
   arm.b.updateWorldMatrix(true, true);
   setWorld({ ...hand, q: new Quaternion() }, turn.clone().multiply(fit.turn));
-  handModel(skeleton, side).apply(fit.values);
+  const model = handModel(skeleton, side), chain = model.hinges.map(h => h.bone), free = chain.map(b => b.quaternion.clone());
+  model.apply(fit.values);
+  lend(skeleton, chain, free);
   hand.b.updateWorldMatrix(true, true);
   return { side, thing: own.thing, position: bar(), quaternion: facing.multiply(rotation(X, pitch)), apart, elbow: place(forearm) };
 }
