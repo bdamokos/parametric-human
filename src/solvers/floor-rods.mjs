@@ -98,9 +98,10 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
     }
   }
   // The kneecap sinks in between thigh and shin as the knee bends, so no skin is left right
-  // over the end of the thigh. Cloth would catch in that hole on its way over the knee.
+  // over the end of the thigh. Cloth would catch in that hole on its way over the knee, so a
+  // flat lid lies on its rim.
   function close(now) {
-    for (let k = (CAP + LONG) * ROUND; k < now.length - ROUND; k++) now[k + ROUND] ||= now[k];
+    for (let ring = 1; ring < CAP; ring++) for (let f = 0, k = (CAP + LONG + ring) * ROUND, low = Math.sin(ring / CAP * PI / 2) / Math.sin((ring + 1) / CAP * PI / 2); f < ROUND; f++, k++) now[k + ROUND] ||= now[k] * low;
   }
   // The skin of thighs and shins with cloth right over it, a little way in from
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
