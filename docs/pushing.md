@@ -41,6 +41,23 @@ Lengths are in metres, masses in kilograms, forces in newtons and times in secon
 
 `samplePushedThing(plan, seconds)` gives the thing alone, without a figure.
 
+### A shopping trolley
+
+```js
+import { createShoppingTrolley, shoppingTrolley } from 'parametric-human/props/shopping-trolley';
+
+const shop = planPush({ skeleton: human.skeleton, thing: shoppingTrolley, load: 12, route: [[0, 0], [0, 2.5], [2.5, 2.5]] });
+const trolley = createShoppingTrolley(shop.thing, { load: shop.load });
+scene.add(trolley);
+
+function goShopping(seconds) {
+  human.setPose({});
+  moveAid(trolley, evaluatePush(human.skeleton, shop, seconds).thing);
+}
+```
+
+The trolley weighs 21 kg, the front wheels swivel and the rear ones keep straight. `load` is in kilograms and puts groceries in the basket. Behind a trolley people bend the lower back 3.4° further than in a free walk and rest 7% less of their weight on the feet ([PubMed 20875521](https://pubmed.ncbi.nlm.nih.gov/20875521/)). The model leans from the force that the trolley takes and leaves the weight on the feet.
+
 ### Keep a hand free
 
 With `hands: 'right'` the left arm belongs to you. `chestTarget` puts it in front of the chest. Pass `{ look }` to `evaluatePush` to turn the head to a point in the world, such as a phone in that hand.

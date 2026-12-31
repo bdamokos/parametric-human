@@ -61,7 +61,7 @@ export function createLeashWalk(human, { side = 'left', length = 1.28, gripRadiu
   const share = (tug, time) => {
     const taut = ease((time - tug.at + .22) / .24) * (1 - ease((time - tug.end - .2) / EASES));
     const hard = Math.tanh(tug.newtons / 110), back = ease((time - tug.at - HOLDS) / .34) * (1 - ease((time - tug.end - STAYS) / EASES)) * hard;
-    return { taut, back, yank: ease((time - tug.at) / .15) * (1 - back / hard) * (1 - ease((time - tug.end) / .3)) * hard };
+    return { taut, back, yank: ease((time - tug.at) / .19) * (1 - back / hard) * (1 - ease((time - tug.end) / .3)) * hard };
   };
   // The dog trots beside and ahead of the walker while the lead hangs.
   const roam = time => new Vector3(k * (.52 + .07 * Math.sin(2.2 * time)), 0, .92 + .12 * Math.sin(1.3 * time + 1));

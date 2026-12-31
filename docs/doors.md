@@ -57,3 +57,37 @@ The plan has `duration`, `hand`, `leafHand`, `stance`, `door(t)` and `events` in
 The leaf's angle is a minimum-jerk curve, the shape that [Flash and Hogan (1985)](https://doi.org/10.1523/JNEUROSCI.05-07-01688.1985) found for reaching. The timing, the lean of the trunk and the size of the hardware are choices.
 
 For doors on an accessible route in the United States, the [2010 ADA Standards](https://www.ada.gov/law-and-regs/design-standards/2010-stds/) ask for a clear width of 815 mm with the door open 90 degrees, hardware 865 to 1220 mm above the floor that works without tight grasping, pinching or twisting of the wrist, and at most 22 N to push or pull an interior hinged door (sections 404.2.3, 404.2.7 and 404.2.9). `readDoor` does not check them.
+
+## Heavy doors
+
+`planDoorForce` works out what a door asks of the hand and leans the body into it. It lies over a plan of `planDoor`, on the same steps.
+
+```js
+import { evaluateDoorForce, planDoorForce } from 'parametric-human/solvers/door-force';
+
+const fireDoor = { width: .95, opens: 'push', handle: { type: 'pull_bar' } }, heavy = createDoor(fireDoor);
+const load = planDoorForce(human, planDoor(human, { door: fireDoor, lever: .42 }), { mass: 60, closer: 4 });
+
+function drawHeavy(seconds) {   // from 0 to load.duration
+  const { angle, handle, force } = evaluateDoorForce(human, load, seconds);
+  heavy.set({ angle, handle });
+  return force.vector;   // newtons, in the world
+}
+```
+
+- `mass` of the leaf, 5 to 200 kg (default 40)
+- `closer`: the power size of the door closer, 0 for none to 6 (default 3)
+- `person`: `{ mass, strength }`, as `pusher` in [pushing](pushing.md)
+- `lever`, an option of `planDoor`, moves the second hand of a push away from the hinges, 0.26 to 0.6 m. Near them a hand needs far more force. Use about 0.42 m for a heavy door.
+
+`load` has the `peak` force in newtons, its own `events` and `duration`. A heavy leaf takes longer: the person opens it up to half as fast until the force stays below a quarter of their weight. `sampleDoorForce(load, seconds)` gives the force without a figure: `vector`, the part `normal` to the leaf, the `moment` about the hinges and the `rise` of the force above level, in degrees.
+
+The force in the hand is the moment over its distance from the hinges. The moment has three parts: the inertia of the leaf, the closer, and 1 N·m in the hinges. Closers follow EN 1154, with the middle of the range of the standard for the closing moment near the latch, the least moment on the way and the least efficiency:
+
+| Size | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Near the latch, N·m | 11 | 15.5 | 22 | 31.5 | 45.5 | 70.5 |
+| On the way, N·m | 2 | 3 | 4 | 6 | 8 | 11 |
+| Efficiency | 50% | 50% | 55% | 60% | 65% | 65% |
+
+People do not push level. The force leans towards the line from the shoulder to the hand, with a slope of 0.84 between the two angles ([Hoffman, Reed and Chaffin 2007](https://doi.org/10.1177/154193120705101513)). A hand below the shoulder therefore pushes down as it pushes and pulls up as it pulls. The trunk leans and the hips move over the planted feet until the weight balances the force, one foot ahead of the other. On a push the first hand stays on the bar until the other one has the leaf. The forearm turns with the leaf because the hand keeps its hold.

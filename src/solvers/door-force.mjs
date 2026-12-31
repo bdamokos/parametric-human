@@ -25,7 +25,7 @@ const ALONG = .84, TRUNK = .62;
 // Share of the mass above the hips and the height of its centre, as in push-force.mjs.
 const HAT = { mass: .678, height: .38 };
 // The hardest pull or push that somebody takes in their stride, as a share of the weight.
-const EASY = .17;
+const EASY = .24;
 const MOST = { ahead: .36, back: -.22, hips: .1 };
 
 const at = bone => bone.getWorldPosition(new Vector3()), turned = bone => bone.getWorldQuaternion(new Quaternion());
@@ -69,7 +69,7 @@ export function planDoorForce(human, plan, options = {}) {
       lists.moment.push(moment); lists.normal.push(moment / held.lever(t)); lists.lean.push(moment / held.lever(t) * held.height(t) / (pusher.mass * G));
     }
     // The body leans a little before the hand needs it, into the mean of the force.
-    const early = Math.round(.08 * hz), ahead = blur(lists.lean.map((_, i) => lists.lean[Math.min(n, i + early)]), Math.round(.13 * hz));
+    const early = Math.round(.12 * hz), ahead = blur(lists.lean.map((_, i) => lists.lean[Math.min(n, i + early)]), Math.round(.2 * hz));
     return { rate, clock, back, duration, peak: Math.max(...lists.normal), read: { rise: held.rise, ...Object.fromEntries(Object.entries({ ...lists, ahead }).map(([key, list]) => [key, table(list, 1 / hz)])) } };
   }
   let kept = null;
@@ -82,7 +82,7 @@ export function planDoorForce(human, plan, options = {}) {
   let found = attempt(1);
   while (found.peak > easy && found.rate > .5) found = attempt(found.rate - .04);
   const { clock, back, read, duration, peak, rate } = found;
-  return { own: { human, plan, read, clock, pusher, kept }, mass, closer, peak, rate, duration, events: Object.fromEntries(Object.entries(e).map(([name, t]) => [name, back(t)])), door: t => plan.door(clock(t)) };
+  return { own: { human, plan, read, clock, pusher, kept }, mass, closer, peak, rate, duration, clock, events: Object.fromEntries(Object.entries(e).map(([name, t]) => [name, back(t)])), door: t => plan.door(clock(t)) };
 }
 
 // A clock that runs at `rate` between two seconds of the plan, and as usual before and after.

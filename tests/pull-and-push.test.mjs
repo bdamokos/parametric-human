@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createShoppingTrolley, moveAid, shoppingTrolley } from 'parametric-human/props/shopping-trolley';
+import { evaluatePush, groundCobbles, planPush } from 'parametric-human/solvers';
+import { evaluateBoxLift, planBoxLift } from 'parametric-human/solvers/box-lift';
+import { createCasePull } from 'parametric-human/solvers/case-pull';
+import { evaluateDoorForce, planDoorForce, sampleDoorForce } from 'parametric-human/solvers/door-force';
+import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
+import { createLeashWalk } from 'parametric-human/solvers/leash-walk';
+import { places, posing, smooth, walking } from './support/continuity.mjs';
+
+const folder = process.env.HUMAN_BASES, at = bone => bone.getWorldPosition(new Vector3()), times = (from, to, n) => Array.from({ length: n }, (_, i) => from + (to - from) * i / (n - 1));
+
+test('a shopping trolley stands on its wheels and its bar is where the record has it', () => {
+  for (const level of ['crowd', 'live']) {
+    const trolley = createShoppingTrolley(shoppingTrolley, { level }), low = new Vector3(), v = new Vector3(), { handles, wheels } = shoppingTrolley;
+    trolley.updateMatrixWorld(true);
+    let lowest = Infinity, bar = 0;
+    trolley.traverse(o => {
+      const p = o.geometry?.attributes.position;
+      for (let i = 0; p && i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        if (v.y < lowest) { lowest = v.y; low.copy(v); }
+        if (o.name.endsWith('_grip')) bar = Math.max(bar, Math.hypot(v.y - handles.y, v.z - handles.z));
+      }
+    });
+    assert.ok(Math.abs(lowest) < .002, `${level}: the lowest point is at ${lowest}`);
+    assert.ok(Math.abs(bar - handles.radius) < .001, `${level}: the hands close round a bar that is ${bar} m elsewhere`);
+    for (const name of ['fixed_left', 'fixed_right', 'caster_left', 'caster_right_fork']) assert.ok(trolley.getObjectByName(name), `${level}: moveAid cannot turn ${name}`);
+    assert.ok(wheels.fixed.z < wheels.casters.z);
+    trolley.userData.dispose();
+  }
+  const count = load => { let n = 0; createShoppingTrolley(shoppingTrolley, { load }).traverse(o => { n += o.name.startsWith('goods_'); }); return n; };
+  assert.ok(count(0) === 0 && count(12) > count(4), 'the basket does not fill with the load');
+});
+
+for (const family of ['female', 'male']) test(family + ' holds against a dog, a case, a heavy door, a box and a trolley', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {}), { skeleton, bones } = human;
+  t.after(() => human.dispose());
+  const show = sample => time => { const frame = sample(time); human.root.updateMatrixWorld(true); return frame; };
+  const elbow = side => { const [a, b, c] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => at(bones[name + side[0]])); return b.clone().sub(a).angleTo(c.sub(b)) * 180 / Math.PI; };
+  const chest = () => { const a = at(bones.spine_01), b = at(bones.neck_01); return Math.atan2(b.z - a.z, b.y - a.y) * 180 / Math.PI; };
+
+  await t.test('a lunging dog', () => {
+    const newtons = family === 'female' ? 200 : 250, side = family === 'female' ? 'left' : 'right';
+    const outing = createLeashWalk(human, { side, seed: 3, targetPos: { x: 0, z: 6 }, pulls: [{ at: 2.4, force: { x: 0, z: newtons } }] }), [pull] = outing.pulls, pose = show(outing.sample);
+    let most = 0;
+    for (const time of times(0, outing.duration, 90)) {
+      const { handle, anchor, line, tension, extension, reached, error } = pose(time);
+      most = Math.max(most, tension);
+      // A lead longer than itself, or a hand that has let go of it.
+      assert.ok(extension < 1e-6 && line.at(-1).distanceTo(anchor) < 1e-6 && handle.distanceTo(anchor) < outing.leashLength + .12, 'the lead stretches at ' + time.toFixed(2));
+      assert.ok((error ?? 0) < .002 && reached !== false, 'the hand leaves the lead at ' + time.toFixed(2));
+    }
+    assert.ok(most > .9 * newtons && most < 1.05 * newtons, `the lead pulls with ${most.toFixed(0)} N, not ${newtons}`);
+    // The arm that never gives, and the trunk that stays with the pull.
+    pose(pull.at - .05);
+    const bent = elbow(side);
+    const yanked = Math.min(...times(pull.at + .1, pull.end, 8).map(time => { pose(time); return elbow(side); }));
+    assert.ok(yanked < bent - 8 || yanked < 25, `the elbow stays at ${yanked.toFixed(0)} degrees in the pull, ${bent.toFixed(0)} before`);
+    const ahead = Math.max(...times(pull.at + .05, pull.end, 8).map(time => { pose(time); return chest(); }));
+    const back = Math.min(...times(pull.end - .1, pull.end + .5, 8).map(time => { pose(time); return chest(); }));
+    assert.ok(back < ahead - 5, `the trunk goes from ${ahead.toFixed(0)} to ${back.toFixed(0)} degrees and does not brace`);
+    // The foot that catches the body is as fast as after a shove, in recovery.test.mjs.
+    smooth('lunge', posing(human)(outing.sample), { from: pull.at - .2, to: pull.end + 1, step: 1 / 20, fastest: 8 });
+    assert.throws(() => createLeashWalk(human, { pulls: [{ at: 1, force: { x: 0, z: 900 } }] }), RangeError);
+  });
+
+  await t.test('a case on cobbles', () => {
+    const ground = groundCobbles({ height: .012 }), hand = family === 'female' ? 'right' : 'left';
+    const roll = {};
+    for (const [name, under] of [['smooth', undefined], ['rough', ground]]) {
+      const pull = createCasePull(human, { hand, mass: 12, targetPos: { x: 0, z: 4.5 }, ground: under, seed: 2 }), pose = show(pull.sample), { wheels: { fixed } } = pull.record;
+      roll[name] = 0;
+      for (const time of times(0, pull.duration, 80)) {
+        const { thing, arm } = pose(time);
+        roll[name] = Math.max(roll[name], Math.abs(thing.roll));
+        assert.ok((arm.error ?? 0) < .002, `the hand leaves the grip of the case at ${time.toFixed(2)}`);
+        for (const k of [1, -1]) {
+          const hub = new Vector3(k * fixed.x, fixed.r, fixed.z ?? 0).applyQuaternion(thing.quaternion).add(thing.position), height = under?.(hub.x, hub.z) ?? 0;
+          assert.ok(hub.y - fixed.r - height > -.004, `a wheel is ${((fixed.r + height - hub.y) * 1e3).toFixed(0)} mm in the ground at ${time.toFixed(2)}`);
+        }
+      }
+      if (under) smooth('case', time => { const { thing } = pull.sample(time); human.root.updateMatrixWorld(true); return { ...places(human), case: thing.position }; }, { from: 1.5, to: 2.7, step: 1 / 20, ...walking });
+    }
+    assert.ok(roll.rough > .02 && roll.rough > 3 * roll.smooth, `the case rolls ${roll.rough} on cobbles and ${roll.smooth} on a floor`);
+    assert.throws(() => createCasePull(human, { ground: (x, z) => z > 2 ? .12 : 0 }), RangeError);
+  });
+
+  await t.test('a heavy door', () => {
+    for (const opens of ['push', 'pull']) {
+      const plan = planDoor(human, { door: { width: .95, opens, handle: { type: 'pull_bar' } }, ...opens === 'push' && { lever: .42 } }), load = planDoorForce(human, plan, { mass: 60, closer: 4 }), { events: e } = load, way = opens === 'push' ? 1 : -1;
+      const own = time => { const s = load.door(time).angle; return s; }, feet = () => ['foot_l', 'foot_r'].map(name => at(bones[name]));
+      assert.ok(load.peak > 50 && load.peak < 250, `${opens}: ${load.peak.toFixed(0)} N`);
+      // The closer still has to be held while the hands change over.
+      if (opens === 'push') for (const time of times(e.swap, e.onLeaf + .1, 5)) assert.ok(sampleDoorForce(load, time).normal > 15, 'nobody holds the door at ' + time.toFixed(2));
+      let kept;
+      for (const time of times(e.open, opens === 'push' ? e.onLeaf : e.release - .1, 9)) {
+        const { force, lean, angle } = show(s => evaluateDoorForce(human, load, s))(time), hand = at(bones['hand_' + plan.hand[0]]), standing = feet();
+        if (force.normal > 20) {
+          // Down with a push, up with a pull, and a body that leans the wrong way.
+          assert.ok(way * force.vector.y < 0, `${opens}: the force goes ${force.vector.y.toFixed(0)} N up at ${time.toFixed(2)}`);
+          assert.ok(way * lean > 2, `${opens}: leans ${lean.toFixed(1)} degrees against ${force.normal.toFixed(0)} N`);
+        }
+        assert.equal(angle, own(time));
+        evaluateDoor(human, plan, load.clock(time)); human.root.updateMatrixWorld(true);
+        feet().forEach((foot, i) => assert.ok(foot.distanceTo(standing[i]) < 1e-3, `${opens}: a foot slides at ${time.toFixed(2)}`));
+        const free = at(bones['hand_' + plan.hand[0]]);
+        if (time < e.swap) assert.ok(free.distanceTo(hand) < .003, `${opens}: the hand leaves the handle by ${(1e3 * free.distanceTo(hand)).toFixed(0)} mm at ${time.toFixed(2)}`);
+        else if (opens === 'push') { kept ??= hand; assert.ok(hand.distanceTo(kept) < .003, 'the first hand lets go before the other one has the door'); }
+      }
+      const pose = posing(human)(s => evaluateDoorForce(human, load, s));
+      smooth('heavy ' + opens, pose, { from: e.grasp - .2, to: e.open + .5, step: 1 / 15, ...walking });
+      if (opens === 'push') smooth('change of hands', pose, { from: e.onLeaf - .1, to: e.onLeaf + .4, step: 1 / 15, ...walking });
+    }
+  });
+
+  await t.test('a box, rested and tired', () => {
+    const lifts = [0, 1].map(fatigue => planBoxLift({ skeleton, mass: 12, fatigue })), [rested, tired] = lifts.map(plan => evaluateBoxLift(skeleton, plan, 0).center);
+    assert.ok(rested.distanceTo(tired) < 1e-6, 'the box starts somewhere else when the person is tired');
+    const read = lifts.map(plan => times(0, plan.liftDuration, 15).map(time => {
+      const frame = show(s => evaluateBoxLift(skeleton, plan, s))(time), [hip, knee, ankle] = ['thigh_l', 'calf_l', 'foot_l'].map(name => at(bones[name]));
+      for (const side of ['left', 'right']) assert.ok((frame.hands[side].error ?? 0) < .002, `the ${side} hand leaves the box at ${time.toFixed(2)}`);
+      return { ...frame.back, y: frame.center.y, knee: knee.clone().sub(hip).angleTo(ankle.clone().sub(knee)) * 180 / Math.PI, ankle };
+    }));
+    const [easy, worn] = read, most = (list, key) => Math.max(...list.map(v => v[key]));
+    for (const list of read) {
+      for (const [i, { y, ankle }] of list.entries()) if (i) {
+        assert.ok(y > list[i - 1].y - 1e-4, 'the box sinks into what it stands on');
+        assert.ok(ankle.distanceTo(list[0].ankle) < 1e-3, 'a foot slides');
+      }
+    }
+    // The measured difference: the back does what the knees no longer do.
+    assert.ok(most(worn, 'share') > .9 && most(worn, 'share') <= 1 && most(easy, 'share') < .5, `the back bends ${most(easy, 'share')} and ${most(worn, 'share')}`);
+    assert.ok(worn[0].knee < easy[0].knee - 20 && most(worn, 'moment') > 1.1 * most(easy, 'moment'));
+    smooth('tired lift', posing(human)(s => evaluateBoxLift(skeleton, lifts[1], s)), { to: lifts[1].liftDuration, step: 1 / 20, ...walking });
+    assert.throws(() => planBoxLift({ skeleton, fatigue: 2 }), RangeError);
+  });
+
+  await t.test('a shopping trolley round a corner', () => {
+    const plan = planPush({ skeleton, thing: shoppingTrolley, load: 20, route: [[0, 0], [0, 2], [2, 2]] }), { handles, wheels: { fixed } } = plan.thing, trolley = createShoppingTrolley(plan.thing);
+    for (const time of times(0, plan.duration, 40)) {
+      const { thing, hands } = show(s => { human.setPose({}); return evaluatePush(skeleton, plan, s); })(time);
+      moveAid(trolley, thing);
+      trolley.updateMatrixWorld(true);
+      const inward = trolley.matrixWorld.clone().invert();
+      for (const side of ['left', 'right']) {
+        const knuckle = at(bones['middle_01_' + side[0]]).applyMatrix4(inward);
+        assert.ok(Math.hypot(knuckle.y - handles.y, knuckle.z - handles.z) < .06 && Math.abs(knuckle.x) < handles.half && (hands[side].error ?? 0) < .003, `the ${side} hand is off the bar at ${time.toFixed(2)}`);
+        const toe = at(bones['ball_' + side[0]]).applyMatrix4(inward);
+        assert.ok(toe.z < fixed.z - .06, `the ${side} shoe kicks the trolley at ${time.toFixed(2)}`);
+      }
+    }
+    trolley.userData.dispose();
+  });
+});

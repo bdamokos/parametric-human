@@ -82,6 +82,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/white-cane` | `createWhiteCane` |
 | `parametric-human/solvers/kiosk` | `createKioskReach` |
 | `parametric-human/props/kiosk` | `createKioskProps` |
+| `parametric-human/solvers/leash-walk` | `createLeashWalk`. See [a dog that lunges](docs/activities.md#a-dog-that-lunges) |
+| `parametric-human/solvers/case-pull` | `createCasePull`. See [Luggage on wheels](docs/luggage.md) |
+| `parametric-human/solvers/door-force` | `planDoorForce`, `evaluateDoorForce`, `sampleDoorForce`, `doorClosers`. See [heavy doors](docs/doors.md#heavy-doors) |
+| `parametric-human/props/shopping-trolley` | `shoppingTrolley`, `createShoppingTrolley`, `moveAid`. See [a shopping trolley](docs/pushing.md#a-shopping-trolley) |
 | `parametric-human/solvers/gate` | `createGateTap`. See [Gates and touchscreens](docs/gates-and-screens.md) |
 | `parametric-human/props/gate` | `createGateProps` |
 | `parametric-human/solvers/terminal` | `createScreenTouch`. See [Gates and touchscreens](docs/gates-and-screens.md#touchscreens) |

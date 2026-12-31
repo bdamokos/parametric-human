@@ -14,6 +14,10 @@ Everyday life:
 - [Doors](docs/doors.md) with a lever, knob or pull bar (`createDoor`), and people who walk up, push or pull them open and go through (`planDoor`).
 - Drivers [get in and out of a car](docs/vehicles.md) with bent knees, a hand on the wheel or the door frame and shoes clear of the door. The seat belt presses into shirts and coats and stays over the collarbone in a turn. A scooter rider bends the standing knee in the kick.
 - Adults [tap a card, phone or watch on a ticket gate](docs/gates-and-screens.md) while they walk through, without a break in their stride, and [tap and swipe on the touchscreen](docs/gates-and-screens.md#touchscreens) of a ticket or cash machine, standing or from a wheelchair (`createGateTap`, `createScreenTouch`).
+- [A dog that lunges](docs/activities.md#a-dog-that-lunges) pulls the arm straight and the shoulder with it. The person catches the pull with a step, looks at the dog and leans back (`createLeashWalk`).
+- [A case on two wheels](docs/luggage.md) follows the hand, rocks on rough ground and swings its grip against the arm (`createCasePull`).
+- [Heavy doors](docs/doors.md#heavy-doors) by the mass of the leaf and the size of the closer: the hand pushes down and forwards or pulls up and back, and the body leans into it on staggered feet (`planDoorForce`).
+- [A shopping trolley](docs/pushing.md#a-shopping-trolley) to push, with groceries (`createShoppingTrolley`), and [the stoop of tired people](docs/activities.md#tired-or-with-a-straight-back) who lift a box, with the load on the lower back (`planBoxLift`: `fatigue`).
 - Two people [hug, dance in a closed hold or help each other up from a chair](docs/close-poses.md). The contact adapts to both bodies and what they wear (`planClosePose`). `prepareClosePose` plans it between frames, so that a page keeps drawing.
 - People [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) over any pose, standing or seated (`planGesture`).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear. See [habits](docs/habits.md) (`planHabit`).

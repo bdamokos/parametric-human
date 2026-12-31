@@ -19,7 +19,7 @@ import { table } from './rolling.mjs';
 const G = 9.81, HZ = 120, SUB = 8;
 // Small hard wheels in N/m and N·s/m, and what they take to roll, as a share of
 // the weight on them.
-const WHEEL = { stiff: 26000, damping: 210, rolling: .03 };
+const WHEEL = { stiff: 60000, damping: 380, rolling: .03 };
 // How firmly the hand holds the grip to its place at the side, in N/m and N·s/m.
 const HAND = { stiff: 120, damping: 10 };
 // Further than this no wheel of a case climbs by itself, in metres.

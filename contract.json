@@ -2115,6 +2115,23 @@
     "./props/gate": [
       "createGateProps"
     ],
+    "./solvers/leash-walk": [
+      "createLeashWalk"
+    ],
+    "./solvers/case-pull": [
+      "createCasePull"
+    ],
+    "./solvers/door-force": [
+      "doorClosers",
+      "evaluateDoorForce",
+      "planDoorForce",
+      "sampleDoorForce"
+    ],
+    "./props/shopping-trolley": [
+      "createShoppingTrolley",
+      "moveAid",
+      "shoppingTrolley"
+    ],
     "./solvers/terminal": [
       "createScreenTouch"
     ],
