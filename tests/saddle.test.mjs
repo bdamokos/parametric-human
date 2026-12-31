@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { dimensions, fitHand } from '../src/solvers/activity-pose.mjs';
+import { fitBar, ringRod } from '../src/solvers/bar-grip.mjs';
 import { HAND_LIMITS, SADDLE, anglesOf, handModel, saddleRoll, saddleTurn, shareRoll } from '../src/shared/hand-model.mjs';
 import { coverOf } from '../src/shared/own-geometry.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -72,4 +74,22 @@ for (const file of process.env.HUMAN_BASES ? ['female_base.glb', 'male_base.glb'
     if (covers > .5 && moves <= .5) tied++;
   }
   assert.ok(tied > 100, `${tied} points of the ball stay with the wrist and still count as the thumb`);
+});
+
+// A thumb that met the bar first held the fist a centimetre off it. The wrist of a
+// man with a dog then passed its limit, and a driver's hand slid along the wheel.
+for (const family of ['female', 'male']) test(`the palm of the ${family} lies on every bar that the fist closes round`, { skip: !process.env.HUMAN_BASES }, async () => {
+  for (const heightScale of [1, 1.07]) {
+    const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb')), { heightScale }), { rig } = dimensions(human.skeleton), off = [];
+    for (const side of ['left', 'right']) {
+      const fists = { lead: fitHand(rig, side, .014), scooter: fitBar(human.skeleton, side, .0165).held };
+      for (const tip of [-55, -15, 25]) fists['wheel ' + tip] = fitBar(human.skeleton, side, .0155, { thumb: 'along', solid: ringRod(.185, .0155, tip * Math.PI / 180) }).held;
+      for (const [name, { contacts }] of Object.entries(fists)) {
+        const { gap } = contacts.find(({ patch }) => patch === 'palm');
+        if (Math.abs(gap) > .006) off.push(`${side} ${name}: ${(1e3 * gap).toFixed(1)} mm`);
+      }
+    }
+    human.dispose();
+    assert.deepEqual(off, [], 'at ' + heightScale);
+  }
 });
