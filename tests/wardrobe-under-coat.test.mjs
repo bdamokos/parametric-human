@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, Color, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { walking } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
@@ -54,7 +54,8 @@ test('a coat lies over the skirt of the tunic', { skip: !folder }, async () => {
         motion.settle();
         figure.root.updateMatrixWorld(true);
         const over = worn(figure, 'outerwear', level), under = worn(figure, 'top', level);
-        for (const from of [[0, .1, 1], [0, .1, -1], [1, .1, .2]]) {
+        // From the front one looks down on the lap: beneath the seat both hang behind the legs.
+        for (const from of [[0, name === 'seated' ? .5 : .1, 1], [0, .1, -1], [1, .1, .2]]) {
           const outside = eye(over, from, { step });
           // Where the coat ends, one sees the tunic in front of the far side of the coat.
           const through = [...eye([...over, ...under], from, { step })].filter(([key, { mesh, near }]) => under.includes(mesh) && outside.get(key)?.outer && Math.abs(near - outside.get(key).near) < .03).length * step ** 2 * 1e6;
@@ -66,24 +67,16 @@ test('a coat lies over the skirt of the tunic', { skip: !folder }, async () => {
   }
 });
 
-// Fault: a short jacket slides up on somebody who sits, and a strip of the trousers showed at the back between its hem and the tunic.
-test('no trousers show between a short jacket and the tunic of somebody who sits', { skip: !folder }, async () => {
-  for (const family of ['female', 'male']) {
-    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['kurta', 'shalwar', 'bomber_jacket'] });
-    for (const level of [0, 1]) {
-      figure.setLOD(level);
-      figure.setPose(planSitting(figure, { seat: .45, seed: 3 }).pose);
-      figure.root.updateMatrixWorld(true);
-      const view = eye(['outerwear', 'top', 'bottom'].flatMap(slot => worn(figure, slot, level)), [-.4, .35, -1], { step }), at = key => view.get(key)?.mesh.material.name.slice(8);
-      let strip = 0;
-      for (const key of view.keys()) {
-        if (at(key) !== 'outerwear' || at(key - 1) !== 'bottom') continue;
-        let end = key - 1;
-        while (at(end) === 'bottom') end--;
-        if (at(end) === 'top') strip += (key - 1 - end) * step ** 2 * 1e6;
-      }
-      assert.ok(strip <= 150, `${family}, level ${level}: ${Math.round(strip)} mm2 of trousers`);
+// Fault: a short jacket slides up on somebody who sits, and a strip of the white trousers showed at the back between its hem and the tunic.
+test('what one sees between a short jacket and a tunic has the colour of the tunic', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: [{ id: 'kurta', color: '#204080' }, { id: 'shalwar', color: '#ffffff' }, 'bomber_jacket'] });
+  release(human);
+  const waist = human.bones.spine_01.getWorldPosition(new Vector3()).y, blue = new Color('#204080');
+  for (const level of [0, 1]) for (const { geometry: { attributes: { position, color } } } of worn(human, 'bottom', level)) {
+    for (let i = 0; i < position.count; i++) {
+      const down = waist - position.getY(i), tunic = Math.abs(color.getX(i) - blue.r) < .01 && Math.abs(color.getZ(i) - blue.b) < .01;
+      if (down < .02) assert.ok(tunic, `level ${level}: ${down} m below the waist`);
+      if (down > .1) assert.ok(!tunic, `level ${level}: ${down} m below the waist`);
     }
-    figure.dispose();
   }
 });

@@ -1,8 +1,7 @@
 // A closed coat hides a top, so none is made under it. A tunic that hangs lower than
 // the coat still shows there: this is its skirt alone, sewn to a bodice nobody wears.
-import { BufferAttribute, BufferGeometry, Color, SkinnedMesh } from 'three';
+import { Color, SkinnedMesh } from 'three';
 import { contract } from '../contract.mjs';
-import { bindGarment } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { trimColor } from '../shared/trim.mjs';
@@ -32,43 +31,13 @@ function drawIn({ position }, belt, isArm) {
   for (let i = 0; i < position.count; i++) position.setXYZ(i, position.getX(i) * across, position.getY(i), back + drawn.back + (position.getZ(i) - back) * along);
 }
 
-// A short jacket slides up on somebody who sits, and the trousers would show between the two.
-// The foot of the bodice stays there, close to the body, and goes with the back. It
-// reaches down behind the waist of the skirt, over the band of the trousers.
-const foot = { height: .07, close: .985, down: .03, out: .012 };
-function footOf({ attributes, index: { array } }, belt, isArm) {
-  const { position } = attributes, low = i => position.getY(i) < belt + foot.height && !isArm(i);
-  const from = [], at = new Map(), index = [], open = new Map();
-  const place = (i, below) => {
-    const key = below ? ~i : i;
-    if (!at.has(key)) at.set(key, from.push(i) - 1);
-    return at.get(key);
-  };
-  for (let k = 0; k < array.length; k += 3) {
-    const face = array.subarray(k, k + 3);
-    if (!face.every(low)) continue;
-    index.push(...Array.from(face, i => place(i)));
-    for (let j = 0; j < 3; j++) {
-      const a = face[j], b = face[(j + 1) % 3];
-      if (!open.delete(b + '/' + a)) open.set(a + '/' + b, [a, b]);
-    }
-  }
-  for (const [a, b] of open.values()) if (max(position.getY(a), position.getY(b)) < belt + .004) {
-    index.push(place(b), place(a), place(a, true), place(b), place(a, true), place(b, true));
-  }
-  const band = new BufferGeometry().setIndex(index);
-  for (const [name, { array, itemSize, normalized }] of Object.entries(attributes)) {
-    const own = new array.constructor(from.length * itemSize);
-    from.forEach((i, n) => own.set(array.subarray(i * itemSize, (i + 1) * itemSize), n * itemSize));
-    band.setAttribute(name, new BufferAttribute(own, itemSize, normalized));
-  }
-  const { position: p, normal } = band.attributes;
-  for (let i = 0; i < p.count; i++) p.setX(i, foot.close * p.getX(i));
-  for (const [key, i] of at) if (key < 0) {
-    const x = normal.getX(i), z = normal.getZ(i), out = foot.out / (hypot(x, z) || 1);
-    p.setXYZ(i, p.getX(i) + out * x, p.getY(i) - foot.down, p.getZ(i) + out * z);
-  }
-  return band;
+// A short jacket slides up on somebody who sits, and one looks in at the waist of the tunic, on
+// the band of the trousers. There would be more of the tunic: give the band its colour.
+const seen = .045;
+function dyeBand({ geometry: { attributes: { position, color } } }, belt, { r, g, b }) {
+  if (!color) return;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > belt - seen) color.setXYZ(i, r, g, b);
+  color.needsUpdate = true;
 }
 
 export function* skirtBelow(cut, { figure, recipe, options, own }) {
@@ -90,10 +59,7 @@ export function* skirtBelow(cut, { figure, recipe, options, own }) {
     });
     yield;
     const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, false, { shaped: true, seam, sewn: true, whole: spec.whole });
-    const isArm = armTest(figure, { geometry }), band = bindGarment(figure, own(footOf(geometry, belt, isArm)), material, { lod: level });
-    yield* layGrain(figure, band, 'bodice');
-    band.userData.sewn = true;
-    drawIn(geometry.attributes, belt, isArm);
+    drawIn(geometry.attributes, belt, armTest(figure, { geometry }));
     // It is on none of the lists of the figure, and nothing draws it.
     const mesh = new SkinnedMesh(geometry, material);
     const skirt = yield* made(spec.extend({ ...ctx, geometry, mesh, inset: sewn, full }));
@@ -101,6 +67,10 @@ export function* skirtBelow(cut, { figure, recipe, options, own }) {
     skirts.push(skirt);
   }
   return {
+    * ready() {
+      yield;
+      for (const mesh of figure.lod.flat()) if (mesh.material.name === 'Garment_bottom') dyeBand(mesh, belt, main);
+    },
     update() { for (const skirt of skirts) skirt.update(); },
     * drape(state, level) { yield* made(skirts[level].afterPose(state)); },
   };
