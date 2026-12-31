@@ -19,6 +19,7 @@ import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { evaluateBikeRide, planBikeRide } from 'parametric-human/solvers/bike-ride';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
 import bsl from 'parametric-human/signs/bsl';
@@ -78,6 +79,23 @@ test('a trip, a slip, a shove and a wait go without jumps', () => {
     // A foot that catches the balance and an arm thrown out are quicker than in a walk.
     smooth(name, posed(t => evaluateBalanceRecovery(skeleton, plan, t)), { from, to, step: 1 / 30, fastest: 8 });
     smooth(name, t => { const { clock, alarm, away, turn } = sampleBalanceRecovery(plan, t); return { clock, alarm, away: [away.x, away.z], turn: [turn.x, turn.z] }; }, { from, to, fastest: { away: 2, clock: 2.5 } });
+  }
+});
+
+// From one foot on the road or already in the saddle, out of it, through a bend, braked to
+// a stop on either foot, off again and to the last stop. The figure is seen from the bicycle.
+test('a bicycle ride starts, corners, brakes and stops without jumps', () => {
+  for (const [name, options] of Object.entries({
+    'from one foot': { duration: 24, standing: [{ time: 6, seconds: 1.5 }], turns: [{ time: 10, seconds: 2, radius: 7 }], stops: [{ time: 0, seconds: 2 }, { time: 17, seconds: 2.4, side: 'right' }] },
+    'in the saddle': { duration: 15, yaw: .6, turns: [{ time: 4, seconds: 2, radius: -7, signal: true }], stops: [{ time: 13 }] },
+  })) {
+    const plan = planBikeRide({ skeleton, ...options });
+    let frame;
+    const read = posed(t => { frame = evaluateBikeRide(skeleton, plan, t); });
+    smooth('ride ' + name, t => {
+      const seen = Object.entries(read(t)).map(([key, p]) => [key, key.endsWith('turn') ? p : p.sub(frame.origin)]), { origin, orientation, speed, angle, wheelAngle, steer, brake } = frame;
+      return { ...Object.fromEntries(seen), origin: origin.clone(), orientation: orientation.toArray(), speed, angle, wheelAngle, steer, brake };
+    }, { to: plan.duration, step: 1 / 30, fastest: { ...Object.fromEntries(joints.map(name => [name, 3])), origin: 4.5, orientation: 1, speed: 3, angle: 9, wheelAngle: 14, steer: 1.5, brake: 8 } });
   }
 });
 
