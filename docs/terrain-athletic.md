@@ -106,7 +106,7 @@ const step = createStepDown(human, { distance: .5, lead: 'left', terrain: kerb }
 
 `side` is the leg that gets stretched, or the way the trunk turns. With `wall: true` the hands of a calf stretch lie flat on a wall instead. Put your wall `stretch.wall` metres ahead of `position`, upright and across the way the person faces.
 
-Hands that hold on are fitted to the limb over what the person wears, skin on cloth, and then move with it. Where an arm is too short for the ankle, the trunk leans towards it. This takes about a second when you create the stretch. Create it before you show it, and again after a change of clothes or shoes.
+Hands that hold on are fitted to the limb over what the person wears, skin on cloth, and then move with it. Where an arm is too short for the ankle, the trunk leans towards it. This takes up to a second when you create the stretch. Create it before you show it, and again after a change of clothes or shoes.
 
 ## Method
 

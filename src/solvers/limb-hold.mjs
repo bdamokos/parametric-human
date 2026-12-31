@@ -45,16 +45,24 @@ export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, mos
       if (!was[k]) table[k] = mean; else if (round > 9) table[k] = Math.max(.5 * was[k] + .5 * mean, was[k] - .004);
     }
   }
+  const last = rows - 1.001, first = from * length / RINGS, widest = table.reduce((x, y) => Math.max(x, y));
   const read = (along, angle) => {
-    const i = clamp((along / length - from) * length / RINGS, 0, rows - 1.001), j = (angle / TAU * SECTORS + 2 * SECTORS) % SECTORS, i0 = Math.floor(i), j0 = Math.floor(j) % SECTORS, s = i - i0, t = j - Math.floor(j), j1 = (j0 + 1) % SECTORS;
-    return (1 - s) * ((1 - t) * table[i0 * SECTORS + j0] + t * table[i0 * SECTORS + j1]) + s * ((1 - t) * table[(i0 + 1) * SECTORS + j0] + t * table[(i0 + 1) * SECTORS + j1]);
+    let i = along / RINGS - first, j = angle / TAU * SECTORS;
+    i = i < 0 ? 0 : i > last ? last : i;
+    if (j < 0) j += SECTORS; else if (j >= SECTORS) j -= SECTORS;
+    const row = Math.floor(i), j0 = Math.floor(j), s = i - row, t = j - j0, a = row * SECTORS + (j0 === SECTORS ? 0 : j0), b = j0 >= SECTORS - 1 ? a - j0 % SECTORS : a + 1;
+    return (1 - s) * ((1 - t) * table[a] + t * table[b]) + s * ((1 - t) * table[a + SECTORS] + t * table[b + SECTORS]);
   };
   const out = new Vector3(), side = new Vector3();
   // Signed distance and normal, in the frame of the bone.
   const solid = (p, normal) => {
     out.copy(p).sub(start);
-    const along = out.dot(way), x = out.dot(u), y = out.dot(v), r = Math.hypot(x, y) || 1e-6, angle = Math.atan2(y, x), edge = read(along, angle);
-    out.copy(u).multiplyScalar(x / r).addScaledVector(v, y / r); if (r > edge + .012) { normal.copy(out); return r - edge; }
+    const along = out.dot(way), x = out.dot(u), y = out.dot(v), r = Math.sqrt(x * x + y * y) || 1e-6;
+    out.copy(u).multiplyScalar(x / r).addScaledVector(v, y / r);
+    // Far from the limb the way out is enough.
+    if (r > widest + .012) { normal.copy(out); return r - widest; }
+    const angle = Math.atan2(y, x), edge = read(along, angle);
+    if (r > edge + .012) { normal.copy(out); return r - edge; }
     side.copy(u).multiplyScalar(-y / r).addScaledVector(v, x / r);
     normal.copy(out).addScaledVector(side, -(read(along, angle + .09) - read(along, angle - .09)) / (.18 * Math.max(edge, .02))).addScaledVector(way, -(read(along + .008, angle) - read(along - .008, angle)) / .016);
     const steep = normal.length();
