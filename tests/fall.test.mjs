@@ -4,13 +4,14 @@ import { Bone, Object3D, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { planFootsteps } from 'parametric-human/solvers';
 import { evaluateFall, planFall, sampleFall } from 'parametric-human/solvers/fall';
+import { readObstacles } from 'parametric-human/solvers/obstacles';
 import { planBalanceRecovery } from 'parametric-human/solvers/recovery';
 import { places } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const human = assembleHuman(syntheticHuman()), { skeleton } = human, at = name => human.bones[name].getWorldPosition(new Vector3());
-const slope = .12, walks = { level: planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3 }), uphill: planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3, ground: { height: (x, z) => slope * z } }) };
-const falls = (force, walk = 'level') => { try { planBalanceRecovery({ skeleton, route: walks[walk], events: [{ type: 'push', at: 2.3, force }] }); } catch (error) { if (error.fall) return error.fall; throw error; } assert.fail('somebody caught it'); };
+const slope = .12, stairs = (x, z) => .17 * Math.max(0, Math.min(10, Math.floor((z - 1) / .29) + 1)), walks = { level: planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3 }), uphill: planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3, ground: { height: (x, z) => slope * z } }), stairs: planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, seed: 3, ground: { height: stairs } }) };
+const falls = (force, walk = 'level', more) => { try { planBalanceRecovery({ skeleton, route: walks[walk], events: [{ type: 'push', at: 2.3, force }], ...more }); } catch (error) { if (error.fall) return error.fall; throw error; } assert.fail('somebody caught it'); };
 const ways = { ahead: [{ x: 0, z: 800 }], back: [{ x: 100, z: -900 }], left: [{ x: 700, z: 0 }], right: [{ x: -750, z: 200 }], 'back on a slope': [{ x: 0, z: -900 }, 'uphill'] };
 const plans = Object.fromEntries(Object.entries(ways).map(([name, way]) => [name, planFall({ skeleton, fall: falls(...way) })]));
 
@@ -49,6 +50,21 @@ test('knees bend one way only', () => {
       const left = bone => { const i = skeleton.bones.indexOf(human.bones[bone]); return new Vector3(1, 0, 0).applyQuaternion(new Quaternion().setFromRotationMatrix(skeleton.boneInverses[i])).applyQuaternion(human.bones[bone].getWorldQuaternion(turned)); };
       const knee = bend('thigh_' + s, 'calf_' + s, 'foot_' + s).dot(left('thigh_' + s));
       assert.ok(knee > -.1, `${name}: the knee bends ahead by ${-knee} after ${t - p.from} s`);
+    }
+  }
+});
+
+// The faults: somebody who falls through a wall, or whom the wall of a stair throws up in the air.
+test('a wall stops a fall, and somebody who falls on stairs lies on them', () => {
+  const wall = .9, beside = planFall({ skeleton, fall: falls({ x: 900, z: 0 }, 'level', { obstacles: readObstacles([{ from: { x: wall, z: -3 }, to: { x: wall, z: 14 } }]) }) });
+  const above = planFall({ skeleton, fall: falls({ x: 700, z: 300 }, 'stairs') });
+  for (const [name, p] of Object.entries({ beside, above })) for (let t = p.from; t <= p.duration; t += 1 / 60) {
+    evaluateFall(skeleton, p, t); human.root.updateMatrixWorld(true);
+    for (const [bone, q] of Object.entries(places(human))) if (q.isVector3) {
+      if (p === beside) assert.ok(q.x < wall + .01, `${bone} is ${q.x - wall} m in the wall after ${t - p.from} s`);
+      const up = q.y - (p === above ? stairs(q.x, q.z) : 0);
+      assert.ok(up > -.04 && up < 2.1, `${name}: ${bone} is ${up} m above the floor after ${t - p.from} s`);
+      if (t > p.rest + 1) assert.ok(up < .75, `${name}: ${bone} stays ${up} m above the floor`);
     }
   }
 });

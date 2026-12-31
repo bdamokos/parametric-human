@@ -67,6 +67,20 @@ export function near(thing, p, from = p) {
   return { gap, out, at: plus(p, out, -gap), along: way };
 }
 
+// The way out for a point `[x, y, z]`, y above the floor, that is inside of something: how `deep` it is, and which way. Null for one that is free.
+// Whatever is lower than a person can be fallen over: what lies behind a low wall is free again.
+const THIN = .25;
+export function wayOut(room, [x, y, z], from) {
+  let found = null;
+  for (const thing of room) {
+    if (y >= thing.top) continue;
+    const { gap, out } = near(thing, [x, z], from), up = thing.top - y;
+    if (gap >= 0 || thing.shape === 'wall' && up < Infinity && -gap > THIN + thing.radius) continue;
+    if (Math.min(up, -gap) > (found?.deep ?? 0)) found = up < -gap ? { deep: up, normal: [0, 1, 0] } : { deep: -gap, normal: [out[0], 0, out[1]] };
+  }
+  return found;
+}
+
 // Where an ankle can be, as close as possible to `p`, with a shoe that points `ahead`. Null when there is no place within reach.
 export function clearFoot(room, p, ahead, from) {
   let at = p;

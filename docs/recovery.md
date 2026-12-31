@@ -93,9 +93,9 @@ function drawFall(seconds) { // the walk, the shove and the fall
 
 - `seed` gives other small differences between two people who fall alike.
 - `plan.from`, `plan.rest` and `plan.duration`: the seconds at which the body starts to go down, at which it has landed, and at which nothing moves any more.
-- `plan.touches`: what comes to the floor, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
+- `plan.touches`: what comes to the floor or against a wall, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
 
-`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too. A fall doesn't know the `obstacles` of the recovery, so leave a body's length free of walls and furniture around `fall.place`, and it lets nothing go that the hands carry. Nobody gets up again.
+`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. Nobody gets up again, and what the hands carried is yours to drop.
 
 ## The plan
 

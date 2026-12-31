@@ -75,7 +75,7 @@ function late(own, far, much) {
   return far > leaves ? 1 - leaves / far : 0;
 }
 
-// `floor(x, z, y)` gives { height, normal } below a point, `pairs` are [{ a, b, from, to, radius }], limbs that don't pass through each other:
+// `floor(point)` gives { deep, normal }, how far a point is inside of the floor and the way out, `pairs` are [{ a, b, from, to, radius }], limbs that don't pass through each other:
 // each a line from `from[k]` to `to[k]` in the body, and how far the two lines stay apart.
 export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81, rub = .6 }) {
   const touched = [];
@@ -104,9 +104,9 @@ export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81
     }
     if (floor) for (const b of bodies) for (const [k, point] of b.points.entries()) {
       let r = turn(b.q, point), at = add(b.p, r);
-      const { height, normal } = floor(at[0], at[2], at[1]), deep = (height - at[1]) * normal[1];
-      if (deep <= 0) continue;
-      const l = deep / ease(b, r, normal);
+      const { deep, normal } = floor(at), own = (b.inside ??= [])[k] ??= {}, share = late(own, Math.max(0, deep), EASES.parts * h);
+      if (!share) continue;
+      const l = share * deep / ease(b, r, normal);
       push(b, r, normal, l);
       // What rubs holds the point where it was, as long as it is pressed hard enough.
       r = turn(b.q, point); at = add(b.p, r);
