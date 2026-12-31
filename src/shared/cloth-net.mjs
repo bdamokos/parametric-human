@@ -338,11 +338,6 @@ function netWork() {
         }
       }
     }
-    // The kneecap sinks in between thigh and shin as the knee bends, so no skin is left right
-    // over the end of the thigh. Cloth would catch in that hole on its way over the knee.
-    function close(now) {
-      for (let k = (CAP + LONG) * ROUND; k < now.length - ROUND; k++) now[k + ROUND] ||= now[k];
-    }
     // The skin of thighs and shins with cloth right over it, a little way in from
     // the hem. It is not drawn there, and shows wherever the cloth has left it.
     // `skins` are its points, as many on each rod and where on that: along and round it.
@@ -426,7 +421,7 @@ function netWork() {
     const palms = [];
     return { rods, seat, skins, points, cover, skin, against, palms,
       // How thick the flesh is, once it is measured.
-      filled() { for (const rod of rods) { fill(rod.now); if (rod.leg && rod.from.startsWith('thigh')) close(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); } },
+      filled() { for (const rod of rods) { fill(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); } },
       begin() { for (const rod of rods) { rod.was.set(rod.is); rod.here.set(rod.is); rod.before.set(rod.now); rod.far = rod.now.reduce((m, r) => max(m, r), 0); } },
       // One pose, as plain numbers, and back again. The last one is then the one before.
       read: () => ({ is: Float64Array.from(rods.flatMap(({ is }) => [...is])), now: joined(rods.map(({ now }) => now)), spots: joined(skins.map(({ spots }) => spots)) }),

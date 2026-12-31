@@ -2,9 +2,9 @@
 // hips, thighs, shins and feet. Round each, and over both of its ends, the posed
 // skin, trousers and shoes give the radius. What follows from that is in cloth-net.mjs.
 import { Matrix4, Vector3 } from 'three';
-import { ALONG, ROUND, bodyOf, locate, spot } from '../shared/cloth-net.mjs';
+import { ALONG, CAP, LONG, ROUND, bodyOf, locate, spot } from '../shared/cloth-net.mjs';
 
-const { abs, min, floor } = Math;
+const { abs, max, min, floor } = Math;
 const RODS = [
   { from: 'thigh_r', to: 'thigh_l', reach: 1, of: /^(pelvis|spine_0[12])$/ },
   ...['l', 'r'].flatMap(s => [
@@ -20,6 +20,9 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false, 
   const rodOf = Int8Array.from(names, name => RODS.findIndex(({ of }) => of.test(name)));
   const core = bodyOf(RODS.map(({ leg, from }) => ({ leg, from })), seat), { rods } = core;
   RODS.forEach(({ from, to, reach }, k) => Object.assign(rods[k], { reach, a: bone(from), b: bone(to), side: -1 }));
+  // The thigh over each shin.
+  RODS.forEach(({ leg, from }, k) => { rods[k].above = leg && rods[RODS.findIndex(rod => rod.leg && rod.to === from)]; });
+  const lids = { l: new Float32Array(ALONG * ROUND), r: new Float32Array(ALONG * ROUND) };
   const palette = new Float32Array(16 * names.length), joint = new Matrix4();
   // Points of the skin, as whole as it was before clothes hid it, and of the shoes.
   const skins = [];
@@ -40,6 +43,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false, 
   }
   const o = new Vector3(), e = new Vector3(), x = new Vector3(), z = new Vector3();
   function measure() {
+    lids.l.fill(0); lids.r.fill(0);
     for (const rod of rods) {
       const { is } = rod;
       o.setFromMatrixPosition(rod.a.matrixWorld); e.setFromMatrixPosition(rod.b.matrixWorld).sub(o);
@@ -50,7 +54,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false, 
       is.set([o.x, o.y, o.z, length, e.x, e.y, e.z, x.x, x.y, x.z, z.x, z.y, z.z]);
       rod.now.fill(0);
     }
-    for (const { mesh, rod: { is, now }, count, ids, spots, shaped, p, joints, weights } of skins) {
+    for (const { mesh, rod: { is, now, above }, count, ids, spots, shaped, p, joints, weights } of skins) {
       const { attributes: { position }, userData: { fullPosition = position } } = mesh.geometry, skin = mesh.material.name === 'Human_skin';
       // The skin swells round a bent knee.
       if (skin || drawn) { const { array } = skin ? fullPosition : position; for (let i = 0; i < count; i++) for (let k = 3 * ids[i], a = 0; a < 3; a++) p[3 * i + a] = array[k + a] + (skin ? shaped[3 * i + a] : 0); }
@@ -72,8 +76,15 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false, 
           if (r > now[cell]) now[cell] = r;
         }
         spots[2 * i] = spot.s; spots[2 * i + 1] = spot.f;
+        // The kneecap sinks in between thigh and shin as the knee bends, and leaves the end of the
+        // thigh to the skin of the shin. Cloth would catch in that hole on its way over the knee.
+        if (!above || spot.s > CAP + 1.5) continue;
+        const far = locate(above.is, X + is[0] - above.is[0], Y + is[1] - above.is[1], Z + is[2] - above.is[2]);
+        if (spot.s < CAP + LONG + .5) continue;
+        for (let s = floor(spot.s + .3), S = min(ALONG - 1, floor(spot.s + .7)); s <= S; s++) for (let f = floor(spot.f + .3), F = floor(spot.f + .7); f <= F; f++) lids[above.leg][s * ROUND + f % ROUND] = max(lids[above.leg][s * ROUND + f % ROUND], far);
       }
     }
+    for (const { leg, above } of rods) if (above) lids[leg].forEach((r, k) => { above.now[k] ||= r; });
     core.filled();
   }
   // The skin of thighs and shins, which cloth may hide.
