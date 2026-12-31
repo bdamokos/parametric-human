@@ -8,6 +8,7 @@ Everyday life:
 - In [idle life](docs/life.md) and in a line, the weight mostly goes off a leg and comes back, and only one time in five stays on the other. `restlessness` 0.5 now gives the rate measured in long standing.
 - Crossed legs in a [supported lean](docs/solvers.md) stay clear of each other at a wall, a counter and a railing, in wide trousers and thick boots too.
 - The second palm lands on a pushed [door](docs/doors.md) without turning on the spot.
+- Somebody on [one knee at a shoelace](docs/floor-postures.md) has both hands on the bow of the front shoe.
 - Doors that stick, close against a seal or stand in the wind: give the [moment that you have measured](docs/doors.md#a-door-that-you-have-measured) in N·m, and see what it takes at the handle (`planDoorForce`: `moment`).
 
 Clothes and accessories:
@@ -16,6 +17,7 @@ Clothes and accessories:
 - Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
 - Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
 - The band of an open cardigan runs on from the chest to the skirt without a gap.
+- Trousers and tops lie closer to the hips beside a pregnant belly.
 - In a [crowd](docs/crowd.md), an open coat shows its lining where one looks in past the front, instead of a gap.
 
 Skin, faces and bodies:
@@ -28,6 +30,7 @@ Walking and movement:
 - Somebody with one stick takes [stairs and kerbs](docs/walking-aids.md#a-stick-on-stairs).
 - From the back, most young people [get up](docs/get-up.md#which-way) by sitting up and rising out of a crouch. `way` chooses it or the way over the knees.
 - In a [fall](docs/recovery.md) to a side, the arm catches the body and the head mostly stays off the floor.
+- With a pregnancy, the front foot of somebody on [one knee](docs/floor-postures.md) stands further out and turned out, and [steps](docs/walking.md) are 1.4 cm wider in place of 3 cm, as measured.
 - The [white cane](docs/solvers.md#walls-posts-and-rails) meets walls, posts, plinths and rails (`obstacle`): the tip stops there, the next sweep starts back from it, and the walker stops within reach of what is in the way.
 
 ## 0.3.5 (1 January 2027)

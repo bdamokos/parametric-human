@@ -47,9 +47,9 @@ A figure with a [`pregnancy`](../CONTRACT.md#assembling-a-human) walks slower, w
 | Hips from side to side | 4.6 to 6.0 cm | 4.0 to 5.2 cm |
 | Neck from side to side | 4.7 to 6.5 cm | 5.3 to 6.5 cm |
 | Speed | 1.47 to 1.28 m/s | 1.31 to 1.16 m/s |
-| Step width | 1.0 cm more | 3 cm more |
+| Step width | 1.0 cm more | 1.4 cm more |
 
-The measurements are those of [McCrory and others 2014](https://doi.org/10.1016/j.jbiomech.2014.07.009). [Gilleard 2013](https://doi.org/10.1186/1471-2393-13-71) followed women through the second half of pregnancy and also found wider steps and less turn of the pelvis.
+The measurements are those of [McCrory and others 2014](https://doi.org/10.1016/j.jbiomech.2014.07.009). [Gilleard 2013](https://doi.org/10.1186/1471-2393-13-71) followed women through the second half of pregnancy and found steps 1.2 cm wider in week 38 than in week 24, and less turn of the pelvis. At rest the feet stand 3.5 cm further apart. [Opala-Berdzik and others 2015](https://doi.org/10.1371/journal.pone.0124207) measured 2.2 cm.
 
 ## Raised heels
 
