@@ -312,6 +312,8 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       // Skin of the upper lid follows its margin, less towards the crease.
       const side = part.side[k] = across.inside(x);
       const above = part.above[k] = elevation(y, z) > middle ? 1 : 0;
+      // The bag under an old eye can face it too, but the lower lid does not reach that far.
+      if (!above && part.height[k] > .006) part.lining[k] = .03;
       part.follow[k] = above ? side * part.hold[k] * (1 - smoothstep(up, .12, .85)) : 0;
       part.back[k] = above ? up : elevation(y, z) - lerpAt(lower, u);
       if (above && !part.rear[k] && part === bound[0]) part.room[k] = ROOM * part.follow[k] * smoothstep(up, .02, .1);
