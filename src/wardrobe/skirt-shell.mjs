@@ -365,13 +365,20 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // Leave the upper thighs covered where they may cross the skirt in flexion.
   const floatOpening = opening - .15;
   let shoes;
-  const bare = bareLegs(body, (i, over) => {
+  // The skirt knows the corners the body had when it was cut. One that a finer knee adds
+  // between two of them shows with both.
+  const between = (i, of) => {
+    if (i < points.length / 3) return of(i);
+    const { sourceVertexCount, sourceEdges } = body.geometry.userData, [a, b] = sourceEdges[i - sourceVertexCount], shown = between(a, of);
+    return shown && shown === between(b, of) ? shown : 0;
+  };
+  const bare = bareLegs(body, (corner, over) => between(corner, i => {
     shoes ??= Math.max(-Infinity, ...figure.lod[level].filter(m => m.material.name === 'Garment_feet').map(m => highest(m.geometry.attributes.position.array)));
     // The front of the upper one of two crossed thighs stays under the cloth, and would
     // stand out behind the band.
     const side = Math.sign(points[3 * i]), above = side === over && points[3 * i + 2] > fit.hip.z ? .18 : .22;
     return depth(i) > fit.rise + fit.thigh - above && points[3 * i + 1] > shoes && !arm(i) ? side : 0;
-  }, i => depth(i) > floatOpening);
+  }), corner => between(corner, i => depth(i) > floatOpening));
   yield;
   motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), whole: draft.whole, bare });
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {
