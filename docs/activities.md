@@ -98,7 +98,7 @@ function rideOn(seconds) {
 | List | Each entry | What the rider does |
 | --- | --- | --- |
 | `standing` | `time`, `seconds` (default 4) | Rises out of the saddle and pushes down on the pedals. The bicycle swings from side to side under the body |
-| `turns` | `time`, `seconds` (default 2), `radius` in metres, positive to the right | Steers the other way for a moment, leans in, holds the bend and comes up again. In a steeper bend the pedals rest with the inner one up |
+| `turns` | `time`, `seconds` (default 2), `radius` in metres, positive to the right, `signal` (default `false`) | Steers the other way for a moment, leans in, holds the bend and comes up again. In a steeper bend the pedals rest with the inner one up. With `signal: true` the rider first looks over the shoulder and holds the arm on that side out. This starts 3.7 s before the bend, in the saddle and upright |
 | `stops` | `time` when the wheels stand still, `seconds` (at least 1.8), `side` of the foot that goes down (default `left`) | Pulls both brake levers with two fingers, slides forward off the saddle, puts the foot down, draws the other pedal back up and pushes off |
 
 A stop at time 0 starts the ride on one foot. A stop without `seconds` ends it there. Bends lean up to 24°, so a faster rider needs a wider one: at 4 m/s at least 3.7 m. A request that leaves no room to brake, or a bend that falls into a stop, throws a `RangeError` that says what is missing.

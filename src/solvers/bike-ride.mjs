@@ -8,6 +8,7 @@ import { EARTH_GRAVITY } from '../shared/gravity.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { checkTime, dimensions, hold, pair, setHips } from './activity-pose.mjs';
 import { fitBrake } from './bike-brake.mjs';
+import { armOut, fitSignal, lookBack, SIGNAL } from './bike-signal.mjs';
 import { planCycling } from './cycling.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
 import { face, legGeometry, poseLeg, rotation, setWorld, sides, X, Y, Z } from './locomotion-rig.mjs';
@@ -39,8 +40,8 @@ const standingFoot = phase => (-22 - 4 * Math.cos(phase) + 10 * Math.sin(phase))
 const FIST = { ride: .55, stand: .3, brake: .32, stop: .12 };
 const phaseOf = (side, angle) => angle + (side === 'left' ? 0 : Math.PI);
 
-// `standing` { time, seconds } out of the saddle, `turns` { time, seconds, radius }
-// with a positive radius to the right, `stops` { time, seconds, side }: the moment at
+// `standing` { time, seconds } out of the saddle, `turns` { time, seconds, radius, signal }
+// with a positive radius to the right and an arm held out before it, `stops` { time, seconds, side }: the moment at
 // which the wheels stand still, for how long, and the foot that goes down. A stop at
 // time 0 begins on one foot, and one without `seconds` ends the ride.
 export function planBikeRide(options) {
@@ -62,21 +63,26 @@ export function planBikeRide(options) {
   }
   // The lean into a bend comes first. Which way the front wheel has to point for it
   // follows from the balance of the rider, a little the other way at the start.
-  const high = 1.12 * L, bends = turns.map(({ time, seconds = 2, radius }) => {
+  const high = 1.12 * L, bends = turns.map(({ time, seconds = 2, radius, signal = false }) => {
     expectNumbers({ time, seconds, radius }, 'a turn');
     const fall = Math.atan(speed ** 2 / (gravity * radius)), into = Math.max(1, Math.sqrt(5.8 * Math.abs(fall) * high / (.09 * speed ** 2)));
     if (!(Math.abs(radius) >= 2.5) || Math.abs(fall) > 24 * degree) throw RangeError('This bend is too tight for this speed: expected a radius of at least 2.5 m and a lean of up to 24°');
     if (!(seconds >= into)) throw RangeError(`This bend needs at least ${into.toFixed(1)} s`);
+    if (signal && time < SIGNAL) throw RangeError(`A signal needs ${SIGNAL} s before the bend`);
     // The pedal on the inside comes up where it could touch the road.
-    return { time, seconds, into, fall, coast: Math.abs(fall) > 9 * degree, low: fall > 0 ? Math.PI : 0 };
+    return { time, seconds, into, fall, signal, side: fall > 0 ? 'right' : 'left', from: signal ? time - SIGNAL : time, coast: Math.abs(fall) > 9 * degree, low: fall > 0 ? Math.PI : 0 };
   });
   const falling = t => bends.reduce((sum, { time, seconds, into, fall }) => sum + fall * (ease((t - time) / into) - ease((t - time - seconds) / into)), 0);
   const pushing = t => bends.reduce((sum, { time, seconds, into, fall }) => sum + fall / into ** 2 * (bow((t - time) / into) - bow((t - time - seconds) / into)), 0);
   const busy = (from, to, what) => { for (const { brake, go } of plan.rest) if (from < go + speed / PULL + .5 && to > brake) throw RangeError(`${what} cannot fall into a stop or the way out of one. Possible: ` + [brake > 0 && `an end by ${brake.toFixed(1)} s`, go < Infinity && `a start after ${(go + speed / PULL + .5).toFixed(1)} s`].filter(Boolean).join(' or ')); };
-  for (const { time, seconds, into } of bends) busy(time, time + seconds + into, 'A bend');
+  for (const { from, time, seconds, into } of bends) busy(from, time + seconds + into, 'A bend');
   for (const { time, seconds = 4 } of standing) { expectNumbers({ time, seconds }, 'riding out of the saddle'); if (!(seconds >= 1)) throw RangeError('Expected at least 1 s out of the saddle'); busy(time, time + seconds + STAND.down, 'Riding out of the saddle'); }
   plan.up = t => standing.reduce((sum, { time, seconds = 4 }) => sum + ramp(t, time, time + STAND.up) * (1 - ramp(t, time + seconds, time + seconds + STAND.down)), 0);
   if (standing.length) for (let t = 0; t < duration; t += .05) if (plan.up(t) > 1.001) throw RangeError('Two stretches out of the saddle overlap');
+
+  // One hand holds the bar while the other one shows the way: only in the saddle and upright.
+  plan.signals = bends.filter(b => b.signal);
+  for (const { from, time } of plan.signals) if (standing.some(s => s.time < time && s.time + (s.seconds ?? 4) + STAND.down > from) || bends.some(b => b.time < time && b.time + b.seconds + b.into > from)) throw RangeError(`A signal takes the ${SIGNAL} s before its bend, in the saddle and upright`);
 
   // Where the cranks stop, and until when: through a bend, and while the bicycle stands.
   const coasts = [...bends.filter(b => b.coast).map(({ time, seconds, into, low }) => ({ from: Math.max(0, time - .8), by: time + into, to: time + seconds + .4 * into, low })),
@@ -143,6 +149,7 @@ export function planBikeRide(options) {
   }
   for (const r of plan.rest) r.low = lowering(plan, r);
   if (plan.rest.length) plan.brakes = pair(side => fitBrake(rig, side, base.fits[side], [FIST.brake, FIST.stop]));
+  plan.signal = pair(side => plan.signals.some(s => s.side === side) && fitSignal(rig, side, base.fits[side]));
   return plan;
 }
 
@@ -232,7 +239,8 @@ export function evaluateBikeRide(skeleton, plan, seconds) {
   const pelvis = setHips(rig, center, turn);
   // The chest stays over the hips, and the head level, looking where the way goes.
   const glance = rest && rest.go - rest.at > 2.6 ? Math.sin(TAU * ramp(t, rest.at + .5, Math.min(rest.go - .5, rest.at + 4))) * 24 * degree * -k : 0;
-  setTrunk(rig, body.q, turn, { lean, look: mix(.24 * lean, 0, fore), roll: -.3 * list, gaze: clamp(1.5 * fall, -.5, .5) + glance, level: -.65 * fall });
+  const showing = plan.signals.find(s => t > s.from && t < s.time);
+  setTrunk(rig, body.q, turn, { lean, look: mix(.24 * lean, 0, fore), roll: -.3 * list, gaze: clamp(1.5 * fall, -.5, .5) + glance + (showing ? lookBack(t, showing) : 0), level: -.65 * fall });
   const pedals = {}, feet = {}, hands = {}, pedalPitch = {};
   let down = 0;
   for (const side of sides) {
@@ -249,7 +257,10 @@ export function evaluateBikeRide(skeleton, plan, seconds) {
   for (const side of sides) {
     const grip = cycle.at(steered(joints, bike.grips[side], steer)), pole = grip.clone().add(v(sign(side) * .17, -.08, -.4).applyQuaternion(body.q));
     const { values, lever } = plan.brakes?.[side].at(braking, fore) ?? { values: plan.fits[side].values, lever: 0 };
-    hands[side] = hold(rig, side, { ...plan.fits[side], values }, grip, bar.clone().multiply(rotation(X, mix(mix(mix(FIST.ride, FIST.stand, up), FIST.brake, braking), FIST.stop, fore))), pole);
+    const fist = { center: grip, turn: bar.clone().multiply(rotation(X, mix(mix(mix(FIST.ride, FIST.stand, up), FIST.brake, braking), FIST.stop, fore))), pole, values };
+    const out = showing?.side === side ? armOut(t, showing) : 0;
+    if (out) Object.assign(fist, plan.signal[side](out, fist, rig[side].arm.b.getWorldPosition(v()), body.q));
+    hands[side] = hold(rig, side, { ...plan.fits[side], values: fist.values, contacts: out ? [] : plan.fits[side].contacts }, fist.center, fist.turn, fist.pole);
     brake = lever;
   }
   rig.pelvis.b.updateWorldMatrix(true, true);
