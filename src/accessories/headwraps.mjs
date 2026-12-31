@@ -319,7 +319,9 @@ function pleats(grid, fit, chin, top, join, around) {
 function* hijab(context) {
   const { figure, local, surfaces, options: { color = '#527b80', style = 'draped', trim = new Color(color).multiplyScalar(.72) } } = context;
   if (!['draped', 'tucked'].includes(style)) throw new RangeError('Expected a draped or tucked hijab');
-  const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted'), tucked = style === 'tucked';
+  // A cape stands off the chest over the arms and the lap, so no end of the scarf lies there.
+  const caped = figure.recipe.wardrobe?.some(p => (p.id ?? p) === 'wheelchair_cape');
+  const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted'), tucked = caped || style === 'tucked';
   const skin = surfaces.filter(s => s.material === 'Human_skin'), eye = local('eye_l'), neck = local('neck_01');
   const glasses = figure.recipe.accessories.some(p => eyewear.some(e => e.id === (p.id ?? p)));
   const around = fine ? 96 : 60, top = fine ? 22 : 14, face = fine ? 40 : 26, rows = fine ? 36 : 23;

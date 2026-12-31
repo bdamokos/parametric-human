@@ -10,6 +10,7 @@ import { walking } from 'parametric-human/export/formats';
 import { createAid, moveAid } from 'parametric-human/props/aids';
 import { evaluatePropel, planPropel, planSitting, planStanding } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+import { registerHeadwraps } from 'parametric-human/accessories/headwear';
 import { registerWorld, world } from 'parametric-human/wardrobe/world';
 import { patternPoint } from '../src/shared/body-rounds.mjs';
 import { bareSkin } from './support/clearance.mjs';
@@ -189,6 +190,22 @@ test('a sari with its end tucked in leaves room for the back of a chair', on, as
 });
 
 // Cloth solved anew in every pose may fall into another fold each time, which flickers.
+// An end that lies on the chest goes with the trunk, and the cape comes through it as soon
+// as the hands or the knees lift the front.
+test('a hijab ends at the neckline of the cape', on, async () => {
+  registerHeadwraps();
+  for (const family of ['female', 'male']) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: outfits.cape, accessories: [{ id: 'hijab', style: 'draped' }] });
+    human.root.updateMatrixWorld(true);
+    const box = new Box3(), scarf = human.lod[0].filter(m => /^Accessory_hijab_/.test(m.material.name));
+    assert.ok(scarf.length, 'the hijab is worn');
+    for (const mesh of scarf) box.expandByObject(mesh, true);
+    const neck = patternPoint(human, 'neck_01').y;
+    assert.ok(box.min.y > neck - .09, `${family}: the scarf reaches ${Math.round(1000 * (neck - box.min.y))} mm below the neck`);
+    human.dispose();
+  }
+});
+
 test('loose cloth moves evenly from one frame of a walk to the next', on, async () => {
   const base = await loadHuman(join(folder, 'female_base.glb'));
   for (const outfit of ['abaya', 'kimono', 'sari', 'cape']) {
