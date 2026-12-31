@@ -7,6 +7,7 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { poseShading } from './cloth-shading.mjs';
 import { finish, incomplete } from './pose-grid.mjs';
+import { pregnancyAmounts, pregnancyOf } from './pregnancy.mjs';
 import { apart, coatSide, lapDrawn, lapShapes, lapShare, lapTaut, lapTucked, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -1645,7 +1646,9 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
   // Who slouches lies on the hem at the back. No slack is pushed out behind them.
   const rear = lapWeights((_, back) => coated ? 0 : smoothstep(back, 0, .06)), slouch = () => smoothstep(matrices[12 * carriers[0] + 7], .7, .88);
   // Over crossed legs the hem lies further up, on the thigh and not in the crease.
-  const [slack, higher] = [0, .1].map(up => lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up))));
+  // A belly in pregnancy hangs before that crease, and the hem comes down with it.
+  const lower = .09 * (pregnancyAmounts(pregnancyOf(skeleton))?.belly ?? 0);
+  const [slack, higher] = [0, .1].map(up => lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up + lower))));
   // A deep forward bend traps the buttoned front in the crease above
   // the thighs. Carry the tuck farther down around the sides where a
   // long coat has room to fall beside the legs.

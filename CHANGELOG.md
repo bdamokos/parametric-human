@@ -20,6 +20,8 @@ Walking and movement:
 - People who walk, run or stand [catch a trip, a slip or a shove](docs/recovery.md) from any side, on stairs, slopes and kerbs and with a load (`planBalanceRecovery`). One search finds where the next feet land, and hands go to a wall, a table or a rail close by (`obstacles`).
 - What nobody could catch is told as a fall, with its place and speed (`error.fall`), and `planFall` shows it: the knees give, the hands go to the floor, the head turns aside, and the body comes down and lies still (`parametric-human/solvers/fall`). Who is thrown down in a vehicle is told that such falls are not covered.
 - Somebody who has fallen or lies on the floor [gets up](docs/get-up.md): over a side, on the hands and knees, one foot ahead, a hand on that knee and to a stand, away from walls, at the pace of their age, and walks on from there (`planGetUp`, `evaluateGetUp`, `parametric-human/solvers/get-up`).
+- Crouching, stooping and kneeling with a pregnancy: the feet stand wider, the knees go beside the belly and the trunk bends less. Before, both thighs went through the belly.
+- A pregnant walker sways further from side to side, as measured, and no longer swings the legs further than without a pregnancy.
 
 Clothes and accessories:
 
@@ -43,6 +45,7 @@ Clothes and accessories:
 - The strap of a badge lies hidden under the collar of a lab coat, a ribbon collar lies on the neck instead of standing off it, and the strap of a backpack hangs straight at the hand that holds it.
 - The ends of a scarf swing on the full figure that takes the place of a double in a [crowd](docs/crowd.md#walk-up-to-somebody).
 - Under an open coat the shirt reaches up to the edges of the fronts when seen from the side. A dark strip of lining showed there.
+- The hem of a top stays beneath a pregnant belly in a crouch or a kneel. Before, it came out through the front, inside out.
 
 Skin, faces and bodies:
 
