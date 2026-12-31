@@ -3,16 +3,18 @@
 // standing collar that is drafted on the measured neck.
 import { MathUtils, Vector3 } from 'three';
 import { library as standard } from '../library/default.mjs';
-import { drapes, wornLevels } from '../shared/cloth.mjs';
+import { drapes, motionPanels, wornLevels } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
+import { wearsSkirt } from '../shared/lap-cloth.mjs';
 import { holdCollar, standingCollar } from './band-collar.mjs';
 import { buttonBand } from './button-band.mjs';
 import { details, shade } from './coat-details.mjs';
 import { tails } from './coat-tails.mjs';
 import { pantsPattern } from './pants.mjs';
-import { includePatterns } from './patterns.mjs';
+import { coversTop, hasCoat, includePatterns } from './patterns.mjs';
 import { opening } from './shirt-collars.mjs';
 import { skirt } from './skirt.mjs';
+import { skirtBelow } from './under-coat.mjs';
 import { upper } from './upper.mjs';
 
 const { PI, sin } = Math;
@@ -68,7 +70,7 @@ const thobe = skirt({
   },
 });
 
-const kurta = upper({
+const tunic = {
   color: '#7c93a0', trim: '#e6dcc4', weave: 'linen', long: true, sleeve: .94, ease: .017, neck: -.004, collared: true, whole: true,
   extend: tails('kurta', {
     pattern: { drop: .86, ease: .006, softness: .74, bias: .42, thin: true, facing: .03, vents: [-1.70, 1.70].map(a => ({ a, start: .52, width: .040 })) },
@@ -78,7 +80,17 @@ const kurta = upper({
     standingCollar(ctx, { height: .030, throat: .018, dye: ctx.main, edge: ctx.trim });
     placket(ctx, { length: .215, count: 4, width: .027, dye: ctx.main, edge: ctx.trim });
   },
-});
+};
+const whole = upper(tunic);
+// Under a closed coat the bodice reads its options and makes nothing. The skirt hangs out below,
+// unless there is another skirt to hang over.
+const kurta = { ...whole, install: Object.assign(function* (context) {
+  const { figure, recipe } = context;
+  let worn = yield* whole.install(context);
+  if (coversTop(recipe) && !wearsSkirt(recipe)) worn = yield* skirtBelow(tunic, context);
+  if (hasCoat(recipe)) for (const { kind, mesh, data } of motionPanels(figure)) if (kind === 'tails' && mesh.material.name === 'Garment_top') data.tunic = true;
+  return worn;
+}, { dye: whole.install.dye }) };
 
 const shalwar = pantsPattern({
   style: 'shalwar', weave: 'linen', color: '#e9e2d2', trim: '#cfc4ab', elastic: true,

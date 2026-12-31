@@ -38,6 +38,8 @@ const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin'
 // A bare lap has skin on it, or tights, which stand a little off that.
 const isBare = mesh => isSkin(mesh) || isGarment(mesh) && mesh.material.name.startsWith('Garment_legwear_');
 const slotOf = mesh => mesh.material.name.slice(8);
+// What lies on the lap by itself under a coat: a skirt, or the lower part of a tunic.
+const onLap = ({ kind, data }) => kind === 'skirt' || data.tunic;
 
 // The corners of the triangles. A garment without an index repeats them, so
 // use the first stitch in each place of the pattern.
@@ -608,13 +610,14 @@ function fullness(cloth, cols) {
   return Math.max(1.02, ratios[ratios.length >> 1] ?? 1);
 }
 
-function* contact(figure, level, panels, cut, closed, { skirt, above, fine, beneath } = {}) {
+function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fine, beneath } = {}) {
   const undone = closed && !closed.fastened;
   const { skeleton, bones } = figure;
-  const garments = figure.lod[level].filter(m => isGarment(m) && !m.userData.behind);
+  // A tunic under a coat lies on the legs as if there were none.
+  const garments = figure.lod[level].filter(m => isGarment(m) && !m.userData.behind && !(tunic && slotOf(m) === 'outerwear'));
   // The shirt in the opening of a coat stays tucked in on the body, and only
   // gives way with the coat over a lap.
-  const shirts = new Set(panels.flatMap(({ kind, data }) => kind === 'lapels' ? data.layers : []));
+  const shirts = new Set(panels.flatMap(({ kind, data }) => kind === 'lapels' && !tunic ? data.layers : []));
   const coated = garments.some(m => slotOf(m) === 'outerwear'), outside = coated ? 'outerwear' : 'top';
   const top = skirt ? [skirt.mesh] : garments.filter(m => slotOf(m) === outside && !shirts.has(m));
   const inner = skirt ? [] : garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
@@ -652,7 +655,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
   const from = new Float64Array(3 * size), facing = new Float64Array(3 * size), knots = new Float64Array(21 * size);
   const free = Float64Array.from({ length: size }, (_, j) => (1 - smoothstep(pattern[3 * j + 1] - belt, ...fade)) * (1 - (tuckedIn?.(...pattern.subarray(3 * j, 3 * j + 3)) ?? 0)));
   // A skirt beneath a coat gives way to the legs, so those carry both.
-  const worn = inner.filter(m => !panels.some(p => p.kind === 'skirt' && p.mesh === m));
+  const worn = inner.filter(m => !panels.some(p => onLap(p) && p.mesh === m));
   const beneathSkirt = !skirt && inner.length > worn.length;
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
@@ -1726,7 +1729,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
       // The light on a skirt as it lies. One that hangs from both legs at rest
       // keeps the shading it was cut with.
       shade() {
-        const share = smoothstep(sitting(), -.998, -.985);
+        const share = skirt && smoothstep(sitting(), -.998, -.985);
         if (!share) return;
         light ??= poseShading(skirt.mesh, skirt.data.cloth);
         light.on(toFigure.copy(figure.root.matrixWorld).invert(), share);
@@ -1773,14 +1776,14 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine, bene
 // A level is settled once in each pose, when it is shown or read.
 export function layerContact(figure, panels, nets = {}, cut = new Map(), swinging = false) {
   const states = {}, settled = [];
-  const skirtOn = level => panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
+  const skirtOn = level => panels.find(p => onLap(p) && figure.lod[level].includes(p.mesh));
   const beneath = level => () => nets[level + '-lap']?.lap;
   function* casting(level) {
     if (level in nets) return;
     if (level) yield* casting(0);
     nets[level] = yield* contact(figure, level, panels, cut, undefined, { fine: nets[0], beneath: beneath(level) });
     const skirt = skirtOn(level);
-    if (skirt) nets[level + '-lap'] = yield* contact(figure, level, panels, cut, undefined, { skirt, above: nets[level], fine: nets['0-lap'] });
+    if (skirt) nets[level + '-lap'] = yield* contact(figure, level, panels, cut, undefined, { [skirt.kind === 'skirt' ? 'skirt' : 'tunic']: skirt, above: nets[level], fine: nets['0-lap'] });
   }
   const cast = level => finish(casting(level));
   const each = visit => { for (const state of Object.values(states)) if (state) visit(state); };

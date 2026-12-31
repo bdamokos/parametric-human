@@ -34,7 +34,7 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 | Evening wear | `bottom` | `dinner_trousers` |
 | Evening wear | `feet` | `oxford_shoes`, `evening_pump` |
 
-Fastened outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
+Fastened outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress and the lower part of a `kurta`. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
 
 The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The fitted blazer has a single waist button, a high-hip hem and one rear vent. The [straight cut](#fitted-or-straight) has a longer skirt and paired vents.
 
