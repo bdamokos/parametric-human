@@ -6,6 +6,7 @@
 // alone.
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
+import { motionPanels } from '../../shared/cloth.mjs';
 import { armTest } from '../patterns.mjs';
 
 const ball = 1 / (2 * .03), blur = .0025, slots = 4, folded = .003;
@@ -52,6 +53,9 @@ export function comeToRest(figure, garment, belt) {
   };
   // Without trousers it lies on the skin. The hands of the base are as low as the hem, and carry none of it.
   const onArm = trousers === skin ? armTest(figure, skin) : () => false;
+  // A drawstring is finer than the net of nodes, so it counts as thicker than it is.
+  const cords = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh === trousers ? data : []);
+  const proud = i => cords.some(({ start, sides, rings }) => i >= start && i < start + sides * rings) ? .005 : 0;
   // Hanging sleeves reach as low as the hem.
   const sleeve = i => arm({ skinIndex, skinWeight }, i, '') >= .2;
   // A bent trunk lets cloth from above the belt slide down over the trousers.
@@ -89,6 +93,7 @@ export function comeToRest(figure, garment, belt) {
     gap: .0045,
     facing: .35,
     depth: [.05, .21],
+    proud,
     cell: .06,
     // On a lap the cloth spans the gap between the thighs.
     span: 1 / (2 * .09),
@@ -277,7 +282,7 @@ function tail({ mesh, rest }, bones, under, onArm, belt, middle, sides) {
   };
 }
 
-function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, span, grain = .02, facing: least, beneath, hold, turn }) {
+function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, span, proud = () => 0, grain = .02, facing: least, beneath, hold, turn }) {
   // Cloth further in than the depth is taken out only part of the way. Where
   // the way out turns, it goes through a thigh and is longer.
   const [short, long] = depth, deepest = long + .02;
@@ -300,7 +305,7 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
     best.forEach(([, k], j) => { around.push(k); share.push(w[j] / sum); });
   }
   const pose = (m, x, y, z, a) => m[a] * x + m[3 + a] * y + m[6 + a] * z;
-  const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count);
+  const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count), more = Float32Array.from(taken, proud);
   // What lies beneath, in the pose, sorted into a box of cubes just large enough.
   const side = 32, most = side ** 3, start = new Int32Array(most + 1), next = new Int32Array(most), sorted = new Int32Array(count), bucket = new Int32Array(count), visited = new Int32Array(most), low = new Float64Array(3), dims = new Int32Array(3), high = new Float64Array(3);
   const cube = (v, a) => Math.floor((v - low[a]) / cell);
@@ -315,6 +320,7 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
       for (let a = 0; a < 3; a++) {
         points[3 * k + a] = pose(m, p[q], p[q + 1], p[q + 2], a) + m[9 + a];
         normals[3 * k + a] = pose(m, n[q], n[q + 1], n[q + 2], a);
+        points[3 * k + a] += more[k] * normals[3 * k + a];
       }
       for (let a = 0; a < 3; a++) {
         low[a] = Math.min(low[a], points[3 * k + a]);
