@@ -5,6 +5,7 @@ import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { acceptsFigureObject, faces } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
+import { bendOf } from './open-bend.mjs';
 import { buildOpenShoe } from './open-geometry.mjs';
 import { shortHemSkin } from './open-hem.mjs';
 import { contours, measureLast, sampleSkin, skinFit, unit } from './open-last.mjs';
@@ -71,11 +72,11 @@ function supportOf(model, q, entire) {
   return low;
 }
 
-function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle, gravity, seat = shoe.bed.seat, flex = 0, cover }) {
+function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle, gravity, bend, cover }) {
   const drawn = shoe.drawn;
   if (!points && drawn && !drawn.live && drawn.fasten === fasten && drawn.worn === worn && drawn.entry === entry &&
-      drawn.bed === shoe.bed && drawn.flex === flex && drawn.buckle === buckle && drawn.gravity.equals(gravity)) return;
-  const { model, last, bed, soleHeight, heelHeight } = shoe;
+      drawn.bed === shoe.bed && drawn.flex === bend?.angle && drawn.buckle === buckle && drawn.gravity.equals(gravity)) return;
+  const { model, last, bed, soleHeight, heelHeight } = shoe, { seat } = bed;
   if (shoe.rest?.bed !== bed) {
     const points = last.points.map(p => p.clone().sub(last.joint)
       .applyAxisAngle(X, bed.angle * (1 - smoothstep(p.z, last.ball - .017, last.ball + .016)))
@@ -114,18 +115,23 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
     z: last.toePost.z + toe.z - last.points[last.webIndex].z,
   } : undefined;
   const toeEnd = live ? Math.max(...live.filter(p => p.y < soleHeight + .039 * last.scale).map(p => p.z)) : last.length;
-  model.update({ soleHeight, heelHeight, seat, flex, section, clearance, rear, ankle, web, webHeight: fit.webHeight, toeSlot, toePath, fasten, worn, tip, toeEnd, entry, buckle, gravity });
-  shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, flex, buckle, gravity };
+  model.update({ soleHeight, heelHeight, seat, bend, section, clearance, rear, ankle, web, webHeight: fit.webHeight, toeSlot, toePath, fasten, worn, tip, toeEnd, entry, buckle, gravity });
+  shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, flex: bend?.angle, buckle, gravity };
 }
 
 function renderFitted(frame, points, ankle, gravity) {
-  const { shoe, origin, q, fasten, contact } = frame, inverse = q.clone().invert();
+  const { shoe, origin, q, fasten, contact, bend } = frame, inverse = q.clone().invert();
+  // Uppers are fitted to the foot as it would be in a straight shoe.
+  const straight = (points, fore) => points.map((point, i) => {
+    const p = point.clone().sub(origin).applyQuaternion(inverse);
+    return bend && fore[i] ? bend.off(p) : p;
+  });
   const worn = frame.conformity ?? contact;
-  const local = worn > .63 ? points.map(point => point.clone().sub(origin).applyQuaternion(inverse)) : null;
-  const cover = local && shoe.last.cover && sampleSkin(shoe.last.cover).map(p => p.sub(origin).applyQuaternion(inverse));
+  const local = worn > .63 ? straight(points, shoe.last.fore) : null;
+  const cover = local && shoe.last.cover && straight(sampleSkin(shoe.last.cover), shoe.last.cover.fore);
   const ankleY = ankle.clone().sub(origin).applyQuaternion(inverse).y;
   render(shoe, local, { fasten, worn, ankleY, cover, tip: frame.tip, entry: frame.entry,
-    buckle: frame.prop?.buckle, seat: frame.seat, flex: frame.flex, gravity });
+    buckle: frame.prop?.buckle, bend, gravity });
 }
 
 const down = new Vector3(0, -1, 0);
@@ -146,19 +152,31 @@ function blendContact(from, to, weight) {
   };
 }
 
+// Open shoes are no stiffer than this, in radians.
+const MOST = .95;
+// How far the toes of a pose are bent back.
+function bentBack({ foot, toe }) {
+  const { x, w } = foot.clone().invert().multiply(toe);
+  return -2 * Math.atan2(w < 0 ? -x : x, Math.abs(w));
+}
+
 const toeGap = .00035;
-function bedHeight(seat, position, q) {
+function bedHeight({ shoe: { bed: { seat } }, origin, q, bend }) {
   const toShoe = q.clone().invert(), p = v();
   return skin => {
-    p.copy(skin).sub(position).applyQuaternion(toShoe);
+    p.copy(skin).sub(origin).applyQuaternion(toShoe);
+    bend?.off(p);
     return p.y - seat(p.z);
   };
 }
-function supportedBed({ shoe, origin, q, flex, seat = shoe.bed.seat }, previous) {
+function supportedBed({ shoe, origin, q, bend }, previous) {
+  const { seat } = shoe.bed, flex = bend?.angle;
   if (previous?.profile === shoe.bed && previous.flex === flex && previous.origin.equals(origin) && previous.q.equals(q)) return previous;
   const { cut, start, end } = shoe.model.plan;
-  const inverse = q.clone().invert(), up = Y.clone().applyQuaternion(inverse), local = v();
-  const lowest = seat(shoe.last.ball) + toeGap, highest = Math.max(seat(start), seat(end)) + toeGap;
+  const inverse = q.clone().invert(), up = Y.clone().applyQuaternion(inverse), local = v(), spot = v();
+  const lowest = seat(shoe.last.ball) + toeGap, tip = v().set(0, seat(end), end);
+  bend?.on(tip);
+  const highest = Math.max(seat(start), tip.y) + toeGap;
   function inside(x, z) {
     if (z < start || z > end) return false;
     const { x: centre, r } = cut(z);
@@ -172,21 +190,27 @@ function supportedBed({ shoe, origin, q, flex, seat = shoe.bed.seat }, previous)
     height(x, z) {
       if (up.y < .3) return -Infinity;
       local.set(x - origin.x, 0, z - origin.z).applyQuaternion(inverse);
-      // Intersect a world vertical with the shoe's sloping or flexed bed.
+      // Intersect a world vertical with the shoe's sloping or bent bed.
       let rise = (seat(local.z) + toeGap - local.y) / up.y;
-      if (Math.abs(up.z) > 1e-6) {
+      const at = rise => {
+        spot.copy(local).addScaledVector(up, rise);
+        return bend?.off(spot) ?? spot;
+      };
+      if (bend || Math.abs(up.z) > 1e-6) {
         let low = (lowest - local.y) / up.y, high = (highest - local.y) / up.y;
         for (let i = 0; i < 14; i++) {
           rise = (low + high) / 2;
-          const z = MathUtils.clamp(local.z + up.z * rise, start, end);
-          if (local.y + up.y * rise < seat(z) + toeGap) low = rise;
+          const { y, z } = at(rise);
+          if (y < seat(MathUtils.clamp(z, start, end)) + toeGap) low = rise;
           else high = rise;
         }
       }
-      return inside(local.x + up.x * rise, local.z + up.z * rise) ? origin.y + rise : -Infinity;
+      const { x: aside, z: ahead } = at(rise);
+      return inside(aside, ahead) ? origin.y + rise : -Infinity;
     },
     gap(point) {
       local.copy(point).sub(origin).applyQuaternion(inverse);
+      bend?.off(local);
       return inside(local.x, local.z) ? local.y - seat(local.z) : Infinity;
     },
   };
@@ -546,20 +570,16 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         const origin = landing?.at?.clone() ?? originOf(last, leg);
         const pivot = last.joint.clone();
         if (!landing?.at) origin.add(pivot.clone().applyQuaternion(leg.foot)).sub(pivot.applyQuaternion(q));
-        // The pad of a foam sole bends with the toes through push-off.
-        // Keep front contact tied to the same bent profile as the mesh.
-        const flex = shoe.style === 'flip_flop' ? Math.min(.17, .26 * Math.max(0, gait?.toeBend ?? 0)) : 0;
-        const rise = Math.tan(flex);
-        const seat = flex ? z => {
-          const ahead = Math.max(0, z - last.ball);
-          return shoe.bed.seat(z) + rise * ahead * smoothstep(ahead, 0, .027 * last.scale);
-        } : shoe.bed.seat;
-        shoe.model.updateSole({ seat, flex, soleHeight: shoe.soleHeight, heelHeight: shoe.heelHeight });
+        // The sole bends at the ball as far as the toes do, and stays flat on the floor in front of it. As the heel goes
+        // up the ball rolls over the thickness of the sole, not over the skin.
+        const flex = landing ? 0 : MathUtils.clamp(bentBack(leg) - tip, 0, MOST), { seat } = shoe.bed, bend = bendOf(last, seat, flex);
+        origin.addScaledVector(v().set(0, 0, 1).applyQuaternion(leg.heading), -seat(last.ball) * Math.sin(flex));
+        shoe.model.updateSole({ seat, bend, soleHeight: shoe.soleHeight, heelHeight: shoe.heelHeight });
         const low = supportOf(shoe.model, q, false), bottom = Number.isFinite(low) ? low : footprint(last, q);
         const ground = landing?.floor ?? floor;
         origin.y = planted ? ground - bottom : Math.max(ground - bottom, origin.y);
         target = seated(last, shoe.bed, origin, q, tip, slide, Number(planted), flex);
-        frame = { shoe, origin, q, contact: 1, fasten: shoe.fasten, floor: ground, tip, flex, seat };
+        frame = { shoe, origin, q, contact: 1, fasten: shoe.fasten, floor: ground, tip, bend };
       } else if (landing?.ankle) target.ankle = landing.ankle.clone();
       targets[side] = target;
       frames[side] = frame;
@@ -614,7 +634,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         const points = sampleSkin(last);
         const least = Math.min(...points.map(p => p.y)) - (frame?.floor ?? floor);
         if (frame?.transferPosture) {
-          const height = bedHeight(frame.seat ?? frame.shoe.bed.seat, frame.origin, frame.q);
+          const height = bedHeight(frame);
           const gap = Math.min(...points.map(height));
           const up = Y.clone().applyQuaternion(frame.q);
           const correction = up.multiplyScalar((toeGap - gap) * frame.contact);
@@ -627,7 +647,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         }
         let lift = (frame || !target.support ? Math.max(0, -least) : -least);
         if (frame?.contact > 0) {
-          const footHeight = refitted && beds[side] ? beds[side].gap : bedHeight(frame.seat ?? frame.shoe.bed.seat, frame.origin, frame.q);
+          const footHeight = refitted && beds[side] ? beds[side].gap : bedHeight(frame);
           const gap = Math.min(...points.map(footHeight));
           const vertical = Math.max(.3, Y.clone().applyQuaternion(frame.q).y);
           lift = Math.max(lift, (toeGap - gap) / vertical * frame.contact);

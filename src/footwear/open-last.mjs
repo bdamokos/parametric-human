@@ -119,14 +119,16 @@ export function measureLast(figure, side, scale) {
     if (a != null && b != null && c != null) triangles.push([a, b, c]);
   }
   const knit = figure.lod[0].find(m => m.material.name?.startsWith('Garment_legwear_'));
-  const cover = knit && footCover(knit, s, scale, origin.y + ankle.y);
-  return { mesh, cover, side, scale, ids, points, outline, length, origin, ankle, ball: ball.z, joint: ball, heelX: 0,
+  const cover = knit && footCover(knit, s, scale, origin.y + ankle.y, origin.z + ball.z);
+  // Skin and knit that toes can carry along when they bend.
+  const fore = points.map(({ z }) => z > ball.z - .045 * scale);
+  return { mesh, cover, fore, side, scale, ids, points, outline, length, origin, ankle, ball: ball.z, joint: ball, heelX: 0,
     heelContact: Number.isFinite(heelContact) ? heelContact : .09 * length, toePost, toeTip, webIndex, triangles };
 }
 
 // Clothing supports the upper. Keep it separate from the bare last, whose
 // pads stand on the sole and whose toe web locates the flip-flop post.
-function footCover(mesh, sign, scale, height) {
+function footCover(mesh, sign, scale, height, ball) {
   const { attributes: { position }, index } = mesh.geometry;
   const ids = [], triangles = [], order = new Int32Array(position.count).fill(-1);
   let foot = false;
@@ -140,7 +142,7 @@ function footCover(mesh, sign, scale, height) {
     const a = order[index.getX(i)], b = order[index.getX(i + 1)], c = order[index.getX(i + 2)];
     if (a >= 0 && b >= 0 && c >= 0) triangles.push([a, b, c]);
   }
-  return { mesh, ids, triangles };
+  return { mesh, ids, triangles, fore: ids.map(i => position.getZ(i) * scale > ball - .045 * scale) };
 }
 
 // Intersect the live skin triangles with the strip's cutting plane.
