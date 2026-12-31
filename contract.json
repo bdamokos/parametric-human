@@ -2164,6 +2164,14 @@
       "planBikeRide",
       "evaluateBikeRide"
     ],
+    "./solvers/bike-mount": [
+      "planBikeMount",
+      "evaluateBikeMount"
+    ],
+    "./solvers/bike-walk": [
+      "planBikeWalk",
+      "evaluateBikeWalk"
+    ],
     "./solvers/dog-walk": [
       "planDogWalk",
       "evaluateDogWalk"

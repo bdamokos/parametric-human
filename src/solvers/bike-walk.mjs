@@ -35,9 +35,12 @@ export function planBikeWalk(options) {
   const { speed = .86 * naturalSpeed(L) } = options, { position, quaternion } = groundAt(ride, when), yaw = ride.read.turn(when);
   expectNumbers({ turnRadius, speed, seed, variability }, 'pushing a bicycle');
   if (!(turnRadius >= 1.5 && turnRadius <= 20) || !(speed >= .4 && speed <= 1.7)) throw new RangeError('Expected a turnRadius from 1.5 to 20 m and a speed from 0.4 to 1.7 m/s');
-  const here = [position.x, position.z], points = after ? [here, ...given] : [...given, here], back = -bike.rear.z, way = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);
+  const here = [position.x, position.z], points = after ? [here, ...given.map(flatPoint)] : [...given.map(flatPoint), here], back = -bike.rear.z, way = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);
   const joint = after ? way(points[0], points[1]) : way(points.at(-2), points.at(-1)), off = Math.atan2(Math.sin(joint - yaw), Math.cos(joint - yaw));
-  if (!(Math.abs(off) < 1 * degree)) throw new RangeError(`The walk has to ${after ? 'leave' : 'arrive'} the way the bicycle points there, ${(yaw / degree).toFixed(0)}° to the right of +Z`);
+  if (!(Math.abs(off) < 3 * degree)) throw new RangeError(`The walk has to ${after ? 'leave' : 'arrive'} the way the bicycle points there, ${(yaw / degree).toFixed(0)}° to the right of +Z`);
+  // The neighbour of that place on the very line of the bicycle.
+  const i = after ? 1 : points.length - 2, gap = Math.hypot(points[i][0] - here[0], points[i][1] - here[1]) * (after ? 1 : -1);
+  points[i] = [here[0] - Math.sin(yaw) * gap, here[1] + Math.cos(yaw) * gap];
   // The route of the rear wheel, a chain stay behind that of the crank axle.
   const ends = [way(points[0], points[1]), way(points.at(-2), points.at(-1))], shift = ([x, z], a) => [x + Math.sin(a) * back, z - Math.cos(a) * back];
   const goal = shift(points.at(-1), ends[1]), rolled = rollingRoute([shift(points[0], ends[0]), ...points.slice(1, -1), goal], { turnRadius }), { length: full } = rolled, short = rolled.at(full);
@@ -59,7 +62,7 @@ export function planBikeWalk(options) {
   // Beside a bicycle that turns people walk a little sideways.
   const aslant = q => { const s = along(q), a = beside(Math.max(0, s - .05)), b = beside(Math.min(route.length, s + .05)), turn = beside(s).yaw - way([a.x, a.z], [b.x, b.z]); return Math.atan2(Math.sin(turn), Math.cos(turn)); };
   const count = list.some(p => Math.abs(p.yaw - list[0].yaw) > 1e-6) ? Math.max(2, Math.round(length / .32)) : 1, marks = Array.from({ length: count + 1 }, (_, i) => beside(along(length * i / count)));
-  const walk = planFootsteps({ skeleton, startPos: marks[0], startYaw: marks[0].yaw, targetPos: marks.at(-1), targetYaw: marks.at(-1).yaw, waypoints: marks.slice(1, -1), speed, seed, variability: .5 * variability, armSwing: false,
+  const walk = planFootsteps({ skeleton, startPos: marks[0], startYaw: marks[0].yaw, targetPos: marks.at(-1), targetYaw: marks.at(-1).yaw, waypoints: marks.slice(1, -1), speed, seed, variability: .5 * variability, armSwing: false, ...position.y && { ground: () => position.y },
     load: q => { const sharp = Math.abs(route.at(along(q)).curvature); return { pace: 1 - .35 * smooth(sharp / .5), maxStep: Math.max(.3, .82 * L * (1 - .3 * smooth(sharp / .5))), turn: .55, face: .85 * aslant(q) }; } });
   // The bicycle goes with the hips, more evenly than they do, and never back.
   const frames = Math.ceil(walk.duration * HZ) + 1, hips = [];
@@ -74,6 +77,11 @@ export function planBikeWalk(options) {
   const place = s => { const p = route.at(s); return { position: v(p.x - Math.sin(p.yaw) * back, position.y, p.z + Math.cos(p.yaw) * back), yaw: p.yaw }; };
   return { ride, rig, k, L, side: rest.side, route, bar, place, walk, after, last, speed, duration: walk.duration, length: route.length, way: table(blur(even, 2), 1 / HZ), start: place(0), end: place(route.length) };
 }
+const flatPoint = p => {
+  const point = Array.isArray(p) ? [p[0], p.at(-1)] : [p?.x, p?.z];
+  if (!point.every(Number.isFinite)) throw new TypeError('Expected finite route points [x, z]');
+  return point;
+};
 const steering = ({ front, rear }, curvature) => Math.atan((front.z - rear.z) * curvature);
 function tabulate(length, step, f) {
   const n = Math.max(2, Math.ceil(length / step)), d = length / n;
