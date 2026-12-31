@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { rigFigure, writeVRM } from 'parametric-human/export/formats';
+import { bakePerson } from '../src/crowd/index.mjs';
 import { assembleHuman } from '../src/index.mjs';
 import { clothTurn, forearmTwists } from '../src/shared/forearm-twist.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -97,5 +98,27 @@ test('a program that turns the hand of an avatar turns the skin of its forearm a
       assert.ok(found.angleTo(wanted) < .02, `${name} is ${found.angleTo(wanted) / DEG} degrees off`);
     });
   }
+  human.dispose();
+});
+
+// Catches a bake that hangs the skin below the elbow on the upper arm: the joints that carry it are small, and their parent carries none.
+test('the elbow of somebody in a crowd bends with the forearm', () => {
+  const asset = syntheticHuman(), id = new Map();
+  asset.scene.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    const { bones, boneInverses } = mesh.skeleton, { position, skinIndex, skinWeight } = mesh.geometry.attributes, p = new Vector3();
+    bones.forEach((bone, i) => id.set(bone.name, i));
+    for (const side of ['l', 'r']) {
+      const lower = id.get('lowerarm_' + side), along = bones[id.get('hand_' + side)].position;
+      for (let i = 0; i < position.count; i++) {
+        if (skinIndex.getX(i) !== lower) continue;
+        const s = p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(boneInverses[lower]).dot(along) / along.lengthSq(), near = Math.min(1, Math.max(0, 1 - s / .46));
+        skinIndex.setXYZW(i, ...['twist_00_', 'fold_', 'twist_01_'].map(name => id.get('lowerarm_' + name + side)), 0);
+        skinWeight.setXYZW(i, .45 * near, .55 * near, 1 - near, 0);
+      }
+    }
+  });
+  const human = assembleHuman(asset, { level: 'crowd' }), { joints } = bakePerson(human, { levels: [{ triangles: 1200, texels: 64, reach: .03, samples: 1 }] });
+  for (const side of ['l', 'r']) assert.ok(joints.includes('lowerarm_' + side), 'the skin below the elbow has no joint of the forearm: ' + joints);
   human.dispose();
 });
