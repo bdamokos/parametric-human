@@ -1191,6 +1191,30 @@
    "the cloth of a figure is the same however its work was spread over the pictures": 13.9
   }
  },
+ "tests/crowd-open-fronts.test.mjs": {
+  "seconds": 857,
+  "memory": 2002,
+  "slow": {
+   "the double of a female figure in an open cardigan shows the clothes between the fronts": 65,
+   "the double of a female figure in an open hoodie shows the clothes between the fronts": 50,
+   "the double of a female figure in an open track_top shows the clothes between the fronts": 50,
+   "the double of a female figure in an open peacoat shows the clothes between the fronts": 73,
+   "the double of a female figure in an open denim_jacket shows the clothes between the fronts": 50,
+   "the double of a female figure in an open bomber_jacket shows the clothes between the fronts": 48,
+   "the double of a female figure in an open field_jacket shows the clothes between the fronts": 81,
+   "the double of a female figure in an open puffer_jacket shows the clothes between the fronts": 53,
+   "the double of a male figure in an open cardigan shows the clothes between the fronts": 38,
+   "the double of a male figure in an open hoodie shows the clothes between the fronts": 27,
+   "the double of a male figure in an open track_top shows the clothes between the fronts": 25,
+   "the double of a male figure in an open peacoat shows the clothes between the fronts": 37,
+   "the double of a male figure in an open denim_jacket shows the clothes between the fronts": 26,
+   "the double of a male figure in an open bomber_jacket shows the clothes between the fronts": 25,
+   "the double of a male figure in an open field_jacket shows the clothes between the fronts": 41,
+   "the double of a male figure in an open puffer_jacket shows the clothes between the fronts": 28,
+   "nothing sticks out of the double of a figure in an open peacoat over a_line_skirt": 69,
+   "nothing sticks out of the double of a figure in an open cardigan over jeans": 70
+  }
+ },
  "tests/crowd-over-clothes.test.mjs": {
   "seconds": 11,
   "memory": 622,
