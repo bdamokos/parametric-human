@@ -11,7 +11,7 @@ import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
-const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
+const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
 const cols = 72;
 const isArm = ({ name }) => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name);
 
@@ -460,6 +460,18 @@ function sunken(meshes, neck, rim) {
   };
 }
 
+// How far a place is from the nearest of some points, up to 12 cm.
+function nearTo(position, chosen) {
+  const cell = .02, cells = new Map(), key = (x, y, z) => round(x / cell) + 64 * (round(y / cell) + 256 * round(z / cell));
+  for (let i = 0; i < position.count; i++) if (chosen(i)) cells.set(key(position.getX(i), position.getY(i), position.getZ(i)), [position.getX(i), position.getY(i), position.getZ(i)]);
+  const points = [...cells.values()];
+  return p => {
+    let far = .0144;
+    for (const [x, y, z] of points) far = min(far, (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2);
+    return sqrt(far);
+  };
+}
+
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
@@ -474,7 +486,7 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   const low = max(belt - .05, min(belt + .02, hem + .05));
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
     // The shell lies further in than the collar and the pockets that are sewn to it.
-    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
+    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003, besideHole = nearTo(position, i => arm[i] > .13 && arm[i] < .6);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       // It begins in the gap: arms held out in front draw the edge of the coat over that.
@@ -491,8 +503,11 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
       // because a raised arm drapes the two layers differently.
       const hole = smoothstep(arm[i], .02, .25);
+      // From there it goes back over a hand's breadth. A ledge below the armhole would
+      // show in the gap, with the lining of the coat under it.
+      const room = lerp((edge ? .019 : .017) + deep + shoulderRoom, .034, 1 - smoothstep(besideHole(p), 0, .10));
       if (hole) tuck(q.copy(p), .034 + layer);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom + layer, share * (1 - above), layer ? null : base);
+      if (above < 1) press(p, room + layer, share * (1 - above), layer ? null : base);
       if (above) {
         // Around the neck it goes in under the edge of the coat, and a collar rises
         // out of that. Where the neckline is wider than that of the coat, it goes down
