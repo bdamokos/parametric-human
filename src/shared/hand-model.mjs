@@ -160,7 +160,7 @@ function build(skeleton, s) {
       bone.quaternion.copy(local);
     }
     syncHelpers(hinges);
-    hand.updateMatrixWorld(true);
+    hand.updateWorldMatrix(false, true);
     return angles.length;
   }
 

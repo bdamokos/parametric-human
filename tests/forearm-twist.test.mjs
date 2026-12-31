@@ -34,6 +34,20 @@ test('the skin turns by the same shares whether a solver turned the forearm, the
   human.dispose();
 });
 
+// Catches skin measured with the forearm where it was before: a thumb then jumps on its phone.
+test('the skin is in place as soon as a solver has updated the hand alone', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { upperarm_l: upper, hand_l: hand } = human.bones, places = () => forearmTwists('l').map(name => human.bones[name].matrixWorld.toArray());
+  human.setPose({ joints: { shoulder_l: { raise: 20 }, elbow_l: { flex: 30 } } });
+  human.root.updateMatrixWorld(true);
+  upper.rotateX(1);
+  hand.rotateY(1);
+  hand.updateWorldMatrix(true, true);
+  const early = places();
+  human.root.updateMatrixWorld(true);
+  assert.deepEqual(early, places());
+  human.dispose();
+});
+
 test('a watch turns with the skin at the wrist', () => {
   const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
   assert.equal(human.socket('wrist_l').parent.name, 'lowerarm_twist_02_l');

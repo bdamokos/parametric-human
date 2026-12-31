@@ -91,6 +91,7 @@ export function forearmTurn(lower, hand, rest, still) {
 }
 
 // Solvers write forearm and hand directly, so each helper reads both whenever the scene updates.
+// Some of them update the hand alone and then measure its skin, which goes with the helpers too.
 export function followForearms(skeleton) {
   const at = new Map(skeleton.bones.map((b, i) => [b.name, i]));
   const bind = name => new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(skeleton.boneInverses[at.get(name)])).invert();
@@ -98,8 +99,14 @@ export function followForearms(skeleton) {
     if (!at.has(name(0, s))) continue;
     const lower = skeleton.bones[at.get('lowerarm_' + s)], hand = skeleton.bones[at.get('hand_' + s)];
     const rest = bind(lower.parent.name).invert().multiply(bind(lower.name)), still = bind(lower.name).invert().multiply(bind(hand.name));
-    for (const own of forearmTwists(s)) {
-      const helper = skeleton.bones[at.get(own)], { turn } = contract.skeleton.helpers[own], { updateMatrix } = helper;
+    const helpers = forearmTwists(s).map(own => skeleton.bones[at.get(own)]), { updateWorldMatrix } = hand;
+    if (!turned.has(hand)) hand.updateWorldMatrix = function (...how) {
+      updateWorldMatrix.apply(this, how);
+      for (const helper of helpers) helper.updateWorldMatrix(false, true);
+    };
+    turned.add(hand);
+    for (const [k, own] of forearmTwists(s).entries()) {
+      const helper = helpers[k], { turn } = contract.skeleton.helpers[own], { updateMatrix } = helper;
       if (turned.has(helper)) continue;
       turned.add(helper);
       helper.updateMatrix = function () {
