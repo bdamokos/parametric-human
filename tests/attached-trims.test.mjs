@@ -5,12 +5,14 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { staysOf } from '../src/shared/stays.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
 
 enableWardrobeStyling();
+registerAdaptive();
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value }), arms = { ...both('shoulder', { abduct: 12 }), ...both('elbow', { flex: 10 }) };
 const seated = { ...both('hip', { raise: 88, abduct: 7 }), ...both('knee', { flex: 88 }), ...both('shoulder', { abduct: 14, raise: 18 }), ...both('elbow', { flex: 45 }) };
 const poses = {
@@ -18,7 +20,7 @@ const poses = {
   seated: { seat: true, surfaceY: .45, joints: seated }, 'seated leaning forward': { seat: true, surfaceY: .45, joints: { ...seated, spine: { lean: 25 } } },
 };
 const outfits = {
-  peacoat: ['oxford_shirt', 'peacoat', 'trousers'], jacket: ['basic_top', 'jacket', 'trousers'], 'denim jacket worn open': ['pique_polo', { id: 'denim_jacket', open: true }, 'trousers'],
+  peacoat: ['oxford_shirt', 'peacoat', 'trousers'], 'jacket with two zips': ['basic_top', 'easy_jacket', 'trousers'], 'denim jacket worn open': ['pique_polo', { id: 'denim_jacket', open: true }, 'trousers'],
 };
 const clothes = figure => figure.lod[0].filter(mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_'));
 const spot = new Vector3();
@@ -76,7 +78,7 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
   };
 
   // A fold through a button used to squash it into an oval, or tilt half of it into the coat.
-  test(`${name} ${outfit}: buttons keep their shape`, { skip: outfit === 'jacket' && 'it closes with a zip' }, async () => {
+  if (!outfit.endsWith('zips')) test(`${name} ${outfit}: buttons keep their shape`, async () => {
     const figure = await dressed(), buttons = pieces(figure).filter(({ rigid }) => rigid);
     assert.ok(buttons.length > 2, 'expected buttons');
     for (const [label, pose] of Object.entries(poses)) {
@@ -100,8 +102,7 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
       const now = new Map(clothes(figure).map(mesh => [mesh, posed(mesh)]));
       for (const piece of stiff) {
         const before = crumpled(piece, piece.cut), mm = 1000 * (crumpled(piece, now.get(piece.mesh)) - before);
-        if (process.env.SHOW) console.log(name, outfit, label, piece.mesh.name, piece.first, piece.reach, (1000 * before).toFixed(2), mm.toFixed(2));
-        assert.ok(process.env.SHOW || mm < 3, `${label}: a piece ${piece.ids.length} stitches long is crumpled by ${mm.toFixed(1)} mm`);
+        assert.ok(mm < 3, `${label}: a piece ${piece.ids.length} stitches long is crumpled by ${mm.toFixed(1)} mm`);
       }
     }
   });
