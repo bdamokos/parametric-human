@@ -92,6 +92,26 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
     }
   });
 
+  // The front that carries on under the other has no coat beneath its buttons. They took
+  // their place from the nearest cloth, and one lay 2 cm beside the band with its back up.
+  if (outfit.endsWith('open')) test(`${name} ${outfit}: a button stays on its band or flap`, async () => {
+    const figure = await dressed(), all = pieces(figure), bands = all.filter(({ rigid }) => !rigid), on = [];
+    for (const button of all) if (button.rigid) {
+      const middle = [0, 1, 2].map(k => button.ids.reduce((sum, i) => sum + button.cut[3 * i + k], 0) / button.ids.length);
+      const near = bands.flatMap(({ cut, ids, mesh }) => ids.map(i => ({ mesh, i, d: Math.hypot(...middle.map((v, k) => v - cut[3 * i + k])) }))).sort((a, b) => a.d - b.d)[0];
+      if (near.d < .01) on.push({ button, near });
+    }
+    assert.ok(on.length > 1, 'expected a button on a band or a flap');
+    for (const [label, pose] of Object.entries(poses)) {
+      figure.setPose(pose);
+      const now = new Map(clothes(figure).map(mesh => [mesh, posed(mesh)]));
+      for (const { button, near } of on) {
+        const p = now.get(button.mesh), q = now.get(near.mesh), d = Math.hypot(...[0, 1, 2].map(k => button.ids.reduce((sum, i) => sum + p[3 * i + k], 0) / button.ids.length - q[3 * near.i + k]));
+        assert.ok(Math.abs(d - near.d) < .004, `${label}: a button is ${(1000 * d).toFixed(1)} mm from the place it was sewn to, and ${(1000 * near.d).toFixed(1)} mm in the pattern`);
+      }
+    }
+  });
+
   // The folds of a leaning trunk used to run through flaps, bands and zips as if these
   // were as soft as the coat, so that a flap curled and a zip bent sharply.
   test(`${name} ${outfit}: flaps, bands and zips stay smooth over the folds`, async () => {

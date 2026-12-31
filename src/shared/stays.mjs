@@ -154,6 +154,7 @@ function shellOf({ count, rest, hung, cloth }) {
   return {
     beneath: i => place[i] >= 0 && around.has(place[i]) ? place[i] : place[i] = beneath(at(i)).near,
     patch,
+    least: p => beneath(p).least,
     look(p, reach) {
       const { near, least } = beneath(p);
       for (let far = Math.max(reach, .8 * least); ; far *= 1.4) {
@@ -204,10 +205,28 @@ function partsOf(stays, garment, cloth) {
   return parts;
 }
 
+// A button on a band or a flap holds to that and not to the coat below. On a front that
+// carries on under the other one there is no coat below it at all.
+function sewnTo(p, own, reach, garment, shell, bands) {
+  const at = spotOf(garment), { hungNormals: up } = garment, out = [0, 1, 2].map(k => own.reduce((sum, i) => sum + up[3 * i + k], 0));
+  let on = null, least = Math.max(.012, shell.least(p) + .004);
+  for (const band of bands) for (const i of band.own) {
+    const d = apart(at(i), p);
+    if (d < least) { least = d; on = band; }
+  }
+  // Its face, without the lining.
+  const face = on?.own.filter(i => out[0] * up[3 * i] + out[1] * up[3 * i + 1] + out[2] * up[3 * i + 2] > 0) ?? [];
+  if (face.length < 12) return null;
+  for (let far = reach; ; far *= 1.4) {
+    const found = face.map(i => ({ i, w: kernel(apart(at(i), p) / far) })).filter(({ w }) => w);
+    if (found.length > 11 || far > .2) return found;
+  }
+}
+
 // Everything about one stay that no pose changes. A node holds, for each stitch of the
 // shell around it, what that adds to the middle of the node and to the best linear
 // map from the pattern to the pose.
-function nodesOf(stay, own, garment, shell) {
+function nodesOf(stay, own, garment, shell, bands) {
   const { rest, normals } = stay.rigid ? { rest: garment.hung, normals: garment.hungNormals } : garment, at = spotOf(garment);
   const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k]))), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])));
   const middle = own.reduce((sum, i) => at(i).map((v, k) => sum[k] + v / own.length), Array(6).fill(0)), { rigid } = stay, reach = rigid ? Math.max(.012, .6 * Math.hypot(...high.map((v, k) => v - low[k]))) : stay.reach;
@@ -226,7 +245,7 @@ function nodesOf(stay, own, garment, shell) {
   }
   const starts = [0], ids = [], maps = [], mean = [], frames = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
   for (const p of centres) {
-    const cloth = shell.look(p, rigid ? reach : 1.2 * reach), total = cloth.reduce((sum, { w }) => sum + w, 0), X = [0, 0, 0], N = [0, 0, 0];
+    const cloth = rigid && sewnTo(p, own, reach, garment, shell, bands) || shell.look(p, rigid ? reach : 1.2 * reach), total = cloth.reduce((sum, { w }) => sum + w, 0), X = [0, 0, 0], N = [0, 0, 0];
     for (const s of cloth) {
       s.w /= total;
       for (let k = 0; k < 3; k++) { X[k] += s.w * rest[3 * s.i + k]; N[k] += s.w * normals[3 * s.i + k]; }
@@ -343,8 +362,9 @@ function stiffen(garment, cut, drafted, { read, blend }) {
   const laid = layOut(garment, cut, drafted), { meshes, starts, count } = laid, cloth = shellOf(laid), isCloth = new Uint8Array(count);
   for (const i of laid.cloth) isCloth[i] = 1;
   // The broad pieces first. A button then takes the band as it lies.
-  const stays = partsOf(garment.stays, laid, cloth).map((part, n) => ({ ...part, n })).sort((a, b) => a.stay.rigid - b.stay.rigid || b.stay.reach - a.stay.reach)
-    .map(({ stay, own, under, n }) => { const nodes = nodesOf(stay, own, laid, cloth); return { ...nodes, moved: carried(nodes, n, laid, isCloth, cloth, under) }; });
+  const parts = partsOf(garment.stays, laid, cloth), bands = parts.filter(({ stay }) => !stay.rigid);
+  const stays = parts.map((part, n) => ({ ...part, n })).sort((a, b) => a.stay.rigid - b.stay.rigid || b.stay.reach - a.stay.reach)
+    .map(({ stay, own, under, n }) => { const nodes = nodesOf(stay, own, laid, cloth, bands); return { ...nodes, moved: carried(nodes, n, laid, isCloth, cloth, under) }; });
   if (!stays.length) return null;
   // Only these stitches are posed, and of them only those that moved go back.
   const active = new Uint8Array(count), moving = new Uint8Array(count);
@@ -435,6 +455,35 @@ function stiffen(garment, cut, drafted, { read, blend }) {
       for (let k = 0; k < 3; k++) facing[i + k] += share * (turned[o + k] - facing[i + k]);
     }
     for (let v = 0, o = 0; v < ids.length; v++) for (let i = 3 * ids[v], end = i + 3; i < end; i++, o++) points[i] = goal[o];
+  }
+
+  // Whoever opened the front may have shifted a band over the cloth. Where a piece lies in
+  // the hanging garment as a whole stays as it is; only its shape comes from the pattern.
+  function keepPlace({ rigid, centres, moved: { ids, places, starts: from, near, weights, mine } }) {
+    if (rigid) return;
+    const off = new Float64Array(4 * centres.length);
+    for (let v = 0; v < ids.length; v++) if (mine[v]) {
+      const X = places[3 * v], Y = places[3 * v + 1], Z = places[3 * v + 2], at = [0, 0, 0];
+      for (let k = from[v]; k < from[v + 1]; k++) for (let c = 0; c < 3; c++) {
+        const t = 12 * near[k] + c;
+        at[c] += weights[k] * (frame[t] * X + frame[t + 3] * Y + frame[t + 6] * Z + frame[t + 9]);
+      }
+      for (let k = from[v]; k < from[v + 1]; k++) {
+        const o = 4 * near[k];
+        for (let c = 0; c < 3; c++) off[o + c] += weights[k] * (points[3 * ids[v] + c] - at[c]);
+        off[o + 3] += weights[k];
+      }
+    }
+    for (let v = 0; v < ids.length; v++) if (mine[v]) for (let k = from[v]; k < from[v + 1]; k++) {
+      const o = 4 * near[k], t = 12 * near[k], w = weights[k] / off[o + 3];
+      for (let c = 0; c < 3; c++) places[3 * v + c] += w * (frame[t + 3 * c] * off[o] + frame[t + 3 * c + 1] * off[o + 1] + frame[t + 3 * c + 2] * off[o + 2]);
+    }
+  }
+  points.set(laid.hung);
+  facing.set(laid.hungNormals);
+  for (const stay of stays) {
+    settle(stay);
+    keepPlace(stay);
   }
 
   function release() {

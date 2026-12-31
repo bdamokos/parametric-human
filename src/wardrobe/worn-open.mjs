@@ -328,30 +328,35 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
-  // The middle of the band that ends at the waist on one side of a piece.
+  // The band that ends at the waist on one side of a piece, and its last stitches there.
   function bandAt(mesh, s) {
     const { attributes: { position }, index } = mesh.geometry, off = i => abs(position.getY(i) - belt);
     for (const { first, end, rigid } of staysOf(mesh)) if (!rigid) {
       const own = [...new Set(index.array)].filter(i => i >= first && i < end && s * position.getX(i) > 0), near = min(...own.map(off));
-      if (!own.length || near > .02 || max(...own.map(off)) < .1) continue;
-      const last = own.filter(i => off(i) < near + .004);
-      return last.reduce((sum, i) => sum.add(p.fromBufferAttribute(position, i)), new Vector3()).divideScalar(last.length);
+      if (own.length && near < .02 && max(...own.map(off)) > .1) return { own, last: own.filter(i => off(i) < near + .004) };
     }
     return null;
   }
-  // The band of the chest goes on in that of the skirt. The one below comes to it.
+  // The band of the chest goes on in that of the skirt. The one below comes to it over
+  // the cloth, which stays sewn to the waist as it is: in the closed pattern, from which
+  // the band takes its shape, and as it hangs.
   function meetBands({ details, tail }) {
-    const { position } = tail.mesh.geometry.attributes;
+    const { attributes, index } = tail.mesh.geometry, { position } = attributes, pitch = .005;
     for (const s of [1, -1]) {
       const above = bandAt(details, s), below = bandAt(tail.mesh, s);
       if (!above || !below) continue;
-      const edge = abs(below.x);
-      above.sub(below);
-      for (let i = 0; i < position.count; i++) {
-        p.fromBufferAttribute(position, i);
-        if (p.z < axis || s * p.x <= 0) continue;
-        const w = smoothstep(p.y, belt - .13 * scale, belt) * (1 - smoothstep(abs(p.x) - edge, .012, .09));
-        if (w) position.setXYZ(i, p.x + w * above.x, p.y, p.z + w * above.z);
+      const band = new Set(below.own), ways = below.own.map(i => smoothstep(position.getY(i), belt - .13 * scale, belt)), waist = [...index.array].filter(i => !band.has(i) && abs(position.getY(i) - belt) < .03 && position.getZ(i) > axis);
+      for (const name of ['draftPlace', 'position']) if (attributes[name]) {
+        const at = attributes[name], middle = (from, { last }) => last.reduce((sum, i) => sum + s * from.getX(i), 0) / last.length, far = new Map();
+        const from = middle(at, below), to = middle(details.geometry.attributes[name], above);
+        // How far to the front the cloth lies along the waist.
+        for (const i of waist) {
+          const c = round(s * at.getX(i) / pitch);
+          far.set(c, max(far.get(c) ?? -Infinity, at.getZ(i)));
+        }
+        const depth = x => [...far].reduce((near, cell) => abs(cell[0] * pitch - x) < abs(near[0] * pitch - x) ? cell : near)[1];
+        const deeper = far.size ? depth(to) - depth(from) : 0;
+        below.own.forEach((i, n) => at.setXYZ(i, at.getX(i) + ways[n] * s * (to - from), at.getY(i), at.getZ(i) + ways[n] * deeper));
       }
     }
   }
