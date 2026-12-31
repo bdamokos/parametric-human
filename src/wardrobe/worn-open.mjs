@@ -375,6 +375,8 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
         const { x, y } = shifts[(i - first) % row];
         position.setXYZ(i, position.getX(i) + over(i) * x, position.getY(i), position.getZ(i) + over(i) * y);
       }
+      // It begins under the end of that one, or the coat shows between them in a fold.
+      for (const at of [position, draftPlace]) if (at) for (let i = first; i < first + row; i++) at.setY(i, at.getY(i) + .008);
     }
   }
   for (const { mesh, details, tail } of levels) {
