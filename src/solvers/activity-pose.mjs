@@ -3,7 +3,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { handSkin } from '../shared/hand-contact.mjs';
 import { anglesOf, DIGITS, handModel } from '../shared/hand-model.mjs';
-import { closeHand, handTurn, rod } from './control-grip.mjs';
+import { closeFist, closeHand, handTurn, rod } from './control-grip.mjs';
 import { preparedWrap } from './handshapes.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
@@ -72,7 +72,7 @@ export function fitHand(rig, side, radius) {
   // The heel and outer edge support a flat side. The hollow at the centre
   // of a palm need not touch the cardboard to keep a firm grip.
   const patches = across ? ['palm', ...pads, 'thumb.pad'] : ['palm@.32,.42', 'palm@.45,-.65', ...pads];
-  const fitted = closeHand(skin, { position, turn, values, scale, solids: [solid], hold: { shift: .01, turn: .065 },
+  const fitted = (across ? closeFist : closeHand)(skin, { position, turn, values, scale, solids: [solid], hold: { shift: .01, turn: .065 },
     touches: patches.map(patch => ({ patch, solid, weight: patch.startsWith('palm') ? .4 : .12, face: .05 })) });
   if (!across) {
     const point = new Vector3(), sample = new Vector3();
