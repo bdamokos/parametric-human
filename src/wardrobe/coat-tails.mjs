@@ -6,6 +6,7 @@ import { overlapSide, shade } from './coat-details.mjs';
 import { isFitted } from './cut.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
 import { coatPocket, finish } from './coat-tails-trim.mjs';
+import { stayMaker } from '../shared/stays.mjs';
 import { hangOver } from '../shared/pocket-aside.mjs';
 import { hemDrop, ruche } from './maternity.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
@@ -396,7 +397,7 @@ function* panel(ctx, style, extras) {
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
-  const shellFaces = indices.length, pieces = [];
+  const shellFaces = indices.length, pieces = [], stays = stayMaker(grid, () => points.length / 3);
   function on(side, work) {
     const start = points.length / 3;
     work();
@@ -437,6 +438,7 @@ function* panel(ctx, style, extras) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
+  stays.keep(cloth);
   yield* layGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
   // Which front a stitch belongs to where the two overlap.

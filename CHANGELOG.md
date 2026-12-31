@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Clothes and accessories:
+
+- With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.
+- The two bands of a cardigan meet, the zip of a jacket runs in one line from chest to hem, and the collar of a lab coat stays on the neck of somebody who leans.
+- Scarves, pins, glasses chains and splints lie on a lab coat, and it soaks in the rain.
+- In a [crowd](docs/crowd.md), a bag over a lab coat or a vest follows it through every clip and hangs clear of the swinging arms, also with the cloth of the bake. The sleeve of a shirt stays hidden in that of a lab coat.
+- Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
+
 ## 0.3.4 (31 December 2026)
 
 Everyday life:

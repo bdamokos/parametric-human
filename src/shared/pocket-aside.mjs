@@ -4,10 +4,11 @@
 // the garment from there.
 import { MathUtils } from 'three';
 import { faceNormals, pocketsOf } from './pocket-cloth.mjs';
+import { closedBy } from './worn.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 const { PI, abs, atan2, cos, hypot, max, min, sign, sin, sqrt } = Math;
-const hung = new WeakMap(), closed = new WeakMap();
+const hung = new WeakMap();
 const bell = x => Math.exp(-x * x);
 
 // A garment that hangs below the waist: level, mesh, faces (how many entries of
@@ -25,17 +26,10 @@ export function hangOver(figure, cover) {
 
 export const hangingOf = figure => hung.get(figure) ?? [];
 
-// Workwear that lies over the pockets of all other clothes, by its id: an apron or a
-// lab coat, which does not make way for an arm even when it is open. A hand gets into
-// none of those pockets. Returns what takes it off again.
-export function closeOver(figure, id) {
-  if (!closed.has(figure)) closed.set(figure, new Set());
-  closed.get(figure).add(id);
-  return () => { closed.get(figure).delete(id); };
-}
-
+// Workwear that closes over the clothes, an apron or a lab coat, does not make way for an
+// arm even when it is open. A hand gets into none of the pockets beneath.
 export function noPocket(figure, side) {
-  const [id] = closed.get(figure) ?? [], beneath = id && pocketsOf(figure).some(p => p.side === side[0] || p.side === 'both');
+  const id = closedBy(figure), beneath = id && pocketsOf(figure).some(p => p.side === side[0] || p.side === 'both');
   return new RangeError(beneath ? `The ${id} covers the pocket for the ${side} hand` : `These clothes have no pocket for the ${side} hand`);
 }
 
@@ -47,7 +41,7 @@ export const coversOf = (figure, pocket) => pocket.slot !== 'bottom' ? [] : hang
   .filter(({ level, belt, length }) => level === pocket.level && belt - length < middle(pocket) + .055);
 
 // A long closed coat leaves no way to a pocket below it.
-export const reachable = (figure, pocket) => !closed.get(figure)?.size && coversOf(figure, pocket)
+export const reachable = (figure, pocket) => !closedBy(figure) && coversOf(figure, pocket)
   .every(({ open, belt, length }) => open || lowest(pocket) + .05 - (belt - length) < most);
 
 const tau = 2 * PI, columns = 180, rowsPer = .01;

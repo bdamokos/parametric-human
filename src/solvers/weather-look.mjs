@@ -3,6 +3,7 @@
 // what does not, and lies as a film on skin. Hair darkens and clumps. The
 // shaders gain uniforms and one varying, no attributes and no textures.
 import { Vector3, Vector4 } from 'three';
+import { isWorkwear } from '../shared/worn.mjs';
 
 // Cloth that sheds water. Everything else that is woven or knitted soaks it up.
 const SHEDS = new Set(['nylon', 'leather', 'calfskin']);
@@ -202,13 +203,15 @@ const drops = `
 #endif
 `;
 
-const kindOf = material => {
+const kindOf = (mesh, material) => {
   const { name = '', userData: { textile, finish, hair } } = material;
   if (hair) return 'hair';
   if (name === 'Human_skin') return 'skin';
   if (name === 'Thing_canopy' || SHEDS.has(textile)) return 'sheds';
   if (name === 'Garment_feet') return 'sheds';
   if (name.startsWith('Garment_') && !/metal|button/i.test(name) || finish === 'knit' || finish === 'cloth') return 'cloth';
+  // A lab coat or an apron soaks, but not the bright tape or the rivets on it.
+  if (isWorkwear(mesh) && !material.metalness && (textile || finish === 'fabric')) return 'cloth';
   return null;
 };
 
@@ -269,7 +272,7 @@ export function createWetLook(figure, weather, { umbrella, things = umbrella ? [
   const undo = [], seen = new Set();
   const dress = (mesh, uniforms) => {
     for (const material of [mesh.material].flat()) {
-      const kind = material?.isMeshStandardMaterial && !seen.has(material) && kindOf(material);
+      const kind = material?.isMeshStandardMaterial && !seen.has(material) && kindOf(mesh, material);
       if (!kind) continue;
       seen.add(material);
       const { onBeforeCompile, customProgramCacheKey } = material, compiles = Object.hasOwn(material, 'onBeforeCompile'), keyed = Object.hasOwn(material, 'customProgramCacheKey'), text = keyed ? null : material.customProgramCacheKey();

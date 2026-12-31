@@ -26,8 +26,10 @@ function cutLines(figure, pattern) {
   return ['l', 'r'].map((suffix, side) => {
     const hip = worldPoint(figure.bones['thigh_' + suffix]), knee = worldPoint(figure.bones['calf_' + suffix]);
     const ankle = worldPoint(figure.bones['foot_' + suffix]);
+    // Below the swelling under the kneecap, where the skin goes along with the shin alone.
+    // Any higher up a bent knee draws the band out of its plane.
     const centre = pattern.top === 'thigh' ? hip.clone().lerp(knee, .51)
-      : pattern.top === 'calf' ? knee.clone().lerp(ankle, .13) : null;
+      : pattern.top === 'calf' ? knee.clone().lerp(ankle, .22) : null;
     const top = centre?.y ?? waist(figure) - .009 * size;
     const hem = pattern.footless ? ankle.y + (pattern.ankleRise ?? .037) * size : -Infinity;
     const rows = [hem, ...(pattern.footless ? [hem + .007, hem + .019] : []),

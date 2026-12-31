@@ -4,6 +4,7 @@ import { BufferGeometry, Float32BufferAttribute, Triangle, Vector3 } from 'three
 import { bindGarment, transferring } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { made } from '../shared/pose-grid.mjs';
+import { stayed, stayMaker } from '../shared/stays.mjs';
 import { panelGrain } from './textiles.mjs';
 
 function projection(geometry) {
@@ -177,7 +178,9 @@ export function* sew(ctx, decorate) {
     }
   }
 
-  function button(centre, radius, dye, metalness = 0) {
+  const stays = stayMaker(grid, () => positions.length / 3);
+  const button = (...given) => stayed(grid, 0, () => horn(...given));
+  function horn(centre, radius, dye, metalness = 0) {
     const rings = [[.01, -.23], [.91, -.22], [1, -.10], [1, .14], [.88, .26], [.65, .25], [.53, .10], [.01, .10]];
     grid(level ? 10 : 18, rings.length - 1, (u, v) => {
       const [r, z] = rings[Math.round(v * (rings.length - 1))], a = 2 * Math.PI * u;
@@ -217,6 +220,7 @@ export function* sew(ctx, decorate) {
   yield;
   const sewn = bindGarment(figure, trim, mesh.material, { lod: level });
   sewn.userData.coatInsert = mesh.uuid;
+  stays.keep(sewn);
   if (ctx.open) sewn.userData.sides = sides;
   for (const { kind, data } of panels) motionPanel(figure, sewn, kind, data);
   if (cords.length) motionPanel(figure, sewn, 'cords', cords);

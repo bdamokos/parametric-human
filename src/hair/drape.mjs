@@ -3,6 +3,7 @@
 import { MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { restingPositions } from '../shared/hanging-arms.mjs';
+import { isDressed } from '../shared/worn.mjs';
 import { carriers, v } from './kit.mjs';
 
 const { abs, sqrt, max, min, floor } = Math, { smoothstep } = MathUtils;
@@ -18,7 +19,7 @@ export function* measure(figure, fit) {
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
   let ear = fit.radii.x;
   // One table of vertices with their normals per surface.
-  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && (mesh.material.name === contract.asset.materials.skin || mesh.material.name.startsWith('Garment_') || mesh.userData.overClothes));
+  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && isDressed(mesh));
   const layers = [];
   for (const mesh of surfaces) {
     yield;

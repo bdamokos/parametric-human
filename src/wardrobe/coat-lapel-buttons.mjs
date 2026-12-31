@@ -1,5 +1,6 @@
 import { Color, MathUtils, Ray, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
+import { stayed } from '../shared/stays.mjs';
 import { overlapSide, shade } from './coat-details.mjs';
 
 const { cos, sin, PI } = Math;
@@ -25,7 +26,8 @@ export function buttonhole({ grid, level, simple }, at, dye, length, width = .00
 
 // A turned rim, recessed centre and thread through the four eyes. Use
 // the local tangent plane so even a steep placket carries a round button.
-export function sewButton({ grid, level, simple, vertexCount }, at, radius, kind = 'horn', phase = 0) {
+export const sewButton = (ctx, ...given) => stayed(ctx.grid, 0, () => turnButton(ctx, ...given));
+function turnButton({ grid, level, simple, vertexCount }, at, radius, kind = 'horn', phase = 0) {
   const shell = kind === 'pearl', base = shell ? pearl : horn;
   const fine = !level && !simple;
   const right = at(radius, 0, 0).sub(at(-radius, 0, 0)).normalize();
@@ -85,7 +87,7 @@ export function navalButton(ctx, face, x, y, brass) {
   if (x * hand < 0) ctx.on(parted && hand, () => {
     buttonhole(ctx, (a, b, h) => face((parted ? 0 : x) + hand * (.010 - a), y + b, .0028 + h * .62), main, .027, .003);
   });
-  ctx.on(parted && Math.sign(x), () => stamped({ grid, band, level, simple }, face, x, y, brass, hand));
+  ctx.on(parted && Math.sign(x), () => stayed(grid, 0, () => stamped({ grid, band, level, simple }, face, x, y, brass, hand)));
 }
 
 function stamped({ grid, band, level, simple }, face, x, y, brass, hand) {
