@@ -83,6 +83,7 @@ export function sitIn(human, options, given = {}, tight = false) {
     if (up > .02 && up < .52 * scale) behind = Math.max(behind, p.dot(normal));
     if (Math.abs(p.z) < .13 && p.length() < .24 * scale) { below = Math.max(below, -p.y); if (tight ? p.bare : !p.loose) firm = Math.max(firm, -p.y); }
   }
+  const long = below > firm + FLAT;
   below = Math.min(below, firm + FLAT);
   // The seat comes as far forward as the clutch asks, and up for a short person.
   const seat = setting => { const [x, y, z] = hipOf(car, setting); return new Vector3(k * x, y + below - SINK.cushion - SEAT.below, z + (behind - SINK.back - SEAT.behind) / Math.cos(a)); };
@@ -107,8 +108,9 @@ export function sitIn(human, options, given = {}, tight = false) {
   }
   settle();
   // Whose head still meets the roof on the lowest seat sinks in deeper, and then leans further back.
-  const high = crown() - car.roof;
-  if (high > 0 && !tight) return sitIn(human, options, given, true);
+  // In long clothes so does whoever could not sit upright there on the way in.
+  const high = crown() - car.roof, tall = upright + driver.hip.y - car.roof;
+  if (!tight && (high > 0 || long && tall > .02)) return sitIn(human, options, given, true);
   if (high > 0 && given.back === undefined) return sitIn(human, options, { ...given, back: Math.min(16, 3 + 300 * high) }, true);
   // The column comes out to the hands and up over the thighs.
   const { wheel } = car, arm = (rig.left.forearm.b.position.length() + rig.left.hand.b.position.length()) * scale, shoulder = at(bones.upperarm_l).add(at(bones.upperarm_r)).multiplyScalar(.5);
