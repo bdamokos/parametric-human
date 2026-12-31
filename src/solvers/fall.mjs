@@ -54,10 +54,10 @@ const WAYS = { ahead: { hip: .35, knee: 1.1, foot: .5, spine: -.15, neck: -.4 },
 // Once on the floor a hand stays where it is and brakes: for `brakes` seconds it pushes as if it wanted to be up to `push` metres further away than it has been so far. It gives in when
 // the shoulder is `past` metres beyond it.
 const HANDS = { lead: .24, wide: .1, long: .94, late: .06, ease: .12, push: .14, brakes: .4, past: .2 };
-// Once the body is `slow` it holds itself where it is, on the hands and knees that carry it. Limbs that carry nothing sink to the floor with a muscle `tone` this
+// Once the body is `slow` for `sure` seconds it holds itself where it is, on the hands and knees that carry it. Limbs that carry nothing sink to the floor with a muscle `tone` this
 // low, bent as somebody lies: hips, knees and elbows, in radians, and hips beyond `tuck` hold against it. It is still after `still` seconds. The legs of somebody who comes against a wall give in after `stands` seconds. Somebody who still rolls down a stair or a slope stops `rolls` seconds after coming down. Whoever is not down after
 // `late` seconds, over a rail for example, stays there.
-const REST = { slow: .5, tone: .02, hip: .45, tuck: 1.2, knee: .7, elbow: 1, still: 1.8, stands: .15, rolls: 3, late: 4.5 };
+const REST = { slow: .5, sure: .2, tone: .02, hip: .45, tuck: 1.2, knee: .7, elbow: 1, still: 1.8, stands: .15, rolls: 3, late: 4.5 };
 // Whoever comes down on the front turns the face aside, until it looks less than `floor` into the floor, with 1 straight into it, and holds it `up`. How far neck and head
 // turn together, in radians, and how fast. The face changes sides when the body rolls `over` to the other shoulder, looked `ahead` seconds.
 const FACE = { floor: .15, up: .35, aside: 1.15, soon: .08, over: .2, ahead: .15 };
@@ -89,14 +89,17 @@ export function planFall(options) {
   }
 }
 
-// The last moment at which the body still leaned little enough for the feet to do something about it, and no foot had to be faster than feet are.
+// The last moment at which the body still leaned little enough for the feet to do something about it, no foot had to be faster than feet are,
+// and no knee or hand had gone into the floor.
 function beginning(skeleton, plan) {
   const last = Math.max(...plan.events.map(e => e.at)) + .1, end = plan.duration - 1 / HZ;
+  const ground = plan.route.ground, low = sides.flatMap(side => ['knee', 'hand'].map(name => rigFor(skeleton)[side][name].b)), at = new Vector3();
   let from = Math.min(last, end), old = null;
   for (let t = from; t < end; t += 1 / 60) {
     const { feet, pelvis } = evaluateBalanceRecovery(skeleton, plan, t), now = sides.map(side => feet[side].ankle.clone()), off = Math.min(...sides.filter(side => feet[side].planted).map(side => Math.hypot(pelvis.x - feet[side].ankle.x, pelvis.z - feet[side].ankle.z)));
     if (old?.some((p, i) => p.distanceTo(now[i]) * 60 > LOST.foot)) { from = Math.min(from, t - 4 / 60); break; }
     old = now;
+    if (low.some(b => { b.getWorldPosition(at); return at.y < (ground ? ground.height(at.x, at.z) : 0) - .01; })) { from = Math.min(from, t - 1 / 60); break; }
     if (off < LOST.lean * plan.height) from = t;
   }
   return Math.max(from, last - .1);
@@ -109,7 +112,7 @@ const linkOf = (rig, { name, side }) => side ? rig[side][{ upper: 'arm', fore: '
 // The body in the pose and with the speed that it has as it begins to fall.
 function build(skeleton, rig, plan, from) {
   const step = 1 / 60, state = t => { evaluateBalanceRecovery(skeleton, plan, t); skeleton.bones[0].updateWorldMatrix(true, true); return new Map(PARTS.map(part => { const link = linkOf(rig, part); return [part.name, { at: vec(link.b.getWorldPosition(new Vector3())), q: quat(frameOf(link)) }]; })); };
-  const early = state(from - step), now = state(from), scale = readPusher(rig.legLength).mass / 70, skin = outline(skeleton, rig), list = [];
+  const early = state(from - step), now = state(from), scale = readPusher(rig.legLength).mass / 70, skin = outline(skeleton, rig, plan.route.ground ? SLICES : 1), list = [];
   const open = Object.fromEntries(sides.map(side => ['hand_' + side[0], fingers(skeleton, rig, side, now)]));
   for (const part of PARTS) {
     const { name, next, mass: share, at: along, size, side } = part, { at, q } = now.get(name), own = p => turn(inverse(q), add(p, at, -1)), end = next && own(now.get(next).at);
@@ -144,11 +147,13 @@ function fingers(skeleton, rig, side, now) {
     return [last, tip].flatMap(p => [TIP.thick, -TIP.thick].map(x => add(p, normal, x)));
   });
 }
-// The furthest points of the skin round each part, in its own axes.
-function outline(skeleton, rig) {
+// The furthest points of the skin round each part, in its own axes. Limbs that can come to lie across the edge of a step are measured in so many `slices`.
+const SLICES = 4;
+function outline(skeleton, rig, slices) {
   const mesh = contactSurfaces.get(skeleton)?.find(m => m.material.name === 'Human_skin');
   if (!mesh) return null;
-  const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPoints(mesh), number = new Map(skeleton.bones.map((b, i) => [b, i])), own = new Map(PARTS.map(part => [linkOf(rig, part).b, part])), found = new Map(PARTS.map(({ name }) => [name, WAYS_OUT.map(() => [-Infinity, null])]));
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPoints(mesh), number = new Map(skeleton.bones.map((b, i) => [b, i])), own = new Map(PARTS.map(part => [linkOf(rig, part).b, part])), found = new Map(PARTS.map(({ name }) => [name, Array.from({ length: /upper|fore|thigh|shin/.test(name) ? slices : 1 }, () => WAYS_OUT.map(() => [-Infinity, null]))]));
+  const long = Object.fromEntries(sides.flatMap(side => [['upper', 'arm', 'forearm'], ['fore', 'forearm', 'hand'], ['thigh', 'hip', 'knee'], ['shin', 'knee', 'foot']].map(([name, a, b]) => [`${name}_${side[0]}`, rig[side][a].b.getWorldPosition(new Vector3()).distanceTo(rig[side][b].b.getWorldPosition(new Vector3()))])));
   // The fingers give way: they are left out.
   const of = skeleton.bones.map(bone => { let b = bone; while (b && !own.has(b)) b = b.parent; return /_0[23]_[lr]$/.test(bone.name) && !/spine|neck|twist/.test(bone.name) ? null : b ? own.get(b) : null; });
   const into = new Map(PARTS.map(part => { const { b, q } = linkOf(rig, part); return [part, new Matrix4().makeRotationFromQuaternion(q).scale(new Vector3(rig.scale, rig.scale, rig.scale)).multiply(skeleton.boneInverses[number.get(b)]).multiply(mesh.bindMatrix)]; })), v = new Vector3();
@@ -157,10 +162,10 @@ function outline(skeleton, rig) {
     for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
     const part = of[skinIndex.getComponent(i, most)];
     if (!part) continue;
-    const p = vec(v.fromArray(points, 3 * i).applyMatrix4(into.get(part))), best = found.get(part.name);
+    const p = vec(v.fromArray(points, 3 * i).applyMatrix4(into.get(part))), all = found.get(part.name), best = all.length > 1 ? all[clamp(Math.floor(-p[1] / long[part.name] * slices), 0, slices - 1)] : all[0];
     for (const [k, d] of WAYS_OUT.entries()) { const far = dot(p, d); if (far > best[k][0]) best[k] = [far, p]; }
   }
-  return new Map([...found].map(([name, best]) => [name, [...new Set(best.map(([, p]) => p).filter(Boolean))]]).filter(([, list]) => list.length));
+  return new Map([...found].map(([name, best]) => [name, [...new Set(best.flat().map(([, p]) => p).filter(Boolean))]]).filter(([, list]) => list.length));
 }
 
 // What passes by what.
@@ -195,7 +200,7 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
   const pelvis = of.get('pelvis'), chest = of.get('chest'), feet = sides.map(side => of.get('foot_' + side[0])), frames = [], touches = [], seen = new Set(), arms = Object.fromEntries(sides.map(side => [side, armOf(skeleton, rig, side, of)]));
   // The way it falls: where the body is over the feet, and how it moves.
   const leans = add(pelvis.p, feet.reduce((sum, b) => add(sum, b.p, .5), [0, 0, 0]), -1), way = unit([leans[0] + .3 * pelvis.v[0], 0, leans[2] + .3 * pelvis.v[2]]);
-  let down = null, leant = null, rest = null, held = null, to = 0, aside = 0, prone = 0;
+  let down = null, leant = null, rest = null, slow = null, held = null, to = 0, aside = 0, prone = 0;
   const plant = {}, carries = {};
   const h = 1 / HZ / SUB, strength = joints.map(({ strong, firm, damp }) => ({ strong, firm, damp }));
   // Nobody lets the legs go over the head: from 0 to .5 as the hip bends that far.
@@ -227,7 +232,7 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
       const own = strength[i], loose = sinks && limp(j, lies);
       j.limp = (j.limp ?? 0) + (sinks * (loose ? 1 : 0) - (j.limp ?? 0)) * .12;
       if (loose) j.goal = slerp(j.goal, loose, j.limp);
-      const tone = (1 - (1 - REST.tone * (/upper|fore/.test(j.name) ? 1 + 3 * prone : 1) - (/thigh/.test(j.name) ? tucked(j) : 0)) * j.limp) * (lies ? 1 - .7 * calm * (face ? 1 - prone : 1) : 1) * (/thigh|shin/.test(j.name) ? 1 - .85 * tires : 1);
+      const tone = (1 - (1 - REST.tone * (/upper/.test(j.name) ? 1 + 3 * prone : 1) - (/thigh/.test(j.name) ? tucked(j) : 0)) * j.limp) * (lies ? 1 - .7 * calm * (face ? 1 - prone : 1) : 1) * (/thigh|shin/.test(j.name) ? 1 - .85 * tires : 1);
       j.strong = own.strong * tone; j.firm = own.firm * tone; j.damp = own.damp * (1 - .8 * j.limp) * (1 + calm);
     });
     for (const name in carries) carries[name] *= .9;
@@ -237,10 +242,11 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
         if (down === null && normal[1] < .1) leant ??= t;
         if (down === null && normal[1] > .5 && !/hand|fore|foot/.test(body.name)) down = t; }
       // What lies still stays still.
-      if (rest !== null) { const slow = Math.exp(-h * (1 + 2 * calm + 40 * smooth((t - rest - .6 * REST.still) / (.4 * REST.still)))); for (const b of list) { b.v = b.v.map(x => x * slow); b.w = b.w.map(x => x * slow); } }
+      if (rest !== null) { const stops = Math.exp(-h * (1 + 2 * calm + 40 * smooth((t - rest - .6 * REST.still) / (.4 * REST.still)))); for (const b of list) { b.v = b.v.map(x => x * stops); b.w = b.w.map(x => x * stops); } }
     }
     if (rest === null && t > REST.late) rest = t;
-    if (rest === null && down !== null && t > down + .25 && (length(pelvis.v) < REST.slow && length(chest.v) < REST.slow || t > down + REST.rolls)) rest = t;
+    slow = length(pelvis.v) < REST.slow && length(chest.v) < REST.slow ? slow ?? t : null;
+    if (rest === null && down !== null && t > down + .25 && (slow !== null && t > slow + REST.sure || t > down + REST.rolls)) rest = t;
   }
   return { frames, touches, rest: rest ?? (frames.length - 1) / HZ };
 

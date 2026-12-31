@@ -66,6 +66,8 @@ function beyond(r, wide) {
   return twisted ? add(all, turn(swing, [0, twisted, 0])) : all;
 }
 
+// No part of a body that falls is faster, in metres and radians a second.
+const MOST = { goes: 12, turns: 45 };
 // What goes too far in a step is held back at once. What was too far already comes back at no more than so many radians or metres
 // a second, or it would shoot out. Tells which share of it to take back now.
 const EASES = { turns: 1.5, parts: .4 };
@@ -117,6 +119,10 @@ export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81
     for (const b of bodies) {
       b.v = add(b.p, b.was[0], -1).map(x => x / h);
       b.w = angles(times(b.q, inverse(b.was[1]))).map(x => x / h);
+      // A small part between two things that press it can't shoot off.
+      const fast = length(b.v) / MOST.goes, spins = length(b.w) / MOST.turns;
+      if (fast > 1) { b.v = b.v.map(x => x / fast); b.p = add(b.was[0], b.v, h); }
+      if (spins > 1) { b.w = b.w.map(x => x / spins); b.q = b.was[1]; spin(b, b.w.map(x => x * h)); }
     }
     // Nothing bounces.
     for (const { body: b, r, normal } of touched) {
