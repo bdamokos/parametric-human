@@ -43,7 +43,7 @@ function overClothes(figure, form) {
 // which lays them on the wearer in the present pose, in short steps.
 export function layer(id, place, design, options = []) {
   return {
-    ...place, options: ['color', ...options],
+    ...place, ...place.sockets && { beneathHair: true }, options: ['color', ...options],
     * install({ figure, options, own, socket }) {
       const form = yield* formOf(figure), work = new Work(form, id, own, socket), key = {};
       const undo = [], fit = yield* design({ figure, form, work, options, own, undo });
