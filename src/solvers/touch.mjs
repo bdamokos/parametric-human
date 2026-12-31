@@ -876,10 +876,11 @@ export function createTouch(figure) {
   // has left the place they are for or a joint near it has moved.
   function sameAround(skip) {
     const joints = skeleton.bones.filter(({ name }) => !skip.has(name)), known = [];
-    return p => {
+    return (p, entry) => {
       const into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
       const alike = known.find(({ centre, seen }) => centre.distanceTo(p) < .06 && seen.every((a, j) => { const b = now[j]; return Math.hypot(b[12] - p.x, b[13] - p.y, b[14] - p.z) > .45 || a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? .01 : .0015)); }));
       if (alike) return alike.parts;
+      figure.setPose(entry);
       const parts = kept(reader.around('spine_03', p, .22, skip));
       known.push({ centre: p.clone(), seen: now, parts });
       return parts;
@@ -909,7 +910,8 @@ export function createTouch(figure) {
         way[phase] = moved ? nodes.map(node => node.toArray()) : null;
         for (const j of check) {
           const t = track.moment(phase, (j + 1) / (samples + 1));
-          stand(track.pose(t, under(t)));
+          const entry = track.pose(t, under(t));
+          stand(entry);
           const chest = upright('spine_03'), back = chest.clone().invert(), out = v();
           let depth = 0;
           n.set(0, 0, 0);
@@ -918,7 +920,7 @@ export function createTouch(figure) {
           for (const hand of rider ? [side, other] : [side]) {
             const skin = skins[hand], sense = hand === side ? 1 : -1;
             reader.space('spine_03').multiply(bones['hand_' + hand].matrixWorld).decompose(p, q, v());
-            const parts = sense > 0 ? around(p) : reader.around('spine_03', p, .16, rest);
+            const parts = sense > 0 ? around(p, entry) : reader.around('spine_03', p, .16, rest);
             const ahead = p.clone().applyQuaternion(back).setY(0).normalize().applyQuaternion(chest);
             if (sense > 0) out.copy(parts.out = ahead);
             poseSkin(skin, skin.model.measure());

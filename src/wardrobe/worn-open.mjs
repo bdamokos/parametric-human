@@ -160,8 +160,8 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (r + c & 1) index.push(a, n - 1, n, a, n, a + 1); else index.push(a, n - 1, a + 1, a + 1, n - 1, n);
   }
   // The fall of the fronts when they are undone from the throat down to `foot`, or all
-  // the way without one.
-  function fall(foot) {
+  // the way without one. It comes to rest sooner from the `last` one that is much the same.
+  function fall(foot, last) {
     const held = rest.map(({ x, y, z }) => {
       // Sewn to the sleeves and the yoke. Below the armhole it hangs freely.
       const chest = smoothstep(y, shoulder.y - .20, shoulder.y - .12), front = smoothstep(z, axis - .01, axis + .03);
@@ -200,7 +200,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       let low = 0, high = PI / 2;
       for (let k = 0; k < 24; k++) if (lay((low + high) / 2) > 0) low = (low + high) / 2; else high = (low + high) / 2;
     }
-    const steps = 90, bend = 4000 / stiff, rim = 40;
+    const steps = last ? 36 : 90, bend = 4000 / stiff, rim = 40;
     const system = clothSystem(points, index, { pins: held.flatMap((h, n) => h > .98 ? [n] : []), density: .35, gravity: [0, -3, 0], stretchCompliance: 2e-5, bendCompliance: bend,
       creaseMemory: .8, drag: 14, dt: 1 / 120, iterations: 6 }, ({ p, n }) => {
       p.lerp(rest[n], .35 * held[n]);
@@ -226,11 +226,13 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
     const folds = system.hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);
     for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
+    const start = points.map(p => p.clone());
+    if (last) points.forEach((p, n) => p.add(last.points[n]).sub(last.start[n]));
     // Stiff cloth would spring out of the folds that the swing leaves in it, and tear.
     // It hangs limp at first, and stiffens as it comes to rest.
     const limp = 30;
     for (let now = 0; now < steps; now++) {
-      const soft = 1000 ** max(0, 1 - now / limp);
+      const soft = last ? 1 : 1000 ** max(0, 1 - now / limp);
       system.hinges.forEach((h, k) => { h.alpha = folds[k] * soft; });
       system.step(now);
     }
@@ -239,7 +241,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       const turn = new Matrix4().copy(m).transpose();
       return new Quaternion().setFromRotationMatrix(turn.premultiply(after[n]));
     });
-    return { points, turned };
+    return { points, turned, start };
   }
   const before = frames(rest, rows), now = fall(foot), { points } = now;
   const shells = [...pocketsOf(figure).flatMap(p => p.shells), ...hangingOf(figure)];
@@ -367,8 +369,8 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   const seam = y => { const v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)); return rest[r * (cols + 1)].clone().lerp(rest[(r + 1) * (cols + 1)], v - r).setX(line(y)); };
   // The edge of one front in a net, the wearer's left as 1 and right as -1.
   const rimOf = ({ points }, side, y) => { const v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)), c = side > 0 ? 0 : cols; return points[r * (cols + 1) + c].clone().lerp(points[(r + 1) * (cols + 1) + c], v - r); };
-  // For hands that do them up: `fall(foot)` is the net of cloth fastened below that height, and `lay` puts a piece there.
-  if (foot === null) fronts.set(figure, { pieces, fall, lay, seam, edge: rimOf, top, hem });
+  // For hands that do them up: `open` is the net of cloth as it hangs, `fall(foot)` that fastened below a height, and `lay` puts a piece there.
+  if (foot === null) fronts.set(figure, { pieces, open: now, fall, lay, seam, edge: rimOf, top, hem });
   return {
     hem,
     // Once what is beneath has been pressed: how far round one can look at it through
