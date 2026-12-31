@@ -7,7 +7,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { loadsOf } from '../shared/foot-load.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
-import { shoeFlex, turned } from './flex.mjs';
+import { reachOf, shoeFlex, turned } from './flex.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, exp, floor, max, min, sin, PI } = Math;
@@ -152,6 +152,9 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
       let fold = edge * (give * vampBreak(s, x, h, sign, leather) - under);
       // Keep ridges bounded so trouser hems clear the leather cleanly.
       if (fold > 0) fold = crest * smoothstep(s, -.01, .02) * Math.tanh(fold / crest);
+      // Leather that is not pressed together stays smooth.
+      const [behind, before] = reachOf(clamp(x, -1.2, 1.2), p.y - ball.y);
+      fold *= smoothstep(s, -behind, .014 - behind) * (1 - smoothstep(s, before - .012, before + .002));
       if (abs(fold) < 2e-5) continue;
       folds.push(3 * i, dir.x * fold, dir.y * fold, dir.z * fold);
     }

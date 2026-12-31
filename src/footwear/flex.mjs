@@ -27,14 +27,15 @@ export function reachOf(x, y) {
 
 /** Where a point goes, `z` metres in front of the joint and `y` over it, with the toes bent back. */
 export function bendFibre(out, y, z, behind, before, { c, s, half }) {
-  if (z <= -behind) { out[0] = y; out[1] = z; return; }
-  if (z >= before) { out[0] = z * s + y * c; out[1] = z * c - y * s; return; }
+  if (z <= -behind) { out[0] = y; out[1] = z; return out; }
+  if (z >= before) { out[0] = z * s + y * c; out[1] = z * c - y * s; return out; }
+  // The lines of foot and toes meet here. What a fibre loses or gains is spread over all of it.
+  const lost = y * half, back = behind - lost, front = before - lost, at = (behind + z) * (back + front) / (behind + before);
   // How far along the curve, which is where the point was when nothing bends.
-  const at = behind + z, u = at / (behind + sqrt(behind * behind + (before - behind) * at)), v = 1 - u;
-  // The lines of foot and toes meet here.
-  const lost = y * half, back = (behind - lost) * v * v, front = (before - lost) * u * u;
-  out[0] = y + front * s;
-  out[1] = front * c - back - lost;
+  const u = at / (back + sqrt(max(0, back * back + (front - back) * at))), v = 1 - u, a = back * v * v, b = front * u * u;
+  out[0] = y + b * s;
+  out[1] = b * c - a - lost;
+  return out;
 }
 
 export const turned = degrees => {
