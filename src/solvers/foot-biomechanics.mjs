@@ -108,9 +108,10 @@ function surface(mesh, tables, follow) {
           }
         }
         if (a && b) {
-          // The table is mirrored on one side, which turns its triangles over.
-          const [hx, hy, hz] = [drawn[3 * n], drawn[3 * n + 1], drawn[3 * n + 2]], long = hypot(hx, hy, hz);
-          const tx = hx + long * (nx / b - before[q] / a), ty = hy + s * long * (ny / b - before[q + 1] / a), tz = hz + s * long * (nz / b - before[q + 2] / a), size = hypot(tx, ty, tz) || 1;
+          // The table is mirrored on one side, which turns its triangles over. A pad that hangs round has lost the
+          // flat faces that the difference would bring back.
+          const [hx, hy, hz] = [drawn[3 * n], drawn[3 * n + 1], drawn[3 * n + 2]], long = hypot(hx, hy, hz), old = 1 - (table.even?.[o / 3] ?? 0);
+          const tx = old * hx + long * (nx / b - old * before[q] / a), ty = old * hy + s * long * (ny / b - old * before[q + 1] / a), tz = old * hz + s * long * (nz / b - old * before[q + 2] / a), size = hypot(tx, ty, tz) || 1;
           x += tx * long / size - hx;
           y += ty * long / size - hy;
           z += tz * long / size - hz;

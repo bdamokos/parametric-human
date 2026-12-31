@@ -2,7 +2,7 @@
 // points of ../shared/bare-feet.mjs. No Three.js. Lengths in millimetres, angles in
 // degrees, load in body weights. A foot at load .5 with straight toes is the foot
 // as modelled, so every rule is zero there. Sources: docs/foot-biomechanics.md.
-const { abs, max, min, exp, sin, cos, PI } = Math;
+const { abs, max, min, exp, sin, cos, atan2, PI } = Math;
 const RAD = PI / 180;
 export const clamp = (x, lo = 0, hi = 1) => max(lo, min(hi, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -130,8 +130,9 @@ export function toesOf(foot, { load, grip, spread, lift }, frame, ground) {
 const FOLD = [-24, 18], ASLANT = 16;
 // On the sole skin turns about the joint, `share` of the way. The back of the foot would come
 // closer to the joint like that and the foot get a neck. There the skin behind the joint
-// and that on the toes keep their height over the bones, up to a round corner between them.
-const WEDGE = [58, 28], BACK = [.2, .7];
+// and that on the toes keep their height over the bones, up to a round corner between them. It begins
+// further back by some of the height over the joint.
+const WEDGE = [58, 28], TALLER = [.5, 50], BACK = [.2, .7];
 function fold(p, [, by, bz], { share, behind, before, over }, w, angle) {
   const y = p[1] - by, z = p[2] - bz, c = cos(angle * share), s = sin(angle * share);
   let up = y * c + z * s, ahead = z * c - y * s;
@@ -140,7 +141,9 @@ function fold(p, [, by, bz], { share, behind, before, over }, w, angle) {
     const u = clamp((behind + z) / (behind + Math.sqrt(max(0, behind * behind + (before - behind) * (behind + z)))));
     if (u > 0 && u < 1) {
       // The corner is nearer than the joint for skin above it.
-      const above = max(0, y), below = y - above, near = above * Math.tan(angle / 2), a = max(4, behind - near) * (1 - u) ** 2, b = max(4, before - near) * u * u;
+      const above = max(0, y), below = y - above, near = above * Math.tan(angle / 2);
+      // It is pressed together more and more on the way there, or a sloping instep would get a step where that begins.
+      const a = max(4, behind - near * (1 + clamp(behind / near - 1, 0, 2) * u)) * (1 - u) ** 2, b = max(4, before - near) * u * u;
       up += over * (above + below * c + b * sin(angle) - up);
       ahead += over * (b * cos(angle) - a - near - below * s - ahead);
     }
@@ -183,9 +186,11 @@ export function bendFoot(foot, table, by, turns, bent) {
     }
     // Under weight the forefoot goes ahead, and a pull on the fascia draws the heel to the ball.
     p[2] += (by.shorter.wind * (1 - smooth(.14, .5, t)) - by.shorter.weight * smooth(.2, .66, t)) * low;
-    if (abs(bent) > 1e-3 && t > .34) {
-      const slant = ASLANT * (m - .3), from = z - foot.ball[2], share = smooth(...FOLD, from + slant), w = bone[o + 2], over = from > -WEDGE[0] - slant && from < WEDGE[1] - slant ? smooth(...BACK, high[n]) : 0;
-      if (over || share !== w) fold(p, foot.ball, { share, behind: WEDGE[0] + slant, before: WEDGE[1] - slant, over }, w, bent * RAD);
+    if (abs(bent) > 1e-3 && t > .25) {
+      const slant = ASLANT * (m - .3), from = z - foot.ball[2], share = smooth(...FOLD, from + slant), w = bone[o + 2], behind = WEDGE[0] + slant + TALLER[0] * clamp(y - foot.ball[1], 0, TALLER[1]);
+      // The shin stays where it is.
+      const over = from > -behind && from < WEDGE[1] - slant ? smooth(...BACK, high[n]) * (1 - smooth(0, .3, bone[o])) : 0;
+      if (over || share !== w) fold(p, foot.ball, { share, behind, before: WEDGE[1] - slant, over }, w, bent * RAD);
     }
     moved[o] = p[0]; moved[o + 1] = p[1]; moved[o + 2] = p[2];
   }
@@ -267,6 +272,8 @@ export function hangRound(table) {
     now.set(next);
   }
   table.round = now.map((v, o) => v - rest[o]);
+  // How much of the flat faces between the points of the base is gone by then.
+  table.smoothed = share.map(by => 1 - (1 - .3 * by) ** passes);
 }
 
 // So is skin over the joint of the toes when they bend back: it goes some of the way to the
@@ -289,16 +296,25 @@ function easeHeel(table, frame, n, bend) {
   moved[o + 2] -= share * 6 * bell((h - 81) / 18) * (1 - smooth(.025, .115, t[n]));
 }
 
+// How far the foot points down from its shin, in degrees past the few of somebody who stands.
+function pointing(frame) {
+  const dot = c => frame[18] * frame[c] + frame[19] * frame[c + 1] + frame[20] * frame[c + 2];
+  return max(0, atan2(-dot(3), dot(6)) / RAD - 5);
+}
+
 export function roundOff(table, give, bent, frame) {
-  const { rest, moved, whose, near, from, round, t: at, count } = table, folded = sin(clamp(bent, 0, 60) * RAD);
+  const { rest, moved, whose, near, from, round, t: at, count } = table, pointed = pointing(frame), [folded, eased] = [bent, pointed].map(angle => sin(clamp(angle, 0, 60) * RAD));
   if (!near) return;
-  const free = [0, 1].map(k => clamp(-give[k] / (THICK[PADS[k]] * PRESSED))), share = table.share ??= new Float64Array(count);
+  const free = [0, 1].map(k => clamp(-give[k] / (THICK[PADS[k]] * PRESSED))), share = table.share ??= new Float64Array(count), even = table.even ??= new Float64Array(count);
+  even.fill(0);
   if (free[0] || free[1]) for (let n = 0; n < count; n++) {
     const by = (whose[4 * n] * free[0] + whose[4 * n + 1] * free[1]) / (whose[4 * n] + whose[4 * n + 1] || 1);
-    if (by) for (let k = 3 * n; k < 3 * n + 3; k++) moved[k] += by * round[k];
+    if (!by) continue;
+    even[n] = by * table.smoothed[n];
+    for (let k = 3 * n; k < 3 * n + 3; k++) moved[k] += by * round[k];
   }
-  if (folded < 1e-3) { share.fill(0); return; }
-  for (let n = 0; n < count; n++) if (at[n] < .16) easeHeel(table, frame, n, smooth(0, 40, bent));
+  if (folded < 1e-3 && eased < 1e-3) { share.fill(0); return; }
+  for (let n = 0; n < count; n++) if (at[n] < .16) easeHeel(table, frame, n, smooth(0, 35, pointed));
   let [now, next] = table.rounds ??= [new Float64Array(3 * count), new Float64Array(3 * count)];
   const was = poseInto(table, frame, table.posed ??= new Float64Array(3 * count));
   now.set(was);
@@ -306,7 +322,7 @@ export function roundOff(table, give, bent, frame) {
     const y = rest[3 * n + 1], sole = 1 - smooth(10, 20, y);
     const heel = (1 - smooth(.06, .16, at[n])) * smooth(25, 50, y) * (1 - smooth(95, 125, y));
     const ball = smooth(.48, .56, at[n]) * (1 - smooth(lerp(.78, .62, sole), lerp(.86, .68, sole), at[n]));
-    share[n] = from[n + 1] > from[n] ? folded * (heel + ball) : 0;
+    share[n] = from[n + 1] > from[n] ? eased * heel + folded * ball : 0;
   }
   for (const round of ROUNDS) {
     for (let n = 0; n < count; n++) for (let k = 0; k < 3; k++) {
