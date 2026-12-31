@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Bodies and faces:
+
+- Adults round their lips into a hole for "oo", "o" and "w", their shut lids and the crease above follow one curve, and the fold of a laugh fades out round the mouth.
+- Nostrils lead up into the nose on both sides of a thin septum, and a septum ring goes through it.
+- [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
+- The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it. Heels, toes and knees bend without a notch.
+
+Changes to existing calls:
+
+- Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.
+- Adults have [six more joints](docs/moving-to-0.4.md#six-more-joints), which carry the skin of the forearm. The socket at the wrist hangs on `lowerarm_twist_02`.
+- `distributeForearmTwist` is gone, since the joints of the forearm turn by themselves.
+- New bases have 1,110 more points on the face of an adult and 376 round the mouth of a child or baby.
+- Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
+- With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
+- `node scripts/pack.mjs` packs a checkout for another project like `npm pack`, without the comments in shaders: up to 11 KB less for a page.
+
 ## 0.3.4 (31 December 2026)
 
 Everyday life:
@@ -87,7 +106,7 @@ Skin, faces and bodies:
 - Adults get [crow's feet](docs/skin.md) in a felt smile or squint, folds over the whole forehead when the brows rise, and dimples on a tensed chin.
 - A blush or flush takes the tint of the skin: red on fair skin, warm brown on brown skin.
 - Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
-- [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
+- [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
 - [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
 - `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
 - [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.
@@ -120,12 +139,6 @@ Hands and motion:
 
 Changes to existing calls:
 
-- Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.
-- Adults have [six more joints](docs/moving-to-0.4.md#six-more-joints), which carry the skin of the forearm. The socket at the wrist hangs on `lowerarm_twist_02`.
-- `distributeForearmTwist` is gone, since the joints of the forearm turn by themselves.
-- Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
-- With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
-- `node scripts/pack.mjs` packs a checkout for another project like `npm pack`, without the comments in shaders: up to 11 KB less for a page.
 - [Build the adult bases](docs/building.md) again: the ball of the thumb, the colours of the palm and toes that stay clear of each other are part of them.
 - `present()` of a [refined still](docs/photo-studio.md#without-the-studio) always shows the best picture so far. A finished picture stays until the next size has caught up, within `budget`, so where memory is short the last size is a little smaller.
 - `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
