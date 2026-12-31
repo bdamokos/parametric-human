@@ -1,7 +1,7 @@
-// The skin round a raised arm. Joints alone bend the shoulder like a tube: a bag
-// hangs out at the back of the arm, with a notch under it. The base holds one
-// target for each side that draws both into the line from the flank to the arm and
-// hollows the armpit. Here it follows the arm, and clothes over it follow the skin.
+// The skin round a raised arm. Joints alone bend the shoulder like a tube: the
+// front folds into a notch and a bag hangs out behind. The base holds one target for
+// each side that puts the skin back over the muscles of a raised shoulder
+// (blender/shoulder/raised.mjs). Here it follows the arm, and clothes follow the skin.
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { attachTargets, plain, turnedNormals } from '../geometry.mjs';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
