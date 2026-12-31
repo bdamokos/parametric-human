@@ -65,6 +65,7 @@ Clothes and accessories:
 - The front of a coat hangs between the thighs in a deep squat instead of lying across the chest.
 - Coats, hoodies and skirts keep their shape however long somebody walks. Folds no longer add up from frame to frame.
 - A hijab covers the shoulders of an open coat.
+- A lab coat stays on both shoulders of somebody who stands with the weight on one leg, crosses the arms or clasps the hands.
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
 - A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
 - An ankle-length `thobe`, a knee-length `kurta` and tapered `shalwar` for adults ([`registerCultural`](docs/wardrobe.md#robe-tunic-and-shalwar)), and two caps to go with them or with anything else: a knitted or velvet `kippah` and an embroidered `kufi` (`registerHeadwraps`).
