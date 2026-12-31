@@ -8,13 +8,15 @@ import { builder, DETAIL, dress, outline, v } from './parts.mjs';
 export { CARRIED_THINGS };
 
 /**
- * The thing of one hand. `item` names one of `CARRIED_THINGS`, `size` gives another
+ * The thing of one hand. `item` names one of `CARRIED_THINGS`; for a record that
+ * `planCarrying` takes as `item`, bring a mesh of your own. `size` gives another
  * [length, height, thickness]. `update` takes an entry of `things` from
  * `evaluateCarrying` and puts it in the hand.
  */
 export function createCarriedThing(item = 'suitcase', { size = CARRIED_THINGS[item]?.size, level = 'live', colors = {} } = {}) {
   const detail = DETAIL[level], build = builds[item];
   if (!detail) throw new RangeError('Unknown level ' + level);
+  if (item && typeof item === 'object') throw new TypeError(`createCarriedThing draws ${Object.keys(builds).join(' and ')}. For an item of your own { size, grip, radius }, place your own mesh by an entry of things from evaluateCarrying`);
   if (!build) throw new RangeError(`Unknown thing ${item}. Expected ${Object.keys(builds).join(', ')}`);
   const b = builder(detail), materials = dress(colors, build(b, size, CARRIED_THINGS[item])), group = b.group(materials, item);
   // Leave out the colours of what this thing does not have.

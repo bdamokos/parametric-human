@@ -108,8 +108,8 @@ function besideArm(human, line, side) {
 }
 // A strap that ends up beside the arm instead of round it, or cuts through it on the
 // way: each arm goes through its own loop once, one after the other.
-test('a backpack goes on with one arm after the other through its straps', { skip }, async () => {
-  const human = await dressed('male', { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['backpack'] });
+for (const sex of ['male', 'female']) test(`a backpack goes on with one arm after the other through its straps, ${sex}`, { skip }, async () => {
+  const human = await dressed(sex, { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['backpack'] });
   human.setPose({});
   const still = strapsOf(human), plan = planHabit(human, { habit: 'backpack_on' }), { straps } = bagOf(human), half = straps.length / 2;
   // The padded strap and the webbing below it, up to the bag.
@@ -145,9 +145,10 @@ test('the strap of a bag goes over the head, and a tug leaves it as it was', { s
   human.dispose();
 });
 
-// Fronts that close all at once or from the throat, and cloth that stays bent after the habit.
+// Fronts that close all at once or from the throat, a jacket that springs open with the next pose
+// or habit, and cloth that stays bent after it is undone.
 test('a jacket closes from the hem up, and hangs open again as before', { skip }, async () => {
-  const human = await dressed('male', { age: 38, wardrobe: ['breton', { id: 'denim_jacket', open: true }, 'chinos'] });
+  const human = await dressed('male', { age: 38, wardrobe: ['breton', { id: 'denim_jacket', open: true }, 'chinos'], accessories: ['rectangle_acetate'] });
   human.setPose({});
   const front = closingFront(human), cloth = () => front.pieces.map(({ geometry }) => geometry.attributes.position.array.slice()), open = cloth();
   const gap = (share, y) => front.edge(share, 1, y).distanceTo(front.edge(share, -1, y)), low = front.hem + .02, high = front.hem + .85 * (front.top - front.hem);
@@ -158,7 +159,17 @@ test('a jacket closes from the hem up, and hangs open again as before', { skip }
   assert.ok(rim.length > 20);
   smooth('jacket', t => { plan.show(t); return { ...places(human), cloth: rim.flatMap(i => [0, 1, 2].map(c => front.pieces[0].geometry.attributes.position.array[3 * i + c])) }; }, { ...pace, to: plan.duration });
   plan.show(plan.duration);
-  assert.ok(cloth().some((array, k) => farthest(array, open[k]) > .02), 'the cloth has not moved');
+  const shut = cloth(), stays = when => cloth().forEach((array, k) => assert.ok(farthest(array, shut[k]) < 1e-3, 'the jacket springs open ' + when));
+  assert.ok(shut.some((array, k) => farthest(array, open[k]) > .02), 'the cloth has not moved');
+  human.setPose({});
+  stays('in the next pose');
+  const undo = planHabit(human, { habit: 'jacket_open' }), push = planHabit(human, { habit: 'glasses_push' });
+  stays('while other habits are planned');
+  push.show(0);
+  stays('while another habit shows');
+  undo.show(undo.duration);
+  cloth().forEach((array, k) => assert.ok(farthest(array, open[k]) < 1e-3, 'it is not undone'));
+  plan.show(plan.duration);
   human.setPose({});
   plan.show(0);
   cloth().forEach((array, k) => assert.equal(farthest(array, open[k]), 0, 'piece ' + k + ' stays bent'));

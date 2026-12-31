@@ -15,6 +15,7 @@ import { roomForArms } from './arm-room.mjs';
 import { carriedLoad } from './carried-load.mjs';
 import { sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
+import { lend } from './loan.mjs';
 import { face, rotation, setWorld, sides, X, Y, Z } from './locomotion-rig.mjs';
 
 export { CARRIED, carriedLoad } from './carried-load.mjs';
@@ -172,11 +173,11 @@ function raiseHand({ arm, forearm, hand }, more) {
 // stairs, kerbs and slopes, or a tall one off the floor. The arm is up before the
 // first tread and stays up until the last one, as the most of what a moment before
 // and after asks for. Worked out once, in order, so that any second can come first.
-function raises(plan, own, skeleton) {
-  const { walk, rig, duration } = plan, count = Math.ceil(duration / TICK), arm = rig[own.side], { size: [length, height, thick], grip } = own.thing, need = [];
+function raises(plan, own, { pose, duration }) {
+  const { walk, rig } = plan, count = Math.ceil(duration / TICK), arm = rig[own.side], { size: [length, height, thick], grip } = own.thing, need = [];
   const p = new Vector3(), rows = Math.ceil(length / .04), reach = length + 2 * RISER;
   for (let i = 0; i <= count; i++) {
-    const frame = evaluateLocomotionPose(skeleton, walk, Math.min(duration, i * TICK)), { position, quaternion } = hangFrom(plan, own, frame, 0);
+    const frame = pose(Math.min(duration, i * TICK)), { position, quaternion } = hangFrom(plan, own, frame, 0);
     const floor = walk.ground ? null : Math.min(...sides.map(side => frame.feet[side].ankle.y - rig[side].height));
     let gap = Infinity;
     for (let j = 0; j <= rows; j++) for (const x of [-.5, .5]) {
@@ -186,15 +187,14 @@ function raises(plan, own, skeleton) {
     const { a, b, bend, line } = bendOf(arm), left = line.length() - Math.max(0, ROOM - gap) * line.length() / Math.max(1e-6, -line.y);
     need.push(gap >= ROOM ? 0 : Math.min(BEND, Math.max(0, Math.acos(Math.max(-1, (left * left - a * a - b * b) / (2 * a * b))) - bend)));
   }
-  if (!need.some(more => more > 0)) return [];
-  // Higher up it may meet the hips.
-  own.beside = Math.max(own.beside, own.besideAt(Math.max(...need)));
+  if (!need.some(more => more > 0)) return { all: [] };
   const wide = Math.round(RAISE / TICK);
-  return need.map((_, i) => Math.max(...need.slice(Math.max(0, i - wide), i + wide + 1)));
+  // Higher up it may meet the hips.
+  return { all: need.map((_, i) => Math.max(...need.slice(Math.max(0, i - wide), i + wide + 1))), beside: Math.max(own.beside, own.besideAt(Math.max(...need))) };
 }
 
-function raiseAt(plan, own, skeleton, seconds) {
-  const all = own.raises ??= raises(plan, own, skeleton), wide = Math.round(RAISE / TICK), x = seconds / TICK;
+function raiseAt(all, seconds) {
+  const wide = Math.round(RAISE / TICK), x = seconds / TICK;
   let sum = 0;
   if (all.length) for (let i = Math.ceil(x - wide); i <= x + wide; i++) sum += all[Math.max(0, Math.min(all.length - 1, i))] * (1 + Math.cos(Math.PI * (x - i) / wide)) / (2 * wide);
   return sum;
@@ -203,8 +203,8 @@ function raiseAt(plan, own, skeleton, seconds) {
 // Zero far below, the difference far above, without a corner between them.
 const over = x => x <= -GIVE ? 0 : x >= GIVE ? x : (x + GIVE) ** 2 / (4 * GIVE);
 
-function hangFrom(plan, own, frame, raise) {
-  const { rig } = plan, { skeleton } = rig.pelvis, { side, fit, beside } = own, k = sign(side), { arm, forearm, hand } = rig[side];
+function hangFrom(plan, own, frame, raise, beside = own.beside) {
+  const { rig } = plan, { skeleton } = rig.pelvis, { side, fit } = own, k = sign(side), { arm, forearm, hand } = rig[side];
   const place = link => link.b.getWorldPosition(new Vector3());
   const facing = face(frame.yaw), out = X.clone().applyQuaternion(face(frame.pelvisYaw)).multiplyScalar(k), ahead = Z.clone().applyQuaternion(facing);
   const shoulder = place(arm), swing = place(hand).sub(shoulder), pitch = -PENDULUM * Math.atan2(swing.dot(ahead), -swing.y);
@@ -221,7 +221,9 @@ function hangFrom(plan, own, frame, raise) {
   if (apart > 0 || raise > 0) shoulderGirdle(skeleton).drive(side[0]);
   arm.b.updateWorldMatrix(true, true);
   setWorld({ ...hand, q: new Quaternion() }, turn.clone().multiply(fit.turn));
-  handModel(skeleton, side).apply(fit.values);
+  const model = handModel(skeleton, side), chain = model.hinges.map(h => h.bone), free = chain.map(b => b.quaternion.clone());
+  model.apply(fit.values);
+  lend(skeleton, chain, free);
   hand.b.updateWorldMatrix(true, true);
   return { side, thing: own.thing, position: bar(), quaternion: facing.multiply(rotation(X, pitch)), apart, elbow: place(forearm) };
 }
@@ -258,11 +260,13 @@ function holdStrap({ rig }, { side, point, along, fit }) {
  * each hand that carries, with the `position` of the middle of its handle and its
  * `quaternion`, and `box` with its centre. Metres in the world, length along +Z.
  */
-export function evaluateCarrying(skeleton, plan, seconds) {
-  checkTime(skeleton, plan, seconds);
-  const up = plan.held.map(own => raiseAt(plan, own, skeleton, seconds));
-  const frame = evaluateLocomotionPose(skeleton, plan.walk, seconds);
-  const things = plan.held.map((own, i) => hangFrom(plan, own, frame, up[i])), box = plan.box && holdBefore(plan, frame);
+export function evaluateCarrying(skeleton, plan, seconds, along) {
+  if (!along) checkTime(skeleton, plan, seconds);
+  // Somebody who stumbles goes `along` another way for its `duration`: `pose(t)` puts the body there and
+  // tells what a walk does. How far the things come up is kept in `memo`.
+  const { memo, ...way } = along ?? { pose: t => evaluateLocomotionPose(skeleton, plan.walk, t), duration: plan.duration, memo: plan.raises ??= [] };
+  const up = plan.held.map((own, i) => memo[i] ??= raises(plan, own, way)), frame = way.pose(seconds);
+  const things = plan.held.map((own, i) => hangFrom(plan, own, frame, raiseAt(up[i].all, seconds), up[i].beside)), box = plan.box && holdBefore(plan, frame);
   const straps = plan.straps.map(own => holdStrap(plan, own));
   plan.rig.pelvis.b.updateWorldMatrix(true, true);
   return { ...frame, things, box, straps };

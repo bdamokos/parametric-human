@@ -44,7 +44,7 @@ function outline(form, cloth, way, turn) {
   // Even steps along the cloth, then round all the way, over the shoulder and under the arm.
   const [front, back] = halves.map(edge => pace(cloth, edge.map(([u, v]) => [turn(u), v]))), last = front.length - 1;
   const loop = [...front, ...back.slice(1, -1).reverse()], n = loop.length;
-  for (let pass = 0; pass < 12; pass++) for (const k of [0, 1]) loop.map((_, i) => .25 * loop[(i + n - 1) % n][k] + .5 * loop[i][k] + .25 * loop[(i + 1) % n][k]).forEach((x, i) => { loop[i][k] = x; });
+  for (let pass = 0; pass < 9; pass++) for (const k of [0, 1]) loop.map((_, i) => .25 * loop[(i + n - 1) % n][k] + .5 * loop[i][k] + .25 * loop[(i + 1) % n][k]).forEach((x, i) => { loop[i][k] = x; });
   return { locate, armhole: back => (back ? [loop[0], ...loop.slice(last).reverse()] : loop.slice(0, last + 1)), inner, overhead };
 }
 
@@ -133,7 +133,7 @@ export function* vest({ figure, form, work, options, own }) {
       const over = lapped && !back && way > 0, middle = back ? way * half : way * gap, side = way * quarter, up = s => (over ? high * (1 - smooth(s, .12, .4)) : 0);
       const turn = u => u - columns * Math.round((u - side) / columns), cut = back ? sewn : sewn = outline(form, skin, way, turn), edgeArm = cut.armhole(back), under = edgeArm[0];
       // The neckline: a V in front, a shallow scoop behind.
-      const neckY = form.neck.y, deep = back ? neckY - .035 : neckY - .2, shoulder = skinPoint(form, skin, way * cut.inner, [11, cut.overhead]);
+      const neckY = form.neck.y, deep = back ? neckY - .035 : neckY - .2, shoulder = skinPoint(form, skin, way * cut.inner, [12, cut.overhead]);
       const line = Array.from({ length: 24 }, (_, i) => {
         const t = i / 23, x = way * lerp(back ? 0 : .008, way * shoulder.x, back ? sin(t * PI / 2) : t), y = lerp(deep, shoulder.y, back ? 1 - cos(t * PI / 2) : t), z = lerp(back ? -.1 : .12, shoulder.z, t ** (back ? 2 : 1));
         const [u, v] = cut.locate(x, y, z);

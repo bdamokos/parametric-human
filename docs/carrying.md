@@ -38,7 +38,7 @@ The rest is for `planCarrying`:
 
 | Field | Meaning |
 | --- | --- |
-| `item` | What hangs from the hand: `'suitcase'`, `'tote'` or a record `{ size: [length, height, thickness], grip, radius }` in metres. `grip` is the height of the handle over the top |
+| `item` | What hangs from the hand: `'suitcase'`, `'tote'` or a record `{ size: [length, height, thickness], grip, radius }` in metres. `grip` is the height of the handle over the top. `createCarriedThing` draws the two with a name; for a record, give a mesh of your own the `position` and `quaternion` from `things` |
 | `size` | Another size for the item or the box. A box takes `[width, height, depth]` |
 | `holds` | `'left'`, `'right'` or `'both'`: hands that hold the straps of a worn bag at the chest |
 
