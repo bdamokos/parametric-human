@@ -161,7 +161,8 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
     speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: 35, out: .1 } } },
   }[task];
   return { name: 'half_kneel',
-    trunk: upright({ x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk }, ROOM.kneel.lean, belly),
+    // Down to a shoe the trunk comes as far as it can, until the belly is really in the way.
+    trunk: upright({ x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk }, ROOM.kneel.lean, task === 'shoelace' ? belly ** 2 : belly),
     near: { kind: 'sole', x: fx, z: fz, turn: turn + 7 + ROOM.kneel.turn * open, out: turn + 7 + ROOM.kneel.out * open },
     far: { kind: 'shin', knee, to: turn + 180 + 3, toes },
     hands: doing?.hands ?? { near: { kind: 'thigh', along: .8 }, far: { kind: 'hang' } } };
