@@ -102,6 +102,8 @@ function garment(slot, color, pattern, { trim, length = [], long = false, thin }
               belly.span(p, loose + share * gather + out, Math.max(share, over));
             }
             if (over) waistband?.clear(p, 0, over);
+            // Beside the belly nothing holds the hem out. A loose top stands off a little there.
+            if (over) waistband?.draw(p, (worn === 'relaxed' ? .5 : 1) * Math.min(1, over / .45) * (1 - MathUtils.smoothstep(ahead(figure, p), .3, .8)));
             position.setXYZ(i, p.x, p.y, p.z);
           }
           geometry.computeVertexNormals();

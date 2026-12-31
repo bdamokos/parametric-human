@@ -118,7 +118,7 @@ export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
       const ahead = max(around, smoothstep(cos(a), -.35, .15));
       if (!ahead || r < 1e-6 || p.y >= top) return p;
-      const front = fitted ? smoothstep(cos(a), .1, .6) : 1, hold = lerp(radius(raw, a, p.y) - .004, support(a, p.y), front), out = ease => {
+      const front = fitted ? smoothstep(cos(a), .1, .6) : 1, hold = lerp(radius(raw, a, p.y) - .004 - fall * max(0, low - p.y), support(a, p.y), front), out = ease => {
         const over = (r - lift - hold - ease * share * front) / .004;
         return .004 * (over > 30 ? 0 : over < -30 ? -over : log1p(exp(-abs(over))) + max(0, -over));
       };
@@ -127,6 +127,15 @@ export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
       const by = ahead * max((1 - smoothstep(p.y, top - .13, top)) * out(ease), (1 - smoothstep(p.y, top - .04, top)) * out(min(ease, .005)));
       p.x *= 1 + by / r;
       p.z = middle + dz * (1 + by / r);
+      return p;
+    },
+    // Draw a close hem in to the layer below, or to the skin above that.
+    draw(p, share) {
+      const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz), to = max(radius(belly.raw, a, p.y) + .008, radius(raw, a, p.y) + .003);
+      if (!(share > 0 && r > to)) return p;
+      const by = lerp(r, to, share) / r;
+      p.x *= by;
+      p.z = middle + dz * by;
       return p;
     },
     // Lay soft jersey over it as one smooth dome, across the navel and the folds
