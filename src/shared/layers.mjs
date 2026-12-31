@@ -1651,8 +1651,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
   const rear = lapWeights((_, back) => coated ? 0 : smoothstep(back, 0, .06)), slouch = () => smoothstep(matrices[12 * carriers[0] + 7], .7, .88);
   // Over crossed legs the hem lies further up, on the thigh and not in the crease.
   // A belly in pregnancy hangs before that crease, and the hem comes down with it.
-  const lower = .09 * (bellies.get(skeleton) ?? 0);
-  const [slack, higher] = [0, .1].map(up => lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up + lower))));
+  const belly = bellies.get(skeleton) ?? 0, lower = back => .09 * belly * (1 - smoothstep(back, -.09, -.02));
+  const [slack, higher] = [0, .1].map(up => lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up + lower(back)))));
   // A deep forward bend traps the buttoned front in the crease above
   // the thighs. Carry the tuck farther down around the sides where a
   // long coat has room to fall beside the legs.
