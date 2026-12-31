@@ -165,13 +165,29 @@ function shellOf({ count, rest, hung, cloth }) {
   };
 }
 
+// The zip of the chest goes on in that of the skirt, on another mesh. Both are one piece,
+// or it would break at the waist when the skirt lies on the lap.
+const touching = .012;
+function join(stays, owned, rest) {
+  for (let n = 0; n < stays.length; n++) for (let m = 0; m < stays.length; m++) {
+    if (n === m || stays[n].rigid || stays[m].rigid || stays[n].mesh === stays[m].mesh || !owned[n].length || !owned[m].length) continue;
+    const edge = Math.min(...owned[n].map(i => rest[3 * i + 1])), top = Math.max(...owned[m].map(i => rest[3 * i + 1]));
+    const upper = owned[n].filter(i => rest[3 * i + 1] < edge + touching), lower = owned[m].filter(i => rest[3 * i + 1] > top - touching);
+    const met = upper.filter(i => lower.some(j => Math.hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) < touching));
+    if (met.length < Math.max(4, .2 * upper.length)) continue;
+    owned[n].push(...owned[m]);
+    owned[m] = [];
+  }
+}
+
 // A band that was sewn on while the coat was closed runs along both fronts. Each front
 // has its own, with the cloth `under` it. Whatever hangs from other cloth is not of it.
 function partsOf(stays, garment, cloth) {
-  const { rest, used, stayOf, count } = garment, room = .03, parts = [];
+  const { rest, used, stayOf, count } = garment, room = .03, parts = [], owned = stays.map(() => []);
+  for (let i = 0; i < count; i++) if (used[i] && stayOf[i] >= 0) owned[stayOf[i]].push(i);
+  join(stays, owned, rest);
   stays.forEach((stay, n) => {
-    const own = [];
-    for (let i = 0; i < count; i++) if (used[i] && stayOf[i] === n) own.push(i);
+    const own = owned[n];
     if (!own.length) return;
     const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k])) - room), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])) + room);
     const below = own.map(cloth.beneath), found = [];

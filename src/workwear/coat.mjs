@@ -72,8 +72,8 @@ export function* coat({ figure, form, work, options, own, undo }) {
     const necks = {};
     for (const { way, s, front, back, lapel, sleeve, cuff, pocket, lines, trims, hem: hemline } of pieces) {
       const tip = tipOf[s] = form.local(at['upperarm_' + s]), side = way * quarter, x = abs(tip.x);
-      // Along the shoulder line, over a distance from the middle.
-      const seamAt = d => { let best = 0, gap = 9; for (let v = 0; v < tube.top + 8; v += .5) { const c = form.local(skin.point(side, v, q)); if (abs(abs(c.x) - d) < gap) { gap = abs(abs(c.x) - d); best = v; } } return best; };
+      // Along the shoulder line, over a distance from the neck, wherever that leans.
+      const seamAt = d => { let best = 0, gap = 9; for (let v = 0; v < tube.top + 8; v += .5) { const c = form.local(skin.point(side, v, q)); if (abs(way * (c.x - neck.x) - d) < gap) { gap = abs(way * (c.x - neck.x) - d); best = v; } } return best; };
       const inner = seamAt(collarX), high = form.local(skin.point(side, inner, q)).clone();
       const up = form.raised[s], armhole = behind => span(9, t => {
         const a = t * PI, bow = sin(a);
@@ -103,11 +103,11 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const start = skin.beside(0, buttonRow, edge(way, buttonRow)), from = form.local(skin.point(start, buttonRow, q));
       const roll = span(28, t => {
         if (!t) return [start, buttonRow];
-        const [u, v] = locate([lerp(from.x, way * collarX, t), lerp(from.y, high.y, t), lerp(from.z + .02, high.z, t)]);
+        const [u, v] = locate([lerp(from.x, neck.x + way * collarX, t), lerp(from.y, high.y, t), lerp(from.z + .02, high.z, t)]);
         return [onto(side, u), v];
       });
       const nape = span(28, t => {
-        const a = t * PI / 2, [u, v] = locate([neck.x * cos(a) + way * collarX * sin(a), lerp(neck.y + .014, high.y, 1 - cos(a)), lerp(neck.z - .076, high.z, t ** 2)]);
+        const a = t * PI / 2, [u, v] = locate([neck.x + way * collarX * sin(a), lerp(neck.y + .016, high.y, 1 - cos(a)), lerp(neck.z - .062, high.z, t ** 2)]);
         return [onto(side, u), v];
       });
       necks[s] = { roll, nape };
