@@ -6,6 +6,8 @@ import { elbowDrape, elbowFit, sleeveProfile } from '../elbow-fit.mjs';
 import { rollRoom } from '../roll-room.mjs';
 import { sleeveFabric } from '../sleeve-fabric.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
+import { raisedShare } from '../../shared/raised-arm.mjs';
+import { armhole } from './armhole.mjs';
 import { easeElbowFolds, overElbow } from './elbow.mjs';
 import { palette } from './rest.mjs';
 
@@ -178,50 +180,6 @@ function shading({ geometry }, garment, moved) {
   return { shade, first };
 }
 
-// Where the armhole lies half on the arm, the blend of the joints turns normals
-// the wrong way round. There they come from the cloth as it is posed, taken
-// back through the blend that will pose them.
-function armhole({ geometry }, garment, { ids: own }, first) {
-  const { seam, index } = garment, part = new Float32Array(seam.length), ids = [], faces = [], slot = new Int32Array(seam.length).fill(-1), corners = [];
-  for (const i of own) if ((part[i] = 1 - smoothstep(Math.abs(seam[i]) * 1e-4, .09, .16)) > 0) ids.push(i);
-  const take = i => { if (slot[i] < 0) slot[i] = corners.push(i) - 1; return slot[i]; };
-  for (let k = 0; k < index.length; k += 3) if (part[index[k]] || part[index[k + 1]] || part[index[k + 2]]) for (let j = k; j < k + 3; j++) faces.push(take(index[j]));
-  for (const i of ids) take(i);
-  const f = Uint32Array.from(faces, k => 3 * k), to = Uint32Array.from(faces, k => 3 * Math.max(slot[first[corners[k]]], 0)), posed = new Float32Array(3 * corners.length), sums = new Float32Array(3 * corners.length), m = new Float64Array(9 * corners.length);
-  for (let j = 0; j < to.length; j++) if (slot[first[corners[faces[j]]]] < 0) to[j] = f[j];
-  return (bones, share) => {
-    const { position: { array: p }, normal: { array: n }, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
-    for (let c = 0; c < corners.length; c++) {
-      const i = corners[c], x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2], o = 9 * c;
-      let u = 0, v = 0, w = 0;
-      m.fill(0, o, o + 9);
-      for (let j = 4 * i; j < 4 * i + 4; j++) {
-        const q = weights[j], b = 12 * joints[j];
-        if (!q) continue;
-        for (let k = 0; k < 9; k++) m[o + k] += q * bones[b + k];
-        u += q * bones[b + 9]; v += q * bones[b + 10]; w += q * bones[b + 11];
-      }
-      posed[3 * c] = m[o] * x + m[o + 3] * y + m[o + 6] * z + u; posed[3 * c + 1] = m[o + 1] * x + m[o + 4] * y + m[o + 7] * z + v; posed[3 * c + 2] = m[o + 2] * x + m[o + 5] * y + m[o + 8] * z + w;
-    }
-    sums.fill(0);
-    for (let k = 0; k < f.length; k += 3) {
-      const a = f[k], b = f[k + 1], c = f[k + 2], ux = posed[b] - posed[a], uy = posed[b + 1] - posed[a + 1], uz = posed[b + 2] - posed[a + 2], vx = posed[c] - posed[a], vy = posed[c + 1] - posed[a + 1], vz = posed[c + 2] - posed[a + 2];
-      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      for (let j = k; j < k + 3; j++) { const q = to[j]; sums[q] += x; sums[q + 1] += y; sums[q + 2] += z; }
-    }
-    for (const i of ids) {
-      const c = slot[i], g = max(slot[first[i]], -1), q = 3 * (g < 0 ? c : g), o = 9 * c, k = 3 * i, w = share * part[i], l = 1 / (hypot(sums[q], sums[q + 1], sums[q + 2]) || 1), x = sums[q] * l, y = sums[q + 1] * l, z = sums[q + 2] * l;
-      const a = m[o + 4] * m[o + 8] - m[o + 7] * m[o + 5], b = m[o + 7] * m[o + 2] - m[o + 1] * m[o + 8], d = m[o + 1] * m[o + 5] - m[o + 4] * m[o + 2], det = m[o] * a + m[o + 3] * b + m[o + 6] * d, e = det / (det * det + 1e-4);
-      // Mixed as posed, so that a normal on its way round never vanishes.
-      const nx = n[k], ny = n[k + 1], nz = n[k + 2];
-      const X = (1 - w) * (m[o] * nx + m[o + 3] * ny + m[o + 6] * nz) + w * x, Y = (1 - w) * (m[o + 1] * nx + m[o + 4] * ny + m[o + 7] * nz) + w * y, Z = (1 - w) * (m[o + 2] * nx + m[o + 5] * ny + m[o + 8] * nz) + w * z;
-      n[k] = e * (a * X + (m[o + 6] * m[o + 5] - m[o + 3] * m[o + 8]) * Y + (m[o + 3] * m[o + 7] - m[o + 6] * m[o + 4]) * Z);
-      n[k + 1] = e * (b * X + (m[o] * m[o + 8] - m[o + 6] * m[o + 2]) * Y + (m[o + 6] * m[o + 1] - m[o] * m[o + 7]) * Z);
-      n[k + 2] = e * (d * X + (m[o + 3] * m[o + 2] - m[o] * m[o + 5]) * Y + (m[o] * m[o + 4] - m[o + 3] * m[o + 1]) * Z);
-    }
-  };
-}
-
 export function* steps(figure, garment) {
   const { mesh, cloth, long, rest, seam } = garment, { geometry } = mesh, { skeleton, bones } = figure, sides = place(figure, garment), tube = outline(rest, seam, cloth);
   yield;
@@ -237,10 +195,12 @@ export function* steps(figure, garment) {
   }
   const body = Uint32Array.from(moved.keys()).filter(i => moved[i] && seam[i] < 0), { shade, first } = shading(mesh, garment, moved), holes = arms.map(({ side }) => armhole(mesh, garment, sides[side], first)), matrices = new Float64Array(12 * skeleton.bones.length);
   const chest = new Matrix4(), limb = new Matrix4(), d = new Vector3(), at = name => skeleton.bones.indexOf(bones[name]), breast = at('spine_03'), joints = arms.map(({ side }) => at('upperarm_' + side));
-  // From 0 on a hanging arm to 1 on one held straight up.
+  // From 0 on a hanging arm to 1 on one held straight up, and the share of its target in the skin.
+  const rises = [0, 0];
   function raised({ upper }, j) {
     limb.multiplyMatrices(skeleton.bones[joints[j]].matrixWorld, skeleton.boneInverses[joints[j]]).premultiply(chest);
     d.copy(upper).transformDirection(limb);
+    rises[j] = raisedShare(d.y);
     return smoothstep(d.y, -.9, -.3) * ((d.y + 1) / 2) ** 2;
   }
   return {
@@ -269,7 +229,7 @@ export function* steps(figure, garment) {
           p[q] *= grow; p[q + 1] += by; p[q + 2] = tube.axis + (p[q + 2] - tube.axis) * grow;
         }
         shade();
-        for (const [j, hole] of holes.entries()) if (up[j] > .002) hole(placed(), smoothstep(up[j], .002, .08));
+        for (const [j, hole] of holes.entries()) if (up[j] > .002) hole(placed(), smoothstep(up[j], .002, .08), rises);
       }
       // The cloth is laid from its cut in every pose, so there is nothing to undo.
       if (room) room.hang();
