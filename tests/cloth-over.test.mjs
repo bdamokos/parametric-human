@@ -76,10 +76,23 @@ test('a worker lets a skirt fall to the last digit as the page does', async t =>
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), { ask } = netCrew;
   let sent;
   t.after(() => { netCrew.ask = ask; human.dispose(); });
-  netCrew.ask = function* (data) { sent = structuredClone(data); return null; };
+  const pieces = [];
+  netCrew.ask = function* (data, going, beside) {
+    sent = structuredClone(data);
+    yield* going(piece => pieces.push(structuredClone(piece)));
+    yield* beside();
+    return null;
+  };
   createClothOver(human, { seat: { ...SEAT, back: true } }).dispose();
-  const text = await readFile(new URL('../src/shared/cloth-net.mjs', import.meta.url), 'utf8'), from = text.indexOf('function netWork('), job = crewOf(text.slice(from, text.indexOf('\n}\n', from) + 2)).send(sent);
+  const text = await readFile(new URL('../src/shared/cloth-net.mjs', import.meta.url), 'utf8'), from = text.indexOf('function netWork('), crew = crewOf(text.slice(from, text.indexOf('\n}\n', from) + 2)), job = crew.send(sent, true);
+  for (const piece of pieces) job.post({ piece });
+  job.post({ last: true });
   await job.settled;
+  // In one go as well.
+  for (const { poses, ways } of pieces) { sent.track.poses.push(...poses); sent.track.ways.push(...ways); }
+  const once = crew.send(sent);
+  await once.settled;
+  assert.deepEqual(once.result, job.result, 'in pieces and in one go');
   const { body: { rods, skins, seat }, nets: list, track } = sent, body = bodyOf(rods, solidsOf(seat)), nets = [];
   for (const { rod, count } of skins) body.skins.push({ rod: body.rods[rod], count, spots: new Float32Array(2 * count) });
   for (const { data, below } of list) nets.push(netOf(data, body, below.map(k => nets[k])));

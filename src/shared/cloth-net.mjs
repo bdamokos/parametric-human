@@ -857,15 +857,25 @@ function netWork() {
     return shots;
   }
 
-  // A whole fall in one go.
-  function solve({ body: { rods, skins, seat }, nets: list, track }) {
+  function falling({ body: { rods, skins, seat }, nets: list, track }) {
     const body = bodyOf(rods, seat && solidsOf(seat)), nets = [];
     for (const { rod, count } of skins) body.skins.push({ rod: body.rods[rod], count, spots: new Float32Array(2 * count) });
     for (const { data, below } of list) nets.push(netOf(data, body, below.map(k => nets[k])));
-    const run = fall(body, nets, track);
-    for (;;) { const { done, value } = run.next(); if (done) return value; }
+    return fall(body, nets, track);
   }
-  return { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall, solve };
+  function toTheEnd(run) { for (;;) { const { done, value } = run.next(); if (done) return value; } }
+  // A whole fall in one go.
+  const solve = data => toTheEnd(falling(data));
+  // One whose poses and ways come in pieces. It goes as far as there are ways.
+  function open(data) {
+    const { poses, ways } = data.track, run = falling(data);
+    return piece => {
+      if (!piece) return toTheEnd(run);
+      poses.push(...piece.poses);
+      for (const way of piece.ways) { ways.push(way); run.next(); }
+    };
+  }
+  return { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall, solve, open };
 }
 export const { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall } = netWork();
 export const netCrew = crewOf(netWork);

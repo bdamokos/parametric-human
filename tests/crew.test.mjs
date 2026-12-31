@@ -9,7 +9,8 @@ import { prepareClothes } from 'parametric-human/solvers';
 import { motionStates } from '../src/shared/cloth.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
 import { lapCrew, lapSolver } from '../src/shared/lap-solver.mjs';
-import { poseGrid, unsolved } from '../src/shared/pose-grid.mjs';
+import { finish, poseGrid, unsolved } from '../src/shared/pose-grid.mjs';
+import { inTurn } from '../src/shared/spare-time.mjs';
 import { shoulderCrew } from '../src/wardrobe/shoulder-shell.mjs';
 import { tieCrew } from '../src/wardrobe/shoulder-ties.mjs';
 import { sleeveCrew } from '../src/wardrobe/sleeve-shell.mjs';
@@ -30,6 +31,20 @@ test('workers hand each result to whoever sent the work', async () => {
   const jobs = Array.from({ length: 9 }, (_, i) => adds.send({ list: [i, 2 * i] }));
   await Promise.all(jobs.map(job => job.settled));
   assert.deepEqual(jobs.map(({ result }) => [...result]), jobs.map((_, i) => [i + 1, 2 * i + 1]));
+});
+
+// Whoever stopped it halfway kept a worker that waited for the next piece for ever, and the
+// eighth time nobody was left to do anything.
+test('a worker takes data in pieces while there is more to do here, and is free again when that stops', async () => {
+  const sums = crewOf(`() => ({ open(sum) { return piece => piece ? void (sum += piece) : sum; }, solve: v => v })`), done = [];
+  function* asking(stops) {
+    return yield* sums.ask(1, function* (give) { for (const v of [2, 3, 4]) { give(v); yield; if (stops) throw new Error('stop'); } }, function* () { done.push('beside'); });
+  }
+  for (let n = 0; n < 12; n++) await assert.rejects(inTurn(asking(true)), /stop/);
+  assert.equal(await inTurn(asking()), 10);
+  assert.deepEqual(done, ['beside']);
+  assert.equal(finish(asking()), null, 'whoever can not wait does it');
+  assert.deepEqual(done, ['beside', 'beside']);
 });
 
 // Clothes that were being prepared waited for ever once a pose had asked for

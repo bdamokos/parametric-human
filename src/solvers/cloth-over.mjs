@@ -121,11 +121,9 @@ function* making(human, options = {}) {
     const all = back ? [...solids, backOf({ x, z, yaw, floorY, height, wide, deep, back })] : solids, { list, parts, rides, at: placed } = solidsIn(all, where, way.arrived);
     const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, rides, quick: rides >= 0, at: placed && (t => placed(up ? t : duration - t)) });
     yield;
-    // The nets go through a movement from standing on. One that ends there comes last.
-    yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
     // Nothing else folds what the nets carry. A short coat or top right over a skirt is
     // laid on the lap as ever, and then on the net.
-    const netted = layers.netted = cloth.nets.length > 0 && !cloth.laps;
+    const netted = cloth.nets.length > 0 && !cloth.laps;
     // Until a net is laid its cloth stands round the figure as it is cut. Hands on the way
     // to the lap feel for what is below, as thick as the nets are.
     const feels = netted && { ...worn, feel: () => cloth.lap.feel(lapReach) };
@@ -133,7 +131,12 @@ function* making(human, options = {}) {
       if (feels) drapes.set(skeleton, feels);
       try { return run(); } finally { drapes.set(skeleton, worn); }
     }
-    yield* way.fallen(dressed);
+    // The nets go through a movement from standing on. One that ends there comes last. While
+    // they fall in a worker the hands come to lie on the clothes, which needs no net.
+    yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up, 0, function* () {
+      layers.netted = netted;
+      yield* way.fallen(dressed);
+    });
     let disposed = false;
     function sample(seconds) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');

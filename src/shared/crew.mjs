@@ -1,6 +1,7 @@
 // Workers for long sums, a few for all solvers together. A crew is made from the
 // source of one function that needs nothing from outside and returns `solve`,
-// which takes plain data and hands plain data back. So there is no file for a
+// which takes plain data and hands plain data back. `open` is for data that go on:
+// it returns a function that takes each piece, and at last nothing for the result. So there is no file for a
 // bundler or a page to find. Where workers can't start, or a crew fails, it
 // hands nothing back, and whoever sent the work does it.
 import { hurried } from './pose-grid.mjs';
@@ -30,6 +31,7 @@ function start(source, heard, failed) {
 function end(job, result) {
   job.result = result;
   job.done = true;
+  job.post = () => {};
   job.tell();
 }
 function dismiss(member) {
@@ -49,7 +51,14 @@ function fail(kind) {
 function hire() {
   const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
 const works = [${works.map(({ work, base }) => `() => (${work})(${base ? `(${base})()` : ''})`).join(',\n')}];
-port.onmessage = ({ data: { kind, data } }) => port.postMessage((solvers[kind] ??= works[kind]()).solve(data));`;
+const solver = kind => solvers[kind] ??= works[kind]();
+let take;
+port.onmessage = ({ data: { kind, data, open, piece, last } }) => {
+  if (open) take = solver(kind).open(data);
+  else if (piece) take(piece);
+  else if (last) { if (take) port.postMessage(last === 'lost' ? null : take()); take = null; }
+  else port.postMessage(solver(kind).solve(data));
+};`;
   const member = { job: null, knows: works.length, worker: start(source, out => {
     const { job } = member;
     member.job = null;
@@ -85,8 +94,10 @@ function next() {
         continue;
       }
     }
-    member.job = queue.shift();
-    member.worker.post({ kind, data });
+    const { open, mail } = member.job = queue.shift();
+    member.worker.post({ kind, data, open });
+    member.job.post = message => member.worker.post(message);
+    mail.forEach(member.job.post);
   }
   if (members.every(({ job }) => !job)) {
     idle = setTimeout(() => { while (members.length) dismiss(members[0]); }, linger);
@@ -100,13 +111,17 @@ export function crewOf(work, base) {
   const crew = {
     // A job, or nothing where there are no workers. `settled` is a promise that
     // it is done. Without a result the work is still to do.
-    send(data) {
+    // The data of an `open` one go on in what it is told to `post`: each a `piece`, and
+    // then word that it was the `last`.
+    send(data, open = false) {
       if (!works[kind].able || !(cores() > 1)) return null;
-      const job = { kind, data, done: false, result: null };
+      const job = { kind, data, open, mail: [], done: false, result: null };
+      job.post = message => { job.mail.push(message); };
       job.settled = new Promise(resolve => { job.tell = resolve; });
       // Whoever can't wait does it, and tells the others who wait for it.
       job.drop = () => {
         if (queue.includes(job)) queue.splice(queue.indexOf(job), 1);
+        else if (open) job.post({ last: 'lost' });
         end(job, null);
       };
       queue.push(job);
@@ -115,8 +130,19 @@ export function crewOf(work, base) {
     },
     // The same in short steps, for a solver that is a generator. It hands back
     // nothing when there are no workers or whoever wants the result can't wait.
-    * ask(data) {
-      const job = hurried() ? null : crew.send(data);
+    // With `pieces` the data go on: that gives each piece to the worker, which goes over
+    // it at once. `beside` is what there is to do here until the worker is done.
+    * ask(data, pieces, beside) {
+      const job = hurried() ? null : crew.send(data, Boolean(pieces));
+      let through = false;
+      try {
+        if (pieces) {
+          yield* pieces(piece => job?.post({ piece }));
+          job?.post({ last: true });
+        }
+        if (beside) yield* beside();
+        through = true;
+      } finally { if (!through) job?.drop(); }
       if (!job) return null;
       if (!job.done) yield job.settled;
       if (!job.done) job.drop();
