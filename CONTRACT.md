@@ -237,7 +237,7 @@ See the [solver guide](docs/solvers.md) for units and conventions.
 
 ## Rig
 
-Both adult bases share the same 112-joint hierarchy. Children have it without the six elbow and the six forearm helpers.
+Both adult bases share the same 112-joint hierarchy. Children, teenagers and babies have it without the six elbow helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and carry the shoulder cap. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take increasing shares of its axial roll. During strong overhead turns the cap stays closer to the blade, and the roll builds toward the elbow. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).

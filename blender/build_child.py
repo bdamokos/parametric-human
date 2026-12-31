@@ -17,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
+from human import brows, export, eyes, features, forearm, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
 from human.child import face, skeleton
 from human.child.outfits import SLOTS, Tailor, chest_depth
 from human.child.source import ChildSource
@@ -60,6 +60,8 @@ def head_weights(source, rest, joints):
     w = full[source.body]
     w /= w.sum(axis=1, keepdims=True).clip(1e-9)
     hands.weights(source, rest, w, column)
+    for side in 'lr':
+        forearm.weights(w, rest[source.body], joints, column, side)
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0
     return names, w/w.sum(axis=1, keepdims=True)
