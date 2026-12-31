@@ -240,7 +240,6 @@
     "!scripts/test",
     "!scripts/test.mjs",
     "!scripts/*-contact.mjs",
-    "!scripts/pack.mjs",
     "CHANGELOG.md",
     "!**/__pycache__",
     "docs",

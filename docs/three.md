@@ -3,10 +3,8 @@
 Figures work with releases 187 and 188 of Three.js, on its `WebGLRenderer`, and look the same on both.
 
 ```sh
-npm install three@^0.188.0 "$(node ../parametric-human/scripts/pack.mjs)"
+npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"
 ```
-
-[`scripts/pack.mjs`](../scripts/pack.mjs) does what `npm pack` does. It also takes the comments out of the shader text, which saves a page up to 11 KB with gzip. Line numbers stay, so an error of a shader still points at the source.
 
 ## With another release
 
