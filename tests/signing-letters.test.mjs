@@ -68,6 +68,18 @@ for (const family of families) {
     human.dispose();
   });
 
+  // On the palm the two fingers of a V were pulled together, and it read as an N.
+  test(`the ${family} spreads the fingers of a V on the palm and closes those of an N`, { skip }, async () => {
+    const { human, signer } = await open(family, bsl), apart = letter => {
+      const { seen } = hold(human, signer, letter);
+      for (const finger of ['index', 'middle']) assert.ok(gapAt(seen, finger + '.distal.pad') < .0015, `${letter}: ${finger} is ${mm(gapAt(seen, finger + '.distal.pad'))} off`);
+      return joint(human, 'index_03_r').distanceTo(joint(human, 'middle_03_r'));
+    };
+    const [v, n] = ['V', 'N'].map(apart);
+    assert.ok(v > .03 && v > 1.5 * n, `the fingertips are ${mm(v)} apart in a V and ${mm(n)} in an N`);
+    human.dispose();
+  });
+
   // Seen from the front the middle finger of a K pointed at the reader, who took it
   // for an index finger alone, and the thumb of a T lay along the hand like that of a G.
   test(`the ${family} shows both fingers of a K and the cross of a T`, { skip }, async () => {
