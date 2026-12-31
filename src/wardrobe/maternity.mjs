@@ -118,7 +118,7 @@ export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
       const ahead = max(around, smoothstep(cos(a), -.35, .15));
       if (!ahead || r < 1e-6 || p.y >= top) return p;
-      const front = fitted ? smoothstep(cos(a), .1, .6) : 1, hold = lerp(radius(raw, a, p.y) - .004 - fall * max(0, low - p.y), support(a, p.y), front), out = ease => {
+      const front = fitted ? smoothstep(cos(a), .1, .6) : 1, hold = lerp(radius(raw, a, p.y) - .010 - fall * max(0, low - p.y), support(a, p.y), front), out = ease => {
         const over = (r - lift - hold - ease * share * front) / .004;
         return .004 * (over > 30 ? 0 : over < -30 ? -over : log1p(exp(-abs(over))) + max(0, -over));
       };
