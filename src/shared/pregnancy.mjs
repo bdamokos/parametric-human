@@ -67,7 +67,7 @@ export function pregnancyAmounts(weeks, { family } = {}) {
     lordosis: 14.5 * belly, pelvicTilt: 3.8 * belly,
     // Slower, wider and with less twist, as Foti et al. 2000 and Branco et al. 2013 describe it.
     // The body goes further over the foot that carries it: McCrory et al. 2014.
-    gait: { speedFactor: 1 - .12 * belly, stanceWidthAdd: .035 * belly, stepWidthAdd: .03 * belly, twistScale: 1 - .32 * belly, transferAdd: .008 * belly, swayScale: 1 + .19 * belly },
+    gait: { speedFactor: 1 - .12 * belly, stanceWidthAdd: .035 * belly, stepWidthAdd: .03 * belly, twistScale: 1 - .32 * belly, transferAdd: .003 * belly, swayScale: 1 + .19 * belly },
     sitting: { kneeOpenAdd: 6 * belly, trunkLeanScale: 1 - .22 * belly, durationScale: 1 + .18 * belly },
   };
 }

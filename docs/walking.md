@@ -42,11 +42,11 @@ An array holds several loads. A [mood](#moods) that bends the trunk the same way
 
 A figure with a [`pregnancy`](../CONTRACT.md#assembling-a-human) walks slower, with its feet further apart, and turns less at pelvis and chest. The body goes further over the foot that carries it, and the back stays hollow. All of it grows with the belly.
 
-| From no pregnancy to the last weeks | Measured | Figure |
+| From no pregnancy to the last weeks | Measured | Female figure |
 | --- | --- | --- |
-| Hips from side to side | 4.6 to 6.0 cm | 3.6 to 4.7 cm |
-| Neck from side to side | 4.7 to 6.5 cm | 4.6 to 5.7 cm |
-| Speed | 1.47 to 1.28 m/s | 1.32 to 1.17 m/s |
+| Hips from side to side | 4.6 to 6.0 cm | 4.0 to 5.2 cm |
+| Neck from side to side | 4.7 to 6.5 cm | 5.3 to 6.5 cm |
+| Speed | 1.47 to 1.28 m/s | 1.31 to 1.16 m/s |
 | Step width | 1.0 cm more | 3 cm more |
 
 The measurements are those of [McCrory and others 2014](https://doi.org/10.1016/j.jbiomech.2014.07.009). [Gilleard 2013](https://doi.org/10.1186/1471-2393-13-71) followed women through the second half of pregnancy and also found wider steps and less turn of the pelvis.
