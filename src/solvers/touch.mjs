@@ -873,14 +873,15 @@ export function createTouch(figure) {
   }
 
   // The surfaces round a hand on its way, seen from the chest. They are read anew once it
-  // has left the place they are for or a joint near it has moved.
+  // has left the place they are for or a joint near it has moved. Until something is `close`,
+  // clothes that hang as they last did will do.
   function sameAround(skip) {
-    const joints = skeleton.bones.filter(({ name }) => !skip.has(name)), known = [];
-    return (p, entry) => {
-      const into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
+    const joints = skeleton.bones.filter(({ name }) => !skip.has(name)), all = [[], []];
+    return (p, entry, close) => {
+      const known = all[+close], into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
       const alike = known.find(({ centre, seen }) => centre.distanceTo(p) < .06 && seen.every((a, j) => { const b = now[j]; return Math.hypot(b[12] - p.x, b[13] - p.y, b[14] - p.z) > .45 || a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? .01 : .0015)); }));
       if (alike) return alike.parts;
-      figure.setPose(entry);
+      if (close || !known.length) figure.setPose(entry);
       const parts = kept(reader.around('spine_03', p, .22, skip));
       known.push({ centre: p.clone(), seen: now, parts });
       return parts;
@@ -890,7 +891,7 @@ export function createTouch(figure) {
   // Find the way round the body, the clothes and the other hand, out and back.
   // Wherever the hand would sink in, push that part of its way outwards.
   function steer(track, side, under, skip, rider) {
-    const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l', stand = standFor(track), around = track.solved[0].at.alone ? sameAround(skip) : p => reader.around('spine_03', p, .16, skip);
+    const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l', stand = standFor(track), { alone } = track.solved[0].at, looks = alone ? [false, true] : [true], around = alone ? sameAround(skip) : p => reader.around('spine_03', p, .16, skip);
     const rest = rider && { has: joint => !own[side].has(joint) };
     if (!track.detour) track.detour = [closer(track, side, under, 0), closer(track, side, under, 1)];
     const way = track.detour;
@@ -914,20 +915,24 @@ export function createTouch(figure) {
           stand(entry);
           const chest = upright('spine_03'), back = chest.clone().invert(), out = v();
           let depth = 0;
-          n.set(0, 0, 0);
-          // This hand against everything else, and the hand it rests on
-          // against this arm.
-          for (const hand of rider ? [side, other] : [side]) {
-            const skin = skins[hand], sense = hand === side ? 1 : -1;
-            reader.space('spine_03').multiply(bones['hand_' + hand].matrixWorld).decompose(p, q, v());
-            const parts = sense > 0 ? around(p, entry) : reader.around('spine_03', p, .16, rest);
-            const ahead = p.clone().applyQuaternion(back).setY(0).normalize().applyQuaternion(chest);
-            if (sense > 0) out.copy(parts.out = ahead);
-            poseSkin(skin, skin.model.measure());
-            meet(skin, parts, { p, q }, 0, (part, gap, normal) => {
-              depth = Math.max(depth, -gap);
-              n.addScaledVector(normal, -sense * gap);
-            });
+          for (const close of looks) {
+            depth = 0;
+            n.set(0, 0, 0);
+            // This hand against everything else, and the hand it rests on
+            // against this arm.
+            for (const hand of rider ? [side, other] : [side]) {
+              const skin = skins[hand], sense = hand === side ? 1 : -1;
+              reader.space('spine_03').multiply(bones['hand_' + hand].matrixWorld).decompose(p, q, v());
+              const parts = sense > 0 ? around(p, entry, close) : reader.around('spine_03', p, .16, rest);
+              const ahead = p.clone().applyQuaternion(back).setY(0).normalize().applyQuaternion(chest);
+              if (sense > 0) out.copy(parts.out = ahead);
+              poseSkin(skin, skin.model.measure());
+              meet(skin, parts, { p, q }, 0, (part, gap, normal) => {
+                depth = Math.max(depth, -gap);
+                n.addScaledVector(normal, -sense * gap);
+              });
+            }
+            if (!depth) break;
           }
           // Fingers of two hands face every way. The hands themselves pass side by side.
           if (!rider && depth > .003) {
