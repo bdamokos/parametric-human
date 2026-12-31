@@ -1,11 +1,12 @@
 import { MathUtils, Vector3 } from 'three';
-import { pressStud, shade } from './coat-details.mjs';
+import { overlapSide, pressStud, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { buttonhole, cuff } from './coat-lapel-buttons.mjs';
 import { opening } from './shirt-collars.mjs';
+import { stayed } from '../shared/stays.mjs';
 import { styling } from './styling-hooks.mjs';
 
-const { cos, sin, PI } = Math;
+const { atan2, cos, sin, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
 
 // Keep front fasteners clear of the cut edge. Rays above it would find
@@ -39,6 +40,20 @@ export function strap(ctx, side, stud, thread, denim = false) {
   pressStud(ctx, (x, y, h) => surface(x, y, .0045 + h), .0066, stud);
 }
 
+// The narrow band around the neck of an open front, in one piece for each side. Both
+// run on to the edge of their front, past the middle, and end there in a seam: cut
+// through with the coat they would be left with ragged ends.
+export function openStand(ctx, stand, cloth, cols, depth = .003) {
+  const { grid, on, neck, shoulder, spec } = ctx, hand = overlapSide(ctx), lap = spec.fastening.line(.4, hand) * shoulder.x / .18, middle = stand(0, 1).z - neck.z;
+  for (const s of [-1, 1]) on(s, () => stayed(grid, .04, () => {
+    const from = atan2(s === hand ? lap : -lap, middle) + s * .012, at = (u, v, inside) => stand(lerp(from, s * PI, u ** 1.4), v, inside);
+    grid(cols, 5, at, (_, v) => shade(cloth, !v ? .68 : .91));
+    grid(cols, 5, (u, v) => at(u, v, depth), shade(cloth, .7), { under: true });
+    grid(cols, 2, (u, v) => at(u, 1, depth * v), (_, v) => shade(cloth, .91 - .2 * v));
+    grid(2, 5, (u, v) => at(0, v, depth * u), u => shade(cloth, .91 - .2 * u));
+  }));
+}
+
 // A two-piece collar. The points are pressed down, the roll is free and
 // a second seam holds the narrow band to the back neck.
 export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
@@ -47,12 +62,13 @@ export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
   const fine = !level && !simple, cols = fine ? 32 : 18, rows = fine ? 12 : 7;
   const at = collarEdge(ctx), low = throat(ctx);
   const radial = a => new Vector3(sin(a), 0, cos(a));
-  function stand(a, v) {
+  function stand(a, v, inside = 0) {
     const p = at(a, .018 * (1 - v), .0038);
     p.y += .007 * v;
-    return p.addScaledVector(radial(a), .002 * v);
+    return p.addScaledVector(radial(a), .002 * v - inside);
   }
-  grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
+  if (ctx.open) openStand(ctx, stand, cloth, cols);
+  else grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
   function fall(s, u, v, lift = 0) {
     const t = u * (.51 + .49 * u), a = s * lerp(start, PI, t);
     const front = 1 - smoothstep(Math.abs(a), .69, 1.49);
