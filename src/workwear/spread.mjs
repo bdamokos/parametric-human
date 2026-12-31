@@ -15,6 +15,22 @@ export function spread(spot, nu, nv, deep, passes = 40) {
     const a = ub * ub + vb * vb + 1e-6, b = ua * ub + va * vb, c = ua * ua + va * va + 1e-6;
     for (const X of [U, V]) X[k] = (a * (X[k + 1] + X[k - 1]) + c * (X[k + w] + X[k - w]) - .5 * b * (X[k + w + 1] - X[k + w - 1] - X[k - w + 1] + X[k - w - 1])) / (2 * (a + c));
   }
+  return between(spot, U, V, nu, nv, deep);
+}
+
+// In a corner between two edges the rows of `spread` lie far apart, and the cloth
+// would stretch there. Sets the points of each row anew with `even(line)`, which
+// gives them even steps. A tape over the cloth goes on following `spot`.
+export function evenly(spot, nu, nv, deep, even) {
+  const rows = Array.from({ length: deep + 1 }, (_, j) => Array.from({ length: nu + 1 }, (_, i) => spot(i / nu, 1 - j / nv)));
+  for (let j = 1; j < deep; j++) rows[j] = even(rows[j]);
+  const [U, V] = [0, 1].map(a => rows.flatMap(row => row.map(point => point[a])));
+  return between(spot, U, V, nu, nv, deep);
+}
+
+// The place between the points of the upper rows, and `spot` below them.
+function between(spot, U, V, nu, nv, deep) {
+  const w = nu + 1;
   return (s, t) => {
     const y = (1 - t) * nv, x = s * nu;
     if (y > deep) return spot(s, t);
