@@ -24,17 +24,18 @@ const styles = {
       crease: (u, a) => .7 * sin(9 * u + 1.7 * sin(2 * a + k)) + .5 * sin(17 * u + 2 * sin(a - k)),
     })),
   }),
-  // Clear, even layers on the wearer's left. On the right they lie under the
-  // last broad turns, whose edge runs from the right ear up over the brow.
+  // Clear, even layers on both sides, wound left and right by turns, so that
+  // they meet in points above the brow. The rolled edge of one, half its
+  // `ply`, stays below the next.
   patiala: volume => ({
     stand: (d, height) => 8 + (11 + 9 * volume) * smoothstep(height, -.04, .5) + (10 + 12 * volume) * d.x * d.x * smoothstep(height, .16, .9) + 13 * abs(d.x) * bell((d.y - .66) / .26) +
       7 * max(0, d.z) ** 2 * smoothstep(height, .15, .6),
     rise: d => (24 + 36 * volume) * smoothstep(d.y, 0, .92),
     turns: [
       { lean: 0, back: .28, from: -.2, thick: 0, ply: 1, trim: true, crease: () => 0 },
-      ...Array.from({ length: 10 }, (_, k) => ({ lean: -.56 + .012 * k, back: .33, from: -.114 + .092 * k, thick: .95, ply: 2, crease: (u, a) => .22 * sin(8 * u + a) })),
-      ...Array.from({ length: 4 }, (_, k) => ({ lean: .56 - .03 * k, back: .33, from: -.114 + .155 * k, thick: 1.4, ply: 2.2,
-        crease: (u, a) => .5 * sin(7 * u + .8 * sin(2 * a + k)) })),
+      ...Array.from({ length: 10 }, (_, k) => [-1, 1].map(side => ({
+        lean: side * (.56 - .012 * k), back: .33, from: -.114 + .092 * k, thick: .95, ply: 1.7, crease: (u, a) => .22 * sin(8 * u - side * a),
+      }))).flat(),
     ],
   }),
   // Thick twisted coils round the head, with one end left to hang down the back.

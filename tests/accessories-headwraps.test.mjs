@@ -55,6 +55,37 @@ test('tucking shortens the scarf and a fuller turban has a higher crown', () => 
   assert.ok(high.max.y > low.max.y && high.max.x > low.max.x);
 });
 
+// With neat layers on one side only it is another style, known by another name.
+test('a Patiala turban has as many layers on the left as on the right', () => {
+  const human = assembleHuman(syntheticHuman(), { accessories: [{ id: 'turban', style: 'patiala' }] }), ray = new Raycaster();
+  human.root.updateMatrixWorld(true);
+  const cloth = wraps(human.lod[0]), box = new Box3();
+  // Each turn of the cloth is a piece of its own.
+  const turns = new Map(cloth.map(mesh => {
+    box.expandByObject(mesh, true);
+    const { index: { array: index }, attributes: { position: { count } } } = mesh.geometry;
+    const up = Array.from({ length: count }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let f = 0; f < index.length; f += 3) { up[root(index[f + 1])] = root(index[f]); up[root(index[f + 2])] = root(index[f]); }
+    return [mesh, face => root(face.a)];
+  }));
+  const middle = box.getCenter(new Vector3()).setY(box.min.y + .05), out = new Vector3();
+  const layers = azimuth => {
+    const seen = new Set();
+    for (let up = -20; up <= 80; up++) {
+      out.setFromSphericalCoords(1, (90 - up) * Math.PI / 180, azimuth * Math.PI / 180);
+      ray.set(middle.clone().addScaledVector(out, .5), out.clone().negate());
+      const hit = ray.intersectObjects(cloth, false)[0];
+      if (hit) seen.add(hit.object.uuid + turns.get(hit.object)(hit.face));
+    }
+    return seen.size;
+  };
+  for (const azimuth of [30, 60]) {
+    const left = layers(azimuth), right = layers(-azimuth);
+    assert.ok(Math.abs(left - right) <= 1 && Math.min(left, right) >= 6, `${azimuth} degrees from the front: ${left} left, ${right} right`);
+  }
+  human.dispose();
+});
+
 // From the front of the posed head, nothing should come between the cloth
 // opening and the brow, eyes, mouth or point of the chin.
 function face(human, cloth) {
