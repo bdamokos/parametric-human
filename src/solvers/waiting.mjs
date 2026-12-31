@@ -249,7 +249,8 @@ export function planShifts(tracks, duration) {
     track.shifts = [];
     if (outline.rides || outline.grips || support || !restlessness) return;
     const near = tracks.filter(other => other !== track && other.from < track.until && other.until > track.from);
-    const own = habitsOf(seed), small = Math.min(1, legLength / .82);
+    // Calm people do it less often. Lively ones have their small steps.
+    const own = habitsOf(seed), small = Math.min(1, legLength / .82), often = Math.max(1, 1.8 / restlessness);
     const favours = draw(own, 4) < .5 ? 1 : -1;
     const busy = [
       ...track.shuffles.map(({ at }) => ({ from: at - OVER, until: at + STEP + BACK })),
@@ -270,7 +271,7 @@ export function planShifts(tracks, duration) {
         for (const side of [first, -first]) {
           if (fits(track, near, track.shifts, { from: t, until, x: side * x, tilt: side * .09 })) break;
         }
-        t = Math.max(until, t + 5 + 6 * draw(own, 6, t));
+        t = Math.max(until, t + often * (5 + 6 * draw(own, 6, t)));
       }
     });
   });

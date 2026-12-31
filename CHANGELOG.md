@@ -66,6 +66,8 @@ Skin, faces and bodies:
 
 Changes to existing calls:
 
+- `planStanding` folds the arms and clasps the hands with the left one on top about as often as with the right, so the same seed can give the other one.
+- `restlessness` also sets how often people in a [queue](docs/meeting.md) shift their hips. The default stays the same.
 - `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
 - Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
 - With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.

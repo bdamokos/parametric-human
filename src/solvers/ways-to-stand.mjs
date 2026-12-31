@@ -36,6 +36,13 @@ function mannerOf(use, chance) {
   return manners[chance < 2 / 3 ? 0 : 1 + Math.floor((3 * chance - 2) * (manners.length - 1))] ?? manners[0];
 }
 
+// Any number from 0 to 1 is as likely: a bell curve made level.
+const chances = seed => channel => .5 + .5 * Math.tanh(.83 * sampleMotorNoise(0, { seed: 'hands ' + seed, channel }).value);
+
+// The hand that does it, or lies on top. With folded arms and clasped hands that is
+// about as often the left one. What one hand does alone is mostly for the right.
+export const leadingHand = (seed, use, k = 0) => chances(seed)(10 + k) < ({ crossed: .55, clasp: .5 }[use] ?? .3) ? 'left' : 'right';
+
 // `habit` from -1 (right) to 1 (left) is the leg that likes to carry. Pass
 // `recipe.asymmetry.stance` if the figure has one. `uses` says what the hands
 // do now and then: how many things, or their names. Planning takes a few
@@ -46,8 +53,7 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   const stance = planStance(human.skeleton, { seed, habit, ...place });
   const count = Array.isArray(uses) ? uses.length : uses;
   if (!(count >= 0 && count <= 6)) throw new RangeError('Expected uses as names or a number from 0 to 6');
-  // A bell curve made level: any number from 0 to 1 is as likely.
-  const chance = channel => .5 + .5 * Math.tanh(.83 * sampleMotorNoise(0, { seed: 'hands ' + seed, channel }).value);
+  const chance = chances(seed);
   // `surfaceY` is where the lowest point of the figure goes.
   if (stance.feet.left.y != null) {
     const { left } = stance.feet, ankle = pose => (human.setPose({ surfaceY: 0, ...pose }), human.bones.foot_l.getWorldPosition(new Vector3()).y);
@@ -58,7 +64,7 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
   // A thigh that is raised by a step is in the way of a hand on the same hip.
   const step = (stance.feet.left.y ?? 0) - (stance.feet.right.y ?? 0), straight = Math.abs(step) > .1 ? step > 0 ? 'right' : 'left' : null;
-  const plan = (use, k) => planHandUse(human, use, { side: { strap: () => strapSide(human), hip: () => straight, pocket: () => straight }[use]?.() ?? (chance(10 + k) < .3 ? 'left' : 'right'),
+  const plan = (use, k) => planHandUse(human, use, { side: { strap: () => strapSide(human), hip: () => straight, pocket: () => straight }[use]?.() ?? leadingHand(seed, use, k),
     manner: mannerOf(use, chance(30 + k)), height: chance(50 + k), pace: .8 + .5 * chance(40 + k), pose, scale });
   // Where the head goes meanwhile: to one side, then to the other.
   const look = k => { const to = chance(60 + k) < .5 ? -1 : 1; return { rest: chance(70 + k), look: [[to * (9 + 9 * chance(80 + k)), 1 + 5 * chance(90 + k)], [-to * (4 + 9 * chance(100 + k)), 5 * chance(110 + k) - 2]] }; };
