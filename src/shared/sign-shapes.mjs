@@ -20,15 +20,15 @@ const apart = { index: 13, middle: 1, ring: -12, pinky: -24 }, natural = { index
 const together = { index: -4, middle: 0, ring: 3, pinky: 6 }, folded = { index: -4, middle: 0, ring: 4, pinky: 8 };
 
 export const THUMBS = {
-  across: { abduct: 20, flex: 34, roll: 26, mcp: 40, ip: 40 },
-  tucked: { abduct: 20, flex: 32, roll: 20, mcp: 40, ip: 20 },
-  folded: { abduct: 20, flex: 38, roll: 16, mcp: 34, ip: 12 },
+  across: { abduct: 22, flex: 34, roll: 26, mcp: 40, ip: 40 },
+  tucked: { abduct: 28, flex: 32, roll: 20, mcp: 40, ip: 20 },
+  folded: { abduct: 24, flex: 38, roll: 16, mcp: 34, ip: 12 },
   up: { abduct: -6, flex: -18, roll: 0, mcp: 0, ip: 0 },
   beside: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 4 },
   out: { abduct: -20, flex: -22, roll: 0, mcp: 0, ip: 0 },
-  forward: { abduct: 20, flex: -14, roll: 14, mcp: 0, ip: 0 },
-  opposed: { abduct: 20, flex: 14, roll: 46, mcp: 14, ip: 18 },
-  round: { abduct: 20, flex: -6, roll: 38, mcp: 12, ip: 24 },
+  forward: { abduct: 36, flex: -14, roll: 14, mcp: 0, ip: 0 },
+  opposed: { abduct: 32, flex: 14, roll: 46, mcp: 14, ip: 18 },
+  round: { abduct: 34, flex: -6, roll: 38, mcp: 12, ip: 24 },
 };
 
 export function readSignShape(shape) {

@@ -3,6 +3,7 @@
 // a figure of the base's height, angles in degrees, and the rest are shares or
 // factors.
 import { contract } from '../contract.mjs';
+import { bellies } from './grown.mjs';
 
 export const PREGNANT = 'pregnant';
 export const { weeks: PREGNANCY_WEEKS, minAge: PREGNANCY_MIN_AGE } = contract.pregnancy;
@@ -24,7 +25,7 @@ export function readPregnancy(value, { family, kind, stage, age } = {}) {
 
 const known = new WeakMap();
 /** Remember the weeks of a figure for whoever has only its skeleton. */
-export const setPregnancy = (skeleton, weeks) => { known.set(skeleton, weeks); };
+export const setPregnancy = (skeleton, weeks) => { known.set(skeleton, weeks); bellies.set(skeleton, size(weeks)); };
 /** Weeks of pregnancy of the figure with this skeleton, 0 for everybody else. */
 export const pregnancyOf = skeleton => known.get(skeleton) ?? 0;
 

@@ -65,6 +65,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/carried` | `createCarriedThing`, `CARRIED_THINGS` |
 | `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
 | `parametric-human/solvers/bike-ride` | `planBikeRide`, `evaluateBikeRide` |
+| `parametric-human/solvers/bike-mount` | `planBikeMount`, `evaluateBikeMount` |
+| `parametric-human/solvers/bike-walk` | `planBikeWalk`, `evaluateBikeWalk` |
 | `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
@@ -95,6 +97,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
 | `parametric-human/solvers/encounters` | `planHandshake`, `evaluateHandshake`, `planHandover`, `evaluateHandover`, `planGuiding`, `evaluateGuiding`. See [Two people together](docs/encounters.md) |
 | `parametric-human/solvers/recovery` | `planBalanceRecovery`, `sampleBalanceRecovery`, `evaluateBalanceRecovery`. See [Trips, slips, shoves and waits](docs/recovery.md) |
+| `parametric-human/solvers/obstacles` | `readObstacles`: walls, rails and furniture for a recovery. See [Walls, rails and tables](docs/recovery.md#walls-rails-and-tables) |
+| `parametric-human/solvers/fall` | `planFall`, `sampleFall`, `evaluateFall`: how somebody goes down whom nothing could catch. See [Falls](docs/recovery.md#falls) |
+| `parametric-human/solvers/get-up` | `planGetUp`, `sampleGetUp`, `evaluateGetUp`: from lying on the floor to a stand. See [Getting up from the floor](docs/get-up.md) |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
@@ -186,6 +191,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
 | `parametric-human/wardrobe/adaptive` | `adaptive`, `registerAdaptive`. See [Dressing for a seated pose](docs/wardrobe.md#dressing-for-a-seated-pose) |
 | `parametric-human/wardrobe/cultural` | `cultural`, `registerCultural`. See [Robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) |
+| `parametric-human/wardrobe/world` | `world`, `registerWorld`. All five of the entries below. See [Dress from around the world](docs/world-dress.md) |
+| `parametric-human/wardrobe/abaya` | `abaya`, `registerAbaya` |
+| `parametric-human/wardrobe/kilt` | `kilt`, `registerKilt` |
+| `parametric-human/wardrobe/kimono` | `kimono`, `registerKimono` |
+| `parametric-human/wardrobe/sari` | `registerSari`, `sari` |
+| `parametric-human/wardrobe/wheelchair-cape` | `cape`, `registerWheelchairCape` |
 | `parametric-human/wardrobe/seated-folds` | `enableSeatedFolds`. See [Fit and movement](docs/wardrobe.md#fit-and-movement) |
 | `parametric-human/wardrobe/styling` | `enableWardrobeStyling`. See [Styling](docs/styling.md) |
 | `parametric-human/wardrobe/shirts` | `shirts` |
@@ -546,7 +557,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
-3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. With `beneathHair: true`, a part goes on before the hair, so that long hair is styled over it. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
+3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. With `beneathHair: true`, a part goes on before the hair, so that long hair is styled over it, and with `beneathHair: 2` after all of those, like a scarf over a vest. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |

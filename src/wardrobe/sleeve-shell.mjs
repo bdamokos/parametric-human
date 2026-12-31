@@ -53,10 +53,10 @@ function sleeveWork() {
     // The free inside line, up to where it meets the other half.
     const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
     // What the crook presses away swells the back of the limb, more of it on
-    // the soft upper arm. Thick cloth spreads that swelling, and stands off the
-    // point of the elbow as filled quilting does, which rounds it off.
-    const swollen = (sign < 0 ? .84 : .55) * (1 - .7 * thick), full = (.004 * (1 - taut) + .008 * thick + .016 * fill) * closing;
-    const bulge = a => swollen * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .12, .205))
+    // the soft upper arm. Thick cloth spreads that swelling round the elbow, and stands
+    // off its point as filled quilting does, which rounds it off.
+    const swollen = sign < 0 ? .84 : .55, spare = a => 1 - .7 * thick * (1 - smoothstep(a, .03, .09)), full = (.004 * (1 - taut) + .008 * thick + .016 * fill) * closing;
+    const bulge = a => swollen * spare(a) * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .12, .205))
       + full * (1 - smoothstep(a, 0, .07));
     // Thin cloth runs straight from the back of the limb to the tip of the
     // elbow. Thick cloth rounds it off.

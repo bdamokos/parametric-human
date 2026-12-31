@@ -403,8 +403,6 @@ export function createTouch(figure) {
   function contact(side, at, grip, { start, home, over, bars = [], room } = {}) {
     const skin = skins[side], shape = shapeOf(side, grip), first = start?.first ?? { ...comfortable(side, grip, at, shape, over, bars, room), at };
     // The elbow stays where it is in the comfortable pose, as seen from the chest.
-    // A patch may have a spot of its own to lie on, as when two tips meet two others.
-    const lie = (grip.lie ?? []).map(item => item.on ? { ...item, at: resolve(anchor(item.on, side), side, grip) } : item);
     first.elbow ??= first.arm.elbow.clone().applyMatrix4(reader.space('spine_03')).toArray();
     // Carry a solved hand over to the new spot, turned as the skin turns there,
     // unless `palm` says which way it faces.
@@ -443,7 +441,7 @@ export function createTouch(figure) {
     for (const height of [...top > .03 ? [.6 * top] : [], ...start && top < .01 ? [] : [.01], 0]) {
       const goals = [{ patch: grip.patch, point: at.point.clone().addScaledVector(way, height), normal: at.normal, gap: at.lift - press, slide: grip.slide ?? .5, face: grip.face ?? (grip.palm ? 0 : .3) }];
       state = settle(skin, at.parts, state, { ...wish, p: wish.p.clone().addScaledVector(way, height) }, at.kind === 'air' ? [] : goals,
-        { lie: height ? [] : lie, allow, loose: grip.loose ?? 1, steps: height ? 5 : 16, ...(grip.palm && { wrist: { shift: .012, turn: Math.max(1.5, .5 * (grip.turn ?? 8)) } }) });
+        { lie: height ? [] : grip.lie ?? [], allow, loose: grip.loose ?? 1, steps: height ? 5 : 16, ...(grip.palm && { wrist: { shift: .012, turn: Math.max(1.5, .5 * (grip.turn ?? 8)) } }) });
     }
     // Where the wrist cannot follow, settle again around what it can do.
     const within = [];
@@ -456,7 +454,7 @@ export function createTouch(figure) {
       const turn = turnTo(got.q, state.q, v());
       if (turn.length() > .004) within.push({ axis: turn.normalize(), q: got.q });
       state = settle(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
-        { lie, within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
+        { lie: grip.lie ?? [], within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
     return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
   }

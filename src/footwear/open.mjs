@@ -8,6 +8,7 @@ import { isAdult } from '../shared/grown.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
 import { bendOf } from './open-bend.mjs';
 import { buildOpenShoe } from './open-geometry.mjs';
+import { flat, groundOf } from './open-ground.mjs';
 import { shortHemSkin } from './open-hem.mjs';
 import { contours, measureLast, sampleSkin, skinFit, unit } from './open-last.mjs';
 import { baseline, coupling, entering, profile, seated, solveLegs, stepIn, headingOf, openShoes } from './open-motion.mjs';
@@ -52,14 +53,14 @@ function place(root, position, quaternion) {
   root.updateMatrixWorld(true);
 }
 
-function footprint(last, q) {
-  const normal = Y.clone().applyQuaternion(q.clone().invert());
+function footprint(last, q, up) {
+  const normal = up.clone().applyQuaternion(q.clone().invert());
   return Math.min(...last.outline.map(p => p.x * normal.x + p.z * normal.z));
 }
 
-function supportOf(model, q, entire) {
+function supportOf(model, q, entire, up = Y) {
   let low = Infinity;
-  const point = v(), local = new Matrix4(), normal = Y.clone().applyQuaternion(q.clone().invert());
+  const point = v(), local = new Matrix4(), normal = up.clone().applyQuaternion(q.clone().invert());
   model.root.updateMatrixWorld(true);
   const inverse = model.root.matrixWorld.clone().invert();
   model.root.traverse(object => {
@@ -359,7 +360,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     const tipped = Y.clone().applyQuaternion(q).y < .9999;
     const whole = tipped ? supportOf(shoe.model, q, true) : low;
     const position = at.clone();
-    position.y = floor - (Number.isFinite(whole) ? whole : footprint(shoe.last, q));
+    position.y = floor - (Number.isFinite(whole) ? whole : footprint(shoe.last, q, Y));
     place(shoe.model.root, position, q);
     return position;
   }
@@ -568,7 +569,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     // sampled frame must not change the height of the sitter.
     if (posture?.seatHeight !== undefined) followClothes(false);
     original = snapshot();
-    const base = baseline(rig), targets = {}, frames = {}, fits = {};
+    const base = baseline(rig), targets = {}, frames = {}, fits = {}, grounds = {};
     const shift = v(), active = data && transferAt(data, time);
     for (const side of sides) if (walk || landed[side]?.entry !== figure.entry) delete landed[side];
     // Walks and transfers know what their feet do. Any other pose is read.
@@ -580,12 +581,13 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     for (const side of sides) {
       const last = lasts[side], leg = base.legs[side], gait = walk?.feet?.[side], planted = gait?.planted ?? true;
       const landing = landed[side];
-      const shoe = active?.shoe.last.side === side ? active.shoe : worn[side];
+      const moving = active?.shoe.last.side === side, shoe = moving ? active.shoe : worn[side];
+      const ground = grounds[side] = (!moving && groundOf(gait, leg.ankle, rig[side].sole)) || flat(moving ? active.prop.floor : landing?.floor ?? floor, planted);
       const own = stance?.[side], support = own?.planted ?? Number(planted);
       let target = { ...leg, support, plantarflexion: 0, mtp: 0 }, frame;
-      if (active?.shoe.last.side === side) {
+      if (moving) {
         target = active.tgt;
-        frame = { ...active, fasten: active.prop.fasten, floor: active.prop.floor };
+        frame = { ...active, fasten: active.prop.fasten };
         const other = base.legs[side === 'left' ? 'right' : 'left'];
         shift.copy(other.ankle).sub(leg.ankle).multiplyScalar(.34 * (1 - target.support));
         shift.y = -.035 * last.scale * (1 - target.support);
@@ -602,15 +604,14 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         // up the ball rolls over the thickness of the sole, not over the skin.
         const bend = bendSole(shoe, flex);
         origin.addScaledVector(v().set(0, 0, 1).applyQuaternion(leg.heading), -shoe.bed.seat(last.ball) * Math.sin(flex));
-        const low = supportOf(shoe.model, q, own?.planted < 1), bottom = Number.isFinite(low) ? low : footprint(last, q);
-        const ground = landing?.floor ?? floor;
-        origin.y = planted ? ground - bottom : Math.max(ground - bottom, origin.y);
+        const low = supportOf(shoe.model, q, own?.planted < 1, ground.up), bottom = Number.isFinite(low) ? low : footprint(last, q, ground.up);
+        origin.y -= ground.down(origin, bottom);
         if (own) {
           setShoe(origin, seated(last, shoe.bed, origin, q, 0, 0, 1, flex).ankle, leg, own, rig[side].b);
-          origin.y = Math.max(ground - bottom, origin.y);
+          origin.y -= ground.down(origin, bottom, 0);
         }
         target = seated(last, shoe.bed, origin, q, tip, slide, support, flex);
-        frame = { shoe, origin, q, contact: 1, fasten: shoe.fasten, floor: ground, tip, bend };
+        frame = { shoe, origin, q, contact: 1, fasten: shoe.fasten, tip, bend };
       } else if (landing?.ankle) target.ankle = landing.ankle.clone();
       targets[side] = target;
       frames[side] = frame;
@@ -664,7 +665,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       for (const side of sides) {
         const target = targets[side], frame = frames[side], last = lasts[side];
         const points = sampleSkin(last);
-        const least = Math.min(...points.map(p => p.y)) - (frame?.floor ?? floor);
+        const least = Math.min(...points.map(grounds[side].over));
         if (frame?.transferPosture) {
           const height = bedHeight(frame);
           const gap = Math.min(...points.map(height));
@@ -712,7 +713,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
           const pose = operator.reach({
             stabilize: worldContact(shoe.model.root, stabilize),
             pinch: worldContact(shoe.model.root, grasp),
-            style: shoe.style, foot: side, weight: frame.buckle.weight, grip: frame.buckle.grip, floorY: frame.floor,
+            style: shoe.style, foot: side, weight: frame.buckle.weight, grip: frame.buckle.grip, floorY: frame.prop.floor,
             seated: Boolean(seat), depart: frame.buckle.depart, lift: frame.buckle.lift, pin: frame.buckle.controls.pin,
           });
           buckle = { ...pose, gripping: frame.buckle.grip === 1 };

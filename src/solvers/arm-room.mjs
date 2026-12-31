@@ -4,6 +4,7 @@
 import { Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { unposed } from '../shared/own-geometry.mjs';
+import { CARRIED, wornAs } from '../shared/worn.mjs';
 import { sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 
@@ -16,13 +17,14 @@ const SWINGS = [1, .85, .7, .55, .4], TURNS = [0, 3, 6, 9, 12, 15, 18], OUTS = [
 const degree = Math.PI / 180, WAYS = SWINGS.flatMap(swing => TURNS.flatMap(size => (size ? [-size, size] : [0]).flatMap(turn => OUTS.map(out => ({ swing, turn, out, cost: 18 * (1 - swing) + size + 4 * out }))))).sort((a, b) => a.cost - b.cost);
 // So much may be left, in metres: cloth and bag give way.
 const LEFT = .003;
-const bags = /^Accessory_(backpack|messenger_bag|crossbody_bag|tote|shoulder_bag|handbag)_(?!.*strap)/;
+// Any bag that is worn, without its straps, which lie on the body.
+const isBag = mesh => { const { layer, kind } = wornAs(mesh); return layer === CARRIED && kind !== 'strap'; };
 
 // The surface of the bags as the figure was fitted, by the joint that they ride on.
 function surfaceOf(rig) {
   const { skeleton } = rig.pelvis, grain = GRAIN / rig.scale, corners = [0, 1, 2].map(() => new Vector3()), found = new Map(), p = new Vector3();
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
-    if (!bags.test(mesh.name)) continue;
+    if (!isBag(mesh)) continue;
     const { index, attributes: { position, skinIndex } } = mesh.geometry, count = index?.count ?? position.count;
     for (let i = 0; i < count; i += 3) {
       const ids = [0, 1, 2].map(j => index ? index.getX(i + j) : i + j), joint = skinIndex.getX(ids[0]);

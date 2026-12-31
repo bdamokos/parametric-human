@@ -65,12 +65,13 @@ export function planBackpack(scene, { off = false, adjust = false, hand, start, 
   const along = [flowing([[.9, -.4], [1.5, 1], [2.1, 2], [T.let + .1, 2.8]]), flowing([[T.second, -.45], [T.second + .3, .9], [T.on - .75, 2], [T.on - .3, 2.85]])];
   // A loop from the pack round that place of the arm.
   const around = (rods, side, far, top, low, length) => {
-    const n = side === 'l' ? 0 : 3, [upper, fore, palm] = [rods[n], rods[n + 1], rods[n + 2]], [from, to, u] = far < 1 ? [palm[1], palm[0], far] : far < 2 ? [fore[1], fore[0], far - 1] : [upper[1], upper[0], far - 2];
-    const c = from.clone().lerp(to, u), line = to.clone().sub(from).normalize(), out = c.clone().sub(top).addScaledVector(top.clone().sub(low), .5);
+    const n = side === 'l' ? 0 : 3, bones = [rods[n + 2], rods[n + 1], rods[n]], thick = [2, 1, 0].map(k => held.solid.thick[n + k]), on = far < 1 ? 0 : far < 2 ? 1 : 2, [from, to] = [bones[on][1], bones[on][0]];
+    // Over the wrist and the elbow the loop turns from one bone to the next, not at once.
+    const joint = far < 1.5 ? 1 : 2, turned = ease(far, joint - .35, joint + .35), [before, after] = [joint - 1, joint].map(k => bones[k][0].clone().sub(bones[k][1]).normalize());
+    const c = from.clone().lerp(to, far - on), line = before.lerp(after, turned).normalize(), out = c.clone().sub(top).addScaledVector(top.clone().sub(low), .5);
     out.addScaledVector(line, -out.dot(line)).normalize();
-    const v = top.clone().sub(low);
-    v.addScaledVector(line, -v.dot(line)).addScaledVector(out, -v.dot(out)).normalize();
-    const room = held.solid.thick[far < 1 ? n + 2 : far < 2 ? n + 1 : n] + .02;
+    // An arm stays on its own side of the loop, whichever way the pack hangs.
+    const v = out.clone().cross(line).multiplyScalar(side === 'l' ? -1 : 1), room = thick[joint - 1] + (thick[joint] - thick[joint - 1]) * turned + .02;
     // What the strap has to spare hangs down below the arm.
     const loop = slack => [top, ...[[.9, .2], [.8, .8], [0, 1], [-.8, .8], [-.9, .2]].map(([a, b], i) => c.clone().addScaledVector(v, a * room).addScaledVector(out, b * room).setY(c.y + a * room * v.y + b * room * out.y - (i > 2 ? slack : 0))), low];
     let less = 0, more = .3;

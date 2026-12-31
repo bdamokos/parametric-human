@@ -5,12 +5,13 @@
 import { floorGravity, resolveGravity } from './gravity.mjs';
 import { table } from './rolling.mjs';
 import { draw } from '../shared/seeded.mjs';
+import { capture } from './capture.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const u = clamp(x); return u * u * (3 - 2 * u); };
 const soft = (x, most) => most * Math.tanh(x / most);
 
-const HZ = 60, SUB = 4;
+const HZ = 60, SUB = 4, QUIET = 24;
 // Ankles answer a push after this many seconds, and feel it build up over FELT.
 const DELAY = .1, FELT = .16;
 // A push that changes by more than this, in m/s³, surprises: from none of it to all of it.
@@ -65,7 +66,7 @@ const WILD = 4.5;
 const CHANGES = [[-.06, 0], [-.12, 0], [.06, 0], [0, .12], [-.08, .12], [0, 0, true], [-.12, 0, true], [0, .24], [.06, .12]];
 // Who takes more than FEW steps one after the other, two with the same foot or two SMALL ones,
 // tries this many other ways to get by with less. AGAIN is what a second step with one foot costs.
-const FEW = 2, WAYS = 28, AGAIN = .6, SMALL = .22;
+const FEW = 2, WAYS = 28, AGAIN = 1.1, SMALL = .22;
 // Who holds on to a pole braces against it, and keeps face and trunk clear of it: the trunk bends
 // no further than `bend`, nobody settles nearer than `room` beyond what the arm likes, and a
 // foot stops `before` it, or `clear` of it if that takes no more steps, unless it goes past
@@ -129,7 +130,9 @@ function hull(points) {
     }
     return out.slice(0, -1);
   };
-  return [...half(p), ...half(p.reverse())];
+  const ring = [...half(p), ...half(p.reverse())];
+  // Each edge as its first corner, its way and its length.
+  return ring.map(([ax, az], i) => { const [bx, bz] = ring[(i + 1) % ring.length], dx = bx - ax, dz = bz - az; return { ax, az, dx, dz, long: Math.hypot(dx, dz) }; });
 }
 
 const corners = ({ x, z, yaw }, { heel, toe, half }) => [[-half, heel], [half, heel], [half, toe], [-half, toe]].map(([a, b]) =>
@@ -138,15 +141,11 @@ const corners = ({ x, z, yaw }, { heel, toe, half }) => [[-half, heel], [half, h
 // How far a point lies outside a hull (negative inside), and the nearest place
 // on or in it.
 function against(outline, x, z) {
-  const n = outline.length;
   let gap = -Infinity, best = Infinity, px = x, pz = z;
-  for (let i = 0; i < n; i++) {
-    const [ax, az] = outline[i], [bx, bz] = outline[i + 1 < n ? i + 1 : 0], dx = bx - ax, dz = bz - az;
-    gap = Math.max(gap, ((x - ax) * dz - (z - az) * dx) / Math.hypot(dx, dz));
-  }
+  for (let i = 0; i < outline.length; i++) { const e = outline[i]; gap = Math.max(gap, ((x - e.ax) * e.dz - (z - e.az) * e.dx) / e.long); }
   if (gap <= 0) return { gap, x, z };
-  for (let i = 0; i < n; i++) {
-    const [ax, az] = outline[i], [bx, bz] = outline[i + 1 < n ? i + 1 : 0], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+  for (let i = 0; i < outline.length; i++) {
+    const { ax, az, dx, dz, long: l } = outline[i];
     const u = clamp(((x - ax) * dx + (z - az) * dz) / (l * l)), qx = ax + u * dx, qz = az + u * dz, d = Math.hypot(x - qx, z - qz);
     if (d < best) { best = d; px = qx; pz = qz; }
   }
@@ -175,9 +174,25 @@ export function planBalance(options) {
   const { motion, duration, holds, letGo } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
   // Every attempt goes over the same floor.
   const floors = [], floorAt = (i, t) => floors[i] ??= motion(t);
-  const tried = new Map();
-  const ride = (changes, way) => { try { return { plan: balance({ ...options, floorAt, down }, changes, way), changes, way }; } catch (error) { if (!error.fall) throw error; return { error, changes, way, ...error.fall }; } };
-  const attempt = (changes, way) => { const key = JSON.stringify([changes, way]); if (!tried.has(key)) tried.set(key, ride(changes, way)); return tried.get(key); };
+  // Attempts share all that comes before the first step they take differently: `starts` has the last
+  // quiet moment before each step. A change to a step that nobody gets to changes nothing, and who
+  // is past `most`, in what the steps cost, need not go on.
+  const tried = new Map(), starts = new Map();
+  let longest = 0;
+  const attempt = (changes, way, most = Infinity) => {
+    // The search for the next feet knows nothing of lunges and strides.
+    const { free, deep, stretch, ...rest } = way, own = JSON.stringify([rest, free ? [] : [deep, stretch]]), names = [own];
+    for (let k = 0; k < longest; k++) names.push(names[k] + (changes[k] ?? [0, 0]) + ';');
+    for (const name of names) { const known = tried.get(name); if (known && !(known.most < most)) return { ...known, changes, way }; }
+    let next;
+    const start = starts.get(names.findLast(name => starts.has(name)));
+    let made = start?.made ?? 0;
+    const name = k => own + Array.from({ length: k }, (_, j) => (changes[j] ?? [0, 0]) + ';').join('');
+    const keep = (k, at) => { made = k + 1; longest = Math.max(longest, made); if (at) starts.set(name(k), at); };
+    try { const plan = balance({ ...options, floorAt, down }, changes, way, { start, most, keep }); next = plan ? { plan } : { most }; } catch (error) { if (!error.fall) throw error; next = { error, ...error.fall }; }
+    tried.set(name(made), next);
+    return { ...next, changes, way };
+  };
   // Who has both hands on something is taken along by the push, or less so if that would
   // take a step.
   if (holds?.length && !letGo?.length) for (const easy of holds.length > 1 ? [1, .6, .3] : [1]) { const { plan } = attempt([], { easy }); if (plan && !plan.steps.length) return plan; }
@@ -240,33 +255,41 @@ const cost = plan => bursts(plan).reduce((sum, { count, twice }) => sum + .7 * M
 // between the feet.
 function fewer(best, attempt) {
   let tries = 0;
+  const within = less => cost(best.plan) - less;
+  // The search for the next feet looks several steps ahead, and always takes one foot after the other.
+  if (bursts(best.plan).some(clumsy)) for (const change of [[], [[-.06, 0]], [[0, .1]], [[-.12, .06]], [[0, 0, true]]]) {
+    const next = attempt(change, { ...best.way, free: true }, within(0));
+    if (next.plan && cost(next.plan) < cost(best.plan)) best = next;
+    if (!bursts(best.plan).some(clumsy)) break;
+  }
   if (bursts(best.plan).some(clumsy) || best.plan.sunk > SUNK * best.plan.height) for (const changes of best.changes.length ? [[], best.changes] : [[]]) for (const stretch of STRIDES) {
-    const next = attempt(changes, { ...best.way, stretch });
+    const next = attempt(changes, { ...best.way, stretch }, within(.4));
     if (next.plan && cost(next.plan) < cost(best.plan) - .4) best = next;
   }
   const look = (ks, changes) => {
     const from = best;
     for (const k of ks) for (const change of changes) if (k >= 0 && tries++ < WAYS) {
-      const next = attempt(Object.assign(from.changes.slice(0, k), { [k]: change }), from.way);
+      const next = attempt(Object.assign(from.changes.slice(0, k), { [k]: change }), from.way, within(.4));
       if (next.plan && cost(next.plan) < cost(best.plan) - .4) best = next;
     }
     return best !== from;
   };
   for (const burst of bursts(best.plan)) if (clumsy(burst)) look([burst.first, burst.first + 1, burst.first + 2], [[0, 0, true], [0, .12], [-.06, .06], [.06, .12], [-.12, .12], [0, .2], [.06, 0]]);
   // Out of a deep lunge into anything that keeps the hips higher.
-  if (best.plan.sunk > DEEP * best.plan.height) { const { way, changes, plan } = best; for (const stretch of STRIDES) for (const change of [[0, 0], [-.12, 0], [-.12, 0, true], [0, .12], [0, 0, true]]) { const next = attempt(Object.assign([...changes], { [plan.lowest]: change }), { ...way, stretch }); if (next.plan && cost(next.plan) < cost(best.plan)) best = next; } }
+  if (best.plan.sunk > DEEP * best.plan.height) { const { way, changes, plan } = best; for (const stretch of STRIDES) for (const change of [[0, 0], [-.12, 0], [-.12, 0, true], [0, .12], [0, 0, true]]) { const next = attempt(Object.assign([...changes], { [plan.lowest]: change }), { ...way, stretch }, within(0)); if (next.plan && cost(next.plan) < cost(best.plan)) best = next; } }
   // Another place for the step that takes the hips lowest, or for one before it.
   tries = 0;
   while (best.plan.sunk > SUNK * best.plan.height && look([1, 0, 2].map(back => best.plan.lowest - back), [[-.06, 0], [.06, 0], [0, -.1], [0, .12], [-.1, .1]]));
   return best.plan;
 }
 
-function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity, post, near = 0 }, changes, { hurry, easy, deep = 0, stretch = STEP.stretch[deep], clear, letGo = [] } = {}) {
+function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity, post, near = 0 }, changes, { hurry, easy, free, deep = 0, stretch = STEP.stretch[deep], clear, letGo = [] } = {}, { start: from, most, keep }) {
   // The hand on a hold comes off at the times `letGo`. Hands on handles stay.
-  const releases = [], ease = holds.map(() => [0, 0]);
+  let releases = [], ease = holds.map(() => [0, 0]);
   let off = null, grasp = 1, sunk = 0, lowest = 0;
   const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = down / height, rate = Math.sqrt(w2), names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
-  const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
+  let lists = names.map(() => []), pulls = holds.map(() => [[], []]), steps = [], quietly, moving = true, base = null;
+  const lag = Math.round(DELAY / dt), pushAt = i => { const { x = 0, z = 0 } = floorAt(i, i * dt); return [x, z]; };
   // Two hands share the work.
   const total = holds.reduce((sum, h) => sum + h.share, 0), taken = Math.min(MOST, total) * (easy ? manner.hands : 1), part = holds.map(h => h.share * taken / total);
   // An arm on a pole or a rail braces and pulls. One on a strap only pulls.
@@ -276,7 +299,15 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
   const inside = { heel: shoe.heel + EDGE, toe: shoe.toe - EDGE, half: shoe.half - EDGE / 2 }, middle = f => [(f.left.x + f.right.x) / 2, (f.left.z + f.right.z) / 2 + (shoe.heel + shoe.toe) / 2];
   let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), goal = home, over = OVER.step, move = null, calm = Infinity, partial = false, made = 0, inner = 0;
-  const c = [...home = [...home]], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
+  let c = [...home = [...home]], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0];
+  const start = [...home];
+  if (from) {
+    ({ now, stand, goal, over, calm, partial, made, inner, grasp, sunk, lowest } = from);
+    [home, c, v, turn, spin, felt, settled, dip, steps] = from.own.map(list => [...list]);
+    ease = from.ease.map(e => [...e]); releases = from.releases.map(r => ({ ...r })); off = from.off ? releases.at(-1) : null;
+    const read = list => list.slice(0, Math.ceil(from.i / SUB));
+    lists = from.lists.map(read); pulls = from.pulls.map(pair => pair.map(read));
+  }
   // How far the feet have gone from their first places, in the middle of both.
   // The body leans from there.
   const gone = t => { const [l, r] = ['left', 'right'].map(side => footAt(steps, side, feet[side], t)); return ['x', 'z'].map(key => (l[key] + r[key] - feet.left[key] - feet.right[key]) / 2); };
@@ -290,10 +321,13 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
   // A step that carries the body `to` a place, and where it has to be heading as the foot leaves the floor.
   const aimed = (move, to) => { const { x, z } = now[move.side === 'left' ? 'right' : 'left'], s = move.land - move.lift; return Object.assign(move, { heading: to, stride: s, begin: [x, z + (shoe.heel + shoe.toe) / 2].map((q, k) => q + (to[k] - q) * Math.exp(-rate * s)) }); };
   const away = side => Math.hypot(c[0] - now[side].x, c[1] - now[side].z - (shoe.heel + shoe.toe) / 2);
-  for (let i = 0; i < n * SUB; i++) {
-    const t = i * dt, floor = floorAt(i, t), a = [floor.x ?? 0, floor.z ?? 0];
-    past.push(a);
-    const known = past[Math.max(0, i - lag)], wish = [0, 0], lean = [0, 0];
+  for (let i = from?.i ?? 0; i < n * SUB; i++) {
+    if (!move && (moving || i % QUIET === 0)) {
+      if (cost({ steps, sunk, height }) > most) return null;
+      quietly = { i, now, stand, goal, over, calm, partial, made, inner, grasp, sunk, lowest, off, own: [home, c, v, turn, spin, felt, settled, dip, steps].map(list => [...list]), ease: ease.map(e => [...e]), releases: releases.map(r => ({ ...r })), lists, pulls };
+    }
+    const moved = moving; moving = !!move;
+    const t = i * dt, floor = floorAt(i, t), a = pushAt(i), known = pushAt(Math.max(0, i - lag)), wish = [0, 0], lean = [0, 0];
     if (!off && letGo[releases.length] <= t) releases.push(off = { lift: t, reach: null, hold: null });
     if (off?.hold <= t && off.hold) off = null;
     grasp = clamp(grasp + (off ? -dt / HAND.off : dt / HAND.on));
@@ -305,7 +339,7 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
       const more = held ? -settled[k] : FULL * felt[k] / w2 - lean[k] - settled[k];
       if (!held || releases.length) lean[k] += settled[k] += more * dt / (more * settled[k] < 0 ? FELT : SETTLE);
     }
-    const base = holds.length ? gone(t) : null;
+    if (holds.length && (move || moved)) base = gone(t);
     let holding = true;
     const shoulder = (h, from, turned, foot = [0, 0]) => [0, 1].map(k => foot[k] + (from[k] - foot[k]) * h.arm.height / height + turned[k] * (h.arm.height - height));
     const forces = holds.map((h, j) => {
@@ -380,7 +414,7 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
       else if (t >= move.lift && !move.to) {
         // The foot goes where the body will be caught when it lands.
         const way = side => catching(now, side, { x: c, v, floor: s => { const { x = 0, z = 0 } = motion(Math.min(duration, t + s)); return [x, z]; }, pushed, give, rate, inside, shoe, room, post, down, before: clear ? POST.clear : POST.before, further: move.further, hangs: move.hangs, long: !held || deep, deep, stretch, again: steps.at(-2)?.side === side && t - steps.at(-2).land < 1 ? 1 + 3 * firm * (1 - smooth((t - steps.at(-2).land - .1) / STAND)) : 0 });
-        const ways = [way('left'), way('right')].sort((a, b) => a.cost - b.cost), best = ways[move.other ? 1 : 0];
+        const best = !free ? [way('left'), way('right')].sort((a, b) => a.cost - b.cost)[move.other ? 1 : 0] : searched(now, { x: c, v, floor: s => { const j = Math.min(n * SUB - 1, i + Math.round(s / dt)), { x = 0, z = 0 } = floorAt(j, j * dt); return [x, z]; }, pushed, give, rate, shoe, room, post, before: clear ? POST.clear : POST.before, further: move.further, other: move.other, hangs: move.hangs, height, wide: Math.abs(feet.left.x - feet.right.x), last: steps.at(-2) && t - steps.at(-2).land < 1 ? steps.at(-2) : null, t });
         // Nobody lifts a foot to put it down on the same spot.
         if (best.far < STEP.least && best.lacks < STEP.late) { steps.pop(); move = null; } else {
           Object.assign(move, best.move);
@@ -407,6 +441,7 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
       // Who walks falls from foot to foot, a little beyond the shoes each time.
       const walks = off && !off.reach && steps.at(-1)?.walk && t - calm < .1 && Math.hypot(...felt) < HAND.shy;
       if (hangs || told > (walks ? HAND.fall : firmly ? STEP.held : !held && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) {
+        keep(made, quietly.made === made && quietly);
         const [later, further, other] = changes[made++] ?? [0, 0], lift = t + Math.max(STEP.soon, (t - calm < .5 && told > (hurry ? 0 : .1) ? .12 : STEP.ready) + later);
         move = { side: null, from: null, to: null, told: t, lift, land: lift + STEP.air, further, other, hangs, made: made - 1 };
       }
@@ -428,15 +463,15 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
       }
       if (move) steps.push(move);
     }
-    if (!holding || against(stand, ...c).gap > .6 || Math.hypot(...v) > 2.6) throw Object.assign(RangeError(`This ${!holds.length ? 'throws a person over without a hold' : holding || !held ? 'throws a person over even with a hold' : 'tears the hand off its hold'}, after ${t.toFixed(1)} s: ask less of the floor${holds.length ? '' : ', or give a `hold`'}`), { fall: { t, steps: made, free: !held } });
+    if (!holding || against(stand, ...c).gap > .6 || Math.hypot(...v) > 2.6) throw Object.assign(RangeError(`This ${!holds.length ? 'throws a person over without a hold' : holding || !held ? 'throws a person over even with a hold' : 'tears the hand off its hold'}, after ${t.toFixed(1)} s, and falls in a vehicle are not covered: ask less of the floor${holds.length ? '' : ', or give a `hold`'}`), { fall: { t, steps: made, free: !held } });
     if (!move?.up && !(move?.to && t >= move.lift)) {
       // The hips go the other way when the trunk swings.
       const [hx, hz] = [0, 1].map(k => .9 * c[k] + .1 * middle(now)[k] - .29 * height * turn[k]);
       for (const side of ['left', 'right']) { const off = Math.hypot(hx - now[side].x, hz - now[side].z - (shoe.heel + shoe.toe) / 2); if (off > sunk) { sunk = off; lowest = made - 1; } }
     }
-    if (i % SUB === 0) [c[0], c[1], turn[0], turn[1], dip[0], p.x, p.z, out.gap].forEach((value, k) => lists[names[k]].push(value)), forces.forEach((f, j) => f.forEach((value, k) => pulls[j][k].push(value)));
+    if (i % SUB === 0) [c[0], c[1], turn[0], turn[1], dip[0], p.x, p.z, out.gap].forEach((value, k) => lists[k].push(value)), forces.forEach((f, j) => f.forEach((value, k) => pulls[j][k].push(value)));
   }
-  const read = Object.fromEntries(names.map(k => [k, table(lists[k], 1 / HZ)])), pull = pulls.map(list => list.map(l => table(evened(l), 1 / HZ)));
+  const read = Object.fromEntries(names.map((name, k) => [name, table(lists[k], 1 / HZ)])), pull = pulls.map(list => list.map(l => table(evened(l), 1 / HZ)));
   return { duration, height, mass, start, steps, releases, sunk, lowest, read,
     feet: t => Object.fromEntries(['left', 'right'].map(side => [side, footAt(steps, side, feet[side], t)])),
     sample: t => { const u = clamp(t, 0, duration), x = read.x(u) - start[0], z = read.z(u) - start[1], turn = { x: read.turnX(u), z: read.turnZ(u) }, [dx, dz] = gone(u); return { x, z, base: { x: dx, z: dz }, turn, lean: { x: (x - dx) / height + turn.x, z: (z - dz) / height + turn.z }, dip: read.dip(u), pressure: { x: read.px(u), z: read.pz(u) }, forces: pull.map(([x, z]) => ({ x: x(u), z: z(u) })), margin: -read.gap(u) }; } };
@@ -489,6 +524,23 @@ function catching(now, side, { x, v, floor, pushed, give, rate, inside, shoe, ro
   const loaded = Math.hypot(x[0] - from.x, x[1] - from.z - (shoe.heel + shoe.toe) / 2) < Math.hypot(x[0] - other.x, x[1] - other.z - (shoe.heel + shoe.toe) / 2);
   const far = Math.hypot(to.x - from.x, to.z - from.z);
   return { move: { side, from, to, air }, far, lacks, cost: far + 5 * lacks + .1 * loaded + .3 * again };
+}
+
+// The step that the search for the next feet finds, as for somebody who is shoved: see capture.mjs.
+// Its foot lands at least BESIDE from the middle of the other one.
+const BESIDE = .105;
+function searched(now, { x, v, floor, pushed, give, rate, shoe, room, post, before, further, other, hangs, height, wide, last, t }) {
+  const mid = (shoe.heel + shoe.toe) / 2, rel = f => [f.z + mid - x[1], f.x - x[0]], hands = d => give([d[1], d[0]]).map((g, i) => g + pushed[i]);
+  const push = (s, d, c) => { const a = floor(s), h = hands(c); return [h[1] - a[1], h[0] - a[0], 0]; };
+  const soon = (s, d, c) => { let most = floor(s); for (let u = .02; u < .3; u += .04) { const next = floor(s + u); if (Math.hypot(...next) > Math.hypot(...most)) most = next; } const h = hangs ? [0, 0] : hands(c); return [h[1] - most[1], h[0] - most[0]]; };
+  const legal = (k, side, to, at) => { const sign = side === 'left' ? 1 : -1, next = { x: at[1] + sign * Math.max(BESIDE, sign * (to[1] - at[1])) + x[0], z: Math.min(room, to[0] + x[1] - mid) }; if (post) short(post, shoe, now[side], next, before); return [next.z + mid - x[1], next.x - x[0]]; };
+  const look = sides => capture({ w: rate, leg: .8 * height, depth: 3, beam: 14, times: [.75, .87, 1, 1.2, 1.45], d: [v[1] / rate, v[0] / rate], c: [0, 0], feet: { left: rel(now.left), right: rel(now.right) }, wide, push, soon, legal,
+    beats: k => ({ base: [0, 0], way: [0, 0], air: .24, both: k ? .1 : 0, run: [0, 0] }), sides: (k, side) => k ? [side === 'left' ? 'right' : 'left'] : sides });
+  let found = look(last ? [last.side === 'left' ? 'right' : 'left'] : ['left', 'right']);
+  if (other || !found) found = look([found?.steps[0].side === 'left' ? 'right' : 'left']) ?? found;
+  const [{ side, to, air }] = found.steps, from = now[side], way = [to[1] + x[0] - from.x, to[0] + x[1] - mid - from.z], far = Math.hypot(...way) || 1e-6, more = 1 + further / far;
+  const next = { x: from.x + more * way[0], z: Math.min(room, from.z + more * way[1]), yaw: from.yaw };
+  return { move: { side, from, to: next, air }, far: Math.hypot(next.x - from.x, next.z - from.z), lacks: found.left };
 }
 
 // A foot stops short of a pole that the body can't pass, or beside it.

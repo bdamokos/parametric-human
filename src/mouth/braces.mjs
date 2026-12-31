@@ -31,6 +31,7 @@ const film = { surface: { coat_weight: 1, coat_ior: 1.336, coat_roughness: .06 }
 // window above, the dark lips, the pale teeth below and the dim room behind whoever
 // looks. An environment map is too soft to hold them for parts this small, so
 // they are drawn here, as bright as the light of the scene allows.
+// `diffuseColor.rgb`: The light of the mouth would add the colour of a dull surface, which metal has not.
 const MIRROR = `#include <lights_fragment_maps>
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   {
@@ -44,7 +45,6 @@ const MIRROR = `#include <lights_fragment_maps>
     radiance = mix(level * seen, radiance * seen, 0.3);
   }
   #endif
-  // The light of the mouth would add the colour of a dull surface, which metal has not.
   diffuseColor.rgb = vec3(0.0);`;
 // The smooth normals of such small parts turn away from the eye at their outlines,
 // where a wet film would mirror nothing and draw a black line.

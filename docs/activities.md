@@ -70,7 +70,7 @@ function rideBike(seconds) {
 }
 ```
 
-`ride.duration` is one revolution. Time can run past it. Set `cadence` in revolutions per minute (10–150, default 68) and `speed` in m/s (default 0 for stationary cycling). Start at `position: { x, y, z }` on the ground, with `yaw` and initial crank `phase` in radians. At phase zero the left pedal is at the top. Set the forward `lean` in degrees (20–44, default 32). `crankLength` takes 0.15–0.225 L and `gripWidth` 0.48–0.8 L in metres.
+`ride.duration` is one revolution. Time can run past it. Set `cadence` in revolutions per minute (10–150, default 68) and `speed` in m/s (default 0 for stationary cycling). Start at `position: { x, y, z }` on the ground, with `yaw` and initial crank `phase` in radians. At phase zero the left pedal is at the top. Set the forward `lean` in degrees (20–44, default 32). `crankLength` takes 0.15–0.225 L and `gripWidth` 0.48–0.8 L in metres. `stepThrough: true` gives the bicycle a low frame with one curved tube, for a rider who steps through it.
 
 To use another model, place its crank axle at `frame.origin` with `frame.orientation`. The fitted wheel centres, saddle top and grip centres in `ride.bike` and the pedal tops in `frame.pedals` are relative to that axle. Rotate wheels by `frame.wheelAngle` and cranks by `frame.angle` about local X.
 
@@ -105,6 +105,54 @@ A stop at time 0 starts the ride on one foot. A stop without `seconds` ends it t
 
 The frame has the fields of `evaluateCycling` and `speed` in m/s, `lean` and `steer` in radians (positive to the right), `brake` (how far the levers are pulled, 0 to 1), `down` (1 while a foot stands on the road) and `pedalPitch`, by which each pedal follows its shoe. Backpacks, helmets, coats and full trousers need no option.
 
-The lean of a bend comes first and the path follows from it. For a rider whose weight is at height *h*, the curvature of the track is κ = (g tan φ − h φ″ / cos φ) / v². The second term makes the front wheel point out of the bend as the lean begins. The rear wheel leads the track and rolls where it points. The sway out of the saddle (5.5° to each side), the pace of braking (1.35 m/s² on average) and of setting off (1.25 m/s²) are typical choices.
+The lean of a bend comes first and the path follows from it. For a rider whose weight is at height *h*, the curvature of the track is κ = (g tan φ − h φ″ / cos φ) / v². The second term makes the front wheel point out of the bend as the lean begins. The rear wheel leads the track and rolls where it points. Riders asked to stop in comfort braked at 1.3 ± 0.6 m/s² from 12 km/h ([Lee and others 2020](https://doi.org/10.1016/j.aap.2020.105609)); the figure brakes at 1.35 on average. Out of the saddle a rider leans the bicycle away from the pedal that goes down ([Wilkinson and Kram 2021](https://doi.org/10.1016/j.jbiomech.2021.110595)). The size of that sway (5.5° to each side) and the pace of setting off (1.25 m/s²) are typical choices.
 
 Source for the balance: Meijaard JP, Papadopoulos JM, Ruina A, Schwab AL (2007), [Linearized dynamics equations for the balance and steer of a bicycle](https://doi.org/10.1098/rspa.2007.1857), Proc R Soc A 463:1955–1982.
+
+## Get on and off a bicycle
+
+```js
+import { planBikeMount, evaluateBikeMount } from 'parametric-human/solvers/bike-mount';
+
+const journey = planBikeRide({ skeleton, duration: 16, stops: [{ time: 0, seconds: 2 }, { time: 15 }] });
+const mount = planBikeMount({ ride: journey }), dismount = planBikeMount({ ride: journey, off: true });
+const city = createBicycle(journey);
+scene.add(city.group);
+function getOnAndRide(seconds) {
+  const riding = seconds - mount.duration, last = riding - journey.duration;
+  city.update(riding < 0 ? evaluateBikeMount(skeleton, mount, seconds)
+    : last < 0 ? evaluateBikeRide(skeleton, journey, riding) : evaluateBikeMount(skeleton, dismount, last));
+  helpers();
+}
+```
+
+`planBikeMount` takes the plan of a ride that begins with a stop at time 0. The person stands beside the bicycle with both hands on the grips, tips it towards themselves, bends well forward, rises onto the ball of the near foot and swings the far leg back and over the rear wheel. The foot lands on its pedal and the pose is the first one of the ride. With `off: true` the ride has to end with a stop without `seconds`, and the same movement runs backwards from its last pose. The person stands on the side of the foot that is down in that stop: `side: 'left'` is the usual one, away from the chain.
+
+Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to the bicycle first. Of 33 older ones (65 to 90 years) 80% put the outside foot on its pedal and pushed off from the ground with the other one ([Dubbeldam and others 2017](https://doi.org/10.1016/j.ssci.2016.01.010)).
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `ride` | A plan of `planBikeRide` | Required |
+| `off` | `true` to get off at the end of the ride | `false` |
+| `leg` | `over` the rear wheel, or `through` a low frame | `through` for a ride with `stepThrough: true`, else `over` |
+| `pace` | 0.5–1.6. At 1 it takes 3.6 s | 1 |
+
+People who cannot lift a leg that high take a low frame: `planBikeRide({ skeleton, stepThrough: true, stops: [{ time: 0, seconds: 2 }] })`. The knee comes up in front of the body and the foot passes above the tube, with the trunk nearly upright.
+
+## Push a bicycle
+
+```js
+import { planBikeWalk, evaluateBikeWalk } from 'parametric-human/solvers/bike-walk';
+
+const arrive = planBikeWalk({ ride: journey, route: [[3, -12], [3, -8], [0, -4]] });
+function pushBike(seconds) {
+  city.update(evaluateBikeWalk(skeleton, arrive, seconds));
+  helpers();
+}
+```
+
+The walk ends where the ride begins, in the first pose of `planBikeMount`. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off, and `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
+
+The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
+
+The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (5° while pushing, up to 18° for the leg), the distance beside it and the times of the swing are typical choices.

@@ -169,7 +169,9 @@ export function registerMotion(figure, clothes) {
   const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
   // `dressed` says whether there is anything that folds or swings.
-  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null };
+  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), tread, following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null,
+    // Loose cloth lies on what swings, so it is laid once that has swung.
+    laidOver(level) { for (const { sleeves } of clothes) sleeves?.over?.(level); } };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -180,8 +182,9 @@ export function registerMotion(figure, clothes) {
   // stays as it was cut until it is shown. What hangs from the trunk and the
   // legs comes first, with the contact between the layers. The sleeves follow
   // once the arms have come to rest on it.
-  // Last, a sleeve gives way under the other hand.
   // Flaps, bands and zips take on the broad shape of what the folds have left.
+  // Then an open front closes as far as a hand has it, and last a sleeve gives way
+  // under the other hand.
   const joints = paletteOf(figure), stays = stiffening.figureStays?.(figure, layers.cut, { read() { joints.read(); return joints.bones; }, blend: blendInto });
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
   const drape = (level, arms) => finish(draping(level, arms));
@@ -213,6 +216,7 @@ export function registerMotion(figure, clothes) {
       yield;
     }
     stays?.hang(level);
+    for (const hook of clothes) hook.closing?.hang(level);
     held.hang(level);
     trunk.note();
     arms.note();
@@ -224,6 +228,7 @@ export function registerMotion(figure, clothes) {
     if (own) own.still = false;
     for (const level of sleeved) {
       held.release(level);
+      for (const hook of clothes) hook.closing?.release(level);
       stays?.release(level);
       for (const hook of clothes) hook.sleeves?.release(level);
     }
@@ -280,12 +285,14 @@ export function registerMotion(figure, clothes) {
       }
     }
   }
+  // Shoes bend with the toes, also where the clothes stay as they were laid or come from a bake.
+  function tread() { for (const hook of clothes) hook.tread?.(); }
   // A solver can move the bones after the pose. Bring the clothes up to date. It
   // runs quietly: a read halfway through would lay the clothes again and leave
   // some of their folds in the cut.
   function* following(level) {
     driveHelpers();
-    if (jointDriven()) return;
+    if (jointDriven()) return tread();
     if (!sleeved.has(level) || trunk.turned()) {
       lift();
       yield;
@@ -427,8 +434,9 @@ export function registerMotion(figure, clothes) {
   }
   const quiet = work => (...values) => quietly(() => work(...values));
   drapes.set(skeleton, { level: state.level, lay: quiet((level = shownLevel(figure), arms) => {
-    if (jointDriven()) return level;
-    return lay(level, arms);
+    if (!jointDriven()) return lay(level, arms);
+    tread();
+    return level;
   }), sleeves: quiet(() => {
     if (jointDriven()) return;
     driveHelpers();
@@ -451,6 +459,7 @@ export function registerMotion(figure, clothes) {
   return {
     quietly,
     guard,
+    tread,
     // `pockets` of a pose. createPocketHands takes it up once it has been called.
     // Clothes that move with the joints alone stay `shut`.
     reach(pockets, shut) {
@@ -533,6 +542,8 @@ export function registerMotion(figure, clothes) {
 export function motionPanel(figure, mesh, kind, data) {
   // Seat contact looks through a skirt to the legs that carry the weight.
   if (kind === 'skirt') mesh.userData.hangs = true;
+  // The ends of a scarf swing though it is worn as an accessory, and a crowd bakes them.
+  if (kind === 'scarf') mesh.userData.swings = true;
   motionStates.get(figure).panels.push({ mesh, kind, data });
 }
 

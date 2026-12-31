@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { tokenizer } from 'acorn';
 import { MeshStandardMaterial, REVISION, ShaderLib } from 'three';
 import { assembleHuman, measureDevice } from 'parametric-human';
 import { createPhotoStudio } from 'parametric-human/studio';
@@ -54,6 +55,15 @@ test('every change of a shader finds its line, and a part whose line is gone is 
 test('no file changes a shader behind the back of `edit`', async () => {
   const found = [];
   for (const file of files) for (const line of (await readFile(join(source, file), 'utf8')).split('\n')) if (/(?:(?:vertex|fragment)Shader|ShaderChunk\.\w+)\s*\.replace(?:All)?\(/.test(line)) found.push(file + ': ' + line.trim());
+  assert.deepEqual(found, []);
+});
+
+// No minifier takes a comment out of a string, so every page would load it. Write it above the string.
+test('no shader has comments', async () => {
+  const found = [];
+  for (const file of files) for (const { type, value } of tokenizer(await readFile(join(source, file), 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' })) {
+    if (/^(template|string)$/.test(type.label)) for (const [line] of value.matchAll(/(?<!\S)\/\/ .*/g)) found.push(file + ': ' + line);
+  }
   assert.deepEqual(found, []);
 });
 

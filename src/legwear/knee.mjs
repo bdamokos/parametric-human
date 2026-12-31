@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { posedWriter } from '../garment.mjs';
 import { shapeChanged } from '../shared/own-geometry.mjs';
+import { pressedSkin } from '../shared/pressed-skin.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 
@@ -44,6 +45,7 @@ function fitSkin(cloth, { mesh: body, stitches }, patches) {
       for (const [i, before] of saved) position.setXYZ(i, before.x, before.y, before.z);
       for (const [i, before] of normals) normal.setXYZ(i, before.x, before.y, before.z);
       changed();
+      pressedSkin.delete(body);
       active = false;
     },
     apply(moved) {
@@ -74,6 +76,7 @@ function fitSkin(cloth, { mesh: body, stitches }, patches) {
       }
       shade();
       changed();
+      pressedSkin.set(body, new Set(moved.flatMap(({ i }) => paired.get(i))));
       active = true;
     },
   };

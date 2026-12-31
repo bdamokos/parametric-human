@@ -62,6 +62,8 @@ A walk follows the heels of the shoes that a figure has on: the evening pump and
 | Foot to the floor as it lands and leaves | about 20 % flatter, Tanigawa | 18 and 21 % flatter |
 | Stance | 1.3 % of the stride longer at 8 cm, [Totorean and others 2026](https://doi.org/10.3390/life16060977) | 1.5 % longer |
 
+Studies disagree on the speed. The 75 women of Totorean and others walked no slower in heels of 8 and 12 cm (1.54 m/s) than in flat shoes (1.52 m/s).
+
 The pelvis tips forward by up to 2° and keeps its turn on the shorter steps. The hollow of the back changes no further, as [one study](https://pubmed.ncbi.nlm.nih.gov/28407504/) found it flatter in heels and others deeper.
 
 ## Running on the level
@@ -172,7 +174,7 @@ Slow pace, small arm swing, a bowed head, a rounded back and more sway in sad wa
 
 The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. With a [`standing` plan](life.md#arrive-and-stand) the last two feet land in a stance of its own, and idle motion takes over while they do, on level ground and on slopes. Without one the figure keeps the last pose of the walk. Where a foot lies on a slope or stones, `route.steps.at(-1).to.rest` tells, with its slopes `along` and `across`.
 
-Somebody who [trips, slips or is shoved](recovery.md) on the way catches the balance and walks on.
+Somebody who [trips, slips or is shoved](recovery.md) on the way, also on stairs or in a run, catches the balance and goes on.
 
 ## A hand on the rail
 

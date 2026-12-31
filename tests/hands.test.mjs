@@ -7,7 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveGrip, solveHandChain } from 'parametric-human/solvers';
-import { FINGERS, anglesOf, dragNeighbours, handModel, namedAngles } from '../src/shared/hand-model.mjs';
+import { BASE_ROLL, FINGERS, anglesOf, dragNeighbours, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { claspHands } from '../src/solvers/hand-holding.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
@@ -34,12 +34,17 @@ test('angles survive the trip through the joints', () => {
   for (const side of ['left', 'right']) {
     const model = handModel(skeleton, side);
     const asked = anglesOf(model, { ...fist, index: { mcp: 70, spread: 12, pip: 40, dip: 9 }, pinky: { cup: 20, mcp: 80, spread: -9 },
-      thumb: { abduct: -21, flex: 17, roll: 22, mcp: 25, ip: 41 } });
+      thumb: { abduct: 31, flex: 17, roll: 22, mcp: 25, ip: 41 } });
     model.apply(asked);
     model.measure().forEach((value, i) => near(value, asked[i], 1e-9, `${side} ${model.angles[i].digit} ${model.angles[i].control}`));
     assert.throws(() => anglesOf(model, { index: { cup: 5 } }), RangeError);
-    const opposed = anglesOf(model, { thumb: { abduct: 18, flex: 26, roll: 75, mcp: 20, ip: 10 } });
+    // Beyond what its base allows, the thumb goes on turning at its knuckle.
+    const opposed = anglesOf(model, { thumb: { abduct: 28, flex: 16, roll: 75, mcp: 20, ip: 10 } }), base = Float64Array.from(opposed), at = model.find['thumb.roll'].index;
+    base[at] = BASE_ROLL;
+    model.apply(base);
+    const turn = model.digits.thumb[0].bone.quaternion.clone(), knuckle = model.digits.thumb[1].bone.quaternion.clone();
     model.apply(opposed);
+    assert.ok(model.digits.thumb[0].bone.quaternion.angleTo(turn) < 1e-6 && Math.abs(model.digits.thumb[1].bone.quaternion.angleTo(knuckle) - (opposed[at] - BASE_ROLL)) < 1e-6, side);
     model.measure().forEach((value, i) => near(value, opposed[i], 1e-9, `${side} opposed ${model.angles[i].digit} ${model.angles[i].control}`));
   }
 });

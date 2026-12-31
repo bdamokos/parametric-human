@@ -289,12 +289,10 @@ function top(full, jacket = false) {
     // Keep 6 mm of fitted skin under the neckline. Otherwise a coarse
     // triangle can end above the fabric when the neck turns.
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);
-    // Loose skin hangs far outside of that cut all along the arm. There the way along the arm alone decides.
-    const loose = (recipe.bodyFat?.loose_arms ?? 0) + (figure.years?.skin.arms ?? 0) > .1;
     function cover(p, i) {
-      if (onArm(i) && (!cap || loose)) return length(p);
+      // The bent forearm and loose skin lie far outside of the round cut: on the arm the way along it decides alone.
+      if (onArm(i)) return length(p);
       const end = cap ? Math.max(length(p), 20 * (cap(p) - girth)) : Infinity;
-      if (onArm(i)) return end;
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
       // From the low neckline of a shirt the skin beneath is soon on the shoulder,

@@ -365,11 +365,11 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
   return solver.press();
 }
 
-export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false, skirt }, beneath, over) {
+export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false, skirt, trousers }, beneath, over) {
   const { vector: field, earth, magnitude, microgravity } = resolveGravity(figure.gravity);
   const tilted = field.x !== 0 || field.z !== 0;
   const headings = [0, 60, 120, 180, 240, 300];
-  const wayOf = round || skirt ? inSkirt : inTrousers, { rest, frames, joints } = legsOf(figure, apart, wayOf), tubes = yield* tubesOf(rest, beneath);
+  const wayOf = round || skirt && !trousers ? inSkirt : inTrousers, { rest, frames, joints } = legsOf(figure, apart, wayOf), tubes = yield* tubesOf(rest, beneath);
   const hip = rest.thigh_l, knee = rest.calf_l;
   // Hand the cloth over from the pelvis to the thighs and on to the shins, and
   // from the left leg to the right across the lap.
@@ -483,7 +483,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     return { gravity, weight: magnitude / EARTH_GRAVITY, ahead: [0, -Math.cos(degToRad(raise)), Math.sin(degToRad(raise))] };
   }
   function* overKnee(at) {
-    const [raise, flex, lean, one, yaw] = at, set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex);
+    const [raise, flex, lean, one, yaw] = at, set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad });
     yield;
@@ -499,7 +499,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (raise === knots.raise[0]) return {};
     // What lies on top comes first.
     if (over) yield* over.ready(withHeading([raise, flex, lean], yaw));
-    const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex);
+    const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
     const worn = twice && skirt && (yield* skirt().along(at));

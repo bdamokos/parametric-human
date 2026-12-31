@@ -34,7 +34,7 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 | Evening wear | `bottom` | `dinner_trousers` |
 | Evening wear | `feet` | `oxford_shoes`, `evening_pump` |
 
-Fastened outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
+Fastened outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress and the lower part of a `kurta`. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
 
 The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The fitted blazer has a single waist button, a high-hip hem and one rear vent. The [straight cut](#fitted-or-straight) has a longer skirt and paired vents.
 
@@ -42,7 +42,7 @@ For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. T
 
 ### Open fronts
 
-Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below. From an angle, a strip of the inside of the coat can show beside the shirt at chest height, up to a few centimetres wide.
+Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below.
 
 ```js
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
@@ -68,7 +68,7 @@ Import `registerAdaptive` from `parametric-human/wardrobe/adaptive` and call it 
 | --- | --- |
 | `seated_trousers` | A high back, dipped front and plain seat. Darts make room at the knees and the longer legs cover the ankles. Pull loops sit at both hips, the side zip has a long tab and the pocket opens on top of the right thigh. |
 | `magnetic_shirt` | A soft collar, roomy armholes and a shorter hem in front. Hidden magnets hold the front closed. Set `buttons: true` to sew decorative buttons onto the plain placket. |
-| `easy_jacket` | A fleece jacket for adults that goes on sitting down. Two zips run from the hem to the top of the collar, so the whole front comes away. Loops on the sliders take a finger or a hook, the pockets sit above the lap and the short hem stays off the seat. `trim` colours the tape, cuffs and loops. The zips stay closed. |
+| `easy_jacket` | A fleece jacket for adults that goes on sitting down. Two zips run from the hem to the top of the collar, so the whole front comes away. Loops on the sliders take a finger or a hook, the pockets sit above the lap and the short hem stays off the seat. `trim` colours the tape, cuffs and loops. The zips stay closed. With `closure: 'magnets'` it opens down the middle instead, under a flap with magnets inside. |
 
 ```js
 import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
@@ -98,6 +98,8 @@ assembleHuman(base, { wardrobe: [{ id: 'kurta', color: '#6d3240', trim: '#d9b36a
 ```
 
 All three hang straight unless you set `cut: 'fitted'`. The `kurta` also goes over `jeans` or `chinos`. The [caps and wraps](accessories.md#hats) are accessories: `kufi`, `kippah`, `turban` and `hijab`.
+
+The abaya, the kilt, the kimono, the sari and a cape for wheelchair users have [a page of their own](world-dress.md).
 
 ### Fitted or straight
 
@@ -159,7 +161,9 @@ On a sitter the front of trousers and shorts leaves the waistband, settles on th
 
 Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts and trousers over crossed legs and to add wrinkles across the groin, over the lap and in the hollow of the knee. Denim and shorts fold less deeply than chinos. The folds rise with the hip and knee angles and clear on standing. A long coat keeps the lap flat beneath it. The folds were baked by simulating seated chinos in `scripts/bake-lap-folds.mjs`.
 
-Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to let shoes bend like shoes. As the heel comes up, the sole rolls off the floor in an arc under the ball and the vamp stays full over it, in a step and on somebody who kneels or squats on the toes. The vamp creases along the oblique metatarsal line — sharper on calfskin dress shoes and boots, softer on canvas and knit sneakers. Lace stays and reinforced, rubber or steel toe caps stay firm. Cushioned midsoles (`court_sneaker`, `runner`, `hiking_boot`, `high_top`, `work_boot` and `shoes`) swell by up to 4.2 mm where they leave the ground, and bulge under a grounded heel or ball and all round on a foot that carries the whole body. Under both feet of somebody who stands a shoe keeps its cut. The evening pump bends without creases. Without the call, shoes fold at the joint of the toes.
+Shoes bend over the ball of the foot. As the heel comes up, the sole rolls off the floor in an arc and the vamp stays full over it, in a step and on somebody who kneels or squats on the toes. The heel of the shoe and the toe cap keep their shape. The evening pump folds at the joint of the toes, and so do shoes in `plain` cloth.
+
+Call `enableFootwearResponse` from `parametric-human/wardrobe/footwear` before assembling the figure to add creases and foam. The vamp creases along the oblique metatarsal line — sharper on calfskin dress shoes and boots, softer on canvas and knit sneakers. Lace stays and reinforced, rubber or steel toe caps stay firm. Cushioned midsoles (`court_sneaker`, `runner`, `hiking_boot`, `high_top`, `work_boot` and `shoes`) swell by up to 4.2 mm where they leave the ground, and bulge under a grounded heel or ball and all round on a foot that carries the whole body. Under both feet of somebody who stands a shoe keeps its cut. The evening pump has no creases.
 
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 

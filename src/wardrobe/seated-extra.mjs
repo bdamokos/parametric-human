@@ -88,10 +88,10 @@ export function seatOf(mesh, legs, poser) {
   }
   return {
     shade,
-    settle({ toPelvis, angles, aside, thighs, down }) {
+    settle({ toPelvis, blends, angles, aside, thighs, down }) {
       const upper = +(aside[1] > aside[0]), sits = smoothstep(aside[upper], .25, .4) * smoothstep(min(...angles), .4, .8) * smoothstep(-down.y, .6, .8);
       if (!sits) return false;
-      skin.pose(toPelvis);
+      skin.pose(toPelvis, blends);
       ids.forEach((_, i) => { skin.read(i, p); p.toArray(places, 3 * i); });
       // The load can be further along the planted thigh. On the raised
       // side measure only the hollow directly under the joint.

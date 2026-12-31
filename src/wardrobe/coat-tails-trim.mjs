@@ -184,7 +184,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     brassButtons(ctx, grid, front, sx, sy);
     for (const sign of sides) {
       // The shadow below the welt goes in with a hand.
-      stayed(grid, .06, () => {
+      stayed(grid, .08, () => {
         strip([sign * .089, -.142], [sign * .126, -.009], .022, dark);
         shades.push(...sewn);
         fold([[sign * .083, -.144], [sign * .100, -.139], [sign * .137, -.007], [sign * .120, -.012]],

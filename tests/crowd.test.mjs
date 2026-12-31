@@ -25,6 +25,7 @@ import { createTapes } from '../src/crowd/tape.mjs';
 import { drawn } from './support/drawn.mjs';
 import { passersby } from './support/passersby.mjs';
 import { createAid, moveAid } from '../src/props/aids.mjs';
+import { CARRIED, wear } from '../src/shared/worn.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
 import { comb, thin } from '../src/crowd/thin.mjs';
 import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
@@ -1647,7 +1648,11 @@ test('a bag strap and its edges have one surface even when the strap stays over 
   const clothes = definePlugin({
     id: 'clothes',
     install({ addMesh, own }) {
-      const add = (name, geometry) => addMesh(new Mesh(own(geometry), own(new MeshStandardMaterial({ name }))), { bone: 'pelvis', space: 'template' });
+      const add = (name, geometry) => {
+        const mesh = new Mesh(own(geometry), own(new MeshStandardMaterial({ name })));
+        if (/_strap$/.test(name)) wear(mesh, { kind: 'strap', layer: CARRIED, slot: 'crossbody_bag' });
+        addMesh(mesh, { bone: 'pelvis', space: 'template' });
+      };
       add('Coat', new BoxGeometry(.3, .5, .2, 6, 10, 4).translate(0, 1, 0));
       add('Accessory_crossbody_bag_strap', new BoxGeometry(.03, .3, .004, 4, 20, 1).translate(.1, .95, .106));
       add('Accessory_crossbody_bag_edge_strap', new BoxGeometry(.002, .3, .004, 1, 20, 1).translate(.115, .95, .106));
@@ -1664,6 +1669,27 @@ test('a bag strap and its edges have one surface even when the strap stays over 
   assert.deepEqual(layers('Accessory_crossbody_bag_strap'), [2]);
   assert.deepEqual(layers('Accessory_crossbody_bag_edge_strap'), [2]);
   assert.deepEqual(layers('Buckle'), [2]);
+});
+
+test('the lapel of a coat stays on the coat when that goes with a tunic that comes away', () => {
+  // The coat was drawn over its own lapels, its buttons and the shirt in its opening.
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const add = (name, bone, width, height, y, z) => addMesh(new Mesh(own(new PlaneGeometry(width, height, 12, 20).translate(0, y, z)), own(new MeshStandardMaterial({ name }))), { bone, space: 'template' });
+      add('Garment_bottom', 'pelvis', .3, .3, .9, .3);
+      add('Garment_top', 'thigh_l', .3, .3, .9, .31);
+      add('Garment_outerwear', 'thigh_l', .3, .5, 1, .32);
+      add('Garment_outerwear', 'thigh_l', .05, .08, 1.18, .324);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] });
+  human.setPose({ surfaceY: 0 });
+  const soup = gather(human);
+  partClothes(soup, createRays(soup), function* () { human.setPose({ surfaceY: 0, joints: { hip_l: { raise: 40 } } }); human.root.updateMatrixWorld(true); yield; }());
+  human.dispose();
+  const layers = name => [...new Set(soup.layer.filter((_, t) => soup.parts[soup.part[t]].name === name))];
+  assert.deepEqual(['Garment_bottom', 'Garment_top', 'Garment_outerwear'].map(layers), [[0], [2], [2]]);
 });
 
 test('a strap that slides over a dress stays in front of it and leaves no print behind', () => {
@@ -1841,7 +1867,7 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(share(fine, (r, g, b) => r > 1.8 * g && r > 1.8 * b && r > 60) > .1, 'red hoodie');
     assert.ok(share(fine, (r, g, b) => b > 1.4 * r && b > 60) > .1, 'blue skirt');
     // Mean distance to the full figure, in metres, worst frame.
-    assert.ok(clips.walk.miss[1] < .006 && clips.stand.miss[1] < .003, 'cloth follows the stride: ' + clips.walk.miss.map(v => v.toFixed(4)));
+    assert.ok(clips.walk.miss[1] < .006 && clips.stand.miss[1] < .003, `cloth follows the clips: ${Object.entries(clips).map(([name, { miss }]) => `${name} ${miss.map(v => v.toFixed(4))}`).join(', ')}`);
     assert.ok(clips.walk.speed > .8 && clips.walk.speed < 2);
     // Every vertex of the standing person lies on the figure's own surface.
     human.setPose({ surfaceY: 0 });

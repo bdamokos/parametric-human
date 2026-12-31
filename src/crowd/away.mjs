@@ -53,7 +53,7 @@ function connected({ position: P, index: I, part }, wanted) {
 export function partClothes(soup, rays, moments) {
   const { index, part, parts } = soup, straps = new Set();
   const names = parts.map(({ name, mesh }) => {
-    if (kindOf({ material: { name } }) !== 'strap') return name || mesh.uuid;
+    if (kindOf(mesh) !== 'strap') return name || mesh.uuid;
     // The face, padding and edges are one strap, including where it bridges
     // a lapel without moving far enough from the coat to count as loose.
     const strap = name.replace(/_(?:edge_|pad_)?strap.*$/, '_strap');
@@ -91,6 +91,14 @@ export function partClothes(soup, rays, moments) {
       const [below, most] = [...on].reduce((best, next) => (next[1] > best[1] ? next : best));
       if (!layer.has(item) && most > 0 && layer.has(below)) layer.set(item, layer.get(below));
     }
+  }
+  // A garment stays whole: the lapels and the buttons of a coat, and the shirt in
+  // its opening, go where the coat goes when that lies on a tunic that comes away.
+  const sizes = known.map(() => new Map());
+  part.forEach((own, t) => { if (pieces[t] >= 0 && /^Garment_/.test(names[own])) sizes[groupOf[own]].set(pieces[t], (sizes[groupOf[own]].get(pieces[t]) ?? 0) + 1); });
+  for (const size of sizes) {
+    const main = layer.get([...size].sort((a, b) => b[1] - a[1])[0]?.[0]);
+    if (main) for (const piece of size.keys()) if (!layer.has(piece)) layer.set(piece, main);
   }
   part.forEach((own, t) => { if (groupOf[own] >= 0) soup.layer[t] = layer.get(itemOf(t)) ?? 0; });
 }

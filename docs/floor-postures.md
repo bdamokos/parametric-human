@@ -28,7 +28,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 - `flexibility`, from 0 to 1, lowers the knees of a cross-legged seat and deepens a squat. Below 0.45 the heels come up.
 - `pose()` puts the figure in the posture and returns what `sample` returns.
 
-The toes under a raised heel lie flat on the floor, bent back by up to 58°. On bare feet and in tights, [foot biomechanics](foot-biomechanics.md) rounds the joint that they bend at, and in shoes [`enableFootwearResponse`](wardrobe.md#fit-and-movement) bends the sole and the vamp with them. Shoes without it bend by up to 33° and stand on their tips.
+The toes under a raised heel lie flat on the floor, bent back by up to 58°. On bare feet and in tights, [foot biomechanics](foot-biomechanics.md) rounds the joint that they bend at, and in [shoes](wardrobe.md#fit-and-movement) the sole and the vamp bend with them. Shoes in `plain` cloth bend by up to 33° and stand on their tips.
 
 ## Up from the floor and down to it
 

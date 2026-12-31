@@ -9,11 +9,11 @@ const wide = 2048;
 // Clips and movements that one picture can add up.
 const most = 4, moves = 48;
 
+// `clothPlan`: The first line, the first row, how many rows a corner has, and how many of the clips below count. A clip has its row, its share and
+// what one step is worth in metres and in normals, a movement its row and the same two.
+// `clothPlace`: A clip that leaves this corner alone has it at rest.
 const head = `
 uniform highp isampler2D clothTable;
-// The first line, the first row, how many rows a corner has, and how many of
-// the clips below count. A clip has its row, its share and what one step is
-// worth in metres and in normals, a movement its row and the same two.
 uniform ivec4 clothPlan;
 uniform int clothMoving;
 uniform vec4 clothClips[${most}];
@@ -30,7 +30,6 @@ void clothHangs() {
   for (int i = 0; i < clothPlan.w; i++) {
     vec4 clip = clothClips[i];
     ivec4 mean = clothTexel(rows + int(clip.x));
-    // A clip that leaves this corner alone has it at rest.
     clothPlace += mean.w == 0 ? clip.y * position : clip.z * vec3(mean.xyz);
     clothNormal += mean.w == 0 ? clip.y * normal : clip.w * vec3(clothTexel(rows + int(clip.x) + 1).xyz);
   }
