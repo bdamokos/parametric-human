@@ -144,7 +144,8 @@ function timing(plan, t) {
   const [left, right] = (firstFoot === 'left') === rising ? [first, second] : [second, first];
   // The hands of a person are never quite together.
   const hands = { left: holds[direction](clamp(t + .008), plan), right: holds[direction](clamp(t - .008), plan) };
-  return { ...rest, shin: shin * degree, lean: lean * ease * degree, nod: nod * degree, hands, left, right };
+  // `dip` lowers the feet and all that rests on them, as when somebody slides off a high bed.
+  return { ...rest, drop: plan.dip?.(t) ?? 0, shin: shin * degree, lean: lean * ease * degree, nod: nod * degree, hands, left, right };
 }
 
 function lowerBody(skeleton, rig, plan, motion) {
@@ -154,7 +155,7 @@ function lowerBody(skeleton, rig, plan, motion) {
   const pelvis = rig.pelvis.b, inverse = new Matrix4().copy(pelvis.parent.matrixWorld).invert();
   const center = new Vector3(), feet = {};
 
-  function frame({ shin, lean, nod, rise }) {
+  function frame({ shin, lean, nod, rise, drop }) {
     const orientation = facing.clone().multiply(rotation(X, .56 * lean - .09 * (1 - rise)));
     const offset = rig.left.offset.clone().lerp(rig.right.offset, .5).applyQuaternion(orientation);
     const kneeY = (ankles.left.y + ankles.right.y) / 2 + b * Math.cos(shin);
@@ -165,13 +166,13 @@ function lowerBody(skeleton, rig, plan, motion) {
     if (rig.head) setWorld(rig.head, facing.clone().multiply(rotation(X, .28 * lean + nod)));
     function place(hipY) {
       const dz = Math.sqrt(Math.max(0, a * a - (hipY - kneeY) ** 2));
-      center.copy(origin).addScaledVector(forward, b * Math.sin(shin) - dz).addScaledVector(across, motion.sway * L).setY(hipY).sub(offset);
+      center.copy(origin).addScaledVector(forward, b * Math.sin(shin) - dz).addScaledVector(across, motion.sway * L).setY(hipY - drop).sub(offset);
       pelvis.position.copy(center).applyMatrix4(inverse);
       for (const side of sides) {
         const leg = rig[side];
         const hip = leg.offset.clone().applyQuaternion(orientation).add(center);
         const { ahead, lift, pitch } = motion[side], toeBend = pitch < 0 ? leg.toes(-pitch) : 0;
-        const ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, L * lift);
+        const ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, L * lift - drop);
         if (pitch && leg.sole) {
           const support = leg.sole(pitch, toeBend);
           ankle.addScaledVector(forward, support.forward).y += support.height - leg.height;

@@ -195,10 +195,14 @@ function settleHeights(low) {
     const near = pick(y, i - 1) + pick(y, i + 1), far = pick(y, i - 2) + pick(y, i + 2);
     y[i] = Math.max(floor[i], (floor[i] + STIFF * (4 * near - far)) / (1 + 6 * STIFF));
   }
-  // A uniform cubic spline through the neighbourhood has no corners.
-  return t => {
-    const u = clamp((t - lateral) / (seated - lateral)) * last, i = Math.min(last - 1, Math.floor(u)), f = u - i, g = 1 - f;
-    const at = k => k < 0 ? 2 * y[0] - y[1] : k > last ? 2 * y[last] - y[last - 1] : y[k];
+  const curve = smoothCurve(y);
+  return t => curve(clamp((t - lateral) / (seated - lateral)) * last);
+}
+// A uniform cubic spline through the neighbourhood has no corners.
+function smoothCurve(y) {
+  const last = y.length - 1, at = k => k < 0 ? 2 * y[0] - y[1] : k > last ? 2 * y[last] - y[last - 1] : y[k];
+  return u => {
+    const i = Math.min(last - 1, Math.floor(u)), f = u - i, g = 1 - f;
     return (g ** 3 * at(i - 1) + (3 * f ** 3 - 6 * f * f + 4) * at(i) + (3 * g ** 3 - 6 * g * g + 4) * at(i + 1) + f ** 3 * at(i + 2)) / 6;
   };
 }
@@ -211,10 +215,10 @@ export function planBedTransfer(human, options = {}) {
   const roll = motion === 'roll_over', back = motion === 'bed_entry' || roll && from === 'lateral';
   human.setPose({ surfaceY: 0 });
   const rig = rigFor(skeleton), L = rig.legLength;
-  // Both feet reach the floor from the edge, and nobody has to get up from a squat.
-  const [low, high] = [.38, .85].map(share => share * L);
+  // Nobody has to get up from a squat, or to climb.
+  const [low, high] = [.38, .92].map(share => share * L);
   if (surface < low || surface > high)
-    throw RangeError(`Choose a bed height from ${Math.ceil(100 * (low + bed.softness)) / 100} to ${Math.floor(100 * (high + bed.softness)) / 100} m for this person, so that both feet reach the floor from its edge`);
+    throw RangeError(`Choose a bed height from ${Math.ceil(100 * (low + bed.softness)) / 100} to ${Math.floor(100 * (high + bed.softness)) / 100} m for this person`);
   if (width < L || length < 2 * L)
     throw RangeError(`Choose a bed at least ${Math.ceil(100 * L) / 100} m wide and ${Math.ceil(200 * L) / 100} m long for this person`);
   const radius = bodyCapsules(human).find(p => p.part === 'pelvis').radius;
@@ -241,20 +245,33 @@ export function planBedTransfer(human, options = {}) {
   }
 
   // The chair solver uses a seat patch .48 leg lengths deep. Put its
-  // front rim exactly on the mattress edge, with the feet on the floor
-  // even when that is a step below a normal chair's footrest.
-  const step = Math.max(0, surface - .72 * L);
-  const chair = !roll && planSitToStand({ skeleton, direction: back ? 'sit' : 'rise', yaw: -dir * Math.PI / 2,
+  // front rim exactly on the mattress edge. The feet reach the floor from
+  // a step above a normal chair. From a higher bed they hang.
+  const above = Math.max(0, surface - .72 * L), hang = ramp(above / L, .04, .08);
+  const step = above + .16 * L * hang, stretch = above * (1 - hang), sink = step - stretch;
+  let chair = !roll && planSitToStand({ skeleton, direction: back ? 'sit' : 'rise', yaw: -dir * Math.PI / 2,
     seatHeight: surface - step, position: { x: dir * (edge + .21 * L), y: step } });
   if (chair) {
     chair.seat.x = dir * (edge - .24 * L);
-    for (const ankle of Object.values(chair.ankles)) ankle.y -= step;
+    for (const ankle of Object.values(chair.ankles)) ankle.y -= stretch;
   }
   function standAt(time) {
     human.setPose({ root: { roll: dir * 90 } });
     const state = evaluateSitToStandPose(skeleton, chair, time);
     root.updateMatrixWorld(true);
     return state;
+  }
+  // The hips slide off the edge, and the feet come down as far as the edge lets them.
+  if (sink > 0) chair = { ...chair, dip: slide() };
+  function slide() {
+    const count = 24, dips = Array(count + 1).fill(0);
+    let room = sink;
+    for (let i = count; i >= 0 && room > 0; i--) {
+      standAt((back ? 1 - i / count : i / count) * chair.duration);
+      dips[i] = room = clamp(placedAt('body').bed - surface, 0, room);
+    }
+    const low = smoothCurve(dips);
+    return t => low(count * (back ? 1 - t : t));
   }
   let sit, lap, sitting;
   if (!roll) {
