@@ -332,8 +332,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // Between lips that push forward the hole is nearly as high as it is wide.
   const tall = parted + (rounded ? HOLE * pursed * smooth(.2, 4, parted) * smooth(12, 5, parted) : 0), reach = .18 + .03 * tall;
   const centre = profile[slot(0, middle, SEAM)], small = (1.6 + .6 * tall) * (2 - pursed), corner = abs(profile[slot(0, 0, SEAM)] - centre);
-  // A mouth that opens wide opens up to its corners.
-  const half = rounded ? small + max(0, corner - small) * smooth(9.5, 14, tall) : 3.75 + .75 * tall;
+  // A mouth that opens wide opens up to its corners, and so do lips that round only a little.
+  const half = rounded ? small + max(0, corner - small) * max(smooth(9.5, 14, tall), smooth(.75, .2, pursed)) : 3.75 + .75 * tall;
   // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
   // Straight sides would come to a point in the middle of the lower lip.
   const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** (rounded ? .5 : .45), oval = j => ellipse(profile[slot(0, j, SEAM)]);
