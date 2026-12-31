@@ -11,8 +11,8 @@ const morphed = new Vector3(), blend = new Matrix4(), undo = new Matrix3();
 export function neighbours(at, cell, most) {
   const cells = new Map(), lists = [];
   for (let i = 0; i < at.length / 3; i++) {
-    const [x, y, z] = [0, 1, 2].map(a => Math.floor(at[3 * i + a] / cell) & 1023), key = (x * 1024 + y) * 1024 + z;
-    if (cells.has(key)) cells.get(key).push(i);
+    const [x, y, z] = [Math.floor(at[3 * i] / cell) & 1023, Math.floor(at[3 * i + 1] / cell) & 1023, Math.floor(at[3 * i + 2] / cell) & 1023], key = (x * 1024 + y) * 1024 + z, list = cells.get(key);
+    if (list) list.push(i);
     else cells.set(key, [i]);
   }
   for (const list of cells.values()) for (let k = 0; k < list.length; k += most) lists.push(Uint32Array.from(list.slice(k, k + most)));
@@ -202,7 +202,11 @@ export function skinner(mesh, ids, fitted) {
       }
     },
     // The bones that move any of some points.
-    movers: list => Uint16Array.from(new Set([...list].flatMap(i => [...links.subarray(starts[i], starts[i + 1])]))),
+    movers(list) {
+      const seen = new Uint8Array(used.length), out = [];
+      for (let n = 0; n < list.length; n++) for (let j = starts[list[n]]; j < starts[list[n] + 1]; j++) if (!seen[links[j] / 12]) { seen[links[j] / 12] = 1; out.push(links[j]); }
+      return Uint16Array.from(out);
+    },
     // The least of what `value` finds for its points, in units of as many as
     // were grouped, if it is less than `least`. `near` returns what a group can't
     // go below by how it can lie along some `ways`, three at most, and those that

@@ -220,6 +220,7 @@
     "./solvers/packets": "./src/solvers/packets.mjs",
     "./props/desk": "./src/props/desk.mjs",
     "./solvers/floor-postures": "./src/solvers/floor-postures.mjs",
+    "./solvers/cloth-over": "./src/solvers/cloth-over.mjs",
     "./solvers/misstep": "./src/solvers/misstep.mjs",
     "./solvers/transition": "./src/solvers/transition.mjs",
     "./solvers/cyclical": "./src/solvers/cyclical.mjs",

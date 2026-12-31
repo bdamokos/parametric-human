@@ -11,6 +11,12 @@ Bodies and faces:
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
 - The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it. Heels, toes and knees bend without a notch.
 
+Clothes:
+
+- Skirts, dresses and the tails of long coats can [fall over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) as they do on the floor, over crossed legs as well and on the way down to the seat (`createClothOver`, `prepareClothOver`, `parametric-human/solvers/cloth-over`).
+- The same cloth falls [over anything made of boxes, rods and discs](docs/sitting.md#cloth-over-other-things): the back of a chair, a round stool, the edge of a desk (`solids`, `chairSolids`, `deskSolids`).
+- [Postures on the floor](docs/floor-postures.md#clothes) can be planned between frames, in steps of less than half a second and with the cloth in a worker (`prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`).
+
 Changes to existing calls:
 
 - Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.

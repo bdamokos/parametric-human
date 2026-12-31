@@ -5,15 +5,15 @@
 import { BufferAttribute, Vector3 } from 'three';
 import { motionPanels, wornLevels } from '../shared/cloth.mjs';
 import { runs, upload } from '../shared/upload.mjs';
-import { AROUND, ROW, createNet, ease } from './floor-net.mjs';
+import { AROUND, ease } from '../shared/cloth-net.mjs';
+import { createNet } from './floor-net.mjs';
 
-const { abs, sqrt, min, max, floor, ceil, PI } = Math;
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const { abs, sqrt, min, max, floor } = Math;
 
 // Where the net starts below the waist.
 const TOP = .066;
-// The pull of the hands that arrange the skirt, in m/s².
-const SWEEP = 14;
+// How much of a bend a skirt gives back each time, down and round.
+const BEND = [.04, .15];
 
 // `body` are the limbs that every net lies on. The waist may be `covered` by a coat.
 export function createFloorSkirt(human, body, floorY, covered) {
@@ -43,38 +43,8 @@ export function createFloorSkirt(human, body, floorY, covered) {
     };
   }
   const net = createNet(human, body, floorY, { panels: panels.map(({ mesh, data: { cloth } }) => ({ mesh, level: levelOf({ mesh }), cloth, belt: fit.belt, centre: fit.hip.z })),
-    top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, lifts: !covered, threads });
-  const { p, rows, count, sewn, size, nodes, posed } = net;
-
-  // Who sits down on the floor sweeps the back of the skirt under the seat. The
-  // hem is then free to come forward, and is drawn over the knees.
-  const shins = body.rods.filter(({ from }) => from.startsWith('calf'));
-  let tall = 0;
-  function sweep(dt) {
-    const { here } = body.rods[0], [x, , z, wide, ex, , ez] = here, mx = x + wide * ex / 2, mz = z + wide * ez / 2, high = (here[1] + wide * here[5] / 2 - floorY) / tall;
-    const seat = 1 - ease(high, .2, .4), lap = 1 - ease(high, .36, .56), r = sqrt(ex * ex + ez * ez) || 1, fx = -ez / r, fz = ex / r;
-    if (!lap) return;
-    // Each thread of the front goes towards its place between the knees. A little
-    // past them the hem hangs by itself.
-    for (let i = 0; i < AROUND; i++) {
-      const u = clamp(.5 - .75 * Math.sin(2 * PI * i / AROUND), 0, 1), [l, r] = shins, X = l.here[0] * u + r.here[0] * (1 - u) - mx, Z = l.here[2] * u + r.here[2] * (1 - u) - mz, far = sqrt(X * X + Z * Z) + 1e-6;
-      way[3 * i] = X / far; way[3 * i + 1] = Z / far; way[3 * i + 2] = far + .09; peak[i] = l.here[1] * u + r.here[1] * (1 - u) + .09;
-    }
-    for (let n = sewn; n < count; n++) {
-      const k = 3 * n, i = n % AROUND, x = p[k] - mx, z = p[k + 2] - mz, front = -cosine[i];
-      const back = seat * min(1, max(0, 8 * (.12 - x * fx - z * fz))) * min(1, max(0, 20 * (here[1] - .03 - p[k + 1])));
-      const over = front < 0 ? 0 : lap * min(1, 3 * front) * min(1, max(0, 12 * (way[3 * i + 2] - x * way[3 * i] - z * way[3 * i + 1]))) * (n / count) ** 2;
-      const pull = SWEEP * max(back, over) * dt * dt;
-      if (back > over) { p[k] += pull * fx; p[k + 2] += pull * fz; }
-      else {
-        p[k] += pull * way[3 * i]; p[k + 2] += pull * way[3 * i + 1];
-        // Over a knee that is higher than the hips, not into the thigh.
-        p[k + 1] += 1.3 * pull * clamp(8 * (peak[i] - p[k + 1]), 0, 1) * ease(peak[i] - here[1], .1, .2);
-      }
-    }
-  }
-  const way = new Float32Array(3 * AROUND), peak = new Float32Array(AROUND);
-  const cosine = Float32Array.from({ length: AROUND }, (_, i) => Math.cos(2 * PI * i / AROUND));
+    top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, lifts: !covered, threads, bend: BEND });
+  const { size } = net;
 
   // Skin that the skirt hides as it is cut and may have to show now: thighs and
   // shins, down to the shoes. What lies under other clothes stays hidden.
@@ -142,40 +112,13 @@ export function createFloorSkirt(human, body, floorY, covered) {
     geometry.setIndex(skin.last);
   }
 
-  // How deep a point of a thigh has to go in, against the way it faces, to be under
-  // the upper part of the skirt as the net lies now. Over the seat that part is cut
-  // close, and its pleats reach further in than the skin.
-  const upper = min(count, AROUND * ceil(.24 / ROW)), snug = Float32Array.from({ length: rows + 1 }, (_, j) => .03 * (1 - ease(TOP + j * net.high, .17, .24)));
-  function outside(x, y, z, ax, ay, az) {
-    const { out } = posed;
-    let deep = 0;
-    for (let n = 0; n < upper; n++) {
-      const dx = p[3 * n] - x, dy = p[3 * n + 1] - y, dz = p[3 * n + 2] - z, r = dx * dx + dy * dy + dz * dz;
-      if (r > .0144) continue;
-      const t = dx * ax + dy * ay + dz * az, need = .008 + snug[floor(n / AROUND)] - t, o = posed.of(n);
-      // Only cloth that faces the same way lies over it.
-      if (need > deep && r - t * t < .0049 && (n < AROUND || out[o] * ax + out[o + 1] * ay + out[o + 2] * az > .1)) deep = need;
-    }
-    return deep;
-  }
-
   const bared = [], marks = new Uint8Array(body.bared.length), deep = new Float32Array(marks.length);
   return {
     ...net,
-    begin() {
-      tall = body.rods.reduce((sum, { leg, is }) => leg ? sum + is[3] / 2 : sum, 0);
+    stand() {
       worn.quietly(readSkins);
-      net.begin();
+      return net.stand();
     },
-    step: (dt, u, first) => net.step(dt, u, first, sweep),
-    take(frame) {
-      const shot = net.take(frame, 2 * marks.length);
-      posed.fit(p);
-      body.cover(p, 3 * AROUND * (rows - 2), shot, size, outside);
-      return shot;
-    },
-    // A snapshot between two others. Only what is hidden in both stays hidden.
-    mix: (a, b, by) => a.map((v, k) => k < size || k >= size + marks.length ? v + (b[k] - v) * by : min(v, b[k])),
     wear(level, a, b, u) {
       net.wear(level);
       // Between two moments only what the cloth hides in both of them is hidden.

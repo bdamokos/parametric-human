@@ -116,8 +116,9 @@ function skinInto(bones, { starts, links, shares }, v, x, y, z, out, at) {
 
 const skinMatrix = new Float64Array(12);
 function posePoints(mesh, ids, bones, out, at, pattern, count = ids.length) {
-  const { position: { array }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
-  const m = skinMatrix, p = pattern ?? array;
+  const { attributes } = mesh.geometry, { skinIndex: { array: joints }, skinWeight: { array: weights } } = attributes;
+  // Who reads the positions of a mesh has its clothes laid first, which only those that are posed need.
+  const m = skinMatrix, p = pattern ?? attributes.position.array;
   for (let n = 0; n < count; n++, at += 3) {
     const i = ids[n], x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2];
     blendInto(m, bones, joints, weights, i);
@@ -1799,6 +1800,8 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     * settling(level, moving, part = null) {
       if (settled[level]) return;
       settled[level] = true;
+      // Skirts and tails that are nets lie by themselves.
+      if (this.netted) return;
       const key = level + (part ? '-parted' + (part.key ?? '') : '');
       yield* casting(level);
       const skirt = skirtOn(level);

@@ -76,18 +76,21 @@ function fitBoxes(geometry, { order, clusters }, used) {
   // Cloth solvers rewrite positions, and may restore them without a new
   // version. Once a mesh has changed, measure its boxes on every call.
   if (entry.array === position.array && !position.version && entry.version === 0 && entry.used === used) return boxes;
+  // Straight from the array where it holds plain numbers: this is done over and over.
+  const { array } = position, plain = !position.isInterleavedBufferAttribute && !position.normalized;
   clusters.forEach(({ from, to }, c) => {
     if (near && !near[c]) return;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = from; i < to; i++) {
       const v = order[i];
       if (used && !used[v]) continue;
-      const x = position.getX(v), y = position.getY(v), z = position.getZ(v);
+      const x = plain ? array[3 * v] : position.getX(v), y = plain ? array[3 * v + 1] : position.getY(v), z = plain ? array[3 * v + 2] : position.getZ(v);
       if (x < x0) x0 = x; if (x > x1) x1 = x;
       if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    boxes.set([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], 6 * c);
+    const b = 6 * c;
+    boxes[b] = (x0 + x1) / 2; boxes[b + 1] = (y0 + y1) / 2; boxes[b + 2] = (z0 + z1) / 2; boxes[b + 3] = (x1 - x0) / 2; boxes[b + 4] = (y1 - y0) / 2; boxes[b + 5] = (z1 - z0) / 2;
   });
   Object.assign(entry, { array: position.array, version: position.version, used });
   return boxes;

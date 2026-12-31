@@ -2296,7 +2296,13 @@
       "planPacketOpening"
     ],
     "./props/desk": [
-      "createDesk"
+      "createDesk",
+      "deskSolids"
+    ],
+    "./solvers/cloth-over": [
+      "chairSolids",
+      "createClothOver",
+      "prepareClothOver"
     ],
     "./solvers/floor-postures": [
       "FLOOR_POSTURES",
@@ -2305,7 +2311,10 @@
       "FLOOR_LIMITS",
       "createFloorPosture",
       "floorToStand",
-      "standToFloor"
+      "standToFloor",
+      "prepareFloorPosture",
+      "prepareFloorToStand",
+      "prepareStandToFloor"
     ],
     "./solvers/misstep": [
       "MISSTEP_KINDS",
