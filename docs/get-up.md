@@ -58,7 +58,7 @@ function draw(seconds) {
 - `wait`: how long the person lies before moving, in seconds. By default 1.2 after a fall and 0.3 from lying.
 - `seed`: which foot goes ahead when either could.
 
-From the front it takes about 5 seconds at 35 and 7 at 75, and from the back 1.5 to 2 seconds more.
+From the front it takes about 4 seconds at 35 and 5 at 75, and from the back 1 to 1.5 seconds more.
 
 `plan.times` holds the seconds at which the person sets off (`start`), lies on the side (`over`, only when the body rolls), is on the hands and knees (`fours`), has the front foot on the floor (`step`), is upright on one knee (`kneel`), has the weight over the front foot (`push`) and stands (`stand`). `sampleGetUp(plan, t)` tells the `phase` without a pose: `'lies'`, `'rolls'`, `'rises'`, `'steps'`, `'kneels'`, `'pushes'` or `'stands'`, the `alarm` of the fall, which fades in the first 0.8 seconds, and `blink`.
 
@@ -70,7 +70,9 @@ From the front it takes about 5 seconds at 35 and 7 at 75, and from the back 1.5
 
 ## How it works
 
-The way over the side, all fours and one knee keeps arms and legs on the floor longest and asks least of the legs. [Ulbrich and others 2000](https://doi.org/10.1111/j.1532-5415.2000.tb03874.x) filmed 75 people who got up from the back. The young mostly sat up and rose out of a crouch. The older they were, the more they went over the knees and all fours, and somebody who has just fallen is as careful. [Burton and others 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC9958992/) timed people over 65 at 6.4 ± 2.0 seconds.
+The way over the side, all fours and one knee keeps arms and legs on the floor longest and asks least of the legs. [Ulbrich and others 2000](https://doi.org/10.1111/j.1532-5415.2000.tb03874.x) filmed 75 people who got up from the back. The young mostly sat up and rose out of a crouch. The older they were, the more they went over the knees and all fours. That everybody takes this way, right after a fall too, is our choice.
+
+The pace follows two studies of healthy people who got up from the floor in their own way, timed from the first movement to a quiet stand. From the back, the front and both sides together, [Schwickert and others 2016](https://doi.org/10.3390/s16081277) measured 4.2 seconds at 20 to 50 and 6.0 from 60 on (medians of 14 and 10 people). From the back, [Burton and others 2023](https://doi.org/10.3390/ijerph20043507) measured 6.4 ± 2.0 seconds at 66 to 81. Neither timed anybody who had just fallen: for somebody shaken or hurt, take a longer `wait` and less `strength`.
 
 1. **A draft.** The hips, the trunk and the head go through the stations above on one even way. Hands and feet go from place to place and stay there in between, and elbows and knees follow from them.
 2. **The body of the fall.** The same 18 solid parts as in a [fall](recovery.md#how-it-works) follow the draft. The floor, the range of each joint and the other limbs hold them where the draft would go through, whatever pose the way begins with.
