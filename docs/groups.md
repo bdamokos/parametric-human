@@ -157,7 +157,7 @@ People who talk together keep a space between them that each can reach and look 
 | Feet stay with the group meanwhile | Shoulders turn half of the way to the other | [Schegloff 1998](https://conversationanalysis.org/mp-files/body-torque.pdf): the lower body is the home to which head and trunk come back. The half is chosen. |
 | Weight moves to the other leg as a turn begins | For 27% of the turns, within 2.5 s | [Cassell et al. 2001](https://aclanthology.org/P01-1016/). That four in ten spread to others, one or two seconds apart, is chosen. |
 | Others join in a laugh | Half a second after it began, 0.2 to 0.8 s | [Truong and Trouvain 2012](https://www.isca-archive.org/interspeech_2012/truong12b_interspeech.html). The range is chosen. |
-| Laughs that go round | About five in ten minutes | [Vettin and Todt 2004](https://doi.org/10.1023/B:JONB.0000023654.73558.72) |
+| Laughs that go round | About five in ten minutes | [Vettin and Todt 2004](https://doi.org/10.1023/B:JONB.0000023654.73558.72) counted as many laughs among close friends, as [a later study](https://doi.org/10.3389/fcomm.2022.909913) quotes. That others join in each of them is chosen. |
 | One step aside | At most 30 cm before the feet close again | Chosen |
 | Lean of a listener, tilt of the head | Up to 5° around a slight forward lean, up to 12° | Chosen |
 | Bend to somebody lower | 0.3° for each degree beyond 6° that they look down, up to 6° | Chosen |

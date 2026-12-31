@@ -84,6 +84,8 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 | `tail` | 1.15 | 0 | 0.5 | 3 | 0 | 0 | A heavy bundle that swings from the tie |
 | `braid` | 1.2 | 0 | 0.8 | 2.8 | 0.4 | 0 | Swings as one firm rope |
 
+A single `tail` chain of 18 cm swings 1.47 times a second, and each swing is a fifth to a quarter as wide as the last. [Bechthold and others (2018)](https://library.scconline.org/v069n05/38) measured 1.48 swings a second on pigmented strands of that length. In the ponytails of women with less than 5 % grey hair, each swing kept about 23 % of the last. The values of the other structures are our own choice.
+
 ## Colliders
 
 `extractHairColliders(human)` returns capsules for the parts that move on their own, as `{ name, bone, a, b, radius }`. `a` and `b` are the ends of the axis in bind space and each capsule rides on one joint. It measures `skull`, `jaw`, `neck` (the nape) and an `upperarm` on each side.
@@ -158,7 +160,6 @@ A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms
 - Hair lies over a strap, a scarf or a standing collar. It cannot be threaded under them.
 - Hands and forearms push nothing aside unless you add capsules for them.
 - A tail, a bun or a braid keeps its shape. Only its place changes.
-- There is no wind.
 
 ## Verification
 

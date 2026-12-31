@@ -49,6 +49,8 @@ A walk follows the heels of the shoes that a figure has on: the evening pump and
 | Foot to the floor as it lands and leaves | about 20 % flatter, Tanigawa | 18 and 21 % flatter |
 | Stance | 1.3 % of the stride longer at 8 cm, [Totorean and others 2026](https://doi.org/10.3390/life16060977) | 1.5 % longer |
 
+Studies disagree on the speed. The 75 women of Totorean and others walked no slower in heels of 8 and 12 cm (1.54 m/s) than in flat shoes (1.52 m/s).
+
 The pelvis tips forward by up to 2° and keeps its turn on the shorter steps. The hollow of the back changes no further, as [one study](https://pubmed.ncbi.nlm.nih.gov/28407504/) found it flatter in heels and others deeper.
 
 ## Running on the level

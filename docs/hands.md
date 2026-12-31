@@ -25,7 +25,7 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 80 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.). Up to 55 the base turns, and the thumb knuckle adds the rest |
+| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 80 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base (earlier studies, quoted by Kuo et al.) and 34 at the thumb knuckle (Hamann et al.). Up to 55 the base turns, and the thumb knuckle adds the rest |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
 | Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
 
@@ -243,8 +243,8 @@ A plugin that shapes the skin itself adds a generator function to `figure.reshap
 - J. Jimenez et al. (2016), *Practical Real-Time Strategies for Accurate Indirect Occlusion*, SIGGRAPH course. Coloured light between shaded skin.
 - L. Cao et al. (2021), *Applied Sciences* 11(13), 5857, [doi:10.3390/app11135857](https://doi.org/10.3390/app11135857). Joint centres from computed tomography of 15 men.
 - W. P. Cooney et al. (1981), *J. Bone and Joint Surgery* 63-A(9), 1371–1381. Motion of the thumb base: 53° of flexion, 42° of abduction and 17° of rotation.
-- J. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
-- *BioMed Research International* (2014), 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). Rotation of the thumb base in opposition.
+- N. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
+- L.-C. Kuo et al. (2014), *BioMed Research International*, 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). The thumb base while pinching, in CT scans. Its introduction quotes 40 to 50° of axial rotation from earlier studies.
 - K.-S. Lee and M.-C. Jung (2014), *Int. J. Occupational Safety and Ergonomics* 20(1), 91–101, [doi:10.1080/10803548.2014.11077038](https://doi.org/10.1080/10803548.2014.11077038). Resting angles of the fingers.
 - K.-S. Lee and M.-C. Jung (2015), *Safety and Health at Work* 6(1), 9–17, [doi:10.1016/j.shaw.2014.09.002](https://doi.org/10.1016/j.shaw.2014.09.002). Ranges of motion from seven studies.
 - B. K. Mohamed Ibrahim et al. (2024), *Indian J. Plastic Surgery* 57(4), 248–255, [doi:10.1055/s-0044-1788593](https://doi.org/10.1055/s-0044-1788593). Active range of motion of the fingers in 195 people.
