@@ -49,8 +49,9 @@ function netWork() {
   // and `yaw` where its front faces. It goes down to the floor or is `thick`, with room below. Its edges are round by this radius, in metres.
   const EDGE = .02, SAT = .05;
   // How much further out than a round corner a sharp one is, at most, and along a way whose
-  // largest part of one is `most`.
-  const CORNER = sqrt(3) - 1, spare = (edge, most) => edge * (CORNER + 1 - 1 / most);
+  // largest part of one is `most`. A little more than that, by 3 mm at an edge and 6 at a
+  // corner: between two stitches on either side cloth cuts straight across.
+  const CUT = 1.4, CORNER = CUT * (sqrt(3) - 1), spare = (edge, most) => edge * (CORNER - CUT * (1 / most - 1));
   function seatBox({ x = 0, z = 0, wide, deep, top, thick = Infinity, yaw = 0 }) {
     const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, B = top - thick + EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
     return {
