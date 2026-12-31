@@ -6,7 +6,7 @@
 // alone.
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
-import { creased } from './crease.mjs';
+import { seatedExtras } from '../../shared/seated.mjs';
 
 const ball = 1 / (2 * .03), blur = .0025, slots = 4, folded = .003;
 
@@ -116,7 +116,6 @@ export function comeToRest(figure, garment, belt) {
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
   const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides, sleeve), tuck = tail(garment, bones, trousers, belt, middle, sides);
-  const front = i => sleeve(i) ? 0 : MathUtils.smoothstep(rest[3 * i + 2] - middle, 0, .04);
   let crease;
   return function settle() {
     palette(figure, bones);
@@ -136,11 +135,11 @@ export function comeToRest(figure, garment, belt) {
     // off the trousers and are laid twice.
     const angle = turn(bones, 12 * joint('pelvis'), 12 * joint('spine_03')), leans = MathUtils.smoothstep(angle, .05, .3);
     // Past a right angle between the two, the front of the trunk comes down on the lap.
-    const folds = seated * MathUtils.smoothstep(least + angle, 1.58, 1.72);
-    if (folds) (crease ??= creased(garment, bones, { top: over, middle, held: front, blended, shift })).before();
+    const folds = seatedExtras.creased ? seated * MathUtils.smoothstep(least + angle, 1.58, 1.72) : 0;
+    if (folds) (crease ??= seatedExtras.creased(garment, bones, { top: over, middle, sides, sleeve, blended, shift })).before();
     for (const lay of layers) lay(1, leans * folded);
     if (leans) layers[0](leans, leans * folded);
-    if (folds) crease.after(folds, ...lapOf(bones, sides));
+    if (folds) crease.after(folds);
     tuck(least, across);
   };
 }
@@ -249,15 +248,6 @@ function lap({ mesh, rest }, bones, belt, middle, sides, sleeve) {
       shift(p, q, m, s * l.way[0] + t * r.way[0] + held * d[0], s * l.way[1] + t * r.way[1] + held * d[1], s * l.way[2] + t * r.way[2] + held * d[2]);
     }
   };
-}
-
-// Which way the thighs run, and straight up from them in the frame of the pelvis.
-function lapOf(bones, sides) {
-  const { pelvis } = sides[0], ahead = [0, 1, 2].map(a => sides.reduce((sum, { thigh, down: [x, y, z] }) => sum + bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z, 0));
-  unit(ahead, 0);
-  const along = ahead.reduce((sum, v, a) => sum + v * bones[pelvis + 3 + a], 0), up = ahead.map((v, a) => bones[pelvis + 3 + a] - along * v);
-  unit(up, 0);
-  return [ahead, up];
 }
 
 // Someone seated sits on the tail of a shirt: what would hang past the seat
