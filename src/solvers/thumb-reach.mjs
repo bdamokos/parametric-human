@@ -16,8 +16,10 @@ const HOLD = 14,
   // A thumb comes to the glass from the side, on the half of its pad that faces
   // the fingers. This much of the way across, the pad meets it at every reach.
   LEAN = 0.17,
-  // How far the pad turns towards the fingers, in radians.
+  // How far the pad turns towards the fingers and the thumb stands off the palm,
+  // in radians.
   TURN = 0.96,
+  LIFT = 0.66,
   // How far a nail stays off what the pad touches.
   CLEAR = 0.0004,
   // Lets a target out of reach go rather than strain every joint.
@@ -46,7 +48,7 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
   const { hand } = model,
     chain = model.digits.thumb;
   // On a screen the thumb turns no further than its root goes along with.
-  const controls = chain.flatMap(h => h.controls).map(c => c.control === 'roll' ? { ...c, high: TURN } : c),
+  const controls = chain.flatMap(h => h.controls).map(c => c.control === 'roll' ? { ...c, high: TURN } : c.control === 'abduct' ? { ...c, high: LIFT } : c),
     // The root and the knuckle share some of these turns.
     turns = controls.map(({ index }) => chain.flatMap(({ p, turns }) => turns.filter(t => t.index === index).map(({ line }) => ({ line, at: p })))),
     tip = chain[2],

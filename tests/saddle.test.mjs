@@ -1,9 +1,12 @@
 // The root of the thumb, on the synthetic figure.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { HAND_LIMITS, SADDLE, anglesOf, handModel, saddleRoll, saddleTurn, shareRoll } from '../src/shared/hand-model.mjs';
+import { coverOf } from '../src/shared/own-geometry.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = Math.PI / 180, { flex, roll } = HAND_LIMITS.thumb, abduct = [HAND_LIMITS.thumb.abduct[0], 20];
@@ -53,4 +56,20 @@ test('every angle moves the thumb the way its slope says', () => {
       }
     }
   }
+});
+
+// Catches a hand that rests on the root of its thumb because that skin stays with
+// the wrist: palms then stand 8 mm off whatever they lie on.
+for (const file of process.env.HUMAN_BASES ? ['female_base.glb', 'male_base.glb'] : []) test(file + ' keeps the ball of the thumb apart from the palm', async t => {
+  const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, file)));
+  t.after(() => human.dispose());
+  const skinOf = lod => lod.find(({ material }) => material.name === 'Human_skin').geometry, names = human.skeleton.bones.map(({ name }) => name), fine = skinOf(human.lod[0]), cover = coverOf(fine);
+  const thumb = ({ skinIndex, skinWeight }, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (/^thumb_/.test(names[skinIndex.getComponent(i, k)]) ? skinWeight.getComponent(i, k) : 0), 0);
+  let tied = 0;
+  for (let i = 0; i < fine.attributes.position.count; i++) {
+    const moves = thumb(fine.attributes, i), covers = thumb(cover, i);
+    assert.ok(covers > moves - 1e-6 && covers < 1 + 1e-6);
+    if (covers > .5 && moves <= .5) tied++;
+  }
+  assert.ok(tied > 100, `${tied} points of the ball stay with the wrist and still count as the thumb`);
 });
