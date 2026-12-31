@@ -195,6 +195,12 @@ for (const [base, recipe] of Object.entries(figures)) {
         try { return { ...posing(human)(() => {})(s), angle: state.angle / 60 }; }
         catch (error) { throw new Error(`${label}: ${error.message} at ${s.toFixed(2)} s, with swap at ${e.swap.toFixed(2)} s and release at ${e.release.toFixed(2)} s`, { cause: error }); }
       }, { to: plan.duration, step: 1 / 30, ...daily, fastest: 6, memory: 1e-5 });
+      // Fingers that go through the leaf as the hand comes to the door, changes over or drops away.
+      const push = one.opens === 'push', slab = p => Math.max((door.hingeSide === 'left' ? 1 : -1) * p.x, (door.hingeSide === 'left' ? -1 : 1) * p.x - door.width, push ? p.z : p.z - door.thickness, push ? -door.thickness - p.z : -p.z);
+      for (const [side, from, to] of [[plan.hand, e.grasp - .4, e.grasp + .1], [plan.leafHand, e.onLeaf - .3, e.onLeaf], [push ? plan.leafHand : plan.hand, e.release, e.release + .5]]) for (let s = from; s <= to; s += 1 / 30) {
+        const { leaf } = doorAt(door, evaluateDoor(human, plan, s)), deep = -Math.min(...skinGaps(human, side, leaf, slab));
+        assert.ok(deep < .006, `${label}: the fingers of the ${side} hand are ${mm(deep)} inside the leaf at ${s.toFixed(2)} s`);
+      }
       if (types[i] !== 'pull_bar' || one.opens === 'pull') {
         const state = evaluateDoor(human, plan, e.open - .01), { handle } = doorAt(door, state);
         const gaps = skinGaps(human, plan.hand, handle, metal(door)), mm = gaps.map(x => (1000 * x).toFixed(1));
