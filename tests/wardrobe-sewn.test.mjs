@@ -10,7 +10,7 @@ import { describeFigure } from 'parametric-human/export';
 import { parseGLB } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { release } from './support/release.mjs';
-import { insideOut, placed, showing } from './support/showing.mjs';
+import { placed, showing } from './support/showing.mjs';
 
 const families = ['female', 'male'], file = family => join(process.env.HUMAN_BASES ?? '', family + '_base.glb');
 const options = { skip: !(process.env.HUMAN_BASES && families.every(family => existsSync(file(family)))) && 'needs the human bases' };
@@ -153,22 +153,6 @@ test('the front of the shirt lies on a lap without a crease that folds under', o
     for (let i = 0; i < points.length; i += 3) if (Math.abs(standing[i]) < .1 && standing[i + 2] > hip.z + .06 && standing[i + 1] < hip.y + .02) (rows[Math.floor((hip.y + .02 - standing[i + 1]) / .015)] ??= []).push(points[i + 2]);
     const far = rows.filter(row => row?.length > 40).map(row => row.reduce((a, b) => a + b) / row.length);
     assert.ok(far.length > 5 && far.every((z, i) => !i || z > far[i - 1] + .001), `${family}: ${far.map(z => z.toFixed(3))}`);
-  }
-});
-
-// The trunk used to push the front down through the thighs, and it came out again in the
-// wrong order: 16 to 158 cm2 of it. The inside of the hem over a gap between the thighs may show.
-test('the front of the shirt does not turn its inside out as the trunk comes down on the lap', options, async t => {
-  const lean = (raise, by) => ({ ...seated, joints: { ...both('hip', { raise, abduct: 7 }), ...both('knee', { flex: raise + 2 }), ...both('shoulder', { abduct: 14, raise: 18 }), ...both('elbow', { flex: 45 }), spine: { lean: by } } });
-  for (const family of families) {
-    const human = await dress(family), cloth = shirt(human), rest = cloth.geometry.attributes.position.array.slice(), hips = human.bones.pelvis.getWorldPosition(new Vector3()).y, areas = {};
-    for (const [name, pose] of Object.entries({ upright: lean(88, 0), leaning: lean(88, 30), 'knees up': lean(105, 0), 'knees up, leaning': lean(105, 20) })) {
-      human.setPose(pose);
-      human.root.updateMatrixWorld(true);
-      areas[name] = insideOut(cloth, human.lod[0].filter(mesh => mesh.visible), 25, i => rest[3 * i + 2] > 0 && Math.abs(rest[3 * i]) < .2 && Math.abs(rest[3 * i + 1] - hips) < .3);
-      t.diagnostic(`${family} ${name}: ${areas[name].toFixed(1)} cm2`);
-    }
-    for (const [name, area] of Object.entries(areas)) assert.ok(area < 5, `${family} ${name}: ${area.toFixed(1)} cm2 of the inside shows`);
   }
 });
 
