@@ -27,7 +27,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 - `side` is the side that leans on a hand and keeps its foot in front, `'right'` unless you say otherwise.
 - `flexibility`, from 0 to 1, lowers the knees of a cross-legged seat and deepens a squat. Below 0.45 the heels come up.
 - `pose()` puts the figure in the posture and returns what `sample` returns.
-- With a [`pregnancy`](../CONTRACT.md#assembling-a-human) the thighs go beside the belly. On one knee the front foot stands further out and turned out, in a squat both feet do, and the trunk leans less. From about week 20 the hands no longer reach all the way to the shoe. Somebody who gets up from one knee ends with that foot still turned out. In a skirt the knees stay together as without a pregnancy.
+- With a [`pregnancy`](../CONTRACT.md#assembling-a-human) the thighs go beside the belly. On one knee the front foot stands further out and turned out, in a squat both feet do, and the trunk leans less. For the `'shoelace'` that foot stays ahead until about week 21, and from about week 24 the hands no longer reach the bow. Somebody who gets up from one knee ends with that foot still turned out. In a skirt the knees stay together as without a pregnancy.
 
 The toes under a raised heel lie flat on the floor, bent back by up to 58°. On bare feet and in tights, [foot biomechanics](foot-biomechanics.md) rounds the joint that they bend at, and in [shoes](wardrobe.md#fit-and-movement) the sole and the vamp bend with them. Shoes in `plain` cloth bend by up to 33° and stand on their tips.
 
