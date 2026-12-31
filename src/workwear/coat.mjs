@@ -38,6 +38,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
   const backSeam = work.tape(thread, 60, { color: seam, thick: .0004, spans: 1 });
   work.lap = pieces.flatMap(({ front, pocket }) => [front, pocket]);
   yield;
+  work.closes = true;
   undo.push(form.enclose(mesh => sleeved(figure, mesh)));
   let drop;
   return function* fit(_, { contact = false } = {}) {
