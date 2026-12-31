@@ -588,7 +588,7 @@ function gathers(random, depths) {
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
 const stiff = surfaces => surfaces.some(({ worn }) => worn.slot === 'outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + 4 * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -623,7 +623,7 @@ function knitScarf(context) {
       const angle = tau * i / count;
       return {
         r: r[i], y: y[i] + plan.tilt * sin(angle + .4) + 2.6 * sag(angle), a: plan.a * (1 + .13 * full(angle)),
-        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle) - (stiff(surfaces) ? .35 : 0) * sin(angle) ** 2), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
+        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle) - (stiff(surfaces) ? .5 : 0) * sin(angle) ** 2), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
       };
     };
   }
