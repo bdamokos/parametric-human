@@ -306,6 +306,8 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
   }
   const pose = (m, x, y, z, a) => m[a] * x + m[3 + a] * y + m[6 + a] * z;
   const first = source().array, taken = thin(first, .012, beneath, first.length / 3, i => first[3 * i] ** 2 + first[3 * i + 2] ** 2), count = taken.length, points = new Float32Array(3 * count), normals = new Float32Array(3 * count), more = Float32Array.from(taken, proud);
+  // The faces of a cord are wound the other way round.
+  const cut = under.geometry.attributes.normal, wound = Float32Array.from(taken, i => proud(i) && cut.getX(i) * first[3 * i] + cut.getZ(i) * first[3 * i + 2] < 0 ? -1 : 1);
   // What lies beneath, in the pose, sorted into a box of cubes just large enough.
   const side = 32, most = side ** 3, start = new Int32Array(most + 1), next = new Int32Array(most), sorted = new Int32Array(count), bucket = new Int32Array(count), visited = new Int32Array(most), low = new Float64Array(3), dims = new Int32Array(3), high = new Float64Array(3);
   const cube = (v, a) => Math.floor((v - low[a]) / cell);
@@ -319,7 +321,7 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
       const i = taken[k], q = 3 * i, m = blended(bones, ownJoints, ownWeights, i);
       for (let a = 0; a < 3; a++) {
         points[3 * k + a] = pose(m, p[q], p[q + 1], p[q + 2], a) + m[9 + a];
-        normals[3 * k + a] = pose(m, n[q], n[q + 1], n[q + 2], a);
+        normals[3 * k + a] = wound[k] * pose(m, n[q], n[q + 1], n[q + 2], a);
         points[3 * k + a] += more[k] * normals[3 * k + a];
       }
       for (let a = 0; a < 3; a++) {
