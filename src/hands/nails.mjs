@@ -290,9 +290,13 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
   for (let pass = 0; pass < passes; pass++) {
     // Every second pass swells what the one before has shrunk (Taubin 1995).
     const share = pass % 2 ? swell : .6, next = moving.map(({ to, soft, round }) => {
-      const mean = [0, 0, 0];
-      for (const [{ to }, w] of round) for (let k = 0; k < 3; k++) mean[k] += w * to[k];
-      return mean.map((v, k) => to[k] + share * soft * (v - to[k]));
+      let x = 0, y = 0, z = 0;
+      for (const [{ to }, w] of round) {
+        x += w * to[0];
+        y += w * to[1];
+        z += w * to[2];
+      }
+      return [x, y, z].map((v, k) => to[k] + share * soft * (v - to[k]));
     });
     moving.forEach((spot, k) => { spot.to = next[k]; });
   }
@@ -301,8 +305,8 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
 
 // Normals of moved vertices, shared along the seam of the texture.
 function* smoothNormals({ attributes: { position, normal } }, corners, vertices) {
-  const moved = [...vertices], at = i => placeKey(plain(position), i);
-  const sums = new Map(moved.map(i => [at(i), new Vector3()])), corner = [new Vector3(), new Vector3(), new Vector3()];
+  const moved = [...vertices], places = plain(position), at = i => placeKey(places, i), held = [];
+  const sums = new Map(moved.map(i => [at(i), new Vector3()])), sum = i => held[i] ??= sums.get(at(i)), corner = [new Vector3(), new Vector3(), new Vector3()];
   const faces = [], marked = new Uint8Array(position.count);
   for (const i of moved) marked[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (marked[corners[k]] || marked[corners[k + 1]] || marked[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
@@ -311,11 +315,11 @@ function* smoothNormals({ attributes: { position, normal } }, corners, vertices)
     if (n % 2048 === 2047) yield;
     corner.forEach((v, j) => v.fromBufferAttribute(position, f[j]));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
-    for (const i of f) sums.get(at(i))?.add(face);
+    for (const i of f) sum(i)?.add(face);
   }
   yield;
   for (const i of moved) {
-    const n = sums.get(at(i)).normalize();
+    const n = sum(i).normalize();
     normal.setXYZ(i, n.x, n.y, n.z);
   }
   position.needsUpdate = normal.needsUpdate = true;

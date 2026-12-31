@@ -432,16 +432,22 @@ function* net(meshes, riders, belt, isArm, cut, closed, partedFront, top = belt 
     for (const i of list) bind(i, turn < 0 ? turn + cols : turn, (low[1] + high[1]) / 2);
   }
 
+  const away = new Float64Array(size);
   function nearest(i) {
-    const away = new Float64Array(size), x = rest[i], y = rest[i + 1], z = rest[i + 2];
-    for (let j = 0; j < size; j++) away[j] = Math.hypot(pattern[3 * j] - x, pattern[3 * j + 1] - y, pattern[3 * j + 2] - z);
-    const least = Math.min(...away), first = away.indexOf(least) % cols;
-    let sum = 0, turn = 0;
-    away.forEach((d, j) => {
-      const w = Math.exp((least * least - d * d) / 2e-4), c = (j % cols - first + 1.5 * cols) % cols - .5 * cols;
+    const x = rest[i], y = rest[i + 1], z = rest[i + 2];
+    let least = Infinity, first = 0, sum = 0, turn = 0;
+    for (let j = 0; j < size; j++) {
+      away[j] = Math.hypot(pattern[3 * j] - x, pattern[3 * j + 1] - y, pattern[3 * j + 2] - z);
+      if (away[j] < least) {
+        least = away[j];
+        first = j % cols;
+      }
+    }
+    for (let j = 0; j < size; j++) {
+      const w = Math.exp((least * least - away[j] * away[j]) / 2e-4), c = (j % cols - first + 1.5 * cols) % cols - .5 * cols;
       sum += w;
       turn += w * c;
-    });
+    }
     return (first + turn / sum + cols) % cols;
   }
 
