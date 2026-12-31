@@ -3,6 +3,7 @@
 import { BLOOD, MELANIN } from '../skin/tone.mjs';
 import { MARKS } from '../skin/patterns.mjs';
 import { REACH } from './peeling.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const f = x => Number(x).toFixed(5), v3 = list => 'vec3(' + list.map(f).join() + ')';
 
@@ -75,10 +76,7 @@ const surface = `
 /** Add the burn to a skin shader that is ready otherwise. `parts` counts the parts of the picture of the holes. */
 export function burnShader(shader, uniforms, parts) {
   Object.assign(shader.uniforms, uniforms);
-  const swap = (source, chunk, text) => {
-    if (!source.includes(chunk)) throw new Error('Sunburn does not fit this skin shader: ' + chunk);
-    return source.replace(chunk, () => text);
-  };
+  const swap = (source, chunk, text) => '' + edit('sunburn', source).replace(chunk, () => text);
   shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', vertexHead + '#include <skinning_pars_vertex>'), '#include <begin_vertex>', vertexBody + '#include <begin_vertex>');
   // After the functions of the skin, which it uses.
   let fragment = swap(shader.fragmentShader, 'void main() {', (parts ? `#define SUN_PARTS ${parts}\n` : '') + fragmentHead + 'void main() {');

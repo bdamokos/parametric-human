@@ -3,10 +3,11 @@
 // The walk is that of carried-load.mjs. Here the hands close round the handles,
 // the arms stay straight under the weight and clear of the legs, and every
 // thing hangs plumb from the hand that has it.
-import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { CARRIED_THINGS } from '../shared/carried-things.mjs';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { expectNumbers } from '../shared/options.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { checkTime, dimensions, fitHand, hold, pair } from './activity-pose.mjs';
@@ -50,7 +51,7 @@ function reachBeside(rig, side, low, high, along, half) {
     if (mesh.skeleton !== skeleton) continue;
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
     for (let i = 0; i < position.count; i++) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, v).applyMatrix4(mesh.bindMatrix);
+      unposed(mesh, i, v).applyMatrix4(mesh.bindMatrix);
       const x = k * (v.x - middle) * scale - splay * Math.max(0, Math.min(1, (hip.y - v.y) / (hip.y - ankle.y)));
       if (x <= most || v.y * scale < low || v.y * scale > high || Math.abs(v.z - at) * scale > along) continue;
       let own = 0;
@@ -75,7 +76,7 @@ function strapBefore(rig, side) {
     if (!/^Accessory_.*_strap_/.test(mesh.name)) continue;
     const { position } = mesh.geometry.attributes;
     for (let i = 0; i < position.count; i++) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, v).applyMatrix4(mesh.bindMatrix);
+      unposed(mesh, i, v).applyMatrix4(mesh.bindMatrix);
       if (v.z > shoulder.z + .03 && k * v.x > -.02 && Math.abs(v.y - level) < .03) found.push(v.clone());
     }
   }

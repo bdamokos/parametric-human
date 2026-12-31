@@ -43,6 +43,8 @@ Hands and motion:
 Changes to existing calls:
 
 - `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
+- Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
+- With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
 
 ## 0.3.4 (31 December 2026)
 

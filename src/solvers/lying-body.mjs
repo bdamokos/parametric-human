@@ -1,8 +1,9 @@
 // A light double of a figure for solvers that try hundreds of poses: its
 // joints, posed by the same bridge as the figure, and a few thousand points of
 // its skin and clothes by part of the body. Metres, world axes.
-import { Bone, Matrix4, Mesh, Object3D, Skeleton, Vector3 } from 'three';
+import { Bone, Matrix4, Object3D, Skeleton, Vector3 } from 'three';
 import { handModel } from '../shared/hand-model.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const OWNERS = [
   [/^(pelvis|spine_01|thigh_half_[lr])$/, 'pelvis'], [/^spine_0[23]$/, 'chest'], [/^(clavicle|scapula|upperarm_half)_([lr])$/, 'shoulder'], [/^neck/, 'neck'],
@@ -55,7 +56,7 @@ function samples(human) {
     for (let i = 0; i < position.count; i++) {
       const bone = leading(skinIndex, skinWeight, i), part = parts[bone];
       if (!part) continue;
-      const p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix), n = new Vector3().fromBufferAttribute(normal, i).transformDirection(mesh.bindMatrix);
+      const p = unposed(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix), n = new Vector3().fromBufferAttribute(normal, i).transformDirection(mesh.bindMatrix);
       if (!skin && part !== 'shoulder_l' && part !== 'shoulder_r') {
         const { from, along } = lines[part] ??= lineOf(human.skeleton, part);
         out.subVectors(p, from);

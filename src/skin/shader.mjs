@@ -14,6 +14,7 @@ import { SUN, ZONES, zoneReader } from './zones.mjs';
 import { BLOODY, PIGMENT, VEINY } from './layers.mjs';
 import { GRAIN, MARKS, PATCHES, RELIEF } from './patterns.mjs';
 import { ATTRIBUTES, bitsReader } from './fields.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() + ')';
 
@@ -430,8 +431,8 @@ const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z 
   'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
 // The maps lie on one another, so they share one place in the picture. Its two numbers fill what vectors of three leave free.
-const shareUV = text => text.replace('varying vec2 vMapUv;', 'varying float vMapU, vMapV;\n#define vMapUv vec2(vMapU, vMapV)').replace(/varying vec2 (v(?:Normal|Roughness|Metalness)MapUv);/g, '#define $1 vMapUv');
-const placeUV = text => text.replace(/^.*v(Normal|Roughness|Metalness)MapUv = .*$/gm, '').replace(/vMapUv = (.*);/, 'vec2 onMap = $1;\n\tvMapU = onMap.x; vMapV = onMap.y;');
+const shareUV = text => '' + edit('skin', text).replace('varying vec2 vMapUv;', 'varying float vMapU, vMapV;\n#define vMapUv vec2(vMapU, vMapV)').replace(/varying vec2 (v(?:Normal|Roughness|Metalness)MapUv);/g, '#define $1 vMapUv');
+const placeUV = text => '' + edit('skin', text).replace(/^.*v(Normal|Roughness|Metalness)MapUv = .*$/gm, '').replace(/vMapUv = (.*);/, 'vec2 onMap = $1;\n\tvMapU = onMap.x; vMapV = onMap.y;');
 
 /**
  * Join the skin to a shader of three.js. Each of `layers` lies on top of it: `uniforms`,
@@ -442,10 +443,7 @@ const placeUV = text => text.replace(/^.*v(Normal|Roughness|Metalness)MapUv = .*
 export function skinShader(shader, uniforms, fine, layers = []) {
   const parts = uniforms.skinParts?.value.length ?? 0, sheens = uniforms.skinSheenAt?.value.length ?? 0, text = name => layers.map(layer => layer[name] ?? '').join('');
   Object.assign(shader.uniforms, uniforms, ...layers.map(layer => layer.uniforms));
-  const swap = (source, chunk, text) => {
-    if (!source.includes(chunk)) throw new Error('The skin shader does not fit this version of three.js: ' + chunk);
-    return source.replace(chunk, () => text);
-  };
+  const swap = (source, chunk, text) => '' + edit('skin', source).replace(chunk, () => text);
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   // A graphics card may pass on no more than fifteen vectors.
   vertex = swap(swap(vertex, '#include <uv_pars_vertex>', shareUV(ShaderChunk.uv_pars_vertex)), '#include <uv_vertex>', placeUV(ShaderChunk.uv_vertex));
@@ -479,7 +477,7 @@ export function skinShader(shader, uniforms, fine, layers = []) {
   if (fine) {
     const diffuse = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
     fragment = swap(fragment, '#include <lights_physical_pars_fragment>', behind + swap(ShaderChunk.lights_physical_pars_fragment, diffuse, lit));
-    fragment = swap(fragment, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace(/get\w+LightInfo\(.+directLight \);/g, '$&\n      skinBehind = directLight.color;').replace(shadowOf, (_, read) => `
+    fragment = swap(fragment, '#include <lights_fragment_begin>', '' + edit('skin', ShaderChunk.lights_fragment_begin).replace(/get\w+LightInfo\(.+directLight \);/g, '$&\n      skinBehind = directLight.color;').replace(shadowOf, (_, read) => `
       if (directLight.visible && receiveShadow) {
         float open = ${read};
         skinBehind *= ${beyond(read)};

@@ -1,8 +1,9 @@
 // Room for the arms beside a bag that is worn. An arm that would swing into the
 // bag swings less, moves its swing ahead of the bag or behind it, or goes a
 // little further out: whatever changes the walk least.
-import { Mesh, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 import { sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 
@@ -25,7 +26,7 @@ function surfaceOf(rig) {
     const { index, attributes: { position, skinIndex } } = mesh.geometry, count = index?.count ?? position.count;
     for (let i = 0; i < count; i += 3) {
       const ids = [0, 1, 2].map(j => index ? index.getX(i + j) : i + j), joint = skinIndex.getX(ids[0]);
-      ids.forEach((id, j) => Mesh.prototype.getVertexPosition.call(mesh, id, corners[j]).applyMatrix4(mesh.bindMatrix));
+      ids.forEach((id, j) => unposed(mesh, id, corners[j]).applyMatrix4(mesh.bindMatrix));
       const [a, b, c] = corners, n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / grain));
       if (!found.has(joint)) found.set(joint, new Map());
       const cells = found.get(joint);

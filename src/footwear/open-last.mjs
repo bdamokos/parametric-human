@@ -1,8 +1,8 @@
 // CC0 procedural footwear patterns fitted to the adult skin.
-import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
+import { MathUtils, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry, unposed } from '../shared/own-geometry.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 import { bends, skinBend } from './open-bend.mjs';
 
@@ -42,7 +42,7 @@ function outside(hull, x, y, dx, dy, pad) {
 
 const p = new Vector3(), q = new Vector3(), X = new Vector3(1, 0, 0);
 function bindPoint(mesh, i, into) {
-  return Mesh.prototype.getVertexPosition.call(mesh, i, into).applyMatrix4(mesh.bindMatrix);
+  return unposed(mesh, i, into).applyMatrix4(mesh.bindMatrix);
 }
 
 function outlineOf(points, length) {

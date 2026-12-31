@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
+import { ShaderLib } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
@@ -177,7 +178,7 @@ test('brows take their colour and fullness from the recipe', options, async () =
   for (const density of [.5, 1, 1.5]) {
     const human = assembleHuman(base, { level: 'preview', hair: { id: 'short', color: '#222222' }, brows: { color: '#a07040', density } });
     const [fibres, card] = [/brow_fibres/, /^LOD0_brows$/].map(name => human.lod[0].find(mesh => name.test(mesh.name)));
-    const shader = { uniforms: {}, fragmentShader: '' };
+    const shader = { ...ShaderLib.physical, uniforms: {} };
     card.material.onBeforeCompile(shader);
     for (const color of [fibres.material.color, shader.uniforms.browTint.value]) assert.equal(color.getHexString(), 'a07040');
     hairs.push(fibres.geometry.index.count);

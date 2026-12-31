@@ -28,12 +28,12 @@ export function samplesOf(renderer) {
 // Metres that skin, clothes and hair may reach beyond the joints.
 const reach = .5;
 
+// The part of the picture that the box takes up, at its nearest point.
 const vertexShader = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
 uniform vec3 low, high;
 uniform float closest;
-// The part of the picture that the box takes up, at its nearest point.
 void main() {
   vec2 from = vec2(1e9), to = -from;
   float front = -1e9;
