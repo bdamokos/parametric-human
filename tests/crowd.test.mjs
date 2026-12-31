@@ -1846,7 +1846,7 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(share(fine, (r, g, b) => r > 1.8 * g && r > 1.8 * b && r > 60) > .1, 'red hoodie');
     assert.ok(share(fine, (r, g, b) => b > 1.4 * r && b > 60) > .1, 'blue skirt');
     // Mean distance to the full figure, in metres, worst frame.
-    assert.ok(clips.walk.miss[1] < .006 && clips.stand.miss[1] < .003, 'cloth follows the stride: ' + clips.walk.miss.map(v => v.toFixed(4)));
+    assert.ok(clips.walk.miss[1] < .006 && clips.stand.miss[1] < .003, `cloth follows the clips: ${Object.entries(clips).map(([name, { miss }]) => `${name} ${miss.map(v => v.toFixed(4))}`).join(', ')}`);
     assert.ok(clips.walk.speed > .8 && clips.walk.speed < 2);
     // Every vertex of the standing person lies on the figure's own surface.
     human.setPose({ surfaceY: 0 });
