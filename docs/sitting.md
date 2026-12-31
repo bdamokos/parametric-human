@@ -43,7 +43,7 @@ seated.dispose();
 ```
 
 - `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. It goes down to the floor. Where feet go in under a chair, say how `thick` its seat is, such as .05: then the cloth goes in there with them. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
-- `seat.back` gives the chair a backrest that cloth lies against: `true`, or `{ from, to, thick, lean, wide }`, in metres above the seat and degrees that it leans back.
+- `seat.back` gives the chair a backrest that cloth lies against: `true`, or `{ from, to, thick, lean, wide }`, in metres above the seat and degrees that it leans back. It rises from the hind edge of the seat. For somebody who rests against it, plan with the same place: `planSitting(human, { backrest: { lean: 8, behind: .17 } })` goes with `seat: { deep: .44, x: 0, z: .05, back: { lean: 8 } }`, where the hind edge is .17 behind the middle.
 - `solids` are other things that cloth lies on or hangs over, see [below](#cloth-over-other-things).
 - `pose` is an entry for `setPose` with the figure on that seat. Without one the figure just sits down.
 - `motion: { duration, sample, ends }` takes a movement of your own instead. It begins on both feet and ends `'seated'`, or the other way round with `ends: 'standing'`. `sample(seconds)` poses the figure.
@@ -75,7 +75,7 @@ seated.dispose();
 
 - A box is `{ box: { at, size, turn } }` with its middle, its three sizes and a quaternion, a rod `{ rod: { a, b, radius } }` between two points, where `[.07, .02]` is a radius at each end, and a disc `{ disc: { at, axis, radius, thick } }`.
 - `bears: true` marks what somebody sits on. Cloth is held there between body and object. With such a solid and no `seat` there is no other seat. `chairSolids({ x, z, yaw, height, wide, deep, thick, back })` lists a chair in this way.
-- `comes: [0, 0, .6]` holds a thing back by so much until somebody sits, and then moves it into its place, as one pulls a chair up to a desk. `deskSolids` does so, because who stands before the chair stands where the desk will be.
+- `comes: [0, .6, 0]` keeps a thing so far from its place until somebody sits, and then moves it there, all for the cloth alone. `deskSolids` does so: who stands before the chair stands where the desk will be, and a board that comes from above presses a loose skirt down on the lap. Show the desk once the figure sits.
 - `part: 'frame'` puts a solid in the axes of something that moves. `where(seconds)` then returns `{ frame: { position, quaternion } }`, and cloth that lies on it goes along.
 
 ## Work at a desk
