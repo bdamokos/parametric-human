@@ -107,6 +107,21 @@ test('both wheels roll where they point while somebody pushes, and stand still a
   }
 });
 
+// Fails when somebody who leans over the bar has a forearm in the belly. A trunk without
+// clothes is an ellipse here, `room` is what a forearm in a sleeve needs beside it.
+test('both forearms stay out of the trunk while somebody gets on, gets off and pushes', () => {
+  const room = .04, low = rideOf(stand, { stepThrough: true }), ride = rideOf(stand);
+  for (const [name, evaluate, plan, step] of [['over', evaluateBikeMount, planBikeMount({ ride }), .05], ['through', evaluateBikeMount, planBikeMount({ ride: low }), .05], ['off', evaluateBikeMount, planBikeMount({ ride, off: true }), .05], ['pushing', evaluateBikeWalk, wayTo(ride), .1], ['pushing the other way round', evaluateBikeWalk, wayTo(ride, -1), .1]]) for (let s = 0; s <= plan.duration; s += step) {
+    evaluate(skeleton, plan, s); stand.root.updateMatrixWorld(true);
+    const low = at(stand, 'pelvis'), up = at(stand, 'spine_03').sub(low), tall = up.length(); up.divideScalar(tall);
+    const aside = at(stand, 'upperarm_l').sub(at(stand, 'upperarm_r')).projectOnPlane(up).normalize(), front = aside.clone().cross(up);
+    for (const x of ['l', 'r']) for (let i = 0; i <= 8; i++) {
+      const p = at(stand, 'lowerarm_' + x).lerp(at(stand, 'hand_' + x), i / 8).sub(low), h = p.dot(up);
+      if (h > 0 && h < tall) assert.ok(Math.hypot(p.dot(aside) / (.17 + room), p.dot(front) / (.12 + room)) > 1, `the ${x === 'l' ? 'left' : 'right'} forearm is in the trunk, ${name} at ${s.toFixed(2)} s`);
+    }
+  }
+});
+
 test('what cannot be done is refused in words', () => {
   const ride = rideOf(stand), plain = planBikeRide({ skeleton }), no = (f, say) => assert.throws(f, say);
   no(() => planBikeMount({ ride: plain }), /begins with a stop/); no(() => planBikeMount({ ride: plain, off: true }), /last stop/); no(() => planBikeMount({}), /begins with a stop/);

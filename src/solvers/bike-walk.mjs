@@ -16,11 +16,12 @@ import { rollingRoute, table } from './rolling.mjs';
 import { naturalSpeed } from './walker.mjs';
 
 const HZ = 60, v = (x, y, z) => new Vector3(x, y, z);
-// How much of a turn of the bar the body and the chest follow. Where it turns away from
-// them people step out round it, clear of the back of the wheel. Where it turns towards
-// them the far grip goes ahead: the chest comes round to it, the near elbow goes in and
-// the far one up, in metres for a radian.
-const FOLLOW = { body: .3, chest: .45, turn: .6, reach: .1, room: .09, near: .6, far: .8 };
+// What follows a turn of the bar, in metres and radians for a radian. Where it turns away
+// from them people step aside, clear of the back of the wheel, and the chest comes round.
+// Where it turns towards them the near grip comes at the belly and the far one goes ahead:
+// they step back and aside, both fists roll forward and the far elbow goes up.
+// Under way they keep a little further aside and ahead, so that no hip sways into the saddle.
+const FOLLOW = { clear: [.045, .015], chest: .8, turn: .05, room: .25, back: .06, aside: .11, far: 1.5, fists: [1.4, .1] };
 // The part of an angle above zero, without a corner.
 const over = a => (a + Math.hypot(a, .06) - .06) / 2;
 
@@ -32,7 +33,7 @@ export function planBikeWalk(options) {
   const { ride, route: given, after = false, turnRadius = 2.2, seed = 0, variability = 1 } = options, rest = after ? ride?.rest.at(-1) : ride?.rest[0];
   if (!rest || (after ? rest.go < Infinity : rest.at >= 0)) throw new RangeError(after ? 'Expected a ride whose last stop has no `seconds`' : 'Expected a ride that begins with a stop at 0 s');
   if (!Array.isArray(given) || !given.length) throw new TypeError('Expected route as a list of points [x, z]');
-  const { rig, L, bike, joints } = ride, { skeleton } = rig.pelvis, { k } = rest, when = after ? ride.duration : 0, last = rideMoment(ride, when);
+  const { rig, L, bike } = ride, { skeleton } = rig.pelvis, { k } = rest, when = after ? ride.duration : 0, last = rideMoment(ride, when);
   const { speed = .86 * naturalSpeed(L) } = options, { position, quaternion } = groundAt(ride, when), yaw = ride.read.turn(when);
   expectNumbers({ turnRadius, speed, seed, variability }, 'pushing a bicycle');
   if (!(turnRadius >= 2 && turnRadius <= 20) || !(speed >= .4 && speed <= 1.7)) throw new RangeError('Expected a turnRadius from 2 to 20 m and a speed from 0.4 to 1.7 m/s');
@@ -50,7 +51,7 @@ export function planBikeWalk(options) {
   const bends = tabulate(route.length, .02, s => steering(bike, route.at(s).curvature)), bar = table(blur(bends.list, 6), bends.d);
   // The body goes along beside it, and a little round the bar as that turns.
   const beside = s => {
-    const p = route.at(s), to = -k * bar(s), turn = k * FOLLOW.body * over(-to), at = v(k * (BESIDE.aside * L + FOLLOW.room * over(-to)), 0, BESIDE.ahead * L + FOLLOW.reach * over(to) - joints.headTop.z).applyQuaternion(face(turn)).add(v(0, 0, joints.headTop.z + back)).applyQuaternion(face(p.yaw));
+    const p = route.at(s), to = -k * bar(s), going = smooth(s / .6) * smooth((route.length - s) / .3), at = v(k * ((BESIDE.aside + FOLLOW.clear[0] * going) * L + FOLLOW.room * over(-to) + FOLLOW.aside * over(to)), 0, (BESIDE.ahead + FOLLOW.clear[1] * going) * L - FOLLOW.back * over(to) + back).applyQuaternion(face(p.yaw));
     return { x: p.x + at.x, z: p.z + at.z, yaw: p.yaw };
   };
   const { d, list } = tabulate(route.length, .02, beside), walked = [0];
@@ -104,7 +105,7 @@ export function evaluateBikeWalk(skeleton, plan, seconds) {
   const bar = barTurn(ride, cycle.q, steer), level = heading.clone().multiply(face(twist));
   const fists = pair(s => {
     const center = cycle.at(steered(ride.joints, ride.bike.grips[s], steer)), near = s === side;
-    return { center, turn: bar.clone().multiply(rotation(X, near ? BESIDE.near : BESIDE.far)), pole: elbowPole(near, k).add(near ? v(-k * FOLLOW.near * towards, 0, 0) : v(0, FOLLOW.far * towards, 0)).applyQuaternion(level).add(center), values: ride.fits[s].values };
+    return { center, turn: bar.clone().multiply(rotation(X, (near ? BESIDE.near : BESIDE.far) + FOLLOW.fists[near ? 0 : 1] * towards)), pole: elbowPole(near, k).add(v(0, near ? 0 : FOLLOW.far * towards, 0)).applyQuaternion(level).add(center), values: ride.fits[s].values };
   });
   const feet = pair(s => ({ ...body.feet[s], knees: body.yaw })), { angle, pedals, pedalPitch } = last, wheels = plan.after ? last.wheelAngle + s / ride.bike.wheelRadius : last.wheelAngle + (s - plan.length) / ride.bike.wheelRadius;
   const h = 1 / HZ, speed = (plan.way(Math.min(plan.duration, t + h)) - plan.way(Math.max(0, t - h))) / (2 * h);
