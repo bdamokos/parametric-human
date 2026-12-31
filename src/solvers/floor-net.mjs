@@ -722,7 +722,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       }
       if (above.length && chair) { point[0] = x; point[1] = y; point[2] = z; tuck(point, a_, b_, c_, d_); [x, y, z] = point; }
       if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
-      const onSeat = chair?.against(x, y, z, .007 + (below.length ? .004 * max(lain[a_], lain[b_], lain[c_], lain[d_]) : 0));
+      const onSeat = chair?.against(x, y, z, .007 + (below.length ? .004 * max(lain[a_], lain[b_], lain[c_], lain[d_]) : 0), true);
       if (onSeat) { const by = onSeat.depth - .0035 * onSeat.depth / (onSeat.depth + .0035); x += by * onSeat.x; y += by * onSeat.y; z += by * onSeat.z; }
       let m0 = 0, m1 = 0, m2 = 0, m4 = 0, m5 = 0, m6 = 0, m8 = 0, m9 = 0, ma = 0, mc = 0, md = 0, me = 0;
       const id = ids[n];

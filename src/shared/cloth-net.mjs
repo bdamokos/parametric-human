@@ -48,11 +48,16 @@ function netWork() {
   // A seat is a box: { x, z } its middle, `wide` and `deep` its size, `top` its height
   // and `yaw` where its front faces. It goes down to the floor or is `thick`, with room below. Its edges are round by this radius, in metres.
   const EDGE = .02, SAT = .05;
+  // How much further out than a round corner a sharp one is, at most, and along a way whose
+  // largest part of one is `most`.
+  const CORNER = sqrt(3) - 1, spare = (edge, most) => edge * (CORNER + 1 - 1 / most);
   function seatBox({ x = 0, z = 0, wide, deep, top, thick = Infinity, yaw = 0 }) {
     const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, B = top - thick + EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
     return {
-      // The way out for a point that is in the box or nearer to it than `room`.
-      against(X, Y, Z, room) {
+      // The way out for a point that is in the box or nearer to it than `room`. With `sharp`
+      // it goes the same way, but as far as out of a box with sharp edges.
+      against(X, Y, Z, room, sharp = false) {
+        if (sharp) room += EDGE * CORNER;
         const a = X - x, b = Z - z, u = c * a - s * b, v = s * a + c * b, du = abs(u) - W, dv = abs(v) - D, dy = max(Y - T, B - Y), far = EDGE + room;
         if (du >= far || dv >= far || dy >= far) return null;
         let nu = max(0, du), nv = max(0, dv), ny = max(0, dy);
@@ -64,6 +69,7 @@ function netWork() {
           const most = max(du, dv, dy);
           out.depth = far - most; nu = +(du === most); nv = +(dv === most && !nu); ny = +!(nu || nv);
         }
+        if (sharp && (out.depth -= spare(EDGE, max(nu, nv, ny))) <= 0) return null;
         nu *= u < 0 ? -1 : 1; nv *= v < 0 ? -1 : 1; ny *= B - Y > Y - T ? -1 : 1;
         out.x = c * nu + s * nv; out.y = ny; out.z = c * nv - s * nu;
         return out;
@@ -87,15 +93,16 @@ function netWork() {
     // Where each part is: three ways as columns, one row after the other, and its place.
     const frames = Array.from({ length: parts }, () => ({ was: new Float64Array(12), is: new Float64Array(12), here: new Float64Array(12), last: new Float64Array(12), carry: new Float64Array(12), known: false }));
     const kinds = {
-      box({ axes: A, at, half: [a, b, c] }, X, Y, Z, room) {
+      box({ axes: A, at, half: [a, b, c] }, X, Y, Z, room, sharp) {
         X -= at[0]; Y -= at[1]; Z -= at[2];
-        const u = X * A[ux] + Y * A[uy] + Z * A[uz], v = X * A[vx] + Y * A[vy] + Z * A[vz], w = X * A[wx] + Y * A[wy] + Z * A[wz], edge = min(EDGE, a, b, c), du = abs(u) - a + edge, dv = abs(v) - b + edge, dw = abs(w) - c + edge, far = edge + room;
+        const u = X * A[ux] + Y * A[uy] + Z * A[uz], v = X * A[vx] + Y * A[vy] + Z * A[vz], w = X * A[wx] + Y * A[wy] + Z * A[wz], edge = min(EDGE, a, b, c), du = abs(u) - a + edge, dv = abs(v) - b + edge, dw = abs(w) - c + edge, far = edge + room + (sharp ? edge * CORNER : 0);
         if (du >= far || dv >= far || dw >= far) return false;
         let nu = max(0, du), nv = max(0, dv), nw = max(0, dw);
         const l = sqrt(nu * nu + nv * nv + nw * nw), most = max(du, dv, dw);
         if (l >= far) return false;
         if (l) { nu /= l; nv /= l; nw /= l; } else { nu = +(du === most); nv = +(dv === most && !nu); nw = +!(nu || nv); }
-        hit.depth = far - (l || most);
+        hit.depth = far - (l || most) - (sharp ? spare(edge, max(nu, nv, nw)) : 0);
+        if (hit.depth <= 0) return false;
         if (u < 0) nu = -nu; if (v < 0) nv = -nv; if (w < 0) nw = -nw;
         hit.x = nu * A[ux] + nv * A[vx] + nw * A[wx]; hit.y = nu * A[uy] + nv * A[vy] + nw * A[wy]; hit.z = nu * A[uz] + nv * A[vz] + nw * A[wz];
         return true;
@@ -109,15 +116,16 @@ function netWork() {
         if (r > 1e-6) { hit.x = x / r; hit.y = y / r; hit.z = z / r; } else { hit.x = hit.z = 0; hit.y = 1; }
         return true;
       },
-      disc({ axes: A, at, radius, half }, X, Y, Z, room) {
+      disc({ axes: A, at, radius, half }, X, Y, Z, room, sharp) {
         X -= at[0]; Y -= at[1]; Z -= at[2];
-        const v = X * A[vx] + Y * A[vy] + Z * A[vz], x = X - v * A[vx], y = Y - v * A[vy], z = Z - v * A[vz], r = sqrt(x * x + y * y + z * z), edge = min(EDGE, half), dr = r - radius + edge, dv = abs(v) - half + edge, far = edge + room;
+        const v = X * A[vx] + Y * A[vy] + Z * A[vz], x = X - v * A[vx], y = Y - v * A[vy], z = Z - v * A[vz], r = sqrt(x * x + y * y + z * z), edge = min(EDGE, half), dr = r - radius + edge, dv = abs(v) - half + edge, far = edge + room + (sharp ? edge * CORNER : 0);
         if (dr >= far || dv >= far) return false;
         let nr = max(0, dr), nv = max(0, dv);
         const l = sqrt(nr * nr + nv * nv);
         if (l >= far) return false;
         if (l) { nr /= l; nv /= l; } else { nr = +(dr > dv); nv = 1 - nr; }
-        hit.depth = far - (l || max(dr, dv)); nr /= r + 1e-9;
+        hit.depth = far - (l || max(dr, dv)) - (sharp ? spare(edge, max(nr, nv)) : 0); nr /= r + 1e-9;
+        if (hit.depth <= 0) return false;
         if (v < 0) nv = -nv;
         hit.x = nr * x + nv * A[vx]; hit.y = nr * y + nv * A[vy]; hit.z = nr * z + nv * A[vz];
         return true;
@@ -148,11 +156,11 @@ function netWork() {
       tops[solid.kind](turned, x, z);
       spot.y += m[10]; spot.low += m[10];
     }
-    function meets(solid, X, Y, Z, room) {
+    function meets(solid, X, Y, Z, room, sharp) {
       hit.carry = null;
-      if (solid.part === undefined) return kinds[solid.kind](solid, X, Y, Z, room);
+      if (solid.part === undefined) return kinds[solid.kind](solid, X, Y, Z, room, sharp);
       const { here: m, carry } = frames[solid.part], x = X - m[9], y = Y - m[10], z = Z - m[11];
-      if (!kinds[solid.kind](solid, m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z, room)) return false;
+      if (!kinds[solid.kind](solid, m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z, room, sharp)) return false;
       const { x: a, y: b, z: c } = hit;
       hit.x = m[0] * a + m[1] * b + m[2] * c; hit.y = m[3] * a + m[4] * b + m[5] * c; hit.z = m[6] * a + m[7] * b + m[8] * c; hit.carry = carry;
       return true;
@@ -161,12 +169,12 @@ function netWork() {
     const still = frame => { frame.carry.fill(0); frame.carry[0] = frame.carry[4] = frame.carry[8] = 1; };
     return {
       // The way out of all of them together: out of one after the other.
-      against(X, Y, Z, room) {
+      against(X, Y, Z, room, sharp = false) {
         let x = X, y = Y, z = Z, hits = 0;
         const add = on => { all.x = on.x; all.y = on.y; all.z = on.z; all.depth = on.depth; all.carry = on.carry ?? null; x += on.depth * on.x; y += on.depth * on.y; z += on.depth * on.z; hits++; };
-        const on = first?.against(X, Y, Z, room);
+        const on = first?.against(X, Y, Z, room, sharp);
         if (on) add(on);
-        for (const solid of list) if (meets(solid, x, y, z, room)) add(hit);
+        for (const solid of list) if (meets(solid, x, y, z, room, sharp)) add(hit);
         if (hits > 1) {
           x -= X; y -= Y; z -= Z;
           const l = sqrt(x * x + y * y + z * z);

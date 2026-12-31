@@ -55,6 +55,12 @@ test('a chair as solids, still or as a part that moves, holds cloth up like the 
     }
   }
   assert.ok(met > 1000);
+  // A chair drawn with sharp edges showed through the coat along them.
+  const square = { x: 0, z: 0, wide: .46, deep: .44, top: .45, thick: .05 };
+  for (const chair of [seatBox(square), solidsOf(solidsIn(chairSolids()))]) for (let x = 0; x < .26; x += .0043) for (let z = 0; z < .25; z += .0047) for (let y = .39; y < .46; y += .0039) {
+    const on = chair.against(x, y, z, .005, true), [a, b, c] = on ? [x + on.depth * on.x, y + on.depth * on.y, z + on.depth * on.z] : [x, y, z];
+    assert.ok(a > .232 || b > .452 || b < .398 || c > .222, `still in it at ${a}, ${b}, ${c}`);
+  }
   // What lies on it goes along.
   const { carry } = moving.against(.3, .449, -.2, .004), at = t => [.3 * t + .1 * Math.sin(yaw * t), .45, -.2 * t + .1 * Math.cos(yaw * t)], from = at(.5), to = at(1);
   for (let e = 0; e < 3; e++) assert.ok(Math.abs(carry[3 * e] * from[0] + carry[3 * e + 1] * from[1] + carry[3 * e + 2] * from[2] + carry[9 + e] - to[e]) < 1e-9);
