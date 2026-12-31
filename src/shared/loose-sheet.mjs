@@ -71,10 +71,10 @@ export function looseSheet({ columns, rows, apart, loop = false, press = .25, sh
       P[k] = P[h] + s * x; P[k + 1] = P[h + 1] + s * y; P[k + 2] = P[h + 2] + s * z;
     }
   }
-  // `clear(P, k, last)` moves the point at `k` out of the body, `last` being where all
+  // `clear(P, k, last)`, every `often` sweeps, moves the point at `k` out of the body, `last` being where all
   // of them were before this step. `join` pairs of points are sewn together, and of
   // each `part` pair the first stays on its side of the other: `[a, b, way, gap]`.
-  function settle({ x, y, z }, { steps = 60, sweeps = 3, fall = .03, clear, join = [], part = [] } = {}) {
+  function settle({ x, y, z }, { steps = 60, sweeps = 3, fall = .03, clear, join = [], part = [], often = 1 } = {}) {
     for (let n = 0; n < steps; n++) {
       const t = 1 - n / steps, h = fall * (.04 + .96 * t * t);
       last.set(P);
@@ -95,7 +95,7 @@ export function looseSheet({ columns, rows, apart, loop = false, press = .25, sh
           P[a] += ka * nx; P[a + 1] += ka * ny; P[a + 2] += ka * nz;
           P[b] -= kb * nx; P[b + 1] -= kb * ny; P[b + 2] -= kb * nz;
         }
-        if (clear) for (let k = 0; k < 3 * count; k += 3) if (free[k / 3]) clear(P, k, last);
+        if (clear && s % often === often - 1) for (let k = 0; k < 3 * count; k += 3) if (free[k / 3]) clear(P, k, last);
       }
       hold(tethers);
     }

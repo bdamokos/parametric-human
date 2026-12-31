@@ -52,7 +52,7 @@ export function bodyRounds(figure, meshes, patch) {
   // A rod runs from one joint to the next. Its thickness is measured halfway along each end.
   const rods = [];
   function rod(name, to, end = 1, extra = 0) {
-    const a = joint(name), b = joint(to), axis = b.clone().sub(a), long2 = axis.lengthSq(), p = new Vector3(), own = /arm|hand/.test(name), sums = [[], []];
+    const a = joint(name), b = joint(to), axis = b.clone().sub(a), long2 = axis.lengthSq(), p = new Vector3(), own = /arm|hand|_0/.test(name), sums = [[], []];
     b.copy(a).addScaledVector(axis, end);
     each((x, y, z, share) => {
       if (own !== share > .6 || x * a.x < 0) return;

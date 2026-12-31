@@ -110,9 +110,10 @@ function* drape({ figure, own, main, trim, material }) {
 
   const rod = (from, to, end, extra) => rounds.rods.indexOf(rounds.rod(from, to, end, extra));
   const sides = ['l', 'r'], thighs = sides.map(s => rod('thigh_' + s, 'calf_' + s, 1, .006)), legs = [...thighs, ...sides.map(s => rod('calf_' + s, 'foot_' + s))];
-  // The point of a bent elbow stands out more than the arm on either side of it.
-  const arms = sides.flatMap(s => [rod('upperarm_' + s, 'lowerarm_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, .1, .020), ...['index', 'middle', 'pinky'].map(f => rod('hand_' + s, f + '_01_' + s, 2.4, .010))]);
-  const v = [0, 0, 0], g = new Vector3(), o = new Vector3(), forth = new Vector3(), side = new Vector3(), e = new Vector3(), pins = held.map(() => new Vector3());
+  // The point of a bent elbow stands out more than the arm on either side of it, and the
+  // fingers need more room than their size, for the net is wide where they can reach.
+  const arms = sides.flatMap(s => [rod('upperarm_' + s, 'lowerarm_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, 1, .006), rod('lowerarm_' + s, 'hand_' + s, .1, .020), ...['index', 'middle', 'pinky'].map(f => rod('hand_' + s, f + '_01_' + s, 1.1, .010)), rod('middle_01_' + s, 'middle_02_' + s, 2.4, .045)]);
+  const v = [0, 0, 0], g = new Vector3(), o = new Vector3(), forth = new Vector3(), side = new Vector3(), pins = held.map(() => new Vector3());
   // Everything below that the cloth must come over at first: spots with a size.
   function spots() {
     const list = [];
@@ -136,39 +137,64 @@ function* drape({ figure, own, main, trim, material }) {
     body.follow(spine, neck.x + 1, neck.y, neck.z, v); side.set(...v).sub(o);
     const P = sheet.points, all = spots(), columns = [];
     held.forEach(({ k, id, p }, n) => { body.carry(id, p.x, p.y, p.z, v, 0); pins[n].set(...v).toArray(P, 3 * k); });
-    // Like a tent: from the shoulders straight over whatever stands out furthest there.
+    // Like a tent: from the shoulders tight over whatever stands out furthest there, and
+    // down from the last of it. Whatever moves the body a little moves this a little.
     for (let j = 0; j < around; j++) {
-      const last = cut[j].length - 1, k = 3 * sheet.at(last, j), start = new Vector3(P[k], P[k + 1], P[k + 2]);
-      e.copy(forth).multiplyScalar(cos(angleOf(j))).addScaledVector(side, sin(angleOf(j)));
+      const last = cut[j].length - 1, k = 3 * sheet.at(last, j), start = new Vector3(P[k], P[k + 1], P[k + 2]), e = forth.clone().multiplyScalar(cos(angleOf(j))).addScaledVector(side, sin(angleOf(j)));
       e.addScaledVector(g, -e.dot(g)).normalize();
       const reach = length[j] - way(last, j);
-      let steep = 1.45;
+      // All of them have a say, the furthest by far the most, so that one takes over from
+      // another little by little.
+      let steep = 0, most = 0, far = 0, share = 0;
+      const tell = (angle, out) => {
+        const a = Math.exp((1.45 - angle) / .07), b = Math.exp(out / .04);
+        steep += a * angle; most += a; far += b * out; share += b;
+      };
+      tell(1.45, 0);
       for (const { p: at, r } of all) {
         p.subVectors(at, start);
-        const out = p.dot(e), below = p.dot(g);
-        if (out < -.02 || below > reach + .1 || p.addScaledVector(e, -out).addScaledVector(g, -below).length() > r + .02 + .1 * max(0, out)) continue;
+        const out = p.dot(e), below = p.dot(g), long = max(.02, hypot(max(0, out), below));
+        // What lies off to the side or out of reach counts less and less.
+        const off = p.addScaledVector(e, -out).addScaledVector(g, -below).length(), miss = max(0, hypot(off, min(0, out)) - r - .09 * long) + max(0, long - reach);
         // The line that passes the ball on its outer side.
-        const far = hypot(out, below) || 1e-6;
-        steep = min(steep, far <= r ? .2 : Math.atan2(below, out) - Math.asin(r / far));
+        tell(min(1.45, Math.atan2(below, max(0, out)) - Math.asin(min(.9, r / long)) + 4 * miss / long), max(0, out + r) * Math.exp(-25 * miss * miss));
       }
-      columns.push({ last, start, e: e.clone(), steep: max(-1.3, steep) });
+      columns.push({ last, start, e, steep: max(-1.3, steep / most), far: far / share });
     }
-    for (let pass = 0; pass < around; pass++) columns.forEach((c, j) => { c.steep = min(c.steep, columns[(j + 1) % around].steep + .22, columns[(j + around - 1) % around].steep + .22); });
-    columns.forEach(({ last, start, e, steep }, j) => {
-      for (let i = last + 1; i < down; i++) p.copy(start).addScaledVector(e, cos(steep) * (way(i, j) - way(last, j))).addScaledVector(g, sin(steep) * (way(i, j) - way(last, j))).toArray(P, 3 * sheet.at(i, j));
+    for (let pass = 0; pass < around; pass++) columns.forEach((c, j) => {
+      const a = columns[(j + 1) % around], b = columns[(j + around - 1) % around];
+      c.steep = min(c.steep, a.steep + .22, b.steep + .22);
+      c.far = max(c.far, a.far - .15, b.far - .15);
+    });
+    for (let pass = 0; pass < 3; pass++) for (const key of ['steep', 'far']) {
+      const all = columns.map(c => c[key]);
+      columns.forEach((c, j) => { c[key] = .5 * all[j] + .25 * (all[(j + 1) % around] + all[(j + around - 1) % around]); });
+    }
+    columns.forEach(({ last, start, e, steep, far }, j) => {
+      p.copy(start);
+      // Over a hand held out it stays level until it is past the fingertips.
+      const past = far + .1 * (1 - smoothstep(steep, .1, .7));
+      for (let i = last + 1, out = 0; i < down; i++) {
+        const long = way(i, j) - way(i - 1, j), turn = lerp(steep, max(steep, 1.5), smoothstep(out, past - .08, past + .1));
+        out += cos(turn) * long;
+        p.addScaledVector(e, cos(turn) * long).addScaledVector(g, sin(turn) * long).toArray(P, 3 * sheet.at(i, j));
+      }
     });
     // Between the thighs of a person who sits it rests on what they wear there.
     const lap = thighs.map(n => rounds.posed(n)), sat = min(...lap.map(r => 1 - smoothstep((r[3] * g.x + r[4] * g.y + r[5] * g.z) / hypot(r[3], r[4], r[5]), .35, .75)));
-    // Cloth that lies over an arm hangs down on both sides of it, never below it.
+    // Cloth over an arm held out hangs down on both sides of it, never below it.
     const over = arms.map(n => {
       const [x, y, z, a, b, c] = rounds.posed(n), down = a * g.x + b * g.y + c * g.z, flat = new Vector3(a, b, c).addScaledVector(g, -down), far = flat.lengthSq(), { ra, rb } = rounds.rods[n];
-      return far > .0036 && { x, y, z, a, b, c, ra, rb, flat: flat.divideScalar(far), way: flat.clone().cross(g).normalize() };
+      const share = smoothstep(Math.sqrt(far) / hypot(a, b, c), .6, .9);
+      return share > 0 && { x, y, z, a, b, c, ra, rb, share, long: Math.sqrt(far), way: flat.clone().cross(g).normalize(), flat: flat.divideScalar(far) };
     }).filter(Boolean);
     const beside = (P, k, before) => {
-      for (const { x, y, z, a, b, c, ra, rb, flat, way } of over) {
+      for (const { x, y, z, a, b, c, ra, rb, flat, way, long, share } of over) {
         const t = (P[k] - x) * flat.x + (P[k + 1] - y) * flat.y + (P[k + 2] - z) * flat.z;
-        if (t < 0 || t > 1) continue;
-        const ax = x + t * a, ay = y + t * b, az = z + t * c, dx = P[k] - ax, dy = P[k + 1] - ay, dz = P[k + 2] - az, r = lerp(ra, rb, t) + .018;
+        // Round at both ends.
+        const end = max(0, -t, t - 1) * long, on = MathUtils.clamp(t, 0, 1), size = (lerp(ra, rb, on) + .018) * share;
+        if (end >= size) continue;
+        const r = Math.sqrt(size * size - end * end), ax = x + t * a, ay = y + t * b, az = z + t * c, dx = P[k] - ax, dy = P[k + 1] - ay, dz = P[k + 2] - az;
         if (dx * g.x + dy * g.y + dz * g.z < 0) continue;
         const off = dx * way.x + dy * way.y + dz * way.z;
         if (abs(off) >= r) continue;
@@ -179,8 +205,8 @@ function* drape({ figure, own, main, trim, material }) {
     // The seat of a skirt stands out more on a chair.
     const room = lerp(.020, .036, sat), clear = (P, k, before) => {
       rounds.trunk(P, k, room);
-      for (const n of legs) rounds.along(n, P, k, .012, before, .25);
-      for (const n of arms) rounds.along(n, P, k, .021, before, .5);
+      for (const n of legs) rounds.along(n, P, k, .020, before, .25);
+      for (const n of arms) rounds.along(n, P, k, .028, before, 1);
       beside(P, k, before);
       if (sat < .5) return;
       const [a, b] = lap, x = P[k] - (a[0] + b[0]) / 2, y = P[k + 1] - (a[1] + b[1]) / 2, z = P[k + 2] - (a[2] + b[2]) / 2, dx = (a[3] + b[3]) / 2, dy = (a[4] + b[4]) / 2, dz = (a[5] + b[5]) / 2;
@@ -191,7 +217,7 @@ function* drape({ figure, own, main, trim, material }) {
       const deep = (x - t * dx) * g.x + (y - t * dy) * g.y + (z - t * dz) * g.z + .55 * rounds.rods[thighs[0]].rb;
       if (deep > 0) { P[k] -= deep * g.x; P[k + 1] -= deep * g.y; P[k + 2] -= deep * g.z; }
     };
-    sheet.settle(g, { clear, steps: 80, sweeps: 4, fall: .03 });
+    sheet.settle(g, { clear, often: 3, steps: 14, sweeps: 6, fall: .026 });
   }
   return yield* hungCloth({ figure, own, material, drafts, settle });
 }
