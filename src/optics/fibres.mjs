@@ -1,4 +1,5 @@
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, sin, cos, sqrt, abs, min, max } = Math;
@@ -17,7 +18,7 @@ export function hairMaterial(name, color) {
   const height = material.userData.viewport = { value: 1080 };
   material.onBeforeCompile = shader => {
     shader.uniforms.viewportHeight = height;
-    shader.vertexShader = 'attribute float strand; uniform float viewportHeight; varying float vCover;\n' + shader.vertexShader
+    shader.vertexShader = 'attribute float strand; uniform float viewportHeight; varying float vCover;\n' + edit('lashes', shader.vertexShader)
       .replace('#include <project_vertex>', `
         vec4 strandView = modelViewMatrix * vec4( transformed, 1.0 );
         float pixel = ( isPerspectiveMatrix( projectionMatrix ) ? - strandView.z : 1.0 ) / ( projectionMatrix[ 1 ][ 1 ] * viewportHeight );
@@ -25,7 +26,7 @@ export function hairMaterial(name, color) {
         vCover = strand / wide;
         transformed += objectNormal * ( wide - strand );
         #include <project_vertex>`);
-    shader.fragmentShader = 'varying float vCover;\n' + shader.fragmentShader
+    shader.fragmentShader = 'varying float vCover;\n' + edit('lashes', shader.fragmentShader)
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= vCover;');
   };
   material.customProgramCacheKey = () => 'human-strand';

@@ -7,6 +7,8 @@ import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
 import { meshSurface } from '../solvers/fluid-surface.mjs';
+import { plainFill } from '../shared/fill-light.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { abs, ceil, cos, exp, floor, hypot, log2, max, min, PI, sin, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -98,7 +100,7 @@ float torn() {
 // Clear liquid bends the light of what lies behind it, by its depth at that point. A drop is a strong lens. Drops finer than a
 // millimetre scatter so much of the light that they show as bright specks.
 const CLEAR = `vec3 lit = totalDiffuse;
-${ShaderChunk.transmission_fragment.replace('material.thickness = thickness;', 'material.thickness = vDeep;')}
+${edit('liquids', ShaderChunk.transmission_fragment).replace('material.thickness = thickness;', 'material.thickness = vDeep;')}
 `;
 function material(wet, clear = false, haze = false, dark = false) {
   const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: wet && !clear, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), through = clear && !haze;
@@ -108,9 +110,9 @@ function material(wet, clear = false, haze = false, dark = false) {
   own.onBeforeCompile = shader => {
     shader.uniforms.drift = drift;
     const own = wet ? ['attribute float shore; attribute vec3 inward; attribute vec4 stain;', 'varying float vShore; varying vec3 vInward; varying vec4 vStain;', 'vShore = shore; vStain = stain; vInward = normalMatrix * inward;'] : ['', '', ''];
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough, faint, deep;\nvarying float vRough, vFaint, vDeep;' + (haze ? 'varying vec3 vPlace;' : '') + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvFaint = faint;\nvDeep = deep;' + (haze ? 'vPlace = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;' : '') + own[2]);
+    shader.vertexShader = '' + edit('liquids', shader.vertexShader).replace('#include <common>', '#include <common>\nattribute float rough, faint, deep;\nvarying float vRough, vFaint, vDeep;' + (haze ? 'varying vec3 vPlace;' : '') + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvFaint = faint;\nvDeep = deep;' + (haze ? 'vPlace = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;' : '') + own[2]);
     // The film ends at a line between the corners of its triangles, as smooth as the picture is fine.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough, vFaint, vDeep;' + (haze ? HAZE : '') + own[1])
+    shader.fragmentShader = '' + edit('liquids', plainFill(shader.fragmentShader)).replace('#include <common>', '#include <common>\nvarying float vRough, vFaint, vDeep;' + (haze ? HAZE : '') + own[1])
       .replace('#include <roughnessmap_fragment>', (wet ? 'float line = max(fwidth(vShore), 1e-5), inside = smoothstep(-.5 * line, .5 * line, vShore);\nif (inside <= 0. && vStain.a < .004) discard;\n' : '') + 'float roughnessFactor = vRough;')
       // At the rim of a steep drop the smooth normal may point away from the eye, which would shine like a mirror.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (wet ? BEND : '') + 'vec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .3 - dot(normal, eye)));')

@@ -2,6 +2,7 @@
 // and close up a row of single hairs stands on it.
 import { Color } from 'three';
 import { finite } from './math.mjs';
+import { edit } from './shared/shader-edit.mjs';
 
 const range = [.4, 1.6];
 
@@ -24,7 +25,7 @@ export function paintBrows(material, { color, tint = color ?? new Color(0x39251d
   const curve = { value: 1 / density }, ink = { value: color ? 1 : 0 };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { browCurve: curve, browInk: ink, browTint: { value: tint }, browGrey: { value: .85 * grey } });
-    shader.fragmentShader = 'uniform float browCurve, browInk, browGrey;\nuniform vec3 browTint;\n' + shader.fragmentShader
+    shader.fragmentShader = 'uniform float browCurve, browInk, browGrey;\nuniform vec3 browTint;\n' + edit('brows', shader.fragmentShader)
       .replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );
   diffuseColor.rgb = mix( mix( diffuseColor.rgb, browTint, browInk ), vec3( .46, .44, .41 ), browGrey );`);

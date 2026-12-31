@@ -3,6 +3,7 @@
 // stone turns. The angles are those of a well-cut stone: 34.5 degrees above the girdle and
 // 41 below it. The stone has its girdle, of radius 1, at height 0 and looks along z.
 import { Matrix4, Vector4 } from 'three';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { atan, cos, PI, sin, tan } = Math;
 const plane = (azimuth, tilt, from, down) => new Vector4(sin(tilt) * cos(azimuth), sin(tilt) * sin(azimuth), down * cos(tilt), from);
@@ -80,10 +81,7 @@ vec3 stoneLight(vec3 gloss) {
 `;
 
 /** The source of a shader with `text` in place of a chunk. */
-export function insert(source, chunk, text) {
-  if (!source.includes(chunk)) throw new Error('The shader of a piercing does not fit this version of three.js: ' + chunk);
-  return source.replace(chunk, () => text);
-}
+export const insert = (source, chunk, text) => '' + edit('jewellery', source).replace(chunk, () => text);
 
 /** Let a material show the light in a stone. `frame` is where the stone is in the shape: its middle, axes and radius. */
 export function clearLight(material, frame) {

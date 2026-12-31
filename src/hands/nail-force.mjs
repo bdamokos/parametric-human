@@ -6,6 +6,7 @@
 // blood changes, so the pigment of the person stays as it is.
 import { ShaderChunk } from 'three';
 import { BLOOD } from '../skin/tone.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { max, min } = Math;
 const smooth = (a, b, x) => {
@@ -39,14 +40,14 @@ export function showForce(material, nails) {
     Object.assign(shader.uniforms, uniforms);
     // Both hands may share one picture, so the number of the nail goes along in
     // front of the point of its place on it, which lies between 0 and 1.
-    shader.vertexShader = shader.vertexShader.replace('void main() {', `uniform float nailJoint[${count}];\nvoid main() {`).replace('#include <uv_vertex>', `#include <uv_vertex>
+    shader.vertexShader = '' + edit('nails', shader.vertexShader).replace('void main() {', `uniform float nailJoint[${count}];\nvoid main() {`).replace('#include <uv_vertex>', `#include <uv_vertex>
 #ifdef USE_SKINNING
   for (int i = 1; i < ${count}; i++) if (abs(skinIndex.x - nailJoint[i]) < 0.5) vMapUv.x += float(i);
 #endif`);
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform vec4 nailBed[${count}]; uniform vec3 nailBlood[${count}];\nvoid main() {`).replace('#include <map_fragment>', `
+    shader.fragmentShader = '' + edit('nails', shader.fragmentShader).replace('void main() {', `uniform vec4 nailBed[${count}]; uniform vec3 nailBlood[${count}];\nvoid main() {`).replace('#include <map_fragment>', `
 float nailNumber = floor(vMapUv.x);
 vec2 nailUv = vec2(vMapUv.x - nailNumber, vMapUv.y);
-${ShaderChunk.map_fragment.replaceAll('vMapUv', 'nailUv')}
+${edit('nails', ShaderChunk.map_fragment).replace(/vMapUv/g, 'nailUv')}
 {
   vec3 felt = nailBlood[int(nailNumber)];
   if (felt.x + felt.z > 0.0) {

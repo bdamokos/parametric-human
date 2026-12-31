@@ -9,6 +9,7 @@ import { readBraces } from './braces/options.mjs';
 import { readCrowns } from './dentition/crowns.mjs';
 import { dressEvenGums } from './dentition/dress.mjs';
 import { fitted } from './fitted.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 /** Stages of life whose detailed teeth braces fit. */
 export const BRACES_STAGES = Object.freeze(['adult']);
@@ -39,7 +40,7 @@ const MIRROR = `#include <lights_fragment_maps>
     float front = 0.62 * smoothstep(-0.22, 0.02, way.y) + 0.42 * smoothstep(-0.30, -0.42, way.y) * smoothstep(-0.78, -0.6, way.y);
     vec3 seen = vec3(0.05) + front + 2.6 * window + 1.1 * lamp * (1.0 - window);
     seen = mix(seen, vec3(0.16, 0.055, 0.045), smoothstep(0.78, 0.97, abs(way.y)));
-    float level = dot(iblIrradiance, vec3(0.333)) * RECIPROCAL_PI;
+    float level = dot(getIBLIrradiance(geometryNormal), vec3(0.333)) * RECIPROCAL_PI;
     radiance = mix(level * seen, radiance * seen, 0.3);
   }
   #endif
@@ -63,7 +64,7 @@ const EDGES = `
 function shadeParts(material, name) {
   const metal = name === 'metal', facing = name === 'glass' ? '#include <emissivemap_fragment>' + EDGES + FACING.replace('#include <emissivemap_fragment>', '') : FACING;
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = metal ? shader.fragmentShader.replace('#include <lights_fragment_maps>', MIRROR) : shader.fragmentShader.replace('#include <emissivemap_fragment>', facing);
+    shader.fragmentShader = metal ? '' + edit('braces', shader.fragmentShader).replace('#include <lights_fragment_maps>', MIRROR) : '' + edit('braces', shader.fragmentShader).replace('#include <emissivemap_fragment>', facing);
   };
   material.customProgramCacheKey = () => 'braces ' + (metal || name === 'glass' ? name : 'plain');
 }

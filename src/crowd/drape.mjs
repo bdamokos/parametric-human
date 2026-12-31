@@ -3,6 +3,7 @@
 // sends none: only how much of each movement a picture shows.
 import { DataTexture, MeshDepthMaterial, MeshDistanceMaterial, RGBAIntegerFormat, ShortType } from 'three';
 import { unpackRest, worn } from './cloth.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const wide = 2048;
 // Clips and movements that one picture can add up.
@@ -46,7 +47,7 @@ function patch(material, uniforms) {
   material.onBeforeCompile = (shader, renderer) => {
     onBeforeCompile.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = head + shader.vertexShader.replace('void main() {', 'void main() {\n  clothHangs();')
+    shader.vertexShader = head + edit('the clothes of a crowd', shader.vertexShader).replace('void main() {', 'void main() {\n  clothHangs();')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = clothNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = clothPlace;');
   };

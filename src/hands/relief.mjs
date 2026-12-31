@@ -11,6 +11,7 @@ import { ATTRIBUTES, handReader, skinFields } from '../skin/fields.mjs';
 import { createHandOcclusion } from './occlusion.mjs';
 import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 import { outline } from './nails.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -598,8 +599,8 @@ export function* installHandRelief(figure) {
     before.call(material, shader, renderer);
     const together = shader.vertexShader.includes('vSkinSite'), way = together ? shared : own;
     Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height }, handSpan: { value: span }, handFrames: { value: sheets } });
-    shader.vertexShader = vertexHead(way) + shader.vertexShader.replace('#include <skinning_vertex>', vertexBody(way, handReader(together)) + '#include <skinning_vertex>');
-    shader.fragmentShader = shader.fragmentShader
+    shader.vertexShader = vertexHead(way) + edit('hands', shader.vertexShader).replace('#include <skinning_vertex>', vertexBody(way, handReader(together)) + '#include <skinning_vertex>');
+    shader.fragmentShader = '' + edit('hands', shader.fragmentShader)
       .replace('void main() {', fragmentHead + way.fragment + 'void main() {')
       .replace('#include <map_fragment>', '#include <map_fragment>' + fragmentColour)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + fragmentNormal);

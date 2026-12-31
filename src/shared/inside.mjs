@@ -5,6 +5,7 @@
 // every step. `centroid` asks for a point inside instead. Three.js writes
 // `varying` in all of its shaders, so it is enough to say what that means.
 import { isNamesake } from '../attach.mjs';
+import { plainFill } from './fill-light.mjs';
 
 const seen = new WeakSet();
 
@@ -18,7 +19,7 @@ export function lightInside(material) {
   material.onBeforeCompile = (shader, renderer) => {
     onBeforeCompile.call(material, shader, renderer);
     shader.vertexShader = '#undef varying\n#define varying centroid out\n' + shader.vertexShader;
-    shader.fragmentShader = '#undef varying\n#define varying centroid in\n' + shader.fragmentShader;
+    shader.fragmentShader = '#undef varying\n#define varying centroid in\n' + (material.isMeshStandardMaterial ? plainFill(shader.fragmentShader) : shader.fragmentShader);
   };
   material.customProgramCacheKey = () => key.call(material) + ' inside';
   return material;

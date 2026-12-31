@@ -1,6 +1,7 @@
 import { Vector2, Vector3 } from 'three';
 import { finite } from '../../math.mjs';
 import { layEye, liveEyes } from './layer.mjs';
+import { edit } from '../../shared/shader-edit.mjs';
 
 const { exp, max, min } = Math;
 
@@ -72,8 +73,8 @@ function redRims(figure, value, dull) {
     plain.call(material, shader, renderer);
     shader.uniforms.eyeRed = value;
     shader.uniforms.eyeDull = dull;
-    shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vEyeSide;\nvoid main() {\nvEyeSide = position.x;');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nuniform vec3 eyeDull;\nvoid main() {')
+    shader.vertexShader = '' + edit('red eyes', shader.vertexShader).replace('void main() {', 'varying float vEyeSide;\nvoid main() {\nvEyeSide = position.x;');
+    shader.fragmentShader = '' + edit('red eyes', shader.fragmentShader).replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nuniform vec3 eyeDull;\nvoid main() {')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * ( vec3( 0.0, 0.66, 0.58 ) + 0.6 * eyeDull ) );');
   };
   material.customProgramCacheKey = () => 'human-waterline+red';

@@ -1,6 +1,7 @@
 import { DynamicDrawUsage, MathUtils, MeshPhysicalMaterial, Vector3 } from 'three';
 import { finite } from '../math.mjs';
 import { createSurfaceReader } from '../shared/worn-surface.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 export function legwearMaterial(id, options, defaults) {
   const denier = options.denier === undefined ? defaults.denier : finite(options.denier, 'legwear.denier');
@@ -19,7 +20,7 @@ export function legwearMaterial(id, options, defaults) {
   material.userData.hosieryCosineFloor = cosineFloor;
   material.onBeforeCompile = shader => {
     const varyings = 'varying vec3 vKnitRest;\nvarying vec2 vKnitRadial;\n';
-    shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader = varyings + edit('legwear', shader.vertexShader).replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vKnitRest = position;
       vKnitRadial = uv;
@@ -27,7 +28,7 @@ export function legwearMaterial(id, options, defaults) {
     // The waves live in the resting cloth and stretch along with it. Fade
     // unresolved yarn instead of drawing moiré when the legs are far away.
     shader.fragmentShader = varyings + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+    shader.fragmentShader = '' + edit('legwear', shader.fragmentShader).replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
       vec3 knitAt = vKnitRest;
       float phase = atan(vKnitRadial.y, vKnitRadial.x);

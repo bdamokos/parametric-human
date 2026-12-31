@@ -8,12 +8,9 @@
 // has the same shaders as before.
 import { NormalBlending, ShaderChunk } from 'three';
 import { GRAIN, PATCHES, RELIEF } from '../skin/patterns.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
-// Where the shader of three.js or of this library has changed, say so.
-const swap = (source, from, to) => {
-  if (!(from instanceof RegExp ? source.search(from) >= 0 : source.includes(from))) throw new Error('The studio does not fit this shader: ' + from);
-  return source.replace(from, typeof to === 'string' ? () => to : to);
-};
+const swap = (source, from, to) => '' + edit('the studio', source).replace(from, typeof to === 'string' ? () => to : to);
 
 // A picture magnified by the graphics card shows its texels as diamonds. Four
 // reads between them give a cubic B-spline, which has no edges at all.
@@ -119,7 +116,7 @@ export function studioSkin(shader, uniforms) {
   text = swap(text, 'void main() {', through + 'void main() {');
   if (text.includes('#include <lights_fragment_begin>')) text = swap(text, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin);
   for (const name of ['lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
-  text = swap(text, /texture2D\( dfgLUT, (vec2\( [^;]+ \)) \)\.rg;/g, (_, at) => `studioDfg( ${at} );`);
+  text = swap(text, /texture(?:2D|Lod)\( dfgLUT, (vec2\( [^;]+? \))(?:, 0\.0)? \)\.rg;/g, (_, at) => `studioDfg( ${at} );`);
   text = swap(text, /textureLod\( envMap, envMapRotation \* (\w+), (ENVMAP_MAX_LOD|roughnessToMip\( roughness \)) \)/g, (_, way, mip) => `vec4( studioRoom( ${way}, ${mip === 'ENVMAP_MAX_LOD' ? '1.0' : 'roughness'} ), 1.0 )`);
   text = swap(text, /(getDirectionalLightInfo[^]*?)(RE_Direct\()/, (_, info, call) => info + 'studioBehind( directLight, geometryPosition, geometryNormal, diffuseColor.rgb, reflectedLight );\n\t\t' + call);
   text = swap(text, '#include <opaque_fragment>', `#include <opaque_fragment>

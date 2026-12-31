@@ -3,6 +3,7 @@
 // what does not, and lies as a film on skin. Hair darkens and clumps. The
 // shaders gain uniforms and one varying, no attributes and no textures.
 import { Vector3, Vector4 } from 'three';
+import { edit } from '../shared/shader-edit.mjs';
 
 // Cloth that sheds water. Everything else that is woven or knitted soaks it up.
 const SHEDS = new Set(['nylon', 'leather', 'calfskin']);
@@ -214,23 +215,23 @@ const kindOf = material => {
 
 function patch(shader, kind, uniforms) {
   Object.assign(shader.uniforms, uniforms);
-  shader.vertexShader = shader.vertexShader.replace('void main() {', `varying vec3 vWetPlace;\n${kind === 'hair' ? 'uniform float wetAmount;\n' : ''}void main() {\n  vWetPlace = position;`);
+  shader.vertexShader = '' + edit('rain', shader.vertexShader).replace('void main() {', `varying vec3 vWetPlace;\n${kind === 'hair' ? 'uniform float wetAmount;\n' : ''}void main() {\n  vWetPlace = position;`);
   let own = pars;
   if (kind === 'hair') {
     // Wet strands cling: every lock draws in to its middle, and the hair on the
     // head sinks by up to two fifths of its height.
-    shader.vertexShader = shader.vertexShader
+    if (shader.vertexShader.includes('hairMove')) shader.vertexShader = '' + edit('wet hair', shader.vertexShader)
       .replace('transformed = hairMoved( transformed, hairMiddle );', 'transformed = hairMoved( mix( transformed, hairMiddle, .7 * wetAmount ), hairMiddle );')
       .replace('float hairNear( vec3 world', 'uniform float wetAmount;\nfloat hairNear( vec3 world')
       .replace('    world += u - out_ * min( 0.0, dot( u, out_ ) );', '    world += u - out_ * min( 0.0, dot( u, out_ ) ) - out_ * ( .016 * wetAmount * min( 1.0, hairMove.y ) * hairSize );');
     if (shader.vertexShader.split('uniform float wetAmount;').length > 2) shader.vertexShader = shader.vertexShader.replace('varying vec3 vWetPlace;\nuniform float wetAmount;\n', 'varying vec3 vWetPlace;\n');
     shader.uniforms.hairWidthDry = shader.uniforms.hairWidth;
-    shader.fragmentShader = shader.fragmentShader.replace('uniform float hairWidth,', 'float hairWidth;\n      uniform float hairWidthDry,');
+    shader.fragmentShader = '' + edit('wet hair', shader.fragmentShader).replace('uniform float hairWidth,', 'float hairWidth;\n      uniform float hairWidthDry,');
   }
   // What sweat has wetted already gets no darker in the rain, whichever came first.
   if (kind === 'cloth') own += '#ifdef CLOTH_SWEAT\n#define WET_DRY ( 1.0 - wetNow )\n#else\n#define WET_DRY 1.0\n#endif\n';
   if (kind === 'skin') own += `#define WET_BEADS ${/\bfloat [^;]*\bdropCover\b/.test(shader.fragmentShader) ? 'dropCover' : '0.0'}\n`;
-  shader.fragmentShader = shader.fragmentShader
+  shader.fragmentShader = '' + edit('rain', shader.fragmentShader)
     .replace('void main() {', own + 'void main() {')
     .replace('#include <lights_physical_fragment>', `${looks[kind]}
   #include <lights_physical_fragment>
@@ -238,7 +239,7 @@ function patch(shader, kind, uniforms) {
     material.sheenColor *= 1.0 - .8 * ${kind === 'cloth' ? 'wetIn' : 'wetHere'};
   #endif`);
   // The lights come after all that other layers say about the material.
-  if (kind === 'skin') shader.fragmentShader = shader.fragmentShader.replace('uniform vec4 wetCanopy;', 'uniform vec4 wetCanopy;\nuniform vec3 wetArm, wetFore, wetShoulder, wetElbow;\nuniform vec4 wetHangs;').replace(/#include <lights_fragment_begin>|vec3 geometryPosition = - ?vViewPosition;/, lights => drops + lights);
+  if (kind === 'skin') shader.fragmentShader = '' + edit('rain', shader.fragmentShader).replace('uniform vec4 wetCanopy;', 'uniform vec4 wetCanopy;\nuniform vec3 wetArm, wetFore, wetShoulder, wetElbow;\nuniform vec4 wetHangs;').replace(/#include <lights_fragment_begin>|vec3 geometryPosition = - ?vViewPosition;/, lights => drops + lights);
 }
 
 // How the left arm of the resting body lies, in the space of its vertices: the ways from the shoulder to the elbow and on to the knuckles.

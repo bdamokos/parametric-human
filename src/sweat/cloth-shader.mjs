@@ -6,6 +6,7 @@
 // more of each colour. Water between the fibres also lets light in deeper, which
 // darkens cloth further. That share differs from cloth to cloth. What the surface of
 // the water itself reflects, 2 %, is left to the highlights.
+import { edit } from '../shared/shader-edit.mjs';
 
 const head = `
 #define WET_ZONES 10
@@ -149,8 +150,7 @@ material.specularF90 = mix(material.specularF90, max(material.specularF90, 0.4),
 
 const after = (text, chunk, more) => {
   const line = '#include <' + chunk + '>';
-  if (!text.includes(line)) throw new Error('No ' + chunk + ' in the shader of the cloth');
-  return text.replace(line, line + '\n' + more);
+  return '' + edit('damp clothes', text).replace(line, line + '\n' + more);
 };
 
 /** Add wet patches to the shader of a cloth material. */
