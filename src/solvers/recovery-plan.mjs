@@ -35,7 +35,7 @@ const STEP = { quick: 2.6, fast: 5.2, climb: .42, left: .07, long: 1.13, beside:
 // What each step gives back of the way that the walk has been moved, ahead and
 // across: a share of it, in metres within these. The strides of a run are too long to make up any way ahead, and quick, so
 // that each one gives back as little as it can.
-const BACK = { share: .25, along: .03, across: .04, most: .09 };
+const BACK = { share: .25, along: .03, across: .04, most: .115 };
 // A toe that catches is held for so long, up to the `usual` speed of a walk. In the first part of the swing the foot
 // then goes over the thing, later it comes down before it.
 const TRIP = { held: .09, usual: 1.7, clear: .16, past: .12, spin: 1.5, short: .4, lift: .13, after: .11 };
@@ -565,6 +565,8 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     if (now.t >= now.blind && now.blind !== heard) { heard = now.blind; follow(seek(rules())); }
     else if (chase && !dues[now.k] && step) follow(seek(rules()));
     else if (chase && now.t - thought > .06 && dues[now.k]?.land - now.t > .12) { const all = dues[now.k].land - now.t, from = step.land - now.clock; follow(seek({ ...rules(), times: (walk.runs ? RUN.again : [.85, 1, 1.18]).map(x => x * all / from) })); }
+    // On an uneven floor the balance can go once more on the way back into the walk.
+    else if (!chase && frightened && alarm > .5 && now.t > now.blind && now.t - thought > .1) { thought = now.t; follow(seek(rules())); }
     if (step && now.clock >= step.lift && (!air || air.k !== now.k)) { air = null; if (dues[now.k]) land(now.k); else send(now.k); air ??= still(now, step, now.k); }
     else if (!chase && air && now.t > now.blind && now.t - air.from > .06 && air.at - now.t > .12) send(now.k);
     const lacks = advance(now);
@@ -579,9 +581,9 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
         now.k = air.k + 1; now.down = now.t; now.home = now.k < steps.length ? air.home : mid(now.feet.left, now.feet.right, .5); air = null;
         if (chase) {
           // The balance is back when the body comes to rest over the foot that has landed, and the other one is there too.
-          const { speed, yaw } = nominal(now.clock), { ahead, left } = axes(yaw), rest = falls(now, speed).map((x, i) => x - now.feet[side][i]);
+          const { speed, yaw } = nominal(now.clock), { ahead, left } = axes(yaw), rest = falls(now, speed).map((x, i) => x - now.feet[side][i]), near = alarm < .15 ? 2 : 1;
           dues.length = now.k;
-          if (Math.hypot(...XZ.map(i => now.feet.left[i] - now.feet.right[i])) < .16 && Math.abs(dot(rest, ahead)) < CALM.ahead && Math.abs(dot(rest, left)) < CALM.across && !pushes.some(p => p.till > now.t)) { chase = false; now.calm = Math.max(now.calm, now.t + .5); } else follow(seek(rules()));
+          if (Math.hypot(...XZ.map(i => now.feet.left[i] - now.feet.right[i])) < .16 && Math.abs(dot(rest, ahead)) < near * CALM.ahead && Math.abs(dot(rest, left)) < near * CALM.across && !pushes.some(p => p.till > now.t)) { chase = false; now.calm = Math.max(now.calm, now.t + .5); } else follow(seek(rules()));
         }
       }
     }
@@ -688,7 +690,7 @@ function readBody({ body, duration }) {
 function goRound(out, walk, standing, began) {
   const { steps, foot } = walk;
   const flights = steps.map(({ side, lift, land, yaw }) => ({ side, yaw, from: Math.max(began, out.clock.findIndex(c => c > lift)), till: out.clock.findIndex(c => c >= land) }));
-  for (const { side, from, till, yaw } of [...flights, ...standing]) {
+  for (const [k, { side, from, till, yaw }] of [...flights, ...standing].entries()) {
     const n = till - from - 2, own = out[side], stands = out[other(side)];
     if (till < 0 || n < 6 || !XZ.some(i => { const key = 'xz'[i]; return Math.abs(own[key][till] - stands[key][till]) + Math.abs(own[key][from] - stands[key][from]) > .01; })) continue;
     const sign = side === 'left' ? 1 : -1, ahead = [-Math.sin(yaw), Math.cos(yaw)], left = [Math.cos(yaw), Math.sin(yaw)], way = [];
@@ -696,7 +698,7 @@ function goRound(out, walk, standing, began) {
       const j = from + 1 + i, a = foot(side, out.clock[j]), b = foot(other(side), out.clock[j]), x = a.x + own.x[j] - b.x - stands.x[j], z = a.z + own.z[j] - b.z - stands.z[j];
       way.push([sign * (x * left[0] + z * left[1]), x * ahead[0] + z * ahead[1], Math.cos(a.pitch), walk.runs ? smooth((Math.abs(a.y - b.y) - .03) / .08) : 0, walk.runs ? Math.cos(b.pitch) : 1]);
     }
-    const by = round(way, walk.runs);
+    const by = round(way, walk.runs, k >= flights.length);
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
     // The foot comes up a little for it.
     if (by) for (let i = 0; i < n; i++) own.up[from + 1 + i] += ROUND.lift * Math.max(0, by[0][i]);
@@ -706,15 +708,15 @@ function goRound(out, walk, standing, began) {
 // How far a way [across, along] past a shoe has to move at each moment to keep
 // clear of it, with as little haste as possible. A shoe goes from
 // `heel` behind the ankle to `toe` ahead of it, less when it is tipped up. A runner's foot goes by over the shoe and has only
-// the `leg` to pass. Where a foot stands is good enough, and it gets clear from there by `opens` metres a second.
+// the `leg` to pass. Where a foot of somebody who waits has `stood` is good enough, and any foot gets clear from there by `opens` metres a second.
 const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: 40, tether: .002, own: .3, opens: 2.5, lift: .25, tries: 40 };
-function round(way, runs) {
-  const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND, beside = Math.min(ROUND.clear, ...[way[1][0], way[n + 2][0]].filter(x => x > .09).map(x => x - .003));
+function round(way, runs, stood) {
+  const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND, beside = Math.min(ROUND.clear, ...!stood ? [] : [way[1][0], way[n + 2][0]].filter(x => x > .09).map(x => x - .003));
   // The way out for a foot at [x, z], and how far that is.
   const out = (i, x, z) => {
-    const ahead = Math.sign(z) || 1, [, , level, high, lies] = way[i], clear = mix(beside + ROUND.shin * smooth(-x / .06), ROUND.over, runs ? 1 : high), shoe = z > 0 ? mix(toe * lies, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
+    const ahead = Math.sign(z) || 1, [, , level, high, lies] = way[i], side = mix(beside, ROUND.over, runs ? 1 : high), clear = side + (runs ? 0 : (1 - high) * ROUND.shin * smooth(-x / .06)), shoe = z > 0 ? mix(toe * lies, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
     if (past <= 0 ? x >= clear : past >= clear || x > 0 && far >= clear) return null;
-    const need = past <= 0 ? [clear - x, 0] : x <= 0 ? clear - x < clear - past ? [clear - x, 0] : [0, ahead * (clear - past)] : [x * (clear / far - 1), ahead * past * (clear / far - 1)];
+    const need = past <= 0 ? [side - x, 0] : x <= 0 ? side - x < clear - past ? [side - x, 0] : [0, ahead * (clear - past)] : [x * (clear / far - 1), ahead * past * (clear / far - 1)];
     return { need, deep: Math.hypot(...need) };
   };
   const [first, last] = [1, n + 2].map(i => out(i, way[i][0], way[i][1])?.deep ?? 0), step = ROUND.opens / HZ;
