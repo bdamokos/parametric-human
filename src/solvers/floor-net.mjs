@@ -30,6 +30,8 @@ const LAID = .03, TENT = .12;
 const THROUGH = .03;
 // How near two layers of one net press each other flat.
 const LAYERS = .045;
+// How far a net keeps off the edges of a seat for the folds of what lies under it.
+const STACK = .014;
 // How often folds are ironed out that lie under another net.
 const IRON = 8;
 // How often cloth that cuts a corner is taken out of a leg.
@@ -250,7 +252,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       if (a >= 0 && b >= 0) all[level] = max(all[level] ?? 1, ceil((AROUND / 2 - abs(abs(a - b) - AROUND / 2)) / 2));
     }
     return all;
-  }, []), aside = new Float32Array(4 * count), squeezed = new Uint8Array(count), other = [0, 0, 0];
+  }, []), aside = new Float32Array(4 * count), squeezed = new Uint8Array(count), lain = new Float32Array(count), other = [0, 0, 0];
   // In the fold between trunk and thigh the waist holds the cloth, not the leg.
   const free = Float32Array.from({ length: rows + 1 }, (_, j) => .08 + .92 * ease(top + j * high, sewnTo + .015, sewnTo + .165));
 
@@ -302,10 +304,11 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       posed.fit(nodes, 4);
       smooth(min(rows - 1, floor((under - top) / high)), j => ease(under - top - j * high, .03, .09), 0);
     }
-    if (chair) layered();
+    if (chair) { folded.set(tightness); layered(); }
   }
   // On a seat cloth comes to lie on itself. Its pleats are pressed flat between two such
   // layers, or one would show through the other.
+  const folded = new Float32Array(count);
   function layered() {
     const { out, of } = posed, cells = new Map(), key = (x, y, z) => (floor(x / LAYERS) * 4001 + floor(y / LAYERS)) * 4001 + floor(z / LAYERS);
     posed.fit(nodes, 4);
@@ -398,7 +401,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   }
 
   const cloths = {
-    ...core, below, riders, nodes, tightness, above, end: Uint8Array.from({ length: count }, (_, n) => { const j = floor(n / AROUND); return j === rows || parted(n % AROUND, 1, j) || parted(n % AROUND, -1, j) ? 1 : 0; }),
+    ...core, below, riders, nodes, tightness, folded, above, end: Uint8Array.from({ length: count }, (_, n) => { const j = floor(n / AROUND); return j === rows || parted(n % AROUND, 1, j) || parted(n % AROUND, -1, j) ? 1 : 0; }),
     meshes: new Set(riders.map(({ mesh }) => mesh)),
     // What of a mesh the net moves.
     moves: mesh => { const { ids, own } = riders.find(rider => rider.mesh === mesh); return new Set(ids.filter((_, n) => own[n])); },
@@ -485,10 +488,12 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
             nodes[k] += out * x; nodes[k + 1] += out * y; nodes[k + 2] += out * z;
           }
         }
+        lain[n] = 0;
         for (const [b, { inner }] of beneath.entries()) {
           const m = seek(inner, inner.nodes, 4, nodes[k], nodes[k + 1], nodes[k + 2], homes[b][n], true), on = outOf(inner, inner.nodes, 4, m, nodes[k], nodes[k + 1], nodes[k + 2]);
           if (!on) continue;
           over[b].covers[m] = n;
+          if (chair) lain[n] = max(lain[n], (1 - ease(on.beside, .3 * OFF * OFF, OFF * OFF)) * (1 - ease(on.off, .03, .06)));
           let depth = BETWEEN + inner.proud[m] * proudAt(inner.nodes[4 * m + 3]) * (1 - .85 * inner.tightness[m]) + .4 * deep[n] - on.off;
           // Of a net in folds on a seat another layer may be nearest at the next moment.
           if (depth > 0 && chair) depth *= (1 - ease(depth, .012, .035)) * (1 - ease(on.beside, .3 * OFF * OFF, OFF * OFF));
@@ -535,7 +540,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
             }
           }
           // Nor does the surface cut the edges of the seat.
-          const on = !moved && chair?.against(point[0], point[1], point[2], OVER + .25 * deep[n]);
+          const on = !moved && chair?.against(point[0], point[1], point[2], OVER + .25 * deep[n] + STACK * lain[n]);
           if (on) for (let m = -reach; m <= reach; m++) {
             const k = 4 * (j * AROUND + wrap(i + m));
             if (on.depth > aside[k + 3]) { aside[k] = on.depth * on.x; aside[k + 1] = on.depth * on.y; aside[k + 2] = on.depth * on.z; aside[k + 3] = on.depth; }
@@ -596,11 +601,11 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       let m = -1;
       for (const own of [a, b, c, d]) if (covers[own] >= 0) m = covers[own];
       if (m < 0) continue;
-      const { nodes: q, posed, deep, tightness, end } = net;
+      const { nodes: q, posed, deep, tightness, folded, end } = net;
       m = seek(net, q, 4, point[0], point[1], point[2], m, false);
       const [x, y, z, nx, ny, nz] = posed.near(posed.of(m), point), X = point[0] - x, Y = point[1] - y, Z = point[2] - z, off = X * nx + Y * ny + Z * nz, beside = sqrt(max(0, X * X + Y * Y + Z * Z - off * off));
       // Where that cloth is folded back on itself, only the layers that lie the same way count.
-      if (nx * at[9] + ny * at[10] + nz * at[11] < -.3 && !(chair && tightness[m] < .3)) continue;
+      if (nx * at[9] + ny * at[10] + nz * at[11] < -.3 && !(chair && folded[m] < .3)) continue;
       const by = off + BETWEEN + deep[m] * deepAt(q[4 * m + 3]) * (1 - .85 * tightness[m]);
       if (by <= 0 || off > (chair ? 1.7 : 1) * THROUGH) continue;
       // Right beside its hem or a vent the cloth comes up again.
@@ -669,7 +674,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         [x, y, z] = point;
       }
       if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
-      const onSeat = chair?.against(x, y, z, .007);
+      const onSeat = chair?.against(x, y, z, .007 + (below.length ? .004 * max(lain[a_], lain[b_], lain[c_], lain[d_]) : 0));
       if (onSeat) { const by = onSeat.depth - .0035 * onSeat.depth / (onSeat.depth + .0035); x += by * onSeat.x; y += by * onSeat.y; z += by * onSeat.z; }
       let m0 = 0, m1 = 0, m2 = 0, m4 = 0, m5 = 0, m6 = 0, m8 = 0, m9 = 0, ma = 0, mc = 0, md = 0, me = 0;
       const id = ids[n];
