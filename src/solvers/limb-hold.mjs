@@ -54,7 +54,7 @@ export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, mos
   const solid = (p, normal) => {
     out.copy(p).sub(start);
     const along = out.dot(way), x = out.dot(u), y = out.dot(v), r = Math.hypot(x, y) || 1e-6, angle = Math.atan2(y, x), edge = read(along, angle);
-    out.copy(u).multiplyScalar(x / r).addScaledVector(v, y / r); if (r > edge + .05) { normal.copy(out); return r - edge; }
+    out.copy(u).multiplyScalar(x / r).addScaledVector(v, y / r); if (r > edge + .012) { normal.copy(out); return r - edge; }
     side.copy(u).multiplyScalar(-y / r).addScaledVector(v, x / r);
     normal.copy(out).addScaledVector(side, -(read(along, angle + .09) - read(along, angle - .09)) / (.18 * Math.max(edge, .02))).addScaledVector(way, -(read(along + .008, angle) - read(along - .008, angle)) / .016);
     const steep = normal.length();
