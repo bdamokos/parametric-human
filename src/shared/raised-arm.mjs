@@ -25,7 +25,7 @@ export function raiseArms({ skeleton }, meshes) {
 
 // Close cloth moves as the very skin under it does. Loose cloth takes the mean move
 // of the skin round it, over a wider patch the farther it hangs.
-const REACH = .06, CELL = .03, SPREAD = .012, LOOSE = [.012, .028];
+const REACH = .06, CELL = .03, SPREAD = .03, LOOSE = [.006, .02];
 
 /** Hand the targets of the skin on to the clothes over it, in the resting pose. */
 export function* raiseClothes(skin, clothes, own) {
