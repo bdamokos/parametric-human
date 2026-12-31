@@ -1,7 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { isFitted } from './cut.mjs';
-import { FOREARM_STATIONS, forearmTwists } from '../shared/forearm-twist.mjs';
+import { clothTurn, forearmTwists } from '../shared/forearm-twist.mjs';
 import { shaftRoll } from '../shared/arm-shaft.mjs';
 import { armTest, castWrists } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
@@ -246,12 +246,7 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const upperTwist = twist01 < 0 ? shoulder : twist01, lowerTwist = twist02 < 0 ? shoulder : twist02;
   const line = measure(figure, body, arm, end);
   const twists = forearmTwists(side).map(name => figure.skeleton.bones.indexOf(figure.bones[name]));
-  // The sleeve turns with the skin in it, by the same stations.
-  const fore = (t, w) => {
-    if (twists[0] < 0) return [[lower, w]];
-    const s = MathUtils.clamp(t / arm.length / FOREARM_STATIONS[1], 0, 2), k = min(1, Math.floor(s));
-    return [[twists[k], w * (1 - s + k)], [twists[k + 1], w * (s - k)]];
-  };
+  const fore = (t, w) => twists[0] < 0 ? [[lower, w]] : clothTurn(t / arm.length).map((share, k) => [twists[k], w * share]);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
   // Soft knits turn more gradually. Heavy wool and batting also need more
   // length inside the elbow.
