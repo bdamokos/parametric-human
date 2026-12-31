@@ -241,7 +241,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
     const name = mesh.material?.name ?? '';
     if (!mesh.isMesh || mesh.userData.hair) continue;
     const wrap = WRAPS.test(name);
-    if (!wrap && name !== SKIN && !name.startsWith('Garment_')) continue;
+    if (!wrap && name !== SKIN && !name.startsWith('Garment_') && !mesh.userData.overClothes) continue;
     if (BAG.test(name)) {
       bags.push(mesh);
       continue;
