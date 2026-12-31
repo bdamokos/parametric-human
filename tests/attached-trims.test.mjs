@@ -192,6 +192,20 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
     assert.ok(sitting > .95 * standing, `the fronts are ${(1000 * sitting).toFixed()} mm apart on a chair and ${(1000 * standing).toFixed()} mm standing`);
   });
 
+  // The tails took their height from the closed coat as soon as a hip moved. Those of an open
+  // one hang up to 3 cm lower and jumped there with the first step.
+  if (/^(peacoat|cardigan).*open$/.test(outfit)) test(`${name} ${outfit}: the tails do not jump with the first step`, async () => {
+    const figure = await dressed(), { joints } = poses['arms down'];
+    figure.setPose({ joints });
+    const before = clothes(figure).map(posed);
+    figure.setPose({ joints: { ...joints, hip_l: { raise: .05 } } });
+    clothes(figure).map(posed).forEach((now, m) => {
+      let most = 0;
+      for (const i of new Set(clothes(figure)[m].geometry.index.array)) most = Math.max(most, Math.hypot(...[0, 1, 2].map(c => now[3 * i + c] - before[m][3 * i + c])));
+      assert.ok(most < .002, `a stitch goes ${(1000 * most).toFixed(1)} mm for a twentieth of a degree`);
+    });
+  });
+
   // The band of the chest ended a centimetre or two beside that of the skirt. On a full
   // body it ended as far in front of it, and that of the skirt flared and folded over.
   if (outfit.startsWith('cardigan')) for (const weight of name === 'synthetic' ? [0] : [0, -.6, .9]) test(`${name} ${outfit}: the bands of the chest and of the skirt meet at the waist, at a weight of ${weight}`, async () => {

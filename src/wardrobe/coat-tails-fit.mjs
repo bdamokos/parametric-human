@@ -235,7 +235,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       const climb = abs(s) * follow * rising;
       const dy = ((1 - c) * h + climb) * (1 - seat);
       const wrap = seat * (1 - lap);
-      const y = belt - d + dy;
+      const y = base[k + 1] + dy;
       const hem = max(0, belt - .199 - y);
       const spread = sin(open) * flare * (1 - .85 * seat);
       // A swinging thigh lifts the bellows pocket under the side
