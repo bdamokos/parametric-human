@@ -10,6 +10,7 @@ import { evaluateBoxLift, planBoxLift } from 'parametric-human/solvers/box-lift'
 import { createCasePull } from 'parametric-human/solvers/case-pull';
 import { evaluateDoorForce, planDoorForce, sampleDoorForce } from 'parametric-human/solvers/door-force';
 import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
+import { frameOf, leafIn } from '../src/shared/door-geometry.mjs';
 import { createLeashWalk } from 'parametric-human/solvers/leash-walk';
 import { places, posing, smooth, walking } from './support/continuity.mjs';
 
@@ -98,6 +99,17 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       assert.ok(load.peak > 50 && load.peak < 250, `${opens}: ${load.peak.toFixed(0)} N`);
       // The closer still has to be held while the hands change over.
       if (opens === 'push') for (const time of times(e.swap, e.onLeaf + .1, 5)) assert.ok(sampleDoorForce(load, time).normal > 15, 'nobody holds the door at ' + time.toFixed(2));
+      // A face or fingers that go through the leaf, which the person leans towards. A few millimetres are the give of the skin.
+      if (opens === 'push') for (const time of times(e.unlatch, e.release, 12)) {
+        const { angle } = show(s => evaluateDoorForce(human, load, s))(time), inward = frameOf(plan.spec).multiply(leafIn(plan.spec, angle)).invert(), p = new Vector3();
+        let deepest = 0, where;
+        for (const mesh of human.lod[0]) if (mesh.visible && mesh.isSkinnedMesh) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
+          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(inward);
+          const depth = Math.min(p.z + plan.spec.thickness / 2, .3 - p.z), along = p.x * (plan.spec.hingeSide === 'left' ? -1 : 1);
+          if (along > .005 && along < plan.spec.width - .005 && depth > deepest) { deepest = depth; where = mesh.material.name; }
+        }
+        assert.ok(deepest < .008, `push: ${where} is ${(1e3 * deepest).toFixed(0)} mm inside the door at ${time.toFixed(2)}`);
+      }
       let kept;
       for (const time of times(e.open, opens === 'push' ? e.onLeaf : e.release - .1, 9)) {
         const { force, lean, angle } = show(s => evaluateDoorForce(human, load, s))(time), hand = at(bones['hand_' + plan.hand[0]]), standing = feet();

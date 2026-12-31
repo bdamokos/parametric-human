@@ -137,18 +137,31 @@ function carryHips(rig, by) {
   return move;
 }
 
+// The share of a movement ahead that keeps the face off the leaf.
+const FACE = { ahead: .15, up: .07, gap: .05 };
+function roomAhead(human, door, angle, hips, lean) {
+  const { h, s } = signsOf(door);
+  if (s < 0 || lean <= 0) return 1;
+  const { pelvis, head } = human.bones, size = rigFor(human.skeleton).legLength / .82, high = at(head).y - at(pelvis).y, travel = hips + high * Math.sin(lean);
+  const leaf = frameOf(door).multiply(leafIn(door, angle)), way = new Vector3(0, 0, 1).transformDirection(leaf);
+  const face = at(head).addScaledVector(way, FACE.ahead * size).add(new Vector3(0, FACE.up * size, 0)).applyMatrix4(leaf.invert());
+  // Past the free edge nothing is in the way.
+  const free = -door.thickness / 2 - face.z - FACE.gap + .6 * ease((-h * face.x - door.width - .08) / .15), soft = .02;
+  return -soft * Math.log(Math.exp(-travel / soft) + Math.exp(-free / soft)) / Math.max(travel, .02);
+}
+
 /** In place of evaluateDoor(): the same pose, leaning into the force. */
 export function evaluateDoorForce(human, load, t) {
   const { own: { human: whose, plan, read, clock, pusher, kept }, duration } = load;
   if (whose !== human) throw new TypeError('Expected the figure that planDoorForce was given');
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   const time = clamp(t, 0, duration), own = clock(time), pose = evaluateDoor(human, plan, own), force = sampleDoorForce(load, time), { skeleton } = human, rig = rigFor(skeleton), { events: e } = plan;
-  const push = signsOf(plan.spec).s, ahead = push * read.ahead(time), lean = Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), Math.sin(MOST.back), Math.sin(MOST.ahead)));
+  const push = signsOf(plan.spec).s, ahead = push * read.ahead(time), wish = Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), Math.sin(MOST.back), Math.sin(MOST.ahead)));
   if (Math.abs(ahead) < 1e-6) return { ...pose, force, lean: 0, arm: null };
   const flat = force.way.clone().multiplyScalar(push).setY(0).normalize();
   // What each hand holds, from just before the grasp until just after it lets go.
   const second = plan.leafHand ?? plan.hand, split = second !== plan.hand;
-  const spans = { [plan.hand]: [e.grasp - .3, split ? e.onLeaf : e.release], ...split && { [second]: [e.onLeaf - .3, e.release] } };
+  const spans = { [plan.hand]: [e.grasp - .45, split ? e.onLeaf : e.release], ...split && { [second]: [e.onLeaf - .45, e.release] } };
   const arms = Object.entries(spans).map(([side, [from, until]]) => {
     const bone = human.bones['hand_' + side[0]], joint = human.bones['upperarm_' + side[0]];
     const hold = { side, bone, joint, share: ease((own - from) / .28) * (1 - ease((own - until) / .35)), position: at(bone), quaternion: turned(bone), elbow: at(human.bones['lowerarm_' + side[0]]), shoulder: at(joint), fingers: fingersOf(bone) };
@@ -161,7 +174,8 @@ export function evaluateDoorForce(human, load, t) {
     }
     return hold;
   });
-  carryHips(rig, flat.clone().multiplyScalar(clamp((1 - TRUNK) * ahead, -MOST.hips, MOST.hips)));
+  const hips = clamp((1 - TRUNK) * ahead, -MOST.hips, MOST.hips), room = roomAhead(human, plan.spec, pose.angle, hips, wish), lean = room * wish;
+  carryHips(rig, flat.clone().multiplyScalar(room * hips));
   // The trunk leans from the hips, and the head stays level.
   const across = new Vector3(0, 1, 0).cross(flat).normalize(), links = [...rig.spine, rig.neck, rig.head].filter(Boolean), was = links.map(({ b }) => turned(b));
   links.forEach((link, i) => {
@@ -173,6 +187,8 @@ export function evaluateDoorForce(human, load, t) {
   for (const { side, bone, joint, share, position, quaternion, elbow, shoulder, fingers } of arms) if (share > 0) {
     const goal = at(bone).lerp(position, share), turn = turned(bone).slerp(quaternion, share), pole = elbow.add(at(joint).sub(shoulder).multiplyScalar(.6));
     const solved = solveHandChain(skeleton, side, { position: goal, quaternion: turn, elbowPole: pole, elbowFixed: true, force: force.vector.clone().negate() }, { spine: false });
+    // As in the plan, the wrist has the last few degrees that lay the palm on the leaf.
+    bone.quaternion.copy(turned(bone.parent).invert().multiply(turn));
     for (const [b, q] of fingers) b.quaternion.copy(q);
     if (share > .99) arm = { side, ...solved };
   }
