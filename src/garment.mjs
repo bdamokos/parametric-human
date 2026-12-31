@@ -1,8 +1,9 @@
 // Fit clothing to an assembled body and let it deform with the same weights.
-import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, Mesh, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
 import { attachMesh, withHardware } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
 import { plain, releaseShared, shareGeometry } from './geometry.mjs';
+import { unposed } from './shared/own-geometry.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
 // The whole body surface, also after hideCovered has left part of it out.
@@ -305,7 +306,7 @@ export function posedWriter(mesh) {
     }
     if (Math.abs(transform.determinant()) < .02) return;
     // The shapes the mesh has now come on top of what is stored.
-    delta.copy(p).applyMatrix4(transform.invert()).sub(Mesh.prototype.getVertexPosition.call(mesh, i, start)).clampLength(0, limit);
+    delta.copy(p).applyMatrix4(transform.invert()).sub(unposed(mesh, i, start)).clampLength(0, limit);
     start.fromBufferAttribute(position, i).add(delta);
     position.setXYZ(i, start.x, start.y, start.z);
   };
