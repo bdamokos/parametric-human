@@ -5,7 +5,7 @@
 // The piece, the shell under it and whatever else lies there then follow the nodes
 // together, so that no layer leaves another. Hollows are bridged and nothing sinks
 // in. It starts from the settled clothes, so it depends on the pose alone.
-import { MathUtils, Matrix4, Vector3 } from 'three';
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { triangleCells } from './closest.mjs';
 
 const { smoothstep } = MathUtils;
@@ -63,11 +63,12 @@ function layOut({ shells, stays }, cut, drafted) {
   const meshes = shells.map(({ mesh, faces }) => ({ mesh, faces, hung: cut.get(mesh), ...drafted.get(mesh) }));
   const starts = [0];
   for (const { rest } of meshes) starts.push(starts.at(-1) + rest.length / 3);
-  const count = starts.at(-1), rest = new Float64Array(3 * count), normals = new Float64Array(3 * count), hung = new Float64Array(3 * count), used = new Uint8Array(count), stayOf = new Int16Array(count).fill(-1);
+  const count = starts.at(-1), rest = new Float64Array(3 * count), normals = new Float64Array(3 * count), hung = new Float64Array(3 * count), hungNormals = new Float64Array(3 * count), used = new Uint8Array(count), stayOf = new Int16Array(count).fill(-1);
   const cloth = [], all = [];
-  meshes.forEach(({ mesh, faces, rest: points, normals: facing, hung: at }, m) => {
+  meshes.forEach(({ mesh, faces, rest: points, normals: facing, hung: at, hungNormals: lit }, m) => {
     rest.set(points, 3 * starts[m]);
     hung.set(at, 3 * starts[m]);
+    hungNormals.set(lit, 3 * starts[m]);
     normals.set(facing, 3 * starts[m]);
     const { index, userData } = mesh.geometry, { array } = userData.sewnIndex ?? userData.fullIndex ?? index;
     for (let k = 0; k < array.length; k++) {
@@ -89,7 +90,7 @@ function layOut({ shells, stays }, cut, drafted) {
     const m = meshes.findIndex(part => part.mesh === stays[own].mesh);
     for (const i of face) if (stayOf[i] < 0 && i >= starts[m] + made(stays, stays[own].mesh)) stayOf[i] = own;
   }
-  return { meshes, starts, count, rest, normals, hung, used, stayOf, cloth, all };
+  return { meshes, starts, count, rest, normals, hung, hungNormals, used, stayOf, cloth, all };
 }
 const made = (stays, mesh) => Math.max(...stays.filter(stay => stay.mesh === mesh).map(stay => stay.end));
 
@@ -188,7 +189,7 @@ function partsOf(stays, garment, cloth) {
 // shell around it, what that adds to the middle of the node and to the best linear
 // map from the pattern to the pose.
 function nodesOf(stay, own, garment, shell) {
-  const { rest, normals } = garment, at = spotOf(garment);
+  const { rest, normals } = stay.rigid ? { rest: garment.hung, normals: garment.hungNormals } : garment, at = spotOf(garment);
   const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k]))), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])));
   const middle = own.reduce((sum, i) => at(i).map((v, k) => sum[k] + v / own.length), Array(6).fill(0)), { rigid } = stay, reach = rigid ? Math.max(.012, .6 * Math.hypot(...high.map((v, k) => v - low[k]))) : stay.reach;
   const centres = [];
@@ -238,6 +239,39 @@ function nodesOf(stay, own, garment, shell) {
   return { own, centres, reach, rigid, starts: Uint32Array.from(starts), ids: Uint32Array.from(ids), maps: Float64Array.from(maps), mean: Float64Array.from(mean), frames: Float64Array.from(frames) };
 }
 
+// The turn and the shift that bring a rigid piece closest to where it hangs.
+function placed(own, { rest, normals, hung, hungNormals }) {
+  const from = [0, 0, 0], to = [0, 0, 0], m = Array.from({ length: 4 }, () => [0, 0, 0, 0]), p = new Vector3(), q = new Vector3();
+  for (const i of own) for (let k = 0; k < 3; k++) { from[k] += rest[3 * i + k] / own.length; to[k] += hung[3 * i + k] / own.length; }
+  const add = (a, b, w) => {
+    const s = (i, j) => w * a.getComponent(i) * b.getComponent(j), xx = s(0, 0), yy = s(1, 1), zz = s(2, 2);
+    m[0][0] += xx + yy + zz; m[1][1] += xx - yy - zz; m[2][2] += yy - xx - zz; m[3][3] += zz - xx - yy;
+    m[0][1] += s(1, 2) - s(2, 1); m[0][2] += s(2, 0) - s(0, 2); m[0][3] += s(0, 1) - s(1, 0);
+    m[1][2] += s(0, 1) + s(1, 0); m[1][3] += s(2, 0) + s(0, 2); m[2][3] += s(1, 2) + s(2, 1);
+  };
+  const middle = new Vector3(...from), heart = new Vector3(...to);
+  let size = 0;
+  for (const i of own) size += p.fromArray(rest, 3 * i).sub(middle).lengthSq() / own.length;
+  for (const i of own) {
+    add(p.fromArray(rest, 3 * i).sub(middle), q.fromArray(hung, 3 * i).sub(heart), 1);
+    add(p.fromArray(normals, 3 * i), q.fromArray(hungNormals, 3 * i), .2 * size);
+  }
+  for (let r = 0; r < 4; r++) for (let c = 0; c < r; c++) m[r][c] = m[c][r];
+  // The quaternion that fits best is the main axis of this matrix (Horn 1987).
+  const lift = Math.max(...m.map(row => row.reduce((sum, x) => sum + Math.abs(x), 0)));
+  let v = [1, .01, .01, .01];
+  for (let pass = 0; pass < 200; pass++) {
+    v = m.map((row, r) => row.reduce((sum, x, c) => sum + x * v[c], lift * v[r]));
+    const long = Math.hypot(...v) || 1;
+    v = v.map(x => x / long);
+  }
+  const turn = new Quaternion(v[1], v[2], v[3], v[0]);
+  return (i, places, facing, o) => {
+    p.fromArray(rest, 3 * i).sub(middle).applyQuaternion(turn).add(heart).toArray(places, o);
+    p.fromArray(normals, 3 * i).applyQuaternion(turn).toArray(facing, o);
+  };
+}
+
 // The stitches that go along, how much, and with which nodes.
 function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, under) {
   const { rest, used, stayOf, count, all } = garment, at = spotOf(garment);
@@ -270,11 +304,21 @@ function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, und
     shell.push(isCloth[i] && stayOf[i] !== n ? share : 0);
     for (let k = 0; k < most; k++) { near.push(to[k]?.j ?? 0); weights.push((w[k] ?? 0) / sum); }
   }
-  return { ids: Uint32Array.from(ids), shares: Float64Array.from(shares), shell: Float64Array.from(shell), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
+  // Where the stitches start from. Whoever opened the front has put a button in its
+  // place, perhaps by pulling it out of shape: the place counts, and the shape of before.
+  const { normals, hung, hungNormals } = garment, places = new Float64Array(3 * ids.length), facing = new Float64Array(3 * ids.length), fit = rigid && placed(own, garment);
+  ids.forEach((i, v) => {
+    if (fit && stayOf[i] === n) return fit(i, places, facing, 3 * v);
+    for (let k = 0; k < 3; k++) {
+      places[3 * v + k] = (rigid ? hung : rest)[3 * i + k];
+      facing[3 * v + k] = (rigid ? hungNormals : normals)[3 * i + k];
+    }
+  });
+  return { ids: Uint32Array.from(ids), places, facing, shares: Float64Array.from(shares), shell: Float64Array.from(shell), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
 }
 
 function stiffen(garment, cut, drafted, { read, blend }) {
-  const laid = layOut(garment, cut, drafted), { meshes, starts, rest, normals, count } = laid, cloth = shellOf(laid), isCloth = new Uint8Array(count);
+  const laid = layOut(garment, cut, drafted), { meshes, starts, count } = laid, cloth = shellOf(laid), isCloth = new Uint8Array(count);
   for (const i of laid.cloth) isCloth[i] = 1;
   // The broad pieces first. A button then takes the band as it lies.
   const stays = partsOf(garment.stays, laid, cloth).map((part, n) => ({ ...part, n })).sort((a, b) => a.stay.rigid - b.stay.rigid || b.stay.reach - a.stay.reach)
@@ -328,9 +372,9 @@ function stiffen(garment, cut, drafted, { read, blend }) {
       lift[n] = 0;
     }
   }
-  function lay({ mean, frames, rigid, moved: { ids, shares, shell, near, weights } }) {
+  function lay({ mean, frames, rigid, moved: { ids, places, facing: up, shares, shell, near, weights } }) {
     for (let v = 0, o = 0; v < ids.length; v++, o += 3) {
-      const i = 3 * ids[v], X = rest[i], Y = rest[i + 1], Z = rest[i + 2], A = normals[i], B = normals[i + 1], C = normals[i + 2];
+      const i = 3 * ids[v], X = places[o], Y = places[o + 1], Z = places[o + 2], A = up[o], B = up[o + 1], C = up[o + 2];
       let x = 0, y = 0, z = 0, a = 0, b = 0, c = 0;
       for (let k = most * v; k < most * (v + 1); k++) {
         const w = weights[k], n = near[k], t = 12 * n;
@@ -441,7 +485,7 @@ export function figureStays(figure, cut, skin) {
       for (const { shells } of garments) for (const { mesh } of shells) {
         const { attributes } = mesh.geometry, [rest, normals] = drafts.map(([name]) => attributes[name].array);
         for (const [name] of drafts) mesh.geometry.deleteAttribute(name);
-        drafted.set(mesh, { rest, normals });
+        drafted.set(mesh, { rest, normals, hungNormals: attributes.normal.array.slice() });
       }
       if (!cut.size) garments = [];
     },

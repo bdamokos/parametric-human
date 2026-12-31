@@ -107,8 +107,8 @@ export function* coat({ figure, form, work, options, own, undo }) {
         return [onto(side, u), v];
       });
       const nape = span(28, t => {
-        const a = t * PI / 2, [u, v] = locate([way * collarX * sin(a), lerp(neck.y + .014, high.y, 1 - cos(a)), lerp(neck.z - .092, high.z, t ** 2)]);
-        return [t ? onto(side, u) : way * half, v];
+        const a = t * PI / 2, [u, v] = locate([neck.x * cos(a) + way * collarX * sin(a), lerp(neck.y + .014, high.y, 1 - cos(a)), lerp(neck.z - .076, high.z, t ** 2)]);
+        return [onto(side, u), v];
       });
       necks[s] = { roll, nape };
       const read = (list, t) => { const y = clamp(t, 0, 1) * (list.length - 1), i = min(list.length - 2, Math.floor(y)); return [0, 1].map(k => lerp(list[i][k], list[i + 1][k], y - i)); };
@@ -124,7 +124,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       };
       // The rows of the back run level from the armhole to the seam, and up it to
       // the neck, so that they never cross.
-      const over = closed && way > 0 ? .0036 : .0014, spotF = half1(roll, holeFront, middle), spotB = half1([...span(28, t => [way * half, lerp(holeBack[0][1], nape[0][1], t)]).slice(0, -1), ...nape], holeBack, () => way * half);
+      const over = closed && way > 0 ? .0036 : .0014, spotF = half1(roll, holeFront, middle), spotB = half1([...span(28, t => [lerp(way * half, nape[0][0], t * t), lerp(holeBack[0][1], nape[0][1], t)]).slice(0, -1), ...nape], holeBack, () => way * half);
       const cloth1 = (spot, base, s1, t, a, b) => { const [u, v] = spot(s1, 1 - t); place(skin, u, v, base, a, b); };
       front.lay((s1, t, a, b) => cloth1(spotF, lerp(over, .0014, smooth(s1, .15, .5)) + (closed ? 0 : .008 * (1 - smooth(s1, 0, .35)) * smooth(t, .3, .6)), s1, t, a, b));
       back.lay((s1, t, a, b) => cloth1(spotB, .0014, s1, t, a, b));
@@ -264,7 +264,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const v = lerp(buttonRow + 1.5, last, i / (count - 1)), u = closed ? 0 : skin.beside(0, v, edge(-1, v) - .02), m = stand(skin, u, v, closed ? .0036 : .0085);
       for (const piece of pair) piece.lay(m);
     });
-    backSeam.lay(run(span(60, t => [half, lerp(l.nape[0][1] + 7, hem(half) - 1, t)]), .0004, .0016));
+    backSeam.lay(run(span(60, t => [lerp(l.nape[0][0], half, min(1, 4 * t)), lerp(l.nape[0][1] + 7, hem(half) - 1, t)]), .0004, .0016));
     yield;
     // What goes on next lies on the coat, and on its lapels and collar.
     const top = new Float32Array(columns).fill(tube.rows);

@@ -6,6 +6,7 @@ import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
+import { staysOf } from '../shared/stays.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
 import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
@@ -327,6 +328,33 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
+  // The middle of the band that ends at the waist on one side of a piece.
+  function bandAt(mesh, s) {
+    const { attributes: { position }, index } = mesh.geometry, off = i => abs(position.getY(i) - belt);
+    for (const { first, end, rigid } of staysOf(mesh)) if (!rigid) {
+      const own = [...new Set(index.array)].filter(i => i >= first && i < end && s * position.getX(i) > 0), near = min(...own.map(off));
+      if (!own.length || near > .02 || max(...own.map(off)) < .1) continue;
+      const last = own.filter(i => off(i) < near + .004);
+      return last.reduce((sum, i) => sum.add(p.fromBufferAttribute(position, i)), new Vector3()).divideScalar(last.length);
+    }
+    return null;
+  }
+  // The band of the chest goes on in that of the skirt. The one below comes to it.
+  function meetBands({ details, tail }) {
+    const { position } = tail.mesh.geometry.attributes;
+    for (const s of [1, -1]) {
+      const above = bandAt(details, s), below = bandAt(tail.mesh, s);
+      if (!above || !below) continue;
+      const edge = abs(below.x);
+      above.sub(below);
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i);
+        if (p.z < axis || s * p.x <= 0) continue;
+        const w = smoothstep(p.y, belt - .13 * scale, belt) * (1 - smoothstep(abs(p.x) - edge, .012, .09));
+        if (w) position.setXYZ(i, p.x + w * above.x, p.y, p.z + w * above.z);
+      }
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
@@ -334,7 +362,10 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
       join({ mesh, details, tail });
-      if (settleBand && details) layBand(details, tail);
+      if (settleBand && details) {
+        layBand(details, tail);
+        meetBands({ details, tail });
+      }
       tail.parted(cuts);
     }
     mesh.userData.open = true;
