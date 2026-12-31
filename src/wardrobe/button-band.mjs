@@ -9,7 +9,7 @@ import { overlapSide, shade } from './coat-details.mjs';
 const { lerp } = MathUtils;
 const { sin, PI } = Math;
 
-export const buttonBand = (ctx, options) => stayed(ctx.grid, .05, () => sewBand(ctx, options));
+export const buttonBand = (ctx, options) => stayed(ctx.grid, .05, () => sewBand(ctx, options), Boolean(ctx.open));
 function sewBand(ctx, options) {
   const { top, bottom, count, dye, width = .030, knit = false, half = false, kind = 'pearl', slits = true, buttons = true } = options;
   const { front, grid, level, simple } = ctx;

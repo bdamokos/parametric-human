@@ -20,6 +20,8 @@ export const frontTurn = [
 
 // How many columns of a forepart the tape along its edge holds: two centimetres.
 export const taping = 7;
+// Into how many parts the band of an open cardigan is divided across, below the waist.
+export const knitBand = 8;
 
 // Keep a full layer of wool across the fastening. The double breast
 // extends past both button rows. Grade its width with the button pitch
@@ -154,7 +156,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
     if (open < 1) zip([x, y], [lerp(X, x, open), lerp(Y, y, open)], metal, pull);
     if (open) stayed(grid, .06, () => styling.openZip(trimContext, [x, y], [X, Y], metal, pull), true);
   }
-  const undone = (...args) => stayed(grid, .05, () => styling.openButtons(trimContext, ...args), !spec?.fastening?.settleBand);
+  const undone = (...args) => stayed(grid, .05, () => styling.openButtons(trimContext, ...args), true);
 
   // A pointed patch pocket for denim, or a box pleat and a heavier
   // bellows flap for canvas. Sew down the sides but leave the flap free.

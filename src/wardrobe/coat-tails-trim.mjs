@@ -1,7 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { made } from '../shared/pose-grid.mjs';
 import { stayed } from '../shared/stays.mjs';
-import { details, forepart, frontTurn, overlapSide, shade, taping } from './coat-details.mjs';
+import { details, forepart, frontTurn, knitBand, overlapSide, shade, taping } from './coat-details.mjs';
 import { isFitted } from './cut.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
@@ -137,7 +137,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     }
     for (const sign of sides) {
       if (knit) {
-        ctx.on(ctx.open === 1 && sign, () => stayed(grid, .05, () => grid(8, rows, (u, t) => {
+        ctx.on(ctx.open === 1 && sign, () => stayed(grid, .05, () => grid(knitBand, rows, (u, t) => {
           const top = sign === over;
           const closed = ctx.open === 1 ? 0 : Math.max(0, 1 - (t / vent.start) ** 2);
           const span = .037 * u * (top ? 1 : 1 - .5 * closed);
@@ -145,7 +145,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
           const { a, shorten } = edge(sign, t, span / width);
           const lift = .003 + .0015 * sin(PI * u) - (top ? 0 : .0022 * closed);
           return { a: a - (top ? sign * .0185 * closed / width : 0), d: d - shorten, lift };
-        }, u => u ? trim : shade(trim, .67))));
+        }, u => u ? trim : shade(trim, .67)), ctx.open === 1));
         patchPocket({ grid, face, main, trim, fine }, {
           x: sign * .100, top: -.036, width: .096, height: .124, style: 'knit', thread: shade(main, .86),
         });
