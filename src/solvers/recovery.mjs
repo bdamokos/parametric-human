@@ -30,6 +30,8 @@ const LATE = .09;
 // Furthest that the heel of the foot behind comes up further than in the walk, in
 // radians, before the hips have to come down.
 const HEEL = 24 * degree;
+// And no foot stands steeper on its toes than this.
+const STEEP = 76 * degree;
 // Seconds in which it goes back once the toes have left the floor.
 const FADE = .15;
 // How far the shin goes ahead over a flat foot before the heel has to come up.
@@ -148,7 +150,7 @@ function placeOf(plan, skeleton, rig, t) {
     const leg = rig[side], foot = feet[side];
     // A foot that comes down short or to the side lands flatter. The toes stay down
     // under a heel that comes up.
-    const heel = plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
+    const heel = plan.heel ? Math.min(plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08), Math.max(0, STEEP + foot.pitch)) : 0;
     const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch * (foot.pitch > 0 ? read[side].flat(t) : roll) - heel, bend = roll * foot.toeBend + .9 * heel;
     const ankle = foot.ankle.clone(), planted = foot.planted && read[side].off(t) < .5;
     if (pitch !== foot.pitch) {
