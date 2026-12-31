@@ -21,7 +21,7 @@ const { smoothstep } = MathUtils, { floor, hypot, max, min } = Math, AXES = [0, 
 const LEVEL = { name: 'live', body: 'full', skin: 'plain', hair: 'solid', eyes: 'painted' };
 // Raise, abduct and twist of the shoulder, bend of the elbow, and how much the pose counts.
 const POSES = [[168, 8, 0, 8, 1], [150, 10, 0, 8, 1], [128, -8, 10, 62, 1], [122, 34, 0, 22, .5], [155, 12, -80, 20, .7], [155, 6, 60, 20, .7], [130, 5, 0, 5, .7], [0, 130, 0, 5, .7]];
-const HANGING = 12, STEPS = 14, SOFTEN = .06;
+const HANGING = 12, STEPS = 14, SOFTEN = .06, CREASES = 3;
 const posed = ([raise, abduct, twist, flex], s) => ({ joints: { shoulder_l: { raise: raise * s, abduct: HANGING + (abduct - HANGING) * s, twist: twist * s }, elbow_l: { flex: flex * s }, shoulder_r: { abduct: HANGING } } });
 
 /** Shape for the left arm of a loaded base: one row [vertex, move, turn of the normal] for each point of LOD0 that moves. */
@@ -101,19 +101,23 @@ export function raisedShape(source, family) {
     return { B, w: share(), count: pose[4], move: x.map((v, k) => v - last[k]) };
   });
 
-  // The one change in the bind pose that comes closest over all poses.
-  let shape = new Float64Array(3 * N);
+  // The one change in the bind pose that comes closest to a move in every pose.
   const G = new Matrix3(), v = new Vector3();
-  for (let i = 0; i < N; i++) {
-    const M = new Float64Array(9), R = [0, 0, 0];
-    for (const { B, w, count: much, move } of seen) for (const c of AXES) for (const r of AXES) {
-      const a = w * B[12 * i + 3 * c + r];
-      R[c] += much * a * move[3 * i + r];
-      for (const e of AXES) M[3 * c + e] += much * a * w * B[12 * i + 3 * e + r];
+  const closest = moved => {
+    const out = new Float64Array(3 * N);
+    for (let i = 0; i < N; i++) {
+      const M = new Float64Array(9), R = [0, 0, 0];
+      seen.forEach(({ B, w, count: much }, s) => { for (const c of AXES) for (const r of AXES) {
+        const a = w * B[12 * i + 3 * c + r];
+        R[c] += much * a * moved[s][3 * i + r];
+        for (const e of AXES) M[3 * c + e] += much * a * w * B[12 * i + 3 * e + r];
+      } });
+      for (const c of AXES) M[4 * c] += SOFTEN;
+      v.fromArray(R).applyMatrix3(G.set(...M).invert()).toArray(out, 3 * i);
     }
-    for (const c of AXES) M[4 * c] += SOFTEN;
-    v.fromArray(R).applyMatrix3(G.set(...M).invert()).toArray(shape, 3 * i);
-  }
+    return out;
+  };
+  let shape = closest(seen.map(({ move }) => move));
   for (let pass = 0; pass < 3; pass++) shape = even(shape, () => .5);
   // The skin bunched between neck and arm lies in no folds of its own.
   const crest = [[-.055, .040, .020], [-.010, .044, .010], [.030, .030, .004], [.058, .000, .014], [.072, -.030, .026]].map(p => new Vector3(...p)), crown = ids.map(id => {
@@ -121,6 +125,27 @@ export function raisedShape(source, family) {
     return 1 - smoothstep(min(...crest.slice(1).map((b, k) => { const u = b.clone().sub(crest[k]), t = MathUtils.clamp(d.clone().sub(crest[k]).dot(u) / u.lengthSq(), 0, 1); return d.distanceTo(crest[k].clone().addScaledVector(u, t)); })), .022, .06);
   });
   for (let pass = 0; pass < 2; pass++) shape = even(shape, i => .5 * crown[i]);
+  // What still bends sharply on top of the raised shoulder, beside the neck, is drawn smooth where it is seen.
+  const sharp = x => {
+    const n = normals(x), out = new Float64Array(N);
+    for (const f of faces) {
+      const [a, b, c] = f.map(i => at(i).fromArray(x, 3 * i)), m = b.sub(a).cross(c.sub(a)).normalize();
+      for (const i of f) out[i] = max(out[i], 1 - n[3 * i] * m.x - n[3 * i + 1] * m.y - n[3 * i + 2] * m.z);
+    }
+    return out;
+  };
+  const top = ids.map((id, i) => rim[i] ? 0 : (1 - smoothstep(hypot(...from(id)), .09, .16)) * smoothstep(from(id)[1], -.03, 0)), hung = sharp(own);
+  for (let round = 0; round < CREASES; round++) {
+    const moved = seen.map(({ B, w }) => {
+      const x = apply(B, own.map((p, k) => p + w * shape[k])), bent = sharp(x);
+      let loose = top.map((t, i) => t * smoothstep(bent[i] - .6 * hung[i], .03, .2)), y = x;
+      for (let ring = 0; ring < 3; ring++) loose = loose.map((l, i) => near[i].reduce((most, [j]) => max(most, .8 * loose[j] * top[i]), l));
+      for (let pass = 0; pass < 15; pass++) y = y.map((q, k) => { const i = floor(k / 3); return loose[i] ? q + .6 * loose[i] * (near[i].reduce((s, [j]) => s + y[3 * j + k % 3], 0) / near[i].length - q) : q; });
+      return y.map((q, k) => q - x[k]);
+    });
+    const more = closest(moved);
+    shape = shape.map((s, k) => s + more[k]);
+  }
   shape = shape.map((s, k) => s * (1 - smoothstep(hypot(...from(ids[floor(k / 3)])), .20, .25)));
 
   // Its normals in the bind pose. The renderer turns normals by the blend of joints itself.
