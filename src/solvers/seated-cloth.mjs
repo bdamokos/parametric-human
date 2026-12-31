@@ -29,8 +29,8 @@ const hipsOf = ({ root, skeleton }) => {
 // The way down to a seated pose, or to the seat alone.
 function sitDown(human, { pose, height, yaw, floorY }) {
   const { skeleton } = human, worn = drapes.get(skeleton), given = { skeleton, direction: 'sit', seatHeight: height, yaw: yaw * DEG };
-  // While the nets fall only the legs count: nobody feels for the clothes with their hands.
-  const bare = { ...worn, lay: worn.level, sleeves() {} };
+  // While the nets fall only the legs count, which takes a third of the time.
+  const bare = { ...worn, legs: true, lay: worn.level, sleeves() {} };
   let plan = planSitToStand({ ...given, position: { y: floorY } }), falls = true, to = null;
   function down(t) {
     human.setPose({ surfaceY: floorY });
@@ -47,10 +47,16 @@ function sitDown(human, { pose, height, yaw, floorY }) {
     plan = planSitToStand({ ...given, position: { x: off.x, y: floorY, z: off.z } });
     down(plan.duration);
   }
-  const from = jointsOf(human), sat = plan.duration, there = sat + (to ? ON : 0);
+  let from = jointsOf(human);
+  const sat = plan.duration, there = sat + (to ? ON : 0);
   return { sat, hips: hipsOf(human), duration: there + REST,
     // Hands are on the clothes from now on.
-    fallen() { falls = false; },
+    fallen() {
+      falls = false;
+      if (!to) return;
+      down(sat);
+      from = jointsOf(human);
+    },
     pose(t) {
       if (t <= sat || !to) down(Math.min(t, sat));
       else if (t < there || falls) put(human, from, to, ease(Math.min(1, (t - sat) / ON)));
