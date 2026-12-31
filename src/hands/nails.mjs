@@ -270,7 +270,7 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
   const spots = new Map(), of = new Map();
   for (const [i, at] of near) {
     const key = place(i);
-    if (!spots.has(key)) spots.set(key, { to: at.to, soft: at.soft, own: [], round: new Set() });
+    if (!spots.has(key)) spots.set(key, { id: 3 * spots.size, to: at.to, soft: at.soft, own: [], round: new Set() });
     const spot = spots.get(key);
     spot.own.push(at);
     of.set(i, spot);
@@ -284,26 +284,28 @@ function* soften(near, corners, place, passes = 16, swell = -.62) {
     else (a ?? b).soft = 0;
   }
   yield;
-  const moving = [...spots.values()].filter(({ soft }) => soft > 0);
+  const all = [...spots.values()], moving = all.filter(({ soft }) => soft > 0);
+  let places = Float64Array.from(all.flatMap(({ to }) => to));
   // Near points count more, so that those of a dense part stay where they are.
   for (const spot of moving) {
-    const pull = [...spot.round].map(other => [other, 1 / max(.05, Math.hypot(...other.to.map((v, k) => v - spot.to[k])))]), sum = pull.reduce((all, [, w]) => all + w, 0);
-    spot.round = pull.map(([other, w]) => [other, w / sum]);
+    const pull = [...spot.round].map(({ id, to }) => [id, 1 / max(.05, Math.hypot(...to.map((v, k) => v - spot.to[k])))]), sum = pull.reduce((all, [, w]) => all + w, 0);
+    for (const part of pull) part[1] /= sum;
+    spot.pull = pull;
   }
   for (let pass = 0; pass < passes; pass++) {
     // Every second pass swells what the one before has shrunk (Taubin 1995).
-    const share = pass % 2 ? swell : .6, next = moving.map(({ to, soft, round }) => {
-      let x = 0, y = 0, z = 0;
-      for (const [{ to }, w] of round) {
-        x += w * to[0];
-        y += w * to[1];
-        z += w * to[2];
-      }
-      return [x, y, z].map((v, k) => to[k] + share * soft * (v - to[k]));
-    });
-    moving.forEach((spot, k) => { spot.to = next[k]; });
+    const share = pass % 2 ? swell : .6, next = places.slice();
+    for (const { id, soft, pull } of moving) for (let k = 0; k < 3; k++) {
+      let mean = 0;
+      for (const [other, w] of pull) mean += w * places[other + k];
+      next[id + k] += share * soft * (mean - places[id + k]);
+    }
+    places = next;
   }
-  for (const { to, own } of moving) for (const at of own) at.to = to;
+  for (const { id, own } of moving) {
+    const to = [...places.slice(id, id + 3)];
+    for (const at of own) at.to = to;
+  }
 }
 
 // Normals of moved vertices, shared along the seam of the texture.
