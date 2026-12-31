@@ -51,6 +51,7 @@ Clothes and accessories:
 - [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch.
 - Tights and leggings keep the skin covered at the waistband of someone who sits, and behind the knee after they get up.
 - The band of knee-high stockings covers the skin all round, also on a bent knee.
+- The elastic edges of stockings and leggings run straight across the leg and stay a flat ring on a low seat, in a squat and on one knee.
 - Shorts, trousers and jeans lie over tights and leggings, also on a chair, cross-legged and on one knee.
 - Knees are smooth again on somebody who gets up from crossed legs.
 - The nipples of an adult can show a little [through a thin top](docs/chest.md#through-a-thin-top), more in the cold and not through a lined underlayer (`chest.print`, 0 unless set).
