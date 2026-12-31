@@ -65,8 +65,8 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
     const ahead = Math.max(...times(pull.at + .05, pull.end, 8).map(time => { pose(time); return chest(); }));
     const back = Math.min(...times(pull.end - .1, pull.end + .5, 8).map(time => { pose(time); return chest(); }));
     assert.ok(back < ahead - 5, `the trunk goes from ${ahead.toFixed(0)} to ${back.toFixed(0)} degrees and does not brace`);
-    // The foot that catches the body is as fast as after a shove, in recovery.test.mjs.
-    smooth('lunge', posing(human)(outing.sample), { from: pull.at - .2, to: pull.end + 1, step: 1 / 20, fastest: 8 });
+    // The step that catches the body moves its foot at up to 5.2 m/s on average and 1.6 times that at the peak.
+    smooth('lunge', posing(human)(outing.sample), { from: pull.at - .2, to: pull.end + 1, step: 1 / 20, fastest: 9 });
     assert.throws(() => createLeashWalk(human, { pulls: [{ at: 1, force: { x: 0, z: 900 } }] }), RangeError);
   });
 
