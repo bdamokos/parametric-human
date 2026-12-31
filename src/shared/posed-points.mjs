@@ -1,7 +1,8 @@
 // Points of a mesh in the pose of the moment, for searches that need only some
 // of them.
-import { Matrix3, Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
+import { unposed } from './unposed.mjs';
 
 const morphed = new Vector3(), blend = new Matrix4(), undo = new Matrix3();
 
@@ -54,7 +55,7 @@ export function skinner(mesh, ids, fitted) {
       shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;
     shape = morphs ? { position, version: position.version, weights: [...now] } : null;
     if (morphs) {
-      for (let i = 0; i < n; i++) Mesh.prototype.getVertexPosition.call(mesh, ids[i], morphed).toArray(rest, 3 * i);
+      for (let i = 0; i < n; i++) unposed(mesh, ids[i], morphed).toArray(rest, 3 * i);
       stale = true;
       return;
     }

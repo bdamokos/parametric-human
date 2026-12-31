@@ -1,5 +1,6 @@
 // Independent measurements on the rendered skin. Distances are in mm.
-import { Mesh, Vector3 } from 'three';
+import { Vector3 } from 'three';
+import { unposed } from '../../src/shared/unposed.mjs';
 
 const { abs, max, min } = Math;
 const dot = new Vector3();
@@ -116,7 +117,7 @@ export function leftKnee(human, level = 0) {
     map.set(i, ids.length);
     ids.push(i);
     rest.push(p);
-    local.push(Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()));
+    local.push(unposed(mesh, i, new Vector3()));
   }
   for (let k = 0; k < index.count; k += 3) {
     const f = [0, 1, 2].map(j => map.get(index.getX(k + j)));

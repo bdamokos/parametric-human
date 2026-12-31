@@ -1,7 +1,8 @@
-import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Vector3 } from 'three';
+import { BufferGeometry, DynamicDrawUsage, Matrix3, Vector3 } from 'three';
 import { dents } from '../shared/own-geometry.mjs';
 import { trunkLoad } from '../shared/trunk-load.mjs';
 import { upload } from '../shared/upload.mjs';
+import { unposed } from '../shared/unposed.mjs';
 
 // Approximate animation profiles. First two columns are layer depths in mm,
 // followed by stiffness, front/back bias and an optional shallow landmark
@@ -157,7 +158,7 @@ function surface(mesh) {
     }
     if (!share) continue;
     // Locate the fitted surface after identity morphs but before skinning.
-    Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(bindMatrix).sub(origin).divideScalar(span);
+    unposed(mesh, i, p).applyMatrix4(bindMatrix).sub(origin).divideScalar(span);
     if (p.y <= 0 || p.y >= 1) continue;
     const front = Math.max(0, Math.min(1, .46 + 3.8 * p.z));
     const abdomen = share * front * falloff(((p.y - .29) / .32) ** 2 + (p.x / .36) ** 2);

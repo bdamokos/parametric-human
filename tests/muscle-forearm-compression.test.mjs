@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Bone, Mesh, Quaternion, Vector3 } from 'three';
+import { Bone, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { solveHandChain } from 'parametric-human/solvers';
@@ -15,6 +15,7 @@ import {
   sampleSeatedCompression,
 } from 'parametric-human/solvers/muscle-tissue';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { unposed } from '../src/shared/unposed.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const DEG = Math.PI / 180;
@@ -29,7 +30,7 @@ function collectForearmVerts(human, body, side = 'l') {
   const sign = side === 'l' ? 1 : -1;
   const verts = [], p = new Vector3();
   for (let i = 0; i < position.count; i++) {
-    Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+    unposed(body, i, p).applyMatrix4(body.bindMatrix);
     const rel = p.clone().sub(elbowB);
     const t = rel.dot(dirB) / lenB;
     const r = rel.clone().addScaledVector(dirB, -t * lenB).length();
@@ -73,7 +74,7 @@ function surfaceOf(human, body) {
   const turns = bones.map((bone, i) => bone.matrixWorld.clone().multiply(boneInverses[i]));
   const point = i => {
     if (ids.has(i)) return ids.get(i);
-    Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+    unposed(body, i, p).applyMatrix4(body.bindMatrix);
     const key = p.toArray().map(x => Math.round(1e5 * x)).join(), t = p.clone().sub(elbow).dot(along) / length;
     const near = t > .1 && t < 1.15 && p.x > 0 && p.sub(elbow).addScaledVector(along, -t * length).length() < .07;
     const found = !near ? null : points.get(key) ?? { t, at: body.getVertexPosition(i, new Vector3()).applyMatrix4(body.matrixWorld), facing: new Vector3(), light: new Vector3() };
@@ -290,7 +291,7 @@ for (const family of ['male', 'female']) {
       const { position, skinIndex, skinWeight } = body.geometry.attributes;
       const p = new Vector3();
       for (let i = 0; i < position.count; i++) {
-        Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+        unposed(body, i, p).applyMatrix4(body.bindMatrix);
         const rel = p.clone().sub(elbowB);
         const t = rel.dot(dirB) / lenB;
         const r = rel.clone().addScaledVector(dirB, -t * lenB).length();

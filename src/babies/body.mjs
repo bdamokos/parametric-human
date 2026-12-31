@@ -1,9 +1,10 @@
 // What the pram, the arms and the carrier share: points on the clothes of a
 // figure, the frame of its chest, joint angles from directions, and a baby put
 // down against somebody without going into them. Metres and world space.
-import { Euler, MathUtils, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { finite } from '../math.mjs';
+import { unposed } from '../shared/unposed.mjs';
 
 export const V = (x, y, z) => new Vector3(x, y, z);
 export const at = bone => V().setFromMatrixPosition(bone.matrixWorld);
@@ -38,7 +39,7 @@ export function cloudOf({ skeleton }, size, keep, ways = false) {
       }
       const kind = kinds[main], { name } = bones[main];
       if (!most || !keep(kind, name.at(-1), mesh.material.name)) continue;
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
+      unposed(mesh, i, p).applyMatrix4(mesh.bindMatrix);
       const cube = kind + name.at(-1) + p.toArray().map(x => Math.floor(x / size)).join();
       // A hem has cloth with its other side out right behind it, so both count.
       const out = ways && V().fromBufferAttribute(normal, i).transformDirection(mesh.bindMatrix), place = ways ? cube + out.toArray().map(x => x > 0) : cube;

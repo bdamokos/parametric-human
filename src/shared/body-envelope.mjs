@@ -1,8 +1,9 @@
 // The posed body as a smooth outline an arm can feel its way around: tubes
 // with a table of radii around the spine and around each leg, measured from the
 // worn surfaces. A query gives the distance to the nearest one and the way out.
-import { Mesh, Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { contactSurfaces, simpleSurfaces, wornLevels } from './cloth.mjs';
+import { unposed } from './unposed.mjs';
 
 const nodes = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
 const sectors = 36, spacing = .02, fine = .012;
@@ -120,7 +121,7 @@ function tabulate(skeleton, surfaces, cut) {
   for (const mesh of surfaces ?? []) {
     if (mesh.skeleton !== skeleton || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin'), rest = cut?.get(mesh);
-    const at = (i, p) => rest ? p.fromArray(rest, 3 * i) : Mesh.prototype.getVertexPosition.call(mesh, i, p);
+    const at = (i, p) => rest ? p.fromArray(rest, 3 * i) : unposed(mesh, i, p);
     const vertices = Array.from({ length: position.count }, (_, i) => {
       let arm = 0, leg = 0, most = 0, main = null, side = null;
       for (let j = 0; j < 4; j++) {
