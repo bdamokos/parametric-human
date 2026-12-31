@@ -92,8 +92,9 @@ The hips slide forward, the pelvis rolls back, the back rounds and the shoulders
 | `pockets` | Both hands in the outermost [pockets](solvers.md#hands-in-pockets), such as the pouch of a hoodie. The hand beside a raised thigh lies on it instead |
 | `hooked` | Both thumbs in the waistband or the front pockets |
 | `behind_head` | Both palms on the back of the head, the elbows out |
+| `propped` | The elbow on top of the backrest and the head on a loose fist, the other hand on the thigh. Throws a `RangeError` where the backrest is too low or too high for that |
 
-What you leave out comes from the seed, which never picks `knee_over_knee`, `pockets`, `hooked` or `behind_head`. `side` picks the arm on the backrest or the armrest, and the leg on top. `look: 'down'` bends the head to something in the hands.
+What you leave out comes from the seed, which never picks `knee_over_knee`, `pockets`, `hooked`, `behind_head` or `propped`. `side` picks the arm on the backrest or the armrest or under the head, and the leg on top. `look: 'down'` bends the head to something in the hands.
 
 ## Where the numbers come from
 

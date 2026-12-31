@@ -113,3 +113,22 @@ test('the back is round on a sofa', { skip }, async () => {
   }
   human.dispose();
 });
+
+// An elbow in the air or inside the cushion, or a fist that stops short of the head.
+test('on a sofa the head rests on a fist and the elbow on the backrest', { skip }, async () => {
+  const human = await dressed('female', { age: 32, wardrobe: ['breton', 'jeans'] }), top = sofa.seat + sofa.height, skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), p = new Vector3();
+  for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
+    human.setPose(planLounging(human, { sofa, arms: 'propped', legs: 'stretched', side, seed: 5 }).pose);
+    human.root.updateMatrixWorld(true);
+    const elbow = at(human, 'lowerarm_' + s), fist = at(human, 'middle_01_' + s), temple = human.bones.head.worldToLocal(fist.clone());
+    assert.ok(elbow.y > top + .02 && elbow.y < top + .07, `${side} elbow ${((elbow.y - top) * 100).toFixed(1)} cm above the backrest`);
+    assert.ok(elbow.z < -.06 && elbow.z > -.2, `${side} elbow at ${elbow.z.toFixed(2)} m`);
+    assert.ok(sign * temple.x > .05 && temple.y > 0, side + ' fist is not beside the head');
+    let gap = Infinity;
+    const { skinIndex, skinWeight, position } = skin.geometry.attributes, own = skin.skeleton.bones.indexOf(human.bones.head);
+    for (let i = 0; i < position.count; i++) if ([0, 1, 2, 3].some(k => skinIndex.getComponent(i, k) === own && skinWeight.getComponent(i, k) > .9)) gap = Math.min(gap, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).distanceTo(fist));
+    assert.ok(gap > .006 && gap < .035, `${side} knuckle is ${(1000 * gap).toFixed(0)} mm from the head`);
+  }
+  assert.throws(() => planLounging(human, { sofa: { ...sofa, height: .26 }, arms: 'propped', legs: 'stretched' }), /Use backrest/);
+  human.dispose();
+});

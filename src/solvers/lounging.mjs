@@ -10,6 +10,7 @@ import { armOutline } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { CROSSED, crossLegs, legControls, legsOf } from './leg-cross.mjs';
+import { propHead } from './head-prop.mjs';
 import { createPocketHands } from './pocket-hands.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { checkObjectOptions } from './object-options.mjs';
@@ -19,7 +20,7 @@ import { foldHands, settleBack } from './ways-to-sit.mjs';
 const { max, min, sqrt, sin, cos, tan, asin, acos } = Math, degrees = 180 / Math.PI;
 const clamp = (x, low, high) => min(high, max(low, x)), v = (...a) => new Vector3(...a);
 const sides = [['left', 'l', 1], ['right', 'r', -1]];
-const LEGS = ['stretched', 'ankles', 'ankle_over_knee', 'bent', 'knee_over_knee'], ARMS = ['backrest', 'armrest', 'belly', 'thighs', 'pockets', 'hooked', 'behind_head'];
+const LEGS = ['stretched', 'ankles', 'ankle_over_knee', 'bent', 'knee_over_knee'], ARMS = ['backrest', 'armrest', 'belly', 'thighs', 'pockets', 'hooked', 'behind_head', 'propped'];
 // The rest waits to be asked for.
 const USUAL = { legs: LEGS.slice(0, 4), arms: ARMS.slice(0, 4) };
 // The fingers of a hand that lies on a cushion.
@@ -160,6 +161,17 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
     pose.fingers = { left: WOVEN, right: WOVEN };
     show();
     return done(pose);
+  }
+  if (use === 'propped') {
+    const other = sides.find(([side]) => side !== dear)[0], handRest = { [other]: onThigh(24) }, [, , sign] = sides.find(([side]) => side === dear);
+    human.setPose({ ...pose, handRest });
+    pose.handRest = holdLap(human.skeleton, handRest);
+    const top = inRoom(v(0, seat + height, -height * tan(lean / degrees) - .02)), across = v(sign, 0, 0).applyQuaternion(facing);
+    const held = propHead(human, pose, { side: dear, top, across, give, scale });
+    if (!held.reached) throw new RangeError(`An elbow on a backrest ${height} m above the seat does not bring the hand to the head. Use backrest`);
+    human.setPose(held.pose);
+    human.root.updateMatrixWorld(true);
+    return done(held.pose);
   }
   const handRest = { left: onThigh(20), right: onThigh(24) };
   if (use === 'armrest') handRest[dear] = { rail: armrests[dear] };
