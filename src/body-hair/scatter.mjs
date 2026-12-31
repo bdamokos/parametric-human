@@ -6,7 +6,7 @@ import { bodyChart } from './chart.mjs';
 
 const { abs, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 /** Repeatable numbers from 0 to 1. */
-export const random = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+export { generator as random } from '../shared/random.mjs';
 
 /** Smooth noise about 0 on points in space, mostly within -1 to 1, with bumps of about `size` metres. */
 export function noise(next, size) {
