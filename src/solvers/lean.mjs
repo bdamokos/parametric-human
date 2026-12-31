@@ -15,7 +15,7 @@ const point = bone => bone.getWorldPosition(new Vector3());
 const lowY = p => p.y;
 const pad = .00055;
 // Between the two legs of crossed ankles, in metres.
-const ROOM = .008;
+const ROOM = .012;
 // How far the heel of the crossed foot is up, in degrees.
 const TIPTOE = 52;
 const sign = side => side === 'left' ? 1 : -1;
@@ -57,7 +57,7 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const wall = kind === 'wall', forearms = hands === 'forearms';
   const shoulderY = Math.min(upright - .028 * size, height + (forearms ? .77 * upper : .37 * (upper + lower)));
   let lean = wall ? -16 : clamp(17 + 125 * (upright - shoulderY), 16, 65);
-  const pelvis = wall ? { lean: -5, side: -3, twist: 2 } : { lean: .55 * lean, side: -1.5, twist: stance === 'crossed' ? -9 : -2 };
+  const pelvis = wall ? { lean: -5, side: -3, twist: stance === 'crossed' ? 9 : 2 } : { lean: .55 * lean, side: -1.5, twist: stance === 'crossed' ? -9 : -2 };
   // The left leg carries, and the right foot rests on its toes: in front of it at
   // a wall, behind it over a counter.
   const crossed = stance === 'crossed', tucked = crossed && !wall;
@@ -66,8 +66,8 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const shoulderZ = forearms ? .046 * size - upper * .70 : wristZ - Math.sqrt((.92 * (upper + lower)) ** 2 - (shoulderY - height) ** 2);
   const feet = Object.fromEntries(sides.map(side => {
     const left = side === 'left', toes = crossed && !left && rig[side].sole.resting(TIPTOE * DEG);
-    const u = crossed ? (left ? .05 : wall ? .13 : .14) * size : sign(side) * Math.max(.095 * size, Math.abs(rest[side].ankle.x));
-    const w = size * (wall ? left ? crossed ? .26 : .30 : crossed ? .48 : .44 : left ? -.43 : -.61);
+    const u = crossed ? (left ? .05 : wall ? .12 : .14) * size : sign(side) * Math.max(.095 * size, Math.abs(rest[side].ankle.x));
+    const w = size * (wall ? left ? crossed ? .23 : .30 : crossed ? .48 : .44 : left ? -.43 : -.61);
     const turn = crossed ? left ? 7 : wall ? 10 : 4 : left ? 10 : -15;
     const up = toes ? toes.height + rest[side].height - rig[side].height : rest[side].height;
     return [side, { x: u - rig[side].offset.x, z: w - rig[side].offset.z, y: up - rest[side].ankle.y, turn, pitch: toes ? -TIPTOE * DEG : 0, toeBend: toes ? toes.bend : 0,
@@ -88,7 +88,7 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
     return {
       root: { x: at.x, y: at.y, z: at.z, yaw: angle },
       joints: { ...joints, ...shoulderJoints, ...folded?.joints, pelvis,
-        spine: { lean: lean + .32 * breath + (body?.spine?.lean ?? 0), side: wall ? 2 : 1, twist: wall ? -2 : tucked ? 7 : 1 },
+        spine: { lean: lean + .32 * breath + (body?.spine?.lean ?? 0), side: wall ? 2 : 1, twist: wall ? crossed ? -9 : -2 : tucked ? 7 : 1 },
         head: { yaw: (wall ? -8 : 5) + 10 * look, pitch: (wall ? 13 + chin : -.72 * lean - 4) + 2.8 * breath, tilt: wall ? -3 : 1 } },
       armOffset: wall && hands === 'relaxed' ? { left: { shoulder_l: { raise: 6 } }, right: { shoulder_r: { raise: 6 } } } : undefined,
       fingers: folded?.fingers, pockets: pocketPose,
@@ -157,6 +157,12 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
       clothe();
       return Math.min(surfaces.apart(0, knees), level ? surfaces.apart(level, knees) : Infinity);
     };
+    // Set the toes of this very shoe down on the floor.
+    plant();
+    clothe();
+    const up = measured(lowY, ['sole_r']) - y - pad;
+    feet.right.y -= up;
+    feet.right.position.y -= up;
     const before = local(feet.right.position.clone()).z;
     let best = room(), kept = 0;
     for (let pass = 0; pass < 6 && best < ROOM; pass++) {

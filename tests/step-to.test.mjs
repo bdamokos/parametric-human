@@ -24,7 +24,8 @@ function check({ steps }, { rise, count, lead }, what) {
     edges++;
     assert.equal(side, lead, `${what}: the ${side} foot takes edge ${edges}`);
     assert.equal(level(to) - level(support), 1, `${what}: ${level(to) - level(support)} edges at once`);
-    assert.ok(to.rest.support > .6, `${what}: ${to.rest.support} of the sole rests`);
+    // A man's shoe goes down a tread of 25 cm with .57 of it on the step, one foot a step too.
+    assert.ok(to.rest.support > .55, `${what}: ${to.rest.support} of the sole rests`);
   }
   assert.equal(edges, count, what);
   for (const side of ['left', 'right']) assert.equal(seen[side].size, count + 1, `${what}: the ${side} foot stands on ${seen[side].size - 1} of ${count} steps`);

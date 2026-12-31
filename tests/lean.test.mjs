@@ -137,7 +137,7 @@ test('railing palms rest on the cap and samples seek in either direction', { ski
 
 // Wide trouser legs went through each other at the ankles and at the knees, and with
 // both knees bent the pose was a lunge.
-for (const [family, wardrobe] of [['female', ['oxford_shirt', 'chinos', 'penny_loafer']], ['male', ['hoodie', 'jeans', 'derby']]]) test(`${family} ankles cross over a counter, clear of each other`, { skip: !bases }, async t => {
+for (const [family, wardrobe] of [['female', ['oxford_shirt', 'chinos', 'penny_loafer']], ['male', ['hoodie', 'jeans', 'derby']]]) test(`${family} ankles cross at a counter, a railing and a wall, clear of each other`, { skip: !bases }, async t => {
   const human = await adult(t, family, { wardrobe }), position = { x: -.3, y: .1, z: .5 }, yaw = -.7;
   const across = p => (p.x - position.x) * Math.cos(yaw) - (p.z - position.z) * Math.sin(yaw), ahead = p => (p.x - position.x) * Math.sin(yaw) + (p.z - position.z) * Math.cos(yaw);
   for (const [kind, height, hands] of [['counter', .9, 'forearms'], ['counter', 1.1, 'palms'], ['railing', 1.05, 'palms']]) {
@@ -157,4 +157,9 @@ for (const [family, wardrobe] of [['female', ['oxford_shirt', 'chinos', 'penny_l
     }
     lean.dispose();
   }
+  const wall = createLean(human, { kind: 'wall', stance: 'crossed', position, yaw });
+  wall.sample(4);
+  const { room, height } = legRoom(human, { floor: position.y, top: .58 });
+  assert.ok(room > .002, `wall: ${(1000 * room).toFixed(1)} mm between the legs at ${height} m`);
+  wall.dispose();
 });
