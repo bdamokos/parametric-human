@@ -115,8 +115,8 @@ test('what cannot be done is refused in words', () => {
   no(() => planBikeRide({ skeleton, stepThrough: 'yes' }), TypeError); no(() => evaluateBikeMount(skeleton, planBikeMount({ ride }), NaN), TypeError); no(() => evaluateBikeWalk(skeleton, wayTo(ride), NaN), TypeError);
 });
 
-// Dressed adults. Cloth may touch a tube that it hangs against. A coat does not know
-// the saddle: its tail hangs through it, so the body below is what counts there.
+// Dressed adults. Cloth may touch a tube that it hangs against. A coat or the hem of a
+// cardigan does not know the saddle and hangs through it, so the trousers are what counts there.
 const people = [['female', 'a broad woman in a puffer jacket', { build: 'broad', accessories: ['backpack', 'bike_helmet'], wardrobe: ['puffer_jacket', 'wide_leg_trousers', 'runner'] }], ['male', 'a man in a field jacket', { build: 'athletic', wardrobe: ['field_jacket', 'cargo_pants', 'hiking_boot'] }],
   ['male', 'a tall lean man', { build: 'lean', stature: 'tall', wardrobe: ['hoodie', 'jeans', 'runner'] }], ['female', 'a short old woman', { age: 72, stature: 'short', wardrobe: ['cardigan', 'chinos', 'penny_loafer'] }]];
 for (const [family, who, recipe] of people) test(who + ' gets on and pushes with both hands on the grips and nothing through the bicycle', needs, async t => {
@@ -131,6 +131,6 @@ for (const [family, who, recipe] of people) test(who + ' gets on and pushes with
       assert.ok(askew < 20, `the ${side} fist lies ${askew.toFixed(0)}° askew on its grip, ${when}`);
       assert.ok(elbowFlex < 142 * degree, `the ${side} elbow folds ${(elbowFlex / degree).toFixed(0)}°, ${when}`);
     }
-    for (const [part, { deep, on }] of Object.entries(bicycleRoom(human, plan.ride, state, { every: 2, except: (part, on) => part === 'saddle' && /outerwear/i.test(on) }))) assert.ok(deep < .012, `${on} is ${(1000 * deep).toFixed(0)} mm in the ${part}, ${when}`);
+    for (const [part, { deep, on }] of Object.entries(bicycleRoom(human, plan.ride, state, { every: 2, except: (part, on) => part === 'saddle' && /outerwear|top at pelvis/i.test(on) }))) assert.ok(deep < .012, `${on} is ${(1000 * deep).toFixed(0)} mm in the ${part}, ${when}`);
   }
 });
