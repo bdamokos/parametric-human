@@ -1,9 +1,10 @@
 // Two hands that hold each other, as capsules around the bones. World metres.
 // The clasp is rigid: palm on palm, with the fingers of each hand closed around
 // the other until they touch.
-import { MathUtils, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -30,7 +31,7 @@ export function solid(figure, side) {
       const link = links[name];
       if (!link && name !== 'hand_' + s) continue;
       // The build and age of a person are morphs, so read the skin with them but without the pose.
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).applyMatrix4(model.toHand);
+      unposed(mesh, i, p).applyMatrix4(mesh.bindMatrix).applyMatrix4(model.toHand);
       const far = p.dot(along);
       if (far > .35 * size && far < .8 * size && Math.abs(p.dot(radial)) < .25 * size) spread.push(p.dot(normal));
       if (!link || /metacarpal/.test(name)) {

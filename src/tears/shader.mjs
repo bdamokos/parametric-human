@@ -156,7 +156,7 @@ const gleam = /* glsl */`
 #if defined( USE_CLEARCOAT ) && defined( USE_ENVMAP )
 {
   const vec3 grey = vec3(0.2126, 0.7152, 0.0722);
-  float seen = dot(clearcoatRadiance, grey), mean = RECIPROCAL_PI * dot(iblIrradiance, grey);
+  float seen = dot(clearcoatRadiance, grey), mean = RECIPROCAL_PI * dot(getIBLIrradiance(geometryNormal), grey);
   clearcoatSpecularIndirect *= mix(1.0, mix(0.24, 1.0, smoothstep(1.4, 3.4, seen / max(mean, 1e-5))), tearShare);
 }
 #endif

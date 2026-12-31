@@ -3,6 +3,7 @@
 // nothing moves.
 import { Color, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three';
 import { createStudioLights } from '../studio.mjs';
+import { needWebGL } from '../shared/shader-edit.mjs';
 import { dress } from './surfaces.mjs';
 import { entryMap, ENTRY_BYTES } from './entry.mjs';
 import { PausedRefinement } from './refinement.mjs';
@@ -26,6 +27,7 @@ const AWAY = 3.2, HEIGHT = 1.15, rad = Math.PI / 180;
  * - `stills: false` never refines. The other options are those of PausedRefinement.
  */
 export function createPhotoStudio({ renderer, scene, camera, humans = [], preset = 'studio', follow = true, floor = 0, backdrop = true, stills = true, ...options }) {
+  needWebGL(renderer, 'createPhotoStudio');
   const rig = createStudioLights(), [key, fill, rim] = ['Key', 'Fill', 'Rim'].map(name => rig.getObjectByName(name)), sky = rig.children.find(light => light.isHemisphereLight);
   const stage = buildStage(renderer), before = { background: scene.background, environment: scene.environment, intensity: scene.environmentIntensity, turn: scene.environmentRotation.y };
   const uniforms = {

@@ -7,13 +7,14 @@
 // 3. Volume-preserving seated thigh/glute and backrest soft-tissue compression against
 //    a support plane, cooperating cleanly with garments and never penetrating the plane.
 // Zero base GLB changes and zero shader attribute, varying, or texture-unit additions.
-import { Float32BufferAttribute, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Float32BufferAttribute, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import {
   baseGeometry, faces, knownFigure, mountGeometry, releaseShared, shareGeometry, unmountGeometry,
 } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { upload } from '../shared/upload.mjs';
 import { compressSoftTissue, sampleSoftTissue } from './soft-tissue.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const DEG = Math.PI / 180;
@@ -647,7 +648,7 @@ function analyzeMesh(mesh, anatomy) {
 
   for (let i = 0; i < count; i++) {
     // Bind-pose position after identity morphs, before skinning.
-    Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(bindMatrix);
+    unposed(mesh, i, p).applyMatrix4(bindMatrix);
 
     let wForeL = 0, wForeR = 0, wLowerL = 0, wLowerR = 0, wUpperL = 0, wUpperR = 0, wShoulderL = 0, wShoulderR = 0;
     let wNeck = 0, wThighL = 0, wThighR = 0, wCalfL = 0, wCalfR = 0, wSeat = 0, wBack = 0;
@@ -907,7 +908,7 @@ function analyzeMesh(mesh, anatomy) {
   for (let f = 0; f < activeTris.length; f += 3) {
     const ids = [0, 1, 2].map(k => weld[activeTris[f + k]]);
     if (!ids.some(i => inForearm[i])) continue;
-    corner.forEach((c, k) => Mesh.prototype.getVertexPosition.call(mesh, activeTris[f + k], c));
+    corner.forEach((c, k) => unposed(mesh, activeTris[f + k], c));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
     for (const i of ids) for (let k = 0; k < 3; k++) restFacing[3 * i + k] += face.getComponent(k);
   }
@@ -1196,7 +1197,7 @@ export function createMuscleTissue(figure, options = {}) {
         const restPoint = i => {
           let p = resting.get(i);
           if (p) return p;
-          p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3());
+          p = unposed(mesh, i, new Vector3());
           const edge = sourceEdges[i - sourceVertexCount];
           if (edge) {
             const [a, b] = edge.map(restPoint), [m, n] = edge.map(k => restNormal(k, new Vector3()));
@@ -1226,8 +1227,8 @@ export function createMuscleTissue(figure, options = {}) {
             const targetTwist = forearmTwistProfile(t, total).twist, bent = bendWrist(t, info, vShift);
 
             // Morphed local vertex position before skinning (matches SkinnedMesh.getVertexPosition).
-            if (isCloth || t < 0.8) Mesh.prototype.getVertexPosition.call(mesh, i, vBind);
-            else Mesh.prototype.getVertexPosition.call(mesh, i, vBind).lerp(restPoint(i), rebuilt);
+            if (isCloth || t < 0.8) unposed(mesh, i, vBind);
+            else unposed(mesh, i, vBind).lerp(restPoint(i), rebuilt);
 
             vTarget.set(0, 0, 0);
             restNormal(i, vRestN);

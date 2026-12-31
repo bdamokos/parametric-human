@@ -2,6 +2,7 @@
 // of an incisor with the lobes of dentine behind it, fine cracks,
 // dentine that wear has laid bare, and fillings.
 import { BufferAttribute, Vector3 } from 'three';
+import { edit, reshade } from '../../shared/shader-edit.mjs';
 
 const MM = 1000;
 const FRONT = { central: 1, lateral: 1, canine: .4 };
@@ -97,24 +98,21 @@ const colour = /* glsl */`
 
 /** Let the material of the teeth draw this. Returns the way back. */
 export function paintEnamel(material, uniforms) {
-  const { onBeforeCompile: before, customProgramCacheKey: key } = material, name = 'dentition:' + key.call(material);
-  material.onBeforeCompile = (shader, renderer) => {
-    before.call(material, shader, renderer);
+  const undo = reshade(material, ':dentition', shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = 'attribute vec4 crownAt; attribute vec4 crownOf; attribute vec3 crownResin; varying vec4 vCrownAt; varying vec4 vCrownOf; varying vec3 vCrownResin;\n'
-      + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrownAt = crownAt; vCrownOf = crownOf; vCrownResin = crownResin;');
-    shader.fragmentShader = head + 'varying vec3 vCrownResin;\n' + shader.fragmentShader
+      + edit('teeth', shader.vertexShader).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrownAt = crownAt; vCrownOf = crownOf; vCrownResin = crownResin;');
+    shader.fragmentShader = head + 'varying vec3 vCrownResin;\n' + edit('teeth', shader.fragmentShader)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + colour)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = min(1.0, roughnessFactor + crownRough);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, crownMetal);');
-  };
-  material.customProgramCacheKey = () => name;
+  });
   // The lines of growth in the relief of the base are deeper than close-ups bear.
   const relief = material.normalScale.clone();
   material.normalScale.multiplyScalar(.25);
   material.needsUpdate = true;
   return () => {
-    Object.assign(material, { onBeforeCompile: before, customProgramCacheKey: key });
+    undo();
     material.normalScale.copy(relief);
   };
 }

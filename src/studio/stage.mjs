@@ -5,6 +5,7 @@ import {
   PlaneGeometry, PMREMGenerator, RedFormat, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from 'three';
 import { posedPoints } from './shadows.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 export const FLOOR = 1.9; // metres from the person to where the floor has become the wall
 const PRINT = 1.6, WALL = 1.5;
@@ -50,12 +51,12 @@ function backdrop(uniforms) {
   })), { name: 'Studio_backdrop', renderOrder: -1000 }));
 }
 
-function ground(uniforms) {
+export function ground(uniforms) {
   const material = new MeshStandardMaterial({ name: 'Studio_floor', roughness: .82 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec4 vStage; varying vec3 vFloor;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvStage = gl_Position; vFloor = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec4 vStage; varying vec3 vFloor; uniform sampler2D stagePrints;\n${sweep}\nvoid main() {`)
+    shader.vertexShader = 'varying vec4 vStage; varying vec3 vFloor;\n' + edit('the studio floor', shader.vertexShader).replace('#include <project_vertex>', '#include <project_vertex>\nvStage = gl_Position; vFloor = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    shader.fragmentShader = '' + edit('the studio floor', plainFill(shader.fragmentShader)).replace('void main() {', `varying vec4 vStage; varying vec3 vFloor; uniform sampler2D stagePrints;\n${sweep}\nvoid main() {`)
       .replace('#include <opaque_fragment>', `
         vec2 stageAt = vFloor.xz - stageMiddle.xz;
         float print = texture2D( stagePrints, stageAt / ${PRINT.toFixed(1)} + 0.5 ).r;

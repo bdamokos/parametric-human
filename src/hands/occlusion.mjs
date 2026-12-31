@@ -3,6 +3,7 @@
 // dark inside and fingers shade each other at any pose, without a bake.
 import { Matrix4, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 // Radii in millimetres on a reference hand, from the knuckle outwards.
 const RADII = [[12, 9.5, 8.5], [9, 8, 7], [9, 8, 7], [8.5, 7.5, 6.5], [7.5, 6.5, 5.8]];
@@ -88,16 +89,14 @@ export function createHandOcclusion(models, unit) {
   }
   return {
     occlude(material, part = '1.0') {
-      const before = material.onBeforeCompile, key = material.customProgramCacheKey(), draw = material.onBeforeRender;
-      material.onBeforeCompile = (shader, renderer) => {
-        before.call(material, shader, renderer);
+      const draw = material.onBeforeRender;
+      reshade(material, ':closed-hands', shader => {
         shader.uniforms.handLinks = { value };
         shader.uniforms.handsMeet = meet;
-        shader.fragmentShader = shader.fragmentShader
+        shader.fragmentShader = '' + edit('hands', shader.fragmentShader)
           .replace('void main() {', fragmentHead + 'void main() {')
           .replace('#include <aomap_fragment>', '#include <aomap_fragment>' + fragmentBody(part));
-      };
-      material.customProgramCacheKey = () => key + ':closed-hands';
+      });
       material.onBeforeRender = (renderer, scene, camera, ...rest) => {
         draw.call(material, renderer, scene, camera, ...rest);
         update(camera);

@@ -3,6 +3,7 @@ import { softShadow } from '../soft-shadow.mjs';
 import { eyeGLSL, eyeUniforms, IOR } from './anatomy.mjs';
 import { HEIGHT, LOWEST, TILES, WIDTH } from './caustic.mjs';
 import { COOL, HAZE, pigmentTone, RIM, SPAN } from './pigment.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 export const COLUMNS = 24;
 
@@ -227,12 +228,16 @@ void RE_IndirectDiffuse_Eye( const in vec3 irradiance, const in vec3 position, c
     light.indirectSpecular += irradiance * RECIPROCAL_PI * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
   #endif
 }
-void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, const in vec3 coatRadiance, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
-  light.indirectDiffuse += eyeAmbient( irradiance );
+void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 coatRadiance, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
   vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
   float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
   mirrorShade = mix( mirrorShade, 1.0, eyeYoung );
   light.indirectSpecular += radiance * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
+}
+// Release 187 hands over the light of the environment here, later ones with that of the lamps above.
+void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, const in vec3 coatRadiance, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
+  light.indirectDiffuse += eyeAmbient( irradiance );
+  RE_IndirectSpecular_Eye( radiance, coatRadiance, position, n, viewDir, coat, material, light );
 }
 #undef RE_Direct
 #undef RE_IndirectDiffuse
@@ -252,7 +257,7 @@ function patch(shader) {
   const head = layers.length ? fragmentHead.replace('int eyeSide;', () => 'int eyeSide;' + text('head')).replace(/\/\/@(\w+)\n/g, (_, name) => text(name)) : fragmentHead;
   // The pupil is a number, so keep it live through the shared vector.
   shader.uniforms.eyePupil = this.userData.pupil;
-  shader.vertexShader = vertexHead + shader.vertexShader
+  shader.vertexShader = vertexHead + edit('eyes', shader.vertexShader)
     .replace('#include <skinning_vertex>', vertexBody)
     // Lids cast through their lines. The map adds what stands further out, so
     // look it up from a point nearer the lamp, past the lids and their corners.
@@ -273,7 +278,7 @@ function patch(shader) {
         }
         #pragma unroll_loop_end
       #endif`);
-  shader.fragmentShader = shader.fragmentShader
+  shader.fragmentShader = '' + edit('eyes', shader.fragmentShader)
     .replace('void main() {', () => head + 'void main() {')
     .replace('#include <shadowmap_pars_fragment>', softShadow)
     .replace('#include <lights_physical_pars_fragment>', '/* eye lighting */')

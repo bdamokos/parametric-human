@@ -140,6 +140,7 @@ scapulohumeral
 seat-contact
 seated
 seeded
+shader-edit
 shoulder-girdle
 sign-shapes
 sole-profile
