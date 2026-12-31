@@ -3,6 +3,7 @@ import { shapeThighs, softness, stepRoom } from '../body-fat/thighs.mjs';
 import { ownPoints } from '../geometry.mjs';
 import { defineFeature } from '../plugins.mjs';
 import { skinMeshes } from '../shared/body-shape.mjs';
+import { jointEdges } from '../shared/joint-edges.mjs';
 import { knees } from '../shared/knees.mjs';
 import { setStepRoom } from '../shared/step-room.mjs';
 
@@ -26,6 +27,9 @@ export const bodyFat = defineFeature({
   rig: ({ skeleton }, { meta, identity, recipe }) => { if (meta.mouth) setStepRoom(skeleton, stepRoom(softness(identity, recipe.bodyFat?.distribution))); },
   * surface(figure, { own }, { shaped }) {
     return shaped ? yield* followHips(figure, own) : null;
+  },
+  * edges(base) {
+    return { edges: [jointEdges(base)] };
   },
   * finish(figure, { own }, state, refined) {
     const { all, finest } = skinMeshes(figure.lod.flat());
