@@ -844,7 +844,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
     plan.look = at({ matrixWorld: world.clone().multiply(handleIn(door, 0)) });
     // A palm for a plate is flat before it lands. For a bar or a knob the
     // fingers are half bent when they come, and close as the palm meets it.
-    const shaped = t => plate ? ease((t - grasp + .34) / .2) : .35 * ease((t - grasp + .45) / .2) + .65 * ease((t - grasp + .2) / (CLOSE + .2));
+    const early = type === 'lever' ? .5 : .35, shaped = t => plate ? ease((t - grasp + .34) / .2) : early * ease((t - grasp + .45) / .2) + (1 - early) * ease((t - grasp + .2) / (CLOSE + .2));
     // The hand comes from in front of the handle, on the side of its own back,
     // so that no finger has to go through the bar or the leaf. A palm for a
     // plate comes a little higher.
@@ -884,7 +884,9 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       const backwards = s < 0 && over <= 0 && type === 'pull_bar' ? 1 - (plan.beyond ?? 0) : 0, left = t - release;
       const withdraw = keepHandle && type !== 'pull_bar' ? new Vector3(0, -.02, -.10) : s < 0 ? new Vector3(-h * .10, -.02, .02) : new Vector3(0, 0, -.075);
       arrive.addScaledVector(withdraw, (1 - backwards) * plan.retreat * ease(left / (s < 0 ? .55 : .3)))
-        .addScaledVector(new Vector3(0, -.01, -.09).addScaledVector(held.palmNormal, -.06), backwards * ease(left / .34)).applyMatrix4(leaf);
+        .addScaledVector(new Vector3(0, -.01, -.14).addScaledVector(held.palmNormal, -.06), backwards * ease(left / .25))
+        // Then past the free edge, before the leaf that swings on gets there.
+        .addScaledVector(new Vector3(-h * .14, 0, 0), backwards * plan.retreat * ease((left - .1) / .34)).applyMatrix4(leaf);
       const fingers = on ? ease((over - .52) / .48) : shaped(t) * (1 - ease(over / .46));
       const contact = 1 - ease(over / .15) + ease((over - .85) / .15);
       const position = goal.position.add(arrive);
