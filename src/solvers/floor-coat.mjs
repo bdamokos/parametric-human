@@ -24,11 +24,11 @@ const ORDER = ['Garment_top', 'Garment_outerwear'], orderOf = ({ mesh }) => ORDE
 // Every stitch of a tail by its angle from the front and its depth below the waist.
 // A coat that hangs open goes round from one of its edges to the other, by `turn`.
 const angleOf = ({ side, face }) => atan2(side, face / (1 + .4 * side * side));
-function clothOf({ mesh, data: { stitches, sides, tucks, belt, centre } }, turn) {
+function clothOf({ mesh, data: { stitches, sides, laps, belt, centre } }, turn) {
   const p = asCut(mesh) ?? mesh.geometry.attributes.position.array, shown = turn && new Set(mesh.geometry.index.array), angles = new Map(stitches.map(stitch => [stitch.i, angleOf(stitch)])), cloth = [];
   for (let id = 0; id < p.length / 3; id++) {
     const x = p[3 * id], d = belt - p[3 * id + 1], z = p[3 * id + 2] - centre;
-    if (d > .8 * TOP && !(turn && !shown.has(id))) cloth.push({ id, a: turn?.(x, d, z) ?? angles.get(id) ?? atan2(x, z), d, x, z, front: turn ? sideOf(x) : sides[id] ?? 0, tucked: tucks.has(id) });
+    if (d > .8 * TOP && !(turn && !shown.has(id))) cloth.push({ id, a: turn?.(x, d, z) ?? angles.get(id) ?? atan2(x, z), d, x, z, front: turn ? sideOf(x) : sides[id] ?? 0, lap: laps[id] });
   }
   return cloth;
 }
@@ -63,14 +63,13 @@ const threads = ({ rows, held }) => (k, j, i, thread) => {
 };
 
 // The vents of a tail. An open front is one from top to bottom, and the others are
-// where it has taken them.
-function ventsOf({ mesh, data: { vents, stitches, belt, centre } }, turn) {
+// where it has taken their lips, and begin right above those.
+function ventsOf({ mesh, data: { vents, stitches, laps, belt, centre } }, turn) {
   if (!turn) return vents;
-  const p = asCut(mesh) ?? mesh.geometry.attributes.position.array;
-  return [{ a: 0, start: 0 }, ...vents.filter(({ a }) => a).map(({ a, start }) => {
-    if (Math.abs(a) > 3) return { a, start };
-    const lips = stitches.map(stitch => [stitch.i, Math.abs(angleOf(stitch) - a)]).filter(([i, off]) => off < .1 && belt - p[3 * i + 1] >= start);
-    return { a: lips.reduce((sum, [i]) => sum + turn(p[3 * i], belt - p[3 * i + 1], p[3 * i + 2] - centre), 0) / lips.length, start };
+  const p = asCut(mesh) ?? mesh.geometry.attributes.position.array, down = ({ i }) => belt - p[3 * i + 1];
+  return [{ a: 0, start: 0 }, ...vents.filter(({ a }) => a).map(({ a }) => {
+    const lips = stitches.filter(stitch => laps[stitch.i] && Math.cos(angleOf(stitch) - a) > .995);
+    return { a: Math.abs(a) > 3 ? a : lips.reduce((sum, lip) => sum + turn(p[3 * lip.i], down(lip), p[3 * lip.i + 2] - centre), 0) / lips.length, start: Math.min(...lips.map(down)) - .007 };
   })];
 }
 
@@ -88,7 +87,7 @@ export function createFloorCoats(human, body, floorY, below) {
   for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
     const panels = long.filter(p => orderOf(p) === order), main = panels.find(p => p.data.level === 0) ?? panels[0], turn = main.data.open && worn.quietly(() => roundFrom(main));
     nets.push(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
-      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, tucked }, vent) => vent.a ? tucked ? 1 : 0 : front, below: [...below, ...nets], threads, bend: BEND }));
+      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
   }
   return nets;
 }

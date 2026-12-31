@@ -160,6 +160,19 @@ export function closeHand(skin, { position, turn, values, wish = values, touches
   return { position: p, turn: q, values: v, contacts, deep, cost };
 }
 
+// A thumb that meets a bar before the palm does can hold the fist a centimetre off
+// it. A good fit costs about 90. For a poor one the thumb starts from elsewhere,
+// round the bar or stretched beside it, and the best fit is taken.
+const SNUG = 125, ROUND = [{ abduct: 42, flex: 0, roll: 36, mcp: 50, ip: 40 }, { abduct: 8, flex: -24, roll: 20, mcp: 0, ip: 12 }];
+export function closeFist(skin, { values, ...rest }) {
+  let best = closeHand(skin, { ...rest, values });
+  for (const thumb of ROUND) if (best.cost > SNUG) {
+    const next = closeHand(skin, { ...rest, values: anglesOf(skin.model, { thumb }, values), wish: values });
+    if (next.cost < best.cost) best = next;
+  }
+  return best;
+}
+
 const spin = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
 // Closes from an open hand, so that every finger comes round its own side. The
 // wrist settles in between.

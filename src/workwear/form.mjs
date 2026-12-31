@@ -71,11 +71,17 @@ export class Tube {
   // `bends` lists { length, angle, pivot }: a straight stretch and the turn at
   // its end, about a point `pivot` in front of the line (behind it for a
   // negative angle). The last stretch only has a length.
-  constructor({ origin, up, front, bends, dome = .17, above = .27 }) {
+  // The dome leans to the joint `towards`, so that its columns meet in the neck and
+  // not on the back of somebody who bends forward. It stays upright on somebody upright.
+  constructor({ origin, up, front, bends, dome = .17, above = .27, towards }) {
     this.origin = origin;
     this.up = up;
     this.front = front;
     this.left = up.clone().cross(front);
+    if (towards) {
+      const d = towards.clone().sub(origin), x = d.dot(this.left), z = d.dot(front), across = hypot(x, z), angle = min(.7, atan2(across, d.dot(up)));
+      this.lean = angle > .06 && { angle: angle * smooth(angle, .06, .2), x: x / across, z: z / across };
+    }
     this.dome = dome;
     this.top = ceil(above / step);
     this.spans = [];
@@ -112,10 +118,21 @@ export class Tube {
     const { origin: o, left, up, front, spans } = this, dx = px - o.x, dy = py - o.y, dz = pz - o.z;
     const x = dx * left.x + dy * left.y + dz * left.z, y = dx * up.x + dy * up.y + dz * up.z, z = dx * front.x + dy * front.y + dz * front.z;
     if (y > 0 && !late) {
-      const ring = hypot(x, z);
-      out[0] = turnOf(x, z);
-      out[1] = this.top - atan2(y, ring) * this.dome / step;
-      out[2] = hypot(ring, y);
+      const far = hypot(x, y, z), { lean } = this;
+      let across = 0, turn = 0, along = 0, high = y;
+      if (lean) {
+        along = x * lean.x + z * lean.z;
+        // How far it leans depends on the height in the dome, and that on how far it leans.
+        for (let pass = 0; pass < 14; pass++) {
+          turn = leaning(lean, Math.asin(clamp(high / far, 0, 1)));
+          high = y * cos(turn) + along * sin(turn);
+        }
+        across = along * cos(turn) - y * sin(turn) - along;
+      }
+      const l = x + across * (lean ? lean.x : 0), k = z + across * (lean ? lean.z : 0);
+      out[0] = turnOf(l, k);
+      out[1] = this.top - atan2(max(0, high), hypot(l, k)) * this.dome / step;
+      out[2] = far;
       return out;
     }
     // Behind a bent knee, thigh and calf meet beyond the pivot. No row goes there.
@@ -165,11 +182,19 @@ export class Tube {
         z = span.z + t * span.d[1];
       }
     }
-    const f = cos(a) * cos(e), l = sin(a) * cos(e), h = sin(e) + f * sin(turn), k = f * cos(turn);
+    const f = cos(a) * cos(e), { lean } = this;
+    let l = sin(a) * cos(e), h = sin(e) + f * sin(turn), k = f * cos(turn);
+    if (e && lean) {
+      const tip = leaning(lean, e), along = l * lean.x + k * lean.z, across = along * cos(tip) + h * sin(tip) - along;
+      h = h * cos(tip) - along * sin(tip);
+      l += across * lean.x;
+      k += across * lean.z;
+    }
     foot?.copy(origin).addScaledVector(up, y).addScaledVector(front, z);
     way.set(0, 0, 0).addScaledVector(left, l).addScaledVector(up, h).addScaledVector(front, k);
   }
 }
+const leaning = ({ angle }, e) => angle * (e / (PI / 2)) ** 2;
 const turnOf = (x, z) => (atan2(x, z) / tau + 1) % 1 * columns;
 
 export const wrap = u => ((u % columns) + columns) % columns;
@@ -464,7 +489,7 @@ export class Form {
     const pivot = thigh > 0 ? clamp(this.belly + lerp(.07, .012, smooth(thigh, .3, 1)), .1, .34) : .26, cut = pivot * Math.tan(abs(thigh) / 2), above = clamp(cut + .012, .07, drop - .1), lap = knees.distanceTo(hips);
     // A slight bend turns far behind the knees, outside a skirt.
     const calf = fall - thigh, crook = lerp(.42, .105, smooth(abs(calf), .25, .7));
-    this.body = new Tube({ origin, up, front, bends: [
+    this.body = new Tube({ origin, up, front, towards: at.neck_01, bends: [
       { length: drop - above, angle: abs(thigh) < 1e-3 ? 0 : thigh, pivot },
       { length: max(.03, lap - (cut - above) * cos(thigh) - cut - crook * Math.tan(abs(calf) / 2) + .02), angle: abs(calf) < 1e-3 ? 0 : calf, pivot: crook },
       { length: .3 },
@@ -485,7 +510,8 @@ export class Form {
     return vec(d.dot(this.body.left), d.dot(this.up), d.dot(this.front));
   }
   world(x, y, z, out = vec()) { return out.copy(this.body.origin).addScaledVector(this.body.left, x).addScaledVector(this.up, y).addScaledVector(this.front, z); }
-  // Layers end short of the neck, so its collar must not lift them.
+  // Layers end short of the neck, so its collar must not lift them. Behind, the clothes
+  // reach up to the nape before the collar begins.
   clearNeck() {
     const { body: { map, chest, top }, body, neck } = this, foot = vec(), way = vec();
     for (let v = 0; v < top; v++) for (let u = 0; u < columns; u++) {
@@ -493,7 +519,7 @@ export class Form {
       if (!map[cell]) continue;
       body.ray(u, v, foot, way);
       const p = this.local(foot.addScaledVector(way, map[cell]));
-      if (hypot(p.x - neck.x, p.z - neck.z) < .078 && p.y > neck.y - .03) map[cell] = chest[cell] = 0;
+      if (hypot(p.x - neck.x, p.z - neck.z) < .078 && p.y > neck.y - .03 + .05 * smooth(neck.z - p.z, .02, .055)) map[cell] = chest[cell] = 0;
     }
   }
   // How far the front of the trunk stands out at a height.

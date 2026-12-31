@@ -3,6 +3,7 @@
 import { Vector3 } from 'three';
 import { drapes, wornLevels } from './cloth.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
+import { coverOf } from './own-geometry.mjs';
 import { finish } from './pose-grid.mjs';
 import { skinner } from './posed-points.mjs';
 
@@ -24,7 +25,7 @@ const listed = new WeakMap();
 const regionOf = (skeleton, meshes) => listed.get(meshes) ?? listed.set(meshes, sort(skeleton, meshes)).get(meshes);
 
 // The joints or weights of all vertices as plain numbers.
-const numbers = attribute => attribute.isInterleavedBufferAttribute || attribute.normalized ? Float64Array.from({ length: 4 * attribute.count }, (_, k) => attribute.getComponent(k >> 2, k & 3)) : attribute.array;
+const numbers = attribute => !attribute.array || attribute.isInterleavedBufferAttribute || attribute.normalized ? Float64Array.from({ length: 4 * attribute.count }, (_, k) => attribute.getComponent(k >> 2, k & 3)) : attribute.array;
 
 const sort = (...given) => finish(sorting(...given));
 // One mesh after the other.
@@ -40,10 +41,11 @@ function* sorting(skeleton, meshes, cut) {
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
     yield;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, J = numbers(skinIndex), W = numbers(skinWeight);
+    const cover = coverOf(mesh.geometry), same = cover.skinWeight === skinWeight, led = same ? J : numbers(cover.skinIndex), by = same ? W : numbers(cover.skinWeight);
     const major = id => {
       let most = 4 * id;
-      for (let k = most + 1; k < 4 * id + 4; k++) if (W[k] > W[most]) most = k;
-      return label[J[most]];
+      for (let k = most + 1; k < 4 * id + 4; k++) if (by[k] > by[most]) most = k;
+      return label[led[most]];
     };
     const share = (id, on) => {
       let sum = 0;

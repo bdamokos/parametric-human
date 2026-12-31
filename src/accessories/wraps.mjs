@@ -7,8 +7,9 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { WORKWEAR, WRAP, isCloth, isSkin, isWorkwear, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
-import { dressedSurfaces, gold, part, point, silver, tau, tube } from './kit.mjs';
+import { dressedSurfaces, gold, outermost, part, point, silver, tau, tube } from './kit.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils, { abs, cos, max, min, PI, sin, sign, sqrt } = Math;
 const power = (v, p) => sign(v) * abs(v) ** p;
@@ -385,16 +386,17 @@ const blurRing = (values, passes) => {
 // Soft parts bend with the body. Coarse grids of anchors take their weights
 // from the surface they lie on, all in one go, and the vertices blend between
 // them. That keeps thick cloth from creasing along every joint boundary.
-export function softParts({ figure, frame, addMesh, own, socket }, id) {
+export function softParts({ figure, frame, addMesh, own, socket, surfaces }, id, layer) {
   const grids = [], pieces = [], world = frame.clone().invert(), p = new Vector3();
   const joints = figure.skeleton.bones.map(bone => bone.name), clamped = (i, n, closed) => closed ? mod(i, n) : clamp(i, 0, n - 1);
   // The weights of the nearest surface, cloth before skin.
   function weigh(anchors) {
     const points = anchors.map(p => p.clone().multiplyScalar(.001).applyMatrix4(world));
-    const meshes = figure.lod[0].filter(({ material: { name } }) => name === skin || name.startsWith('Garment_') && name !== 'Garment_feet');
+    const over = surfaces.some(({ worn }) => worn.layer === WORKWEAR);
+    const meshes = figure.lod[0].filter(mesh => isSkin(mesh) || isCloth(mesh) && (over || !isWorkwear(mesh)));
     const nearest = points.map(() => [Infinity, null]);
     for (const mesh of meshes) {
-      const fitted = fittedPositions(mesh), bonus = mesh.material.name === skin ? 0 : .006;
+      const fitted = fittedPositions(mesh), bonus = isSkin(mesh) ? 0 : .006;
       points.forEach((q, i) => {
         let best = Infinity;
         for (let k = 0; k < fitted.length; k += 3) best = min(best, (fitted[k] - q.x) ** 2 + (fitted[k + 1] - q.y) ** 2 + (fitted[k + 2] - q.z) ** 2);
@@ -493,6 +495,7 @@ export function softParts({ figure, frame, addMesh, own, socket }, id) {
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
         mesh.userData.soft = true;
+        if (layer) wear(mesh, { layer, slot: id });
         addMesh(mesh);
         if (ends.size) motionPanel(figure, mesh, 'scarf', [...ends.values()]);
       }
@@ -509,11 +512,11 @@ const stitch = 3.3;
 // sizes at a station as { r, y, a, b }.
 // The seam lies at station `from`, where the two ends of the surface overlap
 // and dip under each other, so it does not show in the shading.
-function roll(stations, columns, section, { exponent = .84, least = () => 0, gap, folds, scale, from = 0, soften = 3, shift = () => 0, sag = 0, ply = 1.4 }) {
+function roll(stations, columns, section, { exponent = .84, least = () => 0, gap, folds, scale, from = 0, soften = 3, shift = () => 0, sag = 0, ply = 1.4, under = 1 }) {
   const count = stations.length, middle = section(0), steps = outlineSteps(middle.a, middle.b, exponent, columns);
   // The outer lower edge can sag closer to the shoulder than the rest. Where the
   // roll is pressed flat, its outer layer still lies over the inner one.
-  const clear = (i, [u, v]) => gap(i) * (1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7)) + ply * smoothstep(u, -.4, .3);
+  const clear = (i, [u, v]) => gap(i) * lerp(under, 1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7), smoothstep(u + v, -.8, .4)) + ply * smoothstep(u, -.4, .3);
   const cuts = stations.map((layers, i) => {
     const { r, y, a, b, lean = 0, droop = 0 } = section(i), angle = tau * i / count;
     let heart = press(layers, [r, y], a * .6);
@@ -585,8 +588,8 @@ function gathers(random, depths) {
 // Extra clearance in millimetres where the surface moves most: over the
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
-const stiff = surfaces => surfaces.some(({ material }) => material === 'Garment_outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const stiff = surfaces => surfaces.some(({ worn }) => worn.slot === 'outerwear');
+const room = (surfaces, count, gap, rise = 4) => i => gap + (bareSkin(surfaces) ? 5 : 0) + rise * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -598,16 +601,18 @@ function chinHeight(surfaces) {
 function knitScarf(context) {
   const { surfaces, figure, local, options: { color = '#b39068' } } = context;
   const count = 88, stations = slices(surfaces, count, { low: -150, high: 10, reach: 170 });
-  const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf'), random = generator(811);
+  const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf', WRAP), random = generator(811);
   // The first turn sits close to the neck. The second lies over it, rests on
   // the shoulders and drops into a soft curve at the front.
-  const seat = (layers, i, { radius, a, b, front, sit, least = -Infinity }) => {
+  const seat = (layers, i, { radius, a, b, front, sit, least = -Infinity, above }) => {
     const r = radius(layers, i), shelf = shelfAt(layers, r, -8);
     const ground = Number.isFinite(shelf) ? shelf : -60;
     // Beside the throat it must not sink into the neckline, but under the jaw
     // the surface above it is no support.
     const floor = min(ground + least * b, front + 14 * (1 - smoothstep(facing(i), .6, .95)));
-    return { r, rest: ground + sit * b, floor, a, b, front };
+    // On the back a turn neither climbs on to the one above nor slips far below it.
+    const rest = ground + sit * b, top = above?.(i);
+    return { r, rest: above ? max(top - 48, min(rest, top + 22 * min(0, facing(i)))) : rest, floor, a, b, front };
   };
   function settle(layered, plan) {
     const lift = climb(stations, () => plan.front, 10, plan.room);
@@ -619,7 +624,7 @@ function knitScarf(context) {
       const angle = tau * i / count;
       return {
         r: r[i], y: y[i] + plan.tilt * sin(angle + .4) + 2.6 * sag(angle), a: plan.a * (1 + .13 * full(angle)),
-        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle)), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
+        b: plan.b * (1 + .12 * facing(i) + .1 * spread(angle) - (stiff(surfaces) ? .5 : 0) * sin(angle) ** 2), lean: plan.lean * max(0, facing(i)), droop: plan.droop * sin(angle) ** 2,
       };
     };
   }
@@ -628,7 +633,7 @@ function knitScarf(context) {
   const inner = roll(stations, 30, settle(stations, {
     radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, room: 34, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
   }), {
-    gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
+    under: .35, gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
     folds: gathers(random, [[2.2, .26, .34], [3.5, .34, .3], [4.5, .2, .4]]),
   });
   // A wall below the first turn keeps the second out of the wedge under it.
@@ -637,9 +642,9 @@ function knitScarf(context) {
     return [...layers, inner.segments[i], [[r, y, r, y - 90]]];
   });
   const outer = roll(over, 38, settle(over, {
-    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, tilt: -6, lean: -.3, droop: .3,
+    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, above: i => inner.profiles[i].centre[1], tilt: -6, lean: -.3, droop: .3,
   }), {
-    gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
+    under: .35, gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
     folds: gathers(random, [[1.75, .22, .3], [2.65, .38, .26], [3.75, .3, .34], [4.75, .24, .28]]),
   });
   // The first turn also follows the neckline just below it.
@@ -728,7 +733,7 @@ function yarnStrand(points, radius) {
 function neckerchief(context) {
   const { surfaces, figure, options: { color = '#162236', side = 'l' } } = context;
   const hand = chestSide(side), count = 96, stations = slices(surfaces, count, { low: -90, high: 22, reach: 130 });
-  const cloth = softParts(context, 'neckerchief'), pitch = 11.5;
+  const cloth = softParts(context, 'neckerchief', WRAP), pitch = 11.5;
   const knot = mod(Math.round(hand * 24 / 360 * count), count), near = i => {
     const d = abs(mod(i - knot + count / 2, count) - count / 2) * 360 / count;
     return 1 - smoothstep(d, 8, 40);
@@ -742,7 +747,7 @@ function neckerchief(context) {
   const band = roll(stations, 50, i => ({
     r: radii[i] + 6, y: level(i), a: 3.8 + 1.4 * near(i), b: lerp(16, 10, near(i)), lean: -.28,
   }), {
-    exponent: .7, gap: room(surfaces, count, stiff(surfaces) ? 8 : 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
+    exponent: .7, gap: stiff(surfaces) ? room(surfaces, count, 8, 13) : room(surfaces, count, 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
     // Three lengthwise folds that gather towards the knot.
     folds: (phi, angle) => {
       const layer = mod(6.2 * phi / tau, 1);
@@ -1177,13 +1182,15 @@ function lapelPin(context) {
   });
 }
 
-const dressed = { measure: dressedSurfaces }, sided = { ...dressed, options: ['side'] };
+// A neckerchief goes round the neck inside a lab coat. A scarf and a pin go on last.
+const dressed = { measure: dressedSurfaces }, over = { measure: outermost }, sided = { options: ['side'] };
 export const parts = {
-  knit_scarf: part('knit_scarf', ['neck'], knitScarf, dressed),
-  neckerchief: part('neckerchief', ['neck'], neckerchief, sided),
+  // Hair falls over what is wound round the neck, which goes over a vest.
+  knit_scarf: { ...part('knit_scarf', ['neck'], knitScarf, over), beneathHair: 2 },
+  neckerchief: { ...part('neckerchief', ['neck'], neckerchief, { ...dressed, ...sided }), beneathHair: 2 },
   belt: part('belt', ['waist'], belt, dressed),
-  brooch: part('brooch', ['chest'], brooch, sided),
-  lapel_pin: part('lapel_pin', ['chest'], lapelPin, sided),
+  brooch: part('brooch', ['chest'], brooch, { ...over, ...sided }),
+  lapel_pin: part('lapel_pin', ['chest'], lapelPin, { ...over, ...sided }),
 };
 const scarf = { at: 'neck_01', offset: [0, -.115, .06], az: 14, el: 4, height: .46 };
 export const catalog = [

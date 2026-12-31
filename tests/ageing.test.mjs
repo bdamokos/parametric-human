@@ -255,6 +255,25 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     human.dispose();
   });
 
+  // Fails when a lock takes its white share from where it hangs: a red bob that
+  // greys then keeps red lengths under pale roots.
+  test(file + ' greys each lock from its root to its tip alike', () => {
+    for (const hair of ['bob', 'long_straight']) {
+      const human = assembleHuman(base, { age: 58, hair, level: 'live' });
+      const { geometry } = human.lod[0].find(m => m.userData.hair && /_cards$/.test(m.material.name)), { aged } = geometry.attributes, index = geometry.index.array;
+      const first = Array.from({ length: aged.count }, (_, i) => i), top = i => first[i] === i ? i : first[i] = top(first[i]);
+      for (let k = 0; k < index.length; k += 3) for (const j of [1, 2]) first[top(index[k + j])] = top(index[k]);
+      const ends = new Map();
+      for (let i = 0; i < aged.count; i++) {
+        const w = aged.getX(i), end = ends.get(top(i));
+        if (end) { end[0] = min(end[0], w); end[1] = max(end[1], w); } else ends.set(top(i), [w, w]);
+      }
+      const spans = [...ends.values()].map(([low, high]) => high - low).sort((a, b) => a - b);
+      assert.ok(spans.length > 50 && spans[Math.floor(.95 * spans.length)] < .02, hair + ': locks change their white share along the way by ' + spans[Math.floor(.95 * spans.length)]);
+      human.dispose();
+    }
+  });
+
   test(file + ' turns grey and thins without gaps or bare cards', () => {
     const hairs = human => human.lod.flat().filter(m => m.material.name.startsWith('Hair_')), counts = [], whites = [];
     for (const recipe of [{ age: 25 }, { age: 70 }, { age: 88, ageing: { grey: 1, thinning: 1 } }]) {

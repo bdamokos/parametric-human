@@ -39,6 +39,29 @@ test('gait slows, widens, stays longer on both feet and twists less', () => {
   assert.deepEqual(walk(flat, { pregnancy: 0 }).steps.map(s => s.gait), none.steps.map(s => s.gait));
 });
 
+// McCrory et al. 2014: 4.6 cm at the hips without a pregnancy and 6.0 at its end.
+// The legs once swung further late in pregnancy, up to 55 degrees instead of 42.
+test('the body goes further from side to side and the legs swing no further', () => {
+  const range = values => Math.max(...values) - Math.min(...values);
+  const ways = human => [6.6, 7, 7.8].map(z => {
+    human.setPose({});
+    const plan = walk(human, { targetPos: { x: 0, z } }), [a, b] = [plan.steps[4].start, plan.steps[6].start], hips = [], thigh = [];
+    for (let i = 0; i <= 60; i++) {
+      evaluateLocomotionPose(human.skeleton, plan, a + (b - a) * i / 60);
+      human.root.updateMatrixWorld(true);
+      const [hip, knee] = ['thigh_l', 'calf_l'].map(name => human.bones[name].getWorldPosition(new Vector3()));
+      hips.push(human.bones.pelvis.getWorldPosition(new Vector3()).x);
+      thigh.push(Math.atan2(knee.z - hip.z, hip.y - knee.y) * 180 / Math.PI);
+    }
+    return { side: range(hips), swing: range(thigh) };
+  });
+  const [none, late] = [flat, term].map(ways);
+  late.forEach(({ side, swing }, i) => {
+    assert.ok(side > 1.2 * none[i].side && side < 1.4 * none[i].side, `side to side ${side / none[i].side} times as far`);
+    assert.ok(swing < none[i].swing + 1, `the thigh swings through ${swing} degrees instead of ${none[i].swing}`);
+  });
+});
+
 test('a careful walker keeps the gait of pregnancy', () => {
   const walker = { balance: .5 };
   const [p, q] = [flat, term].map(h => step(walk(h, { walker })).gait);

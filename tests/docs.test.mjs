@@ -101,8 +101,8 @@ process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: tru
 
 for (const page of pages) {
   const blocks = examples(await read(page));
-  // Ages, chests, faces, ears, teeth, piercings, fingers, feet, fat, signs, touch, phones and buttons in a hand, two people together and children need the skin of a built base, and rims the length of real arms.
-  const built = /README|accessories|activities|ageing|body-fat|chest|ears|mouth|drape|gravity|feet|foot-biomechanics|open-footwear|legwear|hands|signing|touch|landmark|anthropometry|babies|children|floor-postures|habits|sitting|styling|queue|close-poses|doors|fixtures|gestures-physio|lying|bed-transfer|orthotics|terrain-athletic|manipulation|napkins|packets|motion-chain|dining|driving|encounters|fluids|passengers|vehicles|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  // Ages, chests, faces, ears, teeth, piercings, fingers, feet, fat, signs, touch, phones and buttons in a hand, gates and screens, a case on wheels, two people together and children need the skin of a built base, and rims the length of real arms.
+  const built = /README|accessories|activities|ageing|body-fat|chest|ears|mouth|drape|gravity|feet|foot-biomechanics|open-footwear|legwear|hands|signing|touch|landmark|anthropometry|babies|children|floor-postures|habits|sitting|styling|queue|close-poses|doors|fixtures|gestures-physio|lying|get-up|bed-transfer|orthotics|terrain-athletic|manipulation|napkins|packets|motion-chain|dining|driving|encounters|fluids|passengers|vehicles|wheelchair|gates|luggage/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   const unborn = page === 'docs/babies.md' && !babyBase && 'set HUMAN_BASES to a folder with baby.glb, or BABY_BASE';
   if (blocks.length) test(page + ' runs as it is written', { skip: skip || unborn }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));

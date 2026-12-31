@@ -237,7 +237,12 @@ export function pair(body, simple) {
     for (const { start, sides, rings } of cords) share.fill(0, start, start + sides * rings);
     return share;
   }
-  return { shoe, finish, cords, parts, pliable };
+  function loose() {
+    const marks = new Uint8Array(places.length);
+    for (const { start, sides, rings } of cords) marks.fill(1, start, start + sides * rings);
+    return marks;
+  }
+  return { shoe, finish, cords, parts, pliable, loose };
 }
 
 // Roll the lip inwards and turn the lining down inside the opening.

@@ -7,6 +7,7 @@ import { adultsOnly } from '../shared/grown.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { expectOptions } from '../shared/options.mjs';
+import { isDressed } from '../shared/worn.mjs';
 import { createSurfaceReader } from '../shared/worn-surface.mjs';
 import { close, fist, open, solid } from './clasp.mjs';
 import { basis, checkPair, settle } from './encounter-body.mjs';
@@ -42,7 +43,7 @@ function sleeveOf({ human, side, shoulder, elbow, upper }, wide) {
   const across = new Vector3().crossVectors(down, Math.abs(down.x) < .9 ? new Vector3(1, 0, 0) : Y).normalize(), other = new Vector3().crossVectors(down, across), p = new Vector3();
   const own = new Set(human.skeleton.bones.flatMap(({ name: bone }, i) => /^(upper|lower)arm_/.test(bone) && bone.endsWith(side[0]) ? [i] : []));
   for (const mesh of human.lod[0]) {
-    if (!mesh.isSkinnedMesh || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
+    if (!mesh.isSkinnedMesh || !isDressed(mesh)) continue;
     const xyz = reader.points(mesh, into), { skinIndex, skinWeight } = mesh.geometry.attributes;
     for (let i = 0; i < xyz.length / 3; i++) {
       p.fromArray(xyz, 3 * i);

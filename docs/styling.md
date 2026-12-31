@@ -70,6 +70,10 @@ Crease strength follows the fabric weave: linen, poplin, oxford and cotton creas
 
 Any unknown option value, or an option on a garment that does not take it, throws a `RangeError`.
 
+## Flaps, bands and zips
+
+Pocket flaps, button bands, zips, buttons and the front edges of open coats are stiffer than the cloth they are sewn to. With `enableWardrobeStyling` they bridge the folds of a bent waist or a lap and keep their shape. Without it they fold like the cloth.
+
 ## The simulated Oxford
 
 A base can bring an Oxford shirt that was simulated on the body. It is used as it was sewn, with long sleeves, buttoned cuffs, collar down and the hem out (including with `wear`). With `sleeves`, `collar: 'up'`, `cuff: 'unbuttoned'`, or `tuck` as `'in'` or `'front'`, the figure wears the tailored Oxford instead.

@@ -77,13 +77,17 @@ const curve = /* glsl */`
 
 function compile(shader) {
   Object.assign(shader.uniforms, this.userData.hair);
+  // `hairHigh`: The shadow lies on the skin, further down the higher the hair stands.
+  // `hairKey`: Hairs that stand for others that are left out are wider, and those of the finer kind go first.
+  // `hairAway`: At the outline many hairs fall on one pixel, and from further off they would draw a blurred rim. One in eight stays, and stands out.
+  // `hairCover`: A hair that lies down darkens the skin beside it by its shadow, so that it shows more than its width.
+  // `hairSoft`: Soft, fainter the wider it gets, and darkest where the hair leaves the skin. Fine and cut hair hardly has one.
   shader.vertexShader = curve + edit('body hair', shader.vertexShader)
     .replace('#include <beginnormal_vertex>', `
       vec3 objectNormal = normalize( hairRise.xyz );
       float hairLong = hairLook.x * hairLook.x * ${LONGEST};`)
     .replace('#include <begin_vertex>', `
       vec3 transformed = hairAt( position.y, hairLong ), hairAhead = hairAt( position.y + .04, hairLong ) - transformed;
-      // The shadow lies on the skin, further down the higher the hair stands.
       float hairHigh = position.z * max( 0.0, dot( transformed - hairRoot, objectNormal ) );
       if ( position.z > .5 ) {
         vec3 hairFall = vec3( 0.0, - 1.0, 0.0 );
@@ -101,18 +105,14 @@ function compile(shader) {
       hairSide /= max( length( hairSide ), 1e-7 );
       float hairScale = length( modelViewMatrix[ 0 ].xyz );
       float hairPixel = ( isPerspectiveMatrix( projectionMatrix ) ? - mvPosition.z : 1.0 ) / ( projectionMatrix[ 1 ][ 1 ] * hairView );
-      // Hairs that stand for others that are left out are wider, and those of the finer kind go first.
       float hairKey = hairForm.w * 4.0, hairShare = hairKey < 1.0 ? min( 1.0, hairKept ) : clamp( ( hairKept - 1.0 ) / 3.0, .01, 1.0 );
       float hairHalf = .5 * hairLook.y * ${WIDEST} * hairScale * ( 1.0 - .88 * hairForm.z * pow( position.y, 4.0 ) );
       float hairWide = max( hairHalf, 1.15 * hairPixel );
-      // At the outline many hairs fall on one pixel, and from further off they would draw a blurred rim. One in eight stays, and stands out.
       float hairAway = dot( normalize( transformedNormal ), hairEye ), hairRim = smoothstep( .35, .85, 1.0 - abs( hairAway ) ) * smoothstep( .0001, .0005, hairPixel );
       float hairEdge = ( 1.0 + hairRim * ( hairKey < 1.0 ? mix( .7, - .97, smoothstep( .12, .16, hairForm.y ) ) : - .9 ) ) * ( 1.0 - .9 * smoothstep( .0, .25, hairAway ) );
-      // A hair that lies down darkens the skin beside it by its shadow, so that it shows more than its width.
       float hairCover = 1.0 - pow( 1.0 - min( 1.0, hairHalf / hairWide ), 1.1 + .3 * hairForm.z );
       vHair = vec3( min( 1.0, hairEdge * hairCover * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .94 + .12 * position.y ), hairLook.w );
       if ( position.z > .5 ) {
-        // Soft, fainter the wider it gets, and darkest where the hair leaves the skin. Fine and cut hair hardly has one.
         float hairSoft = 1.6 * hairHalf + ( .00006 + .3 * hairHigh ) * hairScale, hairRoots = max( 0.0, 1.0 - 5.0 * position.y );
         hairWide = max( hairSoft, 1.3 * hairPixel );
         vHair = vec3( min( 1.0, .8 * hairHalf / hairSoft + .12 * hairRoots ) * hairSoft / hairWide * smoothstep( .15, .55, - hairAway ) * smoothstep( .0008, .0004, hairPixel ) * ( 1.0 - .8 * hairLook.w ) * smoothstep( .15, .4, hairLook.y ) * mix( .25, 1.0, hairForm.z ), - 1.0, 0.0 );

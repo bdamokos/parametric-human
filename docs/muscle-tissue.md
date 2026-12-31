@@ -43,6 +43,8 @@ tissue.dispose();
 
 Pass `seat` with the seat plane height `surfaceY` in world metres. Any posterior thigh or glute tissue below `surfaceY` compresses smoothly onto the plane with lateral spread, and skin and trousers move together so layers stay ordered.
 
+Unless you set `depth`, the flesh gives way by 6 to 24 mm, depending on the build. In an MRI scanner it gave way by 21 mm on average under the sitting bones of six people, more in obese ones than in others ([Al-Dirini and others 2015](https://doi.org/10.1016/j.clinbiomech.2015.05.008)). How far a tense muscle bulges is our own choice.
+
 ```js
 import { createMuscleTissue } from 'parametric-human/solvers/muscle-tissue';
 

@@ -54,6 +54,8 @@ An opening is an almond: it is tallest over the inner edge of the iris and less 
 
 The lids slide on the turning eye at every [level](levels.md). The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. A blink closes in a tenth of a second, stays shut for about a twentieth and opens more slowly, the last half millimetre slowest of all ([Kwon and others 2013](https://doi.org/10.1098/rsif.2013.0227)). Blinks meet at one line, whatever else the face does: as a lid closes, the pull of a raised lid lets go. On the way down the upper margin stays arched over the cornea. At rest it stands 3.5 mm above the middle of the pupil and covers the top 2 mm of the iris. The result depends on the pose alone, so the same pose always gives the same lids.
 
+The blinks of [idle life](life.md) close in 0.10 s, stay shut for 0.02 s and open in 0.22 s. High-speed film of 25 people shows the same order of closing, closed and opening, and then a late part of the opening that the figure leaves out ([Kwon and others 2013](https://doi.org/10.1098/rsif.2013.0227), blinks on request).
+
 Only the level on display is solved. The first pose after `setLOD(0)` brings the lashes, the lining and the tears up to date.
 
 [The lid tests](../tests/lid-contact.test.mjs) combine four blink phases with seven stacks of expressions and nine gaze directions at the limits of the eye. They cover both LODs, the `live` and `preview` levels, and three builds. A second test looks at the face from the front while expressions pull at the lids, on the default face, on two narrow ones and on the tallest figure. These are the limits, per eye:

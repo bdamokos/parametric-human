@@ -4,6 +4,8 @@ import {
   Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RepeatWrapping, Vector3,
 } from 'three';
 
+import { bendMesh } from './open-bend.mjs';
+
 const { cos, sin, PI } = Math;
 
 // Tileable relief. A knit has interlocking loops, grain has short ridges
@@ -30,7 +32,7 @@ function relief(knit) {
 }
 
 export function workshop(name) {
-  const root = new Group(), resources = [];
+  const root = new Group(), resources = [], built = new Set();
   root.name = name;
   function material(label, color, roughness, metalness = 0, grain = 0) {
     const mat = new MeshStandardMaterial({ color, roughness, metalness, side: DoubleSide, vertexColors: true });
@@ -98,7 +100,13 @@ export function workshop(name) {
     function delta(out, start, end) {
       out.fromBufferAttribute(position, end).sub(p.fromBufferAttribute(position, start));
     }
+    const bent = bend => {
+      bendMesh(geo, bend);
+      geo.computeBoundingSphere();
+      if (geo.boundingBox) geo.computeBoundingBox();
+    };
     function update(write) {
+      built.add(bent);
       for (let j = 0; j <= ny; j++) for (let i = 0; i < stride; i++) {
         write(p, i / nx, j / ny, i, j);
         position.setXYZ(i + j * stride, p.x, p.y, p.z);
@@ -172,7 +180,12 @@ export function workshop(name) {
       strip.update(write);
     };
   }
-  return { root, material, grid, mount, seam, dispose() {
+  // Bend whatever has been built since the last time. The `bend` goes to each part once.
+  function settle(bend) {
+    if (bend) for (const part of built) part(bend);
+    built.clear();
+  }
+  return { root, material, grid, mount, seam, built, settle, dispose() {
     for (const resource of resources) resource.dispose();
     resources.length = 0;
     root.removeFromParent();

@@ -3,6 +3,7 @@
 // a figure of the base's height, angles in degrees, and the rest are shares or
 // factors.
 import { contract } from '../contract.mjs';
+import { bellies } from './grown.mjs';
 
 export const PREGNANT = 'pregnant';
 export const { weeks: PREGNANCY_WEEKS, minAge: PREGNANCY_MIN_AGE } = contract.pregnancy;
@@ -24,7 +25,7 @@ export function readPregnancy(value, { family, kind, stage, age } = {}) {
 
 const known = new WeakMap();
 /** Remember the weeks of a figure for whoever has only its skeleton. */
-export const setPregnancy = (skeleton, weeks) => { known.set(skeleton, weeks); };
+export const setPregnancy = (skeleton, weeks) => { known.set(skeleton, weeks); bellies.set(skeleton, size(weeks)); };
 /** Weeks of pregnancy of the figure with this skeleton, 0 for everybody else. */
 export const pregnancyOf = skeleton => known.get(skeleton) ?? 0;
 
@@ -66,7 +67,8 @@ export function pregnancyAmounts(weeks, { family } = {}) {
     // shows a little less of it.
     lordosis: 14.5 * belly, pelvicTilt: 3.8 * belly,
     // Slower, wider and with less twist, as Foti et al. 2000 and Branco et al. 2013 describe it.
-    gait: { speedFactor: 1 - .12 * belly, stanceWidthAdd: .035 * belly, stepWidthAdd: .03 * belly, twistScale: 1 - .32 * belly, transferAdd: .035 * belly },
+    // The body goes further over the foot that carries it: McCrory et al. 2014.
+    gait: { speedFactor: 1 - .12 * belly, stanceWidthAdd: .035 * belly, stepWidthAdd: .03 * belly, twistScale: 1 - .32 * belly, transferAdd: .003 * belly, swayScale: 1 + .19 * belly },
     sitting: { kneeOpenAdd: 6 * belly, trunkLeanScale: 1 - .22 * belly, durationScale: 1 + .18 * belly },
   };
 }

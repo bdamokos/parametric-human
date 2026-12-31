@@ -21,10 +21,13 @@ const put = (mesh, [position, quaternion, scale]) => {
 };
 // Everything is worn while a plan measures. The answer puts it back into the hand.
 export function wearAll(human) {
-  const known = away.get(human), now = [...known ?? []].map(mesh => [mesh, placed(mesh)]);
+  const known = away.get(human), now = [...known ?? []].map(mesh => [mesh, placed(mesh)]), bent = [...bends.get(human) ?? []].map(close => close());
   for (const [mesh] of now) put(mesh, homes.get(mesh));
-  return () => { for (const [mesh, place] of now) { put(mesh, place); known.add(mesh); } };
+  return () => { for (const [mesh, place] of now) { put(mesh, place); known.add(mesh); } for (const again of bent) again(); };
 }
+// Things that bend or fold say how to straighten them. That returns how to go back.
+const bends = new WeakMap();
+export const straighten = (human, close) => bends.set(human, (bends.get(human) ?? new Set()).add(close));
 
 // Meshes that leave their socket together. `offset` is where the socket is as
 // seen from the hand.
@@ -61,9 +64,9 @@ export function pointsOf(human, meshes, frame, step = 1) {
 // The three fingers beside the pinch stay loosely bent.
 const LOOSE = { ...HANDSHAPES.edge_pinch.angles, middle: { mcp: 42, pip: 50, dip: 20, spread: 0 }, ring: { mcp: 46, pip: 54, dip: 22, spread: 0, cup: 3 }, pinky: { mcp: 46, pip: 54, dip: 22, spread: 2, cup: 6 } };
 // Thumb and index finger with `gap` metres between their pads.
-export function pinchOf(human, side, gap) {
+export function pinchOf(human, side, gap, angles = LOOSE) {
   const name = side === 'l' ? 'left' : 'right';
-  const { values } = planHandshape(human.skeleton, name, { angles: LOOSE, contacts: [{ a: 'thumb.pad', b: 'index.pad', gap, slide: .5, face: .4 }] }), skin = handSkin(human.skeleton, name);
+  const { values } = planHandshape(human.skeleton, name, { angles, contacts: [{ a: 'thumb.pad', b: 'index.pad', gap, slide: .5, face: .4 }] }), skin = handSkin(human.skeleton, name);
   poseSkin(skin, values);
   const [thumb, index] = ['thumb.pad', 'index.pad'].map(place => patchPoint(skin, patch(skin, place), vec())), across = index.clone().sub(thumb).normalize(), middle = thumb.clone().lerp(index, .5);
   const knuckle = skin.model.digits.index.at(-3).p.clone(), ahead = middle.clone().sub(knuckle);

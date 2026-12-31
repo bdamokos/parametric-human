@@ -2,6 +2,8 @@
 // weights, the way worn things ride on their joint, and optionally how the
 // clothes settle.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { motionStates } from '../shared/cloth.mjs';
+import { wornAs } from '../shared/worn.mjs';
 import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './rig.mjs';
 
 /**
@@ -15,7 +17,8 @@ import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, w
  * until everything is within a millimetre. A figure that stands up in a jacket and
  * trousers, whose folds come and go all the way, needs some fifty for that. These
  * shapes are morph targets of the rig, so bake every clip before writing the file.
- * 0 leaves clothes and knees to the joints.
+ * Shoes bend with the toes and have a few shapes of their own. 0 leaves clothes,
+ * shoes and knees to the joints.
  */
 export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
   const { name, duration, loop = false } = motion, { joints } = rig, origin = rigSources(rig);
@@ -47,7 +50,10 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
     for (const [i, { part, mesh }] of loose.entries()) {
       offsets[i].push(world[part.joint].clone().invert().multiply(mesh.matrixWorld).multiply(seats[i].clone().invert()));
     }
-    if (cloth) settled.push(settle(rig, origin, legs));
+    if (cloth) {
+      motionStates.get(human)?.tread();
+      settled.push(settle(rig, origin, legs));
+    }
   }
 
   const clip = { name, duration, fps, loop, extras: motion.extras, times, rotations, translations, weights, movers: [] };
@@ -60,6 +66,12 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
     if (values.every(({ p, q }) => p.length() < 1e-4 && Math.abs(q.w) > 1 - 1e-7)) continue;
     clip.movers.push({ part: part.name, rotations: Float32Array.from(values.flatMap(({ q }) => q.toArray())), translations: Float32Array.from(values.flatMap(({ p }) => p.toArray())) });
   }
+  for (const { side, part, shapes } of treads(rig, origin, settled)) shapes.forEach(({ position, curve }, i) => {
+    const target = `shoe_${name}_${side}${i + 1}`;
+    weights[target] = curve;
+    part.morphs.push({ name: target, position, normal: null, corrective: true });
+    rig.weights[target] = 0;
+  });
   const keys = cloth ? keyShapes(settled, { most: cloth, loop }) : [], span = count - 1;
   let shapes = 0;
   keys.forEach((at, i) => {
@@ -111,6 +123,37 @@ function settle(rig, { meshes, toBind }, skins) {
     if (skin) out.normals.set(part, Int16Array.from(change('normal', part.normal), v => Math.round(Math.max(-2, Math.min(2, v)) / fine)));
   }
   return out;
+}
+
+// A shoe bends with the toes of its foot and nothing else. A few shapes of each, from slightly bent to as far as it goes,
+// do for any number of frames, and leave the moments of the clip to the clothes. How far a shoe has moved says where it is
+// between two of them.
+function* treads(rig, { meshes }, settled) {
+  for (const [i, part] of rig.parts.entries()) if (wornAs(meshes[i]).slot === 'feet') {
+    const frames = settled.map(shape => shape.get(part));
+    for (const shape of settled) shape.delete(part);
+    for (const [side, sign] of [['l', 1], ['r', -1]]) {
+      const own = Array.from(part.position.keys()).filter(k => part.position[k - k % 3] * sign > 0);
+      const far = frames.map(now => (now ? own.reduce((most, k) => Math.max(most, Math.abs(now[k])), 0) : 0)), nodes = [0, Math.max(...far)];
+      const at = d => (d ? frames[far.indexOf(d)] : null);
+      const miss = f => {
+        const b = nodes.findIndex(d => d >= far[f]), a = Math.max(0, b - 1), u = b ? (far[f] - nodes[a]) / (nodes[b] - nodes[a]) : 0, [p, q] = [at(nodes[a]), at(nodes[b])];
+        return own.reduce((most, k) => Math.max(most, Math.abs((frames[f]?.[k] ?? 0) - (1 - u) * (p?.[k] ?? 0) - u * (q?.[k] ?? 0))), 0) * step;
+      };
+      if (!nodes[1]) continue;
+      while (nodes.length < 6) {
+        const misses = frames.map((_, f) => miss(f)), worst = Math.max(...misses), next = far[misses.indexOf(worst)];
+        if (worst < 1e-3 || nodes.includes(next)) break;
+        nodes.push(next);
+        nodes.sort((a, b) => a - b);
+      }
+      yield { side, part, shapes: nodes.slice(1).map((d, n) => {
+        const position = new Float32Array(part.position.length), [below, above] = [nodes[n], nodes[n + 2]];
+        for (const k of own) position[k] = at(d)[k] * step;
+        return { position, curve: Float32Array.from(far, x => (x > d ? above ? Math.max(0, (above - x) / (above - d)) : 1 : Math.max(0, (x - below) / (d - below)))) };
+      }) };
+    }
+  }
 }
 
 // Frames whose shapes, blended in between, come closest to all the others.

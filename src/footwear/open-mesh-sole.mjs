@@ -109,8 +109,8 @@ export function sole({ grid, seam, last, plan, style, materials: m }) {
   }
   const heel = pad(true), toe = pad(false);
   let under, lift, flexed;
-  return ({ seat, soleHeight, heelHeight, flex = 0 }) => {
-    const newHeight = under !== soleHeight || lift !== heelHeight;
+  return ({ seat, soleHeight, heelHeight, bend }) => {
+    const flex = bend?.angle ?? 0, newHeight = under !== soleHeight || lift !== heelHeight;
     if (!newHeight && flexed === flex) return;
     under = soleHeight;
     lift = heelHeight;

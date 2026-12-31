@@ -36,7 +36,7 @@ function fresh(human) {
 // the legs come through its skirt.
 test('a coat over the clothes is laid on them again for every moment of a baked clip', () => {
   const at = [.21, .53, .87], hangs = person => {
-    const crowd = createCrowd([person], { switches: [], shadows: false }), member = crowd.add(person, { clip: 'walk' }), release = crowd.promote(member, human, { clips: { walk: clips.walk } });
+    const crowd = createCrowd([person], { switches: [], shadows: false }), member = crowd.add(person, { clip: 'walk' }), release = crowd.promote(member, human);
     const seen = at.map(t => {
       crowd.update(camera, t, { height: 1080, wait: true });
       const lies = drawn(coat(human));
@@ -74,4 +74,25 @@ test('a figure in a coat has it laid before it shows, and shows it from then on'
   }
   assert.equal(laid, 0, 'pictures that lay the coat');
   assert.ok(Math.max(...off) < .015, `the coat lies ${off.map(v => v.toFixed(4))} m from where it would be laid`);
+});
+
+// Catches a scarf that is left out of the bake: its ends then hang stiffly from
+// the chest of the full figure, and jump where the double turns into it.
+test('the ends of a scarf swing on a full figure whose cloth comes from the bake', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['basic_top', 'trousers'], accessories: ['knit_scarf'] });
+  // A scarf swings longer than a coat before it goes evenly with the steps.
+  const person = bakePerson(human, { levels, clips: { walk: human => ({ ...walkClip(human), frames: 30 }) }, cloth: true }), knit = human.lod[0].filter(mesh => /knit_scarf/.test(mesh.material.name));
+  // Each moment anew: a jump from the last would set it swinging.
+  const hangs = person => [.21, .53, .87].map(t => {
+    const crowd = createCrowd([person], { switches: [], shadows: false }), member = crowd.add(person, { clip: 'walk' }), release = crowd.promote(member, human);
+    crowd.update(camera, t, { height: 1080, wait: true });
+    const lies = knit.map(drawn);
+    release();
+    crowd.dispose();
+    return lies;
+  });
+  const [baked, own] = [person, { ...person, cloth: undefined }].map(hangs);
+  const off = baked.map((parts, i) => Math.max(...parts.map((lies, m) => far(lies, own[i][m]))));
+  assert.ok(Math.max(...off) < .01, `the scarf lies ${off.map(v => v.toFixed(4))} m from where it swings`);
+  human.dispose();
 });

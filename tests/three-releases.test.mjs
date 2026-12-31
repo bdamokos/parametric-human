@@ -59,7 +59,10 @@ else {
 
   test('nobody asks `Mesh` for the unposed corner of a skinned mesh', async () => {
     const source = new URL('../src/', import.meta.url), found = [];
-    for (const file of await readdir(source, { recursive: true })) if (file.endsWith('.mjs') && /\bMesh\.prototype\.getVertexPosition\.call/.test(await readFile(new URL(file, source), 'utf8'))) found.push(file);
+    for (const file of await readdir(source, { recursive: true })) if (file.endsWith('.mjs')) {
+      const text = (await readFile(new URL(file, source), 'utf8')).replace(/\/\*[^]*?\*\/|^\s*\/\/.*/gm, '');
+      if (/\bMesh\s*\.\s*prototype\s*\.\s*getVertexPosition/.test(text)) found.push(file);
+    }
     assert.deepEqual(found, [], 'use `unposed` of shared/own-geometry.mjs');
   });
 }

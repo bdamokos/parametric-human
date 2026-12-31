@@ -60,7 +60,9 @@ The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also 
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
-| `planBalanceRecovery(options)`, `evaluateBalanceRecovery(skeleton, plan, t)` and `sampleBalanceRecovery` | [Trips, slips and shoves](recovery.md) caught in the middle of a walk. From `parametric-human/solvers/recovery` |
+| `planBalanceRecovery(options)`, `evaluateBalanceRecovery(skeleton, plan, t)` and `sampleBalanceRecovery` | [Trips, slips and shoves](recovery.md) caught in a walk, in a run or standing, or told as a fall. From `parametric-human/solvers/recovery` |
+| `planFall({ skeleton, fall, seed })`, `evaluateFall(skeleton, plan, t)` and `sampleFall` | [A fall](recovery.md#falls) of somebody whom nothing could catch: hands to the floor, knees and hips after them, and then the body lies still. From `parametric-human/solvers/fall` |
+| `planGetUp({ skeleton, from, side, age })`, `evaluateGetUp(skeleton, plan, t)` and `sampleGetUp` | [Up from the floor](get-up.md) after a fall or from lying: over the side to the hands and knees, one foot ahead, and to a stand. From `parametric-human/solvers/get-up` |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |
@@ -137,8 +139,9 @@ function draw(seconds) {
 - Call `apply()` after every pose or walking sample, in place of the helper driver. The next `setPose` puts the arms and the clothes back.
 - A pose can ask for it too: `human.setPose({ pockets: { left: { depth: 1, thumb: 'out' } } })`, without `apply()`. Call `createPocketHands(human)` once before. `planStanding` does that for people who [stand with a hand in a pocket](life.md).
 - `'auto'` takes the outermost garment with a pocket on that side. `hands.pockets('left')` lists the names you can use instead: `'front'` for trousers, `'side'` for a coat or jacket and `'pouch'` for a hoodie. Clothes without a pocket in reach throw a `RangeError` that names the pockets there are.
-- `thumb: 'out'` rests the thumb along the outside of the pocket. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth. For both hands that takes 15 to 55 ms on a laptop, or 6 to 13 ms with `setLOD(1)`, so it is quick enough to scrub but drops frames in a game.
+- `thumb: 'out'` rests the thumb along the outside of the pocket. `thumb: 'hook'` does the opposite: the thumb goes in and the hand stays outside. It hooks in the `'waistband'` where that shows, or in the front pocket below a shirt, and `hands.hooks('left')` lists what there is. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth. For both hands that takes 15 to 55 ms on a laptop, or 6 to 13 ms with `setLOD(1)`, so it is quick enough to scrub but drops frames in a game.
 - `hands.set({ left: null })` takes a hand out. A side you leave out stays with the pose, so the other arm can swing, wave or hold something.
+- `aside`, from 0 to 1, sweeps the coat or the hem over the pocket out of the way before the hand gets there, for a hand that brings something.
 - With `'front'` under an open jacket or a cardigan, the front is swept back and catches behind the wrist. The hem of an untucked shirt rides up. A long buttoned coat covers the trouser pockets. A `lab_coat`, open or closed, and an apron cover every pocket beneath them.
 
 A figure has one pair of hands, so a second `createPocketHands(human)` returns the same object.

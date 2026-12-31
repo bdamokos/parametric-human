@@ -1,17 +1,19 @@
 // A coat worn open. The closed shell is cut along its fastening, and the two
 // fronts hang from the collar over whatever is worn beneath. One net of cloth
 // sets the fall of both levels and of everything sewn to them.
-import { BufferAttribute, Color, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, Color, MathUtils, Matrix3, Matrix4, Quaternion, Vector2, Vector3 } from 'three';
 import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
-import { details, overlapSide, shade } from './coat-details.mjs';
+import { staysOf } from '../shared/stays.mjs';
+import { details, knitBand, overlapSide, shade } from './coat-details.mjs';
 import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
+import { fronts } from '../shared/worn-handles.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
-const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
+const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
 const cols = 72;
 const isArm = ({ name }) => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name);
 
@@ -149,98 +151,113 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   const cloth = reach(shell, { ...place, pick: 2 });
   const wall = reach(beneath.map(mesh => ({ points: fittedPositions(mesh), arms: sleeves(figure, mesh.geometry) })), { ...place, pick: 1 });
 
-  // Each front swings aside like a door, all of it bending a little, until its
-  // edge is where it belongs. From there the cloth falls.
-  function swing(r, s) {
-    const at = c => r * (cols + 1) + (s > 0 ? c : cols - c);
-    let last = 1;
-    while (last < cols / 4 && held[at(last)] < .5) last++;
-    const lay = turn => {
-      let { x, z } = rest[at(last)];
-      for (let c = last - 1; c >= 0; c--) {
-        const a = turn * (1 - smoothstep(c, 0, last)), u = rest[at(c)].x - rest[at(c + 1)].x, v = rest[at(c)].z - rest[at(c + 1)].z;
-        x += u * cos(a) + s * v * sin(a);
-        z += v * cos(a) - s * u * sin(a);
-        points[at(c)].x = x;
-        points[at(c)].z = z;
-      }
-      return s * (goal(r, s) - x);
-    };
-    let low = 0, high = PI / 2;
-    for (let k = 0; k < 24; k++) if (lay((low + high) / 2) > 0) low = (low + high) / 2; else high = (low + high) / 2;
-  }
-
   const height = r => top - r * pitch, share = y => clamp((y - hem) / (top - hem), 0, 1);
-  const rest = [], held = [];
+  const rest = [], index = [];
   for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
     const turn = 2 * PI * c / cols, y = height(r), d = cloth(turn, y), x = d * sin(turn), z = axis + d * cos(turn);
     rest.push(new Vector3(x, y, z));
-    // Sewn to the sleeves and the yoke. Below the armhole it hangs freely.
-    const chest = smoothstep(y, shoulder.y - .20, shoulder.y - .12), front = smoothstep(z, axis - .01, axis + .03);
-    // The collar rests on the shoulders beside the neck.
-    const yoke = smoothstep(y, top - .07, top - .01) * smoothstep(abs(x) / shoulder.x, .34, .66);
-    // Below the foot of a short opening everything stays as it is fastened.
-    const shut = foot === null ? 0 : 1 - smoothstep(y, foot - .05, foot + .03);
-    held.push(max(chest * (1 - front * (1 - smoothstep(abs(x) / shoulder.x, .54, .92))), yoke, shut));
+    if (!r || !c) continue;
+    const n = rest.length - 1, a = n - cols - 2;
+    if (r + c & 1) index.push(a, n - 1, n, a, n, a + 1); else index.push(a, n - 1, a + 1, a + 1, n - 1, n);
   }
-  const points = rest.map(p => p.clone()), index = [];
-  for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) {
-    const d = r * (cols + 1) + c, a = d - cols - 2;
-    if (r + c & 1) index.push(a, d - 1, d, a, d, a + 1); else index.push(a, d - 1, a + 1, a + 1, d - 1, d);
-  }
-  // Both fronts reach as far past the middle, one with its edge and the other
-  // with its button stand.
-  const goal = (r, s) => {
-    const y = height(r), apart = foot === null ? 1 : smoothstep(y, foot, foot + .04);
-    const gap = scale * (foot === null ? spread(share(y)) : notch(y - foot)) + apart * abs(line(y));
-    // Two rows of buttons make for fronts that close further of themselves.
-    return s * (edge ? max(.004, .6 * gap - edge(y)) : gap);
-  };
-  const steps = 90, bend = 4000 / stiff, rim = 40;
-  const system = clothSystem(points, index, { pins: held.flatMap((h, n) => h > .98 ? [n] : []), density: .35, gravity: [0, -3, 0], stretchCompliance: 2e-5, bendCompliance: bend,
-    creaseMemory: .8, drag: 14, dt: 1 / 120, iterations: 6 }, ({ p, n }) => {
-    p.lerp(rest[n], .35 * held[n]);
-    const c = n % (cols + 1);
-    if (!c || c === cols) {
-      p.x += .5 * (goal(floor(n / (cols + 1)), c ? -1 : 1) - p.x);
+  // The fall of the fronts when they are undone from the throat down to `foot`, or all
+  // the way without one.
+  function fall(foot) {
+    const held = rest.map(({ x, y, z }) => {
+      // Sewn to the sleeves and the yoke. Below the armhole it hangs freely.
+      const chest = smoothstep(y, shoulder.y - .20, shoulder.y - .12), front = smoothstep(z, axis - .01, axis + .03);
+      // The collar rests on the shoulders beside the neck.
+      const yoke = smoothstep(y, top - .07, top - .01) * smoothstep(abs(x) / shoulder.x, .34, .66);
+      // Below the foot of a short opening everything stays as it is fastened.
+      const shut = foot === null ? 0 : 1 - smoothstep(y, foot - .05, foot + .03);
+      return max(chest * (1 - front * (1 - smoothstep(abs(x) / shoulder.x, .54, .92))), yoke, shut);
+    });
+    const points = rest.map(p => p.clone());
+    // Both fronts reach as far past the middle, one with its edge and the other
+    // with its button stand.
+    const goal = (r, s) => {
+      const y = height(r), apart = foot === null ? 1 : smoothstep(y, foot, foot + .04);
+      const gap = scale * (foot === null ? spread(share(y)) : notch(y - foot)) + apart * abs(line(y));
+      // Two rows of buttons make for fronts that close further of themselves.
+      return s * (edge ? apart * max(.004, .6 * gap - edge(y)) : gap);
+    };
+    // Each front swings aside like a door, all of it bending a little, until its
+    // edge is where it belongs. From there the cloth falls.
+    function swing(r, s) {
+      const at = c => r * (cols + 1) + (s > 0 ? c : cols - c);
+      let last = 1;
+      while (last < cols / 4 && held[at(last)] < .5) last++;
+      const lay = turn => {
+        let { x, z } = rest[at(last)];
+        for (let c = last - 1; c >= 0; c--) {
+          const a = turn * (1 - smoothstep(c, 0, last)), u = rest[at(c)].x - rest[at(c + 1)].x, v = rest[at(c)].z - rest[at(c + 1)].z;
+          x += u * cos(a) + s * v * sin(a);
+          z += v * cos(a) - s * u * sin(a);
+          points[at(c)].x = x;
+          points[at(c)].z = z;
+        }
+        return s * (goal(r, s) - x);
+      };
+      let low = 0, high = PI / 2;
+      for (let k = 0; k < 24; k++) if (lay((low + high) / 2) > 0) low = (low + high) / 2; else high = (low + high) / 2;
     }
-    // Nor does it fold back over itself.
-    if (c < 9 || c > cols - 9) {
-      const s = c < 9 ? 1 : -1, q = system.particles[n + s].p, short = .35 * abs(rest[n + s].x - rest[n].x) - s * (q.x - p.x);
-      if (short > 0) {
-        p.x -= .5 * s * short;
-        q.x += .5 * s * short;
+    const steps = 90, bend = 4000 / stiff, rim = 40;
+    const system = clothSystem(points, index, { pins: held.flatMap((h, n) => h > .98 ? [n] : []), density: .35, gravity: [0, -3, 0], stretchCompliance: 2e-5, bendCompliance: bend,
+      creaseMemory: .8, drag: 14, dt: 1 / 120, iterations: 6 }, ({ p, n }) => {
+      p.lerp(rest[n], .35 * held[n]);
+      const c = n % (cols + 1);
+      if (!c || c === cols) {
+        p.x += .5 * (goal(floor(n / (cols + 1)), c ? -1 : 1) - p.x);
       }
+      // Nor does it fold back over itself.
+      if (c < 9 || c > cols - 9) {
+        const s = c < 9 ? 1 : -1, q = system.particles[n + s].p, short = .35 * abs(rest[n + s].x - rest[n].x) - s * (q.x - p.x);
+        if (short > 0) {
+          p.x -= .5 * s * short;
+          q.x += .5 * s * short;
+        }
+      }
+      const z = p.z - axis, d = hypot(p.x, z), turn = atan2(p.x, z);
+      // What was close already on the chest only gets a little more room.
+      const least = min(wall(turn, p.y) + .006, cloth(turn, p.y) + lerp(.035, .012, smoothstep(p.y, shoulder.y - .32, shoulder.y - .24)) * (1 - held[n]));
+      if (d < least) { p.x *= least / d; p.z = axis + z * least / d; }
+    });
+    system.particles.forEach((q, n) => { q.n = n; });
+    // The turned edge and the seam of the collar don't roll up.
+    const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
+    const folds = system.hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);
+    for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
+    // Stiff cloth would spring out of the folds that the swing leaves in it, and tear.
+    // It hangs limp at first, and stiffens as it comes to rest.
+    const limp = 30;
+    for (let now = 0; now < steps; now++) {
+      const soft = 1000 ** max(0, 1 - now / limp);
+      system.hinges.forEach((h, k) => { h.alpha = folds[k] * soft; });
+      system.step(now);
     }
-    const z = p.z - axis, d = hypot(p.x, z), turn = atan2(p.x, z);
-    // What was close already on the chest only gets a little more room.
-    const least = min(wall(turn, p.y) + .006, cloth(turn, p.y) + lerp(.035, .012, smoothstep(p.y, shoulder.y - .32, shoulder.y - .24)) * (1 - held[n]));
-    if (d < least) { p.x *= least / d; p.z = axis + z * least / d; }
-  });
-  system.particles.forEach((q, n) => { q.n = n; });
-  // The turned edge and the seam of the collar don't roll up.
-  const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
-  const folds = system.hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);
-  for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
-  // Stiff cloth would spring out of the folds that the swing leaves in it, and tear.
-  // It hangs limp at first, and stiffens as it comes to rest.
-  const limp = 30;
-  for (let now = 0; now < steps; now++) {
-    const soft = 1000 ** max(0, 1 - now / limp);
-    system.hinges.forEach((h, k) => { h.alpha = folds[k] * soft; });
-    system.step(now);
-  }
 
-  const before = frames(rest, rows), after = frames(points, rows), turned = before.map((m, n) => {
-    const turn = new Matrix4().copy(m).transpose();
-    return new Quaternion().setFromRotationMatrix(turn.premultiply(after[n]));
-  });
+    const after = frames(points, rows), turned = before.map((m, n) => {
+      const turn = new Matrix4().copy(m).transpose();
+      return new Quaternion().setFromRotationMatrix(turn.premultiply(after[n]));
+    });
+    return { points, turned };
+  }
+  const before = frames(rest, rows), now = fall(foot), { points } = now;
   const shells = [...pocketsOf(figure).flatMap(p => p.shells), ...hangingOf(figure)];
   const spline = t => [.5 * (.5 - t) ** 2, .75 - t * t, .5 * (.5 + t) ** 2];
   const from = new Vector3(), to = new Vector3(), p = new Vector3(), q = new Vector3(), n = new Vector3(), turn = new Quaternion(), still = new Quaternion();
   const rims = Array.from({ length: rows + 1 }, (_, r) => [points[r * (cols + 1)], points[r * (cols + 1) + cols]]), gaps = rims.map(pair => pair.map(p => p.x));
+  const pieces = [];
   function hang(geometry, tags) {
     const { side, cuts, grow } = part(geometry, line, y => edge ? max(0, edge(y) - .004) : 0, axis, tags), { position, normal } = geometry.attributes, arms = sleeves(figure, geometry);
+    pieces.push({ geometry, side, arms, closed: [position.array.slice(), normal.array.slice()] });
+    lay(pieces.at(-1), now, position, normal);
+    for (const shell of shells) if (shell.mesh.geometry === geometry) shell.faces = grow(shell.faces);
+    return cuts;
+  }
+  // A piece in its place for a fall of the fronts.
+  function lay({ side, arms, closed }, { points, turned }, position, normal) {
+    position.array.set(closed[0]); normal.array.set(closed[1]);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       const high = smoothstep(p.y, top, top + .075), w = (1 - smoothstep(arms[i], 0, .3)) * (1 - high);
@@ -267,8 +284,6 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       n.fromBufferAttribute(normal, i).applyQuaternion(turn);
       normal.setXYZ(i, n.x, n.y, n.z);
     }
-    for (const shell of shells) if (shell.mesh.geometry === geometry) shell.faces = grow(shell.faces);
-    return cuts;
   }
   // Where the front edge of a piece is on one side, by height. Past the cut some
   // points are left without a face.
@@ -327,6 +342,41 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
+  // The band that ends at the waist on one side of a piece, and the last stitches there.
+  function bandAt(mesh, s) {
+    const { attributes: { position }, index } = mesh.geometry, off = i => abs(position.getY(i) - belt);
+    const found = staysOf(mesh).flatMap(({ first, end, rigid }) => {
+      if (rigid) return [];
+      const own = [...new Set(index.array)].filter(i => i >= first && i < end && s * position.getX(i) > 0), near = min(...own.map(off));
+      return own.length && near < .02 && max(...own.map(off)) > .1 ? [{ first, own, last: own.filter(i => off(i) < near + .004) }] : [];
+    });
+    // The facing of the chest is a piece of its own beside the band.
+    return found.length ? { ...found[0], last: found.flatMap(({ last }) => last) } : null;
+  }
+  // The band of the chest goes on in that of the skirt. In the closed pattern, from
+  // which the band takes its shape, the one below comes over to it. As the coat hangs, its
+  // upper end goes to where the other one ends. That lies past the edge of the cloth, and
+  // forward of it, for an open front is turned like a door.
+  function meetBands({ details, tail }) {
+    const { position, draftPlace } = tail.mesh.geometry.attributes, chest = details.geometry.attributes, row = knitBand + 1;
+    for (const s of [1, -1]) {
+      const above = bandAt(details, s), below = bandAt(tail.mesh, s);
+      if (!above || !below) continue;
+      const { own, first, last } = below, over = i => smoothstep(position.getY(i), belt - .13 * scale, belt), free = (at, list) => min(...list.map(i => s * at.getX(i)));
+      if (draftPlace) {
+        const far = free(chest.draftPlace, above.last) - free(draftPlace, last);
+        for (const i of own) draftPlace.setX(i, draftPlace.getX(i) + s * over(i) * far);
+      }
+      // From the free edge of the chest's band straight across it.
+      const ends = above.last.map(i => new Vector2(chest.position.getX(i), chest.position.getZ(i))), tip = ends.reduce((a, b) => s * b.x < s * a.x ? b : a);
+      const across = ends.reduce((a, b) => b.distanceTo(tip) > a.distanceTo(tip) ? b : a).clone().sub(tip).normalize();
+      const shifts = Array.from({ length: row }, (_, u) => tip.clone().addScaledVector(across, .037 * u / knitBand).sub(new Vector2(position.getX(first + u), position.getZ(first + u))));
+      for (const i of own) {
+        const { x, y } = shifts[(i - first) % row];
+        position.setXYZ(i, position.getX(i) + over(i) * x, position.getY(i), position.getZ(i) + over(i) * y);
+      }
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
@@ -334,7 +384,10 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
       join({ mesh, details, tail });
-      if (settleBand && details) layBand(details, tail);
+      if (settleBand && details) {
+        layBand(details, tail);
+        meetBands({ details, tail });
+      }
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -349,6 +402,12 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (arm > .01 && arm < .95 || sewn.getY(i) > shoulder.y - .06 && abs(sewn.getX(i)) > .05 && arm < .95) hole.push([sewn.getX(i), sewn.getY(i), sewn.getZ(i), facing.getX(i), facing.getY(i), facing.getZ(i)]);
   });
   let laid = wall, shown = null;
+  // Where the closed front is at a height.
+  const seam = y => { const v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)); return rest[r * (cols + 1)].clone().lerp(rest[(r + 1) * (cols + 1)], v - r).setX(line(y)); };
+  // The edge of one front in a net, the wearer's left as 1 and right as -1.
+  const rimOf = ({ points }, side, y) => { const v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)), c = side > 0 ? 0 : cols; return points[r * (cols + 1) + c].clone().lerp(points[(r + 1) * (cols + 1) + c], v - r); };
+  // For hands that do them up: `fall(foot)` is the net of cloth fastened below that height, and `lay` puts a piece there.
+  if (foot === null) fronts.set(figure, { pieces, fall, lay, seam, edge: rimOf, top, hem });
   return {
     hem,
     // Once what is beneath has been pressed: how far round one can look at it through
@@ -460,6 +519,18 @@ function sunken(meshes, neck, rim) {
   };
 }
 
+// How far a place is from the nearest of some points, up to 12 cm.
+function nearTo(position, chosen) {
+  const cell = .02, cells = new Map(), key = (x, y, z) => round(x / cell) + 64 * (round(y / cell) + 256 * round(z / cell));
+  for (let i = 0; i < position.count; i++) if (chosen(i)) cells.set(key(position.getX(i), position.getY(i), position.getZ(i)), [position.getX(i), position.getY(i), position.getZ(i)]);
+  const points = [...cells.values()];
+  return p => {
+    let far = .0144;
+    for (const [x, y, z] of points) far = min(far, (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2);
+    return sqrt(far);
+  };
+}
+
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
@@ -474,7 +545,7 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   const low = max(belt - .05, min(belt + .02, hem + .05));
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
     // The shell lies further in than the collar and the pockets that are sewn to it.
-    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
+    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003, besideHole = nearTo(position, i => arm[i] > .13 && arm[i] < .6);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       // It begins in the gap: arms held out in front draw the edge of the coat over that.
@@ -482,17 +553,22 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       if (!share || arm[i] > .9) continue;
       const far = hypot(p.x, p.z - neck.z);
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
-      // Deeper in it lies further back, so that it stays under a coat that moves.
-      // It goes back slowly, or a ledge shows in the gap. Near the shoulder a raised
-      // arm draws the layers together, and it goes back at once.
-      const deep = .036 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.055, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      // Deeper in it lies further back, so that it stays under a coat that moves. Someone
+      // beside the wearer looks a hand's breadth in past the edge of a front: most of the way
+      // back begins there, or they would look past the top at the lining. Near the shoulder a
+      // raised arm draws the layers together, and it goes back at once.
+      const quick = MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.055, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      const deep = .036 * lerp(MathUtils.smoothstep(inside(p), .07, .13), quick, lerp(.25, 1, MathUtils.smoothstep(p.y, shoulder.y - .20, shoulder.y - .12)));
       // A raised arm draws the inner layer forward near the shoulder.
       const shoulderRoom = .026 * MathUtils.smoothstep(p.y, shoulder.y - .28, shoulder.y - .16);
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
       // because a raised arm drapes the two layers differently.
       const hole = smoothstep(arm[i], .02, .25);
+      // From there it goes back over a hand's breadth. A ledge below the armhole would
+      // show in the gap, with the lining of the coat under it.
+      const room = lerp((edge ? .019 : .017) + deep + shoulderRoom, .034, 1 - smoothstep(besideHole(p), 0, .10));
       if (hole) tuck(q.copy(p), .034 + layer);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom + layer, share * (1 - above), layer ? null : base);
+      if (above < 1) press(p, room + layer, share * (1 - above), layer ? null : base);
       if (above) {
         // Around the neck it goes in under the edge of the coat, and a collar rises
         // out of that. Where the neckline is wider than that of the coat, it goes down
@@ -536,6 +612,10 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   return undo;
 }
 
+// The facing behind an open edge: how far in from it, and how deep below the cloth. It
+// lies deepest in its middle, where the hollow over a full chest would bring it out.
+const facing = [[.010, -.0040], [.018, -.0058], [.026, -.0064], [.034, -.0058], [.041, -.0036]];
+
 // Each open front keeps its tape and its teeth. The slider rests at the foot.
 export function openZip({ grid, face, band, on, trim, main, steps, open, fine, figure, options }, [x, y], [X, Y], metal, pull) {
   if (open < 1) [x, y] = [lerp(X, x, open), lerp(Y, y, open)];
@@ -550,9 +630,9 @@ export function openZip({ grid, face, band, on, trim, main, steps, open, fine, f
       return at(side * (k ? width[k] : tooth ? -.0007 : .0011), length * v, k < 2 ? tooth ? .0071 : .0057 : .004);
     }, (u, v) => u < .3 ? shade(metal, phase(v) > 0 ? 1.06 : .6) : trim, { metalness: u => u < .3 ? .78 : 0 });
     // The edge turns in to a facing.
-    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], [.012, -.0036], [.040, -.0030]];
-    grid(4, steps(length), (u, v) => at(side * back[Math.round(4 * u)][0], length * v, back[Math.round(4 * u)][1]),
-      u => u < .6 ? trim : shade(main, .7), { under: true });
+    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], ...facing], last = back.length - 1;
+    grid(last, steps(length), (u, v) => at(side * back[Math.round(last * u)][0], length * v, back[Math.round(last * u)][1]),
+      u => u * last < 2.5 ? trim : shade(main, .7), { under: true });
     if (!inner || open < 1) return;
     grid(6, 5, (u, v) => {
       const span = .0105 + .0035 * MathUtils.smoothstep(v, .4, .94);
@@ -572,7 +652,7 @@ export function openButtons({ grid, face, on, steps, sy, figure, options }, edge
     return face(hand * (x - edge), lerp(low, top, v), h);
   }, u => dyes[Math.round(u * (outline.length - 1))]);
   const inside = shade(dye, .7), rim = shade(dye, .85);
-  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.026, -.0034], [.040, -.003]], [dye, rim, inside, inside, inside, inside]));
+  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], ...facing], [dye, rim, ...Array(1 + facing.length).fill(inside)]));
   on(-hand, () => run([[-.0015, .0012], [.010, .0024], [.5 * reach + .004, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [.5 * reach, -.0015], [-.0015, -.0016]], [dye, dye, dye, dye, rim, inside, inside, inside]));
 }
 

@@ -2,7 +2,7 @@
 // way a relaxed thumb does: among all angles that put the pad on the point,
 // take those closest to a comfortable `home`.
 import { Vector3 } from 'three';
-import { BASE_ROLL, syncHelpers } from '../shared/hand-model.mjs';
+import { syncHelpers } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
 
 // How much a joint resists leaving home: abduct, flex, roll, mcp, ip.
@@ -16,6 +16,10 @@ const HOLD = 14,
   // A thumb comes to the glass from the side, on the half of its pad that faces
   // the fingers. This much of the way across, the pad meets it at every reach.
   LEAN = 0.17,
+  // How far the pad turns towards the fingers and the thumb stands off the palm,
+  // in radians.
+  TURN = 0.96,
+  LIFT = 0.66,
   // How far a nail stays off what the pad touches.
   CLEAR = 0.0004,
   // Lets a target out of reach go rather than strain every joint.
@@ -43,8 +47,10 @@ function eliminate(rows, n) {
 export function reachThumb(model, { target, normal, home, support, tap = 'pad' }) {
   const { hand } = model,
     chain = model.digits.thumb;
-  // On a screen the thumb turns at its base alone.
-  const controls = chain.flatMap(h => h.controls).map(c => c.control === 'roll' ? { ...c, high: BASE_ROLL } : c),
+  // On a screen the thumb turns no further than its root goes along with.
+  const controls = chain.flatMap(h => h.controls).map(c => c.control === 'roll' ? { ...c, high: TURN } : c.control === 'abduct' ? { ...c, high: LIFT } : c),
+    // The root and the knuckle share some of these turns.
+    turns = controls.map(({ index }) => chain.flatMap(({ p, turns }) => turns.filter(t => t.index === index).map(({ line }) => ({ line, at: p })))),
     tip = chain[2],
     n = controls.length;
   // A long nail leads the pad, so the thumb lies down until the nail is clear.
@@ -73,6 +79,7 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
   const local = new Vector3(),
     p = new Vector3(),
     column = new Vector3(),
+    arm = new Vector3(),
     level = [new Vector3(), new Vector3()];
 
   function solve() {
@@ -84,7 +91,7 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
       level[1].set(0, 1, 0).applyQuaternion(tip.q);
       const rows = Array.from({ length: n + 3 }, () => new Float64Array(n + 4));
       const hold = (axis, wanted, firm) => {
-        const slope = controls.map(c => column.crossVectors(c.line, axis).dot(out)),
+        const slope = turns.map(own => own.reduce((sum, { line }) => sum + column.crossVectors(line, axis).dot(out), 0)),
           miss = wanted - axis.dot(out);
         for (let a = 0; a < n; a++) {
           for (let b = 0; b < n; b++) rows[a][b] += firm * slope[a] * slope[b];
@@ -94,7 +101,8 @@ export function reachThumb(model, { target, normal, home, support, tap = 'pad' }
       controls.forEach((c, i) => {
         rows[i][i] = STIFFNESS[i];
         rows[i][n + 3] = STIFFNESS[i] * (home[i] - values[c.index]);
-        column.subVectors(p, model.hinges[c.hinge].p).cross(c.line).negate();
+        column.set(0, 0, 0);
+        for (const { line, at } of turns[i]) column.sub(arm.subVectors(p, at).cross(line));
         for (let a = 0; a < 3; a++) rows[i][n + a] = rows[n + a][i] = 20 * column.getComponent(a);
       });
       // The edge of a nail that leads lies level, or one corner would touch first.

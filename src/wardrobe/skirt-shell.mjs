@@ -251,7 +251,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   yield;
   const loose = pattern.loose && pattern.shape < 0 && points, pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis);
   const waist = yield* waistline(body, belt, arm, yoke, pelvis, loose, raise), bind = legFit(figure, fit);
-  const positions = [], colors = [], uv = [], joints = [], weights = [], indices = [], cloth = [];
+  const positions = [], colors = [], uv = [], joints = [], weights = [], indices = [], cloth = [], threads = [];
   function vertex({ p, skin }, color) {
     const id = positions.length / 3;
     positions.push(p.x, p.y, p.z);
@@ -289,6 +289,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
     const placed = bind(belly ? { ...v, x, z } : v, anchor);
     if (low && !anchor) for (const at of [placed.p, placed.rest]) at.y -= dipped(at, d);
     const id = vertex(placed, color);
+    if (v.thread) threads.push([id, ...v.thread]);
     if (d > .063) cloth.push({ id, a, d, lift, x, z, rest: placed.rest.toArray(), flare: v.flare });
     return id;
   }
@@ -358,6 +359,8 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // The sash turns back on itself. Unroll the knot and its ends along
   // their own cutting lines so the grain follows the folds.
   for (const grid of ties) panelGrain(positions, geometry.attributes.uv.array, ...grid);
+  // A woven pattern has its own place on the cloth.
+  for (const [id, u, v] of threads) geometry.attributes.uv.setXY(id, u, v);
   const depth = i => belt - points[3 * i + 1] - (low ? low({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
   // Keep the legs a little way up inside the opening for low camera angles.
   const opening = length - (wrap ? .19 : .085);

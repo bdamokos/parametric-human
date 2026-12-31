@@ -43,13 +43,13 @@ Every strand card goes as a whole with the two chains that run nearest to it. Ne
 
 **Hair on the head** lags behind a sudden movement on two damped springs, one for a shift and one for a turn. The further a strand stands from the scalp, the more it sways, so an afro bounces and a buzz cut keeps still. A hat holds the hair above its rim to the head, and the lengths below it swing.
 
-**Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. The solid backing is drawn up to 6 mm behind its place, so it stays under the cards where they turn over each other. The shade that was measured on the styled hair fades from locks that have come more than a few centimetres off their place on the head. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
+**Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. The solid backing is drawn up to 6 mm behind its place, so it stays under the cards where they turn over each other. A lock that slides aside lays bare the one below it. The shade that was measured there on the styled hair therefore fades to the tone of the hair on top as soon as a lock leaves its place by a finger's width, and the lock is lit from the side that then shows. A tail or braid moves as one and keeps its shade. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
 
 ## The surface
 
 `createHairSurface(human)` measures the skin of the neck, shoulders and trunk with everything worn over them, once, with the arms hanging. The result is one signed distance field with cells of 11 mm. Folded hoods, collars, scarves, bag straps and a backpack are all part of it, with no shapes to set up. A gap narrower than about 3 cm, such as the one under a strap, is closed, so that hair falls over it and not into it. With a backpack the limit is 10 cm, which takes in its carrying handle.
 
-The field follows the figure with the joint weights of the skin and clothes it was measured on. The contact directions are smoothed over the clavicles, collar rims and straps, so a lock can slide across a ridge together. At the top of the field the neck contact fades into the region handled by the head colliders. A rigid backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
+The field follows the figure with the joint weights of the skin and clothes it was measured on. The contact directions are smoothed over the clavicles, collar rims and straps, so a lock can slide across a ridge together. At the top of the field the neck contact fades into the region handled by the head colliders. A backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
 
 ## Tuning
 
@@ -83,6 +83,8 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 | `coily` | 3.5 | 160 | 0.85 | 6 | 0.8 | 0.06 | Holds its volume, small quick bounce |
 | `tail` | 1.15 | 0 | 0.5 | 3 | 0 | 0 | A heavy bundle that swings from the tie |
 | `braid` | 1.2 | 0 | 0.8 | 2.8 | 0.4 | 0 | Swings as one firm rope |
+
+A single `tail` chain of 18 cm swings 1.47 times a second, and each swing is a fifth to a quarter as wide as the last. [Bechthold and others (2018)](https://library.scconline.org/v069n05/38) measured 1.48 swings a second on pigmented strands of that length. In the ponytails of women with less than 5 % grey hair, each swing kept about 23 % of the last. The values of the other structures are our own choice.
 
 ## Colliders
 
@@ -158,7 +160,6 @@ A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms
 - Hair lies over a strap, a scarf or a standing collar. It cannot be threaded under them.
 - Hands and forearms push nothing aside unless you add capsules for them.
 - A tail, a bun or a braid keeps its shape. Only its place changes.
-- There is no wind.
 
 ## Verification
 

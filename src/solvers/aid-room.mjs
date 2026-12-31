@@ -18,7 +18,7 @@ export function measureRoom(skeleton, scale, half) {
   const rows = new Map(), sleeve = new Float64Array(12), p = new Vector3();
   fore.divideScalar(long);
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
-    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
+    if (mesh.skeleton !== skeleton || mesh.userData.overArms || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, count = userData.sourceVertexCount ?? position.count, used = index && new Uint8Array(position.count);
     if (used) for (const i of index.array) used[i] = 1;
     for (let i = 0; i < count; i++) if (!used || used[i]) {
