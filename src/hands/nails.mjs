@@ -127,7 +127,7 @@ export function* seatNails(mesh, nails) {
     }
   };
   // The skin of each fingertip and its edges, found in one pass over the body.
-  const keyOf = ({ own, bed }) => own ?? bed.joint.hinge.index, tips = new Map(nails.map(nail => [keyOf(nail), { skin: [], edges: [] }])), tipOf = new Array(position.count).fill(null);
+  const keyOf = ({ own, bed }) => own ?? bed.joint.hinge.index, tips = new Map(nails.map(nail => [keyOf(nail), { skin: [], edges: [], corners: [] }])), tipOf = new Array(position.count).fill(null);
   for (let i = 0; i < position.count; i++) for (let k = step * i; k < step * i + 4; k++) {
     const tip = weights[k] > 0 && tipOf[i] === null ? tips.get(joints[k]) : undefined;
     if (!tip) continue;
@@ -137,16 +137,19 @@ export function* seatNails(mesh, nails) {
     tip.skin.push(i);
     tipOf[i] = tip;
   }
+  const around = [];
   for (const { own } of nails) if (own) for (const i of own(mesh.geometry)) {
     tips.get(own).skin.push(i);
+    // A tip that shares skin with this one looks through the triangles of all.
+    if (tipOf[i]) tipOf[i].corners = around;
     tipOf[i] = tips.get(own);
   }
   // Only triangles at the tips take part from here on.
-  const around = [];
   for (let k = 0; k < corners.length; k += 3) {
     const face = [corners[k], corners[k + 1], corners[k + 2]];
     if (!face.some(i => tipOf[i])) continue;
     around.push(...face);
+    for (const tip of new Set(face.map(i => tipOf[i]))) if (tip && tip.corners !== around) tip.corners.push(...face);
     face.forEach((a, j) => { const b = face[(j + 1) % 3]; if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b); });
   }
   // A round surface for the whole end of the digit comes first.
@@ -158,7 +161,7 @@ export function* seatNails(mesh, nails) {
       const from = [p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)];
       all.set(i, { from, to: onto(from), soft: bed.uneven?.(from) });
     }
-    if (bed.uneven) yield* soften(all, around, place, 30, .5);
+    if (bed.uneven) yield* soften(all, tips.get(keyOf(nail)).corners, place, 30, .5);
     else for (const [i, { from, to }] of all) turnNormal(normal, i, toHand, back, bed, from, to, onto);
     lay(all, bed, unit, back, !!round);
   }
@@ -166,7 +169,7 @@ export function* seatNails(mesh, nails) {
   for (const nail of nails) {
     const { bed, unit, toHand, back } = nail;
     yield;
-    const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), { skin, edges } = tips.get(keyOf(nail)), near = new Map();
+    const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), { skin, edges, corners } = tips.get(keyOf(nail)), near = new Map();
     for (const i of skin) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
@@ -182,7 +185,7 @@ export function* seatNails(mesh, nails) {
         at.to = [x, y, out < 0 && y < rim(c) ? min(laid, level - .3 * smooth(0, .5, min(-out, rim(c) - y))) : laid];
         at.soft = smooth(.9, 1.8, out) * (1 - smooth(4, 6.5, out)) * front;
       }
-      yield* soften(near, around, place, 12, .5);
+      yield* soften(near, corners, place, 12, .5);
       lay(near, bed, unit, back);
       continue;
     }
@@ -237,7 +240,7 @@ export function* seatNails(mesh, nails) {
       at.soft = max(at.soft, c ** 4 * (1 - smooth(root(1) - .5, root(1) + 1.5, Y)) * smooth(.7, 1.2, out) * (1 - smooth(3, 4.4, out)));
     }
     yield;
-    yield* soften(near, around, place);
+    yield* soften(near, corners, place);
     yield;
     lay(near, bed, unit, back);
   }
