@@ -11,11 +11,10 @@ const { smoothstep, clamp, lerp, DEG2RAD } = MathUtils;
 const wide = 5 * DEG2RAD, most = 85 * DEG2RAD, pitch = .008, near = 4;
 // How far the slack sinks in, and how far apart two places of a strip on the lap are at least.
 const sunk = .005, least = .002;
-// How far cloth has to run forward again to count as turned, and how far above the lap the
-// trunk ends. The crease lies at the mean of what each pair of these gives, so that it
-// moves in small steps when a fold grows past one of them.
-const turned = [.006, .009, .012, .015, .018], above = [-.002, 0, .002, .004, .006];
-const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+// How far cloth has to run forward again to count as turned. The crease lies at the mean of
+// what these give. The trunk ends over a stretch about the lap, and the cloth comes out
+// again over a stretch about that place. So a fold that grows moves the crease bit by bit.
+const turned = [.006, .009, .012, .015, .018], above = [-.004, .008], about = .006;
 
 // `sides` are the two legs, and `sleeve` tells the stitches of an arm. `blended` gives the joints
 // of a stitch, and `shift` takes a way in the pose back into the cloth as it was cut.
@@ -49,6 +48,9 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
   }
   const { skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes, spots = [0, 1].map(() => new Float64Array(3 * ids.length));
   const hung = new Float64Array(3 * size), laid = new Float64Array(3 * size), aims = new Float64Array(3 * size), turnsIn = new Float64Array(cols), comesOut = new Float64Array(cols), old = new Float64Array(cols), start = [0, 0, 0], stop = [0, 0, 0], way = [0, 0, 0];
+  // How far forward and how high each place is, on the trunk and on the lap. `edge` is the
+  // way out over the lap without its folds, and `high` its height there.
+  const [hungOut, hungUp, laidOut, laidUp] = Array.from({ length: 4 }, () => new Float64Array(size)), edge = new Float64Array(rows), high = new Float64Array(rows);
   function read(out, spots) {
     const p = mesh.geometry.attributes.position.array;
     for (let k = 0; k < ids.length; k++) {
@@ -58,12 +60,11 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
     out.fill(0);
     for (let n = 0; n < from.length; n++) if (from[n] >= 0) for (let a = 0; a < 3; a++) out[3 * Math.floor(n / near) + a] += part[n] * spots[3 * from[n] + a];
   }
-  const along = (list, c, s, way) => {
-    const r = Math.min(Math.floor(s), rows - 2), f = s - r, j = 3 * (r * cols + c), k = j + 3 * cols;
-    let sum = 0;
-    for (let a = 0; a < 3; a++) sum += way[a] * lerp(list[j + a], list[k + a], f);
-    return sum;
+  const along = (list, c, s, step = 1, a = 0) => {
+    const r = Math.min(Math.floor(s), rows - 2), j = step * (r * cols + c) + a;
+    return lerp(list[j], list[j + step * cols], s - r);
   };
+  function measure(list, way, out) { for (let n = 0; n < size; n++) out[n] = way[0] * list[3 * n] + way[1] * list[3 * n + 1] + way[2] * list[3 * n + 2]; }
   // Even over the strips beside each other, which keeps the crease in one line. It takes
   // in the fold of each strip and of those beside it, or some of that would show.
   function ease(list, pick) {
@@ -94,53 +95,75 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
       aims.set(laid);
       turnsIn.fill(0);
       comesOut.fill(0);
-      for (let c = 0; c < cols; c++) for (const enough of turned) {
+      measure(hung, ahead, hungOut);
+      measure(hung, up, hungUp);
+      measure(laid, ahead, laidOut);
+      measure(laid, up, laidUp);
+      for (let c = 0; c < cols; c++) {
         const end = ends[c];
-        // On the lap the cloth runs back from the hem to where it turns, small folds aside.
-        let back = end, rear = Infinity;
-        for (let r = end; r > 0; r--) {
-          const at = along(laid, c, r, ahead);
-          if (at < rear) { rear = at; back = r; }
-          else if (at > rear + enough) break;
-        }
-        // How high the lap is at a place, and level behind the last of it.
-        const height = z => {
-          if (z <= rear) return along(laid, c, back, up);
-          for (let r = back; r < end; r++) {
-            const a = along(laid, c, r, ahead), b = along(laid, c, r + 1, ahead);
-            if (z <= b) return lerp(along(laid, c, r, up), along(laid, c, r + 1, up), (z - a) / Math.max(1e-6, b - a));
+        let known = -1, first = 0, last = 0;
+        for (const enough of turned) {
+          // On the lap the cloth runs back from the hem to where it turns, small folds aside.
+          let back = end, rear = Infinity;
+          for (let r = end; r > 0; r--) {
+            const at = laidOut[r * cols + c];
+            if (at < rear) { rear = at; back = r; }
+            else if (at > rear + enough) break;
           }
-          return -Infinity;
-        };
-        const over = s => along(hung, c, s, up) - height(along(hung, c, s, ahead));
-        for (const high of above) {
-          let first = 0;
-          while (first < back && over(first + 1) > high) first++;
-          if (first < back) { const a = over(first) - high, b = over(first + 1) - high; first += a > 0 ? a / Math.max(1e-6, a - b) : 0; }
-          first = Math.min(first, back);
-          const z = along(hung, c, first, ahead);
-          let last = back;
-          while (last < end - 1 && along(laid, c, last + 1, ahead) < z) last++;
-          if (last < end) { const a = along(laid, c, last, ahead), b = along(laid, c, last + 1, ahead); if (z > a) last += clamp((z - a) / Math.max(1e-6, b - a), 0, 1); }
-          turnsIn[c] += first / turned.length / above.length;
-          comesOut[c] += last / turned.length / above.length;
+          if (back !== known) {
+            known = back;
+            for (let r = end, least = Infinity, rise = 0; r >= back; r--) {
+              if (laidOut[r * cols + c] < least) { least = laidOut[r * cols + c]; rise = laidUp[r * cols + c]; }
+              edge[r] = least;
+              high[r] = rise;
+            }
+            // The lap goes on level behind the last of it, and beyond the hem.
+            const height = z => {
+              if (z <= edge[back]) return high[back];
+              if (z >= edge[end]) return high[end];
+              let r = back;
+              while (edge[r + 1] < z) r++;
+              return lerp(high[r], high[r + 1], (z - edge[r]) / (edge[r + 1] - edge[r]));
+            };
+            first = 0;
+            for (let r = 0, least = Infinity, before = 0; r <= back; r++) {
+              least = Math.min(least, hungUp[r * cols + c] - height(hungOut[r * cols + c]));
+              const free = clamp((least - above[0]) / (above[1] - above[0]), 0, 1);
+              if (r) first += (before + free) / 2;
+              if (!free) break;
+              before = free;
+            }
+            const z = along(hungOut, c, first);
+            last = end;
+            for (let r = end, before = 0; r >= back; r--) {
+              const out = clamp((edge[r] - z) / (2 * about) + .5, 0, 1);
+              if (r < end) last -= (before + out) / 2;
+              if (!out) break;
+              before = out;
+            }
+          }
+          turnsIn[c] += first / turned.length;
+          comesOut[c] += last / turned.length;
         }
       }
       ease(turnsIn, Math.min);
       ease(comesOut, Math.max);
       for (let c = 0; c < cols; c++) {
-        const a = turnsIn[c], b = Math.max(a, comesOut[c]);
+        // The strips beside it may go on past the hem of this one.
+        const a = Math.min(turnsIn[c], ends[c]), b = clamp(comesOut[c], a, ends[c]);
+        // A trunk that reaches out past the hem takes it along.
+        const lies = along(laidOut, c, b), out = Math.max(lies, along(hungOut, c, a));
         // Above the lap nothing holds it off the trunk.
         for (let k = 3 * c; k < 3 * (Math.ceil(a) * cols + c); k += 3 * cols) for (let d = 0; d < 3; d++) aims[k + d] = hung[k + d];
         // On the lap no place lies behind the one before it.
-        for (let r = Math.ceil(b) + 1, last = along(laid, c, b, ahead); r <= ends[c]; r++) {
-          const at = along(laid, c, r, ahead), short = Math.max(0, last + least - at), j = 3 * (r * cols + c);
+        for (let r = Math.ceil(b) + 1, last = out; r <= ends[c]; r++) {
+          const at = laidOut[r * cols + c], short = Math.max(0, last + least - at), j = 3 * (r * cols + c);
           for (let d = 0; d < 3; d++) aims[j + d] += short * ahead[d];
           last = at + short;
         }
         if (b - a < .01) continue;
         // Down to the lap at its own length. What is left stays there.
-        axes.forEach((axis, d) => { start[d] = along(hung, c, a, axis); stop[d] = along(laid, c, b, axis); });
+        for (let d = 0; d < 3; d++) { start[d] = along(hung, c, a, 3, d); stop[d] = along(laid, c, b, 3, d) + (out - lies) * ahead[d]; }
         const far = Math.hypot(stop[0] - start[0], stop[1] - start[1], stop[2] - start[2]), free = Math.max((b - a) * pitch, far), deep = sunk * smoothstep(free - far, 0, .03);
         for (let r = Math.ceil(a); r <= b; r++) {
           const down = (r - a) / (b - a) * free, j = 3 * (r * cols + c), t = Math.min(1, down / Math.max(1e-6, far)), low = down > far ? deep * Math.sin(Math.PI * (down - far) / Math.max(1e-6, free - far)) : 0;
@@ -154,9 +177,8 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
         const i = ids[k], u = column(strips[k]), v = row(rest[3 * i + 1]), c = Math.min(cols - 2, Math.floor(u)), r = Math.min(rows - 2, Math.floor(v)), f = u - c, g = v - r, j = 3 * (r * cols + c), w = much * shares[k];
         const out = lerp(comesOut[c], comesOut[c + 1], f), over = smoothstep(v, out - 2, out);
         for (let d = 0; d < 3; d++) {
-          let aim = 0, was = 0, lies = 0;
-          for (const [n, s] of [[j, (1 - f) * (1 - g)], [j + 3, f * (1 - g)], [j + 3 * cols, (1 - f) * g], [j + 3 * cols + 3, f * g]]) { aim += s * aims[n + d]; was += s * hung[n + d]; lies += s * laid[n + d]; }
-          way[d] = w * (aim + lerp(own[3 * k + d] - was, lain[3 * k + d] - lies, over) - lain[3 * k + d]);
+          const at = list => lerp(lerp(list[j + d], list[j + 3 + d], f), lerp(list[j + 3 * cols + d], list[j + 3 * cols + 3 + d], f), g);
+          way[d] = w * (at(aims) + lerp(own[3 * k + d] - at(hung), lain[3 * k + d] - at(laid), over) - lain[3 * k + d]);
         }
         if (way[0] || way[1] || way[2]) shift(p, 3 * i, blended(bones, joints, weights, i), ...way);
       }
