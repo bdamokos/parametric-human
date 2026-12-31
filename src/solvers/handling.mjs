@@ -191,18 +191,23 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     return out;
   };
   const tracks = [];
+  // Fingers that hold cloth are in it. The way round the body comes in with the distance from there.
+  // Nothing is dented by the grip itself, so the ways do not dent it either.
+  const gently = track => { for (const key of track.keys) delete key.dent; track.detour?.forEach(nodes => nodes?.forEach((node, i) => { const u = Math.min(1, (nodes.length - i - .4) / 3); nodes[i] = node.map(x => x * u * u * (3 - 2 * u)); })); };
   // The ways to the thing and back, round the body, one after the other.
   for (const hold of [...holds].sort((a, b) => a.from - b.from)) {
     const hand = hold.side === 'l' ? 'left' : 'right', base = { hand, using: { patch: 'index.tip', approach: hold.approach ?? .03 }, nod: null };
     const placed = t => { const { rides: _, weight: __, ...spec } = holding(hold, t); return { ...spec, way: vec(hold.way).normalize().applyQuaternion(new Quaternion(...spec.quaternion)).toArray(), hair: false }; };
     if (hold.reach) {
       const plan = touch.plan({ ...base, start: hold.from - hold.reach, reach: hold.reach, hold: .1, leave: 0, place: placed(hold.from) }, { pose });
+      plan.tracks.forEach(gently);
       plans.push({ plan, side: hold.side, first: hold.from - hold.reach, last: hold.from });
       tracks.push(...plan.tracks);
     }
     hold.ready = true;
     if (hold.leave) {
       const plan = touch.plan({ ...base, start: hold.to - .1, reach: 0, hold: .1, leave: hold.leave, place: placed(hold.to) }, { pose });
+      plan.tracks.forEach(gently);
       plans.push({ plan, side: hold.side, first: hold.to, last: hold.to + hold.leave });
       tracks.push(...plan.tracks);
     }

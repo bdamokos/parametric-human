@@ -33,25 +33,32 @@ export function planFront(scene, { off = false, hand, start, reach = .8, leave =
     const each = .85, first = 1;
     T = { met: first, up: first + each * (heights.length - 1) + .3, free: first + each * (heights.length - 1) + .45 };
     closing = keyed([[0, 0], ...heights.map((y, k) => [first + each * k, share(y + .012), k ? .35 : .9])]);
-    high = keyed([[0, heights[0]], ...heights.slice(1).map((y, k) => [first + each * (k + 1) - .4, y, .38])]);
+    // The last one is done from just below, clear of the chin.
+    high = keyed([[0, heights[0]], ...heights.slice(1).map((y, k) => [first + each * (k + 1) - .4, Math.min(y, hem + .88 * long), .38])]);
   }
   if (!zip && !heights.length) throw new RangeError('This jacket has neither a zip nor buttons to do up');
 
   // A place of the front seen from the chest.
-  const own = p => chest.worldToLocal(p), figure = v => v.clone().transformDirection(human.root.matrixWorld).transformDirection(chest.matrixWorld.clone().invert());
-  const count = 60, last = T.up, table = side => { const list = Array.from({ length: count + 1 }, (_, i) => { const t = last * i / count, y = high(t), s = closing(t); return own(front.worn(front.edge(s, sides[side], y), sides[side], y)); }); return t => { const x = Math.min(count - 1e-6, Math.max(0, t / last * count)), i = Math.floor(x); return list[i].clone().lerp(list[i + 1], x - i); }; };
-  const edges = { l: table('l'), r: table('r') };
+  const own = p => chest.worldToLocal(p), turn = chest.matrixWorld.clone().invert().multiply(human.root.matrixWorld), figure = v => v.clone().transformDirection(turn);
+  // Read once along the way, as the cloth goes a little with the arms and the neck.
+  const count = 60, last = T.up, table = place => { const list = Array.from({ length: count + 1 }, (_, i) => own(place(last * i / count))); return t => { const x = Math.min(count - 1e-6, Math.max(0, t / last * count)), i = Math.floor(x); return list[i].clone().lerp(list[i + 1], x - i); }; };
+  const edge = side => table(t => front.worn(front.edge(closing(t), side, high(t)), side, high(t))), edges = { l: edge(1), r: edge(-1) };
   // The tab hangs a little out from the slider.
-  const tab = t => { const y = front.foot(closing(t)), p = front.seam(y); return own(front.worn(p.setZ(p.z + .016).setY(y + .012), 1, y)); };
+  const tab = zip && table(t => { const y = front.foot(closing(t)), p = front.seam(y); return front.worn(p.setZ(p.z + .016).setY(y + .012), 1, y); });
   const ahead = figure(vec(0, 0, 1)), left = figure(vec(1, 0, 0));
-  // The thumb is in front and to its own side, the finger behind the cloth. `turn` swings the hand about
-  // the line between them: palm up at the hem, to the chest higher up and down at the throat.
-  const pinched = (side, point, gap) => {
-    const inward = left.clone().multiplyScalar(-sides[side]), across = inward.clone().sub(ahead).normalize(), palm = inward.clone().add(ahead).normalize().negate();
-    const pinch = pinchOf(human, side, gap), q = basis(across, palm).multiply(pinch.frame.clone().invert());
-    return { digits: pinch.values, free(t, turn) { const p = point(at(t)); return about(p, across, sides[side] * turn * DEG).multiply(rigid(p.clone().sub(pinch.middle.clone().applyQuaternion(q)), q)); } };
+  // The cloth between thumb and finger. `turn` swings the hand about the line between them.
+  const pinched = (side, point, gap, way) => {
+    const pinch = pinchOf(human, side, gap), own = pinch.frame.clone().invert();
+    return { digits: pinch.values, free(t, turn) {
+      const p = point(at(t)), [axis, points] = way(at(t)), q = basis(axis, points).multiply(own);
+      return about(p, axis, sides[side] * turn * DEG).multiply(rigid(p.clone().sub(pinch.middle.clone().applyQuaternion(q)), q));
+    } };
   };
-  const edgeHold = side => pinched(side, t => edges[side](t).addScaledVector(left, .006 * sides[side]).addScaledVector(ahead, .002), .006), tabHold = side => pinched(side, tab, .003);
+  // All the way up the palm looks at the wearer, with the thumb behind the edge and the fingers before it.
+  // At the hem they point down, at the chest to the other hand.
+  const upwards = flowing([[.2, -.8, -.3, .6, -.4, -.5, -.8], [.42, -.8, .3, .6, -.6, -.25, -.75], [.71, -.7, .55, .5, -.7, -.2, -.7], [.84, -.5, .7, .5, -.8, -.1, -.6]]);
+  const palmsIn = (side, height) => t => { const k = upwards((height(t) - hem) / long); return [0, 3].map(i => figure(vec(sides[side] * k[i], k[i + 1], k[i + 2]).normalize())); };
+  const edgeHold = side => pinched(side, t => edges[side](t).addScaledVector(left, .006 * sides[side]).addScaledVector(ahead, .002), .006, palmsIn(side, high)), tabHold = side => pinched(side, tab, .003, palmsIn(side, t => Math.min(front.foot(closing(t)), hem + .88 * long)));
   const zero = start + reach, common = { reach, way: [0, 0, 0], wide: 110, approach: .02 }, holds = zip ? [
     { ...common, side: holdsHem, from: zero, to: zero + T.tab + .45 * (T.up - T.tab), leave, ...edgeHold(holdsHem) },
     { ...common, side: pulls, from: zero, to: zero + T.met + .1, leave: 0, ...edgeHold(pulls) },

@@ -143,8 +143,9 @@ test('a jacket closes from the hem up, and hangs open again as before', { skip }
   assert.ok(gap(0, low) > .06 && gap(0, high) > .03, 'it was not open');
   assert.ok(gap(1.1, low) < .02 && gap(1.1, high) > .02, `closed at ${gap(1.1, low).toFixed(3)} below and ${gap(1.1, high).toFixed(3)} above`);
   assert.ok(gap(2, high) < .02, 'still open at the chest');
-  const plan = planHabit(human, { habit: 'jacket_close' });
-  smooth('jacket', t => { plan.show(t); return { ...places(human), cloth: Array.from(front.pieces[0].geometry.attributes.position.array).filter((_, i) => i % 300 < 3) }; }, { ...pace, to: plan.duration });
+  const plan = planHabit(human, { habit: 'jacket_close' }), [list] = open, rim = Array.from({ length: list.length / 3 }, (_, i) => i).filter(i => Math.abs(list[3 * i]) < .1 && list[3 * i + 2] > .08 && i % 40 === 0);
+  assert.ok(rim.length > 20);
+  smooth('jacket', t => { plan.show(t); return { ...places(human), cloth: rim.flatMap(i => [0, 1, 2].map(c => front.pieces[0].geometry.attributes.position.array[3 * i + c])) }; }, { ...pace, to: plan.duration });
   plan.show(plan.duration);
   assert.ok(cloth().some((array, k) => farthest(array, open[k]) > .02), 'the cloth has not moved');
   human.setPose({});
