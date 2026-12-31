@@ -17,6 +17,9 @@ const ramp = (x, lo, hi) => {
 // stays behind them without sinking into the surface `room` below it.
 const deepest = .006, share = .7;
 export const backingDepth = room => room < 0 ? deepest : min(deepest, share * room);
+// `hairNear`: How far a point of the world is from the surface, and the way out of it.
+// `sunk`: Over a ridge the lock rests on its middle.
+// `deep`: A side of the lock that has turned into the body lies down beside it.
 export const motionShader = `
 attribute vec3 hairMove;
 #ifdef USE_SKINNING
@@ -25,7 +28,7 @@ attribute vec3 hairMove;
 uniform highp sampler3D hairField, hairCarriers[ 2 ];
 uniform mat4 hairBack[ 8 ], hairSkull;
 uniform vec3 hairOrigin, hairScale, hairWideOrigin, hairWideScale, hairHead, hairShift, hairTurn;
-uniform float hairSize;
+uniform float hairSize, hairLoose;
 uniform int hairRounds;
 float hairW[ 8 ];
 void hairCarry( vec3 p ) {
@@ -34,7 +37,6 @@ void hairCarry( vec3 p ) {
   hairW[ 0 ] = a.x; hairW[ 1 ] = a.y; hairW[ 2 ] = a.z; hairW[ 3 ] = a.w;
   hairW[ 4 ] = b.x; hairW[ 5 ] = b.y; hairW[ 6 ] = b.z; hairW[ 7 ] = b.w;
 }
-// How far a point of the world is from the surface, and the way out of it.
 float hairNear( vec3 world, out vec3 away ) {
   vec4 w = vec4( world, 1.0 );
   vec3 q = ( hairBack[ 7 ] * w ).xyz;
@@ -61,7 +63,6 @@ vec3 hairMoved( vec3 at, vec3 middle ) {
   if ( hairMove.x >= 0.0 ) {
     vec3 heart = ( modelMatrix * vec4( middle, 1.0 ) ).xyz, up;
     if ( middle != at ) {
-      // Over a ridge the lock rests on its middle.
       float sunk = hairMove.z - hairNear( heart, up );
       if ( sunk > 0.0 ) {
         world += up * sunk * hairSize;
@@ -70,7 +71,6 @@ vec3 hairMoved( vec3 at, vec3 middle ) {
     }
     float push = hairMove.x - hairNear( world, away ), deep = 0.0;
     if ( push > .008 && middle != at ) {
-      // A side of the lock that has turned into the body lies down beside it.
       deep = smoothstep( .008, .024, push );
       if ( hairNear( heart, up ) < 1.0 ) world -= up * deep * min( 0.0, dot( world - heart, up ) );
       push = hairMove.x - hairNear( world, away );
@@ -105,7 +105,7 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     hairCarriers: { get value() { return surface.carriers; } },
     hairOrigin: { value: corner({ cell }) }, hairScale: { value: scale({ size, cell }) },
     hairWideOrigin: { value: corner(wide) }, hairWideScale: { value: scale(wide) },
-    hairHead: { value: head }, hairShift: { value: shift }, hairTurn: { value: turn }, hairSize: { value: 1 }, hairRounds: { value: surface.rounds },
+    hairHead: { value: head }, hairShift: { value: shift }, hairTurn: { value: turn }, hairSize: { value: 1 }, hairLoose: { value: +!/tail|braid/.test(structure) }, hairRounds: { value: surface.rounds },
   };
 
   // The lag of the hair behind the head, as a shift and a turn about its

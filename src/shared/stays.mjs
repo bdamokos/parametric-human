@@ -7,8 +7,9 @@
 // in. It starts from the settled clothes, so it depends on the pose alone.
 // Here a pattern says which of its pieces are stiff. `stay-solver.mjs` holds them in a
 // pose, and comes with `enableWardrobeStyling`: without that they are soft like the cloth.
+import { stiffening } from './cloth.mjs';
+
 const declared = new WeakMap();
-export const stiffening = {};
 export const drafts = [['draftPlace', 'position'], ['draftNormal', 'normal']];
 export const stiffGarments = figure => declared.get(figure) ?? [];
 

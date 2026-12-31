@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Vector3 } from 'three';
 import { assembleHuman, createLibrary, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers/hair-physics';
@@ -55,6 +56,50 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
       physics.settle();
       check('moving, ' + label, 0);
     }
+    physics.dispose();
+    human.dispose();
+  });
+
+  // Fails when locks fall into the pocket between the neck and a standing collar.
+  // They stay in there, and the coat shows through a slot a finger wide.
+  test(file + ' straight hair closes over the collar of a lab coat', async () => {
+    base ??= await loadHuman(join(folder, file));
+    const human = assembleHuman(base, { ...looks['a lab coat'], hair: 'long_straight', level: 'live', pose: { joints: relaxed } });
+    human.root.updateMatrixWorld(true);
+    // Layers of hair in columns 4 mm wide, from 6 to 16 cm under the root of the neck.
+    const neck = human.bones.neck_01.getWorldPosition(new Vector3()), columns = 40, rows = 10, layers = new Float64Array(columns * rows);
+    const cards = human.lod[0].find(mesh => mesh.userData.hair && /_cards$/.test(mesh.material.name)), { index, attributes: { position, uv } } = cards.geometry;
+    const points = Array.from({ length: position.count }, (_, i) => cards.getVertexPosition(i, new Vector3()).applyMatrix4(cards.matrixWorld).sub(neck));
+    for (let k = 0; k < index.count; k += 3) {
+      const corners = [0, 1, 2].map(j => index.getX(k + j)), [a, b, c] = corners.map(i => points[i]);
+      // The sparse half of the texture holds single hairs, which cover nothing.
+      if (a.z + b.z + c.z > 0 || corners.reduce((sum, i) => sum + uv.getX(i), 0) / 3 >= .5) continue;
+      const area = Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2, steps = 6;
+      for (let i = 0; i < steps; i++) for (let j = 0; j < steps - i; j++) {
+        const s = (i + .33) / steps, t = (j + .33) / steps;
+        const x = Math.floor((a.x + s * (b.x - a.x) + t * (c.x - a.x)) / .004 + columns / 2), y = Math.floor(-(a.y + s * (b.y - a.y) + t * (c.y - a.y) + .06) / .01);
+        if (x >= 0 && x < columns && y >= 0 && y < rows) layers[y * columns + x] += area / 21 / 4e-5;
+      }
+    }
+    const cover = Array.from({ length: columns }, (_, x) => Array.from({ length: rows }, (_, y) => Math.min(3, layers[y * columns + x])).reduce((a, b) => a + b) / rows);
+    const thin = cover.indexOf(Math.min(...cover));
+    assert.ok(cover[thin] > 1, 'only ' + cover[thin].toFixed(2) + ' layers of hair ' + 4 * (thin - columns / 2) + ' mm beside the spine');
+    // Such a lock runs round the neck or climbs out as a hook when the head bows.
+    const physics = createHairPhysics(human);
+    human.setPose({ joints: { ...relaxed, head: { pitch: 30 } } });
+    physics.settle();
+    human.root.updateMatrixWorld(true);
+    human.bones.neck_01.getWorldPosition(neck);
+    points.forEach((p, i) => cards.getVertexPosition(i, p).applyMatrix4(cards.matrixWorld).sub(neck));
+    let level = 0;
+    for (let k = 0; k < index.count; k += 3) {
+      const [i, j, l] = [0, 1, 2].map(n => index.getX(k + n)), [a, b, c] = [i, j, l].map(n => points[n]);
+      if (a.z + b.z + c.z > -.06 || a.y + b.y + c.y > .3) continue;
+      // The direction in which the texture runs from the root to the tip.
+      const [u1, u2] = [j, l].map(n => uv.getX(n) - uv.getX(i)), along = new Vector3().subVectors(c, a).multiplyScalar(u1).addScaledVector(new Vector3().subVectors(b, a), -u2);
+      if (along.multiplyScalar(Math.sign(u1 * (uv.getY(l) - uv.getY(i)) - u2 * (uv.getY(j) - uv.getY(i)))).normalize().y > -.2) level++;
+    }
+    assert.ok(level < 20, level + ' faces of the hair behind the neck run level or upwards');
     physics.dispose();
     human.dispose();
   });

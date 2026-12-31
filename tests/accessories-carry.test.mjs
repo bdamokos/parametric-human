@@ -112,6 +112,44 @@ test('a bag makes room for an arm little by little', () => {
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+
+// Catches a pack that stays stiff when the trunk leans under it. It stands off the
+// small of the back like a wedge, and the ends of its straps come loose.
+for (const file of ['synthetic', ...files]) test(file + ' a backpack stays on the back of somebody who leans under a load', async t => {
+  const base = file === 'synthetic' ? syntheticHuman() : await loadHuman(join(folder, file));
+  for (const tops of [['basic_top'], ['hoodie'], ['basic_top', 'jacket']]) {
+    const human = assembleHuman(base, { level: 'live', wardrobe: [...tops, 'trousers'], accessories: ['backpack'] }), top = tops.at(-1);
+    const world = mesh => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+    const part = name => human.lod[0].find(m => m.material.name === 'Accessory_backpack_' + name), clothes = human.lod[0].filter(m => m.material.name.startsWith('Garment_'));
+    const pose = share => {
+      human.setPose({});
+      if (share) {
+        const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, seed: 1, carrying: { share } });
+        evaluateLocomotionPose(human.skeleton, route, route.duration / 2);
+      }
+      human.root.updateMatrixWorld(true);
+      return { pads: world(part('trim')), strap: world(part('pad_strap')), back: clothes.flatMap(world) };
+    };
+    const still = pose(0), high = Math.max(...still.pads.map(p => p.y)), low = Math.min(...still.pads.map(p => p.y));
+    // Points of the padded panel from its top to its end, on both sides of the spine.
+    const spots = [.12, .5, .9].flatMap(share => [-1, 1].map(side => still.pads.reduce((best, p, i) => {
+      const off = Math.hypot(p.y - high + share * (high - low), p.x - side * .06, .5 * (p.z - 1));
+      return off < best.off ? { i, off } : best;
+    }, { off: Infinity }).i));
+    const near = (points, p) => points.reduce((least, q) => Math.min(least, p.distanceTo(q)), Infinity);
+    const gaps = ({ pads, back }) => spots.map(i => near(back, pads[i])), rest = gaps(still);
+    // The ends of the padded straps are sewn to the pack.
+    const seams = [0, still.strap.length / 2].map(i => ({ i, k: still.pads.reduce((best, p, k) => (p.distanceTo(still.strap[i]) < still.pads[best].distanceTo(still.strap[i]) ? k : best), 0) }));
+    for (const share of [.15, .3]) {
+      const now = pose(share), moved = gaps(now).map((gap, i) => gap - rest[i]), most = Math.max(...moved.map(Math.abs));
+      t.diagnostic(`${top} ${share}: ${moved.map(v => (1000 * v).toFixed(0)).join(' ')} mm`);
+      assert.ok(most < .01, `${top}: the pack moves on the back by ${most.toFixed(3)} m`);
+      for (const { i, k } of seams) assert.ok(Math.abs(now.pads[k].distanceTo(now.strap[i]) - still.pads[k].distanceTo(still.strap[i])) < .004, top + ': a strap comes off the pack');
+    }
+    human.dispose();
+  }
+});
+
 for (const file of files) test(file + ' the raised thigh clears the crossbody bag on the way up stairs', async () => {
   const base = await loadHuman(join(folder, file));
   for (const side of ['l', 'r']) {

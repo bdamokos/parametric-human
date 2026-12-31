@@ -5,12 +5,14 @@ import {
   PlaneGeometry, PMREMGenerator, RedFormat, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from 'three';
 import { posedPoints } from './shadows.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 export const FLOOR = 1.9; // metres from the person to where the floor has become the wall
 const PRINT = 1.6, WALL = 1.5;
 
 // The colour of the sweep at a place on the picture. A pool of light lies behind
 // the person, on the side away from the lamp. `ray` leads from the camera to it.
+// `far`: Follow the ray to the wall and from there the light back to the slats.
 const sweep = /* glsl */`
 uniform vec3 stageBase, stageGlow, stageBounce; uniform float stageSide; uniform vec4 stageSlats, stageSlat; uniform vec3 stageMiddle, stageBack;
 vec3 stageSweep( vec2 uv, vec3 ray ) {
@@ -19,7 +21,6 @@ vec3 stageSweep( vec2 uv, vec3 ray ) {
   float edge = length( uv - 0.5 );
   wall *= 1.0 - 0.32 * smoothstep( 0.32, 0.80, edge );
   if ( stageSlat.x > 0.0 ) {
-    // Follow the ray to the wall and from there the light back to the slats.
     float far = dot( stageMiddle + ${WALL.toFixed(1)} * stageBack - cameraPosition, stageBack ) / max( 0.05, dot( ray, stageBack ) );
     float phase = fract( dot( cameraPosition + far * ray, stageSlats.xyz ) + stageSlats.w ), open = stageSlat.y;
     float lit = smoothstep( 0.0, 0.16, phase ) * ( 1.0 - smoothstep( open - 0.10, open + 0.06, phase ) );
@@ -50,12 +51,12 @@ function backdrop(uniforms) {
   })), { name: 'Studio_backdrop', renderOrder: -1000 }));
 }
 
-function ground(uniforms) {
+export function ground(uniforms) {
   const material = new MeshStandardMaterial({ name: 'Studio_floor', roughness: .82 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec4 vStage; varying vec3 vFloor;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvStage = gl_Position; vFloor = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec4 vStage; varying vec3 vFloor; uniform sampler2D stagePrints;\n${sweep}\nvoid main() {`)
+    shader.vertexShader = 'varying vec4 vStage; varying vec3 vFloor;\n' + edit('the studio floor', shader.vertexShader).replace('#include <project_vertex>', '#include <project_vertex>\nvStage = gl_Position; vFloor = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    shader.fragmentShader = '' + edit('the studio floor', plainFill(shader.fragmentShader)).replace('void main() {', `varying vec4 vStage; varying vec3 vFloor; uniform sampler2D stagePrints;\n${sweep}\nvoid main() {`)
       .replace('#include <opaque_fragment>', `
         vec2 stageAt = vFloor.xz - stageMiddle.xz;
         float print = texture2D( stagePrints, stageAt / ${PRINT.toFixed(1)} + 0.5 ).r;

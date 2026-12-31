@@ -60,8 +60,10 @@ for (const part of Object.keys(kinds)) {
     } catch (error) { console.error(id, error.message); }
   }
 }
-const lines = Object.entries(items).map(([id, item]) => `    ${id}: ${JSON.stringify(item)},\n`).join('');
-const rows = Object.entries(work).map(([part, steps]) => `    ${part}: ${JSON.stringify(steps)},\n`).join('');
+// Two digits say enough about a cost, and every page loads this table.
+const brief = value => JSON.stringify(value, (_, v) => Number.isInteger(v) || typeof v !== 'number' ? v : +v.toPrecision(2));
+const lines = Object.entries(items).map(([id, item]) => `    ${id}: ${brief(item)},\n`).join('');
+const rows = Object.entries(work).map(([part, steps]) => `    ${part}: ${brief(steps)},\n`).join('');
 writeFileSync(new URL('../../src/ladder-costs.mjs', import.meta.url), `// Written by scripts/ladder/costs.mjs. Draws, thousands of vertices, shaded
 // megapixels for a figure 1000 px tall, and milliseconds per pose. The fill of
 // cloth, hair and trim is per megapixel that an item covers, its area.

@@ -6,6 +6,7 @@
 // blood changes, so the pigment of the person stays as it is.
 import { ShaderChunk } from 'three';
 import { BLOOD } from '../skin/tone.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 const { max, min } = Math;
 const smooth = (a, b, x) => {
@@ -33,24 +34,22 @@ export const nailBlood = newtons => ({ red: FULL * smooth(.3, 1, newtons), band:
 export function showForce(material, nails) {
   const count = nails.length, blood = new Float32Array(3 * count);
   const uniforms = { nailJoint: { value: nails.map(({ joint }) => joint) }, nailBed: { value: new Float32Array(nails.flatMap(({ bed }) => bed)) }, nailBlood: { value: blood } };
-  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
-  material.onBeforeCompile = (shader, renderer) => {
-    before.call(material, shader, renderer);
+  reshade(material, ':nail-force' + count, shader => {
     Object.assign(shader.uniforms, uniforms);
     // Both hands may share one picture, so the number of the nail goes along in
     // front of the point of its place on it, which lies between 0 and 1.
-    shader.vertexShader = shader.vertexShader.replace('void main() {', `uniform float nailJoint[${count}];\nvoid main() {`).replace('#include <uv_vertex>', `#include <uv_vertex>
+    shader.vertexShader = '' + edit('nails', shader.vertexShader).replace('void main() {', `uniform float nailJoint[${count}];\nvoid main() {`).replace('#include <uv_vertex>', `#include <uv_vertex>
 #ifdef USE_SKINNING
   for (int i = 1; i < ${count}; i++) if (abs(skinIndex.x - nailJoint[i]) < 0.5) vMapUv.x += float(i);
 #endif`);
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform vec4 nailBed[${count}]; uniform vec3 nailBlood[${count}];\nvoid main() {`).replace('#include <map_fragment>', `
+    // From 0 at the free end of the bed to 1 at its root.
+    shader.fragmentShader = '' + edit('nails', shader.fragmentShader).replace('void main() {', `uniform vec4 nailBed[${count}]; uniform vec3 nailBlood[${count}];\nvoid main() {`).replace('#include <map_fragment>', `
 float nailNumber = floor(vMapUv.x);
 vec2 nailUv = vec2(vMapUv.x - nailNumber, vMapUv.y);
-${ShaderChunk.map_fragment.replaceAll('vMapUv', 'nailUv')}
+${edit('nails', ShaderChunk.map_fragment).replace(/vMapUv/g, 'nailUv')}
 {
   vec3 felt = nailBlood[int(nailNumber)];
   if (felt.x + felt.z > 0.0) {
-    // From 0 at the free end of the bed to 1 at its root.
     vec4 bed = nailBed[int(nailNumber)];
     float aside = nailUv.x - bed.z, end = bed.y - bed.w * aside * aside, x = (end - nailUv.y) / (end - bed.x);
     float drained = ${f(DRAINED)} * felt.z * (1.0 - smoothstep(0.6 * felt.y, felt.y + 0.04, x));
@@ -58,8 +57,7 @@ ${ShaderChunk.map_fragment.replaceAll('vMapUv', 'nailUv')}
     diffuseColor.rgb *= exp(-${f(DEPTH)} * more * smoothstep(-0.03, 0.02, x) * (1.0 - smoothstep(0.95, 1.05, x)) * vec3(${BLOOD.map(f)}));
   }
 }`);
-  };
-  material.customProgramCacheKey = () => key + ':nail-force' + count;
+  });
   return (k, newtons) => {
     const { red, band, pale } = nailBlood(newtons), { seen } = nails[k];
     blood.set([seen * red, band, seen * pale], 3 * k);

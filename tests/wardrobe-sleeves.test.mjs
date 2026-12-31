@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { worldPoint } from '../src/math.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { sleevePattern } from '../src/wardrobe/sleeve-pattern.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+
+const folder = process.env.HUMAN_BASES;
+const without = name => !folder ? 'Set HUMAN_BASES' : !existsSync(join(folder, name + '.glb')) && 'no ' + name + '.glb';
 
 function cutSleeve(scene, level, side, long, weave) {
   const body = scene.getObjectByName('LOD' + level + '_body'), { skeleton } = body;
@@ -157,5 +163,46 @@ test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
     assert.ok(travel.dot(axis) < -.025, 'a raised arm leaves the cuff at the wrist');
     for (const point of edge) assert.ok(shift(point).distanceTo(travel) < 1e-6, 'cuff layers separated');
     motion.reset();
+  }
+});
+
+// Catches batting that begins all at once on the arm, with a ledge across the front
+// of the shoulder: 58 degrees from one face to the next.
+for (const id of ['bomber_jacket', 'puffer_jacket']) test('the padding of a ' + id + ' runs smoothly over the shoulder', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: [id] }), mesh = figure.lod[0].find(m => m.material.name === 'Garment_outerwear');
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, index = mesh.geometry.index.array, arm = mesh.skeleton.bones.map(b => /^upperarm/.test(b.name));
+  const onArm = i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .3;
+  const shoulder = worldPoint(figure.bones.upperarm_l), down = worldPoint(figure.bones.lowerarm_l).sub(shoulder).normalize(), edges = new Map();
+  let bent = 0, seen = 0;
+  for (let k = 0; k < index.length; k += 3) {
+    const face = Array.from(index.subarray(k, k + 3));
+    if (!face.every(onArm)) continue;
+    const [a, b, c] = face.map(i => new Vector3().fromBufferAttribute(position, i)), normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    const at = a.add(b).add(c).divideScalar(3).sub(shoulder);
+    if (normal.z < .4 || at.length() > .13 || at.dot(down) < -.02) continue;
+    for (let j = 0; j < 3; j++) {
+      const edge = [face[j], face[(j + 1) % 3]].sort((a, b) => a - b).join();
+      if (edges.has(edge)) { bent = Math.max(bent, edges.get(edge).angleTo(normal)); seen++; }
+      edges.set(edge, normal);
+    }
+  }
+  assert.ok(seen > 500, 'the front of the shoulder was not found');
+  assert.ok(bent < 40 * Math.PI / 180, `a ledge of ${(bent * 180 / Math.PI).toFixed(0)} degrees`);
+  figure.dispose();
+});
+
+// A sleeve below .35 is cut round the arm. That cut counted the bent forearm as covered, and forearms and hands wore gloves.
+for (const variant of ['female', 'male']) test(variant + ' has bare forearms below a cap sleeve', { skip: without(variant + '_base') }, async () => {
+  const base = await loadHuman(join(folder, variant + '_base.glb'));
+  for (const sleeve of [.21, .34]) {
+    const human = assembleHuman(base, { wardrobe: [{ id: 'basic_top', sleeve }] });
+    for (const level of [0, 1]) {
+      const { geometry: { attributes: { skinIndex, skinWeight } }, skeleton } = human.lod[level].find(mesh => mesh.material.name === 'Garment_top');
+      const below = new Set(), points = [];
+      for (const side of 'lr') human.bones['lowerarm_' + side].traverse(bone => below.add(skeleton.bones.indexOf(bone)));
+      for (let i = 0; i < skinIndex.count; i++) if ([0, 1, 2, 3].reduce((sum, k) => sum + skinWeight.getComponent(i, k) * below.has(skinIndex.getComponent(i, k)), 0) > .5) points.push(i);
+      assert.equal(points.length, 0, `points of a sleeve of ${sleeve} that move with the forearm, LOD${level}`);
+    }
+    human.dispose();
   }
 });

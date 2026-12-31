@@ -99,9 +99,14 @@ const step = createStepDown(human, { distance: .5, lead: 'left', terrain: kerb }
 | `kind` | Movement |
 | --- | --- |
 | `overhead` | Both arms up, heels just off the ground, a slow bend to each side |
-| `hamstring` | One heel ahead with the leg straight, hips back, the hand reaches for the toes and the other rests above the bent knee |
-| `quad` | On one leg, the hand holds the other foot behind the seat, the free arm balances |
+| `hamstring` | One heel ahead with the leg nearly straight, hips back, the hand closes over the toes and the other round the shin below the bent knee |
+| `quad` | On one leg, the hand holds the other ankle behind the seat, the free arm balances |
+| `calf` | One foot far back with the heel down and the knee straight, the front knee bent, both hands on the front thigh |
 | `twist` | Arms at chest height, the trunk turns to `side` |
+
+`side` is the leg that gets stretched, or the way the trunk turns. With `wall: true` the hands of a calf stretch lie flat on a wall instead. Put your wall `stretch.wall` metres ahead of `position`, upright and across the way the person faces.
+
+Hands that hold on are fitted to the limb over what the person wears, skin on cloth, and then move with it. Where an arm is too short for the ankle, the trunk leans towards it. This takes up to a second when you create the stretch. Create it before you show it, and again after a change of clothes or shoes.
 
 ## Method
 

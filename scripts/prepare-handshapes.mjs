@@ -16,6 +16,11 @@ import { planHandshape, planWrap } from '../src/solvers/handshapes.mjs';
 
 const target = new URL('../src/shared/handshape-angles.mjs', import.meta.url);
 const round = (list, digits) => Array.from(list, x => +x.toFixed(digits));
+// A thousandth of a radian says enough, but may lie past the end of the range of a joint. There a fourth digit stays.
+const brief = (list, { angles }) => Array.from(list, (x, i) => {
+  const short = +x.toFixed(3);
+  return short < angles[i].low || short > angles[i].high ? +x.toFixed(4) : short;
+});
 // Radii of the stored grips round a bar, in metres.
 const radii = [.006, .0065, .007, .0075, .008, .0085, .009, .0095, .01, .0105, .011, .0115, .012, .0125, .013, .0135, .014, .016, .02, .025, .03, .036, .042];
 const library = { ...HANDSHAPES, ...LETTERS };
@@ -24,11 +29,11 @@ export async function prepare(folder, only = []) {
   const hands = [];
   for (const family of ['female', 'male']) {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
+    const model = handModel(human.skeleton, 'left'), size = model.bind.middle_01.p.length();
     const stored = only.length ? PREPARED.find(hand => hand.family === family) : null, angles = { ...stored?.angles };
     for (const [name, shape] of Object.entries(library)) {
-      if ((shape.contacts || shape.settle) && (!stored || only.includes(name))) angles[name] = round(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, 4);
+      if ((shape.contacts || shape.settle) && (!stored || only.includes(name))) angles[name] = brief(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, model);
     }
-    const model = handModel(human.skeleton, 'left'), size = model.bind.middle_01.p.length();
     // An A is the fist with the thumb beside it, so its last three fingers
     // press each other just as they do there.
     model.angles.forEach(({ digit }, i) => { if (['middle', 'ring', 'pinky'].includes(digit)) angles.A[i] = angles.fist[i]; });
@@ -39,7 +44,7 @@ export async function prepare(folder, only = []) {
     else for (let r = 12; r <= 84; r++) {
       const radius = r / 2000;
       ({ values } = planWrap(human.skeleton, 'left', radius, values));
-      if (radii.includes(radius)) wraps.push({ radius: +(radius / size).toFixed(5), angles: round(values, 4) });
+      if (radii.includes(radius)) wraps.push({ radius: +(radius / size).toFixed(5), angles: brief(values, model) });
     }
     hands.push({ family, lengths: round(handLengths(model), 5), angles, wraps });
     human.dispose();

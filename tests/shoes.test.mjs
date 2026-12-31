@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { footwearResponse } from '../src/footwear/response-hooks.mjs';
 import { drapes } from '../src/shared/cloth.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { enableFootwearResponse } from 'parametric-human/wardrobe/footwear';
@@ -15,6 +16,13 @@ enableFootwearResponse();
 function bendBack(ball, degrees) {
   const foot = ball.parent.getWorldQuaternion(new Quaternion());
   return foot.clone().invert().multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -degrees * Math.PI / 180)).multiply(foot);
+}
+
+// The same shoe of leather and foam that don't give: it only bends.
+function firm(work) {
+  const { give } = footwearResponse;
+  footwearResponse.give = (figure, mesh, parts, spec) => give(figure, mesh, parts, { ...spec, leather: { ...spec.leather, depth: 0, ridge: 0 }, foam: 0 });
+  try { return work(); } finally { footwearResponse.give = give; }
 }
 
 const folder = process.env.HUMAN_BASES;
@@ -52,15 +60,20 @@ for (const file of folder ? await readdir(folder) : []) {
     const base = await loadHuman(join(folder, file)), stand = { surfaceY: 0 };
     const rise = { surfaceY: 0, joints: { hip_l: { raise: 20 }, knee_l: { flex: 45 }, ankle_l: { flex: 10 } } };
     for (const [id, foam] of [['derby', 0], ['runner', .002], ['shoes', .001]]) {
-      const figure = assembleHuman(base, { wardrobe: [id] });
-      const mesh = figure.lod[0].find(m => m.material.name === 'Garment_feet'), { position } = mesh.geometry.attributes;
-      figure.setPose(stand);
-      const cut = position.array.slice(), ball = figure.bones.ball_l, at = ball.getWorldPosition(new Vector3());
-      figure.setPose(rise);
-      ball.quaternion.premultiply(bendBack(ball, 32));
-      figure.root.updateMatrixWorld(true);
-      drapes.get(figure.skeleton).lay();
-      const low = position.array.map((v, k) => v - cut[k]);
+      const bent = figure => {
+        const mesh = figure.lod[0].find(m => m.material.name === 'Garment_feet'), { position } = mesh.geometry.attributes;
+        figure.setPose(stand);
+        const cut = position.array.slice(), ball = figure.bones.ball_l, at = ball.getWorldPosition(new Vector3());
+        figure.setPose(rise);
+        ball.quaternion.premultiply(bendBack(ball, 32));
+        figure.root.updateMatrixWorld(true);
+        drapes.get(figure.skeleton).lay();
+        return { position, cut, at };
+      };
+      const figure = assembleHuman(base, { wardrobe: [id] }), { position, cut, at } = bent(figure);
+      const other = firm(() => assembleHuman(base, { wardrobe: [id] })), only = bent(other).position.array;
+      const low = position.array.map((v, k) => v - only[k]);
+      other.dispose();
       let vamp = 0, sole = 0, right = 0;
       for (let i = 0; i < position.count; i++) {
         const move = Math.hypot(low[3 * i], low[3 * i + 1], low[3 * i + 2]);

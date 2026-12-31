@@ -50,7 +50,7 @@ export function checkPose({ joints: given, handForce, fingerForce, handRest, dom
   }
   if (pockets != null) {
     expectNames(pockets, sides, 'pockets');
-    for (const side of sides) if (pockets[side]) expectNames(pockets[side], ['pocket', 'thumb', 'depth'], 'pockets.' + side);
+    for (const side of sides) if (pockets[side]) expectNames(pockets[side], ['pocket', 'thumb', 'depth', 'aside'], 'pockets.' + side);
   }
   if (fingerForce != null) {
     expectNames(fingerForce, sides, 'fingerForce');
