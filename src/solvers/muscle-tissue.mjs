@@ -1391,7 +1391,9 @@ export function createMuscleTissue(figure, options = {}) {
           const underThigh = 1 - smoothstep(along, frontLimit - 0.35 * thighLen, frontLimit - 0.08 * thighLen);
           const thighDrop = h > 0 ? 0.85 * settle * Math.tanh(h / settle) * sinking * underThigh * (1 - smoothstep(h, 0.03, 0.085)) : 0;
           const hSettled = h - thighDrop;
-          const hFlat = flattenHeight(hSettled, softness, contactBand);
+          const soft = flattenHeight(hSettled, softness, contactBand);
+          // That rounding holds what lies on the plane half its softness above it. Without it the seat touches.
+          const hFlat = flattenHeight(soft - 0.5 * softness * (1 - smoothstep(soft, 0, contactBand)), 4e-4, contactBand);
 
           // Blend vertical result; enforce strict zero seat-plane penetration when inside seat zone!
           let newH = lerp(h, hFlat, zoneW);
@@ -1404,7 +1406,7 @@ export function createMuscleTissue(figure, options = {}) {
 
           // Volume-preserving lateral spread: proportional to effective vertical compression
           // (both direct upward flattening AND seated glute/thigh contact flattening).
-          const directComp = Math.max(0, hFlat - hSettled);
+          const directComp = Math.max(0, soft - hSettled);
           const contactSpreadCue = Math.max(prePenetration, relaxAllowance) * 0.85 * (1 - smoothstep(newH, 0.006, contactBand * 2.1));
           const vertComp = Math.max(directComp, contactSpreadCue);
           const latProfile = smoothstep(Math.abs(dxFromCenter), 0.015, 0.062) * (1 - smoothstep(newH, 0.04, Math.max(0.125, contactBand * 2.6)));
