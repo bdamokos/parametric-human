@@ -115,7 +115,8 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
         const a = start + (i - 1) * (rows + 1) + j - 1;
         quad(a, a + rows + 1, a + rows + 2, a + 1);
       }
-      // `turn` the edge in: a second layer a little inside the first.
+      // `turn` the edge in: a second layer a little inside the first. The inner edge is
+      // faced with the cloth itself.
       const edges = [[tall - 1, t => 1 - t]];
       if (!bell && !closed) edges.push([0, t => t]);
       if (!level) for (const [edge, from] of edges) {
@@ -126,7 +127,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
         const backs = inward.map((t, n) => {
           const first = draft.count, at = from(t);
           for (const j of js) {
-            vertex(at, j, lining);
+            vertex(at, j, edge ? lining : dye);
             turned.push({ id: draft.count - 1, lift: n ? .0024 : .0008, by: start + near(at) * (rows + 1) + j });
             stitches.push([at * (columns - 1), j / rows * across]);
           }
