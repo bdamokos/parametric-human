@@ -107,8 +107,8 @@ export function createGateTap(human, options = {}) {
   }
   const through = pause ? null : planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: floor(after), load: slow });
   // The hand comes to the reader when the hips are `ahead` arms before it.
-  // The free arm keeps to the body between the cabinets.
-  const between = (enter, exit) => ({ time }) => ({ armTuck: { left: 0, right: 0, [hand === 'left' ? 'right' : 'left']: .6 * ease((time - enter) / .5) * (1 - ease((time - exit) / .5)) } });
+  // The free arm keeps to the body between the cabinets, more so when it is on the side of the reader.
+  const between = (enter, exit) => ({ time }) => ({ armTuck: { left: 0, right: 0, [hand === 'left' ? 'right' : 'left']: (hand === side ? .6 : 1.3) * ease((time - enter) / .5) * (1 - ease((time - exit) / .5)) } });
   function pass(ahead, hold) {
     if (through) {
       const touch = passing(through, -ahead * arm);
