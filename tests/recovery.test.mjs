@@ -215,9 +215,9 @@ test('only adults lose their balance', () => {
 
 test('trunk and arms work against the fall', () => {
   const most = (p, read, from = 0, to = 1) => { let sum = 0; for (let t = p.events[0].at + from; t < p.events[0].at + to; t += .02) sum += read(sampleBalanceRecovery(p, t), t); return sum * .02; };
-  // A trip bends the trunk ahead, a slip and a push from the front bend it back.
+  // A trip bends the trunk ahead, a slip and a push from the front bend it back, a slip until the next foot is down.
   assert.ok(most(plan({ type: 'trip', at: 2.2 }), s => s.turn.z) > .05);
-  assert.ok(most(plan({ type: 'slip', at: 2.2 }), s => s.turn.z) < -.02);
+  assert.ok(most(plan({ type: 'slip', at: 2.2 }), s => s.turn.z, 0, .5) < -.02);
   assert.ok(most(plan(shove('front', 140)), s => s.turn.z) < -.02);
   // The arm on the other side of a fall goes further out, once the push lets go of it.
   for (const way of ['left', 'right']) {
@@ -285,9 +285,13 @@ test('hands and pace answer each fright in their own way', () => {
   const ahead = (p, after) => { pose(human, p, p.events[0].at + after); return ['l', 'r'].map(s => at(human, 'hand_' + s).z - at(human, 'upperarm_' + s).z); };
   const trip = plan({ type: 'trip', at: 2.2 }), front = plan(shove('front', 130)), behind = plan(shove('behind', 180));
   for (const [name, p] of Object.entries({ trip, front })) assert.ok(Math.min(...ahead(p, .5)) > .1, name + ': ' + ahead(p, .5));
-  assert.ok(Math.min(...ahead(behind, .2)) < -.1, 'behind: ' + ahead(behind, .2));
+  // A push in the back leaves the hands behind the places that the walk has for them.
+  const late = ahead(behind, .22), { clock } = sampleBalanceRecovery(behind, 2.42);
+  evaluateLocomotionPose(human.skeleton, route, clock); human.root.updateMatrixWorld(true);
+  const walks = ['l', 'r'].map(s => at(human, 'hand_' + s).z - at(human, 'upperarm_' + s).z);
+  assert.ok(late[0] + late[1] < walks[0] + walks[1] - .08, `behind: ${late} against ${walks}`);
   // A push on the chest breaks the stride off.
-  const pace = (p, after) => (sampleBalanceRecovery(p, 2.2 + after + .2).clock - sampleBalanceRecovery(p, 2.2 + after).clock) / .2;
+  const pace = (p, after) => { const [a, b] = [after, after + .2].map(s => { pose(human, p, 2.2 + s); return at(human, 'pelvis').z; }); return (b - a) / .2 / 1.35; };
   assert.ok(pace(front, .6) < .75, 'still walks at ' + pace(front, .6));
   assert.ok(pace(behind, .6) > 1, 'walks at ' + pace(behind, .6));
 });
