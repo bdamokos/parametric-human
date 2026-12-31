@@ -13,6 +13,7 @@ import { flatten, formOn, plateMesh, smooth } from './nail-forms.mjs';
 import { wearNails } from '../shared/nail-reach.mjs';
 import { describeNails, NAILS, readNails } from './nail-look.mjs';
 import { layPictures } from './nail-pictures.mjs';
+import { later, pixels } from '../shared/pixels.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { closeFolds, keepSeats, swellTips } from './nail-sore.mjs';
 import { nailSeats } from './nails.mjs';
@@ -199,40 +200,50 @@ function* drawNails(nails, texel, plain) {
     across += nail.wide;
     tall = max(tall, nail.flat.length);
   }
-  const bottom = -1.4, high = Math.ceil((tall - bottom + PAD) / texel), band = Math.ceil(UNDER / texel), W = across, H = high + band, size = W * H;
-  const colours = new Uint8Array(4 * size), finish = plain ? null : new Uint8Array(4 * size), relief = new Uint8Array(4 * size), heights = new Float32Array(size), ridged = new Float32Array(size);
-  const show = (at, c) => { for (let k = 0; k < 3; k++) colours[at + k] = shown[max(0, min(4095, round(4095 * c[k])))]; colours[at + 3] = 255; };
-  for (const nail of nails) {
-    const { flat, x, wide, look, tone } = nail, left = flat.left - PAD;
-    yield* paintNail(nail, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
-      const at = j * W + x + i;
-      show(4 * at, c);
-      heights[at] = h;
-      ridged[at] = bare;
-      if (finish) finish.set([255 * coated, 255 * rough, 255 * metal, 255], 4 * at);
-    });
-    yield;
-    // Grime and shade gather where the finger meets the plate.
-    const below = look.built ? tone.gel.map((v, k) => .6 * v + .3 * tone.below[k]) : tone.below;
-    for (let j = high; j < H; j++) for (let i = 0; i < wide; i++) {
-      const at = j * W + x + i;
-      show(4 * at, below);
-      if (finish) finish.set([0, 128, 0, 255], 4 * at);
+  const bottom = -1.4, high = Math.ceil((tall - bottom + PAD) / texel), band = Math.ceil(UNDER / texel), W = across, H = high + band, size = W * H, sheet = {};
+  function* draw() {
+    const colours = new Uint8Array(4 * size), finish = plain ? null : new Uint8Array(4 * size), relief = new Uint8Array(4 * size), heights = new Float32Array(size), ridged = new Float32Array(size);
+    const show = (at, c) => { for (let k = 0; k < 3; k++) colours[at + k] = shown[max(0, min(4095, round(4095 * c[k])))]; colours[at + 3] = 255; };
+    for (const nail of nails) {
+      const { flat, x, wide, look, tone } = nail, left = flat.left - PAD;
+      yield* paintNail(nail, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
+        const at = j * W + x + i;
+        show(4 * at, c);
+        heights[at] = h;
+        ridged[at] = bare;
+        if (finish) finish.set([255 * coated, 255 * rough, 255 * metal, 255], 4 * at);
+      });
+      yield;
+      // Grime and shade gather where the finger meets the plate.
+      const below = look.built ? tone.gel.map((v, k) => .6 * v + .3 * tone.below[k]) : tone.below;
+      for (let j = high; j < H; j++) for (let i = 0; i < wide; i++) {
+        const at = j * W + x + i;
+        show(4 * at, below);
+        if (finish) finish.set([0, 128, 0, 255], 4 * at);
+      }
+      yield;
+      // Fine ridges along the plate, never quite straight or evenly spaced.
+      const middle = .5 * nail.wide;
+      for (let j = 0; j < H; j++) for (let i = 0; i < wide; i++) {
+        const at = j * W + x + i, u = (i - middle) / middle, v = j / high;
+        let s = 0;
+        if (j < high && ridged[at]) for (const [f, p, w] of [[19, 2.6, .7], [31, .4, 1], [53, 1.9, .8]]) s += w * cos(f * u + p + nail.phase + .5 * sin(3 * v + p));
+        const [l, r, b, t] = [i ? at - 1 : at, i + 1 < wide ? at + 1 : at, j ? at - W : at, j + 1 < high ? at + W : at];
+        const dx = -.05 * (nail.ridges ?? 1) * ridged[at] * s - .5 * (heights[r] - heights[l]) / texel, dy = -.5 * (heights[t] - heights[b]) / texel, n = 127.5 / hypot(dx, dy, 1);
+        relief.set([127.5 + dx * n, 127.5 + dy * n, 127.5 + n, 255], 4 * at);
+      }
     }
-    yield;
-    // Fine ridges along the plate, never quite straight or evenly spaced.
-    const middle = .5 * nail.wide;
-    for (let j = 0; j < H; j++) for (let i = 0; i < wide; i++) {
-      const at = j * W + x + i, u = (i - middle) / middle, v = j / high;
-      let s = 0;
-      if (j < high && ridged[at]) for (const [f, p, w] of [[19, 2.6, .7], [31, .4, 1], [53, 1.9, .8]]) s += w * cos(f * u + p + nail.phase + .5 * sin(3 * v + p));
-      const [l, r, b, t] = [i ? at - 1 : at, i + 1 < wide ? at + 1 : at, j ? at - W : at, j + 1 < high ? at + W : at];
-      const dx = -.05 * (nail.ridges ?? 1) * ridged[at] * s - .5 * (heights[r] - heights[l]) / texel, dy = -.5 * (heights[t] - heights[b]) / texel, n = 127.5 / hypot(dx, dy, 1);
-      relief.set([127.5 + dx * n, 127.5 + dy * n, 127.5 + n, 255], 4 * at);
-    }
+    return [colours, relief, finish];
   }
+  yield* pixels(sheet, draw, 'pictures');
+  const [map, normalMap, finish] = [true, false, false].map((colour, k) => {
+    if (k > 1 && plain) return null;
+    const picture = texture(null, W, H, colour);
+    later(picture.image, () => sheet.pictures[k]);
+    return picture;
+  });
   return {
-    map: texture(colours, W, H, true), normalMap: texture(relief, W, H), finish: finish && texture(finish, W, H),
+    map, normalMap, finish,
     place: (nail, [X, Y], under) => [(nail.x + max(.5, min(nail.wide - .5, (X - nail.flat.left + PAD) / texel))) / W, (under ? high + .5 * band : max(.5, min(high - .5, (Y - bottom) / texel))) / H],
   };
 }
