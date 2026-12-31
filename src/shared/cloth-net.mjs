@@ -87,7 +87,7 @@ function netWork() {
   // from one radius to another, { axes, at, radius, half } a disc across its second way. Each
   // has its `kind`, stands in the world or in one of the `parts` that move, and `bears`
   // whoever sits on it. A `seat` is the first of them.
-  function solidsOf({ seat, list = [], parts = 0 }) {
+  function solidsOf({ seat, list = [], parts = 0, rides = -1 }) {
     const first = seat && seatBox(seat);
     if (!list.length) return first;
     const [ux, uy, uz, vx, vy, vz, wx, wy, wz] = Array(9).keys(), hit = { x: 0, y: 0, z: 0, depth: 0, carry: null }, all = { x: 0, y: 0, z: 0, depth: 0, carry: null }, spot = { y: 0, inside: 0, across: 0, low: 0 };
@@ -169,6 +169,8 @@ function netWork() {
     const bearing = list.filter(({ bears }) => bears);
     const still = frame => { frame.carry.fill(0); frame.carry[0] = frame.carry[4] = frame.carry[8] = 1; };
     return {
+      // How far what somebody rides on goes in a step, over the ground. The air goes along.
+      ridden(way) { const frame = frames[rides]; way[0] = frame ? frame.here[9] - frame.last[9] : 0; way[2] = frame ? frame.here[11] - frame.last[11] : 0; },
       // The way out of all of them together: out of one after the other.
       against(X, Y, Z, room, sharp = false) {
         let x = X, y = Y, z = Z, hits = 0;
@@ -461,7 +463,7 @@ function netWork() {
     // Whether a vent lies between two columns of a row.
     const parted = (i, di, j) => breaks.some(({ i: b, row }) => j >= row && wrap(b - min(i, i + di)) < abs(di));
 
-    const p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * sewn), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count), under = new Uint8Array(count);
+    const p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * sewn), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count), under = new Uint8Array(count), rode = [0, 0, 0];
     // On straight legs the cloth goes back to its cut, flare and all, so that a
     // movement can begin and end with it as it hangs in any other pose.
     const hung = new Float32Array(3 * count);
@@ -724,12 +726,13 @@ function netWork() {
       },
       step(dt, u, first) {
         const stay = exp(-DRAG * dt);
+        chair?.ridden?.(rode);
         for (let k = 0; k < 3 * sewn; k++) { old[k] = p[k]; p[k] = from[k] + (pin[k] - from[k]) * u; }
         for (let k = 3 * sewn; k < 3 * count; k += 3) {
           const [x, y, z] = normalAt(p, 3, k / 3), flat = speed[k] * x + speed[k + 1] * y + speed[k + 2] * z, less = flat * (exp(-FLAG * abs(flat) * dt) - 1);
           speed[k] = stay * (speed[k] + less * x); speed[k + 1] = stay * (speed[k + 1] + less * y) - weight * dt; speed[k + 2] = stay * (speed[k + 2] + less * z);
         }
-        for (let k = 3 * sewn; k < 3 * count; k++) { old[k] = p[k]; p[k] += dt * speed[k]; }
+        for (let k = 3 * sewn; k < 3 * count; k++) { old[k] = p[k]; p[k] += dt * speed[k] + rode[k % 3]; }
         sweep.pull(dt);
         const home = 1 - exp(-6 * upright * dt);
         if (home) for (let k = 3 * sewn; k < 3 * count; k++) p[k] += home * (hung[k] - p[k]);
@@ -740,7 +743,7 @@ function netWork() {
           if (bends) unbend();
           if (n % 2 || n === PULLS - 1) { if (chair) apart(); contact(); lieOn(first && n === 1); }
         }
-        for (let k = 3 * sewn; k < 3 * count; k++) speed[k] = clamp((p[k] - old[k]) / dt, -3, 3);
+        for (let k = 3 * sewn; k < 3 * count; k++) speed[k] = clamp((p[k] - old[k] - rode[k % 3]) / dt, -3, 3);
         for (let k = 0; k < count; k++) press[k] += (max(touch[k], under[k]) - press[k]) * .12;
       },
       // The nodes as they lie now, in the frame of the hips on the floor.
