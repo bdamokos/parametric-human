@@ -73,7 +73,7 @@ export function createFloorMotion(human, options = {}) {
   human.setPose({ surfaceY: y });
   const rig = rigFor(skeleton), L = rig.legLength;
   const body = floorStance(human, rig, { stance, side, heels, yaw, origin, pickup });
-  const { local, facing } = body, k = sign(side);
+  const { local, facing, open: apart } = body, k = sign(side);
   const target = pickup && aimFor(stance, side, body, L, pickup === true ? {} : pickup);
   const hold = target && purchase(human, side, body, target, local(k * .57 * L, .62 * L, .10 * L));
   const bend = hold ? hold.lean : body.bend;
@@ -105,6 +105,8 @@ export function createFloorMotion(human, options = {}) {
       if (stance === 'kneel' && !hold) balance.copy(name === side
         ? local(s * .36 * L, .60 * L, .12 * L)
         : local(s * .31 * L, .75 * L, .53 * L));
+      // Over a thigh that is turned out.
+      if (stance !== 'stoop') balance.addScaledVector(Y, .09 * L * apart);
       const position = atSide.lerp(balance, depth);
       const pole = local(s * .56 * L, (1.19 - .46 * depth) * L, (-.26 + .31 * depth) * L);
       if (!hold || name !== side) {

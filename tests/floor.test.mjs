@@ -33,15 +33,17 @@ function bottom(meshes, near) {
   return y;
 }
 
-for (const [family, build, stature, stance, heels, side, bottomId, pickup] of [
+for (const [family, build, stature, stance, heels, side, bottomId, pickup, pregnancy = 0] of [
   ['female', 'soft', 'short', 'crouch', 'flat', 'right', 'jeans', true],
   ['male', 'athletic', 'tall', 'crouch', 'raised', 'left', 'chinos', true],
   ['male', 'broad', 'average', 'kneel', 'flat', 'right', 'trousers', true],
   ['female', 'lean', 'average', 'stoop', 'flat', 'left', 'a_line_skirt', true],
   ['female', 'athletic', 'average', 'crouch', 'flat', 'left', 'pleated_skirt', false],
-]) test(stance + ' in ' + bottomId + ' on a translated and turned floor', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  ['female', 'lean', 'short', 'crouch', 'flat', 'left', 'trousers', true, 36],
+  ['female', 'soft', 'average', 'kneel', 'flat', 'right', 'jeans', true, 36],
+]) test(stance + ' in ' + bottomId + (pregnancy ? ' in week ' + pregnancy : '') + ' on a translated and turned floor', { skip: !folder && 'set HUMAN_BASES' }, async t => {
   const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-    build, stature, wardrobe: ['basic_top', bottomId, 'court_sneaker'],
+    build, stature, pregnancy, wardrobe: ['basic_top', bottomId, 'court_sneaker'],
   });
   t.after(() => human.dispose());
   const position = { x: .6, y: .13, z: -.8 }, yaw = -.53;
@@ -110,4 +112,59 @@ for (const [family, build, stature, stance, heels, side, bottomId, pickup] of [
   for (const name of ['left', 'right']) assert.ok(again.arms[name].position.distanceTo(middle.arms[name].position) < 1e-6);
   motion.dispose();
   assert.throws(() => motion.sample(0), /disposed/);
+});
+
+// The front of the trunk, and how far it goes into thighs that are as thick as
+// they are while the figure stands. Near the hip belly and thigh always meet.
+function bellyInThighs(human) {
+  const { bones } = human, skin = human.lod[0].filter(m => m.material.name === 'Human_skin'), p = new Vector3(), points = [];
+  human.setPose({ surfaceY: 0 });
+  const hip = point(bones.thigh_l).y, back = point(bones.spine_01).z;
+  const along = side => {
+    const from = point(bones['thigh_' + side]), axis = point(bones['calf_' + side]).sub(from), length = axis.length();
+    axis.divideScalar(length);
+    return q => { const t = q.sub(from).dot(axis); return [t / length, Math.sqrt(Math.max(0, q.lengthSq() - t * t))]; };
+  };
+  const thighs = ['l', 'r'].map(side => ({ side, at: along(side), radii: Array.from({ length: 14 }, () => []) }));
+  for (const mesh of skin) {
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      let most = 0;
+      for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
+      const { name } = mesh.skeleton.bones[skinIndex.getComponent(i, most)], place = () => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      if (/^(pelvis|spine_0)/.test(name)) { if (place().z > back + .05 && p.y > hip + .02) points.push([mesh, i]); continue; }
+      const thigh = /^thigh/.test(name) && thighs.find(({ side }) => name.endsWith('_' + side));
+      if (!thigh) continue;
+      const [t, r] = thigh.at(place());
+      if (t >= 0 && t < 1) thigh.radii[Math.floor(14 * t)].push(r);
+    }
+  }
+  for (const thigh of thighs) thigh.radii = thigh.radii.map(list => list.sort((a, b) => a - b)[list.length >> 1] ?? 0);
+  return () => {
+    let deepest = 0;
+    for (const { side, radii } of thighs) {
+      const at = along(side);
+      for (const [mesh, i] of points) {
+        const [t, r] = at(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
+        if (t >= .3 && t < 1) deepest = Math.max(deepest, radii[Math.floor(14 * t)] - r);
+      }
+    }
+    return deepest;
+  };
+}
+
+// The stances were made for a flat belly: at term both thighs went 7 to 9 cm into it.
+for (const [family, weeks] of [['female', 38], ['female', 26], ['male', 34]]) test(`the thighs of a ${family} figure in week ${weeks} go beside the belly`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { pregnancy: weeks });
+  t.after(() => human.dispose());
+  const depth = bellyInThighs(human);
+  for (const stance of ['crouch', 'stoop', 'kneel']) for (const pickup of [true, false]) {
+    const motion = createFloorMotion(human, { stance, pickup });
+    for (const u of [.3, .4, .5, .7]) {
+      motion.sample(u * motion.duration);
+      const deep = depth();
+      assert.ok(deep < .045, `${stance} at ${u}: ${Math.round(1000 * deep)} mm`);
+    }
+    motion.dispose();
+  }
 });
