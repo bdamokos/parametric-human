@@ -342,7 +342,7 @@ export function createPocketHands(figure, options = {}) {
       const within = new Map();
       for (const { side, spec } of active) {
         for (const cloth of asideFor(side, spec, level)) {
-          cloth.lay(strayed(place(side, spec)), smoothstep(spec.depth, 0, .15));
+          cloth.lay(strayed(place(side, spec)), Math.max(spec.aside, smoothstep(spec.depth, 0, .15)));
           laid.push(cloth);
         }
         const cloth = clothFor(spec.pocket, level);
@@ -400,7 +400,7 @@ export function createPocketHands(figure, options = {}) {
       const spec = wanted[side], share = smoothstep(spec.depth, 0, entry), within = Math.max(0, (spec.depth - entry) / (1 - entry));
       const inside = { ...spec, depth: within };
       reachIn(side, place(side, inside), share);
-      if (within > 0 && !shut) active.push({ side, spec: inside });
+      if ((within > 0 || spec.aside) && !shut) active.push({ side, spec: inside });
     }
     figure.root.updateMatrixWorld(true);
     written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
@@ -422,10 +422,12 @@ export function createPocketHands(figure, options = {}) {
       for (const side of sides) if (side in next) {
         const value = next[side];
         if (!value) { wanted[side] = null; continue; }
-        const { pocket = 'auto', thumb = 'in', depth = 1 } = typeof value === 'object' ? value : { pocket: value };
+        const { pocket = 'auto', thumb = 'in', depth = 1, aside = 0 } = typeof value === 'object' ? value : { pocket: value };
         if (!thumbs[thumb]) throw new RangeError("Expected thumb 'in' or 'out'");
         if (!(depth >= 0 && depth <= 1)) throw new RangeError('Expected depth from 0 to 1');
-        wanted[side] = { pocket: choose(side, pocket), thumb, depth };
+        if (!(aside >= 0 && aside <= 1)) throw new RangeError('Expected aside from 0 to 1');
+        // Clothes over the pocket go `aside` with the hand, or before it for what it brings.
+        wanted[side] = { pocket: choose(side, pocket), thumb, depth, aside };
       }
       return api;
     },
