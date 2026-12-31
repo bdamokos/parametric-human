@@ -17,8 +17,11 @@ const web = .84, room = .009, soft = .006, tip = .45;
 const straight = { mcp: -14, pip: 8, dip: 3 }, curled = { mcp: 46, pip: 52, dip: 26 }, fan = [1, 0, -2, -4];
 const fingersAt = bends => Object.fromEntries(FINGERS.map((name, f) => [name, { ...Object.fromEntries(Object.keys(straight).map(k => [k, straight[k] + bends[f] * (curled[k] - straight[k])])), spread: fan[f] }]));
 
+// The waist of a dress is a seam and has no edge.
+const onePiece = figure => figure.recipe?.wardrobe?.some(item => /dress$|^thobe$/.test(item?.id ?? item));
 // The edge of the waistband on one side as the mouth of a pocket, or null.
 export function waistbandOf(figure, side, level, cut) {
+  if (onePiece(figure)) return null;
   const s = side[0], sewn = pocketsOf(figure).find(p => p.slot === 'bottom' && p.level === level && p.side === s);
   const mesh = sewn?.shells[0].mesh ?? figure.lod[level].find(m => m.material.name === 'Garment_bottom');
   if (!mesh) return null;
