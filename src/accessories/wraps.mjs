@@ -511,11 +511,11 @@ const stitch = 3.3;
 // sizes at a station as { r, y, a, b }.
 // The seam lies at station `from`, where the two ends of the surface overlap
 // and dip under each other, so it does not show in the shading.
-function roll(stations, columns, section, { exponent = .84, least = () => 0, gap, folds, scale, from = 0, soften = 3, shift = () => 0, sag = 0, ply = 1.4 }) {
+function roll(stations, columns, section, { exponent = .84, least = () => 0, gap, folds, scale, from = 0, soften = 3, shift = () => 0, sag = 0, ply = 1.4, under = 1 }) {
   const count = stations.length, middle = section(0), steps = outlineSteps(middle.a, middle.b, exponent, columns);
   // The outer lower edge can sag closer to the shoulder than the rest. Where the
   // roll is pressed flat, its outer layer still lies over the inner one.
-  const clear = (i, [u, v]) => gap(i) * lerp(.2, 1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7), smoothstep(u + v, -.8, .4)) + ply * smoothstep(u, -.4, .3);
+  const clear = (i, [u, v]) => gap(i) * lerp(under, 1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7), smoothstep(u + v, -.8, .4)) + ply * smoothstep(u, -.4, .3);
   const cuts = stations.map((layers, i) => {
     const { r, y, a, b, lean = 0, droop = 0 } = section(i), angle = tau * i / count;
     let heart = press(layers, [r, y], a * .6);
@@ -588,7 +588,7 @@ function gathers(random, depths) {
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
 const stiff = surfaces => surfaces.some(({ worn }) => worn.slot === 'outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + 4 * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const room = (surfaces, count, gap, rise = 4) => i => gap + (bareSkin(surfaces) ? 5 : 0) + rise * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -632,7 +632,7 @@ function knitScarf(context) {
   const inner = roll(stations, 30, settle(stations, {
     radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, room: 34, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
   }), {
-    gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
+    under: .35, gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
     folds: gathers(random, [[2.2, .26, .34], [3.5, .34, .3], [4.5, .2, .4]]),
   });
   // A wall below the first turn keeps the second out of the wedge under it.
@@ -643,7 +643,7 @@ function knitScarf(context) {
   const outer = roll(over, 38, settle(over, {
     radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, above: i => inner.profiles[i].centre[1], tilt: -6, lean: -.3, droop: .3,
   }), {
-    gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
+    under: .35, gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
     folds: gathers(random, [[1.75, .22, .3], [2.65, .38, .26], [3.75, .3, .34], [4.75, .24, .28]]),
   });
   // The first turn also follows the neckline just below it.
@@ -746,7 +746,7 @@ function neckerchief(context) {
   const band = roll(stations, 50, i => ({
     r: radii[i] + 6, y: level(i), a: 3.8 + 1.4 * near(i), b: lerp(16, 10, near(i)), lean: -.28,
   }), {
-    exponent: .7, gap: room(surfaces, count, stiff(surfaces) ? 8 : 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
+    exponent: .7, gap: stiff(surfaces) ? room(surfaces, count, 8, 13) : room(surfaces, count, 4.8), soften: 0, shift: angle => 3.2 * wander(angle),
     // Three lengthwise folds that gather towards the knot.
     folds: (phi, angle) => {
       const layer = mod(6.2 * phi / tau, 1);
