@@ -11,7 +11,7 @@ const enough = .001, swung = .01;
 // What is laid on the clothes in each pose, such as a lab coat, and what is laid
 // on that: a bag. Without such a coat a bag needs no help.
 export const laidOver = meshes => (meshes.some(isWorkwear) ? meshes.filter(mesh => isWorkwear(mesh) || wornAs(mesh).layer === CARRIED) : []);
-// What comes along in the bake.
+// What comes along in the bake. Shoes bend with the toes of the full figure in every picture.
 export function worn(meshes) {
   const over = new Set(laidOver(meshes));
   return meshes.filter(mesh => mesh.isMesh && (over.has(mesh) || settles(mesh) && wornAs(mesh).slot !== 'feet'));

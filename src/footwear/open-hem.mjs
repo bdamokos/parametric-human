@@ -1,15 +1,16 @@
 import { bareLegs } from '../wardrobe/bare-legs.mjs';
 import { skinMesh } from './open-last.mjs';
 
-const shortPatterns = new Set(['bermuda_shorts', 'track_shorts']);
+// Metres over the knee between which a hem is that of shorts. Skirts show the legs by themselves.
+const lowest = .03, highest = .26;
 
 // A deep reach can lift the sewn hem above the strip of skin normally
 // retained inside it. Restore the adjacent faces of both thighs while
 // crouching, using the original skin and the same mechanism as a raised skirt.
 export function shortHemSkin(figure) {
-  const wardrobe = [figure.recipe?.wardrobe ?? []].flat();
-  if (!wardrobe.some(item => shortPatterns.has(item?.id ?? item))) return null;
-  const bones = figure.skeleton.bones;
+  if (figure.lod[0].some(mesh => mesh.userData.hangs)) return null;
+  const { bones, boneInverses } = figure.skeleton;
+  const knees = ['calf_l', 'calf_r'].map(name => boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert().elements[13]);
   const thigh = new Map(['left', 'right'].flatMap((side, i) => {
     const name = side[0], links = ['thigh_', 'thigh_half_', 'calf_'];
     return links.map(prefix => [bones.findIndex(bone => bone.name === prefix + name), i]).filter(([joint]) => joint >= 0);
@@ -40,11 +41,12 @@ export function shortHemSkin(figure) {
           }
           if (Math.max(left, right) < .70) continue;
           const leg = side[i] = left >= right ? 0 : 1;
-          if (!seen[i]) opening[leg] = Math.min(opening[leg], fullPosition.getY(i));
+          const y = fullPosition.getY(i);
+          if (!seen[i] && y > knees[leg]) opening[leg] = Math.min(opening[leg], y);
         }
         reveal = bareLegs(body, i => {
-          const edge = opening[side[i]];
-          return Number.isFinite(edge) && fullPosition.getY(i) < edge + .080 ? 1 : 0;
+          const edge = opening[side[i]], above = edge - knees[side[i]];
+          return above > lowest && above < highest && fullPosition.getY(i) < edge + .080 ? 1 : 0;
         });
       }
       reveal?.(show ? 1 : 0);
