@@ -155,7 +155,11 @@ function sleeveWork() {
     // Struts across a tenth of the section keep it round.
     const strut = M / 10;
     batch((j, i, odd) => floor(i / strut) % 2 === odd && [id(j, i), id(j, i + strut), i, 0, .94 * strut * ring[id(j, i)], .08, .12]);
-    const pick = (type, get) => type.from(links, get);
+    const pick = (type, get) => {
+      const out = new type(links.length);
+      links.forEach((c, i) => { out[i] = get(c); });
+      return out;
+    };
     const A = pick(Int32Array, c => 3 * c[0]), B = pick(Int32Array, c => 3 * c[1]), strand = pick(Int32Array, c => c[2]);
     const along = pick(Float64Array, c => c[3]), across = pick(Float64Array, c => c[4]);
     const pull = pick(Float64Array, c => c[5]), push = pick(Float64Array, c => c[6]);
