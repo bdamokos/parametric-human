@@ -64,9 +64,9 @@ const at = (list, t) => sampleViseme(planSpeech(list, { effort: 'normal' }), t),
 const we = at([{ phoneme: 'ə', start: 0, end: .1 }, { phoneme: 'w', start: .1, end: .19 }, { phoneme: 'ˈiː', start: .19, end: .35 }], .14);
 
 for (const variant of ['female', 'male']) {
-  test(variant + ' lips round to an oval without a corner in the lower lip', { skip: without(variant + '_base') }, async t => {
+  test(variant + ' lips round to an oval without a corner in the lower lip', { skip: without(variant + '_base') }, async () => {
     const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'preview', wardrobe: [], hair: null });
-    if (!human.meta.mouth.rounded) return t.skip('a body without finer lips');
+    assert.ok(human.meta.mouth.rounded, 'this body was built without finer lips');
     const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː'));
     // Seen from across a table these are holes, not slits: hardly more than twice as wide as high.
     for (const [name, pose] of [['oo', long('uː')], ['w', we], ['o', long('oː')], ['or', long('ɔː')]]) {
