@@ -190,7 +190,15 @@ if (folder) test('marks and plasters show on the figure', async t => {
   const mesh = human.lod[0].find(m => m.material.name === 'Human_skin'), surface = skinSurface(mesh, mesh.skeleton);
   await t.test('each condition, mark and vein leaves its colour', () => {
     const skin = { melanin: .6, blood: .25 }, out = new Float64Array(7), p = [0, 0, 0], n = [0, 0, 0];
-    // The sums of melanin, blood, vein, height and gloss over the vertices of the body.
+    // The share of the skin around each vertex, in cm2. Each counts by that, or skin with more points
+    // would seem to have more colour.
+    const area = new Float64Array(surface.points.length / 3), corners = [0, 1, 2].map(() => new Vector3());
+    for (let f = 0; f < surface.index.count; f += 3) {
+      const ids = corners.map((corner, k) => (corner.fromArray(surface.points, 3 * surface.index.getX(f + k)), surface.index.getX(f + k))), [a, b, c] = corners;
+      const share = 1e4 * b.sub(a).cross(c.sub(a)).length() / 6;
+      for (const i of ids) area[i] += share;
+    }
+    // The sums of melanin, blood, vein, height and gloss over the skin of the body.
     const total = items => {
       const sum = Array(5).fill(0);
       for (let i = 0; i < surface.points.length; i += 3) {
@@ -204,7 +212,7 @@ if (folder) test('marks and plasters show on the figure', async t => {
           }
           if (near) paint(p, n, out, near);
         }
-        for (let k = 0; k < 5; k++) sum[k] += k === 3 ? 1000 * Math.abs(out[k]) : out[k];
+        for (let k = 0; k < 5; k++) sum[k] += area[i / 3] * (k === 3 ? 1000 * Math.abs(out[k]) : out[k]);
       }
       return sum;
     };
@@ -213,9 +221,9 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const veins = clear => total(paintVeins(surface, { amount: .8, seed: 3, raise: .6, clear }));
     // Few vertices lie on the thin bands of stretch marks.
     for (const [name, sum, channel, low, high] of [
-      ['acne', condition('acne'), BLOOD, 5, 1e3], ['acne scars', condition('acne_scars'), RELIEF, 1, 1e3], ['rosacea', condition('rosacea'), BLOOD, 40, 1e3], ['eczema', condition('eczema'), BLOOD, 20, 1e4],
-      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .02, 1e4],
-      ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
+      ['acne', condition('acne'), BLOOD, .5, 90], ['acne scars', condition('acne_scars'), RELIEF, .1, 100], ['rosacea', condition('rosacea'), BLOOD, 3, 62], ['eczema', condition('eczema'), BLOOD, 3, 1200],
+      ['psoriasis', condition('psoriasis'), BLOOD, 17, 8000], ['vitiligo', condition('vitiligo'), MELANIN, -2000, -1], ['stretch marks', condition('stretch_marks'), RELIEF, .15, 7e4],
+      ['a fresh scar', scar(1), BLOOD, .07, 120], ['an old scar', scar(120), BLOOD, -120, .01], ['veins', veins(1), VEIN, 10, 25e3],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
   });
   await t.test('vitiligo never draws a white mask round the eyes and mouth', () => {
