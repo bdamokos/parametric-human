@@ -1,0 +1,23 @@
+# Every week: do our changes to the shaders of three.js still fit its newest release, and do figures
+# stand and move as before? A failure names the part and what is gone. See docs/three.md.
+name: Newest three.js
+on:
+  schedule: [{ cron: "17 5 * * 1" }]
+  workflow_dispatch:
+    inputs:
+      release: { description: Release of three.js, type: string, default: latest }
+permissions:
+  contents: read
+jobs:
+  newest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26.15.0, cache: npm }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # The tests compare it with the oldest release that the package accepts.
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund "three-next@npm:three@$RELEASE"
+        env: { RELEASE: "${{ inputs.release || 'latest' }}" }
+      - run: node --test tests/shader-edits.test.mjs tests/three-releases.test.mjs

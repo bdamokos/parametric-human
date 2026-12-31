@@ -2,8 +2,9 @@
 // torso with everything worn over it, as one signed distance field. It is
 // measured once, with the arms hanging, and then follows the joints. Hair
 // chains and, on the GPU, every vertex of the strand cards read the same field.
-import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, Mesh, RGBAFormat, Vector3 } from 'three';
+import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, RGBAFormat, Vector3 } from 'three';
 import { restingPositions } from './hanging-arms.mjs';
+import { unposed } from './own-geometry.mjs';
 import { CARRIED, WRAP, isDressed, isSkin, liesUnderHair, wornAs } from './worn.mjs';
 
 const { abs, min, max, floor, ceil, sqrt, hypot } = Math;
@@ -77,7 +78,7 @@ function resting(figure, mesh, channel, whole) {
   const { position } = geometry.attributes, points = new Float32Array(3 * position.count), p = new Vector3();
   figure.root.updateMatrixWorld(true);
   const toBind = new Matrix4().multiplyMatrices(bindOf(figure.skeleton, bone), new Matrix4().copy(bone.matrixWorld).invert()).multiply(mesh.matrixWorld);
-  for (let i = 0; i < position.count; i++) Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(toBind).toArray(points, 3 * i);
+  for (let i = 0; i < position.count; i++) unposed(mesh, i, p).applyMatrix4(toBind).toArray(points, 3 * i);
   const own = channel(bone);
   return { points, index, carriers: (i, add) => add(own, 1) };
 }

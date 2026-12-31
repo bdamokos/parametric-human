@@ -16,9 +16,10 @@ const fibres = (a, r) => strands.reduce((sum, [n, bend, m, drift, size]) => sum 
 // One eye with another pigment. A sector keeps to the fibres of the stroma, so its
 // border frays as it does in life. `sector.at` counts clockwise
 // from the top, as seen by whoever faces the figure.
+// `irisOther`: the eye, the middle and half the width of the sector, and 1 for a whole iris
 const head = /* glsl */`
 uniform vec3 irisOtherTone, irisOtherPigment;
-uniform vec4 irisOther; // the eye, the middle and half the width of the sector, and 1 for a whole iris
+uniform vec4 irisOther;
 float irisFibres( float a, float r ) {
   return ${strands.map(([n, bend, m, drift, size]) => `${size.toFixed(2)} * sin( ${n}.0 * a + ${bend.toFixed(1)} * sin( ${m}.0 * a ) + ${drift.toFixed(1)} * r )`).join(' + ')};
 }

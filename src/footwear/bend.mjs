@@ -1,0 +1,66 @@
+// Lets a closed shoe bend with the foot in it. The pose alone decides, so frames can come in any order.
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { shader } from '../shared/shade-again.mjs';
+import { worldPoint, worldRotation } from '../math.mjs';
+import { shoeFlex, turned } from './flex.mjs';
+import { footwearResponse } from './response-hooks.mjs';
+
+const { clamp, RAD2DEG } = MathUtils;
+const { abs, atan2, max, min } = Math;
+
+/**
+ * Give a pair of shoes its bend. `spec.loose` marks the free ends of laces, which hang and swing by themselves. The
+ * response of `enableFootwearResponse` changes the shoe as it was cut first, by the degrees that the toes of each foot are bent back.
+ */
+export function shoeBend(figure, mesh, parts, spec) {
+  const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes, { array } = position;
+  const rest = array.slice(), normals = normal.array.slice(), posed = array.slice(), q = new Quaternion();
+  const feet = ['l', 'r'].map((side, f) => {
+    const sign = f ? -1 : 1, toe = figure.bones['ball_' + side], ankle = figure.bones['foot_' + side], ball = worldPoint(toe), ids = [];
+    let low = Infinity, high = -low;
+    for (let o = 0; o < rest.length; o += 3) {
+      const x = rest[o];
+      if (x * sign <= 0) continue;
+      ids.push(o / 3);
+      if (abs(rest[o + 2] - ball.z) < .02) { low = min(low, x); high = max(high, x); }
+    }
+    return {
+      toe, ankle, sign, ball, ids,
+      bind: toe.quaternion.clone().invert(), hinge: new Vector3(1, 0, 0).applyQuaternion(worldRotation(toe).invert()),
+      flex: shoeFlex({ rest, skinIndex, skinWeight, ids, ankle: skeleton.bones.indexOf(ankle), toe: skeleton.bones.indexOf(toe), ball, loose: spec.loose,
+        across: i => clamp(sign * (2 * rest[3 * i] - low - high) / (high - low), -1.2, 1.2) }),
+    };
+  });
+  const give = footwearResponse.give?.(figure, mesh, parts, { ...spec, feet });
+  const ids = [...new Set([...feet.flatMap(({ flex }) => [...flex.list]), ...give?.ids ?? []])], paint = shader(geometry, ids, posed);
+  for (const { flex } of feet) flex.shade(paint);
+  let active = false;
+  function update() {
+    if (!active) return;
+    // Others move the bow. Leave it where it is.
+    for (const i of ids) for (let k = 3 * i; k < 3 * i + 3; k++) array[k] = rest[k];
+    normal.array.set(normals);
+    position.needsUpdate = normal.needsUpdate = true;
+    active = false;
+  }
+  return {
+    update,
+    drape() {
+      update();
+      const turns = feet.map(({ toe, bind, hinge }) => {
+        q.copy(bind).multiply(toe.quaternion);
+        return max(0, -2 * atan2(hinge.dot(q) * (q.w < 0 ? -1 : 1), abs(q.w)) * RAD2DEG);
+      });
+      const cut = give?.change(array, turns);
+      active = cut || max(...turns) > .05;
+      if (!active) return;
+      // Folds and foam belong to the shoe as it was cut, and bend with it.
+      posed.set(array);
+      const bends = turns.map(angle => angle > .05 && turned(angle));
+      feet.forEach(({ flex }, f) => bends[f] && flex.bend(array, posed, bends[f]));
+      paint();
+      feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f]));
+      position.needsUpdate = true;
+    },
+  };
+}

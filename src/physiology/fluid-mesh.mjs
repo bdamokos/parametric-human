@@ -7,6 +7,7 @@ import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
 import { meshSurface } from '../solvers/fluid-surface.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 const { abs, ceil, cos, exp, floor, hypot, log2, max, min, PI, sin, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -71,13 +72,15 @@ export function figureOpenings(figure) {
 }
 
 // Near its edge a film bends down to the skin. The light catches on that bend.
+// `diffuseColor.rgb`: What dries leaves most at its edge.
 const BEND = `float bend = exp(-max(vShore, 0.) / max(3.5e-4, 1.2 * line)) * (1. - .8 * smoothstep(.2, .55, vRough));
 normal = normalize(normal - .9 * bend * vInward / max(length(vInward), .2));
-// What dries leaves most at its edge.
 diffuseColor.rgb *= 1. - .5 * exp(-max(vShore, 0.) / 4.5e-4) * smoothstep(.3, .6, vRough);
 diffuseColor = mix(vStain, vec4(diffuseColor.rgb, max(vStain.a, diffuseColor.a)), inside);
 `;
 // Eddies tear a cloud of haze into billows, down to a few millimetres.
+// `p`: The billows go along with the cloud.
+// `return`: It is made of countless drops, so it is grainy where it is thin.
 const HAZE = `varying vec3 vPlace;
 float grain(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float billow(vec3 p) {
@@ -87,18 +90,16 @@ float billow(vec3 p) {
 }
 uniform vec3 drift;
 float torn() {
-  // The billows go along with the cloud.
   vec3 p = 38. * (vPlace - drift);
   p += 1.2 * vec3(billow(.6 * p), billow(.6 * p + 9.), billow(.6 * p + 17.));
   float sum = .5 * billow(p) + .27 * billow(2.3 * p) + .15 * billow(5.1 * p) + .08 * billow(11. * p);
-  // It is made of countless drops, so it is grainy where it is thin.
   return 2.2 * smoothstep(.28, .74, sum) * (.55 + 2.2 * pow(billow(620. * mat3(.8, .36, -.48, -.6, .48, -.64, 0., .8, .6) * (vPlace - drift)), 2.));
 }
 `;
 // Clear liquid bends the light of what lies behind it, by its depth at that point. A drop is a strong lens. Drops finer than a
 // millimetre scatter so much of the light that they show as bright specks.
 const CLEAR = `vec3 lit = totalDiffuse;
-${ShaderChunk.transmission_fragment.replace('material.thickness = thickness;', 'material.thickness = vDeep;')}
+${edit('liquids', ShaderChunk.transmission_fragment).replace('material.thickness = thickness;', 'material.thickness = vDeep;')}
 `;
 function material(wet, clear = false, haze = false, dark = false) {
   const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: wet && !clear, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), through = clear && !haze;
@@ -108,9 +109,12 @@ function material(wet, clear = false, haze = false, dark = false) {
   own.onBeforeCompile = shader => {
     shader.uniforms.drift = drift;
     const own = wet ? ['attribute float shore; attribute vec3 inward; attribute vec4 stain;', 'varying float vShore; varying vec3 vInward; varying vec4 vStain;', 'vShore = shore; vStain = stain; vInward = normalMatrix * inward;'] : ['', '', ''];
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough, faint, deep;\nvarying float vRough, vFaint, vDeep;' + (haze ? 'varying vec3 vPlace;' : '') + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvFaint = faint;\nvDeep = deep;' + (haze ? 'vPlace = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;' : '') + own[2]);
+    shader.vertexShader = '' + edit('liquids', shader.vertexShader).replace('#include <common>', '#include <common>\nattribute float rough, faint, deep;\nvarying float vRough, vFaint, vDeep;' + (haze ? 'varying vec3 vPlace;' : '') + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvFaint = faint;\nvDeep = deep;' + (haze ? 'vPlace = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;' : '') + own[2]);
     // The film ends at a line between the corners of its triangles, as smooth as the picture is fine.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough, vFaint, vDeep;' + (haze ? HAZE : '') + own[1])
+    // `into`: Through its two faces a drop shows the room upside down, most of all near its rim.
+    // `totalDiffuse`: Light goes through a small body of a cloudy liquid and comes out all round.
+    // `light`: A dry crust is too rough and cracked to shine.
+    shader.fragmentShader = '' + edit('liquids', plainFill(shader.fragmentShader)).replace('#include <common>', '#include <common>\nvarying float vRough, vFaint, vDeep;' + (haze ? HAZE : '') + own[1])
       .replace('#include <roughnessmap_fragment>', (wet ? 'float line = max(fwidth(vShore), 1e-5), inside = smoothstep(-.5 * line, .5 * line, vShore);\nif (inside <= 0. && vStain.a < .004) discard;\n' : '') + 'float roughnessFactor = vRough;')
       // At the rim of a steep drop the smooth normal may point away from the eye, which would shine like a mirror.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (wet ? BEND : '') + 'vec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .3 - dot(normal, eye)));')
@@ -118,16 +122,14 @@ function material(wet, clear = false, haze = false, dark = false) {
       .replace('#include <opaque_fragment>', through ? `float rim = pow(1. - saturate(dot(normal, eye)), 3.), milk = diffuseColor.a;
         ${wet ? '' : 'milk = max(milk, .75 * (1. - smoothstep(.0012, .0045, vDeep))); lit *= 1. + (1. - smoothstep(.0012, .0045, vDeep));'}
         vec3 light = totalSpecular + ${wet ? '10. * max(totalSpecular - .035, 0.)' : '4. * max(totalSpecular - .06, 0.)'};
-        ${wet ? '' : `// Through its two faces a drop shows the room upside down, most of all near its rim.
-        vec3 into = refract(-eye, normal, 1. / 1.33), far = normal - 2. * dot(normal, into) * into, out2 = refract(into, -far, 1.33);
+        ${wet ? '' : `vec3 into = refract(-eye, normal, 1. / 1.33), far = normal - 2. * dot(normal, into) * into, out2 = refract(into, -far, 1.33);
         #ifdef USE_ENVMAP
         if (dot(out2, out2) > .5) light += (1. - rim) * smoothstep(.1, .5, 1. + dot(out2, eye)) * getIBLRadiance(-out2, normalize(cross(out2, vec3(.3, .5, .8))), .05);
         #endif
         `}gl_FragColor = vec4(mix(totalDiffuse * (1. - ${wet ? '.25' : '.55'} * rim), 1.3 * lit, milk) + light, ${wet ? 'smoothstep(0., max(line, 5e-4), vShore) * mix(.25, 1., smoothstep(2e-5, 1.5e-4, vDeep))' : '1. - vFaint'});` : `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
         float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + .35 * edge * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
-        // A dry crust is too rough and cracked to shine.
         vec3 light = present * totalSpecular * (1. - .97 * smoothstep(.1, .3, vRough));
-        ${(wet ? '' : '// Light goes through a small body of a cloudy liquid and comes out all round.\n        totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.45') + ';\n        ') + 'light = ' + (wet ? '1.1 * max(light - .05, 0.);' : dark ? '2. * max(light - .05, 0.);' : '5. * max(light - .02, 0.);')}
+        ${(wet ? '' : 'totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.45') + ';\n        ') + 'light = ' + (wet ? '1.1 * max(light - .05, 0.);' : dark ? '2. * max(light - .05, 0.);' : '5. * max(light - .02, 0.);')}
         ${haze ? 'light *= 0.; body = diffuseColor.a * pow(saturate(dot(normal, eye)), 2.5) * torn();' : ''}
         body *= 1. - vFaint;
         light *= 1. - vFaint;

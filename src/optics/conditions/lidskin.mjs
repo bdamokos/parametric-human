@@ -6,8 +6,9 @@ import { flush } from '../../skin/flush-tint.mjs';
 // little too: the upper lid above the lashes, the lower one as a low soft pad with
 // a shallow fold under it. Millimetres from the middle of the eye on the calm
 // face, `x` towards the temple.
+// `soreEye`: the middle of the left eye, in metres
 const fragmentHead = /* glsl */`
-uniform vec3 soreEye; // the middle of the left eye, in metres
+uniform vec3 soreEye;
 uniform vec2 soreLids;
 uniform vec3 soreBlood;
 vec4 soreAt() {
@@ -19,7 +20,6 @@ float soreRed( vec4 at ) {
   float corner = exp( - dot( at.xy - vec2( - 16.0, - 2.0 ), at.xy - vec2( - 16.0, - 2.0 ) ) / 30.0 );
   return at.z * at.w * ( ( 1.0 - smoothstep( 0.45, 1.45, out1 ) ) * ( 0.85 + 0.35 * skinPatch ) + 0.35 * corner );
 }
-// Metres.
 float sorePuff( vec4 at ) {
   float along = smoothstep( - 17.0, - 7.0, at.x ) * ( 1.0 - smoothstep( 8.0, 17.0, at.x ) ), bow = 0.012 * at.x * at.x;
   float pad = ( at.y + 8.2 - bow ) / 2.6, fold = ( at.y + 12.6 - bow ) / 1.5, upper = ( at.y - 7.0 + bow ) / 2.6;

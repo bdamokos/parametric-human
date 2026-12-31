@@ -4,6 +4,51 @@
 
 Everyday life:
 
+- [Habits](docs/habits.md) with two hands: fold glasses and put them in a pocket, take over-ear headphones off, on and round the neck, swing a backpack on and off and pull its straps tight, sling a bag across the body, and do a jacket up or undo it by zip or buttons.
+- Thumbs hook in the waistband or the front pockets, as the standing rest `hooked` and as `thumb: 'hook'` in [`pockets`](docs/solvers.md).
+- On a [sofa](docs/sitting.md), `arms` takes `pockets`, `hooked`, `behind_head` and `propped`, `legs` takes `knee_over_knee`, and the back is rounder.
+- [Ride a bicycle](docs/activities.md#ride-through-a-bend-and-stop) out of the saddle, through a bend with the arm out before it, and to a stop with one foot down, and set off again (`planBikeRide`). The handlebar and front wheel of `createBicycle` turn.
+- A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
+
+Walking and movement:
+
+- [Walk with a load](docs/carrying.md): a backpack, a bag on one shoulder or across the chest, a case or tote in one hand or in both and a box before the body each change the steps, the turn and tilt of the pelvis, the lean of the trunk, the shoulders and the swing of the arms, after published measurements. Hands close round handles and straps, and cases hang plumb and clear of the legs (`carriedLoad`, `planCarrying`, `createCarriedThing`). On stairs the elbow lifts the case over the treads, and people who [pass and queue](docs/meeting.md) walk under the bags they wear (`loads`).
+- [Raised heels](docs/walking.md#raised-heels) shorten and flatten the steps and bend the knees that land on them, by the height of the shoes that are on (`heels`).
+- A baby sits [astride a hip](docs/babies.md#in-the-arms) or in a [carrier on the back](docs/babies.md#in-a-carrier), and adults lean and step as people do with a child on the hip, on the chest or on the back (`style: 'hip'`, `place: 'back'`, `carriedLoad`).
+
+Clothes and accessories:
+
+- With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.
+- The two bands of a cardigan meet, the zip of a jacket runs in one line from chest to hem, and the collar of a lab coat stays on the neck of somebody who leans.
+- Scarves, pins, glasses chains and splints lie on a lab coat, and it soaks in the rain.
+- In a [crowd](docs/crowd.md), a bag over a lab coat or a vest follows it through every clip and hangs clear of the swinging arms, also with the cloth of the bake. The sleeve of a shirt stays hidden in that of a lab coat.
+- Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
+- Hoodies, sweaters, jackets and coats fold deep in the crook of a bent elbow and go round its point in a wide curve. Padded jackets slope smoothly from the shoulder into the sleeve.
+- A backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it.
+- Closed shoes [bend over the ball of the foot](docs/wardrobe.md#fit-and-movement), in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full. `enableFootwearResponse` adds creases and foam.
+- [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
+- Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
+- Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
+- Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
+- A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
+
+Skin, faces and bodies:
+
+- Somebody who [kneels or squats on the toes](docs/floor-postures.md) has them flat on the floor.
+- Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
+- Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
+
+Changes to existing calls:
+
+- `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
+- Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
+- With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
+- A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
+
+## 0.3.4 (31 December 2026)
+
+Everyday life:
+
 - [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
 - Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).
 - Adults [unfold a napkin](docs/napkins.md) over their lap, wipe their mouth or hands, pull a tissue from a box, blow or wipe their nose and dab beneath an eye.
@@ -20,8 +65,8 @@ Everyday life:
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 - [Everyday props](docs/everyday.md) with hand grips: an insulated flask, a coffee cup, a laptop and a hardback notebook with a pen. Standing adults carry a [camera, yoga mat or shopping basket](docs/street.md).
 - [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
-- [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip, as does a bag that hangs over them.
-- In a [crowd](docs/crowd.md), coats open below the last button in a stride, a loose shirt under an open coat stays free of dark patches, a shirt sleeve stays hidden in the sleeve of a lab coat, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
+- [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip.
+- In a [crowd](docs/crowd.md), coats open below the last button in a stride, the clothes below show between the fronts of an open coat, a loose shirt under an open coat stays free of dark patches, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
 
 Walking and movement:
 
@@ -48,9 +93,7 @@ Walking and movement:
 
 Clothes and accessories:
 
-- [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch.
-- Tights and leggings keep the skin covered at the waistband of someone who sits, and behind the knee after they get up.
-- The band of knee-high stockings covers the skin all round, also on a bent knee.
+- [Legwear](docs/legwear.md) for adults: tights, stockings and leggings from 10 to 120 denier with elastic welts, sheerer where they stretch. The knit stays over the skin of somebody who sits, at the waistband, behind the knee and at the band below it.
 - Shorts, trousers and jeans lie over tights and leggings, also on a chair, cross-legged and on one knee.
 - Knees are smooth again on somebody who gets up from crossed legs.
 - The nipples of an adult can show a little [through a thin top](docs/chest.md#through-a-thin-top), more in the cold and not through a lined underlayer (`chest.print`, 0 unless set).
@@ -61,13 +104,12 @@ Clothes and accessories:
 - The collars of the polo, camp and western shirts and the shirt dress, and the folded neck of the turtleneck, follow the neck of whoever wears them.
 - The neckline of `basic_top` and `long_sleeve` lies at the base of the neck like that of a T-shirt, also when the head bows.
 - The armhole of shirts and bombers stays a round curve under a raised arm, and the rib collar of a bomber stands up beside the neck. The armpit of sewn coats goes up with the arm, with folds that run out from it.
-- Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap.
+- Pockets, lapels, zips and yokes of jackets lie on the cloth when somebody walks, reaches or gets up. A peacoat tucks its double breast in over the lap. Fingers in a trouser pocket stay under the cloth when the leg turns out.
 - The front of a coat hangs between the thighs in a deep squat instead of lying across the chest.
 - Coats, hoodies and skirts keep their shape however long somebody walks. Folds no longer add up from frame to frame.
-- A hijab covers the shoulders of an open coat.
 - A lab coat stays on both shoulders of somebody who stands with the weight on one leg, crosses the arms or clasps the hands.
 - [For a seated wearer](docs/wardrobe.md#dressing-for-a-seated-pose): `seated_trousers` with a raised back, longer legs and a thigh pocket within reach, and a `magnetic_shirt` with a shorter front and a concealed fastening (`registerAdaptive`).
-- A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
+- A draped or tucked `hijab`, which covers the shoulders of an open coat, with an undercap that can be tinted, and a `turban` with adjustable fullness ([`registerHeadwraps`](docs/accessories.md#with-hair)).
 - An ankle-length `thobe`, a knee-length `kurta` and tapered `shalwar` for adults ([`registerCultural`](docs/wardrobe.md#robe-tunic-and-shalwar)), and two caps to go with them or with anything else: a knitted or velvet `kippah` and an embroidered `kufi` (`registerHeadwraps`).
 - An `easy_jacket` for [getting dressed in a chair](docs/wardrobe.md#dressing-for-a-seated-pose): two zips from hem to collar let the whole front come away, with loops to pull them and a hem that ends above the lap (`registerAdaptive`).
 - A crossbody or messenger bag hangs on either hip, with the strap over the other shoulder ([`side`](docs/accessories.md#options): `left` or `right`). The pouch of a crossbody bag moves round the hip as a knee rises, so that it stays clear of the thigh on stairs. Bags and their straps lie on a lab coat, safety vest, apron or tool belt, whichever is named first.
@@ -112,7 +154,7 @@ Skin, faces and bodies:
 
 Hands and motion:
 
-- [Fingertips](docs/hands.md#skin) are round from every side from `live` up, and the pads of a pinch lie flat on each other. The ridges of the pads run on round the end of the finger. The back of a fist runs up to the knuckles without an edge. On the adult bases the ball of the thumb moves in one curve from the wrist to the web, without a shelf or a fold, and the root of a closed index finger shows no slits. The skin of the palm and of the back of the hand meets in one colour. Build the bases again to get both. In `flat` and `open` the thumb lies a little wider, so its web has no slit there either.
+- [Fingertips](docs/hands.md#skin) are round from every side from `live` up, and the pads of a pinch lie flat on each other. The ridges of the pads run on round the end of the finger. The back of a fist runs up to the knuckles without an edge. On the adult bases the ball of the thumb moves in one curve from the wrist to the web, without a shelf or a fold, and the root of a closed index finger shows no slits. The skin of the palm and of the back of the hand meets in one colour. In `flat` and `open` the thumb lies a little wider, so its web has no slit there either.
 - The thumb turns until its pad faces the finger it pinches, in [handshapes](docs/hands.md#handshapes), letters and grips. The fingers of `M`, `N` and `T` fold over the thumb, and in a `T` its end shows between index and middle finger. A fist closes further. Places on a digit gain the face `ball`, and handshapes the field `lie`.
 - Hands stay alive while they hold a sign. The British letters B, H, S, V and W and the French F touch and change more cleanly.
 - The hands of somebody who sits lie on the lap of a robe, a tunic, a long coat or an apron, where they went through the cloth between the thighs. In these clothes the same `seed` can give another way to sit.
@@ -124,6 +166,7 @@ Hands and motion:
 
 Changes to existing calls:
 
+- [Build the adult bases](docs/building.md) again: the ball of the thumb, the colours of the palm and toes that stay clear of each other are part of them.
 - `present()` of a [refined still](docs/photo-studio.md#without-the-studio) always shows the best picture so far. A finished picture stays until the next size has caught up, within `budget`, so where memory is short the last size is a little smaller.
 - `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
 - Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
@@ -131,7 +174,7 @@ Changes to existing calls:
 - `thumb.roll` of a hand goes up to 80°, in place of 55°.
 - A hand cannot go into a pocket beneath a `lab_coat` or an apron any more, where it went through the cloth. `createPocketHands` and `planHandUse` throw a `RangeError` that names the garment.
 - A bare adult has about 187,000 triangles at `live` and 290,000 from `preview` up, in place of 170,000 and 280,000. Shoes, socks and `crowd` stay as they were.
-- All of `parametric-human` takes 990 KB with gzip in place of 940 KB, and `parametric-human/core` 132 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet and knees, new shapes of the eyes, older hands and a choice of gravity.
+- All of `parametric-human` takes 1,020 KB with gzip in place of 940 KB, and `parametric-human/core` 134 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet and knees, new shapes of the eyes, older hands and a choice of gravity.
 
 ## 0.3.2 (28 December 2026)
 

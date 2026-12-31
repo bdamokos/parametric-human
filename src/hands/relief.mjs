@@ -11,6 +11,7 @@ import { ATTRIBUTES, handReader, skinFields } from '../skin/fields.mjs';
 import { createHandOcclusion } from './occlusion.mjs';
 import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 import { outline } from './nails.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -413,13 +414,13 @@ vec4 handHere() {
 const vertexHead = way => /* glsl */`
 uniform float handBend[${SLOTS}];
 ${way.vertex}`;
+// `inside`: Creases of the palm deepen as the hand closes. The back of a knuckle is pulled smooth.
+// `steady`: The cords on the back sink in as the knuckles rise.
 const vertexBody = (way, [joint, lines]) => /* glsl */`
 {
   float slot = ${joint}, low = floor(slot), packed = ${lines}, palmar = fract(0.5 * packed) * 2.0, fade = floor(0.5 * packed) / 64.0;
   float bend = slot < 0.5 ? 0.0 : mix(handBend[int(low)], handBend[int(min(low + 1.0, ${SLOTS}.0 - 1.0))], slot - low);
-  // Creases of the palm deepen as the hand closes. The back of a knuckle is pulled smooth.
   float inside = 0.62 + 0.6 * smoothstep(0.1, 1.2, bend), outside = 1.1 - 0.72 * smoothstep(0.15, 1.1, bend);
-  // The cords on the back sink in as the knuckles rise.
   float steady = 1.0 - 0.6 * (1.0 - palmar) * smoothstep(0.2, 1.1, bend);
   ${way.hand('slot < 0.5 ? 0.0 : steady * fade', 'mix(outside, inside, palmar)', 'slot < 0.5 ? 0.0 : fade')}
 }
@@ -429,16 +430,16 @@ uniform sampler2D handRelief;
 uniform float handHeight;
 uniform float handSpan;
 `;
+// `seen`: Metres of skin under a pixel. Where one covers several lines, the map has averaged them away and needn't be read.
+// Steps of a point of the map at least, for a slope without corners.
+// Skin that is squeezed into a fold, or lies askew under its smooth normal, shows no lines. Elsewhere they get no steeper than 35 degrees.
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
 {
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-  // Metres of skin under a pixel. Where one covers several lines, the map has
-  // averaged them away and needn't be read.
   float seen = 1.0 - smoothstep(0.0011, 0.0015, handSpan * max(length(handX), length(handY)));
   if (vHandSkin.z > 0.0 && seen > 0.0) {
     vec2 part = vec2(vHandSkin.w, 1.0) * vHandSkin.z;
-    // Steps of a point of the map at least, for a slope without corners.
     float point = 1.0 / float(textureSize(handRelief, 0).x);
     vec2 far = max(vec2(1.0), point / max(vec2(length(handX), length(handY)), 1e-9));
     float here = dot(textureGrad(handRelief, vHandSkin.xy, handX, handY).rg, part);
@@ -446,8 +447,6 @@ const fragmentNormal = /* glsl */`
     vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
     float det = dot(sx, r1) * faceDirection;
     vec3 tilt = seen * handHeight * sign(det) * (slope.x * r1 + slope.y * r2);
-    // Skin that is squeezed into a fold, or lies askew under its smooth normal,
-    // shows no lines. Elsewhere they get no steeper than 35 degrees.
     float squeezed = handSpan * handSpan * (dot(handX, handX) + dot(handY, handY)) / max(dot(sx, sx) + dot(sy, sy), 1e-20);
     tilt *= min(1.0, 3.0 / squeezed) * smoothstep(0.1, 0.5, abs(det) / max(length(cross(sx, sy)), 1e-20));
     tilt *= min(1.0, 0.7 * abs(det) / max(length(tilt), 1e-12));
@@ -462,6 +461,7 @@ const fragmentNormal = /* glsl */`
 // Whatever compares neighbouring pixels stays outside the branch. At the wrist
 // one of them is skin of the arm, some graphics cards then find no difference
 // at all, and a normal of no length is black.
+// `tight`: Tight skin over a bent knuckle presses the blood away and looks paler.
 const fragmentColour = /* glsl */`
 vec2 handX = dFdx(vHandSkin.xy), handY = dFdy(vHandSkin.xy);
 if (vHandSkin.z > 0.0) {
@@ -470,7 +470,6 @@ if (vHandSkin.z > 0.0) {
 #endif
   vec2 stain = textureGrad(handRelief, vHandSkin.xy, handX, handY).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
-  // Tight skin over a bent knuckle presses the blood away and looks paler.
   float tight = smoothstep(0.8, 0.42, vHandSkin.w);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), mix(vec3(1.05, 0.84, 0.82), vec3(1.08, 1.05, 1.02), tight), stain.y);
 }
@@ -579,7 +578,7 @@ export function* installHandRelief(figure) {
   Object.assign(geometry.userData, source.userData);
   body.geometry = geometry;
   geometry.setAttribute('uv3', sheetUv);
-  const bend = new Float32Array(SLOTS), material = body.material, before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const bend = new Float32Array(SLOTS), material = body.material;
   // Figures from one base share the map, which is drawn when first needed.
   const picture = () => {
     let sizes = drawn.get(full);
@@ -594,17 +593,15 @@ export function* installHandRelief(figure) {
     hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
     for (const hand of [0, 1]) bend[palmSlot(hand)] = .5 * (bend[slotOf(hand, 2, 0)] + bend[slotOf(hand, 3, 0)]);
   }
-  material.onBeforeCompile = (shader, renderer) => {
-    before.call(material, shader, renderer);
+  reshade(material, ':hands', shader => {
     const together = shader.vertexShader.includes('vSkinSite'), way = together ? shared : own;
     Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height }, handSpan: { value: span }, handFrames: { value: sheets } });
-    shader.vertexShader = vertexHead(way) + shader.vertexShader.replace('#include <skinning_vertex>', vertexBody(way, handReader(together)) + '#include <skinning_vertex>');
-    shader.fragmentShader = shader.fragmentShader
+    shader.vertexShader = vertexHead(way) + edit('hands', shader.vertexShader).replace('#include <skinning_vertex>', vertexBody(way, handReader(together)) + '#include <skinning_vertex>');
+    shader.fragmentShader = '' + edit('hands', shader.fragmentShader)
       .replace('void main() {', fragmentHead + way.fragment + 'void main() {')
       .replace('#include <map_fragment>', '#include <map_fragment>' + fragmentColour)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + fragmentNormal);
-  };
-  material.customProgramCacheKey = () => key + ':hands';
+  });
   // Solvers may bend fingers after the pose, so read them as they are drawn.
   const drawing = material.onBeforeRender;
   material.onBeforeRender = (...args) => {

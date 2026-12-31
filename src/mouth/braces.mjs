@@ -9,6 +9,7 @@ import { readBraces } from './braces/options.mjs';
 import { readCrowns } from './dentition/crowns.mjs';
 import { dressEvenGums } from './dentition/dress.mjs';
 import { fitted } from './fitted.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 /** Stages of life whose detailed teeth braces fit. */
 export const BRACES_STAGES = Object.freeze(['adult']);
@@ -30,6 +31,7 @@ const film = { surface: { coat_weight: 1, coat_ior: 1.336, coat_roughness: .06 }
 // window above, the dark lips, the pale teeth below and the dim room behind whoever
 // looks. An environment map is too soft to hold them for parts this small, so
 // they are drawn here, as bright as the light of the scene allows.
+// `diffuseColor.rgb`: The light of the mouth would add the colour of a dull surface, which metal has not.
 const MIRROR = `#include <lights_fragment_maps>
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   {
@@ -39,11 +41,10 @@ const MIRROR = `#include <lights_fragment_maps>
     float front = 0.62 * smoothstep(-0.22, 0.02, way.y) + 0.42 * smoothstep(-0.30, -0.42, way.y) * smoothstep(-0.78, -0.6, way.y);
     vec3 seen = vec3(0.05) + front + 2.6 * window + 1.1 * lamp * (1.0 - window);
     seen = mix(seen, vec3(0.16, 0.055, 0.045), smoothstep(0.78, 0.97, abs(way.y)));
-    float level = dot(iblIrradiance, vec3(0.333)) * RECIPROCAL_PI;
+    float level = dot(getIBLIrradiance(geometryNormal), vec3(0.333)) * RECIPROCAL_PI;
     radiance = mix(level * seen, radiance * seen, 0.3);
   }
   #endif
-  // The light of the mouth would add the colour of a dull surface, which metal has not.
   diffuseColor.rgb = vec3(0.0);`;
 // The smooth normals of such small parts turn away from the eye at their outlines,
 // where a wet film would mirror nothing and draw a black line.
@@ -63,7 +64,7 @@ const EDGES = `
 function shadeParts(material, name) {
   const metal = name === 'metal', facing = name === 'glass' ? '#include <emissivemap_fragment>' + EDGES + FACING.replace('#include <emissivemap_fragment>', '') : FACING;
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = metal ? shader.fragmentShader.replace('#include <lights_fragment_maps>', MIRROR) : shader.fragmentShader.replace('#include <emissivemap_fragment>', facing);
+    shader.fragmentShader = metal ? '' + edit('braces', shader.fragmentShader).replace('#include <lights_fragment_maps>', MIRROR) : '' + edit('braces', shader.fragmentShader).replace('#include <emissivemap_fragment>', facing);
   };
   material.customProgramCacheKey = () => 'braces ' + (metal || name === 'glass' ? name : 'plain');
 }

@@ -1,12 +1,14 @@
 // Warming up on the spot. Each goes in slowly, holds while the body breathes and
 // sways a little, and comes back. Sources: docs/terrain-athletic.md.
-import { Vector3 } from 'three';
-import { clothedBody } from '../shared/seat-contact.mjs';
+import { Quaternion, Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { REST, armKeys, createBody, mirrorFrame, mix, track } from './athletic-body.mjs';
+import { REST as RESTING, WRAP, fitHold, flatSurface, limbSurface } from './limb-hold.mjs';
 import { finite, handSide, known } from './vectors.mjs';
 
 const v = (x, y, z) => new Vector3(x, y, z), still = [0, 3, 0];
+// How far back the foot goes in a calf stretch, in leg lengths.
+const BACK = -.45;
 const both = arm => ({ left: arm, right: arm });
 const stand = { left: { x: .11, z: .02, out: 8 }, right: { x: -.11, z: 0, out: 9 } }, apart = { left: { x: .17, z: .02, out: 11 }, right: { x: -.17, z: 0, out: 11 } };
 
@@ -15,36 +17,47 @@ const stand = { left: { x: .11, z: .02, out: 8 }, right: { x: -.11, z: 0, out: 9
 const KINDS = {
   overhead: { into: 2.1, feet: apart, mass: [[0, [0, .05]], [1, [0, .115]]], dip: [[0, .004], [1, .002]], pelvis: [[0, [0, 2, 0]], [1, [0, -3, 0]]], chest: [[0, still], [1, [0, -7, 0]]], head: [[0, [0, 2, 0]], [1, [0, -15, 0]]], heel: 14,
     arms: both([[0, REST], [.3, { upper: [.55, -.78, .5], fore: [.4, -.4, .85], roll: -5 }], [.62, { upper: [.78, .15, .62], fore: [.42, .8, .42], roll: 10, shrug: 4 }], [1, { upper: [.13, 1, .02], fore: [.02, 1, -.02], roll: 24, wrist: -8, shrug: 13 }]]), flat: 1 },
-  hamstring: { into: 2.4, mass: [[0, [0, .05]], [.35, [.085, .03]], [1, [.06, .05]]], dip: [[0, .004], [.45, .015], [1, .016]], pelvis: [[0, [0, 2, 0]], [.4, [-3, 10, 0]], [1, [-9, 62, 0]]], chest: [[0, still], [.4, [-3, 16, 0]], [1, [-19, 83, 2]]], head: [[0, [0, 2, 0]], [.4, [0, 16, 0]], [1, [-3, 58, 0]]],
+  hamstring: { into: 2.4, mass: [[0, [0, .05]], [.35, [.085, .03]], [1, [.06, .115]]], dip: [[0, .004], [.45, .03], [1, .03]], pelvis: [[0, [0, 2, 0]], [.4, [-3, 12, 0]], [1, [-8, 72, 0]]], chest: [[0, still], [.4, [-3, 20, 0]], [1, [-20, 102, 2]]], head: [[0, [0, 2, 0]], [.4, [0, 16, 0]], [1, [-3, 58, 0]]],
     arms: both([[0, REST], [.45, { upper: [.2, -1, .16], fore: [.08, -.8, .6] }], [1, { upper: [.12, -1, .62], fore: [.02, -1, .55] }]]) },
-  quad: { into: 2.2, mass: [[0, [0, .05]], [.3, [.1, .04]], [1, [.106, .045]]], dip: [[0, .004], [.3, .012], [1, .014]], pelvis: [[0, [0, 2, 0]], [.35, [0, 5, -2]], [1, [0, 0, -4]]], chest: [[0, still], [.5, [9, 5, -5]], [1, [9, 0, -5]]], head: [[0, [0, 2, 0]], [.5, [4, 14, -1]], [1, [0, 3, 0]]],
+  quad: { into: 2.2, mass: [[0, [0, .05]], [.3, [.1, .04]], [1, [.106, .045]]], dip: [[0, .004], [.3, .012], [1, .014]], pelvis: [[0, [0, 2, 0]], [.35, [0, 5, -2]], [1, [0, 0, -4]]], chest: [[0, still], [.5, [10, 4, -6]], [1, [14, -1, -10]]], head: [[0, [0, 2, 0]], [.5, [4, 14, -1]], [1, [0, 3, 0]]],
     arms: { left: [[0, REST], [.4, { upper: [.62, -.8, .25], fore: [.5, -.35, .7], roll: -20 }], [1, { upper: [.95, -.42, .22], fore: [.86, .02, .42], roll: -42, wrist: -6 }]], right: [[0, REST], [.5, { upper: [.24, -1, -.38], fore: [.12, -1, -.2], roll: 12 }], [1, { upper: [.2, -.86, -.62], fore: [.02, -.9, -.45], roll: 20 }]] } },
+  // One foot far back with its heel down and the knee straight, the other knee bent.
+  // The hands lie on the front thigh, or on a wall.
+  calf: { into: 2.6, feet: { left: { x: .1, z: .02, out: 5 }, right: { x: -.1, z: 0, out: 5 } }, mass: [[0, [0, .05]], [.3, [.08, .06]], [.62, [.05, .09]], [1, [.02, .17]]], dip: [[0, .004], [.3, .02], [.62, .05], [1, .002]], pelvis: [[0, [0, 2, 0]], [.4, [2, 8, 0]], [1, [0, 13, 0]]], chest: [[0, still], [.4, [2, 15, 0]], [1, [0, 34, 0]]], head: [[0, [0, 2, 0]], [.4, [0, 12, 0]], [1, [0, 9, 0]]],
+    arms: both([[0, REST], [.45, { upper: [.24, -1, .1], fore: [.05, -.62, .75] }], [1, { upper: [.34, -1, .3], fore: [-.12, -.85, .5] }]]) },
   twist: { into: 1.2, feet: apart, mass: [[0, [0, .05]], [1, [0, .06]]], dip: [[0, .006], [1, .03]], pelvis: [[0, [0, 2, 0]], [1, [13, 2, 0]]], chest: [[0, still], [1, [54, 2, 0]]], head: [[0, [0, 2, 0]], [1, [62, 1, 0]]],
     arms: { left: [[0, REST], [1, { upper: [.72, -.28, .72], fore: [-.98, .1, .42], roll: -52 }]], right: [[0, REST], [1, { upper: [.82, -.32, .42], fore: [-.98, .1, .6], roll: -52 }]] } },
 };
 
 // `side` is the leg that is stretched, or the way the trunk turns.
 export function createStretch(human, options = {}) {
-  known(options, ['kind', 'side', 'hold', 'position', 'yaw', 'terrain'], 'A stretch');
-  const { kind = 'overhead', side = 'right', hold = 4, position, yaw = 0, terrain } = options, plan = Object.hasOwn(KINDS, kind) && KINDS[kind];
+  known(options, ['kind', 'side', 'hold', 'wall', 'position', 'yaw', 'terrain'], 'A stretch');
+  const { kind = 'overhead', side = 'right', hold = 4, position, yaw = 0, terrain, wall = false } = options, plan = Object.hasOwn(KINDS, kind) && KINDS[kind];
   if (!plan) throw new RangeError('Unknown stretch ' + kind + '. Expected one of: ' + Object.keys(KINDS).join(', '));
   handSide(side);
   if (!(finite(hold, 'hold') >= .5 && hold <= 60)) throw new RangeError('Expected a hold from 0.5 to 60 s');
-  const body = createBody(human, { position, yaw, terrain }), { L, rig } = body, mirror = side === 'left', inverse = body.facing.clone().invert();
+  const body = createBody(human, { position, yaw, terrain }), { L, rig } = body, mirror = side === 'left';
   const curves = Object.fromEntries(['mass', 'dip', 'pelvis', 'chest', 'head'].map(name => [name, track(plan[name])]));
   const arms = Object.fromEntries(Object.entries(plan.arms).map(([name, keys]) => [name, armKeys(keys)]));
   const marks = plan.feet ?? stand, face = mark => mirror ? { ...mark, x: -mark.x } : mark, real = name => mirror ? name === 'left' ? 'right' : 'left' : name;
+  if (typeof wall !== 'boolean' || wall && kind !== 'calf') throw new TypeError('Only a calf stretch takes a wall: true or false');
   const { into } = plan, t0 = .15, back = .85 * into, duration = t0 + into + hold + back + .2;
   // How far into the stretch, 0 to 1, and how long it has been held.
   const depthAt = t => { const s = clamp((t - t0) / into), e = clamp((t - t0 - into - hold) / back), up = x => x * x * x * (10 + x * (6 * x - 15)); return up(s) - up(e); };
-  let palm = null;
+  // How each hand holds on, once the body has been seen in the stretch.
+  // `give` leans the trunk to a foot that the arm does not reach.
+  let holds = null, give = 0;
 
   function feetAt(d) {
     const feet = { left: { from: marks.left }, right: { from: marks.right } };
     if (kind === 'overhead') for (const foot of Object.values(feet)) foot.heel = plan.heel * smooth((d - .55) / .45);
     if (kind === 'hamstring') {
       const s = clamp((d - .04) / .36), go = s * s * (3 - 2 * s);
-      Object.assign(feet.right, { to: { x: -.1, z: .38, out: 5 }, s: go, lift: .05 * Math.sin(Math.PI * s) ** 2, heel: -24 * smooth((d - .12) / .3), load: 1 - .8 * smooth((d - .04) / .1) * (1 - .4 * smooth((d - .42) / .1)) });
+      Object.assign(feet.right, { to: { x: -.1, z: .52, out: 5 }, s: go, lift: .05 * Math.sin(Math.PI * s) ** 2, heel: -24 * smooth((d - .12) / .3), load: 1 - .8 * smooth((d - .04) / .1) * (1 - .4 * smooth((d - .42) / .1)) });
+    }
+    if (kind === 'calf') {
+      const s = clamp((d - .05) / .5), go = s * s * (3 - 2 * s);
+      Object.assign(feet.right, { to: { x: -.1, z: BACK, out: 2 }, s: go, lift: .055 * Math.sin(Math.PI * s) ** 2, heel: 34 * smooth((d - .08) / .3) * (1 - smooth((d - .56) / .4)), load: 1 - .8 * smooth((d - .05) / .1) * (1 - smooth((d - .55) / .15)) });
     }
     return feet;
   }
@@ -67,25 +80,43 @@ export function createStretch(human, options = {}) {
     frame.feet = feetAt(d);
     frame.fingers = plan.flat ? both({ rest: 1 - d, flat: d }) : { left: { rest: 1 - .5 * d, open: .5 * d }, right: { rest: 1 } };
     if (kind === 'quad') {
+      frame.chest[2] -= give * d;
+      const near = smooth((d - .6) / .3), shut = smooth((d - .88) / .11);
       // The foot leaves the ground from the toes.
       const off = smooth((d - .06) / .1), grab = smooth((d - .66) / .32);
-      hang ??= body.measureHanging(real('right'), body.pose(finishFrame({ ...frame, ...still0(), feet: { left: { from: marks.left }, right: { from: marks.right, heel: 30 } } })).feet[real('right')]);
+      hang ??= body.measureHanging(real('right'), body.pose(finishFrame(leaving())).feet[real('right')]);
       if (d > .06) {
         const to = folded((d - .06) / .94);
         frame.feet.right = Object.fromEntries(Object.keys(to).map(key => [key, mix(hang[key], to[key], off)]));
       } else frame.feet.right.heel = 30 * smooth(d / .06);
-      frame.goals = { right: feet => instep(feet[real('right')], grab) };
-      frame.fingers.right = { rest: 1 - grab, open: .1 * grab, hook: .9 * grab };
+      if (holds) { frame.goals = { right: () => holds.right.goal(near, .09 * (1 - near)) }; frame.fingers.right = grasp(near, shut); }
     }
-    if (kind === 'hamstring') {
-      const go = smooth((d - .62) / .37);
-      frame.goals = { right: feet => toes(feet[real('right')], go), left: feet => onThigh(feet[real('left')], smooth((d - .3) / .45)) };
-      frame.fingers.left = { rest: 1 - go, flat: go };
-      frame.fingers.right = { rest: 1 - .5 * go, flat: .5 * go };
+    if (kind === 'hamstring' && holds) {
+      const near = smooth((d - .55) / .36), shut = smooth((d - .88) / .11), rest = smooth((d - .3) / .45);
+      frame.goals = { right: () => holds.right.goal(near, .05 * (1 - near)), left: () => holds.left.goal(rest, .05 * (1 - rest)) };
+      frame.fingers = { right: grasp(near, shut), left: grasp(rest, smooth((d - .66) / .12)) };
+    }
+    if (kind === 'calf') { frame.chest[1] += give * d; frame.pelvis[1] += .4 * give * d; }
+    if (kind === 'calf' && holds) {
+      // To a wall the hands come up first. On the thigh the second one arrives last.
+      const shut = smooth((d - .84) / .13);
+      frame.goals = both(null);
+      for (const name of ['left', 'right']) {
+        const near = wall ? smooth((d - .1) / .54) : smooth((d - (name === 'left' ? .38 : .5)) / .4), gap = wall ? .12 * (1 - smooth((d - .72) / .26)) : .06 * (1 - near);
+        frame.goals[name] = () => holds[name].goal(near, gap);
+        frame.fingers[name] = grasp(near, shut, 'flat');
+      }
     }
     return finishFrame(frame);
   }
-  const still0 = () => ({ mass: curves.mass(.06), dip: curves.dip(.06) });
+  // A hand opens on its way and closes once it is there.
+  const grasp = (near, shut, before = 'open') => { const open = near * (1 - near) * 3 * (1 - shut); return { rest: (1 - near) * (1 - open), [before]: open + near * (1 - shut), hold: shut }; };
+// The body at the moment at which the foot leaves the ground.
+  const leaving = () => {
+    const d = .06, frame = Object.fromEntries(Object.entries(curves).map(([name, at]) => [name, at(d)]));
+    frame.chest = [frame.chest[0], frame.chest[1], frame.chest[2] - give * d];
+    return { ...frame, arms: { left: arms.left(d), right: arms.right(d) }, feet: { left: { from: marks.left }, right: { from: marks.right, heel: 30 } } };
+  };
   function finishFrame(frame) {
     const whole = mirror ? mirrorFrame(frame) : frame;
     for (const name of ['left', 'right']) {
@@ -95,40 +126,64 @@ export function createStretch(human, options = {}) {
     return whole;
   }
   const k = mirror ? -1 : 1, out = (x, y, z) => v(k * x, y, z).applyQuaternion(body.facing);
-  // The hand comes down beside the foot and its fingers go under the instep.
-  function instep(foot, weight) {
-    const leg = rig[real('right')], q = footTurn(foot), middle = v(0, -.03 * L, .26 * leg.ball.z).applyQuaternion(q).add(foot.ankle);
-    const palm = out(.8, .55, .1).normalize(), fingers = out(.5, -.78, -.22).projectOnPlane(palm).normalize();
-    return { position: middle.addScaledVector(palm, -.062 * L).addScaledVector(fingers, -.1 * L), palm, fingers, weight };
-  }
-  function toes(foot, weight) {
-    const leg = rig[real('right')], turn = footTurn(foot), tip = v(0, -.012 * L, leg.ball.z * 1.25).applyQuaternion(turn).add(foot.ankle);
-    const fingers = out(.06, -.8, .7).normalize(), palm = out(.1, -.75, -.65).projectOnPlane(fingers).normalize();
-    return { position: tip.clone().addScaledVector(fingers, -.185 * L), palm, fingers, weight };
-  }
-  // The other hand rests above the bent knee, as thick as this thigh is in these clothes.
-  function onThigh(foot, weight) {
-    const leg = rig[real('left')], hip = leg.hip.b.getWorldPosition(v()), knee = leg.knee.b.getWorldPosition(v()), way = knee.clone().sub(hip).normalize();
-    const up = v(0, 1, 0).projectOnPlane(way).normalize(), spot = hip.clone().lerp(knee, .74), fingers = way.clone().addScaledVector(out(-.4, 0, 0), 1).projectOnPlane(up).normalize();
-    palm ??= .078 * L;
-    const wrist = spot.clone().addScaledVector(up, palm).addScaledVector(fingers, -.085 * L).addScaledVector(up, .012 * L);
-    return { position: wrist, palm: up.clone().negate(), fingers: fingers.clone().addScaledVector(up, -.1).normalize(), weight };
-  }
-  const footTurn = foot => {
-    const q = body.facing.clone(), leg = rig[foot.side];
-    return leg.foot.b.getWorldQuaternion(q).normalize().multiply(leg.foot.q.clone().invert());
-  };
-  let disposed = false;
-  function measureThigh() {
-    // Height of the cloth over the bone, a hand above the knee.
-    body.pose(frameAt(t0 + into));
+  const spot = bone => bone.getWorldPosition(v()), parts = names => human.skeleton.bones.filter(b => names.test(b.name)), s = name => real(name)[0];
+  // The body goes into the stretch once, without its hands. They are fitted to the
+  // limb there, over what it wears.
+  function measure() {
+    const t = t0 + into, state = body.pose(frameAt(t)), fits = {};
     body.finish();
-    const leg = rig[real('left')], hip = leg.hip.b.getWorldPosition(v()), knee = leg.knee.b.getWorldPosition(v()), up = v(0, 1, 0).projectOnPlane(knee.clone().sub(hip).normalize()).normalize();
-    const spot = hip.lerp(knee, .74), above = clothedBody(human.skeleton).thigh(spot, up, rig.left.a + rig.left.b)(spot);
-    palm = Number.isFinite(above) ? clamp(-above, .03 * L, .16 * L) : .078 * L;
+    const shapes = name => body.hands[real(name)].shapes, set = (name, surface, tries, options) => { fits[name] = fitHold(body, real(name), surface, tries, { wish: shapes(name).hook, ...options }); shapes(name).hold = fits[name].values; return fits[name].place; };
+    const around = (surface, shares, angles, tilts, allowed) => shares.flatMap(share => angles.flatMap(angle => { const at = surface.spot(share, angle), q = surface.bone.getWorldQuaternion(new Quaternion()).normalize(), price = allowed(at.radial.clone().applyQuaternion(q), share);
+      return price === null ? [] : tilts.flatMap(tilt => [1, -1].map(way => ({ point: at.point, out: at.radial, fingers: at.round.clone().multiplyScalar(way * Math.cos(tilt * degree)).addScaledVector(at.way, Math.sin(tilt * degree)), cost: price + .15 * Math.abs(tilt) / 90, way: at.way }))); }));
+    const all = Array.from({ length: 24 }, (_, i) => 15 * i * degree), leg = name => ({ hip: rig[real(name)].hip.b, knee: rig[real(name)].knee.b, foot: rig[real(name)].foot.b, toe: rig[real(name)].toe.b });
+    if (kind === 'quad') {
+      // Round the ankle, from the side of the shin that faces away from the thigh.
+      const { hip, knee, foot } = leg('right'), a = spot(knee), b = spot(foot), away = b.clone().sub(spot(hip)).projectOnPlane(b.clone().sub(a).normalize()).normalize();
+      const shin = limbSurface(human.skeleton, { a, b, bones: parts(new RegExp('^(calf|foot).*_' + s('right') + '$')), to: knee, from: .5, till: 1.08, most: .08 });
+      set('right', shin, around(shin, [.9, .94, .98, 1.02], all, [-50, -30, -10, 10, 30, 50], (out, share) => out.dot(away) < -.2 ? null : .3 * (1 - out.dot(away)) + 12 * (1.02 - share)), { touches: WRAP, away: .87, around: .045 });
+    }
+    if (kind === 'hamstring') {
+      // Over the toes, with the fingers round the tip of the shoe.
+      const { hip, knee, foot, toe } = leg('right'), turn = footTurn(state.feet[real('right')]), tip = v(0, 0, .055 * L).applyQuaternion(turn).add(spot(toe)), across = v(1, 0, 0).applyQuaternion(turn), up = v(0, 1, 0).applyQuaternion(turn), ahead = v(0, 0, 1).applyQuaternion(turn);
+      const shoe = limbSurface(human.skeleton, { a: tip.clone().addScaledVector(across, -.05 * L), b: tip.clone().addScaledVector(across, .05 * L), bones: parts(new RegExp('^ball_' + s('right') + '$')), to: toe, from: -.6, till: 1.6, most: .075, ends: true });
+      set('right', shoe, around(shoe, [.4, .5, .6], all, [-20, 0, 20], out => out.dot(up) < .3 ? null : .6 * (1 - out.dot(up.clone().addScaledVector(ahead, .6).normalize()))).filter(({ fingers }) => fingers.clone().applyQuaternion(toe.getWorldQuaternion(new Quaternion()).normalize()).dot(ahead) > 0), { touches: WRAP, away: .87, around: .032 });
+      const { knee: below, foot: end } = leg('left');
+      rest('left', { hip: below, knee: end }, .34, .4, null, forward, { touches: WRAP, around: .055 });
+    }
+    if (kind === 'calf') {
+      if (wall) {
+        const height = body.point('upperarm_l').lerp(body.point('upperarm_r'), .5), z = height.clone().sub(body.origin).dot(forward) + .62 * L;
+        for (const name of ['left', 'right']) {
+          const side = name === 'left' ? 1 : -1, at = body.local(side * k * .24, 0, 0).addScaledVector(forward, z).setY(height.y - .02 * L), plane = flatSurface(at, forward.clone().negate());
+          set(name, plane, [-20, 0, 20].map(tilt => ({ point: at, out: forward.clone().negate(), fingers: out(-side * Math.sin(tilt * degree), Math.cos(tilt * degree), 0) })), { wish: shapes(name).flat, touches: RESTING });
+        }
+        state.wall = z;
+      } else { const first = rest('left', leg('left'), .72, 1); rest('right', leg('left'), .5, -.8, first); }
+    }
+    // On a limb from `hip` to `knee`, `to` the outside or the inside of its top, beside the hand
+    // that already lies there. Flat, or with another grip.
+    function rest(name, { hip, knee }, share, to, beside, top = v(0, 1, 0), grip = { wish: shapes(name).flat, touches: RESTING }) {
+      const a = spot(hip), b = spot(knee), thigh = limbSurface(human.skeleton, { a, b, bones: parts(new RegExp('^(thigh|calf).*_' + hip.name.at(-1) + '$')), to: hip, from: .25, till: 1.05 }), up = top.clone().projectOnPlane(b.clone().sub(a).normalize()).normalize();
+      const wanted = up.clone().addScaledVector(out(1, 0, 0), to).normalize();
+      const tries = around(thigh, beside ? [share - .1, share, share + .1] : [share - .05, share, share + .05, ...top.y ? [] : [share + .15]], all, [0, 20, 40, 60, 80], way => way.dot(wanted) < (beside ? .5 : .8) ? null : 2 * (1 - way.dot(wanted)));
+      const size = .1 * L, thumb = real(name) === 'left' ? -1 : 1;
+      // The hand as a few points from the wrist to the fingertips, and the thumb.
+      const line = ({ point, fingers, out }) => { const side = out.clone().cross(fingers).multiplyScalar(thumb * size); return [[-.6, 0], [-.2, 0], [.2, 0], [.6, 0], [1, 0], [1.4, 0], [.1, .5], [.5, .75]].map(([s, t]) => point.clone().addScaledVector(fingers, s * size).addScaledVector(side, t)); };
+      if (beside) for (const one of tries) one.cost += 40 * Math.max(0, size - Math.min(...line(one).flatMap(p => beside.map(q => p.distanceTo(q))))) / size;
+      return line(set(name, thigh, tries, grip));
+    }
+    return Object.assign(fits, { wall: state.wall });
   }
-  if (kind === 'hamstring') measureThigh();
-  return { duration, kind, side, deepest: t0 + into, release: t0 + into + hold, dispose() { disposed = true; }, sample(seconds) {
+  const forward = v(0, 0, 1).applyQuaternion(body.facing), footTurn = foot => { const leg = rig[foot.side]; return leg.foot.b.getWorldQuaternion(new Quaternion()).normalize().multiply(leg.foot.q.clone().invert()); };
+  let disposed = false;
+  if (kind !== 'overhead' && kind !== 'twist') holds = measure();
+  for (let round = 0; round < 3 && kind === 'quad' && holds.right.arm.reach > .002; round++) { give += Math.min(9, 1 + 1.4 * holds.right.arm.reach / .17 / degree); holds = hang = null; holds = measure(); }
+  if (give) { give += 1.5; hang = null; }
+  // Straight arms leave no choice of where the elbow is, and a steep forearm folds the
+  // wrist to its limit. Both get better as the trunk comes down.
+  const bent = () => Math.min(...Object.values(holds).filter(hold => hold?.arm).map(({ arm }) => arm.elbow - 300 * arm.reach - 4 * Math.max(0, Math.abs(arm.flex) - 60)));
+  if (kind === 'calf' && !wall) for (let round = 0; round < 3 && bent() < 14; round++) { give += Math.min(12, 3 + .35 * (20 - bent())); holds = measure(); }
+  return { duration, kind, side, wall: holds?.wall, holds: holds && Object.fromEntries(['left', 'right'].filter(name => holds[name]).map(name => [real(name), holds[name]])), deepest: t0 + into, release: t0 + into + hold, dispose() { disposed = true; }, sample(seconds) {
     if (disposed || human.disposed) throw new Error('The stretch is disposed');
     const t = clamp(finite(seconds, 'seconds'), 0, duration), d = depthAt(t), state = body.pose(frameAt(t));
     const look = kind === 'hamstring' ? body.local(-.1 * k, mix(1.7, .1, d), mix(4, 1, d)) : kind === 'overhead' ? body.local(0, mix(1.7, 2.6, d), 4) : kind === 'twist' ? body.local(-4 * d * k, 1.7, 4 - 2.5 * d) : body.local(0, mix(1.7, 1.45, d), 4);

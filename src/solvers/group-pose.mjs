@@ -59,7 +59,7 @@ function talk(human, group, i, { plan, id }) {
 // From behind the back or out of a pocket there is no straight way into a
 // gesture. Such hands come down first, and wait there for the next one.
 function takenOut(standing, spans) {
-  const away = t => ['behind', 'pocket'].includes(sampleWays(standing, t)?.use), list = [];
+  const away = t => ['behind', 'pocket', 'hooked'].includes(sampleWays(standing, t)?.use), list = [];
   for (const { from, to } of [...spans].sort((a, b) => a.from - b.from)) {
     const last = list.at(-1);
     if (last && from < last.until + 5) last.until = max(last.until, to);
@@ -77,7 +77,7 @@ function takenOut(standing, spans) {
 const onChest = ['crossed', 'strap'], place = bone => bone.getWorldPosition(new Vector3());
 function holdHands(human, handUse) {
   if (!handUse || onChest.includes(handUse.use)) return null;
-  if (handUse.use === 'pocket') return () => createPocketHands(human).apply();
+  if (['pocket', 'hooked'].includes(handUse.use)) return () => createPocketHands(human).apply();
   const { bones } = human;
   const held = Object.entries(handUse.share).filter(([, share]) => share > 0).map(([side, share]) => {
     const [upper, lower, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones[name + side[0]]);

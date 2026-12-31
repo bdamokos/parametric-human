@@ -12,6 +12,7 @@ import { finite } from './math.mjs';
 import { WHITE } from './optics/fibres.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 import { adultsOnly } from './shared/grown.mjs';
+import { edit } from './shared/shader-edit.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -536,7 +537,7 @@ function bindHair(mesh, body, meta, profile, lod, grey, pigment, skin, lost, amo
 // some metres away. There the average itself says how much of a pixel is hair.
 // A tuft is 128 texels wide, and `hairs` counts those in one pixel.
 function thicken(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+  shader.fragmentShader = '' + edit('facial hair', shader.fragmentShader).replace('#include <alphatest_fragment>', `
     #ifdef ALPHA_TO_COVERAGE
       float hairs = fwidth( vMapUv.x ) * float( textureSize( map, 0 ).x );
       diffuseColor.a = mix( smoothstep( alphaTest, alphaTest + fwidth( diffuseColor.a ), diffuseColor.a ), saturate( 2.2 * diffuseColor.a ), smoothstep( 40.0, 160.0, hairs ) );
@@ -550,15 +551,14 @@ function thicken(shader) {
 // that hit one would make dark dots. There a sheet over the skin takes over that
 // shows as much hair as the bristles cover on average.
 function even(shader) {
-  shader.vertexShader = 'attribute vec4 spread;\nvarying float vHair;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+  shader.vertexShader = 'attribute vec4 spread;\nvarying float vHair;\n' + edit('facial hair', shader.vertexShader).replace('#include <begin_vertex>', `
     #include <begin_vertex>
     transformed += spread.xyz;
     vHair = spread.w;`);
-  shader.fragmentShader = 'varying float vHair;\n' + shader.fragmentShader.replace('#include <alphatest_fragment>', `
-    // Metres that a pixel spans.
+  // `diffuseColor.a`: Bristles stand off the skin a little, so they hide more than they cover.
+  shader.fragmentShader = 'varying float vHair;\n' + edit('facial hair', shader.fragmentShader).replace('#include <alphatest_fragment>', `
     float pixel = isOrthographic ? abs( dFdx( vViewPosition.x ) ) : abs( dFdx( vViewPosition.x / vViewPosition.z ) * vViewPosition.z );
     float far = smoothstep( .0004, .0018, pixel );
-    // Bristles stand off the skin a little, so they hide more than they cover.
     diffuseColor.a = vHair < .5 ? 1.0 - far : far * ( 1.0 - exp( 1.15 * ( 1.0 - vHair ) ) );
     if ( diffuseColor.a < .004 ) discard;`);
 }

@@ -261,6 +261,8 @@ Socket `chest`.
 | `document_bag` | Structured document bag | Leather |
 | `backpack` | Canvas day pack | Canvas and webbing |
 
+The backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it, also in a walk under a load. It lies on clothes that fit. A hood or a wide shirt gives way under it.
+
 ## Options
 
 Every colour option takes a Three.js colour.
