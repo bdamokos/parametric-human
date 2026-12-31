@@ -68,7 +68,7 @@ function legsFirst(m, duck) {
 }
 
 function seatFirst(m, duck) {
-  const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1;
+  const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1, low = Math.max(0, 75 * (duck - 1));
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
     length: 5, sits: 1.2, passes: [.4, 2.7],
@@ -80,6 +80,8 @@ function seatFirst(m, duck) {
     tip: through([[0, 0], [.55, 16], [1.2, 9], [1.7, 2], [2.5, -10], [3.3, m.back.pelvis]]),
     side: through([[0, 0], [1.2, 0], [1.75, 3], [2.6, 0], [3, 0]]),
     duck: through([[0, 0], [.5, .4], [1.2, 1], [2.2, 1], [2.9, 0]]),
+    // A tall person sits upright below the roof before leaning back, with the chin down.
+    nod: through([[0, 0], [1.2, 0], [2, low], [2.8, low], [3.3, 0]]),
     // Bring in the inner foot first. The other heel trails low outside
     // until the knee turns towards the sill, then rises to cross it.
     // Its knee stays near the way that the hips face, so that the thigh keeps its shape.
@@ -128,7 +130,7 @@ export function planCarEntry(driver, options = {}) {
     if (least > best) { best = least; plan.course = course; plan.duck = duck; plan.clearance = least + CLEAR; }
     if (least > 0) break;
   }
-  if (best < -CLEAR) throw Object.assign(RangeError(`This head does not fit through the opening: ${Math.round((-best - CLEAR) * 1000)} mm too low`), { reason: 'clearance' });
+  if (best < -CLEAR) throw Object.assign(RangeError(`This head does not fit through the opening: ${Math.round((-best - CLEAR) * 1000)} mm too low. Choose ${style === 'seat_first' ? "the style 'legs_first' or " : ''}a car with a higher roof rail`), { reason: 'clearance' });
   if (style === 'legs_first') brace(plan);
   // How far the trunk has to follow the outer hand out to the pull of the door.
   const { from, to } = plan.course.hands.outer.find(h => h.is === 'pull'), spot = vec(onDoor(car, open * (1 - plan.course.door(from)), [car.door.pull[0], car.door.pull[1] + .03, car.door.thick + .1]));
@@ -204,7 +206,7 @@ function body({ driver, k, inner, outer }, course, t) {
     feet[side] = { ankle, pitch, yaw: turn, lift: .55 * (1 - smooth((t - 2.5) / .6)), toeBend: Math.max(0, -pitch) * stands };
     knees[side] = -sign(side) * k * track.knee(t);
   }
-  hipsAt(driver, hips, { seat: t > course.sits, root: { yaw: yaw * degree }, joints: { pelvis: { lean: course.tip(t), side: .3 * side }, spine: { lean: spine, side, twist: 0 }, head: { pitch: -.92 * spine + 34 * duck * Math.max(0, spine) / 40, tilt: -.6 * side * (1 - 1.2 * duck), yaw: 0 }, ...legsTo(driver, hips, yaw, feet),
+  hipsAt(driver, hips, { seat: t > course.sits, root: { yaw: yaw * degree }, joints: { pelvis: { lean: course.tip(t), side: .3 * side }, spine: { lean: spine, side, twist: 0 }, head: { pitch: -.92 * spine + 34 * duck * Math.max(0, spine) / 40 + (course.nod?.(t) ?? 0), tilt: -.6 * side * (1 - 1.2 * duck), yaw: 0 }, ...legsTo(driver, hips, yaw, feet),
     ...Object.fromEntries(['l', 'r'].flatMap(s => [['shoulder_' + s, { raise: .6 * Math.max(0, spine) + 6, abduct: 9 }], ['elbow_' + s, { flex: 24 }]])) } });
   return { feet, knees };
 }
