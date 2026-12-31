@@ -2,6 +2,7 @@
 // thighs, the side seams turn round the hip joints and the fork stays between the legs.
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { sitterOf } from '../body-fat/sitting.mjs';
+import { amid } from '../shared/raster.mjs';
 import { legsOf } from '../shared/seated.mjs';
 
 const { abs, ceil, floor, max, min } = Math;
@@ -40,8 +41,8 @@ function reliefOf(at, index, skip, wide, long, across, along) {
     round(wide, k => k >= wide && k < wide * (long - 1));
   }
   return (a, b) => {
-    const u = clamp(a, 0, wide - 1.001), v = clamp(b, 0, long - 1.001), i = floor(u), j = floor(v), k = j * wide + i;
-    return lerp(lerp(top[k], top[k + 1], u - i), lerp(top[k + wide], top[k + wide + 1], u - i), v - j);
+    const u = clamp(a, 0, wide - 1.001), v = clamp(b, 0, long - 1.001), i = floor(u), j = floor(v);
+    return amid((i, j) => top[j * wide + i], i, j, u - i, v - j);
   };
 }
 

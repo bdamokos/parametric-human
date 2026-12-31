@@ -7,6 +7,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { lattice } from '../shared/raster.mjs';
 import { WORKWEAR, WRAP, isCloth, isSkin, isWorkwear, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
 import { dressedSurfaces, gold, outermost, part, point, silver, tau, tube } from './kit.mjs';
@@ -38,16 +39,7 @@ export function tile(name, size, shade) {
   return map;
 }
 
-// Smooth noise on a lattice that closes at the edges of the tile.
-function speckle(seed, cells) {
-  const random = generator(seed), values = Array.from({ length: cells * cells }, random);
-  const at = (x, y) => values[mod(y, cells) * cells + mod(x, cells)];
-  return (u, v) => {
-    const x = u * cells, y = v * cells, i = Math.floor(x), j = Math.floor(y);
-    const s = smoothstep(x - i, 0, 1), t = smoothstep(y - j, 0, 1);
-    return lerp(lerp(at(i, j), at(i + 1, j), s), lerp(at(i, j + 1), at(i + 1, j + 1), s), t);
-  };
-}
+const speckle = (seed, cells) => lattice(cells, cells, seed);
 
 // Four ribs across and eight stitches along. Each rib is a column of V-shaped
 // stitches between two recessed purl columns. The yarn is two plies twisted

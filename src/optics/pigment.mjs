@@ -1,9 +1,10 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping } from 'three';
 import { finish, rows } from '../shared/pose-grid.mjs';
 import { generator } from '../shared/random.mjs';
+import { amid } from '../shared/raster.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils;
-const { PI, sin, cos, exp, abs, min, max, floor, hypot, atan2, sqrt } = Math;
+const { PI, sin, cos, exp, abs, min, max, floor, hypot, atan2 } = Math;
 
 // Every eye reads the same two maps. The last figure to let go frees them on
 // the graphics card. The pixels of the last few wait for the next figure, since
@@ -225,7 +226,7 @@ export function* whiteMap() {
   const swell = (x, y) => {
     const u = x * cells, v = y * cells, i = min(cells - 1, floor(u)), j = min(cells - 1, floor(v));
     const s = smoothstep(u - i, 0, 1), t = smoothstep(v - j, 0, 1), at = (a, b) => noise[(j + b) * (cells + 1) + i + a];
-    return lerp(lerp(at(0, 0), at(1, 0), s), lerp(at(0, 1), at(1, 1), s), t);
+    return amid(at, 0, 0, s, t);
   };
   const data = new Uint8ClampedArray(4 * size * size);
   yield* rows(size, j => {
