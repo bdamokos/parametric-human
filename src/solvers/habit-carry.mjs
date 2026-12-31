@@ -63,10 +63,19 @@ export function pointsOf(human, meshes, frame, step = 1) {
 
 // The three fingers beside the pinch stay loosely bent.
 const LOOSE = { ...HANDSHAPES.edge_pinch.angles, middle: { mcp: 42, pip: 50, dip: 20, spread: 0 }, ring: { mcp: 46, pip: 54, dip: 22, spread: 0, cup: 3 }, pinky: { mcp: 46, pip: 54, dip: 22, spread: 2, cup: 6 } };
+// The angles of a pinch. Both hands are mirror images, so what one has found serves the other.
+const pinches = new WeakMap();
+function pinched(skeleton, gap, angles) {
+  const key = JSON.stringify([gap, angles]);
+  if (!pinches.has(skeleton)) pinches.set(skeleton, new Map());
+  const known = pinches.get(skeleton);
+  if (!known.has(key)) known.set(key, planHandshape(skeleton, 'left', { angles, contacts: [{ a: 'thumb.pad', b: 'index.pad', gap, slide: .5, face: .4 }] }).values);
+  return known.get(key).slice();
+}
 // Thumb and index finger with `gap` metres between their pads.
 export function pinchOf(human, side, gap, angles = LOOSE) {
   const name = side === 'l' ? 'left' : 'right';
-  const { values } = planHandshape(human.skeleton, name, { angles, contacts: [{ a: 'thumb.pad', b: 'index.pad', gap, slide: .5, face: .4 }] }), skin = handSkin(human.skeleton, name);
+  const values = pinched(human.skeleton, gap, angles), skin = handSkin(human.skeleton, name);
   poseSkin(skin, values);
   const [thumb, index] = ['thumb.pad', 'index.pad'].map(place => patchPoint(skin, patch(skin, place), vec())), across = index.clone().sub(thumb).normalize(), middle = thumb.clone().lerp(index, .5);
   const knuckle = skin.model.digits.index.at(-3).p.clone(), ahead = middle.clone().sub(knuckle);

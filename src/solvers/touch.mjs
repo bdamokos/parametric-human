@@ -884,14 +884,15 @@ export function createTouch(figure) {
 
   // The surfaces round a hand on its way, seen from the chest. They are read anew once it
   // has left the place they are for or a joint near it has moved. Until something is `close`
-  // the clothes may hang as they last did, and then too while no joint has moved much.
+  // the clothes may hang as they last did, and then too while no joint has moved much. They
+  // follow the bones all the same, so arms and head have more leeway.
   function sameAround(side, skip) {
-    const joints = skeleton.bones.filter(({ name }) => !skip.has(name) || name === 'upperarm_' + side), known = [];
+    const joints = skeleton.bones.filter(({ name }) => !skip.has(name) || name === 'upperarm_' + side), free = joints.map(({ name }) => /^(hand|thumb|index|middle|ring|pinky|eye|tongue)_/.test(name) ? 9 : /arm|head/.test(name) || skip.has(name) ? 4 : 1), known = [];
     let laid = null;
     const like = (a, b, turned, by) => a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? turned : by));
     return (p, entry, close) => {
       const into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
-      const suits = cloth => now.every((a, j) => like(a, cloth[j], skip.has(joints[j].name) ? .3 : .08, .012)), hangs = laid && (!close || suits(laid));
+      const suits = cloth => now.every((a, j) => free[j] > 4 || like(a, cloth[j], .08 * free[j], .012 * free[j])), hangs = laid && (!close || suits(laid));
       const alike = known.find(({ centre, seen, cloth }) => (!close || suits(cloth)) && centre.distanceTo(p) < .06 && now.every((a, j) => skip.has(joints[j].name) || Math.hypot(a[12] - p.x, a[13] - p.y, a[14] - p.z) > .45 || like(a, seen[j], .01, .0015)));
       if (alike) return alike.parts;
       if (!hangs) {

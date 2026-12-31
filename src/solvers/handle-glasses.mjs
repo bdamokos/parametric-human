@@ -97,11 +97,12 @@ export function planFold(scene, { away, hand, start, reach = .8, leave = .8, to 
   human.setPose(body(contact + T.before, under(contact + T.before)));
   const turns = range(-75, 75, 25), torso = touch.resolve(touch.anchor('sternum', main), main, {}, .4).parts.filter(part => part.kind === 'cloth' || part.kind === 'skin'), few = glasses.worn.filter((_, i) => i % 23 === 0), p = new Vector3();
   const stages = [[[other, turn => temple(other, 0, turn)], [main, turn => temple(main, 0, turn)]], [[other, turn => temple(other, FOLD[other], turn)], [main, turn => temple(main, 0, turn)]], [[other, corner.grip], [main, turn => temple(main, 0, turn)]], [[other, corner.grip], [main, turn => temple(main, FOLD[main], turn)]], [[other, corner.grip], [main, flat.grip]]];
-  const best = seek(human, 'spine_03', [0, -.02, .32, 20, 0, 0], (here, x) => {
+  const best = seek(human, 'spine_03', [0, -.02, .32, 20, 0, 0], (here, x, enough) => {
     let near = 0;
     for (const point of few) { p.copy(point).applyMatrix4(here); for (const part of torso) if (nearest(part, p.x, p.y, p.z, .06)) near = Math.max(near, .04 - found.gap); }
-    return stages.reduce((sum, stage) => sum + stage.reduce((sum, [side, grip]) => sum + easiest(human, { side, frame: 'spine_03', at: here, grip, turns }).cost, 0), 0)
-      + 40 * (near / .02) ** 2 + (x[0] / .05) ** 2 + ((x[1] + .02) / .08) ** 2 + (Math.max(0, .26 - x[2]) / .03) ** 2 + ((x[3] - 25) / 25) ** 2 + (x[4] / 15) ** 2 + (x[5] / 8) ** 2;
+    let cost = 40 * (near / .02) ** 2 + (x[0] / .05) ** 2 + ((x[1] + .02) / .08) ** 2 + (Math.max(0, .26 - x[2]) / .03) ** 2 + ((x[3] - 25) / 25) ** 2 + (x[4] / 15) ** 2 + (x[5] / 8) ** 2;
+    for (const [side, grip] of stages.flat()) if (cost < enough) cost += easiest(human, { side, frame: 'spine_03', at: here, grip, turns }).cost;
+    return cost;
   }, { rounds: 3 });
   const place = best.at;
   home.copy(bridge).applyMatrix4(place);
