@@ -56,12 +56,34 @@ test('a coat lies over the skirt of the tunic', { skip: !folder }, async () => {
         const over = worn(figure, 'outerwear', level), under = worn(figure, 'top', level);
         for (const from of [[0, .1, 1], [0, .1, -1], [1, .1, .2]]) {
           const outside = eye(over, from, { step });
-          // The far side of an open vent is not in front of the cloth.
-          const through = [...eye([...over, ...under], from, { step })].filter(([key, { mesh, near }]) => under.includes(mesh) && outside.get(key)?.outer && near < outside.get(key).near + .03).length * step ** 2 * 1e6;
+          // Where the coat ends, one sees the tunic in front of the far side of the coat.
+          const through = [...eye([...over, ...under], from, { step })].filter(([key, { mesh, near }]) => under.includes(mesh) && outside.get(key)?.outer && Math.abs(near - outside.get(key).near) < .03).length * step ** 2 * 1e6;
           assert.ok(through <= 200, `${family}, ${coat}, ${name}, level ${level}: ${Math.round(through)} mm2 of the tunic from ${from}`);
         }
       }
       figure.dispose();
     }
+  }
+});
+
+// Fault: a short jacket slides up on somebody who sits, and a strip of the trousers showed at the back between its hem and the tunic.
+test('no trousers show between a short jacket and the tunic of somebody who sits', { skip: !folder }, async () => {
+  for (const family of ['female', 'male']) {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['kurta', 'shalwar', 'bomber_jacket'] });
+    for (const level of [0, 1]) {
+      figure.setLOD(level);
+      figure.setPose(planSitting(figure, { seat: .45, seed: 3 }).pose);
+      figure.root.updateMatrixWorld(true);
+      const view = eye(['outerwear', 'top', 'bottom'].flatMap(slot => worn(figure, slot, level)), [-.4, .35, -1], { step }), at = key => view.get(key)?.mesh.material.name.slice(8);
+      let strip = 0;
+      for (const key of view.keys()) {
+        if (at(key) !== 'outerwear' || at(key - 1) !== 'bottom') continue;
+        let end = key - 1;
+        while (at(end) === 'bottom') end--;
+        if (at(end) === 'top') strip += (key - 1 - end) * step ** 2 * 1e6;
+      }
+      assert.ok(strip <= 150, `${family}, level ${level}: ${Math.round(strip)} mm2 of trousers`);
+    }
+    figure.dispose();
   }
 });
