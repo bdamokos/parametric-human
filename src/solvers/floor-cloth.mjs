@@ -35,6 +35,11 @@ function skinOf(mesh, id) {
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
 }
 
+// All steps of a generator at once.
+function all(run) {
+  for (;;) { const { done, value } = run.next(); if (done) return value; }
+}
+
 // `seat` is a box that the cloth rests on as well.
 export function createFloorCloth(human, floorY, seat = null) {
   const { skeleton } = human, state = motionStates.get(human), worn = wornLevels.get(skeleton), panels = worn ? motionPanels(human).filter(({ mesh }) => mesh.isSkinnedMesh) : [], bone = name => skeleton.getBoneByName(name);
@@ -78,19 +83,16 @@ export function createFloorCloth(human, floorY, seat = null) {
   // down to the floor and settles.
   function follow(pose, duration, down, rest = 0) {
     if (!nets.length) return;
-    const run = fall(body.core, nets, track(pose, duration, down, rest));
-    let step;
-    do step = run.next(); while (!step.done);
-    shots = step.value;
+    shots = all(fall(body.core, nets, all(track(pose, duration, down, rest))));
   }
   // The same in a worker, or here if there is none, for a solver that is a generator.
   function* followed(pose, duration, down, rest = 0) {
     if (!nets.length) return;
-    const way = track(pose, duration, down, rest);
+    const way = yield* track(pose, duration, down, rest);
     shots = (yield* netCrew.ask({ body: { ...body.data(), seat }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
   }
   // The poses of the way, as plain numbers.
-  function track(pose, duration, down, rest) {
+  function* track(pose, duration, down, rest) {
     const count = Math.ceil(duration * RATE), step = duration / count, times = new Map(), poses = [], ways = [];
     const l = new Vector3(), r = new Vector3(), up = new Vector3(), ahead = new Vector3();
     function read(straight) {
@@ -99,13 +101,14 @@ export function createFloorCloth(human, floorY, seat = null) {
       l.sub(r).normalize(); up.setFromMatrixPosition(bone('spine_02').matrixWorld).sub(at).normalize(); ahead.crossVectors(l, up).normalize();
       return { ...body.read(), frame: frame(), hips: [at, l, up, ahead].flatMap(v => v.toArray()), upright: straight };
     }
-    function go(t, seconds, shot = -1) {
+    function* go(t, seconds, shot = -1) {
       if (!times.has(t)) {
         pose(t);
         human.root.updateMatrixWorld(true);
         body.measure();
         const straight = upright();
         times.set(t, poses.push({ ...read(straight), nets: nets.map(net => net.hold(straight)) }) - 1);
+        yield;
       }
       ways.push([times.get(t), seconds, shot]);
     }
@@ -115,14 +118,14 @@ export function createFloorCloth(human, floorY, seat = null) {
     human.root.updateMatrixWorld(true);
     body.begin();
     const start = { pose: read(0), nets: nets.map(net => net.stand()) };
-    if (down) for (let n = 0; n < .5 * RATE; n++) go(duration, 1 / RATE);
+    if (down) for (let n = 0; n < .5 * RATE; n++) yield* go(duration, 1 / RATE);
     else {
-      for (let n = count; n > 0; n -= 2) go(Math.max(0, n - 2) * step, step);
-      for (let n = 0; n < .7 * RATE; n++) go(0, step);
+      for (let n = count; n > 0; n -= 2) yield* go(Math.max(0, n - 2) * step, step);
+      for (let n = 0; n < .7 * RATE; n++) yield* go(0, step);
     }
     ways.push([ways.at(-1)[0], 0, down ? count : 0]);
-    for (let n = 1; n <= count; n++) { const i = down ? count - n : n; go(i * step, step, i); }
-    for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE, n + 1 < rest * RATE ? -1 : 0);
+    for (let n = 1; n <= count; n++) { const i = down ? count - n : n; yield* go(i * step, step, i); }
+    for (let n = 0; n < rest * RATE; n++) yield* go(0, 1 / RATE, n + 1 < rest * RATE ? -1 : 0);
     return { poses, start, ways, shots: count + 1, small: STEP, back: step / BACK };
   }
   const between = at => { const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now)); return seat ? evenly(shots, i, now - i) : [shots[i], shots[i + 1], now - i]; };
