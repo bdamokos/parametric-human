@@ -17,7 +17,7 @@ import { evaluateBalanceRecovery } from './recovery.mjs';
 import { lost } from './recovery-plan.mjs';
 import { add, angles, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
 
-const HZ = 120, SUB = 12, X = 0, Z = 2;
+const HZ = 120, SUB = 12, X = 0, Y = 1, Z = 2;
 const about = (axis, angle) => { const q = [0, 0, 0, Math.cos(angle / 2)]; q[axis] = Math.sin(angle / 2); return q; };
 const deg = list => list.map(x => x * degree), unit = v => { const l = length(v) || 1; return v.map(x => x / l); };
 const other = side => side === 'left' ? 'right' : 'left', sign = side => side === 'left' ? 1 : -1;
@@ -58,6 +58,9 @@ const HANDS = { lead: .24, wide: .1, long: .94, late: .06, ease: .12, push: .14,
 // low, bent as somebody lies: hips, knees and elbows, in radians. It is still after `still` seconds. The legs of somebody who comes against a wall give in after `stands` seconds. Whoever is not down after
 // `late` seconds, over a rail for example, stays there.
 const REST = { slow: .5, tone: .02, hip: .45, knee: .7, elbow: 1, still: 1.8, stands: .15, late: 3 };
+// Whoever comes down on the front turns the face aside, until it looks less than `floor` into the floor, with 1 straight into it, and holds it `up`. How far neck and head
+// turn together, in radians, and how fast. The face changes sides when the body rolls `over` to the other shoulder, looked `ahead` seconds.
+const FACE = { floor: .15, up: .35, aside: 1.15, soon: .08, over: .2, ahead: .15 };
 // From the last joint of a finger to its tip, and half its thickness, in metres.
 const TIP = { long: .02, thick: .009 };
 // Steps in which the wall of a stair is looked for, and how far, in metres.
@@ -192,14 +195,14 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
   const pelvis = of.get('pelvis'), chest = of.get('chest'), feet = sides.map(side => of.get('foot_' + side[0])), frames = [], touches = [], seen = new Set(), arms = Object.fromEntries(sides.map(side => [side, armOf(skeleton, rig, side, of)]));
   // The way it falls: where the body is over the feet, and how it moves.
   const leans = add(pelvis.p, feet.reduce((sum, b) => add(sum, b.p, .5), [0, 0, 0]), -1), way = unit([leans[0] + .3 * pelvis.v[0], 0, leans[2] + .3 * pelvis.v[2]]);
-  let down = null, leant = null, rest = null, held = null;
+  let down = null, leant = null, rest = null, held = null, to = 0, aside = 0, prone = 0;
   const plant = {}, carries = {};
   const h = 1 / HZ / SUB, strength = joints.map(({ strong, firm, damp }) => ({ strong, firm, damp }));
   // How a limb lies that carries nothing, or null for one that does. The arms of somebody on the back lie beside the body.
   const works = names => names.some(name => carries[name] > .3);
   function limp({ name }, lies) {
     const s = name.at(-1), part = name.slice(0, -2), k = s === 'l' ? 1 : -1;
-    if (/upper|fore|hand/.test(part)) { if (!lies && works([`hand_${s}`, `fore_${s}`])) return null; const up = smooth(.5 + 2 * turn(chest.q, [0, 0, 1])[1]); return part === 'upper' ? times(about(Z, k * .5), about(X, .7 * up - .6)) : part === 'fore' ? about(X, -REST.elbow * (1 - .7 * up)) : about(X, 0); }
+    if (/upper|fore|hand/.test(part)) { if (!lies && works([`hand_${s}`, `fore_${s}`])) return null; const front = turn(chest.q, [0, 0, 1])[1], up = smooth(.5 + 2 * front), flat = smooth(-2 * front - .4); return part === 'upper' ? times(times(about(Z, k * (.5 + .6 * flat)), about(X, .7 * up - .6 + .25 * flat)), about(Y, k * flat)) : part === 'fore' ? about(X, -REST.elbow * (1 - .7 * up)) : about(X, 0); }
     if (/thigh|shin|foot/.test(part)) { if (!lies && !carries.pelvis && works([`shin_${s}`, `foot_${s}`])) return null; return part === 'thigh' ? times(about(Z, k * .12), about(X, -REST.hip)) : about(X, part === 'shin' ? REST.knee : .35); }
     return null;
   }
@@ -209,13 +212,20 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
     if (rest !== null && t > rest + REST.still) break;
     const calm = rest === null ? 0 : smooth((t - rest) / .5), sinks = down === null ? 0 : smooth((t - down - .15) / .4), lies = carries.chest || carries.waist || carries.head, tires = leant === null ? 0 : smooth((t - leant - REST.stands) / .5);
     if (rest === null) steer(t); else held ??= joints.map(j => times(inverse(j.a.q), j.b.q));
+    // The face turns away from the shoulder that is lower, or as the seed has it.
+    const faces = -turn(chest.q, [0, 0, 1])[1], left = turn(chest.q, [1, 0, 0]), tilt = left[1], rolls = tilt + FACE.ahead * cross(chest.w, left)[1];
+    if (!to ? faces > .2 : rest === null && to * (carries.head > .1 ? .6 * tilt : rolls) < -FACE.over) to = Math.sign(rolls + own(9, .05) - 1) || 1;
+    aside += (to * clamp(Math.acos(Math.min(1, FACE.floor / Math.hypot(faces, tilt))) - Math.atan2(to * tilt, faces), 0, FACE.aside) - aside) * FACE.soon;
+    prone += (smooth((faces - .2) / .4) - prone) * FACE.soon;
     joints.forEach((j, i) => {
       if (held) j.goal = held[i];
+      const face = /neck|head/.test(j.name);
+      if (face) j.goal = slerp(j.goal, times(about(Y, aside / 2), about(X, -FACE.up / 2)), prone);
       // A limb gives in, and takes hold again, within a few hundredths of a second.
       const own = strength[i], loose = sinks && limp(j, lies);
       j.limp = (j.limp ?? 0) + (sinks * (loose ? 1 : 0) - (j.limp ?? 0)) * .12;
       if (loose) j.goal = slerp(j.goal, loose, j.limp);
-      const tone = (1 - (1 - REST.tone) * j.limp) * (lies ? 1 - .7 * calm : 1) * (/thigh|shin/.test(j.name) ? 1 - .85 * tires : 1);
+      const tone = (1 - (1 - REST.tone * (/upper|fore/.test(j.name) ? 1 + 3 * prone : 1)) * j.limp) * (lies ? 1 - .7 * calm * (face ? 1 - prone : 1) : 1) * (/thigh|shin/.test(j.name) ? 1 - .85 * tires : 1);
       j.strong = own.strong * tone; j.firm = own.firm * tone; j.damp = own.damp * (1 - .8 * j.limp) * (1 + calm);
     });
     for (const name in carries) carries[name] *= .9;
