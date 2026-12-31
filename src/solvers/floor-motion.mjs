@@ -296,8 +296,8 @@ export function* measured(body, { stops, near, far, sits = [], hands, duration, 
       const ways = V(), own = V();
       yield* each((n, lands, cloth, out) => { ways.addScaledVector(out(null), lands); own.addScaledVector(cloth.own(body.names[hand]), lands); });
       if (!(ways.length() > 0)) continue;
-      // The short way, but never across the body: a fold may face either way.
-      way.copy(ways).normalize();
+      // The short way, but never down or across the body: a fold may face either way.
+      way.copy(ways).setY(Math.abs(ways.y)).normalize();
       if (way.dot(own.normalize()) < 0) way.copy(own).setY(UPWARDS).normalize();
       yield* each((n, lands, cloth, out) => {
         for (let pass = 0; pass < 8 && need[n] < FURTHEST; pass++) {
