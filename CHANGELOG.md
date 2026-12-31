@@ -87,7 +87,7 @@ Skin, faces and bodies:
 - Adults get [crow's feet](docs/skin.md) in a felt smile or squint, folds over the whole forehead when the brows rise, and dimples on a tensed chin.
 - A blush or flush takes the tint of the skin: red on fair skin, warm brown on brown skin.
 - Eyeliner ends at the inner corner of the eye on both bases and leaves no marks beside the nose. The line of the upper lid stays off the lower one, and below the outer corner it fades out.
-- [Bare knees](docs/body-fat.md) of adults round over in a deep bend, where calf and thigh press on each other and spread, and shorts lift with them.
+- [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them. Knees and elbows have a finer skin from the level `live` up, with round outlines.
 - [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
 - `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
 - [Hairlines](docs/hair.md#hairline-and-partings) thin out hair by hair on every style, against the light as well and at both levels of detail. Clipped hair shows single strands, locs grow out of the skin around them, shaved hair and hair pulled back reach close to the ear, and a crop keeps its texture and brightness from further off.

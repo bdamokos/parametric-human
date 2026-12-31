@@ -133,13 +133,14 @@ export function leftKnee(human, level = 0) {
   }
   function measure({ points, raw, offsets, sin, cos }) {
     const cells = probe(faces, rest, points), original = probe(faces, rest, raw);
-    let gap = 0, depth = Infinity, front = 0, spread = 0, core = 0, curve = 0;
+    const gaps = [];
+    let depth = Infinity, front = 0, spread = 0, core = 0, curve = 0;
     const rows = new Map();
     for (const [key, { top, bottom, x, y }] of original) if (top - bottom > 6) {
       core++;
       const pair = cells.get(key);
-      gap = max(gap, pair ? pair.bottom - pair.top : Infinity);
-      if (!pair || abs(x) > 36) continue;
+      gaps.push(pair ? pair.bottom - pair.top : Infinity);
+      if (!pair || !Number.isFinite(pair.top + pair.bottom) || abs(x) > 36) continue;
       if (!rows.has(y)) rows.set(y, []);
       rows.get(y).push([x, (pair.top + pair.bottom) / 2]);
     }
@@ -151,10 +152,13 @@ export function leftKnee(human, level = 0) {
       for (const [x, h] of row) curve = max(curve, abs(h - h0 - (h1 - h0) * (x - x0) / (x1 - x0)));
     }
     for (const [i, { x, y, z }] of rest.entries()) {
-      if (y >= 50 && y <= 150 && z < -.6 * Math.hypot(x, z)) depth = min(depth, (points[i].y * cos - points[i].z * sin) / -z);
+      // Nearer the joint the skin slides into the fold.
+      if (y >= 100 && y <= 150 && z < -.6 * Math.hypot(x, z)) depth = min(depth, (points[i].y * cos - points[i].z * sin) / -z);
       if (abs(y) > 135 && z > .7 * Math.hypot(x, z)) front = max(front, offsets[i].length());
       if (abs(y) < 180 && z < 0) spread = max(spread, offsets[i].x * Math.sign(x));
     }
+    // The gap that nine tenths of the contact stay under. Its rim rolls open.
+    const gap = gaps.sort((a, b) => a - b)[Math.floor(.9 * gaps.length)] ?? 0;
     const [thigh, calf] = bands.map((b, i) => b(points) / volumes[i]);
     return { thigh, calf, gap, core, curve, depth, front, spread };
   }

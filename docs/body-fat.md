@@ -69,6 +69,8 @@ When a hip bends, the crease goes, the buttock flattens and widens, and the lowe
 
 ## Deep knee bends
 
-When the calf meets the back of the thigh, both give way and widen at the sides. A fuller leg can make contact earlier in the bend. The two levels of detail use the same contact area, measured on the detailed skin. A close shorts hem lifts where the thigh pushes against it. Trousers keep their own drape over the knee.
+From 66° of bend the flesh round a knee moves as a soft solid. The kneecap slides down over the end of the thigh bone with the skin over it, and calf and thigh keep their volume where they press together: they spread to the sides and up and down the leg, more on a fuller leg. At 88° the effect is complete. A walk and a stair stay below it. A close shorts hem lifts where the thigh pushes against it. Trousers keep their own drape over the knee.
+
+The first deep bend of a body shape takes some 200 ms of work, which other figures of that shape share. [`prepareClothes`](drape.md#animate-fitted-clothing) does it ahead, between frames, along with the folds of the clothes. After that a pose depends on its angles alone.
 
 `assembleHuman` includes this behaviour even when the recipe omits `bodyFat` and `glutes`. With a [custom assembler](modules.md), include the `bodyFat` feature.

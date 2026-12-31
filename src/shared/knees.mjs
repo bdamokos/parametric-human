@@ -3,7 +3,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
-import { kneeFlesh } from './knee-flesh.mjs';
+import { EASE, kneeFlesh } from './knee-flesh.mjs';
 import { ownBelow, shapeChanged } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
 import { straightLegs } from './seated.mjs';
@@ -14,7 +14,7 @@ export const kneeSkin = new WeakMap();
 const { abs, hypot, sqrt } = Math, { smoothstep } = MathUtils;
 const v = new Vector3(), w = new Vector3();
 // A straighter leg than this keeps the shape its joints give it.
-const CHECK = -Math.cos(12 * Math.PI / 180);
+const CHECK = -Math.cos(EASE[0] * Math.PI / 180);
 
 // The normals of the surface through some points. Corners along a seam lie on
 // each other and count as one, `same`.
@@ -145,7 +145,10 @@ function legOf(bones, { rest, straighten }, side, mm) {
   return {
     prepare(meshes, geometries, fitted) {
       patches = meshes.map((mesh, k) => patch(mesh, geometries[k], fitted[k]));
-      solve = kneeFlesh(patches.map(p => p.points), patches[0].triangles);
+      return { levels: patches.map(p => p.points), triangles: patches[0].triangles };
+    },
+    solved(by) {
+      solve = by;
       return patches[0];
     },
     pose(prepare) {
@@ -158,10 +161,10 @@ function legOf(bones, { rest, straighten }, side, mm) {
       const bend = above.normalize().dot(below);
       if (bend < CHECK && !active) return false;
       if (patches && turns.every(({ bone, last }) => last.equals(bone.quaternion))) return false;
+      if (bend >= CHECK && !prepare()) return false;
       for (const { bone, last } of turns) last.copy(bone.quaternion);
       let pressure = 0;
       if (bend >= CHECK) {
-        prepare();
         y.addVectors(above, below).normalize();
         z.subVectors(above, below).normalize();
         x.crossVectors(y, z).multiplyScalar(sign);
@@ -197,12 +200,17 @@ export function knees(figure, meshes, take) {
   const bind = straightLegs(figure);
   const legs = ['l', 'r'].map(side => legOf(figure.bones, bind, side, mm));
   const weights = meshes.map(mesh => mesh.morphTargetInfluences.slice());
-  let skin;
+  let read, skin;
   function prepare() {
-    if (skin) return;
-    const geometries = meshes.map(mesh => ownBelow(mesh, take));
-    const fitted = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
-    skin = legs.map(leg => leg.prepare(meshes, geometries, fitted));
+    if (skin) return true;
+    if (!read) {
+      const geometries = meshes.map(mesh => ownBelow(mesh, take));
+      const fitted = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
+      read = legs.map(leg => leg.prepare(meshes, geometries, fitted));
+    }
+    const flesh = kneeFlesh(read);
+    if (flesh) skin = legs.map((leg, k) => leg.solved(flesh[k]));
+    return !!skin;
   }
   return { posed() {
     const left = legs[0].pose(prepare);
