@@ -90,13 +90,14 @@ test('on a sofa the hands rest in the pockets, on the waistband and behind the h
   for (const side of ['l', 'r']) assert.ok(covers(human, 'middle_02_' + side) > 0, side + ' hand is not in the pocket');
   rest('hooked');
   for (const side of ['l', 'r']) assert.ok(covers(human, 'thumb_03_' + side) > 0 && !covers(human, 'middle_02_' + side), side + ' thumb is not hooked in');
+  // With hair in between.
   rest('behind_head');
   const head = human.bones.head, shell = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), skull = [], p = new Vector3(), { skinIndex, skinWeight, position } = shell.geometry.attributes, own = shell.skeleton.bones.indexOf(head);
   for (let i = 0; i < position.count; i += 3) if ([0, 1, 2, 3].some(k => skinIndex.getComponent(i, k) === own && skinWeight.getComponent(i, k) > .9)) skull.push(shell.getVertexPosition(i, p).applyMatrix4(shell.matrixWorld).clone());
   for (const side of ['l', 'r']) {
     const palm = at(human, 'middle_01_' + side), seen = head.worldToLocal(palm.clone()), gap = Math.min(...skull.map(q => q.distanceTo(palm)));
     assert.ok(seen.z < 0, side + ' hand is before the head');
-    assert.ok(gap > .004 && gap < .05, `${side} hand is ${(1000 * gap).toFixed(0)} mm from the head`);
+    assert.ok(gap > .004 && gap < .07, `${side} hand is ${(1000 * gap).toFixed(0)} mm from the head`);
   }
   human.dispose();
 });

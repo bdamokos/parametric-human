@@ -68,6 +68,7 @@ test('glasses fold, go into the pocket and come back to where they were', { skip
   const folded = drawn(human, 'rectangle_acetate');
   assert.ok(Math.min(...folded.size.toArray()) < .06 && folded.size.length() < .8 * worn.size.length(), 'the temples have not folded: ' + folded.size.toArray().map(x => x.toFixed(3)));
   assert.ok(folded.middle.y < at(human, 'spine_01').y + .08, 'the glasses are not down at the pocket');
+  human.setPose({});
   const out = planHabit(human, { habit: 'glasses_out' });
   out.show(out.duration);
   assert.ok(onHead(human, 'rectangle_acetate').distanceTo(home) < 1e-3, 'the glasses sit somewhere else afterwards');
