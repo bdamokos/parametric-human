@@ -2,13 +2,15 @@
 // The stations of the trunk and the places of the hands and feet for the draft of get-up.mjs. Sources: docs/get-up.md.
 import { draw } from '../shared/seeded.mjs';
 import { about, palmDown, turned, unit, UP, Z } from './fall-body.mjs';
-import { add, inverse, times } from './rigid-bodies.mjs';
+import { add, dot, inverse, times } from './rigid-bodies.mjs';
 
 // When what is done, in seconds after the wait, at a pace of 1.
 const TIMES = { sit: 1.9, crouch: 1.35, stand: 1.85 };
 
 export function sitUp({ body, arms, first, size, f, l, k, trunk, spot, least, level, stood, wait, limbs, go, key }) {
-  const at = {}, props = draw(key, 0) < .5 ? 'l' : 'r', reaches = props === 'l' ? 'r' : 'l', early = draw(key, 1) < .5 ? 'l' : 'r';
+  // A hand that lies under the hips props, as it only has to come out along the floor.
+  const under = s => { const off = add(first['arm_' + s].p, first.hips, -1); return Math.hypot(dot(off, l), dot(off, f)) < .24 * size && -off[1] > .05 * size; }, [left, right] = [under('l'), under('r')];
+  const at = {}, props = (left === right ? draw(key, 0) < .5 : left) ? 'l' : 'r', reaches = props === 'l' ? 'r' : 'l', early = draw(key, 1) < .5 ? 'l' : 'r';
   at.start = wait; at.sit = at.start + TIMES.sit; at.crouch = at.sit + TIMES.crouch; at.stand = at.crouch + TIMES.stand;
   const pelvis = body.of.get('pelvis'), joint = s => body.joints.find(j => j.name === 'thigh_' + s).at[0], middle = add(joint('l'), joint('r')).map(x => x / 2), seat = pitch => least(pelvis, middle, trunk(pitch));
   // The feet are set down where they stand in the end, as near to the hips as the knees bend.
