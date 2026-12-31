@@ -22,7 +22,7 @@ const COUNT = NR * ROUND * LAYERS;
 // Stiffness against a change of volume, of flesh and of the fat behind the knee, where 1 is
 // that against shear. Then how hard skin meets skin and flesh meets bone, how firmly flesh
 // is held to its limb, how much it resists moving on and how evenly skin runs along the leg.
-const VOLUME = 100, FAT = 40, TOUCH = 60, BONE = 80, HOLD = 6, DRAG = 1, TAUT = 12;
+const VOLUME = 100, FAT = 50, TOUCH = 60, BONE = 80, HOLD = 6, DRAG = 1, TAUT = 9;
 // Degrees of bend from one shape to the next, how many there are, and passes over the cage for each.
 const STEP = 10, STEPS = 16, ROUNDS = 14;
 
