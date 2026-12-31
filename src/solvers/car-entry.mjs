@@ -259,6 +259,17 @@ function hold(plan, side, { is, hour, swing, wing, lift = 0 }, open) {
   return { ...goal, values: grip.held.values, open: grip.open, ...swing === undefined ? { swing: pull ? .7 : .9 } : { elbow: hang(driver.human, side, goal.position, swing) } };
 }
 
+// Moves a hand out of the face and the chest of somebody who bows low, mostly to
+// its own side. `share` fades it in and out.
+function clearOf(human, side, { position, quaternion }, along, share) {
+  const { bones } = human, out = at(bones['upperarm_' + side[0]]).sub(at(bones['upperarm_' + (side === 'left' ? 'r' : 'l')])).normalize(), from = new Vector3(), to = new Vector3();
+  for (const { part, a, b, radius } of bodyCapsules(human)) if (part === 'head' || part === 'chest') {
+    const middle = along.clone().multiplyScalar(.07).applyQuaternion(quaternion).add(position), line = to.fromArray(b).sub(from.fromArray(a)), u = clamp(middle.clone().sub(from).dot(line) / line.lengthSq(), 0, 1);
+    const away = middle.sub(from.addScaledVector(line, u)), short = radius + (part === 'head' ? .07 : 0) - away.length();
+    position.addScaledVector(away.normalize().multiplyScalar(.6).add(out).normalize(), share * (short + Math.hypot(short, .03)) / 2);
+  }
+}
+
 // Poses the figure at a moment of the way in or out. `vehicle` is where the car
 // stands. Returns the state for `moveCar`, as evaluateDriving does.
 export function evaluateCarEntry(driver, plan, seconds, { vehicle, belt } = {}) {
@@ -270,7 +281,7 @@ export function evaluateCarEntry(driver, plan, seconds, { vehicle, belt } = {}) 
   placeFeet(driver, null, feet, knees);
   for (const [name, side] of [['inner', inner], ['outer', outer]]) {
     const list = course.hands[name], i = list.findLastIndex(h => (h.from ?? -1) <= t), now = list[i], next = list[i + 1], own = driver.hands[side], shoulder = at(bones['upperarm_' + side[0]]), a = hold(plan, side, now, open);
-    let goal = a, held = Number(now.is !== 'free');
+    let goal = a, held = Number(now.is !== 'free'), beside = Number(now.is === 'thigh');
     if (next && t > now.to) {
       const b = hold(plan, side, next, open), v = clamp((t - now.to) / (next.from - now.to), 0, 1), w = smooth(v), far = Math.sin(Math.PI * v) ** 2, ease = (h, share) => h.is === 'free' ? h.values : h.values.map((x, j) => mix(x, (h.open ?? own.fits[1].open)[j], share));
       const grab = Math.min(1, smooth(v / .25), 1), shut = 1 - smooth((v - .72) / .28), from = ease({ ...a, is: now.is }, grab), to = ease({ ...b, is: next.is }, shut), pole = h => h.elbow ?? elbowAt(shoulder, h.position, h.swing, sign(side));
@@ -284,7 +295,9 @@ export function evaluateCarEntry(driver, plan, seconds, { vehicle, belt } = {}) 
         goal.elbow.lerp(hang(human, side, goal.position, swing, behind), far);
       }
       held = 0;
+      beside = (v < .5 ? now : next).is === 'thigh' ? 1 : far;
     }
+    if (beside) clearOf(human, side, goal, own.model.palm.along, beside);
     hands[side] = { ...solveHandChain(skeleton, side, { position: goal.position, quaternion: goal.quaternion, elbowPole: goal.elbow ?? elbowAt(shoulder, goal.position, goal.swing, sign(side)), elbowFixed: true }, { spine: false }), held, on: now.is };
     own.model.apply(goal.values);
   }
