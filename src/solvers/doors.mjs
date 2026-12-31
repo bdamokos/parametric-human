@@ -864,11 +864,11 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
         const old = carry(world.clone().multiply(handleIn(door, angle, handle)));
         old.position.add(arrive.addScaledVector(new Vector3(0, 0, -.06), off).addScaledVector(new Vector3(h * .15, 0, 0), aside).addScaledVector(new Vector3(0, -.2, -.17 * plan.retreat), down).applyMatrix4(leaf));
         const next = carry(world.clone().multiply(handleIn(door, angle)), flatly);
-        const back = ease((t - release) / .24), sink = ease((t - release - .08) / .45);
+        const back = ease((t - release) / .28), sink = ease((t - release - .08) / .45);
         // While the arm comes up, leave room for the forearm on this side
         // of the stopped leaf. Only the heel of the palm meets it at the end.
         next.position.add(new Vector3(-h * .055, -.11, -.11 - .55 * plan.around).multiplyScalar(1 - touch)
-          .addScaledVector(new Vector3(0, 0, -.21), back).addScaledVector(new Vector3(0, -.2, -.03 * plan.retreat), sink).applyMatrix4(leaf));
+          .addScaledVector(new Vector3(0, 0, -.235), back).addScaledVector(new Vector3(0, -.2, -.03 * plan.retreat), sink).applyMatrix4(leaf));
         const protract = (position, shoulder, share) => ({ protract: 13 * share * ease((position.distanceTo(at(shoulder)) / length - .83) / .17) });
         return {
           [hand]: { ...old, weight: weight * (1 - letGo), shoulder: protract(old.position, shoulderBone, weight * (1 - letGo)), grasp: { ...held.grasp, amount: shaped(t) * (1 - down) },
@@ -1174,6 +1174,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
     poseBody(plan, events.release);
     plan.beyond = ease(.5 + at(shoulderBone).applyMatrix4(world.clone().multiply(leafIn(door, plan.leaf(events.release).angle)).invert()).z / .1);
   }
+  const leaving = split ? ['index', 'middle', 'ring'].map(name => [bone(name + '_03', leafHand), bone(name + '_02', leafHand)]) : [];
   let kept;
   for (const [retreat, around] of s < 0 ? [[1.5, .15], [1.5, .23], [2.6, .19], [1, .10], [3.5, .26], [1.5, .30]]
     : [[1, .10], [1.7, .17], [2.7, .24], [1.3, .055], [3.6, .10], [.4, .10]]) {
@@ -1187,7 +1188,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       const { q } = layFlat(events.release), up = turned(bone('lowerarm', leafHand));
       plan.parting = up.clone().invert().multiply(q).multiply(up);
     }
-    let air = Infinity, drift = 0, hurry = 0, highElbow = 0, thinAt, nearest, before;
+    let air = Infinity, drift = 0, hurry = 0, highElbow = 0, pierced = 0, thinAt, nearest, before;
     for (let t = reach; t < late + .4; t += STEP / 2) {
       poseBody(plan, t);
       if (t < late) {
@@ -1204,13 +1205,21 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
           if (before) hurry = Math.max(hurry, 2 * before.distanceTo(knuckle) / STEP);
           before = knuckle;
         }
+        // The hand that leaves a pushed leaf turns its fingers down in front of it.
+        if (split && t > events.release && t < events.release + .5) {
+          const into = world.clone().multiply(leafIn(door, plan.leaf(t).angle)).invert();
+          for (const [last, one] of leaving) {
+            const end = at(last), { x, z } = end.addScaledVector(end.clone().sub(at(one)), .8).applyMatrix4(into);
+            pierced = Math.max(pierced, .008 + Math.min(-h * x, door.width + h * x, z + door.thickness, -z));
+          }
+        }
       }
       const arms = armOf(bodyCapsules(human), working, s > 0 && t > events.swap);
       const { leaf, frame, nearest: piece } = clearance(door, inside(arms), plan.leaf(t).angle, null);
       const gap = Math.min(frame + .001, leaf + (s > 0 && t > events.onLeaf ? .005 : 0) + (type === 'pull_bar' && s > 0 && t < events.release + .3 ? CLEAR : 0));
       if (gap < air) { air = gap; thinAt = t; nearest = frame < leaf ? 'frame' : `${piece?.side} ${piece?.part}`; }
     }
-    const cost = Math.max(0, -air - .006) + 2 * Math.max(0, drift - .002) + .01 * Math.max(0, hurry - 5.6) + .13 * highElbow;
+    const cost = Math.max(0, -air - .006) + 2 * Math.max(0, drift - .002) + .01 * Math.max(0, hurry - 5.6) + .13 * highElbow + pierced;
     if (!kept || cost < kept.cost) kept = { arm, retreat, around, air, thinAt, nearest, elbowGuide, drift, hurry, cost };
     if (cost === 0) break;
   }
