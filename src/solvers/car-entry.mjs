@@ -69,8 +69,8 @@ function legsFirst(m, duck) {
 
 function seatFirst(m, duck) {
   const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1, low = Math.max(0, (duck - 1) / .6);
-  // The back bends so far, and what a deeper bow asks for comes from the hips.
-  const bend = Math.min(duck, 1.15), hinge = duck - bend;
+  // A part of a deep bow comes from the hips, so that the back does not double over.
+  const hinge = clamp(duck - 1.15, 0, .15), bend = duck - hinge;
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
     length: 5, sits: 1.2, passes: [.4, 3.6], through: 2.7,

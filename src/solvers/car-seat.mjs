@@ -25,7 +25,7 @@ const KNEE = 27, ARM = .8;
 
 const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/;
 // Points of the skin and the clothes as they are now, without the arms. `loose`
-// says whether a point is on a coat, a skirt or a robe.
+// says whether a point is on a coat, a skirt or a robe, `bare` whether it is skin.
 export function* trunkPoints({ skeleton }, near, reach) {
   const arm = skeleton.bones.map(b => armBone.test(b.name)), p = new Vector3();
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
@@ -34,6 +34,7 @@ export function* trunkPoints({ skeleton }, near, reach) {
     for (let i = 0; i < position.count; i++) {
       if ([0, 1, 2, 3].some(j => arm[skinIndex.getComponent(i, j)] && skinWeight.getComponent(i, j) > .1)) continue;
       p.loose = Boolean(mesh.userData.hangs) || mesh.material.name === 'Garment_outerwear';
+      p.bare = mesh.material.name === 'Human_skin';
       if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(near) < reach) yield p;
     }
   }
@@ -59,7 +60,8 @@ export function shoe(leg) {
 
 // Sets the seat and the column for this person and finds how the body lies in it.
 // `setting` fixes any of slide, lift, back, reach and rise.
-export function sitIn(human, options, given = {}) {
+// `tight` presses the trousers flat too.
+export function sitIn(human, options, given = {}, tight = false) {
   const car = readCar(options), rig = rigFor(human.skeleton), { bones } = human, k = hand(car), setting = { ...plain, ...given };
   human.setPose({});
   const scale = rig.scale, driver = { human, car, rig, k, scale, back: car.seat.back + setting.back, offset: { y: 0, z: 0 }, hip: new Vector3(), soles: Object.fromEntries(sides.map(s => [s, shoe(rig[s])])) };
@@ -79,7 +81,7 @@ export function sitIn(human, options, given = {}) {
     if (Math.abs(p.x) > .2) continue;
     const up = p.dot(along);
     if (up > .02 && up < .52 * scale) behind = Math.max(behind, p.dot(normal));
-    if (Math.abs(p.z) < .13 && p.length() < .24 * scale) { below = Math.max(below, -p.y); if (!p.loose) firm = Math.max(firm, -p.y); }
+    if (Math.abs(p.z) < .13 && p.length() < .24 * scale) { below = Math.max(below, -p.y); if (tight ? p.bare : !p.loose) firm = Math.max(firm, -p.y); }
   }
   below = Math.min(below, firm + FLAT);
   // The seat comes as far forward as the clutch asks, and up for a short person.
@@ -104,9 +106,10 @@ export function sitIn(human, options, given = {}) {
     driver.bend[side] = [Math.atan2(thigh.z, -thigh.y) / degree, legs[side].kneeFlex / degree];
   }
   settle();
-  // Whose head still meets the roof on the lowest seat leans further back.
+  // Whose head still meets the roof on the lowest seat sinks in deeper, and then leans further back.
   const high = crown() - car.roof;
-  if (high > 0 && given.back === undefined) return sitIn(human, options, { ...given, back: Math.min(16, 3 + 300 * high) });
+  if (high > 0 && !tight) return sitIn(human, options, given, true);
+  if (high > 0 && given.back === undefined) return sitIn(human, options, { ...given, back: Math.min(16, 3 + 300 * high) }, true);
   // The column comes out to the hands and up over the thighs.
   const { wheel } = car, arm = (rig.left.forearm.b.position.length() + rig.left.hand.b.position.length()) * scale, shoulder = at(bones.upperarm_l).add(at(bones.upperarm_r)).multiplyScalar(.5);
   if (given.rise === undefined) {
