@@ -4,12 +4,11 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { handModel } from '../shared/hand-model.mjs';
-import { createSurfaceReader } from '../shared/worn-surface.mjs';
 import { bodyCapsules } from './body-capsules.mjs';
 import { clamp, other, sign } from './footstep-plan.mjs';
 import { armChain, solveHandChain } from './hand-ik.mjs';
 import { planLying } from './lying.mjs';
-import { eachWornPoint, partOf } from './lying-body.mjs';
+import { eachWornPoint, flocks, partOf, quickPoser } from './lying-body.mjs';
 import { bed as bedding, bedSurface } from './lying-dent.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 import { checkObjectOptions } from './object-options.mjs';
@@ -43,38 +42,128 @@ function read(options) {
 }
 
 // Retain the indices, not a snapshot of the fabric. The skin and the hem can
-// exchange which one is lowest as the hips turn.
+// exchange which one is lowest as the hips turn. Only the points of the part that
+// is asked for are placed, and sideways only those that are lower than all before.
+// Points that lie together are passed over where their joints hold all of them up.
+const GROUPS = ['body', 'hand_l', 'hand_r', 'forearm_l', 'forearm_r', 'all'];
+const NEAR = .03, SPARE = .002;
 function surfaces(human, { width, length }) {
-  const reader = createSurfaceReader(human), world = new Matrix4(), patches = [];
+  const joint = new Matrix4(), rest = new Matrix4(), patches = [];
   for (const mesh of human.lod[0]) {
     if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^(Human_skin$|Garment_)/.test(mesh.material.name)) continue;
     const parts = mesh.skeleton.bones.map(b => partOf(b.name));
-    const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    const groups = { body: [], hand_l: [], hand_r: [], forearm_l: [], forearm_r: [], all: [] };
-    for (let i = 0; i < skinIndex.count; i++) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, { count } = skinIndex;
+    const joints = new Uint16Array(4 * count), weights = new Float64Array(4 * count);
+    const groups = Object.fromEntries(GROUPS.map(name => [name, []]));
+    for (let i = 0; i < count; i++) {
       let k = 0;
-      for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j;
-      const part = parts[skinIndex.getComponent(i, k)];
-      if (!part) continue;
-      groups.all.push(3 * i);
-      if (/^(hand|fingers)/.test(part)) groups['hand_' + part.at(-1)].push(3 * i);
-      else if (/^forearm/.test(part)) groups[part].push(3 * i);
-      else if (!/^upperarm/.test(part)) groups.body.push(3 * i);
-    }
-    patches.push({ mesh, groups });
-  }
-  return (name = 'all') => {
-    let bed = Infinity, floor = Infinity;
-    for (const { mesh, groups } of patches) {
-      if (!groups[name].length) continue;
-      const p = reader.points(mesh, world);
-      for (const i of groups[name]) {
-        if (p[i + 1] < floor) floor = p[i + 1];
-        if (p[i + 1] < bed && Math.abs(p[i]) <= width / 2 && Math.abs(p[i + 2]) <= length / 2) bed = p[i + 1];
+      for (let j = 0; j < 4; j++) {
+        joints[4 * i + j] = skinIndex.getComponent(i, j);
+        weights[4 * i + j] = skinWeight.getComponent(i, j);
+        if (weights[4 * i + j] > weights[4 * i + k]) k = j;
       }
+      const part = parts[joints[4 * i + k]];
+      if (!part) continue;
+      groups.all.push(i);
+      if (/^(hand|fingers)/.test(part)) groups['hand_' + part.at(-1)].push(i);
+      else if (/^forearm/.test(part)) groups[part].push(i);
+      else if (!/^upperarm/.test(part)) groups.body.push(i);
     }
+    for (const name of GROUPS) {
+      const used = new Set();
+      for (const i of groups[name]) for (let k = 4 * i; k < 4 * i + 4; k++) if (weights[k]) used.add(joints[k]);
+      const { order, starts } = flocks(Float64Array.from(groups[name].flatMap(i => [mesh.geometry.attributes.position.getX(i), mesh.geometry.attributes.position.getY(i), mesh.geometry.attributes.position.getZ(i)])), groups[name].length, 12, 3);
+      const points = Uint32Array.from(order, n => groups[name][n]);
+      const held = Array.from({ length: starts.length - 1 }, (_, f) => [...new Set(Array.from(points.subarray(starts[f], starts[f + 1]), i => [0, 1, 2, 3].flatMap(k => weights[4 * i + k] ? joints[4 * i + k] : [])).flat())]);
+      groups[name] = { points, starts, held, used: [...used], boxes: new Float64Array(6 * held.length), low: new Float64Array(held.length), stood: '' };
+    }
+    patches.push({ mesh, groups, joints, weights, rows: new Float64Array(12 * parts.length) });
+  }
+  const own = new Float64Array(3);
+  // `keep` also lists the points of the lot that end up near the lowest one, for
+  // `near`, which asks those alone after a small move.
+  return (name = 'all', keep = false, quick = false) => {
+    let bed = Infinity, floor = Infinity;
+    for (const patch of patches) {
+      const { mesh, groups, joints, weights, rows } = patch, group = groups[name], { points, starts, held, used, boxes, low } = group, heights = keep && [], { skeleton, geometry, morphTargetInfluences: shares = [] } = mesh;
+      if (!points.length) continue;
+      for (const b of used) {
+        const e = joint.copy(skeleton.bones[b].matrixWorld).multiply(rest.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix)).elements;
+        for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) rows[12 * b + 4 * k + c] = e[4 * c + k];
+      }
+      const { position } = geometry.attributes, { array } = position, plain = position.itemSize === 3 && array.length === 3 * position.count;
+      const shapes = [], amounts = [];
+      (geometry.morphAttributes.position ?? []).forEach((target, t) => { if (shares[t]) { shapes.push(target.array); amounts.push(shares[t]); } });
+      const read = i => {
+        for (let k = 0; k < 3; k++) {
+          let v = plain ? array[3 * i + k] : position.getComponent(i, k);
+          if (quick) v += patch.more[3 * i + k];
+          else for (let t = 0; t < shapes.length; t++) v += amounts[t] * shapes[t][3 * i + k];
+          own[k] = v;
+        }
+      };
+      const blocks = held ? held.length : 1, turn = held && Array.from({ length: blocks }, (_, f) => f);
+      if (held) {
+        // Boxes in the pose of the bind, for as long as the cloth keeps its shape.
+        const shape = shares.join(), stands = position.version + ' ' + shape;
+        if (patch.shape !== shape) {
+          const more = patch.more = new Float64Array(3 * position.count);
+          shapes.forEach((from, t) => { for (let i = 0; i < more.length; i++) more[i] += amounts[t] * from[i]; });
+          patch.shape = shape;
+        }
+        if (group.stood !== stands) for (let f = 0; f < blocks; f++) bound(boxes, 6 * f, points, starts[f], starts[f + 1], plain ? array : null, position, patch.more);
+        group.stood = stands;
+        for (let f = 0; f < blocks; f++) {
+          low[f] = Infinity;
+          for (const b of held[f]) {
+            let y = rows[12 * b + 7];
+            for (let k = 0; k < 3; k++) { const v = rows[12 * b + 4 + k]; y += v * boxes[6 * f + (v < 0 ? 3 : 0) + k]; }
+            if (y < low[f]) low[f] = y;
+          }
+        }
+        turn.sort((f, g) => low[f] - low[g]);
+      }
+      const spare = SPARE + (keep ? NEAR : 0);
+      for (let t = 0; t < blocks; t++) {
+        const f = held ? turn[t] : 0;
+        if (held && low[f] > bed + spare) break;
+        for (let n = held ? starts[f] : 0, last = held ? starts[f + 1] : points.length; n < last; n++) {
+          const i = points[n];
+          read(i);
+          const y = placed(rows, joints, weights, i, 4, own);
+          if (y < floor) floor = y;
+          if (keep && y < bed + NEAR) heights.push(i, y);
+          if (y < bed && Math.abs(placed(rows, joints, weights, i, 0, own)) <= width / 2 && Math.abs(placed(rows, joints, weights, i, 8, own)) <= length / 2) bed = y;
+        }
+      }
+      if (keep) patch.heights = heights;
+    }
+    if (keep) for (const { groups, heights } of patches) groups.near = { used: groups.all.used, points: heights.filter((_, n) => n % 2 === 0 && heights[n + 1] < bed + NEAR) };
     return { bed, floor };
   };
+}
+// Bounds of the points from `n` to `last` before their joints turn them.
+function bound(boxes, o, points, n, last, array, position, more) {
+  for (let k = 0; k < 3; k++) {
+    let low = Infinity, high = -Infinity;
+    for (let m = n; m < last; m++) {
+      const i = points[m], v = (array ? array[3 * i + k] : position.getComponent(i, k)) + more[3 * i + k];
+      if (v < low) low = v;
+      if (v > high) high = v;
+    }
+    boxes[o + k] = low; boxes[o + 3 + k] = high;
+  }
+}
+// One coordinate of a skinned point.
+function placed(rows, joints, weights, i, row, p) {
+  let sum = 0;
+  for (let j = 4 * i; j < 4 * i + 4; j++) {
+    const w = weights[j];
+    if (w === 0) continue;
+    const r = 12 * joints[j] + row;
+    sum += w * (rows[r] * p[0] + rows[r + 1] * p[1] + rows[r + 2] * p[2] + rows[r + 3]);
+  }
+  return sum;
 }
 
 function snapshot(bones) {
@@ -125,7 +214,7 @@ export function planBedTransfer(human, options = {}) {
   if (surface < .38 * L || surface > .85 * L || width < L || length < 2 * L)
     throw RangeError('Bed dimensions out of range for this figure');
   const radius = bodyCapsules(human).find(p => p.part === 'pelvis').radius;
-  const bottom = surfaces(human, bed);
+  const placedAt = surfaces(human, bed), bottom = (name, keep) => placedAt(name, keep, passes > 1);
   let start = null;
   const point = (inset, y, z) => new Vector3(dir * (edge - inset * L), surface + y * L, z * L);
   const hip = () => at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
@@ -252,7 +341,7 @@ export function planBedTransfer(human, options = {}) {
     }
   }
 
-  let track = null, passes = 1;
+  let track = null, passes = 1, pose = human.setPose;
   const stop = { [lower]: 3.4, [upper]: 2.72 };
 
   // The farther knee comes up before the pelvis turns. The shoulder girdle
@@ -290,7 +379,7 @@ export function planBedTransfer(human, options = {}) {
       blend('wrist_' + s, {}, reach);
       fingers[side] = handShape(reach);
     }
-    human.setPose({ root: { pitch: rootPitch, roll: rootRoll }, joints, fingers });
+    pose({ root: { pitch: rootPitch, roll: rootRoll }, joints, fingers });
     if (lapTime) sit(lapTime);
     const pos = point(mix(Math.min(.67, edge / L + .1), .54, pelvis), radius / L, -.085);
     if (advance) pos.lerp(point(.17, 0, 0).lerp(sitting, ramp(t, 3, 3.83)), advance);
@@ -327,23 +416,30 @@ export function planBedTransfer(human, options = {}) {
         else if (t > off) leaving[side](1);
         if (release) lap[side](release);
       }
-      settle();
     }
     brace();
     if (settled) {
       move(new Vector3(0, track(t) - hip().y, 0));
       if (t < stop[lower] + .16) brace();
     }
-    // Turning an arm also moves its shoulder cap. Settle again under load,
-    // until raising the shoulder no longer lifts the palm with it.
+    settle();
     // The smoothed height may press under a millimetre into the mattress.
     const give = settled ? .0008 * ramp(t, lateral, lateral + .3) * (1 - ramp(t, seated - .3, seated)) : 0;
-    const clearance = () => bottom().bed - surface + give;
-    let gap = clearance();
-    for (let i = 0; i < passes && t >= lateral && t < stop[lower] && gap < -.00001; i++) {
+    const clearance = (name, keep) => bottom(name, keep).bed - surface + give;
+    let gap = clearance('all', true), turned = 0;
+    // Turning an arm also moves its shoulder cap. Settle again under load,
+    // until raising the shoulder no longer lifts the palm with it.
+    while (turned < passes && t >= lateral && t < stop[lower] && gap < -.00001) {
       move(new Vector3(0, -gap, 0));
       brace();
-      gap = clearance();
+      // The first fit sets the pillow, so there the clothes follow each step.
+      if (passes === 1) settle();
+      gap = clearance(passes === 1 ? 'all' : 'near');
+      turned++;
+    }
+    if (turned && passes > 1) {
+      settle();
+      gap = clearance('near');
     }
     if (gap < 0) move(new Vector3(0, -gap, 0));
   }
@@ -361,6 +457,8 @@ export function planBedTransfer(human, options = {}) {
   // The pose on the back follows from the pillow, and a hair's breadth of
   // height can tip it into another one. So plant the hands fully only now.
   passes = 5;
+  // The planner looks at where the body and its clothes are, not at the face.
+  pose = quickPoser(human);
   transfer(lateral, true);
   if (!roll) {
     transfer(stop[upper], true);
@@ -371,6 +469,7 @@ export function planBedTransfer(human, options = {}) {
       return hip().y;
     }));
   }
+  pose = human.setPose;
   const a = posture === 'lateral' ? lateral : 0, b = roll ? lateral : stand ? rise + chair.duration : seated;
   const duration = b - a;
   const when = t => back ? b - t : t - a;
