@@ -502,7 +502,7 @@ const original = { seed: 17, hem: 415, front: 335, part: .13 };
 
 function style(id, look = looks[id]) {
   return defineStyle(id, function* (build) {
-    const body = yield* measure(build.figure, build.fit);
+    const body = yield* measure(build.figure, build.fit, true);
     build.lengths.weight = weigh(body);
     yield;
     // Loose lengths hide the nape and the ears.
@@ -513,7 +513,7 @@ function style(id, look = looks[id]) {
     yield;
     // The sides of a wide lock may dip where the body swells beside it. Where the clothes
     // lie in folds, a point must not leave its neighbours for that.
-    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100), 6);
+    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100), body.folded ? 6 : Infinity);
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
   }, { overEars: true, structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
 }
