@@ -103,6 +103,10 @@ function frame(pose, seconds) {
 
 They follow the clothes and the body closely and do not swing by themselves. A [crowd](crowd.md) fits them by itself, on doubles and on full figures.
 
+## Long hair over workwear
+
+Long hair lies over the collar and the back of a coat, a vest or an apron, whatever the order in the recipe. [Moving hair](hair-physics.md) rests on them too.
+
 ## Hair under a helmet
 
 The hard hat and the bicycle helmet press the hair down to the scalp under their shell, like the [hats](accessories.md#hats). Hair below the rim keeps its style, so a low ponytail or a bob hangs free. Tie long hair low to keep its shape. Safety glasses fit under both.

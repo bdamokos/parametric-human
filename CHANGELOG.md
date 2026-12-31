@@ -78,6 +78,7 @@ Clothes and accessories:
 - [Dyed hair](docs/hair.md#dyed-hair) on every style (`hair.dye`): highlights, balayage, ombre, stripes, two halves, an under layer, grown-out roots and washed-out colours. `samplePeople` takes `dyedHair`.
 - `short`, `textured_crop`, `side_part` and `buzz` taper into the nape. They ended level with the middle of the ear, above a band of bare skin.
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
+- Long hair lies over the collar and the back of [workwear](docs/workwear.md#long-hair-over-workwear): lab coats, safety vests, aprons and lanyards.
 - The cables of the cable sweater and the zip of the track top run on whole to the hem on the female base.
 
 Skin, faces and bodies:
