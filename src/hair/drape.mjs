@@ -18,7 +18,7 @@ export function* measure(figure, fit) {
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
   let ear = fit.radii.x;
   // One table of vertices with their normals per surface.
-  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && (mesh.material.name === contract.asset.materials.skin || mesh.material.name.startsWith('Garment_')));
+  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && (mesh.material.name === contract.asset.materials.skin || mesh.material.name.startsWith('Garment_') || mesh.userData.overClothes));
   const layers = [];
   for (const mesh of surfaces) {
     yield;
