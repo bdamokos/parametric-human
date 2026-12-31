@@ -26,7 +26,7 @@ export async function prepare(folder, only = []) {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
     const stored = only.length ? PREPARED.find(hand => hand.family === family) : null, angles = { ...stored?.angles };
     for (const [name, shape] of Object.entries(library)) {
-      if ((shape.contacts || shape.settle) && (!stored || only.includes(name))) angles[name] = round(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, 4);
+      if ((shape.contacts || shape.settle) && (!stored || only.includes(name))) angles[name] = round(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, 3);
     }
     const model = handModel(human.skeleton, 'left'), size = model.bind.middle_01.p.length();
     // An A is the fist with the thumb beside it, so its last three fingers
@@ -39,7 +39,7 @@ export async function prepare(folder, only = []) {
     else for (let r = 12; r <= 84; r++) {
       const radius = r / 2000;
       ({ values } = planWrap(human.skeleton, 'left', radius, values));
-      if (radii.includes(radius)) wraps.push({ radius: +(radius / size).toFixed(5), angles: round(values, 4) });
+      if (radii.includes(radius)) wraps.push({ radius: +(radius / size).toFixed(5), angles: round(values, 3) });
     }
     hands.push({ family, lengths: round(handLengths(model), 5), angles, wraps });
     human.dispose();

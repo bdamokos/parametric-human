@@ -393,9 +393,9 @@ def main():
         data[name] = {}
         for sex, (_, const, slope, trend, noise) in by_sex.items():
             rest = noise[2:, 2:]
-            data[name][sex] = {'link': sig(LINK[sex], 3), 'constant': [sig(v, 6) for v in const[2:]], 'slope': [[sig(v, 5) for v in r] for r in slope[2:]],
-                               'trend': [[sig(v, 4) for v in r] for r in trend[2:]],
-                               'covariance': [sig(rest[i, j], 4) for i in range(len(rest)) for j in range(i + 1)]}
+            data[name][sex] = {'link': sig(LINK[sex], 3), 'constant': [sig(v, 6) for v in const[2:]], 'slope': [[sig(v, 4) for v in r] for r in slope[2:]],
+                               'trend': [[sig(v, 3) for v in r] for r in trend[2:]],
+                               'covariance': [sig(rest[i, j], 3) for i in range(len(rest)) for j in range(i + 1)]}
     steps = survey.walkers()
     write('walker-data.mjs', 'Usual walking speed and knee strength at 50 and over: NHANES 1999-2002.',
           {'ages': [50, 85], **{name: {sex: (lambda rows, rest: {'speed': [sig(v) for v in rows[0]], 'strength': [sig(v) for v in rows[1]],
