@@ -100,7 +100,7 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
 
 // With the layers switched off for nets that are not there, trousers would come through the jacket.
 test('without a skirt or long tails the clothes are those of the pose', { skip }, async () => {
-  const human = assembleHuman(await loadHuman(join(bases, 'male_base.glb')), { wardrobe: ['basic_top', 'trousers', 'blazer', 'chelsea_boot'] }), { pose } = planSitting(human, { seat: SEAT.height });
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['basic_top', 'trousers', 'blazer', 'chelsea_boot'] }), { pose } = planSitting(human, { seat: SEAT.height });
   const drawn = () => { human.root.updateMatrixWorld(true); return clothesOf(human).map(placed); };
   human.setPose({ surfaceY: 0 });
   human.setPose(pose);
