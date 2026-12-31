@@ -587,6 +587,10 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   return undo;
 }
 
+// The facing behind an open edge: how far in from it, and how deep below the cloth. It
+// lies deepest in its middle, where the hollow over a full chest would bring it out.
+const facing = [[.010, -.0040], [.018, -.0058], [.026, -.0064], [.034, -.0058], [.041, -.0036]];
+
 // Each open front keeps its tape and its teeth. The slider rests at the foot.
 export function openZip({ grid, face, band, on, trim, main, steps, open, fine, figure, options }, [x, y], [X, Y], metal, pull) {
   if (open < 1) [x, y] = [lerp(X, x, open), lerp(Y, y, open)];
@@ -601,9 +605,9 @@ export function openZip({ grid, face, band, on, trim, main, steps, open, fine, f
       return at(side * (k ? width[k] : tooth ? -.0007 : .0011), length * v, k < 2 ? tooth ? .0071 : .0057 : .004);
     }, (u, v) => u < .3 ? shade(metal, phase(v) > 0 ? 1.06 : .6) : trim, { metalness: u => u < .3 ? .78 : 0 });
     // The edge turns in to a facing.
-    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], [.012, -.0036], [.040, -.0030]];
-    grid(4, steps(length), (u, v) => at(side * back[Math.round(4 * u)][0], length * v, back[Math.round(4 * u)][1]),
-      u => u < .6 ? trim : shade(main, .7), { under: true });
+    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], ...facing], last = back.length - 1;
+    grid(last, steps(length), (u, v) => at(side * back[Math.round(last * u)][0], length * v, back[Math.round(last * u)][1]),
+      u => u * last < 2.5 ? trim : shade(main, .7), { under: true });
     if (!inner || open < 1) return;
     grid(6, 5, (u, v) => {
       const span = .0105 + .0035 * MathUtils.smoothstep(v, .4, .94);
@@ -623,7 +627,7 @@ export function openButtons({ grid, face, on, steps, sy, figure, options }, edge
     return face(hand * (x - edge), lerp(low, top, v), h);
   }, u => dyes[Math.round(u * (outline.length - 1))]);
   const inside = shade(dye, .7), rim = shade(dye, .85);
-  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.026, -.0034], [.040, -.003]], [dye, rim, inside, inside, inside, inside]));
+  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], ...facing], [dye, rim, ...Array(1 + facing.length).fill(inside)]));
   on(-hand, () => run([[-.0015, .0012], [.010, .0024], [.5 * reach + .004, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [.5 * reach, -.0015], [-.0015, -.0016]], [dye, dye, dye, dye, rim, inside, inside, inside]));
 }
 
