@@ -46,7 +46,7 @@ test('an open coat stays parted over the lap, and the shirt under it lies there'
 test('the vents of an open coat part on the floor, and no cloth spans them', { skip }, async () => {
   const file = await loadHuman(join(bases, 'male_base.glb'));
   for (const id of ['field_jacket', 'peacoat']) {
-    const human = assembleHuman(file, { wardrobe: ['henley', 'chinos', { id, open: true }, 'derby'] }), coat = human.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear' && mesh.userData.contact === false), faces = coat.geometry.index.array;
+    const human = assembleHuman(file, { level: 'live', wardrobe: ['henley', 'chinos', { id, open: true }, 'derby'] }), coat = human.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear' && mesh.userData.contact === false), faces = coat.geometry.index.array;
     const long = (points, i, j) => Math.hypot(...[0, 1, 2].map(e => points[3 * i + e] - points[3 * j + e]));
     human.setPose({ surfaceY: 0 });
     human.root.updateMatrixWorld(true);
@@ -65,5 +65,6 @@ test('the vents of an open coat part on the floor, and no cloth spans them', { s
       own.dispose();
       human.setPose({ surfaceY: 0 });
     }
+    human.dispose();
   }
 });
