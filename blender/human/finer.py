@@ -18,9 +18,6 @@ import numpy as np
 SEAM = 520, 7267
 # The middle of the lower lip on the same line, and the next line outside it.
 LOWER, BORDER = 523, (474, 7229)
-# A line of edges round the left eye just outside the margin of the lids, the next one
-# outside it, and which edges of it are long: those of the upper and of the lower lid.
-MARGIN, COVER, LIDS = (11466, 11465), (6786, 6787), (-2, -1, 0, 1, 2, 3, 4, 11, 12, 13, 14, 15, 16)
 # Two lines round the left nostril: its rim, and the last one before the closed end.
 RIM, WALL = (7094, 7093), (7114, 7113)
 # The cheek along the fold of a smile, from the wing of the nose to below the corner of the mouth.
@@ -28,7 +25,7 @@ FOLD = (11685, 6978, 6960, 11753, 11760, 11683, 11750, 11690, 11684, 11934, 1192
         11758, 11769, 11828, 11757, 11770, 11818, 11756, 11777, 11822, 10367, 11776, 11826)
 
 
-PATCHES = 'lips', 'lids', 'cheeks', 'nose'
+PATCHES = 'lips', 'cheeks', 'nose'
 YOUNG = 'lips',     # what children and the baby get
 
 
@@ -261,15 +258,6 @@ def lips(skin):
 
     skin.split(columns(skin, beside(LOWER, range(4)), BORDER, 13, 5))
     skin.split(columns(skin, beside(LOWER, range(4))+beside(SEAM[0], range(4)), BORDER, 9, 4))
-
-
-def lids(skin):
-    """Twice the columns on both lids, from the fold over the margin into the pocket behind."""
-    marked = []
-    for margin, cover in zip(both(skin, MARGIN), both(skin, COVER)):
-        line = skin.loop(*margin)
-        marked += columns(skin, [(line[k], line[(k+1) % len(line)]) for k in LIDS], cover, 7, 6)
-    skin.split(marked, alike=True)
 
 
 def cheeks(skin):
