@@ -22,8 +22,8 @@ import { loadMeshopt, loadSharp, shrink } from '../src/pack/images.mjs';
 import { check, run } from '../src/pack/index.mjs';
 import { compare, compareImages, decodersFor } from '../src/pack/prove.mjs';
 import { metaOf, planOf } from '../src/pack/select.mjs';
-import { pack } from '../src/pack/write.mjs';
-import { container } from '../src/export/store.mjs';
+import { pack, readAccessor } from '../src/pack/write.mjs';
+import { container, store } from '../src/export/store.mjs';
 import { baseFile } from './support/base-file.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -222,6 +222,16 @@ test('the command ends with the code of what went wrong', async t => {
   assert.equal(status, 0, text);
   assert.equal(JSON.parse(text).targets[0].files[0].base, 'female');
   says(call('pack', '--check'), 1, /No people\.manifest\.json/);
+});
+
+// The raised arms of an adult base are stored this way. Their points were read from the start of the file.
+test('targets that list only the points that move are read from their place in the file', () => {
+  const out = store(), moves = new Float32Array(30);
+  moves.set([1, 2, 3], 12);
+  out.accessor(Float32Array.of(9, 9, 9), 3);
+  const at = out.sparse(moves, 3);
+  assert.ok(out.json.accessors[at].sparse);
+  assert.deepEqual(readAccessor(out.json, Buffer.from(out.finish().bytes), at).array, moves);
 });
 
 const real = process.env.HUMAN_BASES, there = real ? await readdir(real) : [];

@@ -24,7 +24,7 @@ export function readAccessor(json, data, index) {
     else for (let i = 0; i < count; i++) out.set(take(bufferView, byteOffset + i * stride, own), i * own);
   }
   if (sparse) {
-    const Index = arrays.get(sparse.indices.componentType), ids = new Index(take(sparse.indices.bufferView, sparse.indices.byteOffset ?? 0, sparse.count * Index.BYTES_PER_ELEMENT).slice().buffer);
+    const Index = arrays.get(sparse.indices.componentType), ids = new Index(new Uint8Array(take(sparse.indices.bufferView, sparse.indices.byteOffset ?? 0, sparse.count * Index.BYTES_PER_ELEMENT)).buffer);
     ids.forEach((id, i) => out.set(take(sparse.values.bufferView, (sparse.values.byteOffset ?? 0) + i * own, own), id * own));
   }
   return { array: new Type(out.buffer), size };
