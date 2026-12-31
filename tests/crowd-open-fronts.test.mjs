@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, library } from 'parametric-human';
-import { bakePerson, standClip, walkClip } from 'parametric-human/crowd';
+import { bakePerson, crowdLevels, standClip, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { decodeBlocks } from '../src/crowd/atlas.mjs';
@@ -83,13 +83,14 @@ function beside(human, soup, double, back) {
 }
 
 // Fails when the bake takes the way between two fronts for solid, because few
-// lines of sight find it, and leaves out the shirt and trousers behind it.
+// lines of sight find it, and leaves out the shirt and trousers behind it. With a
+// coarser texture than a crowd has, the edge of the coat alone would fill the limit.
 for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['chinos']]]) for (const coat of library.wardrobe.ids().filter(id => library.wardrobe.get(id).options.includes('open'))) {
   test(`the double of a ${family} figure in an open ${coat} shows the clothes between the fronts`, { skip: !existsSync(join(folder ?? '', family + '_base.glb')) }, async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     for (const leg of legs) {
       const human = assembleHuman(base, { hair: 'short', wardrobe: [{ id: 'basic_top', color: '#18a018' }, { id: leg, color: '#18a018' }, { id: coat, color: '#c01818', trim: '#c01818', open: true }, 'derby'], level: 'live' });
-      const clips = { walk: brief(walkClip), stand: brief(standClip) }, person = bakePerson(human, { levels: [{ triangles: 3500, texels: 256, reach: .03, samples: 1 }], clips }), { position, index, joints, weights } = person.levels[0], isCoat = paint(person.levels[0]), holes = [];
+      const clips = { walk: brief(walkClip), stand: brief(standClip) }, person = bakePerson(human, { levels: crowdLevels.slice(0, 1), clips }), { position, index, joints, weights } = person.levels[0], isCoat = paint(person.levels[0]), holes = [];
       for (const [name, make] of Object.entries(clips)) for (let f = 0, clip = make(human); f < clip.frames; f++) {
         const t = clip.duration * f / clip.frames, { origin, drift } = person.clips[name].place;
         clip.pose(human, t);
@@ -98,7 +99,7 @@ for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['
       }
       human.dispose();
       const { hole, turn, name } = holes.reduce((a, b) => (b.hole > a.hole ? b : a));
-      assert.ok(hole < 8, `${hole.toFixed(0)} cm² missing over the ${leg}, ${turn} degrees from the front in the ${name} clip`);
+      assert.ok(hole < 6, `${hole.toFixed(0)} cm² missing over the ${leg}, ${turn} degrees from the front in the ${name} clip`);
     }
   });
 }

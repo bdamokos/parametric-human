@@ -580,10 +580,10 @@ function limbsOf({ parts, points }, cut, { bones }) {
     });
   }
   // The same clothes under another set of joint blends.
-  function* pose(joints, raise, flex) {
+  function* pose(joints, raise, flex, lean) {
     const out = new Float64Array(points.length);
     for (const { mesh, ids, at } of parts) {
-      const shape = lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh);
+      const shape = lapShapes.get(mesh)?.(raise, flex, joints, lean) ?? cut.get(mesh);
       yield;
       posePoints(mesh, ids, joints, out, at, shape);
       yield;
@@ -1646,6 +1646,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
     return Float32Array.from(ids, i => share(y[3 * i + 1] - belt, behind - y[3 * i + 2]));
   });
   const taken = lapWeights((high, back) => lapShare(high, back, coated ? 1 : undefined));
+  // Who slouches lies on the hem at the back. No slack is pushed out behind them.
+  const rear = lapWeights((_, back) => coated ? 0 : smoothstep(back, 0, .06)), slouch = () => smoothstep(matrices[12 * carriers[0] + 7], .7, .88);
   // Over crossed legs the hem lies further up, on the thigh and not in the crease.
   const [slack, higher] = [0, .1].map(up => lapWeights((high, back) => Math.max(lapTaut(high, back), coated ? 0 : lapTucked(high - up))));
   // A deep forward bend traps the buttoned front in the crease above
@@ -1679,7 +1681,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
         laid = true;
         palette.read();
         mount(matrices);
-        const taut = skirt ? 0 : drawn();
+        const taut = skirt ? 0 : drawn(), under = skirt ? 0 : slouch();
         const room = tuck && 1 - squats(), folds = tuck && .85 * smoothstep(taut, .5, 1);
         for (const [m, { mesh, ids }] of parts.entries()) {
           yield;
@@ -1690,7 +1692,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
             for (let v = 0, q = 0; v < ids.length; v++) {
               if (rides[first + v]) { q += 3; continue; }
               const give = fold ? Math.max(held[m][v], fold * lerp(tuck[m][v], wide[m][v], beside)) : skirt ? 0 : held[m][v];
-              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * give));
+              const i = 3 * ids[v], w = (shares[1] + (shares[0] - shares[1]) * aside[first + v]) * (skirt ? 1 : taken[m][v] * (1 - taut * give) * (1 - under * rear[m][v]));
               for (const end = q + 3; q < end; q++) { p[i + q % 3] += w * a[q]; n[i + q % 3] += w * b[q]; }
             }
           }

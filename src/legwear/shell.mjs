@@ -43,10 +43,10 @@ export function bandCover(meshes, height) {
 }
 
 // How far the elastic of a stocking raises the skin above it, and presses it in below its edge.
+export const reliefOf = depth => .00155 * hump(depth, .007, .013) - .00165 * hump(depth, -.005, .012);
 function reliefAt(p, leg, outer) {
-  const depth = p.y - leg.top;
-  if (Math.abs(depth) > .027 || outer[leg.side]?.(p, leg.centre)) return 0;
-  return .00155 * hump(depth, .007, .013) - .00165 * hump(depth, -.005, .012);
+  const depth = leg.level(p) - leg.top;
+  return Math.abs(depth) > .027 || outer[leg.side]?.(p, leg.centre) ? 0 : reliefOf(depth);
 }
 
 function clothGeometry(points, normals, triangles, body, legs, pattern, outer, shown, tucked, hasNails) {
@@ -61,7 +61,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
   function vertex(a, b, y, leg) {
     const key = a === b ? a : a + '/' + b + '/' + y;
     if (made.has(key)) return made.get(key);
-    const t = a === b ? 0 : (y - points[3 * a + 1]) / (points[3 * b + 1] - points[3 * a + 1]);
+    const t = a === b ? 0 : (y - leg.level(p.fromArray(points, 3 * a))) / (leg.level(q.fromArray(points, 3 * b)) - leg.level(p));
     p.fromArray(points, 3 * a).lerp(q.fromArray(points, 3 * b), t);
     n.fromArray(normals, 3 * a);
     // A stitch that leans out of a fold stands further off.
@@ -71,9 +71,9 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
     q.copy(knee).lerp(toward, MathUtils.clamp((p.y - knee.y) / (toward.y - knee.y), 0, 1));
     const trunk = smoothstep(p.y, hip.y - .045, hip.y + .025);
     radial.push(p.x - lerp(q.x, 0, trunk), p.z - q.z);
-    const depth = leg.top - p.y, width = pattern.band;
+    const high = leg.level(p), depth = leg.top - high, width = pattern.band;
     const weltWeight = Math.max(width ? 1 - smoothstep(depth, width - .001, width + .002) : 0,
-      pattern.footless ? .72 * (1 - smoothstep(p.y - leg.hem, .007, .019)) : 0);
+      pattern.footless ? .72 * (1 - smoothstep(high - leg.hem, .007, .019)) : 0);
     // A rolled selvage catches a narrow strip of light along the elastic.
     const roll = width && !outer[leg.side]?.(p, leg.centre)
       ? .00075 * hump(depth, .0015, .004) + .00035 * hump(depth, width - .001, .0025) : 0;
@@ -124,11 +124,11 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
   let covered = false;
   for (let k = 0; k < triangles.length; k += 3) {
     const a = triangles[k], b = triangles[k + 1], c = triangles[k + 2];
-    const heights = [points[3 * a + 1], points[3 * b + 1], points[3 * c + 1]];
-    const low = Math.min(...heights), high = Math.max(...heights);
     const leg = legs[points[3 * a] + points[3 * b] + points[3 * c] >= 0 ? 0 : 1];
+    const heights = [a, b, c].map(i => leg.level(p.fromArray(points, 3 * i)));
+    const low = Math.min(...heights), high = Math.max(...heights);
     if (low >= leg.top || high <= leg.hem || onArm(a) || onArm(b) || onArm(c)) continue;
-    if (!shown(a, b, c, high < leg.ankle.y + .072)) { covered = true; continue; }
+    if (!shown(a, b, c, high < leg.ankle.y + .072, low)) { covered = true; continue; }
     const ids = [a, b, c];
     for (let j = 1; j < leg.rows.length; j++) {
       const from = leg.rows[j - 1], to = leg.rows[j];
@@ -182,6 +182,9 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, s
   } };
 }
 
+// How far down from the waist a skirt is sewn to the hips.
+const YOKE = .12;
+
 // How far the skin at the edge of what clothes cover is drawn in under them.
 function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
   if (!fullPosition || fullPosition === position) return null;
@@ -204,10 +207,11 @@ function drawIn(tucked, fitted, normals, hem) {
   }
 }
 
-export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, under }) {
+export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, balls, under }) {
   const { geometry } = body, fitted = fittedPositions(body);
-  // Skirts stand off the legs, and show more of them on a seat and on the floor.
-  const clad = under !== undefined || bottoms.some(({ userData }) => !userData.hangs);
+  // Skirts stand off the legs, and show more of them on a seat and on the floor. Only their yoke lies on the hips,
+  // where nobody ever looks in.
+  const clad = under !== undefined || bottoms.some(({ userData }) => !userData.hangs), yoke = bottoms.length && !clad ? legs[0].waist - YOKE : Infinity;
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
   const weld = new Map(), ids = new Uint32Array(fitted.length / 3), normals = new Float32Array(fitted.length);
@@ -220,15 +224,15 @@ export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent
   const n = new Vector3();
   for (const i of weld.values()) n.fromArray(normals, 3 * i).normalize().toArray(normals, 3 * i);
   const outer = legs.map(({ top }) => pattern.compress ? bandCover(bottoms, top) : null);
-  const bare = shod || clad ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
+  const bare = shod || clad || bottoms.length ? new Set(Array.from({ length: geometry.index.count / 3 }, (_, k) => {
     const face = geometry.index.array.subarray(3 * k, 3 * k + 3);
     return Array.from(face, i => ids[i]).join('/');
   })) : null;
   // Clothes leave out the skin that nobody sees under them, and may lie a little inside it there. The knit of
   // legwear ends with the skin, or it would come through them.
-  const shown = (a, b, c, low) => !(low ? shod : clad) || bare.has(a + '/' + b + '/' + c) || Math.min(fitted[3 * a + 1], fitted[3 * b + 1], fitted[3 * c + 1]) < under + behindHem && !low;
+  const shown = (a, b, c, low, high) => !(low ? shod : clad || high > yoke) || bare.has(a + '/' + b + '/' + c) || Math.min(fitted[3 * a + 1], fitted[3 * b + 1], fitted[3 * c + 1]) < under + behindHem && !low;
   const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
-  const ways = bent ? leanInFold(fitted, normals, faces, geometry.attributes, { bent, hip: hip.y, reach: .5 * (hip.y - knee.y) }) : normals;
+  const ways = leanInFold(fitted, normals, faces, geometry.attributes, { bent, balls, hip: pattern.top ? Infinity : hip.y, reach: .5 * (hip.y - knee.y) });
   const tucked = clad && tuckOf(geometry, ids);
   if (tucked && under) drawIn(tucked, fitted, normals, under);
   const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, tucked, hasNails);
@@ -245,7 +249,7 @@ export function compressBand(body, { fitted, normals, ids, outer }, legs) {
   let moved, turned;
   for (let i = 0; i < position.count; i++) {
     p.fromArray(fitted, 3 * i);
-    const leg = legs[p.x >= 0 ? 0 : 1], depth = p.y - leg.top, lift = reliefAt(p, leg, outer);
+    const leg = legs[p.x >= 0 ? 0 : 1], depth = leg.level(p) - leg.top, lift = reliefAt(p, leg, outer);
     if (!lift || onArm(i)) continue;
     moved ??= new Float32Array(plain(position));
     turned ??= new Float32Array(plain(normal));

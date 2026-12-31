@@ -24,7 +24,8 @@ export function planCycling(options) {
   if (cadence < 10 || cadence > 150 || speed < 0 || lean < 20 || lean > 44 ||
       crankLength < .15 * L || crankLength > .225 * L || gripWidth < .48 * L || gripWidth > .8 * L)
     throw RangeError('Invalid cadence, speed, lean, crank length or grip spacing');
-  const soles = pair(side => forefoot(rig[side]));
+  // The shoe stands a little outside the middle, clear of the crank.
+  const soles = pair(side => forefoot(rig[side]).add(new Vector3(-.009 * sign(side), 0, 0)));
   // Leave knee flexion at the bottom of the stroke. Set the saddle back
   // behind the axle by about the distance from the ankle to the ball.
   const height = Math.min(...sides.map(s => .975 * (rig[s].a + rig[s].b) - soles[s].y)) - crankLength;

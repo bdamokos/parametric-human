@@ -483,7 +483,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     return { gravity, weight: magnitude / EARTH_GRAVITY, ahead: [0, -Math.cos(degToRad(raise)), Math.sin(degToRad(raise))] };
   }
   function* overKnee(at) {
-    const [raise, flex, lean, one, yaw] = at, set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex);
+    const [raise, flex, lean, one, yaw] = at, set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad });
     yield;
@@ -499,7 +499,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (raise === knots.raise[0]) return {};
     // What lies on top comes first.
     if (over) yield* over.ready(withHeading([raise, flex, lean], yaw));
-    const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex);
+    const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
     const worn = twice && skirt && (yield* skirt().along(at));

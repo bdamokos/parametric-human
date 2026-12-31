@@ -6,7 +6,7 @@ import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
-import { armTest, includePatterns } from './patterns.mjs';
+import { armShare, armTest, includePatterns } from './patterns.mjs';
 import { coatDrag, sleevePadding } from './sleeve-pattern.mjs';
 import { styling } from './styling-hooks.mjs';
 import { upper } from './upper.mjs';
@@ -70,7 +70,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
     structured: padding > 0 || ['hopsack', 'melton', 'leather'].includes(spec.weave),
     shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
       const { position, normal } = geometry.attributes, p = new Vector3(), n = new Vector3();
-      const onArm = padding && armTest(figure, { geometry });
+      const share = padding && armShare(figure, { geometry });
       const fill = padding && sleevePadding(figure, geometry, spec);
       const axis = worldPoint(figure.bones.lowerarm_l).sub(shoulder).normalize();
       for (let i = 0; i < position.count; i++) {
@@ -92,7 +92,10 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
           const inside = dx * axis.y - dy * axis.x;
           const cap = 1 - smoothstep(dx * axis.x + dy * axis.y, .145, .22);
           fullness *= 1 - cap * smoothstep(inside, -.018, .020) * smoothstep(dx, -.085, -.030);
-          if (onArm(i)) fullness *= (1 - smoothstep(inside, -.012, .032)) * fill(i, p, n);
+          // The batting of the arm begins with it. All at once it would leave a ledge
+          // across the front of the shoulder.
+          const arm = smoothstep(share(i), 0, 1);
+          fullness *= (1 - arm * smoothstep(inside, -.012, .032)) * fill(i, p, n, arm);
         }
         p.addScaledVector(n, fullness * smoothstep(inset[i], .005, .042));
         position.setXYZ(i, p.x, p.y, p.z);

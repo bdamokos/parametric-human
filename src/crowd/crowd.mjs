@@ -10,14 +10,15 @@ import { decodeBlocks } from './atlas.mjs';
 import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
+import { drawsFigures, edit, plainFill } from '../shared/shader-edit.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;
 
+// `crowdMember`: start of the joints, texture layer, share of pixels (above 0 when nearer).
 const head = /* glsl */`
 uniform highp sampler2D crowdJoints, crowdMembers;
 varying vec2 vCrowd;
-// Start of the joints, texture layer, share of pixels (above 0 when nearer).
 vec4 crowdMember;
 mat4 crowdJoint(float j) {
   int at = int(crowdMember.x) + 3 * int(j);
@@ -49,7 +50,7 @@ if (crowdPart <= 0.) discard;
 function patch(material, uniforms, { shadow, fades } = {}) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    const swap = (stage, chunk, text) => { shader[stage] = shader[stage].replace(`#include <${chunk}>`, text); };
+    const swap = (stage, chunk, text) => { shader[stage] = '' + edit('the crowd', shader[stage]).replace(`#include <${chunk}>`, text); };
     swap('vertexShader', 'batching_pars_vertex', `#include <batching_pars_vertex>\nattribute vec4 crowdIndex;\nattribute vec4 crowdWeight;\nattribute vec4 crowdSurface;\nattribute vec2 crowdUv;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;\n${head}`);
     swap('vertexShader', 'batching_vertex', `#include <batching_vertex>\n${skin}`);
     swap('vertexShader', 'skinnormal_vertex', 'objectNormal = normalize(mat3(crowdSkin) * objectNormal);');
@@ -61,15 +62,16 @@ function patch(material, uniforms, { shadow, fades } = {}) {
       swap('fragmentShader', 'clipping_planes_fragment', `#include <clipping_planes_fragment>\n${fade}`);
       swap('fragmentShader', 'opaque_fragment', '#include <opaque_fragment>\ngl_FragColor.a = crowdPart;');
     }
+    shader.fragmentShader = plainFill(shader.fragmentShader);
     swap('fragmentShader', 'map_pars_fragment', 'uniform mediump sampler2DArray crowdColor;\nuniform mediump sampler2DArray crowdBump;\nvarying vec2 vCrowd;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;');
     swap('fragmentShader', 'map_fragment', 'diffuseColor.rgb *= texture(crowdColor, vec3(vCrowdUv, vCrowd.x)).rgb;');
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = vCrowdSurface.x;');
     swap('fragmentShader', 'metalnessmap_fragment', 'float metalnessFactor = vCrowdSurface.y;');
     swap('fragmentShader', 'lights_physical_fragment', '#include <lights_physical_fragment>\nmaterial.specularColorBlended *= mix(vCrowdSurface.z, 1., metalnessFactor);\nmaterial.specularF90 *= mix(vCrowdSurface.z, 1., metalnessFactor);');
+    // A stride pulls loose cloth round further than its joints turn. No
+    // normal leans more than 45 degrees from the face that is drawn.
     swap('fragmentShader', 'normal_fragment_maps', /* glsl */`
       vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
-      // A stride pulls loose cloth round further than its joints turn. No
-      // normal leans more than 45 degrees from the face that is drawn.
       vec3 face = normalize(cross(dx, dy));
       float upright = dot(normal, face);
       if (upright < .7) normal = normalize(normalize(normal - upright * face) + face);
@@ -262,6 +264,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   {
     const [{ mesh }] = batches, draw = mesh.onBeforeRender.bind(mesh);
     mesh.onBeforeRender = (renderer, scene, camera, ...rest) => {
+      drawsFigures(renderer);
       stage = { renderer, scene, camera, target: renderer.getRenderTarget() };
       draw(renderer, scene, camera, ...rest);
     };

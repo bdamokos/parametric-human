@@ -145,8 +145,9 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
   });
 
   // The net of a seated coat once took the nearest edge in the gap. One row then changed
-  // sides, sewed both fronts together at the waist, and the coat hung shut over the lap.
-  if (outfit.endsWith('open')) test(`${name} ${outfit}: the fronts part over a lap at least as far as they do standing`, async () => {
+  // sides, sewed both fronts together at the waist, and the coat hung shut over the lap. A
+  // short jacket ends above the lap and never did.
+  if (/^(peacoat|cardigan).*open$/.test(outfit)) test(`${name} ${outfit}: the fronts part over a lap at least as far as they do standing`, async () => {
     const figure = await dressed(), p = new Vector3(), hip = new Vector3();
     const gap = pose => {
       figure.setPose(pose);

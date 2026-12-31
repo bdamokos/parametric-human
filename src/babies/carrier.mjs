@@ -6,10 +6,12 @@ import { addGrain } from '../props/aid-grain.mjs';
 import { DETAIL, builder, dress, outline, smoothNormals } from '../props/parts.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
-import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, into, keepPose, limb, near, outOf, posed, putDown, gaps, surfaceOf } from './body.mjs';
+import { V, at, bothSides, chestFrame, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, into, keepPose, limb, near, outOf, posed, putDown, gaps, surfaceOf } from './body.mjs';
 import { basis, bent, bringIn, carryBaby, clothedPoints, layHand, measure, reachRound, surface, touch } from './hold.mjs';
 
 export const CARRIER_STYLES = Object.freeze(['structured', 'wrap']);
+// On the back everything is planned in the frame of a chest that looks behind.
+const PLACES = { front: undefined, back: { turn: 180 } };
 const HANDS = ['free', 'support', 'left', 'right'], parts = ['fabric', 'lining', 'webbing', 'plastic'], { clamp, smoothstep, lerp } = MathUtils;
 // Crown of the baby below the chin, the panel off the clothes of both, straps
 // and belt off those of the adult, and the way the head turns.
@@ -27,16 +29,18 @@ function chinOf(adult, chest) {
   return points.length ? points.reduce((low, p) => p.y < low.y ? p : low) : joint;
 }
 
-// Fits a baby to the front of an adult once, in the pose that the adult stands
+// Fits a baby to the front or the back of an adult once, in the pose that the adult stands
 // in. Both keep their pose. Hands are 'free', or 'left', 'right' or both
 // ('support') rest on the back of the baby.
 export function planBabySling(adult, baby, options = {}) {
   checkFigure(adult, false);
   checkFigure(baby, true);
-  expectNames(options, ['style', 'hands', 'colors', 'level', 'seed'], 'the options of planBabySling');
-  const { style = 'structured', hands = 'free', colors = {}, level = 'live', seed = 0 } = options;
+  expectNames(options, ['style', 'place', 'hands', 'colors', 'level', 'seed'], 'the options of planBabySling');
+  const { style = 'structured', place = 'front', hands = 'free', colors = {}, level = 'live', seed = 0 } = options;
   if (!CARRIER_STYLES.includes(style)) throw new RangeError('Unknown style ' + style + '. Expected ' + CARRIER_STYLES.join(', '));
-  checkHands(hands);
+  if (!Object.hasOwn(PLACES, place)) throw new RangeError('Unknown place ' + place + '. Expected ' + Object.keys(PLACES).join(', '));
+  const seat = PLACES[place];
+  checkHands(hands, seat);
   if (!Object.hasOwn(DETAIL, level)) throw new RangeError('Unknown level ' + level + '. Expected ' + Object.keys(DETAIL).join(', '));
   expectNames(colors, parts, 'the colours of a carrier');
   for (const [part, value] of Object.entries(colors)) if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected the colour of ' + part + ' as #rrggbb');
@@ -50,8 +54,8 @@ export function planBabySling(adult, baby, options = {}) {
     // The thighs open as far as the adult is wide, from 50 degrees each. The
     // trunk leans the way that brings it and the cheek closest.
     for (const splay of [50, 57, 64, 71]) for (const tip of [-2, 3, 8]) {
-      const kit = measure(adult, baby, 'left', posture(splay, turned), cloud), { chest, own, pose, points } = kit, a = tip * deg;
-      chin ??= chinOf(adult, chest);
+      const kit = measure(adult, baby, 'left', posture(splay, turned), cloud, seat), { chest, own, pose, points } = kit, a = tip * deg;
+      chin ??= chinOf(adult, chestFrame(adult));
       const facing = basis(V(0, Math.cos(a), -Math.sin(a)), V(0, -Math.sin(a), -Math.cos(a))), up = V(0, 1, 0).applyQuaternion(chest.quaternion);
       const crown = pose(own(facing)).reduce((most, p, i) => points[i].kind === 'head' ? Math.max(most, p.dot(up)) : most, -Infinity);
       const placed = bringIn(kit, facing, V(0, chin.y - KISS - crown, 0)), belly = into(chest, placed.position).z, depth = belly + .5 * into(chest, at(baby.bones.neck_01).add(placed.position)).z;
@@ -59,8 +63,9 @@ export function planBabySling(adult, baby, options = {}) {
       if (!best || cost < best.cost) best = { cost, kit, placed, splay };
     }
     const { kit, placed, splay } = best, { body, read, chest, entry, points, shoulder } = kit, frame = { position: placed.position, quaternion: placed.quaternion };
-    const close = gaps(body, read, placed.list), plan = { style, hands, colors: { ...colors }, level, seed, splay, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) },
+    const close = gaps(body, read, placed.list), plan = { style, seat, hands, colors: { ...colors }, level, seed, splay, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) },
       near: close.slice(0, 140).map(({ index }) => points[index]), clearance: close[0].gap };
+    if (seat) return plan;
     const cloth = panelOf(adult, baby, plan);
     putDown(baby, entry, placed.position, placed.quaternion);
     // Hands lie on the cloth, and on the baby where there is none.
@@ -97,7 +102,8 @@ function panelOf(adult, baby, plan) {
   return list;
 }
 
-function checkHands(hands) {
+function checkHands(hands, seat) {
+  if (seat && hands !== 'free') throw new RangeError('Hands do not reach a baby on the back. Expected free');
   if (!HANDS.includes(hands)) throw new RangeError('Unknown hands ' + hands + '. Expected ' + HANDS.join(', '));
 }
 
@@ -267,7 +273,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   };
   const vary = channel => drift(0, plan.seed, channel, 0), places = [], keep = list => { places.push(...list, null); return list; };
 
-  const shoulder = { 1: joint(adult, 'upperarm_l'), '-1': joint(adult, 'upperarm_r') }, pelvis = joint(adult, 'pelvis'), hip = joint(baby, 'pelvis'), nape = joint(baby, 'neck_01');
+  const shoulder = { 1: joint(adult, plan.seat ? 'upperarm_r' : 'upperarm_l'), '-1': joint(adult, plan.seat ? 'upperarm_l' : 'upperarm_r') }, pelvis = joint(adult, 'pelvis'), hip = joint(baby, 'pelvis'), nape = joint(baby, 'neck_01');
   const bottom = posed(cloudOf(baby, .02, kind => kind === 'trunk')).map(p => into(chest, p).y).reduce((a, c) => Math.min(a, c));
 
   // Belt: tight round whatever is worn at the waist.
@@ -569,7 +575,7 @@ function hang(geometry, places, number) {
 export function wearCarrier(adult, baby, plan) {
   checkFigure(adult, false);
   checkFigure(baby, true);
-  if (!plan?.high) throw new TypeError('Expected a plan from planBabySling');
+  if (!plan?.splay) throw new TypeError('Expected a plan from planBabySling');
   const back = keepPose(baby);
   let group;
   try {
@@ -600,12 +606,12 @@ export function wearCarrier(adult, baby, plan) {
 export function evaluateBabySling(adult, baby, plan, t = 0, options = {}) {
   checkTime(t);
   expectNames(options, ['hands'], 'the options of evaluateBabySling');
-  if (!plan?.high) throw new TypeError('Expected a plan from planBabySling');
+  if (!plan?.splay) throw new TypeError('Expected a plan from planBabySling');
   const { hands = plan.hands } = options;
-  checkHands(hands);
+  checkHands(hands, plan.seat);
   const carried = carryBaby(adult, baby, plan, t, true), { chest, position, quaternion, clearance } = carried;
   moveAnchor(adult, plan, carried);
-  const targets = { free: null, support: plan.both, left: { left: plan.high.left }, right: { right: plan.high.right } }[hands];
+  const targets = hands === 'free' ? null : hands === 'support' ? plan.both : { [hands]: plan.high[hands] };
   const reached = targets ? reachRound(adult, { position, quaternion }, chest, targets) : {};
   adult.root.updateMatrixWorld(true);
   return { baby: { position: position.clone(), quaternion: quaternion.clone() }, hands: reached, clearance };

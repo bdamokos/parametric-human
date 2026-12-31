@@ -14,8 +14,10 @@ import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
 import { cultural, registerCultural } from 'parametric-human/wardrobe/cultural';
 import { planLounging } from '../src/solvers/lounging.mjs';
+import { enableSeatedFolds } from '../src/wardrobe/seated-folds.mjs';
 import { crossingTest, eachFace } from './support/clearance.mjs';
 import { cover } from './support/cover.mjs';
+import { eye } from './support/eye.mjs';
 import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -180,4 +182,23 @@ test('the new pieces take the colours of the recipe', () => {
     const { color: dye } = human.lod[0].find(m => m.material.name.startsWith(name)).geometry.attributes;
     assert.ok(dye.getX(0) > .4 && dye.getY(0) < .1, name);
   }
+});
+
+// The loose cloth under the raised hip is drawn down to the seat. The tunic did not know of it, and a pale spot came out at its side.
+test('a tunic keeps loose trousers in at the hip that crossed legs raise', on, async () => {
+  enableSeatedFolds();
+  const step = .004, figure = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { level: 'live', wardrobe: ['kurta', 'shalwar'] }), motion = createGarmentMotion(figure);
+  const of = name => figure.lod[0].filter(mesh => [mesh.material].flat().some(material => material.name === name)), tops = of('Garment_top'), bottoms = of('Garment_bottom');
+  const cut = new Map(bottoms.map(mesh => [mesh, mesh.geometry.attributes.position.array.slice()])), { skeleton, bones } = figure, hip = skeleton.boneInverses[skeleton.bones.indexOf(bones.thigh_l)].clone().invert().elements[13];
+  for (const [cross, side] of [['left', 1], ['right', -1]]) {
+    figure.setPose(planSitting(figure, { seed: 4, seat: .45, legs: 'knee_over_knee', cross, hands: 'thighs' }).pose);
+    motion.reset();
+    motion.settle();
+    figure.root.updateMatrixWorld(true);
+    const seen = [...eye([...tops, ...bottoms], [side, .05, 0], { step }).values()].filter(({ mesh, id, outer }) => outer && cut.get(mesh)?.[3 * id + 1] > hip - .08);
+    const spot = Math.round(seen.length * step ** 2 * 1e6);
+    assert.ok(spot <= 100, `${cross} leg on top: ${spot} mm2 of trousers through the tunic at the hip`);
+  }
+  motion.dispose();
+  figure.dispose();
 });

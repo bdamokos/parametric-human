@@ -1,19 +1,22 @@
 // MIT code · CC0 1.0 procedural geometry.
 import {
   CatmullRomCurve3, CircleGeometry, CylinderGeometry, Group, Matrix4, SphereGeometry, TorusGeometry,
-  TubeGeometry, Vector3,
+  Quaternion, TubeGeometry, Vector3,
 } from 'three';
 
 const { PI, sin, cos } = Math;
+const X = new Vector3(1, 0, 0), turn = new Quaternion();
 
 // A rigid finding rides a soft panel. Resolve the local tangent every
 // frame so the fitting follows the strap as it slides free.
-function fitting({ root }, panel, name) {
+function fitting({ root, built }, panel, name) {
   const part = new Group();
   part.name = name;
   root.add(part);
   const x = new Vector3(), y = new Vector3(), n = new Vector3(), tmp = new Vector3(), basis = new Matrix4();
+  const bent = bend => part.quaternion.premultiply(turn.setFromAxisAngle(X, -bend.on(part.position)));
   function place(u, v, lift) {
+    built.add(bent);
     panel.at(part.position, u, v, lift, n);
     panel.at(x, Math.min(1, u + .008), v);
     x.sub(panel.at(tmp, Math.max(0, u - .008), v)).projectOnPlane(n).normalize();

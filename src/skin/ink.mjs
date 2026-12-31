@@ -8,6 +8,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, Vector3, Vector4 } from 'three';
 import { expectOptions } from '../shared/options.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 import { smooth } from './chart.mjs';
 import { drawing, inkColour, strokes } from './ink-draw.mjs';
 import { ageing, around, blur, clearing, flakes, soreness } from './ink-wear.mjs';
@@ -243,14 +244,13 @@ export function inkShader(shader, { skinInk, skinInkParts, skinOver }) {
   // Marks and ink of one person share an array.
   const own = shader.uniforms.skinParts?.value.length ?? 0, map = own ? 'skinOwn' : 'skinInk';
   Object.assign(shader.uniforms, { [map]: skinInk, skinInkParts, skinOver });
-  const swap = (chunk, text) => {
-    if (!shader.fragmentShader.includes(chunk)) throw new Error('The ink does not fit this skin shader: ' + chunk);
-    shader.fragmentShader = shader.fragmentShader.replace(chunk, () => text);
-  };
+  const swap = (chunk, text) => shader.fragmentShader = '' + edit('ink', shader.fragmentShader).replace(chunk, () => text);
+  // `best`: Pictures overlap. The one whose edge is farthest away has ink all around this place.
+  // Where the skin turns away a pixel sees a long, thin strip of the map, at any angle to it. Graphics chips differ in how they filter that, so the
+  // strip is read in steps along its length.
   swap('void main() {', `#define SKIN_INK ${skinInkParts.value.length}
 ${own ? '' : 'uniform sampler2DArray skinInk; '}uniform vec4 skinInkParts[SKIN_INK]; uniform vec3 skinOver;
 vec4 readInk(vec2 at, vec2 gx, vec2 gy) {
-  // Pictures overlap. The one whose edge is farthest away has ink all around this place.
   int best = -1; float most = 0.0;
   for (int i = 0; i < SKIN_INK; i++) {
     vec4 part = skinInkParts[i];
@@ -260,8 +260,6 @@ vec4 readInk(vec2 at, vec2 gx, vec2 gy) {
   }
   if (best < 0) return vec4(0.0);
   vec4 part = skinInkParts[best];
-  // Where the skin turns away a pixel sees a long, thin strip of the map, at any angle to it.
-  // Graphics chips differ in how they filter that, so the strip is read in steps along its length.
   float a = gx.x * gx.x + gy.x * gy.x, b = gx.x * gx.y + gy.x * gy.y, c = gx.y * gx.y + gy.y * gy.y, m = 0.5 * (a + c), d = length(vec2(0.5 * (a - c), b));
   vec2 way = a > c ? vec2(m + d - c, b) : vec2(b, m + d - a);
   way = dot(way, way) > 0.0 ? normalize(way) : vec2(1.0, 0.0);
