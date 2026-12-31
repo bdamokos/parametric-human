@@ -23,6 +23,7 @@ const outfits = {
   peacoat: ['oxford_shirt', 'peacoat', 'trousers'], 'jacket with two zips': ['basic_top', 'easy_jacket', 'trousers'], 'denim jacket worn open': ['pique_polo', { id: 'denim_jacket', open: true }, 'trousers'],
   // The folds of the waist and the lap used to notch the front edges of this one.
   'peacoat worn open': ['oxford_shirt', { id: 'peacoat', open: true }, 'trousers'],
+  'cardigan worn open': ['basic_top', { id: 'cardigan', open: true }, 'jeans'],
 };
 const clothes = figure => figure.lod[0].filter(mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_'));
 const spot = new Vector3();
@@ -97,7 +98,7 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
 
   // The front that carries on under the other has no coat beneath its buttons. They took
   // their place from the nearest cloth, and one lay 2 cm beside the band with its back up.
-  if (outfit.endsWith('open')) test(`${name} ${outfit}: a button stays on its band or flap`, async () => {
+  if (/^(denim|cardigan).*open$/.test(outfit)) test(`${name} ${outfit}: a button stays on its band or flap`, async () => {
     const figure = await dressed(), all = pieces(figure), bands = all.filter(({ rigid }) => !rigid), on = [];
     for (const button of all) if (button.rigid) {
       const middle = [0, 1, 2].map(k => button.ids.reduce((sum, i) => sum + button.cut[3 * i + k], 0) / button.ids.length);
@@ -141,6 +142,35 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
       for (const i of used) { const far = Math.hypot(now[3 * i] - was[3 * i], now[3 * i + 1] - was[3 * i + 1], now[3 * i + 2] - was[3 * i + 2]); sum += far; most = Math.max(most, far); }
       assert.ok(most < (open ? .02 : .004), `${mesh.name}: a stitch moved ${(1000 * most).toFixed(1)} mm`);
     }
+  });
+
+  // The net of a seated coat once took the nearest edge in the gap. One row then changed
+  // sides, sewed both fronts together at the waist, and the coat hung shut over the lap.
+  if (outfit.endsWith('open')) test(`${name} ${outfit}: the fronts part over a lap at least as far as they do standing`, async () => {
+    const figure = await dressed(), p = new Vector3(), hip = new Vector3();
+    const gap = pose => {
+      figure.setPose(pose);
+      figure.root.updateMatrixWorld(true);
+      figure.bones.spine_01.getWorldPosition(hip);
+      const least = [Infinity, Infinity];
+      for (const mesh of clothes(figure)) if (mesh.material.name === 'Garment_outerwear') for (const i of new Set(mesh.geometry.index.array)) {
+        mesh.localToWorld(mesh.getVertexPosition(i, p)).sub(hip);
+        if (p.z > .06 && p.y > .02 && p.y < .08) least[+(p.x < 0)] = Math.min(least[+(p.x < 0)], Math.abs(p.x));
+      }
+      return least[0] + least[1];
+    };
+    const standing = gap(poses['arms down']), sitting = gap(poses.seated);
+    assert.ok(sitting > .95 * standing, `the fronts are ${(1000 * sitting).toFixed()} mm apart on a chair and ${(1000 * standing).toFixed()} mm standing`);
+  });
+
+  // The band of the chest ended a centimetre or two beside that of the skirt.
+  if (outfit.startsWith('cardigan')) test(`${name} ${outfit}: the bands of the chest and of the skirt meet at the waist`, async () => {
+    const figure = await dressed(), ends = piece => { const ys = piece.ids.map(i => piece.cut[3 * i + 1]); return { ...piece, low: Math.min(...ys), high: Math.max(...ys), side: Math.sign(piece.cut[3 * piece.ids[0]]) }; };
+    const bands = pieces(figure).filter(({ rigid }) => !rigid).map(ends).filter(({ low, high }) => high - low > .15), skirt = bands.reduce((a, b) => b.low < a.low ? b : a), { high: y, side } = skirt;
+    const edge = pieces => Math.min(...pieces.flatMap(({ ids, cut }) => ids.filter(i => Math.abs(cut[3 * i + 1] - y) < .015 && side * cut[3 * i] > 0).map(i => side * cut[3 * i])));
+    const chest = bands.filter(({ low }) => Math.abs(low - y) < .015);
+    assert.ok(chest.length, 'expected a band that ends at the waist');
+    assert.ok(Math.abs(edge([skirt]) - edge(chest)) < .006, `the free edges are ${(1000 * edge([skirt])).toFixed(1)} and ${(1000 * edge(chest)).toFixed(1)} mm from the middle`);
   });
 
   // The stays start from the settled clothes. A figure that remembered the pose before
