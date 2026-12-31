@@ -69,10 +69,11 @@ export function* nailEdges(body, seats) {
     if (!own.has(index)) own.set(index, []);
     own.get(index).push({ ...nail, outside: outline(nail.bed) });
   }
-  return ({ position, normal, skinIndex, skinWeight }) => (...ends) => {
-    let nails;
-    for (const i of ends) for (let k = 0; k < 4 && !nails; k++) if (skinWeight.getComponent(i, k) > .5) nails = own.get(skinIndex.getComponent(i, k));
-    return !!nails?.some(({ bed, unit, toHand, outside }) => {
+  return ({ position, normal, skinIndex, skinWeight }) => {
+    const joints = plain(skinIndex), weights = plain(skinWeight), step = skinIndex.itemSize;
+    const nailsOf = i => { for (let k = step * i; k < step * i + 4; k++) if (weights[k] > .5) return own.get(joints[k]); };
+    return (i, j) => !!(nailsOf(i) ?? nailsOf(j))?.some(({ bed, unit, toHand, outside }) => {
+      const ends = [i, j];
       ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
       const long = p[0].distanceTo(p[1]);
       if (bed.round) {
