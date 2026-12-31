@@ -19,7 +19,7 @@ const down = ([x, z], { ground, ...more } = {}) => {
 };
 const show = (plan, t) => { evaluateGetUp(skeleton, plan, t); human.root.updateMatrixWorld(true); return places(human); };
 const falls = { ahead: down([0, 800]), back: down([100, -900]), left: down([700, 0]), right: down([-750, 200]), uphill: down([0, -900], { ground: (x, z) => slope * z }) };
-const plans = Object.fromEntries(Object.entries(falls).map(([name, from]) => [name, planGetUp({ skeleton, from })]));
+const plans = Object.fromEntries(Object.entries(falls).map(([name, from]) => [name, planGetUp({ skeleton, from, way: 'knees' })]));
 
 // The faults: a hand that whips round or goes through the floor, a thigh that turns over in one frame, and a hand, a knee or a foot that carries the body and slides.
 test('whoever has fallen gets up from every side without a jump, and keeps hands, knee and foot where they are put', () => {
