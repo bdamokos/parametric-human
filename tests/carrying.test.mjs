@@ -246,6 +246,9 @@ if (folder) for (const sex of ['female', 'male']) for (const [accessory, load] o
   }
   const moves = Math.max(...places) - Math.min(...places);
   assert.ok(moves < .045, `the bag moves by ${moves} m from side to side`);
+  // The bag makes way for the arms in the walk. An arm that gave way to where it hangs at rest swung less than half as far.
+  const usual = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, carrying: carriedLoad(load, { always: true }) }).bearing.left.swing, { swing } = plan.walk.bearing.left;
+  assert.ok(swing > .8 * usual, `the arm keeps ${(100 * swing / usual).toFixed()} % of its swing`);
   human.dispose();
 });
 
