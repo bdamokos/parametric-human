@@ -10,6 +10,7 @@ import { draw, keyOf } from '../shared/seeded.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { floorGravity, resolveGravity } from './gravity.mjs';
+import { lend } from './loan.mjs';
 import { carryArm, rigFor, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
 import { evaluateBalanceRecovery, lost } from './recovery.mjs';
@@ -66,8 +67,8 @@ const RUB = { shoe: .5, cloth: .45, hand: .5 };
 export function planFall(options) {
   expectOptions(options, ['skeleton', 'fall', 'seed'], 'option for a fall');
   const { skeleton, fall, seed = 0 } = options, before = lost.get(fall);
-  if (!before) throw new TypeError('Expected fall, the one of an error that planBalanceRecovery() raised');
   adultParents(skeleton.bones[0], 'Falling');
+  if (!before) throw new TypeError('Expected fall, the one of an error that planBalanceRecovery() raised');
   const kept = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   try {
     const until = before(), rig = rigFor(skeleton), from = beginning(skeleton, until), parts = build(skeleton, rig, until, from);
@@ -266,6 +267,7 @@ export function sampleFall(plan, t) {
 /** Poses the skeleton at time t: the walk, the steps that don't save it, the fall, and how it lies from then on. */
 export function evaluateFall(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
+  adultParents(skeleton.bones[0], 'Falling');
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
   if (t <= plan.from) return { ...evaluateBalanceRecovery(skeleton, plan.until, t), falls: false, lies: false };
@@ -288,7 +290,9 @@ export function evaluateFall(skeleton, plan, t) {
     solveHandChain(skeleton, side, { position: at('hand').at, quaternion: turned, elbowPole: at('fore').at, elbowFixed: true, grasp: 'flat_palm' }, { spine: false });
     // The hands open on the way down. One that lies with the palm up closes a little again.
     const open = Math.min(1 - free, 1 - smooth((t - plan.rest) / .6) * (1 - smooth((down + .2) / .4)));
-    bones.forEach((b, i) => { const much = /^(clavicle|scapula|upperarm|lowerarm|hand)/.test(b.name) ? first : open; if (much < 1) b.quaternion.copy(was[i].slerp(b.quaternion, much)); });
+    bones.forEach((b, i) => { const much = /^(clavicle|scapula|upperarm|lowerarm|hand)/.test(b.name) ? first : open; if (much < 1) b.quaternion.copy(was[i].clone().slerp(b.quaternion, much)); });
+    // The next pose gets back what the walk leaves alone, such as the fingers.
+    lend(skeleton, bones, was);
   }
   rig.pelvis.b.updateWorldMatrix(true, true);
   return { ...sampleFall(plan, t), pelvis: pelvis.at };

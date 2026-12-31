@@ -43,6 +43,7 @@
     "./solvers/hand-holding": "./src/solvers/hand-holding.mjs",
     "./solvers/recovery": "./src/solvers/recovery.mjs",
     "./solvers/obstacles": "./src/solvers/obstacles.mjs",
+    "./solvers/fall": "./src/solvers/fall.mjs",
     "./solvers/encounters": "./src/solvers/encounters.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
     "./solvers/terrain": "./src/solvers/terrain.mjs",

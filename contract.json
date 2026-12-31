@@ -1210,6 +1210,11 @@
     "./solvers/obstacles": [
       "readObstacles"
     ],
+    "./solvers/fall": [
+      "planFall",
+      "sampleFall",
+      "evaluateFall"
+    ],
     "./sunburn": [
       "sunburn",
       "readSunburn",
@@ -1730,6 +1735,11 @@
     ],
     "./solvers/obstacles": [
       "readObstacles"
+    ],
+    "./solvers/fall": [
+      "planFall",
+      "sampleFall",
+      "evaluateFall"
     ],
     "./solvers/speech": [
       "planSpeech",

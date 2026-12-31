@@ -1,6 +1,6 @@
 # Trips, slips, shoves and waits
 
-Somebody who walks, runs or stands catches a toe, slides on a wet floor or is shoved from any side, and gets the balance back. The next feet land where they can hold the body, a hand goes to the wall or the rail beside it, the trunk swings against the fall, the arms fly out and come back in, and the walk goes on. A shove that nobody could catch is told as a fall. Somebody who has to wait on the way, at a kerb or behind other people, puts the feet side by side, stands, and sets off again. The movement lies over a [walk](walking.md), on the level, a slope or stairs, or over a [run](walking.md#running-on-the-level), and is a function of time, so you can seek to any frame.
+Somebody who walks, runs or stands catches a toe, slides on a wet floor or is shoved from any side, and gets the balance back. The next feet land where they can hold the body, a hand goes to the wall or the rail beside it, the trunk swings against the fall, the arms fly out and come back in, and the walk goes on. A shove that nobody could catch ends in a [fall](#falls). Somebody who has to wait on the way, at a kerb or behind other people, puts the feet side by side, stands, and sets off again. The movement lies over a [walk](walking.md), on the level, a slope or stairs, or over a [run](walking.md#running-on-the-level), and is a function of time, so you can seek to any frame.
 
 ```js
 import { planFootsteps } from 'parametric-human/solvers';
@@ -72,10 +72,30 @@ Somebody who falls towards a wall or a table puts a hand on it, or both when it 
 
 What nobody could catch raises a `RangeError` with `fall`: `{ at, event, place, velocity }`, the second at which the balance is lost, the index of the event, and where the body is then and how fast it goes, both `{ x, z }`. A heel that slips over the edge of a stair is such a fall. An error without `fall` means that the plan can't be made as asked: an event too close to the end of the walk, for example.
 
+`planFall` goes on from there and shows it. The steps that don't save the walker come first. Then the knees give, the hands go to the floor, the body comes down and lies still:
+
 ```js
-try { plan = planBalanceRecovery({ skeleton, route, events }); }
-catch (error) { if (!error.fall) throw error; showFall(error.fall); } // your own fall, or a cut
+import { planBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { evaluateFall, planFall } from 'parametric-human/solvers/fall';
+
+let down;
+try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.3, force: { x: 0, z: -900 } }] }); }
+catch (error) {
+  if (!error.fall) throw error;
+  down = planFall({ skeleton, fall: error.fall });
+}
+
+function drawFall(seconds) { // the walk, the shove and the fall
+  evaluateFall(skeleton, down, seconds);
+  helpers();
+}
 ```
+
+- `seed` gives other small differences between two people who fall alike.
+- `plan.from`, `plan.rest` and `plan.duration`: the seconds at which the body starts to go down, at which it has landed, and at which nothing moves any more.
+- `plan.touches`: what comes to the floor, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
+
+`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too. A fall doesn't know the `obstacles` of the recovery, so leave a body's length free of walls and furniture around `fall.place`, and it lets nothing go that the hands carry. Nobody gets up again.
 
 ## The plan
 
@@ -122,7 +142,8 @@ function show(seconds) {
    The fingers spread and the wrists bend back. As soon as the feet have the body again the arms sink back into the swing of the walk, which takes about a second.
 12. **Body.** A foot on the floor keeps its place. Only the shoe on a slippery floor slides. The hips come down so that both legs reach the floor, and further after a slip or a push from the front, the heel behind comes up before the ankle bends too far, and the head bows to look for the floor, least after a push in the back.
 13. **Waiting.** The walk slows down a little for the last step. The other foot comes beside the one in front in half a second, and the body comes to rest over both. In a wait of more than a second the weight then goes over to one leg and every few seconds to the other: the hips move by up to 5% of the leg, their free side drops by up to 6° and that knee bends, and the shoulders tilt back a little. The eyes look to one side or the other about every 3.6 seconds, and the head goes after them. A second before the end the weight is between the feet again. The person sets off with the foot whose turn it is, and is on the route again when that foot lands.
+14. **Falls.** Beyond a lean of 0.36 of the height, or when a foot would have to go at more than 10 m/s, nothing holds the body any more. From there it is 18 solid parts with their share of the mass, joints that bend no further than those of people, and muscles of limited strength, reckoned 1440 times a second with [extended position based dynamics](https://doi.org/10.1111/cgf.14105). The muscles do what people do: they bend hips and knees on the way down, which takes speed out of the fall ([Robinovitch and others 2004](https://doi.org/10.1016/j.jbiomech.2003.12.015)), and bring both hands to the floor at about the moment at which the hips land ([Hsiao and Robinovitch 1998](https://doi.org/10.1016/s0021-9290(97)00114-0)). The elbows give as the hands take the weight. Backwards the body sits down and draws the chin to the chest. Limbs that carry nothing go slack.
 
 A person of average build who walks catches a trip and a slip at any moment of a step, and a shove of a quarter of a second at any moment up to 200 N, from any side. Beyond that the moment decides. Of 64 shoves from eight sides, 59 are caught at 300 N and 53 at 400 N. Those from the side are the hardest.
 
-Planning takes 0.3 to 2 s, longest for a hard shove or several frights, so plan before the scene plays or in a worker. A frame takes 0.5 to 1.5 ms more than the walk alone, on one core of a small desktop computer. It costs nothing in a scene that doesn't import it, and walls and rails have an import of their own.
+Planning takes 0.3 to 2 s, longest for a hard shove or several frights, so plan before the scene plays or in a worker. A frame takes 0.5 to 1.5 ms more than the walk alone, on one core of a small desktop computer. A fall takes another second or so to plan. It all costs nothing in a scene that doesn't import it, and walls, rails and falls have imports of their own.
