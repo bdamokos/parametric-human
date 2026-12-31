@@ -77,10 +77,10 @@ test('a worker lets a skirt fall to the last digit as the page does', async t =>
   let sent;
   t.after(() => { netCrew.ask = ask; human.dispose(); });
   netCrew.ask = function* (data) { sent = structuredClone(data); return null; };
-  createClothOver(human, { seat: SEAT }).dispose();
+  createClothOver(human, { seat: { ...SEAT, back: true } }).dispose();
   const text = await readFile(new URL('../src/shared/cloth-net.mjs', import.meta.url), 'utf8'), from = text.indexOf('function netWork('), job = crewOf(text.slice(from, text.indexOf('\n}\n', from) + 2)).send(sent);
   await job.settled;
-  const { body: { rods, skins, seat }, nets: list, track } = sent, body = bodyOf(rods, seatBox(seat)), nets = [];
+  const { body: { rods, skins, seat }, nets: list, track } = sent, body = bodyOf(rods, solidsOf(seat)), nets = [];
   for (const { rod, count } of skins) body.skins.push({ rod: body.rods[rod], count, spots: new Float32Array(2 * count) });
   for (const { data, below } of list) nets.push(netOf(data, body, below.map(k => nets[k])));
   const run = fall(body, nets, track);
