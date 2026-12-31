@@ -185,7 +185,9 @@ function compile(shader) {
     // The shade was measured on the hair as it was cut. A lock that slides by a
     // finger's width lays bare the one below, which would show as a dark patch.
     // So `hairGone` fades the shade to the tone of the hair on top as a lock
-    // leaves its place. A tail or braid moves as one and keeps its shade.
+    // leaves its place, and turns its normal away from the head. On the way there a
+    // normal that pointed inwards gets short, and the pixel takes the side that shows.
+    // A tail or braid moves as one and keeps its shade.
     Object.assign(shader.uniforms, motion);
     shader.uniforms.hairShade = { value: shadeOf(light) };
     shader.vertexShader = 'uniform float hairShade;\n' + motionShader + shader.vertexShader
@@ -200,6 +202,8 @@ function compile(shader) {
         transformed = hairMoved( transformed, hairMiddle );
         #ifdef USE_SKINNING
           float hairGone = hairLoose * smoothstep( .006, .03, distance( hairSkull * modelMatrix * vec4( transformed, 1.0 ), bindMatrix * vec4( position, 1.0 ) ) );
+          vec4 hairOut = modelMatrix * vec4( transformed, 1.0 ) - vec4( hairHead, 1.0 );
+          vNormal = mix( vNormal, normalize( ( viewMatrix * vec4( hairOut.x, 0.0, hairOut.z, 0.0 ) ).xyz ), hairGone * ( 1.0 - vOpen ) );
           float hairBare = mix( vOpen, max( vOpen, .5 ), hairGone );
           vColor.rgb *= mix( hairShade, 1.0, hairBare ) / mix( hairShade, 1.0, vOpen );
           vOpen = hairBare;
@@ -220,14 +224,13 @@ function compile(shader) {
       float hairOpen, hairTone;
       ${strandLight}`)
     // Smooth coverage goes to the samples of the pixel. Without multisampling
-    // the plain cut-out applies.
+    // the plain cut-out applies. At the edge only the core of a strand is solid.
     .replace('#include <alphatest_fragment>', `
       #ifdef USE_ALPHATEST
         #ifdef HAIR_EDGE
           diffuseColor.a *= mix( ${EDGE}, 1.0, ${flow ? 'vRooted.z' : '0.0'} );
           if ( diffuseColor.a < .02 ) discard;
         #elif defined( ALPHA_TO_COVERAGE )
-          // At the edge only the core of a strand is solid. The rest is blended.
           ${flow ? 'diffuseColor.a = mix( diffuseColor.a, smoothstep( .55, .95, diffuseColor.a ), vRooted.z );' : ''}
           diffuseColor.a = saturate( diffuseColor.a * 1.45 - .02 );
           if ( diffuseColor.a < .03 ) discard;
@@ -236,18 +239,18 @@ function compile(shader) {
         #endif
       #endif${flow && parted ? parting : ''}`)
     // The normals describe the shape of the groom, so that both faces of a
-    // strand card shade alike.
+    // strand card shade alike. Hair that shows its inside, such as a tip that hangs
+    // lower than the lock over it, lies in the same light as that lock. That comes
+    // from the side, not from the floor. Hairs that start at the edge lie on the
+    // skin, not on other hair. A card dips into its lock and out of it at its ends.
+    // Their slant must not catch a light that the lock does not.
     .replace('#include <normal_fragment_begin>', `
-      vec3 normal = normalize( vNormal );
-      // Hair that shows its inside, such as a tip that hangs lower than the
-      // lock over it, lies in the same light as that lock. That comes from the
-      // side, not from the floor.
       vec3 hairView = normalize( vViewPosition ), hairUp = viewMatrix[ 1 ].xyz;
+      vec3 normal = normalize( vNormal + max( 0.0, 1.0 - length( vNormal ) ) * hairView );
       float hairInside = - min( 0.0, dot( normal, hairView ) );
       normal += 1.7 * hairInside * hairView;
       normal = normalize( normal - smoothstep( .0, .3, hairInside ) * min( 0.0, dot( normal, hairUp ) ) * hairUp );
       vec3 nonPerturbedNormal = normal;
-      // Hairs that start at the edge lie on the skin, not on other hair.
       hairOpen = vOpen${flow ? ' * ( 1.0 - .7 * vRooted.x )' : ''};
       hairTone = .7;
       hairStrand = normalize( vStrand );
@@ -256,8 +259,6 @@ function compile(shader) {
       vec3 bent = course.xyz * 2.0 - 1.0, side = normalize( cross( normal, hairStrand ) + 1e-5 );
       hairStrand = normalize( hairStrand * bent.y + side * bent.x + cross( hairStrand, side ) * bent.z );
       hairTone = sampledDiffuseColor.g;
-      // A card dips into its lock and out of it at its ends. Their slant must
-      // not catch a light that the lock does not.
       hairOpen *= ( .55 + .6 * course.a ) * ( .3 + .7 * smoothstep( .0, .14, vMapUv.y ) ) * ( 1.0 - .55 * smoothstep( .84, .98, vMapUv.y ) );` : ''}`)
     .replace('#include <lights_fragment_begin>', `float hairFilter = .5 * sqrt( luminance( diffuse ) );
       ${filtered}`)

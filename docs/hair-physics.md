@@ -43,7 +43,7 @@ Every strand card goes as a whole with the two chains that run nearest to it. Ne
 
 **Hair on the head** lags behind a sudden movement on two damped springs, one for a shift and one for a turn. The further a strand stands from the scalp, the more it sways, so an afro bounces and a buzz cut keeps still. A hat holds the hair above its rim to the head, and the lengths below it swing.
 
-**Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. The solid backing is drawn up to 6 mm behind its place, so it stays under the cards where they turn over each other. A lock that slides aside lays bare the one below it. The shade that was measured there on the styled hair therefore fades to the tone of the hair on top as soon as a lock leaves its place by a finger's width. A tail or braid moves as one and keeps its shade. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
+**Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. The solid backing is drawn up to 6 mm behind its place, so it stays under the cards where they turn over each other. A lock that slides aside lays bare the one below it. The shade that was measured there on the styled hair therefore fades to the tone of the hair on top as soon as a lock leaves its place by a finger's width, and the lock is lit from the side that then shows. A tail or braid moves as one and keeps its shade. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
 
 ## The surface
 
