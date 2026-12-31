@@ -4,6 +4,8 @@
 
 Everyday life:
 
+- The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
+- Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
 - [Solvers in a row](docs/motion-chain.md): `planChain` joins walking, sitting down, taking an object, getting up and walking on, on the same planted feet and with the object still in the hand. Tasks that want the same hand are settled by priority, a later start, the other hand, a step or a refusal with its reason (`parametric-human/solvers/chain`).
 - Adults [open packets](docs/packets.md) with both hands, tear a stubborn corner with their teeth or peel a lid off a cup. The wrapper moves with the grips (`planPacketOpening`, `createPacketProp`).
 - Adults [unfold a napkin](docs/napkins.md) over their lap, wipe their mouth or hands, pull a tissue from a box, blow or wipe their nose and dab beneath an eye.
