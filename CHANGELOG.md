@@ -4,10 +4,9 @@
 
 Bodies and faces:
 
-- Adults round their lips into an oval for "oo", "o" and "w", and the fold of a laugh fades out round the mouth.
-- The fold of a laugh fades out round the mouth of an adult.
+- Adults round their lips into a low oval for "oo" and "w" and a larger one for "o", and the lips stay shut beside it. The fold of a laugh fades out round the mouth.
 - A shoulder [keeps its flesh](docs/shoulder.md) when the arm of an adult rises overhead: a round cap, no hollow, and sleeves that follow. Recipes and poses need no change.
-- In speech the edges of the upper teeth show in *f* and *v*, and the mouth opens less for "ee". The teeth show as a row in *s*, *z*, *sh*, *t* and *d*, also next to "oo" and "o", and lips and corners move no faster than those of people. "Oo", "w" and "oh" open the lips like a lens instead of a round hole.
+- In speech the edges of the two upper front teeth show in *f* and *v*, and the mouth opens less for "ee". The teeth show as a row in *s*, *z*, *sh*, *t* and *d*, also next to "oo" and "o", and lips and corners move no faster than those of people.
 - A blink stays shut a little longer and ends softly, after half a second in all. Contentment takes 1.5 s to reach the face in place of 2.1 s.
 - Nostrils lead up into the nose on both sides of a thin septum, and a septum ring goes through it.
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
