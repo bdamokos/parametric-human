@@ -164,8 +164,8 @@ function close(skin, wish, wanted, lead, via, press) {
   // Fingers that close first find the thumb beside the palm. It then comes
   // round in front of them.
   const last = lead && !lead.includes('thumb');
-  const place = (values, spot) => Object.entries(spot).forEach(([name, value]) => { values[model.find['thumb.' + name].index] = value * DEG; });
-  place(open, last ? { abduct: -8, flex: -24, roll: 0, mcp: 0, ip: 0 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
+  const place = (values, spot) => values.set(anglesOf(model, { thumb: spot }, values));
+  place(open, last ? { abduct: -8, flex: -24, roll: 0, mcp: 0, ip: 0 } : { abduct: 20, flex: -12, roll: 0, mcp: 0, ip: 0 });
   // A shape with crossed fingers says where they start from.
   if (via) open.set(anglesOf(model, via, open));
   const values = Float64Array.from(open), groups = lead ? [first, DIGITS.filter(d => !first.includes(d))] : [DIGITS];
@@ -180,7 +180,7 @@ function close(skin, wish, wanted, lead, via, press) {
     for (const a of angles) if (!g && !group.includes(a.digit)) to[a.index] = open[a.index];
     if (g && last) {
       const above = Float64Array.from(wish);
-      place(above, { abduct: 42, flex: -16, mcp: 0, ip: 0 });
+      place(above, { abduct: 20, flex: -16, mcp: 0, ip: 0 });
       go(Float64Array.from(values), above, 8);
     }
     go(Float64Array.from(values), to, 14);

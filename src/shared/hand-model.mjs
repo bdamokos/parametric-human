@@ -3,6 +3,7 @@
 // towards the thumb. A knuckle flexes first and carries the spread with it, so
 // spread still moves a bent finger sideways. Everything here works in the frame of the hand joint.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { shareRoll } from './saddle.mjs';
 
 const DEG = Math.PI / 180;
 export const FINGERS = ['index', 'middle', 'ring', 'pinky'];
@@ -11,13 +12,10 @@ export const DIGITS = ['thumb', ...FINGERS];
 // Active range of healthy adults in degrees. docs/hands.md lists the sources.
 const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
 export const HAND_LIMITS = {
-  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 80], mcp: [-8, 60], ip: [-15, 82] },
+  thumb: { abduct: [-32, 20], flex: [-24, 40], roll: [-12, 80], mcp: [-8, 60], ip: [-15, 82] },
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };
-// The thumb turns about its own length at two joints: at its base up to this
-// angle, and by whatever is left at its knuckle.
-export const BASE_ROLL = 55 * DEG;
 const axes = { spread: 'z', mcp: 'x', pip: 'x', dip: 'x', cup: 'x', abduct: 'z', flex: 'x', roll: 'y', ip: 'x' };
 const layout = {
   thumb: [['thumb_01', ['abduct', 'flex', 'roll']], ['thumb_02', ['mcp']], ['thumb_03', ['ip']]],
@@ -59,6 +57,7 @@ function build(skeleton, s) {
     return bind[name] = { p, q: q.normalize(), bone: bones[name + '_' + s], index: i };
   }
   const hinges = [], angles = [], digits = {};
+  let saddle;
   for (const digit of DIGITS) for (const [name] of layout[digit]) read(name);
   const palm = {};
   if (bind.middle_01 && bind.index_01 && bind.pinky_01) {
@@ -115,18 +114,23 @@ function build(skeleton, s) {
         hinge.controls.push(entry);
         angles.push(entry);
       }
-      // What moves this joint, for slopes: its own angles, and the rest of the roll.
+      // What moves this joint, for slopes: its own angles, and at the root and
+      // knuckle of the thumb the roll that they share.
       hinge.turns = [...hinge.controls];
-      if (name === 'thumb_02') {
-        const roll = angles.find(a => a.digit === 'thumb' && a.control === 'roll');
-        hinge.turns.push(hinge.roll = { index: roll.index, sense: roll.sense, line: new Vector3() });
-      } else if (name === 'thumb_01') hinge.turns = hinge.controls.map(c => c.control === 'roll' ? { index: c.index, line: c.base = new Vector3() } : c);
+      if (name === 'thumb_01') {
+        saddle = { controls: hinge.controls, share: {}, sense: hinge.controls[2].sense };
+        hinge.turns = saddle.root = hinge.controls.map(({ index }) => ({ index, line: new Vector3() }));
+      } else if (name === 'thumb_02') {
+        saddle.knuckle = saddle.controls.map(({ index }) => ({ index, line: new Vector3() }));
+        hinge.turns.push(...saddle.knuckle);
+      }
       parent = hinges.push(hinge) - 1;
       digits[digit].push(hinge);
     }
   }
   const find = Object.fromEntries(angles.map(a => [a.digit + '.' + a.control, a]));
   const scratch = new Quaternion();
+  const shareOf = (values, { controls: [abduct, flex, roll], share } = saddle) => shareRoll(values[abduct.index], values[flex.index], values[roll.index], share);
 
   // Positions and rotations of every joint, and the axis of every angle.
   function solve(values) {
@@ -136,13 +140,18 @@ function build(skeleton, s) {
       for (const c of hinge.controls) {
         c.line.copy(unitAxis[c.axis]).multiplyScalar(c.sense).applyQuaternion(hinge.local);
         if (up) c.line.applyQuaternion(up.q);
-        if (c.base) c.base.copy(c.line).multiplyScalar(values[c.index] > BASE_ROLL ? 0 : 1);
-        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * (c.base ? Math.min(BASE_ROLL, values[c.index]) : values[c.index])));
+        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * (c.control === 'roll' ? shareOf(values).base : values[c.index])));
       }
-      if (hinge.roll) {
-        const { index, sense, line } = hinge.roll, more = values[index] - BASE_ROLL;
-        line.copy(Y).multiplyScalar(more > 0 ? sense : 0).applyQuaternion(hinge.local).applyQuaternion(up.q);
-        if (more > 0) hinge.local.multiply(scratch.setFromAxisAngle(Y, sense * more));
+      if (hinge.turns === saddle?.root) hinge.controls.forEach(({ control, line }, i) => {
+        // `line` of the roll is its axis, and the other angles take it along.
+        const { line: axis } = hinge.controls[2], turn = saddle.root[i].line.copy(axis).multiplyScalar(saddle.share[control]);
+        if (control !== 'roll') turn.add(line);
+      });
+      else if (hinge.name === 'thumb_02') {
+        const { share, sense, controls, knuckle } = saddle;
+        scratch.setFromAxisAngle(Y, sense * (values[controls[2].index] - share.base));
+        controls.forEach(({ control }, i) => knuckle[i].line.copy(Y).multiplyScalar(sense * ((control === 'roll' ? 1 : 0) - share[control])).applyQuaternion(hinge.local).applyQuaternion(up.q));
+        hinge.local.multiply(scratch);
       }
       hinge.local.multiply(hinge.post).normalize();
       hinge.p.copy(hinge.offset);
@@ -180,10 +189,10 @@ function build(skeleton, s) {
         values[controls.flex.index] = flex;
         own.premultiply(turn('z', swing).multiply(turn('x', flex)).invert());
         values[controls.roll.index] = controls.roll.sense * twist(own, 'y');
-      } else if (hinge.roll && values[hinge.roll.index] > BASE_ROLL - 1e-6) {
+      } else if (hinge.name === 'thumb_02') {
         const bent = Math.atan2(y.z, y.y);
         values[hinge.controls[0].index] = bent;
-        values[hinge.roll.index] += Math.max(0, hinge.roll.sense * twist(own.premultiply(turn('x', -bent)), 'y'));
+        values[saddle.controls[2].index] += saddle.sense * twist(own.premultiply(turn('x', -bent)), 'y');
       } else values[hinge.controls[0].index] = twist(own, 'x');
     }
     return values;
@@ -235,15 +244,15 @@ export function syncHelpers(hinges) {
 
 // Point every phalanx along a direction in palm coordinates, given the
 // hand's own `dir` to the fingers and palm `normal`. Each segment carries its
-// axial roll on from the one before it. The thumb turns about its own axis
-// until it bends in the plane of the directions.
+// axial roll on from the one before it. The thumb turns about its own axis,
+// at its root and its knuckle, until it bends in the plane of the directions.
 export function pointDigits(model, { dir, normal }, directions, strength = 1) {
   const cross = (a, b) => new Vector3().crossVectors(a, b), about = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
   const across = cross(dir, normal);
   for (const [i, name] of DIGITS.entries()) {
     const chain = model.digits[name];
     if (!chain) continue;
-    let parent = new Quaternion();
+    let parent = new Quaternion(), rest = 0;
     const links = chain.filter(h => !h.name.endsWith('_metacarpal'));
     const wanted = links.map((_, j) => {
       const [x, y, z] = directions[3 * i + j];
@@ -260,10 +269,13 @@ export function pointDigits(model, { dir, normal }, directions, strength = 1) {
           if (axis.length() > .05) {
             const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
             const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
-            const { low, sense } = model.find['thumb.roll'];
-            inHand.premultiply(about(wanted[0], sense * Math.min(BASE_ROLL, Math.max(low, sense * eased))));
+            const { low, high, sense } = model.find['thumb.roll'], roll = Math.min(high, Math.max(low, sense * eased));
+            const y = Y.clone().applyQuaternion(hinge.pre.clone().invert().multiply(inHand)), lift = model.find['thumb.abduct'].sense * Math.atan2(-y.x, y.y);
+            const { base } = shareRoll(lift, Math.atan2(y.z, Math.hypot(y.x, y.y)), roll);
+            inHand.premultiply(about(wanted[0], sense * base));
+            rest = sense * (roll - base);
           }
-        }
+        } else if (name === 'thumb' && j === 1) inHand.premultiply(about(wanted[1], rest));
         local.copy(parent).invert().multiply(inHand);
       }
       hinge.bone.quaternion.copy(hinge.rest).slerp(local, strength);

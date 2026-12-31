@@ -25,9 +25,25 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 80 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.). Up to 55 the base turns, and the thumb knuckle adds the rest |
+| Thumb base | `abduct` −32 to 20, `flex` −24 to 40, `roll` −12 to 80 | See [The saddle joint](#the-saddle-joint) |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
 | Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
+
+### The saddle joint
+
+The metacarpal of the thumb sits on the trapezium like a rider on a saddle. It bends about one axis in the trapezium and lifts out of the palm about another in its own base. The two stand 124 ± 19° apart, and neither is square to the bone (Crisco et al., 44 people; Hollister et al. found the same pair). So the thumb turns its pad towards the fingers by itself when it lifts and bends, and away from them when it spreads. [`saddle.mjs`](../src/shared/saddle.mjs) holds the axes and a short formula that stays within 5° of them.
+
+You set where the metacarpal points with `abduct` and `flex` and how far the pad faces the fingers in all with `roll`. The base takes the turn that comes with its direction and up to 30° more, because the joint is loose, and the thumb knuckle takes the rest. Both turn together all the way:
+
+| Thumb | Base turns by | Knuckle turns by |
+| --- | --- | --- |
+| Beside a flat hand, `roll` −8 | −8° | 0° |
+| Half way round, `roll` 40 | 30° | 10° |
+| Pad on the index finger, `roll` 80 | 35° | 45° |
+
+From a flat hand to a pinch the base turns by 44°. A review gives 40 to 50° (*BioMed Research International*). The knuckle turns some 10° further than the 34° that Hamann et al. measured. The pads would not face each other without it: on both bases the metacarpal is 36 mm long, about 10 mm shorter than in life.
+
+A metacarpal comes 48° out of the palm at most (de Kraker et al.). As modelled it stands at 34°, and `abduct` and `flex` take it to 53 to 56° in a pinch, and no shape of the library goes further. The axes lie up to 9 mm apart and the bone slides by up to 3 mm. The figure turns the bone about one point and leaves that out.
 
 ## Proportions
 
@@ -106,7 +122,7 @@ The folds follow the joints, whether a pose, a handshape, a grip or your own cod
 
 The end of every finger is one round surface: the smooth form nearest to the skin of the base, as long as the finger was, with the nail set into it. From `body: 'round'` up its edges are 1 to 3 mm long. Solvers measure touch on the same surface at every level, so two pads that meet also meet in the picture.
 
-When the thumb comes out of the palm, the whole ball of the thumb and the skin down to the wrist follow in a long curve. The skin there stretches by less than half and the web stays open, from a spread hand to a thumb on the little finger. The side of the index finger that faces the thumb bends in a wide curve, so it stays closed and full in a fist.
+When the thumb comes out of the palm, the ball of the thumb follows in a long curve. Its skin is tied down at the crease of the wrist and lets go little by little towards the thumb knuckle, so a pinch leaves no shelf over the wrist. The skin there stretches by less than half and the web stays open, from a spread hand to a thumb on the little finger. The side of the index finger that faces the thumb bends in a wide curve, so it stays closed and full in a fist.
 
 From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
 
@@ -243,6 +259,9 @@ A plugin that shapes the skin itself adds a generator function to `figure.reshap
 - J. Jimenez et al. (2016), *Practical Real-Time Strategies for Accurate Indirect Occlusion*, SIGGRAPH course. Coloured light between shaded skin.
 - L. Cao et al. (2021), *Applied Sciences* 11(13), 5857, [doi:10.3390/app11135857](https://doi.org/10.3390/app11135857). Joint centres from computed tomography of 15 men.
 - W. P. Cooney et al. (1981), *J. Bone and Joint Surgery* 63-A(9), 1371–1381. Motion of the thumb base: 53° of flexion, 42° of abduction and 17° of rotation.
+- J. J. Crisco et al. (2015), *J. Hand Surgery Am.* 40(2), 289–296, [doi:10.1016/j.jhsa.2014.10.062](https://doi.org/10.1016/j.jhsa.2014.10.062). The two axes of the thumb base from computed tomography of 44 people, and how far they lie apart.
+- A. Hollister et al. (1992), *J. Orthopaedic Research* 10(3), 454–460, [doi:10.1002/jor.1100100319](https://doi.org/10.1002/jor.1100100319). Two fixed axes of the thumb base that are neither square to each other nor to the bones.
+- M. de Kraker et al. (2009), *J. Hand Surgery Am.* 34(3), 523–530, [doi:10.1016/j.jhsa.2008.10.028](https://doi.org/10.1016/j.jhsa.2008.10.028). How far the thumb comes out of the palm.
 - J. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
 - *BioMed Research International* (2014), 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). Rotation of the thumb base in opposition.
 - K.-S. Lee and M.-C. Jung (2014), *Int. J. Occupational Safety and Ergonomics* 20(1), 91–101, [doi:10.1080/10803548.2014.11077038](https://doi.org/10.1080/10803548.2014.11077038). Resting angles of the fingers.

@@ -1,0 +1,57 @@
+// The root of the thumb, on the synthetic figure.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { HAND_LIMITS, anglesOf, handModel } from '../src/shared/hand-model.mjs';
+import { SADDLE, saddleRoll, saddleTurn, shareRoll } from '../src/shared/saddle.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const DEG = Math.PI / 180, { abduct, flex, roll } = HAND_LIMITS.thumb;
+const sweep = visit => { for (let a = abduct[0]; a <= abduct[1]; a += 4) for (let f = flex[0]; f <= flex[1]; f += 4) for (let r = roll[0]; r <= roll[1]; r += 4) visit(a * DEG, f * DEG, r * DEG); };
+
+// Catches a short formula that no longer says what the two measured axes do.
+test('the thumb turns with its root as the two axes of the saddle joint make it', () => {
+  assert.ok(Math.abs(SADDLE.flexion.angleTo(SADDLE.abduction) / DEG - 124) < 19, 'the axes stand 124 ± 19 degrees apart');
+  let seen = 0;
+  for (let bend = -30; bend <= 32; bend += 3) for (let lift = -28; lift <= 28; lift += 4) {
+    const turn = saddleTurn(bend * DEG, lift * DEG), y = new Vector3(0, 1, 0).applyQuaternion(turn), a = Math.atan2(y.x, y.y), f = Math.atan2(y.z, Math.hypot(y.x, y.y));
+    if (a < abduct[0] * DEG || a > abduct[1] * DEG || f < flex[0] * DEG || f > flex[1] * DEG) continue;
+    const own = saddleTurn(0, 0).setFromAxisAngle(new Vector3(0, 0, 1), -a).multiply(saddleTurn(0, 0).setFromAxisAngle(new Vector3(1, 0, 0), f)).invert().multiply(turn);
+    const off = Math.abs(-2 * Math.atan2(own.y, own.w) - saddleRoll(a, f)) / DEG;
+    assert.ok(off < 5, `bent by ${bend} and lifted by ${lift} the bone turns ${off.toFixed(1)} degrees off`);
+    seen++;
+  }
+  assert.ok(seen > 150);
+});
+
+// Catches a root that is wrung further than a joint goes, and one joint that
+// waits for the other, which shows as a jerk half way into a pinch.
+test('root and knuckle share the turn of the thumb', () => {
+  sweep((a, f, r) => {
+    const { base, roll: give } = shareRoll(a, f, r), next = shareRoll(a, f, r + .02 * DEG);
+    assert.ok(Math.abs(base - saddleRoll(a, f)) < 30 * DEG, 'the loose joint turns no further than 30 degrees past its own way');
+    assert.ok(give > 0 && give <= 1 && Math.abs(next.roll - give) < .002, 'the share changes without a step');
+  });
+  const pinch = shareRoll(18 * DEG, 24 * DEG, 80 * DEG).base, flat = shareRoll(-25 * DEG, -10 * DEG, -10 * DEG).base;
+  assert.ok(pinch - flat > 40 * DEG && pinch - flat < 50 * DEG, `${(pinch - flat) / DEG} from a flat hand to a pinch`);
+});
+
+// Catches slopes that send the solver of the contacts the wrong way.
+test('every angle moves the thumb the way its slope says', () => {
+  const { skeleton } = assembleHuman(syntheticHuman()), step = 1e-6;
+  for (const side of ['left', 'right']) {
+    const model = handModel(skeleton, side), chain = model.digits.thumb, tip = chain[2], mark = new Vector3(.004, .02, .008), at = values => (model.solve(values), mark.clone().applyQuaternion(tip.q).add(tip.p));
+    for (const thumb of [{ abduct: 18, flex: 26, roll: 78, mcp: 12, ip: 20 }, { abduct: -24, flex: -8, roll: 3, mcp: 4, ip: 2 }, { abduct: 2, flex: 36, roll: 40, mcp: 40, ip: 50 }]) {
+      const values = anglesOf(model, { thumb });
+      for (const angle of model.angles.filter(({ digit }) => digit === 'thumb')) {
+        const less = Float64Array.from(values), more = Float64Array.from(values);
+        less[angle.index] -= step;
+        more[angle.index] += step;
+        const real = at(more).sub(at(less)).divideScalar(2 * step), p = at(values), slope = new Vector3();
+        for (const hinge of chain) for (const { index, line } of hinge.turns) if (index === angle.index) slope.add(line.clone().cross(p.clone().sub(hinge.p)));
+        assert.ok(real.distanceTo(slope) < 1e-6, `${side} ${angle.control}: ${real.distanceTo(slope)}`);
+      }
+    }
+  }
+});
