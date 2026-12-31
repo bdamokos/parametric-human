@@ -15,7 +15,7 @@ const ease = u => { u = clamp(u, 0, 1); return u ** 3 * (10 + u * (6 * u - 15));
 // When what is done, in seconds after the wait, for somebody of 35. From the back or a side the body rolls first.
 const TIMES = { over: 1.4, hands: .9, fours: 1.5, step: .95, kneel: .75, push: .65, stand: .95 };
 // Heights over the floor of a joint that lies or stands on it, in metres, and how far the thighs, the hands and the front foot are from the middle.
-const HIGH = { lies: .15, knee: .06, tucked: .15 }, WIDE = { knee: .1, hand: .25, foot: .1 };
+const HIGH = { lies: .15, tucked: .15 }, WIDE = { knee: .1, hand: .25, foot: .1 };
 // How fast a part that was held up comes back to its way, a second.
 const FIRM = 25;
 const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, 'hand_' + s], ['leg_' + s, 'foot_' + s]]);
@@ -60,6 +60,8 @@ function read({ of, joints }) {
     ...Object.fromEntries(['l', 'r'].flatMap(s => [['leg_' + s, limb(['thigh_' + s, 'shin_' + s, 'foot_' + s], turn(q('thigh_' + s), [0, 0, 1]))], ['arm_' + s, limb(['upper_' + s, 'fore_' + s, 'hand_' + s], turn(q('upper_' + s), [0, 0, -1]))]])) };
 }
 
+// An arm gets straight little by little.
+const reaches = (far, long) => long * (far < .94 * long ? Math.max(.3, far / long) : .98 - .04 * Math.exp(-(far / long - .94) / .04));
 // Where every part is when the body lies or stands like that. `ends` takes how ankles, forearms and wrists are bent there.
 function place({ list, of, joints }, arms, now, ends) {
   const joint = Object.fromEntries(joints.map(j => [j.name, j])), out = new Map(), hang = (name, q) => { const { a, at } = joint[name], on = out.get(a.name); out.set(name, { q, p: add(add(on.p, turn(on.q, at[0])), turn(q, at[1]), -1) }); };
@@ -69,7 +71,7 @@ function place({ list, of, joints }, arms, now, ends) {
     const s = side[0], top = name => { const { a, at } = joint[name], on = out.get(a.name); return add(on.p, turn(on.q, at[0])); };
     const leg = now['leg_' + s], arm = now['arm_' + s], { thigh, shin } = reachLeg({ thigh: of.get('thigh_' + s).end, shin: of.get('shin_' + s).end }, add(leg.p, top('thigh_' + s), -1), leg.pole);
     hang('thigh_' + s, thigh); hang('shin_' + s, shin); hang('foot_' + s, leg.bends ? times(shin, leg.bends) : leg.q);
-    const off = add(arm.p, top('upper_' + s), -1), line = unit(off), { a, b } = arms[side], bent = reachArm(arms[side], line, clamp(length(off), .3 * (a + b), .98 * (a + b)), unit(add(arm.pole, line, -dot(arm.pole, line))), arm.q ?? [0, 0, 0, 1]), { twist, wrist } = arm.bends ?? { twist: bent.twist, wrist: times(about(Y, -bent.twist), bent.wrist) }, lower = times(times(bent.arm, bent.bend), about(Y, twist));
+    const off = add(arm.p, top('upper_' + s), -1), line = unit(off), { a, b } = arms[side], bent = reachArm(arms[side], line, reaches(length(off), a + b), unit(add(arm.pole, line, -dot(arm.pole, line))), arm.q ?? [0, 0, 0, 1]), { twist, wrist } = arm.bends ?? { twist: bent.twist, wrist: times(about(Y, -bent.twist), bent.wrist) }, lower = times(times(bent.arm, bent.bend), about(Y, twist));
     hang('upper_' + s, bent.arm); hang('fore_' + s, lower); hang('hand_' + s, times(lower, wrist));
     if (ends) ends['arm_' + s] = { twist, wrist }, ends['leg_' + s] = leg.bends ?? times(inverse(shin), leg.q);
   }
@@ -90,19 +92,20 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   // A place on the floor: so far ahead and to the left of another one, and so high.
   const spot = (p, ahead, left, high) => { const q = add(add(p, f, ahead), l, left); return [q[0], height(q) + high, q[2]]; };
 
-  // How high a joint is over the floor when the part behind it lies there turned like that.
-  const rests = (name, q) => { const { b, at } = body.joints.find(j => j.name === name); return -Math.min(...b.points.map(p => turn(q, add(p, at[1], -1))[1])); };
+  // How high a joint is over the floor when the part behind it lies there turned like that, and a knee when the thigh stands on it.
+  const least = (b, from, q) => -Math.min(...b.points.map(p => turn(q, add(p, from, -1))[1])), rests = (name, q) => { const { b, at } = body.joints.find(j => j.name === name); return least(b, at[1], q); };
+  const knelt = Math.max(...['l', 'r'].flatMap(s => { const { a, at } = body.joints.find(j => j.name === 'shin_' + s); return [least(a, at[0], upright), rests('shin_' + s, sole(90))]; }));
 
   const at = {}; let t = wait;
   at.start = t;
   if (rolls) at.over = t += TIMES.over * slow;
   at.fours = t += TIMES.fours * slow; at.step = t += TIMES.step * slow; at.kneel = t += TIMES.kneel * slow; at.push = t += TIMES.push * slow; at.stand = t += TIMES.stand * slow;
-  const hands = rolls ? at.start + .85 * (at.over - at.start) : at.start + TIMES.hands * slow, reaches = at.over + .62 * (at.fours - at.over), up = a + HIGH.knee;
+  const hands = rolls ? at.start + .85 * (at.over - at.start) : at.start + TIMES.hands * slow, lands = at.over + .62 * (at.fours - at.over), up = a + knelt;
 
   // On the side with hips and knees bent, then over the knees.
   const hip = 75 * degree, over = spot(add(first.hips, d, rolls ? .05 * size : 0), 0, 0, HIGH.lies * size), knees = add(over, d, a * Math.sin(hip));
   const fours = rolls ? spot(knees, -a * Math.cos(hip), 0, up) : spot(first.hips, -.1 * size, 0, up), chestAt = spot(fours, .5 * size, 0, 0);
-  const knee = s => spot(fours, 0, k[s] * WIDE.knee * size, HIGH.knee), kneel = spot(knee(stays), .03 * size, k[lead] * WIDE.knee * size, .985 * a + HIGH.knee);
+  const knee = s => spot(fours, 0, k[s] * WIDE.knee * size, knelt), kneel = spot(knee(stays), .03 * size, k[lead] * WIDE.knee * size, .985 * a + knelt);
 
   // The stand: the front foot stays where it was put.
   const stood = startPos => { const walk = planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }); evaluateLocomotionPose(skeleton, walk, 0); return { walk, startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
@@ -112,9 +115,9 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   const keys = [[0, first], [at.start, first]], add_ = (t, hips, pelvis, chest, head) => keys.push([t, { hips, pelvis, chest, head }]);
   if (rolls) add_(at.over, over, trunk(90, 80 * turns), trunk(84, 72 * turns), trunk(70, 60 * turns));
   else add_(hands, first.hips, first.pelvis, slerp(first.chest, trunk(78), .8), slerp(first.head, trunk(60), .8));
-  add_(at.fours, fours, trunk(82), trunk(76), trunk(58));
-  add_(at.fours + .5 * (at.step - at.fours), spot(fours, -.06 * size, k[stays] * .04 * size, Math.sqrt(a * a - .0036 * size * size) + HIGH.knee), trunk(36, 5 * k[stays]), trunk(52, 10 * k[stays]), trunk(36, 4 * k[stays]));
-  add_(at.step - .1, spot(fours, -.13 * size, k[stays] * .05 * size, Math.sqrt(a * a - .0169 * size * size) + HIGH.knee), trunk(32, 5 * k[stays]), trunk(48, 12 * k[stays]), trunk(28, 4 * k[stays]));
+  for (const t of [at.fours - .05, at.fours + .15]) add_(t, fours, trunk(82), trunk(76), trunk(58));
+  add_(at.fours + .5 * (at.step - at.fours), spot(fours, -.06 * size, k[stays] * .04 * size, Math.sqrt(a * a - .0036 * size * size) + knelt), trunk(36, 5 * k[stays]), trunk(52, 10 * k[stays]), trunk(36, 4 * k[stays]));
+  add_(at.step - .1, spot(fours, -.13 * size, k[stays] * .05 * size, Math.sqrt(a * a - .0169 * size * size) + knelt), trunk(32, 5 * k[stays]), trunk(48, 12 * k[stays]), trunk(28, 4 * k[stays]));
   add_(at.kneel, kneel, trunk(10), trunk(24), trunk(12));
   add_(at.push, spot(kneel, .23 * size, 0, .71 * size), trunk(34), trunk(46), trunk(20));
   add_(at.stand, stand.hips, stand.pelvis, stand.chest, stand.head);
@@ -128,18 +131,20 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
     go('leg_' + s, (rolls ? at.over : hands) + late * (at.fours - at.over || at.fours - hands), at.fours - (s === lead ? .1 : 0), kneels(s), rolls ? 0 : .04);
     // The hands go straight to where the shoulders will be over them. From the side one lies in front of the chest and the other one over it, until the shoulders come near.
     const palm = palmDown(arms[s === 'l' ? 'left' : 'right'], f), pole = unit(add(add(f.map(x => -x), l, k[s] * .3), UP, .4)), under = s === stays;
-    if (rolls) go('arm_' + s, at.start, at.over, { p: under ? spot(add(over, d, .25 * size), .3 * size, 0, .05) : spot(add(over, d, .3 * size), .3 * size, 0, .3 * size), bends: { twist: arms[s === 'l' ? 'left' : 'right'].rolls - k[s] * 45 * degree, wrist: [0, 0, 0, 1] }, pole: unit(add(add(f.map(x => -x), d, -.5), UP, under ? .1 : .3)) }, .04);
-    go('arm_' + s, rolls ? at.over : at.start + (s === lead ? .1 : 0), rolls ? reaches : hands, { p: spot(chestAt, 0, k[s] * WIDE.hand * size, rests('hand_' + s, palm)), q: palm, pole }, .1);
+    if (rolls) go('arm_' + s, at.start, at.over, { p: under ? spot(add(over, d, .25 * size), .3 * size, 0, .05) : spot(add(over, d, .3 * size), .3 * size, 0, .3 * size), bends: { twist: arms[s === 'l' ? 'left' : 'right'].rolls - k[s] * 45 * degree, wrist: [0, 0, 0, 1] }, pole: unit(add(add(f.map(x => -x), d, -.5), UP, under ? .1 : .3)) }, under ? .04 : .2);
+    go('arm_' + s, rolls ? at.over : at.start + (s === lead ? .1 : 0), rolls ? lands : hands, { p: spot(chestAt, 0, k[s] * WIDE.hand * size, rests('hand_' + s, palm)), q: palm, pole }, .1);
   }
-  const front_ = { p: [foot[0], stand['leg_' + lead].p[1] - height(stand['leg_' + lead].p) + height(foot), foot[2]], q: stand['leg_' + lead].q, pole: unit(add(f, UP, .2)) };
-  go('leg_' + lead, at.fours, at.step, front_, .07);
-  go('leg_' + stays, at.fours + .3 * (at.step - at.fours), at.step, { p: spot(knee(stays), -Math.sqrt(b * b - (HIGH.tucked - HIGH.knee) ** 2), 0, HIGH.tucked), q: sole(78), pole: unit(add(f, UP, -.5)) });
+  const front_ = { p: [foot[0], stand['leg_' + lead].p[1] - height(stand['leg_' + lead].p) + height(foot), foot[2]], q: stand['leg_' + lead].q, pole: unit(add(add(f, UP, .2), l, k[lead] * .2)) };
+  // Until it stands on it, the front foot is pressed no deeper than it is hard.
+  front_.p = add(front_.p, UP, Math.max(0, rests('foot_' + lead, front_.q) + height(front_.p) - front_.p[1]));
+  go('leg_' + lead, at.fours, at.step, front_, .03);
+  go('leg_' + stays, at.fours + .3 * (at.step - at.fours), at.step, { p: spot(knee(stays), -Math.sqrt(b * b - (HIGH.tucked - knelt) ** 2), 0, HIGH.tucked), q: sole(78), pole: unit(add(f, UP, -.5)) });
   go('leg_' + stays, at.kneel + .3 * (at.push - at.kneel), at.push, { p: spot(knee(stays), -.8 * b, 0, .2), q: sole(62), pole: unit(add(f, UP, -.3)) });
   go('leg_' + stays, at.push, at.stand - .12 * (at.stand - at.push), stand['leg_' + stays], .05);
   go('leg_' + lead, at.push, at.stand, stand['leg_' + lead]);
   // One hand goes to the front knee, the other one stays down until the foot stands.
-  go('arm_' + lead, at.fours + .3 * (at.step - at.fours), at.step + .3 * (at.kneel - at.step), { thigh: lead }, .03);
-  go('arm_' + stays, at.fours + .3 * (at.step - at.fours), at.step + .5 * (at.kneel - at.step), { hangs: stays });
+  go('arm_' + lead, at.fours + .05 * (at.step - at.fours), at.step + .4 * (at.kneel - at.step), { thigh: lead }, .2);
+  go('arm_' + stays, at.fours + .15 * (at.step - at.fours), at.step + .5 * (at.kneel - at.step), { hangs: stays });
   go('arm_' + lead, at.push + .15 * (at.stand - at.push), at.stand, { hangs: lead });
 
   const count = Math.ceil((at.stand + .25) * HZ) + 1, even = smoothed(count, keys);
@@ -163,7 +168,7 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
         if (t < move.from) break;
         if (t < move.to || still && t < move.to + 1 / HZ) {
           const way = (t - move.from) / (move.to - move.from), u = ease(way), early = ease(1.6 * way), [A, B] = [put(name, from), put(name, move.place)];
-          out = { free: 4 * u * (1 - u), p: add(mix(A.p, B.p, u), UP, move.lift * 16 * (u * (1 - u)) ** 2), q: slerp(A.q ?? B.q, B.q ?? A.q, u), bends: u < .5 ? A.bends : B.bends, pole: unit(mix(A.pole, B.pole, u)) };
+          out = { lifts: move.lift && Math.min(1, 12 * u * (1 - u)), p: add(mix(A.p, B.p, u), UP, move.lift * 16 * (u * (1 - u)) ** 2), q: slerp(A.q ?? B.q, B.q ?? A.q, u), bends: u < .5 ? A.bends : B.bends, pole: unit(mix(A.pole, B.pole, u)) };
           if (!still) { const [from, to] = bendsAt(name, move); out.bends = name.startsWith('leg') ? slerp(from, to, early) : { twist: from.twist + early * (to.twist - from.twist), wrist: slerp(from.wrist, to.wrist, early) }; }
           break;
         }
@@ -184,8 +189,8 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   // A hand or a foot on its way stays over the floor, however it turns.
   const over_ = n => {
     const pose = now(n), parts = place(body, arms, pose); let low = false;
-    for (const [name, end] of ENDS) if (pose[name].free) {
-      const i = body.list.indexOf(of.get(end)), { p, q } = parts[i], deep = Math.max(...body.list[i].points.map(x => { const at = add(p, turn(q, x)); return height(at) - at[1]; })), up = (deep + .03) * Math.min(1, 3 * pose[name].free);
+    for (const [name, end] of ENDS) if (pose[name].lifts) {
+      const i = body.list.indexOf(of.get(end)), { p, q } = parts[i], deep = Math.max(...body.list[i].points.map(x => { const at = add(p, turn(q, x)); return height(at) - at[1]; })), up = (deep + .03) * pose[name].lifts;
       if (up > 0) pose[name].p = add(pose[name].p, UP, up), low = true;
     }
     return low ? place(body, arms, pose) : parts;
