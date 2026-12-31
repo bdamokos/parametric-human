@@ -111,6 +111,22 @@ for (const file of grown) test(file + ' piercings stay on the drawn skin', async
   t.diagnostic('largest distance ' + (1000 * most).toFixed(4) + ' mm');
 });
 
+for (const file of grown) test(file + ' a septum ring hangs in the middle, not from one nostril', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const face of [{}, { nose_width: -1, nostrils: -1 }, { nose_length: 1, nostrils: 1 }]) {
+    const human = assembleHuman(base, { level: 'live', face, accessories: ['septum_ring'], wardrobe: [], hair: null }), metal = human.lod[0].find(mesh => mesh.userData.ring), p = new Vector3();
+    human.setPose({});
+    let left = 0, right = 0;
+    for (let i = 0; i < metal.geometry.attributes.position.count; i++) {
+      const { x } = metal.getVertexPosition(i, p).applyMatrix4(metal.matrixWorld);
+      left = Math.max(left, x);
+      right = Math.max(right, -x);
+    }
+    assert.ok(Math.min(left, right) > .0035 && Math.abs(left - right) < .0012, JSON.stringify(face) + ' ' + left + ' ' + right);
+    human.dispose();
+  }
+});
+
 for (const file of grown) test(file + ' piercings leave with the figure', async () => {
   const human = assembleHuman(await loadHuman(join(folder, file)), { accessories: worn }), meshes = [...new Set(human.lod.flat())].filter(mesh => mesh.material.name.startsWith('Accessory_'));
   let released = 0;

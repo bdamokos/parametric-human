@@ -45,12 +45,13 @@ function profile(faces, eye) {
 }
 
 // Where nostrils go up into the nose, the wall between them gets thin some way above the skin
-// that joins them. A hole goes through the lowest place where it is, as far forward as it can.
+// that joins them. A hole goes through the lowest place where it is, as far forward as it can. The
+// ring leans 15 degrees forward, or a small one would touch the upper lip.
 function betweenNostrils(faces, foot, tip) {
   const places = [];
   for (let up = 3; up < 8; up += .5) for (let back = 8; back < 16; back += .5) {
     const at = V(0, foot + up * mm, tip - back * mm), [left, right] = [1, -1].map(side => cast(faces, at, V(side, 0, 0), THIN / 2 * mm)[0]?.point);
-    if (left && right) places.push({ position: left.clone().lerp(right, .5), normal: V(0, -1, 0), tangent: V(1, 0, 0), biteMm: 1000 * left.distanceTo(right), dark: true });
+    if (left && right) places.push({ position: left.clone().lerp(right, .5), normal: V(0, -.966, .259), tangent: V(1, 0, 0), biteMm: 1000 * left.distanceTo(right), dark: true, shared: true });
   }
   const least = Math.min(...places.map(({ biteMm }) => biteMm));
   return places.find(({ biteMm }) => biteMm < least + .6);

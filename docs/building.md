@@ -27,13 +27,14 @@ blender --background --python-exit-code 1 --python blender/build_base.py -- \
 | `--assets-dir` | Root of the system pack. Overrides `MPFB_ASSETS_DIR` |
 | `--family` | A family from `contract.json`, or `core` (default) for both adult bases |
 | `--variant`, `--stature` | Select a variant by name or native height in metres. Requires a single `--family` |
+| `--finer` | Parts of the face with more points: `lips`, `lids`, `cheeks`, `nose` with commas between, `all` (default) or `none`. Children and babies have `lips` alone. |
 | `--extension` | A Python file with builder hooks. May be repeated. |
 
-Each GLB contains both body LODs and occupies about 28 MiB at `low`, 38 MiB at `standard` or 56 MiB at `studio`. Use separate `--out` directories to keep several tiers. The [level](levels.md) of a figure selects the displayed LOD and materials.
+Each GLB contains both body LODs and occupies about 28 MiB at `low`, 39 MiB at `standard` or 56 MiB at `studio`. Use separate `--out` directories to keep several tiers. The [level](levels.md) of a figure selects the displayed LOD and materials.
 
 | Triangles in the file | Body | Both eyes | Together |
 | --- | ---: | ---: | ---: |
-| LOD0 | 26,756 | 1,664 | 28,420 |
+| LOD0 | 28,976 | 1,664 | 30,640 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
 Textured bases add 17,960 triangles at LOD0 (30,636 at `studio`) for brows, lashes, teeth, gums, tongue and throat. From `live` up, the figure divides the triangles further where the body curves. Contact measurements always use LOD0.
@@ -56,6 +57,7 @@ GitHub builds the figures for free in a fork of this repository:
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
 - [`sculpt.py`](../blender/human/sculpt.py) models the smiles and the laugh as finished faces: a table says where each part goes, the lips lie on the teeth, and the skin between bends as little as it can. [`whole.py`](../blender/human/whole.py) takes away what the runtime adds and stores the rest as targets.
+- [`finer.py`](../blender/human/finer.py) splits faces at the lips, lids, cheeks and nostrils of the finished resting body. New points go to the end of the list, and each is a fixed mix of old ones that carries every target along. Joints, weights and LOD1 come from the body without them. On the finer skin [`rounded.py`](../blender/human/rounded.py) models "oo" and "o", [`shut.py`](../blender/human/shut.py) the line of the shut lids and [`nostrils.py`](../blender/human/nostrils.py) the way up into the nose.
 
 ## Verification
 

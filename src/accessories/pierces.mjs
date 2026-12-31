@@ -20,7 +20,7 @@ const NEAR = .005;
 /** Piercings are for adults. Throws a RangeError for anybody else. */
 export const adultsOnly = figure => grownUp(figure, 'A piercing', [], 18);
 
-const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'sink', 'dark', 'overhung'];
+const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'sink', 'dark', 'overhung', 'shared'];
 function readSite(figure, given) {
   if (!given || typeof given !== 'object') throw new TypeError('Expected a site as { position, normal, tangent, biteMm, bone }');
   for (const name of Object.keys(given)) if (!FIELDS.includes(name)) throw new RangeError('Unknown site field ' + name);
@@ -34,13 +34,13 @@ function readSite(figure, given) {
     if (Math.abs(v.length() - 1) > .01) throw new RangeError('Expected site.' + name + ' as a unit vector, and its length is ' + v.length().toFixed(3));
     return v.normalize();
   };
-  const { biteMm, bone, edge = false, dark = false, overhung = false, hollow, way, sink } = given, position = vector('position'), normal = unit('normal'), tangent = unit('tangent');
+  const { biteMm, bone, edge = false, dark = false, overhung = false, shared = false, hollow, way, sink } = given, position = vector('position'), normal = unit('normal'), tangent = unit('tangent');
   if (Math.abs(normal.dot(tangent)) > .9) throw new RangeError('Expected site.tangent across site.normal, and they lie along each other');
   if (!(biteMm >= 1 && biteMm <= 20)) throw new RangeError('Expected site.biteMm from 1 to 20 millimetres');
   if (typeof bone !== 'string' || !Object.hasOwn(figure.bones, bone)) throw new RangeError('Unknown joint ' + bone + ' in site.bone');
   // Built-in places may say where a ring has its middle. With a way to `sink` it goes round
   // the edge of a fold, in at the front and out at the back.
-  const ring = { way: way ? unit('way') : normal.clone(), sink: sink ? unit('sink') : null, dark };
+  const ring = { way: way ? unit('way') : normal.clone(), sink: sink ? unit('sink') : null, dark, shared: !!shared };
   // Square to the way from hole to hole.
   normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
   return { position, normal, tangent, bite: biteMm * mm, bone, edge, hollow, overhung, ring };
@@ -233,13 +233,14 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
             made[0].geometry.computeBoundingSphere();
           };
         } else {
-          // From one hole a ring hangs on the side of the edge. Two in the open share it.
-          const way = turned(ring.way), lead = first.normal;
-          loop = ring.sink ? drape({ field, thick: gauge, sizes: round.length ? round : sizes.slice(-1), way, sink: turned(ring.sink), make: (d, way) => Object.assign(ringThrough(first.at, second.at, way, d / 2), { balls: [] }) }) : snug({ field, thick: gauge, sizes: across && !at.edge ? sizes : round.length ? round : sizes.slice(-1), make: d => {
-            const loop = across && !at.edge ? ringFrom(first.at, way, lead, d / 2) : ringThrough(first.at, second.at, towards, d / 2);
+          // From one hole a ring hangs on the side of the edge. Two in the open share it, and so
+          // do those on both sides of the wall between the nostrils.
+          const way = turned(ring.way), lead = first.normal, one = across && !at.edge && !ring.shared;
+          loop = ring.sink ? drape({ field, thick: gauge, sizes: round.length ? round : sizes.slice(-1), way, sink: turned(ring.sink), make: (d, way) => Object.assign(ringThrough(first.at, second.at, way, d / 2), { balls: [] }) }) : snug({ field, thick: gauge, sizes: one ? sizes : round.length ? round : sizes.slice(-1), make: d => {
+            const loop = one ? ringFrom(first.at, way, lead, d / 2) : ringThrough(first.at, second.at, towards, d / 2);
             return Object.assign(loop, { balls: ringBalls(wanted, loop) });
           } });
-          path = ringPath({ field, ring: loop, thick: gauge, first, second: across && !ring.sink ? null : { ...second, open: true, thin: !!ring.sink }, hidden: at.edge, dark: ring.dark });
+          path = ringPath({ field, ring: loop, thick: gauge, first, second: across && !ring.sink && !ring.shared ? null : { ...second, open: true, thin: !!ring.sink }, hidden: at.edge, dark: ring.dark });
         }
         handle.rings.push({ path: path.points.map(p => p.toArray()), pivot: loop.pivot.toArray(), centre: loop.centre.toArray(), across: loop.across.toArray(), length: loop.pivot.distanceTo(loop.centre), radius: loop.radius, wire: gauge });
       }
