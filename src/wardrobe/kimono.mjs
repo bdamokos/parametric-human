@@ -217,7 +217,7 @@ function* tied(figure, material) {
 
 const cloth = { color: '#5d6f86', weave: 'crepe', lining: '#d9cbb0' };
 const bodice = {
-  sleeve: .36, ease: .015, neck: -.010, vee: .052, veeWidth: .062, collared: true, whole: true, reach: .4,
+  ease: .015, neck: -.010, vee: .052, veeWidth: .062, collared: true, whole: true, reach: .4,
   decorate(ctx) {
     const style = styleOf(ctx.figure, ctx.options), women = style === 'women', lie = outside([ctx.mesh]);
     const dye = new Color(ctx.options.obi ?? (women ? '#b8964f' : '#2b2f38'));
@@ -232,7 +232,7 @@ const bodice = {
   },
 };
 const cuts = Object.fromEntries(styles.map(style => [style, skirt({
-  ...cloth, cut: 'wrap', length: 1.955, flare: 0, band: .016, tuck: style === 'women', lining: new Color(cloth.lining), draft: lower, bodice, loose: true,
+  ...cloth, cut: 'wrap', length: 1.955, flare: 0, band: .016, tuck: style === 'women', lining: new Color(cloth.lining), draft: lower, bodice: { ...bodice, sleeve: style === 'women' ? .36 : .48 }, loose: true,
 })]));
 
 // The sleeve is as deep as custom has it: a third of the height for women, open to the

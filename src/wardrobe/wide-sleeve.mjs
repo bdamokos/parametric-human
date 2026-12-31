@@ -153,7 +153,8 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     const { side } = s.arm;
     s.rods = [rounds.rod('upperarm_' + side, 'lowerarm_' + side), rounds.rod('lowerarm_' + side, 'hand_' + side), rounds.rod('hand_' + side, 'middle_03_' + side)].map(r => rounds.rods.indexOf(r));
     for (const [n, r] of [[0, [.062, .052]], [1, [.050, .034]], [2, [.045, .030]]]) Object.assign(rounds.rods[s.rods[n]], { ra: n ? r[0] * s.round / .058 : s.round - .008, rb: r[1] * s.round / .058 });
-    s.thigh = rounds.rods.indexOf(rounds.rod('thigh_' + side, 'calf_' + side, 1, .02));
+    const thigh = rounds.rods.indexOf(rounds.rod('thigh_' + side, 'calf_' + side, 1, .02));
+    s.near = rounds.nearby(columns * across, .010, [[thigh, .010], [s.rods[0], .012, .8], [s.rods[1], .013, .8], [s.rods[2], .013, .8]]);
   }
 
   // Start from a curtain that falls square off the forearm. Where that itself hangs
@@ -161,23 +162,26 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   // pressed together at first and never stretched, so that no pull drags it through the arm.
   const turn = new Quaternion(), down = new Vector3(), drop = new Vector3(), back = new Vector3(), v = [0, 0, 0], a = new Vector3(), b = new Vector3(), c = new Vector3();
   function solve(s, gravity) {
-    const { arm, sheet, held, join, part, step, rods, thigh, round } = s, P = sheet.points;
+    const { arm, sheet, held, join, part, step, rods, near, round } = s, P = sheet.points;
     const [u, l] = rods.map(n => rounds.posed(n)), up = new Vector3(u[3], u[4], u[5]).normalize(), low = new Vector3(l[3], l[4], l[5]).normalize();
-    const square = (out, a) => { out.copy(gravity).addScaledVector(back, .3); return out.addScaledVector(a, -out.dot(a)).normalize(); };
-    square(drop, low);
+    // All along the arm the bag hangs the way it does from the forearm, so that it goes round
+    // the same side of a bent elbow.
+    const square = (out, way, a) => { out.copy(way).addScaledVector(back, .3); return out.addScaledVector(a, -out.dot(a)).normalize(); };
+    square(drop, gravity, low);
     for (let i = 0; i < columns; i++) {
       const at = seam + i * step, bend = smooth(at, arm.upper - .06, arm.upper + .06);
       a.lerpVectors(up, low, bend).normalize();
       const past = at - arm.upper;
       c.set(l[0], l[1], l[2]).addScaledVector(past < 0 ? up : low, past);
-      square(down, a);
+      square(down, drop, a);
       // The front half stays in front of an arm held out, and at the inner side of one that hangs.
       b.crossVectors(a, down).multiplyScalar(-arm.sign);
       for (let n = i * (across / 2 - 1), k = n; k < n + across / 2 - 1; k++) b.toArray(part[k][2]);
-      const r = lerp(round - .004, .046, i / (columns - 1)) + .006, quarter = PI / 2 * r;
+      // The two halves close below the arm, as far as they get away from it.
+      const r = lerp(round - .004, .046, i / (columns - 1)) + .006, quarter = PI / 2 * r, away = Math.sqrt(max(0, 1 - drop.dot(a) ** 2));
       for (let j = 0; j < across; j++) {
         const w = s.fold(i, j), h = abs(w), t = min(1, h / quarter) * PI / 2, k = 3 * sheet.at(i, j), hang = max(0, h - quarter);
-        const off = Math.sign(w || 1) * (r * sin(t) * (1 - .8 * smooth(hang, 0, .2))), lift = -r * cos(t);
+        const off = Math.sign(w || 1) * (r * sin(t) * (1 - .8 * smooth(hang * away, 0, .2))), lift = -r * cos(t);
         P[k] = c.x + off * b.x + lift * down.x + hang * drop.x; P[k + 1] = c.y + off * b.y + lift * down.y + hang * drop.y; P[k + 2] = c.z + off * b.z + lift * down.z + hang * drop.z;
       }
     }
@@ -187,15 +191,14 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     }
     const slip = lerp(.03, .24, smooth(-low.dot(gravity), .2, .9));
     const clear = (P, k, last) => {
-      rounds.trunk(P, k, .010);
-      rounds.along(thigh, P, k, .010);
-      for (const n of rods) rounds.along(n, P, k, n === rods[0] ? .006 : .013, last, .8);
+      near.clear(P, k, last);
       // Where it lies on the forearm it stays, unless the hand is raised.
       const i = Math.floor(k / 3 / across), j = k / 3 - i * across, at = seam + i * step - arm.upper - slip;
       if (at < 0 || min(j, across - j) > 1) return;
       const less = at - (P[k] - l[0]) * low.x - (P[k + 1] - l[1]) * low.y - (P[k + 2] - l[2]) * low.z;
       if (less > 0) { P[k] += less * low.x; P[k + 1] += less * low.y; P[k + 2] += less * low.z; }
     };
+    near.begin(P);
     sheet.settle(gravity, { clear, join, part, steps: 15, sweeps: 2, fall: .032 });
   }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.
