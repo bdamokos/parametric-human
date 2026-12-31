@@ -53,7 +53,9 @@ for (const family of ['female', 'male']) test(family + ' taps on the way through
     if (!pause) for (const time of [reach - .05, touch, (touch + leave) / 2, leave + .2, swing + .02]) {
       show(time);
       const now = places(human), then = bare(time), free = time < reach || time > swing;
-      for (const name of Object.keys(now)) if (free ? !/^(index|thumb|middle)/.test(name) : /^(foot|ball)_/.test(name) && !/turn/.test(name) && !(name.startsWith('ball')))
+      // The free arm is tucked in between the cabinets, and the fingers keep hold of the device.
+      const tucked = new RegExp('^(upperarm|lowerarm|hand)_' + (hand === 'left' ? 'r' : 'l'));
+      for (const name of Object.keys(now)) if (free ? !tucked.test(name) && !/^(index|thumb|middle|head)/.test(name) : /^(foot|ball)_/.test(name) && !/turn/.test(name) && !(name.startsWith('ball')))
         assert.ok(new Vector3(...then[name].toArray?.() ?? then[name]).distanceTo(new Vector3(...now[name].toArray?.() ?? now[name])) < 1e-3, `${label}: ${name} leaves the walk at ${time}`);
     }
 

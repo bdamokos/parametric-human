@@ -26,7 +26,7 @@ const motion = createMotionComposer(human, {
 motion.pose(2.4);
 ```
 
-Pass a footstep plan built on flat ground or with `groundStairs`, `groundSlope` or another walking ground provider. A callback can return `{ plan, time }` for a caller-controlled clock. Keep it continuous at the same planted feet. An array of consecutive footstep plans inserts a 0.28-second transition at each common standing stance. Build the next route from the preceding route's final `feet` and `targetYaw`, on a surface that supports the same stance. During the transition the hips and upper body can move while the feet hold. A mismatched seam raises an error. For stationary work, omit `locomotion` and provide an optional `base` pose or a function that returns one.
+Pass a footstep plan built on flat ground or with `groundStairs`, `groundSlope` or another walking ground provider. A callback can return `{ plan, time }` for a caller-controlled clock. Keep it continuous at the same planted feet. An array of consecutive footstep plans inserts a 0.28-second transition at each common standing stance. Give an entry as `{ plan, rest }` to stand for `rest` more seconds after it. Build the next route from the preceding route's final `feet` and `targetYaw`, on a surface that supports the same stance. During the transition the hips and upper body can move while the feet hold. A mismatched seam raises an error. For stationary work, omit `locomotion` and provide an optional `base` pose or a function that returns one.
 
 | Channel | Goal |
 | --- | --- |

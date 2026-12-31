@@ -84,7 +84,7 @@ export function createGateTap(human, options = {}) {
   const reader = world(...props.position), normal = v(...props.normal).applyQuaternion(facing), into = normal.clone().negate();
 
   human.setPose({});
-  const model = handModel(skeleton, hand[0]), wrist = model.hand, scale = wrist.getWorldScale(v()).x, skin = contactSkin(human, hand[0]);
+  const model = handModel(skeleton, hand[0]), wrist = model.hand, hanging = facing.clone().multiply(human.root.getWorldQuaternion(new Quaternion()).invert()).multiply(wrist.getWorldQuaternion(new Quaternion())), scale = wrist.getWorldScale(v()).x, skin = contactSkin(human, hand[0]);
   const grip = kioskGrip(props, model, scale, skin.hand(), model.measure()), device = grip.root, geometry = meshPoints(device);
   wrist.add(device);
   device.position.copy(grip.position);
@@ -107,15 +107,17 @@ export function createGateTap(human, options = {}) {
   }
   const through = pause ? null : planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: floor(after), load: slow });
   // The hand comes to the reader when the hips are `ahead` arms before it.
+  // The free arm keeps to the body between the cabinets.
+  const between = (enter, exit) => ({ time }) => ({ armTuck: { left: 0, right: 0, [hand === 'left' ? 'right' : 'left']: .6 * ease((time - enter) / .5) * (1 - ease((time - exit) / .5)) } });
   function pass(ahead, hold) {
     if (through) {
       const touch = passing(through, -ahead * arm);
-      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, clear: passing(through, props.wings + .55) };
+      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, tuck: between(passing(through, -.75), passing(through, 1.5)), clear: passing(through, props.wings + .55) };
     }
     const stop = floor(-ahead * arm), first = planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: stop });
     const second = planFootsteps({ ...common, seed: seed + 1, startPos: stop, targetPos: floor(after), leftFoot: first.feet.left, rightFoot: first.feet.right });
     const touch = first.duration + .12, onward = first.duration + pause + hold + .28;
-    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, clear: onward + passing(second, props.wings + .55) };
+    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, tuck: between(passing(first, -.75), onward + passing(second, 1.5)), clear: onward + passing(second, props.wings + .55) };
   }
   const spanOf = ({ touch, leave }) => ({ start: touch - THERE - AHEAD, end: leave + ASIDE + BACK, fadeIn: THERE, fadeOut: BACK });
   const helping = (effort, course) => [
@@ -152,7 +154,7 @@ export function createGateTap(human, options = {}) {
   }
   function easiest(effort, course) {
     const { locomotion, touch, hold } = course, shares = pause ? [.5] : [.5, 0, 1, .25, .75];
-    const posture = createMotionComposer(human, { locomotion, tasks: helping(effort, course) }), hips = () => at(rig.pelvis.b);
+    const posture = createMotionComposer(human, { locomotion, corridor: course.tuck, tasks: helping(effort, course) }), hips = () => at(rig.pelvis.b);
     let tried = ways.map(way => ({ ...way, spin: 0, off: 0, elbows: [] }));
     for (const [i, u] of shares.entries()) {
       posture.pose(touch + u * hold);
@@ -207,6 +209,8 @@ export function createGateTap(human, options = {}) {
     // and where the hand has the device ready before and brings it back to after. There
     // it is inside the lane and above the cabinets, so it never cuts through a corner.
     const elbows = best.elbows.length > 1 ? new CatmullRomCurve3(best.elbows, false, 'chordal') : null;
+    // Half turned from how it hangs, so that neither half of the way is close to a half turn.
+    const halfway = hanging.clone().slerp(best.quaternion, .5);
     const spun = time => pause ? .5 : clamp((time - touch) / hold, 0, 1);
     const elbowAt = time => elbows ? elbows.getPoint(spun(time)) : best.elbows[0].clone();
     const joint = () => at(rig[hand].arm.b), beside = toReader * Math.min(props.lane / 2 - .11, .22);
@@ -215,9 +219,9 @@ export function createGateTap(human, options = {}) {
     const goal = ({ time }) => {
       const hips = at(rig.pelvis.b), on = ease((time - touch + AHEAD + .1) / (AHEAD + .1)) * (1 - ease((time - leave) / (ASIDE + .12)));
       const { position: there, quaternion } = laid(best, spun(time)), position = ready(hips).applyQuaternion(facing).add(hips).lerp(there, on).addScaledVector(normal, .05 * Math.sin(Math.PI * on));
-      return { position, quaternion, elbowPole: bent(hips).lerp(elbowAt(time), on).applyQuaternion(facing).add(hips) };
+      return { position, quaternion: halfway.clone().slerp(quaternion, on), elbowPole: bent(hips).lerp(elbowAt(time), on).applyQuaternion(facing).add(hips) };
     };
-    const motion = createMotionComposer(human, { locomotion, tasks: [...helping(effort, course), { channel: hand + 'Hand', ...span, contact: true, goal }] });
+    const motion = createMotionComposer(human, { locomotion, corridor: course.tuck, tasks: [...helping(effort, course), { channel: hand + 'Hand', ...span, contact: true, goal }] });
     for (const u of [0, .12, .35, .6, .88, 1]) {
       motion.pose(touch + u * (leave - touch));
       if (!touching(gapNow().gap)) return null;

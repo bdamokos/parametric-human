@@ -108,7 +108,8 @@ export function createScreenTouch(human, options = {}) {
   bend(0, 0, first.a);
   const skin = contactSkin(human, side), rest = model.measure(), poking = buttonFingers(model, rest), { girdle } = armChain.rig(skeleton);
   const fingertip = bones['index_03_' + side], shoulder = bones['upperarm_' + side];
-  const chain = [shoulder.parent.parent, shoulder.parent, shoulder, bones['lowerarm_' + side], wrist];
+  const chain = [shoulder.parent.parent, shoulder.parent, shoulder, bones['lowerarm_' + side], wrist], fingers = [];
+  wrist.traverse(bone => { if (bone.isBone && bone !== wrist) fingers.push(bone); });
   model.apply(poking);
   human.root.updateMatrixWorld(true);
   // The hand is stiff while it pokes: where its skin is, seen from the wrist.
@@ -146,7 +147,7 @@ export function createScreenTouch(human, options = {}) {
     }
     return list.filter(way => places.every((_, j) => way.at[j])).sort((a, b) => a.cost - b.cost);
   }
-  const fresh = way => ({ ...way, cost: 0, off: 0, at: [] });
+  const fresh = way => ({ ...way, cost: 0, off: 0, short: undefined, at: [] });
   const tried = leaning(spots.map(({ p }) => p), leaning([central], ways.map(fresh), 12).slice(0, 12).map(fresh), 12);
   const best = tried.reduce((a, b) => b.cost < a.cost ? b : a);
   if (best.off > OFF) {
@@ -208,14 +209,18 @@ export function createScreenTouch(human, options = {}) {
     bend(lean * share, .15 + .85 * ease((time - start + .3) / .4) * (1 - ease((time - done) / .5)), look(time));
     let solved = null;
     if (share > 0) {
-      const before = chain.map(b => b.quaternion.clone()), hanging = at(wrist), turn = turned(wrist).slerp(best.quaternion, share);
+      const limb = [...chain, ...fingers], before = limb.map(b => b.quaternion.clone()), hanging = at(wrist), turn = turned(wrist).slerp(best.quaternion, share);
       const elbowPole = at(bones['lowerarm_' + side]).lerp(elbow.applyQuaternion(facing).add(at(shoulder)), share);
       const digits = rest.map((angle, i) => lerp(angle, poking[i], ease(share / .8)));
       model.apply(digits);
       human.root.updateMatrixWorld(true);
       const down = fingertip.localToWorld(padAt.clone());
       // The hand comes up in front of the glass, never through its lower edge.
-      const goal = p.clone().addScaledVector(normal, GAP + off).lerp(down, 1 - share).addScaledVector(normal, .12 * Math.sin(Math.PI * share) ** 2 * (1 - share));
+      const goal = p.clone().addScaledVector(normal, GAP + off), away = down.clone().sub(goal), above = away.dot(normal);
+      // Over a flat screen it comes up beside the machine first, and in over the glass after that.
+      const flat = ease(.5 - above / .2), late = lerp(share, ease((share - .3) / .7), flat);
+      const height = above * (1 - share) + flat * (.12 - above) * ease(share / .5) * (1 - ease((share - .5) / .5)) + .12 * Math.sin(Math.PI * share) ** 2 * (1 - share);
+      goal.addScaledVector(away.addScaledVector(normal, -above), 1 - late).addScaledVector(normal, height);
       const position = hanging.clone().add(goal).sub(down);
       for (let i = 0; i < 4; i++) {
         solved = solveHandChain(skeleton, hand, { position, quaternion: turn, elbowPole, elbowFixed: true }, { spine: false });
@@ -228,7 +233,7 @@ export function createScreenTouch(human, options = {}) {
         if (i < 3) position.add(miss);
       }
       const settle = ease(share / .3);
-      if (settle < 1) chain.forEach((b, i) => b.quaternion.copy(before[i].slerp(b.quaternion, settle)));
+      if (settle < 1) limb.forEach((b, i) => b.quaternion.copy(before[i].slerp(b.quaternion, settle)));
       girdle.drive(side);
       human.root.updateMatrixWorld(true);
     }
