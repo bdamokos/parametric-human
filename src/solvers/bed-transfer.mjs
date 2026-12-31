@@ -425,7 +425,7 @@ export function planBedTransfer(human, options = {}) {
     if (settled) {
       move(new Vector3(0, track(t) - hip().y, 0));
       if (t < stop[lower] + .16) brace();
-    }
+    } else if (passes > 1 && t === lateral) brace();
     settle();
     // The smoothed height may press under a millimetre into the mattress.
     const give = settled ? .0008 * ramp(t, lateral, lateral + .3) * (1 - ramp(t, seated - .3, seated)) : 0;
@@ -461,12 +461,12 @@ export function planBedTransfer(human, options = {}) {
   // The pose on the back follows from the pillow, and a hair's breadth of
   // height can tip it into another one. So plant the hands fully only now.
   passes = 5;
-  // The planner looks at where the body and its clothes are, not at the face.
-  pose = quickPoser(human);
   transfer(lateral, true);
   if (!roll) {
     transfer(stop[upper], true);
     transfer(stop[lower], true);
+    // The height needs where the body and its clothes are, not the face.
+    pose = quickPoser(human);
     const count = Math.round((seated - lateral) / EVERY);
     track = settleHeights(Array.from({ length: count + 1 }, (_, i) => {
       transfer(mix(lateral, seated, i / count));
