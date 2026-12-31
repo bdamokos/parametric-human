@@ -6,6 +6,7 @@ lips meet, positive on the face and negative inside. Every shape is an operation
 on the cross-section of a lip (roll it, lift it, push it forward), so it follows
 any face, and the same chart tells the runtime where the lips touch.
 """
+import copy
 import heapq
 
 import numpy as np
@@ -98,6 +99,32 @@ class Chart:
         self.inside = inside & ~blocked
         self.known = found
         self.links = (a, b)
+
+    def finer(self, skin):
+        """The chart with the points that finer.py added to the skin."""
+        out, count, sources = copy.copy(self), skin.source, len(self.ids)
+        known = np.zeros(count)
+        known[self.ids[self.known]] = 1
+        d, wave = np.zeros(count), np.zeros((count, 2))
+        d[self.ids[self.known]], wave[self.ids] = self.d[self.known], self.wave
+        new = np.arange(count, skin.count)
+        ids = np.concatenate((self.ids, new[skin.carry(known, True)[count:] > .999]))
+        more = ids[sources:]
+        out.ids, out.known = ids, np.concatenate((self.known, np.ones(len(more), bool)))
+        out.d = np.concatenate((self.d, skin.carry(d)[more]))
+        turn = skin.carry(wave)[more]
+        out.wave = np.concatenate((self.wave, turn/np.linalg.norm(turn, axis=1, keepdims=True).clip(1e-9)))
+        out.across, out.upper = out.wave.T
+        inside = np.zeros(count)
+        inside[self.ids] = self.inside
+        out.inside = np.concatenate((self.inside, skin.carry(inside, True)[more] > .5))
+        lookup = np.full(skin.count, -1)
+        lookup[ids] = np.arange(len(ids))
+        pairs = lookup[np.array([edge for edge in skin.around])]
+        pairs = pairs[(pairs >= 0).all(axis=1)]
+        out.links = np.concatenate((pairs[:, 0], pairs[:, 1])), np.concatenate((pairs[:, 1], pairs[:, 0]))
+        out.ring = np.array(skin.loop(self.ring[0], skin.near((self.ring[0], self.ring[1]))))
+        return out
 
     def even(self, values, weight, rounds=8):
         """Average values with their neighbours on the skin, where there is weight."""

@@ -43,6 +43,23 @@ def lengthen(obj, rows, fill=(0., 0., 0.)):
     return np.vstack((rows, np.tile(fill, (extra, 1))))
 
 
+def plain(body, source, offsets):
+    """What the light model is made of: the body without the points that finer.py added, and its offsets."""
+    if not hasattr(source, 'plain'):
+        return body, offsets
+    n = len(source.plain.body)
+    obj = create('plain', coordinates(body.data.vertices)[:n], source.plain.faces)
+    if 'UVMap' in body.data.uv_layers:
+        obj.data.uv_layers.new(name='UVMap', do_init=False).uv.foreach_set('vector', source.corners.astype(np.float32).ravel())
+    for mat in body.data.materials:
+        obj.data.materials.append(mat)
+    groups = [obj.vertex_groups.new(name=group.name) for group in body.vertex_groups]
+    for i, vertex in enumerate(body.data.vertices[:n]):
+        for g in vertex.groups:
+            groups[g.group].add([i], g.weight, 'REPLACE')
+    return obj, {name: rows[:n] for name, rows in offsets.items()}
+
+
 def reduce(source, name, offsets, target, keep=None):
     """Decimate a copy. The offsets ride along as point attributes, so all
     shapes share one collapse history. Vertices where `keep` is 1 go last."""

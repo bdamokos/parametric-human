@@ -18,7 +18,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, clothes, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, toes, whole
+from human import brows, clothes, export, eyes, features, finer, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile, toes, whole
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -52,7 +52,7 @@ def landmarks(ctx):
     return points
 
 
-def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='low'):
+def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='low', patches=()):
     reset()
     family = CONTRACT['families'][family_id]
     variant = family['variants'][variant_id]
@@ -92,7 +92,9 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     brows.expressions(source, ctx.rest, ctx.eyes, ctx.expression)
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(ctx.source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
-    turns = whole.draw(source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale)
+    # From here on `source` is the plain body for joints and weights, and `ctx.source` the one that is drawn.
+    finer.refine(ctx, patches)
+    turns = whole.draw(ctx.source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)
@@ -108,14 +110,15 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     # 3. Meshes at both levels of detail.
     surface = mesh.material(ASSET['materials']['skin'], SKIN, .55)
     white = mesh.material(ASSET['materials']['eyes'], (1, 1, 1), .25, vertex_color=True)
-    offsets = {name: delta[source.body] for name, delta in {**ctx.identity, **ctx.expression}.items()}
-    body = mesh.create('LOD0_body', ctx.rest[source.body], source.faces)
+    offsets = {name: delta[ctx.source.body] for name, delta in {**ctx.identity, **ctx.expression}.items()}
+    body = mesh.create('LOD0_body', ctx.rest[ctx.source.body], ctx.source.faces)
     body.data.materials.append(surface)
-    appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
+    appearance = skin.apply(ctx.source, body, surface, assets, quality, ctx.lips)
     if quality != 'low':
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
-    chart = ctx.lips.plane(len(ctx.rest))[source.body]
-    rig.skin(body, *rig.weights(source, ctx.rest, joints))
+    chart = ctx.lips.plane(len(ctx.rest))[ctx.source.body]
+    names, weights = rig.weights(source, ctx.rest, joints)
+    rig.skin(body, names, finer.over(ctx.source, weights, True))
     hook('body_mesh', body, offsets)
     chart, offsets = mesh.lengthen(body, chart, lips.AWAY), {name: mesh.lengthen(body, offset) for name, offset in offsets.items()}
     lips.write(body, chart)
@@ -123,9 +126,15 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    # The light body gets what the other light surfaces leave.
+    # The light body gets what the other light surfaces leave. It is made without the finer patches.
     mouth = oral.build(ctx, quality)
-    low, low_offsets = mesh.reduce(body, 'LOD1_body', {**offsets, 'chart': chart}, ASSET['lod1MaxTriangles']-sum(map(mesh.triangles, [balls[1], *(part for part in mouth if part.name.startswith('LOD1'))]))-40)
+    light, moves = mesh.plain(body, ctx.source, {**offsets, 'chart': chart})
+    if light is not body:
+        hook('body_mesh', light, moves)
+        moves = {name: mesh.lengthen(light, rows, lips.AWAY if name == 'chart' else (0., 0., 0.)) for name, rows in moves.items()}
+    low, low_offsets = mesh.reduce(light, 'LOD1_body', moves, ASSET['lod1MaxTriangles']-sum(map(mesh.triangles, [balls[1], *(part for part in mouth if part.name.startswith('LOD1'))]))-40)
+    if light is not body:
+        bpy.data.objects.remove(light, do_unlink=True)
     flat = low_offsets.pop('chart')
     # Beside the corners of the mouth a smile would fold large triangles.
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
@@ -179,6 +188,7 @@ def main():
     parser.add_argument('--family', choices=[*families, 'core'], default='core', help='core builds every family with status core')
     parser.add_argument('--variant', help="defaults to the family's default variant")
     parser.add_argument('--stature', type=float, help='choose a variant by its native height in metres')
+    parser.add_argument('--finer', default='all', help='parts of the face with more points: '+', '.join(finer.PATCHES)+', all or none')
     parser.add_argument('--extension', type=Path, action='append', default=[], help='Python file with builder hooks')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     if args.family == 'core' and (args.variant or args.stature):
@@ -194,7 +204,7 @@ def main():
             variant = next((k for k, v in variants.items() if abs(v['nativeHeight']-args.stature) < .005), None)
         if variant not in variants:
             parser.error(f'{name} has the variants ' + ', '.join(f"{k} ({v['nativeHeight']} m)" for k, v in variants.items()))
-        build(name, variant, args.out.resolve(), extensions, assets=args.assets_dir, quality=args.quality)
+        build(name, variant, args.out.resolve(), extensions, assets=args.assets_dir, quality=args.quality, patches=finer.chosen(args.finer))
 
 
 if __name__ == '__main__':

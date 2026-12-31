@@ -17,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
+from human import brows, export, eyes, features, finer, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
 from human.child import face, skeleton
 from human.child.outfits import SLOTS, Tailor, chest_depth
 from human.child.source import ChildSource
@@ -135,7 +135,7 @@ def scaled(value, factor):
     return round(value*factor, 7) if isinstance(value, float) else value
 
 
-def build(key, out, *, assets, quality, outfits):
+def build(key, out, *, assets, quality, outfits, patches=()):
     reset()
     d = survey(key)
     years, _, sex = key.partition('_')
@@ -170,6 +170,8 @@ def build(key, out, *, assets, quality, outfits):
     ctx.rest = lids.rest(smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
     turns = whole.draw(source, ctx.rest, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
+    finer.refine(ctx, patches)
+    turns = {name: finer.over(ctx.source, turn) for name, turn in turns.items()}
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':
@@ -181,22 +183,26 @@ def build(key, out, *, assets, quality, outfits):
     materials = CONTRACT['asset']['materials']
     surface = mesh.material(materials['skin'], SKIN, .55)
     white = mesh.material(materials['eyes'], (1, 1, 1), .25, vertex_color=True)
-    offsets = {name: delta[source.body] for name, delta in ctx.expression.items()}
-    figure = mesh.create('LOD0_body', ctx.rest[source.body], source.faces)
+    offsets = {name: delta[ctx.source.body] for name, delta in ctx.expression.items()}
+    figure = mesh.create('LOD0_body', ctx.rest[ctx.source.body], ctx.source.faces)
     figure.data.materials.append(surface)
     appearance = dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
     if quality != 'low':
-        appearance = skin.apply(source, figure, surface, assets, quality, ctx.lips)
+        appearance = skin.apply(ctx.source, figure, surface, assets, quality, ctx.lips)
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
-    chart = ctx.lips.plane(len(ctx.rest))[source.body]
+    chart = ctx.lips.plane(len(ctx.rest))[ctx.source.body]
     lips.write(figure, chart)
     if quality != 'low':
         figure.data.uv_layers.active = figure.data.uv_layers['UVMap']
-    rig.skin(figure, *head_weights(source, ctx.rest, joints))
+    names, weights = head_weights(source, ctx.rest, joints)
+    rig.skin(figure, names, finer.over(ctx.source, weights, True))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(figure, 'LOD1_body', {**offsets, 'chart': chart}, 6500)
+    light, moves = mesh.plain(figure, ctx.source, {**offsets, 'chart': chart})
+    low, low_offsets = mesh.reduce(light, 'LOD1_body', moves, 6500)
+    if light is not figure:
+        bpy.data.objects.remove(light, do_unlink=True)
     flat = low_offsets.pop('chart')
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
     mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name or 'laugh' in name}, corners)
@@ -248,7 +254,7 @@ def build(key, out, *, assets, quality, outfits):
     name = f'child_{key}.glb' if sex else f'child_{int(age):02d}.glb'
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/name
-        export.write(path, [ctx.armature, *ctx.objects], CONTRACT['asset']['userDataKey'], meta, export.Turns(figure.name, ctx.rest[source.body]*source.shrink, lips.flat(chart), turns))
+        export.write(path, [ctx.armature, *ctx.objects], CONTRACT['asset']['userDataKey'], meta, export.Turns(figure.name, ctx.rest[ctx.source.body]*source.shrink, lips.flat(chart), turns))
         path.replace(out/name)
     print('Built', name, (out/name).stat().st_size//1024, 'KiB,',
           ', '.join(f'{o.name} {mesh.triangles(o)} triangles' for o in ctx.objects), flush=True)
@@ -260,6 +266,7 @@ def main():
     parser.add_argument('--age', choices=[*AGES, *TEEN_KEYS, *GROUPS], default='all',
                         help="One base, 'all' for 2 to 13 years, 'teens' for 15 and 17, or 'all-ages'")
     parser.add_argument('--quality', choices=['low', 'standard', 'studio'], default='standard')
+    parser.add_argument('--finer', default='all', help='parts of the face with more points: '+', '.join(finer.YOUNG)+', all or none')
     parser.add_argument('--assets-dir', type=Path, default=os.environ.get('MPFB_ASSETS_DIR'),
                         help='Root of the MakeHuman system assets pack')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
@@ -268,7 +275,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     from human.child.outfits import OUTFITS
     for key in GROUPS.get(args.age, [args.age]):
-        build(key, args.out.resolve(), assets=args.assets_dir, quality=args.quality, outfits=list(OUTFITS))
+        build(key, args.out.resolve(), assets=args.assets_dir, quality=args.quality, outfits=list(OUTFITS), patches=finer.chosen(args.finer, finer.YOUNG))
 
 
 if __name__ == '__main__':
