@@ -2159,6 +2159,35 @@
     "./props/kiosk": [
       "createKioskProps"
     ],
+    "./solvers/gate": [
+      "createGateTap"
+    ],
+    "./props/gate": [
+      "createGateProps"
+    ],
+    "./solvers/leash-walk": [
+      "createLeashWalk"
+    ],
+    "./solvers/case-pull": [
+      "createCasePull"
+    ],
+    "./solvers/door-force": [
+      "doorClosers",
+      "evaluateDoorForce",
+      "planDoorForce",
+      "sampleDoorForce"
+    ],
+    "./props/shopping-trolley": [
+      "createShoppingTrolley",
+      "moveAid",
+      "shoppingTrolley"
+    ],
+    "./solvers/terminal": [
+      "createScreenTouch"
+    ],
+    "./props/terminal": [
+      "createTerminalProps"
+    ],
     "./props/vehicle": [
       "CAR",
       "E_SCOOTER",

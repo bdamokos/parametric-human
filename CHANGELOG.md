@@ -13,6 +13,12 @@ Everyday life:
 - A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
 - A hand on the belly of somebody who [lies on the back](docs/lying.md) rests on the clothes, and its fingers do not sink into them.
 - The straps of a backpack go round the arms, not through them, while somebody [puts it on](docs/habits.md).
+- Adults [tap a card, phone or watch on a ticket gate](docs/gates-and-screens.md) while they walk through, without a break in their stride, and [tap and swipe on the touchscreen](docs/gates-and-screens.md#touchscreens) of a ticket or cash machine, standing or from a wheelchair (`createGateTap`, `createScreenTouch`).
+- [A dog that lunges](docs/activities.md#a-dog-that-lunges) pulls the arm straight and the shoulder with it. The person catches the pull with a step, looks at the dog and leans back (`createLeashWalk`).
+- [A case on two wheels](docs/luggage.md) follows the hand, rocks on rough ground and swings its grip against the arm (`createCasePull`).
+- [Heavy doors](docs/doors.md#heavy-doors) by the mass of the leaf and the size of the closer: the hand pushes down and forwards or pulls up and back, and the body leans into a push and hangs back from a pull on staggered feet (`planDoorForce`).
+- Hands come to a [door](docs/doors.md) and leave it without fingers in the leaf.
+- [A shopping trolley](docs/pushing.md#a-shopping-trolley) to push, with groceries (`createShoppingTrolley`), and [the stoop of tired people](docs/activities.md#tired-or-with-a-straight-back) who lift a box, with the load on the lower back (`planBoxLift`: `fatigue`).
 
 Walking and movement:
 
