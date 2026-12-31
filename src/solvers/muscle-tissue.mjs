@@ -209,40 +209,6 @@ export function measureForearmTwist(skeleton, side) {
   };
 }
 
-// Drive optional lowerarm_twist_01/02 bones smoothly if present on a skeleton,
-// and report measured twist across both forearms.
-export function distributeForearmTwist(skeleton, { sides = ['left', 'right'] } = {}) {
-  if (!skeleton?.bones?.length) throw new TypeError('Expected a Three.js Skeleton');
-  const index = boneIndexMap(skeleton);
-  const result = {};
-  for (const side of sides) {
-    const s = sideKey(side);
-    const info = measureForearmTwist(skeleton, s);
-    const shares = [
-      ['lowerarm_twist_01_' + s, forearmTwistProfile(1 / 3, info.total).twist],
-      ['lowerarm_twist_02_' + s, forearmTwistProfile(2 / 3, info.total).twist],
-    ];
-    let driven = false;
-    for (const [name, targetTwist] of shares) {
-      if (!index.has(name)) continue;
-      const bone = skeleton.bones[index.get(name)];
-      const parent = bone.parent;
-      if (!parent) continue;
-      const bindLocal = bindMatrixOf(skeleton, index, parent.name).invert().multiply(bindMatrixOf(skeleton, index, name));
-      const restQ = rotationOf(bindLocal);
-      // Parent is typically lowerarm_s (which carries `info.elbow`).
-      const parentTwist = parent.name === 'lowerarm_' + s ? info.elbow : 0;
-      const delta = targetTwist - parentTwist;
-      const localAxis = info.forearmAxis.clone().applyQuaternion(rotationOf(parent.matrixWorld).invert()).normalize();
-      bone.quaternion.setFromAxisAngle(localAxis, delta).multiply(restQ).normalize();
-      bone.updateMatrixWorld(true);
-      driven = true;
-    }
-    result[info.side] = driven ? measureForearmTwist(skeleton, s) : info;
-  }
-  return result;
-}
-
 function readSideValue(value, sideName, fallback = 0) {
   if (value == null) return fallback;
   if (typeof value === 'number') return unit(value, 'load');
@@ -1084,7 +1050,7 @@ export function createMuscleTissue(figure, options = {}) {
     const twistOpt = state.forearmTwist;
     const twistEnabled = twistOpt !== false;
     const twistSides = typeof twistOpt === 'object' && Array.isArray(twistOpt.sides) ? twistOpt.sides : ['left', 'right'];
-    const twistData = twistEnabled ? distributeForearmTwist(skeleton, { sides: twistSides }) : null;
+    const twistData = twistEnabled ? Object.fromEntries(twistSides.map(side => measureForearmTwist(skeleton, side)).map(info => [info.side, info])) : null;
     const twistActive = twistEnabled && twistData && Object.values(twistData).some(isTurned);
 
     // 2. Muscle tension activations

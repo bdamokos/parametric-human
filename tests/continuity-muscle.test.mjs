@@ -2,11 +2,11 @@
 // the pose and the load without a jump. See continuity.test.mjs.
 import { join } from 'node:path';
 import test from 'node:test';
-import { Bone, Matrix3, Quaternion, Vector3 } from 'three';
+import { Matrix3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import {
-  createMuscleTissue, distributeForearmTwist, forearmTwistProfile, measureForearmTwist, sampleMuscleTension, sampleSeatedCompression,
+  createMuscleTissue, forearmTwistProfile, measureForearmTwist, sampleMuscleTension, sampleSeatedCompression,
 } from 'parametric-human/solvers/muscle-tissue';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
 import { smooth } from './support/continuity.mjs';
@@ -42,26 +42,11 @@ test('the turn of a forearm grows without a jump, along it and with the hand', (
 });
 
 test('bones that carry the twist of a forearm turn without a jump', () => {
-  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { skeleton, bones } = human;
-  const twists = [1, 2].map(k => {
-    const bone = new Bone();
-    bone.name = `lowerarm_twist_0${k}_l`;
-    bone.position.copy(bones.hand_l.position).multiplyScalar(k / 3);
-    bones.lowerarm_l.add(bone);
-    return bone;
-  });
-  human.root.updateMatrixWorld(true);
-  skeleton.boneInverses.push(...twists.map(bone => bone.matrixWorld.clone().invert()));
-  // Only the driver knows these bones, a pose goes by those of a base.
-  const pose = joints => {
-    skeleton.bones.length -= twists.length;
-    human.setPose({ joints: both(joints) });
-    skeleton.bones.push(...twists);
-  };
-  skeleton.bones.push(...twists);
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
+  const twists = [0, 1, 2].map(k => human.bones[`lowerarm_twist_0${k}_l`]);
   for (const [name, joints] of Object.entries(arms)) smooth(name, t => {
-    pose(joints(t));
-    distributeForearmTwist(skeleton, { sides: ['left'] });
+    human.setPose({ joints: both(joints(t)) });
+    human.root.updateMatrixWorld(true);
     return Object.fromEntries(twists.map(bone => [bone.name, [0, 1, 2].flatMap(axis => new Vector3().setFromMatrixColumn(bone.matrixWorld, axis).toArray())]));
   }, { ...second, fastest: 12 });
   human.dispose();

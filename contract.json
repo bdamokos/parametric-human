@@ -1504,7 +1504,6 @@
       "MUSCLE_GROUPS",
       "forearmTwistProfile",
       "measureForearmTwist",
-      "distributeForearmTwist",
       "sampleMuscleTension",
       "sampleSeatedCompression",
       "createMuscleTissue"

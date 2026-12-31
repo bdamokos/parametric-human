@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Bone, Mesh, Quaternion, Vector3 } from 'three';
+import { Mesh, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { solveHandChain } from 'parametric-human/solvers';
 import {
   MUSCLE_GROUPS,
   createMuscleTissue,
-  distributeForearmTwist,
   forearmTwistProfile,
   measureForearmTwist,
   sampleMuscleTension,
@@ -186,31 +185,6 @@ test('muscle tension responds anatomically to pose, load, build and seated state
   assert.equal(manual.right.triceps, 0.5);
   assert.throws(() => sampleMuscleTension(athletic.skeleton, { load: 1.5 }));
   assert.throws(() => sampleMuscleTension(athletic.skeleton, { bodyFat: -0.1 }));
-});
-
-test('distributeForearmTwist drives optional lowerarm_twist_01/02 bones when present', t => {
-  const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
-  t.after(() => human.dispose());
-  const { skeleton, bones } = human;
-  const lower = bones.lowerarm_l;
-  const hand = bones.hand_l;
-  const t1 = new Bone(); t1.name = 'lowerarm_twist_01_l'; t1.position.copy(hand.position).multiplyScalar(1 / 3);
-  const t2 = new Bone(); t2.name = 'lowerarm_twist_02_l'; t2.position.copy(hand.position).multiplyScalar(2 / 3);
-  lower.add(t1, t2);
-  human.root.updateMatrixWorld(true);
-  const inv1 = t1.matrixWorld.clone().invert(), inv2 = t2.matrixWorld.clone().invert();
-
-  // Pose both arms explicitly before registering custom twist bones on the skeleton array.
-  human.setPose({ joints: { elbow_l: { flex: 80 }, wrist_l: { twist: 80 }, shoulder_r: { abduct: 0 } } });
-  skeleton.bones.push(t1, t2);
-  skeleton.boneInverses.push(inv1, inv2);
-  human.root.updateMatrixWorld(true);
-
-  const res = distributeForearmTwist(skeleton, { sides: ['left'] });
-  const { total, helperTwists } = res.left;
-  assert.ok(Math.abs(total) > 50 * DEG);
-  assert.ok(Math.abs(helperTwists.lowerarm_twist_01_l - forearmTwistProfile(1 / 3, total).twist) < 0.05);
-  assert.ok(Math.abs(helperTwists.lowerarm_twist_02_l - forearmTwistProfile(2 / 3, total).twist) < 0.05);
 });
 
 test('determinism, reversibility, shader attribute invariance and disposal on synthetic human', t => {
