@@ -2,9 +2,9 @@
 import { Matrix4, Object3D, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { Y, Z, worldPoint } from './math.mjs';
+import { wristCarrier } from './shared/forearm-twist.mjs';
 
-// What is worn at a wrist turns with the skin there.
-const carrier = (bones, name, bone) => name.startsWith('wrist_') && bones['lowerarm_twist_02_' + name.at(-1)] ? 'lowerarm_twist_02_' + name.at(-1) : bone;
+const carrier = (bones, name, bone) => name.startsWith('wrist_') ? wristCarrier(bones, name.at(-1)) : bone;
 
 // Create it in the bind pose, after rebind. Returns socket(name), which gives an
 // Object3D that follows the body. 'figure' sockets start out aligned with the
