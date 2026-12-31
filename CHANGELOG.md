@@ -36,11 +36,6 @@ Skin, faces and bodies:
 - Somebody who [kneels or squats on the toes](docs/floor-postures.md) has them flat on the floor.
 - Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
 
-Hands and motion:
-
-- The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
-- Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
-
 Changes to existing calls:
 
 - `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.

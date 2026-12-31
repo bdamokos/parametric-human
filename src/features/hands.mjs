@@ -1,15 +1,11 @@
 import { raiseKnuckles } from '../hands/knuckles.mjs';
 import { installHandRelief, refineHandRelief } from '../hands/relief.mjs';
 import { knuckleEdges, roundHands } from '../hands/round.mjs';
-import { tieThumbs } from '../hands/thumb-root.mjs';
 import { defineFeature } from '../plugins.mjs';
 
 /** Creases and prints of the hands, knuckles that stand out, and fingers that press flat. */
 export const hands = defineFeature({
   id: 'hands', needs: ['nails'], applies: () => true,
-  dress(object) {
-    if (object.material.name === 'Human_skin') tieThumbs(object);
-  },
   under: figure => installHandRelief(figure),
   * edges(base) {
     return { edges: [knuckleEdges(base)] };
