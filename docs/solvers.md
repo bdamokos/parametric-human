@@ -220,7 +220,43 @@ function caneRoute(human, scene) {
 - **Surface changes.** Constant contact checks sharp rises and drops in `ground` by default. Supply `tactile(x, z)` to mark detectable paving. The walker comes to double support and feels the change with the tip before stepping on. `detect` overrides the default feature checks. The solver reads a height field and a tactile footprint. Use a foot-traversable route and keep a carried bag beside the opposite hand.
 - **Time.** `sample(seconds)` can seek in any order. Sample times, `duration`, and the times in `taps` and `events` include pauses. The underlying footstep `plan` and the sample's `walkTime` use the walking clock. Each event gives the surface kind, world-space point, and `found`, `pause` and `resume` times. `dispose()` removes and releases the cane.
 
+### Walls, posts and rails
+
+Give `obstacle(from, to)` and the cane meets upright things too. It gets two world-space points and returns the first thing on the line between them as `{ point, normal }`, or `null`. Whatever else you put on that object comes back as `hit`.
+
+```js
+import { Raycaster } from 'three';
+import { createWhiteCane } from 'parametric-human/props/white-cane';
+import { createCaneWalk } from 'parametric-human/solvers/white-cane';
+
+function caneToTheDesk(human, scene, furniture) {
+  const ray = new Raycaster();
+  const walk = createCaneWalk(human, {
+    createProp: createWhiteCane,
+    targetPos: { x: 0, z: 6 },
+    obstacle(from, to) {
+      const way = to.clone().sub(from);
+      ray.far = way.length();
+      ray.set(from, way.normalize());
+      const [hit] = ray.intersectObject(furniture, true);
+      return hit ? { point: hit.point, normal: hit.normal, name: hit.object.name } : null;
+    },
+  });
+  scene.add(walk.prop);
+  for (const tap of walk.taps) if (tap.hit) console.log(tap.time, tap.hit.name, tap.height);
+  return walk;
+}
+```
+
+- **Tap.** The tip stops where it touches, the wrist gives while the body moves on, and the next sweep starts back from there and still meets the opposite footfall. `taps` lists these touches among the taps on the floor, with the `time`, the `point` and its `height` above the floor, the `normal`, `on` (`'tip'` or `'shaft'`) and your `hit`. During a touch, `sample()` gives it as `touch`. Beside a wall every sweep to that side ends at the wall, which is how a traveller follows it.
+- **Stop.** A thing that the body would walk into ends the walk. The traveller stops with the feet together and the tip against the thing, usually with the hips 25 to 90 cm before it. `events` ends with `{ kind: 'obstacle', point, found, pause, hit }`. To walk on, make the next walk from that place with `startPos` and `startYaw`. The steps before the stop come out a little longer or shorter than without the thing, so that a foot lands within reach of it. With `stopAtObstacle: false` the traveller keeps to the route and only the cane reacts: use it where the route itself goes round the thing or a door opens in time.
+- **What the cane misses.** The function is asked only along the shaft, from the hand to the tip, and along the way of the tip. A post or a narrow leg between two sweeps can stay unnoticed, as it can in life. The cane finds nothing that hangs above the hand, and the front of a counter or a sign on a post only when the shaft is already close to it. That is the reason for the rule on protruding objects in the [2010 ADA Standards, section 307.2](https://www.law.cornell.edu/cfr/text/36/appendix-D_to_part_1191): what has its lower edge more than 27 and not more than 80 inches (685 to 2030 mm) above the floor may stick out into the way by 4 inches (100 mm) at most. A thing whose edge is at 27 inches or lower is [within the sweep of the cane](https://www.access-board.gov/ada/guides/chapter-3-protruding-objects/). To see whether a design is safe, look for things that the body reaches and `events` does not name.
+- **Cost.** All questions are asked once, when the walk is made: about 500 for each second of it, and several times that before a stop. Leave the floor out of `obstacle`. Kerbs stay with `ground`, and a hit on a kerb that `ground` has is left to its check.
+
 ### Orientation and mobility references
+
+- [Guide Dogs UK](https://www.guidedogs.org.uk/getting-support/information-and-advice/life-skills/getting-around-safely/touch-technique-with-your-long-cane/) teaches a light grip and a movement from the wrist, with the hand no further than halfway down the handle, so that the cane does not go into the stomach when it meets something. The [travel guide of the American Printing House for the Blind, chapter 5](https://tech.aph.org/omwc/xhtml/chapter-05.xhtml) describes following a wall: in constant contact the tip "hits the shoreline each time it sweeps to the side closest to the shoreline". It also has travellers practise pulling up to an obstacle and then backing or turning away.
+- [Kim and Wall Emerson (2018)](https://pmc.ncbi.nlm.nih.gov/articles/PMC6435300/) had people walk towards obstacles up to 7 inches high. They found about 60% of them with constant contact, more in the middle of the path than 6 inches beside it. Overhanging things above the waist are "inherently undetectable" with a long cane.
 
 - [Able Australia's orientation and mobility guide, page 6](https://ableaustralia.org.au/wp-content/uploads/2020/11/Deafblind-Orientation-and-Mobility-Best_Practice_Principles-Leaflet-Updated-20-11-2020.pdf#page=6) describes alternating the cane with foot contact for both techniques and keeping the arc just outside the shoulders. The constant-contact arc here extends 2.5 cm past each shoulder, the allowance in the [ESC Region 17 guide to basic O&M techniques](https://www.esc17.net/upload/page/0179/Basic%20O%20and%20M%20Guide%20Techniques.pdf#page=3).
 - The [study of cane tips and drop-off detection](https://pmc.ncbi.nlm.nih.gov/articles/PMC3013374/) describes the contact and release cues behind drop-off detection and compares techniques and tips. [Kim and colleagues' cane-length and arc-width study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5737748/) discusses fitting the cane to the traveller and the effect of exaggerated sweep widths.

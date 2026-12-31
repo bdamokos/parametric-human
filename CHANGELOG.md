@@ -24,6 +24,7 @@ Walking and movement:
 - Somebody who has fallen or lies on the floor [gets up](docs/get-up.md): over a side, on the hands and knees, one foot ahead, a hand on that knee and to a stand, away from walls, at the pace of their age, and walks on from there (`planGetUp`, `evaluateGetUp`, `parametric-human/solvers/get-up`).
 - Crouching, stooping and kneeling with a pregnancy: the feet stand wider, the knees go beside the belly and the trunk bends less. Before, both thighs went through the belly.
 - A pregnant walker sways further from side to side, as measured, and no longer swings the legs further than without a pregnancy.
+- The [white cane](docs/solvers.md#walls-posts-and-rails) meets walls, posts, plinths and rails (`obstacle`): the tip stops there, the next sweep starts back from it, and the walker stops within reach of what is in the way.
 - The steps with which a standing passenger catches a hard brake are planned in less than half the time.
 
 Clothes and accessories:
