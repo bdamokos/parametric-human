@@ -65,6 +65,23 @@ function missing(human, soup, double, isCoat, back) {
   return worst;
 }
 
+// cm² of the double, seen from all around, that stick out more than 2 cm beside
+// the figure.
+function beside(human, soup, double, back) {
+  const wide = .02, middle = human.bones.pelvis.matrixWorld.elements[12] - back[0], depth = human.bones.pelvis.matrixWorld.elements[14] - back[2], high = human.bones.head.matrixWorld.elements[13], full = createRays({ position: soup.position.map((v, i) => v - back[i % 3]), index: soup.index }), drawn = createRays(double), worst = { scrap: 0, side: 0 };
+  for (let side = 0; side < 360; side += 45) {
+    const c = Math.cos(side * Math.PI / 180), s = Math.sin(side * Math.PI / 180), rows = [];
+    for (let y = .2; y < high; y += wide) rows.push(Array.from({ length: 51 }, (_, i) => {
+      const x = (i - 25) * wide, from = [middle + x * c + 2 * s, y, depth - x * s + 2 * c], look = (rays, accept) => !!rays.cast(...from, -s, 0, -c, 4, accept);
+      return { any: look(full), own: look(drawn, k => turned(double, k, s, c)) };
+    }));
+    let scrap = 0;
+    for (let j = 1; j < rows.length - 1; j++) for (let i = 1; i < 50; i++) if (rows[j][i].own && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => !rows[j + dy][i + dx].any))) scrap += wide * wide * 1e4;
+    if (scrap > worst.scrap) Object.assign(worst, { scrap, side });
+  }
+  return worst;
+}
+
 // Fails when the bake takes the way between two fronts for solid, because few
 // lines of sight find it, and leaves out the shirt and trousers behind it.
 for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['chinos']]]) for (const coat of library.wardrobe.ids().filter(id => library.wardrobe.get(id).options.includes('open'))) {
@@ -83,5 +100,20 @@ for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['
       const { hole, turn, name } = holes.reduce((a, b) => (b.hole > a.hole ? b : a));
       assert.ok(hole < 8, `${hole.toFixed(0)} cm² missing over the ${leg}, ${turn} degrees from the front in the ${name} clip`);
     }
+  });
+}
+
+// Fails when the bake keeps much of what closes the way from the shirt to the
+// coat. That lies on no cloth, follows the wrong joints and sticks out of the
+// figure. It takes the fine grid of a close level and clothes that have swung.
+for (const [coat, leg] of [['peacoat', 'a_line_skirt'], ['cardigan', 'jeans']]) {
+  test(`nothing sticks out of the double of a figure in an open ${coat} over ${leg}`, { skip: !existsSync(join(folder ?? '', 'female_base.glb')) }, async () => {
+    const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { age: 34, hair: 'chignon', wardrobe: ['basic_top', leg, { id: coat, open: true }, 'derby'], level: 'live' });
+    const stand = human => ({ ...standClip(human), frames: 2 }), person = bakePerson(human, { levels: [{ triangles: 14000, texels: 256, reach: .015, samples: 1, size: .005 }], clips: { walk: brief(walkClip), stand } }), { position, index, joints, weights } = person.levels[0], { origin } = person.clips.stand.place;
+    standClip(human).pose(human, 0);
+    human.root.updateMatrixWorld(true);
+    const { scrap, side } = beside(human, gather(human), { position: placed({ position, joints, weights }, person.clips.stand, 0), index }, [origin[0], 0, origin[1]]);
+    human.dispose();
+    assert.ok(scrap < 12, `${scrap.toFixed(0)} cm² beside the figure, seen from ${side} degrees`);
   });
 }
