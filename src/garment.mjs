@@ -319,6 +319,14 @@ export function bindGarment(figure, geometry, material, { lod = [0, 1] } = {}) {
   return attachMesh(figure, mesh, { lod });
 }
 
+// What a page binds itself. The library fits its own garments to a bent knee where it makes them.
+export const guests = new WeakSet();
+export function bindGuest(...args) {
+  const mesh = bindGarment(...args);
+  guests.add(mesh);
+  return mesh;
+}
+
 // Leave out the body triangles that lie completely under clothing. `covered`
 // is a flag per vertex or a function of the vertex index. `tuck` says how far
 // covered corners of the triangles that stay go inwards, `beneath` which
