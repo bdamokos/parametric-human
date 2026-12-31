@@ -119,7 +119,7 @@ function* making(human, options = {}) {
     const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
     const { duration } = way, box = boxed ? { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG } : null;
     const all = back ? [...solids, backOf({ x, z, yaw, floorY, height, wide, deep, back })] : solids, { list, parts, rides, at: placed } = solidsIn(all, where, way.arrived);
-    const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, rides, at: placed && (t => placed(up ? t : duration - t)) });
+    const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, rides, quick: rides >= 0, at: placed && (t => placed(up ? t : duration - t)) });
     yield;
     // The nets go through a movement from standing on. One that ends there comes last.
     yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);

@@ -44,7 +44,9 @@ test('getting on comes first: cloth starts on somebody who stands', () => {
   human.dispose();
 });
 
-// Without the bicycle as something to lie on, the top tube comes out through the front of a skirt.
+// Without the bicycle as something to lie on, the top tube comes out through the front of a
+// skirt. And a hem that slips over the saddle was thrown from one side of its edge to the
+// other: 14 cm in a sixtieth of a second.
 test('a skirt goes over the top tube with the leg, and comes along on the ride', { skip }, async () => {
   const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['basic_top', 'pleated_skirt', 'court_sneaker'] });
   const [mount, ride] = planned(human), way = bikeMotion(human, [mount, ride]), cloth = createClothOver(human, way), tube = way.solids.find(({ rod }) => rod?.radius === .018).rod;
@@ -62,6 +64,15 @@ test('a skirt goes over the top tube with the leg, and comes along on the ride',
       }
     }
     assert.ok(!through && far < .7, `the top tube goes ${through} times through the skirt, which reaches ${far.toFixed(2)} m along the bicycle, at ${t.toFixed(1)} s`);
+  }
+  const skirt = human.lod[0].find(mesh => mesh.isMesh && mesh.material.name === 'Garment_bottom'), last = [];
+  for (let t = 1.7; t < 2.4; t += 1 / 60) {
+    cloth.sample(t); human.root.updateMatrixWorld(true);
+    const now = placed(skirt).slice(), [one, two] = last;
+    let most = 0;
+    if (two) for (let k = 0; k < now.length; k += 3) most = Math.max(most, Math.hypot(...[0, 1, 2].map(e => now[k + e] - 2 * one[k + e] + two[k + e])));
+    assert.ok(most < .08, `the skirt jumps by ${(1000 * most).toFixed(0)} mm at ${t.toFixed(2)} s`);
+    last.unshift(now); last.length = Math.min(2, last.length);
   }
   cloth.dispose();
   human.dispose();
