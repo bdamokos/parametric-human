@@ -7,6 +7,7 @@ import { sewButton } from './coat-lapel-buttons.mjs';
 import { sew } from './notions.mjs';
 import { armTest, coverBeneath } from './patterns.mjs';
 import { textileInSteps, withHardware } from './textiles.mjs';
+import { facingOf } from '../shared/facing.mjs';
 import { raster } from '../shared/raster.mjs';
 
 const { abs, atan2, ceil, cos, floor, hypot, max, min, PI, sign, sin } = Math;
@@ -97,18 +98,6 @@ function piecesOf(count, index, from = 0) {
   return [...pieces.values()].map(ids => [...ids]);
 }
 
-function faceNormals(points, index) {
-  const out = new Float32Array(points.length);
-  for (let k = 0; k < index.length; k += 3) {
-    const [a, b, c] = [3 * index[k], 3 * index[k + 1], 3 * index[k + 2]];
-    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2];
-    const vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    for (const i of [a, b, c]) for (let j = 0; j < 3; j++) out[i + j] += n[j];
-  }
-  return out;
-}
-
 /** Draw both fronts aside. `gap` is half the opening over the belly, `more` what the hem adds to it. */
 export function* openFront(ctx, { mesh, details, tail }, { top, gap, more = 0 }) {
   const { figure, belt, belly, own, level } = ctx, z = belly.middle, hand = overlapSide(ctx);
@@ -183,7 +172,7 @@ export function* openFront(ctx, { mesh, details, tail }, { top, gap, more = 0 })
       const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
       if (apart(a) && apart(b) && apart(c) && (side[a] !== side[b] || side[a] !== side[c])) index[k + 1] = index[k + 2] = a;
     }
-    const before = faceNormals(points, index), after = faceNormals(moved, index), { position, normal } = mesh.geometry.attributes;
+    const [before, after] = [points, moved].map(p => facingOf(p, index, new Float32Array(p.length))), { position, normal } = mesh.geometry.attributes;
     for (let i = 0; i < points.length; i += 3) {
       if (moved[i] === points[i] && moved[i + 2] === points[i + 2]) continue;
       const u = hypot(before[i], before[i + 1], before[i + 2]) || 1, v = hypot(after[i], after[i + 1], after[i + 2]) || 1;

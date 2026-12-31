@@ -2,6 +2,7 @@
 // the sole, against 5 mm on the toes, so that heel and arch would show their corners.
 import { plain, turnedNormals } from '../geometry.mjs';
 import { pointsNow } from '../shared/body-shape.mjs';
+import { facingOf } from '../shared/facing.mjs';
 import { smooth } from './anatomy.mjs';
 
 const { abs, max, min, hypot, round } = Math;
@@ -113,11 +114,7 @@ export function* smoothFeet(mesh, name) {
   yield;
   for (let i = 0; i < of.length; i++) if (free[of[i]]) for (let c = 0; c < 3; c++) moved[3 * i + c] = last[3 * of[i] + c] - points[3 * i + c];
   if (!normal) return;
-  const [tilt] = turnedNormals(mesh, points, [moved], before), out = new Float64Array(last.length), had = [0, 0, 0];
-  for (let f = 0; f < faces.length; f += 3) {
-    const [a, b, c] = [3 * faces[f], 3 * faces[f + 1], 3 * faces[f + 2]], [px, py, pz, qx, qy, qz] = [b, c].flatMap(p => [last[p] - last[a], last[p + 1] - last[a + 1], last[p + 2] - last[a + 2]]);
-    for (const p of [a, b, c]) out[p] += py * qz - pz * qy, out[p + 1] += pz * qx - px * qz, out[p + 2] += px * qy - py * qx;
-  }
+  const [tilt] = turnedNormals(mesh, points, [moved], before), out = facingOf(last, faces, new Float64Array(last.length)), had = [0, 0, 0];
   // A tight rim over few points would look puckered.
   for (let k = 0; k < 2; k++) {
     const was = out.slice();
