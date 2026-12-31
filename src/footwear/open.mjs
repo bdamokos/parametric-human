@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { X, Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { motionStates } from '../shared/cloth.mjs';
+import { setHeels } from '../shared/heels.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { acceptsFigureObject, faces } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/grown.mjs';
@@ -219,7 +220,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     return half ? [b, half] : [b];
   }))];
   const cloth = figure.atLeast('cloth', 'woven') && motionStates.get(figure);
-  let original, applied, operator, hems, settledSeat, clothMoved, disposed = false;
+  let original, applied, operator, hems, settledSeat, clothMoved, barefoot, disposed = false;
 
   function ready() {
     if (disposed || figure.disposed) throw new Error('Footwear is disposed');
@@ -240,6 +241,12 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (beds?.owner !== owned) return;
     if (side) footbeds.set(figure, { ...beds, [side]: undefined });
     else footbeds.delete(figure);
+  }
+  // A walk that is planned from here on follows the shoes on the feet.
+  function tellHeels() {
+    barefoot?.();
+    const [left, right] = sides.map(side => worn[side]?.heelHeight ?? 0);
+    barefoot = left || right ? setHeels(figure.skeleton, { left, right }) : undefined;
   }
   function get(handle) {
     ready();
@@ -307,6 +314,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       delete worn[side];
       delete landed[side];
       forgetBed(side);
+      tellHeels();
     }
     shoe.prop = { at, q, flat, floor, fasten };
     drawProp(shoe, shoe.prop);
@@ -332,6 +340,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     delete landed[handle.side];
     worn[handle.side] = shoe;
     shoe.fasten = fasten;
+    tellHeels();
     return handle;
   }
   function adjust(handle, { soleHeight, heelHeight, fasten } = {}) {
@@ -339,7 +348,10 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (fasten != null) finite(fasten, 0, 1, 'fasten');
     const bed = shoe.bed;
     height(shoe, { soleHeight, heelHeight });
-    if (bed !== shoe.bed && worn[handle.side] === shoe) forgetBed(handle.side);
+    if (bed !== shoe.bed && worn[handle.side] === shoe) {
+      forgetBed(handle.side);
+      tellHeels();
+    }
     if (fasten != null) {
       shoe.fasten = fasten;
       shoe.prop.fasten = fasten;
@@ -687,6 +699,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       delete worn[handle.side];
       delete landed[handle.side];
       forgetBed(handle.side);
+      tellHeels();
     }
     shoe.model.root.removeFromParent();
     shoe.model.dispose();
@@ -700,6 +713,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       followClothes(false);
     }
     forgetBed();
+    barefoot?.();
     skin.dispose();
     if (!figure.disposed) faces.get(figure)?.();
     for (const { model } of owned.values()) {
