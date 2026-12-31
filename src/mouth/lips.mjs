@@ -24,7 +24,7 @@ const GATHER = .16; // How much further than the targets rounded lips draw in, a
 const HOLE = 1.2;   // How much further in mm the lips part for an open o, in bodies made for it.
 const FLAT = 4;     // How far in mm they part for oo and w.
 const WIDTH = .74;  // The share of the line between the drawn-in corners that they open for an open o, with ends that taper off.
-const INWARD = 1;   // How much further in mm the corners come in for oo and w, in bodies made for it.
+const EASE = .38;   // The share of the pucker they leave out. With all of it the corners come in much further than people's.
 const FIRMER = 1.1; // How much harder in mm they press on each other beside it.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
@@ -237,7 +237,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const { profile, chart, points, shift, swing, place, top, flesh, slack, n } = level, { d } = chart;
   const e = jaw.elements, { open, x: across, height } = level;
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
-  pointsOf(level, { ...weights, [SEAL]: 0 });
+  const pucker = weights.expr_lip_pucker ?? 0, eased = level.rounded ? EASE * pucker : 0;
+  pointsOf(level, { ...weights, [SEAL]: 0, expr_lip_pucker: pucker - eased });
   if (slide) for (let v = 0; v < n; v++) points[3 * v] += slide * swing[v];
   // A smile bares the teeth and holds the corners while the jaw drops.
   // A child's lower lip has to clear the tips of the upper teeth on a shorter way.
@@ -330,14 +331,14 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // Rounded lips leave a small opening in the middle and stay together beside it. The
   // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009).
   // A lip that bites draws close to the upper one on both sides of the front teeth.
-  const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0)), { rounded } = level;
+  const pursed = min(1, 1.6 * pucker + (weights.expr_lip_funnel ?? 0)), { rounded } = level;
   const close = new Array(COLUMNS);
   const parted = max(0, gapAt(level, middle) + level.fit[middle]);
   // For oo and w the lips part about as far on every face, for an open o a little further than the jaw takes them.
   const tall = parted + (rounded ? pursed * ((FLAT - parted) * smooth(1, 2.6, parted) * smooth(6.5, 4.4, parted) + HOLE * smooth(4.4, 6.5, parted) * smooth(12, 6, parted)) : 0), reach = .18 + .03 * tall;
   const centre = profile[slot(0, middle, SEAM)], corner = abs(profile[slot(0, 0, SEAM)] - centre);
   // The opening for oo hardly depends on how far the corners have come in.
-  const small = max((1.6 + .6 * tall) * (2 - pursed), rounded ? (WIDTH * corner + (3.9 + .3 * corner - WIDTH * corner) * smooth(7, 4, tall)) * smooth(.5, 4, tall) : 0);
+  const small = max((1.6 + .6 * tall) * (2 - pursed), rounded ? (WIDTH * corner + (3.4 + .3 * corner - WIDTH * corner) * smooth(7, 4, tall)) * smooth(.5, 4, tall) : 0);
   // A mouth that opens wide opens up to its corners, and so do lips that round only a little.
   const half = rounded ? small + max(0, corner - small) * max(smooth(9.5, 14, tall), smooth(.75, .2, pursed)) : 3.75 + .75 * tall;
   // An adult's opening tapers off into the shut line, or the lips would step down beside it.
@@ -431,7 +432,6 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // ellipse between them, and what lies further out gives evenly. Or the lip would fold
   // into a point in the middle.
   const curved = maps.spaced ? 0 : pursed * (1 - min(1, tuck));
-  const inward = rounded ? INWARD * gathered * smooth(.6, 1, pursed) * smooth(10, 5, tall) : 0;
   let outer = up;
   if (curved) for (let pass = 0; pass < 4; pass++) outer = outer.map(list => list.map((v, j) => .25 * (list[j - 1] ?? v) + .5 * v + .25 * (list[j + 1] ?? v)));
   // A firm bite takes the lower lip under the edge of the teeth.
@@ -453,7 +453,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * rise;
       // The lining stays where it is, or it would run into the teeth beside the opening.
-      if (gathered) shift[q] = -near * (rounded ? inward * smooth(-12, 0, d[v]) * max(-1, min(1, (points[q] - centre) / corner)) : GATHER * gathered * (points[q] - centre));
+      if (gathered && !rounded) shift[q] = -GATHER * gathered * near * (points[q] - centre);
     }
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
@@ -476,6 +476,10 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     }
   }
   if (slide) for (let v = 0; v < n; v++) shift[3 * v] += slide * swing[v];
+  if (eased) {
+    const delta = level.deltas.get('expr_lip_pucker');
+    for (let v = 0; v < n; v++) for (let i = 3 * v, w = eased * smooth(58, 40, d[v]); i < 3 * v + 3; i++) shift[i] -= w * delta[i];
+  }
   for (let j = 0; j < COLUMNS; j++) {
     const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
     across[j] = .5 * (profile[p] + profile[q]);
