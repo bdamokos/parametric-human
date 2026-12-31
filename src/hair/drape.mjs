@@ -3,7 +3,7 @@
 import { MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { restingPositions } from '../shared/hanging-arms.mjs';
-import { isDressed } from '../shared/worn.mjs';
+import { CARRIED, liesUnderHair, wornAs } from '../shared/worn.mjs';
 import { carriers, v } from './kit.mjs';
 
 const { abs, sqrt, max, min, floor } = Math, { smoothstep } = MathUtils;
@@ -19,8 +19,8 @@ export function* measure(figure, fit) {
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
   let ear = fit.radii.x;
   // One table of vertices with their normals per surface.
-  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && isDressed(mesh));
-  const layers = [];
+  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && liesUnderHair(mesh));
+  const layers = [], straps = [];
   for (const mesh of surfaces) {
     yield;
     const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
@@ -80,7 +80,7 @@ export function* measure(figure, fit) {
     }
     yield;
     for (const [id, list] of cells) cells.set(id, Float32Array.from(list));
-    layers.push(cells);
+    (wornAs(mesh).layer === CARRIED ? straps : layers).push(cells);
   }
   // The neck is the narrowest band under the jaw. The shoulder line is where
   // the trapezius has widened well beyond it.
@@ -135,11 +135,12 @@ export function* measure(figure, fit) {
     return (1 - w) * ((1 - v) * ((1 - u) * node(i, j, k) + u * node(i + 1, j, k)) + v * ((1 - u) * node(i, j + 1, k) + u * node(i + 1, j + 1, k))) +
       w * ((1 - v) * ((1 - u) * node(i, j, k + 1) + u * node(i + 1, j, k + 1)) + v * ((1 - u) * node(i, j + 1, k + 1) + u * node(i + 1, j + 1, k + 1)));
   };
-  const open = grown((i, j, k) => layers.reduce((d, cells) => min(d, from(cells, i * grid, j * grid, k * grid)), cell));
+  const nearest = (surfaces, i, j, k) => surfaces.reduce((d, cells) => min(d, from(cells, i * grid, j * grid, k * grid)), cell);
+  const open = grown((i, j, k) => nearest(layers, i, j, k));
   // Hair falls outside a collar or a folded hood behind the neck, not into the
   // pocket within. What lies inside the last wall on the way back from the throat
   // counts as inside, so that neighbours go over the rim side by side.
-  const node = grown((i, j, k) => {
+  const filled = (i, j, k) => {
     const d = open(i, j, k), z = k - 60 / grid, r = sqrt(i * i + z * z);
     if (d <= 0 || k * grid > 30) return d;
     for (let m = 180, last = cell; m > 0; m -= grid) {
@@ -148,7 +149,8 @@ export function* measure(figure, fit) {
       last = now;
     }
     return d;
-  });
+  };
+  const node = grown((i, j, k) => min(filled(i, j, k), nearest(straps, i, j, k)));
   const depth = (x, y, z) => between(node, x, y, z);
   // The least move along `push` that leaves `gap` between a point and the
   // skin. March in from well outside, so a point deep in the body is found.
@@ -245,8 +247,8 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
   // it down over a few centimetres. The hair closes in a little on the neck.
   const step = 7, length = from.y - hem, fall = [from.clone()], back = v(0, 0, -1), course = combed.clone().normalize(), down = v();
   const behind = p => {
-    const wall = body.clear(p, back, gap, 64);
-    return wall > 14 && wall < 64 ? wall : 0;
+    const wall = body.clear(p, back, gap, 96);
+    return wall > 14 && wall < 96 ? wall : 0;
   };
   let landed = false;
   for (let run = 0; run < length; run += step) {

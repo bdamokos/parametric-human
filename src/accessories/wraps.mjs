@@ -1182,8 +1182,9 @@ function lapelPin(context) {
 // A neckerchief goes round the neck inside a lab coat. A scarf and a pin go on last.
 const dressed = { measure: dressedSurfaces }, over = { measure: outermost }, sided = { options: ['side'] };
 export const parts = {
-  knit_scarf: part('knit_scarf', ['neck'], knitScarf, over),
-  neckerchief: part('neckerchief', ['neck'], neckerchief, { ...dressed, ...sided }),
+  // Hair falls over what is wound round the neck, which goes over a vest.
+  knit_scarf: { ...part('knit_scarf', ['neck'], knitScarf, over), beneathHair: 2 },
+  neckerchief: { ...part('neckerchief', ['neck'], neckerchief, { ...dressed, ...sided }), beneathHair: 2 },
   belt: part('belt', ['waist'], belt, dressed),
   brooch: part('brooch', ['chest'], brooch, { ...over, ...sided }),
   lapel_pin: part('lapel_pin', ['chest'], lapelPin, { ...over, ...sided }),
