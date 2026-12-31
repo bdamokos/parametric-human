@@ -55,20 +55,20 @@ export function easiest(human, { side, frame, at, grip, turns }) {
 
 // Look for the best place of a thing around a first guess: six numbers, the
 // place in metres from a joint and the turns about x, y and z in degrees, both in
-// the figure's directions.
+// the figure's directions. `cost` also gets the least so far and may stop adding up beyond that.
 export function seek(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12, 12], rounds = 4 } = {}) {
   const joint = human.bones[frame], turn = joint.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, frame));
   const at = x => {
     const [a, b, c] = x.slice(3).map(v => v * DEG), q = new Quaternion().setFromAxisAngle(vec(0, 1, 0), b).multiply(new Quaternion().setFromAxisAngle(vec(1, 0, 0), a)).multiply(new Quaternion().setFromAxisAngle(vec(0, 0, 1), c));
     return rigid(vec(x[0], x[1], x[2]).applyQuaternion(turn), turn.clone().multiply(q));
   };
-  let x = guess.slice(), best = cost(at(x), x);
+  let x = guess.slice(), best = cost(at(x), x, Infinity);
   for (let round = 0, size = 1; round < rounds; size /= 2, round++) for (let again = true, n = 0; again && n < 6; n++) {
     again = false;
     steps.forEach((step, k) => { if (step) for (const way of [step, -step]) {
       const next = x.slice();
       next[k] += way * size;
-      const now = cost(at(next), next);
+      const now = cost(at(next), next, best);
       if (now < best - 1e-3) { best = now; x = next; again = true; break; }
     } });
   }

@@ -26,9 +26,11 @@ const p = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3()
 const under = ({ out, closed }, part, x, y, z) => (closed && part.kind === 'skin' ? inside : covered)(part, x, y, z, out);
 
 // Every place where hand and surface are closer than `reach`, both ways round.
-// visit(part, gap, normal, point, hand, vertex) with the normal pointing out of
+// visit(part, gap, normal, point, hand, vertex, off) with the normal pointing out of
 // the surface and `hand` as [vertex, weight] pairs. `vertex` is the point of the
-// surface, or -1 where a point of the hand meets the face in `found`.
+// surface, or -1 where a point of the hand meets the face in `found`. `off` is how far
+// off it is, below zero inside, and endless for a point that cannot be inside: it is well beside
+// the part, or has moved less than it was away.
 export function meet(skin, parts, at, reach, visit) {
   const P = skin.posed, { q, p: o } = at, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   const W = skin.placed ??= new Float64Array(3 * skin.count);
@@ -48,8 +50,8 @@ export function meet(skin, parts, at, reach, visit) {
     if (!free) (part.free ??= new Map()).set(skin, free = { at: new Float64Array(3 * skin.count), far: new Float64Array(skin.count), face: new Int32Array(skin.count).fill(-1), near: new Map() });
     for (let i = 0; i < skin.count; i++) {
       const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2], u = x - free.at[3 * i], v = y - free.at[3 * i + 1], w = z - free.at[3 * i + 2];
-      const rest = free.far[i] - reach;
-      if (rest > 0 && u * u + v * v + w * w < rest * rest) continue;
+      const rest = free.far[i] - reach, moved = u * u + v * v + w * w, outside = moved < free.far[i] ** 2;
+      if (rest > 0 && moved < rest * rest) continue;
       if (x < B[0] - far || y < B[1] - far || z < B[2] - far || x > B[3] + far || y > B[4] + far || z > B[5] + far) continue;
       const hit = nearest(part, x, y, z, .02, free.face[i]);
       if (hit) free.face[i] = found.face;
@@ -64,17 +66,18 @@ export function meet(skin, parts, at, reach, visit) {
         const { gap, nx, ny, nz } = found;
         if (parts.out && !under(parts, part, x, y, z)) continue;
         n.set(nx, ny, nz);
-        visit(part, gap, n, p.set(x, y, z), [[i, 1]], -1);
+        visit(part, gap, n, p.set(x, y, z), [[i, 1]], -1, outside || beside(B, x, y, z, .012) ? Infinity : gap);
         continue;
       }
       n.set(found.nx, found.ny, found.nz);
-      visit(part, found.gap, n, p.set(x, y, z), [[i, 1]], -1);
+      visit(part, found.gap, n, p.set(x, y, z), [[i, 1]], -1, outside || beside(B, x, y, z, .012) ? Infinity : found.gap < 0 ? found.gap : found.far);
     }
     // Points of the surface inside the hand: a rim, an ear, a nose.
     surfaceInHand(skin, W, part, box, Math.min(reach, .003), free.near, visit);
   }
 }
 
+const beside = (box, x, y, z, by) => x < box[0] - by || y < box[1] - by || z < box[2] - by || x > box[3] + by || y > box[4] + by || z > box[5] + by;
 function bounds({ vertices, points }) {
   const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const i of vertices) for (let k = 0; k < 3; k++) {
@@ -171,7 +174,7 @@ function surfaceInHand(skin, W, part, box, reach, last, visit) {
     const [i, j, k] = faces[own];
     c.copy(spot);
     // Seen from the surface, the hand moves against its own normal.
-    visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]], v);
+    visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]], v, gap < 0 && beside(box, x, y, z, 0) ? Infinity : gap);
   }
 }
 
@@ -236,7 +239,9 @@ export function turnTo(to, from, out) {
 // within: planes { normal, least } that the wrist stays on the far side of, and
 //   turns { axis, q } that it takes no less of, because the arm bends no further.
 // allow(vertex, part): how far a point of the hand may sink in, in metres.
-export function settle(skin, parts, state, wish, goals, { lie = [], within = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006 } = {}) {
+// brisk: look at the surface once per place of the hand, a third less work. The hand may come
+//   to rest a little differently.
+export function settle(skin, parts, state, wish, goals, { lie = [], within = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006, brisk = false } = {}) {
   const { model } = skin, { angles, hinges } = model, chains = chainsOf(skin), m = lead + angles.length;
   const values = Float64Array.from(state.values), at = { p: state.p.clone(), q: state.q.clone() };
   const A = new Float64Array(m * m), B = new Float64Array(m), row = new Float64Array(m), J = new Float64Array(3 * angles.length);
@@ -276,16 +281,20 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
   const fingersReach = parts.some(part => part.kind === 'hair') ? [.03] : [.03, .06];
   poseSkin(skin, values);
   contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { held[pair(i, face)] = Math.max(held[pair(i, face)], -gap); }, { palm: false });
-  // How far the hand is past what is allowed: into the surface, into itself.
+  // How far the hand is past what is allowed: into the surface, into itself. `met` is all of the
+  // surface that is close and how far off, for the step that goes on from there if it is `brisk`.
   const past = () => {
     let into = 0;
-    const by = new Float64Array(64);
-    meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => { into = Math.max(into, -gap - allow(hand[0][0], part)); });
+    const by = new Float64Array(64), met = [];
+    meet(skin, parts, at, brisk ? reach : 0, (part, gap, normal, _p, hand, _v, off) => {
+      if (brisk) met.push([part, gap, normal.clone(), hand, off]);
+      if (!brisk || off < 0) into = Math.max(into, -gap - allow(hand[0][0], part));
+    });
     contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => {
       const k = pair(i, face), deep = -gap - .0008 - held[k];
       if (deep > by[k] && sunk(i, face, gap)) by[k] = deep;
     }, { palm: false });
-    return { into, by, self: Math.max(...by) };
+    return { into, by, met, self: Math.max(...by) };
   };
   // Digits that press on each other do so little by little. Look for the point in
   // the step where two seem to run into each other. If they are deep at once,
@@ -365,15 +374,17 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       if (best) target(own, best.point, best.normal, 0, (item.weight ?? 1) / .004 ** 2, 0, item.face ?? .15);
     }
     const near = [];
-    const gather = (reach, from) => {
-      meet(skin, parts, at, reach, (part, gap, normal, point, hand) => {
+    // The surface that the hand is close to, here or where the step `from` here ends.
+    const looked = reach => { const list = []; meet(skin, parts, at, reach, (part, gap, normal, _p, hand) => list.push([part, gap, normal.clone(), hand])); return list; };
+    const gather = (met, from) => {
+      for (const [part, gap, normal, hand] of met) {
         const line = along(normal, hand, new Float64Array(m));
         let travelled = 0;
         if (from) for (let j = 0; j < m; j++) travelled += line[j] * from[j];
         near.push({ line, need: Math.min(-allow(hand[0][0], part) - gap, .004) + travelled });
-      });
+      }
     };
-    gather(reach);
+    gather(brisk ? depth.met : looked(reach));
     for (const { normal, least, axis, q } of within) {
       const line = new Float64Array(m);
       if (axis) {
@@ -435,19 +446,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       if (fine(reached, depth)) break;
       if (trial < 2) {
         // The rows belong to the pose before the step. Look again at its end.
-        const end = { p: at.p.clone(), q: at.q.clone() }, far = Float64Array.from(x);
-        const seen = [];
-        meet(skin, parts, end, .0005, (part, gap, normal, point, hand) => seen.push([part, gap, normal.clone(), hand]));
-        const fingers = touching(.0002);
+        const far = Float64Array.from(x), seen = brisk ? reached.met.filter(([,,,, off]) => off < .0005) : looked(.0005), fingers = touching(.0002);
         at.p.copy(old.p);
         at.q.copy(old.q);
         poseSkin(skin, values);
-        for (const [part, gap, normal, hand] of seen) {
-          const line = along(normal, hand, new Float64Array(m));
-          let travelled = 0;
-          for (let j = 0; j < m; j++) travelled += line[j] * far[j];
-          near.push({ line, need: Math.min(-allow(hand[0][0], part) - gap, .004) + travelled });
-        }
+        gather(seen, far);
         apart(fingers, far);
       }
     }

@@ -891,8 +891,8 @@ export function createTouch(figure) {
     const like = (a, b, turned, by) => a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? turned : by));
     return (p, entry, close) => {
       const into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
-      const hangs = laid && (!close || now.every((a, j) => like(a, laid[j], skip.has(joints[j].name) ? .3 : .08, .012)));
-      const alike = known.find(({ centre, seen, cloth }) => (!close || hangs && cloth === laid) && centre.distanceTo(p) < .06 && now.every((a, j) => skip.has(joints[j].name) || Math.hypot(a[12] - p.x, a[13] - p.y, a[14] - p.z) > .45 || like(a, seen[j], .01, .0015)));
+      const suits = cloth => now.every((a, j) => like(a, cloth[j], skip.has(joints[j].name) ? .3 : .08, .012)), hangs = laid && (!close || suits(laid));
+      const alike = known.find(({ centre, seen, cloth }) => (!close || suits(cloth)) && centre.distanceTo(p) < .06 && now.every((a, j) => skip.has(joints[j].name) || Math.hypot(a[12] - p.x, a[13] - p.y, a[14] - p.z) > .45 || like(a, seen[j], .01, .0015)));
       if (alike) return alike.parts;
       if (!hangs) {
         figure.setPose(entry);
