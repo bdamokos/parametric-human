@@ -4,12 +4,13 @@
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { motionStates } from '../shared/cloth.mjs';
+import { loadsOf } from '../shared/foot-load.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { baseGeometry, copyShape, dents, faces, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { runs, upload } from '../shared/upload.mjs';
-import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
+import { archOf, archUnder, bendFoot, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
 
@@ -231,13 +232,6 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     const under = level ? () => 1e3 * ground / unit : (x, z) => 1e3 * heights.height(x * unit / 1e3, z * unit / 1e3) / unit;
     return { floor: level ? Object.assign(under, { level: ground }) : under, unit };
   }
-  // Who stands leans on each foot as far as the body is over it.
-  function shareOf(contact) {
-    const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3()), body = at('pelvis').lerp(at('spine_03'), .5), [l, r] = SIDES.map(side => at('foot_' + side)), way = l.clone().sub(r).setY(0);
-    const over = clamp(body.sub(r).dot(way) / max(1e-6, way.lengthSq()), .03, .97), own = { l: contact.l * over, r: contact.r * (1 - over) }, sum = own.l + own.r, most = max(contact.l, contact.r) * (figure.entry?.seat ? .3 : 1);
-    return { l: most * own.l / (sum || 1), r: most * own.r / (sum || 1) };
-  }
-
   function followShoes() {
     if (figure.disposed) return;
     const beds = footbeds.get(figure);
@@ -266,7 +260,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       return [side, bed ? (x, z) => max(floor(x, z), 1e3 * bed.height(x * unit / 1e3, z * unit / 1e3) / unit) : floor];
     }));
     const resting = Object.fromEntries(SIDES.map(side => { const [finest] = sides[side].tables; return [side, restingOn(finest, finest.rest, frames[side], grounds[side])]; })), touch = Object.fromEntries(SIDES.map(side => [side, touching(resting[side])]));
-    const loads = shareOf(Object.fromEntries(SIDES.map(side => [side, max(...Object.values(touch[side]))])));
+    const loads = loadsOf(skeleton, Object.fromEntries(SIDES.map(side => [side, max(...Object.values(touch[side]))])), figure.entry?.seat);
     report = {};
     for (const side of SIDES) {
       const under = grounds[side];
