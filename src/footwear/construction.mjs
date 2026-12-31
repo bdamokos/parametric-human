@@ -83,8 +83,10 @@ export function pair(body, simple) {
       return bindings.length - 1;
     }
     function surface(theta, row) {
-      const i = clamp(Math.floor(row), 0, rows - 1);
-      return ring(theta, i).lerp(ring(theta, i + 1), row - i);
+      const i = clamp(Math.floor(row), 0, rows - 1), t = row - i, [a, b, c, d] = [-1, 0, 1, 2].map(k => ring(theta, clamp(i + k, 0, rows)));
+      // Round from row to row where the shell has steps between them, or the toe has a bevelled edge.
+      const bow = simple || !i || i > 6 ? 0 : t * (1 - t) / 2, before = b.clone().multiplyScalar(2).sub(a).sub(c), after = c.clone().multiplyScalar(2).sub(b).sub(d);
+      return b.lerp(c, t).addScaledVector(before, bow * (1 - t)).addScaledVector(after, bow * t);
     }
     // Local tangent frame for details measured in metres on the upper.
     function frame([theta, row], lift) {
@@ -259,7 +261,7 @@ export function shell({ last, simple, surface, vertex, strip }, base, { main, li
   for (let j = 0; j <= rows; j++) {
     course(j, main);
     if (simple) continue;
-    const steps = j >= 2 && j < 7 ? 8 : (dress || court) && rows > 10 && j >= 7 && j < 12 ? 4 : 1;
+    const steps = j && j < 7 ? 8 : (dress || court) && rows > 10 && j >= 7 && j < 12 ? 4 : 1;
     for (let i = 1; i < steps; i++) course(j + i / steps, main);
   }
   course(rows, main, roll * .36, .0014);
