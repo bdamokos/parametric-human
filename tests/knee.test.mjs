@@ -4,9 +4,10 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { planSitting } from 'parametric-human/solvers';
+import { planSitting, prepareClothes } from 'parametric-human/solvers';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { bendCage, fleshCage, RINGS } from '../src/shared/knee-flesh.mjs';
+import { unsolved } from '../src/shared/pose-grid.mjs';
 import { capDents, leftKnee } from './support/knee.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { workOf } from './support/work.mjs';
@@ -19,6 +20,21 @@ const snapshot = h => skin(h).flatMap(({ geometry: { attributes } }) => [attribu
 function unchanged(human, expected, message) {
   snapshot(human).forEach((a, k) => assert.ok(a.every((v, i) => v === expected[k][i]), message));
 }
+
+// Catches a first squat that stalls the page although the page has prepared for it.
+// First here: figures of one shape share the work.
+test('preparing the clothes for a squat prepares the flesh of the knees', async t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const squat = pose(120), missing = () => {
+    const works = unsolved(() => human.setPose(squat)).length;
+    human.setPose(pose(0));
+    return works;
+  };
+  assert.equal(missing(), 1);
+  assert.equal(await prepareClothes(human, { poses: [squat] }), true);
+  assert.equal(missing(), 0);
+});
 
 // Catches a method that keeps thigh and calf apart by pressing them flat: every test of
 // contact passes on a leg that has become a sheet behind the bone.
