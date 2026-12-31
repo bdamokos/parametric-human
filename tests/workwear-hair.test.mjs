@@ -60,6 +60,18 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
     human.dispose();
   });
 
+  // Fails when single points are pushed out of the folds of a hood without their
+  // neighbours: the lock then ends in a flap, a hand's width long.
+  test(file + ' long hair lies over a hood without flaps', async () => {
+    base ??= await loadHuman(join(folder, file));
+    const human = assembleHuman(base, { wardrobe: ['hoodie', 'jeans'], hair: 'long_layers', level: 'live' });
+    const { index, attributes: { position } } = human.lod[0].find(mesh => mesh.userData.hair && /_cards$/.test(mesh.material.name)).geometry, a = new Vector3(), b = new Vector3();
+    let longest = 0;
+    for (let k = 0; k < index.count; k++) longest = Math.max(longest, a.fromBufferAttribute(position, index.getX(k)).distanceTo(b.fromBufferAttribute(position, index.getX(k % 3 === 2 ? k - 2 : k + 1))));
+    assert.ok(longest < .06, 'a face of the hair is ' + Math.round(1000 * longest) + ' mm long');
+    human.dispose();
+  });
+
   // Fails when locks fall into the pocket between the neck and a standing collar.
   // They stay in there, and the coat shows through a slot a finger wide.
   test(file + ' straight hair closes over the collar of a lab coat', async () => {

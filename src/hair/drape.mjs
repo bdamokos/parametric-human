@@ -116,27 +116,40 @@ export function* measure(figure, fit) {
   }
   // Locks lie close together, so they share the estimates of a grid.
   // Nearly all of them lie in a box of 0.8 m around the neck.
-  const grid = coarse ? 14 : 10, half = 40, wide = 2 * half, known = new Float32Array(wide ** 3).fill(NaN), beyond = new Map();
-  const estimate = (i, j, k) => {
-    let d = cell;
-    for (const cells of layers) d = min(d, from(cells, i * grid, j * grid, k * grid));
-    return d;
+  const grid = coarse ? 14 : 10, half = 40, wide = 2 * half;
+  const grown = estimate => {
+    const known = new Float32Array(wide ** 3).fill(NaN), beyond = new Map();
+    return (i, j, k) => {
+      const x = i + half, y = j + half + 20, z = k + half;
+      if (x >= 0 && x < wide && y >= 0 && y < wide && z >= 0 && z < wide) {
+        const at = (x * wide + y) * wide + z, d = known[at];
+        return d === d ? d : known[at] = estimate(i, j, k);
+      }
+      const id = (i * 512 + j) * 512 + k;
+      if (!beyond.has(id)) beyond.set(id, estimate(i, j, k));
+      return beyond.get(id);
+    };
   };
-  function node(i, j, k) {
-    const x = i + half, y = j + half + 20, z = k + half;
-    if (x >= 0 && x < wide && y >= 0 && y < wide && z >= 0 && z < wide) {
-      const at = (x * wide + y) * wide + z, d = known[at];
-      return d === d ? d : known[at] = estimate(i, j, k);
-    }
-    const id = (i * 512 + j) * 512 + k;
-    if (!beyond.has(id)) beyond.set(id, estimate(i, j, k));
-    return beyond.get(id);
-  }
-  function depth(x, y, z) {
+  const between = (node, x, y, z) => {
     const i = floor(x /= grid), j = floor(y /= grid), k = floor(z /= grid), u = x - i, v = y - j, w = z - k;
     return (1 - w) * ((1 - v) * ((1 - u) * node(i, j, k) + u * node(i + 1, j, k)) + v * ((1 - u) * node(i, j + 1, k) + u * node(i + 1, j + 1, k))) +
       w * ((1 - v) * ((1 - u) * node(i, j, k + 1) + u * node(i + 1, j, k + 1)) + v * ((1 - u) * node(i, j + 1, k + 1) + u * node(i + 1, j + 1, k + 1)));
-  }
+  };
+  const open = grown((i, j, k) => layers.reduce((d, cells) => min(d, from(cells, i * grid, j * grid, k * grid)), cell));
+  // Hair falls outside a collar or a folded hood behind the neck, not into the
+  // pocket within. What lies inside the last wall on the way back from the throat
+  // counts as inside, so that neighbours go over the rim side by side.
+  const node = grown((i, j, k) => {
+    const d = open(i, j, k), z = k - 60 / grid, r = sqrt(i * i + z * z);
+    if (d <= 0 || k * grid > 30) return d;
+    for (let m = 180, last = cell; m > 0; m -= grid) {
+      const now = between(open, grid * i + m * i / r, grid * j, grid * k + m * z / r);
+      if (now <= 0) return grid * now / (last - now) - m;
+      last = now;
+    }
+    return d;
+  });
+  const depth = (x, y, z) => between(node, x, y, z);
   // The least move along `push` that leaves `gap` between a point and the
   // skin. March in from well outside, so a point deep in the body is found.
   function clear(p, push, gap, reach = 176) {
@@ -282,9 +295,9 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
 // Move the points of loose lengths that dip closer than `gap` to the body out
 // to it, below the height `top`. A flat card between points that stand clear
 // can still cut a corner of the neck or jaw, so its middle counts as well.
-// Between the two layers of a hood the estimate can ask for centimetres. `most`
-// keeps a point from leaving its neighbours there.
-export function lift(body, lengths, gap, top, most = Infinity) {
+// Between the folds of a hood or a scarf the estimate can ask for centimetres.
+// `most` keeps a point from leaving its neighbours there.
+export function lift(body, lengths, gap, top, most) {
   const p = v(), q = v(), move = to => to.sub(p).clampLength(0, most);
   for (const part of [lengths, lengths.cards]) for (let i = 0; part && i < part.positions.length; i += 3) {
     p.fromArray(part.positions, i);
