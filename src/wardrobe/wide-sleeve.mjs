@@ -1,10 +1,10 @@
 // Sleeves that are wider than the arm in them: the bag of a kimono, sewn shut below
 // the hand, or a bell that opens towards the wrist. They hang from the seam at the
 // shoulder and from the arm itself, and are laid again for every pose.
-import { BufferGeometry, Float32BufferAttribute, Matrix4, Quaternion, Uint16BufferAttribute, Vector3 } from 'three';
-import { bindGarment } from '../garment.mjs';
+import { Quaternion, Vector3 } from 'three';
 import { bodyRounds, patternPoint } from '../shared/body-rounds.mjs';
 import { looseSheet, onSheet } from '../shared/loose-sheet.mjs';
+import { clothDraft, hungCloth } from './hung-cloth.mjs';
 import { posedPatch } from './posed-patch.mjs';
 
 const { abs, cos, max, min, PI, sin } = Math;
@@ -58,7 +58,7 @@ function seamRing({ geometry, skeleton }, arm, down) {
  */
 export function* wideSleeves({ figure, own, shells, under, material, dye, lining, cut }) {
   const { seam = .07, reach = 1, depth = .49, hole = .23, mouth = .23, closed, bell, columns = 13, facing = .035 } = cut;
-  const across = bell ? 20 : 28, sides = [], meshes = [], { skeleton } = figure;
+  const across = bell ? 20 : 28, sides = [], drafts = [], { skeleton } = figure;
   for (const side of ['r', 'l']) {
     const arm = armOf(figure, side), width = reach * (arm.upper - seam + arm.lower), step = width / (columns - 1);
     const girth = i => 2 * (bell ? lerp(hole, depth, i / (columns - 1)) : depth), V = (i, j) => j / across * girth(i);
@@ -93,19 +93,16 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   // The same net carries a fine and a simple cloth. A facing is turned in at the
   // hand, and at the inner edge where that is open.
   for (const level of [0, 1]) {
-    const cols = level ? 12 : 40, rows = level ? 28 : 84, positions = [], colors = [], uv = [], joints = [], weights = [], index = [], turned = [], laid = [];
+    const cols = level ? 12 : 40, rows = level ? 28 : 84, draft = clothDraft(), { index, turned, laid } = draft;
     for (const s of sides) {
-      const { arm, sheet, width, fold } = s, start = positions.length / 3, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
+      const { arm, sheet, width, fold } = s, start = draft.count, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
       // Rows close to the edges, where the facing ends.
       if (!level) list.splice(-1, 0, 1 - .012 / width);
       const tall = list.length;
       list.forEach(t => { for (let j = 0; j <= rows; j++) stitches.push([t * (columns - 1), j / rows * across]); });
       const vertex = (t, j, color) => {
-        const s0 = seam + t * width, w = smooth(s0, arm.upper - .05, arm.upper + .05), i = t * (columns - 1);
-        positions.push(0, 0, 0); colors.push(color.r, color.g, color.b);
-        uv.push(s0 / .064, j / rows * 2 * (bell ? lerp(hole, depth, t) : depth) / .064);
-        joints.push(upper(arm.side), lower(arm.side), 0, 0); weights.push(1 - w, w, 0, 0);
-        return i;
+        const s0 = seam + t * width, w = smooth(s0, arm.upper - .05, arm.upper + .05);
+        draft.vertex(color, s0 / .064, j / rows * 2 * (bell ? lerp(hole, depth, t) : depth) / .064, [[upper(arm.side), 1 - w], [lower(arm.side), w]]);
       };
       list.forEach(t => { for (let j = 0; j <= rows; j++) vertex(t, j, dye); });
       const near = t => list.reduce((best, x, i) => abs(x - t) < abs(list[best] - t) ? i : best, 0);
@@ -122,7 +119,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
         const inward = (edge ? list.map(t => 1 - t).reverse() : list).filter(t => t < facing / width + .01);
         const backs = inward.map((t, n) => {
           const lift = n ? .0024 : .0008;
-          const first = positions.length / 3;
+          const first = draft.count;
           for (let j = 0; j <= rows; j++) {
             // It ends where the edge is sewn shut.
             const v = min(j, rows - j) / rows * 2 * depth, open = bell || !edge ? 1 : 1 - smooth(v, mouth, mouth + .02), at = from(t * open);
@@ -138,26 +135,15 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
           if (flip > 0) quad(a + j - 1, b + j - 1, b + j, a + j); else quad(a + j - 1, a + j, b + j, b + j - 1);
         }
       }
-      laid.push({ start, count: stitches.length, lay: onSheet(sheet, stitches, .55), side: s });
+      laid.push({ start, lay: onSheet(sheet, stitches, .55) });
       yield;
     }
-    const geometry = own(new BufferGeometry());
-    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('normal', new Float32BufferAttribute(new Float32Array(positions.length), 3));
-    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-    geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
-    geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
-    geometry.setIndex(index);
-    const mesh = bindGarment(figure, geometry, material, { lod: level });
-    mesh.userData.sewn = true;
-    const patch = posedPatch(mesh), whole = patch.around(Uint32Array.from({ length: positions.length / 3 }, (_, i) => i));
-    meshes.push({ mesh, patch, laid, turned, whole, out: new Float64Array(positions.length) });
+    drafts.push(draft);
     yield;
   }
 
   // What they lie on: the arms, the trunk with its sash, and the thighs under a skirt.
-  const [{ patch }] = meshes, rounds = bodyRounds(figure, under, patch), body = posedPatch(shells[0]);
+  const body = posedPatch(shells[0]), rounds = bodyRounds(figure, under, body);
   for (const s of sides) {
     const { side } = s.arm;
     s.rods = [rounds.rod('upperarm_' + side, 'lowerarm_' + side), rounds.rod('lowerarm_' + side, 'hand_' + side), rounds.rod('hand_' + side, 'middle_03_' + side)].map(r => rounds.rods.indexOf(r));
@@ -209,60 +195,14 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.
   function lay(gravities) {
-    patch.refresh();
     body.refresh();
     rounds.update();
     const pelvis = skeleton.bones.indexOf(figure.bones.spine_02);
-    patch.follow(pelvis, 0, 0, 0, v); back.set(...v);
-    patch.follow(pelvis, 0, 0, -1, v); back.set(v[0] - back.x, v[1] - back.y, v[2] - back.z).normalize();
+    body.follow(pelvis, 0, 0, 0, v); back.set(...v);
+    body.follow(pelvis, 0, 0, -1, v); back.set(v[0] - back.x, v[1] - back.y, v[2] - back.z).normalize();
     sides.forEach((s, n) => solve(s, gravities[n]));
-  }
-  function show({ patch, laid, turned, whole, out, mesh }) {
-    const { position } = mesh.geometry.attributes;
-    for (const { start, count, lay } of laid) lay(out.subarray(3 * start, 3 * (start + count)));
-    for (let i = 0; i < position.count; i++) patch.write(i, out[3 * i], out[3 * i + 1], out[3 * i + 2]);
-    patch.shade(whole);
-    if (turned.length) {
-      const { normal } = mesh.geometry.attributes, n = [0, 0, 0];
-      for (const { id, lift, by } of turned) {
-        patch.rotate(by, normal.getX(by), normal.getY(by), normal.getZ(by), n, 0);
-        const long = Math.hypot(...n) || 1, k = 3 * id;
-        patch.write(id, out[k] - lift * n[0] / long, out[k + 1] - lift * n[1] / long, out[k + 2] - lift * n[2] / long);
-      }
-      patch.shade(whole);
-    }
-    position.needsUpdate = true;
-  }
-  const inverse = new Matrix4(), plumb = new Vector3();
-  function weight({ mesh }) {
-    inverse.copy(mesh.matrixWorld).invert();
-    return plumb.set(0, -1, 0).transformDirection(inverse).clone();
   }
   // As it is cut: the shape beside a body that stands with its arms down.
   const hanging = sides.map(({ arm }) => new Vector3(0, -1, 0).applyQuaternion(turn.setFromUnitVectors(new Vector3(.22 * arm.sign, -.97, .08).normalize(), arm.along)));
-  lay(hanging);
-  for (const m of meshes) { show(m); m.base = { p: m.mesh.geometry.attributes.position.array.slice(), n: m.mesh.geometry.attributes.normal.array.slice() }; }
-  const on = [false, false];
-  let known = null;
-  return {
-    meshes: meshes.map(m => m.mesh), sides, rounds,
-    hang(level) {
-      const m = meshes[level], now = skeleton.bones.flatMap(b => b.matrixWorld.elements), g = weight(m);
-      if (!known || known.some((x, i) => abs(x - now[i]) > 1e-7)) {
-        lay([g, g]);
-        known = now;
-      }
-      m.patch.refresh();
-      show(m);
-      on[level] = true;
-    },
-    release(level) {
-      if (!on[level]) return;
-      const { position, normal } = meshes[level].mesh.geometry.attributes;
-      position.array.set(meshes[level].base.p);
-      normal.array.set(meshes[level].base.n);
-      position.needsUpdate = normal.needsUpdate = true;
-      on[level] = false;
-    },
-  };
+  return yield* hungCloth({ figure, own, material, drafts, settle: g => lay(g ? [g, g] : hanging) });
 }
