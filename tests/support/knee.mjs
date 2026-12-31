@@ -136,8 +136,8 @@ export function leftKnee(human, level = 0) {
     const gaps = [];
     let depth = Infinity, front = 0, spread = 0, core = 0, curve = 0;
     const rows = new Map(), root = new Map();
-    // Flesh may fill the fold up to here at each place across it.
-    for (const { x, y } of cells.values()) root.set(x, min(root.get(x) ?? Infinity, y));
+    // Flesh may fill the fold up to here at each place across it. Where it rounds the root, a probe meets one side alone.
+    for (const { x, y, top, bottom } of cells.values()) if (Number.isFinite(top + bottom)) root.set(x, min(root.get(x) ?? Infinity, y));
     for (const [key, { top, bottom, x, y }] of original) if (top - bottom > 6) {
       core++;
       if (y < root.get(x)) continue;
