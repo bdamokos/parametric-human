@@ -132,6 +132,14 @@ export function* coat({ figure, form, work, options, own, undo }) {
       // The lapel rolls out from the front edge and lies back on the chest.
       yield;
       const fold = along(skin, roll, 1), notch = gorge * 27;
+      // At its foot the lapel of the front beneath goes in under the one on top.
+      const upper = closed && way < 0 && necks.l?.roll;
+      const beneath = a => {
+        const [u, v] = tube.locate(a.x, a.y, a.z, false, [0, 0, 0]), k = upper.findIndex(place => place[1] <= v);
+        if (k < 0) return 0;
+        const [p0, p1] = [upper[max(0, k - 1)], upper[k]], rim = lerp(p0[0], p1[0], clamp((p0[1] - v) / max(1e-6, p0[1] - p1[1]), 0, 1));
+        return smooth(u - columns * Math.round((u - rim) / columns) - rim, -1, .6);
+      };
       const turnover = (s1, t, a, b) => {
         const k = (1 - t) * (1 - .1 * s1) * notch, i = min(26, Math.floor(k)), w = .074 * smooth((1 - t) + .04, 0, .95) ** .8 * s1;
         const lift = over + .0014 + .007 * sin(PI * min(1, .12 + s1 * 1.1)) * (1 - .5 * s1);
@@ -139,7 +147,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
         fold[i + 1].cross(way * w, p, q);
         a.lerp(p, k - i);
         b.lerp(q, k - i).normalize();
-        a.addScaledVector(b, lift);
+        a.addScaledVector(b, upper ? lerp(lift, .0006, beneath(a)) : lift);
       };
       lapel.lay(turnover);
       trims[0].lay(trace(40, t => [1.015, lerp(.99, 0, t)], turnover, .0011, -.0009));
