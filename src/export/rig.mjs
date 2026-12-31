@@ -101,7 +101,9 @@ function skeletonOf(human, scale) {
 
 // Every other target is part of the shape: identities, and worn things that give
 // way to the pose, such as a necklace under a raised arm.
-const expressive = new Set(contract.targets.expression), isShape = name => !expressive.has(name);
+// The skin round a raised arm follows the pose, so a rig has it as a target of its own.
+const expressive = new Set(contract.targets.expression), isPosed = (name, mesh) => mesh.material.name === 'Human_skin' && /^raised_[lr]$/.test(name);
+const isShape = (name, mesh) => !expressive.has(name) && !isPosed(name, mesh);
 
 // Vertices with their shape but without any expression.
 function neutral(mesh, values, deltas) {
@@ -109,7 +111,7 @@ function neutral(mesh, values, deltas) {
   const { morphTargetDictionary: names = {}, morphTargetInfluences: weights = [], geometry } = mesh, base = geometry.morphTargetsRelative ? null : values.slice();
   for (const [name, k] of Object.entries(names)) {
     const w = weights[k];
-    if (!w || !deltas[k] || !isShape(name)) continue;
+    if (!w || !deltas[k] || !isShape(name, mesh)) continue;
     const d = floats(deltas[k]);
     for (let i = 0; i < values.length; i++) values[i] += w * (d[i] - (base ? base[i] : 0));
   }
@@ -185,7 +187,7 @@ const largest = values => values.reduce((most, v) => Math.max(most, Math.abs(v))
 export function rigFigure(human, { include = mesh => mesh.visible, expressions = true, film = false } = {}) {
   if (human.disposed) throw new Error('This figure was disposed');
   const { root } = human, scale = root.getWorldScale(new Vector3()).x;
-  const sources = [], parts = [], binds = [], weights = expressions ? readExpressions(human) : {}, relax = Object.fromEntries(Object.keys(weights).map(name => [name, 0]));
+  const sources = [], parts = [], binds = [], weights = readExpressions(human), relax = Object.fromEntries(Object.keys(weights).filter(name => expressive.has(name)).map(name => [name, 0]));
   // Tears and lids take the shape of the relaxed face while it is copied.
   const face = human.updateOptics && human.state && expressions ? entry => human.updateOptics({ ...human.state.pose, morphs: { ...relax, ...entry } }) : null;
   const { joints, slot, index } = skeletonOf(human, scale), pose = readPose(human, joints), eyes = face && lookAlong(human, joints);
@@ -236,8 +238,8 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
     }
     mendNormals(part);
     binds.push(toBind);
-    if (expressions) for (const [target, k] of Object.entries(mesh.morphTargetDictionary ?? {})) {
-      if (isShape(target) || wanted && !wanted.has(target)) continue;
+    for (const [target, k] of Object.entries(mesh.morphTargetDictionary ?? {})) {
+      if (!isPosed(target, mesh) && (!expressions || isShape(target, mesh) || wanted && !wanted.has(target))) continue;
       const d = shift(mesh, k, 'position');
       if (!d) continue;
       transform(d, linear(toBind), null);
@@ -269,7 +271,7 @@ export const rigSources = rig => origins.get(rig);
 export function readExpressions(human) {
   const weights = {};
   for (const mesh of new Set(human.lod.flat())) for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) {
-    if (!isShape(name)) weights[name] ??= mesh.morphTargetInfluences[k] ?? 0;
+    if (!isShape(name, mesh)) weights[name] ??= mesh.morphTargetInfluences[k] ?? 0;
   }
   return weights;
 }
@@ -281,7 +283,7 @@ function followExpressions(face, all, used) {
   const own = all.filter(([part]) => !part.morphs.length), read = ([, mesh]) => floats(mesh.geometry.attributes.position);
   face();
   const before = own.map(read);
-  for (const name of used) {
+  for (const name of used) if (expressive.has(name)) {
     face({ [name]: 1 });
     for (const [i, entry] of own.entries()) {
       const now = read(entry), was = before[i];
@@ -347,7 +349,7 @@ function followLids(human, face, eyes, all, used) {
     const weights = readExpressions(human);
     return { weights, shapes: all.map(([, { geometry, morphTargetDictionary: names = {}, morphTargetInfluences: now = [] }, toBind]) => {
       const values = floats(geometry.attributes.position), deltas = geometry.morphAttributes.position;
-      if (deltas && geometry.morphTargetsRelative) for (const [name, k] of Object.entries(names)) if (now[k] && deltas[k] && !isShape(name)) floats(deltas[k]).forEach((d, i) => { if (d) values[i] += now[k] * d; });
+      if (deltas && geometry.morphTargetsRelative) for (const [name, k] of Object.entries(names)) if (now[k] && deltas[k] && expressive.has(name)) floats(deltas[k]).forEach((d, i) => { if (d) values[i] += now[k] * d; });
       return transform(values, toBind, null);
     }) };
   };

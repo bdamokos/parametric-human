@@ -162,7 +162,7 @@ export function shoulderGirdle(skeleton) {
     // raised. A slight turn starts from the shape of an arm that is only raised.
     const authored = smoothstep(Math.abs(girdle.controls[s]?.axial ?? 0), 0, 50);
     const shaft = MathUtils.lerp(smoothstep(overhead, .035, .36), smoothstep(direction.y, .48, .85), authored);
-    for (const fit of shaftFits) fit(s, shaft);
+    for (const fit of shaftFits) fit(s, shaft, direction.y);
     for (const { bone: b, keep, reach } of g.rolls) {
       const share = MathUtils.lerp(keep, reach, overhead);
       b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);
