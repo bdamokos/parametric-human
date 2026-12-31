@@ -330,7 +330,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const close = new Array(COLUMNS);
   const parted = max(0, gapAt(level, middle) + level.fit[middle]);
   // Between lips that push forward the hole is nearly as high as it is wide.
-  const tall = parted + (rounded ? HOLE * pursed * smooth(.8, 2.5, parted) * smooth(11, 5, parted) : 0), reach = .18 + .03 * tall;
+  const tall = parted + (rounded ? HOLE * pursed * smooth(.2, 4, parted) * smooth(12, 5, parted) : 0), reach = .18 + .03 * tall;
   const centre = profile[slot(0, middle, SEAM)], small = (1.6 + .6 * tall) * (2 - pursed), corner = abs(profile[slot(0, 0, SEAM)] - centre);
   // A mouth that opens wide opens up to its corners.
   const half = rounded ? small + max(0, corner - small) * smooth(9.5, 14, tall) : 3.75 + .75 * tall;
@@ -402,7 +402,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   }
   // A body with targets for it gets the opening straight away: an ellipse on the level where the
   // lips meet beside it, and from there an even line to the corners.
-  const hole = rounded ? smooth(.45, .9, pursed) * (1 - min(1, 2 * tuck)) * smooth(.9, .3, seal) : 0;
+  const hole = rounded ? smooth(.2, 1, pursed) * (1 - min(1, 2 * tuck)) * smooth(.9, .3, seal) : 0;
   if (hole) {
     const high = side => close.map((_, j) => profile[slot(side, j, SEAM) + 2]), [upper, lower] = [high(0), high(1)];
     const ends = .25 * (upper[0] + lower[0] + upper[COLUMNS - 1] + lower[COLUMNS - 1]), most = max(half + 1, abs(profile[slot(0, 0, SEAM)] - centre));
