@@ -1,6 +1,7 @@
 // The layers that go over the clothes.
 import { finish } from '../shared/pose-grid.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
+import { closeOver } from '../shared/pocket-aside.mjs';
 import { formOf, vec, wornBy } from './form.mjs';
 import { Work } from './sew.mjs';
 import { apron } from './apron.mjs';
@@ -33,17 +34,22 @@ function lapPanels(form, last) {
 }
 
 // For whoever moves the bones without setPose(), as a crowd does: laying(level)
-// lays every layer over the clothes as they are on that level, in short steps.
+// lays every layer over the clothes as they are on that level, in short steps,
+// and then what hangs `above` them, such as a bag.
 // While they are `held`, setPose() leaves that to them.
 function overClothes(figure, form) {
-  motionStates.get(figure).over ??= { held: false, * laying(level) { for (const { refit } of form.layers) yield* refit(level); } };
+  const above = [];
+  motionStates.get(figure).over ??= { held: false, above, * laying(level) {
+    for (const { refit } of form.layers) yield* refit(level);
+    for (const refit of above) yield* refit();
+  } };
 }
 
 // A layer for the library. `design(kit)` makes the pieces and returns fit(form),
 // which lays them on the wearer in the present pose, in short steps.
 export function layer(id, place, design, options = []) {
   return {
-    ...place, options: ['color', ...options],
+    ...place, ...place.sockets && { beneathHair: true }, options: ['color', ...options],
     * install({ figure, options, own, socket }) {
       const form = yield* formOf(figure), work = new Work(form, id, own, socket), key = {};
       const undo = [], fit = yield* design({ figure, form, work, options, own, undo });
@@ -56,6 +62,7 @@ export function layer(id, place, design, options = []) {
       yield* key.lay();
       yield;
       work.build(figure);
+      if (work.closes) undo.push(closeOver(figure, id));
       key.lap = work.lap;
       if (key.lap) wornLevels.get(figure.skeleton).lap = () => lapPanels(form, key);
       key.refit = function* (level) {
@@ -79,9 +86,11 @@ export function layer(id, place, design, options = []) {
   };
 }
 
-// Fit every layer again, after bones have been moved without setPose().
+// Fit every layer again and the bags on them, after bones have been moved
+// without setPose().
 export function fitWorkwear(human) {
   for (const { refit } of wornBy(human)) finish(refit());
+  for (const refit of motionStates.get(human)?.over?.above ?? []) finish(refit());
   return human;
 }
 
