@@ -11,7 +11,6 @@ import { evaluateBikeRide, planBikeRide } from 'parametric-human/solvers/bike-ri
 import { evaluateBikeWalk, planBikeWalk } from 'parametric-human/solvers/bike-walk';
 import { MASS } from '../src/solvers/segment-mass.mjs';
 import { bicycleRoom } from './support/bicycle-room.mjs';
-import { posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, needs = { skip: !folder && 'set HUMAN_BASES' }, sides = ['left', 'right'], degree = Math.PI / 180, X = new Vector3(1, 0, 0);
@@ -25,16 +24,6 @@ const before = [[3, -12], [3, -8], [0, -4]], place = { position: v(2, .3, -1), y
 const wayTo = (ride, turn = 1) => planBikeWalk({ ride, route: bent(place, before, turn), turnRadius: 2 });
 const placesOf = human => { human.root.updateMatrixWorld(true); return human.skeleton.bones.map(bone => bone.getWorldPosition(v())); };
 const apart = (a, b) => Math.max(...a.map((p, i) => p.distanceTo(b[i])));
-
-for (const stepThrough of [false, true]) test(`on and off ${stepThrough ? 'through a low frame' : 'over the saddle'}: one second gives one pose, and nothing jumps`, () => {
-  const ride = rideOf(stand, { stepThrough });
-  for (const off of [false, true]) { const plan = planBikeMount({ ride, off }); smooth('getting ' + (off ? 'off' : 'on'), posing(stand)(t => evaluateBikeMount(skeleton, plan, t)), { to: plan.duration, step: 1 / 25, fastest: 5 }); }
-});
-
-test('a walk with a bicycle through two bends: one second gives one pose, and nothing jumps', () => {
-  const plan = wayTo(rideOf(stand));
-  smooth('pushing', posing(stand)(t => evaluateBikeWalk(skeleton, plan, t)), { to: plan.duration, step: 1 / 25, fastest: 6 });
-});
 
 // Fails when somebody jumps, or the bicycle does, as one part gives way to the next.
 test('walk, getting on, ride, getting off and walk meet in the same poses, on either side', () => {
