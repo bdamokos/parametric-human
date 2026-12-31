@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Changes to existing calls:
+
+- Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
+- With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
+
 ## 0.3.4 (31 December 2026)
 
 Everyday life:
@@ -123,8 +130,6 @@ Hands and motion:
 
 Changes to existing calls:
 
-- Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
-- With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
 - [Build the adult bases](docs/building.md) again: the ball of the thumb, the colours of the palm and toes that stay clear of each other are part of them.
 - `present()` of a [refined still](docs/photo-studio.md#without-the-studio) always shows the best picture so far. A finished picture stays until the next size has caught up, within `budget`, so where memory is short the last size is a little smaller.
 - `definePlugin` defaults to `stages: ['adult']` (valid stages `'adult'`, `'child'`, `'baby'`) and fails closed on other stages before any hook runs; `defineFeature` defaults `applies` to `({ adult }) => adult`, so features opt into children and babies explicitly.
