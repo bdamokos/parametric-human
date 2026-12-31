@@ -96,6 +96,7 @@ export function createStretch(human, options = {}) {
       frame.goals = { right: () => holds.right.goal(near, .05 * (1 - near)), left: () => holds.left.goal(rest, .05 * (1 - rest)) };
       frame.fingers = { right: grasp(near, shut), left: grasp(rest, smooth((d - .66) / .12)) };
     }
+    if (kind === 'calf') { frame.chest[1] += give * d; frame.pelvis[1] += .4 * give * d; }
     if (kind === 'calf' && holds) {
       // To a wall the hands come up first. On the thigh the second one arrives last.
       const shut = smooth((d - .84) / .13);
@@ -147,7 +148,7 @@ export function createStretch(human, options = {}) {
       const shoe = limbSurface(human.skeleton, { a: tip.clone().addScaledVector(across, -.05 * L), b: tip.clone().addScaledVector(across, .05 * L), bones: parts(new RegExp('^ball_' + s('right') + '$')), to: toe, from: -.6, till: 1.6, most: .075, ends: true });
       set('right', shoe, around(shoe, [.4, .5, .6], all, [-20, 0, 20], out => out.dot(up) < .3 ? null : .6 * (1 - out.dot(up.clone().addScaledVector(ahead, .6).normalize()))).filter(({ fingers }) => fingers.clone().applyQuaternion(toe.getWorldQuaternion(new Quaternion()).normalize()).dot(ahead) > 0), { touches: WRAP, away: .87, around: .032 });
       const { knee: below, foot: end } = leg('left');
-      rest('left', { hip: below, knee: end }, .25, .4, null, forward, { touches: WRAP, around: .055 });
+      rest('left', { hip: below, knee: end }, .34, .4, null, forward, { touches: WRAP, around: .055 });
     }
     if (kind === 'calf') {
       if (wall) {
@@ -164,7 +165,7 @@ export function createStretch(human, options = {}) {
     function rest(name, { hip, knee }, share, to, beside, top = v(0, 1, 0), grip = { wish: shapes(name).flat, touches: RESTING }) {
       const a = spot(hip), b = spot(knee), thigh = limbSurface(human.skeleton, { a, b, bones: parts(new RegExp('^(thigh|calf).*_' + hip.name.at(-1) + '$')), to: hip, from: .25, till: 1.05 }), up = top.clone().projectOnPlane(b.clone().sub(a).normalize()).normalize();
       const wanted = up.clone().addScaledVector(out(1, 0, 0), to).normalize();
-      const tries = around(thigh, beside ? [share - .1, share, share + .1] : [share - .05, share, share + .05], all, [0, 20, 40, 60, 80], way => way.dot(wanted) < (beside ? .5 : .8) ? null : 2 * (1 - way.dot(wanted)));
+      const tries = around(thigh, beside ? [share - .1, share, share + .1] : [share - .05, share, share + .05, ...top.y ? [] : [share + .15]], all, [0, 20, 40, 60, 80], way => way.dot(wanted) < (beside ? .5 : .8) ? null : 2 * (1 - way.dot(wanted)));
       const size = .1 * L, thumb = real(name) === 'left' ? -1 : 1;
       // The hand as a few points from the wrist to the fingertips, and the thumb.
       const line = ({ point, fingers, out }) => { const side = out.clone().cross(fingers).multiplyScalar(thumb * size); return [[-.6, 0], [-.2, 0], [.2, 0], [.6, 0], [1, 0], [1.4, 0], [.1, .5], [.5, .75]].map(([s, t]) => point.clone().addScaledVector(fingers, s * size).addScaledVector(side, t)); };
@@ -178,6 +179,9 @@ export function createStretch(human, options = {}) {
   if (kind !== 'overhead' && kind !== 'twist') holds = measure();
   for (let round = 0; round < 3 && kind === 'quad' && holds.right.arm.reach > .002; round++) { give += Math.min(9, 1 + 1.4 * holds.right.arm.reach / .17 / degree); holds = hang = null; holds = measure(); }
   if (give) { give += 1.5; hang = null; }
+  // Straight arms leave no choice of where the elbow is, so they get some bend too.
+  const bent = () => Math.min(...Object.values(holds).filter(hold => hold?.arm).map(({ arm }) => arm.elbow - 300 * arm.reach));
+  if (kind === 'calf' && !wall) for (let round = 0; round < 3 && bent() < 14; round++) { give += Math.min(12, 3 + .35 * (20 - bent())); holds = measure(); }
   return { duration, kind, side, wall: holds?.wall, holds: holds && Object.fromEntries(['left', 'right'].filter(name => holds[name]).map(name => [real(name), holds[name]])), deepest: t0 + into, release: t0 + into + hold, dispose() { disposed = true; }, sample(seconds) {
     if (disposed || human.disposed) throw new Error('The stretch is disposed');
     const t = clamp(finite(seconds, 'seconds'), 0, duration), d = depthAt(t), state = body.pose(frameAt(t));

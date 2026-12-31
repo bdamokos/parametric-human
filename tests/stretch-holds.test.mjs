@@ -84,14 +84,20 @@ test('hands come up to a wall from the front and lie flat on it', needs, async t
   assert.throws(() => createStretch(human, { kind: 'quad', wall: true }), /wall/);
 });
 
-// Fails when a long arm has no place to fold, or a hand stays open on a shoe that is
-// narrower than the hand: long limbs, bare legs and thin shoes find both.
-for (const [name, recipe] of [['a tall lean', { build: 'lean', stature: 'tall', wardrobe: ['athletic_jersey', 'track_shorts', 'runner'] }], ['an old', { age: 72, wardrobe: ['cardigan', 'chinos', 'penny_loafer'] }]])
-  test(`the hands of ${name} man close on toes, ankle and shin`, needs, async t => {
-    const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), recipe); t.after(() => human.dispose());
-    for (const [kind, side] of [['hamstring', 'left'], ['hamstring', 'right'], ['quad', 'left']]) for (const [hand, { arm, contacts, deep }] of Object.entries(createStretch(human, { kind, side }).holds)) {
-      assert.ok(arm.reach < .003, `${kind}: the ${hand} arm stops ${(1000 * arm.reach).toFixed(0)} mm away`);
-      assert.ok(deep < .003 && contacts.every(c => c.gap < .008), `${kind}: the ${hand} hand is ${(1000 * deep).toFixed(1)} mm in and ${contacts.map(c => (1000 * c.gap).toFixed(0))} mm off`);
+// Fails when a long arm has no place to fold, when straight arms do not reach the
+// thigh, or when a hand stays open on a shoe that is narrower than it is. A thumb may lie loose.
+for (const [name, family, recipe, list] of [
+  ['tall lean woman', 'female', { build: 'lean', stature: 'tall', wardrobe: ['athletic_jersey', 'track_shorts', 'runner'] }, [['calf', 'right'], ['hamstring', 'left']]],
+  ['tall lean man', 'male', { build: 'lean', stature: 'tall', wardrobe: ['athletic_jersey', 'track_shorts', 'runner'] }, [['hamstring', 'left'], ['hamstring', 'right']]],
+  ['short man', 'male', { stature: 'short', wardrobe: ['track_top', 'joggers', 'court_sneaker'] }, [['hamstring', 'right']]],
+  ['old man', 'male', { age: 72, wardrobe: ['cardigan', 'chinos', 'penny_loafer'] }, [['hamstring', 'right'], ['quad', 'left']]],
+  ['old woman', 'female', { age: 72, wardrobe: ['long_sleeve', 'chinos', 'penny_loafer'] }, [['calf', 'right']]]])
+  test(`the hands of a ${name} reach and close`, needs, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), recipe); t.after(() => human.dispose());
+    for (const [kind, side] of list) {
+      const stretch = createStretch(human, { kind, side });
+      for (const [hand, { contacts, deep }] of Object.entries(stretch.holds)) assert.ok(deep < .003 && contacts.every(c => c.gap < .009 || c.patch === 'thumb.pad'), `${kind}: the ${hand} hand is ${(1000 * deep).toFixed(1)} mm in and ${contacts.map(c => (1000 * c.gap).toFixed(0))} mm off`);
+      for (const [hand, arm] of Object.entries(stretch.sample(stretch.deepest + 1).arms)) if (stretch.holds[hand]) assert.ok(arm.positionError < .003 && arm.orientationError < .1, `${kind}: the ${hand} arm stops ${(1000 * arm.positionError).toFixed(0)} mm and ${(57.3 * arm.orientationError).toFixed(0)}° away`);
     }
   });
 

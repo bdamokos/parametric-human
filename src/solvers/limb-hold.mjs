@@ -122,16 +122,16 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
     const turn = handTurn(model, place.fingers, place.out.clone().negate());
     again();
     const solved = solveHandChain(skeleton, side, { position: position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(turn) }, { spine: false });
-    return { cost: extra + 400 * solved.positionError + 5 * solved.orientationError + solved.wristFlex ** 2 + 1.5 * solved.wristDeviation ** 2, position, turn, place };
+    return { cost: extra + 400 * solved.positionError + 5 * solved.orientationError + solved.wristFlex ** 2 + 1.5 * solved.wristDeviation ** 2, position, turn, place, pole: solved.elbow?.clone() };
   }).sort((a, b) => a.cost - b.cost);
   const skin = handSkin(skeleton, side), whole = skin?.members.every(ids => ids.length), list = touches.map(([patch, weight]) => ({ patch, solid: surface.solid, weight, face: .1 })), rest = { scale, solids: [surface.solid], hold };
   const back = q.clone().invert(), forearm = skeleton.getBoneByName('lowerarm_' + side[0]);
   // The skin of the hand closes on the limb from one of the tries, and the arm takes it there.
-  const settle = ({ position, turn, place, cost }) => {
+  const settle = ({ position, turn, place, cost, pole }) => {
     let fit = { position, turn, values: wish }, held;
     const elbow = new Vector3(), reach = () => {
       again();
-      held = solveHandChain(skeleton, side, { position: fit.position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(fit.turn) }, { spine: false });
+      held = solveHandChain(skeleton, side, { position: fit.position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(fit.turn), elbowPole: pole }, { spine: false });
       chain[0].updateWorldMatrix(true, true);
       forearm.getWorldPosition(elbow).sub(p).applyQuaternion(back);
     };
@@ -161,7 +161,7 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
     if (best && one.place.point.distanceTo(best.place.point) < .015 && one.place.fingers.dot(best.place.fingers) > .97) continue;
     const now = settle(one);
     if (!(now.cost >= best?.cost)) best = now;
-    if (best.off < .007 && best.held.positionError < .003 || ++count > 2) break;
+    if (best.off < .007 && best.held.positionError < .003 || ++count > 3) break;
   }
   const { fit, held, elbow } = best;
   again();
@@ -172,5 +172,5 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
     position.addScaledVector(normal.clone().applyQuaternion(hand), -clear);
     return { position, palm: normal.clone().applyQuaternion(hand), fingers: along.clone().applyQuaternion(hand), spot: middle, at: middle.clone().multiplyScalar(scale).applyQuaternion(hand).add(position), pole: elbow.clone().applyQuaternion(q).add(p), weight };
   };
-  return { goal, place: best.place, values: fit.values, contacts: fit.contacts ?? [], deep: fit.deep ?? 0, arm: { reach: held.positionError, off: held.orientationError / degree, flex: held.wristFlex / degree, aside: held.wristDeviation / degree }, cost: best.cost };
+  return { goal, place: best.place, values: fit.values, contacts: fit.contacts ?? [], deep: fit.deep ?? 0, arm: { reach: held.positionError, off: held.orientationError / degree, flex: held.wristFlex / degree, aside: held.wristDeviation / degree, elbow: held.elbowFlex / degree }, cost: best.cost };
 }
