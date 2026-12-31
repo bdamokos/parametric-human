@@ -71,7 +71,7 @@ function seatFirst(m, duck) {
   const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1, low = Math.max(0, (duck - 1) / .6);
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
-    length: 5, sits: 1.2, passes: [.4, 3.6],
+    length: 5, sits: 1.2, passes: [.4, 3.6], through: 2.7,
     pelvis: through([[0, [m.edge + .25, stand.y, hip.z + .02]], [.45, [m.edge + .19, stand.y - .1, hip.z + .02]], [1.2, [.207, hip.y + .008, Math.max(.035, hip.z - .01)]], [1.77, [.13, hip.y - .002, Math.max(.012, hip.z - .03)]], [2.13, [.011, hip.y + .002, hip.z - .08]], [2.75, [0, hip.y + .002, hip.z]], [3.2, [0, hip.y, hip.z]]]),
     // Turn the shoulders away from the rising knee. Hinge from the hips
     // through the opening, with no second fold as the foot clears the sill.
@@ -103,7 +103,7 @@ const SLANT = 45 * degree;
 
 // Plans the way in for a driver from fitCarDriver, or the way out. `open` is how
 // far the door stands open, in degrees. `seconds` is how long it all takes.
-export function planCarEntry(driver, options = {}) {
+export function planCarEntry(driver, options = {}, only = false) {
   expectOptions(options, ['direction', 'style', 'seconds', 'open'], 'option for getting in');
   const { direction = 'in', style = 'legs_first', open = driver.car.door.open } = options, { human, car, rig, k } = driver;
   if (!['in', 'out'].includes(direction)) throw RangeError('Expected direction in or out');
@@ -125,12 +125,25 @@ export function planCarEntry(driver, options = {}) {
   let best = -Infinity;
   for (const duck of [.8, 1, 1.15, 1.3, 1.45, 1.6]) {
     const course = STYLES[style](m, duck), [a, b] = course.passes;
+    body(plan, course, b);
+    // Past the frame the head only has to stay below the roof, as near to it as on the seat.
+    const under = clamp(headRoom(human, m) - .002, 0, .02);
     let least = Infinity;
-    for (let i = 0; i <= 30; i++) { body(plan, course, mix(a, b, i / 30)); least = Math.min(least, headRoom(human, m) - CLEAR, trunkRoom(human, m)); }
+    for (let i = 0; i <= 30; i++) {
+      const t = mix(a, b, i / 30);
+      body(plan, course, t);
+      least = Math.min(least, headRoom(human, m) - (t > course.through ? under : CLEAR), trunkRoom(human, m));
+    }
     if (least > best) { best = least; plan.course = course; plan.duck = duck; plan.clearance = least + CLEAR; }
     if (least > 0) break;
   }
-  if (best < -CLEAR) throw Object.assign(RangeError(`This head does not fit through the opening: ${Math.round((-best - CLEAR) * 1000)} mm too low. Choose ${style === 'seat_first' ? "the style 'legs_first' or " : ''}a car with a higher roof rail`), { reason: 'clearance' });
+  if (best < -CLEAR) {
+    const other = !only && Object.keys(STYLES).find(name => {
+      if (name === style) return false;
+      try { return planCarEntry(driver, { ...options, style: name }, true); } catch (error) { if (error.reason === 'clearance') return false; throw error; }
+    });
+    throw Object.assign(RangeError(`This head does not fit through the opening: ${Math.round((-best - CLEAR) * 1000)} mm too low. Choose ${other ? `the style '${other}' or ` : ''}a car with a higher roof rail`), { reason: 'clearance' });
+  }
   if (style === 'legs_first') brace(plan);
   // How far the trunk has to follow the outer hand out to the pull of the door.
   const { from, to } = plan.course.hands.outer.find(h => h.is === 'pull'), spot = vec(onDoor(car, open * (1 - plan.course.door(from)), [car.door.pull[0], car.door.pull[1] + .03, car.door.thick + .1]));
