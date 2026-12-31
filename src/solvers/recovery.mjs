@@ -9,7 +9,7 @@ import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
-import { X, Y, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
+import { X, Y, Z, carryArm, face, legGeometry, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
 import { HZ, planCatch } from './recovery-plan.mjs';
 import { table } from './rolling.mjs';
@@ -36,8 +36,10 @@ const STEEP = 76 * degree;
 const FADE = .15;
 // How far the shin goes ahead over a flat foot before the heel has to come up.
 const ANKLE = 27 * degree;
-// Furthest that a knee turns out for the other leg to pass.
-const KNEE = 37 * degree;
+// How far apart the middles of two legs stay when one goes past the other, for each metre of leg, the ways that a knee
+// can turn out for it, in radians, what a metre too little weighs against a turn, how many of these ways it goes on by
+// in a frame, what that costs, and in how many frames it gets ready.
+const PASS = { clear: .135, turns: [-24, -16, -8, 0, 8, 16, 24, 32, 40, 48].map(x => x * degree), far: 60, fast: 1, turn: 3, start: .5, lead: 14 };
 // Who waits for longer puts the weight on one leg and then on the other, `changes` times
 // as often as once in 20 seconds. The hips go there by `shift` of the leg, the free side of them drops by
 // `drop` and turns ahead by `turn`, and the shoulders tilt the other way by the share `back`. The eyes go
@@ -245,6 +247,59 @@ function settle(plan, skeleton, rig, slips) {
     hang[side] = table(calm(hangs, 3), step);
   }
   plan.hang = hang;
+  plan.knee = untangle(plan, skeleton, rig, from, count, step, calm);
+}
+
+// Which way the knees point while one leg goes past the other, so that no leg passes through the other one: of all
+// ways through the whole recovery the one that turns them least. Radians outwards, for both sides over time.
+function untangle(plan, skeleton, rig, from, count, step, calm) {
+  const { turns, clear, far, fast } = PASS, n = turns.length, zero = turns.indexOf(0), room = clear * rig.legLength, lists = { left: Array(count).fill(0), right: Array(count).fill(0) }, frames = [];
+  for (let i = Math.max(0, from); i < count; i++) {
+    const t = i * step, { p, feet } = placeOf(plan, skeleton, rig, t), down = plan.drop(t) * begun(plan, t) + GIVE * rig.legLength * plan.read.low(t);
+    for (const side of sides) feet[side].hip.y -= down;
+    const [left, right] = sides.map(side => angle => legOf(rig[side], feet[side], p.yaw - sign(side) * angle));
+    if (between(left(0), right(0)) > room + .02) continue;
+    const [l, r] = [left, right].map(leg => turns.map(leg));
+    frames.push({ i, cost: l.flatMap((a, j) => r.map((b, k) => far * Math.max(0, room - between(a, b)) + turns[j] ** 2 + turns[k] ** 2)) });
+  }
+  // Runs of moments in which the legs are close, each on its own, from straight knees and back to them.
+  for (let first = 0, end; first < frames.length; first = end) {
+    end = first + 1; while (end < frames.length && frames[end].i - frames[end - 1].i < 8) end++;
+    const run = frames.slice(first, end), ways = [];
+    let sum = run[0].cost.map((x, k) => x + PASS.start * (turns[Math.floor(k / n)] ** 2 + turns[k % n] ** 2));
+    for (const [j, { i, cost }] of run.entries()) if (j) {
+      const reach = fast * (i - run[j - 1].i), next = Array(n * n), from = Array(n * n);
+      for (let k = 0; k < n * n; k++) {
+        let best = Infinity;
+        const a = Math.floor(k / n), b = k % n;
+        for (let x = Math.max(0, a - reach); x <= Math.min(n - 1, a + reach); x++) for (let y = Math.max(0, b - reach); y <= Math.min(n - 1, b + reach); y++) {
+          const all = sum[x * n + y] + PASS.turn * ((turns[a] - turns[x]) ** 2 + (turns[b] - turns[y]) ** 2);
+          if (all < best) { best = all; from[k] = x * n + y; }
+        }
+        next[k] = best + cost[k];
+      }
+      sum = next; ways.push(from);
+    }
+    for (let j = run.length - 1, k = sum.reduce((a, x, i) => x < sum[a] ? i : a, zero * n + zero); j >= 0; j--) { lists.left[run[j].i] = turns[Math.floor(k / n)]; lists.right[run[j].i] = turns[k % n]; if (j) k = ways[j - 1][k]; }
+    // Between moments that need nothing the knees keep their way, and before and after they come from straight ahead.
+    for (const side of sides) for (let j = 1; j < run.length; j++) for (let i = run[j - 1].i + 1; i < run[j].i; i++) lists[side][i] = lists[side][run[j - 1].i];
+    for (const side of sides) for (const [at, way] of [[run[0].i, -1], [run.at(-1).i, 1]]) for (let j = 1; j <= PASS.lead; j++) { const i = at + way * j; if (i >= 0 && i < count && !lists[side][i]) lists[side][i] = lists[side][at] * (1 - smooth(j / PASS.lead)); }
+  }
+  return Object.fromEntries(sides.map(side => [side, table(frames.length ? calm(lists[side], 2) : lists[side], step)]));
+}
+// A leg as the lines through thigh, shin and shoe.
+function legOf(leg, foot, yaw) {
+  const { knee } = legGeometry(leg, foot, yaw), { hip, ankle } = foot, way = Z.clone().applyQuaternion(face(foot.yaw));
+  return [[hip.clone().lerp(knee, .45), knee], [knee, ankle], [ankle.clone().addScaledVector(way, -.04), ankle.clone().addScaledVector(way, .16)]];
+}
+const between = (a, b) => { let least = Infinity; for (const [i, p] of a.entries()) for (const [k, q] of b.entries()) if (i + k > 0) least = Math.min(least, apart(p, q) + (i === 2 || k === 2 ? .015 : 0)); return least; };
+// The least distance of two line segments.
+function apart([a, b], [c, d]) {
+  const u = b.clone().sub(a), v = d.clone().sub(c), w = a.clone().sub(c), uu = u.dot(u), uv = u.dot(v), vv = v.dot(v), uw = u.dot(w), vw = v.dot(w), det = uu * vv - uv * uv;
+  let s = det > 1e-9 ? clamp((uv * vw - vv * uw) / det) : 0;
+  const t = clamp((uv * s + vw) / vv);
+  s = clamp((uv * t - uw) / uu);
+  return a.clone().addScaledVector(u, s).distanceTo(c.clone().addScaledVector(v, t));
 }
 
 // Nothing gives way before it happens.
@@ -277,7 +332,7 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
   center.y -= down;
   pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, tip(lean, HIPS).multiply(hipshot(waits, p.yaw, 1)).multiply(stands ? aim(pelvis).slerp(rests(stands.pelvis), still) : aim(pelvis)));
-  for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * KNEE * Math.tanh(read[side].knee(time) / KNEE)); }
+  for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw - sign(side) * plan.knee[side](time)); }
   spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(hipshot(waits, p.yaw, 1 - (1 + WAITS.back) * (i + 1) / spine.length)).multiply(before[i])));
   // The head steadies itself a little late, and bows to look for the floor.
   if (neck && head) {
@@ -311,9 +366,12 @@ function standing(plan, skeleton, rig) {
 // from a trunk that leans, unless a push presses it to the ribs. Hands that come up in
 // front stay `APART`, in radians.
 const APART = .3;
-function throwArm(skeleton, rig, side, yaw, { lean }, { out, ahead, bend, held }) {
+function throwArm(skeleton, rig, side, yaw, { lean, alarm }, { out, ahead, bend, held }) {
   const { arm, forearm } = rig[side], k = sign(side), way = face(yaw), own = way.clone().invert();
   const upper = aim(arm), lower = aim(forearm), local = upper.clone().invert().multiply(lower);
+  // A frightened arm gives up the swing of the walk.
+  const swung = new Vector3(0, -1, 0).applyQuaternion(upper).applyQuaternion(own);
+  ahead -= .65 * smooth(1.4 * alarm) * (1 - held) * Math.atan2(swung.z, -swung.y);
   // On the high side the trunk is in the way of an arm that would hang straight down.
   const low = new Vector3(lean.x, 0, lean.z).applyQuaternion(own), hung = new Vector3(k * low.x > 0 ? low.x : 0, 0, low.z).applyQuaternion(way), raised = smooth(ahead / 1.2), hangs = tip(hung, -.55 * (1 - held) * (1 - raised)), turned = hangs.multiply(way).multiply(rotation(Y, k * APART * raised)).multiply(rotation(Z, k * out)).multiply(rotation(X, -ahead)).multiply(own).multiply(upper);
   carryArm(skeleton, side, arm, turned);

@@ -20,7 +20,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 export const LEGS = { apart: { ahead: 1.2, back: .85, side: 1.04 }, speed: { ahead: 3.4, other: 3.2 }, least: .17, both: .035, drop: .07, unload: .07 };
 // Side by side the ankles keep `beside`. One goes past the other by up to `cross`, when it lands `front`
 // ahead of it or `behind` it, so that the shoes and the shins have room.
-export const CROSS = { beside: .1, cross: .3, front: .42, behind: .4 };
+export const CROSS = { beside: .1, cross: .3, front: .46, behind: .46 };
 // Seconds in which the weight can go from one foot to the other.
 const LOAD = .07;
 // How far the pressure gets from under the ankle, and how firmly it is put beyond the capture point.
@@ -29,7 +29,7 @@ const SOLE = { ahead: .07, back: .05, across: .022, firm: .9, both: .8 };
 export const CALM = { ahead: .04, across: .02 };
 // What a plan costs: each step, haste and delay, feet far from where the walk has them, legs that cross, a
 // stride near the longest, a foot that races, each second on one foot that slides, and what is left over.
-const COST = { step: .1, haste: .5, slow: .9, far: .9, cross: .55, stretch: 2.5, race: .5, left: 3, slick: 1.2 };
+const COST = { step: .1, haste: .5, slow: .9, far: .9, cross: .55, stretch: 9, race: .5, left: 3, slick: 1.2 };
 // Share of the nominal time that a step may take, tried in turn, and how far beyond the capture point it lands.
 const TIMES = [.42, .52, .64, .78, .9, 1, 1.15, 1.35], BEYOND = [.75, 1, 1.18, 1.4];
 const LONGER = [.05, .1, .16];
@@ -137,7 +137,7 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
             if (tried.has(mark)) continue; tried.add(mark);
             const left = [0, 1].map(i => then.d[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], wide = Math.hypot(...step) / (leg * reachOf(step[0], step[1])), moved = Math.hypot(to[0] - at[0], to[1] - at[1]) / leg;
             const speed = k || !now.whole ? Math.log(whole / usual) : Math.log(Math.max(.1, now.since + whole) / now.whole), over = Math.max(0, Math.min(CROSS.beside, sign * beat.base[1]) - sign * step[1]);
-            const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * Math.max(0, wide - .8) ** 2 + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2;
+            const cost = node.cost + COST.step + (speed < 0 ? COST.haste : COST.slow) * speed * speed + COST.far * moved * moved + COST.cross * over / CROSS.cross + COST.stretch * Math.max(0, wide - .72) ** 2 + (beat.slick ? COST.slick * whole : 0) + COST.race * Math.max(0, race - .6) ** 2;
             const made = { d: then.d, c: then.c, t: then.t, feet: { ...node.feet, [side]: to }, cost, steps: [...node.steps, { side, both, air, to, way, at: then.t }], last: side, left: off };
             if (off <= 0) { if (!best || cost < best.cost) best = made; } else if (!best || cost < best.cost) next.push(made);
           }

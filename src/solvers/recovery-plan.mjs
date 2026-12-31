@@ -404,13 +404,13 @@ export function planCatch({ walk, events, height, leg, mass, balance = 1, seed =
     for (const side of ['left', 'right']) {
       const o = out[side], a = arms[side], up = hops.reduce((sum, h) => h.side === side && now.k === h.k && now.clock > h.from && now.clock < h.till ? sum + h.size * Math.sin(Math.PI * ((now.clock - h.from) / (h.till - h.from)) ** (h.early ?? 1)) ** 2 : sum, 0);
       const closes = wait?.side === side && wait.up > 0;
-      o.x.push(now.feet[side][0]); o.z.push(now.feet[side][1]); o.up.push(closes ? wait.up : up); o.off.push(closes ? 1 : 0); o.knee.push(0); o.flat.push(flatter[side]); o.roll.push(rolling[side]);
+      o.x.push(now.feet[side][0]); o.z.push(now.feet[side][1]); o.up.push(closes ? wait.up : up); o.off.push(closes ? 1 : 0); o.flat.push(flatter[side]); o.roll.push(rolling[side]);
       for (const key of ['out', 'ahead', 'bend']) o[key].push(a[key][0]);
       o.held.push(a.held);
     }
   }
 }
-const track = () => ({ x: [], z: [], up: [], knee: [], flat: [], roll: [], off: [], out: [], ahead: [], bend: [], held: [] });
+const track = () => ({ x: [], z: [], up: [], flat: [], roll: [], off: [], out: [], ahead: [], bend: [], held: [] });
 const limb = () => ({ out: [0, 0], ahead: [0, 0], bend: [0, 0], held: 0, turn: 0 });
 const other = side => side === 'left' ? 'right' : 'left';
 const mid = (a, b, u) => [mix(a[0], b[0], u), mix(a[1], b[1], u)];
@@ -447,8 +447,8 @@ function goRound(out, { steps, foot }) {
     }
     const by = round(way);
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
-    // The foot comes up a little for it. The knee points out before the foot goes.
-    if (by) for (let i = 0; i < n; i++) { const x = Math.max(0, by[0][i]); for (let k = -ROUND.early; k <= ROUND.early; k++) { const j = from + 1 + i + k - ROUND.lead; if (j < 0 || j >= own.knee.length) continue; const turn = ROUND.knee * x * (1 - Math.abs(k) / (ROUND.early + 1)) / (ROUND.early + 1); own.knee[j] += turn; stands.knee[j] += ROUND.both * turn; } own.up[from + 1 + i] += ROUND.lift * x; }
+    // The foot comes up a little for it.
+    if (by) for (let i = 0; i < n; i++) own.up[from + 1 + i] += ROUND.lift * Math.max(0, by[0][i]);
     const at = (i, a) => way[i][a] + (by && i > 1 && i < n + 2 ? by[a][i - 2] : 0);
     for (let i = 3; i < way.length; i++) rush = Math.max(rush, HZ / 3 * Math.hypot(at(i, 0) - at(i - 3, 0), at(i, 1) - at(i - 3, 1)));
   }
@@ -458,13 +458,13 @@ function goRound(out, { steps, foot }) {
 // How far a way [across, along] past a shoe has to move at each moment to keep
 // clear of it, with as little haste as possible. A shoe goes from
 // `heel` behind the ankle to `toe` ahead of it, less when it is tipped up.
-const ROUND = { heel: .06, toe: .2, clear: .13, stiff: .03, tether: .002, knee: 6, both: .5, early: 14, lead: 12, lift: .25, tries: 14 };
+const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, stiff: .03, tether: .002, lift: .25, tries: 14 };
 function round(way) {
-  const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe, clear } = ROUND;
+  const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND;
   for (let k = 0; k < ROUND.tries; k++) {
     let short = 0;
     for (let i = 0; i < n; i++) {
-      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, level = way[i + 2][2], shoe = z > 0 ? toe + heel * level : heel + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
+      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, level = way[i + 2][2], clear = ROUND.clear + ROUND.shin * smooth(-x / .06), shoe = z > 0 ? toe + heel * level : heel + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
       const need = past <= 0 ? [clear, null] : x <= 0 ? clear - x < clear - past ? [clear, null] : [null, ahead * (shoe + clear)] : [x * clear / far, ahead * (shoe + past * clear / far)];
       if (past <= 0 ? x >= clear : past >= clear || x > 0 && far >= clear) continue;
       short = Math.max(short, Math.hypot((need[0] ?? x) - x, (need[1] ?? z) - z));
@@ -516,7 +516,7 @@ function curve({ from, at, start: { p, v, a }, to }, t) {
 // little (`near`), and ahead or back both circle like those of a swimmer, `beat` times a second, as wide as
 // `circle`. In a fall ahead the hands also reach for the floor (`reach`), in one back they come up in front (`up`).
 // An arm that a push holds down is pressed to the ribs.
-const ARM = { eager: 1.5, out: .55, away: .6, near: .28, reach: .85, up: .75, apart: .3, circle: [.5, .35], beat: 1.5, bend: [.55, .75, 1.1], lag: 3.2, press: .16, rate: 2 * Math.PI * 1.9, damping: .74, stay: .75, back: .6, calm: .8, limits: { out: [-.05, 1.9], ahead: [-.75, 1.9], bend: [0, 2.1] } };
+const ARM = { eager: 1.5, out: .55, away: .6, near: .28, reach: .85, up: .6, apart: .3, circle: [.5, .35], beat: 1.5, bend: [.55, .5, 1.1], lag: 3.2, press: .16, rate: 2 * Math.PI * 1.9, damping: .74, stay: .75, back: .6, calm: .8, limits: { out: [-.05, 1.9], ahead: [-.75, 1.9], bend: [0, 2.1] } };
 function swing(arms, { t, alarm, fall: [along, across], startle, jolt = [0, 0], key }) {
   if (!startle) return;
   const since = t - startle.t, dt = 1 / (HZ * SUB);
