@@ -277,7 +277,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     }
   }
   const onKnee = (raise, flex) => max(smoothstep(raise, 34, 54), smoothstep(flex, 66, 100)) * smoothstep(flex, 40, 74);
-  function bendAll({ toPelvis, angles, flex, ahead, open, ...contact }) {
+  function bendAll({ toPelvis, blends, angles, flex, ahead, open, ...contact }) {
     const lift = angles.map((a, i) => min(ahead[i], open[i]) * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map((a, i) => ahead[i] * smoothstep(a, 46, 103));
     const knees = angles.map((a, i) => onKnee(min(ahead[i], open[i]) * a * MathUtils.RAD2DEG, flex[i]));
@@ -286,11 +286,11 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     if (folds) {
       active = position.needsUpdate = true;
       if (drawn.length) draw(knees.map((a, i) => ahead[i] * a));
-      skin.pose(toPelvis);
-      fold(angles, flex, lift, bend, knees, framesOf(toPelvis));
+      skin.pose(toPelvis, blends);
+      fold(angles, flex, lift, bend, knees, framesOf(toPelvis, blends));
       press(heavy);
     }
-    settled = seat?.settle({ toPelvis, angles, ...contact });
+    settled = seat?.settle({ toPelvis, blends, angles, ...contact });
     if (settled) active = position.needsUpdate = true;
     raised = min(...lift);
     return folds;
@@ -323,20 +323,26 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     bendAll(bends);
   }
   // The cut of these trousers for both legs raised and bent alike, with the
-  // blend of every joint. The live cloth stays as it is. Loose cloth is drawn down to the
-  // seat a long way below the hip of a crossed leg, and what lies on it has to know.
+  // blend of every joint. The live cloth stays as it is. Loose cloth stands off crossed
+  // legs, each bent in its own way, and is drawn down to the seat a long way below the
+  // hip of the upper one. What lies on it has to know.
   lapShapes.set(mesh, (raise, knee, blends, lean) => {
-    const live = position.array.slice(), a = raise * MathUtils.DEG2RAD;
+    const live = position.array.slice(), was = [active, settled, raised], a = raise * MathUtils.DEG2RAD, legs = seat && spec.ease > .03 && bendsOf(blends, lean);
     position.array.set(rest);
-    tighten([knee, knee]);
-    const knees = Array(2).fill(onKnee(raise, knee));
-    if (drawn.length) draw(knees);
-    skin.pose(null, blends);
-    fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), knees, framesOf(null, blends));
-    press(Array(2).fill(smoothstep(raise, ...RAMP)));
-    if (spec.ease > .03) seat?.settle(bendsOf(blends, lean));
+    if (legs && max(...legs.aside) > .25) {
+      tighten(legs.flex);
+      bendAll(legs);
+    } else {
+      tighten([knee, knee]);
+      const knees = Array(2).fill(onKnee(raise, knee));
+      if (drawn.length) draw(knees);
+      skin.pose(null, blends);
+      fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), knees, framesOf(null, blends));
+      press(Array(2).fill(smoothstep(raise, ...RAMP)));
+    }
     const shape = position.array.slice();
     position.array.set(live);
+    [active, settled, raised] = was;
     return shape;
   });
   function press([left, right]) {
