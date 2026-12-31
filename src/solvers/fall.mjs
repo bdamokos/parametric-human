@@ -4,13 +4,13 @@ import { Vector3 } from 'three';
 import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
-import { about, armOf, basis, build, drawBody, floorOf, pairsOf, RUB, slerp, turned, unit, X, Y, Z } from './fall-body.mjs';
-import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
+import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, RUB, slerp, unit, UP, X, Y, Z } from './fall-body.mjs';
+import { clamp, sign, smooth } from './footstep-plan.mjs';
 import { floorGravity, resolveGravity } from './gravity.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 import { evaluateBalanceRecovery } from './recovery.mjs';
 import { lost } from './recovery-plan.mjs';
-import { add, angles, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
+import { add, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
 
 const HZ = 120, SUB = 12;
 // How far a body has to lean from the foot it stands on, for each metre of its height, before nothing holds it any more.
@@ -143,18 +143,14 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
     if (t < HANDS.late) return;
     const front = turn(chest.q, [0, 0, 1]), facing = unit([front[0], 0, front[2]]), beside = [facing[2], 0, -facing[0]], reach = smooth((t - HANDS.late) / HANDS.ease);
     for (const side of sides) {
-      const { a, b, palm, rolls } = arms[side], s = side[0], k = sign(side), upper = joint['upper_' + s], shoulder = add(chest.p, turn(chest.q, upper.at[0]));
+      const { a, b } = arms[side], s = side[0], k = sign(side), upper = joint['upper_' + s], shoulder = add(chest.p, turn(chest.q, upper.at[0]));
       const at = add(add(shoulder, way, HANDS.lead), beside, k * HANDS.wide), stands = plant[side], goal = stands?.at ?? [at[0], height(at[0], at[2]) + .035, at[2]], off = add(goal, shoulder, -1), line = unit(off);
       let far = HANDS.long * (a + b);
       if (stands) { stands.least = Math.min(stands.least, length(off)); far = Math.min(far, stands.least + HANDS.push * (1 - smooth((t - stands.since) / HANDS.brakes)) - .5 * (a + b) * smooth(-dot(off, way) / HANDS.past)); }
       far = Math.max(far, .3 * (a + b));
       // The elbow points out and back from the chest.
-      const out = add(add(turn(chest.q, [k * .6, 0, -.7]), [0, 1, 0], .2), line, -dot(add(turn(chest.q, [k * .6, 0, -.7]), [0, 1, 0], .2), line)), pole = unit(out), u = (far * far + a * a - b * b) / (2 * far), elbow = add(line.map(x => x * u), pole, Math.sqrt(Math.max(0, a * a - u * u))), hand = line.map(x => x * far), fore = unit(add(hand, elbow, -1));
-      const y = unit(elbow).map(x => -x), z = unit(add(fore, y, -dot(fore, y))), arm = turned([cross(y, z), y, z]), bent = Math.acos(clamp(dot(fore, unit(elbow)), -1, 1));
-      const fingers = unit(add(facing, beside, k * .6)), lies = times(turned(basis(fingers, [0, -1, 0])), inverse(palm)), lower = times(arm, about(X, -bent)), wrist = times(inverse(lower), lies);
-      // The forearm turns the hand over, and the wrist does the rest.
-      const l = Math.hypot(wrist[1], wrist[3]) || 1, over = angles([0, wrist[1] / l, 0, wrist[3] / l])[1], twist = rolls + clamp(Math.atan2(Math.sin(over - rolls), Math.cos(over - rolls)), -85 * degree, 85 * degree), roll = about(1, twist);
-      const goals = [['upper_', times(inverse(chest.q), arm)], ['fore_', times(about(X, -bent), roll)], ['hand_', times(inverse(roll), wrist)]];
+      const back = add(turn(chest.q, [k * .6, 0, -.7]), UP, .2), lies = palmDown(arms[side], add(facing, beside, k * .6)), { arm, bend, roll, wrist } = reachArm(arms[side], line, far, unit(add(back, line, -dot(back, line))), lies);
+      const goals = [['upper_', times(inverse(chest.q), arm)], ['fore_', times(bend, roll)], ['hand_', times(inverse(roll), wrist)]];
       for (const [name, turnTo] of goals) { const j = joint[name + s]; j.goal = slerp(aims[joints.indexOf(j)], turnTo, reach); }
     }
   }

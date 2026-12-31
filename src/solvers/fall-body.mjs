@@ -10,7 +10,7 @@ import { carryArm, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
 import { add, angles, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
 
-export const X = 0, Y = 1, Z = 2;
+export const X = 0, Y = 1, Z = 2, UP = [0, 1, 0];
 export const about = (axis, angle) => { const q = [0, 0, 0, Math.cos(angle / 2)]; q[axis] = Math.sin(angle / 2); return q; };
 const deg = list => list.map(x => x * degree);
 export const unit = v => { const l = length(v) || 1; return v.map(x => x / l); };
@@ -39,7 +39,7 @@ const THICK = { upper: .04, fore: .036, hand: .03, thigh: .066, shin: .046, foot
 // From the last joint of a finger to its tip, and half its thickness, in metres.
 const TIP = { long: .02, thick: .009 };
 // Steps in which the wall of a stair is looked for, and how far, in metres.
-const STAIR = { least: .01, most: .25 }, UP = [0, 1, 0], ROUND = Array.from({ length: 16 }, (_, i) => [Math.sin(i * Math.PI / 8), Math.cos(i * Math.PI / 8)]);
+const STAIR = { least: .01, most: .25 }, ROUND = Array.from({ length: 16 }, (_, i) => [Math.sin(i * Math.PI / 8), Math.cos(i * Math.PI / 8)]);
 // How thick clothes and shoes are over the skin, in metres.
 const WORN = { cloth: .008, shoe: .014 };
 export const RUB = { shoe: .5, cloth: .45, hand: .5 };
@@ -140,7 +140,7 @@ export const slerp = (a, b, u) => { const d = angles(times(b, inverse(a))), l = 
 // The turn that takes the three axes to these.
 export const turned = ([x, y, z]) => quat(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(...x), new Vector3(...y), new Vector3(...z))));
 // Axes with z along the fingers and y out of the palm.
-export const basis = (along, normal) => { const z = unit(along), y = unit(add(normal, z, -dot(normal, z))); return [cross(y, z), y, z]; };
+const basis = (along, normal) => { const z = unit(along), y = unit(add(normal, z, -dot(normal, z))); return [cross(y, z), y, z]; };
 // How the palm lies in the axes of the hand: `turns`, how it is turned, `across`, how far the axis about which the wrist flexes is from x, and `rolls`, how far the
 // forearm has to turn until the palm lies along the axis of the elbow.
 function palmOf(skeleton, rig, side) {
@@ -148,6 +148,23 @@ function palmOf(skeleton, rig, side) {
   return { turns: turned(basis(along, normal)), across: Math.atan2(-radial[2], radial[0]), rolls: sign(side) * Math.atan2(-normal[2], Math.abs(normal[0])) };
 }
 export const armOf = (skeleton, rig, side, of) => { const { turns, rolls } = palmOf(skeleton, rig, side); return { a: length(of.get('upper_' + side[0]).end), b: length(of.get('fore_' + side[0]).end), palm: turns, rolls }; };
+// The turn of a hand that lies with the palm the way of `normal`, by default on the floor, and points with its fingers along `fingers`.
+export const palmDown = ({ palm }, fingers, normal = [0, -1, 0]) => times(turned(basis(unit(fingers), normal)), inverse(palm));
+// An arm that takes a hand turned as `lies` `far` along `line` from the shoulder, with the elbow towards `pole`: how the upper arm is turned in the world, how the elbow bends, how the
+// forearm rolls and how the wrist is turned to it.
+export function reachArm({ a, b, rolls }, line, far, pole, lies) {
+  const u = (far * far + a * a - b * b) / (2 * far), elbow = add(line.map(x => x * u), pole, Math.sqrt(Math.max(0, a * a - u * u))), hand = line.map(x => x * far), fore = unit(add(hand, elbow, -1));
+  const y = unit(elbow).map(x => -x), z = unit(add(fore, y, -dot(fore, y))), arm = turned([cross(y, z), y, z]), bent = Math.acos(clamp(dot(fore, unit(elbow)), -1, 1)), bend = about(X, -bent), wrist = times(inverse(times(arm, bend)), lies);
+  // The forearm turns the hand over, and the wrist does the rest.
+  const l = Math.hypot(wrist[1], wrist[3]) || 1, over = angles([0, wrist[1] / l, 0, wrist[3] / l])[1], twist = rolls + clamp(Math.atan2(Math.sin(over - rolls), Math.cos(over - rolls)), -85 * degree, 85 * degree);
+  return { arm, bend, roll: about(1, twist), wrist };
+}
+// A leg from the hip over `off` to the ankle, with the knee towards `pole`: how the thigh and the shin are turned.
+export function reachLeg({ thigh, shin }, off, pole) {
+  const [a, b] = [length(thigh), length(shin)], far = clamp(length(off), Math.abs(a - b) + .01, .999 * (a + b)), line = unit(off), u = (far * far + a * a - b * b) / (2 * far), knee = add(line.map(x => x * u), unit(add(pole, line, -dot(pole, line))), Math.sqrt(Math.max(0, a * a - u * u)));
+  const along = (way, end) => { const y = unit(way).map(x => -x), z = unit(add(pole, y, -dot(pole, y))); return times(turned([cross(y, z), y, z]), inverse(quat(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), new Vector3(...unit(end)))))); };
+  return { thigh: along(knee, thigh), shin: along(add(line.map(x => x * far), knee, -1), shin) };
+}
 // Poses the skeleton as the parts are in the frame `u` of `frames`. The arms go over to it by `arms`, the toes by `toes`, both from 0 to 1, and the hands open by `open(down)`, where
 // `down` is how far the palm looks down, from -1 to 1. Joints that nothing here turns stay as they are.
 export function drawBody(skeleton, rig, { parts, frames }, u, { arms: first, toes, open: opens }) {
@@ -169,7 +186,7 @@ export function drawBody(skeleton, rig, { parts, frames }, u, { arms: first, toe
     aim(arm, 'upper', [shoulder, elbow], [from, bent]); aim(forearm, 'fore', [elbow, wrist], [bent, end]); setWorld(hand, at('hand').q);
     const down = -handModel(skeleton, side).palm.normal.clone().applyQuaternion(hand.b.getWorldQuaternion(new Quaternion())).y;
     solveFingerGrasp(skeleton, side, 'flat_palm');
-    const open = opens(down);
+    const open = opens(down, side);
     bones.forEach((b, i) => { const much = /^(clavicle|scapula|upperarm|lowerarm|hand)/.test(b.name) ? first : open; if (much < 1) b.quaternion.copy(was[i].clone().slerp(b.quaternion, much)); });
     // The next pose gets back what the walk leaves alone, such as the fingers.
     lend(skeleton, bones, was);

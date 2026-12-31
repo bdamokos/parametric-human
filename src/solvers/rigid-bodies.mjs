@@ -79,10 +79,12 @@ function late(own, far, much) {
 
 // `floor(point)` gives { deep, normal }, how far a point is inside of the floor and the way out, `pairs` are [{ a, b, from, to, radius }], limbs that don't pass through each other:
 // each a line from `from[k]` to `to[k]` in the body, and how far the two lines stay apart.
-export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81, rub = .6 }) {
+// `guides` are [{ body, p, q, v, w, firm }]: a body that follows a movement that is given, its place, turn and speeds, comes back to it by the share `firm` a second when something held it up.
+export function createBodies({ bodies, joints, pairs = [], floor, guides = [], gravity = 9.81, rub = .6 }) {
   const touched = [];
   function step(h) {
     touched.length = 0;
+    for (const g of guides) { g.body.v = g.v; g.body.w = g.w; }
     for (const b of bodies) {
       b.was = [b.p, b.q];
       b.v = [b.v[0], b.v[1] - h * gravity, b.v[2]];
@@ -91,6 +93,7 @@ export function createBodies({ bodies, joints, pairs = [], floor, gravity = 9.81
       b.w = turn(b.q, own.map((x, k) => x - h * gyro[k] / i[k]));
       spin(b, b.w.map(x => x * h));
     }
+    for (const { body: b, p, q, firm } of guides) { const share = 1 - Math.exp(-firm * h); b.p = add(b.p, add(p, b.p, -1), share); spin(b, angles(times(q, inverse(b.q))).map(x => x * share)); }
     for (const j of joints) {
       const { a, b, at, centre, own = STILL, wide, goal, firm, strong } = j;
       if (goal && firm > 0) twist(a, b, turn(a.q, angles(times(times(inverse(a.q), b.q), inverse(goal)))), 1 / (firm * h * h), strong * h * h);
