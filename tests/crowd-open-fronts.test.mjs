@@ -85,9 +85,6 @@ function beside(human, soup, double, back) {
 // Fails when the bake takes the way between two fronts for solid, because few
 // lines of sight find it, and leaves out the shirt and trousers behind it. With a
 // coarser texture than a crowd has, the edge of the coat alone would fill the limit.
-// An open cardigan on a female figure may miss 7 cm²: 6 are measured, in spots 1 cm
-// wide at the edges of its fronts, beside the waist and at the waistband. That is
-// under 3 pixels where a double gives way to the full figure, and less farther off.
 for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['chinos']]]) for (const coat of library.wardrobe.ids().filter(id => library.wardrobe.get(id).options.includes('open'))) {
   test(`the double of a ${family} figure in an open ${coat} shows the clothes between the fronts`, { skip: !existsSync(join(folder ?? '', family + '_base.glb')) }, async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
@@ -102,7 +99,7 @@ for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['
       }
       human.dispose();
       const { hole, turn, name } = holes.reduce((a, b) => (b.hole > a.hole ? b : a));
-      assert.ok(hole < (family === 'female' && coat === 'cardigan' ? 7 : 6), `${hole.toFixed(0)} cm² missing over the ${leg}, ${turn} degrees from the front in the ${name} clip`);
+      assert.ok(hole < 6, `${hole.toFixed(0)} cm² missing over the ${leg}, ${turn} degrees from the front in the ${name} clip`);
     }
   });
 }
@@ -110,14 +107,17 @@ for (const [family, legs] of [['female', ['a_line_skirt', 'jeans']], ['male', ['
 // Fails when the bake keeps much of what closes the way from the shirt to the
 // coat. That lies on no cloth, follows the wrong joints and sticks out of the
 // figure. It takes the fine grid of a close level and clothes that have swung.
-for (const [coat, leg] of [['peacoat', 'a_line_skirt'], ['cardigan', 'jeans']]) {
-  test(`nothing sticks out of the double of a figure in an open ${coat} over ${leg}`, { skip: !existsSync(join(folder ?? '', 'female_base.glb')) }, async () => {
+// At the usual level it fails when the trousers under a coat are opened as far up
+// as the coat is, and a flap of the body beneath them stays beside the thigh.
+const close = [{ triangles: 14000, texels: 256, reach: .015, samples: 1, size: .005 }];
+for (const [coat, leg, levels, most, where] of [['peacoat', 'a_line_skirt', close, 12, ''], ['cardigan', 'jeans', close, 12, ''], ['cardigan', 'jeans', crowdLevels.slice(0, 1), 4, ' at the usual level']]) {
+  test(`nothing sticks out of the double of a figure in an open ${coat} over ${leg}${where}`, { skip: !existsSync(join(folder ?? '', 'female_base.glb')) }, async () => {
     const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { age: 34, hair: 'chignon', wardrobe: ['basic_top', leg, { id: coat, open: true }, 'derby'], level: 'live' });
-    const stand = human => ({ ...standClip(human), frames: 2 }), person = bakePerson(human, { levels: [{ triangles: 14000, texels: 256, reach: .015, samples: 1, size: .005 }], clips: { walk: brief(walkClip), stand } }), { position, index, joints, weights } = person.levels[0], { origin } = person.clips.stand.place;
+    const stand = human => ({ ...standClip(human), frames: 2 }), person = bakePerson(human, { levels, clips: { walk: brief(walkClip), stand } }), { position, index, joints, weights } = person.levels[0], { origin } = person.clips.stand.place;
     standClip(human).pose(human, 0);
     human.root.updateMatrixWorld(true);
     const { scrap, side } = beside(human, gather(human), { position: placed({ position, joints, weights }, person.clips.stand, 0), index }, [origin[0], 0, origin[1]]);
     human.dispose();
-    assert.ok(scrap < 12, `${scrap.toFixed(0)} cm² beside the figure, seen from ${side} degrees`);
+    assert.ok(scrap < most, `${scrap.toFixed(0)} cm² beside the figure, seen from ${side} degrees`);
   });
 }
