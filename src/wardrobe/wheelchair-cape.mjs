@@ -42,7 +42,7 @@ function* drape({ figure, own, main, trim, material }) {
       const s = way(i, j);
       if (s > yoke(j) && i > 2) break;
       const last = column.at(-1), step = way(i, j) - way(i - 1, j);
-      column.push(lie(last.clone().addScaledVector(e, .9 * step).add(new Vector3(0, -.45 * step, 0)), lerp(.015 + .007 * min(1, s / .1), .010, sin(angleOf(j)) ** 6) + .010 * throat * max(0, 1 - s / .12)));
+      column.push(lie(last.clone().addScaledVector(e, .9 * step).add(new Vector3(0, -.45 * step, 0)), lerp(.015 + .007 * min(1, s / .1), .010 + .008 * max(0, 1 - s / .05), sin(angleOf(j)) ** 6) + .010 * throat * max(0, 1 - s / .12)));
     }
     cut.push(column);
   }
@@ -66,7 +66,7 @@ function* drape({ figure, own, main, trim, material }) {
 
   const spine = index('spine_03'), drafts = [], next = [];
   for (const level of [0, 1]) {
-    const draft = clothDraft(), many = level ? 66 : 176, rows = level ? 24 : 70, stitches = [], band = [.045, .060].map(d => 1 - d);
+    const draft = clothDraft(), many = level ? 66 : 132, rows = level ? 24 : 54, stitches = [], band = [.045, .060].map(d => 1 - d);
     const first = 1 / (down - 1), steps = [...new Set([0, .004, .5 * first, first, ...Array.from({ length: rows }, (_, i) => lerp(first, 1, (i + 1) / rows)).filter(v => !band.some(b => abs(b - v) < .006)),
       ...band.flatMap(b => [b, b + .001])])].sort((x, y) => x - y);
     // Both free edges are turned in: the top of the collar and the hem.
