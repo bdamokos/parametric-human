@@ -49,6 +49,8 @@ Changes to existing calls:
 - Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
 - With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
 - A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
+- `planBoxLift` with the same arguments walks and leans differently: the weight of the box now changes the walk, as in `planCarrying`.
+- `planFootsteps` for a figure in high heels, such as pumps, is 6 to 7 % slower by default. `heels: 0` keeps the old pace.
 
 ## 0.3.4 (31 December 2026)
 
