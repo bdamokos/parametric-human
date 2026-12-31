@@ -56,15 +56,25 @@ function* span(list, share) {
   }
   const turn = (a, b, c) => (list[3 * b] - list[3 * a]) * (list[3 * c + 2] - list[3 * a + 2])
     - (list[3 * b + 2] - list[3 * a + 2]) * (list[3 * c] - list[3 * a]);
+  const beyond = (a, b) => (list[3 * a] - list[3 * b] || list[3 * a + 2] - list[3 * b + 2]) > 0;
+  // By `x`, then by `z`. Plain numbers, made of a rounded `x` and the place in
+  // the row, sort many times faster than pairs. Few of them need a last move.
+  const inOrder = ids => {
+    const order = Array.from(Float64Array.from(ids, (i, n) => floor((list[3 * i] + 4) * 2 ** 26) * 2 ** 24 + n).sort(), key => ids[key % 2 ** 24]);
+    order.forEach((i, n) => {
+      for (; n && beyond(order[n - 1], i); n--) order[n] = order[n - 1];
+      order[n] = i;
+    });
+    return order;
+  };
   yield;
   let seen = 0;
-  for (const [y, ids] of layers) {
-    if ((seen += ids.length) > 4096) {
+  for (const [y, row] of layers) {
+    if ((seen += row.length) > 4096) {
       seen = 0;
       yield;
     }
-    ids.sort((a, b) => list[3 * a] - list[3 * b] || list[3 * a + 2] - list[3 * b + 2]);
-    const outline = [];
+    const outline = [], ids = inOrder(row);
     for (const side of [ids, ids.toReversed()]) {
       const start = outline.length;
       for (const i of side) {
