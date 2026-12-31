@@ -54,6 +54,9 @@ export const stayed = (grid, reach, work) => grid.stay ? grid.stay(reach, work) 
 // How far beside a piece the shell still follows it, and how far a crest of the shell
 // may stand into the piece.
 const beside = .016, give = .0008, most = 8;
+// How far a piece takes the cloth around it along at most. A button in the crease of a
+// lap would pull the coat through itself.
+const along = .012, held = .003;
 // How much a piece stretches or gathers at most along itself.
 const yielding = .12;
 const kernel = q => q < 1 ? (1 - q * q) ** 2 : 0;
@@ -314,7 +317,7 @@ function carried({ own, centres, reach, rigid }, n, garment, isCloth, cloth, und
       facing[3 * v + k] = (rigid ? hungNormals : normals)[3 * i + k];
     }
   });
-  return { ids: Uint32Array.from(ids), places, facing, shares: Float64Array.from(shares), shell: Float64Array.from(shell), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
+  return { ids: Uint32Array.from(ids), mine: Uint8Array.from(ids, i => +(stayOf[i] === n)), places, facing, shares: Float64Array.from(shares), shell: Float64Array.from(shell), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
 }
 
 function stiffen(garment, cut, drafted, { read, blend }) {
@@ -372,7 +375,7 @@ function stiffen(garment, cut, drafted, { read, blend }) {
       lift[n] = 0;
     }
   }
-  function lay({ mean, frames, rigid, moved: { ids, places, facing: up, shares, shell, near, weights } }) {
+  function lay({ mean, frames, rigid, moved: { ids, places, facing: up, shares, shell, near, weights, mine } }) {
     for (let v = 0, o = 0; v < ids.length; v++, o += 3) {
       const i = 3 * ids[v], X = places[o], Y = places[o + 1], Z = places[o + 2], A = up[o], B = up[o + 1], C = up[o + 2];
       let x = 0, y = 0, z = 0, a = 0, b = 0, c = 0;
@@ -408,6 +411,10 @@ function stiffen(garment, cut, drafted, { read, blend }) {
         x += w * (frame[t] * frames[f + 6] + frame[t + 3] * frames[f + 7] + frame[t + 6] * frames[f + 8]);
         y += w * (frame[t + 1] * frames[f + 6] + frame[t + 4] * frames[f + 7] + frame[t + 7] * frames[f + 8]);
         z += w * (frame[t + 2] * frames[f + 6] + frame[t + 5] * frames[f + 7] + frame[t + 8] * frames[f + 8]);
+      }
+      if (!mine[v]) {
+        const far = Math.hypot(x - points[i], y - points[i + 1], z - points[i + 2]), room = rigid ? held : along, k = far > 1e-9 ? room * Math.tanh(far / room) / far : 1;
+        x = points[i] + k * (x - points[i]); y = points[i + 1] + k * (y - points[i + 1]); z = points[i + 2] + k * (z - points[i + 2]);
       }
       goal[o] = points[i] + share * (x - points[i]); goal[o + 1] = points[i + 1] + share * (y - points[i + 1]); goal[o + 2] = points[i + 2] + share * (z - points[i + 2]);
       for (let k = 0; k < 3; k++) facing[i + k] += share * (turned[o + k] - facing[i + k]);
