@@ -297,10 +297,12 @@ function untangle(plan, skeleton, rig, from, count, step, calm) {
   for (let i = Math.max(0, from); i < count; i++) {
     const t = i * step, { p, feet } = placeOf(plan, skeleton, rig, t), down = plan.drop(t) * begun(plan, t) + GIVE * rig.legLength * plan.read.low(t);
     for (const side of sides) feet[side].hip.y -= down;
-    const [left, right] = sides.map(side => angle => legOf(rig[side], feet[side], p.yaw - sign(side) * angle));
-    if (between(left(0), right(0)) > room + .02) continue;
+    const [left, right] = sides.map(side => angle => legOf(rig[side], feet[side], p.yaw - sign(side) * angle)), gap = between(left(0), right(0));
+    // The legs of a runner go by closer than that anyway.
+    const near = gap > room + .02 ? room : Math.min(room, between(...sides.map(side => legOf(rig[side], { ...feet[side], ...feet[side].before }, p.yaw))) - .004);
+    if (gap > near + .02) continue;
     const [l, r] = [left, right].map(leg => turns.map(leg));
-    frames.push({ i, cost: l.flatMap((a, j) => r.map((b, k) => far * Math.max(0, room - between(a, b)) + turns[j] ** 2 + turns[k] ** 2)) });
+    frames.push({ i, cost: l.flatMap((a, j) => r.map((b, k) => far * Math.max(0, near - between(a, b)) + turns[j] ** 2 + turns[k] ** 2)) });
   }
   // Runs of moments in which the legs are close, each on its own, from straight knees and back to them.
   for (let first = 0, end; first < frames.length; first = end) {

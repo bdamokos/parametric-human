@@ -5,7 +5,7 @@ import { Quaternion } from 'three';
 import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
 
-const kept = new WeakMap(), STEP = 1 / 240;
+const kept = new WeakMap(), STEP = 1 / 120;
 const mix = (a, b, t) => a + (b - a) * t;
 
 // The hips and both feet at one moment, as frameOfWalk() gives them.

@@ -33,7 +33,8 @@ const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, d
 // metre of leg.
 const STEP = { quick: 2.6, fast: 5.2, climb: .42, left: .07, long: 1.13, beside: .1, cross: .17, clear: .48, wide: .04 };
 // What each step gives back of the way that the walk has been moved, ahead and
-// across: a share of it, in metres within these. The strides of a run are too long to make up any way ahead.
+// across: a share of it, in metres within these. The strides of a run are too long to make up any way ahead, and quick, so
+// that each one gives back as little as it can.
 const BACK = { share: .25, along: .03, across: .04, most: .09 };
 // A toe that catches is held for so long, up to the `usual` speed of a walk. In the first part of the swing the foot
 // then goes over the thing, later it comes down before it.
@@ -44,7 +45,7 @@ const DOWN = .8;
 // much of its bend back a frightened trunk uses.
 const BRACE = { dip: .5, nod: .27, chin: .25, lean: .8 };
 // Somebody who runs can't stay in the air for much longer or shorter: shares of the time that a step takes. Nor is there time to cross one foot far over the other.
-const RUN = { times: [.78, .85, .92, 1, 1.08, 1.16], again: [.95, 1, 1.05], pace: [.7, 1.45], cross: .02 };
+const RUN = { times: [.78, .85, .92, 1, 1.08, 1.16], again: [.95, 1, 1.05], pace: [.7, 1.45], cross: .12 };
 // Seconds that the clock of the walk is late in speeding up.
 const LAG = .02;
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
@@ -133,6 +134,8 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     const place = XZ.map(i => s.home[i] + firm * short[i]), { at, wide } = support(s, place), goal = place.map((x, i) => x - at[i]), f = dot(goal, ahead), l = dot(goal, left), more = 1 + .8 * wide;
     const under = [clamp(f, -ANKLE.back * more, ANKLE.ahead * more), clamp(l, -ANKLE.across * more, ANKLE.across * more)];
     const lacks = s.t < s.blind ? [0, 0] : [f - under[0], l - under[1]];
+    // In the air of a run nothing holds the body, and the trunk only turns against the legs.
+    const weight = !s.free && walk.weight ? walk.weight(s.clock) : 1, firmly = Math.min(1, weight);
     // Hands and walls give what the shoes lack, and the hips what is left.
     if (room.length && frightened) {
       const free = s.free ?? false, body = free ? s.e : xz(walk.body(s.clock)).map((x, i) => x + s.e[i]), v = free ? s.v : XZ.map(i => s.v[i] + s.rate * speed[i]), f = contact(room, hands, { t: s.t, c: body, v, turn: s.turn, spin: s.spin, left, arms: shoulders(), lever, want: wanted(lacks, ahead, left) });
@@ -140,8 +143,6 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
       s.lacks = [...lacks];
       for (const [i, way] of [ahead, left].entries()) { const help = dot(f, way) * build.height / height / mass / w2; if (help * lacks[i] < 0) lacks[i] = Math.sign(lacks[i]) * Math.max(0, Math.abs(lacks[i]) - Math.abs(help)); }
     }
-    // In the air of a run nothing holds the body, and the trunk only turns against the legs.
-    const weight = !s.free && walk.weight ? walk.weight(s.clock) : 1, firmly = Math.min(1, weight);
     for (const i of XZ) a[i] += weight * w2 * (s.e[i] - at[i] - under[0] * ahead[i] - under[1] * left[i]) + also[i];
     // The trunk bends the way the body falls and holds the hips back.
     const bend = [dot(s.turn, ahead), dot(s.turn, left)], rate = [dot(s.spin, ahead), dot(s.spin, left)];
@@ -160,7 +161,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
       s.spin[i] -= dt * pull / inertia; s.turn[i] += dt * s.spin[i];
       s.v[i] += dt * (a[i] + firmly * pull); s.e[i] += dt * s.v[i];
     }
-    return lacks;
+    return firmly < 1 ? lacks.map(x => x * firmly) : lacks;
   }
   const holding = t => holds.some(([a, b]) => t >= a && t < b);
   // A step that catches the balance is done when it has to be, any other goes at the pace of the walk.
@@ -179,7 +180,7 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     while (ghost.clock < step.land && ghost.t < s.t + 2) advance(ghost);
     const { ahead, left } = axes(step.yaw), sign = step.side === 'left' ? 1 : -1, stands = s.feet[other(step.side)], leap = (step.leaps ?? 0) * Math.hypot(...nominal(step.land).speed);
     const brisk = Math.max(0, ghost.rate - 1), { speed } = nominal(ghost.clock), reach = XZ.map(i => ghost.e[i] + (ghost.v[i] + brisk * speed[i]) / w), local = v => [dot(v, ahead), dot(v, left)];
-    const [far, side] = local(reach), give = (x, by) => k + 2 >= steps.length ? x : Math.sign(x) * Math.max(0, Math.abs(x) - clamp(BACK.share * Math.abs(x), by, BACK.most));
+    const [far, side] = local(reach), give = (x, by) => k + 2 >= steps.length ? x : Math.sign(x) * Math.max(0, Math.abs(x) - clamp(BACK.share * Math.abs(x), by, walk.runs ? by : BACK.most));
     const home = [walk.runs ? far : give(far, BACK.along), give(side, BACK.across)], next = steps[k + 1], beat = next ? next.land - step.land : .5, gain = 1 / (1 - Math.exp(-w * beat));
     const world = v => XZ.map(i => v[0] * ahead[i] + v[1] * left[i]), base = local([step.to.x - step.support.x - stands[0], step.to.z - step.support.z - stands[1]]), normal = local([step.to.x - step.support.x, step.to.z - step.support.z]);
     // Within what the legs allow, between the two shoes in the frame of the step.
@@ -690,9 +691,9 @@ function goRound(out, walk, standing, began) {
     const sign = side === 'left' ? 1 : -1, ahead = [-Math.sin(yaw), Math.cos(yaw)], left = [Math.cos(yaw), Math.sin(yaw)], way = [];
     for (let i = -2; i < n + 2; i++) {
       const j = from + 1 + i, a = foot(side, out.clock[j]), b = foot(other(side), out.clock[j]), x = a.x + own.x[j] - b.x - stands.x[j], z = a.z + own.z[j] - b.z - stands.z[j];
-      way.push([sign * (x * left[0] + z * left[1]), x * ahead[0] + z * ahead[1], Math.cos(a.pitch), walk.runs ? smooth((Math.abs(a.y - b.y) - .03) / .08) : 0]);
+      way.push([sign * (x * left[0] + z * left[1]), x * ahead[0] + z * ahead[1], Math.cos(a.pitch), walk.runs ? smooth((Math.abs(a.y - b.y) - .03) / .08) : 0, walk.runs ? Math.cos(b.pitch) : 1]);
     }
-    const by = round(way);
+    const by = round(way, walk.runs);
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
     // The foot comes up a little for it.
     if (by) for (let i = 0; i < n; i++) own.up[from + 1 + i] += ROUND.lift * Math.max(0, by[0][i]);
@@ -704,12 +705,12 @@ function goRound(out, walk, standing, began) {
 // `heel` behind the ankle to `toe` ahead of it, less when it is tipped up. A runner's foot goes by over the shoe and has only
 // the `leg` to pass.
 const ROUND = { heel: .06, toe: .2, clear: .13, shin: .16, over: .09, leg: .05, stiff: .03, tether: .002, lift: .25, tries: 14 };
-function round(way) {
+function round(way, runs) {
   const n = way.length - 4, by = [new Float64Array(n), new Float64Array(n)], hold = [new Map(), new Map()], { heel, toe } = ROUND;
   for (let k = 0; k < ROUND.tries; k++) {
     let short = 0;
     for (let i = 0; i < n; i++) {
-      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, [, , level, high] = way[i + 2], clear = mix(ROUND.clear + ROUND.shin * smooth(-x / .06), ROUND.over, high), shoe = z > 0 ? mix(toe, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
+      const x = way[i + 2][0] + by[0][i], z = way[i + 2][1] + by[1][i], ahead = Math.sign(z) || 1, [, , level, high, lies] = way[i + 2], clear = mix(ROUND.clear + ROUND.shin * smooth(-x / .06), ROUND.over, runs ? 1 : high), shoe = z > 0 ? mix(toe * lies, ROUND.leg, high) + heel * level : mix(heel, ROUND.leg, high) + toe * mix(.35, 1, level), past = Math.abs(z) - shoe, far = Math.hypot(x, past);
       const need = past <= 0 ? [clear, null] : x <= 0 ? clear - x < clear - past ? [clear, null] : [null, ahead * (shoe + clear)] : [x * clear / far, ahead * (shoe + past * clear / far)];
       if (past <= 0 ? x >= clear : past >= clear || x > 0 && far >= clear) continue;
       short = Math.max(short, Math.hypot((need[0] ?? x) - x, (need[1] ?? z) - z));
