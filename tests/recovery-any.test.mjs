@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { groundSlope, groundStairs, planFootsteps, planPassenger, vehicleMotion } from 'parametric-human/solvers';
+import { carriedLoad } from 'parametric-human/solvers/carrying';
 import { evaluateBalanceRecovery, planBalanceRecovery } from 'parametric-human/solvers/recovery';
 import { capture } from '../src/solvers/capture.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -93,6 +94,10 @@ test('a pack changes how the body takes a shove, and arms that hold something ke
   const event = shove(180, 200, { at: 2.3 }), far = route => { const plan = planBalanceRecovery({ skeleton, route, person: { mass: 70 }, events: [event] }); let most = 0; for (let t = 2.3; t < 4.5; t += .05) most = Math.max(most, Math.abs(plan.read.turnZ(t))); humanly(plan, 'with a load'); return most; };
   const [light, pack] = [walk(), walk({ carrying: { share: .3, behind: -.22 } })].map(far);
   assert.ok(Math.abs(pack - light) > .005, `the trunk turns by ${light} without and ${pack} with a pack`);
+  // A load with its gait weighs as much as the bare one. The fault: it counted as nothing.
+  const boxed = walk({ carrying: carriedLoad({ as: 'box', share: .2 }) }), [box, bare, none] = [boxed, { ...boxed, carrying: { share: .2, above: .1, behind: -.18 } }, { ...boxed, carrying: undefined }].map(far);
+  assert.equal(box, bare);
+  assert.ok(Math.abs(box - none) > .003, `the trunk turns by ${none} without the weight of the box and ${box} with it`);
   const route = walk({ armSwing: { left: false, right: true } }), plan = planBalanceRecovery({ skeleton, route, events: [event] }), bends = side => { let least = 9, most = 0; for (let t = 2.3; t < 3.3; t += .05) { evaluateBalanceRecovery(skeleton, plan, t); human.root.updateMatrixWorld(true); const s = side[0], bend = at('lowerarm_' + s).sub(at('upperarm_' + s)).angleTo(at('hand_' + s).sub(at('lowerarm_' + s))); least = Math.min(least, bend); most = Math.max(most, bend); } return most - least; };
   assert.ok(bends('left') < .05 && bends('right') > .2, `the elbows move by ${bends('left')} and ${bends('right')}`);
 });
