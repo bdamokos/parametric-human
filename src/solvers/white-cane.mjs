@@ -183,7 +183,7 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
     let last;
     for (let time = 0; time < plan.duration; time += .1) {
       const { position, yaw } = sampleHips(skeleton, plan, time), low = position.setY(floor(position.x, position.z) + .5 * leg);
-      for (const aside of last ? [-1, -.5, 0, .5, 1] : []) {
+      for (const aside of last ? [-1.2, -.6, 0, .6, 1.2] : []) {
         const over = left(yaw).multiplyScalar(aside * halfShoulders), hit = obstacle(last.clone().add(over), low.clone().add(over));
         if (hit) return true;
       }
