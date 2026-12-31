@@ -21,8 +21,8 @@ const node = (i, j, k) => (i * ROUND + (j + ROUND) % ROUND) * LAYERS + k;
 const COUNT = NR * ROUND * LAYERS;
 // Stiffness against a change of volume, of flesh and of the fat behind the knee, where 1 is
 // that against shear. Then how hard skin meets skin and flesh meets bone, how firmly flesh
-// is held to its limb, how much it resists moving on and how evenly skin runs along the leg.
-const VOLUME = 100, FAT = 50, TOUCH = 60, BONE = 80, HOLD = 6, DRAG = 1, TAUT = 9;
+// is held to its limb, how much it resists moving on, how evenly skin runs along the leg and how much more so behind the knee.
+const VOLUME = 100, FAT = 50, TOUCH = 60, BONE = 80, HOLD = 6, DRAG = 1, TAUT = 9, CREASE = 6;
 // Degrees of bend from one shape to the next, how many there are, and passes over the cage for each.
 const STEP = 10, STEPS = 16, ROUNDS = 14;
 
@@ -189,10 +189,11 @@ export function* bendCage(cage) {
   }
   const to = Uint32Array.from(linkTo), by = Float64Array.from(linkBy), tri = Uint32Array.from(faceOf), size0 = Float64Array.from(volume), firmness = Float64Array.from(firm);
   // What holds each point: 2 goes with its bone, below that a spring to it.
-  const held = new Float64Array(COUNT), way = new Float64Array(COUNT), free = [];
+  const held = new Float64Array(COUNT), way = new Float64Array(COUNT), taut = new Float64Array(COUNT), free = [];
   for (let i = 0; i < NR; i++) for (let j = 0; j < ROUND; j++) for (let k = 0; k < LAYERS; k++) {
-    const n = node(i, j, k), far = abs(RINGS[i]), ahead = max(0, -sin(2 * PI * j / ROUND));
+    const n = node(i, j, k), far = abs(RINGS[i]), ahead = max(0, -sin(2 * PI * j / ROUND)), behind = max(0, sin(2 * PI * j / ROUND));
     way[n] = 2 * smoothstep(RINGS[i], -50, 50) - 1;
+    taut[n] = TAUT + CREASE * (1 - smoothstep(far, 40, 90)) * behind;
     held[n] = i === 0 || i === NR - 1 || !k && far > 130 ? 2 : k ? 0 : smoothstep(far, lerp(15, 45, ahead), lerp(90, 130, ahead)) ** 2;
     if (held[n] < 2) free.push(n);
   }
@@ -268,7 +269,7 @@ export function* bendCage(cage) {
       }
     } else if (layer === LAYERS - 1) {
       const row = 3 * ROUND * LAYERS, i = floor(3 * n / row), t = between(i), a = o - row, b = o + row, ring = i - MIDDLE;
-      const h = TAUT * w;
+      const h = taut[n] * w;
       k += h; kx += h * (lerp(x[a], x[b], t) - mean[o]); ky += h * (lerp(x[a + 1], x[b + 1], t) - mean[o + 1]); kz += h * (lerp(x[a + 2], x[b + 2], t) - mean[o + 2]);
       if (ring) {
         const other = across(px, py, ring > 0 ? 0 : 1), over = ring > 0 ? other - pz : pz - other;

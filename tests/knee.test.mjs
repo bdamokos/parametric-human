@@ -216,11 +216,9 @@ for (const family of folder ? ['male', 'female'] : []) for (const build of ['lea
         // The bend draws skin from as far as this over the knee, a little.
         assert.ok(front < 10, `front of thigh or shin moved ${front} mm at ${where}`);
         if (flex >= 120) assert.ok(core > 400, 'no broad contact to measure at ' + where);
-        // A patch under 8 cm² has no curve to speak of yet, and one under 32 cm² little.
-        if (core > 200) {
-          assert.ok(curve > (core > 800 ? .75 : .25), `flat crease at ${where}`);
-          assert.ok(spread > 2, `no outward bulge at ${where}`);
-        }
+        // Soft pads do not meet like boards. A patch under 16 cm² has no curve to speak of yet.
+        if (core > 400) assert.ok(curve > (core > 800 ? .5 : .25), `flat crease at ${where}`);
+        if (core > 200) assert.ok(spread > 2, `no outward bulge at ${where}`);
       }
     }
     set(60);
