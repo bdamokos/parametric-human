@@ -261,7 +261,7 @@ Socket `chest`.
 | `document_bag` | Structured document bag | Leather |
 | `backpack` | Canvas day pack | Canvas and webbing |
 
-The backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it, also in a walk under a load. It lies on clothes that fit. A hood or a wide shirt gives way under it.
+The backpack lies along the back, from the shoulder blades to the small of the back, close to the body as [paediatricians advise for school bags](https://www.healthychildren.org/English/safety-prevention/at-play/Pages/Backpack-Safety.aspx), and leans and bends with it, also in a walk under a load. It lies on clothes that fit. A hood or a wide shirt gives way under it.
 
 ## Options
 

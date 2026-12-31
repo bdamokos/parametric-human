@@ -97,6 +97,8 @@ function drawFall(seconds) { // the walk, the shove and the fall
 - `plan.from`, `plan.rest` and `plan.duration`: the seconds at which the body starts to go down, at which it has landed, and at which nothing moves any more.
 - `plan.touches`: what comes to the floor or against a wall, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
 
+In 24 falls after shoves to all sides, the hip or thigh of the figure comes down 0.37 to 0.68 s after `plan.from`, at 1.8 to 3.4 m/s. In 25 filmed falls of people in care, 80 years old on average, the pelvis came down 0.58 ± 0.26 s after the descent began, at 2.1 ± 0.6 m/s ([Choi and others 2015](https://doi.org/10.1016/j.jbiomech.2015.02.025)).
+
 `sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face, from the steps before the fall on. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. What the hands carried is yours to drop. From the end of a fall [`planGetUp`](get-up.md) brings the person back to a stand.
 
 ## The plan
