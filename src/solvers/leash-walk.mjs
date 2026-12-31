@@ -98,11 +98,15 @@ export function createLeashWalk(human, { side = 'left', length = 1.28, gripRadiu
     const close = joint.clone().addScaledVector(out, .1 * arm).addScaledVector(Y, -.62 * arm).addScaledVector(forward, .36 * arm).addScaledVector(away, .14 * arm);
     const hand = free.lerp(pulled, yank).lerp(close, back);
     const bearing = clamp(Math.atan2(away.dot(out), Math.max(.05, away.dot(forward))), -.75, .95) * Math.max(taut, .001);
-    const drop = .22 + .3 * yank + .1 * back;
+    // A dog that pulls backwards has the fist point down and then after the lead.
+    const behind = ease(-1.6 * dir.z), drop = .22 + .3 * yank + .1 * back + behind * (1.5 * yank + .9 * back);
     const turn = facing.clone().multiply(rotation(Y, k * bearing)).multiply(rotation(X, drop)).multiply(rotation(Z, -k * Math.PI / 2 * (1 - .35 * back)));
-    const pole = joint.clone().addScaledVector(out, .16 + .1 * back).addScaledVector(Y, -.4).addScaledVector(forward, -.16 - .2 * back);
     const wrist = fit.position.clone().applyQuaternion(turn);
     hand.add(wrist).sub(joint).clampLength(0, .95 * arm).add(joint).sub(wrist);
+    // The elbow points down and back. With the arm behind the body it points up
+    // and out instead, or it would flip over as the arm swings past.
+    const reach = hand.clone().sub(joint), pole = joint.clone().addScaledVector(out, .16 + .1 * back).addScaledVector(Y, -.4).addScaledVector(forward, -.16 - .2 * back);
+    if (behind) pole.lerp(joint.clone().addScaledVector(reach, .5).addScaledVector(out, .16 + .1 * back).addScaledVector(Y, -.5 / arm * reach.dot(forward)).addScaledVector(forward, .5 / arm * reach.y), behind);
     const held = hold(rig, side, fit, hand, turn, pole, line.clone().multiplyScalar(force));
     const start = Z.clone().applyQuaternion(held.orientation).multiplyScalar(LOOP).add(held.point);
     // At full stretch the collar is where the lead ends. Before and after, the dog is
@@ -119,7 +123,7 @@ export function createLeashWalk(human, { side = 'left', length = 1.28, gripRadiu
   const tasks = [{ channel: side + 'Hand', solve: lead }];
   if (tugs.length) tasks.push({ channel: 'torso', goal: ({ time }) => {
     const { yank, back, dir } = now(time);
-    return { pitch: YANK.pitch * yank * dir.z + BRACE.pitch * back * dir.z, yaw: k * (YANK.yaw * yank + BRACE.yaw * back), roll: (k * .5 * BRACE.roll + dir.x * BRACE.roll) * back };
+    return { pitch: YANK.pitch * yank * dir.z + BRACE.pitch * back * dir.z, yaw: k * (1 + 2 * Math.min(0, dir.z)) * (YANK.yaw * yank + BRACE.yaw * back), roll: (k * .5 * BRACE.roll + dir.x * BRACE.roll) * back };
   } });
   for (const { at, end } of tugs) tasks.push({ channel: 'gaze', priority: 1, start: at + SEES, end: end + STAYS + 1.1, fadeIn: .26, fadeOut: .55, goal: frame => ({ target: near(frame), headWeight: .8 }) });
   // In between, a look at the dog every few seconds.

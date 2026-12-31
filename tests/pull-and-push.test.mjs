@@ -68,6 +68,9 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
     assert.ok(back < ahead - 5, `the trunk goes from ${ahead.toFixed(0)} to ${back.toFixed(0)} degrees and does not brace`);
     // The step that catches the body moves its foot at up to 5.2 m/s on average and 1.6 times that at the peak.
     smooth('lunge', posing(human)(outing.sample), { from: pull.at - .2, to: pull.end + 1, step: 1 / 20, fastest: 9 });
+    // Pulled behind the back, the elbow has to go round and may not flip over.
+    const behind = createLeashWalk(human, { side: 'left', seed: 1, targetPos: { x: 0, z: 6 }, pulls: [{ at: 2, force: { x: 0, z: -120 }, seconds: .3 }] });
+    smooth('lunge backwards', posing(human)(behind.sample), { from: 1.8, to: 2.8, step: 1 / 20, fastest: 9 });
     assert.throws(() => createLeashWalk(human, { pulls: [{ at: 1, force: { x: 0, z: 900 } }] }), RangeError);
   });
 
