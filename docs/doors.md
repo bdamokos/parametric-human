@@ -117,8 +117,9 @@ The force at the handle is the moment over the distance of the handle from the h
 |---|---|---|
 | 20 | 22 | most that the [ADA Standards](https://www.access-board.gov/ada/guides/chapter-4-entrances-doors-and-gates/) of the US allow for interior doors, fire doors aside (5 lbf) |
 | 28.5 | 32 | most that [Approved Document M](https://www.gov.uk/government/publications/access-to-and-use-of-buildings-approved-document-m) allows in England for the first 30 degrees (30 N at the free edge), then 21 N·m |
-| 30 | 34 | the limit that [Chang and Drury 2007](https://doi.org/10.1016/j.apergo.2006.04.023) advise after watching doors being used 2400 times |
 | 41 | 46 | a closer of size 3 near the latch, as above, with its efficiency and the hinges |
 | 109 | 123 | a closer of size 6 |
 
-Above the first three, a door is too heavy for many people with little strength in the upper body, with a pram or with their hands full.
+Closers put many people at a disadvantage who have little strength in the upper body, push a pram or carry something heavy (Approved Document M, volume 2, 2.14).
+
+[Chang and Drury 2007](https://doi.org/10.1016/j.apergo.2006.04.023) watched 2400 uses of doors and advise a restoring torque below 30 N·m. That is what the closer gives back: 22 N·m for size 3 and 31.5 N·m for size 4.
