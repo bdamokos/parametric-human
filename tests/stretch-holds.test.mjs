@@ -90,6 +90,7 @@ for (const [name, family, recipe, list] of [
   ['tall lean woman', 'female', { build: 'lean', stature: 'tall', wardrobe: ['athletic_jersey', 'track_shorts', 'runner'] }, [['calf', 'right'], ['hamstring', 'left']]],
   ['tall lean man', 'male', { build: 'lean', stature: 'tall', wardrobe: ['athletic_jersey', 'track_shorts', 'runner'] }, [['hamstring', 'left'], ['hamstring', 'right']]],
   ['short man', 'male', { stature: 'short', wardrobe: ['track_top', 'joggers', 'court_sneaker'] }, [['hamstring', 'right']]],
+  ['man in a puffer jacket', 'male', { build: 'athletic', wardrobe: ['puffer_jacket', 'jeans', 'chelsea_boot'] }, [['calf', 'right'], ['calf', 'left']]],
   ['old man', 'male', { age: 72, wardrobe: ['cardigan', 'chinos', 'penny_loafer'] }, [['hamstring', 'right'], ['quad', 'left']]],
   ['old woman', 'female', { age: 72, wardrobe: ['long_sleeve', 'chinos', 'penny_loafer'] }, [['calf', 'right']]]])
   test(`the hands of a ${name} reach and close`, needs, async t => {
