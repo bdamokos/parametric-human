@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { takesHardware } from '../attach.mjs';
 import { fabrics, swatch, weaving } from './materials.mjs';
+import { later, retouch } from '../shared/pixels.mjs';
 import { edit } from '../shared/shader-edit.mjs';
 
 export { withHardware } from '../attach.mjs';
@@ -112,7 +113,8 @@ export function panelGrain(positions, uv, start, cols, rows) {
 // Everybody in the same cloth shares its picture, in memory and on the graphics
 // card. Shoes bring one of their own, since the sole is painted into it.
 function tile(own, name, cloth, kind, paint) {
-  const map = own(new DataTexture(paint ? cloth[kind].slice() : cloth[kind], cloth.size, cloth.size));
+  const map = own(new DataTexture(null, cloth.size, cloth.size));
+  later(map.image, () => paint ? cloth[kind].slice() : cloth[kind]);
   map.name = name;
   map.wrapS = map.wrapT = RepeatWrapping;
   map.magFilter = LinearFilter;
@@ -128,12 +130,9 @@ function tile(own, name, cloth, kind, paint) {
 // thread. Give that bilinear sample a flat normal and a matte finish,
 // even on a highly polished calfskin upper.
 function sole(material, size) {
-  for (const y of [size / 2 - 1, size / 2]) for (const x of [size / 2 - 1, size / 2]) {
-    const offset = (y * size + x) * 4;
-    material.map.image.data.set([231, 231, 231, 255], offset);
-    material.normalMap.image.data.set([128, 128, 255, 255], offset);
-    material.roughnessMap.image.data.set([128, 179, 0, 255], offset);
-  }
+  for (const [map, plain] of [['map', [231, 231, 231, 255]], ['normalMap', [128, 128, 255, 255]], ['roughnessMap', [128, 179, 0, 255]]]) retouch(material[map].image, data => {
+    for (const y of [size / 2 - 1, size / 2]) for (const x of [size / 2 - 1, size / 2]) data.set(plain, (y * size + x) * 4);
+  });
 }
 
 // Cloth shows both its sides. The shadow test starts a little off the side that

@@ -8,9 +8,10 @@
 // orbicularis oculi and oris, zygomaticus and mentalis.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from 'three';
 import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
+import { pixels } from '../shared/pixels.mjs';
 import { finish, rows } from '../shared/pose-grid.mjs';
 
-const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
+const { abs, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math;
 export const DEEP = 2;    // millimetres that a full scale height stands for
 export const SOFT = 1.8;   // millimetres over which a fold down a relaxed face is rounded
 export const FULL = 2.2;   // how much deeper such a valley is drawn, since rounding takes from its depth
@@ -364,6 +365,19 @@ const maps = new Map();
 export function* creaseMaps(size = 1024, firm = false) {
   const key = firm ? -size : size;
   if (maps.has(key)) return maps.get(key);
+  const texture = new DataTexture(null, size, 2 * size);
+  yield* pixels(texture.image, () => creasePixels(size, firm));
+  // Another figure may have drawn them in the meantime.
+  if (maps.has(key)) return maps.get(key);
+  const result = {
+    texture: filtered(texture),
+    // Multiply a coded slope with this to get metres per unit of UV.
+    gradient: SLOPE * METRES,
+  };
+  maps.set(key, result);
+  return result;
+}
+function* creasePixels(size, firm) {
   const layers = yield* measuredCreases(size, firm), texels = size * size, data = new Uint8Array(8 * texels).fill(128);
   const texel = METRES * 1000 * WINDOW.size / size, code = x => Math.round(127.5 + 127.5 * max(-1, min(1, x)));
   for (const [layer, h] of layers.entries()) yield* rows(size, j => {
@@ -374,15 +388,7 @@ export function* creaseMaps(size = 1024, firm = false) {
       data[4 * (texels + o) + layer] = code(h[o] / DEEP);
     }
   });
-  // Another figure may have drawn them in the meantime.
-  if (maps.has(key)) return maps.get(key);
-  const result = {
-    texture: filtered(new DataTexture(data, size, 2 * size)),
-    // Multiply a coded slope with this to get metres per unit of UV.
-    gradient: SLOPE * METRES,
-  };
-  maps.set(key, result);
-  return result;
+  return data;
 }
 
 // Which way the creases of each layer open, on a coarse grid over the map. The
@@ -391,24 +397,26 @@ const GRID = 72, FIELD = { s: .3, top: 0, bottom: .86 };
 const fields = [];
 export function* directions(adult = true) {
   if (fields[+adult]) return fields[+adult];
-  const lines = traced(false, adult);
-  const found = new Float32Array(GRID * GRID * 4);
-  for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-    if (!i) yield;
-    const x = FIELD.s * (2 * i / (GRID - 1) - 1) * UNIT, y = (FIELD.top + (FIELD.bottom - FIELD.top) * j / (GRID - 1)) * UNIT, o = 4 * (j * GRID + i);
-    // Without a line nearby, layer 0 opens up and down and layer 1 sideways.
-    const sum = [-.02, 0, .02, 0];
-    for (const { layer, depth, path } of lines) for (let k = 3; k < path.length; k += 7) {
-      const [px, py, strength, tx, ty] = path[k], d2 = (px - x) ** 2 + (py - y) ** 2;
-      if (d2 > 500) continue;
-      const w = depth * strength * exp(-d2 / 60);
-      // Across the line, at twice the angle.
-      sum[2 * layer] += w * (ty * ty - tx * tx);
-      sum[2 * layer + 1] += w * -2 * tx * ty;
+  // Without a line nearby, layer 0 opens up and down and layer 1 sideways.
+  const sums = Float64Array.from({ length: GRID * GRID * 4 }, (_, k) => [-.02, 0, .02, 0][k % 4]), end = GRID - 1;
+  const xs = Array.from({ length: GRID }, (_, i) => FIELD.s * (2 * i / end - 1) * UNIT), ys = xs.map((_, j) => (FIELD.top + (FIELD.bottom - FIELD.top) * j / end) * UNIT);
+  // A line reaches the few rows and columns that are near it.
+  const near = 500, from = (list, at) => max(0, list.findIndex(v => v >= at - sqrt(near)));
+  for (const { layer, depth, path } of traced(false, adult)) {
+    yield;
+    for (let k = 3; k < path.length; k += 7) {
+      const [px, py, strength, tx, ty] = path[k], first = from(xs, px);
+      for (let j = from(ys, py); j < GRID && ys[j] <= py + 23; j++) for (let i = first; i < GRID && xs[i] <= px + 23; i++) {
+        const d2 = (px - xs[i]) ** 2 + (py - ys[j]) ** 2, o = 4 * (j * GRID + i) + 2 * layer;
+        if (d2 > near) continue;
+        const w = depth * strength * exp(-d2 / 60);
+        // Across the line, at twice the angle.
+        sums[o] += w * (ty * ty - tx * tx);
+        sums[o + 1] += w * -2 * tx * ty;
+      }
     }
-    found.set(sum, o);
   }
-  return fields[+adult] = found;
+  return fields[+adult] = Float32Array.from(sums);
 }
 
 /** Unit vectors on the map across the creases of both layers, `[s0, y0, s1, y1]`. */

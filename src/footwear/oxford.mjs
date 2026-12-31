@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { retouch } from '../shared/pixels.mjs';
 
 const { PI, sin } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -12,14 +13,14 @@ export function polish(material) {
   }
   material.specularIntensity = .86;
   material.bumpScale *= .6;
-  const { data, width } = material.roughnessMap.image;
-  const normal = material.normalMap.image.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const x = i / 4 % width, y = Math.floor(i / 4 / width);
-    if (Math.abs(x + .5 - width / 2) < 1 && Math.abs(y + .5 - width / 2) < 1) continue;
-    data[i + 1] = Math.round(.62 * data[i + 1]);
-    for (let k = i; k < i + 2; k++) normal[k] = Math.round(lerp(128, normal[k], .60));
-  }
+  const { width } = material.roughnessMap.image, buff = (map, change) => retouch(map.image, data => {
+    for (let i = 0; i < data.length; i += 4) {
+      const x = i / 4 % width, y = Math.floor(i / 4 / width);
+      if (Math.abs(x + .5 - width / 2) >= 1 || Math.abs(y + .5 - width / 2) >= 1) change(data, i);
+    }
+  });
+  buff(material.roughnessMap, (data, i) => { data[i + 1] = Math.round(.62 * data[i + 1]); });
+  buff(material.normalMap, (data, i) => { for (let k = i; k < i + 2; k++) data[k] = Math.round(lerp(128, data[k], .60)); });
 }
 
 // Space the punches along the *length* of the instep. A row is much

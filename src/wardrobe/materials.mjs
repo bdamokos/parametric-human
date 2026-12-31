@@ -1,3 +1,4 @@
+import { pixels } from '../shared/pixels.mjs';
 import { finish as settle, rows } from '../shared/pose-grid.mjs';
 import { grain, noise } from './materials-grain.mjs';
 
@@ -139,7 +140,11 @@ export const studioSwatch = name => settle(generate(name, 1024));
 // Six swatches of 3 MiB cover two typical outfits.
 const swatches = new Map();
 export function* weaving(name) {
-  const tile = swatches.get(name) ?? (yield* generate(name));
+  let tile = swatches.get(name), made;
+  if (!tile) {
+    tile = { size: 512 };
+    for (const kind of ['albedo', 'normal', 'surface']) yield* pixels(tile, function* () { return (made ??= yield* generate(name))[kind]; }, kind);
+  }
   swatches.delete(name);
   swatches.set(name, tile);
   if (swatches.size > 6) swatches.delete(swatches.keys().next().value);

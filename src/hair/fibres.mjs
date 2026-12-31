@@ -9,6 +9,7 @@ import {
   DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RGBAFormat,
 } from 'three';
 import { generator } from '../strands.mjs';
+import { pixels } from '../shared/pixels.mjs';
 import { rows } from '../shared/pose-grid.mjs';
 
 const { sin, cos, abs, min, max, floor, ceil, sqrt, PI } = Math, { clamp, lerp, smoothstep } = MathUtils;
@@ -82,9 +83,19 @@ export function bundle(kind, lane) {
 // height. Colour spreads into the gaps, and each smaller level averages it by
 // coverage, so that distant hair keeps the tone of its strands.
 const drawn = new Map();
-function* draw(kind, size) {
+function* pyramids(kind, size) {
   const key = kind + size;
   if (drawn.has(key)) return drawn.get(key);
+  const mips = { colour: [], flow: [] };
+  let made;
+  for (let n = size; n >= 1; n /= 2) for (const name of n < size ? ['colour', 'flow'] : ['colour']) {
+    const k = mips[name].length;
+    mips[name].push(yield* pixels({ width: n, height: n }, function* () { return (made ??= yield* draw(kind, size))[name][k]; }));
+  }
+  drawn.set(key, mips);
+  return mips;
+}
+function* draw(kind, size) {
   // A mat shines along the cord it is wound into, whatever its hairs do.
   const { aspect } = structures[kind], grain = kind === 'matted' ? 4 * aspect : aspect, colour = new Float32Array(size * size * 4), flow = new Float32Array(size * size * 4);
   const width = size / 4, near = new Float32Array(size * size).fill(-Infinity);
@@ -161,19 +172,19 @@ function* draw(kind, size) {
     yield* rows(n, y => {
       for (let i = 4 * n * y; i < 4 * n * (y + 1); i++) bytes[i] = 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * a[i] : a[i], 0, 1) + .5;
     });
-    return { width: n, height: n, data: bytes };
+    return bytes;
   }
   const mips = { colour: [], flow: [] };
   for (const { size: n, colour, flow } of levels) {
     mips.colour.push(yield* pack(n, colour));
     if (mips.colour.length > 1) mips.flow.push(yield* pack(n, flow, true));
   }
-  drawn.set(key, mips);
   return mips;
 }
 
 function texture(name, mips) {
-  const map = new DataTexture(mips[0].data, mips[0].width, mips[0].height, RGBAFormat);
+  const map = new DataTexture(null, 1, 1, RGBAFormat);
+  map.image = mips[0];
   map.name = name;
   map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;
@@ -189,6 +200,6 @@ function texture(name, mips) {
 
 // The colour and flow textures of one hair structure for a figure.
 export function* atlas(kind, size) {
-  const mips = yield* draw(kind, size);
+  const mips = yield* pyramids(kind, size);
   return { map: texture('Strands_' + kind, mips.colour), flow: texture('Strands_' + kind + '_flow', mips.flow) };
 }
