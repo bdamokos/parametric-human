@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract, fittedPositions } from 'parametric-human';
+import { checkFormat } from '../src/contract.mjs';
 import { loadHuman } from 'parametric-human/node';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -32,7 +33,16 @@ test('named identity fits once, accepts explicit overrides and survives reassemb
 test('assembling an unsupported schema fails before attaching parts', () => {
   const invalid = syntheticHuman();
   invalid.scene.userData.parametricHuman.schema = -1;
-  assert.throws(() => assembleHuman(invalid, { hair: 'short' }), /schema -1/);
+  assert.throws(() => assembleHuman(invalid, { hair: 'short' }), /format -1/);
+});
+
+// Catches a refusal that leaves the reader without a way out, or sends somebody with a newer base to build an older one.
+test('a base of another format is refused with what to do about it', () => {
+  const { schema } = contract, said = meta => { try { checkFormat(meta); } catch (error) { return error.message; } };
+  assert.equal(said({ schema }), undefined);
+  assert.match(said({ schema: schema - 1 }), /Build the base again\. .*moving-to-0\.4/);
+  assert.match(said({ schema: schema - 1, packed: {} }), /Build the base again and pack it again\./);
+  assert.match(said({ schema: schema + 1 }), /Update parametric-human\.$/);
 });
 
 const folder = process.env.HUMAN_BASES;

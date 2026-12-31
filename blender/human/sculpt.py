@@ -276,6 +276,9 @@ class Sculptor:
         # The cheek is full down to the fold and turns over in its last millimetres.
         cheek = smooth(0, 2, off)*smooth(30, 18, off)*smooth(0, .2, along)*smooth(-8*H, -20*H, self.z)*smooth(-92*H, -76*H, self.z)
         curve = np.where(off < 5, .075, .03)*young
+        if self.face.fine:
+            # Fine skin bends right at the fold, so the cheek has to flatten towards the lower end.
+            cheek = cheek*np.where(off > 0, smooth(1, .6, along), 1)
         # The skin between nose and lip is flat, and so is the way from lid to cheek.
         lip = smooth(1, -2, off)*smooth(38, 30, self.face.d)*(self.face.up > .1)*(self.z < -40*H)*(self.front > .3)
         lid = smooth(-5*H, -7*H, self.z)*smooth(-22*H, -15*H, self.z)*smooth(14*H, 21*H, self.x)*smooth(58*H, 48*H, self.x)

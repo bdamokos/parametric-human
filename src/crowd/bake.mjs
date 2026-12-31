@@ -47,7 +47,13 @@ function reduceJoints(bones, body, things, soup, least) {
   });
   const total = carried.slice();
   for (let j = bones.length - 1; j >= 0; j--) for (let up = parent[j]; up >= 0; up = parent[up]) total[up] += carried[j];
-  const kept = bones.map((_, j) => j).filter(j => parent[j] < 0 || total[j] > least && carried[j] > least / 4);
+  // What folds into a joint counts as its own, or an elbow whose skin hangs on
+  // helpers alone would fold on into the upper arm and take that skin along.
+  const kept = [];
+  for (let j = bones.length - 1; j >= 0; j--) {
+    if (parent[j] < 0 || total[j] > least && carried[j] > least / 4) kept.unshift(j);
+    else carried[parent[j]] += carried[j];
+  }
   const slot = new Map(kept.map((j, i) => [j, i]));
   const stand = bones.map((_, j) => {
     while (!slot.has(j)) j = parent[j];

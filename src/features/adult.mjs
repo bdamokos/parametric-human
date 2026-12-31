@@ -1,4 +1,5 @@
 // Every feature of an adult, as `assembleHuman` has them.
+import { raisedArm } from './raised-arm.mjs';
 import { ageing } from './ageing.mjs';
 import { bodyFat } from './body-fat.mjs';
 import { bodyHair } from './body-hair.mjs';
@@ -17,7 +18,7 @@ import { proportions } from './proportions.mjs';
 import { skin } from './skin.mjs';
 import { swelling } from './swelling.mjs';
 
-export { ageing, bodyFat, bodyHair, chest, face, feet, hairLoss, hands, mouth, nails, navel, optics, pregnancy, proportions, skin, swelling };
+export { ageing, bodyFat, bodyHair, chest, face, feet, hairLoss, hands, mouth, nails, navel, optics, pregnancy, proportions, raisedArm, skin, swelling };
 export const adultFeatures = Object.freeze([
-  face, ageing, chest, bodyFat, feet, pregnancy, swelling, proportions, hairLoss, skin, optics, nails, hands, navel, mouth, bodyHair, poser,
+  face, ageing, chest, bodyFat, feet, pregnancy, swelling, proportions, hairLoss, skin, optics, nails, hands, navel, mouth, bodyHair, raisedArm, poser,
 ]);

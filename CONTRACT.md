@@ -4,7 +4,7 @@
 
 ## Asset schema
 
-`loadHuman` and `assembleHuman` require schema 3. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
+`loadHuman` and `assembleHuman` require schema 4. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
 
 ## Conventions
 
@@ -40,7 +40,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate`, `planRecovery`, `sampleRecovery`. See [Getting the breath back](docs/life.md#getting-the-breath-back) |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
-| `parametric-human/solvers/muscle-tissue` | `MUSCLE_GROUPS`, `forearmTwistProfile`, `measureForearmTwist`, `distributeForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `createMuscleTissue`. See [Muscle tension, forearm twist and seated compression](docs/muscle-tissue.md) |
+| `parametric-human/solvers/muscle-tissue` | `MUSCLE_GROUPS`, `forearmTwistProfile`, `measureForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `createMuscleTissue`. See [Muscle tension, forearm twist and seated compression](docs/muscle-tissue.md) |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders`. See [hair wrapping and contact](docs/hair-physics.md#the-surface) |
 | `parametric-human/solvers/idle-life` | `createIdleLife`. See [Ordinary ways to stand](docs/life.md#ordinary-ways-to-stand) |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
@@ -161,7 +161,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/node/babies` | `loadBaby` |
 | `parametric-human/core` | `bindGarment`, `contract`, `createAssembler`, `createFamilyRegistry`, `createGazeDriver`, `createHelperDriver`, `createLibrary`, `createPoseBridge`, `cutGarment`, `defineFeature`, `definePart`, `definePlugin`, `families`, `fittedPositions`, `groundPose`, `hideCovered`, `planLevel`, `rebind`, `restingHeight`, `supportHeights`, `transferSkin`. See [modules](docs/modules.md) |
 | `parametric-human/plugin` | `defineFeature`, `definePlugin` |
-| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `skin`, `swelling` |
+| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `raisedArm`, `skin`, `swelling` |
 | `parametric-human/features/skin` | `skin` |
 | `parametric-human/features/optics` | `optics` |
 | `parametric-human/features/mouth` | `mouth` |
@@ -238,11 +238,12 @@ See the [solver guide](docs/solvers.md) for units and conventions.
 
 ## Rig
 
-Both adult bases share the same 106-joint hierarchy. Children have it without the six elbow helpers.
+Both adult bases share the same 112-joint hierarchy. Children, teenagers and babies have it without the six elbow helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and carry the shoulder cap. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take increasing shares of its axial roll. During strong overhead turns the cap stays closer to the blade, and the roll builds toward the elbow. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
 - **6 elbow helpers.** `lowerarm_half_l/r` take half the bend and hold the cap over the point of the elbow. `upperarm_fold_l/r` and `lowerarm_fold_l/r` rest in the skin of the crook, each on its own limb. Once forearm and upper arm touch, they turn towards the plane between the two, and the flesh presses flat.
+- **6 forearm helpers.** `lowerarm_twist_00_l/r`, `lowerarm_twist_01_l/r` and `lowerarm_twist_02_l/r` stand at the elbow and carry the skin and sleeves of the forearm, which `lowerarm` only moves. They take 0, 43 and 86 % of the turn of the palm, whether a pose puts it in the forearm or in the wrist, at 0, 46 and 92 % of the way to the wrist. What is worn at a wrist hangs on the last one. They follow on every scene update.
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
 - **8 finger pads.** `<finger>_01_pad_l/r` bulge the palm side of a folded finger.
@@ -447,10 +448,10 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | Key | Value |
 | --- | --- |
 | `appearance` | `{ quality, resolution, assetIds, albedoReference }`. Resolution is the skin map width in pixels, zero for the map-free build |
-| `schema`, `kind` | `3`, `"body"`. The assembler asks you to rebuild bases with another number |
+| `schema`, `kind` | `4`, `"body"`. The assembler refuses bases with another number and says how to renew them. See [moving to 0.4](docs/moving-to-0.4.md) |
 | `family`, `variant`, `stage` | Registry identity |
 | `nativeHeight` | Metres |
-| `targets` | `{ identity, signed, expression }` for this asset |
+| `targets` | `{ identity, signed, expression, pose }` for this asset. The skeleton drives the ones in `pose` |
 | `jointOffsets` | Per identity target, the bind-space shift of each joint in metres |
 | `statureOffsets` | Per identity target, the change in stature in metres |
 | `eyes` | `{ radius, irisAngle, cornea, l, r }`, with the centres in bind space |
@@ -561,7 +562,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 | `head` | `head` joint | Figure axes |
 | `neck` | 40% from `neck_01` to `head` | Figure axes |
 | `ear_l/r` | Earlobe landmark | Figure axes |
-| `wrist_l/r` | 94% from `lowerarm` to `hand` | +Y towards the hand |
+| `wrist_l/r` | 94% from `lowerarm` to `hand`, on `lowerarm_twist_02`, which turns with the skin there | +Y towards the hand |
 | `finger_thumb_l/r` | 55% from `thumb_02` to `thumb_03` | +Y towards the tip |
 | `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 69 to 74% from joint `01` to `02` | +Y towards the tip |
 | `chest` | Halfway from `spine_03` to `neck_01` | Figure axes |

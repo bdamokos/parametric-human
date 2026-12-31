@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
 import { finish, incomplete, poseGrid } from '../shared/pose-grid.mjs';
+import { clothTurn, forearmTwists } from '../shared/forearm-twist.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
 import { foldRelaxation } from './fold-relax.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
@@ -168,6 +169,9 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
   function fit(arm) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones.findIndex(b => b.name === name + arm.side));
+    // The cloth is folded without the turn of the palm. The twist joints put it back on the way to the cuff.
+    const twists = forearmTwists(arm.side).map(name => bones.findIndex(b => b.name === name)), forearm = [...twists, stem[1], stem[2]];
+    stem[1] = twists[0];
     let patch, pressed = null, raised = 0;
     // The stitches round the elbow, and what the solver needs to know of them.
     function* cutOut() {
@@ -214,7 +218,7 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
         share: Float64Array.from(corners, (i, v) => {
           if (v >= shaded) return -1;
           let w = 0;
-          for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1] || skinIndex.array[j] === stem[2]) w += skinWeight.array[j];
+          for (let j = 4 * i; j < 4 * i + 4; j++) if (forearm.includes(skinIndex.array[j])) w += skinWeight.array[j];
           return w;
         }),
         faces: Uint32Array.from(faces), threads: Uint32Array.from([...loose.values()].flat()), slack: Float64Array.from([...slack.values()].filter(v => v[2]).flat()) };
@@ -380,12 +384,14 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
 export function limbWeights({ bones }, { position, skinIndex: { array: joints }, skinWeight: { array: weights } }, lines) {
   const at = new Map(bones.map((b, i) => [b.name, i]));
   const to = bones.map(({ name }) => {
-    const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold)_([lr])$/.exec(name) ?? [];
-    if (!limb || name.startsWith('upperarm_half')) return null;
-    return name.includes('_fold_') ? [at.get(limb + '_' + side)] : [at.get('upperarm_' + side), at.get('lowerarm_' + side)];
+    const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold|twist_0\d)_([lr])$/.exec(name) ?? [];
+    if (!limb || /^upperarm_(half|twist)/.test(name)) return null;
+    const fore = at.get('lowerarm_twist_00_' + side);
+    return !name.includes('_half_') ? [limb === 'lowerarm' ? fore : at.get(limb + '_' + side)] : [at.get('upperarm_' + side), fore];
   });
   const rolls = new Map(lines.flatMap(({ side, elbow, upper }) => ['01', '02'].map(k => [at.get('upperarm_twist_' + k + '_' + side), { whole: at.get('upperarm_' + side), elbow, upper }])));
-  const sum = new Map(), p = new Vector3();
+  const fores = lines.map(({ side, elbow, axis, length }) => ({ all: forearmTwists(side).map(name => at.get(name)), elbow, axis, length }));
+  const sum = new Map(), p = new Vector3(), along = new Vector3();
   for (let i = 0; i < joints.length; i += 4) {
     if (![0, 1, 2, 3].some(j => weights[i + j] && (to[joints[i + j]] || rolls.has(joints[i + j])))) continue;
     sum.clear();
@@ -398,7 +404,11 @@ export function limbWeights({ bones }, { position, skinIndex: { array: joints },
         sum.set(roll.whole, (sum.get(roll.whole) ?? 0) + weights[j] * (1 - kept));
       } else if (weights[j]) for (const joint of own) sum.set(joint, (sum.get(joint) ?? 0) + weights[j] / own.length);
     }
-    const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), total = kept.reduce((t, [, w]) => t + w, 0);
+    for (const { all, elbow, axis, length } of fores) {
+      const whole = sum.get(all[0]);
+      if (whole) clothTurn(along.copy(p).sub(elbow).dot(axis) / length).forEach((share, k) => sum.set(all[k], whole * share));
+    }
+    const kept = [...sum].filter(([, w]) => w).sort((a, b) => b[1] - a[1]).slice(0, 4), total = kept.reduce((t, [, w]) => t + w, 0);
     for (let j = 0; j < 4; j++) {
       joints[i + j] = kept[j]?.[0] ?? 0;
       weights[i + j] = (kept[j]?.[1] ?? 0) / total;

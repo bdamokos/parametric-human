@@ -9,7 +9,7 @@ const included = text => text.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, name
 
 /** The lines of a shader that are left once its conditions are worked out. */
 export function compiled(source, defines = usual) {
-  const known = new Map(Object.entries(defines).map(([name, value]) => [name, String(value)])), out = [], open = [], on = () => open.every(({ now }) => now);
+  const known = new Map(Object.entries(defines).map(([name, value]) => [name, String(value)])), taking = new Map(), out = [], open = [], on = () => open.every(({ now }) => now);
   const holds = text => {
     let sum = text.replace(/defined\s*\(?\s*(\w+)\s*\)?/g, (_, name) => known.has(name) ? '1' : '0');
     for (let i = 0; i < 4; i++) sum = sum.replace(/\b[A-Za-z_]\w*/g, name => known.get(name) || '0');
@@ -26,8 +26,13 @@ export function compiled(source, defines = usual) {
       last.now = last.above && !last.met && (word === 'else' || holds(rest));
       last.met ||= last.now;
     } else if (word === 'endif') open.pop();
-    else if (word === 'define' && on()) known.set(...rest.match(/^(\w+)(?:\([^)]*\))?\s*(.*)$/).slice(1));
+    else if (word === 'define' && on()) {
+      const [, name, given, value] = rest.match(/^(\w+)(\([^)]*\))?\s*(.*)$/);
+      (given ? taking : known).set(name, given ? 'float ' + name + given.replace(/\w+/g, 'float $&') + ' {}' : value);
+    }
   }
+  // A macro that takes something reads like a function, for whoever counts what it is given.
+  out.unshift(...taking.values());
   // Names that stand for others, the last ones first, as they may stand for each other.
   const plain = [...known].filter(([name, value]) => name !== 'varying' && /[A-Za-z_]\w*/.test(value) && new RegExp('#\\s*define\\s+' + name + '\\s').test(source)).reverse();
   return plain.reduce((text, [name, value]) => text.replace(new RegExp('\\b' + name + '\\b', 'g'), () => value), out.join('\n'));

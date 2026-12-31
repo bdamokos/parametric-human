@@ -13,6 +13,7 @@ import { generator } from '../strands.mjs';
 import { WHITE } from './ageing.mjs';
 import { lightness } from './shading.mjs';
 import { meshStrands } from './strands.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { sin, cos, sqrt, max, min, floor, ceil, abs, atan2, PI } = Math, { clamp, smoothstep } = MathUtils;
 
@@ -93,7 +94,7 @@ vec2 strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
 function compile(shader) {
   const { grain: detail, span, stroke } = this.userData.follicles;
   Object.assign(shader.uniforms, { follicles: { value: detail }, patches: { value: new Vector2(span / 14, span / 14 / stroke) } });
-  shader.fragmentShader = strokes + shader.fragmentShader
+  shader.fragmentShader = strokes + edit('the scalp', shader.fragmentShader)
     .replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', `
       vec4 roots = texture2D( map, vMapUv );

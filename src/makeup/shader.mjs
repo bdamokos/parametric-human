@@ -3,6 +3,7 @@
 // and creases below to shape the light.
 import { ShaderChunk } from 'three';
 import { RELIEF } from './lips.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const f = x => Number(x).toFixed(6);
 
@@ -81,10 +82,7 @@ material.specularColor += 0.24 * makePearl * mix(vec3(1.0), makeTint, 0.9); mate
 
 /** Add a look to a skin shader that is ready otherwise. */
 export function lookShader(shader, parts) {
-  const swap = (source, chunk, text) => {
-    if (!source.includes(chunk)) throw new Error('Make-up does not fit this skin shader: ' + chunk);
-    return source.replace(chunk, () => text);
-  };
+  const swap = (source, chunk, text) => '' + edit('make-up', source).replace(chunk, () => text);
   let fragment = swap(shader.fragmentShader, 'struct SkinSides', head(parts) + 'struct SkinSides');
   // After all that belongs to the skin itself, a sunburn included, and before water that stands on it.
   fragment = swap(fragment, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + colour);

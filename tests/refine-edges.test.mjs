@@ -33,6 +33,27 @@ test('refineEdges gives a function or nothing, and says which plugin did not', (
   for (const none of [() => {}, () => null]) make(none).dispose();
 });
 
+// Catches knees and elbows that go back to the many-sided outline of the base.
+for (const family of folder ? ['male', 'female'] : []) test(`the knees and elbows of a ${family} figure are round`, async () => {
+  const body = bodyOf(assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'basic_shorts'] })), { bones, boneInverses } = body.skeleton;
+  const { geometry: { index, attributes: { position } } } = body, p = [0, 1, 2].map(() => new Vector3()), a = new Vector3(), b = new Vector3();
+  for (const [name, near] of [['calf', .08], ['lowerarm', .05]]) for (const side of ['l', 'r']) {
+    const centre = new Vector3().setFromMatrixPosition(new Matrix4().multiplyMatrices(boneInverses[bones.findIndex(bone => bone.name === `${name}_${side}`)], body.bindMatrix).invert()), edges = new Map();
+    for (let k = 0; k < index.count; k += 3) {
+      p.forEach((v, c) => v.fromBufferAttribute(position, index.getX(k + c)));
+      if (p[0].distanceTo(centre) > near) continue;
+      const normal = a.subVectors(p[1], p[0]).cross(b.subVectors(p[2], p[0])).normalize().clone();
+      for (let c = 0; c < 3; c++) {
+        const key = [p[c], p[(c + 1) % 3]].map(v => v.toArray().map(x => Math.round(x * 1e5)).join()).sort().join('|');
+        edges.set(key, [...edges.get(key) ?? [], normal]);
+      }
+    }
+    const corners = [...edges.values()].filter(faces => faces.length === 2).map(([m, n]) => m.angleTo(n) * 180 / Math.PI).sort((x, y) => x - y), high = corners[Math.floor(.9 * corners.length)];
+    assert.ok(corners.length > 100, 'too few faces to measure');
+    assert.ok(high < 14, `a tenth of the edges of ${name}_${side} bend by ${high} degrees`);
+  }
+});
+
 test('only adults take a plugin with refineEdges', async () => {
   const child = syntheticHuman(), registry = { variant() {}, get: () => ({ stage: 'child' }) };
   Object.assign(child.scene.userData.parametricHuman, { kind: 'child', stage: 'child' });

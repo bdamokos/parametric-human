@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { contract } from '../contract.mjs';
+import { checkFormat, contract } from '../contract.mjs';
 
 export function chunks(bytes) {
   const buffer = Buffer.from(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, bytes.byteLength);
@@ -73,7 +73,8 @@ export function checkPacked(json, { packed, targets }) {
 export async function loadDressed(path, kind, options) {
   const bytes = await readFile(path), { json, binary } = chunks(bytes);
   const meta = json.scenes[json.scene ?? 0].extras?.[contract.asset.userDataKey];
-  if (meta?.schema !== contract.schema || meta.kind !== kind) throw new Error('Missing or unsupported ' + kind + ' metadata. Rebuild with the current builder.');
+  if (meta?.kind !== kind) throw new Error('Expected a base of kind ' + kind);
+  checkFormat(meta);
   if (meta.dataHash !== createHash('sha256').update(binary).digest('hex')) throw new Error('Binary data does not match its hash');
   if (meta.packed) checkPacked(json, meta);
   return parseGLB(bytes, options);

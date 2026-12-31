@@ -1,9 +1,10 @@
 // A free arm hangs from the shoulder and rests against whatever is worn.
 // Balance its weight, the slack in its joints and the contact with the posed
 // clothes. The result depends on the pose alone, never on the frame before.
-import { MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { contactSurfaces, wornLevels } from './cloth.mjs';
 import { finish } from './pose-grid.mjs';
+import { unposed } from './own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const profiles = new WeakMap();
@@ -66,12 +67,12 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   const bind = bones.map((_, i) => new Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()));
   const segment = bones.map(b => segmentOf(b.name));
   // The joints that carry the flesh of an elbow count as the bone they sit on.
-  const stems = bones.map((b, i) => /^(upperarm_fold|lowerarm_(half|fold))_/.test(b.name) ? bones.findIndex(s => s.name === b.name.replace(/_(half|fold)/, '')) : i);
+  const stems = bones.map((b, i) => /^(upperarm_fold|lowerarm_(half|fold|twist_0\d))_/.test(b.name) ? bones.findIndex(s => s.name === b.name.replace(/_(half|fold|twist_0\d)/, '')) : i);
   const at = name => bind[bones.findIndex(b => b.name === name)];
   // Straight axes from each joint to the next one along the limb.
   const axes = stems.map(i => {
     if (segment[i] < 0) return null;
-    const b = bones[i], child = b.children.findLast(c => c.isBone && segmentOf(c.name) >= 0 && !/_fold_/.test(c.name));
+    const b = bones[i], child = b.children.findLast(c => c.isBone && segmentOf(c.name) >= 0 && !/_(fold|twist_0\d)_/.test(c.name));
     const next = b.name.startsWith('hand_') ? at(b.name.replace('hand', 'middle_01'))
       : b.name.startsWith('upperarm_') ? at('lowerarm_' + b.name.at(-1)) : child && bind[bones.indexOf(child)];
     const from = next ? bind[i] : bind[bones.indexOf(b.parent)], to = next ?? bind[i];
@@ -101,7 +102,7 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
     }
     const at = (i, out) => {
       if (places[3 * i] === places[3 * i]) return out.fromArray(places, 3 * i);
-      Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix).toArray(places, 3 * i);
+      unposed(mesh, i, out).applyMatrix4(mesh.bindMatrix).toArray(places, 3 * i);
       return out;
     };
     function add(v, part) {
@@ -228,8 +229,8 @@ export function sampleClothes(skeleton, level = 0) {
         p.applyMatrix3(linear.setFromMatrix4(mesh.bindMatrix)).add(q.fromArray(trunk.rest, k));
       }
       else {
-        Mesh.prototype.getVertexPosition.call(mesh, i, p);
-        if (t) p.lerp(Mesh.prototype.getVertexPosition.call(mesh, end, q), t);
+        unposed(mesh, i, p);
+        if (t) p.lerp(unposed(mesh, end, q), t);
         p.applyMatrix4(mesh.bindMatrix);
       }
       moved = Math.max(moved, Math.abs(p.x - rest[k]), Math.abs(p.y - rest[k + 1]), Math.abs(p.z - rest[k + 2]));

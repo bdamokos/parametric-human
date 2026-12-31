@@ -1,6 +1,6 @@
 # Building the bases
 
-Use Node 24 or newer and run `npm ci` in the checkout. The tested Linux setup uses Blender 5.2.6 LTS on `PATH` with MPFB 2.0.18 enabled.
+Use Node 24 or newer and run `npm ci` in the checkout. `node` has to be on `PATH` for Blender too, because the builder works out the [raised arm](#how-it-works) on the finished figure. The tested Linux setup uses Blender 5.2.6 LTS on `PATH` with MPFB 2.0.18 enabled.
 
 For textured builds, point `MPFB_ASSETS_DIR` at the extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) directory. It contains `packs/makehuman_system_assets.json`, `skins/`, `eyes/`, `eyebrows/`, `eyelashes/` and `hair/`. With MPFB alone, use `npm run build:bases -- --quality low`.
 
@@ -27,13 +27,14 @@ blender --background --python-exit-code 1 --python blender/build_base.py -- \
 | `--assets-dir` | Root of the system pack. Overrides `MPFB_ASSETS_DIR` |
 | `--family` | A family from `contract.json`, or `core` (default) for both adult bases |
 | `--variant`, `--stature` | Select a variant by name or native height in metres. Requires a single `--family` |
+| `--finer` | Parts of the face with more points: `lips`, `lids`, `cheeks`, `nose` with commas between, `all` (default) or `none`. Children and babies have `lips` alone. |
 | `--extension` | A Python file with builder hooks. May be repeated. |
 
-Each GLB contains both body LODs and occupies about 28 MiB at `low`, 38 MiB at `standard` or 56 MiB at `studio`. Use separate `--out` directories to keep several tiers. The [level](levels.md) of a figure selects the displayed LOD and materials.
+Each GLB contains both body LODs and occupies about 28 MiB at `low`, 39 MiB at `standard` or 56 MiB at `studio`. Use separate `--out` directories to keep several tiers. The [level](levels.md) of a figure selects the displayed LOD and materials.
 
 | Triangles in the file | Body | Both eyes | Together |
 | --- | ---: | ---: | ---: |
-| LOD0 | 26,756 | 1,664 | 28,420 |
+| LOD0 | 28,976 | 1,664 | 30,640 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
 Textured bases add 17,960 triangles at LOD0 (30,636 at `studio`) for brows, lashes, teeth, gums, tongue and throat. From `live` up, the figure divides the triangles further where the body curves. Contact measurements always use LOD0.
@@ -51,11 +52,12 @@ GitHub builds the figures for free in a fork of this repository:
 
 - [`proportions.py`](../blender/human/proportions.py) sets [arm lengths and wrist girth](anthropometry.md#target-measures) on the MPFB body. [`shapes.py`](../blender/human/shapes.py) blends identity and expression targets. Vertex indices stay stable until export splits UV seams.
 - The builder smooths the chest and pelvis across the rest shape and morphs. [`relief.py`](../blender/human/relief.py) rounds the ankles without changing heel height and displaces skin along its normals for muscle and joint contours.
-- The rig stores joint offsets per identity and earlobe landmarks. Hip, knee and elbow weights blend with [half-rotation helpers](../CONTRACT.md#rig). [`hinge.py`](../blender/human/hinge.py) shares the skin round the elbow so that forearm and upper arm stay full until they touch and then close. Two fold joints per elbow carry that flesh, and [`hinge-fold.mjs`](../src/shared/hinge-fold.mjs) turns them. [`shoulder.py`](../blender/human/shoulder.py) places the collarbone, blade and twist joints and applies [weights fitted to a simulated shoulder](shoulder.md#skin). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
+- The rig stores joint offsets per identity and earlobe landmarks. Hip, knee and elbow weights blend with [half-rotation helpers](../CONTRACT.md#rig). [`hinge.py`](../blender/human/hinge.py) shares the skin round the elbow so that forearm and upper arm stay full until they touch and then close. Two fold joints per elbow carry that flesh, and [`hinge-fold.mjs`](../src/shared/hinge-fold.mjs) turns them. [`forearm.py`](../blender/human/forearm.py) gives the skin of the forearm to the joints that turn with the palm, [`raised.mjs`](../blender/shoulder/raised.mjs) gives a finished adult base the shape of the flesh round a raised arm, and [`even_hinges.py`](../blender/human/even_hinges.py) smooths the weights at the knee, the heel and the ball of the foot. [`shoulder.py`](../blender/human/shoulder.py) places the collarbone, blade and twist joints and applies [weights fitted to a simulated shoulder](shoulder.md#skin). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
 - [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion.
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
 - [`sculpt.py`](../blender/human/sculpt.py) models the smiles and the laugh as finished faces: a table says where each part goes, the lips lie on the teeth, and the skin between bends as little as it can. [`whole.py`](../blender/human/whole.py) takes away what the runtime adds and stores the rest as targets.
+- [`finer.py`](../blender/human/finer.py) splits faces at the lips, lids, cheeks and nostrils of the finished resting body. New points go to the end of the list, and each is a fixed mix of old ones that carries every target along. Joints, weights and LOD1 come from the body without them. On the finer skin [`rounded.py`](../blender/human/rounded.py) models "oo" and "o", [`shut.py`](../blender/human/shut.py) the line of the shut lids and [`nostrils.py`](../blender/human/nostrils.py) the way up into the nose.
 
 ## Verification
 
@@ -73,7 +75,7 @@ GitHub builds the figures for free in a fork of this repository:
 HUMAN_SWEEP=1 npm run test:all -- --bases build
 ```
 
-`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge. It also counts the triangles that pass through each other, in the neutral body and at the end of every shape. Only closed lips, closed lids and the hidden lining of the mouth may cross, each up to a limit that stands with its reason in [`verify_base.py`](../blender/verify_base.py).
+`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge. It also measures the lines along which skin passes through skin, in the neutral body and at the end of every shape. Only closed lips, closed lids and the hidden lining of the mouth may cross, each up to a length that stands with its reason in [`verify_base.py`](../blender/verify_base.py).
 
 Run the pigment mask check against the source rig separately.
 

@@ -7,13 +7,14 @@
 // 3. Volume-preserving seated thigh/glute and backrest soft-tissue compression against
 //    a support plane, cooperating cleanly with garments and never penetrating the plane.
 // Zero base GLB changes and zero shader attribute, varying, or texture-unit additions.
-import { Float32BufferAttribute, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Float32BufferAttribute, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import {
   baseGeometry, faces, knownFigure, mountGeometry, releaseShared, shareGeometry, unmountGeometry,
 } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { upload } from '../shared/upload.mjs';
 import { compressSoftTissue, sampleSoftTissue } from './soft-tissue.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const DEG = Math.PI / 180;
@@ -178,7 +179,7 @@ export function measureForearmTwist(skeleton, side) {
   // Measure actual axial twist of every helper/twist bone on this forearm
   // (never assume whether driveHelpers/turnFolds ran after hand-ik or lap-hands).
   const helperTwists = {};
-  for (const tag of ['lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_01_', 'lowerarm_twist_02_']) {
+  for (const tag of ['lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_']) {
     const name = tag + s;
     if (!index.has(name)) continue;
     const bone = skeleton.bones[index.get(name)];
@@ -207,40 +208,6 @@ export function measureForearmTwist(skeleton, side) {
     length,
     helperTwists,
   };
-}
-
-// Drive optional lowerarm_twist_01/02 bones smoothly if present on a skeleton,
-// and report measured twist across both forearms.
-export function distributeForearmTwist(skeleton, { sides = ['left', 'right'] } = {}) {
-  if (!skeleton?.bones?.length) throw new TypeError('Expected a Three.js Skeleton');
-  const index = boneIndexMap(skeleton);
-  const result = {};
-  for (const side of sides) {
-    const s = sideKey(side);
-    const info = measureForearmTwist(skeleton, s);
-    const shares = [
-      ['lowerarm_twist_01_' + s, forearmTwistProfile(1 / 3, info.total).twist],
-      ['lowerarm_twist_02_' + s, forearmTwistProfile(2 / 3, info.total).twist],
-    ];
-    let driven = false;
-    for (const [name, targetTwist] of shares) {
-      if (!index.has(name)) continue;
-      const bone = skeleton.bones[index.get(name)];
-      const parent = bone.parent;
-      if (!parent) continue;
-      const bindLocal = bindMatrixOf(skeleton, index, parent.name).invert().multiply(bindMatrixOf(skeleton, index, name));
-      const restQ = rotationOf(bindLocal);
-      // Parent is typically lowerarm_s (which carries `info.elbow`).
-      const parentTwist = parent.name === 'lowerarm_' + s ? info.elbow : 0;
-      const delta = targetTwist - parentTwist;
-      const localAxis = info.forearmAxis.clone().applyQuaternion(rotationOf(parent.matrixWorld).invert()).normalize();
-      bone.quaternion.setFromAxisAngle(localAxis, delta).multiply(restQ).normalize();
-      bone.updateMatrixWorld(true);
-      driven = true;
-    }
-    result[info.side] = driven ? measureForearmTwist(skeleton, s) : info;
-  }
-  return result;
 }
 
 function readSideValue(value, sideName, fallback = 0) {
@@ -583,7 +550,7 @@ function buildAnatomy(skeleton) {
   const boneCount = skeleton.bones.length;
   const boneRole = {
     forearmSide: new Int8Array(boneCount).fill(-1), // 0 = l, 1 = r
-    forearmKind: new Uint8Array(boneCount), // 1=lower, 2=hand/digit, 3=half/fold, 4=twist01, 5=twist02
+    forearmKind: new Uint8Array(boneCount), // 1=lower, 2=hand/digit, 3=half/fold, 4=twist01, 5=twist02, 6=fold, 7=twist00
     upperArmSide: new Int8Array(boneCount).fill(-1),
     shoulderSide: new Int8Array(boneCount).fill(-1),
     neck: new Uint8Array(boneCount),
@@ -613,6 +580,9 @@ function buildAnatomy(skeleton) {
     } else if (/^lowerarm_twist_02_[lr]$/.test(name)) {
       boneRole.forearmSide[i] = s;
       boneRole.forearmKind[i] = 5;
+    } else if (/^lowerarm_twist_00_[lr]$/.test(name)) {
+      boneRole.forearmSide[i] = s;
+      boneRole.forearmKind[i] = 7;
     }
     if (/^upperarm(?:_half|_twist_0[12]|_fold)?_[lr]$/.test(name)) {
       boneRole.upperArmSide[i] = s;
@@ -678,7 +648,7 @@ function analyzeMesh(mesh, anatomy) {
 
   for (let i = 0; i < count; i++) {
     // Bind-pose position after identity morphs, before skinning.
-    Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(bindMatrix);
+    unposed(mesh, i, p).applyMatrix4(bindMatrix);
 
     let wForeL = 0, wForeR = 0, wLowerL = 0, wLowerR = 0, wUpperL = 0, wUpperR = 0, wShoulderL = 0, wShoulderR = 0;
     let wNeck = 0, wThighL = 0, wThighR = 0, wCalfL = 0, wCalfR = 0, wSeat = 0, wBack = 0;
@@ -938,7 +908,7 @@ function analyzeMesh(mesh, anatomy) {
   for (let f = 0; f < activeTris.length; f += 3) {
     const ids = [0, 1, 2].map(k => weld[activeTris[f + k]]);
     if (!ids.some(i => inForearm[i])) continue;
-    corner.forEach((c, k) => Mesh.prototype.getVertexPosition.call(mesh, activeTris[f + k], c));
+    corner.forEach((c, k) => unposed(mesh, activeTris[f + k], c));
     const face = corner[1].sub(corner[0]).cross(corner[2].sub(corner[0]));
     for (const i of ids) for (let k = 0; k < 3; k++) restFacing[3 * i + k] += face.getComponent(k);
   }
@@ -1081,7 +1051,7 @@ export function createMuscleTissue(figure, options = {}) {
     const twistOpt = state.forearmTwist;
     const twistEnabled = twistOpt !== false;
     const twistSides = typeof twistOpt === 'object' && Array.isArray(twistOpt.sides) ? twistOpt.sides : ['left', 'right'];
-    const twistData = twistEnabled ? distributeForearmTwist(skeleton, { sides: twistSides }) : null;
+    const twistData = twistEnabled ? Object.fromEntries(twistSides.map(side => measureForearmTwist(skeleton, side)).map(info => [info.side, info])) : null;
     const twistActive = twistEnabled && twistData && Object.values(twistData).some(isTurned);
 
     // 2. Muscle tension activations
@@ -1227,7 +1197,7 @@ export function createMuscleTissue(figure, options = {}) {
         const restPoint = i => {
           let p = resting.get(i);
           if (p) return p;
-          p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3());
+          p = unposed(mesh, i, new Vector3());
           const edge = sourceEdges[i - sourceVertexCount];
           if (edge) {
             const [a, b] = edge.map(restPoint), [m, n] = edge.map(k => restNormal(k, new Vector3()));
@@ -1249,7 +1219,7 @@ export function createMuscleTissue(figure, options = {}) {
           const { total, elbow, elbowPos, wristPos, forearmAxis, handAxis, bend, bendAxis, helperTwists } = info;
           const s = sideIdx === 0 ? 'l' : 'r';
           // The turn that each kind of joint carries now, by `forearmKind`.
-          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
+          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold', 'twist_00'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
 
           const rebuilt = smoothstep(turnOf(info), 0, 0.1);
           for (const { i, t, mask } of verts) {
@@ -1257,8 +1227,8 @@ export function createMuscleTissue(figure, options = {}) {
             const targetTwist = forearmTwistProfile(t, total).twist, bent = bendWrist(t, info, vShift);
 
             // Morphed local vertex position before skinning (matches SkinnedMesh.getVertexPosition).
-            if (isCloth || t < 0.8) Mesh.prototype.getVertexPosition.call(mesh, i, vBind);
-            else Mesh.prototype.getVertexPosition.call(mesh, i, vBind).lerp(restPoint(i), rebuilt);
+            if (isCloth || t < 0.8) unposed(mesh, i, vBind);
+            else unposed(mesh, i, vBind).lerp(restPoint(i), rebuilt);
 
             vTarget.set(0, 0, 0);
             restNormal(i, vRestN);

@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
+import { wristCarrier } from '../shared/forearm-twist.mjs';
 
 // A cuff is wider than the wrist in it. It drops until its upper side lies on
 // the wrist, and hangs open below. A hanging arm wears it evenly all round.
@@ -71,7 +72,7 @@ export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry:
     }
     // The wrist, which the hand can bend and the forearm can turn. Edges of its
     // skin that leave a stretch or pass the rim count up to where they do.
-    const { skinIndex, skinWeight } = attributes, joints = new Map(), lower = skeleton.bones.indexOf(bones['lowerarm_' + side]);
+    const { skinIndex, skinWeight } = attributes, joints = new Map(), lower = skeleton.bones.indexOf(bones[wristCarrier(side)]);
     const blend = (i, share = 1) => [0, 1, 2, 3].map(k => ({ joint: skinIndex.getComponent(i, k), w: share * skinWeight.getComponent(i, k), at: new Vector3().fromArray(points, 3 * i) }))
       .filter(({ joint, w }) => w && joints.set(joint, new Matrix4()));
     // The cuff itself with the heel of the hand, which a bent wrist brings back into

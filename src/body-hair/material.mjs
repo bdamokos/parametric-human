@@ -3,6 +3,7 @@
 import { DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, MeshStandardMaterial, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { strandLight } from '../hair/shading.mjs';
 import { WHITE } from '../optics/fibres.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { max, min, round, sqrt } = Math;
 // The longest and the widest hair that the packed numbers hold, in metres.
@@ -76,7 +77,7 @@ const curve = /* glsl */`
 
 function compile(shader) {
   Object.assign(shader.uniforms, this.userData.hair);
-  shader.vertexShader = curve + shader.vertexShader
+  shader.vertexShader = curve + edit('body hair', shader.vertexShader)
     .replace('#include <beginnormal_vertex>', `
       vec3 objectNormal = normalize( hairRise.xyz );
       float hairLong = hairLook.x * hairLook.x * ${LONGEST};`)
@@ -119,7 +120,7 @@ function compile(shader) {
       vAcross = position.x;
       mvPosition.xyz += hairSide * position.x * hairWide;
       gl_Position = projectionMatrix * mvPosition;`);
-  shader.fragmentShader = shader.fragmentShader
+  shader.fragmentShader = '' + edit('body hair', shader.fragmentShader)
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       varying vec3 vStrand;
       varying vec3 vHair;

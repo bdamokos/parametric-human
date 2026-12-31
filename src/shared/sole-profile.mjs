@@ -1,8 +1,9 @@
 // Sagittal section of a fitted sole. Distances are relative to the ankle.
 // A skinned sample moves partly with the foot and partly about the MTP joint.
-import { Mesh, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { DEG } from '../math.mjs';
 import { contactSurfaces } from './cloth.mjs';
+import { unposed } from './own-geometry.mjs';
 
 // Footwear supplies the current beds in world metres. The toe controller
 // can refit its last request when footwear repositions a leg.
@@ -41,7 +42,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
       }
       if (w + f < .975) continue;
       // Apply identity morphs without sampling the current animation.
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(origin).multiplyScalar(scale);
+      unposed(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(origin).multiplyScalar(scale);
       if (p.y > 0) continue;
       const y = w * (p.y - ball.y), z = w * (p.z - ball.z);
       // A few sole vertices carry a trace of calf influence. The calf

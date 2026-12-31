@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Mesh, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { lyingDouble, gapBetween } from '../src/solvers/lying-body.mjs';
 import { LYING_WAYS, planLying } from '../src/solvers/lying.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
+import { unposed } from '../src/shared/own-geometry.mjs';
 
 test('nonsense is refused before anything moves', () => {
   const refused = (options, pattern) => assert.throws(() => planLying(null, options), pattern);
@@ -81,7 +82,7 @@ function armSlices(human) {
     const start = joint(from), along = joint(to).sub(start), length = along.length(), slices = Array.from({ length: count }, () => []);
     along.normalize();
     for (let i = 0; i < position.count; i++) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(start);
+      unposed(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(start);
       const h = p.dot(along);
       slices[sliceOf(i, h, length, p.addScaledVector(along, -h).length())]?.push(i);
     }

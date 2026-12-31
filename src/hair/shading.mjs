@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { edgeOf, rootShader } from './edge.mjs';
 import { atlas, FOILS, WARMTH } from './fibres.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
 
@@ -54,7 +55,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 // map. Its own depth shading covers that. Take only occluders that stand well
 // clear of the strand from the map, such as the head or a hat. Light that grazes
 // the hair passes through more of it, which would show as patches with hard edges.
-const shadow = ShaderChunk.shadowmap_vertex.replace(
+const shadow = '' + edit('hair', ShaderChunk.shadowmap_vertex).replace(
   'vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;', match => match + `
       {
         vec3 along = vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z );
@@ -64,7 +65,7 @@ const shadow = ShaderChunk.shadowmap_vertex.replace(
 
 // Light also filters through the hair that casts a shadow, the more the lighter
 // it is.
-const filtered = ShaderChunk.lights_fragment_begin.replaceAll('? getShadow(', '? hairFilter + ( 1.0 - hairFilter ) * getShadow(');
+const filtered = '' + edit('hair', ShaderChunk.lights_fragment_begin).replace(/\? getShadow\(/g, '? hairFilter + ( 1.0 - hairFilter ) * getShadow(');
 
 // The share of its colour that hair keeps at the bottom of the groom. Light hair
 // passes light on from strand to strand, so its inside is less dark.
@@ -96,8 +97,8 @@ const EDGE = '.33';
 
 // Leave out the hairs of a card that have not started yet.
 function startHairs(shader) {
-  shader.vertexShader = 'attribute vec3 rooted;\nvarying vec3 vRooted;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
-  shader.fragmentShader = 'varying vec3 vRooted;\n' + rootShader + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+  shader.vertexShader = 'attribute vec3 rooted;\nvarying vec3 vRooted;\n' + edit('hair', shader.vertexShader).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
+  shader.fragmentShader = 'varying vec3 vRooted;\n' + rootShader + edit('hair', shader.fragmentShader).replace('#include <alphatest_fragment>', `
       vec2 startTexel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
       float startLanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
       if ( vRooted.x > 0.0 ) {
@@ -113,7 +114,7 @@ function compile(shader) {
   shader.uniforms.hairReflection = { value: reflection };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
   if (flow) shader.uniforms.hairFlow = { value: flow };
-  shader.vertexShader = 'attribute vec4 strand;\nvarying vec3 vStrand;\nvarying float vOpen;\n' + shader.vertexShader
+  shader.vertexShader = 'attribute vec4 strand;\nvarying vec3 vStrand;\nvarying float vOpen;\n' + edit('hair', shader.vertexShader)
     .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
       vec3 strandDirection = strand.xyz;
       #ifdef USE_SKINNING
@@ -130,7 +131,7 @@ function compile(shader) {
     shader.uniforms.hairFoil = { value: foil };
     shader.fragmentShader = `uniform vec3 hairFoil;
       float foilHash( float n, float card ) { return fract( sin( mod( n, ${FOILS}.0 ) * 12.9898 + card * 78.233 ) * 43758.5453 ); }
-    ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    ` + edit('hair', shader.fragmentShader).replace('#include <color_fragment>', `#include <color_fragment>
       {
         float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
         // A number from 1 on is the line on the scalp that combed hair lies along, the
@@ -156,7 +157,7 @@ function compile(shader) {
     shader.uniforms.hairWhite = { value: white };
     shader.fragmentShader = `uniform vec3 hairWhite;
       float hairHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
-    ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    ` + edit('hair', shader.fragmentShader).replace('#include <color_fragment>', `#include <color_fragment>
       {
         float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
         vec2 texel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
@@ -177,14 +178,14 @@ function compile(shader) {
   }
   if (white || foil) {
     const size = foil ? 'vec4' : 'vec3';
-    shader.vertexShader = 'attribute ' + size + ' aged;\nvarying ' + size + ' vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
+    shader.vertexShader = 'attribute ' + size + ' aged;\nvarying ' + size + ' vAged;\n' + edit('hair', shader.vertexShader).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
     shader.fragmentShader = 'varying ' + size + ' vAged;\n' + shader.fragmentShader;
   }
   if (flow) startHairs(shader);
   if (motion) {
     Object.assign(shader.uniforms, motion);
     shader.uniforms.hairShade = { value: shadeOf(light) };
-    shader.vertexShader = 'uniform float hairShade;\n' + motionShader + shader.vertexShader
+    shader.vertexShader = 'uniform float hairShade;\n' + motionShader + edit('hair', shader.vertexShader)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vec3 hairMiddle = transformed;
         #ifdef USE_SKINNING
@@ -202,13 +203,13 @@ function compile(shader) {
           vColor.rgb *= mix( hairShade, 1.0, hairBare ) / mix( hairShade, 1.0, vOpen );
           vOpen = hairBare;
         #endif`);
-    if (under) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    if (under) shader.vertexShader = '' + edit('hair', shader.vertexShader).replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_SKINNING
           vec4 hairDeep = projectionMatrix * vec4( mvPosition.xyz + ( isPerspectiveMatrix( projectionMatrix ) ? normalize( mvPosition.xyz ) : vec3( 0.0, 0.0, - 1.0 ) ) * hairSink(), 1.0 );
           gl_Position.z = hairDeep.z / hairDeep.w * gl_Position.w;
         #endif`);
   }
-  shader.fragmentShader = shader.fragmentShader
+  shader.fragmentShader = '' + edit('hair', shader.fragmentShader)
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       varying vec3 vStrand;
       varying float vOpen;
@@ -258,14 +259,18 @@ function compile(shader) {
       // not catch a light that the lock does not.
       hairOpen *= ( .55 + .6 * course.a ) * ( .3 + .7 * smoothstep( .0, .14, vMapUv.y ) ) * ( 1.0 - .55 * smoothstep( .84, .98, vMapUv.y ) );` : ''}`)
     .replace('#include <lights_fragment_begin>', `float hairFilter = .5 * sqrt( luminance( diffuse ) );
-      ${filtered}`)
+      ${filtered}
+      #ifdef RE_IndirectDiffuse
+        // Ambient and hemisphere light alone. From release 188 on, three.js adds that of the environment later.
+        vec3 hairFill = irradiance;
+      #endif`)
     // The cuticle also reflects light from all around. Without it dark hair,
     // which returns next to nothing by scattering, would turn into a hole.
     .replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
       reflectedLight.indirectSpecular *= .5 * hairOpen;
       #ifdef RE_IndirectDiffuse
-        reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * hairSheen * hairOpen * ( .05 + .45 * hairTone * sqrt( material.diffuseContribution ) * ( .25 - .2 * material.diffuseContribution ) );
+        reflectedLight.indirectSpecular += hairFill * RECIPROCAL_PI * hairSheen * hairOpen * ( .05 + .45 * hairTone * sqrt( material.diffuseContribution ) * ( .25 - .2 * material.diffuseContribution ) );
       #endif`);
 }
 
@@ -297,7 +302,7 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
 // as a dark comb in front of the hairline.
 function castStarted(shader) {
   startHairs(shader);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', 'if ( vRooted.z > .2 ) discard;\n#include <alphatest_fragment>');
+  shader.fragmentShader = '' + edit('hair', shader.fragmentShader).replace('#include <alphatest_fragment>', 'if ( vRooted.z > .2 ) discard;\n#include <alphatest_fragment>');
 }
 export function shadeStarted(mesh, { userData }, own) {
   userData.casts ??= [new MeshDepthMaterial(), new MeshDistanceMaterial()].map(material => own(Object.assign(material, { onBeforeCompile: castStarted, customProgramCacheKey: () => 'hair started' })));

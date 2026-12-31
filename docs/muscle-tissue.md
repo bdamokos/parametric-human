@@ -70,7 +70,6 @@ seatedTissue.dispose();
 | `MUSCLE_GROUPS` | Ordered list of the eight muscle groups (`biceps`, `triceps`, `forearm`, `deltoid`, `trapezius`, `neck`, `quadriceps`, `gastrocnemius`). |
 | `forearmTwistProfile(t, angle)` | Smooth monotonic twist share and angle at normalized elbow-to-wrist station `t` in `[0, 1]`. |
 | `measureForearmTwist(skeleton, side)` | Measures total, elbow and wrist axial twist in radians and degrees from the posed skeleton, and how far the hand bends off the forearm (`bend`, in radians, about `bendAxis`). |
-| `distributeForearmTwist(skeleton, options)` | Drives optional `lowerarm_twist_01/02` bones when present and returns measured left/right twist state. |
 | `sampleMuscleTension(skeleton, options)` | Returns deterministic `[0, 1]` activations for each muscle group and side from pose angles, `load`, `grip`, `heelRaise`, `carry`, `push`, `athleticism` and `bodyFat`. Per-group overrides accept a number or `{ left, right }`. |
 | `sampleSeatedCompression(skeleton, options)` | Computes seated compression depth, lateral spread ratio and contact band from `bodyFat`, `muscleTone`, `pressure` (kPa) and `surfaceY`. |
 | `createMuscleTissue(figure, options)` | Creates `{ apply(state), clear(), dispose() }` for an adult figure. `state` accepts `forearmTwist` (default `true`, wrist bend included), `muscleTension` (number or options object) and `seat` (boolean or `{ surfaceY, depth, lateralSpread, seatFrontZ, seatBackZ, backrest }`). |

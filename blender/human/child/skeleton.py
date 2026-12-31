@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import rig, shoulder as girdle
+from .. import forearm, rig, shoulder as girdle
 
 # Rest directions of the adult limbs.
 UPPER_ARM = np.array([.6534, -.0144, -.7569])
@@ -114,9 +114,11 @@ def straightening(joints):
 
 
 def helpers(joints):
-    """The half-rotation joints lie on their limbs. A child's elbow folds without one."""
+    """The half-rotation joints lie on their limbs. A child's elbow folds without one.
+    Three more turn the forearm with the palm."""
     for helper, bone in rig.HELPERS.items():
         for side in 'lr':
             if helper != 'lowerarm_half' and f'{bone}_{side}' in joints:
                 joints[f'{helper}_{side}'] = dict(joints[f'{bone}_{side}'])
+    forearm.joints(joints)
     return joints

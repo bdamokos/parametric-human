@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Bone, Mesh, Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { solveHandChain } from 'parametric-human/solvers';
 import {
   MUSCLE_GROUPS,
   createMuscleTissue,
-  distributeForearmTwist,
   forearmTwistProfile,
   measureForearmTwist,
   sampleMuscleTension,
   sampleSeatedCompression,
 } from 'parametric-human/solvers/muscle-tissue';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { unposed } from '../src/shared/own-geometry.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const DEG = Math.PI / 180;
@@ -25,11 +25,11 @@ function collectForearmVerts(human, body, side = 'l') {
   const elbowB = atBind('lowerarm_' + side), wristB = atBind('hand_' + side);
   const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
   const { position, skinIndex, skinWeight } = body.geometry.attributes;
-  const forearmBones = new Set(['lowerarm_', 'hand_', 'lowerarm_half_', 'lowerarm_fold_'].map(n => idx.get(n + side)).filter(i => i !== undefined));
+  const forearmBones = new Set(['lowerarm_', 'hand_', 'lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_'].map(n => idx.get(n + side)).filter(i => i !== undefined));
   const sign = side === 'l' ? 1 : -1;
   const verts = [], p = new Vector3();
   for (let i = 0; i < position.count; i++) {
-    Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+    unposed(body, i, p).applyMatrix4(body.bindMatrix);
     const rel = p.clone().sub(elbowB);
     const t = rel.dot(dirB) / lenB;
     const r = rel.clone().addScaledVector(dirB, -t * lenB).length();
@@ -73,7 +73,7 @@ function surfaceOf(human, body) {
   const turns = bones.map((bone, i) => bone.matrixWorld.clone().multiply(boneInverses[i]));
   const point = i => {
     if (ids.has(i)) return ids.get(i);
-    Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+    unposed(body, i, p).applyMatrix4(body.bindMatrix);
     const key = p.toArray().map(x => Math.round(1e5 * x)).join(), t = p.clone().sub(elbow).dot(along) / length;
     const near = t > .1 && t < 1.15 && p.x > 0 && p.sub(elbow).addScaledVector(along, -t * length).length() < .07;
     const found = !near ? null : points.get(key) ?? { t, at: body.getVertexPosition(i, new Vector3()).applyMatrix4(body.matrixWorld), facing: new Vector3(), light: new Vector3() };
@@ -188,31 +188,6 @@ test('muscle tension responds anatomically to pose, load, build and seated state
   assert.throws(() => sampleMuscleTension(athletic.skeleton, { bodyFat: -0.1 }));
 });
 
-test('distributeForearmTwist drives optional lowerarm_twist_01/02 bones when present', t => {
-  const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
-  t.after(() => human.dispose());
-  const { skeleton, bones } = human;
-  const lower = bones.lowerarm_l;
-  const hand = bones.hand_l;
-  const t1 = new Bone(); t1.name = 'lowerarm_twist_01_l'; t1.position.copy(hand.position).multiplyScalar(1 / 3);
-  const t2 = new Bone(); t2.name = 'lowerarm_twist_02_l'; t2.position.copy(hand.position).multiplyScalar(2 / 3);
-  lower.add(t1, t2);
-  human.root.updateMatrixWorld(true);
-  const inv1 = t1.matrixWorld.clone().invert(), inv2 = t2.matrixWorld.clone().invert();
-
-  // Pose both arms explicitly before registering custom twist bones on the skeleton array.
-  human.setPose({ joints: { elbow_l: { flex: 80 }, wrist_l: { twist: 80 }, shoulder_r: { abduct: 0 } } });
-  skeleton.bones.push(t1, t2);
-  skeleton.boneInverses.push(inv1, inv2);
-  human.root.updateMatrixWorld(true);
-
-  const res = distributeForearmTwist(skeleton, { sides: ['left'] });
-  const { total, helperTwists } = res.left;
-  assert.ok(Math.abs(total) > 50 * DEG);
-  assert.ok(Math.abs(helperTwists.lowerarm_twist_01_l - forearmTwistProfile(1 / 3, total).twist) < 0.05);
-  assert.ok(Math.abs(helperTwists.lowerarm_twist_02_l - forearmTwistProfile(2 / 3, total).twist) < 0.05);
-});
-
 test('determinism, reversibility, shader attribute invariance and disposal on synthetic human', t => {
   const human = assembleHuman(syntheticHuman(), { level: 'live' });
   t.after(() => human.dispose());
@@ -259,7 +234,9 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = surfaceOf(human, body);
       const label = `${family} ${JSON.stringify(wrist)}`;
-      assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      // The joints of the forearm take a turn by themselves, a far bend needs the tissue.
+      if (wrist.flex) assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      else if (!wrist.abduct) assert.ok(before.light < 16, `${label}: the joints alone leave the light ${before.light.toFixed(1)} degrees off`);
       assert.ok(after.light < 16, `${label}: light ${after.light.toFixed(1)} degrees off the surface`);
       // 19.3: the hand of the female base turned to -85 folds by 19.1, and no edge shows in a picture. The joints alone fold by 34 there.
       assert.ok(after.fold < 19.3, `${label}: faces fold by ${after.fold.toFixed(1)} degrees`);
@@ -284,13 +261,13 @@ for (const family of ['male', 'female']) {
     const atBind = name => new Vector3().setFromMatrixPosition(human.skeleton.boneInverses[idx.get(name)].clone().invert());
     const elbowB = atBind('lowerarm_l'), wristB = atBind('hand_l');
     const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
-    const lowerI = idx.get('lowerarm_l');
+    const lowerI = idx.get('lowerarm_twist_02_l');
     const carpalVerts = [];
     {
       const { position, skinIndex, skinWeight } = body.geometry.attributes;
       const p = new Vector3();
       for (let i = 0; i < position.count; i++) {
-        Mesh.prototype.getVertexPosition.call(body, i, p).applyMatrix4(body.bindMatrix);
+        unposed(body, i, p).applyMatrix4(body.bindMatrix);
         const rel = p.clone().sub(elbowB);
         const t = rel.dot(dirB) / lenB;
         const r = rel.clone().addScaledVector(dirB, -t * lenB).length();
@@ -308,7 +285,7 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = measureBandRatios(human, body, verts, 'l');
       if (Math.abs(deg) === 85) {
-        assert.ok(before[9].mean < 0.88, `expected baseline wrist pinch at ${deg} deg, got ${before[9].mean}`);
+        assert.ok(before[9].mean >= 0.96, `${family} the joints alone pinch the wrist at ${deg} deg: ${before[9].mean}`);
       }
       assert.ok(after[9].mean >= 0.985, `${family} setPose ${deg} deg wrist mean ratio ${after[9].mean}`);
       assert.ok(after[9].min >= 0.96, `${family} setPose ${deg} deg wrist min ratio ${after[9].min}`);
@@ -341,7 +318,7 @@ for (const family of ['male', 'female']) {
     const beforeIK = measureBandRatios(human, body, verts, 'l');
     tissue.apply({ forearmTwist: true });
     const afterIK = measureBandRatios(human, body, verts, 'l');
-    assert.ok(beforeIK[1].mean < 0.88, 'expected baseline hand-ik proximal pinch');
+    assert.ok(Math.min(...beforeIK.map(b => b.mean)) > 0.85, `${family} the joints alone pinch the forearm: ${beforeIK.map(b => b.mean.toFixed(2))}`);
     assert.ok(afterIK[0].mean >= ref[0].mean - 0.02, `${family} hand-ik elbow 0.0 ratio ${afterIK[0].mean}`);
     assert.ok(afterIK[1].mean >= ref[1].mean - 0.02, `${family} hand-ik elbow 0.1 ratio ${afterIK[1].mean}`);
     assert.ok(afterIK[9].mean >= 0.98, `${family} hand-ik wrist ratio ${afterIK[9].mean}`);

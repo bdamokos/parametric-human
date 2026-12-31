@@ -2,7 +2,7 @@
 export default {
   "name": "parametric-human",
   "version": "0.3.4",
-  "schema": 3,
+  "schema": 4,
   "parts": {
     "body": {
       "coarse": 20,
@@ -241,6 +241,24 @@ export default {
         "follows": "lowerarm_l",
         "fold": true
       },
+      "lowerarm_twist_00_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "turn": 0,
+        "at": 0
+      },
+      "lowerarm_twist_01_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "turn": 0.43,
+        "at": 0.46
+      },
+      "lowerarm_twist_02_l": {
+        "parent": "lowerarm_l",
+        "follows": "lowerarm_l",
+        "turn": 0.86,
+        "at": 0.92
+      },
       "upperarm_half_r": {
         "parent": "scapula_r",
         "follows": "upperarm_r",
@@ -271,6 +289,24 @@ export default {
         "parent": "lowerarm_r",
         "follows": "lowerarm_r",
         "fold": true
+      },
+      "lowerarm_twist_00_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "turn": 0,
+        "at": 0
+      },
+      "lowerarm_twist_01_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "turn": 0.43,
+        "at": 0.46
+      },
+      "lowerarm_twist_02_r": {
+        "parent": "lowerarm_r",
+        "follows": "lowerarm_r",
+        "turn": 0.86,
+        "at": 0.92
       },
       "index_01_half_l": {
         "parent": "hand_l",
@@ -436,7 +472,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 106,
+    "count": 112,
     "maxInfluences": 4
   },
   "pose": {
@@ -521,6 +557,10 @@ export default {
       "expr_cheek_puff_r",
       "expr_cheek_suck",
       "expr_laugh"
+    ],
+    "pose": [
+      "raised_l",
+      "raised_r"
     ]
   },
   "families": {
@@ -682,14 +722,14 @@ export default {
       "landmark": "ear_r"
     },
     "wrist_l": {
-      "bone": "lowerarm_l",
+      "bone": "lowerarm_twist_02_l",
       "from": "lowerarm_l",
       "to": "hand_l",
       "share": 0.94,
       "axis": "limb"
     },
     "wrist_r": {
-      "bone": "lowerarm_r",
+      "bone": "lowerarm_twist_02_r",
       "from": "lowerarm_r",
       "to": "hand_r",
       "share": 0.94,

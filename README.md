@@ -51,7 +51,9 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 **In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
 
-**In another project:** run `npm install three@^0.187.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js. Copy the `.glb` bases from `build/` to where your project reads or serves them.
+**In another project:** run `npm install three@^0.188.0 "$(node ../parametric-human/scripts/pack.mjs)"` to pack the checkout into a `.tgz` and keep one copy of Three.js, [release 187 or 188](docs/three.md). Copy the `.glb` bases from `build/` to where your project reads or serves them.
+
+**From an older version:** bases of 0.3 have to be built again for 0.4. [Moving to 0.4](docs/moving-to-0.4.md) says how, and what else changes.
 
 ## Appearance
 

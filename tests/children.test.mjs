@@ -16,6 +16,7 @@ import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/han
 import { clipperLine } from '../src/hair/short.mjs';
 import { chartAt } from '../src/mouth/lips.mjs';
 import { seatShell } from '../src/props/aids-wheeled.mjs';
+import { sleevesTurn } from './support/forearm.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
@@ -63,6 +64,7 @@ for (const age of childAges) test('at ' + age + ' a child is dressed, true to th
   const figure = assembleChild(base, { ...childRecipe(drawn.at(-1)), stature: undefined });
   const clothes = figure.lod[0].filter(mesh => /^Garment_/.test(mesh.material.name));
   assert.ok(clothes.length);
+  sleevesTurn(figure);
   // The skin that exists is a head with its neck, and two hands.
   const { bones: joints } = figure.skeleton, collar = at(figure.bones.neck_01).y - .06, p = new Vector3();
   for (const mesh of figure.lod.flat().filter(m => m.material.name === 'Human_skin')) {

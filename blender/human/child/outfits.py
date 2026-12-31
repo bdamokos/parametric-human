@@ -6,6 +6,7 @@ surface only.
 """
 import numpy as np
 
+from .. import forearm
 from ..source import smooth
 from .cloth import (Surface, Trunk, Tube, graph_distance, join, lerp, noise, normals,
                     onto, section_depth, shirt, trousers, unit)
@@ -717,7 +718,8 @@ class Tailor:
             out['upperarm_half_'+side] = total*(1-abs(2*share-1))
             arm = total*np.maximum(0, 2*share-1)
             elbow = smooth(-.030*k, .030*k, (p-b) @ unit(unit(b-a)+unit(c-b)))*on
-            out['lowerarm_'+side] = arm*elbow
+            for name, part in zip(forearm.STATIONS, forearm.cloth(forearm.along(p, b, c)).T):
+                out[f'{name}_{side}'] = arm*elbow*part
             # A roll of the arm winds up between the shoulder and the elbow.
             down = (p-a) @ (b-a)/((b-a) @ (b-a))
             first, last = smooth(.30, .55, down), smooth(.58, .88, down)
