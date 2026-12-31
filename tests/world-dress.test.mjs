@@ -93,6 +93,53 @@ test('loose cloth lies the same way in a pose, whatever came before it', on, asy
   }
 });
 
+// Before the skirt had swung the end was laid where it had been, and a stride swallowed it.
+test('the end of a sari lies on the skirt in a stride', on, async () => {
+  for (const family of ['female', 'male']) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: ['sari'] }), motion = createGarmentMotion(human), walk = walking(human), ray = new Raycaster(), p = new Vector3();
+    const [end, skirt] = ['sleeves', 'bottom'].map(slot => human.lod[0].find(m => m.material.name === 'Garment_' + slot));
+    walk.begin();
+    for (const phase of [.05, .3, .55]) {
+      walk.pose(phase * walk.duration);
+      motion.settle();
+      human.root.updateMatrixWorld(true);
+      let sunk = 0, all = 0;
+      for (let i = 0; i < end.geometry.attributes.position.count; i += 7) {
+        end.getVertexPosition(i, p).applyMatrix4(end.matrixWorld);
+        ray.set(new Vector3(p.x, p.y, p.z - 1), new Vector3(0, 0, 1));
+        const hit = ray.intersectObject(skirt, false)[0];
+        all++;
+        if (hit && hit.distance < .997) sunk++;
+      }
+      assert.ok(sunk < .06 * all, `${family} at ${phase}: ${sunk} of ${all} points of the end are inside the skirt`);
+    }
+    motion.dispose();
+    human.dispose();
+  }
+});
+
+// Cloth solved anew in every pose may fall into another fold each time, which flickers.
+test('loose cloth moves evenly from one frame of a walk to the next', on, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  for (const outfit of ['abaya', 'kimono', 'sari', 'cape']) {
+    const human = assembleHuman(base, { wardrobe: outfits[outfit] }), motion = createGarmentMotion(human), walk = walking(human), loose = human.lod[0].filter(m => m.userData.sewn), p = new Vector3(), frames = [], jumps = [];
+    walk.begin();
+    for (let f = 0; f < 14; f++) {
+      walk.pose(f / 60);
+      human.root.updateMatrixWorld(true);
+      motion.settle();
+      const root = at(human, 'pelvis');
+      frames.push(loose.flatMap(m => Array.from({ length: Math.floor(m.geometry.attributes.position.count / 5) }, (_, i) => m.getVertexPosition(5 * i, p).applyMatrix4(m.matrixWorld).sub(root).clone())));
+    }
+    for (let f = 2; f < frames.length; f++) frames[f].forEach((now, i) => jumps.push(p.copy(now).addScaledVector(frames[f - 1][i], -2).add(frames[f - 2][i]).length()));
+    jumps.sort((a, b) => a - b);
+    const most = jumps[Math.floor(.99 * jumps.length)];
+    assert.ok(most < .02, `${outfit} jumps by ${(1000 * most).toFixed(1)} mm`);
+    motion.dispose();
+    human.dispose();
+  }
+});
+
 const dressed = (wardrobe, base = syntheticHuman()) => {
   const human = assembleHuman(base, { wardrobe });
   release(human);
