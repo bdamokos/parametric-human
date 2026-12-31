@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
-import { assembleHuman, fittedPositions } from 'parametric-human';
+import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Vector3 } from 'three';
+import { assembleHuman, bindGarment, fittedPositions, transferSkin } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planSitting, prepareClothes } from 'parametric-human/solvers';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
@@ -86,6 +86,32 @@ test('bending and straightening a knee keeps the skin of a second figure intact'
   unchanged(b, other, 'the other figure moved');
   a.setPose(pose(0));
   unchanged(a, first, 'the straight leg changed');
+});
+
+test('a garment of the page goes with the flesh of the knee and keeps its own geometry', t => {
+  // Or skin comes through leggings that somebody made, and one geometry on two people is bent for both.
+  const base = syntheticHuman(), [a, b] = [1, 2].map(() => assembleHuman(base)), body = skin(a)[0], { normal } = body.geometry.attributes;
+  t.after(() => { a.dispose(); b.dispose(); });
+  const cut = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(fittedPositions(body).map((v, k) => v + .003 * normal.array[k]), 3)).setIndex(body.geometry.index);
+  transferSkin(cut, body);
+  cut.computeVertexNormals();
+  const sewn = cut.attributes.position.array.slice(), worn = bindGarment(a, cut, new MeshBasicMaterial(), { lod: 0 }), still = bindGarment(b, cut, new MeshBasicMaterial(), { lod: 0 });
+  const off = mesh => {
+    const p = new Vector3(), q = new Vector3();
+    // Tubes of the stand-in run through each other at the joint, where the nearest skin can be another's.
+    const far = Array.from({ length: sewn.length / 3 }, (_, i) => mesh.getVertexPosition(i, p).distanceTo(body.getVertexPosition(i, q))).sort((x, y) => x - y);
+    return far[Math.floor(.98 * far.length)];
+  };
+  a.setPose(pose(110));
+  a.root.updateMatrixWorld(true);
+  assert.ok(off(worn) < .008, `${off(worn)} m from the skin`);
+  assert.deepEqual(cut.attributes.position.array, sewn);
+  assert.equal(still.geometry, cut);
+  const late = bindGarment(a, cut.clone(), new MeshBasicMaterial(), { lod: 0 });
+  a.setPose(pose(110));
+  assert.ok(off(late) < .008, 'a garment put on at a bent knee stays behind');
+  a.setPose(pose(0));
+  assert.deepEqual(worn.geometry.attributes.position.array, sewn);
 });
 
 test('a short hem follows the bend and returns to the same cut', t => {

@@ -3,6 +3,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
+import { kneeCloth } from './knee-cloth.mjs';
 import { EASE, kneeFlesh } from './knee-flesh.mjs';
 import { ownBelow, shapeChanged } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
@@ -90,6 +91,8 @@ function legOf(bones, { rest, straighten }, side, mm) {
     } });
     // Which way the triangles of the cut face, against the light of the skin.
     const faces = Uint32Array.from(triangles), flat = normals(cut, faces, same, new Float64Array(3 * n)), fresh = new Float64Array(3 * n);
+    // How far the light of each point leans over, as `move` says for its place.
+    const lean = new Float32Array(3 * n);
     const local = new Float64Array(3 * n), shift = new Float64Array(3 * n), M = new Float64Array(9);
     // x runs outwards on both legs.
     if (sign < 0) triangles.reverse();
@@ -128,13 +131,14 @@ function legOf(bones, { rest, straighten }, side, mm) {
         whole[i] = first[o] + move.x; whole[i + 1] = first[o + 1] + move.y; whole[i + 2] = first[o + 2] + move.z;
         if (bare) { drawn[i] = bare[o] + move.x; drawn[i + 1] = bare[o + 1] + move.y; drawn[i + 2] = bare[o + 2] + move.z; }
         light[i] = nx; light[i + 1] = ny; light[i + 2] = nz;
+        lean[o] = nx - shade[o]; lean[o + 1] = ny - shade[o + 1]; lean[o + 2] = nz - shade[o + 2];
       }
       upload(position, spans);
       upload(normal, spans);
       // Feet and shoes keep a copy of this skin above it.
       shapeChanged(geometry, spans);
     }
-    return { points, triangles, shift, apply, origin, pressure: 0,
+    return { points, triangles, shift, lean, apply, origin, pressure: 0,
       nearest(point) {
         nearest ??= triangleGrid(cut, cut, triangles, .025);
         return nearest(point, .065);
@@ -200,6 +204,7 @@ export function knees(figure, meshes, take) {
   const bind = straightLegs(figure);
   const legs = ['l', 'r'].map(side => legOf(figure.bones, bind, side, mm));
   const weights = meshes.map(mesh => mesh.morphTargetInfluences.slice());
+  const cloth = kneeCloth(figure);
   let read, skin;
   function prepare() {
     if (skin) return true;
@@ -219,6 +224,7 @@ export function knees(figure, meshes, take) {
       if (skin.some(p => p.pressure)) kneeSkin.set(figure.skeleton, skin);
       else kneeSkin.delete(figure.skeleton);
     }
+    if (left || right || kneeSkin.has(figure.skeleton)) cloth(skin, left || right);
     return left || right;
   } };
 }

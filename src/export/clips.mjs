@@ -1,7 +1,7 @@
 // Bake motion into plain keys: joint rotations and positions, expression
 // weights, the way worn things ride on their joint, and optionally how the
 // clothes settle.
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './rig.mjs';
 
 /**
@@ -10,12 +10,12 @@ import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, w
  * loop, extras }; `begin` puts the figure where the first `pose` expects it.
  *
  * `fps` defaults to 30. Clothes that settle, such as a jacket under a raised
- * arm, take the exact shape of the figure at up to `cloth` moments, blended in
- * between. The moments go where they help most, until everything is within a
- * millimetre. A figure that stands up in a jacket and trousers, whose folds come
- * and go all the way, needs some fifty for that. These shapes are morph targets
- * of the rig, so bake every clip before writing the file. 0 leaves the clothes to
- * the joints.
+ * arm, and the skin of deeply bent knees take the exact shape of the figure at up
+ * to `cloth` moments, blended in between. The moments go where they help most,
+ * until everything is within a millimetre. A figure that stands up in a jacket and
+ * trousers, whose folds come and go all the way, needs some fifty for that. These
+ * shapes are morph targets of the rig, so bake every clip before writing the file.
+ * 0 leaves clothes and knees to the joints.
  */
 export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
   const { name, duration, loop = false } = motion, { joints } = rig, origin = rigSources(rig);
@@ -28,7 +28,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
   const rotations = new Float32Array(count * joints.length * 4), translations = new Float32Array(count * joints.length * 3), weights = {};
   const loose = rig.parts.map((part, i) => ({ part, mesh: origin.meshes[i] })).filter(({ part }) => part.joint !== undefined), offsets = loose.map(() => []);
   const rest = worldPose(joints, rig.pose), seats = loose.map(({ part, mesh }) => rest[part.joint].clone().invert().multiply(origin.places.get(mesh)));
-  const settled = [];
+  const settled = [], legs = rig.parts.map(part => atKnees(rig, part));
 
   motion.begin?.();
   for (const [f, t] of times.entries()) {
@@ -47,7 +47,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
     for (const [i, { part, mesh }] of loose.entries()) {
       offsets[i].push(world[part.joint].clone().invert().multiply(mesh.matrixWorld).multiply(seats[i].clone().invert()));
     }
-    if (cloth) settled.push(settle(rig, origin));
+    if (cloth) settled.push(settle(rig, origin, legs));
   }
 
   const clip = { name, duration, fps, loop, extras: motion.extras, times, rotations, translations, weights, movers: [] };
@@ -82,14 +82,21 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
 // Clothes settle by moving their vertices in the bind pose. The difference to
 // the rig is what the joints alone leave out, in steps small enough to forget.
 const step = 2e-5;
-function settle(rig, { meshes, toBind }) {
+// Skin with a face changes for its expressions too, so only what lies near a knee counts there.
+function atKnees({ joints, scale }, part) {
+  if (part.morphs.every(m => m.corrective)) return;
+  const knees = joints.filter(({ name }) => /^calf_[lr]$/.test(name)).map(({ bind }) => new Vector3().setFromMatrixPosition(new Matrix4().fromArray(bind))), p = new Vector3();
+  return Uint8Array.from({ length: part.position.length / 3 }, (_, i) => +knees.some(knee => p.fromArray(part.position, 3 * i).distanceTo(knee) < .3 * scale));
+}
+function settle(rig, { meshes, toBind }, legs) {
   const out = new Map();
   for (const [i, part] of rig.parts.entries()) {
-    if (part.morphs.some(m => !m.corrective)) continue;
+    const near = legs[i];
+    if (near && !near.includes(1)) continue;
     const now = placed(meshes[i], 'position', toBind[i]);
     if (now.length !== part.position.length) continue;
     let most = 0;
-    for (let k = 0; k < now.length; k++) most = Math.max(most, Math.abs(now[k] -= part.position[k]));
+    for (let k = 0; k < now.length; k++) most = Math.max(most, Math.abs(now[k] = !near || near[Math.floor(k / 3)] ? now[k] - part.position[k] : 0));
     if (most > 5e-4) out.set(part, Int16Array.from(now, v => Math.round(Math.max(-.65, Math.min(.65, v)) / step)));
   }
   return out;
