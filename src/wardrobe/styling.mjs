@@ -2,6 +2,7 @@ import { fitPoppedCollar, poppedCasualCollar, poppedOxfordLeaf, poppedPoloCollar
 import { figureStays } from '../shared/stay-solver.mjs';
 import { stiffening } from '../shared/stays.mjs';
 import { thicken, wornUp } from './rolled-sleeve.mjs';
+import { rigidButtons } from './sewn/buttons.mjs';
 import { tucked } from './shirt-tuck.mjs';
 import { styling } from './styling-hooks.mjs';
 import { readWear, wearSewn, wearSkirt, wearTail, wearTrouserPoint, wearUpper } from './wear-creases.mjs';
@@ -14,6 +15,6 @@ export function enableWardrobeStyling() {
     wearOpen, openButtons, openCardigan, openZip, frontZip, hemZip,
     wornUp, thicken, tucked,
     readCollar, readCuff, fitPoppedCollar, poppedPoloCollar, poppedOxfordLeaf, poppedShirtCollar, poppedCasualCollar, unbuttonedCuff,
-    readWear, wearUpper, wearTail, wearSewn, wearTrouserPoint, wearSkirt,
+    readWear, wearUpper, wearTail, wearSewn, wearTrouserPoint, wearSkirt, rigidButtons,
   });
 }
