@@ -7,12 +7,16 @@
 // this share of how far the garment swings.
 const enough = .001, swung = .01;
 
-export const worn = mesh => mesh.isMesh && (/^Garment_(?!feet)/.test(mesh.material.name) || !!mesh.userData.overClothes);
+// What goes on over the clothes, such as a lab coat, and what is laid on that: a bag.
+export const laidOver = ({ userData }) => !!(userData.overClothes || userData.laidOver);
+export const worn = mesh => mesh.isMesh && (/^Garment_(?!feet)/.test(mesh.material.name) || laidOver(mesh));
 // The garments among some meshes in groups, by their numbers. A coat, its seams
 // and its buttons share their movements, or a seam would sink into the cloth.
+// So do the parts of a bag.
 export function togetherIn(meshes) {
-  const garments = meshes.filter(worn), over = garments.flatMap(({ userData }, i) => (userData.overClothes ? [i] : []));
-  return [...garments.flatMap(({ userData }, i) => (userData.overClothes ? [] : [[i]])), ...over.length ? [over] : []];
+  const garments = meshes.filter(worn), those = which => garments.flatMap((mesh, i) => (which(mesh) ? [i] : []));
+  const over = those(({ userData }) => userData.overClothes), above = those(({ userData }) => userData.laidOver);
+  return [...those(mesh => !laidOver(mesh)).map(i => [i]), ...[over, above].filter(list => list.length)];
 }
 
 // Vectors that a symmetric matrix only stretches, by falling stretch.

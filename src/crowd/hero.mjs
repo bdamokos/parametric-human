@@ -5,6 +5,7 @@
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { sendAhead } from './ahead.mjs';
+import { laidOver } from './cloth.mjs';
 import { createDetail } from './detail.mjs';
 import { createDrape } from './drape.mjs';
 import { liveFace } from './face.mjs';
@@ -184,7 +185,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
   const flow = settles ? createFlow(human, put, !ready) : null, drape = flow && ready ? createDrape(human.lod[0], member.person, names) : null;
   const detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]);
-  const racks = (flow || layered) && !drape && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh && (flow || mesh.userData.overClothes))), { of: {} }));
+  const racks = (flow || layered) && !drape && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh && (flow || laidOver(mesh)))), { of: {} }));
   let wardrobe = racks?.[light()];
   const tapeOf = (rack, clip) => {
     const { duration, frames, loop } = member.person.clips[clip];
