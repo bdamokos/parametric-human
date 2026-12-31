@@ -432,7 +432,15 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       return { k, u: column[k], low, off: y - lerp(...seats.map(([ys]) => lerpAt(ys, column[k])), low) };
     });
     const skin = all.filter(k => beside[k]).map(k => {
-      const near = list.map((v, i) => [i, hypot(...[0, 1, 2].map(j => seat[3 * k + j] - seat[3 * v.k + j]))]).sort((a, b) => a[1] - b[1]).slice(0, 5), far = near.at(-1)[1];
+      const near = [];
+      list.forEach((v, i) => {
+        const d = hypot(seat[3 * k] - seat[3 * v.k], seat[3 * k + 1] - seat[3 * v.k + 1], seat[3 * k + 2] - seat[3 * v.k + 2]);
+        let place = near.length;
+        while (place && near[place - 1][1] > d) place--;
+        if (place < 5) near.splice(place, 0, [i, d]);
+        if (near.length > 5) near.pop();
+      });
+      const far = near.at(-1)[1];
       const shares = near.slice(0, 4).map(([i, d]) => [i, d < 1e-6 ? 1e12 : ((far - d) / (far * d)) ** 2]), sum = shares.reduce((t, [, w]) => t + w, 0) || 1;
       const fade = 1 - smoothstep(near[0][1], ...FADE);
       return fade && [k, shares.map(([i, w]) => [i, fade * w / sum])];
