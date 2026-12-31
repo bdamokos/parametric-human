@@ -268,9 +268,9 @@ const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: nul
 // body passes through it. Hair that was cut for a barer figure and starts
 // inside its clothes comes out of them.
 const spread = gap => .014 * (1 - Math.exp(-gap / .025)) + .06 * Math.min(gap, .1);
-// Over the sharp folds of a hood it needs a little more room.
-const press = (gap, { dressed, hood }) => {
-  const least = hood ? .0085 : .0065;
+// Over the sharp folds of a hood or a scarf and the edge of a pack it needs a little more room.
+const press = (gap, { dressed, hood, wraps }) => {
+  const least = hood || wraps ? .0085 : .0065;
   if (!dressed) return gap < -.03 ? -1 : gap < .003 ? Math.max(gap, -.006) : .001 + spread(gap);
   return gap < -.06 ? -1 : gap < .006 ? least - .03 * (.006 - gap) : least + spread(gap - .006);
 };

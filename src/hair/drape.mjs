@@ -3,7 +3,7 @@
 import { MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { restingPositions } from '../shared/hanging-arms.mjs';
-import { CARRIED, liesUnderHair, wornAs } from '../shared/worn.mjs';
+import { CARRIED, WRAP, liesUnderHair, wornAs } from '../shared/worn.mjs';
 import { carriers, v } from './kit.mjs';
 
 const { abs, sqrt, max, min, floor } = Math, { smoothstep } = MathUtils;
@@ -12,8 +12,9 @@ const cell = 40, bodies = new WeakMap();
 // The skin and the clothes already on it, from the temples down to the
 // waist, in millimetres in the head frame, with the few landmarks that place
 // long hair: the top of the head, the half width at the ears and the height of
-// the shoulder line.
-export function* measure(figure, fit) {
+// the shoulder line. With `over`, hair falls over the pocket behind the neck that a
+// hood or a scarf makes. Curls and locs lie in it.
+export function* measure(figure, fit, over) {
   if (bodies.has(figure)) return bodies.get(figure);
   const { origin } = fit, coarse = figure.detail.hair === 'solid', top = fit.centre.y + fit.radii.y, widths = [];
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
@@ -21,6 +22,7 @@ export function* measure(figure, fit) {
   // One table of vertices with their normals per surface.
   const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && liesUnderHair(mesh));
   const layers = [], straps = [];
+  const folded = over && (surfaces.some(mesh => wornAs(mesh).layer >= WRAP) || !!figure.recipe?.wardrobe?.some(item => (item.id ?? item) === 'hoodie'));
   for (const mesh of surfaces) {
     yield;
     const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
@@ -150,7 +152,7 @@ export function* measure(figure, fit) {
     }
     return d;
   };
-  const node = grown((i, j, k) => min(filled(i, j, k), nearest(straps, i, j, k)));
+  const node = grown((i, j, k) => min((folded ? filled : open)(i, j, k), nearest(straps, i, j, k)));
   const depth = (x, y, z) => between(node, x, y, z);
   // The least move along `push` that leaves `gap` between a point and the
   // skin. March in from well outside, so a point deep in the body is found.
@@ -180,7 +182,7 @@ export function* measure(figure, fit) {
     }
     return p;
   }
-  const body = { top, ear, shoulder, clear, near, normal, settle, ride: riding(figure, fit) };
+  const body = { top, ear, shoulder, folded, pocket: folded ? 96 : 64, clear, near, normal, settle, ride: riding(figure, fit) };
   bodies.set(figure, body);
   return body;
 }
@@ -247,8 +249,8 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
   // it down over a few centimetres. The hair closes in a little on the neck.
   const step = 7, length = from.y - hem, fall = [from.clone()], back = v(0, 0, -1), course = combed.clone().normalize(), down = v();
   const behind = p => {
-    const wall = body.clear(p, back, gap, 96);
-    return wall > 14 && wall < 96 ? wall : 0;
+    const wall = body.clear(p, back, gap, body.pocket);
+    return wall > 14 && wall < body.pocket ? wall : 0;
   };
   let landed = false;
   for (let run = 0; run < length; run += step) {
@@ -297,8 +299,8 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
 // Move the points of loose lengths that dip closer than `gap` to the body out
 // to it, below the height `top`. A flat card between points that stand clear
 // can still cut a corner of the neck or jaw, so its middle counts as well.
-// Between the folds of a hood or a scarf the estimate can ask for centimetres.
-// `most` keeps a point from leaving its neighbours there.
+// Between the folds of a hood or a scarf it is unclear which way is out. `most`
+// keeps a point from leaving its neighbours there.
 export function lift(body, lengths, gap, top, most) {
   const p = v(), q = v(), move = to => to.sub(p).clampLength(0, most);
   for (const part of [lengths, lengths.cards]) for (let i = 0; part && i < part.positions.length; i += 3) {

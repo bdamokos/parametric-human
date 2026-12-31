@@ -408,7 +408,10 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
       fall.gap = gap + (wave ? 3 : 0) + (tier ? 0 : 9 * random());
       if (tier) fall.hem -= 8;
       locks.push({ ...sized(lower, side), tucked: tied && !tier && j > 0 && j < count - 1, facing: tied && !tier && (j === 0 || j === count - 1) ? side : 0,
-        spread: tied && !tier ? .8 : .25, key: (tier ? 'under' : rank < 4.7 ? 'front' : 'mid') + Math.round(1.4 * s),
+        spread: tied && !tier ? .8 : .25,
+        // A guide is the middle of its locks. One between locks in front of the shoulder and
+        // locks behind it would run through the body.
+        key: (rank < 4.7 ? 'front' : tier ? 'under' : 'mid') + Math.round(1.4 * s),
         // Each layer lies clear of the one above it on the back of the head.
         spec: { root, end, arch: .08 * sweep, lifts: [(tied ? 5.4 : 4.5) - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
     }
@@ -500,7 +503,7 @@ const original = { seed: 17, hem: 415, front: 335, part: .13 };
 
 function style(id, look = looks[id]) {
   return defineStyle(id, function* (build) {
-    const body = yield* measure(build.figure, build.fit);
+    const body = yield* measure(build.figure, build.fit, true);
     build.lengths.weight = weigh(body);
     yield;
     // Loose lengths hide the nape and the ears.
@@ -511,7 +514,7 @@ function style(id, look = looks[id]) {
     yield;
     // The sides of a wide lock may dip where the body swells beside it. Where the clothes
     // lie in folds, a point must not leave its neighbours for that.
-    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100), 6);
+    lift(body, build.lengths, build.detailed ? 5 : 7, body.top - (build.detailed ? 240 : 100), body.folded ? 6 : Infinity);
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
   }, { overEars: true, structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
 }
