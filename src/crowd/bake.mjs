@@ -175,6 +175,39 @@ function reachOut(covered, { position, index }, free, by = .04) {
   return way.map(v => Math.min(1, 2 - v / by));
 }
 
+// The faces of clothes that somebody before an open coat sees from the inside,
+// with nothing behind them, such as its back beside the waist. A closed cloth
+// has no such place. `clips` are recorded, and a few moments of them tell. A
+// face that would hide more of what lies behind it stays away.
+function insides({ position: P, index, layer }, { joints, weights }, clips, wall, count = 8, step = .012) {
+  const gain = new Int32Array(index.length / 3), all = Object.values(clips).flatMap(({ data, frames }) => Array.from({ length: Math.min(2, frames) }, (_, i) => { const size = data.length / frames, f = Math.floor(i * frames / 2); return data.subarray(f * size, (f + 1) * size); })), some = all.filter((_, i) => i % Math.ceil(all.length / count) === 0), at = new Float32Array(P.length);
+  for (const data of some) {
+    const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+    at.fill(0);
+    for (let v = 0; v < layer.length; v++) {
+      for (let k = 0; k < 4; k++) {
+        const w = weights[4 * v + k] / 255, m = 12 * joints[4 * v + k];
+        if (w) for (let r = 0; r < 3; r++) at[3 * v + r] += w * (data[m + 4 * r] * P[3 * v] + data[m + 4 * r + 1] * P[3 * v + 1] + data[m + 4 * r + 2] * P[3 * v + 2] + data[m + 4 * r + 3]);
+      }
+      if (layer[v] > 1) { lo[0] = Math.min(lo[0], at[3 * v]); hi[0] = Math.max(hi[0], at[3 * v]); lo[1] = Math.min(lo[1], at[3 * v + 1]); hi[1] = Math.max(hi[1], at[3 * v + 1]); }
+    }
+    const rays = createRays({ position: at, index }, .03), wide = (hi[0] - lo[0]) / 2, middle = (hi[0] + lo[0]) / 2;
+    for (let turn = -45; turn <= 45; turn += 15) {
+      const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180), front = t => {
+        const [a, b, d] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]], ux = at[b] - at[a], uy = at[b + 1] - at[a + 1], uz = at[b + 2] - at[a + 2], vx = at[d] - at[a], vy = at[d + 1] - at[a + 1], vz = at[d + 2] - at[a + 2];
+        return (uy * vz - uz * vy) * s + (ux * vy - uy * vx) * c > 0 || index.subarray(3 * t, 3 * t + 3).some(v => wall[v]);
+      };
+      for (let y = lo[1]; y < hi[1]; y += step) for (let x = -wide; x <= wide; x += step) {
+        const from = [middle + c * x + 2 * s, y, -s * x + 2 * c], hit = rays.cast(...from, -s, 0, -c, 4);
+        if (!hit || front(hit.triangle) || !index.subarray(3 * hit.triangle, 3 * hit.triangle + 3).every(v => layer[v] > 1)) continue;
+        const { triangle } = hit;
+        gain[triangle] += rays.cast(...from, -s, 0, -c, 4, front) ? -2 : 1;
+      }
+    }
+  }
+  return gain.map(v => +(v > 0));
+}
+
 // The parts of things that turn or slide inside them in some clip, such as the
 // wheels of a pram.
 function turningIn(human, things, clips) {
@@ -444,10 +477,10 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples, layerOf });
     // Cloth around an opening shows its inside as well: the same triangles once
     // more, facing the other way.
-    const twins = new Map(), index = Array.from(mesh.index), n = mesh.source.length;
+    const twins = new Map(), index = Array.from(mesh.index), n = mesh.source.length, inside = parts ? insides(light, pinch(weights, Uint32Array.from(label, (_, v) => v), limit), recorded, wall) : null;
     for (let k = 0; k < mesh.index.length; k += 3) {
       const corners = [mesh.index[k + 2], mesh.index[k + 1], mesh.index[k]];
-      if (corners.some(v => wall[mesh.source[v]])) for (const v of corners) index.push(twins.get(v) ?? twins.set(v, n + twins.size).get(v));
+      if (inside?.[k / 3] || corners.some(v => wall[mesh.source[v]])) for (const v of corners) index.push(twins.get(v) ?? twins.set(v, n + twins.size).get(v));
     }
     const look = [...atlas.surface, Array.from(mesh.source, v => under[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
     return {
