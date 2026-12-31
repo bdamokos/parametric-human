@@ -80,9 +80,8 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
     if (!neck || best.cost < neck.cost) neck = { ...best, at: centred(best.at), spread, ...sunk(points, centred(best.at)) };
   }
 
-  // Before the chest, upright, a little below the chin.
-  const front = centred(seek(human, 'spine_03', [0, -.02, .3, 12, 0, 0], () => 0, { rounds: 0 }).at);
-  const places = { neck: neck?.at, hands: front };
+  // Before the chest, a little below the chin, the band up or tipped ahead as it suits the arms.
+  const fronts = [12, 45, 75].map(tip => centred(seek(human, 'spine_03', [0, -.02, .3, tip, 0, 0], () => 0, { rounds: 0 }).at)), places = { neck: neck?.at, hands: fronts[0] };
 
   // How the hands lie on the cups: at ease at both ends of the way.
   const goal = to === 'ears' ? from : to, holds = {};
@@ -96,14 +95,20 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
     const normal = split(hand).p.sub(shoulder).normalize();
     return { normal, least: shoulder.dot(normal) + short };
   });
-  // The same hold on both sides, as long as both can.
-  const tries = Array.from({ length: 18 }, (_, i) => 20 * i).flatMap(angle => [0, 25, 50, 70].map(lean => both.map(side => cupHold(human, side, cups[side], angle, lean)))).map(pair => ({ pair, cost: pair.reduce((sum, { hand }, k) => sum + strain(both[k], hand), 0) + 2 * (pair[0].lean / 40) ** 2 })).sort((a, b) => a.cost - b.cost);
+  // The same hold on both sides, as long as both can, and the place before the chest that goes with it.
+  const spots = goal === 'hands' && from !== to ? fronts : [places[goal]];
+  const tries = Array.from({ length: 18 }, (_, i) => 20 * i).flatMap(angle => [0, 25, 50, 70].map(lean => both.map(side => cupHold(human, side, cups[side], angle, lean)))).flatMap(pair => spots.map(place => {
+    if (place) places[goal] = place;
+    return { pair, place, cost: pair.reduce((sum, { hand }, k) => sum + strain(both[k], hand), 0) + 2 * (pair[0].lean / 40) ** 2 };
+  })).sort((a, b) => a.cost - b.cost);
   let best = null;
-  for (const { pair } of tries.slice(0, 5)) {
+  for (const { pair, place } of tries.slice(0, 5)) {
+    if (place) places[goal] = place;
     const laid = pair.map((one, k) => one.lay(room(both[k], one.hand))), whole = laid.reduce((sum, hold, k) => sum + strain(both[k], hold.hand) + hold.off.reduce((sum, x) => sum + (x / .002) ** 2, 0) + (hold.depth / .002) ** 2, 0);
-    if (!best || whole < best.whole) best = { laid, whole, angle: pair[0].angle, lean: pair[0].lean };
+    if (!best || whole < best.whole) best = { laid, whole, angle: pair[0].angle, lean: pair[0].lean, place };
   }
   best.laid.forEach((hold, k) => { holds[both[k]] = hold; });
+  if (best.place) places[goal] = best.place;
 
   // Off: the band gives, they rise or turn back over the head, and go on to their place.
   const adjust = from === to, away = from === 'ears', T = adjust ? { off: .1, there: 1.2, free: 1.3 } : goal === 'neck' ? { off: .1, there: 1.6, free: 1.75 } : { off: .1, there: 1.7, free: 1.7 };
