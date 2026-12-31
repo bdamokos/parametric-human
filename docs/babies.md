@@ -111,7 +111,7 @@ function carry(seconds) {
 
 ## In a carrier
 
-The baby sits face to face on the adult’s chest, with its knees above its bottom. It wears a sleepsuit or a snowsuit, as swaddled legs do not go round a waist.
+The baby sits face to face on the adult’s chest, or on the back with its chest to the adult, with its knees above its bottom. It wears a sleepsuit or a snowsuit, as swaddled legs do not go round a waist.
 
 ```js
 import { evaluateBabySling, planBabySling, wearCarrier } from 'parametric-human/babies';
@@ -130,6 +130,7 @@ function wander(seconds) {
 | Option of `planBabySling` | Values |
 | --- | --- |
 | `style` | `structured`, a padded carrier with a belt and straps (the default), or `wrap`, a length of soft cloth |
+| `place` | `front` (the default) or `back`, with the straps over the shoulders and a strap across the chest. On the back the hands are free |
 | `hands` | `free` (the default): the arms stay as they are. `left` or `right`: that hand lies on the baby’s back. `support`: both hold it |
 | `colors` | `{ fabric, lining, webbing, plastic }` as `#rrggbb` |
 | `level`, `seed` | The detail of the carrier, and which way the baby turns its head |
@@ -151,7 +152,7 @@ const stroll = planFootsteps({ skeleton: adult.skeleton, targetPos: { x: 0, z: 5
   carrying: carriedLoad({ as: 'hip', side: 'left', share }, { always: true }) });
 ```
 
-Use `as: 'front'` with `planBabySling` and with a baby at the shoulder or across the chest. The [measurements](carrying.md#measurements) say what changes.
+Use `as: 'front'` with `planBabySling` and with a baby at the shoulder or across the chest, and `as: 'back'` with `place: 'back'`. The [measurements](carrying.md#measurements) say what changes.
 
 ## In a group of people
 

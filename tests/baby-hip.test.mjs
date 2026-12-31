@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Line3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { assembleBaby, evaluateBabyHold, evaluateBabySling, planBabyHold, planBabySling } from 'parametric-human/babies';
+import { assembleBaby, evaluateBabyHold, evaluateBabySling, planBabyHold, planBabySling, wearCarrier } from 'parametric-human/babies';
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { carriedLoad } from 'parametric-human/solvers/carrying';
@@ -75,15 +75,28 @@ for (const [family, side, wardrobe] of [['female', 'left', ['oxford_shirt', 'chi
   adult.dispose();
 });
 
-test('a baby in a carrier keeps its place when the trunk leans back', { skip }, async () => {
-  const adult = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'shoes'] }), { skeleton } = adult, baby = assembleBaby(await loadBaby(babyFile), { ageMonths: 6 });
+for (const [family, style, place] of [['female', 'structured', 'front'], ['female', 'structured', 'back'], ['male', 'wrap', 'back']]) test(`a baby in a carrier on the ${place} keeps its place in the lean of the walk, ${family}`, { skip }, async () => {
+  const adult = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'shoes'] }), { skeleton, bones } = adult, baby = assembleBaby(await loadBaby(babyFile), { ageMonths: 9 });
   adult.setPose({});
-  const plan = planBabySling(adult, baby, {}), walk = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, carrying: carriedLoad({ as: 'front', share: .14 }, { always: true }) });
+  const plan = planBabySling(adult, baby, { style, place }), carrier = wearCarrier(adult, baby, plan), walk = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, carrying: carriedLoad({ as: place, share: .14 }, { always: true }) });
   for (let i = 0; i <= 30; i++) {
     evaluateLocomotionPose(skeleton, walk, walk.duration * i / 30);
-    const { clearance } = evaluateBabySling(adult, baby, plan, i / 10);
+    const { clearance } = evaluateBabySling(adult, baby, plan, i / 10), spine = at(bones.spine_03), seat = at(baby.bones.pelvis).z - spine.z;
     assert.ok(clearance > 0 && clearance < .03, `room between the clothes: ${clearance} at ${i}`);
+    assert.ok(place === 'front' ? seat > .1 : seat < -.1, `the baby sits ${seat} m ahead of the chest`);
+    // Feet that stick out beside the waist stay clear of arms that swing.
+    for (const s of ['l', 'r']) for (const foot of ['foot_l', 'foot_r']) {
+      const elbow = at(bones['lowerarm_' + s]), arm = new Line3(elbow, at(bones['hand_' + s])), p = at(baby.bones[foot]);
+      assert.ok(arm.closestPointToPoint(p, true, new Vector3()).distanceTo(p) > .08, `the ${s} arm swings into a foot at ${i}`);
+    }
   }
+  // The straps go over the shoulders and round to the other side of the adult.
+  carrier.updateMatrixWorld(true);
+  const box = new Box3();
+  for (const mesh of carrier.children) for (let i = 0, p = new Vector3(); i < mesh.geometry.attributes.position.count; i++) box.expandByPoint(mesh.localToWorld(mesh.getVertexPosition(i, p)));
+  const chest = at(bones.spine_03).z;
+  assert.ok(box.max.z > chest + .1 && box.min.z < chest - .1 && box.max.y > at(bones.upperarm_l).y, 'the straps do not go round');
+  assert.throws(() => planBabySling(adult, baby, { place: 'back', hands: 'support' }), /do not reach/);
   baby.dispose();
   adult.dispose();
 });

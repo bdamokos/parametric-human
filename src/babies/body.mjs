@@ -101,10 +101,11 @@ export function surfaceOf(figure, size, keep) {
   });
 }
 
-// The frame that the chest carries: x to the left, y up and z ahead of it. With
-// a `turn` it is the one that the waist carries, with z that far to the left.
-export function chestFrame({ skeleton, bones: { spine_01, spine_03 } }, turn) {
-  const bone = turn ? spine_01 : spine_03;
+// The frame that the chest carries: x to the left, y up and z ahead of it. A
+// `seat` elsewhere names the `bone` that carries it, and how many degrees to the
+// left of the front its z axis points.
+export function chestFrame({ skeleton, bones }, { bone: name = 'spine_03', turn = 0 } = {}) {
+  const bone = bones[name];
   matrix.multiplyMatrices(bone.matrixWorld, skeleton.boneInverses[skeleton.bones.indexOf(bone)]);
   const quaternion = new Quaternion(), scale = V();
   matrix.decompose(V(), quaternion, scale);

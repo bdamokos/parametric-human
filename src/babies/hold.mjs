@@ -187,8 +187,8 @@ export const clothedPoints = baby => cloudOf(baby, .018, () => true);
 
 // What both holds measure: the adult's body, the joints of the arms in the
 // frame of the chest and the points of the baby as it is posed.
-export function measure(adult, baby, side, joints, points = clothedPoints(baby), turn = 0) {
-  const body = createBodyEnvelope(adult.skeleton), read = body.read(), chest = chestFrame(adult, turn), k = side === 'left' ? 1 : -1;
+export function measure(adult, baby, side, joints, points = clothedPoints(baby), seat = undefined) {
+  const body = createBodyEnvelope(adult.skeleton), read = body.read(), chest = chestFrame(adult, seat), k = side === 'left' ? 1 : -1;
   if (!body.measured) throw new TypeError('Expected an adult with a surface to hold the baby against');
   const joint = name => into(chest, at(adult.bones[name])), shoulder = { left: joint('upperarm_l'), right: joint('upperarm_r') };
   const long = ['l', 'r'].map(s => [joint('upperarm_' + s).distanceTo(joint('lowerarm_' + s)), joint('lowerarm_' + s).distanceTo(joint('hand_' + s))])[0];
@@ -382,7 +382,7 @@ export function carriedPose(baby, { entry, seed }, t, breath = true) {
 // that a bent back or a turn of the hips takes away.
 export function carryBaby(adult, baby, plan, t, breath) {
   adult.root.updateWorldMatrix(true, true);
-  const chest = chestFrame(adult, plan.turn), body = createBodyEnvelope(adult.skeleton), read = body.read(), out = V(0, 0, 1).applyQuaternion(chest.quaternion);
+  const chest = chestFrame(adult, plan.seat), body = createBodyEnvelope(adult.skeleton), read = body.read(), out = V(0, 0, 1).applyQuaternion(chest.quaternion);
   const position = outOf(chest, plan.place.position), quaternion = chest.quaternion.clone().multiply(plan.place.quaternion).normalize();
   putDown(baby, carriedPose(baby, plan, t, breath), position, quaternion);
   const room = () => Math.min(gaps(body, read, posed(plan.near))[0].gap, cheekGap(plan.cheek ?? []));
