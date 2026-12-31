@@ -7,6 +7,7 @@ import { assembleHuman, createLibrary, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers/hair-physics';
 import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
+import { isWorkwear } from '../src/shared/worn.mjs';
 import { crossings } from './support/clearance.mjs';
 import { relaxed } from './support/worn.mjs';
 
@@ -33,7 +34,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
   for (const [look, outfit] of Object.entries(looks)) test(file + ' long hair lies over ' + look, async () => {
     base ??= await loadHuman(join(folder, file));
     const human = assembleHuman(base, { ...outfit, hair: 'long_layers', level: 'live', pose: { joints: relaxed } });
-    const meshes = [...new Set(human.lod[0])], worn = meshes.filter(mesh => mesh.userData.overClothes), strands = meshes.filter(mesh => mesh.userData.hair);
+    const meshes = [...new Set(human.lod[0])], worn = meshes.filter(isWorkwear), strands = meshes.filter(mesh => mesh.userData.hair);
     assert.ok(worn.length && strands.length);
     // Fails when the hair takes the shirt for the outermost layer: the collar
     // then comes out through it in thousands of places.

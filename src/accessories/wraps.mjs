@@ -7,6 +7,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { WRAP, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
 import { dressedSurfaces, gold, part, point, silver, tau, tube } from './kit.mjs';
 
@@ -385,7 +386,7 @@ const blurRing = (values, passes) => {
 // Soft parts bend with the body. Coarse grids of anchors take their weights
 // from the surface they lie on, all in one go, and the vertices blend between
 // them. That keeps thick cloth from creasing along every joint boundary.
-export function softParts({ figure, frame, addMesh, own, socket }, id) {
+export function softParts({ figure, frame, addMesh, own, socket }, id, layer) {
   const grids = [], pieces = [], world = frame.clone().invert(), p = new Vector3();
   const joints = figure.skeleton.bones.map(bone => bone.name), clamped = (i, n, closed) => closed ? mod(i, n) : clamp(i, 0, n - 1);
   // The weights of the nearest surface, cloth before skin.
@@ -492,6 +493,7 @@ export function softParts({ figure, frame, addMesh, own, socket }, id) {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
+        if (layer) wear(mesh, { layer, slot: id });
         addMesh(mesh);
         if (ends.size) motionPanel(figure, mesh, 'scarf', [...ends.values()]);
       }
@@ -597,7 +599,7 @@ function chinHeight(surfaces) {
 function knitScarf(context) {
   const { surfaces, figure, local, options: { color = '#b39068' } } = context;
   const count = 88, stations = slices(surfaces, count, { low: -150, high: 10, reach: 170 });
-  const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf'), random = generator(811);
+  const facing = i => cos(tau * i / count), cloth = softParts(context, 'knit_scarf', WRAP), random = generator(811);
   // The first turn sits close to the neck. The second lies over it, rests on
   // the shoulders and drops into a soft curve at the front.
   const seat = (layers, i, { radius, a, b, front, sit, least = -Infinity }) => {
@@ -727,7 +729,7 @@ function yarnStrand(points, radius) {
 function neckerchief(context) {
   const { surfaces, figure, options: { color = '#162236', side = 'l' } } = context;
   const hand = chestSide(side), count = 96, stations = slices(surfaces, count, { low: -90, high: 22, reach: 130 });
-  const cloth = softParts(context, 'neckerchief'), pitch = 11.5;
+  const cloth = softParts(context, 'neckerchief', WRAP), pitch = 11.5;
   const knot = mod(Math.round(hand * 24 / 360 * count), count), near = i => {
     const d = abs(mod(i - knot + count / 2, count) - count / 2) * 360 / count;
     return 1 - smoothstep(d, 8, 40);

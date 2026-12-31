@@ -2,17 +2,18 @@
 // nothing to solve before it takes over from its double, and both wear the same
 // folds. All that a mesh does in a clip is a mean shape and a few movements that
 // come and go, found as the main components of its frames.
+import { isWorkwear, settles, wornAs } from '../shared/worn.mjs';
 
 // How far off a corner may lie, but for one in a hundred: so many metres, and
 // this share of how far the garment swings.
 const enough = .001, swung = .01;
 
-export const worn = mesh => mesh.isMesh && (/^Garment_(?!feet)/.test(mesh.material.name) || !!mesh.userData.overClothes);
+export const worn = mesh => mesh.isMesh && settles(mesh) && wornAs(mesh).slot !== 'feet';
 // The garments among some meshes in groups, by their numbers. A coat, its seams
 // and its buttons share their movements, or a seam would sink into the cloth.
 export function togetherIn(meshes) {
-  const garments = meshes.filter(worn), over = garments.flatMap(({ userData }, i) => (userData.overClothes ? [i] : []));
-  return [...garments.flatMap(({ userData }, i) => (userData.overClothes ? [] : [[i]])), ...over.length ? [over] : []];
+  const garments = meshes.filter(worn), over = garments.flatMap((mesh, i) => (isWorkwear(mesh) ? [i] : []));
+  return [...garments.flatMap((mesh, i) => (isWorkwear(mesh) ? [] : [[i]])), ...over.length ? [over] : []];
 }
 
 // Vectors that a symmetric matrix only stretches, by falling stretch.

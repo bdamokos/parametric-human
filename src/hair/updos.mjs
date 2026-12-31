@@ -7,6 +7,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { triangleCells } from '../shared/closest.mjs';
+import { isDressed } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, fringeBands, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
@@ -61,7 +62,7 @@ function* body(figure, fit) {
   };
   for (const mesh of figure.lod[0]) {
     const bare = mesh.material.name === contract.asset.materials.skin;
-    if (!bare && !(mesh.isSkinnedMesh && (mesh.material.name.startsWith('Garment_') || mesh.userData.overClothes))) continue;
+    if (!bare && !(mesh.isSkinnedMesh && isDressed(mesh))) continue;
     const points = Float64Array.from(fittedPositions(mesh)), { index: { array }, userData: { sourceIndex, fullIndex } } = mesh.geometry, own = { points, array, bare };
     yield;
     for (let k = 0; k < points.length; k += 3) {

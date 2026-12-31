@@ -10,9 +10,10 @@ import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { CARRIED, isDressed, isWorkwear, settles, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
 import { hangCharm } from './charm.mjs';
-import { dressedSurfaces, gold, point, tau } from './kit.mjs';
+import { gold, point, tau } from './kit.mjs';
 
 // ---- Materials --------------------------------------------------------------
 
@@ -402,7 +403,7 @@ function* wearer(figure) {
     const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
-    const still = mesh.userData.overClothes || mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
+    const still = settles(mesh) ? null : fittedPositions(mesh);
     yield;
     return {
       ids, source: () => still ?? geometry.attributes.position.array, counts: { points: [high, ids.length], corners: [triangles.length, all.length] }, triangles: all, parts: Uint8Array.from(ids, part),
@@ -411,8 +412,8 @@ function* wearer(figure) {
       weights: Float32Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
     };
   };
-  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && (mesh.userData.overClothes || dressedSurfaces('', mesh.material.name))));
-  const folds = mesh => mesh.material.name.startsWith('Garment_') && !near.includes(mesh);
+  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && isDressed(mesh)));
+  const folds = mesh => settles(mesh) && !isWorkwear(mesh) && !near.includes(mesh);
   const layers = [];
   for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
@@ -971,6 +972,7 @@ function bag(id, sockets, design) {
         const mesh = bindGarment(figure, geometry, material);
         mesh.name = material.name + '_' + socket;
         mesh.userData.contact = false;
+        wear(mesh, { layer: CARRIED, slot: id, ...material.name.endsWith('strap') && { kind: 'strap' } });
         return { geometry, items };
       });
 

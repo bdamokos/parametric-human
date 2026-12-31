@@ -1,7 +1,6 @@
 // The layers that go over the clothes.
 import { finish } from '../shared/pose-grid.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
-import { closeOver } from '../shared/pocket-aside.mjs';
 import { formOf, vec, wornBy } from './form.mjs';
 import { Work } from './sew.mjs';
 import { apron } from './apron.mjs';
@@ -51,7 +50,7 @@ export function layer(id, place, design, options = []) {
   return {
     ...place, ...place.sockets && { beneathHair: true }, options: ['color', ...options],
     * install({ figure, options, own, socket }) {
-      const form = yield* formOf(figure), work = new Work(form, id, own, socket), key = {};
+      const form = yield* formOf(figure), work = new Work(form, id, own, socket, place.slots?.[0]), key = {};
       const undo = [], fit = yield* design({ figure, form, work, options, own, undo });
       yield;
       key.lay = function* (how) {
@@ -62,7 +61,6 @@ export function layer(id, place, design, options = []) {
       yield* key.lay();
       yield;
       work.build(figure);
-      if (work.closes) undo.push(closeOver(figure, id));
       key.lap = work.lap;
       if (key.lap) wornLevels.get(figure.skeleton).lap = () => lapPanels(form, key);
       key.refit = function* (level) {

@@ -2,6 +2,7 @@
 // one round of what the solver wrote into the meshes stands in for the rest.
 
 import { finish } from '../shared/pose-grid.mjs';
+import { isWorkwear } from '../shared/worn.mjs';
 
 // Samples of a full tape lie at most this far apart, in frames of its clip.
 const gap = 2;
@@ -14,10 +15,10 @@ const grain = 2 ** -14, most = 32767;
 // from a tape while the clothes below do not.
 export function createTapes(meshes) {
   // `at` lists where in the arrays something moves, in the order it was found.
-  const parts = meshes.map(({ geometry: { attributes: { position, normal } }, userData }) => ({
-    over: !!userData.overClothes,
-    attributes: [position, normal].filter(Boolean), since: position.version, rest: null, known: new Uint8Array(position.count), at: new Uint32Array(0),
-  }));
+  const parts = meshes.map(mesh => {
+    const { position, normal } = mesh.geometry.attributes;
+    return { over: isWorkwear(mesh), attributes: [position, normal].filter(Boolean), since: position.version, rest: null, known: new Uint8Array(position.count), at: new Uint32Array(0) };
+  });
   for (const part of parts) part.rest = part.attributes.map(({ array }) => array.slice());
   // What the solver left in the meshes while something else is shown there.
   let own = null;
