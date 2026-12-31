@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { skinBlender, transferring } from '../garment.mjs';
+import { around } from './last.mjs';
 import { footwearResponse } from './response-hooks.mjs';
 
 const { cos, sin, PI } = Math;
@@ -249,7 +250,7 @@ export function shell({ last, simple, surface, vertex, strip }, base, { main, li
   let previous = base;
   function course(row, color, inset = 0, up = 0) {
     const loop = previous.map((_, i) => {
-      const a = tau * i / previous.length, p = surface(a, row);
+      const a = around(i, previous.length), p = surface(a, row);
       p.x -= inset * sin(a);
       p.z -= inset * cos(a);
       p.y += up;
