@@ -51,7 +51,7 @@ function lean(rig, { foot, style, weight, seated, chair = 0, stabilize, pinch, f
   if (!seated) tip(bend);
   // The higher the seat, the further the thighs slope down out of the way.
   const open = knees(chair), room = .15 + .35 * open + .35 * smoothstep(chair, .48, .66);
-  const turn = (i, pitch, yaw, sideBend, amount = weight) => upright[i].slerp(facing.clone()
+  const turn = (i, pitch, yaw, sideBend, amount = weight) => upright[i].clone().slerp(facing.clone()
     .multiply(rotation(Y, sign(foot) * yaw)).multiply(rotation(Z, -sign(foot) * sideBend))
     .multiply(rotation(X, pitch)), amount);
   const graspHeight = (Math.min(stabilize.point.y, pinch.point.y) - floorY) / rig.scale;
