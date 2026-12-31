@@ -90,7 +90,8 @@ const mixed = (f, g, w) => {
 };
 
 // Leads the bag. `mode` has the place of the bag as `matrix`, the lines of its straps as `free`,
-// and how much of their own way on the body they take, from 0 to 1, as `worn`.
+// and how much of their own way on the body they take, from 0 to 1, as `worn`. `again` places it
+// once more, for what lays itself under the bag after the pose.
 const guide = mode => ({
   matrix: (rest, settings) => mode.matrix ?? rest(settings),
   path(map, stops, settings) {
@@ -113,7 +114,7 @@ export function bagInHand({ human, under }, id, start) {
   led.by = null;
   human.setPose(under(start));
   led.place();
-  const inRoot = () => root.matrixWorld.clone().invert().multiply(chest.matrixWorld), into = inRoot().invert(), show = mode => { mode.count = 0; led.by = guide(mode); led.place(); };
+  const inRoot = () => root.matrixWorld.clone().invert().multiply(chest.matrixWorld), into = inRoot().invert(), show = mode => { led.by = { ...guide(mode), again() { mode.count = 0; led.place(); } }; led.by.again(); };
   // Its own place, and how its straps lie there.
   const worn = into.clone().multiply(led.groups[0].matrix.clone().scale(vec(1000, 1000, 1000))), own = { worn: 1 };
   show(own);
