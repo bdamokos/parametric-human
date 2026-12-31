@@ -5,6 +5,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { drapes, motionStates } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
+import { lapReach } from '../shared/lap-hands.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorCloth, laying } from './floor-cloth.mjs';
@@ -54,8 +55,9 @@ function* sitDown(human, { pose, height, yaw, floorY }) {
   let plan = planSitToStand({ ...given, position: { y: floorY } }), falls = true, to = null;
   function down(t) {
     human.setPose({ surfaceY: floorY });
+    const over = drapes.get(skeleton);
     if (falls) drapes.set(skeleton, bare);
-    try { evaluateSitToStandPose(skeleton, falls ? { ...plan } : plan, t); } finally { drapes.set(skeleton, worn); }
+    try { evaluateSitToStandPose(skeleton, falls ? { ...plan } : plan, t); } finally { drapes.set(skeleton, over); }
     human.root.updateMatrixWorld(true);
   }
   down(plan.duration);
@@ -74,10 +76,10 @@ function* sitDown(human, { pose, height, yaw, floorY }) {
   const sat = plan.duration, there = sat + (to ? ON : 0);
   return { sat, hips: hipsOf(human), duration: there + REST,
     // Hands are on the clothes from now on.
-    * fallen() {
+    * fallen(dressed) {
       falls = false;
       if (!to) return;
-      yield* laying(() => down(sat));
+      yield* laying(() => dressed(() => down(sat)));
       from = jointsOf(human);
     },
     pose(t) {
@@ -118,7 +120,14 @@ function* making(human, options = {}) {
     // Nothing else folds what the nets carry. A short coat or top right over a skirt is
     // laid on the lap as ever, and then on the net.
     const netted = layers.netted = cloth.nets.length > 0 && !cloth.laps;
-    yield* way.fallen();
+    // Until a net is laid its cloth stands round the figure as it is cut. Hands on the way
+    // to the lap feel for what is below, as thick as the nets are.
+    const feels = netted && { ...worn, feel: () => cloth.lap.feel(lapReach) };
+    function dressed(run) {
+      if (feels) drapes.set(skeleton, feels);
+      try { return run(); } finally { drapes.set(skeleton, worn); }
+    }
+    yield* way.fallen(dressed);
     let disposed = false;
     function sample(seconds) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
@@ -126,7 +135,7 @@ function* making(human, options = {}) {
       cloth.undo();
       // Until the next pose.
       layers.netted = netted;
-      way.pose(t);
+      dressed(() => way.pose(t));
       human.root.updateMatrixWorld(true);
       worn.lay();
       worn.sleeves();

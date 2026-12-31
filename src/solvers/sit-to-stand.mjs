@@ -339,7 +339,7 @@ function moment(skeleton, rig, plan, t, { felt, note } = {}) {
   // Whoever looks for missing folds comes again once the lap has them.
   const laid = feels(skeleton);
   let surface;
-  const clothes = () => surface ??= clothedBody(skeleton, level);
+  const clothes = () => surface ??= drapes.get(skeleton)?.feel?.() ?? clothedBody(skeleton, level);
   for (const side of sides) hands[side] = laid ? supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt: felt?.[side], note: note?.[side] })
     : { position: at(rig[side].hand.b), contact: null, gap: null };
   return { motion, body, hands, laid };
