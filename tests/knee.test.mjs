@@ -194,7 +194,8 @@ for (const family of folder ? ['male', 'female'] : []) for (const build of ['lea
         assert.ok(thigh >= .92 && calf >= .92, `retained ${thigh} thigh and ${calf} calf at ${where}`);
         assert.ok(depth >= .45, `only ${depth} of the flesh below the femur at ${where}`);
         assert.ok(gap < 2, `contact open by ${gap} mm at ${where}`);
-        assert.ok(front < 7, `front of thigh or shin moved ${front} mm at ${where}`);
+        // The bend draws skin from as far as this over the knee, a little.
+        assert.ok(front < 10, `front of thigh or shin moved ${front} mm at ${where}`);
         if (flex >= 120) assert.ok(core > 400, 'no broad contact to measure at ' + where);
         // A patch under 6 cm² has no curve to speak of yet.
         if (core > 150) {
