@@ -28,7 +28,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
   const rotations = new Float32Array(count * joints.length * 4), translations = new Float32Array(count * joints.length * 3), weights = {};
   const loose = rig.parts.map((part, i) => ({ part, mesh: origin.meshes[i] })).filter(({ part }) => part.joint !== undefined), offsets = loose.map(() => []);
   const rest = worldPose(joints, rig.pose), seats = loose.map(({ part, mesh }) => rest[part.joint].clone().invert().multiply(origin.places.get(mesh)));
-  const settled = [], legs = rig.parts.map(part => atKnees(rig, part));
+  const settled = [], legs = rig.parts.map((part, i) => skinToFollow(rig, part, origin.meshes[i]));
 
   motion.begin?.();
   for (const [f, t] of times.entries()) {
@@ -71,7 +71,10 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
       else if (x > at && x < after) curve[f] = Math.max(curve[f], (after - x) / (after - at));
       else if (x < at && x > before) curve[f] = Math.max(curve[f], (x - before) / (at - before));
     }
-    for (const [part, delta] of settled[at]) part.morphs.push({ name: target, position: Float32Array.from(delta, v => v * step), normal: null, corrective: true });
+    for (const [part, delta] of settled[at]) {
+      const light = settled[at].normals.get(part) ?? null;
+      part.morphs.push({ name: target, position: Float32Array.from(delta, v => v * step), normal: light && Float32Array.from(light, v => v * fine), corrective: true });
+    }
     rig.weights[target] = 0;
   });
   for (const [target, values] of Object.entries(weights)) if (values.every(v => v === values[0]) && values[0] === (rig.weights[target] ?? 0)) delete weights[target];
@@ -82,22 +85,30 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
 // Clothes settle by moving their vertices in the bind pose. The difference to
 // the rig is what the joints alone leave out, in steps small enough to forget.
 const step = 2e-5;
-// Skin with a face changes for its expressions too, so only what lies near a knee counts there.
-function atKnees({ joints, scale }, part) {
-  if (part.morphs.every(m => m.corrective)) return;
-  const knees = joints.filter(({ name }) => /^calf_[lr]$/.test(name)).map(({ bind }) => new Vector3().setFromMatrixPosition(new Matrix4().fromArray(bind))), p = new Vector3();
-  return Uint8Array.from({ length: part.position.length / 3 }, (_, i) => +knees.some(knee => p.fromArray(part.position, 3 * i).distanceTo(knee) < .3 * scale));
+// Which points of a skin count, null for clothes. A skin with a face changes for its
+// expressions too, so there only what lies near a knee does.
+function skinToFollow({ joints, scale }, part, mesh) {
+  if (mesh.material.name !== 'Human_skin') return null;
+  const all = part.morphs.every(m => m.corrective), p = new Vector3();
+  const knees = joints.filter(({ name }) => /^calf_[lr]$/.test(name)).map(({ bind }) => new Vector3().setFromMatrixPosition(new Matrix4().fromArray(bind)));
+  return Uint8Array.from({ length: part.position.length / 3 }, (_, i) => +(all || knees.some(knee => p.fromArray(part.position, 3 * i).distanceTo(knee) < .3 * scale)));
 }
-function settle(rig, { meshes, toBind }, legs) {
+// The light of folded skin goes along in `normals`. That of clothes stays as it was cut.
+const fine = 6.2e-5;
+function settle(rig, { meshes, toBind }, skins) {
   const out = new Map();
+  out.normals = new Map();
   for (const [i, part] of rig.parts.entries()) {
-    const near = legs[i];
-    if (near && !near.includes(1)) continue;
-    const now = placed(meshes[i], 'position', toBind[i]);
-    if (now.length !== part.position.length) continue;
-    let most = 0;
-    for (let k = 0; k < now.length; k++) most = Math.max(most, Math.abs(now[k] = !near || near[Math.floor(k / 3)] ? now[k] - part.position[k] : 0));
-    if (most > 5e-4) out.set(part, Int16Array.from(now, v => Math.round(Math.max(-.65, Math.min(.65, v)) / step)));
+    const skin = skins[i];
+    if (!skin && part.morphs.some(m => !m.corrective)) continue;
+    const change = (key, from) => {
+      const now = placed(meshes[i], key, toBind[i]);
+      return now.length === from.length ? now.map((v, k) => !skin || skin[Math.floor(k / 3)] ? v - from[k] : 0) : null;
+    };
+    const moved = change('position', part.position);
+    if (!moved?.some(v => Math.abs(v) > 5e-4)) continue;
+    out.set(part, Int16Array.from(moved, v => Math.round(Math.max(-.65, Math.min(.65, v)) / step)));
+    if (skin) out.normals.set(part, Int16Array.from(change('normal', part.normal), v => Math.round(Math.max(-2, Math.min(2, v)) / fine)));
   }
   return out;
 }
