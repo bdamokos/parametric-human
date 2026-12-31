@@ -67,6 +67,21 @@ test('while a leg swings the weight is over the other foot, which stays where it
   }
 });
 
+// Fails when a leg spins about itself as the knee passes in line with the foot and the hip.
+// A skirt over it is then torn round with it.
+test('no leg turns further than ten degrees in a sixtieth of a second', () => {
+  for (const off of [false, true]) for (const stepThrough of [false, true]) {
+    const ride = rideOf(stand, { stepThrough }), plan = planBikeMount({ ride, off }), last = {};
+    for (let t = 0; t <= plan.duration; t += 1 / 60) {
+      evaluateBikeMount(skeleton, plan, t); stand.root.updateMatrixWorld(true);
+      for (const name of ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r']) {
+        const now = stand.bones[name].getWorldQuaternion(new Quaternion()), turn = last[name] ? now.angleTo(last[name]) / degree : 0; last[name] = now;
+        assert.ok(turn < 10, `${name} turns ${turn.toFixed(0)} degrees at ${t.toFixed(2)} s ${off ? 'off' : 'on'}`);
+      }
+    }
+  }
+});
+
 // Fails when the leg takes another way, or the bicycle stands upright beside somebody
 // who has to lift it.
 test('the leg goes over the rear wheel behind the saddle, or ahead of it through a low frame', () => {

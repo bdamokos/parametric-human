@@ -90,10 +90,16 @@ function tabulate(length, step, f) {
   return { d, list: Array.from({ length: n + 1 }, (_, i) => f(i * d)) };
 }
 
+function rolledTo({ ride, k, duration, way, place, bar }, seconds) {
+  const s = way(clamp(seconds, 0, duration)), { position, yaw } = place(s), heading = face(yaw), steer = barAngle(ride.joints, bar(s)), roll = -k * BESIDE.lean * degree;
+  return { s, position, yaw, heading, steer, roll, cycle: bicycleAt(ride, { position, heading, roll, steer }) };
+}
+// Where the bicycle is, without a pose.
+export const pushedAt = (plan, seconds) => rolledTo(plan, seconds).cycle;
+
 export function evaluateBikeWalk(skeleton, plan, seconds) {
   checkTime(skeleton, plan, seconds);
-  const { ride, rig, k, L, last, side } = plan, t = clamp(seconds, 0, plan.duration), body = evaluateLocomotionPose(skeleton, plan.walk, t), s = plan.way(t), { position, yaw } = plan.place(s), heading = face(yaw);
-  const steer = barAngle(ride.joints, plan.bar(s)), roll = -k * BESIDE.lean * degree, cycle = bicycleAt(ride, { position, heading, roll, steer });
+  const { ride, rig, k, L, last, side } = plan, t = clamp(seconds, 0, plan.duration), body = evaluateLocomotionPose(skeleton, plan.walk, t), { s, position, yaw, heading, steer, roll, cycle } = rolledTo(plan, t);
   const { b, q } = rig.pelvis, turn = b.getWorldQuaternion(new Quaternion()).multiply(q.clone().invert());
   const center = b.getWorldPosition(v()).add(rig.left.offset.clone().lerp(rig.right.offset, .5).applyQuaternion(turn));
   // The shoulders stay beside the bicycle while the hips sway from foot to foot.

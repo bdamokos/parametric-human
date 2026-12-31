@@ -118,8 +118,8 @@ function* making(human, options = {}) {
     } else way = yield* sitDown(human, { pose, height, yaw, floorY, pulls: solids.some(({ comes }) => comes) });
     const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
     const { duration } = way, box = boxed ? { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG } : null;
-    const all = back ? [...solids, backOf({ x, z, yaw, floorY, height, wide, deep, back })] : solids, { list, parts, at: placed } = solidsIn(all, where, way.arrived);
-    const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, at: placed && (t => placed(up ? t : duration - t)) });
+    const all = back ? [...solids, backOf({ x, z, yaw, floorY, height, wide, deep, back })] : solids, { list, parts, rides, at: placed } = solidsIn(all, where, way.arrived);
+    const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, rides, quick: rides >= 0, at: placed && (t => placed(up ? t : duration - t)) });
     yield;
     // The nets go through a movement from standing on. One that ends there comes last.
     yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
@@ -141,13 +141,13 @@ function* making(human, options = {}) {
       cloth.undo();
       // Until the next pose.
       layers.netted = netted;
-      dressed(() => way.pose(t));
+      const frame = dressed(() => way.pose(t));
       human.root.updateMatrixWorld(true);
       worn.lay();
       worn.sleeves();
       if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
       human.root.updateMatrixWorld(true);
-      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat };
+      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat, ...motion && { frame } };
     }
     return { duration, sat: way.sat, seat: { x, z, wide, deep, height, thick, yaw }, sample, pose: () => sample(up ? 0 : duration),
       dispose() {

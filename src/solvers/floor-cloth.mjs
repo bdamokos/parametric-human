@@ -44,13 +44,14 @@ export function* laying(run) {
 }
 
 // `seat` is what the cloth rests on as well: { seat, list, parts } for solidsOf, and `at`,
-// where its parts are at a moment.
+// where its parts are at a moment. On the way of a `quick` one legs swing.
 export function createFloorCloth(human, floorY, seat = null) {
   const { skeleton } = human, state = motionStates.get(human), worn = wornLevels.get(skeleton), panels = worn ? motionPanels(human).filter(({ mesh }) => mesh.isSkinnedMesh) : [], bone = name => skeleton.getBoneByName(name);
   const skirted = panels.some(({ kind }) => kind === 'skirt'), dressed = skirted || panels.some(({ kind }) => kind === 'tails');
   // What nets lie on: the skin and the shoes, and trousers. Between two moments and
   // under the hands they have to lie on what is drawn.
   const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && solidsOf(seat), body = dressed ? limbs(human, flesh, false, box) : null, drawn = dressed ? limbs(human, flesh, true, box) : null;
+  if (box) box.quick = Boolean(seat.quick);
   const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed && !(seat && !nets.length) ? worn.quietly(() => createShortTails(human, drawn, skinOf, seat && skirt)) : null;
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
   let kept = [], shots = [], long = 0;
@@ -90,6 +91,33 @@ export function createFloorCloth(human, floorY, seat = null) {
     long = duration;
     const way = yield* track(pose, duration, down, rest);
     shots = (yield* netCrew.ask({ body: { ...body.data(), seat: seat && { ...seat, at: undefined } }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
+    if (seat?.quick) yield* cleared(pose);
+  }
+  // Legs that swing go through the cloth between two looks at it. It is laid on them as they
+  // are drawn once for every snapshot, so that all of that is as smooth as the way there.
+  function* cleared(pose) {
+    const level = state?.level() ?? 0;
+    for (const [i, shot] of shots.entries()) {
+      const t = i / (shots.length - 1) * long;
+      pose(t);
+      worn.quietly(() => {
+        if (seat.at) box.put(seat.at(t));
+        spread([shot, shot, 0]);
+        drawn.begin();
+        const { c, s } = frame();
+        nets.forEach((net, k) => {
+          const { nodes, count } = net, from = nodes.slice(), to = shot[k];
+          net.settle(drawn);
+          net.posed.fit(nodes, 4);
+          net.clear(drawn, level);
+          for (let n = 0; n < 4 * count; n += 4) {
+            const x = nodes[n] - from[n], z = nodes[n + 2] - from[n + 2];
+            to[n] += c * x + s * z; to[n + 1] += nodes[n + 1] - from[n + 1]; to[n + 2] += c * z - s * x;
+          }
+        });
+      });
+      yield;
+    }
   }
   // Points along the bones of both hands, which push down what lies over a lap.
   const joints = seat ? ['l', 'r'].flatMap(s => [...[.4, .7].map(u => ['lowerarm_', 'hand_', u]), ['hand_', 'middle_01_', 0], ['hand_', 'middle_01_', .5], ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(f => [[f + '_01_', f + '_02_', 0], [f + '_02_', f + '_03_', 0], [f + '_02_', f + '_03_', 1], [f + '_02_', f + '_03_', 1.8]])].map(([a, b, u]) => [bone(a + s), bone(b + s), u])).filter(([a, b]) => a && b) : [];
@@ -258,6 +286,10 @@ export function createFloorCloth(human, floorY, seat = null) {
       if (nets.length && shots.length) {
         const moment = between(at), [a, b] = moment;
         spread(moment);
+        if (seat?.quick) {
+          const last = shots.length - 1, now = at * last, i = Math.min(last - 1, Math.floor(now));
+          nets.forEach((net, k) => net.hasten([-1, 0, 1, 2].map(n => shots[Math.min(last, Math.max(0, i + n))][k]), now - i, long / last));
+        }
         for (const net of nets) {
           net.settle(drawn);
           net.posed.fit(net.nodes, 4);
