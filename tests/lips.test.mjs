@@ -1,4 +1,5 @@
-// The light on lips, tongue and back teeth.
+// How the mouth looks from the front: the outline of rounded lips on the drawn
+// triangles, and the light on lips, tongue and back teeth.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,13 +8,76 @@ import { ShaderChunk } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
+import { planSpeech, sampleViseme } from 'parametric-human/solvers';
+import { body, surface } from './support/mouth.mjs';
 import { compile } from './support/shader-budget.mjs';
 
-const folder = process.env.HUMAN_BASES;
+const folder = process.env.HUMAN_BASES, STEP = .25;
 const without = name => !folder ? 'Set HUMAN_BASES' : !existsSync(join(folder, name + '.glb')) && 'no ' + name + '.glb';
-const { abs, hypot, max, min } = Math;
+const { abs, atan2, hypot, max, min, PI } = Math;
+
+/** The opening as rows of [x, edge of the lower lip, edge of the upper lip], in mm. */
+function outline(human) {
+  const mesh = body(human), { uv1 } = mesh.geometry.attributes, side = i => .5 - uv1.getY(i), far = i => abs(60 * (hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) - 1)), rows = new Map();
+  for (const [k, lip] of [i => side(i) < .004, i => side(i) > -.004].entries()) for (const face of surface(mesh, i => far(i) < 14 && lip(i)).faces) {
+    for (let e = 0; e < 3; e++) {
+      const [a, b] = [face[e], face[(e + 1) % 3]].map(p => [1000 * p.x, 1000 * p.y]).sort((p, q) => p[0] - q[0]);
+      for (let n = Math.ceil(a[0] / STEP); n * STEP <= b[0]; n++) {
+        if (a[0] === b[0]) break;
+        const y = a[1] + (n * STEP - a[0]) / (b[0] - a[0]) * (b[1] - a[1]), row = rows.get(n) ?? [n * STEP, -Infinity, Infinity];
+        row[k + 1] = k ? min(row[2], y) : max(row[1], y);
+        rows.set(n, row);
+      }
+    }
+  }
+  return [...rows.values()].filter(row => row.every(Number.isFinite)).sort((a, b) => a[0] - b[0]);
+}
+
+/** How far in mm the corners of the mouth are from the middle. */
+function cornerOf(mesh) {
+  const { uv1 } = mesh.geometry.attributes, line = surface(mesh, i => abs(60 * (hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) - 1)) < 1.5);
+  return max(...line.faces.flat().map(p => abs(1000 * p.x)));
+}
+
+/** Width and height of the opening in mm, and by how many degrees the lower lip turns at most within 2 mm. */
+function measure(human) {
+  // Beside the corners the skin of the cheek has two edges as well. The opening goes on from the middle.
+  const rows = outline(human), gap = ([, low, up]) => up - low > .4, middle = rows.findIndex(([x]) => x >= 0), shut = rows.findIndex((row, i) => i > middle && !gap(row));
+  const open = rows.slice(rows.findLastIndex((row, i) => i < middle && !gap(row)) + 1, shut < 0 ? undefined : shut), edge = open.slice(8, -8), slope = (a, b) => atan2(b[1] - a[1], b[0] - a[0]) * 180 / PI;
+  let turn = 0;
+  for (let i = 4; i < edge.length - 4; i++) turn = max(turn, abs(slope(edge[i], edge[i + 4]) - slope(edge[i - 4], edge[i])));
+  // By how much the line of the closed lips climbs again on its way from the opening to a corner.
+  let wave = 0;
+  const corner = cornerOf(body(human));
+  for (const way of [-1, 1]) {
+    const beside = rows.filter(([x]) => abs(x) < corner && (way < 0 ? x < open[0][0] : x > open.at(-1)[0])).sort((a, b) => way * (a[0] - b[0]));
+    let least = Infinity;
+    for (const [, , up] of beside) {
+      least = min(least, up);
+      wave = max(wave, up - least);
+    }
+  }
+  return { wide: open.length * STEP, tall: max(0, ...open.map(([, low, up]) => up - low)), turn, wave };
+}
+
+const at = (list, t) => sampleViseme(planSpeech(list, { effort: 'normal' }), t), long = phoneme => at([{ phoneme, start: 0, end: 1 }], .5);
+const we = at([{ phoneme: 'ə', start: 0, end: .1 }, { phoneme: 'w', start: .1, end: .19 }, { phoneme: 'ˈiː', start: .19, end: .35 }], .14);
 
 for (const variant of ['female', 'male']) {
+  test(variant + ' lips round to an oval without a corner in the lower lip', { skip: without(variant + '_base') }, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'preview', wardrobe: [], hair: null });
+    if (!human.meta.mouth.rounded) return t.skip('a body without finer lips');
+    const of = pose => (human.setPose(pose), measure(human)), open = of(long('ɑː'));
+    // Seen from across a table these are holes, not slits: hardly more than twice as wide as high.
+    for (const [name, pose] of [['oo', long('uː')], ['w', we], ['o', long('oː')], ['or', long('ɔː')]]) {
+      const m = of(pose), says = name + ' ' + JSON.stringify(m);
+      assert.ok(m.tall > 4 && m.wide > 1.2 * m.tall && m.wide < 2.4 * m.tall && m.wide < .7 * open.wide, says);
+      assert.ok(m.turn < 28, 'a corner in the lower lip: ' + says);
+      if (name !== 'or') assert.ok(m.wave < .85, 'the shut lips beside the hole climb again: ' + says);
+    }
+    human.dispose();
+  });
+
   test(variant + ' tongue and lips blur a shadow, and back teeth are no yellower than the cheeks beside them', { skip: without(variant + '_base') }, async () => {
     const human = assembleHuman(await loadHuman(join(folder, variant + '_base.glb')), { level: 'live', wardrobe: [], hair: null });
     const text = name => compile(human.lod[0].find(({ material }) => material.name === name).material).fragmentShader;

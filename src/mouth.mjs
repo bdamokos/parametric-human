@@ -75,7 +75,7 @@ export function* createMouth(figure) {
       releaseShared(geometry, source);
     });
     yield;
-    const lips = yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered);
+    const lips = yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered, info.rounded);
     levels.push(lips);
     throats.push(createThroat(mesh, positions, joints, meta.family, k));
     const cheek = figure.form.laughFolds ? yield* fitCheek(lips, frame, eyeL, eyeR) : null;

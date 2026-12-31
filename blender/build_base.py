@@ -94,7 +94,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     smile.lift(ctx.source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     # From here on `source` is the plain body for joints and weights, and `ctx.source` the one that is drawn.
     finer.refine(ctx, patches)
-    turns = whole.draw(ctx.source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale)
+    turns = whole.draw(ctx.source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, patches=patches)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)
@@ -166,7 +166,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         statureOffsets={name: round(float(top(ctx.rest+d)-top(ctx.rest)), 6) for name, d in ctx.identity.items()},
         eyes=dict(radius=round(float(ctx.eyes['l'][1]), 7), irisAngle=lids.IRIS, cornea=round(lids.CORNEA*lids.RADIUS, 7), **{s: to_gltf(ctx.eyes[s][0]) for s in 'lr'}),
         landmarks=landmarks(ctx),
-        mouth=oral.metadata(ctx),
+        mouth={**oral.metadata(ctx), **({'rounded': True} if 'lips' in patches else {})},
         sockets=dict(head=export.socket(ctx.armature, 'head')))
     hook('metadata', meta)
     with tempfile.TemporaryDirectory(dir=out) as folder:
