@@ -38,6 +38,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
   const backSeam = work.tape(thread, 60, { color: seam, thick: .0004, spans: 1 });
   work.lap = pieces.flatMap(({ front, pocket }) => [front, pocket]);
   yield;
+  work.closes = true;
   undo.push(form.enclose(mesh => sleeved(figure, mesh)));
   let drop;
   return function* fit(_, { contact = false } = {}) {
@@ -61,7 +62,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       if (!closed) return way * (lerp(.032, .075 + .03 * stride - .02 * seated, down) - (contact ? .008 : 0));
       return -way * .019 + way * smooth(v, last, last + 40) * (.012 + .05 * stride + .03 * seated);
     };
-    const collarX = .077, tipOf = {};
+    const tipOf = {};
     // The hem runs level round the skirt, however the legs are held.
     let hems = Float32Array.from({ length: columns }, (_, u) => skin.below(u, waist, drop));
     // Sat upon, it ends short of the knees behind.
@@ -71,7 +72,9 @@ export function* coat({ figure, form, work, options, own, undo }) {
     const hem = u => { const w = (u % columns + columns) % columns, i = Math.floor(w); return lerp(hems[i], hems[(i + 1) % columns], w - i); };
     const necks = {};
     for (const { way, s, front, back, lapel, sleeve, cuff, pocket, lines, trims, hem: hemline } of pieces) {
-      const tip = tipOf[s] = form.local(at['upperarm_' + s]), side = way * quarter, x = abs(tip.x);
+      const tip = tipOf[s] = form.local(at['upperarm_' + s]), side = way * quarter, x = way * tip.x;
+      // The neck is off the middle when the trunk leans over one hip.
+      const lean = way * neck.x, collarX = lean + min(.077, .45 * (x - lean));
       // Along the shoulder line, over a distance from the middle.
       const seamAt = d => { let best = 0, gap = 9; for (let v = 0; v < tube.top + 8; v += .5) { const c = form.local(skin.point(side, v, q)); if (abs(abs(c.x) - d) < gap) { gap = abs(abs(c.x) - d); best = v; } } return best; };
       const inner = seamAt(collarX), high = form.local(skin.point(side, inner, q)).clone();
@@ -79,33 +82,42 @@ export function* coat({ figure, form, work, options, own, undo }) {
         const a = t * PI, bow = sin(a);
         return [way * (lerp(x - lerp(.024, .004, up), x + .002, t) - .013 * bow), tip.y - .036 - lerp(.1, .088, up) * cos(a), tip.z * (1 - t) + bow * (behind ? -.074 : .066)];
       });
-      const holeLine = behind => {
-        const list = curve(armhole(behind), 28).map(c => {
-          // Cloth that stands far out here would carry the point outwards, so
-          // aim again until it lies as far to the side as it should.
-          const aim = [...c], x0 = way * c[0];
-          let spot = locate(aim);
-          for (let pass = 0; pass < 6; pass++) {
-            const at = form.local(skin.point(...spot, q)), far = way * at.x - x0;
-            if (far < .002) break;
-            aim[0] -= way * .5 * min(far, .03);
-            aim[1] -= .5 * clamp(at.y - c[1], -.02, .02);
-            spot = locate(aim);
-          }
-          return [onto(side, spot[0]), spot[1]];
-        });
+      // Cloth that stands far out over a shoulder would carry a point outwards, so
+      // aim again until it lies as far to the side as it should.
+      const inward = (c, spare = 0) => {
+        const aim = [...c], x0 = way * c[0] + spare;
+        let spot = locate(aim);
+        for (let pass = 0; pass < 6; pass++) {
+          const at = form.local(skin.point(...spot, q)), far = way * at.x - x0;
+          if (far < .002) break;
+          aim[0] -= way * .5 * min(far, .03);
+          aim[1] -= .5 * clamp(at.y - c[1], -.02, .02);
+          spot = locate(aim);
+        }
+        return [onto(side, spot[0]), spot[1]];
+      };
+      const even = list => {
         for (let pass = 0; pass < 6; pass++) for (let i = 1; i < list.length - 1; i++) for (const k of [0, 1]) list[i][k] = .25 * list[i - 1][k] + .5 * list[i][k] + .25 * list[i + 1][k];
         return list;
       };
+      // Beneath a shoulder that rolls forward the trunk is wider than the cut, and
+      // the aim slides round to the chest. The back stays at the side there, with
+      // the place under the arm that both halves share.
+      const holeLine = behind => even(curve(armhole(behind), 28).map((c, i) => {
+        const [u, v] = locate(c), first = [onto(side, u), v], spot = inward(c), slid = smooth(skin.point(...spot, p).distanceTo(skin.point(...first, q)), .06, .09) * (behind ? 1 : 1 - smooth(i / 27, 0, .25));
+        return spot.map((a, k) => lerp(a, first[k], slid));
+      }));
       yield;
       const holeFront = holeLine(false), holeBack = holeLine(true);
       // The front follows the roll of the lapel from the top button to the neck.
       const start = skin.beside(0, buttonRow, edge(way, buttonRow)), from = form.local(skin.point(start, buttonRow, q));
-      const roll = span(28, t => {
+      // It bows outwards as far as leaves room for the lapel before the armhole,
+      // and keeps to the chest beside a shoulder that rolls forward.
+      const spare = clamp(x - .102 - collarX * 2 / 3, 0, .048) * (1 - smooth(tip.z, .06, .13));
+      const roll = even(span(28, t => {
         if (!t) return [start, buttonRow];
-        const [u, v] = locate([lerp(from.x, way * collarX, t), lerp(from.y, high.y, t), lerp(from.z + .02, high.z, t)]);
-        return [onto(side, u), v];
-      });
+        return inward([lerp(from.x, way * collarX, t), lerp(from.y, high.y, t), lerp(from.z + .02, high.z, t)], spare * sin(PI * t ** 1.5));
+      }));
       const nape = span(28, t => {
         const a = t * PI / 2, [u, v] = locate([way * collarX * sin(a), lerp(neck.y + .014, high.y, 1 - cos(a)), lerp(neck.z - .092, high.z, t ** 2)]);
         return [t ? onto(side, u) : way * half, v];

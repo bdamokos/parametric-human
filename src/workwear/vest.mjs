@@ -6,20 +6,21 @@ import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec } from './f
 import { along, curve, place } from './sew.mjs';
 import { zipper } from './notions.mjs';
 
-const { abs, sin, cos, min, PI } = Math;
+const { abs, sin, cos, max, min, PI } = Math;
 const quarter = columns / 4, half = columns / 2;
 
 // The edges of one half of the vest, on the side `way`, as places on the tube.
 function outline(form, cloth, way) {
   const { body } = form, s = way > 0 ? 'l' : 'r', tip = form.local(form.at['upperarm_' + s]), out = [0, 0, 0], p = vec();
   const locate = (x, y, z) => { form.world(x, y, z, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
-  const x = abs(tip.x), inner = .092, outer = lerp(inner, x, .74);
+  // The neck is off the middle when the trunk leans over one hip.
+  const x = way * tip.x, inner = .092 + way * form.neck.x, outer = lerp(inner, x, .74);
   const overhead = smooth(p.subVectors(form.at['lowerarm_' + s], form.at['upperarm_' + s]).normalize().dot(body.up), .1, .7);
   // Armhole: an oval round the joint, from under the arm to the shoulder seam.
-  const armhole = back => curve(Array.from({ length: 9 }, (_, i) => {
+  const halves = [false, true].map(back => curve(Array.from({ length: 9 }, (_, i) => {
     const a = i / 8 * PI, z = sin(a) * (back ? -.082 : .074);
     return [way * (lerp(x - .012, outer, smooth(i / 8, .1, .9)) - .012 * sin(a)), tip.y - .052 - .1 * cos(a), tip.z * (1 - i / 8) + z];
-  }), 24).map(([x, y, z]) => {
+  }), 24).map(([x, y, z], i, all) => {
     // A ray to the seam can land well out on a padded sleeve. Walk back
     // over the cloth to the cut width, keeping the armhole on its surface.
     const start = locate(x, y, z);
@@ -29,9 +30,15 @@ function outline(form, cloth, way) {
       if (way * (q.x - x) < .001) break;
       spot = locate(x, q.y, q.z);
     }
-    return spot.map((a, k) => lerp(a, start[k], overhead));
-  });
-  return { locate, armhole, inner };
+    // Where the trunk itself is wider than the cut, as beneath a shoulder that
+    // rolls forward, the walk slides round to the chest or the back. Stay
+    // there, and at the place under the arm that both halves share.
+    const slid = smooth(cloth.point(...spot, p).distanceTo(cloth.point(...start)), .06, .09), low = 1 - smooth(i / (all.length - 1), 0, .25);
+    return spot.map((a, k) => lerp(a, start[k], max(overhead, slid, low)));
+  }));
+  // From there they only climb, or the cloth would fold over.
+  for (const edge of halves) for (let i = edge.length - 2; i > 0; i--) edge[i][1] = max(edge[i][1], edge[i + 1][1]);
+  return { locate, armhole: back => halves[+back], inner };
 }
 
 export function* vest({ figure, form, work, options, own }) {
@@ -152,6 +159,8 @@ function skinPoint(form, cloth, x) {
     cloth.point(x > 0 ? quarter : 3 * quarter, v, p);
     const q = form.local(p), d = abs(q.x - x);
     if (d < gap) { gap = d; best = q; }
+    // Further down, a leaning trunk may come back in to the same distance.
+    if (abs(q.x) > abs(x)) break;
   }
   return best;
 }
