@@ -24,10 +24,11 @@ export function closingFront(human) {
   const front = fronts.get(human);
   if (!front) throw new RangeError('The figure wears no jacket with both fronts open. Set `open` on one');
   if (made.has(front)) return made.get(front);
-  const { pieces, fall, lay, seam, edge: rim, top, hem } = front, foot = share => hem + (top - hem) * clamp(share - 1), feet = Array.from({ length: STAGES }, (_, k) => hem + (top - hem) * k / (STAGES - 1));
+  const { pieces, open: hung, fall, lay, seam, edge: rim, top, hem } = front, foot = share => hem + (top - hem) * clamp(share - 1), feet = Array.from({ length: STAGES }, (_, k) => hem + (top - hem) * k / (STAGES - 1));
   const stand = ({ array, count }) => ({ count, array: new Float32Array(array.length), getX(i) { return this.array[3 * i]; }, getY(i) { return this.array[3 * i + 1]; }, getZ(i) { return this.array[3 * i + 2]; }, setXYZ(i, x, y, z) { this.array[3 * i] = x; this.array[3 * i + 1] = y; this.array[3 * i + 2] = z; } });
   const placed = net => pieces.map(piece => { const { position, normal } = piece.geometry.attributes, p = stand(position), n = stand(normal); lay(piece, net, p, n); return [p.array, n.array]; });
-  const nets = [null, ...feet].map(fall), open = placed(nets[0]), moves = nets.slice(1).map(net => placed(net).map((pair, k) => pair.map((list, c) => { for (let i = 0; i < list.length; i++) list[i] -= open[k][c][i]; return list; })));
+  // From the throat down, each net sets out from the one above it.
+  const nets = [hung, ...feet.reduceRight((list, y) => [fall(y, list[0]), ...list], [])], open = placed(nets[0]), moves = nets.slice(1).map(net => placed(net).map((pair, k) => pair.map((list, c) => { for (let i = 0; i < list.length; i++) list[i] -= open[k][c][i]; return list; })));
   // What is sewn on, and the slider that sits at the foot of a zip.
   const sewn = pieces.map(({ geometry, closed }) => loosePieces(geometry, closed[0]).filter(({ middle, size }) => size.length() < .045 && Math.abs(middle.x - seam(middle.y).x) < .03));
   const slider = sewn.map(list => list.filter(({ middle, size }) => middle.y < hem + .05 && size.x < .02 && size.y < .03 && Math.abs(middle.x - seam(middle.y).x) < .008));
