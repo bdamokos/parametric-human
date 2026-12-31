@@ -81,8 +81,8 @@ function late(own, far, much) {
 
 // `floor(point)` gives { deep, normal }, how far a point is inside of the floor and the way out, `pairs` are [{ a, b, from, to, radius }], limbs that don't pass through each other:
 // each a line from `from[k]` to `to[k]` in the body, and how far the two lines stay apart.
-// `guides` are [{ body, p, q, v, w, firm }]: a body that follows a movement that is given, its place, turn and speeds, comes back to it by the share `firm` a second when something held it up.
-export function createBodies({ bodies, joints, pairs = [], floor, guides = [], gravity = 9.81, rub = .6 }) {
+// `guides` are [{ body, p, q, v, w, firm }]: a body that follows a movement that is given, its place, turn and speeds, comes back to it by the share `firm` a second when something held it up. No part is faster than `most`.
+export function createBodies({ bodies, joints, pairs = [], floor, guides = [], gravity = 9.81, rub = .6, most = MOST }) {
   const touched = [];
   function step(h) {
     touched.length = 0;
@@ -125,7 +125,7 @@ export function createBodies({ bodies, joints, pairs = [], floor, guides = [], g
       b.v = add(b.p, b.was[0], -1).map(x => x / h);
       b.w = angles(times(b.q, inverse(b.was[1]))).map(x => x / h);
       // A small part between two things that press it can't shoot off.
-      const fast = length(b.v) / MOST.goes, spins = length(b.w) / MOST.turns;
+      const fast = length(b.v) / most.goes, spins = length(b.w) / most.turns;
       if (fast > 1) { b.v = b.v.map(x => x / fast); b.p = add(b.was[0], b.v, h); }
       if (spins > 1) { b.w = b.w.map(x => x / spins); b.q = b.was[1]; spin(b, b.w.map(x => x * h)); }
     }

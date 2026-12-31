@@ -20,9 +20,11 @@ const TIMES = { over: 1.4, hands: 1.1, fours: 1.7, step: .95, kneel: .75, push: 
 const HIGH = { lies: .15, tucked: .15 }, WIDE = { knee: .1, hand: .25, foot: .1 };
 // How fast a part that was held up comes back to its way, a second.
 const FIRM = 25;
-// The steepest floor that somebody gets up on.
+// Nothing goes or turns faster than this, in metres and radians a second: an arm that comes free from under the body doesn't shoot out.
+const MOST = { goes: 4, turns: 14 };
 // The mean over so many seconds to each side.
 const EVEN = .045;
+// The steepest floor that somebody gets up on.
 const STEEP = .25;
 const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], ['leg_' + s, ['foot_' + s]]]);
 
@@ -258,7 +260,7 @@ function follow({ list, of, joints, ...rest }, way, { floor }) {
   const smooth = evened(Array.from({ length: way.count + 1 }, (_, n) => way.place(n).map(({ p, q }) => [...p, ...q])), EVEN * HZ);
   const at = n => { const off = 1 - ease((n / HZ - way.settle) / 1); return smooth[n].map(x => ({ p: x.slice(0, 3), q: x.slice(3) })).map(({ p, q }, i) => off ? { p: add(p, start[i].p, off), q: times(slerp([0, 0, 0, 1], start[i].q, off), q) } : { p, q }); };
   for (const b of list) { b.v = [0, 0, 0]; b.w = [0, 0, 0]; }
-  const guides = list.map(body => ({ body, firm: FIRM })), world = createBodies({ bodies: list, joints: joints.map(({ goal, strong, firm, damp, ...j }) => j), pairs: pairsOf({ of, ...rest }), floor, guides, gravity: 0, rub: RUB.cloth }), frames = [], h = 1 / HZ / SUB;
+  const guides = list.map(body => ({ body, firm: FIRM })), world = createBodies({ bodies: list, joints: joints.map(({ goal, strong, firm, damp, ...j }) => j), pairs: pairsOf({ of, ...rest }), floor, guides, gravity: 0, rub: RUB.cloth, most: MOST }), frames = [], h = 1 / HZ / SUB;
   let now = at(0);
   for (let n = 0; n < way.count; n++) {
     frames.push(list.map(({ p, q }) => [...p, ...q]));
