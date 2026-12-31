@@ -63,7 +63,7 @@ export const LETTERS = {
   F: { angles: merge(four(finger(56, 50, 24, 4), finger(4, 6, 3, 2), finger(0, 4, 2, -9), finger(-2, 4, 2, -21)),
     { thumb: { abduct: 20, flex: 14, roll: 70, mcp: 14, ip: 16 } }), contacts: [{ a: 'thumb.ball', b: 'index.ball' }] },
   O: { angles: merge(four(finger(46, 48, 28, 0), finger(50, 48, 28, 0), finger(42, 46, 26, 0), finger(34, 44, 26, 4)), cupped(5, 14),
-    { thumb: { abduct: 20, flex: 14, roll: 68, mcp: 16, ip: 22 } }), contacts: [{ a: 'thumb.ball', b: 'index.ball', slide: .4, face: .4 }, { a: 'thumb.ball', b: 'middle.ball', slide: .4, face: .4 }],
+    { thumb: { abduct: 20, flex: 14, roll: 68, mcp: 16, ip: 22 } }), contacts: [{ a: 'thumb.ball', b: 'index.ball', slide: .4, face: .4 }, { a: 'thumb.ball', b: 'middle.ball', slide: .4, face: .5 }],
     lie: [{ a: 'ring.distal.radial', b: 'middle.distal.ulnar', slide: .35, face: 0, weight: .2 }, { a: 'pinky.distal.radial', b: 'ring.distal.ulnar', slide: .3, face: 0, weight: .2 }] },
   S: clench,
   T: { lead: ['thumb', 'middle', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(74, 70, 36, 8), thumb: { abduct: 8, flex: 16, roll: 14, mcp: 6, ip: 4 } }),
