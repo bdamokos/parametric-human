@@ -408,7 +408,9 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
       fall.gap = gap + (wave ? 3 : 0) + (tier ? 0 : 9 * random());
       if (tier) fall.hem -= 8;
       locks.push({ ...sized(lower, side), tucked: tied && !tier && j > 0 && j < count - 1, facing: tied && !tier && (j === 0 || j === count - 1) ? side : 0,
-        spread: tied && !tier ? .8 : .25, key: (tier ? 'under' : rank < 4.7 ? 'front' : 'mid') + Math.round(1.4 * s),
+        spread: tied && !tier ? .8 : .25, // A guide is the middle of its locks. One between locks in front of the
+        // shoulder and locks behind it would run through the body.
+        key: (rank < 4.7 ? tier ? 'ear' : 'front' : tier ? 'under' : 'mid') + Math.round(1.4 * s),
         // Each layer lies clear of the one above it on the back of the head.
         spec: { root, end, arch: .08 * sweep, lifts: [(tied ? 5.4 : 4.5) - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
     }
