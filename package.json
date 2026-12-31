@@ -278,7 +278,7 @@
     "meshoptimizer": "1.3.0",
     "sharp": "0.35.6",
     "three": "0.187.0",
-    "three-188": "npm:three@0.188.0",
+    "three-next": "npm:three@0.188.0",
     "webpack": "5.114.4"
   },
   "dependencies": {

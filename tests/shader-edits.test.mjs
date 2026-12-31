@@ -97,7 +97,7 @@ const again = async (hook, ...words) => {
 };
 const skip = (process.env.HUMAN_AGAIN || REVISION !== '187') && 'this run has other files, or release ' + REVISION;
 
-test('all of this holds with release 188 of three.js too', { skip }, () => again('three-188'));
+test('all of this holds with the newest release of three.js too', { skip }, () => again('three-next'));
 
 // `scripts/pack.mjs` takes the comments out of the shaders. An edit that looks for one would then find nothing.
 test('the shaders of the packed library still find their lines', { skip }, () => again('lean', '--test-name-pattern=^every change'));

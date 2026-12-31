@@ -36,9 +36,9 @@ function places() {
 
 if (process.argv.includes('places')) process.stdout.write(JSON.stringify(places()));
 else {
-  test('arms, clothes and hair take the same place with releases 187 and 188', { skip: REVISION !== '187' && 'this run has release ' + REVISION }, async () => {
+  test('arms, clothes and hair take the same place with the oldest and the newest release', { skip: REVISION !== '187' && 'this run has release ' + REVISION }, async () => {
     const { NODE_TEST_CONTEXT, NODE_OPTIONS, ...env } = process.env;
-    const { stdout } = await promisify(execFile)(process.execPath, ['--import', new URL('./support/three-188.mjs', import.meta.url).href, fileURLToPath(import.meta.url), 'places'], { env, maxBuffer: 1e8 });
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', new URL('./support/three-next.mjs', import.meta.url).href, fileURLToPath(import.meta.url), 'places'], { env, maxBuffer: 1e8 });
     const other = JSON.parse(stdout), moved = [];
     for (const [name, at] of Object.entries(places())) {
       const most = Math.max(...at.map((x, i) => Math.abs(x - other[name][i])));

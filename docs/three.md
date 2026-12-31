@@ -17,14 +17,14 @@ The shader for hair does not fit, it has no #include <lights_fragment_begin>
 This page uses three.js r190. This version of parametric-human needs r187 or r188.
 ```
 
-[A weekly check](../.github/workflows/three.yml) runs `tests/shader-edits.test.mjs` with the newest release. To try one yourself:
+[A weekly check](../.github/workflows/three.yml) tries the newest release. To try one yourself:
 
 ```sh
-npm install --no-save --force three@0.189.0
-node --test tests/shader-edits.test.mjs
+npm install --no-save three-next@npm:three@0.189.0
+node --test tests/shader-edits.test.mjs tests/three-releases.test.mjs
 ```
 
-The test also finds names that the release no longer has, which would stop the shader on the graphics card.
+The first test also finds names that the release no longer has, which would stop the shader on the graphics card. The second compares where arms, clothes and moving hair lie with release 187.
 
 ## Light in release 188
 
@@ -36,4 +36,4 @@ Figures need `WebGLRenderer`. `WebGPURenderer` leaves their shaders out, also wh
 
 ## Shaders of your own
 
-A [plugin](../CONTRACT.md#plugins) that changes a shader in `onBeforeCompile` meets the same releases. `String.replace` says nothing when its line is gone, so look for the line first and throw if it is missing. In release 188, `iblIrradiance` is gone, `RE_IndirectSpecular` takes one value less, and light from the surroundings is part of `irradiance` after `lights_fragment_maps`.
+A [plugin](../CONTRACT.md#plugins) that changes a shader in `onBeforeCompile` meets the same releases. `String.replace` says nothing when its line is gone, so look for the line first and throw if it is missing. In release 188, `iblIrradiance` is gone, `RE_IndirectSpecular` takes one value less, and light from the surroundings is part of `irradiance` after `lights_fragment_maps`. `Mesh.prototype.getVertexPosition` called on a skinned mesh now returns the posed point.
