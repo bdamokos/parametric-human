@@ -5,6 +5,7 @@ import { shaftRoll } from '../shared/arm-shaft.mjs';
 import { armTest, castWrists } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
 import { worldPoint, Z } from '../math.mjs';
+import { between } from '../shared/strongest.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const { sin, cos, hypot, PI, max, min } = Math;
@@ -224,14 +225,6 @@ function breaks(long, split, slack) {
   };
 }
 
-function blendSkin(from, to, t) {
-  const weights = new Map(from.map(([id, w]) => [id, w * (1 - t)]));
-  for (const [id, w] of to) weights.set(id, (weights.get(id) ?? 0) + w * t);
-  const top = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const total = top.reduce((sum, [, w]) => sum + w, 0);
-  return top.map(([id, w]) => [id, w / total]);
-}
-
 export function sleevePattern({ figure, options, body, side, spec, level, simple, rim, vertex, indices }) {
   const { long, sleeve = .74, ease = .010, slot, weave, ribbed } = spec;
   const fine = !simple && !level;
@@ -387,7 +380,7 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
       const strain = smoothstep(z, -.65, .73) * bell((x + .34) / .59);
       p.z += strain * 16 * u * u * v * v * relief * .0070 * drag;
       // In the armpit the turn is spread evenly, or a hanging arm folds the cloth through itself.
-      return vertex(p, blendSkin(a.skin, b.skin, lerp(w, v, smoothstep(-x, -.2, .4))), end - start + u * span);
+      return vertex(p, between(a.skin, b.skin, lerp(w, v, smoothstep(-x, -.2, .4))), end - start + u * span);
     });
   }
   function sew(t, turn) {

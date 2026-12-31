@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
 import { finish, incomplete, poseGrid } from '../shared/pose-grid.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
 import { foldRelaxation } from './fold-relax.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
@@ -398,10 +399,10 @@ export function limbWeights({ bones }, { position, skinIndex: { array: joints },
         sum.set(roll.whole, (sum.get(roll.whole) ?? 0) + weights[j] * (1 - kept));
       } else if (weights[j]) for (const joint of own) sum.set(joint, (sum.get(joint) ?? 0) + weights[j] / own.length);
     }
-    const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), total = kept.reduce((t, [, w]) => t + w, 0);
+    const kept = strongest(sum);
     for (let j = 0; j < 4; j++) {
       joints[i + j] = kept[j]?.[0] ?? 0;
-      weights[i + j] = (kept[j]?.[1] ?? 0) / total;
+      weights[i + j] = kept[j]?.[1] ?? 0;
     }
   }
 }

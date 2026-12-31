@@ -4,6 +4,7 @@ import { drapeOver } from '../body-fat/apron.mjs';
 import { cutting, clothedPositions, skinBlender } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { isFitted, readCut, shaping } from './cut.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { armTest, has, waist } from './patterns.mjs';
 import { kneesOf, thighTops, uprightSeat } from './pants-seat.mjs';
 
@@ -216,9 +217,6 @@ export function rigBlock(figure, fit) {
         p.addScaledVector(q, shin);
       }
     }
-    const skin = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const total = skin.reduce((sum, [, w]) => sum + w, 0);
-    for (const pair of skin) pair[1] /= total;
-    return { p, skin };
+    return { p, skin: strongest(weights) };
   };
 }

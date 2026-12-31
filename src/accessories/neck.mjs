@@ -10,6 +10,7 @@ import {
 import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
 import { hangs } from './hang.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { closedSurface, fall, swell } from './neck-fall.mjs';
 import { napeContact, trunkContact } from './trunk.mjs';
 import { dressedSurfaces, ink, part, point, section, silver, tau } from './kit.mjs';
@@ -270,9 +271,9 @@ function bench({ id, frame, socket, addMesh, own }, rigid = false) {
   const toMetres = (rigid ? new Matrix4() : frame.clone().invert()).scale(new Vector3(.001, .001, .001)), skins = new Map();
   const four = weights => {
     if (!skins.has(weights)) {
-      const top = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, [, w]) => s + w, 0);
+      const top = strongest(weights);
       while (top.length < 4) top.push([0, 0]);
-      skins.set(weights, [top.map(([bone]) => bone), top.map(([, w]) => w / sum)]);
+      skins.set(weights, [top.map(([bone]) => bone), top.map(([, w]) => w)]);
     }
     return skins.get(weights);
   };

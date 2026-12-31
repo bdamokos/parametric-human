@@ -3,6 +3,7 @@ import { cutting, fittedPositions, nearestSkin, skinBlender } from '../garment.m
 import { isFitted, letOut, shaping } from './cut.mjs';
 import { foundation, jersey } from './foundation.mjs';
 import { ruche } from './maternity.mjs';
+import { between as mix } from '../shared/strongest.mjs';
 import { relaxingJersey } from './cloth-settle.mjs';
 import { armTest } from './patterns.mjs';
 import { sleevePattern } from './sleeve-pattern.mjs';
@@ -38,14 +39,6 @@ function* seams({ figure, options, spec, body, neck, belt, shoulder, dip }, cove
   }
   if (spec.loose && shaping({ options }) < 0) letOut(waist, fittedPositions(body), armTest(figure, body), belt - (spec.raise ?? 0), -(spec.raise ?? 0));
   return { waist, collar, depth };
-}
-
-function mix(a, b, t) {
-  const weights = new Map(a.map(([i, w]) => [i, w * (1 - t)]));
-  for (const [i, w] of b) weights.set(i, (weights.get(i) ?? 0) + w * t);
-  const top = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const sum = top.reduce((total, [, w]) => total + w, 0);
-  return top.map(([i, w]) => [i, w / sum]);
 }
 
 function sample(ring, a) {

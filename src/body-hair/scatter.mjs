@@ -3,6 +3,7 @@
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../shared/random.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { bodyChart } from './chart.mjs';
 
 const { abs, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
@@ -152,13 +153,13 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
         side.crossVectors(n, flow);
         const stray = .34 * swirl(p) + .26 * eddy(p) + .55 * (next() + next() + next() - 1.5) * (hair.stray ?? 1);
         flow.multiplyScalar(Math.cos(stray)).addScaledVector(side, sin(stray));
-        const four = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = four.reduce((all, [, weight]) => all + weight, 0);
+        const four = strongest(mix);
         while (four.length < 4) four.push([0, 0]);
         const lift = (hair.lift ?? .3) * (.55 + .9 * next()), length = .001 * hair.length;
         rows.push({
           root: p.toArray(), normal: n.toArray(), flow: flow.toArray(), lift: min(1, lift * (1 - .92 * cloth)), bend: .7 * (next() + next() - 1) * min(1, 200 * length), length: length * (1 - .35 * cloth), width: .001 * hair.width * wider,
           tone: (hair.tone ?? 1) * (.78 + .44 * next()), white: hair.white ?? 0, curl: hair.curl ?? 0, phase: next(), taper: hair.taper ?? 1,
-          key: first ? next() : 1 + 3 * next(), joints: four.map(([bone]) => bone), weights: four.map(([, weight]) => weight / sum), corners: t, share,
+          key: first ? next() : 1 + 3 * next(), joints: four.map(([bone]) => bone), weights: four.map(([, weight]) => weight), corners: t, share,
         });
       }
     }
