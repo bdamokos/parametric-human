@@ -3,19 +3,17 @@
 // points are in the space of one joint, in metres at the size of the base, so a
 // surface that travels with that joint keeps its numbers.
 import { Matrix4, Vector3 } from 'three';
-
-// Finishes that give under a hand, as accessories name them in their materials.
-const soft = new Set(['fabric', 'knit', 'felt', 'leather']);
-const strap = /^Accessory_(?:backpack|crossbody_bag|messenger_bag|document_bag)_.*strap/;
+import { coverOf } from './own-geometry.mjs';
+import { WORKWEAR, gives, wornAs } from './worn.mjs';
 
 // What a hand meets there. Cloth and skin give, hard things do not, and hair
 // lies flat under the hand. A bag strap gives way until it lies flat.
-export function kindOf({ material: { name = '', userData } }) {
-  if (name === 'Human_skin') return 'skin';
+export function kindOf(mesh) {
+  const { kind } = wornAs(mesh), { name = '' } = mesh.material;
+  if (kind) return kind === 'shoe' ? 'cloth' : kind;
   if (name === 'Human_eyes') return 'hard';
   if (name.startsWith('Human_')) return null;
-  if (strap.test(name)) return 'strap';
-  if (name.startsWith('Garment_') || soft.has(userData?.finish)) return 'cloth';
+  if (gives(mesh.material)) return 'cloth';
   if (/hair|beard/i.test(name) && !name.startsWith('Accessory_')) return 'hair';
   return 'hard';
 }
@@ -152,13 +150,13 @@ const CELL = .01;
 
 // Faces of one mesh near the place, sorted into a grid.
 function region(r, kind, { centre, radius, skip, axes }) {
-  const { points, index, joints, weights, bones, mesh } = r, near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
+  const { points, index, joints, weights, bones, mesh } = r, cover = bones && coverOf(r.geometry), near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
   for (let i = 0; i < r.count; i++) {
     const d = (points[3 * i] - centre.x) ** 2 + (points[3 * i + 1] - centre.y) ** 2 + (points[3 * i + 2] - centre.z) ** 2;
     if (!(d < r2)) continue;
     if (bones) {
       let own = 0;
-      for (let k = 4 * i; k < 4 * i + 4; k++) if (skipped[joints[k]]) own += weights[k];
+      for (let k = 0; k < 4; k++) if (skipped[cover.skinIndex.getComponent(i, k)]) own += cover.skinWeight.getComponent(i, k);
       if (own > .5) continue;
     }
     near[i] = 1;
@@ -479,7 +477,7 @@ export function createSurfaceReader(figure) {
         readPoints(r, into);
         const part = region(r, kind, { centre, radius, skip, axes });
         // Scarves, hats and bags stand off the body, and there is air behind them.
-        if (part) parts.push(Object.assign(part, { loose: kind === 'cloth' && !mesh.material.name.startsWith('Garment_') }));
+        if (part) parts.push(Object.assign(part, { loose: kind === 'cloth' && !(wornAs(mesh).layer < WORKWEAR) }));
       }
       return parts;
     },

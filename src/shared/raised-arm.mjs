@@ -31,6 +31,9 @@ const REACH = .06, CELL = .03, SPREAD = .03, LOOSE = [.006, .02];
 // skin, or they bunch up against the neck. The farther the bare skin of the arm moves
 // beside them, the more they go along: a gap would open at a sleeve that ends there.
 const HANG = .45, BARE = [.015, .045];
+// So far down the arm, in metres from its joint, a sleeve lets go of the shoulder. With both arms
+// overhead its hem lies against the head, where the wide mean would push it in.
+const DOWN = [.10, .15];
 
 /** Hand the targets of the skin on to the clothes over it, in the resting pose. */
 export function* raiseClothes(skin, clothes, own) {
@@ -51,12 +54,14 @@ export function* raiseClothes(skin, clothes, own) {
     cells.get(cell).push(k);
   }
   const here = new Vector3(), part = new Vector3(), off = new Vector3(), before = new Vector3(), after = new Vector3(), turn = new Quaternion();
-  const joint = here.setFromMatrixPosition(skin.skeleton.boneInverses[skin.skeleton.bones.findIndex(bone => bone.name === 'upperarm_l')].clone().invert()).x;
+  const { bones, boneInverses } = skin.skeleton, limb = bones.map(bone => /^(upperarm|lowerarm|hand)/.test(bone.name));
+  const [joint, arm] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert()));
+  arm.sub(joint).normalize();
   let bare = 0;
-  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
-  const along = MathUtils.lerp(HANG, 1, smoothstep(bare, ...BARE));
+  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint.x) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
+  const open = smoothstep(bare, ...BARE), along = MathUtils.lerp(HANG, 1, open);
   for (const mesh of clothes) {
-    const at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length)), shares = new Float32Array(at.length / 3).fill(along);
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length)), shares = new Float32Array(at.length / 3).fill(along);
     let any = false;
     for (let k = 0; k < at.length; k += 3) {
       if (k % 6000 === 5997) yield;
@@ -64,6 +69,8 @@ export function* raiseClothes(skin, clothes, own) {
       const hit = nearest(here.fromArray(at, k), REACH);
       if (!hit) continue;
       const least = hit.point.distanceTo(here), loose = smoothstep(least, ...LOOSE), reach = 1.5 * (least + SPREAD), near = [];
+      const down = smoothstep(off.set(Math.abs(at[k]), at[k + 1], at[k + 2]).sub(joint).dot(arm), ...DOWN);
+      if (down) shares[k / 3] *= 1 - (1 - open) * down * [0, 1, 2, 3].reduce((sum, j) => sum + (limb[skinIndex.getComponent(k / 3, j)] ? skinWeight.getComponent(k / 3, j) : 0), 0);
       // What is worn on the skin itself stays on it.
       if (mesh.userData.soft) shares[k / 3] = MathUtils.lerp(1, along, loose);
       hit.triangle.getBarycoord(hit.point, part);

@@ -1,13 +1,14 @@
-// A baby in an adult's arms: across the chest in the crook of an elbow, or
-// upright against a shoulder. The adult keeps any pose or walk, and only the
-// arms change. Metres, seconds and degrees.
+// A baby in an adult's arms: across the chest in the crook of an elbow, upright
+// against a shoulder or astride a hip. The adult keeps any pose or walk, and
+// only the arms change. Metres, seconds and degrees.
 import { Matrix4, Quaternion } from 'three';
 import { createBodyEnvelope, thickness } from '../shared/body-envelope.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { solveHandChain, solveTwoHandTargets } from '../solvers/hand-ik.mjs';
+import { astride } from './astride.mjs';
 import { V, at, bothSides, checkFigure, checkSeed, checkTime, chestFrame, cloudOf, deg, drift, easeOut, feel, gaps, infantBreath, into, keepPose, letter, limb, looseFists, near as nearTo, nudge, outOf, posed, putDown, snug, surfaceOf, tucked } from './body.mjs';
 
-export const HOLD_STYLES = Object.freeze(['cradle', 'shoulder']);
+export const HOLD_STYLES = Object.freeze(['cradle', 'shoulder', 'hip']);
 const sides = ['left', 'right'], digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // Room between the clothes of both, and between a hand or a sleeve and the baby.
 // Hands that carry press closer, and a head sinks into the sleeve that it lies on.
@@ -162,7 +163,7 @@ const curledUp = (wrapped, k, { splay = 52, rise = 34, pitch = 0, near = 0, far 
 
 // Fits a baby to the arms and the clothes of an adult once, in the pose that
 // the adult stands in. Both figures keep their pose. `side` is the arm that
-// carries the head, or the shoulder that it leans on.
+// carries the head, or the shoulder or hip that has the baby.
 export function planBabyHold(adult, baby, options = {}) {
   checkFigure(adult, false);
   checkFigure(baby, true);
@@ -171,10 +172,11 @@ export function planBabyHold(adult, baby, options = {}) {
   if (!HOLD_STYLES.includes(style)) throw new RangeError('Unknown style ' + style + '. Expected ' + HOLD_STYLES.join(', '));
   if (!sides.includes(side)) throw new RangeError('Unknown side ' + side + '. Expected left, right');
   checkSeed(seed);
+  if (style === 'hip' && baby.outfit === 'swaddle') throw new RangeError('Swaddled legs do not go round a hip. Expected a sleepsuit or a snowsuit');
   adult.root.updateMatrixWorld(true);
   const restore = [keepPose(adult), keepPose(baby)];
   try {
-    return (style === 'cradle' ? cradle : upright)(adult, baby, { style, side, seed });
+    return { cradle, shoulder: upright, hip: astride }[style](adult, baby, { style, side, seed });
   } finally {
     for (const back of restore) back();
   }
@@ -185,8 +187,8 @@ export const clothedPoints = baby => cloudOf(baby, .018, () => true);
 
 // What both holds measure: the adult's body, the joints of the arms in the
 // frame of the chest and the points of the baby as it is posed.
-export function measure(adult, baby, side, joints, points = clothedPoints(baby)) {
-  const body = createBodyEnvelope(adult.skeleton), read = body.read(), chest = chestFrame(adult), k = side === 'left' ? 1 : -1;
+export function measure(adult, baby, side, joints, points = clothedPoints(baby), seat = undefined) {
+  const body = createBodyEnvelope(adult.skeleton), read = body.read(), chest = chestFrame(adult, seat), k = side === 'left' ? 1 : -1;
   if (!body.measured) throw new TypeError('Expected an adult with a surface to hold the baby against');
   const joint = name => into(chest, at(adult.bones[name])), shoulder = { left: joint('upperarm_l'), right: joint('upperarm_r') };
   const long = ['l', 'r'].map(s => [joint('upperarm_' + s).distanceTo(joint('lowerarm_' + s)), joint('lowerarm_' + s).distanceTo(joint('hand_' + s))])[0];
@@ -380,7 +382,7 @@ export function carriedPose(baby, { entry, seed }, t, breath = true) {
 // that a bent back or a turn of the hips takes away.
 export function carryBaby(adult, baby, plan, t, breath) {
   adult.root.updateWorldMatrix(true, true);
-  const chest = chestFrame(adult), body = createBodyEnvelope(adult.skeleton), read = body.read(), out = V(0, 0, 1).applyQuaternion(chest.quaternion);
+  const chest = chestFrame(adult, plan.seat), body = createBodyEnvelope(adult.skeleton), read = body.read(), out = V(0, 0, 1).applyQuaternion(chest.quaternion);
   const position = outOf(chest, plan.place.position), quaternion = chest.quaternion.clone().multiply(plan.place.quaternion).normalize();
   putDown(baby, carriedPose(baby, plan, t, breath), position, quaternion);
   const room = () => Math.min(gaps(body, read, posed(plan.near))[0].gap, cheekGap(plan.cheek ?? []));

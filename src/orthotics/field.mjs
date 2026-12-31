@@ -3,6 +3,7 @@
 // point, so a brace or a mask cut on it lies outside of all it covers. Lengths
 // are in metres, in world space.
 import { Vector3 } from 'three';
+import { isSkin, isWorkwear, wornAs } from '../shared/worn.mjs';
 
 const { abs, atan2, ceil, floor, hypot, max, min, PI } = Math;
 export const tau = 2 * PI;
@@ -11,10 +12,11 @@ export const clamp = (x, a = 0, b = 1) => min(b, max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (x, a = 0, b = 1) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-/** What a mesh is to a field: 'skin', 'top', 'bottom', 'feet', 'outerwear', or null. */
-export function wornAs({ material: { name = '' } }) {
-  if (name === 'Human_skin') return 'skin';
-  return name.startsWith('Garment_') ? name.slice(8).split('_')[0] : null;
+/** What a mesh is to a field: 'skin', 'top', 'bottom', 'feet', 'outerwear', or null. A lab
+ * coat is outerwear, but an apron or a vest goes on over the field. */
+export function slotOf(mesh) {
+  const { slot } = wornAs(mesh);
+  return isSkin(mesh) ? 'skin' : isWorkwear(mesh) && slot !== 'outerwear' ? null : slot;
 }
 
 /**
@@ -22,7 +24,7 @@ export function wornAs({ material: { name = '' } }) {
  * levels of detail. `kind(mesh)` names what a mesh is or gives null. Skin that
  * clothes hide counts as well.
  */
-export function gather(figure, { centre, radius, joints = null, kind = wornAs }) {
+export function gather(figure, { centre, radius, joints = null, kind = slotOf }) {
   const names = figure.skeleton.bones.map(bone => bone.name), wanted = names.map(name => !joints || joints(name)), pieces = [], p = vec();
   for (const mesh of new Set(figure.lod.flat())) {
     const what = kind(mesh);

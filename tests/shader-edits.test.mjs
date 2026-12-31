@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { tokenizer } from 'acorn';
 import { MeshStandardMaterial, REVISION, ShaderLib } from 'three';
 import { assembleHuman, measureDevice } from 'parametric-human';
 import { createPhotoStudio } from 'parametric-human/studio';
@@ -17,9 +18,15 @@ import { unknown } from './support/shader-names.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const source = fileURLToPath(new URL('../src/', import.meta.url)), files = (await readdir(source, { recursive: true })).filter(file => file.endsWith('.mjs'));
-const packed = process.env.HUMAN_AGAIN === 'lean', stages = ['vertexShader', 'fragmentShader'];
+const stages = ['vertexShader', 'fragmentShader'];
 const all = { STANDARD: 1, PHYSICAL: 1, USE_MAP: 1, USE_NORMALMAP: 1, USE_NORMALMAP_TANGENTSPACE: 1, USE_ROUGHNESSMAP: 1, USE_COLOR: 1, USE_CLEARCOAT: 1, USE_SHEEN: 1, USE_ENVMAP: 1, ENVMAP_TYPE_PMREM: 1,
   USE_SHADOWMAP: 1, SHADOWMAP_TYPE_PCF: 1, USE_SKINNING: 1, USE_MORPHTARGETS: 1, NUM_DIR_LIGHTS: 1, NUM_DIR_LIGHT_SHADOWS: 1, NUM_HEMI_LIGHTS: 1 };
+
+// First, while this process holds no figures yet: two sets of them are too much for a small machine.
+test('all of this holds with the newest release of three.js too', { skip: REVISION !== '187' && 'this run has release ' + REVISION }, async () => {
+  const { NODE_TEST_CONTEXT, NODE_OPTIONS, ...env } = process.env, hook = new URL('./support/three-next.mjs', import.meta.url).href;
+  await promisify(execFile)(process.execPath, ['--import', hook, fileURLToPath(import.meta.url)], { env, maxBuffer: 1e8 }).catch(({ stdout, stderr }) => assert.fail(stdout.slice(-6000) + stderr.slice(-2000)));
+});
 
 test('every change of a shader finds its line, and a part whose line is gone is named or does the rest as before', async t => {
   const strange = [], warned = [], silent = [], seen = new Set();
@@ -30,7 +37,6 @@ test('every change of a shader finds its line, and a part whose line is gone is 
     seen.add(key);
     assert.deepEqual(warned.splice(0), [], label);
     if (material.isMeshStandardMaterial) for (const stage of stages) for (const name of unknown(compiled(whole[stage], all), whole[stage])) strange.push(`${label}: ${name}`);
-    if (packed) return;
     const given = edited(Object.assign(Object.create(material), { onBeforeCompile() {} }));
     for (const stage of stages) for (const line of new Set(given[stage].match(/#include <\w+>|void main\(\) \{/g))) {
       let now;
@@ -41,7 +47,7 @@ test('every change of a shader finds its line, and a part whose line is gone is 
       }
       if (!warned.splice(0).length && !stages.every(name => now[name] === (name === stage ? whole[name].replace(line, '') : whole[name]))) silent.push(`${label}: ${line}`);
     }
-  }, packed ? '' : process.env.HUMAN_BASES);
+  }, process.env.HUMAN_BASES);
   assert.deepEqual(strange, [], `names that three.js r${REVISION} does not have, or calls with another number of values`);
   assert.deepEqual(silent, [], 'changes that say nothing when their line is gone');
 });
@@ -49,6 +55,15 @@ test('every change of a shader finds its line, and a part whose line is gone is 
 test('no file changes a shader behind the back of `edit`', async () => {
   const found = [];
   for (const file of files) for (const line of (await readFile(join(source, file), 'utf8')).split('\n')) if (/(?:(?:vertex|fragment)Shader|ShaderChunk\.\w+)\s*\.replace(?:All)?\(/.test(line)) found.push(file + ': ' + line.trim());
+  assert.deepEqual(found, []);
+});
+
+// No minifier takes a comment out of a string, so every page would load it. Write it above the string.
+test('no shader has comments', async () => {
+  const found = [];
+  for (const file of files) for (const { type, value } of tokenizer(await readFile(join(source, file), 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' })) {
+    if (/^(template|string)$/.test(type.label)) for (const [line] of value.matchAll(/(?<!\S)\/\/ .*/g)) found.push(file + ': ' + line);
+  }
   assert.deepEqual(found, []);
 });
 
@@ -89,15 +104,3 @@ test('WebGPURenderer is named once, and refused by what cannot work with it', as
   assert.throws(() => createPhotoStudio({ renderer }), /createPhotoStudio needs the WebGLRenderer/);
   human.dispose();
 });
-
-const again = async (hook, ...words) => {
-  const { NODE_TEST_CONTEXT, NODE_OPTIONS, ...env } = process.env;
-  await promisify(execFile)(process.execPath, ['--import', new URL(`./support/${hook}.mjs`, import.meta.url).href, ...words, fileURLToPath(import.meta.url)], { env: { ...env, HUMAN_AGAIN: hook }, maxBuffer: 1e8 })
-    .catch(({ stdout, stderr }) => assert.fail(stdout.slice(-6000) + stderr.slice(-2000)));
-};
-const skip = (process.env.HUMAN_AGAIN || REVISION !== '187') && 'this run has other files, or release ' + REVISION;
-
-test('all of this holds with the newest release of three.js too', { skip }, () => again('three-next'));
-
-// `scripts/pack.mjs` takes the comments out of the shaders. An edit that looks for one would then find nothing.
-test('the shaders of the packed library still find their lines', { skip }, () => again('lean', '--test-name-pattern=^every change'));

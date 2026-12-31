@@ -96,12 +96,16 @@ const forSolvers = `
 aids
 arm-clearance
 bare-feet
+bicycle
 body-envelope
 body-zones
+carried-things
 cloth
+cloth-net
 cloth-shading
 door-geometry
 fingertips
+foot-load
 grown
 gravity
 gravity-field
@@ -115,6 +119,7 @@ handshape-angles
 hanging
 hanging-arms
 healing
+heels
 helpers
 hinge-fold
 hung
@@ -135,6 +140,7 @@ pocket-cloth
 pose-grid
 pose-names
 pregnancy
+pressed-skin
 random
 scapulohumeral
 seat-contact
@@ -144,6 +150,7 @@ shader-edit
 shoulder-girdle
 sign-shapes
 sole-profile
+solids
 speaking
 spare-time
 step-room
@@ -152,6 +159,8 @@ touch-places
 trunk-load
 upload
 vehicle
+worn
+worn-handles
 worn-surface
 `.trim().split('\n');
 

@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { stayed } from '../shared/stays.mjs';
 
 const { abs, sin, round, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -20,7 +21,8 @@ function courses(length, count, seams, extra = []) {
 
 // Use the same graded pattern coordinates on the bodice and the moving
 // skirt of the field coat. The latter is cut in arcs around the hip.
-export function patchPocket({ grid, face, stud, main, trim, fine, pressed, vertexCount, facings },
+export const patchPocket = (ctx, design) => stayed(ctx.grid, .04, () => sewPocket(ctx, design));
+function sewPocket({ grid, face, stud, main, trim, fine, pressed, vertexCount, facings },
   { x, top, width, height, style, thread, metal }) {
   const field = style === 'field', western = style === 'western', denim = style === 'denim';
   const camp = style === 'camp', knit = style === 'knit', flap = !!metal, hand = Math.sign(x);

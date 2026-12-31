@@ -83,11 +83,15 @@ for (const bare of [true, false]) test(bare ? 'close cloth keeps its distance fr
     geometry.setAttribute('skinWeight', new Float32BufferAttribute(Float32Array.from({ length: 4 * count }, (_, i) => +(i % 4 === 0)), 4));
     return Object.assign(new SkinnedMesh(geometry, new MeshBasicMaterial()), { morphTargetDictionary: {}, morphTargetInfluences: [] });
   };
-  const arm = Object.assign(new Bone(), { name: 'upperarm_l' });
+  // Sleeves let go of the shoulder farther down the arm than this sheet reaches.
+  const arm = Object.assign(new Bone(), { name: 'upperarm_l' }), lower = Object.assign(new Bone(), { name: 'lowerarm_l' });
+  lower.position.x = .28;
+  arm.add(lower);
+  arm.updateMatrixWorld(true);
   const skin = sheet(0), cloth = sheet(.006), angle = 1, { position, normal } = skin.geometry.attributes, axis = new Vector3(1, 0, 0), p = new Vector3(), q = new Vector3();
   const turned = attribute => new Float32BufferAttribute(Array.from({ length: attribute.count }, (_, i) => p.fromBufferAttribute(attribute, i).applyAxisAngle(axis, angle).sub(q.fromBufferAttribute(attribute, i)).toArray()).flat(), 3);
   skin.geometry.morphAttributes = { position: [turned(position), turned(position)], normal: [turned(normal), turned(normal)] };
-  skin.bind(new Skeleton([arm]));
+  skin.bind(new Skeleton([arm, lower]));
   skin.morphTargetDictionary = { [RAISED.l]: 0, [RAISED.r]: 1 };
   if (!bare) {
     skin.geometry.userData.fullIndex = skin.geometry.index;

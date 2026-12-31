@@ -21,9 +21,9 @@ float sheetNoise(vec2 p) {
   return mix(mix(sheetHash(i), sheetHash(i + vec2(1.0, 0.0)), t.x), mix(sheetHash(i + vec2(0.0, 1.0)), sheetHash(i + 1.0), t.x), t.y);
 }
 `;
+// `sharp`: Millimetres along the hole and out from its edge.
 const crumple = `
 {
-  // Millimetres along the hole and out from its edge.
   float sharp = 1.0 - smoothstep(0.15, 0.7, max(fwidth(vSheet.x), fwidth(vSheet.y)));
   float bend = sheetNoise(vSheet.xy * vec2(1.1, 0.8)), fold = 1.0 - abs(2.0 * sheetNoise(mat2(0.8, 0.6, -0.6, 0.8) * vSheet.xy * vec2(1.7, 1.0) + 3.4 * bend) - 1.0), tear = sheetNoise(vSheet.xy * vec2(0.9, 0.5) + 3.0) * 0.65 + sheetNoise(vSheet.xy * vec2(3.1, 2.7) + 9.0) * 0.35;
   fold = mix(0.5, fold * fold, sharp);

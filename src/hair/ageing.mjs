@@ -165,14 +165,14 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
           if (beside.y > hairline(atan2(beside.x, beside.z))) thin[i] = max(thin[i], (1 + 1.6 * by) * lostAt(beside, thinning, receding, hairline));
         }
       }
-      let share = seen(whiteAt(d));
       if (locks && !gone) [lost, thin].forEach(list => { list[i] = min(list[i], list[group[i]]); });
       let piece = own.get(group[i]);
-      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? lose(d) : 0, pale: pale && uv ? pale(d) : 0 });
+      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? lose(d) : 0, pale: pale && uv ? pale(d) : 0, white: whiteAt(d) });
       if (byRoot) lost[i] = max(lost[i], tied ? min(piece.gone, lose(d)) : piece.gone > .25 + .5 * piece.stay ? 1 : .6 * piece.gone);
       if (!tied) piece.root = max(piece.root, piece.gone);
       piece.most = max(piece.most, lost[i]);
       // A lock takes its colour from its root, the mass under it from the skin below.
+      let share = seen(uv || part.guides?.length ? piece.white : whiteAt(d));
       if (pale) share = max(share, uv ? piece.pale : plain && long && !tied ? above(d) : pale(d));
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1) * (1 - (part.covered?.[i] ?? 0));

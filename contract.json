@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "schema": 4,
   "parts": {
     "body": {
@@ -1247,6 +1247,19 @@
       "sampleBalanceRecovery",
       "evaluateBalanceRecovery"
     ],
+    "./solvers/obstacles": [
+      "readObstacles"
+    ],
+    "./solvers/fall": [
+      "planFall",
+      "sampleFall",
+      "evaluateFall"
+    ],
+    "./solvers/get-up": [
+      "planGetUp",
+      "sampleGetUp",
+      "evaluateGetUp"
+    ],
     "./sunburn": [
       "sunburn",
       "readSunburn",
@@ -1764,6 +1777,19 @@
       "sampleBalanceRecovery",
       "evaluateBalanceRecovery"
     ],
+    "./solvers/obstacles": [
+      "readObstacles"
+    ],
+    "./solvers/fall": [
+      "planFall",
+      "sampleFall",
+      "evaluateFall"
+    ],
+    "./solvers/get-up": [
+      "planGetUp",
+      "sampleGetUp",
+      "evaluateGetUp"
+    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -1917,6 +1943,30 @@
     "./wardrobe/cultural": [
       "cultural",
       "registerCultural"
+    ],
+    "./wardrobe/world": [
+      "registerWorld",
+      "world"
+    ],
+    "./wardrobe/abaya": [
+      "abaya",
+      "registerAbaya"
+    ],
+    "./wardrobe/kilt": [
+      "kilt",
+      "registerKilt"
+    ],
+    "./wardrobe/kimono": [
+      "kimono",
+      "registerKimono"
+    ],
+    "./wardrobe/sari": [
+      "registerSari",
+      "sari"
+    ],
+    "./wardrobe/wheelchair-cape": [
+      "cape",
+      "registerWheelchairCape"
     ],
     "./wardrobe/seated-folds": [
       "enableSeatedFolds"
@@ -2149,6 +2199,35 @@
     "./props/kiosk": [
       "createKioskProps"
     ],
+    "./solvers/gate": [
+      "createGateTap"
+    ],
+    "./props/gate": [
+      "createGateProps"
+    ],
+    "./solvers/leash-walk": [
+      "createLeashWalk"
+    ],
+    "./solvers/case-pull": [
+      "createCasePull"
+    ],
+    "./solvers/door-force": [
+      "doorClosers",
+      "evaluateDoorForce",
+      "planDoorForce",
+      "sampleDoorForce"
+    ],
+    "./props/shopping-trolley": [
+      "createShoppingTrolley",
+      "moveAid",
+      "shoppingTrolley"
+    ],
+    "./solvers/terminal": [
+      "createScreenTouch"
+    ],
+    "./props/terminal": [
+      "createTerminalProps"
+    ],
     "./props/vehicle": [
       "CAR",
       "E_SCOOTER",
@@ -2199,6 +2278,28 @@
     "./solvers/cycling": [
       "planCycling",
       "evaluateCycling"
+    ],
+    "./solvers/carrying": [
+      "CARRIED",
+      "carriedLoad",
+      "evaluateCarrying",
+      "planCarrying"
+    ],
+    "./props/carried": [
+      "CARRIED_THINGS",
+      "createCarriedThing"
+    ],
+    "./solvers/bike-ride": [
+      "planBikeRide",
+      "evaluateBikeRide"
+    ],
+    "./solvers/bike-mount": [
+      "planBikeMount",
+      "evaluateBikeMount"
+    ],
+    "./solvers/bike-walk": [
+      "planBikeWalk",
+      "evaluateBikeWalk"
     ],
     "./solvers/dog-walk": [
       "planDogWalk",
@@ -2296,7 +2397,13 @@
       "planPacketOpening"
     ],
     "./props/desk": [
-      "createDesk"
+      "createDesk",
+      "deskSolids"
+    ],
+    "./solvers/cloth-over": [
+      "chairSolids",
+      "createClothOver",
+      "prepareClothOver"
     ],
     "./solvers/floor-postures": [
       "FLOOR_POSTURES",
@@ -2305,7 +2412,10 @@
       "FLOOR_LIMITS",
       "createFloorPosture",
       "floorToStand",
-      "standToFloor"
+      "standToFloor",
+      "prepareFloorPosture",
+      "prepareFloorToStand",
+      "prepareStandToFloor"
     ],
     "./solvers/misstep": [
       "MISSTEP_KINDS",

@@ -39,6 +39,8 @@ Nothing in the kit loads a pack by itself.
 | `pose` | The pose underneath, or a function of time, for example [idle life](life.md) |
 | `start`, `raise`, `lower` | Seconds before the hands come up, to bring them up and to lower them. By default at least 0.85, and longer for a long way |
 
+Fluent signers of American Sign Language may spell 5 to 8 letters a second, as [Leannah and others (2022)](https://doi.org/10.1371/journal.pone.0272838) quote. The default of 2.4 is slower and easier to read. We found no measured speed for the three alphabets here.
+
 While a letter or a sign is held, the arms sway by a millimetre or two and fingers and wrists drift by up to about a degree. Hands that touch sway as one, and fingers that rest on something keep still, so the contact holds. The drift follows from the time alone: the same second always gives the same pose. At the end the fingers let go of the last shape as the hands go down.
 
 A second equal letter touches again in the British alphabet. In the German and the French one the hand slides a little to its own side. Accents that a pack does not list fall back to the plain letter. A character without a letter is an error.
@@ -112,6 +114,7 @@ A letter or a sign is `{ strong, weak, time }`, and may bring its own `mouth`, `
 | `space` | Instead of `place`: `[to the hand’s own side, up, forward]` in metres from the breastbone |
 | `along`, `palm` | Where the fingers point and the palm faces, `[to the hand’s own side, up, forward]` |
 | `turn` | Degrees that the hand may turn away from these to suit wrist and arm |
+| `lie` | More parts of this hand that touch: `[{ patch, on, weight, slide }]`. Each settles on the skin under it, or with `on` at a place of its own on the other hand, as when two rings meet at both ends for a B |
 | `shift` | Metres that the contact moves over the skin, `[to the hand’s own side, up]` |
 | `by` | Metres that the hand stands off the contact, `[to the hand’s own side, up, forward]` |
 | `path` | More postures to pass through. Each repeats only what changes. With `stop: true` the hand comes to rest there |
@@ -125,3 +128,22 @@ The signer solves the shapes of your pack on the figure the first time it needs 
 - BSL: [British Deaf Association](https://bda.org.uk/wp-content/uploads/2023/04/BSL-Fingerspelling-Chart.pdf) and [Signature](https://www.signature.org.uk/docs/Signature_Fingerspelling_Chart.pdf) charts, both drawn from the signer’s own view.
 - DGS: [DGS-Korpus working paper AP03-2018-01](https://www.sign-lang.uni-hamburg.de/dgs-korpus/arbeitspapiere/DGS-Korpus_AP03-2018-01v04.1_en.pdf#page=25) and the [chart on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:German_sign_language_alphabet.svg).
 - LSF: the [chart on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Alphabet_LSF.gif).
+
+## Letters for signers to check
+
+No signer has reviewed the alphabets (`reviewed: null`). They follow drawings, which leave these points open:
+
+| Letter | What the pack does | What a signer should tell us |
+| --- | --- | --- |
+| BSL B | Two rings side by side, index fingers and thumbs touch. The other fingers are round behind the index finger | Whether they are round, straight or loosely open |
+| BSL M, N | Three or two fingertips on the palm, side by side. From the front they are the closest pair of the alphabet | Whether the fingers should lie flatter, so that their number shows sooner |
+| BSL S | The little fingers hook, the palm of the base hand faces the signer | How the base hand is turned, and whether a loose crossing is the usual form |
+| BSL W | The fingers take turns down to their middle links, tilted to the front | How deep they go in quick spelling |
+| BSL Z | Three fingertips on the palm of a base hand that leans 40° | Whether the base hand has to stand upright, as drawn |
+| DGS K | The middle finger points half forward, the thumb lies between it and the index finger | How far the middle finger bends |
+| DGS P | The K turned down, with a middle finger that is bent more | Whether both should have the same hand |
+| DGS T | The index finger points from a bent knuckle, the thumb crosses it | Which of the forms in use to show. The thumb between index and middle finger is another |
+| LSF F, T | The index finger passes in front of the thumb for an F and behind it for a T | Whether that alone tells them apart, and how far the index finger bends. They are the closest pair of the alphabet |
+| LSF K, P | The middle finger points to the side of the reader, the thumb touches it | How far the hand turns to the side |
+
+The chart of DGS on Wikimedia Commons has U and Ü, and S and SCH, the other way round. The pack follows the DGS-Korpus.

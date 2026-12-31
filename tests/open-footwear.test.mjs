@@ -10,6 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics } from 'parametric-human/solvers/foot-biomechanics';
+import { shortHemSkin } from '../src/footwear/open-hem.mjs';
 import { measureLast } from '../src/footwear/open-last.mjs';
 import { crossings, firstCrossing } from './support/clearance.mjs';
 
@@ -684,4 +685,18 @@ test('seeking past an unreachable buckle leaves the shoe detached on the floor',
   assert.ok(shoe.root.getWorldPosition(new Vector3()).distanceTo(before) < .0008);
   assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(at) < .04);
   grounded(controller.update().feet.left, true);
+});
+
+// The hem of a raised leg shows the skin further up. Shorts that were not on a list of names had a hole there.
+test('the thighs stay whole inside the hem of any shorts while somebody buckles a sandal', { skip }, async () => {
+  const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
+  for (const [garment, shorts] of [['basic_shorts', true], ['bermuda_shorts', true], ['jeans', false], ['pleated_skirt', false]]) {
+    const figure = assembleHuman(base, { family: 'female', wardrobe: ['basic_top', garment], pose: { surfaceY: 0 } });
+    const { geometry } = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), before = geometry.index.count, show = shortHemSkin(figure);
+    show?.(true);
+    assert.equal(geometry.index.count > before, shorts, garment);
+    show?.(false);
+    assert.equal(geometry.index.count, before, garment);
+    figure.dispose();
+  }
 });

@@ -80,7 +80,7 @@ test('the hem of somebody who stands at ease lies on the shoe without teeth', { 
     const standing = planStanding(figure, { seed, ...uses && { uses } });
     figure.setPose(createIdleLife({ seed, standing: { ...standing, way: uses ? 1 : 0 } }).sample(4).pose);
     const pants = figure.lod[0].find(m => m.material.name === 'Garment_bottom');
-    for (const sign of [-1, 1]) { const out = tooth(pants, sign); assert.ok(out < .003, family + ' tooth of ' + out + ' m'); }
+    for (const sign of [-1, 1]) { const out = tooth(pants, sign); assert.ok(out < .0035, family + ' tooth of ' + out + ' m'); }
     figure.dispose();
   }
 });

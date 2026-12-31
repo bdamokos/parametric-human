@@ -1,6 +1,7 @@
 // What a viewer sees of a top under an open coat, from `turn` degrees to the
-// wearer's left: how much of it lies outside the coat, in cm², and how long the
-// edges are where a part of it was left out, in cm.
+// wearer's left: how much of it lies outside the coat, in cm², how long the edges
+// are where a part of it was left out, in cm, and how much of the inside of the
+// coat shows right beside it up to the neck, in cm².
 import { FrontSide } from 'three';
 import { placed } from './showing.mjs';
 
@@ -14,7 +15,7 @@ export function sight(human, turn, level = 0) {
     for (let i = 0; i < at.length; i += 3) at.set([(c * at[i] - s * at[i + 2]) / step + wide / 2, at[i + 1] / step, s * at[i] + c * at[i + 2]], i);
     return { mesh, at };
   });
-  const all = new Float32Array(wide * high).fill(-9);
+  const all = new Float32Array(wide * high).fill(-9), what = new Uint8Array(wide * high);
   for (const { mesh: { geometry: { index, drawRange }, material: { name, side } }, at } of meshes) {
     const depth = layers[name] ??= new Float32Array(wide * high).fill(-9);
     for (let k = 0; k < Math.min(index.count, drawRange.count); k += 3) {
@@ -24,7 +25,10 @@ export function sight(human, turn, level = 0) {
         const u = ((x - ax) * cy - (y - ay) * cx) / area, v = (bx * (y - ay) - by * (x - ax)) / area;
         if (u < 0 || v < 0 || u + v > 1) continue;
         const z = at[a + 2] + u * (at[b + 2] - at[a + 2]) + v * (at[d + 2] - at[a + 2]), i = y * wide + x;
-        all[i] = Math.max(all[i], z);
+        if (z > all[i]) {
+          all[i] = z;
+          what[i] = name === 'Garment_top' ? 1 : name === 'Garment_outerwear' && area < 0 ? 2 : 3;
+        }
         // The outer side of the coat alone: its lining stands behind the top.
         if (name !== 'Garment_outerwear' || area > 0) depth[i] = Math.max(depth[i], z);
       }
@@ -43,7 +47,15 @@ export function sight(human, turn, level = 0) {
       if (all[i] < z + .003) cut += Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1]) * step * 100;
     }
   }
-  return { through, cut };
+  let lining = 0;
+  const neck = human.bones.neck_01.matrixWorld.elements[13] / step - 10;
+  for (let y = 0; y < neck; y++) for (const way of [1, -1]) {
+    for (let n = 1, x = way > 0 ? 0 : wide - 1; n < wide; n++, x += way) {
+      const i = y * wide + x;
+      if (what[i] === 2 && what[i - way] === 1) for (let j = i; what[j] === 2; j += way) lining += step * step * 1e4;
+    }
+  }
+  return { through, cut, lining };
 }
 
 function edges(index, count) {

@@ -10,12 +10,14 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 const all = ['glasses', 'stud', 'collar', 'watch', 'bracelet', 'ring'].flatMap(id =>
   library.accessories.get(id).sockets.map(socket => ({ id, socket })));
-const parts = human => human.lod[0].filter(mesh => mesh.name.startsWith('Accessory_'));
+const isPart = mesh => mesh.name.startsWith('Accessory_'), parts = human => human.lod[0].filter(isPart);
+// What the parts must stay clear of. The ribbon of a collar follows the skin itself.
+const wearer = (human, level) => human.lod[level].filter(mesh => mesh.isSkinnedMesh && !isPart(mesh));
 
 test('every measured socket has a built-in part that follows it at both LODs', () => {
   const human = assembleHuman(syntheticHuman(), { accessories: all, morphs: { height_delta: 1 } });
   const meshes = parts(human);
-  const parents = new Set(meshes.map(m => m.parent));
+  const parents = new Set(meshes.filter(m => !m.isSkinnedMesh).map(m => m.parent));
   for (const name of new Set(all.map(part => part.socket))) assert.ok(parents.has(human.socket(name)), name);
   assert.equal(parents.size, 16);
   let released = 0;
@@ -46,7 +48,7 @@ test('the ring defaults to the left ring finger and accepts a custom metal colou
 // Check posed triangles independently of the radial fitting code.
 function checkClearance(human, level) {
   human.root.updateMatrixWorld(true);
-  const crosses = crossingTest(human.lod[level].filter(mesh => mesh.isSkinnedMesh));
+  const crosses = crossingTest(wearer(human, level));
   for (const mesh of parts(human)) {
     const contact = crosses([mesh]);
     // The post on each stud is the only intentional skin penetration.
@@ -102,7 +104,7 @@ for (const file of folder ? await readdir(folder) : []) {
         } });
         for (const level of [0, 1]) {
           human.setLOD(level);
-          const hit = firstCrossing(human.lod[level].filter(mesh => mesh.isSkinnedMesh), parts(human));
+          const hit = firstCrossing(wearer(human, level), parts(human));
           if (hit) assert.fail([top, JSON.stringify(recipe), yaw, level, hit.meshB.name, hit.point.toArray()].join(' '));
         }
       }

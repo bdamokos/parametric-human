@@ -34,6 +34,26 @@ The hand follows the opposite foot until the lead tightens. The other arm swings
 
 The 25 points of `frame.line` run from the loop to the collar. The default collar slows as the lead goes taut. If you animate the collar beyond reach, `extension` gives the extra metres needed to reach it. `slack` gives unused line when the sag reaches the ground.
 
+### A dog that lunges
+
+```js
+import { createLeashWalk } from 'parametric-human/solvers/leash-walk';
+
+const outing = createLeashWalk(human, { side: 'left', targetPos: { x: 0, z: 7 }, pulls: [{ at: 2.4, force: { x: 0, z: 200 } }] });
+const lead = createDogLeash(outing);
+scene.add(lead.group);
+function walkLively(seconds) {
+  const frame = outing.sample(seconds);
+  lead.update(frame);
+  helpers();
+  return frame.tension;
+}
+```
+
+Each of the `pulls` has a second `at` which it begins, a peak `force` in newtons, with x to the left of the walker and z ahead, and the `seconds` it lasts (0.45). The lead goes taut and draws the arm straight, and the shoulder and the chest go with it. The next steps land where they hold the body, as after a [shove](recovery.md). The eyes find the dog 0.13 s after the pull begins. From 0.3 s the person bends the arm again and leans back. Without `pulls`, one of 125 N comes ahead. Forces go up to 450 N, and a pull that nobody of this weight could hold on their feet raises a `RangeError`. How much that is depends on the direction and on the moment of the stride. Hard pulls to the side of the lead can fail from 125 N on. Try `at` 0.2 s earlier or later. `frame` has the `tension` in newtons, `taut` from 0 to 1, the `feet` and everything that `createDogLeash` needs. In between, the person glances at the dog every few seconds, which `glances: false` turns off.
+
+In 20 owners on their usual walks, half had a pull of 125 N or more, and the hardest reached 412.5 N at 2870 N/s ([Peebles et al. 2026](https://doi.org/10.1007/s10439-025-03954-1)). A half sine of 0.45 s rises that fast. The time from one step to the next varied more with a dog than without one. The model takes a variation of 2.2% in place of 1%. A model of the spine advises leaning back rather than forwards against a pull ([lumbar loads of leash pulls, 2026](https://doi.org/10.3390/biomechanics6020057)). The times at which eyes and arms answer are modelled.
+
 ## Lift and carry
 
 ```js
@@ -52,7 +72,26 @@ function liftBox(seconds) {
 
 The person starts in a squat with both palms against the box. To put a bench underneath, sample time zero and set its top to `frame.center.y - lift.size.y / 2`. Both feet stay planted as the legs straighten. After `lift.liftDuration` seconds the person can walk straight ahead. `lift.duration` includes the walk. The phases are `brace`, `lift` and `carry`.
 
-Set `position: { x, z }`, `yaw` in radians, `mass` from 0 to 20 kg, `distance` in metres (default 0), `speed` in m/s and `liftDuration` in seconds (at least 0.8). A heavier load draws the shoulders back and slows the default lift and walk. For hip-to-ankle length L the box accepts `width` 0.36–0.68 L, `height` 0.18–0.44 L and `depth` 0.23–0.42 L, all supplied in metres. The defaults are 0.51, 0.31 and 0.34 L.
+Set `position: { x, z }`, `yaw` in radians, `mass` from 0 to 20 kg, `distance` in metres (default 0), `speed` in m/s and `liftDuration` in seconds (at least 0.8). A heavier load draws the shoulders back and slows the default lift and walk. For hip-to-ankle length L the box accepts `width` 0.36–0.68 L, `height` 0.18–0.44 L and `depth` 0.23–0.42 L, all supplied in metres. The defaults are 0.51, 0.31 and 0.34 L. The walk is that of [any box in front of the body](carrying.md).
+
+### Tired, or with a straight back
+
+`fatigue: 0`, the default, is the lift that people are taught: deep knees and a back that stays nearly straight. At 1 it is the one of tired people. They bend the knees and hips less and the lower back more, and raise the hips before the trunk. The box starts in the same place, so you can put the two side by side.
+
+```js
+const tired = planBoxLift({ skeleton, mass: 12, fatigue: 1 });
+const { back } = evaluateBoxLift(skeleton, tired, .3 * tired.liftDuration);
+// { flexion: 59, share: 0.98, moment: 175, compression: 3000 }
+```
+
+`back.flexion` is the bend between pelvis and chest in degrees and `back.share` that bend as a share of the 60° that the model allows. `back.moment` is what the upper body and the box weigh about the lowest lumbar disc, in N·m, and `back.compression` the force on that disc in newtons, for back muscles that pull 6 cm behind it. Both hold for a slow lift. The lifting equation of NIOSH keeps the compression below 3400 N.
+
+| Bend of the lower back, share of its range | Model | Measured |
+|---|---|---|
+| Start of a session, `fatigue: 0.6` | 70% | 72% in the first minute |
+| Tired, `fatigue: 1` | 98% | 98% in the last minute |
+
+The measurements are those of Boocock and others (2019), of men who lifted a 13 kg box ten times a minute until they were exhausted, as quoted in a [narrative review of repetitive deadlifts](https://stacks.cdc.gov/view/cdc/123816). In two of the studies that it covers, tired people went from a squat towards a stoop, and in one of these their hips and lower back moved further out of step. In a third study, people who began with a stoop went towards a squat.
 
 ## Cycle
 
@@ -70,6 +109,95 @@ function rideBike(seconds) {
 }
 ```
 
-`ride.duration` is one revolution. Time can run past it. Set `cadence` in revolutions per minute (10–150, default 68) and `speed` in m/s (default 0 for stationary cycling). Start at `position: { x, y, z }` on the ground, with `yaw` and initial crank `phase` in radians. At phase zero the left pedal is at the top. Set the forward `lean` in degrees (20–44, default 32). `crankLength` takes 0.15–0.225 L and `gripWidth` 0.48–0.8 L in metres.
+`ride.duration` is one revolution. Time can run past it. Set `cadence` in revolutions per minute (10–150, default 68) and `speed` in m/s (default 0 for stationary cycling). Start at `position: { x, y, z }` on the ground, with `yaw` and initial crank `phase` in radians. At phase zero the left pedal is at the top. Set the forward `lean` in degrees (20–44, default 32). `crankLength` takes 0.15–0.225 L and `gripWidth` 0.48–0.8 L in metres. `stepThrough: true` gives the bicycle a low frame with one curved tube, for a rider who steps through it.
 
 To use another model, place its crank axle at `frame.origin` with `frame.orientation`. The fitted wheel centres, saddle top and grip centres in `ride.bike` and the pedal tops in `frame.pedals` are relative to that axle. Rotate wheels by `frame.wheelAngle` and cranks by `frame.angle` about local X.
+
+The handlebar, stem, fork and front wheel of the prop turn together about the head tube, in the group `bicycle-steering`, when a frame has a `steer` angle. The levers `bicycle-brake-left` and `bicycle-brake-right` in it follow `brake`.
+
+## Ride through a bend and stop
+
+```js
+import { planBikeRide, evaluateBikeRide } from 'parametric-human/solvers/bike-ride';
+
+const trip = planBikeRide({ skeleton, duration: 19,
+  standing: [{ time: 1, seconds: 2.4 }],
+  turns: [{ time: 5, seconds: 2, radius: 7 }],
+  stops: [{ time: 12, seconds: 2.8, side: 'left' }] });
+const bicycle = createBicycle(trip);
+scene.add(bicycle.group);
+function rideOn(seconds) {
+  bicycle.update(evaluateBikeRide(skeleton, trip, seconds));
+  helpers();
+}
+```
+
+`planBikeRide` moves the bicycle along the road. It takes the options of `planCycling`, with a `speed` from 1.5 to 12 m/s (default 4), and lists of what happens on the way. Any second of the ride can be shown in any order.
+
+| List | Each entry | What the rider does |
+| --- | --- | --- |
+| `standing` | `time`, `seconds` (default 4) | Rises out of the saddle and pushes down on the pedals. The bicycle swings from side to side under the body |
+| `turns` | `time`, `seconds` (default 2), `radius` in metres, positive to the right, `signal` (default `false`) | Steers the other way for a moment, leans in, holds the bend and comes up again. In a steeper bend the pedals rest with the inner one up. With `signal: true` the rider first looks over the shoulder and holds the arm on that side out. This starts 3.7 s before the bend, in the saddle and upright |
+| `stops` | `time` when the wheels stand still, `seconds` (at least 1.8), `side` of the foot that goes down (default `left`) | Pulls both brake levers with two fingers, slides forward off the saddle, puts the foot down, draws the other pedal back up and pushes off |
+
+A stop at time 0 starts the ride on one foot. A stop without `seconds` ends it there. Bends lean up to 24°, so a faster rider needs a wider one: at 4 m/s at least 3.7 m. A request that leaves no room to brake, or a bend that falls into a stop, throws a `RangeError` that says what is missing.
+
+The frame has the fields of `evaluateCycling` and `speed` in m/s, `lean` and `steer` in radians (positive to the right), `brake` (how far the levers are pulled, 0 to 1), `down` (1 while a foot stands on the road) and `pedalPitch`, by which each pedal follows its shoe. Backpacks, helmets, coats and full trousers need no option.
+
+The lean of a bend comes first and the path follows from it. For a rider whose weight is at height *h*, the curvature of the track is κ = (g tan φ − h φ″ / cos φ) / v². The second term makes the front wheel point out of the bend as the lean begins. The rear wheel leads the track and rolls where it points. Riders asked to stop in comfort braked at 1.3 ± 0.6 m/s² from 12 km/h ([Lee and others 2020](https://doi.org/10.1016/j.aap.2020.105609)); the figure brakes at 1.35 on average. Out of the saddle a rider leans the bicycle away from the pedal that goes down ([Wilkinson and Kram 2021](https://doi.org/10.1016/j.jbiomech.2021.110595)). The size of that sway (5.5° to each side) and the pace of setting off (1.25 m/s²) are typical choices.
+
+Source for the balance: Meijaard JP, Papadopoulos JM, Ruina A, Schwab AL (2007), [Linearized dynamics equations for the balance and steer of a bicycle](https://doi.org/10.1098/rspa.2007.1857), Proc R Soc A 463:1955–1982.
+
+## Get on and off a bicycle
+
+```js
+import { planBikeMount, evaluateBikeMount } from 'parametric-human/solvers/bike-mount';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+
+const journey = planBikeRide({ skeleton, duration: 16, stops: [{ time: 0, seconds: 2 }, { time: 15 }] });
+const mount = planBikeMount({ ride: journey }), dismount = planBikeMount({ ride: journey, off: true });
+const city = createBicycle(journey);
+scene.add(city.group);
+const cloth = createGarmentMotion(human);
+function getOnAndRide(seconds, elapsed) {
+  const riding = seconds - mount.duration, last = riding - journey.duration;
+  city.update(riding < 0 ? evaluateBikeMount(skeleton, mount, seconds)
+    : last < 0 ? evaluateBikeRide(skeleton, journey, riding) : evaluateBikeMount(skeleton, dismount, last));
+  helpers();
+  cloth.step(elapsed);
+}
+```
+
+Pass the seconds since the last picture as `elapsed`. [Garment motion](drape.md#animate-fitted-clothing) lays coats and skirts over the legs. Without it a thigh comes through the front of a long buttoned coat at each step. While the leg passes over the saddle, a small part of the standing thigh still shows through such a coat for a moment.
+
+`planBikeMount` takes the plan of a ride that begins with a stop at time 0. The person stands beside the bicycle with both hands on the grips, tips it towards themselves, bends well forward, rises onto the ball of the near foot and swings the far leg back and over the rear wheel. The foot lands on its pedal and the pose is the first one of the ride. With `off: true` the ride has to end with a stop without `seconds`, and the same movement runs backwards from its last pose. The person stands on the side of the foot that is down in that stop: `side: 'left'` is the usual one, away from the chain.
+
+Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to the bicycle first. Of 33 older ones (65 to 90 years) 80% put the outside foot on its pedal and pushed off from the ground with the other one ([Dubbeldam and others 2017](https://doi.org/10.1016/j.ssci.2016.01.010)).
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `ride` | A plan of `planBikeRide` | Required |
+| `off` | `true` to get off at the end of the ride | `false` |
+| `leg` | `over` the rear wheel, or `through` a low frame | `through` for a ride with `stepThrough: true`, else `over` |
+| `pace` | 0.5–1.6. At 1 it takes 3.6 s | 1 |
+
+People who cannot lift a leg that high take a low frame: `planBikeRide({ skeleton, stepThrough: true, stops: [{ time: 0, seconds: 2 }] })`. The knee comes up in front of the body and the foot passes above the tube, with the trunk nearly upright.
+
+## Push a bicycle
+
+```js
+import { planBikeWalk, evaluateBikeWalk } from 'parametric-human/solvers/bike-walk';
+
+const arrive = planBikeWalk({ ride: journey, route: [[3, -12], [3, -8], [0, -4]] });
+function pushBike(seconds, elapsed) {
+  city.update(evaluateBikeWalk(skeleton, arrive, seconds));
+  helpers();
+  cloth.step(elapsed);
+}
+```
+
+The walk ends where the ride begins, in the first pose of `planBikeMount`. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off, and `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
+
+The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
+
+The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (10° while pushing, up to 16° for the leg), the distance beside it and the times of the swing are typical choices.

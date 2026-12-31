@@ -4,7 +4,7 @@ Version 0.4 reads bodies of format 4, so the bases of 0.3 have to be built once 
 
 | You use | Do this |
 | --- | --- |
-| any figure | [Renew the bases](#renew-the-bases) and take [Three.js 188](#threejs) |
+| any figure | [Renew the bases](#renew-the-bases) |
 | packed bases | [Pack them again](#packed-bases) |
 | a crowd | Nothing to play it, [bake again](#crowds) to match it with full figures |
 | exported avatars | Export again, and look at [six more joints](#six-more-joints) if you retarget or list joints |
@@ -15,19 +15,19 @@ Version 0.4 reads bodies of format 4, so the bases of 0.3 have to be built once 
 An old base stops with this message:
 
 ```
-This base has format 3 and parametric-human 0.4.0 reads format 4. Build the base again. Recipes and poses stay as they are.
+This base has format 3 and parametric-human 0.4.0 reads format 4. Build the base again. Recipes and poses stay as they are. See docs/moving-to-0.4.md
 ```
 
 Update your checkout, or your fork, to 0.4 first. Then either
 
 - [run **Build figures**](building.md#without-blender) in your fork and unpack the download into `build/`, without Blender, or
-- run `npm run build:bases` and `npm run verify:bases` with your own [Blender and MPFB](building.md).
+- build with your own [Blender and MPFB](building.md): `npm run build:bases` and `npm run verify:bases` for the two adults, and the commands for [children and teenagers](children.md#build-the-bases) and the [baby](babies.md#build-the-base).
 
-This covers adults, children, teenagers and babies. Copy the new files to where your project serves them, and change their address or clear the cache if browsers may keep the old ones. A page that still gets an old file shows the message above.
+Copy the new files to where your project serves them, and change their address or clear the cache if browsers may keep the old ones. A page that still gets an old file shows the message above.
 
 ## Three.js
 
-0.4 needs Three.js 188: `npm install three@^0.188.0`.
+0.4 works with [releases 187 and 188](three.md), as 0.3.5 does.
 
 ## Packed bases
 

@@ -111,8 +111,31 @@ export function crossings(meshesA, meshesB, { includeA, includeB } = {}) {
       if (!ray.intersectTriangle(...face, false, point) || start.distanceToSquared(point) > start.distanceToSquared(end)) continue;
       Triangle.getNormal(...face, normal);
       const past = p => Math.abs((p.x - point.x) * normal.x + (p.y - point.y) * normal.y + (p.z - point.z) * normal.z);
-      found.push({ point, depth: Math.min(past(start), past(end)) });
+      found.push({ point, depth: Math.min(past(start), past(end)), faces: [a, b] });
     }
   });
   return found;
+}
+
+// Where skin comes through a garment and can be seen there, from any side and from a
+// little below the horizon to well above it. The apron of a kilt lies over another one,
+// and the seam of a wide sleeve over the armhole: a crossing under them shows nowhere.
+export function bareSkin(skin, cloth, includeA, shown = [...skin, ...cloth]) {
+  const faces = new Set(crossings(skin, cloth, { includeA }).map(({ faces }) => faces[0]));
+  if (!faces.size) return [];
+  const layers = [], ray = new Ray(), normal = new Vector3(), hit = new Vector3(), bare = [];
+  for (const mesh of shown) eachFace(mesh, (face, box) => { layers.push({ face, box }); });
+  const covered = ({ face, box }) => ray.intersectsBox(box) && ray.intersectTriangle(...face, false, hit);
+  const views = [-10, 10, 35].flatMap(up => Array.from({ length: 16 }, (_, n) => new Vector3().setFromSphericalCoords(1, (90 - up) * Math.PI / 180, n * Math.PI / 8)));
+  const samples = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3, 1 / 3, 1 / 3]];
+  for (const face of faces) {
+    Triangle.getNormal(...face, normal);
+    // What covers it is mostly close by.
+    const around = new Box3().setFromPoints(face).expandByScalar(.1), close = layers.filter(({ box }) => box.intersectsBox(around));
+    for (const [u, v, w] of samples) {
+      ray.origin.set(0, 0, 0).addScaledVector(face[0], u).addScaledVector(face[1], v).addScaledVector(face[2], w).addScaledVector(normal, 1e-5);
+      if (views.some(view => view.dot(normal) > .1 && (ray.direction.copy(view), !close.some(covered) && !layers.some(covered)))) bare.push(ray.origin.clone());
+    }
+  }
+  return bare;
 }

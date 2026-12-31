@@ -98,7 +98,7 @@ export function sleevePadding(figure, geometry, spec) {
   const arms = sleeveData(figure, spec), lower = forearmShares(figure.skeleton.bones);
   const { skinIndex, skinWeight } = geometry.attributes;
   const radial = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
-  return (i, p, normal) => {
+  return (i, p, normal, share) => {
     const arm = arms[p.x > 0 ? 0 : 1];
     let turn = 0;
     for (let j = 0; j < 4; j++) {
@@ -107,7 +107,7 @@ export function sleevePadding(figure, geometry, spec) {
     arm.frame(turn, along, across, front);
     radial.copy(p).sub(arm.elbow);
     const t = radial.dot(along);
-    const free = smoothstep(t, -arm.upperLength - .04, -.80 * arm.upperLength) * (1 - smoothstep(t, .151, .219));
+    const free = share * smoothstep(t, -arm.upperLength - .04, -.80 * arm.upperLength) * (1 - smoothstep(t, .151, .219));
     radial.addScaledVector(along, -t).normalize();
     normal.lerp(radial, free).normalize();
     return 1 - .81 * free * smoothstep(radial.dot(front), -.3, .72);

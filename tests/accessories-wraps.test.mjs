@@ -72,3 +72,30 @@ for (const file of bases) {
     human.dispose();
   });
 }
+
+// Pressed off the shoulders by the room it keeps there, a roll once shrank to a
+// ribbon on edge, two centimetres above the coat.
+for (const file of bases.filter(file => /^(fe)?male_/.test(file))) test(file + ' a scarf lies on a coat in full rolls', async () => {
+  const base = await loadHuman(join(folder, file)), turns = 88;
+  for (const coat of ['peacoat', 'field_jacket', 'blazer']) {
+    const human = assembleHuman(base, { wardrobe: ['basic_top', 'trousers', coat], accessories: ['knit_scarf'] }), { position } = finish(human, 0, /knit_scarf_knit/)[0].geometry.attributes, middles = [];
+    // The first turn, then the second, each a ring of stitches at every station.
+    let first = 0;
+    for (const columns of [30, 38]) {
+      for (let i = 1; i <= turns; i++) {
+        const ring = Array.from({ length: columns }, (_, j) => new Vector3().fromBufferAttribute(position, first + i * (columns + 1) + j)), middle = ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(columns), area = new Vector3();
+        let around = 0;
+        ring.forEach((p, j) => { const q = ring[(j + 1) % columns]; around += p.distanceTo(q); area.add(p.clone().sub(middle).cross(q.clone().sub(middle)).divideScalar(2)); });
+        const round = 4 * Math.PI * area.length() / around ** 2;
+        assert.ok(round > .3, `${coat}: at ${i} of ${turns} a roll of ${columns} is flat, ${round.toFixed(2)}`);
+        middles.push(middle.y);
+      }
+      first += (turns + 3) * (columns + 1);
+    }
+    for (let i = 36; i < 52; i++) {
+      const under = middles[i] - middles[turns + i];
+      assert.ok(under > .01 && under < .065, `${coat}: behind the neck the second turn is ${Math.round(1000 * under)} mm below the first`);
+    }
+    human.dispose();
+  }
+});

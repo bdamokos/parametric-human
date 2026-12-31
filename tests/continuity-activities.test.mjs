@@ -3,9 +3,12 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createBicycle, createCarryBox, createDogLeash } from 'parametric-human/props/activities';
+import { createCarriedThing } from 'parametric-human/props/carried';
 import { evaluateBoxLift, planBoxLift } from 'parametric-human/solvers/box-lift';
+import { carriedLoad, evaluateCarrying, planCarrying } from 'parametric-human/solvers/carrying';
 import { evaluateCycling, planCycling } from 'parametric-human/solvers/cycling';
 import { evaluateDogWalk, planDogWalk } from 'parametric-human/solvers/dog-walk';
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers/footstep';
 import { posing, smooth, walking } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -52,4 +55,24 @@ test('a collar animation pins the end even beyond reach and never stretches the 
   assert.throws(() => planBoxLift({ skeleton, mass: Infinity }), TypeError);
   assert.throws(() => planCycling({ skeleton, cadence: 0 }), RangeError);
   assert.throws(() => evaluateDogWalk(skeleton, plan, NaN), TypeError);
+});
+
+test('hands keep what they carry from the first step to the last', () => {
+  const route = { targetPos: { x: -1.2, z: 3 }, targetYaw: .6 }, pose = posing(human);
+  for (const loads of [[{ as: 'hand', side: 'left', share: .2 }, { as: 'backpack', share: .1 }], [{ as: 'hand', side: 'right', share: .04, item: 'tote' }], [{ as: 'box', share: .15 }]]) {
+    human.setPose({});
+    const plan = planCarrying({ skeleton, ...route, loads }), prop = !plan.box && createCarriedThing(loads[0].item);
+    let frame;
+    const read = pose(t => { frame = evaluateCarrying(skeleton, plan, t); });
+    smooth('carrying ' + loads[0].as, t => {
+      const places = read(t);
+      if (!prop) return { ...places, thing: frame.box.position.clone() };
+      prop.update(frame.things[0]);
+      return { ...places, thing: prop.group.position.clone() };
+    }, { to: plan.duration, step: 1 / 25, ...walking });
+    if (prop) prop.dispose();
+  }
+  // Without anything in the hands, the lean and the shoulders come and go with the walk.
+  const plan = planFootsteps({ skeleton, ...route, carrying: carriedLoad({ as: 'shoulder', share: .2, side: 'left' }) });
+  smooth('under a shoulder bag', pose(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 25, ...walking });
 });

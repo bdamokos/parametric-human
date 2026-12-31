@@ -550,8 +550,12 @@ export function buildOpenShoe(style, last, colors = {}) {
     if (style === 'mary_jane' || style === 'slingback') parts.push(back(kit, toe.leather));
     if (style === 'mary_jane') parts.push(instep(kit));
   }
-  return { root: kit.root, plan: kit.plan, contact: kit.contact ?? (() => null), updateSole, update(frame) {
+  return { root: kit.root, plan: kit.plan, contact: kit.contact ?? (() => null), updateSole(frame) {
+    updateSole(frame);
+    kit.settle(frame.bend);
+  }, update(frame) {
     updateSole(frame);
     for (const move of parts) move(frame);
+    kit.settle(frame.bend);
   }, dispose: kit.dispose };
 }

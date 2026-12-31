@@ -3,6 +3,7 @@
 // where it is, and between two places it travels through the air. The heights at
 // which the clothed body touches the floor are measured along the way, once.
 import { Quaternion } from 'three';
+import { finish } from '../shared/pose-grid.mjs';
 import { holdKnees } from './floor-stances.mjs';
 import { V, mix } from './floor-body.mjs';
 import { X, Z, rotation } from './locomotion-rig.mjs';
@@ -62,7 +63,9 @@ function shinOn(knee, ankle, length) {
 // place, then has `moves` as { to, start, end, lift, ahead, lands }. A leg whose
 // knee or foot stays down through a move has `stays`. `sits` is a list of spans in
 // which the seat bears weight. A `rough` movement is not measured on the floor.
-export function createStanceMotion(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
+export const createStanceMotion = (...given) => finish(measured(...given));
+// The same in short steps.
+export function* measured(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
   const tracks = { near, far }, times = stops.map(s => s.at);
   const axes = Object.keys(stops[0].trunk), curves = Object.fromEntries(axes.map(axis => [axis, curve(times, stops.map(s => s.trunk[axis]))]));
 
@@ -186,6 +189,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     }
     if (t === end) held = fix.seat;
     fixes.push(fix);
+    if (!rough) yield;
   }
   const course = (part, from = 0) => curve(at.slice(from), fixes.slice(from).map(part));
   const lets = at.indexOf(end), seat = course(({ seat }) => seat), after = lets > 0 && course(({ seat }, n) => seat - (n ? trails(at[lets + n]) : held), lets);
@@ -194,38 +198,40 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
 
   // A hand surely reaches the floor in the stance in which it was put there, at
   // the time `sure`. It comes down no sooner before and lets go no later after
-  // than the arm is long enough and the wrist bends far enough.
-  function settle(solver, { wayOut, bed } = {}) {
-    if (bed) lieOn(solver, bed);
+  // than the arm is long enough and the wrist bends far enough. In short steps.
+  function* settle(solver, { wayOut, bed } = {}) {
+    if (bed) yield* lieOn(solver, bed);
     const step = 1 / 60;
     for (const hand of LEGS) {
       const { first, moves } = hands[hand];
       const holdsAt = (hold, t) => { pose(t); return solver.holds(hand, hold); };
-      [{ to: first, end: 0, sure: 0 }, ...moves].forEach((move, i) => {
-        if (!move.to.rests) return;
+      for (const [i, move] of [{ to: first, end: 0, sure: 0 }, ...moves].entries()) {
+        yield;
+        if (!move.to.rests) continue;
         const next = moves[i];
         let t = move.sure;
         if (i) {
           while (t > move.end && holdsAt(move.to, t - step)) t -= step;
           move.end = Math.max(move.end, t);
         }
-        if (!next) return;
+        if (!next) continue;
         t = move.sure;
         while (t < next.start && holdsAt(move.to, t + step)) t += step;
         next.start = Math.min(next.start, t);
-      });
+      }
     }
-    clear(solver);
-    if (wayOut) { avoid(solver, wayOut); clear(solver); }
+    yield* clear(solver);
+    if (wayOut) { yield* avoid(solver, wayOut); yield* clear(solver); }
   }
   // A hand that rests on the floor may have cloth over and under it.
-  function lieOn(solver, bed) {
+  function* lieOn(solver, bed) {
     for (const hand of LEGS) {
       const { first, moves } = hands[hand], done = new Set();
       let last = null;
       for (const { to: hold, sure = duration, roll } of [{ to: first, sure: 0 }, ...moves]) {
         if (hold.rests && !done.has(hold)) {
           done.add(hold);
+          yield;
           // A hand that only rolls on stays where its fingertips are.
           if (roll && last) solver.tip(hand, last, hold);
           else {
@@ -239,12 +245,13 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     }
   }
   // How far a hand has to come up on its way to keep clear of the floor.
-  function clear(solver) {
+  function* clear(solver) {
     for (const hand of LEGS) for (const move of hands[hand].moves) {
       const span = move.end - move.start, count = Math.max(4, Math.ceil(30 * span)), need = Array(count + 1).fill(0);
       for (let n = 1; n < count; n++) {
         const t = move.start + n / count * span;
         if (t > duration) break;
+        yield;
         pose(t);
         const { from, to, u } = on(hands[hand], t);
         for (let pass = 0; pass < 9; pass++) {
@@ -271,27 +278,28 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
   }
   // How far a hand has to go aside on its way to keep out of the cloth, always in
   // one direction. One that comes to lie on the thigh may press the cloth down there.
-  function avoid(solver, wayOut) {
+  function* avoid(solver, wayOut) {
     for (const hand of LEGS) for (const move of hands[hand].moves) {
       if (move.roll) continue;
       // From one place on a thigh to the next a hand goes with the leg.
       if (on(hands[hand], move.start + 1e-6).from.thigh && move.to.thigh) continue;
       const span = Math.min(move.end, duration) - move.start, count = Math.max(4, Math.ceil(30 * span)), need = Array(count + 1).fill(0), way = V();
-      const each = visit => {
+      const each = function* (visit) {
         for (let n = 1; n < count; n++) {
           const t = move.start + n / count * span;
+          yield;
           pose(t);
           const out = wayOut(t / duration), { from, to, u } = on(hands[hand], t), lands = Math.min(from.thigh ? ease(5 * u) : 1, to.thigh ? ease(5 - 5 * u) : 1);
           if (lands) visit(n, lands, out, by => { solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, by); return out(solver.skinOf(hand), body.names[hand], way); });
         }
       };
       const ways = V(), own = V();
-      each((n, lands, cloth, out) => { ways.addScaledVector(out(null), lands); own.addScaledVector(cloth.own(body.names[hand]), lands); });
+      yield* each((n, lands, cloth, out) => { ways.addScaledVector(out(null), lands); own.addScaledVector(cloth.own(body.names[hand]), lands); });
       if (!(ways.length() > 0)) continue;
       // The short way, but never across the body: a fold may face either way.
       way.copy(ways).normalize();
       if (way.dot(own.normalize()) < 0) way.copy(own).setY(UPWARDS).normalize();
-      each((n, lands, cloth, out) => {
+      yield* each((n, lands, cloth, out) => {
         for (let pass = 0; pass < 8 && need[n] < FURTHEST; pass++) {
           const far = out(way.clone().multiplyScalar(need[n])).length();
           if (far < .001) break;

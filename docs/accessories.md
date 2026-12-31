@@ -56,7 +56,7 @@ Socket `head`.
 | `flat_cap` | Tweed flat cap | Tweed |
 | `headscarf` | Headscarf tied at the nape | Cotton |
 | `hijab` | Headscarf closed under the chin | Scarf |
-| `turban` | Eight turns of cloth crossed at the brow | Cloth |
+| `turban` | Turns of cloth crossed at the brow, or one of [three other styles](world-dress.md#turbans) | Cloth |
 | `kippah` | Small round cap on the crown, knitted with a patterned rim or sewn from four velvet panels | Cloth |
 | `kufi` | Upright brimless cap with an embroidered band | Cloth |
 
@@ -261,6 +261,8 @@ Socket `chest`.
 | `document_bag` | Structured document bag | Leather |
 | `backpack` | Canvas day pack | Canvas and webbing |
 
+The backpack lies along the back, from the shoulder blades to the small of the back, close to the body as [paediatricians advise for school bags](https://www.healthychildren.org/English/safety-prevention/at-play/Pages/Backpack-Safety.aspx), and leans and bends with it, also in a walk under a load. It lies on clothes that fit. A hood or a wide shirt gives way under it.
+
 ## Options
 
 Every colour option takes a Three.js colour.
@@ -273,6 +275,8 @@ Every colour option takes a Three.js colour.
 | `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
 | `style` | `kippah` | `knitted` (default) or `velvet` |
 | `trim` | `kippah`, `kufi` | Colour of the pattern on the knitted rim or of the embroidery |
+| `style` | `turban` | `crossed` (default), `dumalla`, `patiala` or `safa` |
+| `trim` | `turban` | Colour of the second cloth, the under-turban or the stripes. The default is that of the turban |
 | `volume` | `turban` | Fullness of the wrap, from 0 to 1. The default is 0.55. |
 | `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
 | `material` | `headband` | `satin` or `acetate` |
@@ -390,7 +394,7 @@ The implant coil sits against the scalp regardless of hairstyle. Set `hairCover`
 
 Custom hairstyles keep their own geometry. On a bare head the processor, coil and cable are visible in every mode.
 
-Scarves, necklaces and bags are fitted to the body and clothes and leave the hair as it is. [Hair physics](hair-physics.md) rests the free lengths on bag straps, headphone bands and implant coils, and on scarf and collar rims when asked to.
+Scarves, necklaces and bags are fitted to the body and clothes. Long hair, ponytails and braids then fall over a scarf and the straps of a bag, and behind the bag itself, on a figure that stands still as well. Lengths that end at the shoulder keep their cut. [Hair physics](hair-physics.md) rests the free lengths on bag straps, headphone bands and implant coils, and on scarf and collar rims when asked to.
 
 ## Fit and motion
 
@@ -402,7 +406,7 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 | Skinned to the body and clothes | The hijab, necklaces except `collar`, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
 | Fitted again after every pose | Bags |
 
-Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. With settled clothing, `evaluateLocomotionPose` and the [motion composer](motion-composer.md) also fit the crossbody bag to the moving thigh as the wearer climbs stairs.
+Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. With settled clothing, `evaluateLocomotionPose` and the [motion composer](motion-composer.md) also fit a bag at the hip to the moving thighs. During a walk it hangs clear of the swinging arms, a messenger or document bag behind the hip and a crossbody bag in front of the belly. It moves there and back over the first and last steps.
 
 After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`. For a bag the hook returns a generator. Run it to completion to apply the fit.
 

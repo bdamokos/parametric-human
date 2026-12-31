@@ -14,12 +14,12 @@ const swap = (source, from, to) => '' + edit('the studio', source).replace(from,
 
 // A picture magnified by the graphics card shows its texels as diamonds. Four
 // reads between them give a cubic B-spline, which has no edges at all.
+// `even`: The spline blurs a little; what the next coarser level lacks brings the relief back.
 const grain = /* glsl */`
 uniform float studioGrain;
 vec4 studioGrad( sampler2D map, vec2 at, vec2 dx, vec2 dy ) {
   vec4 seen = textureGrad( map, at, dx, dy );
   vec2 size = vec2( textureSize( map, 0 ) ), a = dx * size, b = dy * size;
-  // Texels to a pixel.
   float much = studioGrain * smoothstep( 1.0, 0.55, sqrt( max( dot( a, a ), dot( b, b ) ) ) );
   if ( much <= 0.0 ) return seen;
   vec2 p = at * size - 0.5, f = fract( p ), i = p - f, r = 1.0 - f;
@@ -27,7 +27,6 @@ vec4 studioGrad( sampler2D map, vec2 at, vec2 dx, vec2 dy ) {
   vec2 from = ( i - 0.5 + w1 / low ) / size, to = ( i + 1.5 + w3 / high ) / size;
   vec4 even = low.y * ( low.x * textureLod( map, from, 0.0 ) + high.x * textureLod( map, vec2( to.x, from.y ), 0.0 ) )
     + high.y * ( low.x * textureLod( map, vec2( from.x, to.y ), 0.0 ) + high.x * textureLod( map, to, 0.0 ) );
-  // The spline blurs a little; what the next coarser level lacks brings the relief back.
   even += 0.45 * ( even - textureLod( map, at, 1.0 ) );
   return mix( seen, even, much );
 }
@@ -55,10 +54,12 @@ vec3 studioRoom( vec3 d, float rough ) {
 // The depth map of the light behind the person tells where that light went in.
 // From there to here is flesh, and red gets furthest through it. The same map
 // keeps that light off skin that lies in the shadow of other skin or cloth.
+// `studioEntrySize`: one texel, its millimetres, the millimetres of the whole depth
+// `skinBehind`: What came through is measured now, not guessed from the place on the body.
 const through = /* glsl */`
 uniform float studioStill, studioTurn;
 uniform sampler2D studioEntry; uniform mat4 studioEntryView;
-uniform vec3 studioEntrySize; // one texel, its millimetres, the millimetres of the whole depth
+uniform vec3 studioEntrySize;
 uniform vec3 studioRim;
 void studioBehind( inout IncidentLight lamp, vec3 at, vec3 n, vec3 albedo, inout ReflectedLight light ) {
   if ( studioEntrySize.x == 0.0 || dot( lamp.direction, studioRim ) < 0.999999 ) return;
@@ -82,7 +83,6 @@ void studioBehind( inout IncidentLight lamp, vec3 at, vec3 n, vec3 albedo, inout
   light.directDiffuse += lamp.color * RECIPROCAL_PI * sqrt( albedo ) * passed / 8.0 * known * smoothstep( - 0.35, 0.2, - facing ) * vec3( 0.92, 0.50, 0.28 );
   lamp.color *= mix( 1.0, open / 8.0, known );
   #ifdef SKIN_FINE
-    // What came through is measured now, not guessed from the place on the body.
     skinBehind *= 1.0 - known;
   #endif
 }
@@ -95,11 +95,11 @@ const close = `float studioClose = studioGrain * smoothstep(0.10, 0.03, pixel);
     amount.y *= 1.0 - 0.5 * studioClose;
     roughnessFactor *= 1.0 - 0.15 * studioClose;
     if (lost < 1.0) {`;
+// `up`: Slopes of the turned patch, over the way that one pixel is on the skin.
 const finer = `if (studioClose > 0.0) {
         const mat2 turned = 4.1 * mat2(0.819, 0.574, -0.574, 0.819);
         vec2 tx = turned * sides.ax, ty = turned * sides.ay, at = turned * sides.a;
         vec4 fine = (skinPiece(GRAIN_AT, at, tx, ty) * 2.0 - 1.004) * studioClose;
-        // Slopes of the turned patch, over the way that one pixel is on the skin.
         vec2 up = 0.5 * GRAIN_SLOPE * (0.7 * fine.xy * amount.x + fine.zw * amount.y) / 4.1;
         rise += vec2(dot(up, tx), dot(up, ty));
         pit += 0.35 * studioClose * skinPiece(PITS_AT, at, tx, ty).xy;
@@ -112,9 +112,7 @@ export function studioSkin(shader, uniforms) {
   for (const map of ['skinPattern', 'skinCrease']) text = swap(text, `textureGrad(${map},`, `studioGrad(${map},`);
   text = swap(text, '#include <common>', '#include <common>\n' + grain + room);
   // Another part of the figure may have these lines in full already.
-  for (const name of ['map_fragment', 'lights_fragment_begin', 'lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
-  // It is read in two parts. With one of them gone, the edit further down would still find the other and say nothing.
-  text = swap(text, 'uniform sampler2D dfgLUT;', 'uniform sampler2D dfgLUT;');
+  for (const name of ['map_fragment', 'lights_fragment_begin', 'lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) if (!text.includes(ShaderChunk[name].slice(0, 60))) text = swap(text, `#include <${name}>`, ShaderChunk[name]);
   text = swap(text, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )');
   text = swap(swap(text, 'if (lost < 1.0) {', close), 'skinPit = (1.0 - lost)', finer + 'skinPit = (1.0 - lost)');
   text = swap(text, 'void main() {', through + 'void main() {');
@@ -131,6 +129,7 @@ export function studioSkin(shader, uniforms) {
 
 // The eye mirrors a softbox where its middle hangs, also while the samples of a
 // still move the lamp over its area. A window has its bars.
+// `return`: Brighter in the middle, where the bulb is.
 const mirrored = /* glsl */`
 uniform mat3 studioBox, studioStrip; uniform vec4 studioBoxSize; uniform vec2 studioStripSize; uniform vec3 studioKey, studioRim;
 float studioPane( vec3 r, mat3 at, vec2 size, vec2 panes, float soft ) {
@@ -142,7 +141,6 @@ float studioPane( vec3 r, mat3 at, vec2 size, vec2 panes, float soft ) {
   vec2 bar = smoothstep( vec2( 0.5 ), vec2( 0.5 ) - 0.10 * sqrt( panes ) - soft * panes * 0.25, cell );
   if ( panes.x > 1.0 ) lit *= mix( 0.12, 1.0, bar.x );
   if ( panes.y > 1.0 ) lit *= mix( 0.12, 1.0, bar.y );
-  // Brighter in the middle, where the bulb is.
   return lit * ( 1.12 - 0.3 * dot( p, p ) );
 }
 float studioCatch( vec3 lamp, vec3 view, vec3 n ) {
@@ -164,9 +162,9 @@ export function studioEye(shader, uniforms) {
 // sample of a still draws it or leaves it out, as often as it covers the pixel.
 export function studioStrands(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
+  // The depth is in the chance: strands behind each other must not all be left out at once.
   shader.fragmentShader = swap(swap(shader.fragmentShader, 'void main() {', 'uniform float studioStill, studioTurn;\nvoid main() {'), '#include <alphahash_fragment>', `#include <alphahash_fragment>
   if ( studioStill > 0.0 ) {
-    // The depth is in the chance: strands behind each other must not all be left out at once.
     if ( diffuseColor.a <= fract( studioTurn + 7919.0 * gl_FragCoord.z + 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
     diffuseColor.a = 1.0;
   }`);

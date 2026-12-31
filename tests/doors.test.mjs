@@ -195,6 +195,12 @@ for (const [base, recipe] of Object.entries(figures)) {
         try { return { ...posing(human)(() => {})(s), angle: state.angle / 60 }; }
         catch (error) { throw new Error(`${label}: ${error.message} at ${s.toFixed(2)} s, with swap at ${e.swap.toFixed(2)} s and release at ${e.release.toFixed(2)} s`, { cause: error }); }
       }, { to: plan.duration, step: 1 / 30, ...daily, fastest: 6, memory: 1e-5 });
+      // Fingers that go through the leaf as the hand comes to the door, changes over or drops away.
+      const push = one.opens === 'push', slab = p => Math.max((door.hingeSide === 'left' ? 1 : -1) * p.x, (door.hingeSide === 'left' ? -1 : 1) * p.x - door.width, push ? p.z : p.z - door.thickness, push ? -door.thickness - p.z : -p.z);
+      for (const [side, from, to] of [[plan.hand, e.grasp - .4, e.grasp + .1], [plan.leafHand, e.onLeaf - .3, e.onLeaf], [push ? plan.leafHand : plan.hand, e.release, e.release + .5]]) for (let s = from; s <= to; s += 1 / 30) {
+        const { leaf } = doorAt(door, evaluateDoor(human, plan, s)), deep = -Math.min(...skinGaps(human, side, leaf, slab));
+        assert.ok(deep < .006, `${label}: the fingers of the ${side} hand are ${mm(deep)} inside the leaf at ${s.toFixed(2)} s`);
+      }
       if (types[i] !== 'pull_bar' || one.opens === 'pull') {
         const state = evaluateDoor(human, plan, e.open - .01), { handle } = doorAt(door, state);
         const gaps = skinGaps(human, plan.hand, handle, metal(door)), mm = gaps.map(x => (1000 * x).toFixed(1));
@@ -240,6 +246,22 @@ for (const [base, recipe] of Object.entries(figures)) {
     });
   });
 }
+
+const female = folder && join(folder, 'female_base.glb');
+test('the arm that lets go of a pushed lever comes down without a jerk', { skip: !female || !existsSync(female) }, async t => {
+  const human = assembleHuman(await loadHuman(female));
+  t.after(() => human.dispose());
+  const plan = planDoor(human, { door: { width: .95, opens: 'push', hingeSide: 'right', handle: { type: 'lever' } } }), { swap, release } = plan.events;
+  const elbow = human.skeleton.getBoneByName('lowerarm_' + plan.hand[0]), rate = 240;
+  let last, fastest = 0;
+  for (let s = swap; s < release; s += 1 / rate) {
+    evaluateDoor(human, plan, s);
+    const now = elbow.getWorldPosition(new Vector3());
+    if (last) fastest = Math.max(fastest, now.distanceTo(last) * rate);
+    last = now;
+  }
+  assert.ok(fastest < 4, `the elbow moves at ${fastest.toFixed(1)} m/s`);
+});
 
 const male = folder && join(folder, 'male_base.glb');
 test('an older figure pulls a bar on a standard door', { skip: !male || !existsSync(male) }, async t => {

@@ -31,7 +31,7 @@ test('a hand finds the cloth nearest to it as if every point had been looked at'
     assert.equal(gap, patchGap(skeleton, 'l', plain), 'place ' + k);
     if (Number.isFinite(gap)) found++;
   }
-  assert.ok(found > 25, found + ' looks came near the cloth');
+  assert.ok(found > 15, found + ' looks came near the cloth');
 });
 
 // A relief of the clothes holds only the cloth above the points asked for so

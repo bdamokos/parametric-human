@@ -4,7 +4,7 @@
 // spread still moves a bent finger sideways. Everything here works in the frame of the hand joint.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180, { cos, sin } = Math;
 export const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 export const DIGITS = ['thumb', ...FINGERS];
 
@@ -15,9 +15,9 @@ export const HAND_LIMITS = {
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };
-// The thumb turns about its own length at two joints: at its base up to this
-// angle, and by whatever is left at its knuckle.
-export const BASE_ROLL = 55 * DEG;
+// Handshapes lift the thumb no further than this. A thumb that goes round an
+// object or reaches over a screen goes on to its limit.
+const EASY = { thumb: { abduct: 20 } };
 const axes = { spread: 'z', mcp: 'x', pip: 'x', dip: 'x', cup: 'x', abduct: 'z', flex: 'x', roll: 'y', ip: 'x' };
 const layout = {
   thumb: [['thumb_01', ['abduct', 'flex', 'roll']], ['thumb_02', ['mcp']], ['thumb_03', ['ip']]],
@@ -59,6 +59,7 @@ function build(skeleton, s) {
     return bind[name] = { p, q: q.normalize(), bone: bones[name + '_' + s], index: i };
   }
   const hinges = [], angles = [], digits = {};
+  let saddle;
   for (const digit of DIGITS) for (const [name] of layout[digit]) read(name);
   const palm = {};
   if (bind.middle_01 && bind.index_01 && bind.pinky_01) {
@@ -109,24 +110,29 @@ function build(skeleton, s) {
         if (axis === 'z' && digit !== 'thumb') sense = sign;
         if (control === 'abduct') sense = Math.sign(palm.normal.dot(new Vector3(-1, 0, 0).applyQuaternion(q)));
         if (control === 'roll') sense = -Math.sign(palm.normal.dot(X.clone().applyQuaternion(q)));
-        const [low, high] = HAND_LIMITS[digit][control];
-        const entry = { digit, control, axis, sense, hinge: hinges.length, low: low * DEG, high: high * DEG, zero: zero[control] ?? 0,
+        const [low, high] = HAND_LIMITS[digit][control], easy = EASY[digit]?.[control] ?? high;
+        const entry = { digit, control, axis, sense, hinge: hinges.length, low: low * DEG, high: high * DEG, easy: easy * DEG, zero: zero[control] ?? 0,
           index: angles.length, line: new Vector3() };
         hinge.controls.push(entry);
         angles.push(entry);
       }
-      // What moves this joint, for slopes: its own angles, and the rest of the roll.
+      // What moves this joint, for slopes: its own angles, and at the root and
+      // knuckle of the thumb the roll that they share.
       hinge.turns = [...hinge.controls];
-      if (name === 'thumb_02') {
-        const roll = angles.find(a => a.digit === 'thumb' && a.control === 'roll');
-        hinge.turns.push(hinge.roll = { index: roll.index, sense: roll.sense, line: new Vector3() });
-      } else if (name === 'thumb_01') hinge.turns = hinge.controls.map(c => c.control === 'roll' ? { index: c.index, line: c.base = new Vector3() } : c);
+      if (name === 'thumb_01') {
+        saddle = { controls: hinge.controls, share: {}, sense: hinge.controls[2].sense };
+        hinge.turns = saddle.root = hinge.controls.map(({ index }) => ({ index, line: new Vector3() }));
+      } else if (name === 'thumb_02') {
+        saddle.knuckle = saddle.controls.map(({ index }) => ({ index, line: new Vector3() }));
+        hinge.turns.push(...saddle.knuckle);
+      }
       parent = hinges.push(hinge) - 1;
       digits[digit].push(hinge);
     }
   }
   const find = Object.fromEntries(angles.map(a => [a.digit + '.' + a.control, a]));
   const scratch = new Quaternion();
+  const shareOf = (values, { controls: [abduct, flex, roll], share } = saddle) => shareRoll(values[abduct.index], values[flex.index], values[roll.index], share);
 
   // Positions and rotations of every joint, and the axis of every angle.
   function solve(values) {
@@ -136,13 +142,18 @@ function build(skeleton, s) {
       for (const c of hinge.controls) {
         c.line.copy(unitAxis[c.axis]).multiplyScalar(c.sense).applyQuaternion(hinge.local);
         if (up) c.line.applyQuaternion(up.q);
-        if (c.base) c.base.copy(c.line).multiplyScalar(values[c.index] > BASE_ROLL ? 0 : 1);
-        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * (c.base ? Math.min(BASE_ROLL, values[c.index]) : values[c.index])));
+        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * (c.control === 'roll' ? shareOf(values).base : values[c.index])));
       }
-      if (hinge.roll) {
-        const { index, sense, line } = hinge.roll, more = values[index] - BASE_ROLL;
-        line.copy(Y).multiplyScalar(more > 0 ? sense : 0).applyQuaternion(hinge.local).applyQuaternion(up.q);
-        if (more > 0) hinge.local.multiply(scratch.setFromAxisAngle(Y, sense * more));
+      if (hinge.turns === saddle?.root) hinge.controls.forEach(({ control, line }, i) => {
+        // `line` of the roll is its axis, and the other angles take it along.
+        const { line: axis } = hinge.controls[2], turn = saddle.root[i].line.copy(axis).multiplyScalar(saddle.share[control]);
+        if (control !== 'roll') turn.add(line);
+      });
+      else if (hinge.name === 'thumb_02') {
+        const { share, sense, controls, knuckle } = saddle;
+        scratch.setFromAxisAngle(Y, sense * (values[controls[2].index] - share.base));
+        controls.forEach(({ control }, i) => knuckle[i].line.copy(Y).multiplyScalar(sense * ((control === 'roll' ? 1 : 0) - share[control])).applyQuaternion(hinge.local).applyQuaternion(up.q));
+        hinge.local.multiply(scratch);
       }
       hinge.local.multiply(hinge.post).normalize();
       hinge.p.copy(hinge.offset);
@@ -180,10 +191,10 @@ function build(skeleton, s) {
         values[controls.flex.index] = flex;
         own.premultiply(turn('z', swing).multiply(turn('x', flex)).invert());
         values[controls.roll.index] = controls.roll.sense * twist(own, 'y');
-      } else if (hinge.roll && values[hinge.roll.index] > BASE_ROLL - 1e-6) {
+      } else if (hinge.name === 'thumb_02') {
         const bent = Math.atan2(y.z, y.y);
         values[hinge.controls[0].index] = bent;
-        values[hinge.roll.index] += Math.max(0, hinge.roll.sense * twist(own.premultiply(turn('x', -bent)), 'y'));
+        values[saddle.controls[2].index] += saddle.sense * twist(own.premultiply(turn('x', -bent)), 'y');
       } else values[hinge.controls[0].index] = twist(own, 'x');
     }
     return values;
@@ -235,15 +246,15 @@ export function syncHelpers(hinges) {
 
 // Point every phalanx along a direction in palm coordinates, given the
 // hand's own `dir` to the fingers and palm `normal`. Each segment carries its
-// axial roll on from the one before it. The thumb turns about its own axis
-// until it bends in the plane of the directions.
+// axial roll on from the one before it. The thumb turns about its own axis,
+// at its root and its knuckle, until it bends in the plane of the directions.
 export function pointDigits(model, { dir, normal }, directions, strength = 1) {
   const cross = (a, b) => new Vector3().crossVectors(a, b), about = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
   const across = cross(dir, normal);
   for (const [i, name] of DIGITS.entries()) {
     const chain = model.digits[name];
     if (!chain) continue;
-    let parent = new Quaternion();
+    let parent = new Quaternion(), rest = 0;
     const links = chain.filter(h => !h.name.endsWith('_metacarpal'));
     const wanted = links.map((_, j) => {
       const [x, y, z] = directions[3 * i + j];
@@ -260,10 +271,13 @@ export function pointDigits(model, { dir, normal }, directions, strength = 1) {
           if (axis.length() > .05) {
             const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
             const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
-            const { low, sense } = model.find['thumb.roll'];
-            inHand.premultiply(about(wanted[0], sense * Math.min(BASE_ROLL, Math.max(low, sense * eased))));
+            const { low, high, sense } = model.find['thumb.roll'], roll = Math.min(high, Math.max(low, sense * eased));
+            const y = Y.clone().applyQuaternion(hinge.pre.clone().invert().multiply(inHand)), lift = model.find['thumb.abduct'].sense * Math.atan2(-y.x, y.y);
+            const { base } = shareRoll(lift, Math.atan2(y.z, Math.hypot(y.x, y.y)), roll);
+            inHand.premultiply(about(wanted[0], sense * base));
+            rest = sense * (roll - base);
           }
-        }
+        } else if (name === 'thumb' && j === 1) inHand.premultiply(about(wanted[1], rest));
         local.copy(parent).invert().multiply(inHand);
       }
       hinge.bone.quaternion.copy(hinge.rest).slerp(local, strength);
@@ -387,5 +401,53 @@ export function dragNeighbours(model, from, to, digit, { age = YEARS[0], held = 
       if (lead && angle) add(out, angle, share * (to[lead.index] - from[lead.index]));
     }
   });
+  return out;
+}
+
+// The saddle joint at the root of the thumb. It turns about two axes that do not
+// cross: the metacarpal flexes about one in the trapezium and leaves the palm
+// about one in its own base. Neither stands square to the bone, so the thumb
+// turns its pad towards the fingers by itself as it bends and lifts, and away
+// from them as it spreads. The joint is loose enough to turn some way further
+// about the length of the bone, and the thumb knuckle does the rest.
+//
+// Axes as measured in 44 people: Crisco et al. 2015, J Hand Surg Am 40(2),
+// doi.org/10.1016/j.jhsa.2014.10.062. Hollister et al. 1992, J Orthop Res 10(3),
+// doi.org/10.1002/jor.1100100319 found the same two fixed axes.
+
+// In the frame of a right thumb bone: x out of the palm, y along the bone and z
+// out of the pad. Flexion is positive about the first axis and a lift out of the
+// palm is negative about the second.
+export const SADDLE = {
+  flexion: new Vector3(cos(21 * DEG) * sin(63 * DEG), -sin(21 * DEG), -cos(21 * DEG) * cos(63 * DEG)),
+  abduction: new Vector3(-cos(25 * DEG) * sin(4 * DEG), sin(25 * DEG), cos(25 * DEG) * cos(4 * DEG)),
+};
+
+/** The turn of a right metacarpal that bends by `flexion` and lifts by `abduction` about the two axes, in radians. */
+export const saddleTurn = (flexion, abduction) => new Quaternion().setFromAxisAngle(SADDLE.flexion, flexion)
+  .multiply(new Quaternion().setFromAxisAngle(SADDLE.abduction, -abduction));
+
+// The turn about the bone that comes with where the bone points. Over the whole
+// range this stays within 5 degrees of the two axes.
+const LIFT = .447, BEND = .209, BOTH = -.937;
+export const saddleRoll = (abduct, flex) => LIFT * abduct + BEND * flex + BOTH * abduct * flex;
+
+// How far the loose joint turns past that, either way. From a flat hand to a
+// pinch the root of the thumb then turns by 40 to 50 degrees, as the studies say
+// that Kuo et al. 2014 quote, BioMed Res Int 157295, doi.org/10.1155/2014/157295.
+export const PLAY = 30 * DEG;
+
+/**
+ * Splits `roll` over the root of the thumb and its knuckle. Both turn together
+ * and neither stops short. `out` gets the turn of the root, `base`, and how it
+ * goes along with each angle.
+ */
+export function shareRoll(abduct, flex, roll, out = {}) {
+  const own = saddleRoll(abduct, flex), x = (roll - own) / PLAY, soft = 1 + Math.abs(x) ** 3;
+  const give = soft ** (-4 / 3);
+  out.base = own + PLAY * x * soft ** (-1 / 3);
+  out.roll = give;
+  out.abduct = (1 - give) * (LIFT + BOTH * flex);
+  out.flex = (1 - give) * (BEND + BOTH * abduct);
   return out;
 }

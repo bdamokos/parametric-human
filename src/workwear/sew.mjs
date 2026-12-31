@@ -3,6 +3,7 @@
 // skinning, so one skinned mesh per material shows them.
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment } from '../garment.mjs';
+import { WORKWEAR, wear } from '../shared/worn.mjs';
 import { clamp, columns, lerp, smooth, step, tau, vec } from './form.mjs';
 
 const { abs, cos, hypot, max, min, round, sin } = Math;
@@ -10,8 +11,8 @@ const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
 const a = vec(), b = vec(), c = vec(), d = vec(), white = new Color(1, 1, 1);
 
 export class Work {
-  constructor(form, id, own, socket = '') {
-    Object.assign(this, { form, id, own, socket, finishes: new Map() });
+  constructor(form, id, own, socket = '', slot = id) {
+    Object.assign(this, { form, id, own, socket, slot, finishes: new Map() });
     const { skeleton, bones } = form.figure;
     this.number = name => skeleton.bones.indexOf(bones[name]);
     this.names = Object.fromEntries([...spine, 'thigh_l', 'thigh_r'].map(name => [name, this.number(name)]));
@@ -277,7 +278,7 @@ export class Work {
       const mesh = bindGarment(figure, geometry, this.own(material));
       mesh.name = material.name + (this.socket && '_' + this.socket);
       mesh.userData.contact = false;
-      mesh.userData.overClothes = true;
+      wear(mesh, { layer: WORKWEAR, slot: this.slot, closes: this.closes ? this.id : null });
       mesh.frustumCulled = false;
       this.meshes.push({ mesh, geometry, pieces, keys });
     }

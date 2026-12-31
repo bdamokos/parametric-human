@@ -2,9 +2,10 @@ import { releasePattern, tailOf } from './coat-release.mjs';
 import { crown, facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
-import { forepart, overlapSide, shade } from './coat-details.mjs';
+import { forepart, overlapSide, shade, taping } from './coat-details.mjs';
 import { isFitted } from './cut.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
+import { stayed } from '../shared/stays.mjs';
 import { linen, oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
 import { neckline, opening as neckOpening } from './shirt-collars.mjs';
 
@@ -337,7 +338,9 @@ function fastening(ctx, cut) {
   }, u => shade(main, under ? .7 : !u ? .61 : u * cols < 2 ? .87 : 1),
   { under: under > 0, skip: peak ? undefined : (i, j) => j === waistRows + 1 && i > left && i <= right });
   // Each front of an open coat shows its lap, and the inside of that.
-  if (parted) for (const s of sides) ctx.on(s, () => { forward(s); forward(s, .003); });
+  // Its edge is taped, on under the roll of the lapel, so that no fold of the waist notches it.
+  const taped = k => k % (cols + 1) < taping;
+  if (parted) for (const s of sides) ctx.on(s, () => stayed(grid, .08, () => { forward(s); forward(s, .003); }, false, taped));
   else forward(hand);
   if (peak) return;
   cut.buttons = [];

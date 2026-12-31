@@ -6,6 +6,7 @@ import { overlapSide, shade } from './coat-details.mjs';
 import { isFitted } from './cut.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
 import { coatPocket, finish } from './coat-tails-trim.mjs';
+import { stayMaker } from '../shared/stays.mjs';
 import { hangOver } from '../shared/pocket-aside.mjs';
 import { hemDrop, ruche } from './maternity.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
@@ -167,7 +168,7 @@ function* panel(ctx, style, extras) {
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [], raised = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
-  const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [], tucks = new Set();
+  const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [], laps = [];
   const opens = tailored && style === 'blazer' && !parts, mouths = [];
   // The front of the hem has a longer way over a belly.
   const drop = ctx.worn === 'none' ? 0 : hemDrop(figure);
@@ -338,6 +339,8 @@ function* panel(ctx, style, extras) {
       if (opens && !a) v.flap = sign;
       const lipOf = ctx.open === 1 && split && !vent.a && sign;
       if (lipOf) sides[id] = lipOf;
+      // A lip belongs to its own side of the vent, also where it reaches beyond that.
+      if (split && vent.a) laps[id] = sign;
       if (opens && abs(a) < 1.12) {
         const shift = spreadFront(a, d, sign);
         quarters.push(id, shift, 0, 0);
@@ -356,8 +359,7 @@ function* panel(ctx, style, extras) {
         const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
         v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
         v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
-        // It belongs to the right side of the vent, beyond which it reaches.
-        if (underlap) tucks.add(v.facing);
+        laps[v.inside] = laps[v.facing] = laps[id];
         if (lipOf) sides[v.inside] = sides[v.facing] = lipOf;
         if (v.shift) quarters.push(v.inside, v.shift, 0, 0, v.facing, v.shift, 0, 0);
         const last = prev[current.length];
@@ -396,7 +398,7 @@ function* panel(ctx, style, extras) {
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
-  const shellFaces = indices.length, pieces = [];
+  const shellFaces = indices.length, pieces = [], stays = stayMaker(grid, () => points.length / 3);
   function on(side, work) {
     const start = points.length / 3;
     work();
@@ -437,6 +439,7 @@ function* panel(ctx, style, extras) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
+  stays.keep(cloth);
   yield* layGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
   // Which front a stitch belongs to where the two overlap.
@@ -470,7 +473,7 @@ function* panel(ctx, style, extras) {
     held: fit.half && ((x, y, z) => fit.half.held(fit.angle(x, z)) * (1 - smoothstep(y - belt, .02, .06))),
     level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang,
     // For nets of the cloth: where each stitch is, and on which side of which vent.
-    stitches, sides, tucks, vents: (pattern.vents ?? []).map(({ a, start }) => ({ a, start: start * length })) };
+    stitches, sides, laps, vents: (pattern.vents ?? []).map(({ a, start }) => ({ a, start: start * length })) };
   motionPanel(figure, cloth, 'tails', data);
   // What a coat that is parted over a belly has to draw aside below the waist.
   if (parts) legs.front = { length, faces: shellFaces, mouths, refit: legs.refit };

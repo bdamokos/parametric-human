@@ -1,10 +1,10 @@
 // The body on the floor. A stance is a set of plain numbers in leg lengths and
 // radians: where the hips are, how the trunk goes, and where each knee and
 // ankle lie. +Z is forward, +Y up. Across, plus is the side that leans on a hand.
-import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes, motionPanels, wornLevels } from '../shared/cloth.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 import { X, Y, Z, rotation, face, rigFor, setWorld } from './locomotion-rig.mjs';
 
 export const mix = (a, b, u) => a + (b - a) * u;
@@ -70,7 +70,7 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
   // A sole on the floor: the ankle over a heel that has come up by `lift`. Below
   // zero the foot stands on its heel, with the toes up.
   function sole(leg, { x, z, turn, lift = 0 }) {
-    const { sole: profile } = rig[names[leg]], bend = lift > 0 ? toesUnder(lift) : 0, { height, forward } = profile(-lift, bend);
+    const { sole: profile } = rig[names[leg]], { height, forward, bend = 0 } = lift > 0 ? profile.resting(lift) : profile(-lift, 0);
     const ankle = V(x + Math.sin(turn) * forward / L, height / L, z + Math.cos(turn) * forward / L);
     return { ankle, foot: rotation(Y, k * turn).multiply(rotation(X, lift)), toe: -bend };
   }
@@ -136,7 +136,7 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
   const shod = skirts.size ? human.lod[0].filter(({ material }) => material.name === 'Garment_feet').reduce((top, { geometry: { attributes: { position } } }) => { for (let i = 0; i < position.count; i++) top = Math.max(top, position.getY(i)); return top; }, -Infinity) : Infinity;
   function place(mesh, i, full) {
     if (!full || full.getY(i) < shod + .004) return mesh.getVertexPosition(i, p);
-    Mesh.prototype.getVertexPosition.call(mesh, i, p).add(drawnIn.fromBufferAttribute(full, i)).sub(drawnIn.fromBufferAttribute(mesh.geometry.attributes.position, i));
+    unposed(mesh, i, p).add(drawnIn.fromBufferAttribute(full, i)).sub(drawnIn.fromBufferAttribute(mesh.geometry.attributes.position, i));
     return mesh.applyBoneTransform(i, p);
   }
   function low(part, leg, near, drawn = false) {

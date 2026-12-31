@@ -71,6 +71,9 @@ function texture(name, data, size, repeat) {
 
 // Each hair is a stroke that runs out of the whorl in a slight spiral. `way` is
 // one of 16 directions round it, `dx` and `dy` the derivatives of the chart.
+// `far`: From further off the hairs run together, first into small tufts. A hair is a tenth of a millimetre wide, so wider pixels blur its edge as
+// well.
+// `return`: Where they hide the skin, they still differ in how much light they get.
 const strokes = `
 uniform sampler2D follicles;
 uniform vec2 patches;
@@ -82,12 +85,9 @@ vec2 strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
   dy = turn * dy * patches;
   float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
   float step = 14.0 * max( length( vec2( dx.x, dy.x ) ), .4 * length( vec2( dx.y, dy.y ) ) );
-  // From further off the hairs run together, first into small tufts. A hair
-  // is a tenth of a millimetre wide, so wider pixels blur its edge as well.
   float far = smoothstep( .08, .30, step ), soft = mix( .07, .6, far );
   float hairs = smoothstep( rank - soft - .05, rank + soft - .05, share ) * smoothstep( .0, .05, share );
   float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
-  // Where they hide the skin, they still differ in how much light they get.
   return vec2( mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), far ), mix( .5 - rank, tufts, .3 + .7 * far ) );
 }
 `;
@@ -95,6 +95,7 @@ vec2 strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
 function compile(shader) {
   const { grain: detail, span, stroke } = this.userData.follicles;
   Object.assign(shader.uniforms, { follicles: { value: detail }, patches: { value: new Vector2(span / 14, span / 14 / stroke) } });
+  // `ways`: Between two directions some tufts run one way and some the other.
   shader.fragmentShader = strokes + edit('the scalp', shader.fragmentShader)
     .replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', `
@@ -102,7 +103,6 @@ function compile(shader) {
       float share = roots.a * vColor.a;
       diffuseColor.rgb *= roots.rgb;
       vec2 chart = ( vMapUv * 2.0 - 1.0 ) * ${rim.toFixed(2)}, dx = dFdx( chart ), dy = dFdy( chart );
-      // Between two directions some tufts run one way and some the other.
       float ways = atan( chart.x, chart.y ) / .3927, way = floor( ways );
       float tuft = textureGrad( follicles, .31 * chart * patches, .31 * dx * patches, .31 * dy * patches ).r;
       float next = smoothstep( tuft - .06, tuft + .06, smoothstep( .05, .95, ways - way ) );

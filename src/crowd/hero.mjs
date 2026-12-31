@@ -4,7 +4,9 @@
 // shown again for as long as the figure keeps going the same way.
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { wornAs } from '../shared/worn.mjs';
 import { sendAhead } from './ahead.mjs';
+import { laidOver } from './cloth.mjs';
 import { createDetail } from './detail.mjs';
 import { createDrape } from './drape.mjs';
 import { liveFace } from './face.mjs';
@@ -184,8 +186,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
   const names = Object.keys(clips), ready = !read && !light() && member.person.cloth && names.every(name => clips[name].baked && member.person.clips[name].cloth);
   const flow = settles ? createFlow(human, put, !ready) : null, drape = flow && ready ? createDrape(human.lod[0], member.person, names) : null;
   const detail = createDetail([human.root, ...things], human.mouth), sender = sendAhead([human.root, ...things, veil.mesh]);
-  const racks = (flow || layered) && !drape && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh && (flow || mesh.userData.overClothes))), { of: {} }));
+  const racks = (flow || layered) && !drape && human.lod.map(meshes => Object.assign(createTapes((flow ? meshes : laidOver(meshes)).filter(mesh => mesh.isMesh && wornAs(mesh).slot !== 'feet')), { of: {} }));
   let wardrobe = racks?.[light()];
+  // The cloth stays as it is or comes from the bake. Shoes bend all the same.
+  const glide = seconds => { flow.step(seconds, false); motionStates.get(human)?.tread(); };
   const tapeOf = (rack, clip) => {
     const { duration, frames, loop } = member.person.clips[clip];
     return rack.of[clip] ??= rack.tape(Math.max(frames, 8 * duration), loop);
@@ -280,7 +284,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (wait) ran = settles;
     }
     if (drape) {
-      if (!wait && !late) flow.step(seconds, false);
+      if (!wait && !late) glide(seconds);
+      else motionStates.get(human)?.tread();
       drape.play(plays(seconds).map(({ clip, at, share }) => ({ clip, at: at / member.person.clips[clip].duration, share })));
       return;
     }
@@ -295,7 +300,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     const solve = taped < 1 - 1e-6, pace = clips[list[0].clip].steps ?? 60, idle = since >= settles && seconds - hero.solved < 1 / pace - 1e-3;
     hero.waits = solve && !idle;
     if (!solve) {
-      flow.step(seconds, false);
+      glide(seconds);
       ran = settles;
       since = 0;
     } else if (turn && !idle) {
@@ -310,7 +315,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       since = calm && swung && list.length === 1 && !taped ? since + swung : 0;
       if (since >= settles && list[0].loop) list[0].tape.record(list[0].at);
     } else {
-      if (shown) flow.step(seconds, false);
+      if (shown) glide(seconds);
       return;
     }
     const above = layered && complete(list) ? list : [];
@@ -411,6 +416,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
         was.copy(member.position);
       } else if (sure) {
         put(seconds);
+        motionStates.get(human)?.tread();
         if (layered) {
           swap(racks[light()]);
           overlay(onTape(seconds));

@@ -28,6 +28,58 @@ The hands hang over the legs: one over the upper knee and the other one on its b
 
 Crossed legs take a few seconds to plan, several times as long as other ways to sit, because legs and fingers settle on the clothes. Plan them while the scene loads and keep the pose: to show it costs no more than any other pose.
 
+## Skirts and coats that fall over the seat
+
+Skirts, dresses and the tails of long coats can fall over the seat as they do [on the floor](floor-postures.md#clothes): over the legs from standing on, each on what is worn below it, spread on the chair and down over its edges. They cover the gap between the knees and both crossed legs.
+
+```js
+import { createClothOver, prepareClothOver } from 'parametric-human/solvers/cloth-over';
+
+const { pose } = planSitting(human, { seat: .45, legs: 'knee_over_knee' });
+const seated = await prepareClothOver(human, { pose, seat: { height: .45, wide: .46, deep: .44, thick: .05 } });
+seated.pose();                 // the figure in its pose
+seated.sample(1.2);            // or on the way down to it, 0 to seated.duration seconds
+seated.dispose();
+```
+
+- `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. It goes down to the floor unless you say how `thick` the seat is. For a chair with room under it give `thick: .05`: then the cloth goes in there with feet that are tucked back, and legs do not come through a long skirt. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
+- `seat.back` gives the chair a backrest that cloth lies against: `true`, or `{ from, to, thick, lean, wide }`, in metres above the seat and degrees that it leans back. It rises from the hind edge of the seat. For somebody who rests against it, plan with the same place: `planSitting(human, { backrest: { lean: 8, behind: .17 } })` goes with `seat: { deep: .44, x: 0, z: .05, back: { lean: 8 } }`, where the hind edge is .17 behind the middle.
+- `solids` are other things that cloth lies on or hangs over, see [below](#cloth-over-other-things).
+- `pose` is an entry for `setPose` with the figure on that seat. Without one the figure just sits down.
+- `motion: { duration, sample, ends }` takes a movement of your own instead. It begins on both feet and ends `'seated'`, or the other way round with `ends: 'standing'`. `sample(seconds)` poses the figure.
+- `prepareClothOver` lets a worker do the long part, so that a page keeps drawing. It takes `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. The figure goes through its poses meanwhile, so leave it alone and out of sight until it is done. `createClothOver` does all of it at once. Both need some seconds, most for a skirt under a coat.
+
+Before you play the way down, let the sleeves get ready for it as well. Otherwise the first pictures of it come late:
+
+```js
+import { prepareClothes } from 'parametric-human/solvers';
+
+const times = Array.from({ length: Math.ceil(10 * seated.duration) + 1 }, (_, i) => i / 10);
+await prepareClothes(human, { poses: times.map(time => () => seated.sample(time)) });
+```
+
+`pose` and `sample` give the same cloth in any order. With the next `setPose` the clothes hang as before. Trousers, short jackets and tops stay as they are in any other pose.
+
+### Cloth over other things
+
+Hand over what an object is made of as `solids`: boxes, rods and discs, in metres and in the world of the figure, with +Y up.
+
+```js
+import { chairSolids, prepareClothOver } from 'parametric-human/solvers/cloth-over';
+import { deskSolids } from 'parametric-human/props/desk';
+
+const { pose } = planSitting(human, { seat: .45 });
+const seated = await prepareClothOver(human, { pose, seat: { height: .45, back: true }, solids: deskSolids({ height: .73, edge: .3 }) });
+seated.dispose();
+```
+
+- A box is `{ box: { at, size, turn } }` with its middle, its three sizes and a quaternion, a rod `{ rod: { a, b, radius } }` between two points, where `[.07, .02]` is a radius at each end, and a disc `{ disc: { at, axis, radius, thick } }`.
+- `bears: true` marks what somebody sits on. Cloth is held there between body and object. With such a solid and no `seat` there is no other seat. `chairSolids({ x, z, yaw, height, wide, deep, thick, back })` lists a chair in this way.
+- `comes: [0, .6, 0]` keeps a thing so far from its place until somebody sits, and then moves it there, all for the cloth alone. `deskSolids` does so: who stands before the chair stands where the desk will be, and a board that comes from above presses a loose skirt down on the lap. Show the desk once the figure sits.
+- `part: 'frame'` puts a solid in the axes of something that moves. `where(seconds)` then returns `{ frame: { position, quaternion } }`, and cloth that lies on it goes along.
+- Round the edges of the chair that you draw by about 1 cm. Sharp ones can show as a thin line where cloth bends over them.
+- Leave room for the lap: a desk that presses on the legs pushes the cloth into folds along its edge.
+
 ## Work at a desk
 
 ```js
@@ -74,23 +126,27 @@ const { pose } = planLounging(human, {
 });
 ```
 
-The hips slide forward, the pelvis rolls back and the shoulders rest on the backrest. `root` is the middle of the line where the seat meets the backrest. `seat` is the height of the seat with nobody on it, and the figure sinks into it by `give`: your cushion has to give way there. `height` is that of the backrest above the seat.
+The hips slide forward, the pelvis rolls back, the back rounds and the shoulders rest on the backrest. `root` is the middle of the line where the seat meets the backrest. `seat` is the height of the seat with nobody on it, and the figure sinks into it by `give`: your cushion has to give way there. `height` is that of the backrest above the seat.
 
 | `legs` | |
 | --- | --- |
 | `stretched` | Both out in front on their heels |
 | `ankles` | One ankle in front of the other. Throws a `RangeError` where the seat is too high for short legs to slope |
-| `ankle_over_knee` | As above |
+| `ankle_over_knee`, `knee_over_knee` | As above. With a skirt or a dress, `knee_over_knee` needs `enableSeatedFolds()` |
 | `bent` | Both soles on the floor |
 
 | `arms` | |
 | --- | --- |
 | `backrest` | One arm along the top of the backrest, the other hand on the thigh |
 | `armrest` | One hand on `sofa.armrests`, `{ left: [x, y, z], right }` |
-| `belly` | Hands folded on the belly |
-| `thighs` | One on each thigh |
+| `belly` | Hands folded in the lap or on the belly. Not with `knee_over_knee`, whose thigh is in the way: use `thighs` |
+| `thighs` | One on each thigh, or both on the upper knee with `knee_over_knee` |
+| `pockets` | Both hands in the outermost [pockets](solvers.md#hands-in-pockets), such as the pouch of a hoodie. The hand beside a raised thigh lies on it instead |
+| `hooked` | Both thumbs in the waistband or the front pockets |
+| `behind_head` | Both palms on the back of the head, the elbows out |
+| `propped` | The elbow on top of the backrest and the head on a loose fist, the other hand on the thigh. Throws a `RangeError` where the backrest is too low or too high for that |
 
-What you leave out comes from the seed. `side` picks the arm on the backrest or the armrest, and the leg on top. `look: 'down'` bends the head to something in the hands.
+What you leave out comes from the seed, which never picks `knee_over_knee`, `pockets`, `hooked`, `behind_head` or `propped`. `side` picks the arm on the backrest or the armrest or under the head, and the leg on top. `look: 'down'` bends the head to something in the hands.
 
 ## Where the numbers come from
 

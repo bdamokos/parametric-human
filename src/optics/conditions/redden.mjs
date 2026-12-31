@@ -31,20 +31,20 @@ float redNoise( vec2 p ) {
   return mix( mix( redHash( i ), redHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( redHash( i + vec2( 0.0, 1.0 ) ), redHash( i + 1.0 ), f.x ), f.y );
 }
 `;
+// `mm`: Millimetres on the white, other ones for each eye.
+// `drawn`: The map leaves a bare ring round the iris. Reading further out than here closes it.
+// `some`: Some stand out and others hardly show, in patches a few millimetres across.
 const white = /* glsl */`
 {
   float red = eyeSide == 0 ? eyeRed.x : eyeRed.y;
-  // Millimetres on the white, other ones for each eye.
   vec2 mm = 12.0 * angle * dir.xy / max( length( dir.xy ), 1e-4 ) + vec2( eyeSide == 0 ? 0.0 : 31.0, 7.0 );
   float far = smoothstep( eyeRim.z, eyeRim.z + 0.45, angle );
-  // The map leaves a bare ring round the iris. Reading further out than here closes it.
   vec2 drawn = flat2 * ( 1.0 + ( 1.0 - smoothstep( eyeRim.z, eyeRim.z + 0.95, angle ) ) * ( 0.22 + 0.32 * redNoise( 0.45 * mm + 41.0 ) ) / max( angle, 0.1 ) );
   drawn += 0.012 * ( vec2( redNoise( 0.8 * mm ), redNoise( 0.8 * mm + 19.0 ) ) - 0.5 );
   vec2 over = vec2( drawn.x, - drawn.y ) * 1.16, askew = vec2( 0.93 * drawn.x + 0.37 * drawn.y, 0.93 * drawn.y - 0.37 * drawn.x ) * 1.08;
   float thick = texture2D( eyeWhite, 0.5 + 0.5 * drawn, 1.6 ).r, thin = texture2D( eyeWhite, 0.5 + 0.5 * drawn ).r;
   float crossing = texture2D( eyeWhite, 0.5 + 0.5 * over, 0.6 ).r, deep = texture2D( eyeWhite, 0.5 + 0.5 * askew, 2.4 ).r;
   float haze = texture2D( eyeWhite, 0.5 + 0.5 * drawn, 5.0 ).r + texture2D( eyeWhite, 0.5 + 0.5 * over, 5.0 ).r;
-  // Some stand out and others hardly show, in patches a few millimetres across.
   float some = smoothstep( 0.25, 0.70, redNoise( 0.42 * mm + 3.0 ) ), others = smoothstep( 0.35, 0.75, redNoise( 0.5 * mm + 23.0 ) );
   float vessels = red * ( 0.55 + 0.45 * far ) * ( ( 0.5 + 1.1 * some ) * ( 0.9 * thin + 1.3 * thick ) + 1.5 * others * crossing + 1.2 * ( 1.0 - 0.6 * some ) * deep );
   float blotch = 0.6 * smoothstep( 0.2, 0.8, redNoise( 0.38 * mm + 11.0 ) ) + 0.4 * redNoise( 1.0 * mm + 5.0 );
