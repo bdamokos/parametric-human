@@ -100,7 +100,7 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       // The closer still has to be held while the hands change over.
       if (opens === 'push') for (const time of times(e.swap, e.onLeaf + .1, 5)) assert.ok(sampleDoorForce(load, time).normal > 15, 'nobody holds the door at ' + time.toFixed(2));
       // A face or fingers that go through the leaf, which the person leans towards. A few millimetres are the give of the skin.
-      if (opens === 'push') for (const time of times(e.unlatch, e.release, 12)) {
+      if (opens === 'push') for (const time of [...times(e.unlatch, e.release, 12), ...times(e.onLeaf, e.onLeaf + .35, 6)]) {
         const { angle } = show(s => evaluateDoorForce(human, load, s))(time), inward = frameOf(plan.spec).multiply(leafIn(plan.spec, angle)).invert(), p = new Vector3();
         let deepest = 0, where;
         for (const mesh of human.lod[0]) if (mesh.visible && mesh.isSkinnedMesh) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
@@ -128,6 +128,18 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       const pose = posing(human)(s => evaluateDoorForce(human, load, s));
       smooth('heavy ' + opens, pose, { from: e.grasp - .2, to: e.open + .5, step: 1 / 15, ...walking });
       if (opens === 'push') smooth('change of hands', pose, { from: e.onLeaf - .1, to: e.onLeaf + .4, step: 1 / 15, ...walking });
+    }
+  });
+
+  await t.test('the heaviest door', () => {
+    // Whoever leans back against it further than the arm is long lets go of the handle.
+    const plan = planDoor(human, { door: { width: .95, opens: 'pull', handle: { type: 'lever' } } }), load = planDoorForce(human, plan, { mass: 100, closer: 5 }), { events: e } = load, hand = bones['hand_' + plan.hand[0]];
+    for (const time of times(e.open, e.release - .1, 24)) {
+      evaluateDoor(human, plan, load.clock(time)); human.root.updateMatrixWorld(true);
+      const free = at(hand);
+      show(s => evaluateDoorForce(human, load, s))(time);
+      const off = free.distanceTo(at(hand));
+      assert.ok(off < .003, `the hand is ${(1e3 * off).toFixed(0)} mm off the handle at ${time.toFixed(2)}`);
     }
   });
 

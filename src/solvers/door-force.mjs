@@ -27,6 +27,8 @@ const HAT = { mass: .678, height: .38 };
 // The hardest pull or push that somebody takes in their stride, as a share of the weight.
 const EASY = .24;
 const MOST = { ahead: .36, back: -.22, hips: .1 };
+// How far a hand draws back from a leaf in metres while it turns down to the hip.
+const AWAY = .14;
 
 const at = bone => bone.getWorldPosition(new Vector3()), turned = bone => bone.getWorldQuaternion(new Quaternion());
 
@@ -150,6 +152,22 @@ function roomAhead(human, door, angle, hips, lean) {
   return -soft * Math.log(Math.exp(-travel / soft) + Math.exp(-free / soft)) / Math.max(travel, .02);
 }
 
+// The share of a lean backwards at which the arms still reach what they hold.
+const STRAIGHT = .985;
+function roomBehind(human, arms, flat, hips, lean) {
+  if (lean >= 0) return 1;
+  const low = at(human.bones.pelvis).y, soft = .05;
+  return Math.min(...arms.map(({ share, side, shoulder, elbow, position }) => {
+    if (!(share > 0)) return 1;
+    const most = STRAIGHT * (shoulder.distanceTo(elbow) + elbow.distanceTo(at(human.bones['hand_' + side[0]]))), high = shoulder.y - low;
+    const reaches = room => shoulder.clone().addScaledVector(flat, room * hips + high * Math.sin(room * lean)).setY(shoulder.y - high * (1 - Math.cos(room * lean))).distanceTo(position) <= most;
+    let near = 0, far = 1.3;
+    for (let i = 0; i < 14; i++) { const mid = (near + far) / 2; if (reaches(mid)) near = mid; else far = mid; }
+    const room = Math.max(0, -soft * Math.log(Math.exp(-1 / soft) + Math.exp(-near / soft)));
+    return 1 - share * (1 - Math.min(1, room));
+  }));
+}
+
 /** In place of evaluateDoor(): the same pose, leaning into the force. */
 export function evaluateDoorForce(human, load, t) {
   const { own: { human: whose, plan, read, clock, pusher, kept }, duration } = load;
@@ -168,13 +186,14 @@ export function evaluateDoorForce(human, load, t) {
     // The hand on the handle waits there for the other one.
     if (kept && side === plan.hand && own > e.swap) {
       const share = 1 - ease((own - e.onLeaf) / .35);
-      hold.position.lerp(kept.position, share);
+      // Up to the hip the fingers turn over, further from the leaf than they are long.
+      hold.position.lerp(kept.position, share).addScaledVector(force.way, -AWAY * 4 * share * (1 - share));
       hold.quaternion.slerp(kept.quaternion, share);
       hold.fingers.forEach(([, q], i) => q.slerp(kept.fingers[i][1], share));
     }
     return hold;
   });
-  const hips = clamp((1 - TRUNK) * ahead, -MOST.hips, MOST.hips), room = roomAhead(human, plan.spec, pose.angle, hips, wish), lean = room * wish;
+  const hips = clamp((1 - TRUNK) * ahead, -MOST.hips, MOST.hips), room = Math.min(roomAhead(human, plan.spec, pose.angle, hips, wish), roomBehind(human, arms, flat, hips, wish)), lean = room * wish;
   carryHips(rig, flat.clone().multiplyScalar(room * hips));
   // The trunk leans from the hips, and the head stays level.
   const across = new Vector3(0, 1, 0).cross(flat).normalize(), links = [...rig.spine, rig.neck, rig.head].filter(Boolean), was = links.map(({ b }) => turned(b));
