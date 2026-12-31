@@ -156,13 +156,13 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
       for (let c = 0; c < cols; c++) {
         // The strips beside it may go on past the hem of this one.
         const a = Math.min(turnsIn[c], ends[c]), b = clamp(comesOut[c], a, ends[c]);
-        // A trunk that reaches out past the hem takes it along.
+        // A trunk that reaches further out takes the rest of the strip along.
         const lies = along(laidOut, c, b), out = Math.max(lies, along(hungOut, c, a));
         // Above the lap nothing holds it off the trunk.
         for (let k = 3 * c; k < 3 * (Math.ceil(a) * cols + c); k += 3 * cols) for (let d = 0; d < 3; d++) aims[k + d] = hung[k + d];
         // On the lap no place lies behind the one before it.
         for (let r = Math.ceil(b) + 1, last = out; r <= ends[c]; r++) {
-          const at = laidOut[r * cols + c], short = Math.max(0, last + least - at), j = 3 * (r * cols + c);
+          const at = laidOut[r * cols + c], short = Math.max(out - lies, last + least - at), j = 3 * (r * cols + c);
           for (let d = 0; d < 3; d++) aims[j + d] += short * ahead[d];
           last = at + short;
         }
