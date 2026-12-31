@@ -85,7 +85,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     for (let i = 0; i < columns; i++) {
       for (let j = 1; j < across / 2; j++) part.push([3 * sheet.at(i, j), 3 * sheet.at(i, across - j), [0, 0, 0], j * (across / 2 - j) > 1 && !(join.length && i === columns - 1 && V(i, j) > mouth) ? .008 : .002]);
     }
-    sides.push({ arm, sheet, held, join, part, width, step, fold, round: ring.mean });
+    sides.push({ arm, sheet, held, join, part, width, step, fold, round: ring.mean, next: [] });
     yield;
   }
   const upper = side => skeleton.bones.indexOf(figure.bones['upperarm_' + side]), lower = side => skeleton.bones.indexOf(figure.bones['lowerarm_' + side]);
@@ -140,6 +140,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
         }
       }
       laid.push({ start, lay: onSheet(sheet, stitches, .55) });
+      s.next[level] = { start, at: Uint32Array.from(stitches, ([u, v]) => sheet.at(Math.round(u), Math.round(v))) };
       yield;
     }
     drafts.push(draft);
@@ -153,19 +154,20 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     s.rods = [rounds.rod('upperarm_' + side, 'lowerarm_' + side), rounds.rod('lowerarm_' + side, 'hand_' + side), rounds.rod('hand_' + side, 'middle_03_' + side)].map(r => rounds.rods.indexOf(r));
     for (const [n, r] of [[0, [.062, .056]], [1, [.050, .034]], [2, [.045, .030]]]) Object.assign(rounds.rods[s.rods[n]], { ra: n ? r[0] * s.round / .058 : s.round - .004, rb: r[1] * s.round / .058 });
     const thigh = rounds.rods.indexOf(rounds.rod('thigh_' + side, 'calf_' + side, 1, .02));
-    s.near = rounds.nearby(columns * across, .010, [[thigh, .010], [s.rods[0], .012, .8], [s.rods[1], .013, .8], [s.rods[2], .013, .8]]);
+    s.near = rounds.nearby(columns * across, .010, [[thigh, .010], [s.rods[0], .012, .8, .011], [s.rods[1], .013, .8, .006], [s.rods[2], .013, .8]]);
   }
 
   // Start from a curtain that falls square off the forearm. Where that itself hangs
   // down, it trails behind and drops from there. Round a bent elbow the cloth is
   // pressed together at first and never stretched, so that no pull drags it through the arm.
-  const turn = new Quaternion(), down = new Vector3(), drop = new Vector3(), back = new Vector3(), v = [0, 0, 0], a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const turn = new Quaternion(), down = new Vector3(), drop = new Vector3(), back = new Vector3(), aside = new Vector3(), v = [0, 0, 0], a = new Vector3(), b = new Vector3(), c = new Vector3();
   function solve(s, gravity) {
     const { arm, sheet, held, join, part, step, rods, near, round } = s, P = sheet.points;
     const [u, l] = rods.map(n => rounds.posed(n)), up = new Vector3(u[3], u[4], u[5]).normalize(), low = new Vector3(l[3], l[4], l[5]).normalize();
     // All along the arm the bag hangs the way it does from the forearm, so that it goes round
-    // the same side of a bent elbow.
-    const square = (out, way, a) => { out.copy(way).addScaledVector(back, .3); return out.addScaledVector(a, -out.dot(a)).normalize(); };
+    // the same side of a bent elbow: the outer one, where the forearm stands upright.
+    aside.copy(back).multiplyScalar(.3).addScaledVector(up, .25).addScaledVector(low, -.25);
+    const square = (out, way, a) => { out.copy(way).add(aside); return out.addScaledVector(a, -out.dot(a)).normalize(); };
     square(drop, gravity, low);
     for (let i = 0; i < columns; i++) {
       const at = seam + i * step, bend = smooth(at, arm.upper - .06, arm.upper + .06);
@@ -211,6 +213,13 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     };
     sheet.settle(gravity, { clear, join, part, before: sides, often: 2, steps: 12, sweeps: 2, fall: .038 });
   }
+  // The net cuts the corner of a bent elbow, and its stitches go round it.
+  function touch(P, level) {
+    for (const { sheet, near, next } of sides) {
+      const { start, at } = next[level];
+      for (let n = 0; n < at.length; n++) if (sheet.free[at[n]]) near.touch(P, 3 * (start + n), at[n]);
+    }
+  }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.
   function lay(gravities) {
     body.refresh();
@@ -222,5 +231,5 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   }
   // As it is cut: the shape beside a body that stands with its arms down.
   const hanging = sides.map(({ arm }) => new Vector3(0, -1, 0).applyQuaternion(turn.setFromUnitVectors(new Vector3(.22 * arm.sign, -.97, .08).normalize(), arm.along)));
-  return yield* hungCloth({ figure, own, material, drafts, settle: g => lay(g ? [g, g] : hanging) });
+  return yield* hungCloth({ figure, own, material, drafts, touch, settle: g => lay(g ? [g, g] : hanging) });
 }

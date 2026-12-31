@@ -11,6 +11,7 @@ import { createAid, moveAid } from 'parametric-human/props/aids';
 import { evaluatePropel, planPropel, planSitting } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerWorld, world } from 'parametric-human/wardrobe/world';
+import { patternPoint } from '../src/shared/body-rounds.mjs';
 import { bareSkin } from './support/clearance.mjs';
 import { cover } from './support/cover.mjs';
 import { release } from './support/release.mjs';
@@ -72,6 +73,33 @@ for (const family of ['female', 'male']) test('no skin comes through in a stride
     if (outfit === 'cape' && family === 'male') {
       const plan = planPropel({ rider: human, chair: 'wheelchair', route: [[0, 0], [0, 4]] });
       for (const time of [0, 1]) { moveAid(chair, evaluatePropel(human, plan, time).thing); check('wheelchair ' + time); }
+    }
+    motion.dispose();
+    human.dispose();
+  }
+  assert.deepEqual(faults, []);
+});
+
+// The net of a sleeve is coarser than an elbow is sharp, and the elbow came out of it.
+test('a bent elbow stays inside a kimono sleeve', on, async () => {
+  const bend = (raise, abduct, flex) => ({ joints: { ...both('shoulder', { raise, abduct }), ...both('elbow', { flex }) } });
+  const poses = { 'hands in front': bend(18, 12, 78), 'hands on the hips': bend(-15, 40, 80), 'hands at the chin': bend(45, 10, 115) }, faults = [];
+  for (const [family, build] of [['male', 'broad'], ['female', 'lean']]) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe: ['kimono'] }), motion = createGarmentMotion(human), p = new Vector3();
+    const ofArm = human.skeleton.bones.map(b => /^(upper|lower)arm/.test(b.name)), arms = ['l', 'r'].map(side => ['lowerarm_', 'hand_'].map(name => patternPoint(human, name + side)));
+    // Past the middle of the forearm it may be seen from the hand.
+    const covered = ({ geometry: { attributes: { position, skinIndex, skinWeight } } }, ids) => ids.every(i => {
+      const [elbow, wrist] = arms[+(p.fromBufferAttribute(position, i).x * arms[0][0].x < 0)];
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (ofArm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
+      return share > .9 && p.distanceTo(wrist) > .5 * elbow.distanceTo(wrist);
+    });
+    for (const [name, pose] of Object.entries(poses)) {
+      human.setPose(pose);
+      motion.settle();
+      human.root.updateMatrixWorld(true);
+      const shown = human.lod[0].filter(m => m.visible), bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), shown.filter(m => clothes.test(m.material.name)), covered, shown);
+      if (bare.length > 10) faults.push([family, build, name, bare.length].join(' '));
     }
     motion.dispose();
     human.dispose();
