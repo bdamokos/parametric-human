@@ -148,7 +148,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       yield;
       // The rows of the back run level from the armhole to the seam, and up it to
       // the neck, so that they never cross.
-      const spotB = half1([...span(28, t => [way * half, lerp(holeBack[0][1], nape[0][1], t)]).slice(0, -1), ...nape], holeBack, () => way * half);
+      const spotB = spread(half1([...span(28, t => [way * half, lerp(holeBack[0][1], nape[0][1], t)]).slice(0, -1), ...nape], holeBack, () => way * half), nu, nv, ring + 14);
       back.lay((s1, t, a, b) => cloth1(spotB, .0014, s1, t, a, b));
       // The lapel rolls out from the front edge and lies back on the chest.
       yield;
@@ -296,6 +296,20 @@ export function* coat({ figure, form, work, options, own, undo }) {
     form.cover({ map }, (u, v) => v >= top[u] - 2, (u, v) => lerp(lerp(.012, .0015, smooth(-cos(u / columns * tau), -.8, -.4)), .0045, smooth(v - top[u], 3, 9)));
     form.collared = { skin, notch: [l, r].map(({ roll }) => { const c = skin.point(...roll[k0]); return [c, skin.point(...roll[k0 + 1]).sub(c).normalize()]; }) };
   };
+}
+// Straight rows between two bent edges cross where an edge turns back, as the
+// armhole does behind a raised arm, and the cloth there would lie inside out.
+// Set the points of the upper rows evenly between the edges instead, which keeps
+// them in order whatever the shape of the edges.
+function spread(spot, nu, nv, deep) {
+  const w = nu + 1, U = new Float64Array(w * (deep + 1)), V = U.slice();
+  for (let j = 0; j <= deep; j++) for (let i = 0; i < w; i++) [U[j * w + i], V[j * w + i]] = spot(i / nu, 1 - j / nv);
+  for (let pass = 0; pass < 40; pass++) for (let j = 1; j < deep; j++) for (let i = 1; i < nu; i++) {
+    const k = j * w + i, ua = (U[k + 1] - U[k - 1]) / 2, va = (V[k + 1] - V[k - 1]) / 2, ub = (U[k + w] - U[k - w]) / 2, vb = (V[k + w] - V[k - w]) / 2;
+    const a = ub * ub + vb * vb + 1e-6, b = ua * ub + va * vb, c = ua * ua + va * va + 1e-6;
+    for (const X of [U, V]) X[k] = (a * (X[k + 1] + X[k - 1]) + c * (X[k + w] + X[k - w]) - .5 * b * (X[k + w + 1] - X[k + w - 1] - X[k - w + 1] + X[k - w - 1])) / (2 * (a + c));
+  }
+  return (s, t) => { const j = Math.round((1 - t) * nv), k = j * w + Math.round(s * nu); return j <= deep ? [U[k], V[k]] : spot(s, t); };
 }
 const lerpAt = (v0, v1, side, t) => [side, lerp(v0, v1, t)];
 

@@ -95,6 +95,23 @@ for (const file of bases) test(file + ' the sleeves of a coat share the points o
   }
 });
 
+// With the arms up the armhole runs down behind the shoulder. The rows of the
+// back crossed there, and a patch behind each shoulder lay inside out.
+for (const file of bases) test(file + ' the back of a coat lies right side out behind raised arms', async t => {
+  const human = await worn(file, t);
+  human.setPose(raised);
+  const { points, faces } = cloth(human), mesh = human.lod[0].find(m => m.material.name === 'Accessory_lab_coat_cloth'), { position, normal } = mesh.geometry.attributes;
+  // Which way the cloth is meant to look at each point, in this pose.
+  const outs = points.map((p, i) => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i).addScaledVector(new Vector3().fromBufferAttribute(normal, i), .001)).applyMatrix4(mesh.matrixWorld).sub(p));
+  const at = name => human.bones[name].getWorldPosition(new Vector3()), neck = at('neck_01'), left = at('upperarm_l').sub(at('upperarm_r')).normalize(), up = neck.clone().sub(at('spine_01')).normalize(), front = left.clone().cross(up);
+  const over = faces.filter(face => {
+    const [a, b, c] = face.map(i => points[i]), across = b.clone().sub(a).cross(c.clone().sub(a)), out = face.reduce((sum, i) => sum.add(outs[i]), new Vector3());
+    const middle = face.reduce((sum, i) => sum.add(points[i]), new Vector3()).divideScalar(3).sub(neck), high = middle.dot(up);
+    return across.dot(out) < 0 && across.length() > 2e-6 && middle.dot(front) < 0 && high < -.05 && high > -.25 && Math.abs(middle.dot(left)) < .16;
+  });
+  assert.ok(over.length < 20, over.length + ' faces behind the shoulders lie inside out');
+});
+
 // In front of an arm that lies against the chest the sleeve sank into the crease
 // between them, deeper than the shirt, which showed at the bottom.
 for (const file of bases) test(file + ' the shirt stays covered in front of the armhole with the hands clasped', async t => {
