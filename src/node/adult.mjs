@@ -67,7 +67,7 @@ export function verifyAsset(bytes, { extensions = false, registry = families } =
   check(kept(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
   // Targets that a pose drives, which older bases lack.
   const { pose = [] } = meta.targets, all = [...meta.targets.identity, ...meta.targets.expression, ...pose];
-  check(extensions || includes(Object.values(RAISED), pose), 'Unexpected pose targets');
+  check(extensions || !pose.length || same(pose, Object.values(RAISED)), 'Unexpected pose targets');
   for (const node of meshes) {
     const targets = json.meshes[node.mesh].extras?.targetNames ?? [];
     check(targets.every(name => all.includes(name)), 'Undeclared target on ' + node.name);
