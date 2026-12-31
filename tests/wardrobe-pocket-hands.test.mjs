@@ -63,6 +63,23 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
   }
 });
 
+// The cloth of a thigh that turns out slides over a hand that stays with the
+// mouth of the pocket. Raised only where the hand was measured, it let the tips
+// of the fingers through the front of the jeans.
+test('fingers stay under the cloth when somebody stands with a leg turned out', { skip: !folder }, async () => {
+  for (const family of ['female', 'male']) {
+    const figure = await dress(family, ['basic_top', 'jeans']), hands = createPocketHands(figure, { left: { pocket: 'front', thumb: 'out' } });
+    for (const level of [0, 1]) {
+      figure.setLOD(level);
+      figure.setPose({ joints: { hip_l: { raise: 8, abduct: 10, twist: 40 }, knee_l: { flex: 12 } } });
+      hands.apply();
+      // With the thumb out the knuckles stand above the mouth.
+      const gap = outside(figure, 'left', level, .7);
+      assert.ok(gap < -.002, `${family}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
+    }
+  }
+});
+
 for (const family of ['female', 'male']) test(`both hands can slide past the middle knuckles into the hoodie pouch on the ${family} base`, { skip: !folder }, async t => {
   const figure = await dress(family, ['hoodie', 'jeans']), p = new Vector3();
   const pouch = pocketsOf(figure).find(p => p.level === 0 && p.name === 'pouch');
