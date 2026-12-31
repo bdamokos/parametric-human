@@ -430,7 +430,7 @@ function* wearer(figure, pressing = false) {
   for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
   const body = {
-    layers, palette,
+    layers, palette, striding: 0,
     // A bag in front of the hip makes way for a belly, from 0 to 1.
     beside: MathUtils.smoothstep(figure.pregnancy ?? 0, 14, 30),
     joint: name => worldPoint(bones[name]).applyMatrix4(inverse),
@@ -557,7 +557,7 @@ function contour(body, handled) {
         const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
         if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
         const cell = v * columns + (u < 0 ? u + columns : u < columns ? u : u - columns), r = ar + s * (br - ar) + t * (cr - ar);
-        if (cover) roof[cell] = striding ? 9 : Math.min(roof[cell], r);
+        if (cover) roof[cell] = Math.min(roof[cell], r + .1 * striding);
         else if (r > map[cell]) map[cell] = r;
       }
     }
@@ -884,9 +884,9 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // Turn until the arm is free, or until turning further stops helping. A
   // forearm can lift off the bag within a few hundredths of a second, so the bag
   // takes the mean of what larger bags would do, which let go one by one.
-  let seen = view(0), fit = lean(seen), turn = body.striding ? Math.abs(swing) : 0;
+  let seen = view(0), fit = lean(seen), turn = 0;
   const ways = [[seen, fit]];
-  for (const spare of body.striding ? [] : spares) {
+  for (const spare of body.striding === 1 ? [] : spares) {
     const room = [blocked(seen, fit, spare)];
     for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
       if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
@@ -898,6 +898,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
       turn += Math.min(1, Math.max(0, room[i] + (room[i + 1] - room[i]) * t - least) / yielding) / spares.length;
     }
   }
+  turn += body.striding * (Math.abs(swing) - turn);
   if (turn) {
     seen = view(turn);
     fit = lean(seen);
@@ -1075,9 +1076,9 @@ function bag(id, sockets, design) {
         if (!over?.held) yield* refit();
       }
       // On somebody who is `striding` a bag stays turned out of the way of both arms.
-      // Otherwise it turns as far as an arm needs.
-      function* refit(striding = false) {
-        body.striding = striding;
+      // Otherwise it turns as far as an arm needs. Between 0 and 1 a walk begins or ends.
+      function* refit(striding = 0) {
+        body.striding = +striding;
         body.pose();
         yield;
         led.map = null;
@@ -1102,13 +1103,13 @@ function bag(id, sockets, design) {
         },
       };
       bags.set(skeleton, new Map(bags.get(skeleton)).set(id, led));
-      // Walking moves the thigh after setPose. Rest the pouch on the new
-      // trouser surface and carry the ends of the strap along with it.
-      if (id === 'crossbody_bag') wornLevels.get(skeleton).afterWalk = () => {
+      // Walking moves the thighs after setPose. Rest a bag at the hip on the new
+      // surface of the clothes and carry the ends of its strap along with it.
+      if (!body.skin) wornLevels.get(skeleton).afterWalk = share => {
         if (figure.level.parts.motion === 'joints') return;
         if (over?.held) return;
         motionStates.get(figure).follow(0);
-        finish(refit());
+        finish(refit(share));
       };
       // A bag that hands lead is placed again, too, once the coat lies.
       over?.above.push(function* (striding) { yield* refit(striding); led.by?.again?.(); });

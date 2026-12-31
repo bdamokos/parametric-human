@@ -18,6 +18,11 @@ export function smooth(value) {
   const t = clamp(value);
   return t * t * (3 - 2 * t);
 }
+
+// How far a walk or run is under way, from 0 to 1. It rises once the first foot
+// leaves the ground and is back at 0 when the last one lands.
+export const strideShare = ({ steps }, time) => steps.length ? smooth((time - steps[0].lift) / .7) * smooth((steps.at(-1).land - time) / .7) : 0;
+
 export const sign = side => side === 'left' ? 1 : -1;
 export const other = side => side === 'left' ? 'right' : 'left';
 export const left = angle => new Vector3(Math.cos(angle), 0, Math.sin(angle));
