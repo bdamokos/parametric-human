@@ -54,6 +54,7 @@ function pattern(spec, decorate) {
       yield;
       // Creases and foam that move with the foot, from the level of woven cloth on.
       const give = simple ? null : footwearResponse.give?.(figure, mesh, build.parts, { ...spec, pliable: build.pliable(), loose: build.loose() });
+      mesh.userData.stiff = !give;
       yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);

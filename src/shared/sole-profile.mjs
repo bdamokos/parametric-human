@@ -37,10 +37,13 @@ const pressedRate = lift => {
 
 export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   const vertices = [];
+  let stiff = false;
   const p = new Vector3();
   const ankle = skeleton.bones.indexOf(foot), mtp = skeleton.bones.indexOf(toe);
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
     if (mesh.skeleton !== skeleton || mesh.userData.contact === false) continue;
+    // A shoe that folds at one joint is only fit for the bend of a step.
+    stiff ||= mesh.userData.stiff;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
@@ -97,11 +100,11 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   }
   tabulate(travel, -1, zero);
   tabulate(travel, 1, 60);
-  let pressed;
+  let pressed = stiff ? travel : null;
   // The heel up by `lift`, with the toes pressed flat.
   function resting(lift) {
     if (!pressed) tabulate(pressed = new Float64Array(zero + 1), -1, zero, toesPressed, pressedRate);
-    const bend = toesPressed(lift), u = zero - lift / increment, i = Math.min(Math.floor(u), zero - 1);
+    const bend = (stiff ? toesUnder : toesPressed)(lift), u = zero - lift / increment, i = Math.min(Math.floor(u), zero - 1);
     return { height: profile(-lift, bend).height, forward: pressed[i] + (u - i) * (pressed[i + 1] - pressed[i]), bend };
   }
   function profile(pitch, bend) {

@@ -132,23 +132,28 @@ for (const family of ['female', 'male']) {
 
   test(family + ' closed-shoe vamp flex stays smooth with zero inverted triangles or skin clipping at 20/35/50 deg', async () => {
     const base = await loadHuman(path);
-    const vampAt50 = {};
+    const vampAt50 = {}, angles = [20, 35, 50];
     for (const id of ['derby', 'oxford_shoes', 'chelsea_boot', 'runner', 'high_top', 'work_boot']) {
-      const twin = smooth(() => assembleHuman(base, { wardrobe: [id] })), figure = assembleHuman(base, { wardrobe: [id] });
-      release(twin);
-      release(figure);
-      const [plain, shoe] = [twin, figure].map(({ lod }) => lod[0].find(m => m.material.name === 'Garment_feet'));
-      const rig = rigFor(figure.skeleton);
+      const worn = () => {
+        const figure = assembleHuman(base, { wardrobe: [id] });
+        release(figure);
+        return { figure, shoe: figure.lod[0].find(m => m.material.name === 'Garment_feet') };
+      };
+      const twin = smooth(worn), even = angles.map(deg => {
+        poseFoot(twin.figure, rigFor(twin.figure.skeleton), { pitchDeg: -deg, toeBendDeg: deg });
+        return standing(twin.shoe).points;
+      });
+      twin.figure.dispose();
+      const { figure, shoe } = worn(), rig = rigFor(figure.skeleton);
       poseFoot(figure, rig);
       const restArr = shoe.geometry.attributes.position.array.slice();
       const ball = jointAsCut(figure, 'ball_l');
 
       let prevVamp = 0, stats;
-      for (const deg of [20, 35, 50]) {
+      for (const [n, deg] of angles.entries()) {
         poseFoot(figure, rig, { pitchDeg: -deg, toeBendDeg: deg });
-        poseFoot(twin, rigFor(twin.skeleton), { pitchDeg: -deg, toeBendDeg: deg });
-        const drawn = standing(shoe), even = standing(plain);
-        stats = measureLeftShoe(shoe, restArr, ball, drawn.points, even.points);
+        const drawn = standing(shoe);
+        stats = measureLeftShoe(shoe, restArr, ball, drawn.points, even[n]);
         // Outsole stays on or above floor plane without sinking through surfaceY.
         assert.ok(stats.minY >= -.0005, `${family} ${id} at ${deg}deg sank to ${stats.minY} m`);
         // Progressive vamp creasing grows monotonically with toe dorsiflexion.
@@ -156,7 +161,7 @@ for (const family of ['female', 'male']) {
         assert.ok(stats.maxVamp < .007, `${family} ${id} vamp over-deformed at ${deg}deg (${stats.maxVamp} m)`);
         prevVamp = stats.maxVamp;
         // Zero inverted triangles on the flexing vamp.
-        const flipped = invertedVampTriangles(shoe, drawn.points, even.points, restArr, ball.z);
+        const flipped = invertedVampTriangles(shoe, drawn.points, even[n], restArr, ball.z);
         assert.equal(flipped, 0, `${family} ${id} had ${flipped} inverted vamp triangles at ${deg}deg`);
         // Light falls on the shoe as it stands, not as it was cut.
         const wrong = shadedWrong(shoe, drawn, restArr);
@@ -175,10 +180,9 @@ for (const family of ['female', 'male']) {
       vampAt50[id] = prevVamp;
       // Steel toe cap on work_boot and rubber toe cap on high_top remain firm at the toe tip.
       if (id === 'work_boot' || id === 'high_top') {
-        const tip = stats.maxToeTip; console.log(id, tip, prevVamp);
+        const tip = stats.maxToeTip;
         assert.ok(tip < .0015, `${family} ${id} rigid toe cap deformed by ${tip} m at 50deg`);
       }
-      twin.dispose();
       figure.dispose();
     }
     // Material stiffness: leather dress shoes & boots crease deeper than knit runner sneakers.
