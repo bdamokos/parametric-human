@@ -65,8 +65,8 @@ export function levelBand(mesh, rings, relief) {
           moved.push({ i, before });
           out.normalize();
           // Along the skin, which gets wider or narrower on the way.
-          const slope = out.dot(up);
-          at.addScaledVector(a.copy(up).addScaledVector(out, -slope), by / Math.max(.6, 1 - slope * slope));
+          const slope = out.dot(up), rise = 1 - slope * slope, step = by / Math.max(.6, rise);
+          at.addScaledVector(a.copy(up).addScaledVector(out, -slope), step).addScaledVector(up, by - step * rise);
           if (relief) at.addScaledVector(out, scale * Math.max(0, relief(by / scale - depth) - relief(-depth)));
           write(i, at.applyMatrix4(into), .025);
         }
