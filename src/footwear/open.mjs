@@ -10,7 +10,7 @@ import { buildOpenShoe } from './open-geometry.mjs';
 import { shortHemSkin } from './open-hem.mjs';
 import { contours, measureLast, sampleSkin, skinFit, unit } from './open-last.mjs';
 import { baseline, coupling, entering, profile, seated, solveLegs, stepIn, headingOf, openShoes } from './open-motion.mjs';
-import { bentBack, MOST, readStance, setShoe, shoeOn } from './open-stance.mjs';
+import { bentBack, mostOf, readStance, setShoe, shoeOn } from './open-stance.mjs';
 import { placeTransferLegs } from './open-transfer-posture.mjs';
 import { buckleChecks, handBuckle, transferClock } from './open-transfer.mjs';
 
@@ -579,8 +579,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         shift.y = -.035 * last.scale * (1 - target.support);
       } else if (shoe) {
         const { tip, slide } = coupling(shoe.pattern, gait, shoe.fasten, tracking);
-        const { q, flex } = own ? shoeOn(leg, own, shoe.bed.angle)
-          : { q: landing?.q?.clone() ?? leg.foot.clone().multiply(rotation(X, -tip)), flex: landing ? 0 : MathUtils.clamp(bentBack(leg) - tip, 0, MOST) };
+        const { q, flex } = own ? shoeOn(leg, own, shoe)
+          : { q: landing?.q?.clone() ?? leg.foot.clone().multiply(rotation(X, -tip)), flex: landing ? 0 : MathUtils.clamp(bentBack(leg) - tip, 0, mostOf(shoe)) };
         // Track the metatarsal head. The shoe can lift off at the heel
         // without walking out from under the ball or dragging its toe.
         const origin = landing?.at?.clone() ?? originOf(last, leg);

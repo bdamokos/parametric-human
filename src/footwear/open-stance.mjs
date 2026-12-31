@@ -6,8 +6,10 @@ import { X, Y, Z, rotation, sides } from '../shared/limb-rig.mjs';
 import { headingOf } from './open-motion.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
-// Open shoes are no stiffer than this at the ball, in radians.
-export const MOST = 1.1;
+// How far shoes bend at the ball, in radians. Straps get out of the way of the instep, a vamp that covers the toes gets
+// caught between them and the instep.
+const MOST = { sandal: 1.1, flip_flop: 1.1, slipper: 1, mule: .8, mary_jane: .8, slingback: .8 };
+export const mostOf = ({ style }) => MOST[style];
 
 /** How far the toes of a pose are bent back. */
 export function bentBack({ foot, toe }) {
@@ -41,10 +43,12 @@ export function readStance(rig, { legs }, lasts, floor, seat) {
   return out;
 }
 
-/** How a shoe lies on the foot of a pose: its frame `q` and how far it bends. `rise` is how much its heel points the foot down. */
-export function shoeOn(leg, { planted, kneels, pitch }, rise) {
-  const toes = bentBack(leg), slope = clamp(pitch - rise, 0, MOST), back = lerp(rise * (1 - planted), pitch - slope, kneels);
-  return { q: leg.foot.clone().multiply(rotation(X, -back)), flex: clamp(lerp(toes - rise * (1 - planted), slope, kneels), 0, MOST) };
+/** How a shoe lies on the foot of a pose: its frame `q` and how far it bends. */
+export function shoeOn(leg, { planted, kneels, pitch }, shoe) {
+  // The heel of the shoe points the foot down.
+  const rise = shoe.bed.angle, most = mostOf(shoe);
+  const toes = bentBack(leg), slope = clamp(pitch - rise, 0, most), back = lerp(rise * (1 - planted), pitch - slope, kneels);
+  return { q: leg.foot.clone().multiply(rotation(X, -back)), flex: clamp(lerp(toes - rise * (1 - planted), slope, kneels), 0, most) };
 }
 
 /** Where a shoe goes that stands at `origin` with the foot at `ankle`, both in the world: with the foot, onto the floor, or so far along the shin that the knee stays on it. */

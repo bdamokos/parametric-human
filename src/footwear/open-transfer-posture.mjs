@@ -5,7 +5,7 @@ import { Y, rotation } from '../shared/limb-rig.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { seatBottom } from '../shared/seat-contact.mjs';
 import { pitch, seated } from './open-motion.mjs';
-import { MOST } from './open-stance.mjs';
+import { mostOf } from './open-stance.mjs';
 
 const { smoothstep } = MathUtils;
 const sign = side => side === 'left' ? 1 : -1;
@@ -32,8 +32,8 @@ function stepBack(leg, start, end, heading, weight, { rearLast, rearFrame, suppo
   if (rearFrame) {
     // The sole bends as far as it can, with its front flat on the floor. Recover the ankle in
     // that shoe's frame, including the offset of a raised heel, before placing the pair.
-    const { shoe, q, origin } = rearFrame, flex = MOST * step;
-    q.slerp(heading.clone().multiply(pitch(MOST)), step);
+    const { shoe, q, origin } = rearFrame, most = mostOf(shoe), flex = most * step;
+    q.slerp(heading.clone().multiply(pitch(most)), step);
     rearFrame.bend = bendSole(shoe, flex);
     const target = seated(rearLast, shoe.bed, new Vector3(), q, 0, 0, support, flex);
     origin.copy(ankle).sub(target.ankle);
