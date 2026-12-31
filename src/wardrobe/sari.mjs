@@ -7,6 +7,7 @@ import { library as standard } from '../library/default.mjs';
 import { bodyRounds } from '../shared/body-rounds.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { looseSheet, onSheet } from '../shared/loose-sheet.mjs';
+import { clothBehind } from './cloth-behind.mjs';
 import { shade } from './coat-details.mjs';
 import { clothDraft, hungCloth } from './hung-cloth.mjs';
 import { onArm, outside } from './lie-on.mjs';
@@ -180,7 +181,7 @@ function tint({ attributes: { color } }, from, to) {
 
 const ends = new WeakMap();
 // From the shoulder it falls free, its pleats opening on the way.
-function* hangingEnd({ figure, own, shells, under, material, main, trim, row, lie }) {
+function* hangingEnd({ figure, own, shells, under, skirts, material, main, trim, row, lie }) {
   const { skeleton } = figure, body = posedPatch(shells[0]), rounds = bodyRounds(figure, under, body), index = name => skeleton.bones.indexOf(figure.bones[name]);
   const across = 9, first = row[0].p, last = row.at(-1).p, top = first.distanceTo(last), long = .92 * (figure.nativeHeight ?? 1.65) / 1.65, down = 24, wide = v => top + (.27 - top) * smoothstep(v, 0, .75);
   const { position } = shells[0].geometry.attributes, p = new Vector3(), q = new Vector3();
@@ -219,7 +220,7 @@ function* hangingEnd({ figure, own, shells, under, material, main, trim, row, li
   const arm = [rounds.rod('upperarm_l', 'lowerarm_l'), rounds.rod('lowerarm_l', 'hand_l')].map(r => rounds.rods.indexOf(r));
   const pelvis = index('pelvis'), o = [0, 0, 0], w = [0, 0, 0], back = new Vector3(), left = new Vector3(), dir = new Vector3(), g = new Vector3();
   const beside = max(...rounds.ovals.slice(0, 6).map(o => o.wide)) + .06;
-  function settle(gravity) {
+  function settle(gravity, level = 0) {
     body.refresh();
     rounds.update();
     g.copy(gravity ?? new Vector3(0, -1, 0));
@@ -244,9 +245,13 @@ function* hangingEnd({ figure, own, shells, under, material, main, trim, row, li
         out.copy(x).addScaledVector(left, sat < .5 || x.dot(g) < seat - .012 ? spread * (wide(j / (down - 1)) - top) : 0).toArray(P, 3 * sheet.at(i, j));
       }
     }
+    // Behind someone who stands it lies on the skirt as that hangs now.
+    const skirt = skirts[level];
+    if (sat <= .5) skirt.update(new Vector3(...legs[0]).lerp(dir.set(...legs[1]), .5).addScaledVector(g, -.12), left, g, back);
     const clear = (P, k, before) => {
       rounds.trunk(P, k, .012);
-      for (const n of thighs) rounds.along(n, P, k, .012);
+      if (sat > .5) for (const n of thighs) rounds.along(n, P, k, .012);
+      else skirt.clear(P, k, .015);
       for (const n of arm) rounds.along(n, P, k, .008, before, .3);
       if (sat > .5) {
         const under = P[k] * g.x + P[k + 1] * g.y + P[k + 2] * g.z - (seat - .004);
@@ -257,9 +262,9 @@ function* hangingEnd({ figure, own, shells, under, material, main, trim, row, li
         }
       }
     };
-    sheet.settle(g, { clear, steps: 60, sweeps: 4, fall: .025 });
+    sheet.settle(g, { clear, steps: 30, sweeps: 3, fall: .025 });
   }
-  return yield* hungCloth({ figure, own, material, drafts, settle });
+  return yield* hungCloth({ figure, own, material, drafts, settle, signs: level => skirts[level].signs() });
 }
 
 // ---- The whole garment
@@ -284,11 +289,13 @@ const sariPiece = {
     const first = figure.lod.map(level => level.length), body = yield* drape.install({ ...context, options: { cut: 'straight', ...options } });
     const made = figure.lod[0].slice(first[0]).filter(m => /^Garment_(top|bottom)$/.test(m.material.name)), [{ mesh, row, main, trim, lie }] = ends.get(figure);
     ends.delete(figure);
+    const skirts = figure.lod.slice(0, 2).map((level, n) => clothBehind(level.slice(first[n]).find(m => m.material.name === 'Garment_bottom')));
     const material = yield* textileInSteps('sleeves', own, !figure.atLeast('cloth', 'woven'), cloth.weave);
-    const end = yield* hangingEnd({ figure, own, shells: [mesh], under: made, material, main, trim, row, lie });
+    const end = yield* hangingEnd({ figure, own, shells: [mesh], under: made, skirts, material, main, trim, row, lie });
     const { sleeves } = body;
     return { ...body, sleeves: {
       * hang(level) { yield* sleeves?.hang(level) ?? []; yield; end.hang(level); },
+      over: level => end.hang(level),
       release(level) { end.release(level); sleeves?.release(level); },
       * ahead(level) { yield* sleeves?.ahead?.(level) ?? []; },
     } };

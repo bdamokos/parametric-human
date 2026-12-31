@@ -20,10 +20,11 @@ export function clothDraft() {
 /**
  * `drafts` are the cloths for the two levels. `laid` in them lists `{ start, lay }`,
  * with `lay(out)` from `onSheet`, and `turned` the stitches `{ id, by, lift }` that lie
- * `lift` metres off the net, behind the stitch `by`. `settle(gravity)` lays the nets, for the
- * pattern itself when there is no gravity.
+ * `lift` metres off the net, behind the stitch `by`. `settle(gravity, level)` lays the nets
+ * for that level, for the pattern itself when there is no gravity.
+ * `signs(level)` are numbers that change with whatever else it lies on.
  */
-export function* hungCloth({ figure, own, material, drafts, settle }) {
+export function* hungCloth({ figure, own, material, drafts, settle, signs = () => [] }) {
   const { skeleton } = figure, cloths = [];
   for (const [level, draft] of drafts.entries()) {
     const geometry = own(new BufferGeometry()), { count } = draft, set = (name, list, size) => geometry.setAttribute(name, new Float32BufferAttribute(list, size));
@@ -70,9 +71,9 @@ export function* hungCloth({ figure, own, material, drafts, settle }) {
   return {
     meshes: cloths.map(m => m.mesh),
     hang(level) {
-      const m = cloths[level], g = weight(m), now = [...skeleton.bones.flatMap(b => b.matrixWorld.elements), g.x, g.y, g.z];
+      const m = cloths[level], g = weight(m), now = [...skeleton.bones.flatMap(b => b.matrixWorld.elements), g.x, g.y, g.z, level, ...signs(level)];
       if (!known || known.some((x, i) => Math.abs(x - now[i]) > 1e-7)) {
-        settle(g);
+        settle(g, level);
         known = now;
       }
       m.patch.refresh();

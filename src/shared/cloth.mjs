@@ -166,7 +166,9 @@ export function registerMotion(figure, clothes) {
   const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
   // `dressed` says whether there is anything that folds or swings.
-  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null };
+  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null,
+    // Loose cloth lies on what swings, so it is laid once that has swung.
+    laidOver(level) { for (const { sleeves } of clothes) sleeves?.over?.(level); } };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
