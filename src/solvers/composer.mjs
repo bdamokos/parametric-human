@@ -293,7 +293,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
     if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
-    if (walking) wornLevels.get(skeleton)?.afterWalk?.();
+    if (walking) wornLevels.get(skeleton)?.afterWalk?.(walking.striding);
     return { ...frame, hands, solved, torso, head, gaze, pelvisShift, corridor: passage };
   }
 
