@@ -12,7 +12,10 @@ const props = createGateProps({ mode: 'card', side: 'right' });
 const gate = createGateTap(human, { props, hand: 'right', position: [2, 0, 5], yaw: Math.PI / 2 });
 for (const root of gate.props) scene.add(root);
 
-const { phase, open } = gate.sample(seconds);   // from 0 to gate.duration
+function draw(seconds) {   // from 0 to gate.duration
+  const { phase, open } = gate.sample(seconds);
+  return { phase, open };
+}
 ```
 
 `position` is the floor in the middle of the lane, beside the reader, and `yaw` turns the lane about +Y. At 0 people walk through along +Z. The person starts 2.8 m `before` the reader and stops 2.8 m `after` it.
@@ -41,7 +44,9 @@ const machine = createScreenTouch(human, { props, hand: 'right', gestures: [
 ] });
 for (const root of machine.props) scene.add(root);
 
-const { touch } = machine.sample(seconds);   // { down, type, index, u, v, key }
+function draw(seconds) {
+  return machine.sample(seconds).touch;   // { down, type, index, u, v, key }
+}
 ```
 
 Points on the screen run from 0 to 1, from the left and from the top. The tip of the index finger rests on the glass in a tap and stays on it for the whole swipe. A row of cards on the screen follows the finger and coasts after it. `touch.key` names the key beneath the finger. The person looks at the next point, leans in as far as the reach asks for and rests the other hand.
