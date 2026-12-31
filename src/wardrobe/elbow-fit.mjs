@@ -170,7 +170,7 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones.findIndex(b => b.name === name + arm.side));
     // With twist joints the cloth is folded without the turn, as they put it back on the way to the cuff.
-    const twists = forearmTwists(arm.side).map(name => bones.findIndex(b => b.name === name)), whole = twists[0] < 0 ? [stem[1], stem[2]] : [...twists, stem[1], stem[2]];
+    const twists = forearmTwists(arm.side).map(name => bones.findIndex(b => b.name === name)), forearm = twists[0] < 0 ? [stem[1], stem[2]] : [...twists, stem[1], stem[2]];
     if (twists[0] >= 0) stem[1] = twists[0];
     let patch, pressed = null, raised = 0;
     // The stitches round the elbow, and what the solver needs to know of them.
@@ -218,7 +218,7 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
         share: Float64Array.from(corners, (i, v) => {
           if (v >= shaded) return -1;
           let w = 0;
-          for (let j = 4 * i; j < 4 * i + 4; j++) if (whole.includes(skinIndex.array[j])) w += skinWeight.array[j];
+          for (let j = 4 * i; j < 4 * i + 4; j++) if (forearm.includes(skinIndex.array[j])) w += skinWeight.array[j];
           return w;
         }),
         faces: Uint32Array.from(faces), threads: Uint32Array.from([...loose.values()].flat()), slack: Float64Array.from([...slack.values()].filter(v => v[2]).flat()) };
