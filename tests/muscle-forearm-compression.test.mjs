@@ -25,7 +25,7 @@ function collectForearmVerts(human, body, side = 'l') {
   const elbowB = atBind('lowerarm_' + side), wristB = atBind('hand_' + side);
   const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
   const { position, skinIndex, skinWeight } = body.geometry.attributes;
-  const forearmBones = new Set(['lowerarm_', 'hand_', 'lowerarm_half_', 'lowerarm_fold_'].map(n => idx.get(n + side)).filter(i => i !== undefined));
+  const forearmBones = new Set(['lowerarm_', 'hand_', 'lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_'].map(n => idx.get(n + side)).filter(i => i !== undefined));
   const sign = side === 'l' ? 1 : -1;
   const verts = [], p = new Vector3();
   for (let i = 0; i < position.count; i++) {
@@ -259,7 +259,9 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = surfaceOf(human, body);
       const label = `${family} ${JSON.stringify(wrist)}`;
-      assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      // The joints of the forearm take a turn by themselves, a far bend needs the tissue.
+      if (wrist.flex) assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      else if (!wrist.abduct) assert.ok(before.light < 16, `${label}: the joints alone leave the light ${before.light.toFixed(1)} degrees off`);
       assert.ok(after.light < 16, `${label}: light ${after.light.toFixed(1)} degrees off the surface`);
       // 19.3: the hand of the female base turned to -85 folds by 19.1, and no edge shows in a picture. The joints alone fold by 34 there.
       assert.ok(after.fold < 19.3, `${label}: faces fold by ${after.fold.toFixed(1)} degrees`);
@@ -284,7 +286,7 @@ for (const family of ['male', 'female']) {
     const atBind = name => new Vector3().setFromMatrixPosition(human.skeleton.boneInverses[idx.get(name)].clone().invert());
     const elbowB = atBind('lowerarm_l'), wristB = atBind('hand_l');
     const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
-    const lowerI = idx.get('lowerarm_l');
+    const lowerI = idx.get('lowerarm_twist_02_l');
     const carpalVerts = [];
     {
       const { position, skinIndex, skinWeight } = body.geometry.attributes;
@@ -308,7 +310,7 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = measureBandRatios(human, body, verts, 'l');
       if (Math.abs(deg) === 85) {
-        assert.ok(before[9].mean < 0.88, `expected baseline wrist pinch at ${deg} deg, got ${before[9].mean}`);
+        assert.ok(before[9].mean >= 0.96, `${family} the joints alone pinch the wrist at ${deg} deg: ${before[9].mean}`);
       }
       assert.ok(after[9].mean >= 0.985, `${family} setPose ${deg} deg wrist mean ratio ${after[9].mean}`);
       assert.ok(after[9].min >= 0.96, `${family} setPose ${deg} deg wrist min ratio ${after[9].min}`);
@@ -341,7 +343,7 @@ for (const family of ['male', 'female']) {
     const beforeIK = measureBandRatios(human, body, verts, 'l');
     tissue.apply({ forearmTwist: true });
     const afterIK = measureBandRatios(human, body, verts, 'l');
-    assert.ok(beforeIK[1].mean < 0.88, 'expected baseline hand-ik proximal pinch');
+    assert.ok(Math.min(...beforeIK.map(b => b.mean)) > 0.85, `${family} the joints alone pinch the forearm: ${beforeIK.map(b => b.mean.toFixed(2))}`);
     assert.ok(afterIK[0].mean >= ref[0].mean - 0.02, `${family} hand-ik elbow 0.0 ratio ${afterIK[0].mean}`);
     assert.ok(afterIK[1].mean >= ref[1].mean - 0.02, `${family} hand-ik elbow 0.1 ratio ${afterIK[1].mean}`);
     assert.ok(afterIK[9].mean >= 0.98, `${family} hand-ik wrist ratio ${afterIK[9].mean}`);
