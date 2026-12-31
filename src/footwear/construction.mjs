@@ -240,13 +240,13 @@ export function pair(body, simple) {
 export function shell({ last, simple, surface, vertex, strip }, base, { main, lining, shade }, roll) {
   const { rows, dress, court } = last;
   let previous = base;
-  function course(row, color, inset = 0, up = 0) {
+  function course(row, color, inset = 0, up = 0, moves = () => row) {
     const loop = previous.map((_, i) => {
       const a = tau * i / previous.length, p = surface(a, row);
       p.x -= inset * sin(a);
       p.z -= inset * cos(a);
       p.y += up;
-      return vertex(p, color, [a, row], true, true);
+      return vertex(p, color, [a, moves(a)], true, true);
     });
     strip(previous, loop, true);
     previous = loop;
@@ -260,5 +260,6 @@ export function shell({ last, simple, surface, vertex, strip }, base, { main, li
   course(rows, main, roll * .36, .0014);
   course(rows, lining, roll, .0008);
   course(rows, lining, roll + .0005, -.002);
-  course(rows - 1, shade, roll, -.009);
+  // In a shaft the lining's lower edge moves with the leather around it, 9 mm below that row.
+  course(rows - 1, shade, roll, -.009, rows > 10 ? a => rows - 1 - clamp(.009 / (surface(a, rows - 1).y - surface(a, rows - 2).y), 0, 2) : undefined);
 }
