@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+import { staysOf } from '../src/shared/stays.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
+
+enableWardrobeStyling();
+const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value }), arms = { ...both('shoulder', { abduct: 12 }), ...both('elbow', { flex: 10 }) };
+const seated = { ...both('hip', { raise: 88, abduct: 7 }), ...both('knee', { flex: 88 }), ...both('shoulder', { abduct: 14, raise: 18 }), ...both('elbow', { flex: 45 }) };
+const poses = {
+  'arms down': { joints: arms }, 'an arm lifted': { joints: { ...arms, shoulder_r: { abduct: 90 } } },
+  seated: { seat: true, surfaceY: .45, joints: seated }, 'seated leaning forward': { seat: true, surfaceY: .45, joints: { ...seated, spine: { lean: 25 } } },
+};
+const outfits = {
+  peacoat: ['oxford_shirt', 'peacoat', 'trousers'], jacket: ['basic_top', 'jacket', 'trousers'], 'denim jacket worn open': ['pique_polo', { id: 'denim_jacket', open: true }, 'trousers'],
+};
+const clothes = figure => figure.lod[0].filter(mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_'));
+const spot = new Vector3();
+function posed(mesh) {
+  const { count } = mesh.geometry.attributes.position, out = new Float64Array(3 * count);
+  for (let i = 0; i < count; i++) mesh.getVertexPosition(i, spot).toArray(out, 3 * i);
+  return out;
+}
+const apart = (p, i, j) => Math.hypot(p[3 * i] - p[3 * j], p[3 * i + 1] - p[3 * j + 1], p[3 * i + 2] - p[3 * j + 2]);
+
+const rest = figure => new Map(clothes(figure).map(mesh => [mesh, mesh.geometry.attributes.position.array.slice()]));
+
+// Each button and each flap in the pattern, with its stitches that are drawn.
+function pieces(figure) {
+  const cut = rest(figure);
+  return clothes(figure).flatMap(mesh => staysOf(mesh).map(stay => {
+    const used = new Set(mesh.geometry.index.array), ids = [];
+    for (let i = stay.first; i < stay.end; i++) if (used.has(i)) ids.push(i);
+    return { ...stay, mesh, ids, cut: cut.get(mesh) };
+  })).filter(({ ids }) => ids.length > 3);
+}
+
+// How far the cloth of a piece strays from a flat map of the pattern: near each stitch it
+// takes the best linear map of what lies within 2 cm, and measures what that leaves.
+function crumpled({ ids, cut }, p) {
+  let worst = 0;
+  const every = Math.max(1, Math.floor(ids.length / 60));
+  for (let n = 0; n < ids.length; n += every) {
+    const near = ids.filter(i => apart(cut, ids[n], i) < .02), rows = near.map(i => [1, cut[3 * i], cut[3 * i + 1], cut[3 * i + 2]]);
+    if (near.length < 12) continue;
+    const mid = [1, 2, 3].map(k => rows.reduce((sum, r) => sum + r[k], 0) / rows.length);
+    for (const r of rows) for (let k = 1; k < 4; k++) r[k] = 50 * (r[k] - mid[k - 1]);
+    let sum = 0;
+    for (let c = 0; c < 3; c++) {
+      const m = Array.from({ length: 4 }, (_, a) => Array.from({ length: 5 }, (_, b) => rows.reduce((t, r, i) => t + r[a] * (b < 4 ? r[b] : p[3 * near[i] + c]), a === b ? 1e-4 : 0)));
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) { const f = m[b][a] / m[a][a]; for (let k = a; k < 5; k++) m[b][k] -= f * m[a][k]; }
+      rows.forEach((r, i) => { sum += (p[3 * near[i] + c] - r.reduce((t, v, a) => t + v * m[a][4] / m[a][a], 0)) ** 2; });
+    }
+    worst = Math.max(worst, Math.sqrt(sum / near.length));
+  }
+  return worst;
+}
+
+const folder = process.env.HUMAN_BASES, bases = [['synthetic', () => syntheticHuman()]];
+for (const file of folder ? await readdir(folder) : []) if (/^(fe)?male_base\.glb$/.test(file)) {
+  let base;
+  bases.push([file, async () => base ??= await loadHuman(join(folder, file))]);
+}
+for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entries(outfits)) {
+  const dressed = async () => {
+    const figure = assembleHuman(await base(), { level: 'live', wardrobe });
+    release(figure);
+    figure.setLOD(0);
+    return figure;
+  };
+
+  // A fold through a button used to squash it into an oval, or tilt half of it into the coat.
+  test(`${name} ${outfit}: buttons keep their shape`, { skip: outfit === 'jacket' && 'it closes with a zip' }, async () => {
+    const figure = await dressed(), buttons = pieces(figure).filter(({ rigid }) => rigid);
+    assert.ok(buttons.length > 2, 'expected buttons');
+    for (const [label, pose] of Object.entries(poses)) {
+      figure.setPose(pose);
+      const now = new Map(clothes(figure).map(mesh => [mesh, posed(mesh)]));
+      for (const { mesh, ids, cut } of buttons) {
+        const p = now.get(mesh), far = ids.reduce((best, i) => apart(cut, ids[0], i) > apart(cut, ids[0], best) ? i : best, ids[0]), size = apart(cut, ids[0], far);
+        // Its stitches may still give way to the lap of a seated figure, by half a millimetre.
+        for (const i of ids) for (const j of [ids[0], far]) assert.ok(Math.abs(apart(p, i, j) - apart(cut, i, j)) < .05 * size + 5e-4, `${label}: a button of ${(1000 * size).toFixed(1)} mm gives way by ${(1000 * (apart(p, i, j) - apart(cut, i, j))).toFixed(1)} mm`);
+      }
+    }
+  });
+
+  // The folds of a leaning trunk used to run through flaps, bands and zips as if these
+  // were as soft as the coat, so that a flap curled and a zip bent sharply.
+  test(`${name} ${outfit}: flaps, bands and zips stay smooth over the folds`, async () => {
+    const figure = await dressed(), stiff = pieces(figure).filter(({ rigid }) => !rigid);
+    assert.ok(stiff.length, 'expected a flap, a band or a zip');
+    for (const [label, pose] of Object.entries(poses)) {
+      figure.setPose(pose);
+      const now = new Map(clothes(figure).map(mesh => [mesh, posed(mesh)]));
+      for (const piece of stiff) {
+        const before = crumpled(piece, piece.cut), mm = 1000 * (crumpled(piece, now.get(piece.mesh)) - before);
+        if (process.env.SHOW) console.log(name, outfit, label, piece.mesh.name, piece.first, piece.reach, (1000 * before).toFixed(2), mm.toFixed(2));
+        assert.ok(process.env.SHOW || mm < 3, `${label}: a piece ${piece.ids.length} stitches long is crumpled by ${mm.toFixed(1)} mm`);
+      }
+    }
+  });
+
+  // A band is sewn on while the coat is still closed, and then parted with it. Taken as
+  // one piece it drew both fronts of an open coat together again.
+  test(`${name} ${outfit}: the cloth around a piece stays where the coat hangs`, async () => {
+    const figure = await dressed(), open = outfit.endsWith('open'), cut = rest(figure);
+    figure.setPose(poses['arms down']);
+    for (const mesh of clothes(figure)) if (mesh.material.name === 'Garment_outerwear') {
+      const now = mesh.geometry.attributes.position.array, was = cut.get(mesh), used = new Set(mesh.geometry.index.array);
+      let sum = 0, most = 0;
+      for (const i of used) { const far = Math.hypot(now[3 * i] - was[3 * i], now[3 * i + 1] - was[3 * i + 1], now[3 * i + 2] - was[3 * i + 2]); sum += far; most = Math.max(most, far); }
+      assert.ok(most < (open ? .02 : .004), `${mesh.name}: a stitch moved ${(1000 * most).toFixed(1)} mm`);
+    }
+  });
+
+  // The stays start from the settled clothes. A figure that remembered the pose before
+  // would drift, and a clip would look different each time it runs.
+  test(`${name} ${outfit}: the same pose looks the same after any other`, async () => {
+    const figure = await dressed(), list = Object.values(poses), first = list.map(pose => { figure.setPose(pose); return clothes(figure).map(posed); });
+    for (const n of [2, 0, 3, 1]) {
+      figure.setPose(list[n]);
+      clothes(figure).forEach((mesh, m) => {
+        const now = posed(mesh);
+        assert.ok(now.every((v, k) => Math.abs(v - first[n][m][k]) < 1e-5), Object.keys(poses)[n] + ': ' + mesh.name + ' remembers the pose before');
+      });
+    }
+  });
+}
