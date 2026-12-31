@@ -330,7 +330,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   }
   // Rounded lips leave a small opening in the middle and stay together beside it. The
   // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009).
-  // A lip that bites draws close to the upper one on both sides of the front teeth.
+  // A lip that bites draws close to the upper one on both sides of the front teeth. With finer lips
+  // only the edges of the two in the middle show. Those beside them would look like chips.
   const pursed = min(1, 1.6 * pucker + (weights.expr_lip_funnel ?? 0)), { rounded } = level;
   const close = new Array(COLUMNS);
   const parted = max(0, gapAt(level, middle) + level.fit[middle]);
@@ -352,14 +353,14 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     // The rows of teeth hold the lips together at the sides of the ellipse.
     if (!maps.spaced) left = max(left, pursed * (1 - min(1, tuck)) * (1 - min(1, seal)) * min(tall * oval(j), left + 1.8));
     const round = maps.spaced ? smooth(reach - .22, reach + .12, beside(j)) : left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
-    const together = max(pursed * round, .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
+    const together = max(pursed * round, min(1, tuck) * (rounded ? .9 * smooth(.2, .5, beside(j)) : .5 * smooth(.4, .8, beside(j))));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     // Beside the corners a child's lips are too short to hide the line between them.
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
     // While the lower lip slides under the teeth, the gap in front of them jumps. The upper lip waits for it.
-    if (rounded && tuck) close[j] = min(close[j], 1 + 8 * smooth(.6, .4, tuck) + 4 * smooth(.3, .6, beside(j)));
+    if (rounded && tuck) close[j] = min(close[j], 1 + 8 * smooth(.6, .4, tuck) + .5 * smooth(.3, .6, beside(j)));
   }
   // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
