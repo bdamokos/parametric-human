@@ -113,6 +113,8 @@ export function studioSkin(shader, uniforms) {
   text = swap(text, '#include <common>', '#include <common>\n' + grain + room);
   // Another part of the figure may have these lines in full already.
   for (const name of ['map_fragment', 'lights_fragment_begin', 'lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
+  // It is read in two parts. With one of them gone, the edit further down would still find the other and say nothing.
+  text = swap(text, 'uniform sampler2D dfgLUT;', 'uniform sampler2D dfgLUT;');
   text = swap(text, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )');
   text = swap(swap(text, 'if (lost < 1.0) {', close), 'skinPit = (1.0 - lost)', finer + 'skinPit = (1.0 - lost)');
   text = swap(text, 'void main() {', through + 'void main() {');
