@@ -318,7 +318,8 @@ export function* bodice(ctx, cover) {
   yield;
   const rings = raglan || !round ? undefined : armholes.map(ring => ring.map(({ id }) => id));
   const shell = finish(belt + pit, level, ctx.spec.waistRise, full, rings);
-  if (!raglan) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
+  // `dropped`: the body is cut straight over the shoulder, and the sleeve is sewn on lower down.
+  if (!raglan && !ctx.spec.dropped) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
   return { ...shell, rings, depth, full };
 }
 
