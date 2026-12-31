@@ -159,3 +159,28 @@ test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
     motion.reset();
   }
 });
+
+// Catches batting that begins all at once on the arm, with a ledge across the front
+// of the shoulder: 58 degrees from one face to the next.
+for (const id of ['bomber_jacket', 'puffer_jacket']) test('the padding of a ' + id + ' runs smoothly over the shoulder', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: [id] }), mesh = figure.lod[0].find(m => m.material.name === 'Garment_outerwear');
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, index = mesh.geometry.index.array, arm = mesh.skeleton.bones.map(b => /^upperarm/.test(b.name));
+  const onArm = i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .3;
+  const shoulder = worldPoint(figure.bones.upperarm_l), down = worldPoint(figure.bones.lowerarm_l).sub(shoulder).normalize(), edges = new Map();
+  let bent = 0, seen = 0;
+  for (let k = 0; k < index.length; k += 3) {
+    const face = Array.from(index.subarray(k, k + 3));
+    if (!face.every(onArm)) continue;
+    const [a, b, c] = face.map(i => new Vector3().fromBufferAttribute(position, i)), normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    const at = a.add(b).add(c).divideScalar(3).sub(shoulder);
+    if (normal.z < .4 || at.length() > .13 || at.dot(down) < -.02) continue;
+    for (let j = 0; j < 3; j++) {
+      const edge = [face[j], face[(j + 1) % 3]].sort((a, b) => a - b).join();
+      if (edges.has(edge)) { bent = Math.max(bent, edges.get(edge).angleTo(normal)); seen++; }
+      edges.set(edge, normal);
+    }
+  }
+  assert.ok(seen > 500, 'the front of the shoulder was not found');
+  assert.ok(bent < 40 * Math.PI / 180, `a ledge of ${(bent * 180 / Math.PI).toFixed(0)} degrees`);
+  figure.dispose();
+});

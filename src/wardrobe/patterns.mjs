@@ -251,9 +251,13 @@ export function drapeFront(figure, geometry, inset, rib, cling = 0) {
 }
 
 // Distinguish the arms from the torso by joint influence, regardless of bind angles.
-export function armTest(figure, { geometry: { attributes: { skinIndex, skinWeight } } }) {
+export function armShare(figure, { geometry: { attributes: { skinIndex, skinWeight } } }) {
   const arm = figure.skeleton.bones.map(bone => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(bone.name));
-  return i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .5;
+  return i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0);
+}
+export function armTest(figure, mesh) {
+  const share = armShare(figure, mesh);
+  return i => share(i) > .5;
 }
 
 // Skin of the head. A full chin can hang below the neckline of a short neck,
