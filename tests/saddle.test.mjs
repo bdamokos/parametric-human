@@ -7,7 +7,7 @@ import { HAND_LIMITS, anglesOf, handModel } from '../src/shared/hand-model.mjs';
 import { SADDLE, saddleRoll, saddleTurn, shareRoll } from '../src/shared/saddle.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const DEG = Math.PI / 180, { abduct, flex, roll } = HAND_LIMITS.thumb;
+const DEG = Math.PI / 180, { flex, roll } = HAND_LIMITS.thumb, abduct = [HAND_LIMITS.thumb.abduct[0], 20];
 const sweep = visit => { for (let a = abduct[0]; a <= abduct[1]; a += 4) for (let f = flex[0]; f <= flex[1]; f += 4) for (let r = roll[0]; r <= roll[1]; r += 4) visit(a * DEG, f * DEG, r * DEG); };
 
 // Catches a short formula that no longer says what the two measured axes do.

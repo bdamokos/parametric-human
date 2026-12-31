@@ -12,10 +12,13 @@ export const DIGITS = ['thumb', ...FINGERS];
 // Active range of healthy adults in degrees. docs/hands.md lists the sources.
 const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
 export const HAND_LIMITS = {
-  thumb: { abduct: [-32, 20], flex: [-24, 40], roll: [-12, 80], mcp: [-8, 60], ip: [-15, 82] },
+  thumb: { abduct: [-32, 38], flex: [-24, 40], roll: [-12, 80], mcp: [-8, 60], ip: [-15, 82] },
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };
+// Handshapes lift the thumb no further than this. A thumb that goes round an
+// object or reaches over a screen goes on to its limit.
+const EASY = { thumb: { abduct: 20 } };
 const axes = { spread: 'z', mcp: 'x', pip: 'x', dip: 'x', cup: 'x', abduct: 'z', flex: 'x', roll: 'y', ip: 'x' };
 const layout = {
   thumb: [['thumb_01', ['abduct', 'flex', 'roll']], ['thumb_02', ['mcp']], ['thumb_03', ['ip']]],
@@ -108,8 +111,8 @@ function build(skeleton, s) {
         if (axis === 'z' && digit !== 'thumb') sense = sign;
         if (control === 'abduct') sense = Math.sign(palm.normal.dot(new Vector3(-1, 0, 0).applyQuaternion(q)));
         if (control === 'roll') sense = -Math.sign(palm.normal.dot(X.clone().applyQuaternion(q)));
-        const [low, high] = HAND_LIMITS[digit][control];
-        const entry = { digit, control, axis, sense, hinge: hinges.length, low: low * DEG, high: high * DEG, zero: zero[control] ?? 0,
+        const [low, high] = HAND_LIMITS[digit][control], easy = EASY[digit]?.[control] ?? high;
+        const entry = { digit, control, axis, sense, hinge: hinges.length, low: low * DEG, high: high * DEG, easy: easy * DEG, zero: zero[control] ?? 0,
           index: angles.length, line: new Vector3() };
         hinge.controls.push(entry);
         angles.push(entry);

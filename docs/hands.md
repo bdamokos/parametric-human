@@ -25,7 +25,7 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 20, `flex` −24 to 40, `roll` −12 to 80 | See [The saddle joint](#the-saddle-joint) |
+| Thumb base | `abduct` −32 to 38, `flex` −24 to 40, `roll` −12 to 80 | See [The saddle joint](#the-saddle-joint) |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
 | Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
 
@@ -43,7 +43,7 @@ You set where the metacarpal points with `abduct` and `flex` and how far the pad
 
 From a flat hand to a pinch the base turns by 44°. A review gives 40 to 50° (*BioMed Research International*). The knuckle turns some 10° further than the 34° that Hamann et al. measured. The pads would not face each other without it: on both bases the metacarpal is 36 mm long, about 10 mm shorter than in life.
 
-A metacarpal comes 48° out of the palm at most (de Kraker et al.). As modelled it stands at 34°, and `abduct` and `flex` take it to 53 to 56° in a pinch, and no shape of the library goes further. The axes lie up to 9 mm apart and the bone slides by up to 3 mm. The figure turns the bone about one point and leaves that out.
+A metacarpal comes 48° out of the palm at most (de Kraker et al.). As modelled it stands at 34°, and `abduct` and `flex` take it to 53 to 56° in a pinch. Handshapes stop at 20° of `abduct`. A thumb that goes round a bottle or reaches over a phone may use the whole range: the short metacarpal has to stand further out to bring the knuckle as far from the palm as in life. The axes lie up to 9 mm apart and the bone slides by up to 3 mm. The figure turns the bone about one point and leaves that out.
 
 ## Proportions
 
