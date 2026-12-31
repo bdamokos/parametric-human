@@ -804,7 +804,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
   const layFlat = t => {
     if (!panelSkin) return null;
     const { onLeaf, release } = plan.events, wrist = bone('hand', leafHand);
-    if (t > release) return part(wrist, 1 - ease((t - release - .06) / .3));
+    if (t > release) return part(wrist, 1 - ease((t - release - .06) / .45));
     const share = ease((t - onLeaf + .24) / .18);
     if (!(share > 0)) return null;
     const leaf = world.clone().multiply(leafIn(door, plan.leaf(t).angle)), normal = new Vector3(0, 0, 1).transformDirection(leaf);
@@ -864,7 +864,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
         const old = carry(world.clone().multiply(handleIn(door, angle, handle)));
         old.position.add(arrive.addScaledVector(new Vector3(0, 0, -.06), off).addScaledVector(new Vector3(h * .15, 0, 0), aside).addScaledVector(new Vector3(0, -.2, -.17 * plan.retreat), down).applyMatrix4(leaf));
         const next = carry(world.clone().multiply(handleIn(door, angle)), flatly);
-        const back = ease((t - release) / .28), sink = ease((t - release - .08) / .45);
+        const back = ease((t - release) / .28), sink = ease((t - release - .08) / .85);
         // While the arm comes up, leave room for the forearm on this side
         // of the stopped leaf. Only the heel of the palm meets it at the end.
         next.position.add(new Vector3(-h * .055, -.11, -.11 - .55 * plan.around).multiplyScalar(1 - touch)
