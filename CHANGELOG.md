@@ -127,6 +127,7 @@ Changes to existing calls:
 - Parts and solvers for adults know the stage of a figure by a mark that its copies keep, and refuse a figure without one. Liquids check it where they are put on somebody and where they are drawn.
 - `crotchHeight` in the [measurements](docs/anthropometry.md#dimensions) is where an upward probe meets the surface of the trunk.
 - `thumb.roll` of a hand goes up to 80°, in place of 55°.
+- A hand cannot go into a pocket beneath a `lab_coat` or an apron any more, where it went through the cloth. `createPocketHands` and `planHandUse` throw a `RangeError` that names the garment.
 - A bare adult has about 187,000 triangles at `live` and 290,000 from `preview` up, in place of 170,000 and 280,000. Shoes, socks and `crowd` stay as they were.
 - All of `parametric-human` takes 990 KB with gzip in place of 940 KB, and `parametric-human/core` 132 KB in place of 127 KB. For that, a page gets sleeves that follow a raised arm, clothes that sit, cross their legs and hang open, better hands, round bare feet and knees, new shapes of the eyes, older hands and a choice of gravity.
 
