@@ -53,7 +53,7 @@ The field follows the figure with the joint weights of the skin and clothes it w
 
 ## Lying down
 
-Loose hair needs to know what a figure lies on, or it hangs down through the bed. `ground` is a height callback `(x, z) => metres` in the world, or `{ height }` as for [walking](walking.md). [`planLying`](lying.md) and the [way out of bed](bed-transfer.md) have one with the pillow and the hollow under the head.
+Loose hair needs to know what a figure lies on, or it hangs down through the bed. `ground` is a height callback `(x, z) => metres` in the world, or `{ height }` as for [walking](walking.md). [`planLying`](lying.md) has one with the pillow and the hollow under the head.
 
 ```js
 const night = planLying(human, { way: 'supine', surface: .5 });
@@ -61,7 +61,7 @@ const hair = createHairPhysics(human, { ground: night.pressed });
 hair.settle();
 ```
 
-On a floor pass `ground: () => 0`.
+On a floor pass `ground: () => 0`. `pressed` of a [way in or out of bed](bed-transfer.md) works too, but it measures the pillow anew in every frame, which takes about 0.1 s. That suits a recording. Live, pass `() => exit.surface`.
 
 ## Tuning
 
