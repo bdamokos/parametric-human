@@ -30,10 +30,11 @@ export function brakeLever(side, pull = 0) {
 }
 
 // What a bicycle is made of for cloth that hangs over it, in the axes of its frame. Bar and
-// front wheel, which turn, are out of reach. A mudguard closes the rear wheel.
+// front wheel, which turn, are out of reach. The saddle takes its rails along, and a
+// mudguard closes the rear wheel.
 export function bikeSolids(bike) {
   const { saddle, rear, wheelRadius } = bike, { bend, headTop, headBottom, seatTube, low, top, saddlePost } = bikeJoints(bike), axle = new Vector3(), part = 'bicycle';
-  const rod = (a, b, radius) => ({ rod: { a: a.toArray(), b: b.toArray(), radius }, part }), seat = (wide, from, to) => ({ box: { at: [saddle.x, saddle.y - .012, saddle.z + (from + to) / 2], size: [wide, .024, to - from] }, part, bears: true });
+  const rod = (a, b, radius) => ({ rod: { a: a.toArray(), b: b.toArray(), radius }, part }), seat = (wide, from, to) => ({ box: { at: [saddle.x, saddle.y - .03, saddle.z + (from + to) / 2], size: [wide, .06, to - from] }, part, bears: true });
   return [seat(.162, -.140, -.066), seat(.072, -.070, .135), rod(seatTube, saddlePost, .013), rod(axle, seatTube, [.022, .017]), rod(headBottom, headTop, .024),
     ...bend ? [rod(axle, bend, .027), rod(bend, headBottom, .027)] : [rod(low, top, .018), rod(axle, headBottom, [.025, .019])],
     { disc: { at: rear.toArray(), axis: [1, 0, 0], radius: wheelRadius + .018, thick: .04 }, part }];

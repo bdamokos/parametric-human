@@ -29,6 +29,8 @@ function netWork() {
   const CAUGHT = .07, OFF = .022;
   // How far apart two layers of one net are, on a seat.
   const APART = .014, MEETS = .028, LOOK = 5;
+  // As how thick a net takes a tube at least, from its middle out.
+  const THIN = .024;
   // How thick a hand is round its bones, how steeply cloth goes down to one that is in
   // it, from how far above, and how fast. A leg has to be able to hold it up.
   const PALM = .012, DIP = 2, DEPTH = .16, SINKS = .6;
@@ -87,9 +89,11 @@ function netWork() {
   // from one radius to another, { axes, at, radius, half } a disc across its second way. Each
   // has its `kind`, stands in the world or in one of the `parts` that move, and `bears`
   // whoever sits on it. A `seat` is the first of them.
-  function solidsOf({ seat, list = [], parts = 0, rides = -1 }) {
+  function solidsOf({ seat, list: given = [], parts = 0, rides = -1 }) {
     const first = seat && seatBox(seat);
-    if (!list.length) return first;
+    if (!given.length) return first;
+    // The threads lie up to 3 cm apart. A tube that is thinner than that would slip through between them.
+    const list = given.map(solid => solid.kind === 'rod' ? { ...solid, from: max(THIN, solid.from), to: max(THIN, solid.to) } : solid);
     const [ux, uy, uz, vx, vy, vz, wx, wy, wz] = Array(9).keys(), hit = { x: 0, y: 0, z: 0, depth: 0, carry: null }, all = { x: 0, y: 0, z: 0, depth: 0, carry: null }, spot = { y: 0, inside: 0, across: 0, low: 0 };
     // Where each part is: three ways as columns, one row after the other, and its place.
     const frames = Array.from({ length: parts }, () => ({ was: new Float64Array(12), is: new Float64Array(12), here: new Float64Array(12), last: new Float64Array(12), carry: new Float64Array(12), known: false }));
