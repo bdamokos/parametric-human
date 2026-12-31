@@ -6,6 +6,7 @@
 // alone.
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
+import { armTest } from '../patterns.mjs';
 
 const ball = 1 / (2 * .03), blur = .0025, slots = 4, folded = .003;
 
@@ -49,6 +50,8 @@ export function comeToRest(figure, garment, belt) {
     for (let k = 0; k < 4; k++) if (/^(upper|lower)arm/.test(names[attributes.skinIndex.getComponent(i, k)]) && names[attributes.skinIndex.getComponent(i, k)].endsWith(side)) share += attributes.skinWeight.getComponent(i, k);
     return share;
   };
+  // Without trousers it lies on the skin. The hands of the base are as low as the hem, and carry none of it.
+  const onArm = trousers === skin ? armTest(figure, skin) : () => false;
   // Hanging sleeves reach as low as the hem.
   const sleeve = i => arm({ skinIndex, skinWeight }, i, '') >= .2;
   // A bent trunk lets cloth from above the belt slide down over the trousers.
@@ -99,7 +102,7 @@ export function comeToRest(figure, garment, belt) {
       for (let a = 0; a < 3; a++) way[o + a] += much * (share * up(sides[0], a) + (1 - share) * up(sides[1], a));
       return bent * Math.max(front, Math.min(1, much));
     },
-    beneath: i => own.getY(i) > knee && own.getY(i) < high + .03,
+    beneath: i => own.getY(i) > knee && own.getY(i) < high + .03 && !onArm(i),
     hold: i => rest[3 * i + 1] < over && !sleeve(i) ? 1 - MathUtils.smoothstep(rest[3 * i + 1], high, over) : 0,
   })];
   // A cuff closes round the wrist and needs none of this.
@@ -114,7 +117,7 @@ export function comeToRest(figure, garment, belt) {
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
-  const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides, sleeve), tuck = tail(garment, bones, trousers, belt, middle, sides);
+  const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides, sleeve), tuck = tail(garment, bones, trousers, onArm, belt, middle, sides);
   return function settle() {
     palette(figure, bones);
     const angles = sides.map(({ pelvis, thigh }) => bend(bones, pelvis, thigh)), least = Math.min(...angles), seated = MathUtils.smoothstep(least, .5, .9);
@@ -245,10 +248,10 @@ function lap({ mesh, rest }, bones, belt, middle, sides, sleeve) {
 // Someone seated sits on the tail of a shirt: what would hang past the seat
 // turns under the thighs in a small round.
 const turnUnder = .02;
-function tail({ mesh, rest }, bones, under, belt, middle, sides) {
+function tail({ mesh, rest }, bones, under, onArm, belt, middle, sides) {
   const ids = Int32Array.from(Array(rest.length / 3).keys()).filter(i => rest[3 * i + 1] < belt && rest[3 * i + 2] < middle + .03);
   const { skinIndex: { array: ownJoints }, skinWeight: own } = under.geometry.attributes, ownWeights = Float32Array.from({ length: 4 * own.count }, (_, k) => own.getComponent(k >> 2, k & 3)), source = () => (under.geometry.userData.fullPosition ?? under.geometry.attributes.position).array;
-  const first = source(), buttocks = thin(first, .012, i => first[3 * i + 1] < belt && first[3 * i + 1] > belt - .3 && first[3 * i + 2] < middle + .03, first.length / 3, i => -first[3 * i + 2]);
+  const first = source(), buttocks = thin(first, .012, i => first[3 * i + 1] < belt && first[3 * i + 1] > belt - .3 && first[3 * i + 2] < middle + .03 && !onArm(i), first.length / 3, i => -first[3 * i + 2]);
   const { pelvis } = sides[0], ahead = [0, 0, 0], up = [0, 0, 0];
   const height = (m, x, y, z) => { let sum = 0; for (let a = 0; a < 3; a++) sum += up[a] * (m[a] * x + m[3 + a] * y + m[6 + a] * z + m[9 + a]); return sum; };
   return function tuck(least, across) {
