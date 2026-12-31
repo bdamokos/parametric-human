@@ -17,10 +17,11 @@ from .sculpt import Sculptor, behind, smooth
 # many degrees the red of each lip turns out, and how much of its height is left in the
 # middle and beside the corners.
 FULL = .78   # the strength at which the shapes are as designed. Everyday speech uses .6 and careful speech .85.
+BOW = .3     # how much more of it the middle of the lips has than their ends
 INSIDE = .7  # how much of its lost width the lining has back behind the lips
 POSES = {
-    'expr_lip_pucker': dict(width=.56, ahead=(6.8, 5.2), down=-.8, part=(0, 0), turn=(20, 14), tall=(1.12, .8)),
-    'expr_lip_funnel': dict(width=.72, ahead=(6., 3.2), down=-.8, part=(1.2, 3.2), turn=(24, 24), tall=(1.05, .85)),
+    'expr_lip_pucker': dict(width=.56, ahead=(6.8, 5.2), down=-.8, part=(0, 0), turn=(20, 14), tall=(.95, .85)),
+    'expr_lip_funnel': dict(width=.72, ahead=(6., 3.2), down=-.8, part=(1.2, 3.2), turn=(24, 24), tall=(.95, .85)),
 }
 # Part: box as in sculpt.py, then its movement out, up and forward in both shapes.
 PARTS = {
@@ -66,7 +67,8 @@ def lips(sculptor, width, ahead, down, part, turn, tall):
         edge[:, 1:] += share*(plain-edge[:, 1:])
     t = np.clip(edge[:, 0]/s.xc, 0, 1)
     # Behind the lips the lining goes back to the width it had, or it would stand in the opening.
-    to = (width+(1-width)*INSIDE*smooth(-3, -9, face.d))*edge[:, 0]
+    # The middle of the lips keeps more of its width than their ends, or the red would come to a point under the nose.
+    to = np.minimum(1, width+BOW*width*(1-t)+(1-width)*INSIDE*smooth(-3, -9, face.d))*edge[:, 0]
     out = np.empty_like(edge)
     out[:, 0] = to
     out[:, 1] = at(to)-H*(ahead[0]+(ahead[1]-ahead[0])*t**2)
@@ -82,7 +84,7 @@ def lips(sculptor, width, ahead, down, part, turn, tall):
     a, o = ((off*axis).sum(axis=1) for axis in before)
     k = tall[0]+(tall[1]-tall[0])*t**2
     # Along the lip the red gets as short as the line, up to where the skin takes over.
-    a = a*(width+(1-width)*smooth(.8, 1, t)*.35)
+    a = a*(width+BOW*width*(1-2*t)*(1-t**4)+(1-width)*smooth(.8, 1, t)*.35)
     new = after[0]*a[:, None]+after[1]*o[:, None]
     new[:, 2] = off[:, 2]*k
     # The red turns out about a core inside the lip.

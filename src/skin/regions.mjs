@@ -78,7 +78,9 @@ function face(s, y, light, melanin, red, { flatLips: flat, scalp: bare }, eyeTon
 }
 
 // The nostrils of a base are shallow pits. Real ones lead on into the dark, so their insides get the shade of a deep hole.
-const nostril = (s, y) => smooth(1.4, .55, hypot((abs(s) - .027) / .012, (y - .4798) / .01));
+const intoNose = (s, y) => hypot((abs(s) - .027) / .012, (y - .4798) / .01), nostril = (s, y) => smooth(1.4, .55, intoNose(s, y));
+// Where they do lead up into the nose, the rim stays light and all of the skin behind it is dark.
+const openNostril = (s, y) => smooth(1.15, .78, intoNose(s, y)), OPEN = .005;
 const HOLE = [.15, .085, .075];
 
 // Skin without a feature of its own.
@@ -219,10 +221,15 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];
+  let inmost = -Infinity, edge = -Infinity;
   if (uv) for (let i = 0; i < n; i++) if (onHead(uv.getX(i), uv.getY(i))) {
     const [s, y] = chartAt(uv.getX(i), uv.getY(i));
     if (abs(s) < .09 && y > .565 && y < .6) parting.push(new Vector3().fromBufferAttribute(position, i));
+    const far = intoNose(s, y);
+    if (far < .5) inmost = max(inmost, position.getY(i));
+    else if (far > 1 && far < 1.15) edge = max(edge, position.getY(i));
   }
+  const holeAt = inmost - edge > OPEN ? openNostril : nostril;
   // How far the skin lies from the middle of each eye. It is closest where a lid touches the eye.
   const lidded = rich && uv ? ['eye_l', 'eye_r'].flatMap(name => at.get(name) ?? []).map(eye => {
     let least = Infinity;
@@ -277,7 +284,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
       // The young keep the skin of their base there.
       if (!form.flatLips) {
-        r.hole = nostril(s, y);
+        r.hole = holeAt(s, y);
         for (const k of ['pores', 'oil', 'fuzz', 'thin', 'blush']) r[k] *= 1 - r.hole;
       }
       // The skin of the head runs into that of the neck.
