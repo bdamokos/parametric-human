@@ -123,7 +123,7 @@ The folds and the swing of every clip with `settle` then come along in the file,
 
 Leave `cloth` out for passers-by, who never show it, and for people whom you pose yourself, since only the clips of the bake have it. Leave it out for people with a bag over their coat as well: the bag does not follow the cloth of the bake, and hangs up to 25 cm away from its place.
 
-Without it a full figure works out its own cloth behind its double, a few milliseconds per picture, and takes over when that is done. See [a walk through a mixed crowd](#a-walk-through-a-mixed-crowd).
+Without it a full figure works out its own cloth behind its double, a few milliseconds per picture, and takes over when that is done. A crossbody bag can still hang crooked on that figure after the person stops, with the strap sunk into the collar of a coat. See [a walk through a mixed crowd](#a-walk-through-a-mixed-crowd).
 
 ## Draw them
 
