@@ -122,7 +122,7 @@ export function fitStance(body, spec) {
 
 // What makes room for a `belly` at term, as in floor-stance.mjs: feet further
 // apart and turned out, knees over them, and a trunk that comes less far down.
-const ROOM = { squat: { wide: .12, turn: 25, out: 25, lean: .83 }, kneel: { across: .17, reach: -.14, turn: 30, out: 30, lean: .78 }, roll: .7 };
+const ROOM = { squat: { wide: .12, turn: 28, out: 28, lean: .83 }, kneel: { across: .17, reach: -.14, turn: 30, out: 30, lean: .78 }, roll: .7 };
 const upright = (at, share, belly) => ({ ...at, lean: at.lean * mix(1, share, belly), bend: at.bend * mix(1, share, belly) });
 
 export function crossLegged({ ease = .6, relaxed = false }) {
