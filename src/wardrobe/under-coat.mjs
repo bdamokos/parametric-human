@@ -13,10 +13,23 @@ import { armTest, headTest, waist } from './patterns.mjs';
 import { styling } from './styling-hooks.mjs';
 import { textileInSteps } from './textiles.mjs';
 
-const { hypot, min, max } = Math;
+const { abs, hypot, min, max } = Math;
 
 // Pressed flat by the coat, it lies this close to the waist.
 const pressed = .002;
+// The skirt is cut for the room of the bodice, and a coat, above all one that ends at the
+// belt, leaves less: draw the seam in by this much at the sides, the front and the back.
+const drawn = { side: .032, front: .016, back: .036 };
+function drawIn({ position }, belt, isArm) {
+  let wide = 0, front = -Infinity, back = Infinity;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) < belt + .012 && !isArm(i)) {
+    wide = max(wide, abs(position.getX(i)));
+    front = max(front, position.getZ(i));
+    back = min(back, position.getZ(i));
+  }
+  const across = 1 - drawn.side / wide, along = 1 - (drawn.front + drawn.back) / (front - back);
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, position.getX(i) * across, position.getY(i), back + drawn.back + (position.getZ(i) - back) * along);
+}
 
 export function* skirtBelow(cut, { figure, recipe, options, own }) {
   const simple = !figure.atLeast('cloth', 'woven'), spec = { ...cut, long: false, sleeve: .5, ease: pressed };
@@ -31,11 +44,12 @@ export function* skirtBelow(cut, { figure, recipe, options, own }) {
     const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, open: 0, worn: belly ? 'relaxed' : 'none', wear, belly, dip: null, parts: false };
     // Any sleeve will do. The seams at the waist and the neck are what the pattern starts from.
     const { geometry, inset, seam, full } = yield* bodice(ctx, (p, i) => {
-      if (arm(i)) return shoulder.x + .12 - Math.abs(p.x);
+      if (arm(i)) return shoulder.x + .12 - abs(p.x);
       const z = p.z - neck.z, collar = height - p.y - .35 * z + .58 * max(0, hypot(p.x, z) - .065);
       return min(p.y - belt, collar > 0 && chin(i) ? -collar : collar);
     });
     yield;
+    drawIn(geometry.attributes, belt, armTest(figure, { geometry }));
     const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, false, { shaped: true, seam, sewn: true, whole: spec.whole });
     // It is on none of the lists of the figure, and nothing draws it.
     const mesh = new SkinnedMesh(geometry, material);
