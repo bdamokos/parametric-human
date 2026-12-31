@@ -394,7 +394,7 @@ export function planBedTransfer(human, options = {}) {
     // seated fit its own contact clearance at the very end.
     const contact = (surface - body.bed) * (1 - ramp(t, 4.2, seated));
     move(new Vector3(0, Math.max(contact, -body.floor), 0));
-    const settled = track && t > lateral && t < seated;
+    const settled = track && t >= lateral && t < seated;
 
     // The wrists are fixed in the room while loaded. As the shoulder
     // passes the hand, carry the last reachable arm pose along with it.
@@ -425,7 +425,7 @@ export function planBedTransfer(human, options = {}) {
     if (settled) {
       move(new Vector3(0, track(t) - hip().y, 0));
       if (t < stop[lower] + .16) brace();
-    } else if (passes > 1 && t === lateral) brace();
+    }
     settle();
     // The smoothed height may press under a millimetre into the mattress.
     const give = settled ? .0008 * ramp(t, lateral, lateral + .3) * (1 - ramp(t, seated - .3, seated)) : 0;
@@ -474,6 +474,8 @@ export function planBedTransfer(human, options = {}) {
     }));
   }
   pose = human.setPose;
+  // On the side the arms rest as they do at the height of the push.
+  if (!roll) transfer(lateral, true);
   const a = posture === 'lateral' ? lateral : 0, b = roll ? lateral : stand ? rise + chair.duration : seated;
   const duration = b - a;
   const when = t => back ? b - t : t - a;
