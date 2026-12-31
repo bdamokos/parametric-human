@@ -558,7 +558,10 @@ export default {
       "expr_cheek_suck",
       "expr_laugh"
     ],
-    "pose": []
+    "pose": [
+      "raised_l",
+      "raised_r"
+    ]
   },
   "families": {
     "female": {
