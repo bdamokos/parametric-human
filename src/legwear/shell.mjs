@@ -197,7 +197,7 @@ function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
   return out;
 }
 
-export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent }) {
+export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, balls }) {
   const { geometry } = body, fitted = fittedPositions(body);
   // Skirts stand off the legs, and show more of them on a seat and on the floor. Only their yoke lies on the hips,
   // where nobody ever looks in.
@@ -222,7 +222,7 @@ export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent
   // legwear ends with the skin, or it would come through them.
   const shown = (a, b, c, low, high) => !(low ? shod : clad || high > yoke) || bare.has(a + '/' + b + '/' + c);
   const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
-  const ways = bent ? leanInFold(fitted, normals, faces, geometry.attributes, { bent, hip: hip.y, reach: .5 * (hip.y - knee.y) }) : normals;
+  const ways = leanInFold(fitted, normals, faces, geometry.attributes, { bent, balls, hip: pattern.top ? Infinity : hip.y, reach: .5 * (hip.y - knee.y) });
   const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, clad && tuckOf(geometry, ids), hasNails);
   if (!cloth) return null;
   const { made, ...shell } = cloth;

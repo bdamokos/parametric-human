@@ -7,6 +7,7 @@ import { definePlugin } from '../plugins.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { finite } from '../math.mjs';
+import { reshade } from '../shared/shader-edit.mjs';
 import { chartAt, onHead, smooth } from '../skin/chart.mjs';
 import { skinFields } from '../skin/fields.mjs';
 import { skinSurface } from '../skin/layers.mjs';
@@ -179,13 +180,10 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
       // only what they add changes: the parts of the picture of the holes, or null without a burn.
       function shade(material, parts) {
         if (!shaded.has(material)) {
-          const { onBeforeCompile, customProgramCacheKey } = material;
-          material.onBeforeCompile = (shader, renderer) => {
-            onBeforeCompile.call(material, shader, renderer);
+          reshade(material, () => shaded.get(material) === null ? '' : '+sunburn' + shaded.get(material), shader => {
             const now = shaded.get(material);
             if (now !== null) burnShader(shader, uniforms, now);
-          };
-          material.customProgramCacheKey = () => customProgramCacheKey.call(material) + (shaded.get(material) === null ? '' : '+sunburn' + shaded.get(material));
+          });
         }
         shaded.set(material, parts);
         material.needsUpdate = true;

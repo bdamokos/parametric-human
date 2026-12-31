@@ -22,15 +22,17 @@ function shade(x, d) {
   const low = trough(x), off = d - low, groove = off / (off > 0 ? 5.5 : 4.2), along = smooth(-21, -14, x) * (1 - .35 * smooth(-10, 8, x)) * (1 - smooth(5, 20, x));
   return along * smooth(-1, 2.5, d) * (.5 * (1 - smooth(-5, 7, off)) + .5 * exp(-groove * groove) * (1 - .8 * smooth(-9, 8, x)));
 }
+// height of the lower lid against the pupil, in millimetres
+// `circleAt`: The place under the nearer eye: across, down from the lid, and 0 for skin further back.
+// `circlePuff`: The groove is a slight hollow with a faint pad above it, in metres.
 const fragmentHead = /* glsl */`
 uniform vec3 circleEyes[ 2 ];
-uniform float circleLid[ ${COUNT} ]; // height of the lower lid against the pupil, in millimetres
+uniform float circleLid[ ${COUNT} ];
 uniform vec3 circleTint;
 uniform float circleAmount;
 float circleTrough( float x ) {
   return 3.2 + 9.3 * smoothstep( - 19.0, 3.0, x );
 }
-// The place under the nearer eye: across, down from the lid, and 0 for skin further back.
 vec3 circleAt() {
   int side = vSkinPlace.x > 0.0 ? 0 : 1;
   vec3 p = ( vSkinPlace.xyz - circleEyes[ side ] ) * 1000.0;
@@ -45,7 +47,6 @@ float circleShade( vec3 at ) {
   float along = smoothstep( - 21.0, - 14.0, at.x ) * ( 1.0 - 0.35 * smoothstep( - 10.0, 8.0, at.x ) ) * ( 1.0 - smoothstep( 5.0, 20.0, at.x ) );
   return at.z * along * smoothstep( - 1.0, 2.5, at.y ) * ( 0.50 * ( 1.0 - smoothstep( - 5.0, 7.0, off ) ) + 0.50 * exp( - groove * groove ) * ( 1.0 - 0.8 * smoothstep( - 9.0, 8.0, at.x ) ) );
 }
-// The groove is a slight hollow with a faint pad above it, in metres.
 float circlePuff( vec3 at ) {
   float low = circleTrough( at.x ), off = at.y - low, along = smoothstep( - 20.0, - 12.0, at.x ) * ( 1.0 - smoothstep( 2.0, 17.0, at.x ) );
   float groove = off / ( off > 0.0 ? 5.0 : 3.6 );

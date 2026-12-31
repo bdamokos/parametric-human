@@ -53,7 +53,7 @@ function connected({ position: P, index: I, part }, wanted) {
 export function partClothes(soup, rays, moments) {
   const { index, part, parts } = soup, straps = new Set();
   const names = parts.map(({ name, mesh }) => {
-    if (kindOf({ material: { name } }) !== 'strap') return name || mesh.uuid;
+    if (kindOf(mesh) !== 'strap') return name || mesh.uuid;
     // The face, padding and edges are one strap, including where it bridges
     // a lapel without moving far enough from the coat to count as loose.
     const strap = name.replace(/_(?:edge_|pad_)?strap.*$/, '_strap');

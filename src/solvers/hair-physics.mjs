@@ -3,15 +3,14 @@
 // The strand cards ride on them, and the graphics card fits every vertex to
 // the same surface. The hair on the head itself sways on two springs.
 import { resolveGravity } from './gravity.mjs';
-import {
-  Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Skeleton, Uint16BufferAttribute, Vector3,
-} from 'three';
+import { Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Quaternion, Skeleton, Uint16BufferAttribute, Vector3 } from 'three';
 import { asCut } from '../shared/cloth.mjs';
 import { hang as hung } from '../shared/arm-clearance.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
 import { createHairSurface } from '../shared/hair-surface.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { pushOfAir } from './garment-air.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 // Hair has far more surface for its weight than cloth, but its strands shelter
 // one another. A steady 5 m/s lifts a lock by some 45 degrees.
@@ -65,7 +64,7 @@ export function extractHairColliders(figure, meshes) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes, cut = asCut(mesh);
     for (let i = 0; i < skinIndex.count; i++) {
       // The fitted surface after identity morphs but before skinning, clothes as they were cut.
-      const p = cut ? new Vector3().fromArray(cut, 3 * i) : Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3());
+      const p = cut ? new Vector3().fromArray(cut, 3 * i) : unposed(mesh, i, new Vector3());
       p.applyMatrix4(mesh.bindMatrix);
       for (const [list, mask] of masks) {
         let share = 0;
@@ -128,7 +127,7 @@ function wornPoints(figure, mesh) {
   if (mesh.isSkinnedMesh) {
     if (mesh.skeleton !== skeleton) return out;
     for (let i = 0; i < position.count; i++) {
-      const p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix);
+      const p = unposed(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix);
       let best = 0, joint = skinIndex.getComponent(i, 0);
       for (let k = 0; k < skinIndex.itemSize; k++) {
         if (skinWeight.getComponent(i, k) > best) [best, joint] = [skinWeight.getComponent(i, k), skinIndex.getComponent(i, k)];

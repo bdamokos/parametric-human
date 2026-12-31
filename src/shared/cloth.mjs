@@ -6,7 +6,9 @@ import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
 import { blendInto, layerContact, paletteOf } from './layers.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
-import { stiffening } from './stays.mjs';
+
+// `enableWardrobeStyling` puts in here what holds flaps and bands stiff, see `stays.mjs`.
+export const stiffening = {};
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');

@@ -6,7 +6,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
-import { motionPanels } from '../shared/cloth.mjs';
+import { asCut, motionPanels } from '../shared/cloth.mjs';
 import { asked, finish, incomplete, missing } from '../shared/pose-grid.mjs';
 import { footColliders } from './pants-contact.mjs';
 import { cols, count, drop, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
@@ -276,7 +276,7 @@ export function trouserBreak(figure, fit, spec) {
     function* measure() {
       if (shapes) return;
       const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
-        mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array, whole: mesh.geometry.userData.fullIndex?.array }));
+        mesh, ...mesh.geometry.attributes, position: mesh.material.name === surfaces[0] && asCut(mesh) || fittedPositions(mesh), index: mesh.geometry.index.array, whole: mesh.geometry.userData.fullIndex?.array }));
       const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
         ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
       const colliders = yield* footColliders(figure, meshes, leg, span + .02, bow);

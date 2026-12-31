@@ -20,32 +20,32 @@ float lensNoise( vec2 p ) {
   return mix( mix( lensHash( i ), lensHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( lensHash( i + vec2( 0.0, 1.0 ) ), lensHash( i + 1.0 ), f.x ), f.y );
 }
 `;
+// `opening`: Its light spreads under the thin margin of the iris, so it ends in no line.
+// `unit`: In millimetres, for an eye of 24 mm.
+// `far`: Spokes that only just show: no two alike, some missing, and none in the middle.
+// The nucleus is a wide soft ball, never quite round and not quite in the middle.
+// While it is young the light comes back as a dull brown haze from the depth, hardly brighter than the pupil.
+// `white`: Ripe, the cortex is grey milk, thicker in some places than in others, over a cream core.
+// `sunk`: The sky stands above, so the upper edge of the iris shades it even without a lamp.
 const late = /* glsl */`
 {
   float cloud = eyeSide == 0 ? eyeCloud.x : eyeCloud.y;
-  // Its light spreads under the thin margin of the iris, so it ends in no line.
   float opening = 1.0 - smoothstep( - 0.05 - edge, 0.035 + edge, rho - eyePupil );
   if ( cloud * opening > 0.0 ) {
-    // In millimetres, for an eye of 24 mm.
     float unit = 0.012 / eyeA.x;
     vec2 on = eyeHit * eyeB.x * 1000.0 * unit, slide = ray.xy / - ray.z, own = vec2( eyeSide == 0 ? 3.7 : 11.3, 5.1 );
     float hole = eyePupil * eyeB.x * 1000.0 * unit;
     vec2 cortex = on + 0.5 * slide, milk = on + 1.1 * slide, core = on + 2.4 * slide;
-    // Spokes that only just show: no two alike, some missing, and none in the middle.
     float far = length( cortex ) / hole;
     vec2 round = cortex / max( length( cortex ), 1e-4 );
     float spokes = lensNoise( 3.1 * round + 0.35 * cortex + own ) * 0.6 + lensNoise( 7.3 * round + 0.5 * cortex - own ) * 0.4;
     spokes = smoothstep( 0.50, 0.80, spokes ) * smoothstep( 0.25, 0.95, far + 0.5 * lensNoise( 2.3 * round - own ) - 0.25 );
     float mottle = 0.65 * lensNoise( milk * 0.8 + own ) + 0.35 * lensNoise( milk * 1.9 - own );
-    // The nucleus is a wide soft ball, never quite round and not quite in the middle.
     vec2 ball = core - vec2( 0.12, - 0.10 ) + 0.5 * ( vec2( lensNoise( core * 0.8 + own ), lensNoise( core * 0.8 - own ) ) - 0.5 );
     float ripe = smoothstep( 0.45, 1.0, cloud ), nucleus = exp( - dot( ball, ball ) / mix( 1.9, 1.5, ripe ) );
-    // While it is young the light comes back as a dull brown haze from the depth, hardly brighter than the pupil.
     vec3 brown = vec3( 0.045, 0.030, 0.0195 ) * nucleus * ( 0.70 + 0.60 * mottle ) + vec3( 0.004, 0.003, 0.0022 );
-    // Ripe, the cortex is grey milk, thicker in some places than in others, over a cream core.
     vec3 white = vec3( 0.150, 0.153, 0.154 ) * ( 0.55 + 0.75 * mottle ) + vec3( 0.036, 0.037, 0.037 ) * spokes + vec3( 0.074, 0.064, 0.048 ) * nucleus;
     float veil = 1.0 - exp( - 5.0 * cloud );
-    // The sky stands above, so the upper edge of the iris shades it even without a lamp.
     float sunk = smoothstep( mix( 0.35, 0.50, ripe ), mix( 1.25, 1.45, ripe ), length( milk + vec2( 0.0, mix( 0.42, 0.55, ripe ) ) ) / hole );
     eyeIrisColor += opening * veil * mix( brown, white, ripe ) * ( 1.0 - mix( 0.90, 0.82, ripe ) * sunk );
     eyeRelief = normalize( mix( eyeRelief, vec3( 0.0, 0.0, 1.0 ), opening ) );

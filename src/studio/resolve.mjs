@@ -18,6 +18,11 @@ export function resolveMaterial() {
       sampled: { value: null }, mean: { value: null }, depth: { value: null }, share: { value: 1 },
       unproject: { value: new Matrix4() }, texel: { value: new Vector2() }, turn: { value: 0 }, near: { value: 1 }, scatter: { value: 1 },
     },
+    // `along`: Of the two neighbours take the one on the same surface, or both.
+    // `contact`: What stands over the surface close by, and the colour it sends back.
+    // `spread`: How much more or less light leaves the skin here than falls on it, by colour. The taps lie closer near the middle; each stands for
+    // its ring. Skin of another fold, further off than its place on the picture, is out.
+    // `s.rgb`: In a fold of skin most of the light bounces on, red more than the rest.
     fragmentShader: /* glsl */`
       varying vec2 vUv;
       uniform sampler2D sampled, mean, depth;
@@ -25,14 +30,12 @@ export function resolveMaterial() {
       uniform vec2 texel;
       uniform float share, turn, near, scatter;
       const vec3 EYE = vec3( 0.2126, 0.7152, 0.0722 );
-      // From one tap to the next by the golden angle.
       const mat2 NEXT = mat2( -0.73737, 0.67549, -0.67549, -0.73737 );
 
       vec3 place( vec2 uv ) {
         vec4 p = unproject * vec4( vec3( uv, texture2D( depth, uv ).r ) * 2.0 - 1.0, 1.0 );
         return p.xyz / p.w;
       }
-      // Of the two neighbours take the one on the same surface, or both.
       vec3 along( vec3 p, vec2 by ) {
         vec3 a = place( vUv + by ) - p, b = p - place( vUv - by );
         float da = abs( a.z ), db = abs( b.z );
@@ -40,7 +43,6 @@ export function resolveMaterial() {
       }
       float inside( vec2 uv ) { vec2 e = step( vec2( 0.0 ), uv ) * step( uv, vec2( 1.0 ) ); return e.x * e.y; }
 
-      // What stands over the surface close by, and the colour it sends back.
       vec4 contact( vec3 p, vec3 n, float metres, vec2 dir ) {
         float reach = clamp( 90.0 * metres, 0.004, 0.07 ), sum = 0.0;
         vec3 back = vec3( 0.0 );
@@ -55,9 +57,6 @@ export function resolveMaterial() {
         return vec4( back / max( sum, 1e-4 ), min( 0.6, 0.19 * sum ) );
       }
 
-      // How much more or less light leaves the skin here than falls on it, by
-      // colour. The taps lie closer near the middle; each stands for its ring.
-      // Skin of another fold, further off than its place on the picture, is out.
       vec3 spread( vec3 p, vec3 n, float metres, float light, float fair, vec2 dir ) {
         float mm = 1000.0 * metres;
         vec3 width = mix( vec3( 1.7, 0.80, 0.52 ), vec3( 2.4, 0.95, 0.58 ), fair ), k = 0.5 / ( width * width ), sum = vec3( 0.0 ), all = vec3( 1e-3 );
@@ -81,7 +80,6 @@ export function resolveMaterial() {
         bool skin = s.a >= ${SKIN}.0;
         float metres = max( 1e-7, -2.0 * p.z * unproject[ 1 ][ 1 ] * texel.y );
         vec2 by = texel * clamp( 5e-5 / metres, 1.0, 8.0 );
-        // The surface as the depth has it.
         vec3 n = cross( along( p, vec2( by.x, 0.0 ) ), along( p, vec2( 0.0, by.y ) ) );
         n /= max( length( n ), 1e-14 );
         float a = 6.2831853 * ( turn + fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) );
@@ -94,7 +92,6 @@ export function resolveMaterial() {
             vec3 own = min( s.rgb / max( 0.12, light ), vec3( 0.95 ) );
             float fair = smoothstep( 0.10, 0.51, dot( own, EYE ) );
             if ( metres < 0.0034 ) s.rgb = max( vec3( 0.0 ), s.rgb + scatter * own * spread( p, n, metres, light, fair, dir ) );
-            // In a fold of skin most of the light bounces on, red more than the rest.
             s.rgb *= 1.0 - shade.a * mix( vec3( 0.80, 0.86, 0.88 ), vec3( 0.44, 0.60, 0.66 ), fair );
             s.rgb += 0.4 * shade.a * own * shade.rgb;
           } else s.rgb = s.rgb * ( 1.0 - 0.92 * shade.a ) + 0.05 * shade.a * shade.rgb;

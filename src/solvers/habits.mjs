@@ -7,6 +7,11 @@ import { createTouch } from './touch.mjs';
 import { wearAll } from './habit-carry.mjs';
 import { planAdjust, planEarbud } from './habit-earbud.mjs';
 import { planGlasses } from './habit-glasses.mjs';
+import { planFold } from './handle-glasses.mjs';
+import { planBackpack } from './handle-bag.mjs';
+import { planFront } from './handle-front.mjs';
+import { planHeadphones } from './handle-headphones.mjs';
+import { planSling } from './handle-sling.mjs';
 import { planTuck } from './habit-hair.mjs';
 import { planWatch, watchHand } from './habit-watch.mjs';
 
@@ -17,6 +22,21 @@ const KINDS = {
   watch: { hand: (human, hand) => watchHand(human, hand), plan: planWatch },
   glasses_off: { plan: (scene, options) => planGlasses(scene, { off: true, ...options }) },
   glasses_on: { plan: (scene, options) => planGlasses(scene, { off: false, ...options }) },
+  glasses_away: { options: ['to', 'pocket'], plan: (scene, options) => planFold(scene, { away: true, ...options }) },
+  glasses_out: { options: ['to', 'pocket'], plan: (scene, options) => planFold(scene, { away: false, ...options }) },
+  headphones_off: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'hands', ...options }) },
+  headphones_on: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'hands', to: 'ears', ...options }) },
+  headphones_down: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'neck', ...options }) },
+  headphones_up: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'neck', to: 'ears', ...options }) },
+  headphones_adjust: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'ears', ...options }) },
+  backpack_on: { plan: (scene, options) => planBackpack(scene, { off: false, ...options }) },
+  backpack_off: { plan: (scene, options) => planBackpack(scene, { off: true, ...options }) },
+  backpack_adjust: { plan: (scene, options) => planBackpack(scene, { adjust: true, ...options }) },
+  bag_on: { plan: (scene, { hand: _, ...options }) => planSling(scene, { off: false, ...options }) },
+  bag_off: { plan: (scene, { hand: _, ...options }) => planSling(scene, { off: true, ...options }) },
+  bag_adjust: { plan: (scene, { hand: _, ...options }) => planSling(scene, { adjust: true, ...options }) },
+  jacket_close: { plan: (scene, options) => planFront(scene, { off: false, ...options }) },
+  jacket_open: { plan: (scene, options) => planFront(scene, { off: true, ...options }) },
   earbud_in: { plan: (scene, options) => planEarbud(scene, { off: false, ...options }) },
   earbud_out: { plan: (scene, options) => planEarbud(scene, { off: true, ...options }) },
   earbud_adjust: { plan: planAdjust },
