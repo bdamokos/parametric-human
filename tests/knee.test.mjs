@@ -59,6 +59,25 @@ test('the flesh of a round leg keeps its volume in a squat and moves evenly', ()
   }
 });
 
+test('legs that differ by a hair fold alike', () => {
+  // Or people of nearly the same build get different creases.
+  const solve = by => {
+    const work = bendCage(fleshCage(Float64Array.from({ length: RINGS.length * 20 }, (_, n) => {
+      const along = RINGS[Math.floor(n / 20)], j = n % 20;
+      return (along > 0 ? 58 + along / 9 : 50 + 9 * Math.max(0, Math.sin(j * Math.PI / 10)) * Math.exp(-(((along + 125) / 60) ** 2))) + by * ((7 * Math.floor(n / 20) + 13 * j) % 11 / 5 - 1);
+    })));
+    for (;;) {
+      const { value, done } = work.next();
+      if (done) return value;
+    }
+  };
+  const [one, other] = [solve(0), solve(.05)];
+  for (let k = 1; k <= 12; k++) for (let o = 0; o < one[k].length; o += 3) {
+    const off = Math.hypot(...[0, 1, 2].map(c => one[k][o + c] - other[k][o + c]));
+    assert.ok(off < 3, `${off} mm apart at ${10 * k} degrees`);
+  }
+});
+
 test('bending and straightening a knee keeps the skin of a second figure intact', t => {
   const base = syntheticHuman(), a = assembleHuman(base), b = assembleHuman(base);
   t.after(() => { a.dispose(); b.dispose(); });
