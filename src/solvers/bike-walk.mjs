@@ -20,7 +20,7 @@ const HZ = 60, v = (x, y, z) => new Vector3(x, y, z);
 // from them people step aside, clear of the back of the wheel, and the chest comes round.
 // Where it turns towards them the near grip comes at the belly and the far one goes ahead:
 // they step back and aside, both fists roll forward and the far elbow goes up.
-const FOLLOW = { chest: .8, room: .25, back: .14, aside: .11, far: 1.5, fists: [1.4, .1] };
+const FOLLOW = { chest: .8, turn: .05, room: .25, back: .06, aside: .11, far: 1.5, fists: [1.4, .1] };
 // The part of an angle above zero, without a corner.
 const over = a => (a + Math.hypot(a, .06) - .06) / 2;
 
@@ -99,7 +99,7 @@ export function evaluateBikeWalk(skeleton, plan, seconds) {
   const out = center.clone().sub(position).applyQuaternion(heading.clone().invert()).x - k * BESIDE.aside * L;
   // Under way the eyes are on the road ahead and go into a bend early.
   const going = smooth(t / .9) * smooth((plan.duration - t) / 1.1), ahead = clamp(plan.route.at(s + 1.6).yaw - yaw, -.7, .7);
-  const towards = over(-k * steer), twist = k * FOLLOW.chest * over(k * steer);
+  const towards = over(-k * steer), twist = -k * (FOLLOW.turn * towards - FOLLOW.chest * over(k * steer));
   const chest = heading.clone().multiply(rotation(Y, -twist - .4 * (body.chestYaw - body.yaw))).multiply(rotation(Z, .7 * Math.atan(out / (.6 * L)))).multiply(leaning(BESIDE.chest, k)), head = heading.clone().multiply(rotation(Y, -.75 * ahead)).multiply(leaning(BESIDE.head.map(a => a * (1 - .8 * going)), k));
   const bar = barTurn(ride, cycle.q, steer), level = heading.clone().multiply(face(twist));
   const fists = pair(s => {

@@ -13,7 +13,7 @@ const down = new Vector3(0, -1, 0);
 // between the feet is from the crank axle, aside and ahead in leg lengths, how the bicycle
 // leans towards them, and how chest and head turn away from it, tip away and lean forward,
 // in degrees. The fists are turned about the grips, in radians.
-export const BESIDE = { aside: .47, ahead: .035, lean: 9.2, chest: [-9, 2, 11], head: [6, 0, 8], near: 1.25, far: .65, elbow: [.63, -.6, -.38] };
+export const BESIDE = { aside: .47, ahead: .005, lean: 10, chest: [-10, 1, 11], head: [6, 0, 8], near: 1.1, far: .65, elbow: [.63, -.6, -.38] };
 // Turned to the right, tipped to the left and leant forward by degrees, or for `k` -1 the other way round.
 export const leaning = ([yaw, list, lean], k = 1) => rotation(Y, -k * yaw * degree).multiply(rotation(Z, -k * list * degree)).multiply(rotation(X, lean * degree));
 // Where the elbows point: the near one out and down, clear of the belly, the far one out over the bicycle.
