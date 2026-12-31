@@ -435,10 +435,8 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       const near = [];
       list.forEach((v, i) => {
         const d = hypot(seat[3 * k] - seat[3 * v.k], seat[3 * k + 1] - seat[3 * v.k + 1], seat[3 * k + 2] - seat[3 * v.k + 2]);
-        let place = near.length;
-        while (place && near[place - 1][1] > d) place--;
-        if (place < 5) near.splice(place, 0, [i, d]);
-        if (near.length > 5) near.pop();
+        near.splice(near.findLastIndex(([, least]) => least <= d) + 1, 0, [i, d]);
+        near.length = min(5, near.length);
       });
       const far = near.at(-1)[1];
       const shares = near.slice(0, 4).map(([i, d]) => [i, d < 1e-6 ? 1e12 : ((far - d) / (far * d)) ** 2]), sum = shares.reduce((t, [, w]) => t + w, 0) || 1;

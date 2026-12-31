@@ -131,9 +131,10 @@ export function* layering(surface, items, melanin = PIGMENT) {
     if (f % 24576 === 0) yield;
     const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)];
     // Most of the skin has nothing on it.
-    if (!t.some(i => at(points[3 * i], points[3 * i + 1], points[3 * i + 2])) && !at(...[0, 1, 2].map(k => (points[3 * t[0] + k] + points[3 * t[1] + k] + points[3 * t[2] + k]) / 3))) continue;
     const p = t.map(i => points.subarray(3 * i, 3 * i + 3));
-    const near = new Set([...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q))), found = [...near].flatMap(items => items ?? []).filter(item => reached(t, p, item));
+    const near = [...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q)).filter(Boolean);
+    if (!near.length) continue;
+    const found = [...new Set(near)].flat().filter(item => reached(t, p, item));
     if (!found.length) continue;
     faces.push(...t);
     if (found.every(({ small }) => small)) continue;

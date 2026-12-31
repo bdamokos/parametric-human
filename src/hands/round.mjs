@@ -92,8 +92,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
         own.push([slot(joints[k]), parts[k]]);
         sum += parts[k];
       }
-      for (const part of own) part[1] /= sum;
-      return own;
+      return own.map(([bone, w]) => [bone, w / sum]);
     };
     function point(i) {
       if (!points.has(i)) {
