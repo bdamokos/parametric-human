@@ -129,13 +129,20 @@ def weights(source, rest, joints):
         hinge.weights(w, p, edges, joints, column, side, size)
         forearm.weights(w, p, joints, column, side)
     even_hinges.weights(w, p, {name: np.array(joint['head']) for name, joint in joints.items()}, column, size, np.array([0, 0, 1.]), np.array([0, -1., 0]))
-    # Subtracting the fifth weight leaves four without a jump where one drops out.
-    w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
+    return names, four(w)
+
+
+def four(w):
+    """At most four weights a point. Subtracting the fifth leaves them without a jump where one drops out."""
+    if w.shape[1] > 4:
+        w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0
-    return names, w/w.sum(axis=1, keepdims=True)
+    return w/w.sum(axis=1, keepdims=True).clip(1e-9)
 
 
 def skin(obj, names, matrix):
+    # A point of the finer face lies between others and may have the joints of all.
+    matrix = four(matrix.copy())
     for j, name in enumerate(names):
         ids = np.flatnonzero(matrix[:, j])
         if len(ids):
