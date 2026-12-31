@@ -84,6 +84,8 @@ Changes to existing calls:
 - A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
 - `planBoxLift` with the same arguments walks and leans differently: the weight of the box now changes the walk, as in `planCarrying`.
 - `planFootsteps` for a figure in high heels, such as pumps, is 6 to 7 % slower by default. `heels: 0` keeps the old pace.
+- `thumb` angles of your own in `solveHandshape` put the tip of the thumb about 7 mm from where it was, unless `contacts` say what it touches: the thumb now turns in a [saddle joint](docs/hands.md#the-saddle-joint).
+- `planBalanceRecovery` takes other steps for the same events than in 0.3.4.
 
 ## 0.3.4 (31 December 2026)
 
