@@ -15,7 +15,7 @@ import {
   sampleSeatedCompression,
 } from 'parametric-human/solvers/muscle-tissue';
 import { syntheticHuman } from './support/synthetic.mjs';
-import { unposed } from '../src/shared/unposed.mjs';
+import { unposed } from '../src/shared/own-geometry.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const DEG = Math.PI / 180;

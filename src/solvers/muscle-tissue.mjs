@@ -14,7 +14,7 @@ import {
 import { isAdult } from '../shared/grown.mjs';
 import { upload } from '../shared/upload.mjs';
 import { compressSoftTissue, sampleSoftTissue } from './soft-tissue.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const DEG = Math.PI / 180;

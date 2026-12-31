@@ -4,7 +4,7 @@
 import { MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { contactSurfaces, wornLevels } from './cloth.mjs';
 import { finish } from './pose-grid.mjs';
-import { unposed } from './unposed.mjs';
+import { unposed } from './own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const profiles = new WeakMap();

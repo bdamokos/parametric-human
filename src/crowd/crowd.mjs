@@ -10,9 +10,7 @@ import { decodeBlocks } from './atlas.mjs';
 import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
-import { plainFill } from '../shared/fill-light.mjs';
-import { drawsFigures } from '../shared/renderer.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { drawsFigures, edit, plainFill } from '../shared/shader-edit.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;

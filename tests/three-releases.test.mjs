@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { REVISION, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createHairPhysics } from 'parametric-human/solvers';
-import { unposed } from '../src/shared/unposed.mjs';
+import { unposed } from '../src/shared/own-geometry.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Places in metres of joints and of some corners of every mesh.
@@ -59,7 +59,7 @@ else {
 
   test('nobody asks `Mesh` for the unposed corner of a skinned mesh', async () => {
     const source = new URL('../src/', import.meta.url), found = [];
-    for (const file of await readdir(source, { recursive: true })) if (file.endsWith('.mjs') && file !== 'shared/unposed.mjs' && /\bMesh\.prototype\.getVertexPosition\.call/.test(await readFile(new URL(file, source), 'utf8'))) found.push(file);
-    assert.deepEqual(found, [], 'use `unposed` of shared/unposed.mjs');
+    for (const file of await readdir(source, { recursive: true })) if (file.endsWith('.mjs') && /\bMesh\.prototype\.getVertexPosition\.call/.test(await readFile(new URL(file, source), 'utf8'))) found.push(file);
+    assert.deepEqual(found, [], 'use `unposed` of shared/own-geometry.mjs');
   });
 }

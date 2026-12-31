@@ -1,8 +1,7 @@
 import { BufferGeometry, DynamicDrawUsage, Matrix3, Vector3 } from 'three';
-import { dents } from '../shared/own-geometry.mjs';
+import { dents, unposed } from '../shared/own-geometry.mjs';
 import { trunkLoad } from '../shared/trunk-load.mjs';
 import { upload } from '../shared/upload.mjs';
-import { unposed } from '../shared/unposed.mjs';
 
 // Approximate animation profiles. First two columns are layer depths in mm,
 // followed by stiffness, front/back bias and an optional shallow landmark

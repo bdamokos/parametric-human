@@ -5,8 +5,7 @@ import {
   PlaneGeometry, PMREMGenerator, RedFormat, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from 'three';
 import { posedPoints } from './shadows.mjs';
-import { plainFill } from '../shared/fill-light.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 export const FLOOR = 1.9; // metres from the person to where the floor has become the wall
 const PRINT = 1.6, WALL = 1.5;

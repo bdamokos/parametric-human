@@ -2,9 +2,8 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, mountGeometry, releaseShared, shapeChanged, shareGeometry, unposed } from '../shared/own-geometry.mjs';
 import { runs, upload } from '../shared/upload.mjs';
-import { unposed } from '../shared/unposed.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);

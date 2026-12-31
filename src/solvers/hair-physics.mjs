@@ -10,7 +10,7 @@ import { hairMotion } from '../shared/hair-motion.mjs';
 import { createHairSurface } from '../shared/hair-surface.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { pushOfAir } from './garment-air.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 // Hair has far more surface for its weight than cloth, but its strands shelter
 // one another. A steady 5 m/s lifts a lock by some 45 degrees.

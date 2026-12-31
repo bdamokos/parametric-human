@@ -5,8 +5,7 @@
 // of its own. `morphAttributes` stay as they are for whatever runs on the CPU.
 import { BufferAttribute, BufferGeometry, DataTexture, MeshDepthMaterial, MeshDistanceMaterial, RGBAIntegerFormat, UnsignedIntType } from 'three';
 import { baseTargets } from '../geometry.mjs';
-import { drawsFigures } from './renderer.mjs';
-import { edit, reshade } from './shader-edit.mjs';
+import { drawsFigures, edit, reshade } from './shader-edit.mjs';
 
 const WIDTH = 2048;
 // Moves and tilts are whole numbers of 2 µm, 21 bits each, up to 2 m either way.

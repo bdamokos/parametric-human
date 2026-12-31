@@ -20,7 +20,7 @@ import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const blend = (a, b, t) => a + (b - a) * t;
 // When in its swing a foot points down the most, and a knee bends the most.

@@ -2,7 +2,7 @@
 // of them.
 import { Matrix3, Matrix4, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
-import { unposed } from './unposed.mjs';
+import { unposed } from './own-geometry.mjs';
 
 const morphed = new Vector3(), blend = new Matrix4(), undo = new Matrix3();
 

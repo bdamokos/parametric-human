@@ -4,7 +4,7 @@ import {
   Bone, BufferAttribute, DataTexture, DirectionalLight, Matrix4, Mesh, MeshPhysicalMaterial, OrthographicCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, WebGLRenderTarget,
 } from 'three';
 import costs from './ladder-costs.mjs';
-import { needWebGL } from './shared/renderer.mjs';
+import { needWebGL } from './shared/shader-edit.mjs';
 
 const middle = list => list.sort((a, b) => a - b)[list.length >> 1];
 

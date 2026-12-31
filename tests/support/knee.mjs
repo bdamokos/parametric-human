@@ -1,6 +1,6 @@
 // Independent measurements on the rendered skin. Distances are in mm.
 import { Vector3 } from 'three';
-import { unposed } from '../../src/shared/unposed.mjs';
+import { unposed } from '../../src/shared/own-geometry.mjs';
 
 const { abs, max, min } = Math;
 const dot = new Vector3();

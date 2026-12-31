@@ -3,7 +3,7 @@
 // worn surfaces. A query gives the distance to the nearest one and the way out.
 import { Quaternion, Vector3 } from 'three';
 import { contactSurfaces, simpleSurfaces, wornLevels } from './cloth.mjs';
-import { unposed } from './unposed.mjs';
+import { unposed } from './own-geometry.mjs';
 
 const nodes = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
 const sectors = 36, spacing = .02, fine = .012;

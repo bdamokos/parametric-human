@@ -9,7 +9,7 @@ import { loadHuman } from 'parametric-human/node';
 import { lyingDouble, gapBetween } from '../src/solvers/lying-body.mjs';
 import { LYING_WAYS, planLying } from '../src/solvers/lying.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
-import { unposed } from '../src/shared/unposed.mjs';
+import { unposed } from '../src/shared/own-geometry.mjs';
 
 test('nonsense is refused before anything moves', () => {
   const refused = (options, pattern) => assert.throws(() => planLying(null, options), pattern);

@@ -4,7 +4,7 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { finite } from '../math.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 export const V = (x, y, z) => new Vector3(x, y, z);
 export const at = bone => V().setFromMatrixPosition(bone.matrixWorld);

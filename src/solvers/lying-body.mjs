@@ -3,7 +3,7 @@
 // its skin and clothes by part of the body. Metres, world axes.
 import { Bone, Matrix4, Object3D, Skeleton, Vector3 } from 'three';
 import { handModel } from '../shared/hand-model.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const OWNERS = [
   [/^(pelvis|spine_01|thigh_half_[lr])$/, 'pelvis'], [/^spine_0[23]$/, 'chest'], [/^(clavicle|scapula|upperarm_half)_([lr])$/, 'shoulder'], [/^neck/, 'neck'],

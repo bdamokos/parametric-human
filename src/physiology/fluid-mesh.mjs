@@ -7,8 +7,7 @@ import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
 import { meshSurface } from '../solvers/fluid-surface.mjs';
-import { plainFill } from '../shared/fill-light.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 const { abs, ceil, cos, exp, floor, hypot, log2, max, min, PI, sin, sqrt } = Math;
 const smooth = (a, b, x) => {

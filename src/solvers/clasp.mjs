@@ -4,7 +4,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);

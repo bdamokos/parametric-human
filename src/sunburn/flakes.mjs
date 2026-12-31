@@ -8,8 +8,7 @@ import { skinBlender } from '../garment.mjs';
 import { smooth } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { inside, looseAt, radiusAt } from './peeling.mjs';
-import { plainFill } from '../shared/fill-light.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 const { abs, ceil, cos, exp, floor, max, min, PI, round, sin } = Math, TURN = 2 * PI;
 

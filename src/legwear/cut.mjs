@@ -1,6 +1,5 @@
 import { Matrix3, Matrix4, Vector3 } from 'three';
-import { baseGeometry } from '../shared/own-geometry.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { baseGeometry, unposed } from '../shared/own-geometry.mjs';
 
 // The knit stands .4 mm off the skin, so a third of that needs no answer.
 const LEAST = .00012;

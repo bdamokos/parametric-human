@@ -21,7 +21,7 @@ import { markStage } from '../shared/grown.mjs';
 import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hanging.mjs';
-import { lightInside } from '../shared/inside.mjs';
+import { lightInside } from '../shared/shader-edit.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
 import { dents, faces, rememberFigure } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';

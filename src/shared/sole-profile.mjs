@@ -3,7 +3,7 @@
 import { Vector3 } from 'three';
 import { DEG } from '../math.mjs';
 import { contactSurfaces } from './cloth.mjs';
-import { unposed } from './unposed.mjs';
+import { unposed } from './own-geometry.mjs';
 
 // Footwear supplies the current beds in world metres. The toe controller
 // can refit its last request when footwear repositions a leg.

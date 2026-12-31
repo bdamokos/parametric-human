@@ -3,7 +3,7 @@
 // nothing moves.
 import { Color, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three';
 import { createStudioLights } from '../studio.mjs';
-import { needWebGL } from '../shared/renderer.mjs';
+import { needWebGL } from '../shared/shader-edit.mjs';
 import { dress } from './surfaces.mjs';
 import { entryMap, ENTRY_BYTES } from './entry.mjs';
 import { PausedRefinement } from './refinement.mjs';

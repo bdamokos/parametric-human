@@ -4,7 +4,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { clamp } from './footstep-plan.mjs';
-import { unposed } from '../shared/unposed.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const ARM = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 const ROW = .02;
