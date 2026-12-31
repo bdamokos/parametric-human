@@ -4,7 +4,7 @@
 // it the cloth moves out the way it hangs, and takes the cloth round it along.
 import { Matrix3, Vector3 } from 'three';
 import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
-import { ease } from '../shared/cloth-net.mjs';
+import { BETWEEN, CAUGHT, OFF, ease } from '../shared/cloth-net.mjs';
 import { createNet } from './floor-net.mjs';
 
 const { atan2 } = Math;
@@ -107,8 +107,8 @@ function neighbours(rest) {
   return { start, found: Uint32Array.from(found) };
 }
 
-// Short tails over the `legs` as they are drawn.
-export function createShortTails(human, legs, skinOf) {
+// Short tails over the `legs` as they are drawn, and over the net `below` them.
+export function createShortTails(human, legs, skinOf, below = null) {
   const panels = tailsOf(human).filter(({ data }) => data.length <= LONG);
   if (!panels.length) return null;
   const p = new Vector3(), way = new Vector3(), near = new Vector3(), axis = new Vector3(), dir = new Vector3(), up = new Vector3(), turn = new Matrix3(), [hips, chest] = ['pelvis', 'spine_02'].map(name => human.skeleton.getBoneByName(name));
@@ -116,9 +116,32 @@ export function createShortTails(human, legs, skinOf) {
     // Nothing else lays the front of a shirt under a coat on the lap.
     const lap = mesh.material.name === ORDER[0] && human.lod.some(level => level.includes(mesh) && level.some(m => m.material.name === ORDER[1])), front = (x, z) => lap ? 1 - ease(Math.abs(atan2(x, z)), 1.1, 1.9) : 0;
     const rest = Float32Array.from(asCut(mesh) ?? mesh.geometry.attributes.position.array), count = rest.length / 3;
-    return { mesh, count, rest, round: neighbours(rest), front: Float32Array.from({ length: count }, (_, n) => front(rest[3 * n], rest[3 * n + 2] - centre)), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
+    return { mesh, count, rest, home: below && homesOf(rest, centre), round: neighbours(rest), front: Float32Array.from({ length: count }, (_, n) => front(rest[3 * n], rest[3 * n + 2] - centre)), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
       loose: Float32Array.from({ length: count }, (_, n) => ease(belt - rest[3 * n + 1], .02, .10)), ids: Array.from({ length: count }, (_, n) => n), now: new Float32Array(3 * count), add: new Float32Array(3 * count), move: new Float32Array(3 * count), next: new Float32Array(3 * count) };
   });
+  // Which node of the net each stitch is nearest to on the hanger.
+  function homesOf(at, centre) {
+    const { rest, belt, count } = below;
+    return Int32Array.from({ length: at.length / 3 }, (_, n) => {
+      let best = 0, least = Infinity;
+      for (let m = 0; m < count; m++) {
+        const r = (rest[3 * m] - at[3 * n]) ** 2 + (rest[3 * m + 1] - at[3 * n + 1] + belt) ** 2 + (rest[3 * m + 2] - at[3 * n + 2] + centre) ** 2;
+        if (r < least) { least = r; best = m; }
+      }
+      return best;
+    });
+  }
+  // How a point gets out of the net, on the side of it where the cloth hangs.
+  const point = [0, 0, 0];
+  function off(home) {
+    const { nodes, posed } = below;
+    p.toArray(point);
+    const m = below.seek(below, nodes, 4, p.x, p.y, p.z, home, true), [x, y, z, nx, ny, nz] = posed.near(posed.of(m), point);
+    near.set(p.x - x, p.y - y, p.z - z);
+    dir.set(nx, ny, nz);
+    const out = near.dot(dir), by = BETWEEN + below.standsOut(m) - out;
+    return by > 0 && out > -CAUGHT && near.lengthSq() - out * out < OFF * OFF && dir.dot(way) > 0 ? by : 0;
+  }
   // How a point gets out of this leg: across it, the way the cloth hangs, or
   // straight out where that is along the leg.
   function through({ is, now }, out) {
@@ -139,7 +162,7 @@ export function createShortTails(human, legs, skinOf) {
       // On straight legs a coat hangs as it does in any other pose.
       const bent = 1 - ease(Math.min(...legs.rods.filter(rod => rod.leg).map(({ is }) => -is[5])), .92, .985);
       if (!bent) return;
-      for (const { mesh, count, round, front, out, loose, now, move, add, next, ids } of worn) {
+      for (const { mesh, count, home, round, front, out, loose, now, move, add, next, ids } of worn) {
         up.setFromMatrixPosition(chest.matrixWorld).sub(p.setFromMatrixPosition(hips.matrixWorld)).normalize();
         for (const n of ids) {
           mesh.getVertexPosition(n, p).applyMatrix4(mesh.matrixWorld).toArray(now, 3 * n);
@@ -158,6 +181,8 @@ export function createShortTails(human, legs, skinOf) {
               const far = rod.leg ? through(rod, 3 * stage + .5) : 0;
               if (far > most) dir.multiplyScalar(Math.min(most = far, FAR) * loose[n]).toArray(add, 3 * n);
             }
+            const far = below ? off(home[n]) : 0;
+            if (far > most) dir.multiplyScalar(far * loose[n]).toArray(add, 3 * n);
           }
           for (let pass = stage ? 1 : 0; pass <= passes; pass++) spread(!pass);
           for (let k = 0; k < 3 * count; k++) move[k] += add[k];

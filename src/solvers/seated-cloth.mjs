@@ -116,13 +116,14 @@ function* making(human, options = {}) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
       const t = clamp(finite(seconds, 'seconds'), 0, duration);
       cloth.undo();
-      // Nothing else folds what the nets carry, until the next pose.
-      layers.netted = true;
+      // Nothing else folds what the nets carry, until the next pose. A short coat or
+      // top right over a skirt is laid on the lap as ever, and then on the net.
+      layers.netted = cloth.nets.length > 0 && !cloth.laps;
       way.pose(t);
       human.root.updateMatrixWorld(true);
       worn.lay();
       worn.sleeves();
-      cloth.lay(up ? t / duration : 1 - t / duration);
+      if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
       human.root.updateMatrixWorld(true);
       return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat };
     }

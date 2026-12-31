@@ -571,6 +571,8 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       }
       return aside ? way.copy(aside).multiplyScalar(far) : way;
     },
+    // How far the cloth stands out at a node.
+    standsOut: n => proud[n] * proudAt(nodes[4 * n + 3]) * (1 - .85 * tightness[n]),
     wear(level) {
       for (const rider of riders) if (rider.level === level) put(rider);
       for (const rim of rims) if (rim.level === level) { keep(rim); lift(rim); }

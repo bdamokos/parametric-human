@@ -31,6 +31,10 @@ test('a box says how to get out of it, round at its edges, and holds up what lie
   assert.ok(box.ground(1, 2, 0) === .5 && box.ground(1, 3, 0) === 0);
   assert.ok(box.under(1, .5, 2) === 1 && box.under(1, .7, 2) === 0 && box.under(1, .5, 2.3) === 0);
 });
+  assert.equal(chair.against(1, .4, 2, .01), null, 'below it');
+  assert.ok(chair.against(1, .445, 2, .01).y === -1 && chair.against(1, .49, 2, .01).y === 1);
+  assert.ok(chair.ground(1, 2, 0, .3) === 0 && box.ground(1, 2, 0, .3) === .5);
+});
 
 // The source of the solver, because the test runner puts marks into functions that a worker
 // does not know. A name from outside the function, or another order of sums, shows here.
@@ -90,5 +94,19 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   other.pose();
   assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'the same with a worker');
   other.dispose();
+  human.dispose();
+});
+
+// With the layers switched off for nets that are not there, trousers would come through the jacket.
+test('without a skirt or long tails the clothes are those of the pose', { skip }, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, 'male_base.glb')), { wardrobe: ['basic_top', 'trousers', 'blazer', 'chelsea_boot'] }), { pose } = planSitting(human, { seat: SEAT.height });
+  const drawn = () => { human.root.updateMatrixWorld(true); return clothesOf(human).map(placed); };
+  human.setPose({ surfaceY: 0 });
+  human.setPose(pose);
+  const own = drawn(), cloth = createSeatedCloth(human, { seat: SEAT, pose });
+  cloth.pose();
+  const most = drawn().reduce((most, at, k) => at.reduce((far, v, i) => Math.max(far, Math.abs(v - own[k][i])), most), 0);
+  assert.ok(own.length > 1 && most < 1e-3, `${(1000 * most).toFixed(1)} mm`);
+  cloth.dispose();
   human.dispose();
 });

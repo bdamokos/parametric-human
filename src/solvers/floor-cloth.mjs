@@ -42,7 +42,7 @@ export function createFloorCloth(human, floorY, seat = null) {
   // What nets lie on: the skin and the shoes, and trousers. Between two moments and
   // under the hands they have to lie on what is drawn.
   const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && seatBox(seat), body = dressed ? limbs(human, flesh, false, box) : null, drawn = dressed ? limbs(human, flesh, true, box) : null;
-  const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed ? worn.quietly(() => createShortTails(human, drawn, skinOf)) : null;
+  const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed && !(seat && !nets.length) ? worn.quietly(() => createShortTails(human, drawn, skinOf, seat && skirt)) : null;
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
   let kept = [], shots = [];
   function undo() {
@@ -288,6 +288,6 @@ export function createFloorCloth(human, floorY, seat = null) {
       }
     });
   }
-  const own = { nets, lap, followed, wayOut, bed, lay, undo, dispose: undo };
+  const own = { nets, laps: Boolean(short) && nets.every(net => net === skirt), lap, followed, wayOut, bed, lay, undo, dispose: undo };
   return own;
 }
