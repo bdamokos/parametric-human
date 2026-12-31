@@ -15,6 +15,7 @@ import { mixGait } from './walking-profile.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
+import { toesUnder } from '../shared/sole-profile.mjs';
 import { heelsOf } from '../shared/heels.mjs';
 import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
@@ -646,7 +647,7 @@ const plain = new WeakMap();
 function plainRig(plan) {
   if (!plain.has(plan)) {
     const L = plan.legLength, height = .115 * L;
-    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), offset: new Vector3(k * .128 * L, -.01 * L, 0) });
+    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), toes: toesUnder, offset: new Vector3(k * .128 * L, -.01 * L, 0) });
     plain.set(plan, { legLength: L, breadth: .6, left: leg(1), right: leg(-1), contacts: new WeakMap() });
   }
   return plain.get(plan);
