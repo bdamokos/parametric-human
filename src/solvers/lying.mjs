@@ -72,10 +72,12 @@ function read(options) {
 }
 
 // Damped least squares over `x`. `residuals(x)` always returns the same length.
-function settle(residuals, x, { steps, low, high, passes = 24 }) {
+// `hold` is told when the slopes at the last `x` that was asked are next.
+function settle(residuals, x, { steps, low, high, hold, passes = 24 }) {
   let r = residuals(x), cost = r.reduce((s, v) => s + v * v, 0), damp = 1e-2;
   const n = x.length, m = r.length;
   for (let pass = 0; pass < passes; pass++) {
+    hold();
     const J = [];
     for (let i = 0; i < n; i++) {
       const y = x.slice(), h = x[i] + steps[i] > high[i] ? -steps[i] : steps[i];
@@ -108,10 +110,13 @@ function solve(A, b) {
 
 // Measure the same worn surface for arm fitting and for the returned bedding.
 const onPillow = part => /^(head|forearm|hand|fingers)/.test(part);
+// `local(place)` takes a place [x, y, z] in the world to the frame of the bed.
 function measureBed(human, ground, local) {
-  const points = [], support = {}, box = [Infinity, Infinity, -Infinity, -Infinity];
+  const place = [0, 0, 0], soft = {}, points = [], support = {}, box = [Infinity, Infinity, -Infinity, -Infinity];
   eachWornPoint(human, (part, X, Y, Z) => {
-    const [x, y, z] = local(X, Y, Z), m = ground.mattress(x, y, z), pillowed = onPillow(part);
+    place[0] = X; place[1] = Y; place[2] = Z;
+    local(place);
+    const [x, y, z] = place, m = ground.mattress(x, y, z), pillowed = soft[part] ??= onPillow(part);
     const loft = ground.loft(x, z), gap = m - (pillowed ? loft : 0);
     if (!(gap >= support[part])) support[part] = gap;
     if (m < loft + .01) {
@@ -343,6 +348,7 @@ export function planLying(human, options = {}) {
     const entry = entryOf(x);
     body.pose(entry);
     const out = x.map((value, i) => habit * (value - start[i]) / loose[i]), on = Object.fromEntries(parts.map(part => [part, Infinity]));
+    const rest = Object.fromEntries(parts.map(part => [part, restGap(part)]));
     for (const [part, against] of pairs) {
       const forearm = part.startsWith('forearm'), hand = /^(hand|fingers)/.test(part);
       const bodyRest = hand && plan.limbs[part.at(-1)].bodyRest;
@@ -353,9 +359,11 @@ export function planLying(human, options = {}) {
       const chest = against === 'chest' && forearm && settlingArm === part.at(-1) && plan.limbs[settlingArm].aim?.frame === 'before';
       const sleeveOnBody = forearm && settlingArm === part.at(-1) && /^(pelvis|chest|head|neck|thigh)/.test(against);
       const allowance = sleeves ? -.008 : chest || belly || sleeveOnBody ? -.004 : handOnBody ? 0 : part[0] === 'u' || part[0] === 't' ? .012 : .002;
-      const gap = gapBetween(clouds[part], ends[part], clouds[against]) + allowance;
       // The belly and lap support different parts of the hand.
       const carries = bodyRest ? bodyRest.includes(against) : !hand || !/^(forearm|hand|fingers|upperarm)/.test(against);
+      // How wide a gap still counts: one that carries the part, or one that presses.
+      const limit = Math.max(0, carries && resting.has(part) && free.has(part) ? Math.min(rest[part], on[part]) : 0) - allowance + 1e-6;
+      const gap = gapBetween(clouds[part], ends[part], clouds[against], limit) + allowance;
       if (carries && gap < on[part]) on[part] = gap;
       // Keep bare fingers out of the cloth and the two sleeves apart.
       const close = hand || (way === 'reclined' && /^calf/.test(part) && /^calf/.test(against));
@@ -364,7 +372,7 @@ export function planLying(human, options = {}) {
       out.push(Math.min(0, gap) / clearance);
     }
     for (const part of parts) {
-      const gap = restGap(part), least = Math.min(gap, free.has(part) ? on[part] : Infinity);
+      const gap = rest[part], least = Math.min(gap, free.has(part) ? on[part] : Infinity);
       const bodyRest = /^(hand|fingers)/.test(part) && plan.limbs[part.at(-1)].bodyRest;
       const contact = bodyRest ? .0015 : 1.5 * bed_;
       const arm = pressedUnderArm && part.at(-1) === settlingArm && /^(forearm|hand|fingers)/.test(part);
@@ -431,7 +439,7 @@ export function planLying(human, options = {}) {
   // First the whole posture, and at the end what still floats or presses.
   for (let round = 0; round < 3; round++) {
     habit = [1, .8, .4][round];
-    x = settle(residuals, x, { steps, low, high, passes: [10, 8, 24][round] });
+    x = settle(residuals, x, { steps, low, high, hold: body.hold, passes: [10, 8, 24][round] });
     body.pose(entryOf(x));
     if (round < 2) layPillow();
   }
@@ -481,7 +489,7 @@ export function planLying(human, options = {}) {
       const [joint, control] = names[i];
       return clamp(placed[joint]?.[control] ?? value, low[i], high[i]);
     });
-    const candidate = settle(residuals, seed, { steps, low, high, passes: 16 });
+    const candidate = settle(residuals, seed, { steps, low, high, hold: body.hold, passes: 16 });
     if (cost(candidate) < cost(x)) x = candidate;
   }
   // Lying on a side, a shin that got caught in the other one tries a little further ahead or back.
@@ -497,7 +505,7 @@ export function planLying(human, options = {}) {
     if (clear > -.01) break;
     const ahead = x.slice();
     names.forEach(([joint, control], i) => { if (joint === 'hip_' + b && control === 'raise' || joint === 'knee_' + b) ahead[i] = clamp(ahead[i] + turn, low[i], high[i]); });
-    const next = settle(residuals, ahead, { steps, low, high, passes: 14 }), gap = caught(next);
+    const next = settle(residuals, ahead, { steps, low, high, hold: body.hold, passes: 14 }), gap = caught(next);
     if (gap > clear && cost(next) <= cost(x) * 1.05) { x = next; clear = gap; }
   }
   // Alternate a local arm fit with measuring the bedding under the new pose.
@@ -519,7 +527,7 @@ export function planLying(human, options = {}) {
       return placed;
     };
     const settleArm = seed => withArm(settle(values => residuals(withArm(values)), seed, {
-      steps: armSteps, low: armLow, high: armHigh, passes: 20,
+      steps: armSteps, low: armLow, high: armHigh, hold: body.hold, passes: 20,
     }));
     const measure = () => {
       const entry = entryOf(x);
@@ -528,7 +536,7 @@ export function planLying(human, options = {}) {
       if (!flesh || armContacts[s].some(([part]) => part.startsWith('forearm'))) {
         human.setPose(entry);
         const offset = body.at('pelvis').sub(human.bones.pelvis.getWorldPosition(new Vector3()));
-        pressedUnderArm = measureBed(human, ground, (x, y, z) => [x + offset.x, y + offset.y, z + offset.z]).pressed;
+        pressedUnderArm = measureBed(human, ground, place => { place[0] += offset.x; place[1] += offset.y; place[2] += offset.z; }).pressed;
       }
     };
     const miss = () => {
@@ -629,9 +637,9 @@ export function planLying(human, options = {}) {
 
   const sin = Math.sin(root.yaw), cos = Math.cos(root.yaw);
   const own = (x, z) => [(x - root.x) * cos - (z - root.z) * sin, (x - root.x) * sin + (z - root.z) * cos];
-  const bedHeight = measureBed(human, ground, (X, Y, Z) => {
-    const [x, z] = own(X, Z);
-    return [x, Y - surface, z];
+  const bedHeight = measureBed(human, ground, place => {
+    [place[0], place[2]] = own(place[0], place[2]);
+    place[1] -= surface;
   });
   const mattress = (X, Z) => surface + bedHeight.mattress(...own(X, Z));
   const pressed = (X, Z) => surface + bedHeight.pressed(...own(X, Z));
