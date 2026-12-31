@@ -157,12 +157,13 @@ export function reachArm({ a, b, rolls }, line, far, pole, lies) {
   const y = unit(elbow).map(x => -x), z = unit(add(fore, y, -dot(fore, y))), arm = turned([cross(y, z), y, z]), bent = Math.acos(clamp(dot(fore, unit(elbow)), -1, 1)), bend = about(X, -bent), wrist = times(inverse(times(arm, bend)), lies);
   // The forearm turns the hand over, and the wrist does the rest.
   const l = Math.hypot(wrist[1], wrist[3]) || 1, over = angles([0, wrist[1] / l, 0, wrist[3] / l])[1], twist = rolls + clamp(Math.atan2(Math.sin(over - rolls), Math.cos(over - rolls)), -85 * degree, 85 * degree);
-  return { arm, bend, roll: about(1, twist), wrist };
+  return { arm, bend, twist, wrist };
 }
 // A leg from the hip over `off` to the ankle, with the knee towards `pole`: how the thigh and the shin are turned.
 export function reachLeg({ thigh, shin }, off, pole) {
-  const [a, b] = [length(thigh), length(shin)], far = clamp(length(off), Math.abs(a - b) + .01, .999 * (a + b)), line = unit(off), u = (far * far + a * a - b * b) / (2 * far), knee = add(line.map(x => x * u), unit(add(pole, line, -dot(pole, line))), Math.sqrt(Math.max(0, a * a - u * u)));
-  const along = (way, end) => { const y = unit(way).map(x => -x), z = unit(add(pole, y, -dot(pole, y))); return times(turned([cross(y, z), y, z]), inverse(quat(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), new Vector3(...unit(end)))))); };
+  const [a, b] = [length(thigh), length(shin)], far = clamp(length(off), Math.abs(a - b) + .01, .999 * (a + b)), line = unit(off), out = unit(add(pole, line, -dot(pole, line))), u = (far * far + a * a - b * b) / (2 * far), knee = add(line.map(x => x * u), out, Math.sqrt(Math.max(0, a * a - u * u)));
+  // Both turn about the hinge of the knee, however far it is bent.
+  const hinge = cross(out, line), along = (way, end) => { const y = unit(way).map(x => -x); return times(turned([hinge, y, cross(hinge, y)]), inverse(quat(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), new Vector3(...unit(end)))))); };
   return { thigh: along(knee, thigh), shin: along(add(line.map(x => x * far), knee, -1), shin) };
 }
 // Poses the skeleton as the parts are in the frame `u` of `frames`. The arms go over to it by `arms`, the toes by `toes`, both from 0 to 1, and the hands open by `open(down)`, where

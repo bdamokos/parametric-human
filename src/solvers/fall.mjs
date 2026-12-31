@@ -149,8 +149,8 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
       if (stands) { stands.least = Math.min(stands.least, length(off)); far = Math.min(far, stands.least + HANDS.push * (1 - smooth((t - stands.since) / HANDS.brakes)) - .5 * (a + b) * smooth(-dot(off, way) / HANDS.past)); }
       far = Math.max(far, .3 * (a + b));
       // The elbow points out and back from the chest.
-      const back = add(turn(chest.q, [k * .6, 0, -.7]), UP, .2), lies = palmDown(arms[side], add(facing, beside, k * .6)), { arm, bend, roll, wrist } = reachArm(arms[side], line, far, unit(add(back, line, -dot(back, line))), lies);
-      const goals = [['upper_', times(inverse(chest.q), arm)], ['fore_', times(bend, roll)], ['hand_', times(inverse(roll), wrist)]];
+      const back = add(turn(chest.q, [k * .6, 0, -.7]), UP, .2), lies = palmDown(arms[side], add(facing, beside, k * .6)), { arm, bend, twist, wrist } = reachArm(arms[side], line, far, unit(add(back, line, -dot(back, line))), lies);
+      const goals = [['upper_', times(inverse(chest.q), arm)], ['fore_', times(bend, about(Y, twist))], ['hand_', times(about(Y, -twist), wrist)]];
       for (const [name, turnTo] of goals) { const j = joint[name + s]; j.goal = slerp(aims[joints.indexOf(j)], turnTo, reach); }
     }
   }
