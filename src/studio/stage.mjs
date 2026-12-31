@@ -12,6 +12,7 @@ const PRINT = 1.6, WALL = 1.5;
 
 // The colour of the sweep at a place on the picture. A pool of light lies behind
 // the person, on the side away from the lamp. `ray` leads from the camera to it.
+// `far`: Follow the ray to the wall and from there the light back to the slats.
 const sweep = /* glsl */`
 uniform vec3 stageBase, stageGlow, stageBounce; uniform float stageSide; uniform vec4 stageSlats, stageSlat; uniform vec3 stageMiddle, stageBack;
 vec3 stageSweep( vec2 uv, vec3 ray ) {
@@ -20,7 +21,6 @@ vec3 stageSweep( vec2 uv, vec3 ray ) {
   float edge = length( uv - 0.5 );
   wall *= 1.0 - 0.32 * smoothstep( 0.32, 0.80, edge );
   if ( stageSlat.x > 0.0 ) {
-    // Follow the ray to the wall and from there the light back to the slats.
     float far = dot( stageMiddle + ${WALL.toFixed(1)} * stageBack - cameraPosition, stageBack ) / max( 0.05, dot( ray, stageBack ) );
     float phase = fract( dot( cameraPosition + far * ray, stageSlats.xyz ) + stageSlats.w ), open = stageSlat.y;
     float lit = smoothstep( 0.0, 0.16, phase ) * ( 1.0 - smoothstep( open - 0.10, open + 0.06, phase ) );

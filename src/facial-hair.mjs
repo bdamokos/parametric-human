@@ -555,11 +555,10 @@ function even(shader) {
     #include <begin_vertex>
     transformed += spread.xyz;
     vHair = spread.w;`);
+  // `diffuseColor.a`: Bristles stand off the skin a little, so they hide more than they cover.
   shader.fragmentShader = 'varying float vHair;\n' + edit('facial hair', shader.fragmentShader).replace('#include <alphatest_fragment>', `
-    // Metres that a pixel spans.
     float pixel = isOrthographic ? abs( dFdx( vViewPosition.x ) ) : abs( dFdx( vViewPosition.x / vViewPosition.z ) * vViewPosition.z );
     float far = smoothstep( .0004, .0018, pixel );
-    // Bristles stand off the skin a little, so they hide more than they cover.
     diffuseColor.a = vHair < .5 ? 1.0 - far : far * ( 1.0 - exp( 1.15 * ( 1.0 - vHair ) ) );
     if ( diffuseColor.a < .004 ) discard;`);
 }

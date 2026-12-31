@@ -42,6 +42,7 @@ export function showForce(material, nails) {
 #ifdef USE_SKINNING
   for (int i = 1; i < ${count}; i++) if (abs(skinIndex.x - nailJoint[i]) < 0.5) vMapUv.x += float(i);
 #endif`);
+    // From 0 at the free end of the bed to 1 at its root.
     shader.fragmentShader = '' + edit('nails', shader.fragmentShader).replace('void main() {', `uniform vec4 nailBed[${count}]; uniform vec3 nailBlood[${count}];\nvoid main() {`).replace('#include <map_fragment>', `
 float nailNumber = floor(vMapUv.x);
 vec2 nailUv = vec2(vMapUv.x - nailNumber, vMapUv.y);
@@ -49,7 +50,6 @@ ${edit('nails', ShaderChunk.map_fragment).replace(/vMapUv/g, 'nailUv')}
 {
   vec3 felt = nailBlood[int(nailNumber)];
   if (felt.x + felt.z > 0.0) {
-    // From 0 at the free end of the bed to 1 at its root.
     vec4 bed = nailBed[int(nailNumber)];
     float aside = nailUv.x - bed.z, end = bed.y - bed.w * aside * aside, x = (end - nailUv.y) / (end - bed.x);
     float drained = ${f(DRAINED)} * felt.z * (1.0 - smoothstep(0.6 * felt.y, felt.y + 0.04, x));
