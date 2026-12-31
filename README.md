@@ -59,7 +59,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 | Part | Included | Example IDs |
 | --- | --- | --- |
-| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus three [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose) and a [robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus three [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose), a [robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) and an [abaya, kilt, kimono, sari and wheelchair cape](docs/world-dress.md) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
 | [Legwear](docs/legwear.md) | Adult hosiery in its own wardrobe slot | `sheer_tights` · `thigh_high_stockings` · `knee_high_stockings` · `leggings` |
 | [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md), [body hair](docs/body-hair.md) and [hair loss](docs/hair.md#hair-loss) | `pixie` · `twist_out` · `long_curls` · `lob` · `twin_braids` |
 | [Accessories](docs/accessories.md) | 95 items, plus four [head wraps and caps](docs/accessories.md#with-hair) and four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |

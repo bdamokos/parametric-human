@@ -1,14 +1,14 @@
-import { registerAbaya } from './abaya.mjs';
-import { registerKilt } from './kilt.mjs';
-import { registerKimono } from './kimono.mjs';
-import { registerSari } from './sari.mjs';
-import { registerWheelchairCape } from './wheelchair-cape.mjs';
+// Dress from several parts of the world and a cape for wheelchair users, each in a file
+// of its own. This one loads them all.
+import { abaya, registerAbaya } from './abaya.mjs';
+import { kilt, registerKilt } from './kilt.mjs';
+import { kimono, registerKimono } from './kimono.mjs';
+import { registerSari, sari } from './sari.mjs';
+import { cape, registerWheelchairCape } from './wheelchair-cape.mjs';
 
-/** All of them at once. */
+export const world = { ...abaya, ...kilt, ...kimono, ...sari, ...cape };
+
+/** Add all of them to the built-in wardrobe or one of your own. */
 export function registerWorld(library) {
-  registerAbaya(library);
-  registerKilt(library);
-  registerKimono(library);
-  registerSari(library);
-  registerWheelchairCape(library);
+  for (const register of [registerAbaya, registerKilt, registerKimono, registerSari, registerWheelchairCape]) register(library);
 }

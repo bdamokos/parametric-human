@@ -56,7 +56,7 @@ Socket `head`.
 | `flat_cap` | Tweed flat cap | Tweed |
 | `headscarf` | Headscarf tied at the nape | Cotton |
 | `hijab` | Headscarf closed under the chin | Scarf |
-| `turban` | Eight turns of cloth crossed at the brow | Cloth |
+| `turban` | Turns of cloth crossed at the brow, or one of [three other styles](world-dress.md#turbans) | Cloth |
 | `kippah` | Small round cap on the crown, knitted with a patterned rim or sewn from four velvet panels | Cloth |
 | `kufi` | Upright brimless cap with an embroidered band | Cloth |
 
@@ -273,6 +273,8 @@ Every colour option takes a Three.js colour.
 | `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
 | `style` | `kippah` | `knitted` (default) or `velvet` |
 | `trim` | `kippah`, `kufi` | Colour of the pattern on the knitted rim or of the embroidery |
+| `style` | `turban` | `crossed` (default), `dumalla`, `patiala` or `safa` |
+| `trim` | `turban` | Colour of the second cloth, the under-turban or the stripes. The default is that of the turban |
 | `volume` | `turban` | Fullness of the wrap, from 0 to 1. The default is 0.55. |
 | `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
 | `material` | `headband` | `satin` or `acetate` |
