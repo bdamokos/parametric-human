@@ -496,7 +496,7 @@ function bearing(y, x) {
 // The distance to the surface of the trunk, around an axis from the pelvis to
 // the chest and from there over the shoulders. Arms and head are left out.
 function contour(body) {
-  const { centre, up, front, left } = body, d = new Vector3();
+  const { centre, up, front, left, striding } = body, d = new Vector3();
   const map = new Float32Array(columns * rows), roof = new Float32Array(columns * rows).fill(9);
   // [column, row, distance] of a point.
   function locate(p, out = [0, 0, 0]) {
@@ -540,7 +540,7 @@ function contour(body) {
         const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
         if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
         const cell = v * columns + (u < 0 ? u + columns : u < columns ? u : u - columns), r = ar + s * (br - ar) + t * (cr - ar);
-        if (cover) roof[cell] = Math.min(roof[cell], r);
+        if (cover) roof[cell] = striding ? 9 : Math.min(roof[cell], r);
         else if (r > map[cell]) map[cell] = r;
       }
     }
@@ -602,12 +602,12 @@ function trace(map, stops, { count = 72, pull = 60, lift = clear, guides = [], f
   });
   const total = legs.reduce((sum, leg) => sum + leg.length, 0), path = [], pinned = [];
   legs.forEach(({ a, turn, climb, grow, length }, k) => {
-    const n = Math.max(3, Math.round(count * length / total));
+    // Straight ahead, or round the trunk where it would be in the way.
+    const n = Math.max(3, Math.round(count * length / total)), round = MathUtils.smoothstep(Math.abs(turn) / columns, .2, .36);
     for (let i = k ? 1 : 0; i <= n; i++) {
       const end = i === 0 || i === n;
-      const chord = Math.abs(turn) < columns * .28;
-      path.push(end ? stops[k + (i === n)].clone() : chord ? stops[k].clone().lerp(stops[k + 1], i / n)
-        : map.point((a[0] + turn * i / n + columns) % columns, a[1] + climb * i / n, a[2] + grow * i / n));
+      path.push(end ? stops[k + (i === n)].clone() : stops[k].clone().lerp(stops[k + 1], i / n)
+        .lerp(map.point((a[0] + turn * i / n + columns) % columns, a[1] + climb * i / n, a[2] + grow * i / n), round));
       pinned.push(end && !guides.includes(k + (i === n)));
     }
   });
@@ -847,7 +847,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // takes the mean of what larger bags would do, which let go one by one.
   let seen = view(0), fit = lean(seen), turn = 0;
   const ways = [[seen, fit]];
-  for (const spare of spares) {
+  for (const spare of body.striding ? [] : spares) {
     const room = [blocked(seen, fit, spare)];
     for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
       if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
@@ -1021,7 +1021,9 @@ function bag(id, sockets, design) {
       function* afterPose() {
         if (!over?.held) yield* refit();
       }
-      function* refit() {
+      // Arms go past a bag on somebody who is `striding`, and turn it otherwise.
+      function* refit(striding = false) {
+        body.striding = striding;
         body.pose();
         yield;
         const map = contour(body);

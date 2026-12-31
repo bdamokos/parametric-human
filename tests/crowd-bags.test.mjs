@@ -2,10 +2,11 @@
 // from where the coat comes from: the bake, or a tape of the full figure.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { bakePerson, createCrowd, walkClip } from 'parametric-human/crowd';
-import { fitWorkwear, registerWorkwear } from 'parametric-human/wardrobe/workwear';
+import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
+import { overClothes } from '../src/crowd/over.mjs';
 import { drawn } from './support/drawn.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -28,7 +29,7 @@ const far = (a, b) => Math.max(...a.map((part, m) => {
 function fresh() {
   const all = human.lod[0].filter(mesh => mesh.geometry.attributes.normal).flatMap(({ geometry: { attributes: { position, normal } } }) => [position.array, normal.array]), before = all.map(array => array.slice());
   const lies = bag.map(mesh => mesh.geometry.attributes.position.array.slice());
-  fitWorkwear(human);
+  overClothes(human).lay();
   const off = far(lies, bag.map(mesh => mesh.geometry.attributes.position.array));
   all.forEach((array, i) => array.set(before[i]));
   return off;
@@ -53,6 +54,30 @@ test('a bag follows the coat that it hangs over, from the bake and without it', 
   const off = baked.map((lies, i) => far(lies, own[i]));
   t.diagnostic(off.map(v => (1000 * v).toFixed(1)).join(' ') + ' mm from the bake to the bag that is laid in the pose');
   assert.ok(Math.max(...off) < .01, `${off.map(v => v.toFixed(3))} m apart at ${at.join(' ')}`);
+});
+
+// Catches a bag that goes round the hip and back with every swing of the arms, or
+// a strap that snaps from one line to another.
+test('a bag over a coat hangs steadily through a walk', t => {
+  const clip = walkClip(human), moments = 36, chest = human.bones.spine_02, point = new Vector3();
+  const lies = Array.from({ length: moments }, (_, i) => {
+    clip.pose(human, i / moments * clip.duration);
+    human.root.updateMatrixWorld(true);
+    overClothes(human).lay();
+    const back = chest.matrixWorld.clone().invert();
+    return bag.map(mesh => {
+      const { position } = mesh.geometry.attributes, out = new Float32Array(position.count * 3);
+      for (let v = 0; v < position.count; v++) mesh.getVertexPosition(v, point).applyMatrix4(mesh.matrixWorld).applyMatrix4(back).toArray(out, 3 * v);
+      return out;
+    });
+  });
+  // Its way from one moment to the next, less the mean of that and the way after.
+  const jumps = lies.map((now, i) => {
+    const [before, after] = [lies.at(i - 1), lies[(i + 1) % moments]];
+    return far(now, now.map((part, m) => part.map((_, k) => (before[m][k] + after[m][k]) / 2)));
+  });
+  t.diagnostic(jumps.map(v => (1000 * v).toFixed(0)).join(' ') + ' mm');
+  assert.ok(Math.max(...jumps) < .01, `the bag jumps ${Math.max(...jumps).toFixed(3)} m`);
 });
 
 // Catches a bake file from before bags came along with the coat. The bag would
