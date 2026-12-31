@@ -71,16 +71,16 @@ export function* loafer(ctx, colors) {
   cord(moccasin, 70, main, .00175, .00203);
   stitches(moccasin, 54, thread, .00391, .00063);
   // Split the saddle along a curved slit. A darker backing shows through
-  // the opening. Its ends widen and go down into the welt.
+  // the opening. It lies straight across the shoe, down into both welts.
   const saddle = (u, t) => {
-    const x = 2 * u - 1, down = Math.abs(x) ** 3.4;
-    return [x * (1.3 + .32 * down * (t - .5)), Math.max(.06, 6.58 - 7.4 * down + (t - .5) * 1.4)];
+    const a = 1.567 * (2 * u - 1);
+    return [Math.sin(a) * (1.08 + .24 * t), Math.cos(a) ** .8 * (5.88 + 1.4 * t)];
   };
-  panel((u, t) => saddle(.38 + .24 * u, .27 + .46 * t), 12, 4, shade, .00375);
+  panel((u, t) => saddle(.41 + .18 * u, .27 + .46 * t), 12, 4, shade, .00375);
   for (const s of mirrored) {
     yield;
     panel((u, t) => {
-      const lip = Math.max(0, 1 - ((u - .5) / .116) ** 2);
+      const lip = Math.max(0, 1 - ((u - .5) / .083) ** 2);
       return saddle(u, .5 + s * lerp(.15 * lip, .5, t));
     }, 40, 4, trim, .00436, s < 0);
   }
