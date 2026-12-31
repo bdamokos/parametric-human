@@ -1,5 +1,5 @@
 import { BufferGeometry, DynamicDrawUsage, Matrix3, Vector3 } from 'three';
-import { dents, unposed } from '../shared/own-geometry.mjs';
+import { dents, mountGeometry, unmountGeometry, unposed } from '../shared/own-geometry.mjs';
 import { trunkLoad } from '../shared/trunk-load.mjs';
 import { upload } from '../shared/upload.mjs';
 
@@ -177,7 +177,7 @@ function surface(mesh) {
   geometry.morphTargetsRelative = source.morphTargetsRelative;
 
   return {
-    install() { mesh.geometry = geometry; },
+    install() { mountGeometry(mesh, geometry, source); },
     apply(breath, offset) {
       dents.get(mesh)?.lift();
       // A touch may have given the mesh a buffer of its own.
@@ -193,8 +193,9 @@ function surface(mesh) {
       dents.get(mesh)?.press();
     },
     dispose() {
-      if (mesh.geometry === geometry) mesh.geometry = source;
-      else {
+      const top = mesh.geometry === geometry;
+      unmountGeometry(geometry);
+      if (!top) {
         // A touch has given the mesh a buffer of its own. Put the points back there.
         dents.get(mesh)?.lift();
         const { position: moved } = mesh.geometry.attributes;

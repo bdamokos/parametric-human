@@ -54,6 +54,7 @@ Clothes and accessories:
 - A tunic keeps loose trousers in at the hip that crossed legs raise.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 - With `createMuscleTissue` on, an arm can go up in a shirt or a jacket without an error, and the cloth folds at the shoulder as it does without the solver.
+- Clothes fold over a lap and at a bent waist under `createMuscleTissue`, `createTissueMotion` and other solvers that press them, as they do without. No fold stays behind when the solver is taken off.
 - A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
 - The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
 - A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders and round the nape without a kink, and its sleeves stay joined to its body when the arms go up.
