@@ -5,6 +5,7 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
 import { EARTH_GRAVITY, floorGravity, resolveGravity } from './gravity.mjs';
 import { planArrival } from './walk-arrival.mjs';
+import { heelGait } from './heel-gait.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 import { moodyGait, readMood, sharedLean, SPINE } from './walking-mood.mjs';
 import { plainSole, readGround, restSole } from './ground.mjs';
@@ -419,8 +420,8 @@ function lastFeet({ legs, feet, plants, mark }, goal, facing, ground) {
   }));
 }
 
-// A gait with the shares and amounts by which a load changes it.
-const laden = (gait, bearing) => bearing ? Object.fromEntries(Object.entries(gait).map(([key, value]) => [key, value * (bearing.scale[key] ?? 1) + (bearing.add[key] ?? 0)])) : gait;
+// A gait with the shares and amounts by which a load or a heel changes it.
+const altered = (gait, by) => by ? Object.fromEntries(Object.entries(gait).map(([key, value]) => [key, value * (by.scale[key] ?? 1) + (by.add[key] ?? 0)])) : gait;
 
 // Least widths of an adult stance shrink with the legs of a child.
 const girth = (legLength, profile) => {
@@ -433,7 +434,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, stepRoom = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities, mood: feeling,
-  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity,
+  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity, heels,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -443,7 +444,7 @@ export function buildPlan({
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   const mood = readMood(feeling), variability = varied ?? Math.min(3, mood?.uneven ?? 1);
   // What `carriedLoad` knows of a load beyond its weight. See carried-load.mjs.
-  const { loads = carrying, gait: bearing } = carrying ?? {};
+  const { loads = carrying, gait: bearing } = carrying ?? {}, raised = heelGait(heels);
   let borne = carriedLean(loads, legLength);
   if (mood) {
     const share = sharedLean(mood.lean, SPINE * borne / degree);
@@ -460,15 +461,15 @@ export function buildPlan({
   const walker = paceScale !== 1 && abilities?.speed == null ? { ...typical, speed: typical.speed * paceScale } : typical;
   // The calibrated shape and timing laws use Earth-equivalent speed. Measure
   // the route in metres and scale its clock after building the step geometry.
-  speed = speed == null ? walker.speed / paceScale * (mood?.speed ?? 1) * (carried?.speedFactor ?? 1) * (bearing?.pace ?? 1) : speed / paceScale;
+  speed = speed == null ? walker.speed / paceScale * (mood?.speed ?? 1) * (carried?.speedFactor ?? 1) * (bearing?.pace ?? 1) * (raised?.pace ?? 1) : speed / paceScale;
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   const load = readLoad(burden), ground = readGround(surface), caution = 1 - walker.balance;
   soles ??= ground && { left: plainSole(legLength), right: plainSole(legLength) };
   // Step length and cadence both increase with dimensionless speed. Bound
   // the length so the ankle spheres still overlap in double support.
-  const manner = (speed, caution) => laden(moodyGait(walkingProfile(legLength, speed, { caution, profile, pregnancy }), mood), bearing), gait = manner(speed, caution);
+  const manner = (speed, caution) => [bearing, raised].reduce(altered, moodyGait(walkingProfile(legLength, speed, { caution, profile, pregnancy }), mood)), gait = manner(speed, caution);
   const { transfer } = gait, preferred = gait.stepLength * (1 - .18 * caution);
-  stepWidth ??= Math.min(stanceWidth, Math.max(.092 * small, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) * (bearing?.width ?? 1)) + Math.max(carried?.stepWidthAdd ?? 0, stepRoom * Math.min(1, legLength / REFERENCE_LEG)));
+  stepWidth ??= Math.min(stanceWidth, Math.max(.092 * small, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) * (bearing?.width ?? 1) * (raised?.width ?? 1)) + Math.max(carried?.stepWidthAdd ?? 0, stepRoom * Math.min(1, legLength / REFERENCE_LEG)));
   if (!(stepWidth >= .09 * small && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
   const walkRadius = (s, variation = 0) => Math.max(.045 * small, stepWidth / 2 * (load?.(s).width ?? 1) * (1 + variation));
   const sideShift = s => load?.(s).lateral ?? 0;

@@ -16,6 +16,7 @@ import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
+import { heelsOf } from '../shared/heels.mjs';
 import { stepRoomOf } from '../shared/step-room.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
@@ -43,7 +44,7 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity', 'gait', 'strike'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity', 'gait', 'strike', 'heels'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
@@ -58,7 +59,7 @@ export function planFootsteps(options = {}) {
     options = { ...options, speed: run.speed };
   }
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
-    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton), stepRoom: stepRoomOf(options.skeleton),
+    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton), stepRoom: stepRoomOf(options.skeleton), heels: options.heels ?? heelsOf(options.skeleton),
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
 }
 
