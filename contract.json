@@ -2258,6 +2258,10 @@
     "./props/desk": [
       "createDesk"
     ],
+    "./solvers/seated-cloth": [
+      "createSeatedCloth",
+      "prepareSeatedCloth"
+    ],
     "./solvers/floor-postures": [
       "FLOOR_POSTURES",
       "FLOOR_SUPPORTS",

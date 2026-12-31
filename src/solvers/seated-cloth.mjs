@@ -1,0 +1,118 @@
+// Skirts and the tails of coats on a chair, as the nets that they are on the floor. They
+// fall over the legs from standing on, each on what is worn below it and on the seat.
+// Every pose is reached in one way: down on to the seat as people sit down, and from
+// there straight to the pose. So the cloth lies the same whatever the figure did before.
+import { Vector3 } from 'three';
+import { drapes, motionStates } from '../shared/cloth.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
+import { finish } from '../shared/pose-grid.mjs';
+import { inTurn } from '../shared/spare-time.mjs';
+import { createFloorCloth } from './floor-cloth.mjs';
+import { checkObjectOptions } from './object-options.mjs';
+import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
+import { DEG, clamp, finite, positive } from './vectors.mjs';
+
+// Seconds from the seat to the pose, and in which the cloth comes to rest there.
+const ON = 1, REST = .6, ease = u => u * u * (3 - 2 * u);
+
+// Where every joint of a figure is, and what lies between two such places.
+const jointsOf = ({ root, skeleton: { bones } }) => [root, ...bones].map(({ position, quaternion }) => [position.clone(), quaternion.clone()]);
+function put({ root, skeleton: { bones } }, a, b, u) {
+  [root, ...bones].forEach((bone, i) => { bone.position.lerpVectors(a[i][0], b[i][0], u); bone.quaternion.slerpQuaternions(a[i][1], b[i][1], u); });
+  root.updateMatrixWorld(true);
+}
+const hipsOf = ({ root, skeleton }) => {
+  root.updateMatrixWorld(true);
+  return ['thigh_l', 'thigh_r'].reduce((sum, name) => sum.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(name).matrixWorld)), new Vector3()).multiplyScalar(.5);
+};
+
+// The way down to a seated pose, or to the seat alone.
+function sitDown(human, { pose, height, yaw, floorY }) {
+  const { skeleton } = human, worn = drapes.get(skeleton), given = { skeleton, direction: 'sit', seatHeight: height, yaw: yaw * DEG };
+  // While the nets fall only the legs count: nobody feels for the clothes with their hands.
+  const bare = { ...worn, lay: worn.level, sleeves() {} };
+  let plan = planSitToStand({ ...given, position: { y: floorY } }), falls = true, to = null;
+  function down(t) {
+    human.setPose({ surfaceY: floorY });
+    if (falls) drapes.set(skeleton, bare);
+    try { evaluateSitToStandPose(skeleton, falls ? { ...plan } : plan, t); } finally { drapes.set(skeleton, worn); }
+    human.root.updateMatrixWorld(true);
+  }
+  down(plan.duration);
+  if (pose) {
+    const at = hipsOf(human);
+    human.setPose(pose);
+    const off = hipsOf(human).sub(at);
+    to = jointsOf(human);
+    plan = planSitToStand({ ...given, position: { x: off.x, y: floorY, z: off.z } });
+    down(plan.duration);
+  }
+  const from = jointsOf(human), sat = plan.duration, there = sat + (to ? ON : 0);
+  return { sat, hips: hipsOf(human), duration: there + REST,
+    // Hands are on the clothes from now on.
+    fallen() { falls = false; },
+    pose(t) {
+      if (t <= sat || !to) down(Math.min(t, sat));
+      else if (t < there || falls) put(human, from, to, ease(Math.min(1, (t - sat) / ON)));
+      else human.setPose(pose);
+    } };
+}
+
+function* making(human, options = {}) {
+  checkObjectOptions(options, ['pose', 'motion', 'seat', 'floorY']);
+  adultsOnly(human, 'Cloth on a chair');
+  const { pose, motion, seat: spot = {}, floorY = 0 } = options, { skeleton } = human;
+  checkObjectOptions(spot, ['height', 'wide', 'deep', 'ahead', 'x', 'z', 'yaw']);
+  const { height = .45, wide = .46, deep = .44, ahead = .06, yaw = pose?.root?.yaw ?? 0 } = spot;
+  for (const [name, value] of Object.entries({ height, wide, deep })) positive(value, 'seat.' + name);
+  for (const [name, value] of Object.entries({ ahead, yaw, floorY })) finite(value, name);
+  if (pose && motion) throw new TypeError('Expected a pose or a motion, not both');
+  if (motion) {
+    checkObjectOptions(motion, ['duration', 'sample', 'ends']);
+    positive(motion.duration, 'motion.duration');
+    if (typeof motion.sample !== 'function') throw new TypeError('Expected motion.sample as a function of seconds');
+    if (!['seated', 'standing'].includes(motion.ends ?? 'seated')) throw new RangeError("Expected motion.ends as 'seated' or 'standing'");
+  }
+  const { layers } = motionStates.get(human), worn = drapes.get(skeleton), up = motion?.ends === 'standing';
+  let way;
+  layers.netted = true;
+  try {
+    if (motion) {
+      motion.sample(up ? 0 : motion.duration);
+      way = { hips: hipsOf(human), duration: motion.duration, pose: motion.sample, fallen() {} };
+    } else way = sitDown(human, { pose, height, yaw, floorY });
+    const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
+    const { duration } = way, box = { x, z, wide, deep, top: floorY + height, yaw: yaw * DEG }, cloth = createFloorCloth(human, floorY, box);
+    // The nets go through a movement from standing on. One that ends there comes last.
+    yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
+    way.fallen();
+    let disposed = false;
+    function sample(seconds) {
+      if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
+      const t = clamp(finite(seconds, 'seconds'), 0, duration);
+      cloth.undo();
+      // Nothing else folds what the nets carry, until the next pose.
+      layers.netted = true;
+      way.pose(t);
+      human.root.updateMatrixWorld(true);
+      worn.lay();
+      worn.sleeves();
+      cloth.lay(up ? t / duration : 1 - t / duration);
+      human.root.updateMatrixWorld(true);
+      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat };
+    }
+    return { duration, sat: way.sat, seat: { x, z, wide, deep, height, yaw }, sample, pose: () => sample(up ? 0 : duration),
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        cloth.dispose();
+      } };
+  } finally { layers.netted = false; }
+}
+
+// The cloth of a figure that sits, for a seated `pose` or a whole `motion`. It takes some
+// seconds.
+export const createSeatedCloth = (human, options) => finish(making(human, options));
+
+// The same with the cloth in a worker, so that a page keeps drawing.
+export const prepareSeatedCloth = (human, { signal, budget, wait, ...options } = {}) => inTurn(making(human, options), { signal, budget, wait });

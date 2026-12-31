@@ -28,6 +28,27 @@ The hands hang over the legs: one over the upper knee and the other one on its b
 
 Crossed legs take a few seconds to plan, several times as long as other ways to sit, because legs and fingers settle on the clothes. Plan them while the scene loads and keep the pose: to show it costs no more than any other pose.
 
+## Skirts and coats that fall over the seat
+
+Skirts, dresses and the tails of long coats can fall over the seat as they do [on the floor](floor-postures.md#clothes): over the legs from standing on, each on what is worn below it, spread on the chair and down over its edges. They cover the gap between the knees and both crossed legs.
+
+```js
+import { createSeatedCloth, prepareSeatedCloth } from 'parametric-human/solvers/seated-cloth';
+
+const { pose } = planSitting(human, { seat: .45, legs: 'knee_over_knee' });
+const seated = await prepareSeatedCloth(human, { pose, seat: { height: .45, wide: .46, deep: .44 } });
+seated.pose();                 // the figure in its pose
+seated.sample(1.2);            // or on the way down to it, 0 to seated.duration seconds
+seated.dispose();
+```
+
+- `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
+- `pose` is an entry for `setPose` with the figure on that seat. Without one the figure just sits down.
+- `motion: { duration, sample, ends }` takes a movement of your own instead. It begins on both feet and ends `'seated'`, or the other way round with `ends: 'standing'`. `sample(seconds)` poses the figure.
+- `prepareSeatedCloth` lets a worker do the long part, so that a page keeps drawing. It takes `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. Leave the figure alone until it is done. `createSeatedCloth` does all of it at once. Both need some seconds, most for a skirt under a coat.
+
+`pose` and `sample` give the same cloth in any order. With the next `setPose` the clothes hang as before. Trousers, short jackets and tops stay as they are in any other pose.
+
 ## Work at a desk
 
 ```js
