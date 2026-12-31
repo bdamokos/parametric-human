@@ -190,6 +190,14 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
           was[name] = now;
         }
       }
+      // An arm that the body pulls straight after the hand has let go: its elbow snapped into line at up to 7 m/s.
+      let last = null;
+      if (opens === 'pull') for (let time = release; time < release + .25; time += 1 / 240) {
+        evaluateDoorForce(human, load, time);
+        const now = at(bones['lowerarm_' + plan.hand[0]]), step = last ? now.distanceTo(last) : 0;
+        assert.ok(step < .0125, `the elbow snaps straight with ${(240 * step).toFixed(1)} m/s at ${time.toFixed(2)} s`);
+        last = now;
+      }
     }
   });
 

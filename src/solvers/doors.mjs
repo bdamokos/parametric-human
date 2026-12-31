@@ -894,6 +894,11 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       const fingers = on ? ease((over - .52) / .48) : shaped(t) * (1 - ease(over / .46));
       const contact = 1 - ease(over / .15) + ease((over - .85) / .15);
       const position = goal.position.add(arrive);
+      // The body walks on faster than the hand comes after it. The arm follows before it is quite straight.
+      if (s < 0 && left > 0) {
+        const joint = at(shoulderBone), line = position.clone().sub(joint), far = line.length(), over = .03 * Math.log1p(Math.exp((far - .97 * length) / .03));
+        position.addScaledVector(line, -ease(left / .12) * over / far);
+      }
       const reaches = s < 0 && (door.width < .9 || type === 'lever' || more >= 14);
       const shoulder = reaches ? { protract: (type === 'lever' ? 13 : 8) * weight * ease((position.distanceTo(at(shoulderBone)) / length - .83) / .17) } : undefined;
       return { [hand]: { position, fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, shoulder, weight, grasp: { ...hold.grasp, amount: fingers * (1 - backwards * (.55 * ease(left / .2) + .45 * ease((left - .3) / .3)) - (1 - backwards) * ease(left / (s < 0 ? .35 : .16))) },
