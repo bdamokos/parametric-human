@@ -114,8 +114,9 @@ export function* sorted(surfaces, [a, b, c], keep = () => true) {
   const cells = new Map(), size = 4, cell = v => Math.floor(v / size);
   for (const { vertices, index } of surfaces) for (let k = 0; k < index.length; k += 3) {
     if (k % 24576 === 24573) yield;
-    const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
-    if (!face.every(keep)) continue;
+    const p = vertices[index[k]], q = vertices[index[k + 1]], r = vertices[index[k + 2]];
+    if (!keep(p) || !keep(q) || !keep(r)) continue;
+    const face = [p, q, r];
     const bounds = [a, b].map(axis => [cell(min(...face.map(p => p[axis]))), cell(max(...face.map(p => p[axis])))]);
     for (let i = bounds[0][0]; i <= bounds[0][1]; i++) for (let j = bounds[1][0]; j <= bounds[1][1]; j++) {
       const key = i * 4096 + j;
