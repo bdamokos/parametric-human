@@ -68,7 +68,10 @@ function opening(skin, closed, { lead, press, brief, contacts = [] }, fists) {
   return way;
 }
 
-// The fingers go straight from one shape to the other while the thumb stands a
+// Thumb and fingers go at the same time, or the thumb slips in or out while the
+// fingers are half open: when it starts and ends, and how many degrees it lifts.
+const together = [[0, 1, 0], [.2, .8, 0], [.3, .9, 7], [.1, .7, 7], [.2, .8, 10], [0, 1, 7]];
+// Else the fingers go straight from one shape to the other while the thumb stands a
 // little off them: degrees to the side and back, and how far the parts overlap.
 // Fingers that brush each other on the way are parted later.
 const lifts = [[0, 0], [6, 8], [14, 14], [4, 26], [22, 24]].flatMap(([abduct, flex]) => [.3, .12].map(overlap => ({ abduct: abduct * DEG, flex: flex * DEG, overlap })));
@@ -76,6 +79,17 @@ const brushes = .0025;
 const eased = u => { u = max(0, min(1, u)); return u * u * (3 - 2 * u); };
 function lifted(skin, one, two) {
   const { angles } = skin.model, steps = Math.max(16, Math.ceil(span(one, two) / (2 * DEG)));
+  const passes = way => way.slice(1, -1).every(pose => clear(skin, pose, null, 0, brushes));
+  for (const [from, to, lift] of together) {
+    const way = Array.from({ length: steps + 1 }, (_, k) => {
+      const t = k / steps, thumb = (t - from) / (to - from), off = lift * DEG * 4 * eased(thumb) * (1 - eased(thumb));
+      return one.map((value, i) => {
+        const { digit, control, low, high } = angles[i] ?? {}, now = value + (two[i] - value) * eased(digit === 'thumb' ? thumb : t);
+        return digit === 'thumb' && off ? max(low, min(high, control === 'abduct' ? now + off : control === 'flex' ? now - off : now)) : now;
+      });
+    });
+    if (passes(way)) return way;
+  }
   for (const { abduct, flex, overlap: over } of lifts) {
     const off = angles.map(({ digit, control, low, high }, i) => digit !== 'thumb' ? null : max(low, min(high, control === 'abduct' ? max(one[i], two[i]) + abduct : control === 'flex' ? min(one[i], two[i]) - flex : control === 'roll' ? (one[i] + two[i]) / 2 : min(one[i], two[i]))));
     const way = Array.from({ length: steps + 1 }, (_, k) => {
@@ -85,7 +99,7 @@ function lifted(skin, one, two) {
         return value + (off[i] - value) * out + (two[i] - off[i]) * back;
       });
     });
-    if (way.slice(1, -1).every(pose => clear(skin, pose, null, 0, brushes))) return way;
+    if (passes(way)) return way;
   }
   return null;
 }
