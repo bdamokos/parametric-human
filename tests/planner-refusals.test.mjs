@@ -45,13 +45,13 @@ test('coats and tall people get into a car seat first', { skip }, async t => {
   }
 });
 
-// Hands that stop short of the strap from anything higher than a low stool, or a
-// back that folds at the waist to get there.
+// Hands that stop short of the strap from anything higher than a low stool, a back
+// that folds at the waist to get there, or thighs that come through short trousers.
 test('a buckled shoe goes on and off from a chair', { skip }, async t => {
   for (const [sex, dimensions, seatHeight] of [['female', { stature: 1.48, bmi: 24 }, .45], ['male', { stature: 1.78, bmi: 38 }, .45], ['female', null, .27]]) {
-    const human = await person(t, sex, dimensions, { wardrobe: ['basic_top', 'jeans'], feet: {} }), scene = new Group();
+    const human = await person(t, sex, dimensions, { wardrobe: ['basic_top', seatHeight > .4 ? 'track_shorts' : 'jeans'], feet: {} }), scene = new Group();
     scene.add(human.root);
-    const footwear = createFootwear(human, { parent: scene });
+    const footwear = createFootwear(human, { parent: scene }), skin = human.lod.flat().find(mesh => mesh.material.name === 'Human_skin'), covered = skin.geometry.index.count;
     t.after(() => footwear.dispose());
     const waist = () => human.bones.pelvis.getWorldQuaternion(new Quaternion()).invert().multiply(human.bones.spine_01.getWorldQuaternion(new Quaternion())), stands = waist();
     for (const style of ['mary_jane', 'sandal', 'slingback']) {
@@ -63,6 +63,7 @@ test('a buckled shoe goes on and off from a chair', { skip }, async t => {
           const { buckle } = footwear.update({ transfer: plan, time: u * plan.duration }), fold = waist().angleTo(stands);
           if (buckle?.gripping) assert.ok(buckle.reached, `${style} on a seat of ${seatHeight} m`);
           assert.ok(fold < 1.1, `${style} on a seat of ${seatHeight} m folds the waist by ${fold}`);
+          if (seatHeight > .4) assert.equal(skin.geometry.index.count, covered, `skin under the shorts on a seat of ${seatHeight} m`);
         }
         footwear.finishTransfer(plan);
       }

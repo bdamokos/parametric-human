@@ -13,7 +13,7 @@ import { shortHemSkin } from './open-hem.mjs';
 import { contours, measureLast, sampleSkin, skinFit, unit } from './open-last.mjs';
 import { baseline, coupling, entering, profile, seated, solveLegs, stepIn, headingOf, openShoes } from './open-motion.mjs';
 import { bentBack, mostOf, readStance, setShoe, shoeOn } from './open-stance.mjs';
-import { placeTransferLegs } from './open-transfer-posture.mjs';
+import { knees, placeTransferLegs } from './open-transfer-posture.mjs';
 import { buckleChecks, handBuckle, transferClock } from './open-transfer.mjs';
 
 export { openShoes };
@@ -733,7 +733,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     }
     for (const shoe of owned.values()) if (!present.has(shoe)) drawProp(shoe, shoe.prop);
     if (manual?.weight) figure.followJoints?.();
-    hems?.(Boolean(seat) || (manual?.weight ?? 0) > .05);
+    // On a chair the thighs slope down, and the hems stay over the skin that the clothes keep.
+    hems?.(seat ? knees(posture.seatHeight / rig.legLength) < .5 : (manual?.weight ?? 0) > .05);
     applied = snapshot();
     return { feet, phase: active?.phase, pelvis: rig.pelvis.b.getWorldPosition(v()), ...(buckle && { buckle }), ...(seat && { seat }) };
   }
