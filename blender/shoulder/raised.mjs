@@ -15,7 +15,7 @@ import { assembleHuman, fittedPositions } from '../../src/index.mjs';
 import { loadHuman } from '../../src/node/index.mjs';
 import { RAISED, raisedShare } from '../../src/shared/raised-arm.mjs';
 import { shoulderGirdle } from '../../src/shared/shoulder-girdle.mjs';
-import { anatomy, moves, REST, settle, union } from './flesh.mjs';
+import { anatomy, moves, REST, settle, strangers, union } from './flesh.mjs';
 
 const { smoothstep } = MathUtils, { floor, hypot, max, min } = Math, AXES = [0, 1, 2];
 const LEVEL = { name: 'live', body: 'full', skin: 'plain', hair: 'solid', eyes: 'painted' };
@@ -87,6 +87,7 @@ export function raisedShape(source, family) {
   });
   for (let pass = 0; pass < 8; pass++) act = act.map((v, i) => rim[i] ? 0 : .5 * v + .5 * mean(act, i, 1, 0));
 
+  const facing = strangers(own, act);
   // Each arm goes up in small steps, so that no skin slips to the wrong side of a fold.
   const seen = POSES.map(pose => {
     let x = own.slice(), last = own, B;
@@ -95,7 +96,7 @@ export function raisedShape(source, family) {
       const joints = apply(B = blend(), own);
       x = x.map((v, k) => joints[k] + (act[floor(k / 3)] > 0 ? v - last[k] : 0));
       last = joints;
-      x = settle(x, { joints, flesh: union(body, moves(human), resting.lengths), depth, share: act, near, normals, passes: q < STEPS ? 12 : 40 });
+      x = settle(x, { joints, flesh: union(body, moves(human), resting.lengths), depth, share: act, near, normals, facing, passes: q < STEPS ? 12 : 40 });
     }
     return { B, w: share(), count: pose[4], move: x.map((v, k) => v - last[k]) };
   });

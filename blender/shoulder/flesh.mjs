@@ -122,12 +122,21 @@ export function union({ S, head, strands, core, cage }, by, restLengths) {
   return distance;
 }
 
-const SLIP = .8, EVEN = .12, STAY = .35, STEP = .008;
+/** Points that are no neighbours at rest and may meet in a pose, pair after pair. */
+export function strangers(rest, share) {
+  const out = [];
+  for (let i = 0; i < share.length; i++) for (let j = 0; j < i; j++) {
+    if (max(share[i], share[j]) > .05 && hypot(rest[3 * i] - rest[3 * j], rest[3 * i + 1] - rest[3 * j + 1], rest[3 * i + 2] - rest[3 * j + 2]) > APART) out.push(i, j);
+  }
+  return Int32Array.from(out);
+}
+
+const SLIP = .8, EVEN = .12, STAY = .35, STEP = .008, APART = .025, TOUCH = .02, SKIN = .0015;
 /**
  * Moves points `x` to their depth in the flesh and evens the skin out along itself.
- * `joints` is where the joints put them, which counts where `share` is below 1.
+ * `facing` lists the points that may meet. `joints` is where the joints put them, which counts where `share` is below 1.
  */
-export function settle(x, { joints, flesh, depth, share, near, normals, passes }) {
+export function settle(x, { joints, flesh, depth, share, near, normals, passes, facing }) {
   const y = x.slice(), slope = [0, 0, 0], u = [0, 0, 0];
   for (let pass = 0; pass < passes; pass++) {
     for (let i = 0; i < depth.length; i++) if (share[i] >= 1e-3) {
@@ -136,6 +145,16 @@ export function settle(x, { joints, flesh, depth, share, near, normals, passes }
     }
     const n = normals(x), rate = passes - pass < 6 ? .4 : 1;
     y.set(x);
+    // Skin that meets other skin across a fold stays on its own side of it.
+    if (pass % 3 === 0) for (let k = 0; k < facing.length; k += 2) {
+      const i = facing[k], j = facing[k + 1], a = 3 * i, b = 3 * j, dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2];
+      if (dx * dx + dy * dy + dz * dz > TOUCH * TOUCH || n[a] * n[b] + n[a + 1] * n[b + 1] + n[a + 2] * n[b + 2] > 0) continue;
+      const nx = n[b] - n[a], ny = n[b + 1] - n[a + 1], nz = n[b + 2] - n[a + 2], l = hypot(nx, ny, nz) || 1, lack = SKIN - (dx * nx + dy * ny + dz * nz) / l;
+      if (lack <= 0) continue;
+      const push = .5 * min(lack, .004) / l / (share[i] + share[j]), p = push * share[i], q = push * share[j];
+      y[a] += p * nx; y[a + 1] += p * ny; y[a + 2] += p * nz;
+      y[b] -= q * nx; y[b + 1] -= q * ny; y[b + 2] -= q * nz;
+    }
     for (let i = 0; i < depth.length; i++) if (share[i] >= 1e-3 && near[i].length) {
       const o = 3 * i;
       for (let c = 0; c < 3; c++) u[c] = near[i].reduce((sum, [j, w]) => sum + w * x[3 * j + c], -x[o + c]);
