@@ -62,9 +62,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/dog-walk` | `planDogWalk`, `evaluateDogWalk` |
 | `parametric-human/solvers/box-lift` | `planBoxLift`, `evaluateBoxLift` |
 | `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
-| `parametric-human/solvers/bike-ride` | `planBikeRide`, `evaluateBikeRide` |
+| `parametric-human/solvers/bike-ride` | `planBikeRide`, `evaluateBikeRide`, `riddenAt` |
 | `parametric-human/solvers/bike-cloth` | `bikeMotion`. See [Skirts and long coats on a bicycle](docs/activities.md#skirts-and-long-coats-on-a-bicycle) |
-| `parametric-human/solvers/bike-mount` | `planBikeMount`, `evaluateBikeMount` |
+| `parametric-human/solvers/bike-mount` | `planBikeMount`, `evaluateBikeMount`, `mountedAt` |
 | `parametric-human/solvers/bike-walk` | `planBikeWalk`, `evaluateBikeWalk` |
 | `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
