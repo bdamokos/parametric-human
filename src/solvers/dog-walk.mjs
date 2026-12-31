@@ -27,7 +27,7 @@ export function planDogWalk({ skeleton, side = 'left', anchor, length = 1.28, gr
 
 // The sag is chosen for the length of the polyline the viewer draws.
 // Once it reaches the floor, leave excess line there as slack.
-function drape(start, end, length, floor) {
+export function drape(start, end, length, floor) {
   const count = 24, line = Array.from({ length: count + 1 }, () => new Vector3());
   function place(drop) {
     let used = 0;
