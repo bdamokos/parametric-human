@@ -8,7 +8,11 @@ const v = (x, y, z) => new Vector3(x, y, z), up = v(0, 0, 0), X = v(1, 0, 0);
 function rods({ bike, joints: j }, steer) {
   const turn = p => steered(j, p, steer), { headBottom, headTop, seatTube, saddlePost, bend, low, top, grip } = j, crank = v(0, 0, 0), fork = headBottom.clone().addScaledVector(j.axis, -.02);
   const out = { 'seat tube': [crank, seatTube, .02], 'saddle post': [seatTube, saddlePost, .013], 'head tube': [headTop, headBottom, .024], stem: [turn(headTop), turn(grip.clone().add(v(0, -.049, .001))), .013] };
-  if (bend) Object.assign(out, { 'low tube': [crank, bend, .027], 'low tube ahead': [bend, headBottom, .027] });
+  // The low tube is drawn with its bend rounded, which takes it up to 15 mm above the corner.
+  if (bend) {
+    const [from, to] = [crank, headBottom].map(end => bend.clone().lerp(end, Math.min(.16 / bend.distanceTo(end), .45))), round = [0, .25, .5, .75, 1].map(t => from.clone().lerp(bend, t).lerp(bend.clone().lerp(to, t), t));
+    [crank, ...round].forEach((a, i) => { out['low tube ' + i] = [a, round[i] ?? headBottom, .027]; });
+  }
   else Object.assign(out, { 'top tube': [low, top, .018], 'down tube': [crank, headBottom, .022] });
   for (const k of [1, -1]) Object.assign(out, { ['fork ' + k]: [turn(fork.clone().setX(k * .04)), turn(bike.front.clone().setX(k * .058)), .012], ['stay ' + k]: [bike.rear.clone().setX(k * .063), seatTube, .011] });
   return out;
