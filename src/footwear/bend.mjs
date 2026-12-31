@@ -33,13 +33,13 @@ export function shoeBend(figure, mesh, parts, spec) {
     };
   });
   const give = footwearResponse.give?.(figure, mesh, parts, { ...spec, feet });
-  const ids = [...new Set([...feet.flatMap(({ flex }) => [...flex.list]), ...give?.ids ?? []])], paint = shader(geometry, ids, posed);
+  const ids = [...new Set([...feet.flatMap(({ flex }) => [...flex.list]), ...give?.ids ?? []])], paint = shader(geometry, ids, posed), moved = [...ids, ...feet.flatMap(({ flex }) => flex.front)];
   for (const { flex } of feet) flex.shade(paint);
   let active = false;
   function update() {
     if (!active) return;
     // Others move the bow. Leave it where it is.
-    for (const i of ids) for (let k = 3 * i; k < 3 * i + 3; k++) array[k] = rest[k];
+    for (const i of moved) for (let k = 3 * i; k < 3 * i + 3; k++) array[k] = rest[k];
     normal.array.set(normals);
     position.needsUpdate = normal.needsUpdate = true;
     active = false;
