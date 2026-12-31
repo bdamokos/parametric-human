@@ -67,7 +67,7 @@ export function verifyAsset(bytes, { extensions = false, registry = families } =
   check(kept(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
   // Shapes that a pose drives. The builder adds them last, to a base that loads without them.
   const { pose = [] } = meta.targets, driven = contract.targets.pose;
-  check(!pose.length || kept(pose, driven), 'Unexpected pose targets');
+  check(!pose.length || matches(pose, driven), 'Unexpected pose targets');
   const all = [...meta.targets.identity, ...meta.targets.expression, ...pose];
   for (const node of meshes) {
     const targets = json.meshes[node.mesh].extras?.targetNames ?? [];
