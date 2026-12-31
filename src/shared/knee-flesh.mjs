@@ -1,0 +1,394 @@
+// The flesh round a knee as a soft solid that keeps its volume. A cage of small
+// cells lies between the bones and the skin, from the middle of the thigh to the
+// middle of the calf. It is bent once, from the straight leg to the deepest squat,
+// in fixed steps, and what the skin does at each angle is kept. A pose reads that,
+// so it depends on the angle alone and costs a weighted sum.
+//
+// Lengths are millimetres on the straight leg: `across` outwards, `along` up the
+// thigh from the joint and `back`. A bent leg is seen in the plane that halves it:
+// x across, y into the fold, z from the calf to the thigh.
+import { MathUtils } from 'three';
+
+const { smoothstep, clamp, lerp } = MathUtils;
+const { abs, ceil, cos, floor, hypot, max, min, sin, sqrt, PI } = Math;
+
+// Rings along the leg, close together where it folds, and three layers from bone to skin.
+const HALF = [9, 18, 27, 37, 48, 60, 73, 88, 105, 124, 145, 168, 192, 216, 240];
+export const RINGS = [...HALF.map(a => -a).reverse(), 0, ...HALF];
+const ROUND = 20, LAYERS = 3, NR = RINGS.length, MIDDLE = HALF.length;
+const node = (i, j, k) => (i * ROUND + (j + ROUND) % ROUND) * LAYERS + k;
+const COUNT = NR * ROUND * LAYERS;
+// Stiffness of the flesh against shear, and against a change of volume.
+const VOLUME = 14, REST = 1 + 1 / VOLUME;
+const TOUCH = 60, BONE = 80, HOLD = 6;
+
+const step = 6, wide = 45, long = 50, X0 = -132;   // the heights of the two pads
+const missing = -1e9;
+
+// Where a ray from the middle of the bone meets the skin.
+function radii(points, triangles) {
+  const out = new Float64Array(NR * ROUND);
+  for (let k = 0; k < triangles.length; k += 3) {
+    const a = points[triangles[k]], b = points[triangles[k + 1]], c = points[triangles[k + 2]];
+    const low = min(a.along, b.along, c.along), high = max(a.along, b.along, c.along);
+    for (let i = 0; i < NR; i++) {
+      if (RINGS[i] < low || RINGS[i] > high) continue;
+      for (let j = 0; j < ROUND; j++) {
+        const t = 2 * PI * j / ROUND, dx = cos(t), dz = sin(t);
+        // Solve o + r d = a + u (b - a) + v (c - a) with o on the axis.
+        const e1 = [b.across - a.across, b.along - a.along, b.back - a.back], e2 = [c.across - a.across, c.along - a.along, c.back - a.back];
+        const px = -dz * e2[1], py = dz * e2[0] - dx * e2[2], pz = dx * e2[1];
+        const det = e1[0] * px + e1[1] * py + e1[2] * pz;
+        if (abs(det) < 1e-9) continue;
+        const sx = -a.across, sy = RINGS[i] - a.along, sz = -a.back, u = (sx * px + sy * py + sz * pz) / det;
+        if (u < -1e-6 || u > 1 + 1e-6) continue;
+        const qx = sy * e1[2] - sz * e1[1], qy = sz * e1[0] - sx * e1[2], qz = sx * e1[1] - sy * e1[0], v = (dx * qx + dz * qz) / det;
+        if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+        const r = (e2[0] * qx + e2[1] * qy + e2[2] * qz) / det;
+        if (r > out[i * ROUND + j]) out[i * ROUND + j] = r;
+      }
+    }
+  }
+  // The skin of the leg can end just short of the last ring.
+  for (const [i, by] of [[0, 1], [NR - 1, -1]]) for (let j = 0; j < ROUND; j++) {
+    let k = i;
+    while (!out[k * ROUND + j]) k += by;
+    for (let q = i; q !== k; q += by) out[q * ROUND + j] = out[k * ROUND + j];
+  }
+  return out;
+}
+
+// The bones as short rounded bars in the plane of the bend, each with a half width
+// `wide` about `x`. `size` holds how much flesh lies in front of them on this leg.
+// The kneecap follows two thirds of the bend and sinks between the ends of the thigh bone.
+function bones(half, size) {
+  const S = sin(half), C = cos(half), thigh = (along, back) => [along * S + back * C, along * C - back * S], calf = (along, back) => [-along * S + back * C, along * C + back * S];
+  const { cap, shin, thick, broad } = size, turn = half / 3, sink = 7 * smoothstep(half, .3, 1.1);
+  const radius = hypot(23.6, cap - 15) - sink, lean = Math.atan2(23.6, cap - 15) - turn;
+  const mid = [-radius * cos(lean), radius * sin(lean)], tilt = [-sin(turn), cos(turn)];
+  // `tilt` runs up the kneecap: it stands upright on the straight leg.
+  const top = [mid[0] + 13 * tilt[0] * -1, mid[1] + 13 * tilt[1]], apex = [mid[0] + 15 * tilt[0], mid[1] - 15 * tilt[1]];
+  const bump = calf(-50.5, -(shin - 9)), front = thigh(48, -(cap - 24));
+  return [
+    { a: thigh(8, -6), b: thigh(8, 8), r: 24, x: .5 * broad, wide: .5 * broad },
+    { a: thigh(8, -6), b: thigh(8, 8), r: 24, x: -.5 * broad, wide: .5 * broad },
+    { a: calf(-22, -8), b: calf(-22, 10), r: 17, x: 0, wide: .95 * broad },
+    { a: calf(-50, 2), b: calf(-90, 4), r: 14, x: 0, wide: 16 },
+    { a: top, b: apex, r: 10, x: 0, wide: 21 },
+    { a: apex, b: bump, r: 5, x: 0, wide: 14 },
+    { a: top, b: front, r: 5, x: 0, wide: 17 },
+  ];
+}
+
+// How far a bar reaches from `o` in the direction `d` (unit), or -1.
+const at = new Float64Array(3);
+function inside({ a, b, r, x, wide }, px, py, pz) {
+  const vy = b[0] - a[0], vz = b[1] - a[1], t = clamp(((py - a[0]) * vy + (pz - a[1]) * vz) / (vy * vy + vz * vz), 0, 1);
+  const s = r / wide, dx = (px - x) * s, dy = py - a[0] - t * vy, dz = pz - a[1] - t * vz, d = sqrt(dx * dx + dy * dy + dz * dz);
+  at[0] = dx * s; at[1] = dy; at[2] = dz;
+  return d - r;
+}
+function exit(bar, o, d) {
+  // The bars are convex, so bisect between a point inside and one beyond.
+  let best = -1;
+  for (let t = 0; t <= 75; t += 5) if (inside(bar, o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]) < 0) best = t;
+  if (best < 0) return -1;
+  let low = best, high = best + 5;
+  for (let k = 0; k < 8; k++) {
+    const m = (low + high) / 2;
+    if (inside(bar, o[0] + m * d[0], o[1] + m * d[1], o[2] + m * d[2]) < 0) low = m; else high = m;
+  }
+  return high;
+}
+
+/** The cage of one straight leg. */
+export function fleshCage(points, triangles) {
+  const skin = radii(points, triangles), of = (i, j) => skin[i * ROUND + (j + ROUND) % ROUND];
+  const front = 3 * ROUND / 4, near = along => RINGS.reduce((best, a, i) => abs(a - along) < abs(RINGS[best] - along) ? i : best, 0);
+  const size = { cap: of(near(24), front), shin: of(near(-50), front), thick: of(near(73), front), broad: .5 * (of(near(9), 0) + of(near(9), ROUND / 2)) - 9 };
+  const still = bones(0, size), rest = new Float64Array(3 * COUNT), solid = new Float64Array(NR * ROUND).fill(13), slack = new Float64Array(NR * ROUND);
+  for (let i = 0; i < NR; i++) for (let j = 0; j < ROUND; j++) {
+    const t = 2 * PI * j / ROUND, d = [cos(t), sin(t), 0];
+    for (const bar of still) solid[i * ROUND + j] = max(solid[i * ROUND + j], exit(bar, [0, 0, RINGS[i]], d));
+  }
+  // Round the steps from one bone to the next, or the cells there are slivers.
+  let round = solid;
+  for (let pass = 0; pass < 3; pass++) round = round.map((v, k) => {
+    const i = floor(k / ROUND), j = k % ROUND, get = (a, b) => round[clamp(a, 0, NR - 1) * ROUND + (b + ROUND) % ROUND];
+    return .4 * v + .15 * (get(i - 1, j) + get(i + 1, j) + get(i, j - 1) + get(i, j + 1));
+  });
+  for (let i = 0; i < NR; i++) for (let j = 0; j < ROUND; j++) {
+    const t = 2 * PI * j / ROUND, d = [cos(t), sin(t), 0], R = of(i, j), bone = min(round[i * ROUND + j], R - 6, .8 * R);
+    slack[i * ROUND + j] = max(0, solid[i * ROUND + j] - bone);
+    for (let k = 0; k < LAYERS; k++) {
+      const r = lerp(bone, R, [0, .55, 1][k]), n = 3 * node(i, j, k);
+      rest[n] = r * d[0]; rest[n + 1] = r * d[1]; rest[n + 2] = RINGS[i];
+    }
+  }
+  // Five tetrahedra in each cell, mirrored from one to the next so that they meet.
+  const tets = [];
+  for (let i = 0; i + 1 < NR; i++) for (let j = 0; j < ROUND; j++) for (let k = 0; k + 1 < LAYERS; k++) {
+    const c = [0, 1, 2, 3, 4, 5, 6, 7].map(b => node(i + (b & 1), j + (b >> 1 & 1), k + (b >> 2)));
+    for (const t of (i + j + k) % 2 ? [[1, 0, 3, 5], [2, 0, 6, 3], [4, 0, 5, 6], [7, 3, 6, 5], [0, 3, 5, 6]] : [[0, 1, 2, 4], [3, 1, 7, 2], [5, 1, 4, 7], [6, 2, 7, 4], [1, 2, 4, 7]]) tets.push(t.map(b => c[b]));
+  }
+  const links = Array.from({ length: COUNT }, () => new Map()), faces = Array.from({ length: COUNT }, () => []);
+  for (const t of tets) {
+    const p = t.map(n => [rest[3 * n], rest[3 * n + 1], rest[3 * n + 2]]), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const grads = [], volume = abs(dot(sub(p[1], p[0]), cross(sub(p[2], p[0]), sub(p[3], p[0])))) / 6;
+    for (let a = 0; a < 4; a++) {
+      let [b, c, d] = [0, 1, 2, 3].filter(q => q !== a), n = cross(sub(p[c], p[b]), sub(p[d], p[b]));
+      if (dot(n, sub(p[a], p[b])) < 0) { [c, d] = [d, c]; n = n.map(v => -v); }
+      grads.push(n.map(v => v / (6 * volume)));
+      faces[t[a]].push(t[b], t[c], t[d], volume);
+    }
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) links[t[a]].set(t[b], (links[t[a]].get(t[b]) ?? 0) + volume * dot(grads[a], grads[b]));
+  }
+  return { rest, size, slack, links, faces, tets };
+}
+
+// A joint that turns by a share of the bend: 1 the thigh, -1 the calf, 0 halfway.
+export function turned(across, along, back, half, way, out) {
+  const S = sin(way * half), C = cos(half * way);
+  out[0] = across; out[1] = along * S + back * C; out[2] = along * C - back * S;
+  return out;
+}
+
+/** Bends the cage in even steps up to `angles.at(-1)` degrees. Yields between steps; returns the skin of the cage at each angle. */
+export function* bendCage(cage, angles, { degrees = 5, rounds = 14 } = {}) {
+  const { rest, size, slack, links, faces } = cage, x = rest.slice(), shapes = [];
+  // Flatten the lists for speed.
+  const linkAt = new Uint32Array(COUNT + 1), faceAt = new Uint32Array(COUNT + 1), linkTo = [], linkBy = [], faceOf = [], volume = [], own = new Float64Array(COUNT);
+  for (let n = 0; n < COUNT; n++) {
+    for (const [m, w] of links[n]) if (m === n) own[n] = w; else { linkTo.push(3 * m); linkBy.push(w); }
+    linkAt[n + 1] = linkTo.length;
+    for (let f = 0; f < faces[n].length; f += 4) { faceOf.push(3 * faces[n][f], 3 * faces[n][f + 1], 3 * faces[n][f + 2]); volume.push(faces[n][f + 3]); }
+    faceAt[n + 1] = volume.length;
+  }
+  const to = Uint32Array.from(linkTo), by = Float64Array.from(linkBy), tri = Uint32Array.from(faceOf), size0 = Float64Array.from(volume);
+  // What holds each point: 2 goes with its bone, below that a spring to it.
+  const held = new Float64Array(COUNT), way = new Float64Array(COUNT), free = [];
+  for (let i = 0; i < NR; i++) for (let j = 0; j < ROUND; j++) for (let k = 0; k < LAYERS; k++) {
+    const n = node(i, j, k), far = abs(RINGS[i]), ahead = max(0, -sin(2 * PI * j / ROUND));
+    way[n] = 2 * smoothstep(RINGS[i], -50, 50) - 1;
+    held[n] = i === 0 || i === NR - 1 || !k && far > 130 ? 2 : k ? 0 : smoothstep(far, lerp(25, 45, ahead), 130) ** 2;
+    if (held[n] < 2) free.push(n);
+  }
+  const goal = new Float64Array(3 * COUNT), tmp = [0, 0, 0], wall = new Float64Array(4 * COUNT), heights = new Float64Array(2 * wide * long);
+  const end = angles.at(-1), stops = new Set(angles);
+  if (stops.has(0)) shapes.push(skinOf(x));
+  for (let angle = degrees; angle <= end + 1e-9; angle += degrees) {
+    const half = angle * PI / 360, last = (angle - degrees) * PI / 360, bars = bones(half, size);
+    for (let n = 0; n < COUNT; n++) {
+      const o = 3 * n;
+      turned(rest[o], rest[o + 2], rest[o + 1], half, Math.sign(RINGS[floor(n / LAYERS / ROUND)]), tmp).forEach((v, c) => { goal[o + c] = v; });
+      if (held[n] === 2) for (let c = 0; c < 3; c++) x[o + c] = goal[o + c];
+      else {
+        // Carry the last shape on with the limb it belongs to.
+        const by = way[n] * (half - last), S = sin(by), C = cos(by), y = x[o + 1], z = x[o + 2];
+        x[o + 1] = y * C + z * S;
+        x[o + 2] = z * C - y * S;
+      }
+    }
+    for (let round = 0; round < rounds; round++) {
+      touch(x, heights);
+      if (round % 3 === 0) against(x, bars, half, wall, slack);
+      for (let q = 0; q < free.length; q++) relax(free[round % 2 ? free.length - 1 - q : q]);
+    }
+    if (stops.has(angle)) shapes.push(skinOf(x));
+    yield;
+  }
+  return shapes;
+
+  function relax(n) {
+    const o = 3 * n, px = x[o], py = x[o + 1], pz = x[o + 2], w = own[n];
+    let fx = -w * px, fy = -w * py, fz = -w * pz, xx = w, yy = w, zz = w, xy = 0, xz = 0, yz = 0;
+    for (let e = linkAt[n]; e < linkAt[n + 1]; e++) {
+      const m = to[e], v = by[e];
+      fx -= v * x[m]; fy -= v * x[m + 1]; fz -= v * x[m + 2];
+    }
+    for (let f = faceAt[n]; f < faceAt[n + 1]; f++) {
+      const a = tri[3 * f], b = tri[3 * f + 1], c = tri[3 * f + 2], v = size0[f], s = 1 / (6 * v);
+      const ax = x[a], ay = x[a + 1], az = x[a + 2], ux = x[b] - ax, uy = x[b + 1] - ay, uz = x[b + 2] - az, vx = x[c] - ax, vy = x[c + 1] - ay, vz = x[c + 2] - az;
+      const gx = s * (uy * vz - uz * vy), gy = s * (uz * vx - ux * vz), gz = s * (ux * vy - uy * vx);
+      const force = VOLUME * v, push = force * (gx * (px - ax) + gy * (py - ay) + gz * (pz - az) - REST);
+      fx -= push * gx; fy -= push * gy; fz -= push * gz;
+      xx += force * gx * gx; yy += force * gy * gy; zz += force * gz * gz; xy += force * gx * gy; xz += force * gx * gz; yz += force * gy * gz;
+    }
+    const layer = n % LAYERS;
+    if (!layer) {
+      const k = HOLD * held[n] * w;
+      if (k) { fx += k * (goal[o] - px); fy += k * (goal[o + 1] - py); fz += k * (goal[o + 2] - pz); xx += k; yy += k; zz += k; }
+      const a = 4 * n, nx = wall[a], ny = wall[a + 1], nz = wall[a + 2];
+      if (nx || ny || nz) {
+        const d = nx * px + ny * py + nz * pz - wall[a + 3];
+        if (d < 0) {
+          const b = BONE * w;
+          fx -= b * d * nx; fy -= b * d * ny; fz -= b * d * nz;
+          xx += b * nx * nx; yy += b * ny * ny; zz += b * nz * nz; xy += b * nx * ny; xz += b * nx * nz; yz += b * ny * nz;
+        }
+      }
+    } else if (layer === LAYERS - 1) {
+      const ring = floor(n / LAYERS / ROUND) - MIDDLE;
+      if (ring) {
+        const other = across(px, py, ring > 0 ? 0 : 1), over = ring > 0 ? other - pz : pz - other;
+        if (other > missing && over > 0 && over < 60) {
+          const k = TOUCH * w;
+          fz += (ring > 0 ? .5 : -.5) * k * over;
+          zz += k * .5;
+        }
+      }
+    }
+    const A = yy * zz - yz * yz, B = xz * yz - xy * zz, C = xy * yz - xz * yy, det = xx * A + xy * B + xz * C;
+    x[o] = px + (A * fx + B * fy + C * fz) / det;
+    x[o + 1] = py + (B * fx + (xx * zz - xz * xz) * fy + (xy * xz - xx * yz) * fz) / det;
+    x[o + 2] = pz + (C * fx + (xy * xz - xx * yz) * fy + (xx * yy - xy * xy) * fz) / det;
+  }
+
+  // The height of the pad across the fold at a place, if it is there.
+  function across(px, py, pad) {
+    const u = (px - X0) / step, v = py / step, i = floor(u), j = floor(v);
+    if (i < 0 || j < 0 || i >= wide - 1 || j >= long - 1) return missing;
+    const k = pad * wide * long + j * wide + i, a = heights[k], b = heights[k + 1], c = heights[k + wide], d = heights[k + wide + 1];
+    if (a === missing || b === missing || c === missing || d === missing) return missing;
+    return lerp(lerp(a, b, u - i), lerp(c, d, u - i), v - j);
+  }
+}
+
+const skinOf = x => Float32Array.from({ length: 3 * NR * ROUND }, (_, k) => x[3 * (floor(k / 3) * LAYERS + LAYERS - 1) + k % 3]);
+
+// The top of the calf and the underside of the thigh over the plane that halves the bend.
+function touch(x, heights) {
+  heights.fill(missing);
+  for (let i = 0; i + 1 < NR; i++) {
+    if (i === MIDDLE - 1 || i === MIDDLE) continue;
+    const thigh = i >= MIDDLE, base = thigh ? wide * long : 0, sign = thigh ? -1 : 1;
+    for (let j = 0; j < ROUND; j++) for (const [a, b, c] of [[node(i, j, 2), node(i + 1, j, 2), node(i, j + 1, 2)], [node(i + 1, j, 2), node(i + 1, j + 1, 2), node(i, j + 1, 2)]]) {
+      const ax = (x[3 * a] - X0) / step, ay = x[3 * a + 1] / step, az = x[3 * a + 2], bx = (x[3 * b] - X0) / step - ax, by = x[3 * b + 1] / step - ay, cx = (x[3 * c] - X0) / step - ax, cy = x[3 * c + 1] / step - ay;
+      const area = bx * cy - by * cx;
+      // Faces that look at the other pad.
+      if (sign * area >= -1e-9) continue;
+      const bz = x[3 * b + 2] - az, cz = x[3 * c + 2] - az;
+      for (let v = max(0, ceil(ay + min(0, by, cy))); v <= min(long - 1, ay + max(0, by, cy)); v++) for (let u = max(0, ceil(ax + min(0, bx, cx))); u <= min(wide - 1, ax + max(0, bx, cx)); u++) {
+        const s = ((u - ax) * cy - (v - ay) * cx) / area, t = (bx * (v - ay) - by * (u - ax)) / area;
+        if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
+        const z = az + s * bz + t * cz, k = base + v * wide + u;
+        if (heights[k] === missing || sign * (z - heights[k]) > 0) heights[k] = z;
+      }
+    }
+  }
+}
+
+// The plane of bone that each point next to it may not pass.
+const o = [0, 0, 0], d = [0, 0, 0];
+function against(x, bars, half, wall, slack) {
+  wall.fill(0);
+  const S = sin(half), C = cos(half);
+  for (let i = 0; i < NR; i++) {
+    if (abs(RINGS[i]) > 90) continue;
+    for (let j = 0; j < ROUND; j++) {
+      const n = node(i, j, 0), px = x[3 * n], py = x[3 * n + 1], pz = x[3 * n + 2];
+      // Out from the nearest point on the middle of the two bones.
+      const s = pz >= 0 ? 1 : -1, t = max(0, py * S + s * pz * C);
+      o[1] = t * S; o[2] = s * t * C;
+      const far = hypot(px, py - o[1], pz - o[2]) || 1;
+      d[0] = px / far; d[1] = (py - o[1]) / far; d[2] = (pz - o[2]) / far;
+      let most = -1, best;
+      for (const bar of bars) {
+        const e = exit(bar, o, d);
+        if (e > most) { most = e; best = bar; }
+      }
+      if (most < 0 || far > most + 6) continue;
+      const ex = o[0] + most * d[0], ey = o[1] + most * d[1], ez = o[2] + most * d[2];
+      inside(best, ex, ey, ez);
+      const l = hypot(at[0], at[1], at[2]) || 1, a = 4 * n;
+      wall[a] = at[0] / l; wall[a + 1] = at[1] / l; wall[a + 2] = at[2] / l;
+      wall[a + 3] = wall[a] * ex + wall[a + 1] * ey + wall[a + 2] * ez - slack[i * ROUND + j];
+    }
+  }
+}
+
+// The four weights of a smooth curve through evenly spaced points, and of its slope.
+const curve = t => [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6];
+const slope = t => [-((1 - t) ** 2) / 2, (3 * t * t - 4 * t) / 2, (-3 * t * t + 2 * t + 1) / 2, t * t / 2];
+const ringAt = i => clamp(i, 0, NR - 1);
+
+// Where the point (u, v) of the cage's skin lies, with both directions along it.
+function onSkin(shape, u, v, out) {
+  const i = floor(u), j = floor(v), a = curve(u - i), b = curve(v - j), da = slope(u - i), db = slope(v - j);
+  out.fill(0);
+  for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) {
+    const n = 3 * (ringAt(i + p - 1) * ROUND + (j + q - 1 + 2 * ROUND) % ROUND), w = a[p] * b[q], x = da[p] * b[q], y = a[p] * db[q];
+    for (let c = 0; c < 3; c++) { out[c] += w * shape[n + c]; out[3 + c] += x * shape[n + c]; out[6 + c] += y * shape[n + c]; }
+  }
+  out[9] = out[4] * out[8] - out[5] * out[7]; out[10] = out[5] * out[6] - out[3] * out[8]; out[11] = out[3] * out[7] - out[4] * out[6];
+  const l = hypot(out[9], out[10], out[11]) || 1;
+  out[9] /= l; out[10] /= l; out[11] /= l;
+}
+
+/**
+ * How far the flesh moves each point of the skin from where its joints alone would
+ * take it, at each angle: `points` are { across, along, back } with what each of three joints,
+ * [thigh, half, calf], has as its `share` and sees as the same three lengths, `from`.
+ */
+export function carry(shapes, angles, points) {
+  const out = shapes.map(() => new Float32Array(3 * points.length)), f = new Float64Array(12), g = new Float64Array(12), p = [0, 0, 0];
+  points.forEach(({ across, along, back, share, from }, n) => {
+    const fade = 1 - smoothstep(abs(along), 190, 232);
+    if (!fade) return;
+    let low = 0, high = NR - 1.001;
+    for (let k = 0; k < 24; k++) {
+      const u = (low + high) / 2, i = floor(u), a = curve(u - i);
+      if (a.reduce((sum, w, q) => sum + w * RINGS[ringAt(i + q - 1)], 0) < along) low = u; else high = u;
+    }
+    const u = (low + high) / 2, want = Math.atan2(back, across) * ROUND / (2 * PI);
+    let v = want;
+    for (let k = 0; k < 6; k++) {
+      onSkin(shapes[0], u, (v + 2 * ROUND) % ROUND, f);
+      const off = want - Math.atan2(f[1], f[0]) * ROUND / (2 * PI);
+      v += off - ROUND * Math.round(off / ROUND);
+    }
+    v = (v + 2 * ROUND) % ROUND;
+    onSkin(shapes[0], u, v, f);
+    // The rest of the way to the point, along the skin and out of it.
+    const dx = across - f[0], dy = back - f[1], dz = along - f[2], up = dx * f[9] + dy * f[10] + dz * f[11];
+    const tx = dx - up * f[9], ty = dy - up * f[10], tz = dz - up * f[11];
+    const uu = f[3] ** 2 + f[4] ** 2 + f[5] ** 2, vv = f[6] ** 2 + f[7] ** 2 + f[8] ** 2, uv = f[3] * f[6] + f[4] * f[7] + f[5] * f[8];
+    const du = tx * f[3] + ty * f[4] + tz * f[5], dv = tx * f[6] + ty * f[7] + tz * f[8], det = uu * vv - uv * uv, a = (du * vv - dv * uv) / det, b = (dv * uu - du * uv) / det;
+    shapes.forEach((shape, k) => {
+      if (!angles[k]) return;
+      onSkin(shape, u, v, g);
+      const half = angles[k] * PI / 360;
+      for (let c = 0; c < 3; c++) out[k][3 * n + c] = fade * (g[c] + a * g[3 + c] + b * g[6 + c] + up * g[9 + c]);
+      [1, 0, -1].forEach((way, q) => {
+        if (!share[q]) return;
+        turned(...from[q], half, way, p);
+        for (let c = 0; c < 3; c++) out[k][3 * n + c] -= fade * share[q] * p[c];
+      });
+    });
+  });
+  return out;
+}
+
+const GRID = 10, ANGLES = Array.from({ length: 17 }, (_, k) => GRID * k);
+const EASE = [12, 38];                        // the flesh takes over between these bends
+
+/** The flesh of one leg: reads its skin once and then moves the points of every level, for half a bend in radians. */
+export function kneeFlesh(levels, triangles) {
+  const work = bendCage(fleshCage(levels[0], triangles), ANGLES);
+  let step;
+  while (!(step = work.next()).done);
+  const moves = levels.map(points => carry(step.value, ANGLES, points));
+  // Writes how far each point goes on every level, and returns how much of the flesh takes part.
+  return (half, shifts) => {
+    const angle = half * 360 / PI, by = smoothstep(angle, ...EASE);
+    if (!by) return 0;
+    const at = min(angle / GRID, ANGLES.length - 1), k = min(floor(at), ANGLES.length - 2), t = at - k;
+    // A smooth curve through the four angles next to this one.
+    const [a, b, c, d] = [((2 - t) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((4 - 3 * t) * t + 1) * t / 2, (t - 1) * t * t / 2].map(w => w * by);
+    shifts.forEach((out, level) => {
+      const [p, q, r, s] = [-1, 0, 1, 2].map(n => moves[level][clamp(k + n, 0, ANGLES.length - 1)]);
+      for (let o = 0; o < out.length; o++) out[o] = a * p[o] + b * q[o] + c * r[o] + d * s[o];
+    });
+    return by;
+  };
+}

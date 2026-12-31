@@ -1,10 +1,9 @@
-// The same pair of pads drives both skin meshes. Keep the fitted points in
-// bind space so a pose can be revisited without undoing a previous bend.
+// The flesh of a bent knee moves the skin on both levels. The fitted points stay in
+// bind space, so a pose can be revisited without undoing a previous bend.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
-import { kneePads } from './knee-pads.mjs';
-import { kneecap } from './kneecap.mjs';
+import { kneeFlesh } from './knee-flesh.mjs';
 import { ownBelow, shapeChanged } from './own-geometry.mjs';
 import { skinner } from './posed-points.mjs';
 import { straightLegs } from './seated.mjs';
@@ -12,24 +11,26 @@ import { runs, upload } from './upload.mjs';
 
 export const kneeSkin = new WeakMap();
 
-const { abs, hypot } = Math, { smoothstep } = MathUtils;
-const v = new Vector3(), edge = new Vector3(), delta = new Vector3();
-// The fullest fitted legs first meet above 73°. Leave a margin for
-// the bowed rig, and keep an ordinary walking stride off the grid.
-const CHECK = -Math.cos(70 * Math.PI / 180);
+const { abs, hypot, sqrt } = Math, { smoothstep } = MathUtils;
+const v = new Vector3(), w = new Vector3();
+// A straighter leg than this keeps the shape its joints give it.
+const CHECK = -Math.cos(12 * Math.PI / 180);
 
-// Turn the original smooth normals by the change in the adjacent faces.
-// This leaves the detail in the normal and the identity targets intact.
-function normals(points, faces) {
-  for (const p of points) p.sum.setScalar(0);
+// The normals of the surface through some points. Corners along a seam lie on
+// each other and count as one, `same`.
+function normals(points, faces, same, out) {
+  out.fill(0);
   for (let k = 0; k < faces.length; k += 3) {
-    const a = points[faces[k]], b = points[faces[k + 1]], c = points[faces[k + 2]];
-    v.subVectors(b.now, a.now).cross(edge.subVectors(c.now, a.now));
-    a.sum.add(v);
-    b.sum.add(v);
-    c.sum.add(v);
+    const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];
+    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2];
+    const wx = points[c] - points[a], wy = points[c + 1] - points[a + 1], wz = points[c + 2] - points[a + 2];
+    const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
+    for (let j = k; j < k + 3; j++) {
+      const o = 3 * same[faces[j]];
+      out[o] += x; out[o + 1] += y; out[o + 2] += z;
+    }
   }
-  for (const p of points) p.sum.normalize();
+  return out;
 }
 
 function legOf(bones, { rest, straighten }, side, mm) {
@@ -43,9 +44,10 @@ function legOf(bones, { rest, straighten }, side, mm) {
 
   function patch(mesh, geometry, fitted) {
     const { skeleton, bindMatrix } = mesh;
-    const { attributes: { position, normal, skinIndex, skinWeight }, userData: { fullIndex, fullPosition = position } } = geometry;
+    const { attributes: { position, normal, skinIndex, skinWeight }, morphAttributes, userData: { fullIndex, fullPosition = position } } = geometry;
     const belongs = skeleton.bones.map(b => b.name.endsWith('_' + side) && /^(thigh|calf)_/.test(b.name));
-    const points = [], map = new Int32Array(position.count).fill(-1), ids = [], triangles = [], cut = [];
+    const part = skeleton.bones.map(({ name }) => /^(calf_[lr]|foot|ball|toe)/.test(name) ? 2 : name.startsWith('calf_half') ? 1 : 0);
+    const points = [], map = new Int32Array(position.count).fill(-1), ids = [], triangles = [], cut = [], same = [], known = new Map();
     const straight = new Quaternion(), joints = plain(skinIndex), weights = plain(skinWeight);
     // Nearly every point of a skin belongs to another limb: its two first joints say so at once.
     for (let i = 0; i < position.count; i++) {
@@ -53,80 +55,97 @@ function legOf(bones, { rest, straighten }, side, mm) {
       v.fromArray(fitted, 3 * i).applyMatrix4(bindMatrix).sub(origin).divideScalar(mm);
       if (abs(v.y) > 283 || abs(v.x) > 180 || abs(v.z) > 165) continue;
       let weight = 0;
-      for (let k = 4 * i; k < 4 * i + 4; k++) if (belongs[joints[k]]) weight += weights[k];
+      const share = [0, 0, 0];
+      for (let k = 4 * i; k < 4 * i + 4; k++) {
+        if (belongs[joints[k]]) weight += weights[k];
+        share[part[joints[k]]] += weights[k];
+      }
       if (weight < .5) continue;
-      // The exported rig is slightly bowed. Measure depth with the leg straight.
-      v.applyQuaternion(straight.slerpQuaternions(down, up, smoothstep(v.y, -40, 40)));
-      const across = sign * v.x, back = -v.z, along = v.y;
+      // The exported rig is slightly bowed. Measure with the leg straight, as the
+      // thigh, the joint halfway and the calf each see it, and in between.
+      const seen = by => {
+        w.copy(v).applyQuaternion(straight.slerpQuaternions(down, up, by));
+        return [sign * w.x, w.y, -w.z];
+      };
+      const [across, along, back] = seen(smoothstep(v.y, -40, 40)), key = [0, 1, 2].map(c => Math.round(fitted[3 * i + c] * 1e6)).join();
       map[i] = points.length;
+      if (!known.has(key)) known.set(key, points.length);
+      same.push(known.get(key));
       ids.push(i);
       cut.push(fitted[3 * i], fitted[3 * i + 1], fitted[3 * i + 2]);
-      const rest = new Vector3().fromBufferAttribute(fullPosition, i);
-      points.push({ i, across, back, along, facing: back / Math.max(1, hypot(across, back)),
-        x: 0, y: 0, z: 0, initial: new Vector3(), rest, now: rest.clone(), move: new Vector3(), sum: new Vector3(),
-        inset: position === fullPosition ? null : new Vector3().fromBufferAttribute(position, i),
-        normal: new Vector3().fromBufferAttribute(normal, i) });
+      points.push({ across, back, along, share, from: [1, .5, 0].map(seen), move: new Vector3() });
     }
     const corners = (fullIndex ?? geometry.index).array;
     for (let k = 0; k < corners.length; k += 3) {
       const a = map[corners[k]], b = map[corners[k + 1]], c = map[corners[k + 2]];
       if (a >= 0 && b >= 0 && c >= 0) triangles.push(a, b, c);
     }
-    normals(points, triangles);
-    for (const p of points) p.before = p.sum.clone();
+    const n = ids.length, live = Uint32Array.from(points.flatMap(({ along }, k) => abs(along) < 232 ? [k] : []));
+    const first = new Float32Array(3 * n), bare = position === fullPosition ? null : new Float32Array(3 * n), shade = new Float32Array(3 * n), morphed = new Float32Array(3 * n);
+    ids.forEach((id, k) => { for (let c = 0; c < 3; c++) {
+      first[3 * k + c] = fullPosition.getComponent(id, c);
+      if (bare) bare[3 * k + c] = position.getComponent(id, c);
+      shade[3 * k + c] = normal.getComponent(id, c);
+      morphAttributes.normal?.forEach((target, t) => { morphed[3 * k + c] += (mesh.morphTargetInfluences[t] ?? 0) * target.getComponent(id, c); });
+    } });
+    // Which way the triangles of the cut face, against the light of the skin.
+    const faces = Uint32Array.from(triangles), flat = normals(cut, faces, same, new Float64Array(3 * n)), fresh = new Float64Array(3 * n);
+    const local = new Float64Array(3 * n), shift = new Float64Array(3 * n), M = new Float64Array(9);
     // x runs outwards on both legs.
     if (sign < 0) triangles.reverse();
-    const skin = skinner(mesh, ids, cut);
-    const spans = runs(ids, 64);
+    const skin = skinner(mesh, ids, cut), spans = runs(ids, 64);
     let nearest;
-    function pose(scale) {
-      const world = skin.pose();
-      for (let k = 0; k < points.length; k++) {
-        const p = points[k];
-        v.fromArray(world, 3 * k).sub(knee).divideScalar(scale);
-        p.initial.set(p.x = v.dot(x), p.y = v.dot(y), p.z = v.dot(z));
-      }
-    }
-    function apply(scale) {
-      for (let k = 0; k < points.length; k++) {
-        const p = points[k], { i, initial, now, rest, inset } = p;
-        now.copy(rest);
-        if (scale && !initial.equals(p)) {
-          delta.copy(x).multiplyScalar(p.x - initial.x).addScaledVector(y, p.y - initial.y).addScaledVector(z, p.z - initial.z);
-          now.add(skin.back(k, delta.multiplyScalar(scale)));
+    function apply(scale, by) {
+      if (scale) {
+        const world = skin.pose();
+        for (let o = 0; o < 3 * n; o += 3) {
+          const a = (world[o] - knee.x) / scale, b = (world[o + 1] - knee.y) / scale, c = (world[o + 2] - knee.z) / scale;
+          local[o] = a * x.x + b * x.y + c * x.z + shift[o];
+          local[o + 1] = a * y.x + b * y.y + c * y.z + shift[o + 1];
+          local[o + 2] = a * z.x + b * z.y + c * z.z + shift[o + 2];
         }
-        p.move.subVectors(now, rest);
-        fullPosition.setXYZ(i, now.x, now.y, now.z);
-        if (inset) {
-          v.addVectors(p.move, inset);
-          position.setXYZ(i, v.x, v.y, v.z);
-        }
+        normals(local, faces, same, fresh);
       }
-      if (scale) normals(points, triangles);
-      for (const p of points) {
-        v.copy(p.normal);
-        if (scale) v.addScaledVector(p.sum, sign).sub(p.before).normalize();
-        normal.setXYZ(p.i, v.x, v.y, v.z);
+      const { array: whole } = fullPosition, { array: drawn } = position, { array: light } = normal;
+      for (let q = 0; q < live.length; q++) {
+        const k = live[q], o = 3 * k, i = 3 * ids[k], { move } = points[k];
+        let nx = shade[o], ny = shade[o + 1], nz = shade[o + 2];
+        move.setScalar(0);
+        if (scale) {
+          const [a, b, c, d, e, f, g, h, j] = skin.turn(k, M), det = a * (e * j - f * h) + b * (f * g - d * j) + c * (d * h - e * g);
+          // The way to go, in the world and then in the cut.
+          const s = scale * (shift[o] * x.x + shift[o + 1] * y.x + shift[o + 2] * z.x), t = scale * (shift[o] * x.y + shift[o + 1] * y.y + shift[o + 2] * z.y), u = scale * (shift[o] * x.z + shift[o + 1] * y.z + shift[o + 2] * z.z);
+          undo(move, a, b, c, d, e, f, g, h, j, det, s, t, u);
+          // Lean the light of the skin as far as its triangles have turned.
+          const m = 3 * same[k], px = nx + morphed[o], py = ny + morphed[o + 1], pz = nz + morphed[o + 2];
+          turnTo(v.set(a * px + d * py + g * pz, b * px + e * py + h * pz, c * px + f * py + j * pz).normalize(),
+            flat[m] * a + flat[m + 1] * d + flat[m + 2] * g, flat[m] * b + flat[m + 1] * e + flat[m + 2] * h, flat[m] * c + flat[m + 1] * f + flat[m + 2] * j,
+            sign * (fresh[m] * x.x + fresh[m + 1] * y.x + fresh[m + 2] * z.x), sign * (fresh[m] * x.y + fresh[m + 1] * y.y + fresh[m + 2] * z.y), sign * (fresh[m] * x.z + fresh[m + 1] * y.z + fresh[m + 2] * z.z),
+            by * (1 - smoothstep(abs(points[k].along), 190, 232)));
+          undo(w, a, b, c, d, e, f, g, h, j, det, v.x, v.y, v.z).normalize().multiplyScalar(hypot(px, py, pz));
+          nx = w.x - morphed[o]; ny = w.y - morphed[o + 1]; nz = w.z - morphed[o + 2];
+        }
+        whole[i] = first[o] + move.x; whole[i + 1] = first[o + 1] + move.y; whole[i + 2] = first[o + 2] + move.z;
+        if (bare) { drawn[i] = bare[o] + move.x; drawn[i + 1] = bare[o + 1] + move.y; drawn[i + 2] = bare[o + 2] + move.z; }
+        light[i] = nx; light[i + 1] = ny; light[i + 2] = nz;
       }
       upload(position, spans);
       upload(normal, spans);
       // Feet and shoes keep a copy of this skin above it.
       shapeChanged(geometry, spans);
     }
-    return { points, triangles, pose, apply, origin, pressure: 0,
+    return { points, triangles, shift, apply, origin, pressure: 0,
       nearest(point) {
         nearest ??= triangleGrid(cut, cut, triangles, .025);
         return nearest(point, .065);
       } };
   }
 
-  let patches, levels, front, solve;
+  let patches, solve;
   return {
-    prepare(meshes, geometries, fitted, pads) {
+    prepare(meshes, geometries, fitted) {
       patches = meshes.map((mesh, k) => patch(mesh, geometries[k], fitted[k]));
-      levels = patches.map(p => p.points);
-      front = kneecap(levels);
-      solve = pads;
+      solve = kneeFlesh(patches.map(p => p.points), patches[0].triangles);
       return patches[0];
     },
     pose(prepare) {
@@ -146,16 +165,29 @@ function legOf(bones, { rest, straighten }, side, mm) {
         y.addVectors(above, below).normalize();
         z.subVectors(above, below).normalize();
         x.crossVectors(y, z).multiplyScalar(sign);
-        for (const p of patches) p.pose(scale);
-        const sin = above.dot(y), cos = above.dot(z);
-        pressure = solve(levels, patches[0].triangles, sin, cos);
-        if (pressure) front(Math.atan2(sin, cos), .82 * pressure);
+        pressure = solve(Math.atan2(above.dot(y), above.dot(z)), patches.map(p => p.shift));
       }
       if (!active && !pressure) return false;
-      for (const p of patches) p.apply(pressure ? scale : 0);
+      for (const p of patches) p.apply(pressure ? scale : 0, pressure);
       patches[0].pressure = pressure;
       return true;
     } };
+}
+
+// A direction back through a matrix given by its columns.
+function undo(out, a, b, c, d, e, f, g, h, j, det, s, t, u) {
+  return out.set((s * (e * j - f * h) + t * (f * g - d * j) + u * (d * h - e * g)) / det,
+    (s * (c * h - b * j) + t * (a * j - c * g) + u * (b * g - a * h)) / det,
+    (s * (b * f - c * e) + t * (c * d - a * f) + u * (a * e - b * d)) / det);
+}
+
+// Turn n by a share of the shortest way from one direction to another.
+function turnTo(n, ax, ay, az, bx, by, bz, share) {
+  const l = 1 / (sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1);
+  const cx = (ay * bz - az * by) * l, cy = (az * bx - ax * bz) * l, cz = (ax * by - ay * bx) * l, sine = hypot(cx, cy, cz);
+  if (sine < 1e-7 || !share) return n;
+  const angle = share * Math.atan2(sine, (ax * bx + ay * by + az * bz) * l);
+  return n.applyAxisAngle(w.set(cx / sine, cy / sine, cz / sine), angle);
 }
 
 // Called only for adult skin, once helpers and hip morphs have followed
@@ -169,9 +201,8 @@ export function knees(figure, meshes, take) {
   function prepare() {
     if (skin) return;
     const geometries = meshes.map(mesh => ownBelow(mesh, take));
-    const solve = kneePads();
     const fitted = geometries.map((geometry, k) => fittedPositions({ geometry, morphTargetInfluences: weights[k] }));
-    skin = legs.map(leg => leg.prepare(meshes, geometries, fitted, solve));
+    skin = legs.map(leg => leg.prepare(meshes, geometries, fitted));
   }
   return { posed() {
     const left = legs[0].pose(prepare);

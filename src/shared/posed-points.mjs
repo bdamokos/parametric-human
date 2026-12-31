@@ -166,6 +166,12 @@ export function skinner(mesh, ids, fitted) {
       for (let j = starts[i]; j < starts[i + 1]; j++) for (let c = 0; c < 9; c++) e[c] += shares[j] * m[links[j] + c];
       return v.applyMatrix3(undo.invert());
     },
+    // How a direction in the cut turns at a point: nine numbers by columns.
+    turn(i, out) {
+      out.fill(0);
+      for (let j = starts[i]; j < starts[i + 1]; j++) for (let c = 0, k = links[j], w = shares[j]; c < 9; c++) out[c] += w * m[k + c];
+      return out;
+    },
     // Look at its points one after the other, but for the groups that `within` rules
     // out by a ball round them.
     visit(within, look) {
