@@ -79,6 +79,9 @@ function readEvent(event, L) {
 // Only adults lose their balance here. Anybody may wait.
 const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')) adultParents(skeleton.bones[0], 'Losing the balance'); };
 
+// What each fall that was told has been so far, as a plan that evaluateBalanceRecovery() reads.
+export const lost = new WeakMap();
+
 // `route` is the result of planFootsteps() for this skeleton. `events` happen at
 // the second `at`: { type: 'trip', way }, a toe catches, { type: 'slip', friction },
 // the next heel slides, and { type: 'push', force, seconds, height } with newtons
@@ -100,21 +103,29 @@ export function planBalanceRecovery(options) {
   // How this person stands at the end of the walk.
   const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
   walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
-  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker?.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room?.arms(skeleton, rig, GIVE * L), busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) });
-  const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
-  const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: room?.tell(found.hands, route.ground) ?? [], end: { x: found.end[0], z: found.end[1] } };
-  plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
-  plan.waits = found.events.filter(e => e.quiet).flatMap(({ i, quiet }) => quiet.map((stands, k) => ({ stands, looks: events[i].looks !== false, seed: seed + i + 100 * k })));
-  if (route.ground) climbs(plan, skeleton, rig);
-  settle(plan, skeleton, rig, found.slips);
-  // Where each one happened, for a kerb, a puddle or somebody who pushes.
-  plan.events = found.events.map(({ i, type, t, side, way, stands }) => {
-    const foot = side && placeOf(plan, skeleton, rig, t).feet[side], slid = found.slips.find(s => type === 'slip' && Math.abs(s.from - t) < .05)?.gone;
-    return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...stands && { stands }, ...slid !== undefined && { slid } };
-  });
+  const asked = { walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker?.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room?.arms(skeleton, rig, GIVE * L), busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) };
   // Reading a run poses the figure.
-  if (before) { for (const [b, p, q] of before) { b.position.copy(p); b.quaternion.copy(q); } skeleton.bones[0].updateWorldMatrix(true, true); }
-  return plan;
+  const restore = () => { if (before) { for (const [b, p, q] of before) { b.position.copy(p); b.quaternion.copy(q); } skeleton.bones[0].updateWorldMatrix(true, true); } };
+  try { return drawUp(planCatch(asked)); } catch (error) {
+    // A fall can be shown up to where the balance is lost: see fall.mjs.
+    if (error.fall) { const { sofar } = error; delete error.sofar; lost.set(error.fall, () => drawUp(sofar())); }
+    throw error;
+  } finally { restore(); }
+
+  function drawUp({ out, ...found }) {
+    const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
+    const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: room?.tell(found.hands, route.ground) ?? [], end: { x: found.end[0], z: found.end[1] } };
+    plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
+    plan.waits = found.events.filter(e => e.quiet).flatMap(({ i, quiet }) => quiet.map((stands, k) => ({ stands, looks: events[i].looks !== false, seed: seed + i + 100 * k })));
+    if (route.ground) climbs(plan, skeleton, rig);
+    settle(plan, skeleton, rig, found.slips);
+    // Where each one happened, for a kerb, a puddle or somebody who pushes.
+    plan.events = found.events.map(({ i, type, t, side, way, stands }) => {
+      const foot = side && placeOf(plan, skeleton, rig, t).feet[side], slid = found.slips.find(s => type === 'slip' && Math.abs(s.from - t) < .05)?.gone;
+      return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...stands && { stands }, ...slid !== undefined && { slid } };
+    });
+    return plan;
+  }
 }
 
 // How the sole carries the ankle at a pitch: up, and ahead over its plant.

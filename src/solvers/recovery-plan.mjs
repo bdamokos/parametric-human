@@ -521,10 +521,10 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
     w.told.stands[1] = at + until; w.told.quiet.push([at + shut + .1, at + until]);
     stumble = null;
   }
-  // Nobody can catch this. `fall` tells when it is lost, which way the body goes over and how fast.
+  // Nobody can catch this. `fall` tells when it is lost, which way the body goes over and how fast, and `sofar()` how it went until then.
   const thrown = () => {
     const { speed } = nominal(now.clock), v = stumble ? stumble.s.v : XZ.map(i => now.v[i] + now.rate * speed[i]), lost = wait ? stumble.s.e : xz(walk.body(now.clock)).map((x, i) => x + now.e[i]);
-    return Object.assign(new RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`), { fall: { at: now.t, event: told.at(-1)?.i, place: { x: lost[0], z: lost[1] }, velocity: { x: v[0], z: v[1] } } });
+    return Object.assign(new RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`), { fall: { at: now.t, event: told.at(-1)?.i, place: { x: lost[0], z: lost[1] }, velocity: { x: v[0], z: v[1] } }, sofar: () => { record(); if (stumble) standing.push(...stumble.flights.filter(f => f.till)); return finish(); } });
   };
   const soft = x => Math.sign(x) * Math.max(0, Math.abs(x) - TRUNK.idle) ** 2 / (Math.abs(x) || 1);
   const note = ({ i, type }, more) => { frightened = true; now.calm = now.t + 1.1; now.wide = more.kind === 'side' ? 0 : STEP.wide; now.lean = BRACE.lean; told.push({ i, type, ...more }); };
@@ -607,8 +607,12 @@ export function planCatch({ walk, events, height: own, leg, mass: bare, balance 
   if (queue.length) throw RangeError(`Nothing left to ${queue[0].type} on at ${queue[0].at} s: this walk ends after ${now.t.toFixed(1)} s`);
   if (Math.hypot(...XZ.map(i => now.e[i] + now.v[i] / w - (now.feet.left[i] + now.feet.right[i]) / 2)) > .12) throw RangeError(`The walk ends before the person is steady again: let the ${told.at(-1).type} come earlier, or walk further`);
   record();
-  goRound(out, walk, standing, Math.floor(Math.min(...told.map(e => e.from ?? e.t)) * HZ));
-  return { out, events: told, slips, hands: around?.held() ?? [], duration: now.t, worst, end: now.home };
+  return finish();
+
+  function finish() {
+    goRound(out, walk, standing, Math.floor(Math.min(...told.map(e => e.from ?? e.t)) * HZ));
+    return { out, events: told, slips, hands: around?.held() ?? [], duration: now.t, worst, end: now.home };
+  }
 
   function still(s, step, k) { return { k, side: step.side, from: s.t, at: s.t + 1, start: { p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }, to: [...s.feet[step.side]], home: s.home, p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }; }
   // A foot that has caught on something needs time to get over it, or comes down before it. The floor ahead of

@@ -1,0 +1,275 @@
+// Somebody who can't get the balance back goes down: the hands look for the floor, the knees give, and the body comes to rest.
+// Goes on from the recovery that was lost, and can be read at any time in any order. Method and sources: docs/recovery.md.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { contactSurfaces } from '../shared/cloth.mjs';
+import { adultParents } from '../shared/grown.mjs';
+import { fittedPoints } from '../shared/hand-contact.mjs';
+import { handModel } from '../shared/hand-model.mjs';
+import { expectOptions } from '../shared/options.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
+import { clamp, degree, smooth } from './footstep-plan.mjs';
+import { solveHandChain } from './hand-ik.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
+import { carryArm, rigFor, setWorld, sides } from './locomotion-rig.mjs';
+import { readPusher } from './push-force.mjs';
+import { evaluateBalanceRecovery, lost } from './recovery.mjs';
+import { add, angles, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
+
+const HZ = 120, SUB = 12, X = 0, Z = 2;
+const about = (axis, angle) => { const q = [0, 0, 0, Math.cos(angle / 2)]; q[axis] = Math.sin(angle / 2); return q; };
+const deg = list => list.map(x => x * degree), unit = v => { const l = length(v) || 1; return v.map(x => x / l); };
+const other = side => side === 'left' ? 'right' : 'left', sign = side => side === 'left' ? 1 : -1;
+
+// The parts, each with the bone it follows, the part it hangs on, its share of the mass (Winter, table 4.1), where its centre lies on the way to
+// the next joint, how thick it is, how far its joint goes about x, y and z round its middle, and the muscles there, all for 70 kg: how strong they are, in
+// newton metres, how firm, for each radian, and how much they damp.
+const PARTS = [
+  { name: 'pelvis', bone: 'pelvis', mass: .142, size: [.15, .1, .1] },
+  { name: 'loin', bone: 'spine_01', on: 'pelvis', next: 'waist', mass: .069, size: [.14, .06, .1], centre: about(X, 4 * degree), wide: deg([22, 10, 12]), muscle: [160, 700, 30] },
+  { name: 'waist', bone: 'spine_02', on: 'loin', next: 'chest', mass: .07, size: [.14, .07, .1], centre: about(X, 4 * degree), wide: deg([20, 12, 12]), muscle: [160, 700, 30] },
+  { name: 'chest', bone: 'spine_03', on: 'waist', next: 'neck', mass: .216, size: [.16, .15, .11], centre: about(X, 4 * degree), wide: deg([16, 16, 12]), muscle: [150, 700, 30] },
+  { name: 'neck', bone: 'neck_01', on: 'chest', next: 'head', mass: .016, size: [.06, .06, .06], centre: about(X, 0), wide: deg([28, 35, 20]), muscle: [30, 90, 3] },
+  { name: 'head', bone: 'head', on: 'neck', mass: .065, size: [.08, .12, .1], centre: about(X, 0), wide: deg([24, 35, 18]), muscle: [25, 70, 2] },
+  ...sides.flatMap(side => { const s = side[0], k = sign(side), own = name => name + '_' + s; return [
+    { name: own('upper'), side, bone: own('upperarm'), on: 'chest', next: own('fore'), mass: .028, at: .436, size: [.045, 0, .045], centre: times(about(Z, k * 40 * degree), about(X, -45 * degree)), wide: deg([105, 80, 80]), muscle: [60, 160, 7] },
+    { name: own('fore'), side, bone: own('lowerarm'), on: own('upper'), next: own('hand'), mass: .016, at: .43, size: [.035, 0, .035], centre: about(X, -72 * degree), wide: deg([74, 85, 1.5]), muscle: [50, 120, 3] },
+    { name: own('hand'), side, bone: own('hand'), on: own('fore'), mass: .006, size: [.04, .09, .02], centre: about(X, 0), wide: deg([78, 6, 30]), muscle: [12, 25, .6] },
+    { name: own('thigh'), side, bone: own('thigh'), on: 'pelvis', next: own('shin'), mass: .1, at: .433, size: [.075, 0, .075], centre: times(about(Z, k * 12 * degree), about(X, -50 * degree)), wide: deg([72, 40, 32]), muscle: [170, 450, 22] },
+    { name: own('shin'), side, bone: own('calf'), on: own('thigh'), next: own('foot'), mass: .0465, at: .433, size: [.05, 0, .05], centre: about(X, 72 * degree), wide: deg([73, 8, 1.5]), muscle: [160, 400, 14] },
+    { name: own('foot'), side, bone: own('foot'), on: own('shin'), mass: .0145, size: [.045, .04, .12], centre: about(X, 14 * degree), wide: deg([38, 14, 14]), muscle: [70, 160, 3] },
+  ]; }),
+];
+// Limbs that don't pass through each other, and how thick each is there.
+const THICK = { upper: .04, fore: .036, hand: .03, thigh: .066, shin: .046, foot: .04, trunk: .1, head: .09 };
+// How far a body has to lean from the foot it stands on, for each metre of its height, before nothing holds it any more.
+const LOST = .36;
+// How somebody goes down who falls ahead, back and to a side, in radians: hips and knees that bend, the spine, the neck. Ahead the knees come first
+// and then the hands, back the body sits down over bent legs with the chin on the chest. `soon` seconds pass until the legs give in to it.
+const WAYS = { ahead: { hip: .95, knee: 1.45, foot: .5, spine: -.05, neck: -.4 }, back: { hip: 1.5, knee: 1.35, foot: 0, spine: .3, neck: .45 }, side: { hip: .85, knee: 1.2, foot: .2, spine: .1, neck: .1 }, soon: .3, away: .25 };
+// The hands go to the floor `lead` metres beyond the shoulders the way the body falls and `wide` out from them, on arms that are straight up to `long`
+// of their length, after `late` seconds.
+// Once on the floor a hand stays where it is and pushes, as if it wanted to be `push` metres further away.
+const HANDS = { lead: .24, wide: .1, long: .94, late: .06, ease: .12, push: .14 };
+// Once the body is `slow` it holds itself where it is, on the hands and knees that carry it. Limbs that carry nothing sink to the floor with a muscle `tone` this
+// low, bent as somebody lies: hips, knees and elbows, in radians. It is still after `still` seconds. No fall takes longer than `most`.
+const REST = { slow: .5, tone: .02, hip: .45, knee: .7, elbow: 1, still: 1.8, most: 5 };
+const RUB = { shoe: .75, cloth: .5, hand: .7 };
+
+/**
+ * Plans how the person goes down whom nobody could catch: `fall` is that of the error which `planBalanceRecovery()` raised.
+ * `seed` gives other small differences.
+ */
+export function planFall(options) {
+  expectOptions(options, ['skeleton', 'fall', 'seed'], 'option for a fall');
+  const { skeleton, fall, seed = 0 } = options, before = lost.get(fall);
+  if (!before) throw new TypeError('Expected fall, the one of an error that planBalanceRecovery() raised');
+  adultParents(skeleton.bones[0], 'Falling');
+  const kept = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
+  try {
+    const until = before(), rig = rigFor(skeleton), from = beginning(skeleton, until), parts = build(skeleton, rig, until, from);
+    const { frames, touches, rest } = drop(parts, { rig, route: until.route, seed });
+    return { until, from, legLength: rig.legLength, parts: parts.list.map(({ name, com }) => ({ name, com })), frames, touches: touches.map(({ t, ...touch }) => ({ at: from + t, ...touch })), rest: from + rest, duration: from + (frames.length - 1) / HZ, begins: parts.begins };
+  } finally {
+    for (const [b, p, q] of kept) { b.position.copy(p); b.quaternion.copy(q); }
+    skeleton.bones[0].updateWorldMatrix(true, true);
+  }
+}
+
+// The last moment at which the body still leaned little enough for the feet to do something about it.
+function beginning(skeleton, plan) {
+  const last = Math.max(...plan.events.map(e => e.at)), end = plan.duration - 1 / HZ;
+  for (let t = end; t > last + .1; t -= 1 / 60) {
+    const { feet, pelvis } = evaluateBalanceRecovery(skeleton, plan, t), off = Math.min(...sides.filter(side => feet[side].planted).map(side => Math.hypot(pelvis.x - feet[side].ankle.x, pelvis.z - feet[side].ankle.z)));
+    if (off < LOST * plan.height) return t;
+  }
+  return end;
+}
+
+const vec = v => [v.x, v.y, v.z], quat = q => [q.x, q.y, q.z, q.w];
+const frameOf = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clone().invert());
+const linkOf = (rig, { name, side }) => side ? rig[side][{ upper: 'arm', fore: 'forearm', hand: 'hand', thigh: 'hip', shin: 'knee', foot: 'foot' }[name.slice(0, -2)]] : { pelvis: rig.pelvis, loin: rig.spine[0], waist: rig.spine[1], chest: rig.spine[2], neck: rig.neck, head: rig.head }[name];
+
+// The body in the pose and with the speed that it has as it begins to fall.
+function build(skeleton, rig, plan, from) {
+  const step = 1 / 60, state = t => { evaluateBalanceRecovery(skeleton, plan, t); skeleton.bones[0].updateWorldMatrix(true, true); return new Map(PARTS.map(part => { const link = linkOf(rig, part); return [part.name, { at: vec(link.b.getWorldPosition(new Vector3())), q: quat(frameOf(link)) }]; })); };
+  const early = state(from - step), now = state(from), scale = readPusher(rig.legLength).mass / 70, skin = outline(skeleton, rig), list = [];
+  const begins = skeleton.bones.map(b => b.quaternion.clone());
+  for (const part of PARTS) {
+    const { name, next, mass: share, at: along, size, side } = part, { at, q } = now.get(name), own = p => turn(inverse(q), add(p, at, -1)), end = next && own(now.get(next).at);
+    // The centre of each part: on the way to the next joint, or in the middle of what it carries.
+    const com = along ? end.map(x => along * x) : end ? end.map(x => .5 * x) : name === 'pelvis' ? [0, .02, 0] : name === 'head' ? [0, .07, .02] : name.startsWith('hand') ? [0, -.07, 0] : [0, -.03, .05];
+    const m = 70 * scale * share, half = [size[0], along ? length(end) / 2 : size[1], size[2]], inertia = [0, 1, 2].map(i => m / 3.6 * half.reduce((sum, x, k) => k === i ? sum : sum + x * x, 0) + 4e-4);
+    const old = early.get(name), p = add(at, turn(q, com)), was = add(old.at, turn(old.q, com));
+    const points = (part.name.startsWith('foot') ? shoe(rig[side]) : skin?.get(name) ?? plain(half, com)).map(x => add(x, com, -1));
+    list.push({ name, side, com, end, mass: m, inertia, p, q, v: add(p, was, -1).map(x => x / step), w: angles(times(q, inverse(old.q))).map(x => x / step), points, rub: points.map(() => name.startsWith('foot') ? RUB.shoe : name.startsWith('hand') ? RUB.hand : RUB.cloth) });
+  }
+  const of = new Map(list.map(b => [b.name, b]));
+  const joints = PARTS.filter(part => part.on).map(({ name, on, centre, wide, muscle: [strong, firm, damp] }) => {
+    const a = of.get(on), b = of.get(name), at = now.get(name).at, over = angles(times(inverse(centre), times(inverse(a.q), b.q)));
+    return { name, a, b, at: [turn(inverse(a.q), add(at, a.p, -1)), turn(inverse(b.q), add(at, b.p, -1))], centre, wide, over, strong: strong * scale, firm: firm * scale, damp: damp * scale };
+  });
+  return { list, of, joints, scale, begins };
+}
+
+// Where a shoe meets the floor, from the ankle: the heel, the ball and the tip of the toes, on both edges.
+const shoe = ({ height, ball, heel }) => [[heel.z, 0], [ball.z, 0], [ball.z + .055, .012]].flatMap(([z, up]) => [-.032, .032].map(x => [x, up - height, z])).concat([[0, .02, heel.z], [0, -.02, ball.z]]);
+const WAYS_OUT = [-1, 0, 1].flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z]))).filter(d => d.some(x => x)).map(unit);
+const plain = ([x, y, z], com) => WAYS_OUT.map(d => add(com, [x * d[0], y * d[1], z * d[2]]));
+// The furthest points of the skin round each part, in its own axes.
+function outline(skeleton, rig) {
+  const mesh = contactSurfaces.get(skeleton)?.find(m => m.material.name === 'Human_skin');
+  if (!mesh) return null;
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPoints(mesh), number = new Map(skeleton.bones.map((b, i) => [b, i])), own = new Map(PARTS.map(part => [linkOf(rig, part).b, part])), found = new Map(PARTS.map(({ name }) => [name, WAYS_OUT.map(() => [-Infinity, null])]));
+  // The fingers give way: they are left out.
+  const of = skeleton.bones.map(bone => { let b = bone; while (b && !own.has(b)) b = b.parent; return /_0[23]_[lr]$/.test(bone.name) && !/spine|neck|twist/.test(bone.name) ? null : b ? own.get(b) : null; });
+  const into = new Map(PARTS.map(part => { const { b, q } = linkOf(rig, part); return [part, new Matrix4().makeRotationFromQuaternion(q).scale(new Vector3(rig.scale, rig.scale, rig.scale)).multiply(skeleton.boneInverses[number.get(b)]).multiply(mesh.bindMatrix)]; })), v = new Vector3();
+  for (let i = 0; i < skinIndex.count; i++) {
+    let most = 0;
+    for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
+    const part = of[skinIndex.getComponent(i, most)];
+    if (!part) continue;
+    const p = vec(v.fromArray(points, 3 * i).applyMatrix4(into.get(part))), best = found.get(part.name);
+    for (const [k, d] of WAYS_OUT.entries()) { const far = dot(p, d); if (far > best[k][0]) best[k] = [far, p]; }
+  }
+  return new Map([...found].map(([name, best]) => [name, [...new Set(best.map(([, p]) => p).filter(Boolean))]]).filter(([, list]) => list.length));
+}
+
+// What passes by what. Who begins closer than that comes apart first.
+function pairsOf({ of }) {
+  const line = (name, thick, from, to) => ({ body: of.get(name), thick, from, to }), limb = (name, s, thick) => { const b = of.get(`${name}_${s}`), start = b.com.map(x => -x); return line(`${name}_${s}`, thick, start, b.end ? add(b.end, b.com, -1) : start.map((x, i) => i === (name === 'foot' ? 2 : 1) ? -1.2 * x : x)); };
+  const list = [], pair = (a, b) => list.push({ a: a.body, b: b.body, from: [a.from, b.from], to: [a.to, b.to], radius: a.thick + b.thick });
+  const middle = [line('pelvis', THICK.trunk, [-.05, 0, 0], [.05, 0, 0]), line('waist', THICK.trunk, [-.04, 0, 0], [.04, 0, 0]), line('chest', THICK.trunk + .01, [-.05, .02, .01], [.05, .02, .01])], head = line('head', THICK.head, [0, -.02, 0], [0, .03, .01]);
+  const [l, r] = ['l', 'r'].map(s => Object.fromEntries(['upper', 'fore', 'hand', 'thigh', 'shin', 'foot'].map(name => [name, limb(name, s, THICK[name])])));
+  for (const [a, b] of [['shin', 'shin'], ['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['thigh', 'shin'], ['shin', 'thigh'], ['fore', 'fore'], ['hand', 'hand'], ['fore', 'hand'], ['hand', 'fore']]) pair(l[a], r[b]);
+  for (const s of [l, r]) { for (const a of ['fore', 'hand']) { for (const b of middle) pair(s[a], b); pair(s[a], head); for (const t of [l, r]) for (const b of ['thigh', 'shin']) pair(s[a], t[b]); } pair(s.upper, head); }
+  return list;
+}
+
+// Lets the body go, and tells where every part is in each frame, and what touches the floor when.
+function drop(parts, { rig, route, seed }) {
+  const { list, of, joints, scale } = parts, pairs = pairsOf(parts), key = keyOf(seed, 131), own = (i, much) => 1 + much * (2 * draw(key, i) - 1), ground = route.ground;
+  const floor = (x, z) => {
+    if (!ground) return { height: 0, normal: [0, 1, 0] };
+    const e = .02, height = ground.height(x, z), slope = [(ground.height(x + e, z) - ground.height(x - e, z)) / (2 * e), (ground.height(x, z + e) - ground.height(x, z - e)) / (2 * e)];
+    // Over the edge of a stair the tread counts, and not the wall below it.
+    return { height, normal: Math.hypot(...slope) > .8 ? [0, 1, 0] : unit([-slope[0], 1, -slope[1]]) };
+  };
+  const world = createBodies({ bodies: list, joints, pairs, floor, gravity: floorGravity(resolveGravity(route.gravity).vector), rub: RUB.cloth });
+  const tight = joints.map(({ wide, over }) => wide.map((x, i) => Math.max(0, Math.abs(over[i]) + .02 - x))), apart = pairs.map(({ radius }) => radius);
+  const { joint, aims } = { joint: Object.fromEntries(joints.map(j => [j.name, j])), aims: joints.map(j => times(inverse(j.a.q), j.b.q)) }, wides = joints.map(j => j.wide);
+  const pelvis = of.get('pelvis'), chest = of.get('chest'), feet = sides.map(side => of.get('foot_' + side[0])), frames = [], touches = [], seen = new Set(), arms = Object.fromEntries(sides.map(side => [side, armOf(rig, side, of)]));
+  // The way it falls: where the body is over the feet, and how it moves.
+  const start = add(pelvis.p, feet.reduce((sum, b) => add(sum, b.p, .5), [0, 0, 0]), -1), way = unit([start[0] + .3 * pelvis.v[0], 0, start[2] + .3 * pelvis.v[2]]);
+  let down = null, rest = null, held = null;
+  const plant = {}, carries = {};
+  const h = 1 / HZ / SUB, strength = joints.map(({ strong, firm, damp }) => ({ strong, firm, damp }));
+  // How a limb lies that carries nothing, or null for one that does.
+  const works = names => names.some(name => carries[name] > .3);
+  function limp({ name }, lies) {
+    const s = name.at(-1), part = name.slice(0, -2), k = s === 'l' ? 1 : -1;
+    if (/upper|fore|hand/.test(part)) { if (!lies && works([`hand_${s}`, `fore_${s}`])) return null; return part === 'upper' ? times(about(Z, k * .5), about(X, -.6)) : part === 'fore' ? about(X, -REST.elbow) : about(X, 0); }
+    if (/thigh|shin|foot/.test(part)) { if (!lies && !carries.pelvis && works([`shin_${s}`, `foot_${s}`])) return null; return part === 'thigh' ? times(about(Z, k * .12), about(X, -REST.hip)) : about(X, part === 'shin' ? REST.knee : .35); }
+    return null;
+  }
+  for (let n = 0; n <= REST.most * HZ; n++) {
+    const t = n / HZ;
+    frames.push(list.map(({ p, q }) => [...p, ...q]));
+    if (rest !== null && t > rest + REST.still) break;
+    // What begins beyond a joint, or too close to something, gives in within a moment.
+    const loose = 1 - smooth(t / .25);
+    joints.forEach((j, i) => { j.wide = wides[i].map((x, k) => x + loose * tight[i][k]); });
+    pairs.forEach((p, i) => { p.radius = apart[i] * smooth(t / .2 + .2); });
+    const calm = rest === null ? 0 : smooth((t - rest) / .5), sinks = down === null ? 0 : smooth((t - down - .15) / .4), lies = carries.chest || carries.waist;
+    if (rest === null) steer(t); else held ??= joints.map(j => times(inverse(j.a.q), j.b.q));
+    joints.forEach((j, i) => {
+      if (held) j.goal = held[i];
+      // A limb gives in, and takes hold again, within a few hundredths of a second.
+      const own = strength[i], loose = sinks && limp(j, lies);
+      j.limp = (j.limp ?? 0) + (sinks * (loose ? 1 : 0) - (j.limp ?? 0)) * .12;
+      if (loose) j.goal = slerp(j.goal, loose, j.limp);
+      const tone = (1 - (1 - REST.tone) * j.limp) * (lies ? 1 - .7 * calm : 1);
+      j.strong = own.strong * tone; j.firm = own.firm * tone; j.damp = own.damp * (1 - .8 * j.limp) * (1 + calm);
+    });
+    for (const name in carries) carries[name] *= .9;
+    for (let k = 0; k < SUB; k++) {
+      for (const { body, hit, press } of world.step(h)) { carries[body.name] = Math.min(1, (carries[body.name] ?? 0) + press * h / 2); if (body.name.startsWith('hand')) plant[body.side] ??= [...body.p]; if (!seen.has(body.name) && !body.name.startsWith('foot')) { seen.add(body.name); touches.push({ part: body.name.replace(/_[lr]$/, ''), ...body.side && { side: body.side }, t: t + k * h, speed: hit }); if (down === null && !/hand|fore/.test(body.name)) down = t; } }
+      // What lies still stays still.
+      if (rest !== null) { const slow = Math.exp(-h * (1 + 2 * calm + 40 * smooth((t - rest - .6 * REST.still) / (.4 * REST.still)))); for (const b of list) { b.v = b.v.map(x => x * slow); b.w = b.w.map(x => x * slow); } }
+    }
+    if (rest === null && down !== null && t > down + .25 && (length(pelvis.v) < REST.slow && length(chest.v) < REST.slow || t > down + 1.4)) rest = t;
+  }
+  return { frames, touches, rest: rest ?? (frames.length - 1) / HZ };
+
+  // The muscles draw every joint towards the way to go down.
+  function steer(t) {
+    const flat = turn(pelvis.q, [0, 0, 1]), ahead = unit([flat[0], 0, flat[2]]), left = [ahead[2], 0, -ahead[0]], along = dot(way, ahead), across = dot(way, left);
+    const share = { ahead: Math.max(0, along) ** 2, back: Math.max(0, -along) ** 2, side: across ** 2 }, like = key => share.ahead * WAYS.ahead[key] + share.back * WAYS.back[key] + share.side * WAYS.side[key], give = smooth(t / WAYS.soon);
+    const go = (name, goal) => { const j = joint[name], from = aims[joints.indexOf(j)]; j.goal = slerp(from, goal, give); };
+    for (const name of ['loin', 'waist', 'chest']) go(name, times(about(X, like('spine') / 3), about(Z, across * WAYS.away / 3)));
+    for (const name of ['neck', 'head']) go(name, times(about(X, like('neck') / 2), about(Z, across * WAYS.away)));
+    for (const [i, side] of sides.entries()) {
+      const s = side[0], k = sign(side), near = Math.max(0, k * across), much = own(i, .15) * (1 + .2 * near);
+      go('thigh_' + s, times(about(Z, k * .12), about(X, -like('hip') * much)));
+      go('shin_' + s, about(X, like('knee') * own(2 + i, .12) * (1 + .15 * near)));
+      go('foot_' + s, about(X, like('foot')));
+    }
+    if (t < HANDS.late) return;
+    const front = turn(chest.q, [0, 0, 1]), facing = unit([front[0], 0, front[2]]), beside = [facing[2], 0, -facing[0]], reach = smooth((t - HANDS.late) / HANDS.ease);
+    for (const side of sides) {
+      const { a, b, palm } = arms[side], s = side[0], k = sign(side), upper = joint['upper_' + s], shoulder = add(chest.p, turn(chest.q, upper.at[0]));
+      const at = add(add(shoulder, way, HANDS.lead), beside, k * HANDS.wide), goal = plant[side] ?? [at[0], floor(at[0], at[2]).height + .035, at[2]], off = add(goal, shoulder, -1), line = unit(off), far = Math.min(HANDS.long * (a + b), plant[side] ? length(off) + HANDS.push : Infinity);
+      // The elbow points out and back from the chest.
+      const out = add(add(turn(chest.q, [k * .6, 0, -.7]), [0, 1, 0], .2), line, -dot(add(turn(chest.q, [k * .6, 0, -.7]), [0, 1, 0], .2), line)), pole = unit(out), u = (far * far + a * a - b * b) / (2 * far), elbow = add(line.map(x => x * u), pole, Math.sqrt(Math.max(0, a * a - u * u))), hand = line.map(x => x * far), fore = unit(add(hand, elbow, -1));
+      const y = unit(elbow).map(x => -x), z = unit(add(fore, y, -dot(fore, y))), arm = turned([cross(y, z), y, z]), bent = Math.acos(clamp(dot(fore, unit(elbow)), -1, 1));
+      const fingers = unit(add(facing, beside, k * .6)), lies = times(turned(basis(fingers, [0, -1, 0])), inverse(palm)), lower = times(arm, about(X, -bent)), wrist = times(inverse(lower), lies);
+      // The forearm turns the hand over, and the wrist does the rest.
+      const l = Math.hypot(wrist[1], wrist[3]) || 1, over = angles([0, wrist[1] / l, 0, wrist[3] / l])[1], twist = clamp(over, -80 * degree, 80 * degree), roll = about(1, twist);
+      const goals = [['upper_', times(inverse(chest.q), arm)], ['fore_', times(about(X, -bent), roll)], ['hand_', times(inverse(roll), wrist)]];
+      for (const [name, turnTo] of goals) { const j = joint[name + s]; j.goal = slerp(aims[joints.indexOf(j)], turnTo, reach); }
+    }
+  }
+}
+const slerp = (a, b, u) => { const d = angles(times(b, inverse(a))), l = length(d); if (l < 1e-9) return b; const s = Math.sin(l * u / 2) / l; return times([d[0] * s, d[1] * s, d[2] * s, Math.cos(l * u / 2)], a); };
+// The turn that takes the three axes to these.
+const turned = ([x, y, z]) => quat(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(...x), new Vector3(...y), new Vector3(...z))));
+// Axes with z along the fingers and y out of the palm.
+const basis = (along, normal) => { const z = unit(along), y = unit(add(normal, z, -dot(normal, z))); return [cross(y, z), y, z]; };
+function armOf(rig, side, of) {
+  const s = side[0], { b, q } = rig[side].hand, { palm } = handModel(rig[side].hand.skeleton ?? b, side), own = v => vec(v.clone().applyQuaternion(q));
+  return { a: length(of.get('upper_' + s).end), b: length(of.get('fore_' + s).end), palm: turned(basis(own(palm.along), own(palm.normal))) };
+}
+
+/** Where the fall is at time t, without a pose: `alarm`, 1 until the body lies, and `lies`, whether it does. */
+export function sampleFall(plan, t) {
+  return { time: clamp(t, 0, plan.duration), falls: t > plan.from, lies: t >= plan.rest, alarm: t < plan.from ? undefined : 1 - .6 * smooth((t - plan.rest) / 1.5) };
+}
+
+/** Poses the skeleton at time t: the walk, the steps that don't save it, the fall, and how it lies from then on. */
+export function evaluateFall(skeleton, plan, t) {
+  if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
+  const rig = rigFor(skeleton);
+  if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
+  if (t <= plan.from) return { ...evaluateBalanceRecovery(skeleton, plan.until, t), falls: false, lies: false };
+  // Joints that nothing here turns go on from where they were.
+  evaluateBalanceRecovery(skeleton, plan.until, plan.from);
+  const time = Math.min(t, plan.duration), u = (time - plan.from) * HZ, i = Math.min(plan.frames.length - 2, Math.floor(u)), f = u - i, [a, b] = [plan.frames[i], plan.frames[i + 1]], since = time - plan.from;
+  const now = new Map(plan.parts.map(({ name, com }, k) => { const q = new Quaternion(...a[k].slice(3)).slerp(new Quaternion(...b[k].slice(3)), f), p = new Vector3(...a[k]).lerp(new Vector3(...b[k]), f); return [name, { q, at: new Vector3(...com).negate().applyQuaternion(q).add(p) }]; }));
+  const pelvis = now.get('pelvis');
+  rig.pelvis.b.position.copy(pelvis.at).applyMatrix4(new Matrix4().copy(rig.pelvis.b.parent.matrixWorld).invert());
+  for (const part of PARTS) if (!part.side || /thigh|shin|foot/.test(part.name)) setWorld(linkOf(rig, part), now.get(part.name).q);
+  const free = 1 - smooth(since / .25), first = smooth(since / .12);
+  for (const side of sides) {
+    const s = side[0], { arm, forearm, hand, toe } = rig[side], at = name => now.get(`${name}_${s}`);
+    toe.b.quaternion.slerp(toeOf(rig[side]), 1 - free);
+    carryArm(skeleton, side, arm, at('upper').q);
+    setWorld(forearm, at('fore').q); setWorld(hand, at('hand').q);
+    // The collarbone goes with the arm, and the hand stays where it is.
+    const bones = skeleton.bones.filter(b => b.name.endsWith('_' + s) && /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(b.name)), was = bones.map(b => b.quaternion.clone());
+    solveHandChain(skeleton, side, { position: at('hand').at, quaternion: hand.b.getWorldQuaternion(new Quaternion()), elbowPole: at('fore').at, elbowFixed: true }, { spine: false });
+    if (first < 1) bones.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, first)));
+  }
+  rig.pelvis.b.updateWorldMatrix(true, true);
+  return { ...sampleFall(plan, t), pelvis: pelvis.at };
+}
+// Toes that lie as the foot does.
+const toeOf = ({ foot, toe }) => foot.q.clone().invert().multiply(toe.q);
