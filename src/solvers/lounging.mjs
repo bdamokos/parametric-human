@@ -11,6 +11,7 @@ import { measureLegs } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { CROSSED, crossLegs, legControls, legsOf } from './leg-cross.mjs';
 import { propHead } from './head-prop.mjs';
+import { layHands, spotsOn } from './knee-hands.mjs';
 import { createPocketHands } from './pocket-hands.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { checkObjectOptions } from './object-options.mjs';
@@ -174,6 +175,15 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
     return done(held.pose);
   }
   const handRest = { left: onThigh(20), right: onThigh(24) };
+  // On crossed knees both hands lie on the upper one, as on a chair.
+  if (use === 'thighs' && high) {
+    const { reached, pose: laid } = layHands(human, pose, spotsOn(crossed, false, vary), { scale, yaw });
+    if (reached) {
+      human.setPose(laid);
+      human.root.updateMatrixWorld(true);
+      return done(laid);
+    }
+  }
   if (use === 'armrest') handRest[dear] = { rail: armrests[dear] };
   if (use === 'backrest') {
     delete handRest[dear];
