@@ -499,11 +499,13 @@ function catching(now, side, { x, v, floor, pushed, give, rate, inside, shoe, ro
 }
 
 // The step that the search for the next feet finds, as for somebody who is shoved: see capture.mjs.
+// Its foot lands at least BESIDE from the middle of the other one.
+const BESIDE = .105;
 function searched(now, { x, v, floor, pushed, give, rate, shoe, room, post, before, further, other, hangs, height, wide, last, t }) {
   const mid = (shoe.heel + shoe.toe) / 2, rel = f => [f.z + mid - x[1], f.x - x[0]], hands = d => give([d[1], d[0]]).map((g, i) => g + pushed[i]);
   const push = (s, d, c) => { const a = floor(s), h = hands(c); return [h[1] - a[1], h[0] - a[0], 0]; };
   const soon = (s, d, c) => { let most = floor(s); for (let u = .02; u < .3; u += .04) { const next = floor(s + u); if (Math.hypot(...next) > Math.hypot(...most)) most = next; } const h = hangs ? [0, 0] : hands(c); return [h[1] - most[1], h[0] - most[0]]; };
-  const legal = (k, side, to) => { const next = { x: to[1] + x[0], z: Math.min(room, to[0] + x[1] - mid) }; if (post) short(post, shoe, now[side], next, before); return [next.z + mid - x[1], next.x - x[0]]; };
+  const legal = (k, side, to, at) => { const sign = side === 'left' ? 1 : -1, next = { x: at[1] + sign * Math.max(BESIDE, sign * (to[1] - at[1])) + x[0], z: Math.min(room, to[0] + x[1] - mid) }; if (post) short(post, shoe, now[side], next, before); return [next.z + mid - x[1], next.x - x[0]]; };
   const look = sides => capture({ w: rate, leg: .8 * height, depth: 3, beam: 14, times: [.75, .87, 1, 1.2, 1.45], d: [v[1] / rate, v[0] / rate], c: [0, 0], feet: { left: rel(now.left), right: rel(now.right) }, wide, push, soon, legal,
     beats: k => ({ base: [0, 0], way: [0, 0], air: .24, both: k ? .1 : 0, run: [0, 0] }), sides: (k, side) => k ? [side === 'left' ? 'right' : 'left'] : sides });
   let found = look(last ? [last.side === 'left' ? 'right' : 'left'] : ['left', 'right']);
