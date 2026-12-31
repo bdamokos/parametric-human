@@ -23,6 +23,7 @@ const registered = new WeakMap();
 // seams, lines of points down the cloth, next to each other, along a relief too narrow for the
 // finer piece, whose columns then lie on them; lined, whether the bag shows from below;
 // inner, the first and last stitches of what is sewn on the piece behind the hand;
+// rim, whether the mouth is the edge of the garment, with nothing above it;
 // and tucked, the first and last stitches of a flap on the first piece that goes
 // in with the hand.
 export function declarePocket(figure, pocket) {
@@ -564,7 +565,7 @@ export function pocketCloth(figure, pocket, cut) {
       // A thing on the far side of the body has the same place on the map.
       const hit = shell.find(s, y);
       if (!hit || abs(places[3 * id + 2] - hit.r) > .03) continue;
-      riders.push({ i, m, own, flap: !m && among(tucked, i), hidden: false, part: line.near(s, y).d > (own ? 0 : .0045) ? behind : front, sunk: !m && among(inner, i) && line.near(s, y).d < .0045, s, y });
+      riders.push({ i, m, own, flap: !m && among(tucked, i), hidden: false, part: !pocket.rim && line.near(s, y).d > (own ? 0 : .0045) ? behind : front, sunk: !m && among(inner, i) && line.near(s, y).d < .0045, s, y });
     }
   });
   // Where each rider sits on the net.

@@ -56,6 +56,7 @@ On level ground a long wait brings a small step every minute or two. The weight 
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
 | `behind` | The same behind the back | Only by name |
 | `pocket` | One hand in the outermost [pocket](solvers.md#hands-in-pockets) on its side | With a pocket in reach, most often in trousers |
+| `hooked` | The thumbs hook in the waistband, or in the front pockets where a shirt hangs over it, with the fingers on the hips. One hand in some | Only by name, with trousers or a skirt |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
 

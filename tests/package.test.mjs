@@ -154,6 +154,7 @@ trunk-load
 upload
 vehicle
 worn
+worn-handles
 worn-surface
 `.trim().split('\n');
 

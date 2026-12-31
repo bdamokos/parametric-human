@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Everyday life:
+
+- [Habits](docs/habits.md) with two hands: fold glasses and put them in a pocket, take over-ear headphones off, on and round the neck, swing a backpack on and off and pull its straps tight, sling a bag across the body, and do a jacket up or undo it by zip or buttons.
+- Thumbs hook in the waistband or the front pockets, as the standing rest `hooked` and as `thumb: 'hook'` in [`pockets`](docs/solvers.md).
+- On a [sofa](docs/sitting.md), `arms` takes `pockets`, `hooked`, `behind_head` and `propped`, `legs` takes `knee_over_knee`, and the back is rounder.
+
 Walking and movement:
 
 - [Walk with a load](docs/carrying.md): a backpack, a bag on one shoulder or across the chest, a case or tote in one hand or in both and a box before the body each change the steps, the turn and tilt of the pelvis, the lean of the trunk, the shoulders and the swing of the arms, after published measurements. Hands close round handles and straps, and cases hang plumb and clear of the legs (`carriedLoad`, `planCarrying`, `createCarriedThing`). On stairs the elbow lifts the case over the treads, and people who [pass and queue](docs/meeting.md) walk under the bags they wear (`loads`).
@@ -20,6 +26,10 @@ Hands and motion:
 
 - The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
 - Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
+
+Changes to existing calls:
+
+- `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
 
 ## 0.3.4 (31 December 2026)
 

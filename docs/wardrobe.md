@@ -58,7 +58,7 @@ const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // o
 | `cardigan`, `hoodie`, `track_top` | The same. Open, they take the `outerwear` slot, so that the top beneath keeps its own |
 | `peacoat` | `true` or `false` |
 
-An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. The top below lies flat where the coat covers it. The fronts follow the body's motion after assembly.
+An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. Two hands can [do it up](habits.md). The top below lies flat where the coat covers it. The fronts follow the body's motion after assembly.
 
 ### Dressing for a seated pose
 
