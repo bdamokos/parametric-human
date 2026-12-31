@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
@@ -94,6 +94,34 @@ for (const [name, base] of bases) for (const [outfit, wardrobe] of Object.entrie
         for (const i of ids) for (const j of [ids[0], far]) assert.ok(Math.abs(apart(p, i, j) - apart(cut, i, j)) < .05 * size + 5e-4, `${label}: a button of ${(1000 * size).toFixed(1)} mm gives way by ${(1000 * (apart(p, i, j) - apart(cut, i, j))).toFixed(1)} mm`);
       }
     }
+  });
+
+  // A button took its height from the mean of the cloth round it. In the crease of a lap that
+  // is lower than the cloth beside it, and only the anchor on the lowest buttons showed.
+  if (outfit.startsWith('peacoat')) test(`${name} ${outfit}: the buttons lie on the cloth of a lap`, async () => {
+    const figure = await dressed(), buttons = pieces(figure).filter(({ rigid }) => rigid), sewn = new Set(buttons.map(({ mesh }) => mesh)), ray = new Ray(), hit = new Vector3();
+    const own = new Map([...sewn].map(mesh => [mesh, new Set(buttons.filter(button => button.mesh === mesh).flatMap(({ ids }) => ids))]));
+    // Three stitches of the rim tell how a button lies.
+    for (const button of buttons) {
+      const { ids, cut } = button, far = i => ids.reduce((best, j) => apart(cut, i, j) > apart(cut, i, best) ? j : best, ids[0]), a = far(ids[0]), b = far(a);
+      button.rim = [a, b, ids.reduce((best, i) => Math.min(apart(cut, a, i), apart(cut, b, i)) > Math.min(apart(cut, a, best), apart(cut, b, best)) ? i : best, ids[0])];
+    }
+    const look = now => {
+      const faces = [...sewn].flatMap(mesh => { const p = now.get(mesh), { array } = mesh.geometry.index, list = []; for (let k = 0; k < array.length; k += 3) { const ids = [array[k], array[k + 1], array[k + 2]]; if (!ids.some(i => own.get(mesh).has(i))) list.push(ids.map(i => new Vector3().fromArray(p, 3 * i))); } return list; });
+      return buttons.map(({ mesh, ids, rim, cut }) => {
+        const p = now.get(mesh), at = i => new Vector3().fromArray(p, 3 * i), side = q => { const [a, b, c] = rim.map(i => new Vector3().fromArray(q, 3 * i)); return b.sub(a).cross(c.sub(a)).normalize(); };
+        const out = side(p).multiplyScalar(Math.sign(side(cut).z)), middle = at(rim[0]).add(at(rim[1])).multiplyScalar(.5), near = faces.filter(face => face.some(v => v.distanceTo(middle) < .06));
+        const cloth = (from, way, most) => { ray.set(from, way); return near.reduce((least, face) => ray.intersectTriangle(...face, false, hit) ? Math.min(least, hit.distanceTo(from)) : least, most); };
+        const down = out.clone().negate();
+        return { over: ids.filter(i => cloth(at(i), out, .006) < .006).length / ids.length, under: Math.min(...ids.map(i => cloth(at(i), down, .04))) };
+      });
+    };
+    const pattern = look(new Map([...sewn].map(mesh => [mesh, rest(figure).get(mesh)])));
+    figure.setPose(poses.seated);
+    look(new Map([...sewn].map(mesh => [mesh, posed(mesh)]))).forEach(({ over, under }, n) => {
+      assert.ok(over < pattern[n].over + .35, `cloth lies over ${(100 * over).toFixed()} % of button ${n}, and over ${(100 * pattern[n].over).toFixed()} % in the pattern`);
+      assert.ok(under < pattern[n].under + .003, `button ${n} floats ${(1000 * under).toFixed(1)} mm over the cloth, and ${(1000 * pattern[n].under).toFixed(1)} mm in the pattern`);
+    });
   });
 
   // The front that carries on under the other has no coat beneath its buttons. They took
