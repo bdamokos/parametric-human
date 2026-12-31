@@ -170,6 +170,7 @@ function walk(seconds) {
 - `walker` says what the person can do: `{ age: 80 }`, a comfortable speed, leg strength, stiff joints, caution or one weaker side. See [the walker](walking.md#the-walker).
 - `mood` walks tired, hurried, cold, relaxed, confident or sad, or a mix of them. See [moods](walking.md#moods).
 - `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
+- `stairs: 'step-to'` brings [both feet on to every step](walking.md#both-feet-on-every-step), up and down, with the same foot always first.
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement). A number from 0 for a child to 1 for an adult gives the walk of a teenager.
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a turn on the spot. In any turn the foot on that side opens first and the other one follows round it, twice beyond 90°, so the toes turn in towards each other by about 10° at most.

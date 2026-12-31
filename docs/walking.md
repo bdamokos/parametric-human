@@ -112,6 +112,21 @@ A stop or a start where the shoes do not fit, such as the middle of a tread, mov
 - **Slippery ground** asks for shorter steps, a flatter foot at landing and more time on both feet, only where the slippery part lies.
 - **Soft ground** gives way under the weight and stays down. `footprintsAt(route, seconds)` lists the prints made so far. `pressFootprints(route, seconds, rest, out)` presses them into the vertices of a ground mesh.
 
+### Both feet on every step
+
+Small children, older people, somebody with a sore knee and whoever carries a lot bring both feet on to a step before they take the next one. Ask for it with `stairs: 'step-to'`:
+
+```js
+const careful = planFootsteps({
+  skeleton: human.skeleton,
+  targetPos: { x: 0, z: 4 },
+  ground: groundStairs({ rise: .17, run: .29, count: 5, start: 1 }),
+  stairs: { pattern: 'step-to', lead: 'left' },
+});
+```
+
+One foot takes every edge, up and down, and the other comes to stand beside it. `lead` names that foot. Left out, it is the stronger one going up and the weaker one going down for a walker with a `weaker` leg, and the right one for everybody else. Each step takes longer than in an ordinary climb, with a moment of rest on both feet. Steps lower than 6 cm and slopes are walked as usual. It goes with every `walker`, `mood`, [load](carrying.md) and `profile`, and a [hand on the rail](#a-hand-on-the-rail) moves on while both feet stand.
+
 ## The walker
 
 `walker` says what a person can do. Give any of these, and `age` fills in the rest with a typical value.
@@ -125,7 +140,7 @@ A stop or a start where the shoes do not fit, such as the middle of a tread, mov
 | `ankle` | degrees | 42 | Furthest the shin leans forward over a flat foot, knee bent |
 | `knee` | degrees | 110 | Furthest the knee bends under load in comfort |
 | `balance` | 0 to 1 | 1 | 1 is steady. Less gives shorter, flatter steps with more time on both feet. |
-| `weaker` | – | none | `{ side, strength, ankle, knee }`. Here `strength` is a share of the other leg, from 0 to 1. The figure limps, and takes stairs with both feet on each tread, slowly, when one leg needs it. |
+| `weaker` | – | none | `{ side, strength, ankle, knee }`. Here `strength` is a share of the other leg, from 0 to 1. The figure limps, and takes stairs with [both feet on each step](#both-feet-on-every-step), slowly, when one leg needs it. |
 | `spread`, `seed` | – | 0, the seed of the walk | `spread: 1` draws a person from the range found at that age. The same seed gives the same person. |
 
 `typicalWalker(options)` returns the completed record, which is also on `route.walker`. A sporty 80-year-old is `{ age: 80, speed: 1.35, strength: 1.6 }`.
@@ -180,11 +195,11 @@ function holdRail(seconds) {
 
 Up a stair the hand comes to the rail close to the body, glides on with it and closes. It holds while the body climbs past, then lifts about 3 cm and takes the next hold in 0.4 to 0.6 s, with the elbow well bent. Down a stair and on the level a loose hand runs along the rail a little ahead of the body. As a foot lets the body down the hand slows and closes, harder for someone who needs the rail, and loosens again. No two holds are quite alike.
 
-During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
+During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance, or who brings both feet on to every step, moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
 
 - `rail` chooses **when** to use the rail. Omit it or give `'hold'` to take the rail wherever it is in reach. Use `'off'` to leave the arm free.
 - `rail: { from: 3, to: 6 }` asks for contact from the third through the sixth tread. Count risers over 6 cm beside **this rail**, starting at 1 in walking order. Count along the sloping parts in the direction the rail rises or falls with the walker. For a level rail, count along its whole length. Continue across flights served by the same rail. A kerb before the rail and a foot joining the other on a tread add nothing. Both bounds are inclusive. Omit `from` to take the rail at the start or `to` to keep it to the end. The reach starts before the first selected tread and the arm swings free after release.
-- `rail: 'auto'` lets the walker choose. Only this setting samples a choice. For a person from `samplePeople`, pass `walker: person.walker` to `planFootsteps` and `rail: 'auto', seed: person.id` to `planHandrail`. Older walkers and people going down reach for support more often. A long climb can prompt a late pickup, and a steady walker may let go partway. These are animation choices. With a weaker leg, strength below 1.1, balance below 0.7 or age 75 or more going down, the walker asks for support throughout. On a route without risers, `'auto'` asks for the whole rail.
+- `rail: 'auto'` lets the walker choose. Only this setting samples a choice. For a person from `samplePeople`, pass `walker: person.walker` to `planFootsteps` and `rail: 'auto', seed: person.id` to `planHandrail`. Older walkers and people going down reach for support more often. A long climb can prompt a late pickup, and a steady walker may let go partway. These are animation choices. With a weaker leg, strength below 1.1, balance below 0.7, age 75 or more going down or `stairs: 'step-to'`, the walker asks for support throughout. On a route without risers, `'auto'` asks for the whole rail.
 - `grip` chooses **how** the hand travels while in contact. Use `'hold'` for successive fixed grips or `'slide'` for one moving grip. By default the hand holds uphill and slides elsewhere. It also slides uphill for part of a flight or when `'auto'` calls for continuous support. An explicit `grip` takes precedence over that default.
 - `seed` varies the holds. `variability` runs from 0 to 3 and controls variation within the chosen span.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
