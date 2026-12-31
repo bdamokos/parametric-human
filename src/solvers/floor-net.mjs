@@ -598,7 +598,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
     }
   }
   // Moves `point` the way of x, y, z as far as it is still in a leg as that is drawn,
-  // and what is left a little in there straight out.
+  // and what is left a little in there straight out, but not through the floor.
   function slipOut(x, y, z) {
     let met = deepest(legs);
     if (!met) return false;
@@ -610,7 +610,14 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
     }
     const by = met ? 1 - ease(met.depth, ...TOUCH) : 0;
     for (let pass = 0; by && met && pass < 3; pass++, met = deepest(legs)) { point[0] += by * met.depth * met.x; point[1] += by * met.depth * met.y; point[2] += by * met.depth * met.z; }
+    point[1] = onFloor(point[1]);
     return true;
+  }
+
+  // What would hang below the floor lies on it, pressed thin in the order in which it hung.
+  function onFloor(y) {
+    const deep = floorY + .0045 - y;
+    return deep > 0 ? floorY + .0045 - .0035 * deep / (deep + .0035) : y;
   }
 
   const cloths = {
@@ -883,7 +890,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       place.fromArray(N, 3 * id).transformDirection(blend).transformDirection(back).toArray(N, 3 * id);
     }
     lift(rider);
-    const bones = palette.map(m => m.elements), low = floorY + .0045;
+    const bones = palette.map(m => m.elements);
     for (let n = 0; n < count; n++) {
       const part = own[n];
       if (!part) continue;
@@ -904,7 +911,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
         outside(hand.legs, .5 * ROOM);
         [x, y, z] = point;
       }
-      if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
+      y = onFloor(y);
       let m0 = 0, m1 = 0, m2 = 0, m4 = 0, m5 = 0, m6 = 0, m8 = 0, m9 = 0, ma = 0, mc = 0, md = 0, me = 0;
       const id = ids[n];
       for (let k = 4 * id; k < 4 * id + 4; k++) {

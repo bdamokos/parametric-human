@@ -198,11 +198,15 @@ export function pair(body, simple) {
     // Both adult bases have traces of the opposite ball joint on some
     // toes. Remove them here, before skinBlender normalises the mixture.
     const { skinWeight, skinIndex, position } = attributes;
+    // The heel of a foot gives a little with the shin. A sole is stiff and does not.
+    let ground = Infinity;
+    for (let i = 0; i < position.count; i++) ground = Math.min(ground, position.getY(i));
     for (let i = 0; i < position.count; i++) {
-      const opposite = position.getX(i) > 0 ? '_r' : '_l';
+      const opposite = position.getX(i) > 0 ? '_r' : '_l', shin = smoothstep(position.getY(i) - ground, .015, .045);
       for (let j = 0; j < 4; j++) {
         const joint = body.skeleton.bones[skinIndex.getComponent(i, j)];
         if (joint.name.endsWith(opposite)) skinWeight.setComponent(i, j, 0);
+        else if (shin < 1 && joint.name.startsWith('calf')) skinWeight.setComponent(i, j, shin * skinWeight.getComponent(i, j));
       }
     }
     footwearResponse.stiffen?.(attributes, body.skeleton);

@@ -47,6 +47,8 @@ export function skirtOnset(raise, other) {
 // Clothes that fold over a lap in a way of their own, by mesh: their pattern for
 // a raise and a flex in degrees, given the blend of every joint.
 export const lapShapes = new WeakMap();
+// The skin of bent legs as it is now, by mesh: its cut with the flesh of the knees.
+export const fleshCuts = new WeakMap();
 const inSkirt = one => one > 3 ? seatedExtras.across : seatedExtras.crossed, inTrousers = one => one > 3 ? seatedExtras.across : seatedExtras.padded;
 // The knees of a sitter are a little apart.
 export const apart = 5;

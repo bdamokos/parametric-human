@@ -81,7 +81,8 @@ function fitSkin(cloth, { mesh: body, stitches }, patches) {
 
 // Tight bends can bring the two rear panels together even after the initial
 // ease. Relax along the bend plane without widening the knee from the side.
-function relaxFold(mesh, points, across, share, scale, into, write) {
+// Finer knit takes more passes to even out as far.
+function relaxFold(mesh, { points, passes }, across, share, scale, into, write) {
   const posed = new Map();
   const world = i => {
     if (!posed.has(i)) posed.set(i, mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
@@ -92,7 +93,7 @@ function relaxFold(mesh, points, across, share, scale, into, write) {
     for (const i of point.neighbours) world(i);
   }
   const delta = new Vector3();
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     for (const { i, eased, neighbours, next } of points) {
       delta.set(0, 0, 0);
       for (const j of neighbours) delta.add(posed.get(j));
@@ -110,7 +111,7 @@ function relaxFold(mesh, points, across, share, scale, into, write) {
  * frame, with the original height controlling the order of the stitches. */
 export function kneeFold(mesh, legs, skin) {
   const { position, uv } = mesh.geometry.attributes, { skeleton } = mesh;
-  const { array: faces } = mesh.geometry.index;
+  const { array: faces } = mesh.geometry.index, between = new Vector3(), other = new Vector3();
   const patches = legs.map(({ knee, hip, suffix }, side) => {
     const span = hip.distanceTo(knee) * .17;
     const points = [];
@@ -127,8 +128,14 @@ export function kneeFold(mesh, legs, skin) {
       near.get(b)?.add(a).add(c);
       near.get(c)?.add(a).add(b);
     }
+    let edges = 0, length = 0;
+    for (const { i, neighbours } of points) for (const j of neighbours) {
+      edges++;
+      length += between.fromBufferAttribute(position, i).distanceToSquared(other.fromBufferAttribute(position, j));
+    }
+    const passes = clamp(Math.round(4 * edges * (span / 3) ** 2 / length), 4, 24);
     const bones = ['thigh_', 'calf_', 'foot_'].map(prefix => skeleton.bones.find(bone => bone.name === prefix + suffix));
-    return { points: points.filter(({ neighbours }) => neighbours.size), bones };
+    return { points: points.filter(({ neighbours }) => neighbours.size), bones, passes };
   }).filter(({ points }) => points.length);
   const hip = new Vector3(), joint = new Vector3(), foot = new Vector3();
   const up = new Vector3(), down = new Vector3(), crease = new Vector3(), axis = new Vector3(), across = new Vector3(), target = new Vector3();
@@ -148,7 +155,8 @@ export function kneeFold(mesh, legs, skin) {
       const world = mesh.matrixWorld;
       toMesh.copy(world).invert();
       const scale = world.getMaxScaleOnAxis();
-      for (const { bones, points } of patches) {
+      for (const patch of patches) {
+        const { bones, points } = patch;
         hip.setFromMatrixPosition(bones[0].matrixWorld);
         joint.setFromMatrixPosition(bones[1].matrixWorld);
         foot.setFromMatrixPosition(bones[2].matrixWorld);
@@ -175,7 +183,7 @@ export function kneeFold(mesh, legs, skin) {
           point.clearance = scale * (.00038 + .0007 * relax);
           lifted.push(point);
         }
-        if (relax) relaxFold(mesh, points, across.crossVectors(axis, crease), relax, scale, toMesh, write);
+        if (relax) relaxFold(mesh, patch, across.crossVectors(axis, crease), relax, scale, toMesh, write);
       }
       covered?.apply(lifted);
       return lifted.length > 0;

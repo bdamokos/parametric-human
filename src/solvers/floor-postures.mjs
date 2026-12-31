@@ -176,7 +176,7 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
   // On one knee: where it is on the floor, and which way it faces.
   // From a seat the front foot lands nearer and further out, under its knee.
   let knee = [-.105, 0], turn = 0, kneel;
-  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .37 };
+  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .376 };
   const pushes = support !== 'none', reaches = support === 'floor';
   const hands = { near: pushes ? { kind: 'thigh', along: .8 } : { kind: 'hang' }, far: { kind: 'hang' } };
   if (from !== 'one_knee') {
