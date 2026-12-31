@@ -6,7 +6,7 @@ import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
 import { blendInto, layerContact, paletteOf } from './layers.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
-import { figureStays } from './stays.mjs';
+import { stiffening } from './stays.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -180,7 +180,7 @@ export function registerMotion(figure, clothes) {
   // once the arms have come to rest on it.
   // Last, a sleeve gives way under the other hand.
   // Flaps, bands and zips take on the broad shape of what the folds have left.
-  const joints = paletteOf(figure), stays = figureStays(figure, layers.cut, { read() { joints.read(); return joints.bones; }, blend: blendInto });
+  const joints = paletteOf(figure), stays = stiffening.figureStays?.(figure, layers.cut, { read() { joints.read(); return joints.bones; }, blend: blendInto });
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
   const drape = (level, arms) => finish(draping(level, arms));
   function* draping(level, arms = true) {
@@ -210,7 +210,7 @@ export function registerMotion(figure, clothes) {
       yield* hook.sleeves.hang(level) ?? [];
       yield;
     }
-    stays.hang(level);
+    stays?.hang(level);
     held.hang(level);
     trunk.note();
     arms.note();
@@ -222,7 +222,7 @@ export function registerMotion(figure, clothes) {
     if (own) own.still = false;
     for (const level of sleeved) {
       held.release(level);
-      stays.release(level);
+      stays?.release(level);
       for (const hook of clothes) hook.sleeves?.release(level);
     }
     sleeved.clear();
@@ -468,7 +468,7 @@ export function registerMotion(figure, clothes) {
     // Keep the clothes and the skin as they were cut. A first pose may bend both.
     prepare() {
       layers.prepare();
-      stays.prepare();
+      stays?.prepare();
     },
     // A pose of a figure in the making, which `laying` takes up in short steps:
     // over and over from where it stands, until every fold of it is solved.
