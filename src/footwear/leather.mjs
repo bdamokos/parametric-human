@@ -74,7 +74,7 @@ export function* loafer(ctx, colors) {
   // the opening. It lies straight across the shoe, down into both welts.
   const saddle = (u, t) => {
     const a = 1.567 * (2 * u - 1);
-    return [Math.sin(a) * (1.08 + .24 * t), Math.cos(a) ** .8 * (5.88 + 1.4 * t)];
+    return [Math.sin(a) * (1.08 + .24 * t), Math.cos(a) ** .8 * (6.03 + 1.4 * t)];
   };
   panel((u, t) => saddle(.41 + .18 * u, .27 + .46 * t), 12, 4, shade, .00375);
   for (const s of mirrored) {
