@@ -103,6 +103,21 @@ for (const family of families) {
     }
   });
 
+  // The way between two shapes was free, but letters that lay their fingers on a palm
+  // bend them a little more: a thumb then went 4 mm through the finger beside it.
+  test(`the ${family} moves no finger through another between letters on the other hand`, { skip }, async () => {
+    const { human, signer } = await open(family, bsl), skin = handSkin(human.skeleton, 'right');
+    for (const word of ['EV', 'LM', 'CR', 'AZ']) {
+      const plan = signer.spell(word, { mouth: false }), [from, to] = plan.stations, deep = t => overlap(skin, plan.pose(t).hands.hand_r.digits).digits;
+      const held = Math.max(deep(from.end), deep(to.start));
+      for (let k = 1; k < 60; k++) {
+        const now = deep(from.end + (to.start - from.end) * k / 60);
+        assert.ok(now < held + .001, `fingers are ${mm(now)} in each other between ${word[0]} and ${word[1]}, ${mm(held)} in the letters`);
+      }
+    }
+    human.dispose();
+  });
+
   // The thumb came last to an E, met fingers that were closed already, and the hand
   // opened for it: a K took twice as long to become an E as its fingers need.
   test(`the ${family} goes from K to E without opening the hand`, { skip }, async () => {

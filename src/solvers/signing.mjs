@@ -5,7 +5,7 @@
 // function of time.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { nearestHand } from '../shared/hand-library.mjs';
-import { handSkin, poseSkin } from '../shared/hand-contact.mjs';
+import { handSkin, overlap, poseSkin } from '../shared/hand-contact.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { finish as finished } from '../shared/pose-grid.mjs';
@@ -80,7 +80,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
   expectOptions(others, ['dominant', 'touch'], 'option');
   if (!(dominant in words)) throw new RangeError('Expected left or right as the dominant hand');
   const { skeleton } = figure, hands = { strong: dominant, weak: words[dominant] }, bone = { strong: 'hand_' + dominant[0], weak: 'hand_' + words[dominant][0] };
-  const shapes = new Map(), known = new Map(), ways = new Map(), detours = new Map();
+  const shapes = new Map(), known = new Map(), ways = new Map(), apart = new WeakMap(), detours = new Map();
 
   function shapeOf(role, name) {
     const key = role + ' ' + (typeof name === 'string' ? name : JSON.stringify(name));
@@ -191,10 +191,25 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     if (!ways.has(key)) ways.set(key, planHandTransition(skeleton, hands[role], a.shape, b.shape, { brief: true }));
     return ways.get(key);
   }
+  // Letters touch, and that moves their fingers a little from the bare shapes. Where
+  // this brings two fingers into each other on the way, the letters get a way of their own.
   function fingers(role, a, b) {
     if (a.shape === b.shape) return u => mix(a.spec.digits, b.spec.digits, jerk(u));
-    const way = wayOf(role, a, b), from = way.at(0), to = way.at(1), last = b.spec?.digits ?? to;
-    return u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (last[i] - to[i])); };
+    const between = way => {
+      const from = way.at(0), to = way.at(1), last = b.spec?.digits ?? to;
+      return u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (last[i] - to[i])); };
+    };
+    if (!apart.has(a)) apart.set(a, new Map());
+    const found = apart.get(a);
+    if (!found.has(b)) {
+      const skin = handSkin(skeleton, hands[role]), depth = values => overlap(skin, values).digits;
+      let at = between(wayOf(role, a, b));
+      const most = max(depth(at(0)), depth(at(1))) + .0008;
+      if (Array.from({ length: 31 }, (_, i) => at((i + 1) / 32)).some(values => depth(values) > most))
+        at = between(planHandTransition(skeleton, hands[role], { ...a.shape, values: a.spec.digits }, { ...b.shape, values: Float64Array.from(at(1)) }, { brief: true }));
+      found.set(b, at);
+    }
+    return found.get(b);
   }
 
   // Where a station lies in a frame that two stations share.
