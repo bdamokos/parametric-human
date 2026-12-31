@@ -98,6 +98,7 @@ arm-clearance
 bare-feet
 body-envelope
 body-zones
+carried-things
 cloth
 cloth-shading
 door-geometry
