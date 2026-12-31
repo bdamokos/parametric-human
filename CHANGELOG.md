@@ -8,16 +8,35 @@ Everyday life:
 - Thumbs hook in the waistband or the front pockets, as the standing rest `hooked` and as `thumb: 'hook'` in [`pockets`](docs/solvers.md).
 - On a [sofa](docs/sitting.md), `arms` takes `pockets`, `hooked`, `behind_head` and `propped`, `legs` takes `knee_over_knee`, and the back is rounder.
 - [Ride a bicycle](docs/activities.md#ride-through-a-bend-and-stop) out of the saddle, through a bend with the arm out before it, and to a stop with one foot down, and set off again (`planBikeRide`). The handlebar and front wheel of `createBicycle` turn.
+- [Get on and off a bicycle](docs/activities.md#get-on-and-off-a-bicycle) (`planBikeMount`): the leg swings over the rear wheel, or steps through a low frame (`stepThrough: true` for the ride and `createBicycle`).
+- [Push a bicycle](docs/activities.md#push-a-bicycle) on foot, straight on, round a bend and to a stand (`planBikeWalk`). Walk, getting on, ride, getting off and walk join in the same poses.
 - A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
+- A hand on the belly of somebody who [lies on the back](docs/lying.md) rests on the clothes, and its fingers do not sink into them.
+- The straps of a backpack go round the arms, not through them, while somebody [puts it on](docs/habits.md).
+- Adults [tap a card, phone or watch on a ticket gate](docs/gates-and-screens.md) while they walk through, without a break in their stride, and [tap and swipe on the touchscreen](docs/gates-and-screens.md#touchscreens) of a ticket or cash machine, standing or from a wheelchair (`createGateTap`, `createScreenTouch`).
+- [A dog that lunges](docs/activities.md#a-dog-that-lunges) pulls the arm straight and the shoulder with it. The person catches the pull with a step, looks at the dog and leans back (`createLeashWalk`).
+- [A case on two wheels](docs/luggage.md) follows the hand, rocks on rough ground and swings its grip against the arm (`createCasePull`).
+- [Heavy doors](docs/doors.md#heavy-doors) by the mass of the leaf and the size of the closer: the hand pushes down and forwards or pulls up and back, and the body leans into a push and hangs back from a pull on staggered feet (`planDoorForce`).
+- Hands come to a [door](docs/doors.md) and leave it without fingers in the leaf.
+- [A shopping trolley](docs/pushing.md#a-shopping-trolley) to push, with groceries (`createShoppingTrolley`), and [the stoop of tired people](docs/activities.md#tired-or-with-a-straight-back) who lift a box, with the load on the lower back (`planBoxLift`: `fatigue`).
 
 Walking and movement:
 
 - [Walk with a load](docs/carrying.md): a backpack, a bag on one shoulder or across the chest, a case or tote in one hand or in both and a box before the body each change the steps, the turn and tilt of the pelvis, the lean of the trunk, the shoulders and the swing of the arms, after published measurements. Hands close round handles and straps, and cases hang plumb and clear of the legs (`carriedLoad`, `planCarrying`, `createCarriedThing`). On stairs the elbow lifts the case over the treads, and people who [pass and queue](docs/meeting.md) walk under the bags they wear (`loads`).
 - [Raised heels](docs/walking.md#raised-heels) shorten and flatten the steps and bend the knees that land on them, by the height of the shoes that are on (`heels`).
 - A baby sits [astride a hip](docs/babies.md#in-the-arms) or in a [carrier on the back](docs/babies.md#in-a-carrier), and adults lean and step as people do with a child on the hip, on the chest or on the back (`style: 'hip'`, `place: 'back'`, `carriedLoad`).
+- People who walk, run or stand [catch a trip, a slip or a shove](docs/recovery.md) from any side, on stairs, slopes and kerbs and with a load (`planBalanceRecovery`). One search finds where the next feet land, and hands go to a wall, a table or a rail close by (`obstacles`).
+- What nobody could catch is told as a fall, with its place and speed (`error.fall`), and `planFall` shows it: the knees give, the hands go to the floor, the head turns aside, and the body comes down and lies still (`parametric-human/solvers/fall`). Who is thrown down in a vehicle is told that such falls are not covered.
+- Somebody who has fallen or lies on the floor [gets up](docs/get-up.md): over a side, on the hands and knees, one foot ahead, a hand on that knee and to a stand, away from walls, at the pace of their age, and walks on from there (`planGetUp`, `evaluateGetUp`, `parametric-human/solvers/get-up`).
+- Crouching, stooping and kneeling with a pregnancy: the feet stand wider, the knees go beside the belly and the trunk bends less. Before, both thighs went through the belly.
+- A pregnant walker sways further from side to side, as measured, and no longer swings the legs further than without a pregnancy.
+- The steps with which a standing passenger catches a hard brake are planned in less than half the time.
 
 Clothes and accessories:
 
+- [A sari, a kimono, an abaya, a kilt and a cape for wheelchair users](docs/world-dress.md) for adults, each to load on its own. Wide sleeves, the end of the sari and the cape hang loose and lie over the arms and the lap in every pose. The `turban` can be tied as a `dumalla`, `patiala` or `safa`, and the `easy_jacket` can close with magnets.
+- Leggings and tights reach up behind the hem of a top. A strip of bare skin showed below `basic_top` and `long_sleeve`.
+- The lower part of a `kurta` hangs out below a closed coat, a blazer or a peacoat for example.
 - With `enableWardrobeStyling`, pocket flaps, button bands, zips and the front edges of open coats [keep their shape](docs/styling.md#flaps-bands-and-zips) over the folds of a bent waist or a lap.
 - The two bands of a cardigan meet, the zip of a jacket runs in one line from chest to hem, and the collar of a lab coat stays on the neck of somebody who leans.
 - Scarves, pins, glasses chains and splints lie on a lab coat, and it soaks in the rain.
@@ -25,23 +44,46 @@ Clothes and accessories:
 - Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
 - Hoodies, sweaters, jackets and coats fold deep in the crook of a bent elbow and go round its point in a wide curve. Padded jackets slope smoothly from the shoulder into the sleeve.
 - A backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it.
-- After a call of `enableFootwearResponse`, closed shoes bend as a whole over the ball of the foot, in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full.
+- Closed shoes, all but the evening pump, [bend over the ball of the foot](docs/wardrobe.md#fit-and-movement), in a step and on somebody who kneels or squats on the toes: the sole rolls off the floor in an arc and the vamp stays full. So they do on the full figures of a crowd, in exported clips and where your own code only turns the joints. `enableFootwearResponse` adds creases and foam.
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
+- Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
+- Tights and leggings keep the skin covered at the waistband of somebody who sits, behind the knee after they get up, and under a skirt on one knee or on the floor.
+- The elastic edges of stockings and leggings run straight across the leg, all round, also on a low seat, in a squat and on one knee.
+- A tunic keeps loose trousers in at the hip that crossed legs raise.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
+- A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
+- The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
+- A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders and round the nape without a kink, and its sleeves stay joined to its body when the arms go up.
+- The tails of an open coat part at the vent on somebody who sits or kneels on the floor, and fall flat instead of standing up in points.
+- The strap of a badge lies hidden under the collar of a lab coat, a ribbon collar lies on the neck instead of standing off it, and the strap of a backpack hangs straight at the hand that holds it.
+- A bag at the hip, large or small, hangs behind it during a walk, clear of the swinging hands, and goes there and back without a jump.
+- The ends of a scarf swing on the full figure that takes the place of a double in a [crowd](docs/crowd.md#walk-up-to-somebody).
+- Under an open coat the shirt reaches up to the edges of the fronts when seen from the side. A dark strip of lining showed there.
+- The hem of a top stays beneath a pregnant belly in a crouch or a kneel. Before, it came out through the front, inside out.
 
 Skin, faces and bodies:
 
 - Somebody who [kneels or squats on the toes](docs/floor-postures.md) has them flat on the floor.
 - Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
-- Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
+- Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. It falls smoothly over the rim of a hood, a scarf and the straps of a bag, without hair physics as well. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
+
+Hands and motion:
+
+- The thumb turns about the [two axes of its saddle joint](docs/hands.md#the-saddle-joint), from measured anatomy, so that its pad faces the finger in a pinch and no step is left over the wrist.
+- Finger-spelling: fingertips meet at every point of a British B, D and Z, little fingers hook for an S, and the fingers of a W take turns. German K and T and French F, K and T show the reader both fingers and where they cross. A French K becomes an E in half the time ([letters for signers to check](docs/signing.md#letters-for-signers-to-check)).
 
 Changes to existing calls:
 
+- `planStanding` folds the arms and clasps the hands with the left one on top about as often as with the right, so the same seed can give the other one.
+- `restlessness` also sets how often people in a [queue](docs/meeting.md) shift their hips. The default stays the same.
 - `planLounging` gives other angles than before for the same seed, and refuses `belly` with `knee_over_knee`.
 - Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
 - With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
+- A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
+- `planBoxLift` with the same arguments walks and leans differently: the weight of the box now changes the walk, as in `planCarrying`.
+- `planFootsteps` for a figure in high heels, such as pumps, is 6 to 7 % slower by default. `heels: 0` keeps the old pace.
 
 ## 0.3.4 (31 December 2026)
 

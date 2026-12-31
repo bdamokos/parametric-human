@@ -19,8 +19,11 @@ import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { evaluateBikeRide, planBikeRide } from 'parametric-human/solvers/bike-ride';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { evaluateFall, planFall, sampleFall } from 'parametric-human/solvers/fall';
+import { evaluateGetUp, planGetUp, sampleGetUp } from 'parametric-human/solvers/get-up';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
@@ -78,6 +81,35 @@ test('a trip, a slip, a shove and a wait go without jumps', () => {
     // A foot that catches the balance and an arm thrown out are quicker than in a walk.
     smooth(name, posed(t => evaluateBalanceRecovery(skeleton, plan, t)), { from, to, step: 1 / 30, fastest: 8 });
     smooth(name, t => { const { clock, alarm, away, turn } = sampleBalanceRecovery(plan, t); return { clock, alarm, away: [away.x, away.z], turn: [turn.x, turn.z] }; }, { from, to, fastest: { away: 2, clock: 2.5 } });
+  }
+});
+
+// From one foot on the road or already in the saddle, out of it, through a bend, braked to
+// a stop on either foot, off again and to the last stop. The figure is seen from the bicycle.
+test('a bicycle ride starts, corners, brakes and stops without jumps', () => {
+  for (const [name, options] of Object.entries({
+    'from one foot': { duration: 24, standing: [{ time: 6, seconds: 1.5 }], turns: [{ time: 10, seconds: 2, radius: 7 }], stops: [{ time: 0, seconds: 2 }, { time: 17, seconds: 2.4, side: 'right' }] },
+    'in the saddle': { duration: 15, yaw: .6, turns: [{ time: 4, seconds: 2, radius: -7, signal: true }], stops: [{ time: 13 }] },
+  })) {
+    const plan = planBikeRide({ skeleton, ...options });
+    let frame;
+    const read = posed(t => { frame = evaluateBikeRide(skeleton, plan, t); });
+    smooth('ride ' + name, t => {
+      const seen = Object.entries(read(t)).map(([key, p]) => [key, key.endsWith('turn') ? p : p.sub(frame.origin)]), { origin, orientation, speed, angle, wheelAngle, steer, brake } = frame;
+      return { ...Object.fromEntries(seen), origin: origin.clone(), orientation: orientation.toArray(), speed, angle, wheelAngle, steer, brake };
+    }, { to: plan.duration, step: 1 / 30, fastest: { ...Object.fromEntries(joints.map(name => [name, 3])), origin: 4.5, orientation: 1, speed: 3, angle: 9, wheelAngle: 14, steer: 1.5, brake: 8 } });
+  }
+});
+
+test('a fall and the way up from the floor go without jumps', () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, seed: 3 });
+  for (const force of [{ x: 0, z: 700 }, { x: 60, z: -900 }]) {
+    let told; try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.4, force }] }); } catch (error) { told = error.fall; }
+    const fall = planFall({ skeleton, fall: told }), up = planGetUp({ skeleton, from: fall }), name = JSON.stringify(force);
+    // Limbs that hit the floor stop hard.
+    smooth('a fall ' + name, posed(t => evaluateFall(skeleton, fall, t)), { from: fall.from - .3, to: fall.duration, step: 1 / 30, fastest: 12 });
+    smooth('up ' + name, posed(t => evaluateGetUp(skeleton, up, t)), { from: fall.duration - .3, to: up.duration, step: 1 / 30, fastest: 5 });
+    assert.equal(sampleFall(fall, 0).time, 0); assert.equal(sampleGetUp(up, up.duration).phase, 'stands');
   }
 });
 
@@ -524,6 +556,8 @@ test('every export is checked for continuity or has a reason not to be', async (
     'goes on from the frame before, with tests of its own': 'coupleBreathPhase createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion createTriplePoleFilter solveChestMotion stepBloodFlow stepBreathing stepExactSpring stepExactSpringQuat stepExactSpringVec3 stepTriplePole',
     'models breath recovery, with continuity checked in breathing.test.mjs': 'planRecovery sampleRecovery',
     'moves a built figure, bed-transfer.test.mjs, habits.test.mjs and sitting-varieties.test.mjs check it': 'planBedTransfer planDeskWork planHabit planLounging',
+    'needs hands with skin, pull-and-push.test.mjs checks it': 'createCasePull createLeashWalk createShoppingTrolley evaluateDoorForce planDoorForce sampleDoorForce',
+    'moves a built figure at a machine, gate.test.mjs and terminal.test.mjs check it': 'createGateProps createGateTap createScreenTouch createTerminalProps',
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createDockingSolver createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveDocking solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
     'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
@@ -534,7 +568,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clampSwingTwist clavicleDelta composeSiteFrame compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs minJerk minJerkDerivative minJerkSecondDerivative motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor readSiteFrame relativeSiteError saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle swingTwistDecompose typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `createDoor readDoor babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createDesk createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
+      extractWornColliders readObstacles groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

@@ -191,13 +191,14 @@ function sharedFeet(a, b) {
 
 function walkSequence(human, walks) {
   const { skeleton } = human, { bones } = skeleton, seam = .28;
-  if (!walks.length || walks.some(plan => !(plan.duration >= 0) || !Number.isFinite(plan.duration)))
+  walks = walks.map(entry => entry?.plan ? { rest: 0, ...entry } : { plan: entry, rest: 0 });
+  if (!walks.length || walks.some(({ plan, rest }) => !(plan?.duration >= 0) || !Number.isFinite(plan.duration) || !(rest >= 0) || !Number.isFinite(rest)))
     throw new TypeError('Expected a nonempty array of footstep plans');
   const sections = [];
   let start = 0;
-  for (const plan of walks) {
+  for (const { plan, rest } of walks) {
     groundedPlan(plan);
-    const end = start + plan.duration;
+    const end = start + plan.duration + rest;
     sections.push({ plan, start, end });
     start = end + seam;
   }
@@ -250,7 +251,8 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     plans[handName(side)] = [...set.filter(task => !task.contact), ...holds];
   }
 
-  function pose(seconds) {
+  // `bones: true` is for whoever plans on the joints alone: the clothes stay behind.
+  function pose(seconds, { bones = false } = {}) {
     const time = finite(seconds, 'time');
     const entry = sample(base, { time, human }) ?? {};
     // The legs of a walk come after this. A bag at the hip waits for them, unless a hand needs it.
@@ -295,7 +297,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     const hands = jobs.length ? solveHands(skeleton, jobs, groups) : {};
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
-    if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
+    if (cloth && !bones && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
     if (walking || waits) worn?.afterWalk?.(walking?.striding);
     return { ...frame, hands, solved, torso, head, gaze, pelvisShift, corridor: passage };
   }

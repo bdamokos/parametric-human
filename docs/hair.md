@@ -123,7 +123,7 @@ const dyed = looks.map(hair => assembleHuman(base, { hair }));
 
 `color` is `#rrggbb` or a list of up to four tones that the strands share out. `highlights`, `balayage` and `ombre` lighten the hair by a few levels when you leave it out. `start` is a share of the length. Every kind also takes:
 
-- `roots`: millimetres that have grown out since, 0 to 300, along an uneven line. Hair grows about 12 mm a month.
+- `roots`: millimetres that have grown out since, 0 to 300, along an uneven line. Hair grows 10 to 12 mm a month ([Van Neste 2004](https://pubmed.ncbi.nlm.nih.gov/14965792/), 24 women).
 - `fade`: 0 to 1, how far the colour has washed out towards bleached hair, most at the tips.
 - `seed`: a whole number for another arrangement of the same look.
 
@@ -182,6 +182,8 @@ const { points, counts, radius, color, roughness } = hairStrands(human, { limit:
 | `roughness` | one value for all the strands |
 
 A strand keeps its place in the list while the figure moves, so the frames of a shot fit together and motion blur works. `limit` is the most strands it returns, 250,000 by default. A style with more hairs keeps an even share of them, each a little thicker. `spacing` is the longest straight piece of a strand, 7 mm by default. A style takes about 1 to 10 s.
+
+Strands are 0.05 to 0.1 mm across. [Goldstein and others (2012)](https://arxiv.org/abs/1204.0371) measured 0.079 ± 0.016 mm on a random sample of human hair. Stubble has about 200 hairs to a square centimetre. The averages of [Birnbaum and others (2018)](https://doi.org/10.1159/000485522) run from 148 to 230 between groups of Americans.
 
 The strands come from the cards, so the figure needs hair of at least `cards`. Where hair is `solid`, the arrays are empty.
 

@@ -260,20 +260,27 @@ test('the band of knee-high stockings stays over the skin', { skip }, async () =
   }
 });
 
-// Fault: the band sat on the swelling under the kneecap, and the skin of a bent knee drew its edge up and down by 8 mm.
-test('the edge of a knee-high stocking is a flat ring on a bent leg', { skip }, async () => {
+// Faults: the edge ran level through a base whose legs stand apart, so that it slanted by several degrees across a straight
+// leg. The skin of a bent knee drew it up and down by 8 mm.
+test('an elastic edge is a flat ring across the leg, however the knee bends', { skip }, async () => {
   registerLegwear();
-  for (const family of ['female', 'male']) {
-    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['knee_high_stockings'] }), knit = worn(figure), { position } = knit.geometry.attributes, spot = figure.root.position.clone();
-    const ids = Array.from({ length: position.count }, (_, i) => i), top = ids.reduce((best, i) => Math.max(best, position.getY(i)), 0), edge = ids.filter(i => position.getY(i) > top - .0015 && position.getX(i) > 0);
+  const bent = (raise, flex) => ({ joints: Object.fromEntries(['l', 'r'].flatMap(side => [['hip_' + side, { raise }], ['knee_' + side, { flex }]])) });
+  const poses = { standing: {}, 'on a low seat': bent(105, 105), 'in a squat': bent(112, 135) };
+  for (const family of ['female', 'male']) for (const [id, high, low, end] of [['knee_high_stockings', 'calf_l', 'foot_l', 1], ['thigh_high_stockings', 'thigh_l', 'calf_l', 1], ['leggings', 'calf_l', 'foot_l', -1]]) {
+    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: [id] }), knit = worn(figure), { position } = knit.geometry.attributes, index = knit.geometry.index.array, sides = new Map();
+    for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
+      const ends = [index[k + j], index[k + (j + 1) % 3]].sort((a, b) => a - b).join();
+      sides.set(ends, (sides.get(ends) ?? 0) + 1);
+    }
+    const rim = [...new Set([...sides].filter(([, n]) => n === 1).flatMap(([ends]) => ends.split(',').map(Number)))].filter(i => position.getX(i) > 0), last = Math.max(...rim.map(i => end * position.getY(i)));
+    const edge = rim.filter(i => end * position.getY(i) > last - .03), at = bone => new Vector3().setFromMatrixPosition(figure.bones[bone].matrixWorld);
     assert.ok(edge.length > 12);
-    figure.setPose({ joints: { hip_l: { raise: 90 }, knee_l: { flex: 90 } } });
-    figure.root.updateMatrixWorld(true);
-    // The shin hangs down. The plane that fits best goes through y = a x + b z + c.
-    const at = edge.map(i => knit.localToWorld(knit.getVertexPosition(i, spot)).toArray()), mid = [0, 1, 2].map(k => at.reduce((sum, p) => sum + p[k], 0) / at.length);
-    const sum = (j, k) => at.reduce((t, p) => t + (p[j] - mid[j]) * (p[k] - mid[k]), 0), det = sum(0, 0) * sum(2, 2) - sum(0, 2) ** 2, a = (sum(0, 1) * sum(2, 2) - sum(2, 1) * sum(0, 2)) / det, b = (sum(2, 1) * sum(0, 0) - sum(0, 1) * sum(0, 2)) / det;
-    const off = Math.max(...at.map(p => Math.abs(p[1] - mid[1] - a * (p[0] - mid[0]) - b * (p[2] - mid[2]))));
-    assert.ok(off < .003, `${family}: the edge strays ${(1000 * off).toFixed(1)} mm from a flat ring`);
+    for (const [name, pose] of Object.entries(poses)) {
+      figure.setPose(pose);
+      figure.root.updateMatrixWorld(true);
+      const axis = at(high).sub(at(low)).normalize(), along = edge.map(i => knit.localToWorld(knit.getVertexPosition(i, new Vector3())).dot(axis)), off = Math.max(...along) - Math.min(...along);
+      assert.ok(off < .003, `${family} ${id} ${name}: the edge strays ${(1000 * off).toFixed(1)} mm along the leg`);
+    }
     figure.dispose();
   }
 });
@@ -290,6 +297,27 @@ test('leggings cover the legs as far up as a skirt shows them', { skip }, async 
     for (const from of [[.2, -.4, 1], [1, .1, .2]]) {
       const bare = [...eye([...cloth, worn(figure), body], from, { step }).values()].filter(({ mesh, id: i, outer }) => mesh === body && outer && /^(thigh|calf|pelvis)/.test(boneOf(body, i)) && whole.getY(i) > ankle + .1).length * step ** 2 * 1e6;
       assert.ok(bare <= 100, `${id}: ${Math.round(bare)} mm2 of bare leg from ${from}`);
+    }
+    figure.dispose();
+  }
+});
+
+// They came out below the waistband at the back, and the skirt drew the skin of the bent knee through them.
+test('leggings stay under the seat of a skirt and over the knee of somebody on one knee', { skip }, async () => {
+  registerLegwear();
+  const step = .004, area = hits => Math.round(hits.length * step ** 2 * 1e6);
+  for (const [family, id] of [['female', 'a_line_skirt'], ['male', 'pleated_skirt']]) {
+    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'leggings', id] });
+    const body = skin(figure), legs = worn(figure), cut = legs.geometry.attributes.position.array.slice(), whole = body.geometry.userData.fullPosition.array.slice();
+    const [[, hip], [, knee, shin]] = ['thigh_l', 'calf_l'].map(name => figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(figure.bones[name])].clone().invert().elements.slice(12));
+    createFloorPosture(figure, { posture: 'one_knee' }).pose();
+    figure.root.updateMatrixWorld(true);
+    // The kneecap lies on the floor and does not count.
+    for (const from of [[0, .1, -1], [.8, .1, -.6], [-.8, .1, -.6]]) {
+      const seen = [...eye([...figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), legs, body], from, { step }).values()].filter(({ outer }) => outer);
+      const seat = area(seen.filter(({ mesh, id: i }) => mesh === legs && cut[3 * i + 1] > hip - .05)), bare = area(seen.filter(({ mesh, id: i }) => mesh === body && Math.abs(whole[3 * i + 1] - knee) < .12 && whole[3 * i + 2] < shin + .03));
+      assert.ok(seat <= 100, `${family} in ${id}: ${seat} mm2 of leggings through the seat from ${from}`);
+      assert.ok(bare <= 100, `${family} in ${id}: ${bare} mm2 of skin through the leggings at a knee from ${from}`);
     }
     figure.dispose();
   }

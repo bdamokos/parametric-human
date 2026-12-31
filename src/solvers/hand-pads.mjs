@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { coverOf } from '../shared/own-geometry.mjs';
 
 // Contact is the distal skin support point, not the last joint. Cache indices
 // only. Morph targets and joint transforms can change between samples.
@@ -6,7 +7,7 @@ const skinCache = new WeakMap();
 export function pads(figure) {
   const mesh = figure.lod[0].find(o => o.material.name === 'Human_skin');
   if (skinCache.has(mesh)) return skinCache.get(mesh);
-  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const { skinIndex, skinWeight } = coverOf(mesh.geometry);
   const byBone = new Map();
   for (let i = 0; i < skinIndex.count; i++) {
     let j = 0;

@@ -888,7 +888,7 @@ export function buildPlan({
   const arrival = steps.length ? planArrival({ steps, knots, legLength, paceScale, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
   return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: borne, ...bearing && { bearing },
-    ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale },
+    ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale }, ...loads && { carrying: loads },
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
 }

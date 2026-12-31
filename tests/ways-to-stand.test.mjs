@@ -9,6 +9,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createIdleLife, measureLegs, planArmMotion, planRecovery, planStanding, sampleRecovery } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
 import { planHandUse } from '../src/solvers/standing-hands.mjs';
+import { leadingHand } from '../src/solvers/ways-to-stand.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3()), turned = (human, name) => human.bones[name].getWorldQuaternion(new Quaternion());
@@ -26,6 +27,20 @@ test('everybody stands in a way of their own and keeps it', () => {
   assert.ok(width > .17 && width < .2 && open > 14 && open < 26, `${width} m and ${open} degrees`);
   const carried = plans.filter(p => p.habit > 0).length;
   assert.ok(carried > 110 && carried < 190, carried + ' of 300 favour the left leg');
+});
+
+// Nearly everybody with the right arm on top, or a hand that is not the one drawn on top.
+test('the left arm is on top as often as people fold and clasp them', () => {
+  for (const [use, low, high] of [['crossed', .45, .65], ['clasp', .4, .6], ['hip', .2, .4]]) for (const k of [0, 1]) {
+    const share = Array.from({ length: 600 }, (_, seed) => leadingHand(seed, use, k)).filter(side => side === 'left').length / 600;
+    assert.ok(share > low && share < high, `${use}: left in ${(100 * share).toFixed(0)} %`);
+  }
+  for (const side of ['left', 'right']) {
+    const seed = Array.from({ length: 50 }, (_, i) => i).find(i => leadingHand(i, 'crossed') === side), { ways: [, way], ...standing } = planStanding(human, { seed, uses: ['crossed'] });
+    show(human, createIdleLife({ seed, standing: { ...standing, first: 1, ways: [way, way] }, restlessness: 0 }).sample(0, { pose: {} }).pose);
+    const [l, r] = ['l', 'r'].map(s => at(human, 'lowerarm_' + s).lerp(at(human, 'hand_' + s), .7).z);
+    assert.ok((side === 'left' ? l - r : r - l) > .02, `the ${side} forearm lies ${(100 * Math.abs(l - r)).toFixed(1)} cm under the other one`);
+  }
 });
 
 test('soles stay flat and still where they were put, whichever leg carries', () => {

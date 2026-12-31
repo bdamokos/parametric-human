@@ -4,6 +4,7 @@
 // seat and over the knees, and skin that it leaves is drawn again.
 import { BufferAttribute, Vector3 } from 'three';
 import { motionPanels, wornLevels } from '../shared/cloth.mjs';
+import { pressedSkin } from '../shared/pressed-skin.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 import { AROUND, ROW, createNet, ease } from './floor-net.mjs';
 
@@ -122,8 +123,9 @@ export function createFloorSkirt(human, body, floorY, covered) {
     }
   }
   function bare(skin, marks) {
-    const { mesh: { geometry }, faces, others, places, inset, spans, at } = skin, { attributes: { position, normal }, userData: { fullPosition } } = geometry;
-    bared.push({ skin, index: geometry.index });
+    const { mesh, mesh: { geometry }, faces, others, places, spans, at } = skin, { attributes: { position, normal }, userData: { fullPosition } } = geometry;
+    const pressed = pressedSkin.get(mesh), inset = pressed ? skin.inset.filter(i => !pressed.has(i)) : skin.inset;
+    bared.push({ skin, inset, index: geometry.index });
     inset.forEach((i, n) => {
       for (let a = 0; a < 3; a++) {
         at[3 * n + a] = position.array[3 * i + a];
@@ -185,7 +187,7 @@ export function createFloorSkirt(human, body, floorY, covered) {
     },
     undo() {
       net.undo();
-      for (const { skin: { mesh: { geometry }, inset, spans, at }, index } of bared.splice(0)) {
+      for (const { skin: { mesh: { geometry }, spans, at }, inset, index } of bared.splice(0)) {
         const { position } = geometry.attributes;
         inset.forEach((i, n) => { for (let a = 0; a < 3; a++) position.array[3 * i + a] = at[3 * n + a]; });
         if (inset.length) upload(position, spans);

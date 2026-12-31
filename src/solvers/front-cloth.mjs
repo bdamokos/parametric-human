@@ -1,9 +1,9 @@
 // The parted fronts of a jacket as they close from the hem up. The nets of cloth of
 // worn-open.mjs are solved for a row of heights, and the jacket goes evenly from one
 // to the next. Metres and seconds, in the space of the pattern.
+import { motionStates } from '../shared/cloth.mjs';
 import { fronts } from '../shared/worn-handles.mjs';
 import { clamp, vec } from './habit-body.mjs';
-import { straighten } from './habit-carry.mjs';
 
 const made = new WeakMap(), STAGES = 9;
 // Small pieces that are sewn on, by the triangles that hang together: buttons, the slider.
@@ -18,8 +18,8 @@ function loosePieces({ index: { array }, attributes: { position } }, closed) {
   return [...all.values()].map(one => ({ ...one, middle: one.low.clone().lerp(one.high, .5), size: one.high.clone().sub(one.low) }));
 }
 
-// `at(share)` closes the jacket: 0 hangs open, 1 has the two hems together, and from there
-// to 2 the fastening goes up to the throat. `lift()` puts it back as it hung.
+// `share` tells how far the jacket is closed, from the next pose on: 0 hangs open, 1 has the
+// two hems together, and from there to 2 the fastening goes up to the throat.
 export function closingFront(human) {
   const front = fronts.get(human);
   if (!front) throw new RangeError('The figure wears no jacket with both fronts open. Set `open` on one');
@@ -41,29 +41,26 @@ export function closingFront(human) {
     if (!near.has(key)) { const { side: own, closed: [list] } = pieces[0], to = seam(y); let best = Infinity, spot = 0; for (let i = 0; i < own.length; i++) { const d = (list[3 * i] - to.x) ** 2 + (list[3 * i + 1] - y) ** 2 + (list[3 * i + 2] - to.z) ** 2; if (own[i] === side && d < best) { best = d; spot = i; } } near.set(key, spot); }
     return mesh.localToWorld(mesh.applyBoneTransform(near.get(key), point));
   }
-  let base = null;
-  function lift() {
-    if (!base) return;
-    pieces.forEach(({ geometry: { attributes: { position, normal } } }, k) => { position.array.set(base[k][0]); normal.array.set(base[k][1]); position.needsUpdate = normal.needsUpdate = true; });
-    base = null;
-  }
-  function at(share) {
-    lift();
-    if (share <= 0) return;
-    const [a, u, first] = stage(share), ride = seam(foot(share)).sub(seam(hem));
-    base = pieces.map(({ geometry: { attributes: { position, normal } } }, k) => {
-      const keep = [position.array.slice(), normal.array.slice()];
-      [position, normal].forEach((attribute, c) => {
-        const { array } = attribute, [from, to] = [moves[a][k][c], moves[a + 1][k][c]];
-        for (let i = 0; i < array.length; i++) array[i] += first * (from[i] + u * (to[i] - from[i]));
-        attribute.needsUpdate = true;
-      });
-      for (const { ids } of slider[k]) for (const i of ids) { position.array[3 * i] += ride.x; position.array[3 * i + 1] += ride.y; position.array[3 * i + 2] += ride.z; }
-      return keep;
+  // Clothes are laid with the fronts as they hang open. This comes on top, in every pose.
+  const { quietly } = motionStates.get(human), levels = human.lod.map(meshes => pieces.filter(({ geometry }) => meshes.some(one => one.geometry === geometry))), bases = new Map();
+  let shut = 0;
+  const lift = list => quietly(() => { for (const piece of list) if (bases.has(piece)) {
+    const { position, normal } = piece.geometry.attributes;
+    [position, normal].forEach((attribute, c) => { attribute.array.set(bases.get(piece)[c]); attribute.needsUpdate = true; });
+    bases.delete(piece);
+  } });
+  const put = list => quietly(() => { for (const piece of shut > 0 ? list : []) {
+    const k = pieces.indexOf(piece), { position, normal } = piece.geometry.attributes, [a, u, first] = stage(shut), ride = seam(foot(shut)).sub(seam(hem));
+    bases.set(piece, [position.array.slice(), normal.array.slice()]);
+    [position, normal].forEach((attribute, c) => {
+      const { array } = attribute, [from, to] = [moves[a][k][c], moves[a + 1][k][c]];
+      for (let i = 0; i < array.length; i++) array[i] += first * (from[i] + u * (to[i] - from[i]));
+      attribute.needsUpdate = true;
     });
-  }
-  straighten(human, () => { lift(); return () => {}; });
-  const out = { at, lift, edge, worn, pieces, seam, top, hem, foot, sewn, slider };
+    for (const { ids } of slider[k]) for (const i of ids) { position.array[3 * i] += ride.x; position.array[3 * i + 1] += ride.y; position.array[3 * i + 2] += ride.z; }
+  } });
+  human.plugins.get(mesh.userData.garment).closing = { hang: level => put(levels[level]), release: level => lift(levels[level]) };
+  const out = { get share() { return shut; }, set share(to) { shut = to; }, edge, worn, pieces, seam, top, hem, foot, sewn, slider };
   made.set(front, out);
   return out;
 }

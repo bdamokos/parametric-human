@@ -3,6 +3,7 @@
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { bindGarment, fittedPositions, hideCovered, skinBlender, transferring } from './garment.mjs';
+import { shoeBend } from './footwear/bend.mjs';
 import { footwearResponse } from './footwear/response-hooks.mjs';
 import { worldPoint } from './math.mjs';
 import { fabric } from './tailoring.mjs';
@@ -290,13 +291,13 @@ export const shoes = {
     const simple = !figure.atLeast('cloth', 'woven'), material = fabric('feet', own, simple);
     material.bumpScale = .00055;
     const mesh = bindGarment(figure, geometry, material);
-    const give = simple ? null : footwearResponse.give?.(figure, mesh, parts, { leather: { depth: .0026, width: 1.30, ridge: .0011 }, foam: .0020, pliable });
-    mesh.userData.stiff = !give;
+    const bend = simple ? null : shoeBend(figure, mesh, parts, { leather: { depth: .0026, width: 1.30, ridge: .0011 }, foam: .0020, pliable });
+    mesh.userData.stiff = simple;
     yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes), fitted = fittedPositions(mesh);
       return hideCovered(mesh, i => fitted[3 * i + 1] < ankles[fitted[3 * i] > 0 ? 0 : 1].y + .009);
     });
-    return { ...give, dispose: () => restore.forEach(undo => undo()) };
+    return { ...bend, dispose: () => restore.forEach(undo => undo()) };
   },
 };

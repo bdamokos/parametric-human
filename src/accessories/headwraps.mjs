@@ -5,6 +5,7 @@ import { generatedHair, measureScalp } from '../hair/kit.mjs';
 import { generator } from '../strands.mjs';
 import { catalog as eyewear } from './eyewear.mjs';
 import { dressedSurfaces, part, point, tau } from './kit.mjs';
+import { turbanStyles, woundTurban } from './turbans.mjs';
 import { relief, sheet, softParts, tile } from './wraps.mjs';
 
 const { abs, cos, exp, max, min, PI, sin } = Math, { lerp, smoothstep } = MathUtils;
@@ -61,10 +62,13 @@ function trimNape(figure, { centre, radii }) {
   }
 }
 
-function* turban({ figure, options: { color = '#365675', volume = .55 }, finish }) {
+function* turban(context) {
+  const { figure, options: { color = '#365675', volume = .55, style = 'crossed' }, finish } = context;
   if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Expected turban volume from 0 to 1');
+  if (!turbanStyles.includes(style)) throw new RangeError('Expected a turban style: ' + turbanStyles.join(', '));
   const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted');
   trimNape(figure, fit);
+  if (style !== 'crossed') return yield* woundTurban(context, style, fit, { rim, cotton, shade });
   const around = fine ? 96 : 56, rows = fine ? 29 : 19, edge = a => Math.asin(rim(a));
   const place = (a, h, out) => {
     const d = direction(a, h), side = abs(d.x), lift = smoothstep(d.y, -.2, .95);
@@ -462,12 +466,13 @@ function wrap(id, make, cover, options) {
 
 export const parts = {
   hijab: wrap('hijab', hijab, { rim: () => -1, room, gather: 'all' }, { measure: dressedSurfaces, options: ['style', 'trim'] }),
-  turban: wrap('turban', turban, { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' }, { measure: () => false, options: ['volume'] }),
+  turban: wrap('turban', turban, { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' }, { measure: () => false, options: ['volume', 'style', 'trim'] }),
 };
 const portrait = { at: 'eyes', offset: [0, .01, -.04], az: 26, el: 4, height: .42, hair: 'short' };
 const shoulders = { at: 'eyes', offset: [0, -.11, -.04], az: 24, el: 4, height: .58, hair: 'long' };
 export const catalog = [
   { id: 'hijab', label: 'Hijab', group: 'headwear', family: 'female', shot: shoulders,
     shots: [shoulders, { ...shoulders, az: -42, options: { style: 'tucked' } }] },
-  { id: 'turban', label: 'Turban', group: 'headwear', family: 'male', shot: portrait, shots: [portrait, { ...portrait, az: 128, el: 12 }] },
+  { id: 'turban', label: 'Turban', group: 'headwear', family: 'male', shot: portrait, shots: [portrait, { ...portrait, az: 128, el: 12 },
+    ...['dumalla', 'patiala', 'safa'].map(style => ({ ...portrait, offset: [0, .03, -.04], height: .5, options: { style } }))] },
 ];

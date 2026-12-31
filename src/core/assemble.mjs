@@ -499,6 +499,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         if (!done) yield* shapeLast();
         if (still) {
           pose.settleArms(() => {});
+          motion.tread();
           motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           restHanging(figure);
