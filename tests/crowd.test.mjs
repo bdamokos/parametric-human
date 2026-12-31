@@ -25,6 +25,7 @@ import { createTapes } from '../src/crowd/tape.mjs';
 import { drawn } from './support/drawn.mjs';
 import { passersby } from './support/passersby.mjs';
 import { createAid, moveAid } from '../src/props/aids.mjs';
+import { CARRIED, wear } from '../src/shared/worn.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
 import { comb, thin } from '../src/crowd/thin.mjs';
 import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
@@ -1647,7 +1648,11 @@ test('a bag strap and its edges have one surface even when the strap stays over 
   const clothes = definePlugin({
     id: 'clothes',
     install({ addMesh, own }) {
-      const add = (name, geometry) => addMesh(new Mesh(own(geometry), own(new MeshStandardMaterial({ name }))), { bone: 'pelvis', space: 'template' });
+      const add = (name, geometry) => {
+        const mesh = new Mesh(own(geometry), own(new MeshStandardMaterial({ name })));
+        if (/_strap$/.test(name)) wear(mesh, { kind: 'strap', layer: CARRIED, slot: 'crossbody_bag' });
+        addMesh(mesh, { bone: 'pelvis', space: 'template' });
+      };
       add('Coat', new BoxGeometry(.3, .5, .2, 6, 10, 4).translate(0, 1, 0));
       add('Accessory_crossbody_bag_strap', new BoxGeometry(.03, .3, .004, 4, 20, 1).translate(.1, .95, .106));
       add('Accessory_crossbody_bag_edge_strap', new BoxGeometry(.002, .3, .004, 1, 20, 1).translate(.115, .95, .106));

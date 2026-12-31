@@ -173,7 +173,11 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     cleanup.push(() => material.dispose());
     object.castShadow = object.receiveShadow = true;
     object.frustumCulled = false;
+    // A step may put a geometry on the mesh that all figures of the base share.
+    const { geometry } = object;
     for (const { id, run } of dress) run(object, material, states.get(id));
+    const { geometry: shared } = object;
+    if (shared !== geometry) cleanup.push(() => { if (object.geometry === shared) object.geometry = geometry; });
     if (material.transparent && material.map) material.alphaTest = .08;
     if (!mapped) {
       material.map = material.normalMap = material.roughnessMap = material.metalnessMap = null;

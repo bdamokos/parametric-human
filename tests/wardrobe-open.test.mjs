@@ -18,11 +18,13 @@ const dress = async (family, wardrobe, level = 'preview', age) => assembleHuman(
 
 // How much of the top comes through the coat, in cm², seen from `turn` degrees
 // to the wearer's left: where it is in front and the outer side of the coat
-// follows close behind.
+// follows close behind. The inside of the band round the neck faces forward too, and
+// there the collar of a shirt belongs in front of it.
 function through(figure, level, turn) {
   const a = turn * Math.PI / 180, p = new Vector3(), layers = {};
   for (const name of ['Garment_outerwear', 'Garment_top']) layers[name] = new Float64Array(size * size).fill(-Infinity);
   figure.root.updateMatrixWorld(true);
+  const neck = figure.bones.neck_01.getWorldPosition(new Vector3()), across = (neck.x * Math.cos(a) - neck.z * Math.sin(a)) / step + size / 2, ahead = neck.x * Math.sin(a) + neck.z * Math.cos(a);
   for (const mesh of figure.lod[level]) {
     const depth = layers[mesh.material.name];
     if (!depth) continue;
@@ -37,6 +39,8 @@ function through(figure, level, turn) {
       const [i, j, l] = [0, 1, 2].map(n => 3 * index.getX(k + n)), X = [flat[i], flat[j], flat[l]], Y = [flat[i + 1], flat[j + 1], flat[l + 1]];
       const area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
       if (area <= 0) continue;
+      const Z = [flat[i + 2], flat[j + 2], flat[l + 2]], mean = list => (list[0] + list[1] + list[2]) / 3;
+      if (depth === layers.Garment_outerwear && mean(Z) < ahead && mean(Y) * step > neck.y - .03 && Math.abs(mean(X) - across) * step < .1) continue;
       for (let y = Math.max(0, Math.ceil(Math.min(...Y))); y <= Math.min(size - 1, Math.max(...Y)); y++) for (let x = Math.max(0, Math.ceil(Math.min(...X))); x <= Math.min(size - 1, Math.max(...X)); x++) {
         const u = ((X[1] - x) * (Y[2] - y) - (X[2] - x) * (Y[1] - y)) / area, v = ((X[2] - x) * (Y[0] - y) - (X[0] - x) * (Y[2] - y)) / area;
         if (u >= 0 && v >= 0 && u + v <= 1) depth[y * size + x] = Math.max(depth[y * size + x], u * flat[i + 2] + v * flat[j + 2] + (1 - u - v) * flat[l + 2]);
