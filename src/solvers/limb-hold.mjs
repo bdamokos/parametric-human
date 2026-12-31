@@ -1,0 +1,150 @@
+// A hand that holds a limb of its own body, or rests on it: round the ankle in a
+// quad stretch, over the toes, on a thigh, and flat on a wall. The limb is measured
+// as it is dressed. The hand is fitted to it once, skin on cloth, and goes with the
+// limb from then on. World metres.
+import { Quaternion, Vector3 } from 'three';
+import { handSkin, relax } from '../shared/hand-contact.mjs';
+import { contactSurfaces } from '../shared/cloth.mjs';
+import { closeHand, handTurn } from './control-grip.mjs';
+import { clamp, degree } from './footstep-plan.mjs';
+import { solveHandChain } from './hand-ik.mjs';
+import { preparedWrap } from './handshapes.mjs';
+
+const RINGS = .010, SECTORS = 36, TAU = 2 * Math.PI;
+const frameOf = bone => { const q = bone.getWorldQuaternion(new Quaternion()).normalize(); return { p: bone.getWorldPosition(new Vector3()), q }; };
+
+// The worn surface round a line from `a` to `b` in the world, as a radius over the
+// way along it and the angle round it. `bones` are those whose skin and cloth
+// belong to the limb, and `to` is the bone that carries it.
+export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, most = .13 }) {
+  const { p: origin, q } = frameOf(to), back = q.clone().invert(), start = a.clone().sub(origin).applyQuaternion(back), way = b.clone().sub(a).applyQuaternion(back), length = way.length();
+  way.normalize();
+  const u = new Vector3(0, 0, 1).projectOnPlane(way).normalize(), v = way.clone().cross(u), rows = Math.ceil((till - from) * length / RINGS) + 1, table = new Float64Array(rows * SECTORS);
+  const own = new Set(bones.map(bone => skeleton.bones.indexOf(bone))), point = new Vector3();
+  for (const mesh of contactSurfaces.get(skeleton) ?? []) {
+    if (mesh.skeleton !== skeleton || !/^(Garment_|Human_skin)/.test(mesh.material.name)) continue;
+    const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      let share = 0;
+      for (let k = 0; k < 4; k++) if (own.has(skinIndex.getComponent(i, k))) share += skinWeight.getComponent(i, k);
+      if (share < .5) continue;
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(back).sub(start);
+      const along = point.dot(way), row = Math.round((along / length - from) * length / RINGS);
+      if (row < 0 || row >= rows) continue;
+      const x = point.dot(u), y = point.dot(v), r = Math.hypot(x, y), sector = (Math.round(Math.atan2(y, x) / TAU * SECTORS) + SECTORS) % SECTORS;
+      if (r < most) table[row * SECTORS + sector] = Math.max(table[row * SECTORS + sector], r);
+    }
+  }
+  // Gaps between the points take the middle of their neighbours, and cloth is smoothed over.
+  for (let round = 0; round < 12; round++) {
+    const was = table.slice();
+    for (let i = 0; i < rows; i++) for (let j = 0; j < SECTORS; j++) {
+      const near = [[i, j - 1], [i, j + 1], [i - 1, j], [i + 1, j]].filter(([r]) => r >= 0 && r < rows).map(([r, s]) => was[r * SECTORS + (s + SECTORS) % SECTORS]).filter(Boolean), k = i * SECTORS + j;
+      if (!near.length) continue;
+      const mean = near.reduce((x, y) => x + y) / near.length;
+      if (!was[k]) table[k] = mean; else if (round > 9) table[k] = Math.max(.5 * was[k] + .5 * mean, was[k] - .004);
+    }
+  }
+  const read = (along, angle) => {
+    const i = clamp((along / length - from) * length / RINGS, 0, rows - 1.001), j = (angle / TAU * SECTORS + 2 * SECTORS) % SECTORS, i0 = Math.floor(i), j0 = Math.floor(j) % SECTORS, s = i - i0, t = j - Math.floor(j), j1 = (j0 + 1) % SECTORS;
+    return (1 - s) * ((1 - t) * table[i0 * SECTORS + j0] + t * table[i0 * SECTORS + j1]) + s * ((1 - t) * table[(i0 + 1) * SECTORS + j0] + t * table[(i0 + 1) * SECTORS + j1]);
+  };
+  const out = new Vector3(), side = new Vector3();
+  // Signed distance and normal, in the frame of the bone.
+  const solid = (p, normal) => {
+    out.copy(p).sub(start);
+    const along = out.dot(way), x = out.dot(u), y = out.dot(v), r = Math.hypot(x, y) || 1e-6, angle = Math.atan2(y, x), edge = read(along, angle);
+    out.copy(u).multiplyScalar(x / r).addScaledVector(v, y / r); if (r > edge + .05) { normal.copy(out); return r - edge; }
+    side.copy(u).multiplyScalar(-y / r).addScaledVector(v, x / r);
+    normal.copy(out).addScaledVector(side, -(read(along, angle + .09) - read(along, angle - .09)) / (.18 * Math.max(edge, .02))).addScaledVector(way, -(read(along + .008, angle) - read(along - .008, angle)) / .016);
+    const steep = normal.length();
+    normal.divideScalar(steep);
+    return (r - edge) / steep;
+  };
+  // A place on the surface, and the directions there, in the frame of the bone.
+  const spot = (share, angle) => {
+    const along = share * length, radial = u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(v, Math.sin(angle));
+    return { point: start.clone().addScaledVector(way, along).addScaledVector(radial, read(along, angle)), radial, round: way.clone().cross(radial), way: way.clone() };
+  };
+  return { solid, spot, bone: to };
+}
+export function flatSurface(origin, normal) {
+  const line = normal.clone().normalize();
+  return { solid: (p, out) => { out.copy(line); return p.clone().sub(origin).dot(line); } };
+}
+
+const PADS = ['index.pad', 'middle.pad', 'ring.pad', 'pinky.pad'];
+export const WRAP = [['palm', .4], ...PADS.map(p => [p, .3]), ['thumb.pad', .2]];
+export const REST = [['palm@.32,.42', .4], ['palm@.45,-.65', .4], ...PADS.map(p => [p, .2]), ['thumb.pad', .05]];
+
+// Tries the hand at each of `tries`, { point, out, fingers } in the frame of the
+// limb, and keeps the one that the arm holds with the straightest wrist. Then the
+// skin of the hand closes on the surface.
+export function fitHold(body, side, surface, tries, { wish, around, touches = WRAP, hold = { shift: .012, turn: .1 }, lift = .22, away = .6 }) {
+  const { skeleton } = body.human, { model } = body.hands[side], scale = body.rig.scale, size = model.bind.middle_01.p.length() * scale, { p, q } = surface.bone ? frameOf(surface.bone) : { p: new Vector3(), q: new Quaternion() };
+  // Every try starts from the same shoulder.
+  const chain = skeleton.bones.filter(b => new RegExp('^(clavicle|scapula|upperarm|lowerarm|hand).*_' + side[0] + '$').test(b.name)), still = chain.map(b => b.quaternion.clone()), again = () => { chain.forEach((b, i) => b.quaternion.copy(still[i])); chain[0].updateWorldMatrix(true, true); };
+  if (around) wish = preparedWrap(model, around / scale) ?? wish;
+  // Most tries are out of the question. A plain arm of two bones, with its elbow
+  // anywhere on its circle, tells which, and the arm itself tries the best of the rest.
+  const joint = name => skeleton.getBoneByName(name + '_' + side[0]).getWorldPosition(new Vector3()), shoulder = joint('upperarm'), upper = shoulder.distanceTo(joint('lowerarm')), fore = joint('lowerarm').distanceTo(joint('hand'));
+  const placed = tries.map(({ point, out, fingers, cost = 0 }) => {
+    const line = fingers.clone().projectOnPlane(out).normalize(), position = point.clone().addScaledVector(out, lift * size).addScaledVector(line, -away * size);
+    return { point, out, fingers: line, position, cost, rough: cost + roughly(position.clone().applyQuaternion(q).add(p), line.clone().applyQuaternion(q), out.clone().applyQuaternion(q)) };
+  }).sort((a, b) => a.rough - b.rough).slice(0, 14);
+  function roughly(wrist, line, out) {
+    const way = wrist.clone().sub(shoulder), far = way.length(), d = clamp(far, Math.abs(upper - fore) + .01, upper + fore - .001), along = (d * d + upper ** 2 - fore ** 2) / (2 * d), wide = Math.sqrt(Math.max(0, upper ** 2 - along ** 2));
+    way.normalize();
+    const u = new Vector3(0, 1, 0).projectOnPlane(way).normalize(), v = way.clone().cross(u), across = out.clone().cross(line), elbow = new Vector3();
+    let least = Infinity;
+    for (let i = 0; i < 16; i++) {
+      elbow.copy(shoulder).addScaledVector(way, along).addScaledVector(u, wide * Math.cos(TAU * i / 16)).addScaledVector(v, wide * Math.sin(TAU * i / 16));
+      const bone = wrist.clone().sub(elbow).normalize(), flex = Math.atan2(bone.dot(out), bone.dot(line)), aside = Math.asin(clamp(bone.dot(across), -1, 1));
+      least = Math.min(least, flex ** 2 + 1.5 * aside ** 2);
+    }
+    return least + 400 * Math.max(0, far - upper - fore);
+  }
+  let best = null;
+  for (const { cost: extra, position, ...place } of placed) {
+    const turn = handTurn(model, place.fingers, place.out.clone().negate());
+    again();
+    const solved = solveHandChain(skeleton, side, { position: position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(turn) }, { spine: false });
+    const cost = extra + 400 * solved.positionError + 5 * solved.orientationError + solved.wristFlex ** 2 + 1.5 * solved.wristDeviation ** 2;
+    if (!(cost >= best?.cost)) best = { cost, position, turn, place };
+  }
+  const skin = handSkin(skeleton, side), { position, turn } = best;
+  let fit = { position, turn, values: wish };
+  if (skin?.members.every(ids => ids.length)) {
+    // The fingers come round from an open hand.
+    const open = body.hands[side].shapes.open, list = touches.map(([patch, weight]) => ({ patch, solid: surface.solid, weight, face: .1 })), rest = { scale, solids: [surface.solid], hold };
+    fit.values = open;
+    for (const [share, steps] of [[.25, 8], [.5, 8], [.75, 8], [1, 50]]) fit = closeHand(skin, { ...rest, ...share < 1 && { hold: { shift: .004, turn: .03 } }, ...fit, wish: Array.from(wish, (v, i) => open[i] + (v - open[i]) * share), touches: share === 1 ? list : list.filter(t => t.patch.startsWith('palm')), steps });
+    const apart = relax(skin, fit.values.slice(), fit.values, [], { steps: 6 });
+    fit = closeHand(skin, { ...rest, hold: { shift: .003, turn: .03 }, ...fit, values: apart, wish: apart, touches: list, steps: 20 });
+  }
+  // Then the arm takes it there. Where the shoulder, elbow or wrist stop short, the
+  // hand stays and the fingers close once more from what the arm can do.
+  const back = q.clone().invert(), forearm = skeleton.getBoneByName('lowerarm_' + side[0]), elbow = new Vector3();
+  const reach = () => {
+    again();
+    const held = solveHandChain(skeleton, side, { position: fit.position.clone().applyQuaternion(q).add(p), quaternion: q.clone().multiply(fit.turn) }, { spine: false });
+    chain[0].updateWorldMatrix(true, true);
+    forearm.getWorldPosition(elbow).sub(p).applyQuaternion(back);
+    return held;
+  };
+  let held = reach();
+  if (skin && (held.orientationError > .5 * degree || held.positionError > .001)) {
+    const now = frameOf(model.hand), position = now.p.sub(p).applyQuaternion(back), turn = back.clone().multiply(now.q);
+    fit = closeHand(skin, { scale, solids: [surface.solid], ...fit, position, turn, wish: fit.values, touches: touches.map(([patch, weight]) => ({ patch, solid: surface.solid, weight, face: .1 })), hold: { shift: .002, turn: .01 }, steps: 24 });
+    held = reach();
+  }
+  again();
+  const { along, normal } = model.palm, middle = along.clone().multiplyScalar(.6 * model.bind.middle_01.p.length());
+  // Where the hand goes with the limb as it is now, `clear` metres off the surface.
+  const goal = (weight, clear = 0) => {
+    const { p, q } = surface.bone ? frameOf(surface.bone) : { p: new Vector3(), q: new Quaternion() }, hand = q.clone().multiply(fit.turn), position = fit.position.clone().applyQuaternion(q).add(p);
+    position.addScaledVector(normal.clone().applyQuaternion(hand), -clear);
+    return { position, palm: normal.clone().applyQuaternion(hand), fingers: along.clone().applyQuaternion(hand), spot: middle, at: middle.clone().multiplyScalar(scale).applyQuaternion(hand).add(position), pole: elbow.clone().applyQuaternion(q).add(p), weight };
+  };
+  return { goal, place: best.place, values: fit.values, contacts: fit.contacts ?? [], deep: fit.deep ?? 0, arm: { reach: held.positionError, off: held.orientationError / degree, flex: held.wristFlex / degree, aside: held.wristDeviation / degree }, cost: best.cost };
+}
