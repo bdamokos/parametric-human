@@ -1,7 +1,7 @@
 // A coat worn open. The closed shell is cut along its fastening, and the two
 // fronts hang from the collar over whatever is worn beneath. One net of cloth
 // sets the fall of both levels and of everything sewn to them.
-import { BufferAttribute, Color, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, Color, MathUtils, Matrix3, Matrix4, Quaternion, Vector2, Vector3 } from 'three';
 import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
@@ -339,61 +339,12 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     // The facing of the chest is a piece of its own beside the band.
     return found.length ? { ...found[0], last: found.flatMap(({ last }) => last) } : null;
   }
-  // Puts a stitch on the outside of some cloth in front: so far past the edge of that or,
-  // along the cloth, in from there, and at a height above it. Past the edge the cloth
-  // goes on as it ends there.
-  function onFront({ position, normal }, faces) {
-    const a = new Vector3(), b = new Vector3(), c = new Vector3(), up = new Vector3(), near = [];
-    for (let k = 0; k < faces.length; k += 3) {
-      const face = [...faces.subarray(k, k + 3)], xs = face.map(i => position.getX(i)), ys = face.map(i => position.getY(i));
-      if (face.every(i => position.getZ(i) > axis)) near.push([face, min(...xs), max(...xs), min(...ys), max(...ys)]);
-    }
-    function find(x, y) {
-      let best = null;
-      for (const [face, left, right, low, high] of near) {
-        if (x < left || x > right || y < low || y > high) continue;
-        [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, face[k]));
-        const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y), v = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, w = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
-        if (!(v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)) continue;
-        const z = a.z + v * (b.z - a.z) + w * (c.z - a.z);
-        if (z > (best?.z ?? -Infinity)) best = { z, face, shares: [1 - v - w, v, w] };
-      }
-      return best;
-    }
-    const step = .002;
-    return (i, s, edge, inwards, lift) => {
-      const y = position.getY(i);
-      let hit = null, x = edge, left = inwards;
-      const at = to => [0, .004, -.004, -.008, -.012].reduce((found, up) => found ?? find(s * to, y + up), null);
-      for (let n = 0; n < 6 && !hit; n++) hit = at(x = edge + step * n);
-      while (hit && left > 0) {
-        const next = at(x + step);
-        if (!next) break;
-        const long = hypot(step, next.z - hit.z);
-        if (long > left) {
-          x += step * left / long;
-          hit = at(x) ?? hit;
-          break;
-        }
-        left -= long;
-        x += step;
-        hit = next;
-      }
-      if (!hit) return;
-      up.setScalar(0);
-      hit.face.forEach((j, k) => up.addScaledVector(a.fromBufferAttribute(normal, j), hit.shares[k]));
-      up.normalize();
-      position.setXYZ(i, s * (inwards < 0 ? edge + inwards : x) + lift * up.x, y, hit.z + lift * up.z);
-      normal.setXYZ(i, up.x, up.y, up.z);
-    };
-  }
   // The band of the chest goes on in that of the skirt. In the closed pattern, from
-  // which the band takes its shape, the one below comes over to it. As the coat hangs it
-  // runs along the edge of the cloth, and at the waist it reaches as far past that as the
-  // band of the chest.
+  // which the band takes its shape, the one below comes over to it. As the coat hangs, its
+  // upper end goes to where the other one ends. That lies past the edge of the cloth, and
+  // forward of it, for an open front is turned like a door.
   function meetBands({ details, tail }) {
-    const { attributes, index } = tail.mesh.geometry, { position, draftPlace } = attributes, chest = details.geometry.attributes;
-    const faces = index.array.subarray(0, shells.find(({ mesh }) => mesh === tail.mesh)?.faces ?? index.count), lay = onFront(attributes, faces);
+    const { position, draftPlace } = tail.mesh.geometry.attributes, chest = details.geometry.attributes, row = knitBand + 1;
     for (const s of [1, -1]) {
       const above = bandAt(details, s), below = bandAt(tail.mesh, s);
       if (!above || !below) continue;
@@ -402,17 +353,13 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
         const far = free(chest.draftPlace, above.last) - free(draftPlace, last);
         for (const i of own) draftPlace.setX(i, draftPlace.getX(i) + s * over(i) * far);
       }
-      const low = min(...own.map(i => position.getY(i))), edge = edgeOf({ index: { array: faces }, attributes }, s, belt, low);
-      const even = y => [-1, -.5, 0, .5, 1].reduce((sum, d) => sum + edge(y + d * clamp(min(belt - y, y - low), 0, .03)) / 5, 0), past = even(belt) - free(chest.position, above.last);
+      // From the free edge of the chest's band straight across it.
+      const ends = above.last.map(i => new Vector2(chest.position.getX(i), chest.position.getZ(i))), tip = ends.reduce((a, b) => s * b.x < s * a.x ? b : a);
+      const across = ends.reduce((a, b) => b.distanceTo(tip) > a.distanceTo(tip) ? b : a).clone().sub(tip).normalize();
+      const shifts = Array.from({ length: row }, (_, u) => tip.clone().addScaledVector(across, .037 * u / knitBand).sub(new Vector2(position.getX(first + u), position.getZ(first + u))));
       for (const i of own) {
-        const u = (i - first) % (knitBand + 1) / knitBand, from = even(position.getY(i));
-        if (isFinite(from)) lay(i, s, from, .037 * u - lerp(.0015, past, over(i)), .0035 + .0015 * sin(PI * u));
-      }
-      // It is too stiff for the small turns of the edge.
-      const row = knitBand + 1;
-      for (let pass = 0; pass < 8; pass++) for (const at of [position, attributes.normal]) {
-        const was = at.array.slice(3 * first, 3 * (first + own.length));
-        for (let k = 3 * row; k < was.length - 3 * row; k++) at.array[3 * first + k] = (was[k - 3 * row] + 2 * was[k] + was[k + 3 * row]) / 4;
+        const { x, y } = shifts[(i - first) % row];
+        position.setXYZ(i, position.getX(i) + over(i) * x, position.getY(i), position.getZ(i) + over(i) * y);
       }
     }
   }
