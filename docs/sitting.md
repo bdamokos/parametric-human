@@ -88,7 +88,7 @@ The hips slide forward, the pelvis rolls back, the back rounds and the shoulders
 | `backrest` | One arm along the top of the backrest, the other hand on the thigh |
 | `armrest` | One hand on `sofa.armrests`, `{ left: [x, y, z], right }` |
 | `belly` | Hands folded in the lap or on the belly. Not with `knee_over_knee`, whose thigh is in the way: use `thighs` |
-| `thighs` | One on each thigh |
+| `thighs` | One on each thigh, or both on the upper knee with `knee_over_knee` |
 | `pockets` | Both hands in the outermost [pockets](solvers.md#hands-in-pockets), such as the pouch of a hoodie. The hand beside a raised thigh lies on it instead |
 | `hooked` | Both thumbs in the waistband or the front pockets |
 | `behind_head` | Both palms on the back of the head, the elbows out |
