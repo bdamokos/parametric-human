@@ -263,8 +263,10 @@ export function* coat({ figure, form, work, options, own, undo }) {
       // Lean the normal with the roll of the collar.
       b.multiplyScalar((x1 - x0) / d).addScaledVector(path[i].across, -(y1 - y0) / d).normalize();
     };
-    // Ribs and seams beneath do not show through its two layers.
-    const flat = Array.from({ length: loop + 1 }, (_, i) => profile.map((_, j) => { const a = vec(), b = vec(); folded(i, j, a, b); return [a, b]; }));
+    // Ribs and seams beneath do not show through its two layers. On top of the
+    // shoulders the fold lies lower, or it would stand up there beside the neck.
+    const level = path.map(({ out }, i) => smooth(out.dot(tube.up), .3, .8) * smooth(min(i, loop - i) / loop, .12, .2)), low = level.map((_, i) => span(11, t => level[clamp(i + Math.round(10 * t) - 5, 0, loop)] / 11).reduce((sum, x) => sum + x));
+    const flat = Array.from({ length: loop + 1 }, (_, i) => profile.map(([, lift], j) => { const a = vec(), b = vec(); folded(i, j, a, b); return [a.addScaledVector(path[i].out, -low[i] * max(0, lift - .006)), b]; }));
     let shape = flat;
     for (let pass = 0; pass < 8; pass++) shape = shape.map((list, i) => (i && i < loop ? list.map((pair, j) => {
       const [c, n] = pair.map((d, k) => d.clone().multiplyScalar(2).add(shape[i - 1][j][k]).add(shape[i + 1][j][k]).multiplyScalar(.25)), [c0, n0] = flat[i][j];

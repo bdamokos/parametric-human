@@ -37,6 +37,9 @@ Clothes and accessories:
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 - A jacket that was done up stays so in the next poses and habits, where it sprang open again. Planning the same jacket twice gives the same movement.
+- The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
+- A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders.
+- The tails of an open coat part at the vent on somebody who sits or kneels on the floor, and fall flat instead of standing up in points.
 
 Skin, faces and bodies:
 
