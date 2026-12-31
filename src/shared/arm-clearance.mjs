@@ -1,9 +1,10 @@
 // A free arm hangs from the shoulder and rests against whatever is worn.
 // Balance its weight, the slack in its joints and the contact with the posed
 // clothes. The result depends on the pose alone, never on the frame before.
-import { MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { contactSurfaces, wornLevels } from './cloth.mjs';
 import { finish } from './pose-grid.mjs';
+import { unposed } from './own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const profiles = new WeakMap();
@@ -89,7 +90,8 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   }
   for (const mesh of surfaces) {
     // Coat tails and a cast on the arm count here even when excluded from seat and floor contact.
-    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.userData.onArm && !mesh.material.name?.startsWith('Garment_'))) continue;
+    // A cape hangs over the arms and goes where they go.
+    if (mesh.skeleton !== skeleton || mesh.userData.overArms || (mesh.userData.contact === false && !mesh.userData.onArm && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
@@ -101,7 +103,7 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
     }
     const at = (i, out) => {
       if (places[3 * i] === places[3 * i]) return out.fromArray(places, 3 * i);
-      Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix).toArray(places, 3 * i);
+      unposed(mesh, i, out).applyMatrix4(mesh.bindMatrix).toArray(places, 3 * i);
       return out;
     };
     function add(v, part) {
@@ -228,8 +230,8 @@ export function sampleClothes(skeleton, level = 0) {
         p.applyMatrix3(linear.setFromMatrix4(mesh.bindMatrix)).add(q.fromArray(trunk.rest, k));
       }
       else {
-        Mesh.prototype.getVertexPosition.call(mesh, i, p);
-        if (t) p.lerp(Mesh.prototype.getVertexPosition.call(mesh, end, q), t);
+        unposed(mesh, i, p);
+        if (t) p.lerp(unposed(mesh, end, q), t);
         p.applyMatrix4(mesh.bindMatrix);
       }
       moved = Math.max(moved, Math.abs(p.x - rest[k]), Math.abs(p.y - rest[k + 1]), Math.abs(p.z - rest[k + 2]));

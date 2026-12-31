@@ -33,19 +33,26 @@ function lapPanels(form, last) {
 }
 
 // For whoever moves the bones without setPose(), as a crowd does: laying(level)
-// lays every layer over the clothes as they are on that level, in short steps.
+// lays every layer over the clothes as they are on that level, in short steps,
+// and then what hangs `above` them, such as a bag. That stays
+// out of the way of the arms: following them, it would go round the hip and back
+// with every step.
 // While they are `held`, setPose() leaves that to them.
 function overClothes(figure, form) {
-  motionStates.get(figure).over ??= { held: false, * laying(level) { for (const { refit } of form.layers) yield* refit(level); } };
+  const above = [];
+  motionStates.get(figure).over ??= { held: false, above, * laying(level) {
+    for (const { refit } of form.layers) yield* refit(level);
+    for (const refit of above) yield* refit(true);
+  } };
 }
 
 // A layer for the library. `design(kit)` makes the pieces and returns fit(form),
 // which lays them on the wearer in the present pose, in short steps.
 export function layer(id, place, design, options = []) {
   return {
-    ...place, options: ['color', ...options],
+    ...place, ...place.sockets && { beneathHair: true }, options: ['color', ...options],
     * install({ figure, options, own, socket }) {
-      const form = yield* formOf(figure), work = new Work(form, id, own, socket), key = {};
+      const form = yield* formOf(figure), work = new Work(form, id, own, socket, place.slots?.[0]), key = {};
       const undo = [], fit = yield* design({ figure, form, work, options, own, undo });
       yield;
       key.lay = function* (how) {
@@ -79,9 +86,11 @@ export function layer(id, place, design, options = []) {
   };
 }
 
-// Fit every layer again, after bones have been moved without setPose().
+// Fit every layer again and the bags on them, after bones have been moved
+// without setPose().
 export function fitWorkwear(human) {
   for (const { refit } of wornBy(human)) finish(refit());
+  for (const refit of motionStates.get(human)?.over?.above ?? []) finish(refit());
   return human;
 }
 

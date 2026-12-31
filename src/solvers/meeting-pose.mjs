@@ -1,6 +1,7 @@
 // Pose a figure as one of the people of a plan, at any second in any order.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { hangArms, weighArms } from '../shared/arm-clearance.mjs';
+import { heelsOf } from '../shared/heels.mjs';
 import { SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';
 import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
@@ -8,6 +9,7 @@ import { poseLeg, rigFor, setWorld, sides } from './locomotion-rig.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
 import { bagAt } from './bag.mjs';
+import { carriedLoad } from './carried-load.mjs';
 import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
@@ -114,10 +116,12 @@ function orient(bone, world) {
 // it before them, and with `rider: true` somebody sits in it. `uses: 'stick'`
 // has them walk with a stick in `hand`, `pulls` with a case behind it, and
 // `carries` with a bag that they set down before their feet while they queue.
-export function describeWalker(human, outline, { pushes, rider, uses, pulls, carries, hand, ...person } = {}) {
-  const { length, hips } = measureLegs(human.skeleton), { gait, waits } = human, small = gait ? Math.min(1, length / .82) : 1;
+// `loads`, as for `carriedLoad`, is the weight of the bags they wear.
+export function describeWalker(human, outline, { pushes, rider, uses, pulls, carries, hand, loads, ...person } = {}) {
+  if ([loads ?? []].flat().some(({ as }) => as === 'hand' || as === 'box')) throw new RangeError('Expected loads that are worn. A bag in the hand comes with carries');
+  const { length, hips } = measureLegs(human.skeleton), { gait, waits } = human, small = gait ? Math.min(1, length / .82) : 1, heels = heelsOf(human.skeleton);
   const stage = human.meta?.stage;
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...gait && { ...gait, speed: naturalSpeed(length, gait.profile) }, ...waits && { waits }, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person, ...stage && stage !== 'adult' && { stage } };
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...heels && { heels }, ...loads && { carrying: carriedLoad(loads) }, ...gait && { ...gait, speed: naturalSpeed(length, gait.profile) }, ...waits && { waits }, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person, ...stage && stage !== 'adult' && { stage } };
 }
 
 // The look two people give each other as they come closer, some two seconds

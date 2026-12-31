@@ -2,6 +2,7 @@ import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, MathUt
 import { softShadow } from '../soft-shadow.mjs';
 import { IOR } from './anatomy.mjs';
 import { decay, sine } from './series.mjs';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { acos, exp, log, sqrt, min, max, sin } = Math;
@@ -76,7 +77,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
     name: 'Human_waterline', vertexColors: true, transparent: true, roughness: .5, ior: 1.38,
     specularIntensity: .06,
     onBeforeCompile: shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', softShadow);
+      shader.fragmentShader = '' + edit('the rims of the eyes', shader.fragmentShader).replace('#include <shadowmap_pars_fragment>', softShadow);
     },
   });
   const tears = new MeshPhysicalMaterial({

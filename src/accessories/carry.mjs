@@ -4,16 +4,17 @@
 // edge and z away from the wearer. Everything on the body is in metres.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  MathUtils, Matrix4, MeshStandardMaterial, Quaternion, RepeatWrapping, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { CARRIED, isDressed, isSkin, isWorkwear, settles, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
 import { hangCharm } from './charm.mjs';
-import { dressedSurfaces, gold, point, tau } from './kit.mjs';
 import { bags } from '../shared/worn-handles.mjs';
+import { gold, point, tau } from './kit.mjs';
 
 // ---- Materials --------------------------------------------------------------
 
@@ -372,11 +373,11 @@ const [TRUNK, ARM, LEG, REST] = [0, 1, 2, 3];
 const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, dome = .17;
 
 // Every visible vertex of the skin at both levels of detail and of the clothes
-// at the detailed one, in the space of the figure's root (metres). A bag keeps
-// its place when the level changes, and only one level of the clothes has to
-// fold for it. Call pose() after the clothes have settled. The parts below are
-// fitted to these points again for each pose.
-function* wearer(figure) {
+// and the workwear over them at the detailed one, in the space of the figure's
+// root (metres). A bag keeps its place when the level changes, and only one
+// level of the clothes has to fold for it. Call pose() after the clothes have
+// settled. The parts below are fitted to these points again for each pose.
+function* wearer(figure, pressing = false) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
     const i = limbs.findIndex(pattern => pattern.test(name));
@@ -403,7 +404,7 @@ function* wearer(figure) {
     const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
-    const still = mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
+    const still = settles(mesh) ? null : fittedPositions(mesh);
     yield;
     return {
       ids, source: () => still ?? geometry.attributes.position.array, counts: { points: [high, ids.length], corners: [triangles.length, all.length] }, triangles: all, parts: Uint8Array.from(ids, part),
@@ -412,8 +413,19 @@ function* wearer(figure) {
       weights: Float32Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
     };
   };
-  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)));
-  const folds = mesh => mesh.material.name.startsWith('Garment_') && !near.includes(mesh);
+  // The skin of the trunk, also where clothes cover it.
+  const skinOf = mesh => {
+    const { skinIndex, skinWeight, position: { count } } = mesh.geometry.attributes, still = fittedPositions(mesh);
+    const ids = Uint32Array.from({ length: count }, (_, i) => i).filter(i => {
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (group[skinIndex.getComponent(i, j)] === TRUNK) share += skinWeight.getComponent(i, j);
+      return share > .5;
+    });
+    const four = read => [...ids].flatMap(i => [0, 1, 2, 3].map(j => read.getComponent(i, j)));
+    return { ids, source: () => still, counts: { points: [ids.length, ids.length], corners: [0, 0] }, points: new Float32Array(ids.length * 3), joints: Uint16Array.from(four(skinIndex)), weights: Float32Array.from(four(skinWeight)) };
+  };
+  const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && isDressed(mesh)));
+  const folds = mesh => settles(mesh) && !isWorkwear(mesh) && !near.includes(mesh);
   const layers = [];
   for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
@@ -435,7 +447,7 @@ function* wearer(figure) {
       body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
       // Shins only matter when a knee is drawn up near the bag.
       const deep = +knees.some(knee => worldPoint(knee).applyMatrix4(inverse).sub(body.centre).dot(body.up) > -.7);
-      for (const layer of body.layers) {
+      for (const layer of [...body.layers, ...body.skin ?? []]) {
         const { ids, joints, weights, points, source, counts } = layer, from = source();
         layer.count = counts.points[deep];
         layer.corners = counts.corners[deep];
@@ -460,6 +472,7 @@ function* wearer(figure) {
   };
   // The coarse clothes stand out further in places. Find out where, while all
   // of them lie as they were cut, and leave room for either level from then on.
+  if (pressing) body.skin = [skinOf(far.find(isSkin))];
   body.pose();
   yield;
   const own = contour(body).map;
@@ -495,9 +508,11 @@ function bearing(y, x) {
 
 // The distance to the surface of the trunk, around an axis from the pelvis to
 // the chest and from there over the shoulders. Arms and head are left out.
-// Hands that handle a bag are over its straps, not under them.
+// Hands that handle a bag are over its straps, not under them. So is any arm in
+// front of somebody with a pack: the loose end of a strap would climb over the cuff at the
+// hand that holds it.
 function contour(body, handled) {
-  const { centre, up, front, left } = body, d = new Vector3();
+  const { centre, up, front, left, striding } = body, d = new Vector3();
   const map = new Float32Array(columns * rows), roof = new Float32Array(columns * rows).fill(9);
   // [column, row, distance] of a point.
   function locate(p, out = [0, 0, 0]) {
@@ -530,7 +545,7 @@ function contour(body, handled) {
       const cover = arm && low < depth + 10;
       if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
       if (leg && reach > .27) continue;
-      if (handled && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
+      if ((handled || body.skin) && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
       let bu = spots[3 * j], cu = spots[3 * l];
       bu -= columns * Math.round((bu - au) / columns);
       cu -= columns * Math.round((cu - au) / columns);
@@ -542,7 +557,7 @@ function contour(body, handled) {
         const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
         if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
         const cell = v * columns + (u < 0 ? u + columns : u < columns ? u : u - columns), r = ar + s * (br - ar) + t * (cr - ar);
-        if (cover) roof[cell] = Math.min(roof[cell], r);
+        if (cover) roof[cell] = striding ? 9 : Math.min(roof[cell], r);
         else if (r > map[cell]) map[cell] = r;
       }
     }
@@ -605,12 +620,12 @@ function trace(map, stops, { count = 72, pull = 60, lift = clear, guides = [], f
   });
   const total = legs.reduce((sum, leg) => sum + leg.length, 0), path = [], pinned = [];
   legs.forEach(({ a, turn, climb, grow, length }, k) => {
-    const n = Math.max(3, Math.round(count * length / total));
+    // Straight ahead, or round the trunk where it would be in the way.
+    const n = Math.max(3, Math.round(count * length / total)), round = MathUtils.smoothstep(Math.abs(turn) / columns, .2, .36);
     for (let i = k ? 1 : 0; i <= n; i++) {
       const end = i === 0 || i === n;
-      const chord = Math.abs(turn) < columns * .28;
-      path.push(end ? stops[k + (i === n)].clone() : chord ? stops[k].clone().lerp(stops[k + 1], i / n)
-        : map.point((a[0] + turn * i / n + columns) % columns, a[1] + climb * i / n, a[2] + grow * i / n));
+      path.push(end ? stops[k + (i === n)].clone() : stops[k].clone().lerp(stops[k + 1], i / n)
+        .lerp(map.point((a[0] + turn * i / n + columns) % columns, a[1] + climb * i / n, a[2] + grow * i / n), round));
       pinned.push(end && !guides.includes(k + (i === n)));
     }
   });
@@ -746,7 +761,9 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // Of all the slopes that touch without sinking in, take the one that keeps the
 // bag closest to where it would hang, so it ends up on the lap of a seated figure.
 // `tuck` lets the lower end lean in, and `ends` is the room for the rings on
-// either side. A `roll` in degrees lowers one end.
+// either side. A `roll` in degrees lowers one end. A bag that is `worn` on the
+// back leans with the trunk instead of hanging straight down. The body holds it off
+// as far as `below` metres past its lower end.
 //
 // Everything here changes gradually with the pose. A point that comes near
 // counts little by little, and choices are weighed, never switched. A sway or a
@@ -754,18 +771,28 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 const softness = .0015; // slopes that cost up to about this much more (m) share the decision
 const yielding = .011; // the bag turns in full for an arm this deep in its way (m)
 const spares = [0, .015, .03, .045, .06, .075, .09]; // how much larger the bags are that a side bag follows (m)
+// A bag on the back lies on clothes that fit. Cloth that stands off the skin by more
+// than 40 to 80 mm, such as a hood or a wide shirt, it presses flat, to 15 mm.
+const pressed = off => off + (Math.min(off, .015) - off) * MathUtils.smoothstep(off, .04, .08);
 const away = .02; // an arm farther off than this (m) no longer matters
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
-function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
-  if (body.led) return body.led.matrix(settings => rest({ ...body, led: null }, settings), { joint, rise, angle, side, box: [w, h, d], ends, swing, tuck, roll });
-  const flat = v => v.clone().setY(0).normalize(), front = flat(body.front), left = flat(body.left);
+function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0, worn = false, below = .022 }) {
+  if (body.led) return body.led.matrix(settings => rest({ ...body, led: null }, settings), { joint, rise, angle, side, box: [w, h, d], ends, swing, tuck, roll, worn, below });
+  const upright = worn ? new Quaternion().setFromUnitVectors(body.up, Y) : new Quaternion();
+  const flat = v => v.clone().applyQuaternion(upright).setY(0).normalize(), front = flat(body.front), left = flat(body.left);
   const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
   const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
   // The points around the height of the bag, relative to the axis.
-  const near = [];
+  const near = [], p = point();
   for (const { points, parts, count } of body.layers) for (let i = 0; i < count; i++) {
-    const y = points[3 * i + 1] - axis.y;
-    if (y > -tall - .05 && y < .2) near.push(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z, parts[i]);
+    p.set(points[3 * i] - axis.x, points[3 * i + 1] - axis.y, points[3 * i + 2] - axis.z);
+    if (worn) p.applyQuaternion(upright);
+    if (p.y > -tall - .05 && p.y < .2) near.push(p.x, p.y, p.z, parts[i]);
+  }
+  const flesh = [];
+  if (worn) for (const { points } of body.skin) for (let i = 0; i < points.length; i += 3) {
+    p.set(points[i] - axis.x, points[i + 1] - axis.y, points[i + 2] - axis.z).applyQuaternion(upright);
+    if (p.y > -tall - .08 && p.y < .23) flesh.push(p.x, p.y, p.z);
   }
   // The body seen from the side, `turn` degrees round from the first angle.
   function view(turn) {
@@ -794,7 +821,14 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
       if (column >= 0 && column < 256 && y > high[column]) [high[column], depth[column]] = [y, z];
     }
     const solid = [];
-    for (let i = 0; i < 256; i++) {
+    if (worn) {
+      const hard = new Float64Array(256).fill(-9);
+      for (let i = 0; i < flesh.length; i += 3) {
+        const x = flesh[i] * ax + flesh[i + 2] * az, z = flesh[i] * ox + flesh[i + 2] * oz - 3 * outside(x, -half, half), row = Math.floor((flesh[i + 1] + tall + .05) * 400);
+        for (let k = Math.max(0, row - 4); k <= Math.min(255, row + 4); k++) if (z > hard[k]) hard[k] = z;
+      }
+      for (let i = 0; i < 256; i++) if (far[i] > -9) solid.push(level[i], hard[i] + pressed(far[i] - hard[i]) - girth);
+    } else for (let i = 0; i < 256; i++) {
       if (far[i] > -9) solid.push(level[i], far[i] - girth);
       if (high[i] > -9) solid.push(high[i], depth[i] - girth);
     }
@@ -802,10 +836,10 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   }
   // How far the body holds off a bag that leans by an angle.
   function prop(solid, c, s, slip) {
-    let support = -.05;
+    let support = worn ? -.2 : -.05;
     for (let i = 0; i < solid.length; i += 2) {
       const y = solid[i], z = solid[i + 1], reach = z * c + y * s;
-      if (reach > support) support = Math.max(support, reach - 3 * outside(z * s - y * c - slip, -.015, tall + .022));
+      if (reach > support) support = Math.max(support, reach - 3 * outside(z * s - y * c - slip, -.015, tall + below));
     }
     return support + clear;
   }
@@ -817,11 +851,11 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
       const c = Math.cos(tilt * DEG), s = Math.sin(tilt * DEG), effort = .0006 * Math.abs(tilt);
       // However far the body holds it off, the bag stays on one line, which may
       // pass too far from where it would hang.
-      if (Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + effort > least + 6 * softness) continue;
+      if (!worn && Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + effort > least + 6 * softness) continue;
       const support = prop(solid, c, s, slip);
       // The centre of the bag, outwards and upwards.
       const z = (support + deep / 2) * c + (slip + tall / 2) * s, y = (support + deep / 2) * s - (slip + tall / 2) * c;
-      const cost = Math.hypot(z - deep / 2, y + tall / 2) + effort;
+      const cost = (worn ? support * c + tall / 2 * s : Math.hypot(z - deep / 2, y + tall / 2)) + effort;
       least = Math.min(least, cost);
       leans.push(cost, tilt, slip);
     }
@@ -850,9 +884,9 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // Turn until the arm is free, or until turning further stops helping. A
   // forearm can lift off the bag within a few hundredths of a second, so the bag
   // takes the mean of what larger bags would do, which let go one by one.
-  let seen = view(0), fit = lean(seen), turn = 0;
+  let seen = view(0), fit = lean(seen), turn = body.striding ? Math.abs(swing) : 0;
   const ways = [[seen, fit]];
-  for (const spare of spares) {
+  for (const spare of body.striding ? [] : spares) {
     const room = [blocked(seen, fit, spare)];
     for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
       if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
@@ -870,8 +904,12 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   }
   const { out, across, girth } = seen, { c, s, support, slip } = fit;
   const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
-  return new Matrix4().makeBasis(across, climb, normal)
-    .setPosition(axis.clone().addScaledVector(out, girth).addScaledVector(normal, support).addScaledVector(climb, -slip)).scale(point(.001, .001, .001))
+  const at = out.clone().multiplyScalar(girth).addScaledVector(normal, support).addScaledVector(climb, -slip);
+  if (worn) {
+    upright.conjugate();
+    for (const v of [across, climb, normal, at]) v.applyQuaternion(upright);
+  }
+  return new Matrix4().makeBasis(across, climb, normal).setPosition(at.add(axis)).scale(point(.001, .001, .001))
     .multiply(new Matrix4().makeRotationZ(roll * DEG));
 }
 
@@ -892,10 +930,11 @@ function hipSide(id, side) {
 // and returns fit(body, map), which places them on the wearer in the current pose.
 function bag(id, sockets, design) {
   return {
-    sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
+    // Loose hair falls over the straps.
+    beneathHair: 2, sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
       const side = hipSide(id, options.side ?? (socket.endsWith('_r') ? 'r' : 'l'));
-      const { skeleton } = figure, body = yield* wearer(figure), finishes = new Map(), groups = [], straps = [];
+      const { skeleton } = figure, body = yield* wearer(figure, id === 'backpack'), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
       let charm = null;
@@ -910,7 +949,8 @@ function bag(id, sockets, design) {
           finishes.set(name, { material, items: [], tile: look?.tile ?? 40 });
           return name;
         },
-        // Solid pieces that move as one, bent by `warp`. Set `matrix` from fit().
+        // Solid pieces that move as one with a joint, bent by `warp`. Without a
+        // joint they bend with the spine, as straps do. Set `matrix` from fit().
         solid(joint, shapes, warp) {
           if (warp) bend(Object.values(shapes).flat(), warp);
           const group = { matrix: new Matrix4(), joint: joints[joint] };
@@ -918,9 +958,10 @@ function bag(id, sockets, design) {
           for (const [finish, list] of Object.entries(shapes)) for (const geometry of list) add(finish, { geometry, group });
           return group;
         },
-        // A strap. Set `frames` from fit(), always with the same count.
-        strap(finish, spans = 2) {
-          const strap = { frames: null, spans };
+        // A strap. Set `frames` from fit(), always with the same count. `lowest`
+        // is the last joint of the spine that it follows.
+        strap(finish, spans = 2, lowest = 'pelvis') {
+          const strap = { frames: null, spans, lowest };
           straps.push(strap);
           add(finish, { strap });
           return strap;
@@ -936,6 +977,17 @@ function bag(id, sockets, design) {
       body.pose();
       fit(body, contour(body));
       yield;
+      // What bends with the spine follows the two joints around its height, from
+      // `lowest` up. Few different shares keep a new fit quick.
+      const heights = spine.map(name => body.joint(name).y), shares = new Map();
+      function along(y, lowest) {
+        const from = spine.indexOf(lowest), last = spine.length - 1;
+        let k = from;
+        while (k < last - 1 && y > heights[k + 1]) k++;
+        const t = Math.round(64 * Math.min(1, Math.max(0, (y - heights[k]) / (heights[k + 1] - heights[k])))) / 64;
+        if (!shares.has(k + t)) shares.set(k + t, [joints[spine[k]], joints[spine[k + 1]], t, new Matrix4()]);
+        return shares.get(k + t);
+      }
 
       const meshes = [...finishes.values()].map(({ material, items, tile }) => {
         const positions = [], normals = [], uvs = [], index = [], skin = [], weights = [];
@@ -950,19 +1002,14 @@ function bag(id, sockets, design) {
           normals.push(...attributes.normal.array);
           for (const x of attributes.uv.array) uvs.push(x / tile * (rows ? 1000 : 1));
           if (rows) {
-            // Straps bend with the spine: each row follows the two joints
-            // around its height.
             item.width = count / rows.length;
-            item.skin = rows.map(row => {
-              const heights = spine.map(name => body.joint(name).y), y = row[0].y;
-              const k = Math.max(1, heights.findIndex(h => h > y)), above = y >= heights.at(-1);
-              if (above) return [joints.spine_03, joints.spine_03, 0];
-              const t = Math.min(1, Math.max(0, (y - heights[k - 1]) / (heights[k] - heights[k - 1])));
-              return [joints[spine[k - 1]], joints[spine[k]], t];
-            });
+            item.skin = rows.map(row => along(row[0].y, item.strap.lowest));
+          } else if (item.group.joint === undefined) {
+            item.width = 1;
+            item.skin = Array.from({ length: count }, (_, i) => along(v.fromBufferAttribute(attributes.position, i).applyMatrix4(item.group.matrix).y, 'spine_01'));
           }
           for (let i = 0; i < count; i++) {
-            const [a, b, t] = rows ? item.skin[Math.floor(i / item.width)] : [item.group.joint, 0, 0];
+            const [a, b, t] = item.skin ? item.skin[Math.floor(i / item.width)] : [item.group.joint, 0, 0];
             skin.push(a, t ? b : 0, 0, 0);
             weights.push(1 - t, t, 0, 0);
           }
@@ -977,6 +1024,7 @@ function bag(id, sockets, design) {
         const mesh = bindGarment(figure, geometry, material);
         mesh.name = material.name + '_' + socket;
         mesh.userData.contact = false;
+        wear(mesh, { layer: CARRIED, slot: id, ...material.name.endsWith('strap') && { kind: 'strap' } });
         return { geometry, items };
       });
 
@@ -990,6 +1038,11 @@ function bag(id, sockets, design) {
       }
       // Take the fitted shapes back through the skinning of the current pose.
       function write() {
+        for (const [a, b, t, back] of shares.values()) {
+          const [m, n] = [body.palette[a].elements, body.palette[b].elements];
+          for (let k = 0; k < 16; k++) back.elements[k] = m[k] * (1 - t) + n[k] * t;
+          back.invert();
+        }
         for (const { geometry, items } of meshes) {
           const { position, normal: normals } = geometry.attributes;
           const put = (matrix, source, from, to, start) => {
@@ -1003,16 +1056,13 @@ function bag(id, sockets, design) {
           };
           for (const { strap, group, geometry: shape, rest: still, start, width, skin } of items) {
             if (!strap) {
-              put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
+              if (skin) skin.forEach(([, , , back], i) => put(blend.multiplyMatrices(back, group.matrix), still, i, i + 1, start));
+              else put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
               continue;
             }
             shade(shape, ribbonRows(strap.frames, strap.spans));
             const now = { position: shape.attributes.position.array, normal: shape.attributes.normal.array };
-            skin.forEach(([a, b, t], row) => {
-              const [m, n] = [body.palette[a].elements, body.palette[b].elements];
-              for (let k = 0; k < 16; k++) blend.elements[k] = m[k] * (1 - t) + n[k] * t;
-              put(blend.invert(), now, row * width, (row + 1) * width, start);
-            });
+            skin.forEach(([, , , back], row) => put(back, now, row * width, (row + 1) * width, start));
           }
           position.needsUpdate = normals.needsUpdate = true;
         }
@@ -1020,7 +1070,15 @@ function bag(id, sockets, design) {
       }
       yield;
       write();
+      // The workwear beneath it. In a crowd both are laid later.
+      const over = motionStates.get(figure)?.over;
       function* afterPose() {
+        if (!over?.held) yield* refit();
+      }
+      // On somebody who is `striding` a bag stays turned out of the way of both arms.
+      // Otherwise it turns as far as an arm needs.
+      function* refit(striding = false) {
+        body.striding = striding;
         body.pose();
         yield;
         led.map = null;
@@ -1049,9 +1107,12 @@ function bag(id, sockets, design) {
       // trouser surface and carry the ends of the strap along with it.
       if (id === 'crossbody_bag') wornLevels.get(skeleton).afterWalk = () => {
         if (figure.level.parts.motion === 'joints') return;
+        if (over?.held) return;
         motionStates.get(figure).follow(0);
-        finish(afterPose());
+        finish(refit());
       };
+      // A bag that hands lead is placed again, too, once the coat lies.
+      over?.above.push(function* (striding) { yield* refit(striding); led.by?.again?.(); });
       return { contact: true, dispose: () => { bags.get(skeleton).delete(id); charm?.dispose(); }, afterPose };
     },
   };
@@ -1405,11 +1466,11 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
   const arch = (from, to, n) => Array.from({ length: n }, (_, i) => Math.PI * (from + (to - from) * i / (n - 1)))
     .map(a => point(-44 * Math.cos(a), -12 + 46 * Math.sin(a) ** .7, back + 13)), away = p => point(p.x * .6, p.y + 16, 0);
   yield;
-  const pack = solid('spine_03', {
+  const pack = solid(null, {
     canvas: [pouch(shell, cloth),
       pouch([pw, ph, pd + 3], { top: 28, bottom: 34, edge: 6, bulge: 3, tall: 8 }).translate(0, top, d - 3)],
     trim: [...main.tape, ...pocket.tape, cord(face(1.6, pd - 1.4), 1.9, { closed: true, sides: 6 }), cord(face(-1, 3), 1.6, { closed: true, sides: 5 }),
-      ...[-1, 1].map(k => pouch([104, h - 70, back], { top: 30, bottom: 30, edge: 5, bulge: 0, tall: 1 }).translate(k * 62, -32, 0)),
+      ...[-1, 1].map(k => pouch([104, h - 70, back], { top: 30, bottom: 30, edge: 5, bulge: 0, tall: 12, wide: 1 }).translate(k * 62, -32, 0)),
       ...[-11.5, 11.5].map(k => cord(stretch(outline(w, h, 98, 42, -.4, 14), p => p.y > -h + 66).map(p => p.setZ(back + 74 + k)), 1.5, { sides: 5 }))],
     strap: [ribbon(track(arch(0, 1, 19), away, 11, 2.6), 1)],
     leather: [...main.leather, ...pocket.leather, ribbon(track(arch(.24, .76, 13), away, 13, 6)),
@@ -1423,12 +1484,13 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
     metal: [...main.metal, ...pocket.metal],
   }, soft);
   const harness = [1, -1].map(k => ({
-    k, pad: strap('pad_strap'), run: strap('strap', 1), tail: strap('strap', 1), loose: strap('strap', 1), hemmed: strap('strap', 1), edges: [strap('edge_strap', 1), strap('edge_strap', 1)],
-    buckle: solid('spine_03', { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
+    k, pad: strap('pad_strap', 2, 'spine_01'), ...Object.fromEntries(['run', 'tail', 'loose', 'hemmed'].map(name => [name, strap('strap', 1, 'spine_01')])),
+    edges: [1, 1].map(() => strap('edge_strap', 1, 'spine_01')),
+    buckle: solid(null, { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
   }));
   yield;
   return (body, map) => {
-    const matrix = pack.matrix = rest(body, { joint: 'neck_01', rise: -.06, angle: 180, box: [w - 60, h, d + 30], tuck: 15 });
+    const matrix = pack.matrix = rest(body, { joint: 'neck_01', rise: -.03, angle: 180, box: [w - 60, h, d + 30], tuck: 15, worn: true, below: -.01 });
     for (const { k, pad, run, tail, loose, hemmed, edges, buckle } of harness) {
       const name = k > 0 ? 'l' : 'r', arm = body.joint('upperarm_' + name), onto = p => { const [u, v] = map.locate(p); return map.point(u, v); };
       const lean = (side, up, ahead) => onto(arm.clone().addScaledVector(body.left, k * side).addScaledVector(body.up, up).addScaledVector(body.front, ahead));

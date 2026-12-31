@@ -622,7 +622,8 @@ export function pocketCloth(figure, pocket, cut) {
   const grips = [], gripsAt = .012;
   // The last place of these stays zero, for what does not move.
   const cover = new Float32Array(front.points.length), still = 3 * front.points.length, drift = new Float32Array(still + 3);
-  let led = new Uint32Array(0), leads = new Uint8Array(0), leadShares = new Float32Array(0);
+  const reached = .022, need = new Float32Array(front.points.length), lift = new Float32Array(front.points.length);
+  let tips = [], blends, led = new Uint32Array(0), leads = new Uint8Array(0), leadShares = new Float32Array(0);
   function grip(hands, floors, height) {
     grips.length = 0;
     const touch = [];
@@ -679,12 +680,23 @@ export function pocketCloth(figure, pocket, cut) {
     });
     drift.fill(0);
     led = Uint32Array.from(near); leads = Uint8Array.from(ids); leadShares = Float32Array.from(parts);
+    // What of the hand lies against the cloth, below the mouth.
+    const outermost = new Map();
+    for (const { placed, live, faces } of hands) for (const skin of new Set(faces.flat())) {
+      const [s, y, r] = placed.subarray(3 * skin, 3 * skin + 3), deep = -line.near(s, y).d, key = floor(s / .005) + '_' + floor(y / .005);
+      if (deep > .03 && r > field.far(s, y) - .008 && !(outermost.get(key)?.r > r)) outermost.set(key, { r, live, skin, sunk: .03 * (1 - smoothstep(deep, .03, .06)) });
+    }
+    tips = [...outermost.values()];
+    if (blends) return;
+    const all = front.hits.map((hit, i) => hit && !front.held[i] && front.points[i].d < -.02 ? blendOf(hit) : []), first = [0];
+    for (const list of all) first.push(first.at(-1) + list.length);
+    blends = { first, joints: Uint16Array.from(all.flat(), ([bone]) => bone), parts: Float32Array.from(all.flat(), ([, share]) => share) };
   }
 
-  const blended = new Matrix4();
+  const blended = new Matrix4(), local = new Matrix4();
   // How far each grip has gone from the cloth in the pose of the figure.
   function follow() {
-    const { bones, boneInverses } = figure.skeleton, ready = new Map();
+    const { bones, boneInverses } = figure.skeleton, ready = new Map(), facing = new Vector3(), up = new Vector3();
     const moved = bone => ready.get(bone) ?? ready.set(bone, new Matrix4().multiplyMatrices(bones[bone].matrixWorld, boneInverses[bone]).elements).get(bone);
     for (const g of grips) {
       const e = blended.elements.fill(0), { ids, w, position: { array: p } } = g;
@@ -701,12 +713,82 @@ export function pocketCloth(figure, pocket, cut) {
       // What moves most gets a little more room.
       const room = min(.0025, .12 * hypot(...g.move));
       for (let c = 0; c < 3; c++) g.move[c] += room * out.getComponent(c);
+      facing.add(out.transformDirection(blended.invert()));
+      up.add(v.set(0, 1, 0).transformDirection(blended));
     }
     for (let n = 0; n < led.length; n++) {
       let x = 0, y = 0, z = 0;
       for (let k = 4 * n; k < 4 * n + 4; k++) { const w = leadShares[k], { move } = grips[leads[k]]; x += w * move[0]; y += w * move[1]; z += w * move[2]; }
       const i = led[n];
       drift[i] = x; drift[i + 1] = y; drift[i + 2] = z;
+    }
+    if (tips.length) clear(facing, up, moved);
+  }
+
+  // When the thigh turns under the hand, the cloth slides over the fingers and
+  // they come to lie under a part that was not raised for them. Raise it there
+  // as well. `facing` and `up` are the ways the cloth looks and runs, `moved` is
+  // the turn of a bone.
+  function clear(facing, up, moved) {
+    const home = blended.copy(figure.root.matrixWorld).invert(), turns = [];
+    facing.transformDirection(home);
+    const across = up.transformDirection(home).cross(facing).normalize().clone();
+    up.crossVectors(facing, across);
+    const near = new Map(), key = (i, j) => 4096 * i + j;
+    for (const tip of tips) {
+      tip.live(tip.skin, v).applyMatrix4(home);
+      tip.x = v.dot(across); tip.y = v.dot(up); tip.z = v.dot(facing) - tip.sunk;
+      const a = floor(tip.x / reached), b = floor(tip.y / reached);
+      for (let i = a - 1; i < a + 2; i++) for (let j = b - 1; j < b + 2; j++) {
+        const id = key(i, j), cell = near.get(id);
+        if (!cell) near.set(id, { top: tip.z, list: [tip] });
+        else { cell.list.push(tip); if (tip.z > cell.top) cell.top = tip.z; }
+      }
+    }
+    need.fill(0);
+    let short = 0;
+    const { first, joints, parts } = blends, room = level ? .0025 : .0015;
+    const turn = bone => {
+      const { elements: e } = local.fromArray(moved(bone)).premultiply(home);
+      return turns[bone] = [across, up, facing].flatMap(a => [0, 4, 8, 12].map(c => a.x * e[c] + a.y * e[c + 1] + a.z * e[c + 2]));
+    };
+    for (const n of led) {
+      const i = n / 3;
+      if (first[i] === first[i + 1]) continue;
+      const { ids, shares: w } = front.hits[i], { base, attributes: { position: { array: p } } } = shellOf(ids[0]);
+      const a = 3 * (ids[0] - base), b = 3 * (ids[1] - base), c = 3 * (ids[2] - base), h = heights[1][i];
+      chart.out(front.points[i].s, out);
+      const px = w[0] * p[a] + w[1] * p[b] + w[2] * p[c] + h * out.x + drift[n], py = w[0] * p[a + 1] + w[1] * p[b + 1] + w[2] * p[c + 1] + drift[n + 1], pz = w[0] * p[a + 2] + w[1] * p[b + 2] + w[2] * p[c + 2] + h * out.z + drift[n + 2];
+      let x = 0, y = 0, z = 0, lean = 0;
+      for (let k = first[i]; k < first[i + 1]; k++) {
+        const m = turns[joints[k]] ?? turn(joints[k]), share = parts[k];
+        x += share * (m[0] * px + m[1] * py + m[2] * pz + m[3]);
+        y += share * (m[4] * px + m[5] * py + m[6] * pz + m[7]);
+        z += share * (m[8] * px + m[9] * py + m[10] * pz + m[11]);
+        lean += share * (m[8] * out.x + m[10] * out.z);
+      }
+      const cell = near.get(key(floor(x / reached), floor(y / reached)));
+      z -= room;
+      if (!cell || cell.top <= z) continue;
+      let most = 0;
+      for (const tip of cell.list) {
+        // Under a small ball that rolls over the hand.
+        const d = (tip.x - x) ** 2 + (tip.y - y) ** 2, gap = tip.z - z - d / (2 * cloth.round);
+        if (gap <= 0 || d >= reached * reached) continue;
+        // What lies far below is not over the hand but beside it.
+        const h = gap * (1 - smoothstep(gap, .025, .06)) * (1 - smoothstep(Math.sqrt(d), .004, reached));
+        if (h > most) most = h;
+      }
+      need[i] = most / max(.5, lean) * smoothstep(-front.points[i].d, .02, .05);
+      if (need[i] > short) short = need[i];
+    }
+    if (short) {
+      drawTaut(front, need, lift, 8);
+      for (const n of led) {
+        const h = lift[n / 3];
+        chart.out(front.points[n / 3].s, out);
+        drift[n] += h * out.x; drift[n + 2] += h * out.z;
+      }
     }
   }
 
@@ -732,7 +814,7 @@ export function pocketCloth(figure, pocket, cut) {
       for (let i = 0; i < list.length; i += 3) placed.set(chart.to(list[i], list[i + 1], list[i + 2], turn), i);
       return placed;
     };
-    const inside = hands.map(({ points: skin, live }) => ({ skin, live, placed: place(skin) }));
+    const inside = hands.map(({ points: skin, live, faces }) => ({ skin, live, faces, placed: place(skin) }));
     field.clear();
     hands.forEach(({ faces, arm }, n) => {
       field.draw(inside[n].placed, faces);

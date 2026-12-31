@@ -65,9 +65,9 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
     facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
-    accessories: createRegistry('accessory', ({ sockets, paint, ...rest }, label) => {
+    accessories: createRegistry('accessory', ({ sockets, paint, beneathHair, ...rest }, label) => {
       only(rest, [], label);
-      return { paint, sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
+      return { paint, beneathHair, sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
     }),
     // The plugins for one recipe, in the order in which they go on.
     resolve(recipe) {
@@ -98,6 +98,20 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
         }
         add('wardrobe/' + id, part, options);
       }
+      const wear = turn => {
+        for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
+          const part = library.accessories.get(id), name = socket ?? part.sockets[0];
+          if (+(part.beneathHair ?? 0) !== turn) continue;
+          if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
+          // A second hole beside the first is a place of its own.
+          const hole = part.options.includes('hole') ? '#' + (options.hole ?? 2) : '';
+          add('accessories/' + id + '@' + name + hole, part, options, { socket: name }, { socket: name });
+        }
+      };
+      // Hair falls over a vest or an apron, and over the scarf round that, so it
+      // is styled after them.
+      wear(1);
+      wear(2);
       if (recipe.hair != null) {
         const { id, options } = choice(recipe.hair);
         add('hair/' + id, library.hair.get(id), options, {}, { bone: 'head' });
@@ -106,13 +120,7 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
         const { id, options } = choice(recipe.facialHair);
         add('facial-hair', library.facialHair.get(id), options);
       }
-      for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
-        const part = library.accessories.get(id), name = socket ?? part.sockets[0];
-        if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
-        // A second hole beside the first is a place of its own.
-        const hole = part.options.includes('hole') ? '#' + (options.hole ?? 2) : '';
-        add('accessories/' + id + '@' + name + hole, part, options, { socket: name }, { socket: name });
-      }
+      wear(0);
       return plugins;
     },
     // Tell the parts which cuts they go with: a coat covers a top.

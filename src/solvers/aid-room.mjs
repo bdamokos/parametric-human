@@ -1,9 +1,10 @@
 // Room for a walking aid beside its user: past the hips and the clothes, within
 // reach of the arm and clear of the shoes. Metres.
 // Method: docs/walking-aids.md.
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { clamp } from './footstep-plan.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 
 const ARM = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 const ROW = .02;
@@ -17,13 +18,13 @@ export function measureRoom(skeleton, scale, half) {
   const rows = new Map(), sleeve = new Float64Array(12), p = new Vector3();
   fore.divideScalar(long);
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
-    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
+    if (mesh.skeleton !== skeleton || mesh.userData.overArms || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, count = userData.sourceVertexCount ?? position.count, used = index && new Uint8Array(position.count);
     if (used) for (const i of index.array) used[i] = 1;
     for (let i = 0; i < count; i++) if (!used || used[i]) {
       let held = 0;
       for (let j = 0; j < 4; j++) if (arm[skinIndex.getComponent(i, j)]) held += skinWeight.getComponent(i, j);
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).multiplyScalar(scale);
+      unposed(mesh, i, p).applyMatrix4(mesh.bindMatrix).multiplyScalar(scale);
       if (held > .6 && p.x > 0) {
         p.sub(elbow);
         const along = p.dot(fore), k = Math.floor(along / long * sleeve.length);

@@ -2,6 +2,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Mesh, Quaternion, Vector3,
 } from 'three';
+import { bikeJoints, brakeLever } from '../shared/bicycle.mjs';
 import { builder, DETAIL, dress, v } from './parts.mjs';
 
 const detail = DETAIL.live;
@@ -219,16 +220,16 @@ function mudguard(parts, axle, radius, first, last) {
 
 function bikeFrame(bike, materials) {
   const { rear, front, saddle, grips, gripRadius, wheelRadius } = bike;
-  const b = builder(detail), grip = grips.left.clone().lerp(grips.right, .5);
-  const headTop = grip.clone().add(v(0, -.116, .025));
-  const headBottom = headTop.clone().add(v(0, -.135, .047));
-  const seatTube = saddle.clone().add(v(0, -.137, .033));
-  const saddlePost = saddle.clone().add(v(0, -.035, .031));
+  // `fixed` stays with the frame, and `b` turns with the bar.
+  const fixed = builder(detail), turning = builder(detail);
+  const { grip, headTop, headBottom, seatTube, saddlePost, low, top, bend, axis } = bikeJoints(bike);
   const crank = [0, 0, 0];
+  let b = fixed;
   const tube = (material, a, end, radius, tip = radius) => b.rod(material, a.toArray(), end.toArray(), radius, tip);
   b.rod('paint', crank, seatTube.toArray(), .022, .017);
-  b.rod('paint', crank, headBottom.toArray(), .025, .019);
-  tube('paint', seatTube, headTop.clone().add(v(0, -.024, .009)), .018);
+  if (bend) b.tube('paint', [v(0, 0, 0), bend, headBottom], .027, { fillet: .16 });
+  else b.rod('paint', crank, headBottom.toArray(), .025, .019);
+  if (!bend) tube('paint', low, top, .018);
   tube('paint', headBottom, headTop, .024);
   tube('metal', seatTube, saddlePost, .013);
   tube('darkMetal', seatTube, seatTube.clone().add(v(0, .017, -.005)), .020, .018);
@@ -237,27 +238,32 @@ function bikeFrame(bike, materials) {
   b.rod('metal', [-.051, 0, 0], [.051, 0, 0], .012);
   for (const [, sign] of sides) {
     const dropout = rear.clone().add(v(sign * .063, 0, 0));
-    const forkEnd = front.clone().add(v(sign * .058, 0, 0));
-    const forkTop = headBottom.clone().add(v(sign * .040, -.023, .008));
-    b.tube('paint', [forkTop, forkTop.clone().lerp(forkEnd, .64).add(v(0, 0, -.014)), forkEnd], .012, { fillet: .06 });
     tube('paint', dropout, seatTube, .0105, .012);
     tube('paint', dropout, v(sign * .026, 0, 0), .011, .013);
-    tube('darkMetal', forkEnd, circle(sign * .020, wheelRadius + .011, -1.02).add(front), .0027);
     tube('darkMetal', dropout, circle(sign * .020, wheelRadius + .011, -1.20).add(rear), .0027);
-    b.ball('metal', forkEnd, .0105);
     b.ball('metal', dropout, .0105);
   }
   mudguard(b, rear, wheelRadius, -1.53, 1.10);
-  mudguard(b, front, wheelRadius, -1.10, 1.17);
   const tail = circle(0, wheelRadius + .022, -1.37).add(rear);
   block(b, 'darkMetal', [.050, .028, .016], tail.toArray(), .006);
   block(b, 'red', [.043, .020, .005], tail.clone().add(v(0, 0, -.009)).toArray(), .002);
+  saddleShell(b, saddle, saddlePost);
+  b = turning;
+  for (const [, sign] of sides) {
+    const forkEnd = front.clone().add(v(sign * .058, 0, 0));
+    const forkTop = headBottom.clone().addScaledVector(axis, -.020).add(v(sign * .040, 0, 0));
+    b.tube('paint', [forkTop, forkTop.clone().lerp(forkEnd, .64).add(v(0, 0, -.014)), forkEnd], .012, { fillet: .06 });
+    tube('paint', forkTop, forkTop.clone().setX(0), .012);
+    tube('darkMetal', forkEnd, circle(sign * .020, wheelRadius + .011, -1.02).add(front), .0027);
+    b.ball('metal', forkEnd, .0105);
+  }
+  mudguard(b, front, wheelRadius, -1.10, 1.17);
   const lamp = headBottom.clone().add(v(0, -.060, .040));
   tube('darkMetal', headBottom, lamp, .006);
   tube('darkMetal', lamp, lamp.clone().add(v(0, 0, .032)), .023, .020);
   tube('lamp', lamp.clone().add(v(0, 0, .031)), lamp.clone().add(v(0, 0, .036)), .018);
 
-  const stem = headTop.clone().add(v(0, .067, -.024)), bar = grip.clone().add(v(0, -.025, .046));
+  const stem = grip.clone().add(v(0, -.049, .001)), bar = grip.clone().add(v(0, -.025, .046));
   tube('metal', headTop, stem, .015, .012);
   tube('metal', stem, bar, .014);
   for (const [side, sign] of sides) {
@@ -271,18 +277,31 @@ function bikeFrame(bike, materials) {
       tube('grip', collar, collar.clone().add(v(sign * .002, 0, 0)), gripRadius * 1.07);
     }
     tube('darkMetal', inside.clone().add(v(0, 0, .003)), inside.clone().add(v(0, 0, .028)), .013);
-    b.tube('metal', [inside.clone().add(v(0, 0, .027)), center.clone().add(v(0, -.003, .038)),
-      outer.clone().add(v(-sign * .015, -.005, .029))], .0046, { fillet: .025 });
     const mount = inside.clone().add(v(0, 0, .021));
     const brake = side === 'left' ? front.clone().lerp(headBottom, .73) : rear.clone().lerp(seatTube, .48);
     const cable = [mount, bar.clone().add(v(sign * .055, .004, .064)),
-      headTop.clone().add(v(sign * .038, -.075, .047))];
-    if (side === 'right') cable.push(headBottom.clone().lerp(seatTube, .54).add(v(-.016, .014, 0)), seatTube.clone().add(v(-.018, -.017, .013)));
-    cable.push(brake.add(v(sign * .012, 0, 0)));
-    b.tube('darkMetal', cable, .0024, { fillet: .07 });
+      headTop.clone().add(v(sign * .038, -.045, .050))];
+    if (side === 'left') cable.push(brake.add(v(sign * .012, 0, 0)));
+    else {
+      // The rear cable goes into the head tube, which it leaves within the frame.
+      const entry = headTop.clone().lerp(headBottom, .6).add(v(-.022, 0, 0));
+      cable.push(entry);
+      fixed.tube('darkMetal', [entry, ...bend ? [headBottom.clone().lerp(bend, .3).add(v(-.029, 0, 0)), bend.clone().add(v(-.029, .012, 0)), v(-.032, .03, .02)] : [top.clone().lerp(low, .5).add(v(-.020, 0, 0)), low.clone().add(v(-.021, .006, 0))], brake.add(v(-.012, 0, 0))], .0024, { fillet: .07 });
+    }
+    b.tube('darkMetal', cable, .0024, { fillet: .05 });
   }
-  saddleShell(b, saddle, saddlePost);
-  return b.group(materials, 'bicycle-frame');
+  return { frame: fixed.group(materials, 'bicycle-frame'), steering: turning.group(materials, 'bicycle-steering') };
+}
+
+// The blade of a brake lever, about its own pivot.
+function bikeLever(bike, side, materials) {
+  const b = builder(detail), { a, b: end, radius, pivot } = brakeLever(side), [from, to] = [a, end].map(p => p.clone().sub(pivot));
+  b.tube('metal', [v(0, 0, 0), from, from.clone().lerp(to, .5), to], radius, { fillet: .02 });
+  b.ball('metal', to, radius * 1.25);
+  b.rod('darkMetal', [0, -.008, 0], [0, .008, 0], .006);
+  const lever = b.group(materials, 'bicycle-brake-' + side);
+  lever.position.copy(bike.grips[side]).add(pivot);
+  return lever;
 }
 
 function saddleShell(b, saddle, post) {
@@ -334,7 +353,7 @@ function drivetrain(bike, materials) {
     crankParts.rod('darkMetal', circle(ringX, .011, angle).toArray(), circle(ringX, chainring - .004, angle + .13).toArray(), .007);
   }
   for (const [, sign] of sides) {
-    const shoulder = sign * pedalOffset * .54, end = sign * (pedalOffset - .037);
+    const shoulder = sign * pedalOffset * .54, end = sign * (pedalOffset - .053);
     crankParts.rod('metal', [sign * .043, 0, 0], [shoulder, 0, 0], .015);
     crankParts.rod('metal', [shoulder, 0, 0], [end, sign * crankLength, 0], .012, .008);
     crankParts.rod('darkMetal', [end, sign * crankLength, 0], [sign * pedalOffset, sign * crankLength, 0], .0048);
@@ -378,15 +397,21 @@ export function createBicycle(plan) {
   const { chain, teeth, cranks } = drivetrain(bike, materials);
   rear.add(teeth);
   const pedals = { left: bikePedal(materials, 'left'), right: bikePedal(materials, 'right') };
-  group.add(bikeFrame(bike, materials), front, rear, chain, cranks, pedals.left, pedals.right);
+  const { frame, steering } = bikeFrame(bike, materials), { axis, headTop } = bikeJoints(bike);
+  const levers = { left: bikeLever(bike, 'left', materials), right: bikeLever(bike, 'right', materials) };
+  steering.add(front, levers.left, levers.right);
+  group.add(frame, steering, rear, chain, cranks, pedals.left, pedals.right);
   return prop(group, materials, frame => {
     group.position.copy(frame.origin);
     group.quaternion.copy(frame.orientation);
+    steering.quaternion.setFromAxisAngle(axis, -(frame.steer ?? 0));
+    steering.position.copy(headTop).sub(headTop.clone().applyQuaternion(steering.quaternion));
     front.rotation.x = rear.rotation.x = frame.wheelAngle;
     cranks.rotation.x = frame.angle;
     for (const [side] of sides) {
+      levers[side].rotation.y = brakeLever(side, frame.brake).turn;
       pedals[side].position.copy(frame.pedals[side]);
-      pedals[side].rotation.x = -frame.feet[side].pitch;
+      pedals[side].rotation.x = -(frame.pedalPitch?.[side] ?? frame.feet[side].pitch);
     }
   });
 }

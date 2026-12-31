@@ -1,14 +1,14 @@
 // What a shoe does while the foot rolls. The vamp breaks into creases across
 // the ball as the toes bend back, and a foam sole swells by a few millimetres
-// where it comes off the ground and bulges under concentrated load. The shoe
-// as it was cut stands under the full weight, so a shoe that stands flat costs
-// nothing. The pose alone decides both.
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { shader } from '../shared/shade-again.mjs';
-import { worldPoint, worldRotation } from '../math.mjs';
+// where it comes off the ground and bulges under concentrated load, or when one
+// leg carries the whole body. The shoe as it was cut stands under half of it, so
+// somebody who stands on both feet costs nothing. The pose alone decides both.
+import { MathUtils, Matrix4, Vector3 } from 'three';
+import { loadsOf } from '../shared/foot-load.mjs';
+import { reachOf } from './flex.mjs';
 
-const { clamp, lerp, smoothstep, DEG2RAD } = MathUtils;
-const { abs, cos, exp, floor, hypot, max, min, sin, PI } = Math;
+const { clamp, lerp, smoothstep } = MathUtils;
+const { abs, exp, floor, max, min, sin, PI } = Math;
 
 // Degrees that the toes bend back: the upper begins to break, and reaches full flex.
 const onset = 6, full = 54;
@@ -42,7 +42,7 @@ export function vampBreak(s, x, h, sign = 1, { depth = 1, width = 1 } = {}) {
   for (const [i, { at, lean, depth: deep, width: wide, from, to }] of breaks.entries()) {
     const own = (sign > 0 ? at : at * .94 + .0015 * (i - 1)) * fan + line + sign * lean * x;
     const across = smoothstep(x, from - .3, from + .25) * (1 - smoothstep(x, to - .25, to + .3));
-    if (across) sum += deep * across * (i % 3 ? 1 : smoothstep(h, .15, .8)) * furrow((s - own) / (wide * width * lerp(.78, 1, h)));
+    if (across) sum += deep * across * (i === 1 ? 1 : smoothstep(h, .3, .95)) * furrow((s - own) / (wide * width * lerp(1.35, 1, h)));
   }
   // Beside the sole the creases run together and die away cleanly.
   return depth * lerp(.30, 1, smoothstep(h, 0, .7)) * sum;
@@ -50,7 +50,8 @@ export function vampBreak(s, x, h, sign = 1, { depth = 1, width = 1 } = {}) {
 
 // Skin under a shoe bends in a narrow crook at the joint. An upper over it is
 // stiffer: share the bend between the foot and the toes over a longer stretch
-// along the anatomical oblique metatarsal flex line.
+// along the anatomical oblique metatarsal flex line. The sole bends behind the
+// joint only. Anything in front that went with the foot would press into the floor.
 export function stiffen({ position, skinIndex, skinWeight }, { bones, boneInverses }) {
   for (const [side, sign] of [['l', 1], ['r', -1]]) {
     const ankle = bones.findIndex(bone => bone.name === 'foot_' + side), toe = bones.findIndex(bone => bone.name === 'ball_' + side);
@@ -69,7 +70,6 @@ export function stiffen({ position, skinIndex, skinWeight }, { bones, boneInvers
       const px = position.getX(i), s = position.getZ(i) - ball.z, over = position.getY(i) - ground;
       if (px * sign <= 0 || abs(s) > .09) continue;
       const change = smoothstep(over, .010, .028), h = smoothstep(over, .010, .060);
-      if (!change) continue;
       const x = clamp(sign * (px - centre) / half, -1.2, 1.2);
       const center = flexLine(x, h);
       const slots = [0, 1, 2, 3], own = bone => slots.find(j => skinIndex.getComponent(i, j) === bone && skinWeight.getComponent(i, j) > 0);
@@ -77,7 +77,7 @@ export function stiffen({ position, skinIndex, skinWeight }, { bones, boneInvers
       const both = (a === undefined ? 0 : skinWeight.getComponent(i, a)) + (b === undefined ? 0 : skinWeight.getComponent(i, b));
       if (!both) continue;
       const free = () => slots.toSorted((j, k) => skinWeight.getComponent(i, j) - skinWeight.getComponent(i, k)).find(j => j !== a && j !== b);
-      const share = lerp((b === undefined ? 0 : skinWeight.getComponent(i, b)) / both, smoothstep(s, center - reach(h), center + reach(h)), change);
+      const share = lerp(smoothstep(s, -.036, .002), smoothstep(s, center - reach(h), center + reach(h)), change);
       if (a === undefined && share < 1) skinIndex.setComponent(i, a = free(), ankle);
       if (b === undefined && share > 0) skinIndex.setComponent(i, b = free(), toe);
       if (a !== undefined) skinWeight.setComponent(i, a, both * (1 - share));
@@ -89,17 +89,13 @@ export function stiffen({ position, skinIndex, skinWeight }, { bones, boneInvers
 // `parts` says what a vertex belongs to: 2 for the sole, 1 for the upper itself
 // and 0 for what is sewn on to it. `leather` is the depth in metres, width and
 // ridge cap of the creases, `foam` how far a free sole swells and
-// `pliable` the share of the creases that each vertex keeps.
-export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width: .92, ridge: .0018 }, foam = 0, pliable } = {}) {
-  const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes;
-  const rest = position.array.slice(), normals = normal.array.slice(), p = new Vector3();
+// `pliable` the share of the creases that each vertex keeps. `feet` are the two
+// shoes of the pair that bend.mjs drives.
+export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width: .92, ridge: .0018 }, foam = 0, pliable, feet: pair }) {
+  const { geometry: { attributes: { position } }, skeleton } = mesh, rest = position.array.slice(), p = new Vector3();
   const crest = leather.ridge ?? defaultRidge;
-  const feet = [['l', 1], ['r', -1]].map(([side, sign]) => {
-    const ankle = figure.bones['foot_' + side], toe = figure.bones['ball_' + side];
-    if (!ankle || !toe) return null;
-    const ankleIdx = skeleton.bones.indexOf(ankle), toeIdx = skeleton.bones.indexOf(toe);
-    const ball = worldPoint(toe), ids = [], bins = [];
-    for (let i = 0; i < position.count; i++) if (rest[3 * i] * sign > 0) ids.push(i);
+  const feet = pair.map(({ sign, ball, ids }) => {
+    const bins = [];
     // The underside, one centimetre at a time from the heel.
     const back = ids.reduce((least, i) => min(least, rest[3 * i + 2]), Infinity);
     const across = [Infinity, -Infinity];
@@ -119,7 +115,7 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
       return [k, u - k];
     };
     const centre = (across[0] + across[1]) / 2, half = max(.025, (across[1] - across[0]) / 2);
-    const folds = [], lifts = [], walls = [];
+    const folds = [], walls = [];
     for (const i of ids) {
       p.fromArray(rest, 3 * i);
       const [k, t] = at(p.z);
@@ -136,7 +132,7 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
         continue;
       }
       const s = p.z - ball.z;
-      if (abs(s) > .082) continue;
+      if (abs(s) > .075) continue;
       const over = p.y - lerp(bins[k].high, bins[k + 1].high, t), x = sign * (p.x - centre) / half;
       const h = smoothstep(over, 0, .045), edge = smoothstep(over, -.001, .010), s0 = s - flexLine(x, h);
       const give = pliable?.[i] ?? 1;
@@ -144,69 +140,27 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
       // layer moves in lockstep without shearing across the curved vamp.
       const dz = max(0, .55 * (p.z - (ball.z - .030)));
       const dir = new Vector3(p.x - centre, .65 * max(.004, over) + .012, dz).normalize();
-      // Compensate linear-blend-skinning volume collapse over the hinge at deep bends.
-      let wFoot = 0, wToe = 0;
-      for (let j = 0; j < 4; j++) {
-        const bone = skinIndex.getComponent(i, j);
-        if (bone === ankleIdx) wFoot += skinWeight.getComponent(i, j);
-        else if (bone === toeIdx) wToe += skinWeight.getComponent(i, j);
-      }
-      const hinge = 4 * wFoot * wToe;
-      if (hinge > .02 && over > .006) {
-        const radial = hypot(p.y - ball.y, p.z - ball.z);
-        // Keep volume restoration ahead of the instep and off rigid toe caps.
-        const ahead = smoothstep(s, .002, .022);
-        const keep = .46 * give * ahead * hinge * radial * smoothstep(over, .006, .022) * (1 - smoothstep(over, .058, .085));
-        if (keep > 1e-4) lifts.push(3 * i, dir.x * keep, dir.y * keep, dir.z * keep);
-      }
-      if (abs(s) > .075) continue;
       // Slight inward bias on the base shell under pliable zones keeps coarse overlays clear.
       const under = parts[i] ? SINK * give * (1 - smoothstep(abs(s0), .024, .042)) : 0;
       let fold = edge * (give * vampBreak(s, x, h, sign, leather) - under);
       // Keep ridges bounded so trouser hems clear the leather cleanly.
       if (fold > 0) fold = crest * smoothstep(s, -.01, .02) * Math.tanh(fold / crest);
+      // Leather that is not pressed together stays smooth.
+      const [behind, before] = reachOf(clamp(x, -1.2, 1.2), p.y - ball.y);
+      fold *= smoothstep(s, -behind, .014 - behind) * (1 - smoothstep(s, before - .012, before + .002));
       if (abs(fold) < 2e-5) continue;
       folds.push(3 * i, dir.x * fold, dir.y * fold, dir.z * fold);
     }
-    return {
-      ankle, toe, bins, restGap,
-      folds: Float32Array.from(folds),
-      lifts: Float32Array.from(lifts),
-      walls,
-      bind: toe.quaternion.clone().invert(),
-      hinge: new Vector3(1, 0, 0).applyQuaternion(worldRotation(toe).invert()),
-    };
-  }).filter(Boolean);
-  const movedSet = new Set();
-  for (const { folds, lifts, walls } of feet) {
-    for (let k = 0; k < folds.length; k += 4) movedSet.add(folds[k] / 3);
-    for (let k = 0; k < lifts.length; k += 4) movedSet.add(lifts[k] / 3);
-    for (const { i } of walls) movedSet.add(i);
-  }
-  const ids = [...movedSet];
-  const paint = shader(geometry, ids);
-  const q = new Quaternion();
-  // Degrees that the toes are bent back against the foot.
-  function bent({ toe, bind, hinge }) {
-    q.copy(bind).multiply(toe.quaternion);
-    return -2 * Math.atan2((hinge.x * q.x + hinge.y * q.y + hinge.z * q.z) * (q.w < 0 ? -1 : 1), abs(q.w)) * MathUtils.RAD2DEG;
-  }
+    return { bins, restGap, folds: Float32Array.from(folds), walls };
+  });
+  const ids = feet.flatMap(({ folds, walls }) => [...walls.map(({ i }) => i), ...folds.filter((_, k) => !(k % 4)).map(o => o / 3)]);
   // World height of a vertex of the underside as the bones stand.
   function height(i) {
     return mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y;
   }
-  let active = false;
-  function update() {
-    if (!active) return;
-    // Others move the bow. Leave it where it is.
-    for (const i of ids) for (let k = 3 * i; k < 3 * i + 3; k++) position.array[k] = rest[k];
-    normal.array.set(normals);
-    position.needsUpdate = normal.needsUpdate = true;
-    active = false;
-  }
-  function lay() {
-    update();
-    const buffer = position.array;
+  /** Crease and press the shoes in `buffer`, whose toes are bent back by so many degrees. Says whether anything moved. */
+  function change(buffer, angles) {
+    let active = false;
     // Measure sole heights for both feet first so airborne swing feet do not bulge.
     const soleHeights = feet.map(foot => foot.walls.length ? foot.bins.map(({ id }) => height(id)) : null);
     const lows = soleHeights.map(hs => hs ? min(...hs) : Infinity);
@@ -214,9 +168,11 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
     const lowestFoot = min(...lows);
     const onSurface = Number.isFinite(lowestFoot) && lowestFoot < sy + .018 && lowestFoot > sy - .025;
 
+    const contacts = lows.map(low => 1 - smoothstep(onSurface ? max(0, low - sy) : 0, .006, .024));
+    const loads = foam && onSurface && feet.length > 1 ? Object.values(loadsOf(skeleton, { l: contacts[0], r: contacts[1] }, figure.entry?.seat)) : [0, 0];
     for (let f = 0; f < feet.length; f++) {
-      const foot = feet[f], { folds, lifts, walls } = foot;
-      const angle = max(0, bent(foot));
+      const foot = feet[f], { folds, walls } = foot;
+      const angle = angles[f];
       const u = smoothstep(angle, onset, full), broken = u * (1.35 - .35 * u);
       if (broken) {
         active = true;
@@ -227,28 +183,15 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
           buffer[o + 2] += broken * folds[k + 3];
         }
       }
-      if (angle > 22 && lifts.length) {
-        const deep = smoothstep(angle, 22, 50);
-        const shrink = deep * (1 - cos(.5 * min(angle, 65) * DEG2RAD));
-        if (shrink > 1e-4) {
-          active = true;
-          for (let k = 0; k < lifts.length; k += 4) {
-            const o = lifts[k];
-            buffer[o] += shrink * lifts[k + 1];
-            buffer[o + 1] += shrink * lifts[k + 2];
-            buffer[o + 2] += shrink * lifts[k + 3];
-          }
-        }
-      }
       const heights = soleHeights[f];
       if (!heights) continue;
-      const low = lows[f], clearance = onSurface ? max(0, low - sy) : 0;
-      const grounded = 1 - smoothstep(clearance, .006, .024);
+      const low = lows[f], clearance = onSurface ? max(0, low - sy) : 0, grounded = contacts[f];
       const liftAboveRest = heights.map((y, k) => max(0, (y - low) - foot.restGap[k]));
       const free = heights.map((y, k) => (y - low) + clearance);
-      // A sole that lies flat on the floor bears weight evenly and keeps its cut.
-      const raised = max(...liftAboveRest) + clearance;
-      if (raised < .010) continue;
+      // A sole that lies flat on the floor bears weight evenly and keeps its cut,
+      // unless it is all that the body stands on.
+      const raised = max(...liftAboveRest) + clearance, heavy = grounded * smoothstep(loads[f], .55, .95);
+      if (raised < .010 && !heavy) continue;
       active = true;
       const swell = free.map((gap, k) => {
         const excess = liftAboveRest[k] + clearance;
@@ -256,7 +199,7 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
       });
       // Concentrated load at heel-strike or push-off compresses and bulges the grounded wall.
       const tilt = max(...liftAboveRest);
-      const pressed = grounded * smoothstep(tilt, .012, .055);
+      const pressed = max(grounded * smoothstep(tilt, .012, .055), .75 * heavy);
       const bulge = free.map(gap => .45 * foam * pressed * (1 - smoothstep(gap, .001, .014)));
       for (const { i, k, t, down, ox, oz, squash } of walls) {
         const sw = lerp(swell[k], swell[k + 1], t), bg = lerp(bulge[k], bulge[k + 1], t);
@@ -265,9 +208,7 @@ export function shoeGive(figure, mesh, parts, { leather = { depth: .0034, width:
         buffer[3 * i + 2] += oz * bg;
       }
     }
-    if (!active) return;
-    paint();
-    position.needsUpdate = true;
+    return active;
   }
-  return { update, drape: lay };
+  return { ids, change };
 }

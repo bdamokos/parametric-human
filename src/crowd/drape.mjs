@@ -3,16 +3,17 @@
 // sends none: only how much of each movement a picture shows.
 import { DataTexture, MeshDepthMaterial, MeshDistanceMaterial, RGBAIntegerFormat, ShortType } from 'three';
 import { unpackRest, worn } from './cloth.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 const wide = 2048;
 // Clips and movements that one picture can add up.
 const most = 4, moves = 48;
 
+// `clothPlan`: The first line, the first row, how many rows a corner has, and how many of the clips below count. A clip has its row, its share and
+// what one step is worth in metres and in normals, a movement its row and the same two.
+// `clothPlace`: A clip that leaves this corner alone has it at rest.
 const head = `
 uniform highp isampler2D clothTable;
-// The first line, the first row, how many rows a corner has, and how many of
-// the clips below count. A clip has its row, its share and what one step is
-// worth in metres and in normals, a movement its row and the same two.
 uniform ivec4 clothPlan;
 uniform int clothMoving;
 uniform vec4 clothClips[${most}];
@@ -29,7 +30,6 @@ void clothHangs() {
   for (int i = 0; i < clothPlan.w; i++) {
     vec4 clip = clothClips[i];
     ivec4 mean = clothTexel(rows + int(clip.x));
-    // A clip that leaves this corner alone has it at rest.
     clothPlace += mean.w == 0 ? clip.y * position : clip.z * vec3(mean.xyz);
     clothNormal += mean.w == 0 ? clip.y * normal : clip.w * vec3(clothTexel(rows + int(clip.x) + 1).xyz);
   }
@@ -42,15 +42,12 @@ void clothHangs() {
 `;
 
 function patch(material, uniforms) {
-  const { onBeforeCompile } = material, key = material.customProgramCacheKey();
-  material.onBeforeCompile = (shader, renderer) => {
-    onBeforeCompile.call(material, shader, renderer);
+  reshade(material, ' cloth', shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = head + shader.vertexShader.replace('void main() {', 'void main() {\n  clothHangs();')
+    shader.vertexShader = head + edit('the clothes of a crowd', shader.vertexShader).replace('void main() {', 'void main() {\n  clothHangs();')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = clothNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = clothPlace;');
-  };
-  material.customProgramCacheKey = () => key + ' cloth';
+  });
   return material;
 }
 
@@ -98,7 +95,7 @@ function tabulate(garments) {
 // Dress the garments among `meshes` in the cloth that `person` has from the bake
 // for the clips in `names`. Not for a mesh of another shape.
 export function createDrape(meshes, { cloth, clips }, names) {
-  const still = unpackRest(cloth), garments = meshes.filter(worn).map((mesh, g) => {
+  const still = unpackRest(cloth), garments = worn(meshes).map((mesh, g) => {
     const { position, normal } = mesh.geometry.attributes;
     return { mesh, count: position.count, attributes: [position, normal], tapes: names.map(name => ({ cloth: clips[name].cloth[g], frames: clips[name].frames })) };
   });

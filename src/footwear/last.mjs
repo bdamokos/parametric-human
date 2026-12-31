@@ -9,6 +9,13 @@ const { sin, cos } = Math;
 const taper = [0, .008, .035, .095, .21, .35, .50, .66, .815, .94, 1];
 const rise = [0, .124, .26, .35, .405, .452, .52, .62, .748, .89, 1];
 
+// Where the points round a shoe stand. Even steps of the angle would be three times as far apart along its sides as at
+// the toe, where the upper has to bend and crease.
+export const around = (i, count) => {
+  const t = 2 * Math.PI * i / count;
+  return t + .22 * sin(2 * t);
+};
+
 export function fitLast(figure, points, side, pattern) {
   const ankle = worldPoint(figure.bones['foot_' + side]), sign = Math.sign(ankle.x);
   const shin = ankle.distanceTo(worldPoint(figure.bones['calf_' + side]));

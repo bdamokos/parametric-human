@@ -1,4 +1,5 @@
 import { Color, MathUtils, Vector3 } from 'three';
+import { around } from './last.mjs';
 
 const { PI, sin, cos, acos } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -155,7 +156,7 @@ function perimeter({ vertex, strip, stitch, last }, profile, { sole, welt }) {
     const a = profile[i], b = profile[(i + 1) % profile.length];
     const length = a.p.distanceTo(b.p);
     function at(t, height, offset) {
-      const angle = tau * (i + t) / profile.length;
+      const angle = around(i + t, profile.length);
       const p = a.p.clone().lerp(b.p, t);
       p.y = lerp(lerp(a.bottom, b.bottom, t), p.y, height);
       const n = new Vector3(sin(angle), 0, cos(angle));
@@ -186,7 +187,7 @@ export function outsole(ctx, pattern, colors) {
   const { style, depth, lug, heel } = pattern;
   const sides = simple ? 48 : last.dress || last.court ? 96 : 72;
   const profile = Array.from({ length: sides }, (_, i) => {
-    const angle = tau * i / sides, p = last.outline(angle), v = cos(angle);
+    const angle = around(i, sides), p = last.outline(angle), v = cos(angle);
     const arch = 1 - smoothstep(Math.abs(v + .22), 0, .49);
     const bottom = p.y - .004 - depth + (lug ?? .0013 * smoothstep(v, -.15, .08)) + arch * (heel ? .003 : .001);
     return { p, bottom, angle, v };

@@ -40,11 +40,11 @@ function shorten(mesh) {
 
 const plain = a => !a.isInterleavedBufferAttribute && !a.normalized;
 const wrap = ({ list, ...clock }) => ({ index: new BufferAttribute(list, 1), ...clock });
-function shorter({ material, geometry: { index, attributes: { position, normal, uv, color, skinIndex, skinWeight }, groups, userData: { strands } } }) {
+function shorter({ material, geometry: { index, drawRange: { start, count }, attributes: { position, normal, uv, color, skinIndex, skinWeight }, groups, userData: { strands } } }) {
   if (strands) return Promise.resolve(comb({ position: position.array, ...strands }, errors).map(list => wrap({ list })));
   if (!index || groups.length > 1 || ![position, normal, uv].every(a => !a || plain(a)) || color?.isInterleavedBufferAttribute) return Promise.resolve(null);
   return shorten({
-    position: position.array, normal: normal?.array, uv: uv?.array, joints: skinIndex?.array, weights: skinWeight?.array, index: index.array, both: !!normal && material.side === DoubleSide,
+    position: position.array, normal: normal?.array, uv: uv?.array, joints: skinIndex?.array, weights: skinWeight?.array, index: count < Infinity ? index.array.slice(start, start + count) : index.array, both: !!normal && material.side === DoubleSide,
     color: color && (color.normalized ? Float32Array.from(color.array, v => MathUtils.denormalize(v, color.array)) : color.array),
   }).then(lists => lists?.map(wrap) ?? null);
 }
@@ -87,6 +87,8 @@ export function createDetail(roots, mouth) {
   }
   for (const mesh of meshes) {
     const { geometry } = mesh, { index } = geometry, hour = watch(mesh);
+    // Faces that a sleeve covers are in the list but not drawn.
+    const { start, count } = geometry.drawRange, part = count < Infinity;
     if (!known.has(index)) known.set(index, shorter(mesh));
     let lists = null;
     waits.push(known.get(index).then(got => { lists = got; }));
@@ -97,16 +99,16 @@ export function createDetail(roots, mouth) {
     };
     // Whoever gave the mesh another list since has a reason to.
     const borrow = (at, camera) => {
-      if (geometry.index !== index) return;
+      if (geometry.index !== index || part && geometry.drawRange.count !== count) return;
       const list = lists?.[at];
       if (!list) return;
       geometry.index = list.index;
-      if (list.from) geometry.setDrawRange(camera ? list.from[hour(camera)] : 0, list.count);
+      if (part || list.from) geometry.setDrawRange(camera && list.from ? list.from[hour(camera)] : 0, list.count ?? Infinity);
     };
     const give = () => {
       if (!lists?.some(list => list.index === geometry.index)) return;
       geometry.index = index;
-      geometry.setDrawRange(0, Infinity);
+      geometry.setDrawRange(part ? start : 0, count);
     };
     hook('onBeforeRender', (renderer, scene, camera) => borrow(level, camera));
     hook('onBeforeShadow', () => borrow(Math.max(level, shade)));

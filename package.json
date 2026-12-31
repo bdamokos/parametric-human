@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.3.2",
+  "version": "0.3.4",
   "description": "Generate realistic 3D adults for Three.js and Blender: any age and build, dressed, with lip-sync, walking, everyday movement, crowds and Cycles renders.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/bdamokos/parametric-human.git" },
@@ -42,6 +42,9 @@
     "./props/holds": "./src/props/holds.mjs",
     "./solvers/hand-holding": "./src/solvers/hand-holding.mjs",
     "./solvers/recovery": "./src/solvers/recovery.mjs",
+    "./solvers/obstacles": "./src/solvers/obstacles.mjs",
+    "./solvers/fall": "./src/solvers/fall.mjs",
+    "./solvers/get-up": "./src/solvers/get-up.mjs",
     "./solvers/encounters": "./src/solvers/encounters.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
     "./solvers/terrain": "./src/solvers/terrain.mjs",
@@ -86,7 +89,12 @@
     "./solvers/rain": "./src/solvers/rain.mjs",
     "./props/activities": "./src/props/activities.mjs",
     "./solvers/box-lift": "./src/solvers/box-lift.mjs",
+    "./solvers/carrying": "./src/solvers/carrying.mjs",
+    "./props/carried": "./src/props/carried.mjs",
     "./solvers/cycling": "./src/solvers/cycling.mjs",
+    "./solvers/bike-ride": "./src/solvers/bike-ride.mjs",
+    "./solvers/bike-mount": "./src/solvers/bike-mount.mjs",
+    "./solvers/bike-walk": "./src/solvers/bike-walk.mjs",
     "./solvers/dog-walk": "./src/solvers/dog-walk.mjs",
     "./solvers/biofluids": "./src/solvers/biofluids.mjs",
     "./solvers/fluid-surface": "./src/solvers/fluid-surface.mjs",
@@ -122,6 +130,12 @@
     "./library/adult": "./src/library/adult.mjs",
     "./wardrobe/adaptive": "./src/wardrobe/adaptive.mjs",
     "./wardrobe/cultural": "./src/wardrobe/cultural.mjs",
+    "./wardrobe/world": "./src/wardrobe/world.mjs",
+    "./wardrobe/abaya": "./src/wardrobe/abaya.mjs",
+    "./wardrobe/kilt": "./src/wardrobe/kilt.mjs",
+    "./wardrobe/kimono": "./src/wardrobe/kimono.mjs",
+    "./wardrobe/sari": "./src/wardrobe/sari.mjs",
+    "./wardrobe/wheelchair-cape": "./src/wardrobe/wheelchair-cape.mjs",
     "./wardrobe/seated-folds": "./src/wardrobe/seated-folds.mjs",
     "./wardrobe/styling": "./src/wardrobe/styling.mjs",
     "./wardrobe/basics": "./src/wardrobe/basics.mjs",
@@ -265,7 +279,7 @@
   "peerDependencies": {
     "meshoptimizer": "^1.3.0",
     "sharp": ">=0.35.0",
-    "three": "^0.187.0"
+    "three": ">=0.187.0 <0.189.0"
   },
   "peerDependenciesMeta": {
     "meshoptimizer": { "optional": true },
@@ -277,6 +291,7 @@
     "meshoptimizer": "1.3.0",
     "sharp": "0.35.6",
     "three": "0.187.0",
+    "three-next": "npm:three@0.188.0",
     "webpack": "5.114.4"
   },
   "dependencies": {

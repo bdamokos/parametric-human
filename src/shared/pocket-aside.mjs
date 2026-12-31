@@ -3,7 +3,8 @@
 // out once in the pattern, where the wrist has a fixed place, and go along with
 // the garment from there.
 import { MathUtils } from 'three';
-import { faceNormals } from './pocket-cloth.mjs';
+import { faceNormals, pocketsOf } from './pocket-cloth.mjs';
+import { closedBy } from './worn.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 const { PI, abs, atan2, cos, hypot, max, min, sign, sin, sqrt } = Math;
@@ -25,6 +26,13 @@ export function hangOver(figure, cover) {
 
 export const hangingOf = figure => hung.get(figure) ?? [];
 
+// Workwear that closes over the clothes, an apron or a lab coat, does not make way for an
+// arm even when it is open. A hand gets into none of the pockets beneath.
+export function noPocket(figure, side) {
+  const id = closedBy(figure), beneath = id && pocketsOf(figure).some(p => p.side === side[0] || p.side === 'both');
+  return new RangeError(beneath ? `The ${id} covers the pocket for the ${side} hand` : `These clothes have no pocket for the ${side} hand`);
+}
+
 const lowest = pocket => min(...pocket.mouth.map(p => p[1])), middle = ({ mouth }) => mouth[mouth.length >> 1][1];
 // Room a closed hem can give.
 const most = .13;
@@ -33,7 +41,7 @@ export const coversOf = (figure, pocket) => pocket.slot !== 'bottom' ? [] : hang
   .filter(({ level, belt, length }) => level === pocket.level && belt - length < middle(pocket) + .055);
 
 // A long closed coat leaves no way to a pocket below it.
-export const reachable = (figure, pocket) => coversOf(figure, pocket)
+export const reachable = (figure, pocket) => !closedBy(figure) && coversOf(figure, pocket)
   .every(({ open, belt, length }) => open || lowest(pocket) + .05 - (belt - length) < most);
 
 const tau = 2 * PI, columns = 180, rowsPer = .01;

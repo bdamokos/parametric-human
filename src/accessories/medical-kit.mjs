@@ -5,6 +5,7 @@ import {
   RepeatWrapping, SkinnedMesh, SRGBColorSpace, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
+import { takes } from '../shared/worn.mjs';
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { part } from './kit.mjs';
 
@@ -54,7 +55,7 @@ export function fittedSkin(figure, level) {
 }
 
 // Garments of a level that can lie over an arm, as cut, in metres.
-export const sleevesOn = (figure, level) => figure.lod[level].filter(mesh => mesh.isSkinnedMesh && /^Garment_(top|outerwear)/.test(mesh.material.name)).map(mesh => fittedPositions(mesh));
+export const sleevesOn = (figure, level) => figure.lod[level].filter(mesh => mesh.isSkinnedMesh && takes(mesh, 'top', 'outerwear')).map(mesh => fittedPositions(mesh));
 
 // Triangles laid out flat by `project(i)`, which gives two coordinates of a
 // vertex in millimetres or null. `find(u, v)` returns the corners of the

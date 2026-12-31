@@ -3,6 +3,7 @@
 import { MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { restingPositions } from '../shared/hanging-arms.mjs';
+import { CARRIED, liesUnderHair, wornAs } from '../shared/worn.mjs';
 import { carriers, v } from './kit.mjs';
 
 const { abs, sqrt, max, min, floor } = Math, { smoothstep } = MathUtils;
@@ -18,8 +19,8 @@ export function* measure(figure, fit) {
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
   let ear = fit.radii.x;
   // One table of vertices with their normals per surface.
-  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && (mesh.material.name === contract.asset.materials.skin || mesh.material.name.startsWith('Garment_')));
-  const layers = [];
+  const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && liesUnderHair(mesh));
+  const layers = [], straps = [];
   for (const mesh of surfaces) {
     yield;
     const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
@@ -79,7 +80,7 @@ export function* measure(figure, fit) {
     }
     yield;
     for (const [id, list] of cells) cells.set(id, Float32Array.from(list));
-    layers.push(cells);
+    (wornAs(mesh).layer === CARRIED ? straps : layers).push(cells);
   }
   // The neck is the narrowest band under the jaw. The shoulder line is where
   // the trapezius has widened well beyond it.
@@ -115,27 +116,42 @@ export function* measure(figure, fit) {
   }
   // Locks lie close together, so they share the estimates of a grid.
   // Nearly all of them lie in a box of 0.8 m around the neck.
-  const grid = coarse ? 14 : 10, half = 40, wide = 2 * half, known = new Float32Array(wide ** 3).fill(NaN), beyond = new Map();
-  const estimate = (i, j, k) => {
-    let d = cell;
-    for (const cells of layers) d = min(d, from(cells, i * grid, j * grid, k * grid));
-    return d;
+  const grid = coarse ? 14 : 10, half = 40, wide = 2 * half;
+  const grown = estimate => {
+    const known = new Float32Array(wide ** 3).fill(NaN), beyond = new Map();
+    return (i, j, k) => {
+      const x = i + half, y = j + half + 20, z = k + half;
+      if (x >= 0 && x < wide && y >= 0 && y < wide && z >= 0 && z < wide) {
+        const at = (x * wide + y) * wide + z, d = known[at];
+        return d === d ? d : known[at] = estimate(i, j, k);
+      }
+      const id = (i * 512 + j) * 512 + k;
+      if (!beyond.has(id)) beyond.set(id, estimate(i, j, k));
+      return beyond.get(id);
+    };
   };
-  function node(i, j, k) {
-    const x = i + half, y = j + half + 20, z = k + half;
-    if (x >= 0 && x < wide && y >= 0 && y < wide && z >= 0 && z < wide) {
-      const at = (x * wide + y) * wide + z, d = known[at];
-      return d === d ? d : known[at] = estimate(i, j, k);
-    }
-    const id = (i * 512 + j) * 512 + k;
-    if (!beyond.has(id)) beyond.set(id, estimate(i, j, k));
-    return beyond.get(id);
-  }
-  function depth(x, y, z) {
+  const between = (node, x, y, z) => {
     const i = floor(x /= grid), j = floor(y /= grid), k = floor(z /= grid), u = x - i, v = y - j, w = z - k;
     return (1 - w) * ((1 - v) * ((1 - u) * node(i, j, k) + u * node(i + 1, j, k)) + v * ((1 - u) * node(i, j + 1, k) + u * node(i + 1, j + 1, k))) +
       w * ((1 - v) * ((1 - u) * node(i, j, k + 1) + u * node(i + 1, j, k + 1)) + v * ((1 - u) * node(i, j + 1, k + 1) + u * node(i + 1, j + 1, k + 1)));
-  }
+  };
+  const nearest = (surfaces, i, j, k) => surfaces.reduce((d, cells) => min(d, from(cells, i * grid, j * grid, k * grid)), cell);
+  const open = grown((i, j, k) => nearest(layers, i, j, k));
+  // Hair falls outside a collar or a folded hood behind the neck, not into the
+  // pocket within. What lies inside the last wall on the way back from the throat
+  // counts as inside, so that neighbours go over the rim side by side.
+  const filled = (i, j, k) => {
+    const d = open(i, j, k), z = k - 60 / grid, r = sqrt(i * i + z * z);
+    if (d <= 0 || k * grid > 30) return d;
+    for (let m = 180, last = cell; m > 0; m -= grid) {
+      const now = between(open, grid * i + m * i / r, grid * j, grid * k + m * z / r);
+      if (now <= 0) return grid * now / (last - now) - m;
+      last = now;
+    }
+    return d;
+  };
+  const node = grown((i, j, k) => min(filled(i, j, k), nearest(straps, i, j, k)));
+  const depth = (x, y, z) => between(node, x, y, z);
   // The least move along `push` that leaves `gap` between a point and the
   // skin. March in from well outside, so a point deep in the body is found.
   function clear(p, push, gap, reach = 176) {
@@ -229,13 +245,22 @@ function riding(figure, fit) {
 export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p, fan = 0 }) {
   // It leaves the head on the course it was combed in, and its weight turns
   // it down over a few centimetres. The hair closes in a little on the neck.
-  const step = 7, length = from.y - hem, fall = [from.clone()], course = combed.clone().normalize(), down = v();
+  const step = 7, length = from.y - hem, fall = [from.clone()], back = v(0, 0, -1), course = combed.clone().normalize(), down = v();
+  const behind = p => {
+    const wall = body.clear(p, back, gap, 96);
+    return wall > 14 && wall < 96 ? wall : 0;
+  };
   let landed = false;
   for (let run = 0; run < length; run += step) {
     const p = fall.at(-1);
     down.set(-p.x, 0, fit.centre.z - 20 - p.z).normalize().multiplyScalar(.12 * smoothstep(body.top - 130 - p.y, 0, 60)).setY(-1);
     const next = beside(p.clone().addScaledVector(course.lerp(down, landed ? .6 : .2).normalize(), step));
-    if (body.near(next) < gap) {
+    // Behind the neck it falls outside a collar, not into the pocket within.
+    const wall = way < 0 && next.y < from.y - 25 ? behind(next) : 0;
+    if (wall && (body.near(next) >= gap || behind(p))) {
+      next.z -= wall;
+      landed = true;
+    } else if (body.near(next) < gap) {
       const n = body.normal(next), slide = v(0, -1, .55 * way);
       if (n) slide.addScaledVector(n, -slide.dot(n));
       // Its neighbours keep it from sliding off sideways.
@@ -254,21 +279,27 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
     const n = lies && body.normal(p);
     if (n) p.addScaledVector(n, Math.min(0, gap - body.near(p)));
   }
+  // It hangs taut over the rim, and does not step out over it.
+  const taut = () => {
+    if (way < 0) for (let j = fall.length - 1; j > 1 && fall[j - 1].y < from.y - 25; j--) fall[j - 1].z = min(fall[j - 1].z, fall[j].z + 1.6 * max(1, fall[j - 1].y - fall[j].y));
+  };
+  taut();
   // Hair bends in long curves.
   for (let pass = 0; pass < 48; pass++) {
     for (let j = 1; j < fall.length - 1; j++) fall[j].multiplyScalar(2).add(fall[j - 1]).add(fall[j + 1]).multiplyScalar(.25);
     // Towards the end it only has to clear the body.
     if (pass % 12 === 11) for (const p of fall.slice(1)) body.settle(beside(p), gap * (pass < 36 ? 1 : .8));
   }
+  taut();
   return fall;
 }
 
 // Move the points of loose lengths that dip closer than `gap` to the body out
 // to it, below the height `top`. A flat card between points that stand clear
 // can still cut a corner of the neck or jaw, so its middle counts as well.
-// Between the two layers of a hood the estimate can ask for centimetres. `most`
-// keeps a point from leaving its neighbours there.
-export function lift(body, lengths, gap, top, most = Infinity) {
+// Between the folds of a hood or a scarf the estimate can ask for centimetres.
+// `most` keeps a point from leaving its neighbours there.
+export function lift(body, lengths, gap, top, most) {
   const p = v(), q = v(), move = to => to.sub(p).clampLength(0, most);
   for (const part of [lengths, lengths.cards]) for (let i = 0; part && i < part.positions.length; i += 3) {
     p.fromArray(part.positions, i);

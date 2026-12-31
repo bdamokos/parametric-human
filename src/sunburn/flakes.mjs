@@ -8,6 +8,7 @@ import { skinBlender } from '../garment.mjs';
 import { smooth } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { inside, looseAt, radiusAt } from './peeling.mjs';
+import { edit, plainFill } from '../shared/shader-edit.mjs';
 
 const { abs, ceil, cos, exp, floor, max, min, PI, round, sin } = Math, TURN = 2 * PI;
 
@@ -20,9 +21,9 @@ float sheetNoise(vec2 p) {
   return mix(mix(sheetHash(i), sheetHash(i + vec2(1.0, 0.0)), t.x), mix(sheetHash(i + vec2(0.0, 1.0)), sheetHash(i + 1.0), t.x), t.y);
 }
 `;
+// `sharp`: Millimetres along the hole and out from its edge.
 const crumple = `
 {
-  // Millimetres along the hole and out from its edge.
   float sharp = 1.0 - smoothstep(0.15, 0.7, max(fwidth(vSheet.x), fwidth(vSheet.y)));
   float bend = sheetNoise(vSheet.xy * vec2(1.1, 0.8)), fold = 1.0 - abs(2.0 * sheetNoise(mat2(0.8, 0.6, -0.6, 0.8) * vSheet.xy * vec2(1.7, 1.0) + 3.4 * bend) - 1.0), tear = sheetNoise(vSheet.xy * vec2(0.9, 0.5) + 3.0) * 0.65 + sheetNoise(vSheet.xy * vec2(3.1, 2.7) + 9.0) * 0.35;
   fold = mix(0.5, fold * fold, sharp);
@@ -248,8 +249,8 @@ export function flakes(body, surface, rims, { step = .7, rows = 6, color, open, 
   geometry.morphTargetsRelative = true;
   const material = new MeshStandardMaterial({ name: 'Skin_flakes', color, vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, roughness: .55 });
   material.onBeforeCompile = shader => {
-    shader.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + shader.vertexShader.replace('#include <begin_vertex>', 'vSheet = sheet;\n#include <begin_vertex>');
-    shader.fragmentShader = crumpled + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + crumple).replace('#include <normal_fragment_maps>', 'normal = normalize(vNormal);\n#include <normal_fragment_maps>');
+    shader.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + edit('peeling skin', shader.vertexShader).replace('#include <begin_vertex>', 'vSheet = sheet;\n#include <begin_vertex>');
+    shader.fragmentShader = crumpled + edit('peeling skin', plainFill(shader.fragmentShader)).replace('#include <color_fragment>', '#include <color_fragment>\n' + crumple).replace('#include <normal_fragment_maps>', 'normal = normalize(vNormal);\n#include <normal_fragment_maps>');
   };
   material.customProgramCacheKey = () => 'flakes';
   const mesh = new SkinnedMesh(geometry, material);

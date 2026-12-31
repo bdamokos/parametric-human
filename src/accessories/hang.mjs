@@ -2,15 +2,13 @@
 // moving meshes here while it is installed. After every pose they come to rest
 // under gravity, against the skin and clothes near them.
 import { Matrix4, Triangle, Vector3 } from 'three';
-import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { hangingFor } from '../shared/hanging.mjs';
 import { skinner } from '../shared/posed-points.mjs';
+import { isDressed } from '../shared/worn.mjs';
 import { wearsChain } from './chains.mjs';
 import { trunkContact } from './trunk.mjs';
-
-const { skin } = contract.asset.materials;
 
 // The skin and clothes around `at`, a point of the socket in metres, on the
 // light level. A piece reaches `reach` metres. `near` leaves out what the piece
@@ -21,7 +19,7 @@ const { skin } = contract.asset.materials;
 export function figureContact(figure, { socket, frame = figure.socket(socket), at = [0, 0, 0], reach, near = 0, skip = () => false, on, bind }) {
   const into = bind?.clone() ?? frame.matrixWorld.clone().invert(), centre = new Vector3().fromArray(at);
   const patches = [], p = new Vector3();
-  const worn = mesh => mesh.isSkinnedMesh && (mesh.material.name === skin || mesh.material.name.startsWith('Garment_'));
+  const worn = mesh => mesh.isSkinnedMesh && isDressed(mesh);
   const shapes = on ?? figure.lod[1].filter(worn).map(mesh => ({ mesh, points: fittedPositions(mesh), index: (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array }));
   for (const { mesh, points, index } of shapes) {
     const inside = new Map(), corners = [], ids = [];

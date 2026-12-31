@@ -7,7 +7,7 @@ import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { armChain, carryShoulder, reach } from '../shared/lap-hands.mjs';
 import { Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
-import { asideCloth, coversOf, reachable } from '../shared/pocket-aside.mjs';
+import { asideCloth, coversOf, noPocket, reachable } from '../shared/pocket-aside.mjs';
 import { pocketCloth, pocketsOf } from '../shared/pocket-cloth.mjs';
 import { handSkin, poseSkin } from '../shared/hand-contact.mjs';
 import { hookThumb, waistbandOf } from './thumb-hook.mjs';
@@ -145,7 +145,7 @@ export function createPocketHands(figure, options = {}) {
     const found = name === 'auto' || name === true ? own[0] : own.find(p => p.name === name);
     if (!found) {
       const names = own.map(p => p.name).join(', ');
-      throw new RangeError(names ? `No pocket ${name} on the ${side}. This outfit has: ${names}` : `These clothes have no pocket for the ${side} hand`);
+      throw names ? new RangeError(`No pocket ${name} on the ${side}. This outfit has: ${names}`) : noPocket(figure, side);
     }
     return found;
   }

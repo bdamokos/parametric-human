@@ -51,7 +51,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 **In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
 
-**In another project:** run `npm install three@^0.187.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js. Copy the `.glb` bases from `build/` to where your project reads or serves them.
+**In another project:** run `npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js, [release 187 or 188](docs/three.md). Copy the `.glb` bases from `build/` to where your project reads or serves them.
 
 ## Appearance
 
@@ -59,7 +59,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 | Part | Included | Example IDs |
 | --- | --- | --- |
-| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus three [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose) and a [robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Clothes](docs/wardrobe.md) | 55 garments and shoes, plus three [adaptive garments](docs/wardrobe.md#dressing-for-a-seated-pose), a [robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) and an [abaya, kilt, kimono, sari and wheelchair cape](docs/world-dress.md) | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
 | [Legwear](docs/legwear.md) | Adult hosiery in its own wardrobe slot | `sheer_tights` · `thigh_high_stockings` · `knee_high_stockings` · `leggings` |
 | [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md), [body hair](docs/body-hair.md) and [hair loss](docs/hair.md#hair-loss) | `pixie` · `twist_out` · `long_curls` · `lob` · `twin_braids` |
 | [Accessories](docs/accessories.md) | 95 items, plus four [head wraps and caps](docs/accessories.md#with-hair) and four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
@@ -118,7 +118,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. `planRecovery` lets someone [get their breath back](docs/life.md#getting-the-breath-back). [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
-- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats.
+- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats. After a fall or a rest they [get up from lying flat](docs/get-up.md), over the hands and knees.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). [`planBalanceRecovery`](docs/recovery.md) catches trips, slips and shoves, and stops for a wait. On the level, people can [speed up into a run](docs/walking.md#running-on-the-level). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail), and recover from [heel clips, trodden toes, toe catches and rolling-suitcase heel clips](docs/misstep.md).
 - **Gravity.** [Set the gravity field](docs/gravity.md) for adult movement, hair, cloth, jewellery and loads, including free float at zero gravity.
 - **Bare feet.** Arches [sink under weight and rise with the heel](docs/foot-biomechanics.md), pads press flat, and toes grip, lift and fidget.
@@ -137,7 +137,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Cloth and hair.** Clothes [swing](docs/drape.md) and [moving hair](docs/hair-physics.md) slides over collars, hoods, scarves, straps and headphones.
 - **[Zip hoodie and belted coat](docs/wardrobe-variety.md).** Register two extra garments for adults.
 - **Wind, rain and umbrellas.** Hair, coats, skirts and scarves [share one gusty wind](docs/weather.md). Rain darkens cloth and wets skin, and a walker leans an umbrella into it.
-- **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider.
+- **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider: push it, get on over the rear wheel or through a low frame, ride out of the saddle, through bends and to a stop on one foot, and get off. [Walk with a load](docs/carrying.md): a backpack, a bag on a strap, a case or tote in the hand or a box change the steps, the trunk and the arms.
 
 ![Four portraits of a woman spelling H, A, N and D with one hand in the German manual alphabet](docs/media/signing.webp)
 

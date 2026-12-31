@@ -1,6 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { made } from '../shared/pose-grid.mjs';
-import { details, forepart, frontTurn, overlapSide, shade } from './coat-details.mjs';
+import { stayed } from '../shared/stays.mjs';
+import { details, forepart, frontTurn, knitBand, overlapSide, shade, taping } from './coat-details.mjs';
 import { isFitted } from './cut.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
@@ -28,6 +29,7 @@ function brassButtons(ctx, grid, front, sx, sy) {
       return new Vector3(p.x - axis.y * offset, p.y + axis.x * offset, p.z + radius * sin(PI * u));
     }, dye, finish);
   }
+  stamp.stay = grid.stay;
   const brass = new Color('#c29b62');
   for (const sign of sides) navalButton({ ...ctx, grid: stamp, band }, face, sign * .048, -.061, brass);
 }
@@ -72,10 +74,10 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   }
   function button({ x, d, lift }, radius, dye, metalness) {
     const profile = [[.02, -.22], [.93, -.22], [1, -.10], [1, .13], [.86, .26], [.62, .25], [.52, .11], [.01, .10]];
-    grid(fine ? 16 : 10, 7, (u, v) => {
+    stayed(grid, 0, () => grid(fine ? 16 : 10, 7, (u, v) => {
       const [r, h] = profile[Math.round(7 * v)], a = 2 * PI * u;
       return front(x + radius * r * cos(a), belt - d + radius * r * sin(a), lift + h * radius);
-    }, (_, v) => shade(dye, v < .38 ? .51 : v > .75 ? .81 : 1), { metalness });
+    }, (_, v) => shade(dye, v < .38 ? .51 : v > .75 ? .81 : 1), { metalness }));
   }
   // Where the stitches of the last piece begin and end.
   let sewn;
@@ -84,6 +86,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     sewn = [made.first, made.first + (cols + 1) * (rows + 1)];
     return made;
   };
+  counted.stay = grid.stay;
   // Continue the pressed button stand below the waist and turn the
   // outside corners of the pocket flaps down over the lap.
   const { strip, fold, stud, pocket, face, undone } = details({ ...ctx, front, grid: counted, button },
@@ -134,7 +137,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     }
     for (const sign of sides) {
       if (knit) {
-        ctx.on(ctx.open === 1 && sign, () => grid(8, rows, (u, t) => {
+        ctx.on(ctx.open === 1 && sign, () => stayed(grid, .05, () => grid(knitBand, rows, (u, t) => {
           const top = sign === over;
           const closed = ctx.open === 1 ? 0 : Math.max(0, 1 - (t / vent.start) ** 2);
           const span = .037 * u * (top ? 1 : 1 - .5 * closed);
@@ -142,7 +145,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
           const { a, shorten } = edge(sign, t, span / width);
           const lift = .003 + .0015 * sin(PI * u) - (top ? 0 : .0022 * closed);
           return { a: a - (top ? sign * .0185 * closed / width : 0), d: d - shorten, lift };
-        }, u => u ? trim : shade(trim, .67)));
+        }, u => u ? trim : shade(trim, .67)), ctx.open === 1));
         patchPocket({ grid, face, main, trim, fine }, {
           x: sign * .100, top: -.036, width: .096, height: .124, style: 'knit', thread: shade(main, .86),
         });
@@ -152,6 +155,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
         // A pressed flap hangs from a narrow welt. Its outer end sits
         // slightly lower, with a small turn at each bottom corner.
         const fitted = isFitted(ctx);
+        stayed(grid, .05, () => {
         const welt = (u, d, h) => front(sign * sx * (fitted ? .064 + .092 * u : .076 + .100 * u),
           belt - sy * ((fitted ? .009 + .019 * u : .017 + .010 * u) + d), h);
         grid(20, 3, (u, v) => welt(u, .0027 * v, .0009 + .00065 * sin(PI * v)),
@@ -166,22 +170,26 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
         grid(20, 2, (u, v) => flap(u, 1, -.0021 * v), (_, v) => shade(main, .87 - .41 * v));
         for (const end of [0, 1]) grid(2, 7, (u, v) => flap(end, v, -.0017 * u), shade(main, .71));
         flaps.push(first, first + 21 * 8 + 21 * 3 + 2 * 3 * 8);
+        });
       }
     }
   } else if (style === 'peacoat') {
     // The overlap rolls up out of the shadow of the fly. Its stitched
     // edge continues the offset closure above the waist.
     const parted = ctx.open === 1, lap = (...side) => overlap(1 - .011 / length, t => sx * (parted ? -.020 : lerp(-.068, -.064, t)), ...side);
-    if (parted) for (const s of sides) ctx.on(s, () => { lap(s); lap(s, .003); });
+    const row = forepart(true, sx, true).length;
+    if (parted) for (const s of sides) ctx.on(s, () => stayed(grid, .08, () => { lap(s); lap(s, .003); }, false, k => k % row < taping));
     else lap(over);
     seam(PI, 0, length * .48);
     brassButtons(ctx, grid, front, sx, sy);
     for (const sign of sides) {
       // The shadow below the welt goes in with a hand.
-      strip([sign * .089, -.142], [sign * .126, -.009], .022, dark);
-      shades.push(...sewn);
-      fold([[sign * .083, -.144], [sign * .100, -.139], [sign * .137, -.007], [sign * .120, -.012]],
-        shade(main, 1.18), .005, .003);
+      stayed(grid, .08, () => {
+        strip([sign * .089, -.142], [sign * .126, -.009], .022, dark);
+        shades.push(...sewn);
+        fold([[sign * .083, -.144], [sign * .100, -.139], [sign * .137, -.007], [sign * .120, -.012]],
+          shade(main, 1.18), .005, .003);
+      });
     }
   } else if (style === 'field') {
     for (const sign of sides) pocket(sign, .092, -.034, .110, .137, trim, snap, true);
@@ -194,8 +202,8 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   } else if (style === 'oxford' || style === 'camp' || style === 'western') {
     const camp = style === 'camp', snaps = style === 'western', width = camp ? .026 : snaps ? .032 : .030;
     const band = snaps ? trim : main, seam = shade(band, .61);
-    grid(6, rows, (u, v) => front(over * (u - .5) * width, belt - (length - .003) * v, .002 + .002 * sin(PI * u)),
-      u => u === 0 ? seam : u === 1 ? shade(band, .83) : band);
+    stayed(grid, .05, () => grid(6, rows, (u, v) => front(over * (u - .5) * width, belt - (length - .003) * v, .002 + .002 * sin(PI * u)),
+      u => u === 0 ? seam : u === 1 ? shade(band, .83) : band));
     for (const d of camp ? [.054] : [.041, .116]) {
       button(front(0, belt - d, .0056), .0058, snaps ? shade(trim, 2.8) : new Color(camp ? '#543b2d' : '#f4ebd6'), snaps ? .76 : 0);
     }

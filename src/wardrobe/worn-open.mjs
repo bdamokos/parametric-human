@@ -6,13 +6,14 @@ import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
-import { details, overlapSide, shade } from './coat-details.mjs';
+import { staysOf } from '../shared/stays.mjs';
+import { details, knitBand, overlapSide, shade } from './coat-details.mjs';
 import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
 import { fronts } from '../shared/worn-handles.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
-const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
+const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
 const cols = 72;
 const isArm = ({ name }) => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name);
 
@@ -346,6 +347,94 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
+  // The band that ends at the waist on one side of a piece, and the last stitches there.
+  function bandAt(mesh, s) {
+    const { attributes: { position }, index } = mesh.geometry, off = i => abs(position.getY(i) - belt);
+    const found = staysOf(mesh).flatMap(({ first, end, rigid }) => {
+      if (rigid) return [];
+      const own = [...new Set(index.array)].filter(i => i >= first && i < end && s * position.getX(i) > 0), near = min(...own.map(off));
+      return own.length && near < .02 && max(...own.map(off)) > .1 ? [{ first, own, last: own.filter(i => off(i) < near + .004) }] : [];
+    });
+    // The facing of the chest is a piece of its own beside the band.
+    return found.length ? { ...found[0], last: found.flatMap(({ last }) => last) } : null;
+  }
+  // Puts a stitch on the outside of some cloth in front: so far past the edge of that or,
+  // along the cloth, in from there, and at a height above it. Past the edge the cloth
+  // goes on as it ends there.
+  function onFront({ position, normal }, faces) {
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), up = new Vector3(), near = [];
+    for (let k = 0; k < faces.length; k += 3) {
+      const face = [...faces.subarray(k, k + 3)], xs = face.map(i => position.getX(i)), ys = face.map(i => position.getY(i));
+      if (face.every(i => position.getZ(i) > axis)) near.push([face, min(...xs), max(...xs), min(...ys), max(...ys)]);
+    }
+    function find(x, y) {
+      let best = null;
+      for (const [face, left, right, low, high] of near) {
+        if (x < left || x > right || y < low || y > high) continue;
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, face[k]));
+        const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y), v = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, w = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
+        if (!(v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)) continue;
+        const z = a.z + v * (b.z - a.z) + w * (c.z - a.z);
+        if (z > (best?.z ?? -Infinity)) best = { z, face, shares: [1 - v - w, v, w] };
+      }
+      return best;
+    }
+    const step = .002;
+    return (i, s, edge, inwards, lift) => {
+      const y = position.getY(i);
+      let hit = null, x = edge, left = inwards;
+      const at = to => [0, .004, -.004, -.008, -.012].reduce((found, up) => found ?? find(s * to, y + up), null);
+      for (let n = 0; n < 6 && !hit; n++) hit = at(x = edge + step * n);
+      while (hit && left > 0) {
+        const next = at(x + step);
+        if (!next) break;
+        const long = hypot(step, next.z - hit.z);
+        if (long > left) {
+          x += step * left / long;
+          hit = at(x) ?? hit;
+          break;
+        }
+        left -= long;
+        x += step;
+        hit = next;
+      }
+      if (!hit) return;
+      up.setScalar(0);
+      hit.face.forEach((j, k) => up.addScaledVector(a.fromBufferAttribute(normal, j), hit.shares[k]));
+      up.normalize();
+      position.setXYZ(i, s * (inwards < 0 ? edge + inwards : x) + lift * up.x, y, hit.z + lift * up.z);
+      normal.setXYZ(i, up.x, up.y, up.z);
+    };
+  }
+  // The band of the chest goes on in that of the skirt. In the closed pattern, from
+  // which the band takes its shape, the one below comes over to it. As the coat hangs it
+  // runs along the edge of the cloth, and at the waist it reaches as far past that as the
+  // band of the chest.
+  function meetBands({ details, tail }) {
+    const { attributes, index } = tail.mesh.geometry, { position, draftPlace } = attributes, chest = details.geometry.attributes;
+    const faces = index.array.subarray(0, shells.find(({ mesh }) => mesh === tail.mesh)?.faces ?? index.count), lay = onFront(attributes, faces);
+    for (const s of [1, -1]) {
+      const above = bandAt(details, s), below = bandAt(tail.mesh, s);
+      if (!above || !below) continue;
+      const { own, first, last } = below, over = i => smoothstep(position.getY(i), belt - .13 * scale, belt), free = (at, list) => min(...list.map(i => s * at.getX(i)));
+      if (draftPlace) {
+        const far = free(chest.draftPlace, above.last) - free(draftPlace, last);
+        for (const i of own) draftPlace.setX(i, draftPlace.getX(i) + s * over(i) * far);
+      }
+      const low = min(...own.map(i => position.getY(i))), edge = edgeOf({ index: { array: faces }, attributes }, s, belt, low);
+      const even = y => [-1, -.5, 0, .5, 1].reduce((sum, d) => sum + edge(y + d * clamp(min(belt - y, y - low), 0, .03)) / 5, 0), past = even(belt) - free(chest.position, above.last);
+      for (const i of own) {
+        const u = (i - first) % (knitBand + 1) / knitBand, from = even(position.getY(i));
+        if (isFinite(from)) lay(i, s, from, .037 * u - lerp(.0015, past, over(i)), .0035 + .0015 * sin(PI * u));
+      }
+      // It is too stiff for the small turns of the edge.
+      const row = knitBand + 1;
+      for (let pass = 0; pass < 8; pass++) for (const at of [position, attributes.normal]) {
+        const was = at.array.slice(3 * first, 3 * (first + own.length));
+        for (let k = 3 * row; k < was.length - 3 * row; k++) at.array[3 * first + k] = (was[k - 3 * row] + 2 * was[k] + was[k + 3 * row]) / 4;
+      }
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
@@ -353,7 +442,10 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
       join({ mesh, details, tail });
-      if (settleBand && details) layBand(details, tail);
+      if (settleBand && details) {
+        layBand(details, tail);
+        meetBands({ details, tail });
+      }
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -485,6 +577,18 @@ function sunken(meshes, neck, rim) {
   };
 }
 
+// How far a place is from the nearest of some points, up to 12 cm.
+function nearTo(position, chosen) {
+  const cell = .02, cells = new Map(), key = (x, y, z) => round(x / cell) + 64 * (round(y / cell) + 256 * round(z / cell));
+  for (let i = 0; i < position.count; i++) if (chosen(i)) cells.set(key(position.getX(i), position.getY(i), position.getZ(i)), [position.getX(i), position.getY(i), position.getZ(i)]);
+  const points = [...cells.values()];
+  return p => {
+    let far = .0144;
+    for (const [x, y, z] of points) far = min(far, (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2);
+    return sqrt(far);
+  };
+}
+
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
@@ -499,7 +603,7 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   const low = max(belt - .05, min(belt + .02, hem + .05));
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
     // The shell lies further in than the collar and the pockets that are sewn to it.
-    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
+    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003, besideHole = nearTo(position, i => arm[i] > .13 && arm[i] < .6);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       // It begins in the gap: arms held out in front draw the edge of the coat over that.
@@ -507,17 +611,22 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       if (!share || arm[i] > .9) continue;
       const far = hypot(p.x, p.z - neck.z);
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
-      // Deeper in it lies further back, so that it stays under a coat that moves.
-      // It goes back slowly, or a ledge shows in the gap. Near the shoulder a raised
-      // arm draws the layers together, and it goes back at once.
-      const deep = .036 * MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.055, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      // Deeper in it lies further back, so that it stays under a coat that moves. Someone
+      // beside the wearer looks a hand's breadth in past the edge of a front: most of the way
+      // back begins there, or they would look past the top at the lining. Near the shoulder a
+      // raised arm draws the layers together, and it goes back at once.
+      const quick = MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.055, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      const deep = .036 * lerp(MathUtils.smoothstep(inside(p), .07, .13), quick, lerp(.25, 1, MathUtils.smoothstep(p.y, shoulder.y - .20, shoulder.y - .12)));
       // A raised arm draws the inner layer forward near the shoulder.
       const shoulderRoom = .026 * MathUtils.smoothstep(p.y, shoulder.y - .28, shoulder.y - .16);
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
       // because a raised arm drapes the two layers differently.
       const hole = smoothstep(arm[i], .02, .25);
+      // From there it goes back over a hand's breadth. A ledge below the armhole would
+      // show in the gap, with the lining of the coat under it.
+      const room = lerp((edge ? .019 : .017) + deep + shoulderRoom, .034, 1 - smoothstep(besideHole(p), 0, .10));
       if (hole) tuck(q.copy(p), .034 + layer);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom + layer, share * (1 - above), layer ? null : base);
+      if (above < 1) press(p, room + layer, share * (1 - above), layer ? null : base);
       if (above) {
         // Around the neck it goes in under the edge of the coat, and a collar rises
         // out of that. Where the neckline is wider than that of the coat, it goes down
@@ -561,6 +670,10 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   return undo;
 }
 
+// The facing behind an open edge: how far in from it, and how deep below the cloth. It
+// lies deepest in its middle, where the hollow over a full chest would bring it out.
+const facing = [[.010, -.0040], [.018, -.0058], [.026, -.0064], [.034, -.0058], [.041, -.0036]];
+
 // Each open front keeps its tape and its teeth. The slider rests at the foot.
 export function openZip({ grid, face, band, on, trim, main, steps, open, fine, figure, options }, [x, y], [X, Y], metal, pull) {
   if (open < 1) [x, y] = [lerp(X, x, open), lerp(Y, y, open)];
@@ -575,9 +688,9 @@ export function openZip({ grid, face, band, on, trim, main, steps, open, fine, f
       return at(side * (k ? width[k] : tooth ? -.0007 : .0011), length * v, k < 2 ? tooth ? .0071 : .0057 : .004);
     }, (u, v) => u < .3 ? shade(metal, phase(v) > 0 ? 1.06 : .6) : trim, { metalness: u => u < .3 ? .78 : 0 });
     // The edge turns in to a facing.
-    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], [.012, -.0036], [.040, -.0030]];
-    grid(4, steps(length), (u, v) => at(side * back[Math.round(4 * u)][0], length * v, back[Math.round(4 * u)][1]),
-      u => u < .6 ? trim : shade(main, .7), { under: true });
+    const back = [[.0006, .0052], [.0004, .001], [.001, -.0030], ...facing], last = back.length - 1;
+    grid(last, steps(length), (u, v) => at(side * back[Math.round(last * u)][0], length * v, back[Math.round(last * u)][1]),
+      u => u * last < 2.5 ? trim : shade(main, .7), { under: true });
     if (!inner || open < 1) return;
     grid(6, 5, (u, v) => {
       const span = .0105 + .0035 * MathUtils.smoothstep(v, .4, .94);
@@ -597,7 +710,7 @@ export function openButtons({ grid, face, on, steps, sy, figure, options }, edge
     return face(hand * (x - edge), lerp(low, top, v), h);
   }, u => dyes[Math.round(u * (outline.length - 1))]);
   const inside = shade(dye, .7), rim = shade(dye, .85);
-  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.026, -.0034], [.040, -.003]], [dye, rim, inside, inside, inside, inside]));
+  on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], ...facing], [dye, rim, ...Array(1 + facing.length).fill(inside)]));
   on(-hand, () => run([[-.0015, .0012], [.010, .0024], [.5 * reach + .004, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [.5 * reach, -.0015], [-.0015, -.0016]], [dye, dye, dye, dye, rim, inside, inside, inside]));
 }
 

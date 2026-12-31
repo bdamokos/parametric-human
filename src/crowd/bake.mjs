@@ -17,6 +17,7 @@ import { anyLayer, onLayer, shared, shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
 import { gather } from './soup.mjs';
 import { partSheets, unsew } from './unsew.mjs';
+import { kindOf } from '../shared/worn-surface.mjs';
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 // Limbs apart, so that arms and legs come out as separate tubes.
@@ -321,9 +322,11 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   restore();
   soup.base = baseOf(soup, bones);
   let sheets = null;
-  const slitOf = mesh => (sheets = partSheets(soup, rays, mesh, glance(human, things, clips)))?.slit, whole = shell(soup, rays, accept, { size, aside: side - .02, slitOf: soup.layer.some(l => l > 1) ? slitOf : null }), dense = sheets ? unsew(soup, rays, whole, sheets) : whole;
-  // Two fronts that swing apart need more joints than a coat in one piece.
-  const limit = own + extra + (sheets ? 6 : 0);
+  const parts = !!human.recipe?.wardrobe?.some?.(({ open }) => open > 0);
+  const slitOf = mesh => (sheets = partSheets(soup, rays, mesh, glance(human, things, clips)))?.slit, whole = shell(soup, rays, accept, { size, aside: side - .02, slitOf: soup.layer.some(l => l > 1) ? slitOf : null, parts }), dense = sheets ? unsew(soup, rays, whole, sheets) : whole;
+  // Two fronts that swing apart need more joints than a coat in one piece. The straps of
+  // a bag bend over the shoulders and slide on the cloth: they get two on each side.
+  const limit = own + extra + (sheets ? 6 : 0) + (soup.parts.some(({ mesh }) => kindOf(mesh) === 'strap') ? 4 : 0);
   human.setPose(reference);
   restore();
   let height = 0, radius = 0;
@@ -430,7 +433,9 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
       }
       return regions[t] ? 6 : Math.min(2.4, base) * (hidden ? .4 : 1);
     });
-    const mesh = unwrap(light, texels, t => density[t], regions);
+    // The front of an open coat and the shirt behind it may be one piece, and
+    // land on each other along the edge of the coat.
+    const mesh = unwrap(light, texels, t => density[t], regions, parts ? .001 : .003);
     const normal = new Float32Array(mesh.position.length);
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
     // A shoulder must not show the hair that lies on it, or it stays when the

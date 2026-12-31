@@ -12,13 +12,17 @@ varying mat3 vPieceTurn;
 vPiece = position;
 vPieceTurn = mat3(modelViewMatrix);
 `;
+// `skinLight`: The light that falls on skin which faces along n. It lies beside the ball, out of its shadow.
+// `share`: A ray that leaves towards the plane of the skin meets it; any other goes out to the room.
+// `share`: Under an overhang such as the lip the skin comes forward again below, so more rays meet it.
+// `open`: The steeper the ray, the closer to the ball it lands, and there the skin lies in its shadow.
+// The room is light above and dark below, where the body and the floor are.
 const pars = `
 uniform vec4 ballAt[${MOST}];
 uniform float ballUnder;
 uniform vec3 ballFront[${MOST}], ballSkin, ballDown;
 varying vec3 vPiece;
 varying mat3 vPieceTurn;
-// The light that falls on skin which faces along n. It lies beside the ball, out of its shadow.
 vec3 skinLight(vec3 n) {
   vec3 sum = getAmbientLightIrradiance(ambientLightColor);
   #ifdef USE_ENVMAP
@@ -51,14 +55,10 @@ vec3 mirrored(vec3 metal, vec3 n) {
     if (length(off) > 1.02 * ballAt[i].w) continue;
     vec3 front = normalize(vPieceTurn * ballFront[i]), down = normalize(vPieceTurn * ballDown), back = reflect(-normalize(vViewPosition), n);
     float below = dot(back, down), away = dot(back, front);
-    // A ray that leaves towards the plane of the skin meets it; any other goes out to the room.
     float share = smoothstep(0.075, -0.075, away);
-    // Under an overhang such as the lip the skin comes forward again below, so more rays meet it.
     share = max(share, 0.95 * smoothstep(-0.2, 0.6, below) * ballUnder);
-    // The steeper the ray, the closer to the ball it lands, and there the skin lies in its shadow.
     float open = mix(1.0, 0.3, smoothstep(0.05, -0.85, away)) * mix(0.8, 1.0, smoothstep(-0.8, 0.2, below));
     vec3 skin = ballSkin * min(vec3(0.75), 1.15 * diffuse) * skinLight(front);
-    // The room is light above and dark below, where the body and the floor are.
     vec3 room = metal * mix(1.0, 0.35, smoothstep(-0.15, 0.45, below));
     return mix(room, open * skin + 0.12 * metal, 0.94 * share);
   }

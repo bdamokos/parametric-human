@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { createBodyEnvelope, thickness } from '../shared/body-envelope.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
+import { isDressed } from '../shared/worn.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { createArmReader } from './standing-hands.mjs';
 
@@ -23,7 +24,7 @@ function measure(figure, s, { elbow, knuckle, front }) {
   const up = UP.clone().addScaledVector(axis, -axis.y).normalize(), out = up.clone().cross(axis);
   if (out.dot(front) < 0) out.negate();
   const trunk = new Map(), arm = new Map(), p = v();
-  for (const mesh of figure.lod[0]) if (mesh.isSkinnedMesh && /^(Human_skin$|Garment_)/.test(mesh.material.name)) {
+  for (const mesh of figure.lod[0]) if (mesh.isSkinnedMesh && isDressed(mesh)) {
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, bones = mesh.skeleton.bones.map(({ name }) => (limb.test(name) ? name.at(-1) : ''));
     const used = new Uint8Array(position.count);
     for (const i of index.array) used[i] = 1;
