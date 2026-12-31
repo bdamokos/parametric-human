@@ -872,18 +872,34 @@ export function createTouch(figure) {
     return Math.max(out, back) > .01 ? course.slice(1, -1).map(({ share }) => [s * out, 0, -back].map(x => x * (4 * share * (1 - share)) ** 1.5)) : null;
   }
 
+  // Whether a hand is within a few millimetres of anything, by every sixth of its points.
+  function beside(skin, parts, { p, q }) {
+    const at = v();
+    for (let i = 0; i < skin.count; i += 6) {
+      at.fromArray(skin.posed, 3 * i).applyQuaternion(q).add(p);
+      for (const part of parts) if (part.kind !== 'hair' && nearest(part, at.x, at.y, at.z, .006)) return true;
+    }
+    return false;
+  }
+
   // The surfaces round a hand on its way, seen from the chest. They are read anew once it
-  // has left the place they are for or a joint near it has moved. Until something is `close`,
-  // clothes that hang as they last did will do.
-  function sameAround(skip) {
-    const joints = skeleton.bones.filter(({ name }) => !skip.has(name)), all = [[], []];
+  // has left the place they are for or a joint near it has moved. Until something is `close`
+  // the clothes may hang as they last did, and then too while no joint has moved much.
+  function sameAround(side, skip) {
+    const joints = skeleton.bones.filter(({ name }) => !skip.has(name) || name === 'upperarm_' + side), known = [];
+    let laid = null;
+    const like = (a, b, turned, by) => a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? turned : by));
     return (p, entry, close) => {
-      const known = all[+close], into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
-      const alike = known.find(({ centre, seen }) => centre.distanceTo(p) < .06 && seen.every((a, j) => { const b = now[j]; return Math.hypot(b[12] - p.x, b[13] - p.y, b[14] - p.z) > .45 || a.every((x, k) => Math.abs(x - b[k]) < (k < 12 ? .01 : .0015)); }));
+      const into = reader.space('spine_03'), now = joints.map(({ matrixWorld }) => m.multiplyMatrices(into, matrixWorld).elements.slice());
+      const hangs = laid && (!close || now.every((a, j) => like(a, laid[j], skip.has(joints[j].name) ? .3 : .08, .012)));
+      const alike = known.find(({ centre, seen, cloth }) => (!close || hangs && cloth === laid) && centre.distanceTo(p) < .06 && now.every((a, j) => skip.has(joints[j].name) || Math.hypot(a[12] - p.x, a[13] - p.y, a[14] - p.z) > .45 || like(a, seen[j], .01, .0015)));
       if (alike) return alike.parts;
-      if (close || !known.length) figure.setPose(entry);
+      if (!hangs) {
+        figure.setPose(entry);
+        laid = now;
+      }
       const parts = kept(reader.around('spine_03', p, .22, skip));
-      known.push({ centre: p.clone(), seen: now, parts });
+      known.push({ centre: p.clone(), seen: now, cloth: laid, parts });
       return parts;
     };
   }
@@ -891,7 +907,7 @@ export function createTouch(figure) {
   // Find the way round the body, the clothes and the other hand, out and back.
   // Wherever the hand would sink in, push that part of its way outwards.
   function steer(track, side, under, skip, rider) {
-    const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l', stand = standFor(track), { alone } = track.solved[0].at, looks = alone ? [false, true] : [true], around = alone ? sameAround(skip) : p => reader.around('spine_03', p, .16, skip);
+    const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l', stand = standFor(track), { alone } = track.solved[0].at, looks = alone ? [false, true] : [true], around = alone ? sameAround(side, skip) : p => reader.around('spine_03', p, .16, skip);
     const rest = rider && { has: joint => !own[side].has(joint) };
     if (!track.detour) track.detour = [closer(track, side, under, 0), closer(track, side, under, 1)];
     const way = track.detour;
@@ -927,6 +943,10 @@ export function createTouch(figure) {
               const ahead = p.clone().applyQuaternion(back).setY(0).normalize().applyQuaternion(chest);
               if (sense > 0) out.copy(parts.out = ahead);
               poseSkin(skin, skin.model.measure());
+              if (!close) {
+                depth += beside(skin, parts, { p, q });
+                continue;
+              }
               meet(skin, parts, { p, q }, 0, (part, gap, normal) => {
                 depth = Math.max(depth, -gap);
                 n.addScaledVector(normal, -sense * gap);
