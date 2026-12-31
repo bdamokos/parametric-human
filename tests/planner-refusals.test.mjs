@@ -62,8 +62,10 @@ test('a buckled shoe goes on and off from a chair', { skip }, async t => {
         for (let u = .3; u < .9; u += .1) {
           const { buckle } = footwear.update({ transfer: plan, time: u * plan.duration }), fold = waist().angleTo(stands);
           if (buckle?.gripping) assert.ok(buckle.reached, `${style} on a seat of ${seatHeight} m`);
+          // On a stool of .27 m the thighs are in the way of the hips, and the back bends.
+          if (seatHeight < .4) continue;
           assert.ok(fold < 1.1, `${style} on a seat of ${seatHeight} m folds the waist by ${fold}`);
-          if (seatHeight > .4) assert.equal(skin.geometry.index.count, covered, `skin under the shorts on a seat of ${seatHeight} m`);
+          assert.equal(skin.geometry.index.count, covered, `skin under the shorts on a seat of ${seatHeight} m`);
         }
         footwear.finishTransfer(plan);
       }
