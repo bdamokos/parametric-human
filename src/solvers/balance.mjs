@@ -5,6 +5,7 @@
 import { floorGravity, resolveGravity } from './gravity.mjs';
 import { table } from './rolling.mjs';
 import { draw } from '../shared/seeded.mjs';
+import { capture } from './capture.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const u = clamp(x); return u * u * (3 - 2 * u); };
@@ -65,7 +66,7 @@ const WILD = 4.5;
 const CHANGES = [[-.06, 0], [-.12, 0], [.06, 0], [0, .12], [-.08, .12], [0, 0, true], [-.12, 0, true], [0, .24], [.06, .12]];
 // Who takes more than FEW steps one after the other, two with the same foot or two SMALL ones,
 // tries this many other ways to get by with less. AGAIN is what a second step with one foot costs.
-const FEW = 2, WAYS = 28, AGAIN = .6, SMALL = .22;
+const FEW = 2, WAYS = 28, AGAIN = 1.1, SMALL = .22;
 // Who holds on to a pole braces against it, and keeps face and trunk clear of it: the trunk bends
 // no further than `bend`, nobody settles nearer than `room` beyond what the arm likes, and a
 // foot stops `before` it, or `clear` of it if that takes no more steps, unless it goes past
@@ -240,6 +241,12 @@ const cost = plan => bursts(plan).reduce((sum, { count, twice }) => sum + .7 * M
 // between the feet.
 function fewer(best, attempt) {
   let tries = 0;
+  // The search for the next feet looks several steps ahead, and always takes one foot after the other.
+  if (bursts(best.plan).some(clumsy)) for (const change of [[], [[-.06, 0]], [[0, .1]], [[-.12, .06]], [[0, 0, true]]]) {
+    const next = attempt(change, { ...best.way, free: true });
+    if (next.plan && cost(next.plan) < cost(best.plan)) best = next;
+    if (!bursts(best.plan).some(clumsy)) break;
+  }
   if (bursts(best.plan).some(clumsy) || best.plan.sunk > SUNK * best.plan.height) for (const changes of best.changes.length ? [[], best.changes] : [[]]) for (const stretch of STRIDES) {
     const next = attempt(changes, { ...best.way, stretch });
     if (next.plan && cost(next.plan) < cost(best.plan) - .4) best = next;
@@ -261,7 +268,7 @@ function fewer(best, attempt) {
   return best.plan;
 }
 
-function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity, post, near = 0 }, changes, { hurry, easy, deep = 0, stretch = STEP.stretch[deep], clear, letGo = [] } = {}) {
+function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity, post, near = 0 }, changes, { hurry, easy, free, deep = 0, stretch = STEP.stretch[deep], clear, letGo = [] } = {}) {
   // The hand on a hold comes off at the times `letGo`. Hands on handles stay.
   const releases = [], ease = holds.map(() => [0, 0]);
   let off = null, grasp = 1, sunk = 0, lowest = 0;
@@ -380,7 +387,7 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
       else if (t >= move.lift && !move.to) {
         // The foot goes where the body will be caught when it lands.
         const way = side => catching(now, side, { x: c, v, floor: s => { const { x = 0, z = 0 } = motion(Math.min(duration, t + s)); return [x, z]; }, pushed, give, rate, inside, shoe, room, post, down, before: clear ? POST.clear : POST.before, further: move.further, hangs: move.hangs, long: !held || deep, deep, stretch, again: steps.at(-2)?.side === side && t - steps.at(-2).land < 1 ? 1 + 3 * firm * (1 - smooth((t - steps.at(-2).land - .1) / STAND)) : 0 });
-        const ways = [way('left'), way('right')].sort((a, b) => a.cost - b.cost), best = ways[move.other ? 1 : 0];
+        const best = !free ? [way('left'), way('right')].sort((a, b) => a.cost - b.cost)[move.other ? 1 : 0] : searched(now, { x: c, v, floor: s => { const j = Math.min(n * SUB - 1, i + Math.round(s / dt)), { x = 0, z = 0 } = floorAt(j, j * dt); return [x, z]; }, pushed, give, rate, shoe, room, post, before: clear ? POST.clear : POST.before, further: move.further, other: move.other, hangs: move.hangs, height, wide: Math.abs(feet.left.x - feet.right.x), last: steps.at(-2) && t - steps.at(-2).land < 1 ? steps.at(-2) : null, t });
         // Nobody lifts a foot to put it down on the same spot.
         if (best.far < STEP.least && best.lacks < STEP.late) { steps.pop(); move = null; } else {
           Object.assign(move, best.move);
@@ -428,7 +435,7 @@ function balance({ motion, floorAt, down, duration, feet, shoe, height, mass, ho
       }
       if (move) steps.push(move);
     }
-    if (!holding || against(stand, ...c).gap > .6 || Math.hypot(...v) > 2.6) throw Object.assign(RangeError(`This ${!holds.length ? 'throws a person over without a hold' : holding || !held ? 'throws a person over even with a hold' : 'tears the hand off its hold'}, after ${t.toFixed(1)} s: ask less of the floor${holds.length ? '' : ', or give a `hold`'}`), { fall: { t, steps: made, free: !held } });
+    if (!holding || against(stand, ...c).gap > .6 || Math.hypot(...v) > 2.6) throw Object.assign(RangeError(`This ${!holds.length ? 'throws a person over without a hold' : holding || !held ? 'throws a person over even with a hold' : 'tears the hand off its hold'}, after ${t.toFixed(1)} s, and falls in a vehicle are not covered: ask less of the floor${holds.length ? '' : ', or give a `hold`'}`), { fall: { t, steps: made, free: !held } });
     if (!move?.up && !(move?.to && t >= move.lift)) {
       // The hips go the other way when the trunk swings.
       const [hx, hz] = [0, 1].map(k => .9 * c[k] + .1 * middle(now)[k] - .29 * height * turn[k]);
@@ -489,6 +496,23 @@ function catching(now, side, { x, v, floor, pushed, give, rate, inside, shoe, ro
   const loaded = Math.hypot(x[0] - from.x, x[1] - from.z - (shoe.heel + shoe.toe) / 2) < Math.hypot(x[0] - other.x, x[1] - other.z - (shoe.heel + shoe.toe) / 2);
   const far = Math.hypot(to.x - from.x, to.z - from.z);
   return { move: { side, from, to, air }, far, lacks, cost: far + 5 * lacks + .1 * loaded + .3 * again };
+}
+
+// The step that the search for the next feet finds, as for somebody who is shoved: see capture.mjs.
+// Its foot lands at least BESIDE from the middle of the other one.
+const BESIDE = .105;
+function searched(now, { x, v, floor, pushed, give, rate, shoe, room, post, before, further, other, hangs, height, wide, last, t }) {
+  const mid = (shoe.heel + shoe.toe) / 2, rel = f => [f.z + mid - x[1], f.x - x[0]], hands = d => give([d[1], d[0]]).map((g, i) => g + pushed[i]);
+  const push = (s, d, c) => { const a = floor(s), h = hands(c); return [h[1] - a[1], h[0] - a[0], 0]; };
+  const soon = (s, d, c) => { let most = floor(s); for (let u = .02; u < .3; u += .04) { const next = floor(s + u); if (Math.hypot(...next) > Math.hypot(...most)) most = next; } const h = hangs ? [0, 0] : hands(c); return [h[1] - most[1], h[0] - most[0]]; };
+  const legal = (k, side, to, at) => { const sign = side === 'left' ? 1 : -1, next = { x: at[1] + sign * Math.max(BESIDE, sign * (to[1] - at[1])) + x[0], z: Math.min(room, to[0] + x[1] - mid) }; if (post) short(post, shoe, now[side], next, before); return [next.z + mid - x[1], next.x - x[0]]; };
+  const look = sides => capture({ w: rate, leg: .8 * height, depth: 3, beam: 14, times: [.75, .87, 1, 1.2, 1.45], d: [v[1] / rate, v[0] / rate], c: [0, 0], feet: { left: rel(now.left), right: rel(now.right) }, wide, push, soon, legal,
+    beats: k => ({ base: [0, 0], way: [0, 0], air: .24, both: k ? .1 : 0, run: [0, 0] }), sides: (k, side) => k ? [side === 'left' ? 'right' : 'left'] : sides });
+  let found = look(last ? [last.side === 'left' ? 'right' : 'left'] : ['left', 'right']);
+  if (other || !found) found = look([found?.steps[0].side === 'left' ? 'right' : 'left']) ?? found;
+  const [{ side, to, air }] = found.steps, from = now[side], way = [to[1] + x[0] - from.x, to[0] + x[1] - mid - from.z], far = Math.hypot(...way) || 1e-6, more = 1 + further / far;
+  const next = { x: from.x + more * way[0], z: Math.min(room, from.z + more * way[1]), yaw: from.yaw };
+  return { move: { side, from, to: next, air }, far: Math.hypot(next.x - from.x, next.z - from.z), lacks: found.left };
 }
 
 // A foot stops short of a pole that the body can't pass, or beside it.

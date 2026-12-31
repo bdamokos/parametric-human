@@ -22,6 +22,8 @@ import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact
 import { evaluateBikeRide, planBikeRide } from 'parametric-human/solvers/bike-ride';
 import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { evaluateFall, planFall, sampleFall } from 'parametric-human/solvers/fall';
+import { evaluateGetUp, planGetUp, sampleGetUp } from 'parametric-human/solvers/get-up';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
@@ -96,6 +98,18 @@ test('a bicycle ride starts, corners, brakes and stops without jumps', () => {
       const seen = Object.entries(read(t)).map(([key, p]) => [key, key.endsWith('turn') ? p : p.sub(frame.origin)]), { origin, orientation, speed, angle, wheelAngle, steer, brake } = frame;
       return { ...Object.fromEntries(seen), origin: origin.clone(), orientation: orientation.toArray(), speed, angle, wheelAngle, steer, brake };
     }, { to: plan.duration, step: 1 / 30, fastest: { ...Object.fromEntries(joints.map(name => [name, 3])), origin: 4.5, orientation: 1, speed: 3, angle: 9, wheelAngle: 14, steer: 1.5, brake: 8 } });
+  }
+});
+
+test('a fall and the way up from the floor go without jumps', () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, seed: 3 });
+  for (const force of [{ x: 0, z: 700 }, { x: 60, z: -900 }]) {
+    let told; try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.4, force }] }); } catch (error) { told = error.fall; }
+    const fall = planFall({ skeleton, fall: told }), up = planGetUp({ skeleton, from: fall }), name = JSON.stringify(force);
+    // Limbs that hit the floor stop hard.
+    smooth('a fall ' + name, posed(t => evaluateFall(skeleton, fall, t)), { from: fall.from - .3, to: fall.duration, step: 1 / 30, fastest: 12 });
+    smooth('up ' + name, posed(t => evaluateGetUp(skeleton, up, t)), { from: fall.duration - .3, to: up.duration, step: 1 / 30, fastest: 5 });
+    assert.equal(sampleFall(fall, 0).time, 0); assert.equal(sampleGetUp(up, up.duration).phase, 'stands');
   }
 });
 
@@ -552,7 +566,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clampSwingTwist clavicleDelta composeSiteFrame compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs minJerk minJerkDerivative minJerkSecondDerivative motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor readSiteFrame relativeSiteError saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle swingTwistDecompose typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `createDoor readDoor babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createDesk createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
+      extractWornColliders readObstacles groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));
