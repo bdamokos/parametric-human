@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
+import { rigFigure, writeVRM } from 'parametric-human/export/formats';
 import { assembleHuman } from '../src/index.mjs';
 import { clothTurn, forearmTwists } from '../src/shared/forearm-twist.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -72,4 +73,29 @@ test('a sleeve hardly turns in its first fifth and is with the skin at the cuff'
   assert.ok(turned(.18) < .1 && turned(.18) > 0);
   assert.equal(turned(.92), 1);
   for (let s = -.2; s < 1.2; s += .05) assert.ok(Math.abs(clothTurn(s).reduce((a, b) => a + b) - 1) < 1e-9 && turned(s + .05) >= turned(s));
+});
+
+// Catches a constraint with the wrong axis, source or share, which wrings the forearm in every program that plays the avatar.
+test('a program that turns the hand of an avatar turns the skin of its forearm along', async () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), bytes = await writeVRM(rigFigure(human), { meta: { name: 'Ada', authors: ['Studio'] } });
+  const { nodes, extensionsUsed } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
+  assert.ok(extensionsUsed.includes('VRMC_node_constraint'));
+  const q = ({ rotation = [0, 0, 0, 1] }) => new Quaternion(...rotation), at = name => nodes.findIndex(node => node.name === name);
+  for (const side of ['l', 'r']) {
+    const hand = nodes[at('hand_' + side)], along = new Vector3(...hand.translation).normalize();
+    // The hand turned by 80 degrees about the forearm and bent on top of it.
+    const turned = new Quaternion().setFromAxisAngle(along, 80 * DEG).multiply(q(hand));
+    forearmTwists(side).forEach((name, k) => {
+      const node = nodes[at(name)], roll = node.extensions?.VRMC_node_constraint.constraint.roll;
+      if (!k) return assert.equal(roll, undefined);
+      assert.equal(roll.source, at('hand_' + side));
+      // The roll constraint as its specification puts it. Both joints hang on the forearm.
+      const rest = q(node), axis = new Vector3(...{ X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] }[roll.rollAxis]);
+      const delta = q(hand).multiply(q(hand).invert().multiply(turned)).multiply(q(hand).invert()), local = rest.clone().invert().multiply(delta).multiply(rest);
+      const target = rest.clone().multiply(new Quaternion().setFromUnitVectors(axis, axis.clone().applyQuaternion(local)).invert()).multiply(local), found = rest.clone().slerp(target, roll.weight).premultiply(rest.clone().invert());
+      const wanted = new Quaternion().setFromAxisAngle(along, [0, .43, .86][k] * 80 * DEG);
+      assert.ok(found.angleTo(wanted) < .02, `${name} is ${found.angleTo(wanted) / DEG} degrees off`);
+    });
+  }
+  human.dispose();
 });
