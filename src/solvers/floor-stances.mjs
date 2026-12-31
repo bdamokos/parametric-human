@@ -146,7 +146,7 @@ export function sideSit({ ease = .6 }) {
 // The front foot of somebody on one knee, from that knee.
 export const frontFoot = (belly, { across, reach } = { across: .235, reach: .5 }) => ({ across: across + ROOM.kneel.across * belly, reach: reach + ROOM.kneel.reach * belly });
 
-export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across, reach, forward = 0, nod = 4, task, belly = 0 } = {}) {
+export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across, reach, forward = 0, nod = 4, task, belly = 0, open = belly } = {}) {
   ({ across, reach } = { ...frontFoot(belly), ...across && { across, reach } });
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG), on = (x, z) => [knee[0] + x * c + z * s, knee[1] - x * s + z * c];
   const [fx, fz] = on(across, reach), [hx, hz] = on(.105, forward);
@@ -162,7 +162,7 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
   }[task];
   return { name: 'half_kneel',
     trunk: upright({ x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk }, ROOM.kneel.lean, belly),
-    near: { kind: 'sole', x: fx, z: fz, turn: turn + 7 + ROOM.kneel.turn * belly, out: turn + 7 + ROOM.kneel.out * belly },
+    near: { kind: 'sole', x: fx, z: fz, turn: turn + 7 + ROOM.kneel.turn * open, out: turn + 7 + ROOM.kneel.out * open },
     far: { kind: 'shin', knee, to: turn + 180 + 3, toes },
     hands: doing?.hands ?? { near: { kind: 'thigh', along: .8 }, far: { kind: 'hang' } } };
 }
@@ -174,8 +174,8 @@ export function rollOver({ knee, turn, belly = 0 }) {
 
 // On the way up from one knee: the weight goes over the front foot, the hips
 // follow, and the back foot pushes off its toes.
-export function pushOff({ knee = [-.105, 0], turn = 0, across, reach, belly, foot }) {
-  const low = halfKneel({ knee, turn, across, reach, belly, forward: .30, lean: 26, bend: 40, nod: 16 });
+export function pushOff({ knee = [-.105, 0], turn = 0, across, reach, belly, open, foot }) {
+  const low = halfKneel({ knee, turn, across, reach, belly, open, forward: .30, lean: 26, bend: 40, nod: 16 });
   return { ...low, name: 'push_off', trunk: { ...low.trunk, y: .80 }, far: { kind: 'sole', ...foot, lift: 58, out: turn - 4 } };
 }
 
@@ -190,8 +190,8 @@ export function squat({ heels = 'flat', depth = 1, closed = false, belly = 0 }) 
     hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, closed ? { kind: 'at', at: [s * .11, .47 + up, s > 0 ? .54 : .57], fingers: [-s * .9, -.3, .1], palm: [-s * .1, -.1, -1], elbow: [s * .8, .62 + up, .3] } : { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
 }
 
-export function standing({ x = 0, z = 0, turn = 0, belly = 0, feet } = {}) {
+export function standing({ x = 0, z = 0, turn = 0, open = 0, feet } = {}) {
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG);
   const foot = (side, out) => ({ kind: 'sole', x: x + side * .135 * c, z: z - side * .135 * s, turn: turn + out, out: turn + out });
-  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7 + ROOM.kneel.turn * belly), far: foot(-1, -7 - 10 * belly), ...feet, hands: { near: { kind: 'stand' }, far: { kind: 'stand' } } };
+  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7 + ROOM.kneel.turn * open), far: foot(-1, -7 - 10 * open), ...feet, hands: { near: { kind: 'stand' }, far: { kind: 'stand' } } };
 }

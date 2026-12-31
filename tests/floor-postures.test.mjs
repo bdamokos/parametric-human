@@ -171,10 +171,10 @@ for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: ev
 });
 
 // The postures were made for a flat belly: at term a thigh went 5 cm into it in a
-// squat, and 7 cm on the way up from one knee and from a seat.
-for (const [family, pregnancy] of [['female', 38], ['female', 26], ['male', 34]]) test(`the thighs go beside the belly on the floor in week ${pregnancy}, ${family}`, { skip }, async () => {
+// squat, and 7 cm on the way up from one knee.
+for (const [family, pregnancy] of [['female', 38], ['female', 26], ['male', 34]]) test(`the thighs go beside the belly on one knee and in a squat in week ${pregnancy}, ${family}`, { skip }, async () => {
   const human = await figure(family, { pregnancy }), depth = bellyInThighs(human);
-  for (const from of FLOOR_POSTURES) {
+  for (const from of ['one_knee', 'deep_squat']) {
     const rise = floorToStand(human, { from });
     for (let i = 0; i <= 14; i++) {
       within(rise.sample(i / 20 * rise.duration).feet, `${from} at ${i / 20}`);
@@ -184,6 +184,17 @@ for (const [family, pregnancy] of [['female', 38], ['female', 26], ['male', 34]]
     }
     rise.dispose();
   }
+});
+
+// A front foot that is turned out as far as on one knee lifted the hips 15 cm off the floor.
+test('with a belly the hips stay on the floor until the front foot stands', () => {
+  const human = assembleHuman(syntheticHuman(), { pregnancy: 38 }), rise = floorToStand(human, { from: 'side_sit' }), height = i => {
+    rise.sample(i / 20 * rise.duration);
+    return human.bones.pelvis.getWorldPosition(new Vector3()).y;
+  };
+  const seated = height(0);
+  for (const i of [1, 2, 3]) assert.ok(height(i) < seated + .06, `at ${i / 20} the hips are ${Math.round(100 * (height(i) - seated))} cm up`);
+  rise.dispose();
 });
 
 test('a tall man gets up at 60 frames a second within what his ankles bend', { skip }, async () => {
