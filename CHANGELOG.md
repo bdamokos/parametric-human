@@ -29,6 +29,7 @@ Clothes and accessories:
 - [Sandals, mules and other open shoes](docs/open-footwear.md) bend at the ball, so that the front of the sole stays flat on the floor on tiptoe and at the end of a step.
 - Open shoes also fit people who squat, kneel or sit. The knee stays on the floor and the sitter on the seat, and a shoe in the air goes along with its foot.
 - Tights cover the roots of the toes when they bend back.
+- A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
 
 Skin, faces and bodies:
 
