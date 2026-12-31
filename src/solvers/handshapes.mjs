@@ -38,11 +38,11 @@ function roomFor(model, values, wanted) {
 // slightly thinner bar when given, so that the thumb stays outside the fingers.
 export function planWrap(skeleton, side, radius, thinner) {
   const model = handModel(skeleton, side), skin = handSkin(skeleton, side), { along, normal } = model.palm;
-  const open = anglesOf(model, { ...HANDSHAPES.flat.angles, thumb: { abduct: 30, flex: -22, roll: 10, mcp: 0, ip: 0 } });
+  const open = anglesOf(model, { ...HANDSHAPES.flat.angles, thumb: { abduct: 20, flex: -22, roll: 10, mcp: 0, ip: 0 } });
   const curl = Math.min(1, .022 / radius);
   const wish = anglesOf(model, { index: { mcp: 40 + 35 * curl, pip: 35 + 50 * curl, dip: 25 + 35 * curl, spread: 2 }, middle: { mcp: 42 + 36 * curl, pip: 36 + 52 * curl, dip: 25 + 35 * curl, spread: 0 },
     ring: { cup: 4, mcp: 42 + 36 * curl, pip: 36 + 52 * curl, dip: 25 + 35 * curl, spread: -3 }, pinky: { cup: 10, mcp: 42 + 36 * curl, pip: 34 + 48 * curl, dip: 24 + 32 * curl, spread: -8 },
-    thumb: { abduct: 36, flex: 4 + 16 * curl, roll: 24, mcp: 12 + 16 * curl, ip: 14 + 24 * curl } });
+    thumb: { abduct: 20, flex: 4 + 16 * curl, roll: 24, mcp: 12 + 16 * curl, ip: 14 + 24 * curl } });
   // Rest the bar on the palm and the roots of the stretched fingers.
   const x = model.bind.middle_01.p.dot(along) - .008;
   const of = (axis, at, p = skin.posed) => p[at] * axis.x + p[at + 1] * axis.y + p[at + 2] * axis.z;

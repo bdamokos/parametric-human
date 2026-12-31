@@ -49,13 +49,13 @@ function opening(skin, closed, { lead, press, brief, contacts = [] }, fists) {
   const thumb = spot => ({ digit, control }) => digit === 'thumb' && control in spot ? spot[control] * DEG : undefined;
   const last = lead && !lead.includes('thumb');
   if (last) {
-    go(thumb(brief ? { abduct: 38, flex: 12, mcp: 12, ip: 12 } : { abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24, 1);
+    go(thumb(brief ? { abduct: 20, flex: 12, mcp: 12, ip: 12 } : { abduct: 20, flex: -16, mcp: 0, ip: 0 }), 24, 1);
   }
   // On a brief way, fingers stay closed that are closed in both shapes, and so do
   // closed ones beside fingers that stand up. Where the thumb has to come out
   // from under a finger, it leaves to the side and the fingers let it go.
   const under = contacts.some(({ a, b }) => /^thumb\..*back$/.test(a) && fists.includes(b.split('.')[0]));
-  const free = thumb(brief ? { abduct: 32, flex: under ? 0 : 14, mcp: 10, ip: 10 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
+  const free = thumb(brief ? { abduct: 20, flex: under ? 0 : 14, mcp: 10, ip: 10 } : { abduct: 20, flex: -12, roll: 0, mcp: 0, ip: 0 });
   const bends = model.angles.filter(({ digit, control }) => digit !== 'thumb' && control === 'pip'), up = brief && bends.some(({ index }) => closed[index] < .8);
   const stay = new Set([...under ? [] : fists, ...up ? bends.filter(({ index }) => closed[index] > 1.5).map(({ digit }) => digit) : []]);
   go((a, now) => {

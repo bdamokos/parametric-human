@@ -95,7 +95,7 @@ The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relax
 
 ```js
 solveHandshape(human.skeleton, 'left', {
-  angles: { index: { mcp: 50, pip: 40, dip: 10 }, thumb: { abduct: 26, flex: 12, roll: 46, mcp: 14, ip: 10 } },
+  angles: { index: { mcp: 50, pip: 40, dip: 10 }, thumb: { abduct: 18, flex: 12, roll: 46, mcp: 14, ip: 10 } },
   contacts: [{ a: 'thumb.pad', b: 'index.pad' }],
 });
 ```

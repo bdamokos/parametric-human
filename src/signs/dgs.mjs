@@ -28,7 +28,7 @@ const shapes = {
   three_over: { like: 'M' },
   two_over: { like: 'N' },
   round: { like: 'O' },
-  tongs: { fingers: 'closed', index: { mcp: 14 }, thumb: { abduct: 30, flex: 14, roll: 24, mcp: 10, ip: 12 } },
+  tongs: { fingers: 'closed', index: { mcp: 14 }, thumb: { abduct: 20, flex: 14, roll: 24, mcp: 10, ip: 12 } },
   crossed: { fingers: 'closed', index: { mcp: 14, pip: 2, spread: -20 }, middle: { mcp: 0, pip: 40, dip: 18, spread: 14 }, thumb: 'across', squeeze: .0045,
     via: { index: { mcp: 60, spread: -20 }, middle: { mcp: -20, pip: 0, dip: 0, spread: 14 } } },
   open: { spread: 'apart', thumb: 'out' },
