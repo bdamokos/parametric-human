@@ -1666,6 +1666,27 @@ test('a bag strap and its edges have one surface even when the strap stays over 
   assert.deepEqual(layers('Buckle'), [2]);
 });
 
+test('the lapel of a coat stays on the coat when that goes with a tunic that comes away', () => {
+  // The coat was drawn over its own lapels, its buttons and the shirt in its opening.
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const add = (name, bone, width, height, y, z) => addMesh(new Mesh(own(new PlaneGeometry(width, height, 12, 20).translate(0, y, z)), own(new MeshStandardMaterial({ name }))), { bone, space: 'template' });
+      add('Garment_bottom', 'pelvis', .3, .3, .9, .3);
+      add('Garment_top', 'thigh_l', .3, .3, .9, .31);
+      add('Garment_outerwear', 'thigh_l', .3, .5, 1, .32);
+      add('Garment_outerwear', 'thigh_l', .05, .08, 1.18, .324);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] });
+  human.setPose({ surfaceY: 0 });
+  const soup = gather(human);
+  partClothes(soup, createRays(soup), function* () { human.setPose({ surfaceY: 0, joints: { hip_l: { raise: 40 } } }); human.root.updateMatrixWorld(true); yield; }());
+  human.dispose();
+  const layers = name => [...new Set(soup.layer.filter((_, t) => soup.parts[soup.part[t]].name === name))];
+  assert.deepEqual(['Garment_bottom', 'Garment_top', 'Garment_outerwear'].map(layers), [[0], [2], [2]]);
+});
+
 test('a strap that slides over a dress stays in front of it and leaves no print behind', () => {
   // The dress stepped back only where the strap lay in the first pose. In others
   // it hid the strap, and a piece of the buckle was painted on the cloth.

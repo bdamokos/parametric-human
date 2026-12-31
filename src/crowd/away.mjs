@@ -92,5 +92,13 @@ export function partClothes(soup, rays, moments) {
       if (!layer.has(item) && most > 0 && layer.has(below)) layer.set(item, layer.get(below));
     }
   }
+  // A garment stays whole: the lapels and the buttons of a coat, and the shirt in
+  // its opening, go where the coat goes when that lies on a tunic that comes away.
+  const sizes = known.map(() => new Map());
+  part.forEach((own, t) => { if (pieces[t] >= 0 && /^Garment_/.test(names[own])) sizes[groupOf[own]].set(pieces[t], (sizes[groupOf[own]].get(pieces[t]) ?? 0) + 1); });
+  for (const size of sizes) {
+    const main = layer.get([...size].sort((a, b) => b[1] - a[1])[0]?.[0]);
+    if (main) for (const piece of size.keys()) if (!layer.has(piece)) layer.set(piece, main);
+  }
   part.forEach((own, t) => { if (groupOf[own] >= 0) soup.layer[t] = layer.get(itemOf(t)) ?? 0; });
 }
