@@ -9,16 +9,21 @@ import { createIdleLife, planStanding } from 'parametric-human/solvers';
 import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
 
 const folder = process.env.HUMAN_BASES;
-const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [], bodies = new Map();
+registerWorkwear(library);
+const worn = async (file, t) => {
+  if (!bodies.has(file)) bodies.set(file, loadHuman(join(folder, file)));
+  const human = assembleHuman(await bodies.get(file), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', { id: 'lab_coat', closed: false }] });
+  t.after(() => human.dispose());
+  return human;
+};
 
 // The collar was cut to both sides of the middle of the chest, also when a trunk
 // that leans over one hip has its neck beside it, and a shoulder that rolls
 // forward took the front edge along. The coat then slid off the shoulder and
 // left the shirt beside it bare.
 for (const file of bases) test(file + ' an open coat stays on both shoulders with the weight on one leg and the arms crossed or the hands clasped', async t => {
-  registerWorkwear(library);
-  const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', { id: 'lab_coat', closed: false }] });
-  t.after(() => human.dispose());
+  const human = await worn(file, t);
   const at = name => human.bones[name].getWorldPosition(new Vector3()), bare = [];
   for (let seed = 0; seed < 7; seed++) {
     const standing = planStanding(human, { seed, uses: ['crossed', 'clasp'] }), ways = standing.ways.filter(way => way?.use);
@@ -40,6 +45,80 @@ for (const file of bases) test(file + ' an open coat stays on both shoulders wit
         }
       }
       bare.push(...places.filter(place => !place.covered).map(place => place.name));
+    }
+  }
+  assert.deepEqual(bare, []);
+});
+
+const raised = { surfaceY: 0, joints: { shoulder_l: { raise: 175 }, shoulder_r: { raise: 175 } } };
+const stood = (human, seed, use) => {
+  const standing = planStanding(human, { seed, uses: [use] }), way = standing.ways[1];
+  return createIdleLife({ seed, standing: { ...standing, first: 1, ways: [way, way] }, restlessness: 0 }).sample(0, { pose: { surfaceY: 0 } }).pose;
+};
+// The cloth of the coat in the present pose, with the parts its faces hang
+// together in: { points, faces, uv, part, joints }.
+function cloth(human) {
+  human.root.updateMatrixWorld(true);
+  const mesh = human.lod[0].find(m => m.material.name === 'Accessory_lab_coat_cloth'), { index, attributes: { position, uv, skinIndex, skinWeight } } = mesh.geometry;
+  const all = Array.from({ length: position.count }, (_, i) => i), from = all.slice(), root = i => { while (from[i] !== i) i = from[i] = from[from[i]]; return i; };
+  const faces = Array.from({ length: index.count / 3 }, (_, k) => [0, 1, 2].map(i => index.getX(3 * k + i)));
+  for (const [a, b, c] of faces) for (const [i, j] of [[a, b], [b, c]]) { const x = root(i), y = root(j); from[Math.max(x, y)] = Math.min(x, y); }
+  return {
+    faces, part: all.map(root), uv: all.map(i => [uv.getX(i), uv.getY(i)]),
+    points: all.map(i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld)),
+    joints: all.map(i => [0, 1, 2, 3].filter(k => skinWeight.getComponent(i, k) > 0).map(k => skinIndex.getComponent(i, k) + ':' + skinWeight.getComponent(i, k)).sort().join()),
+  };
+}
+
+// The sleeve and the body each cut their own corners of the armhole, and the
+// shirt showed through the gap. Now they share its points, also in the joints
+// that carry them until the coat is fitted again.
+for (const file of bases) test(file + ' the sleeves of a coat share the points of the armhole with its body', async t => {
+  const human = await worn(file, t);
+  for (const [name, pose] of [['rest', { surfaceY: 0 }], ['raised', raised], ['clasp', stood(human, 3, 'clasp')]]) {
+    human.setPose(pose);
+    const { points, faces, part, joints } = cloth(human), at = name => human.bones[name].getWorldPosition(new Vector3());
+    for (const side of ['l', 'r']) {
+      // The part that lies round both the elbow and the armhole.
+      const near = (p, joint, far) => p.distanceTo(joint) < far, size = new Map(), elbow = at('lowerarm_' + side);
+      points.forEach((p, i) => { if (near(p, elbow, .09)) size.set(part[i], (size.get(part[i]) ?? 0) + 1); });
+      const sleeve = [...size].sort((a, b) => b[1] - a[1])[0][0];
+      // Its first ring runs until it comes back to where it began.
+      let end = sleeve + 1;
+      while (points[end].distanceTo(points[sleeve]) > 1e-6) end++;
+      assert.ok(end - sleeve > 20 && end - sleeve < 80, `${name} ${side}: ${end - sleeve} points round the armhole`);
+      const body = points.map((_, i) => i).filter(i => part[i] !== sleeve && near(points[i], at('upperarm_' + side), .3)), edges = new Set(faces.flatMap(f => f.flatMap((a, k) => [`${a},${f[(k + 1) % 3]}`, `${f[(k + 1) % 3]},${a}`])));
+      const shared = Array.from({ length: end - sleeve + 1 }, (_, i) => body.filter(j => points[j].distanceTo(points[sleeve + i]) < 1e-4 && joints[j] === joints[sleeve + i]));
+      const open = shared.slice(1).filter((list, i) => !list.some(a => shared[i].some(b => edges.has(`${a},${b}`)))).length;
+      assert.equal(open, 0, `${name} ${side}: ${open} of ${end - sleeve} stretches of the armhole are open`);
+    }
+  }
+});
+
+// In front of an arm that lies against the chest the sleeve sank into the crease
+// between them, deeper than the shirt, which showed at the bottom.
+for (const file of bases) test(file + ' the shirt stays covered in front of the armhole with the hands clasped', async t => {
+  const human = await worn(file, t), bare = [];
+  for (const seed of [3, 5]) {
+    human.setPose(stood(human, seed, 'clasp'));
+    const { points, faces } = cloth(human), at = name => human.bones[name].getWorldPosition(new Vector3()), neck = at('neck_01'), left = at('upperarm_l').sub(at('upperarm_r')).normalize(), up = neck.clone().sub(at('spine_01')).normalize(), front = left.clone().cross(up);
+    const shirt = human.lod[0].find(m => m.material.name === 'Garment_top'), under = Array.from({ length: shirt.geometry.attributes.position.count }, (_, i) => shirt.getVertexPosition(i, new Vector3()).applyMatrix4(shirt.matrixWorld));
+    for (const [side, way] of [['l', 1], ['r', -1]]) {
+      const tip = at('upperarm_' + side), near = under.filter(p => { const d = p.clone().sub(tip); return d.length() < .13 && d.dot(front) > .02 && d.dot(up) < -.03; });
+      // Seen from in front and to the side, the coat covers every one of them.
+      for (const turn of [30, 50, 70]) {
+        const to = front.clone().applyAxisAngle(up, way * turn * Math.PI / 180), across = up.clone().cross(to), look = p => [p.dot(across), p.dot(up), p.dot(to)], coat = points.map(look), left = new Set(near.map(look));
+        for (const face of faces) {
+          const c = face.map(i => coat[i]), [low, high] = [0, 1].map(k => c.map(p => p[k])).reduce(([a, b], list) => [[...a, Math.min(...list)], [...b, Math.max(...list)]], [[], []]);
+          for (const p of left) {
+            if (p[0] < low[0] || p[0] > high[0] || p[1] < low[1] || p[1] > high[1]) continue;
+            const turns = c.map((a, i) => { const b = c[(i + 1) % 3]; return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); }), all = turns[0] + turns[1] + turns[2];
+            if (!all || turns.some(x => x * all < 0)) continue;
+            if ((turns[1] * c[0][2] + turns[2] * c[1][2] + turns[0] * c[2][2]) / all > p[2]) left.delete(p);
+          }
+        }
+        if (left.size) bare.push(`${seed}${side} from ${turn}: ${left.size} of ${near.length}`);
+      }
     }
   }
   assert.deepEqual(bare, []);
