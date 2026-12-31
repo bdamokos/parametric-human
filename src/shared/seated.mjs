@@ -232,31 +232,20 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
     // Measured in the pose where one is given, in the frame of the bone.
     const [o, x, y, z] = [a.clone(), side.clone(), axis.clone(), front.clone()];
     if (set) { o.applyMatrix4(set[name]); for (const d of [x, y, z]) d.transformDirection(set[name]); }
+    const place = () => [Math.round((p.dot(y) + before) / step), p.dot(x), p.dot(z)], turned = (u, v) => Math.round(quarter(u, v) * turns / 4) % turns;
     for (let i = 0; i < points.length / 3; i++) {
       const own = foot ? foot * feet[i] : weights[limbs.length * i + limb], both = foot || name === 'pelvis' ? own : weights[limbs.length * i + leg[0]] + weights[limbs.length * i + leg[1]];
       if (!(both > (set ? .5 : .35))) continue;
       p.fromArray(points, 3 * i).sub(o);
-      const t = Math.round((p.dot(y) + before) / step);
+      const [t, u, v] = place();
       if (t < 0 || t >= rows) continue;
-      const u = p.dot(x), v = p.dot(z);
       // The front of a knee belongs to both of its limbs.
       if (knee ? v < Math.abs(u) : !(own > (set ? .5 : .35)) && !(set && v > Math.abs(u))) continue;
-      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
+      const at = t * turns + turned(u, v);
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
     if (!evened(reach, rows, knee ? 3 : 6)) return;
-    // A tunic lies close to crossed legs, and the coat goes round it on each of them.
-    if (snug && limb < 4 && limb % 2 === (limb ? 1 : 0)) {
-      let thick = new Float64Array(reach.length);
-      for (let i = 0; i < snug.length; i += 3) {
-        const t = Math.round((p.fromArray(snug, i).sub(o).dot(y) + before) / step), u = p.dot(x), v = p.dot(z);
-        if (t < 0 || t >= rows) continue;
-        const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns, more = Math.hypot(u, v) + .006 - pad - reach[at];
-        if (more < .07) thick[at] = Math.max(thick[at], more);
-      }
-      for (let pass = 0; pass < 3; pass++) thick = thick.map((most, k) => Math.max(most, ...[k - turns, k + turns, k - k % turns + (k + 1) % turns, k - k % turns + (k + turns - 1) % turns].map(n => .85 * (thick[n] ?? 0))));
-      for (let k = 0; k < reach.length; k++) reach[k] += thick[k];
-    }
+    if (snug && /^[pt]/.test(name)) seatedExtras.thickened(reach, snug, rows, pad, i => (p.fromArray(snug, i).sub(o), place()), turned);
     // The lap gives way under the belly.
     if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
       const v = Math.cos(2 * Math.PI * c / turns);

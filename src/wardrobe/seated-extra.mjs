@@ -119,3 +119,19 @@ export function seatOf(mesh, legs, poser) {
     },
   };
 }
+
+// A tunic lies close to crossed legs, and a coat goes round it on each of them. This
+// makes the reach of a limb thicker by the cloth that lies near it.
+export function thickened(reach, cloth, rows, pad, place, turned) {
+  let thick = new Float64Array(reach.length);
+  const about = (k, by) => k - k % turns + (k + by + turns) % turns;
+  for (let i = 0; i < cloth.length; i += 3) {
+    const [t, u, v] = place(i);
+    if (t < 0 || t >= rows) continue;
+    const at = t * turns + turned(u, v), more = Math.hypot(u, v) + .006 - pad - reach[at];
+    // What is further off belongs to the other leg.
+    if (more < .07) thick[at] = Math.max(thick[at], more);
+  }
+  for (let pass = 0; pass < 3; pass++) thick = thick.map((most, k) => Math.max(most, ...[k - turns, k + turns, about(k, 1), about(k, -1)].map(n => .85 * (thick[n] ?? 0))));
+  for (let k = 0; k < reach.length; k++) reach[k] += thick[k];
+}
