@@ -102,7 +102,7 @@ export function legsOf(figure, spread = apart, wayOf = inSkirt) {
 // from each bone, by turn and by height. Cloth is pushed straight out of a tube,
 // which is defined however deep it starts.
 // A quarter turn counts one. Cheaper than an angle and just as even here.
-function quarter(u, v) {
+export function quarter(u, v) {
   const q = u / (Math.abs(u) + Math.abs(v) + 1e-12);
   return v < 0 ? 2 - q : q < 0 ? 4 + q : q;
 }
@@ -221,7 +221,7 @@ function evened(reach, rows, least) {
   return reach;
 }
 
-function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn, snug } = {}) {
+function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -232,20 +232,19 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
     // Measured in the pose where one is given, in the frame of the bone.
     const [o, x, y, z] = [a.clone(), side.clone(), axis.clone(), front.clone()];
     if (set) { o.applyMatrix4(set[name]); for (const d of [x, y, z]) d.transformDirection(set[name]); }
-    const place = () => [Math.round((p.dot(y) + before) / step), p.dot(x), p.dot(z)], turned = (u, v) => Math.round(quarter(u, v) * turns / 4) % turns;
     for (let i = 0; i < points.length / 3; i++) {
       const own = foot ? foot * feet[i] : weights[limbs.length * i + limb], both = foot || name === 'pelvis' ? own : weights[limbs.length * i + leg[0]] + weights[limbs.length * i + leg[1]];
       if (!(both > (set ? .5 : .35))) continue;
       p.fromArray(points, 3 * i).sub(o);
-      const [t, u, v] = place();
+      const t = Math.round((p.dot(y) + before) / step);
       if (t < 0 || t >= rows) continue;
+      const u = p.dot(x), v = p.dot(z);
       // The front of a knee belongs to both of its limbs.
       if (knee ? v < Math.abs(u) : !(own > (set ? .5 : .35)) && !(set && v > Math.abs(u))) continue;
-      const at = t * turns + turned(u, v);
+      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
     if (!evened(reach, rows, knee ? 3 : 6)) return;
-    if (snug && /^[pt]/.test(name)) seatedExtras.thickened(reach, snug, rows, pad, i => (p.fromArray(snug, i).sub(o), place()), turned);
     // The lap gives way under the belly.
     if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
       const v = Math.cos(2 * Math.PI * c / turns);
@@ -505,8 +504,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
     const worn = twice && skirt && (yield* skirt().along(at));
-    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), [trousers ? 'snug' : 'worn']: worn });
+    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn: !trousers && worn });
     yield;
+    // A tunic lies close to its legs, and a coat goes round it on each of them.
+    const bent = worn && trousers ? seatedExtras.thickened(legs, set, worn) : legs;
     const sat = twice ? seatedExtras.beneath(raise, wayOf(one)) : raise, load = twice ? [sides[1 - one % 2], new RegExp('pelvis|thigh_' + sides[1 - one % 2])] : [];
     const scene = { ...pull(sat, lean, yaw), seat: !microgravity && (one === undefined || twice) ? seatFor(bent, set, sat, flex, lean, ...load) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
@@ -518,11 +519,9 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     const from = twice ? raise !== wayOf(one).raise && [wayOf(one).raise, flex, lean, one, yaw] : one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean, one, yaw] : before(raise, flex, one, yaw), eased = from && (yield* settled(from));
     // A coat comes to lie on the legs first and a tunic then lifts it. Laid on both at
     // once, its hem would roll up on the thicker cloth.
-    const bare = !eased && worn && trousers && (yield* tubesOf(rest, { ...beneath, points }, set, tubes)), legs = bare || bent;
-    const laid = bare ? { ...scene, seat: scene.seat && seatFor(legs, set, sat, flex, lean, ...load) } : scene;
-    let shape = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, legs, frames, at, laid));
-    shape = yield* drape(cloth, tubes, legs, frames, at, { ...laid, whole: twice && !eased }, shape);
-    if (bare) shape = yield* drape(cloth, tubes, bent, frames, at, scene, shape);
+    const first = eased ? bent : legs, start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, legs, frames, at, scene));
+    let shape = yield* drape(cloth, tubes, first, frames, at, { ...scene, whole: twice && !eased }, start);
+    if (first !== bent) shape = yield* drape(cloth, tubes, bent, frames, at, scene, shape);
     return { shape, joints: pose, at };
   }
 

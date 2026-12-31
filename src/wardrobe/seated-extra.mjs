@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { gap, step, turns } from '../shared/lap-solver.mjs';
+import { quarter } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
 
 const { smoothstep, degToRad, lerp } = MathUtils;
@@ -120,18 +121,25 @@ export function seatOf(mesh, legs, poser) {
   };
 }
 
-// A tunic lies close to crossed legs, and a coat goes round it on each of them. This
-// makes the reach of a limb thicker by the cloth that lies near it.
-export function thickened(reach, cloth, rows, pad, place, turned) {
-  let thick = new Float64Array(reach.length);
-  const about = (k, by) => k - k % turns + (k + by + turns) % turns;
-  for (let i = 0; i < cloth.length; i += 3) {
-    const [t, u, v] = place(i);
-    if (t < 0 || t >= rows) continue;
-    const at = t * turns + turned(u, v), more = Math.hypot(u, v) + .006 - pad - reach[at];
-    // What is further off belongs to the other leg.
-    if (more < .07) thick[at] = Math.max(thick[at], more);
-  }
-  for (let pass = 0; pass < 3; pass++) thick = thick.map((most, k) => Math.max(most, ...[k - turns, k + turns, about(k, 1), about(k, -1)].map(n => .85 * (thick[n] ?? 0))));
-  for (let k = 0; k < reach.length; k++) reach[k] += thick[k];
+// The tubes of crossed legs, the pelvis and the thighs made thicker by the tunic that
+// lies near them.
+export function thickened(tubes, set, cloth) {
+  const p = new Vector3();
+  return tubes.map(tube => {
+    const { name, rows } = tube;
+    if (!/^(pelvis|thigh)/.test(name)) return tube;
+    const o = tube.origin.clone().applyMatrix4(set[name]), [side, axis, front] = [tube.side, tube.axis, tube.front].map(d => d.clone().transformDirection(set[name]));
+    const about = (k, by) => k - k % turns + (k + by + turns) % turns;
+    let thick = new Float64Array(tube.reach.length);
+    for (let i = 0; i < cloth.length; i += 3) {
+      const t = Math.round(p.fromArray(cloth, i).sub(o).dot(axis) / step), u = p.dot(side), v = p.dot(front);
+      if (t < 0 || t >= rows) continue;
+      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns, more = Math.hypot(u, v) + .006 - tube.reach[at];
+      // What is further off belongs to the other leg.
+      if (more < .07) thick[at] = max(thick[at], more);
+    }
+    for (let pass = 0; pass < 3; pass++) thick = thick.map((most, k) => max(most, ...[k - turns, k + turns, about(k, 1), about(k, -1)].map(n => .85 * (thick[n] ?? 0))));
+    const reach = tube.reach.map((r, k) => r + thick[k]);
+    return { ...tube, reach, most: max(...reach) };
+  });
 }
