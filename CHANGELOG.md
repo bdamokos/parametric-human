@@ -22,6 +22,7 @@ Clothes and accessories:
 - In a [crowd](docs/crowd.md), a bag over a lab coat or a vest follows it through every clip and hangs clear of the swinging arms, also with the cloth of the bake. The sleeve of a shirt stays hidden in that of a lab coat.
 - Knee-high stockings end below the swelling of the knee, so that their band lies flat on a bent leg.
 - Hoodies, sweaters, jackets and coats fold deep in the crook of a bent elbow and go round its point in a wide curve. Padded jackets slope smoothly from the shoulder into the sleeve.
+- A backpack lies along the back, from the shoulder blades to the small of the back, and leans and bends with it.
 
 Hands and motion:
 
