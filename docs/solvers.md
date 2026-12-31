@@ -62,6 +62,7 @@ The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also 
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
 | `planBalanceRecovery(options)`, `evaluateBalanceRecovery(skeleton, plan, t)` and `sampleBalanceRecovery` | [Trips, slips and shoves](recovery.md) caught in a walk, in a run or standing, or told as a fall. From `parametric-human/solvers/recovery` |
 | `planFall({ skeleton, fall, seed })`, `evaluateFall(skeleton, plan, t)` and `sampleFall` | [A fall](recovery.md#falls) of somebody whom nothing could catch: hands to the floor, knees and hips after them, and then the body lies still. From `parametric-human/solvers/fall` |
+| `planGetUp({ skeleton, from, side, age })`, `evaluateGetUp(skeleton, plan, t)` and `sampleGetUp` | [Up from the floor](get-up.md) after a fall or from lying: over the side to the hands and knees, one foot ahead, and to a stand. From `parametric-human/solvers/get-up` |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |

@@ -1,5 +1,6 @@
 // Somebody who lies on the floor gets up: over onto a side, up on the hands and knees, one foot ahead, a hand on that knee, and to a stand.
 // Goes on from a fall, or from the pose the figure lies in, and can be read at any time in any order. Method and sources: docs/get-up.md.
+import { Quaternion } from 'three';
 import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
@@ -7,18 +8,23 @@ import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, re
 import { evaluateFall } from './fall.mjs';
 import { clamp, degree, sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
+import { giveBack, lend } from './loan.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
-import { add, angles, createBodies, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
+import { add, angles, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
 
 const HZ = 120, SUB = 4;
 const ease = u => { u = clamp(u, 0, 1); return u ** 3 * (10 + u * (6 * u - 15)); }, mix = (a, b, u) => a.map((x, i) => x + u * (b[i] - x));
 // When what is done, in seconds after the wait, for somebody of 35. From the back or a side the body rolls first.
-const TIMES = { over: 1.4, hands: .9, fours: 1.5, step: .95, kneel: .75, push: .65, stand: .95 };
+const TIMES = { over: 1.4, hands: 1.1, fours: 1.7, step: .95, kneel: .75, push: .65, stand: .95 };
 // Heights over the floor of a joint that lies or stands on it, in metres, and how far the thighs, the hands and the front foot are from the middle.
 const HIGH = { lies: .15, tucked: .15 }, WIDE = { knee: .1, hand: .25, foot: .1 };
 // How fast a part that was held up comes back to its way, a second.
 const FIRM = 25;
-const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, 'hand_' + s], ['leg_' + s, 'foot_' + s]]);
+// The steepest floor that somebody gets up on.
+// The mean over so many seconds to each side.
+const EVEN = .045;
+const STEEP = .25;
+const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], ['leg_' + s, ['foot_' + s]]]);
 
 /**
  * Plans how the person gets up who lies on the floor: after the fall `from`, a plan of `planFall()`, or without it from the pose that the figure is in.
@@ -33,14 +39,14 @@ export function planGetUp(options) {
   if (!(age >= 18 && age <= 110)) throw new RangeError('Expected an age from 18 to 110');
   if (strength !== undefined && !(strength >= 0 && strength <= 1)) throw new RangeError('Expected strength from 0 to 1');
   if (!(wait >= 0)) throw new RangeError('Expected seconds to wait');
-  const old = clamp((age - 35) / 50, 0, 1), slow = 1 + .75 * old + .5 * (1 - (strength ?? 1 - .7 * old)) * (1 - old);
+  const old = clamp((age - 35) / 50, 0, 1), slow = 1 + .4 * old + .5 * (1 - (strength ?? 1 - .7 * old)) * (1 - old);
+  if (from) giveBack(skeleton);
   const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? evaluateFall(skeleton, from, from.duration) : pose(skeleton, kept);
   try {
     const { ground, gravity } = from?.until.route ?? {}, body = build(skeleton, rig, { early: lies, now: lies, step: 1, uneven: ground }), start = snapshot(skeleton);
     if (!from && (low(body) > .1 || body.of.get('pelvis').p[1] > .4 * rig.legLength)) throw new RangeError('Expected a figure that lies on the floor, at the height 0');
-    const way = draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity }), frames = follow(body, way, floorOf(ground, from?.until.room, body.of.get('pelvis').p));
-    evaluateLocomotionPose(skeleton, way.walk, 0);
-    return { before: from, from: from?.duration ?? 0, legLength: rig.legLength, start, end: snapshot(skeleton), parts: body.list.map(({ name, com }) => ({ name, com })), frames, opens: way.opens, times: Object.fromEntries(Object.entries(way.times).map(([key, t]) => [key, t + (from?.duration ?? 0)])),
+    const room = from?.until.room, way = draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, room }), frames = follow(body, way, floorOf(ground, room, body.of.get('pelvis').p));
+    return { before: from, from: from?.duration ?? 0, legLength: rig.legLength, ...!from && { start }, walk: way.walk, parts: body.list.map(({ name, com }) => ({ name, com })), frames, opens: way.opens, times: Object.fromEntries(Object.entries(way.times).map(([key, t]) => [key, t + (from?.duration ?? 0)])),
       stand: way.stand, duration: (from?.duration ?? 0) + way.duration };
   } finally { pose(skeleton, kept); }
 }
@@ -62,6 +68,15 @@ function read({ of, joints }) {
 
 // An arm gets straight little by little.
 const reaches = (far, long) => long * (far < .94 * long ? Math.max(.3, far / long) : .98 - .04 * Math.exp(-(far / long - .94) / .04));
+// Where the elbow points: an angle about the line from the shoulder to the hand, from the way it points when the arm is held ahead and then brought there without a turn.
+function swivelOf(chest, side, line, { pole, bends }) {
+  const middle = turn(chest, unit([sign(side) * .4, -.5, .75])), over = shortest(middle, line), across = turn(over, turn(chest, unit(cross([1, 0, 0], unit([sign(side) * .4, -.5, .75]))))), beside = cross(line, across);
+  const angle = bends?.swivel ?? Math.atan2(dot(pole, beside), dot(pole, across));
+  return { angle, pole: add(across.map(x => x * Math.cos(angle)), beside, Math.sin(angle)) };
+}
+const around = x => Math.atan2(Math.sin(x), Math.cos(x));
+// The shortest turn from one direction to another.
+const shortest = (a, b) => { const c = cross(a, b), w = 1 + dot(a, b), l = Math.hypot(...c, w) || 1; return [...c, w].map(x => x / l); };
 // Where every part is when the body lies or stands like that. `ends` takes how ankles, forearms and wrists are bent there.
 function place({ list, of, joints }, arms, now, ends) {
   const joint = Object.fromEntries(joints.map(j => [j.name, j])), out = new Map(), hang = (name, q) => { const { a, at } = joint[name], on = out.get(a.name); out.set(name, { q, p: add(add(on.p, turn(on.q, at[0])), turn(q, at[1]), -1) }); };
@@ -71,15 +86,28 @@ function place({ list, of, joints }, arms, now, ends) {
     const s = side[0], top = name => { const { a, at } = joint[name], on = out.get(a.name); return add(on.p, turn(on.q, at[0])); };
     const leg = now['leg_' + s], arm = now['arm_' + s], { thigh, shin } = reachLeg({ thigh: of.get('thigh_' + s).end, shin: of.get('shin_' + s).end }, add(leg.p, top('thigh_' + s), -1), leg.pole);
     hang('thigh_' + s, thigh); hang('shin_' + s, shin); hang('foot_' + s, leg.bends ? times(shin, leg.bends) : leg.q);
-    const off = add(arm.p, top('upper_' + s), -1), line = unit(off), { a, b } = arms[side], bent = reachArm(arms[side], line, reaches(length(off), a + b), unit(add(arm.pole, line, -dot(arm.pole, line))), arm.q ?? [0, 0, 0, 1]), { twist, wrist } = arm.bends ?? { twist: bent.twist, wrist: times(about(Y, -bent.twist), bent.wrist) }, lower = times(times(bent.arm, bent.bend), about(Y, twist));
+    const off = add(arm.p, top('upper_' + s), -1), line = unit(off), { a, b } = arms[side], swivel = swivelOf(now.chest, side, line, arm), bent = reachArm(arms[side], line, reaches(length(off), a + b), swivel.pole, arm.q ?? [0, 0, 0, 1]), { twist, wrist } = arm.bends ?? { twist: bent.twist, wrist: times(about(Y, -bent.twist), bent.wrist) }, lower = times(times(bent.arm, bent.bend), about(Y, twist));
     hang('upper_' + s, bent.arm); hang('fore_' + s, lower); hang('hand_' + s, times(lower, wrist));
-    if (ends) ends['arm_' + s] = { twist, wrist }, ends['leg_' + s] = leg.bends ?? times(inverse(shin), leg.q);
+    if (ends) ends['arm_' + s] = { twist, wrist, swivel: swivel.angle }, ends['leg_' + s] = leg.bends ?? times(inverse(shin), leg.q);
   }
   return list.map(b => out.get(b.name));
 }
 
+// How far the person has to move from walls and furniture on the way to the knees: the hips go from `a` to `b`, and the head is ahead by `f`.
+function clearOf(room, start, a, b, f, size) {
+  const from = [start[0], start[2]], side = [f[2], 0, -f[0]], places = [a, b].flatMap(p => [-.6, -.2, .2, .6, .95].flatMap(x => [-.3, .3].map(y => add(add(p, f, x * size), side, y * size))));
+  let away = [0, 0, 0];
+  for (let k = 0; k < 6; k++) {
+    const stuck = places.map(p => room.wayOut([p[0] + away[0], .5 * size, p[2] + away[2]], from)).filter(Boolean).reduce((most, way) => way.deep > (most?.deep ?? .001) ? way : most, null);
+    if (!stuck) return away;
+    away = add(away, stuck.normal[1] ? side : stuck.normal, stuck.deep + .01);
+    if (length(away) > size) break;
+  }
+  throw new RangeError('Expected room to get up: walls or furniture stand too close to where the person lies');
+}
+
 // The way up: where the body wants to be at each moment.
-function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity }) {
+function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, room }) {
   const { of } = body, first = read(body), arms = Object.fromEntries(sides.map(side => [side, armOf(skeleton, rig, side, of)])), key = keyOf(seed, 977);
   const a = length(of.get('thigh_l').end), b = length(of.get('shin_l').end), size = (a + b) / .84, height = ([x, , z]) => ground ? ground.height(x, z) : 0;
   // Everything points the way the head lies.
@@ -103,10 +131,14 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   const hands = rolls ? at.start + .85 * (at.over - at.start) : at.start + TIMES.hands * slow, lands = at.over + .62 * (at.fours - at.over), up = a + knelt;
 
   // On the side with hips and knees bent, then over the knees.
-  const hip = 75 * degree, over = spot(add(first.hips, d, rolls ? .05 * size : 0), 0, 0, HIGH.lies * size), knees = add(over, d, a * Math.sin(hip));
-  const fours = rolls ? spot(knees, -a * Math.cos(hip), 0, up) : spot(first.hips, -.1 * size, 0, up), chestAt = spot(fours, .5 * size, 0, 0);
+  const hip = 75 * degree, away = room ? clearOf(room, first.hips, rolls ? spot(first.hips, -.25 * size, 0, 0) : first.hips, rolls ? add(first.hips, d, .7 * size) : first.hips, f, size) : [0, 0, 0], over = spot(add(add(first.hips, away), d, rolls ? .05 * size : 0), 0, 0, HIGH.lies * size), knees = add(over, d, a * Math.sin(hip));
+  const fours = rolls ? spot(knees, -a * Math.cos(hip), 0, up) : spot(add(first.hips, away), -.1 * size, 0, up), chestAt = spot(fours, .5 * size, 0, 0);
   const knee = s => spot(fours, 0, k[s] * WIDE.knee * size, knelt), kneel = spot(knee(stays), .03 * size, k[lead] * WIDE.knee * size, .985 * a + knelt);
 
+  if (ground) for (const x of [-b, 0, .25 * size, .5 * size, .75 * size]) for (const y of [-.25, 0, .25]) {
+    const p = spot(fours, x, y * size, 0), leans = way => { const e = add(p, way, .15), o = add(p, way, -.15); return Math.abs(height(e) - height(o)) / .3; };
+    if (Math.max(leans(f), leans(l)) > STEEP) throw new RangeError('Expected a level floor or a gentle slope where the person lies: getting up on a stair or over a step is not covered');
+  }
   // The stand: the front foot stays where it was put.
   const stood = startPos => { const walk = planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }); evaluateLocomotionPose(skeleton, walk, 0); return { walk, startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
   const foot = spot(knee(stays), .4 * size, k[lead] * (WIDE.knee + WIDE.foot) * size, 0), guess = stood({ x: foot[0], z: foot[2] }), stand = stood({ x: 2 * foot[0] - guess['leg_' + lead].p[0], z: 2 * foot[2] - guess['leg_' + lead].p[2] });
@@ -115,7 +147,7 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   const keys = [[0, first], [at.start, first]], add_ = (t, hips, pelvis, chest, head) => keys.push([t, { hips, pelvis, chest, head }]);
   if (rolls) add_(at.over, over, trunk(90, 80 * turns), trunk(84, 72 * turns), trunk(70, 60 * turns));
   else add_(hands, first.hips, first.pelvis, slerp(first.chest, trunk(78), .8), slerp(first.head, trunk(60), .8));
-  for (const t of [at.fours - .05, at.fours + .15]) add_(t, fours, trunk(82), trunk(76), trunk(58));
+  for (const t of [at.fours - .05, at.fours + .15]) add_(t, fours, trunk(90), trunk(84), trunk(62));
   add_(at.fours + .5 * (at.step - at.fours), spot(fours, -.06 * size, k[stays] * .04 * size, Math.sqrt(a * a - .0036 * size * size) + knelt), trunk(36, 5 * k[stays]), trunk(52, 10 * k[stays]), trunk(36, 4 * k[stays]));
   add_(at.step - .1, spot(fours, -.13 * size, k[stays] * .05 * size, Math.sqrt(a * a - .0169 * size * size) + knelt), trunk(32, 5 * k[stays]), trunk(48, 12 * k[stays]), trunk(28, 4 * k[stays]));
   add_(at.kneel, kneel, trunk(10), trunk(24), trunk(12));
@@ -123,7 +155,7 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   add_(at.stand, stand.hips, stand.pelvis, stand.chest, stand.head);
 
   // Each limb goes from place to place, and stays there in between.
-  const track = place => ({ first: place, moves: [] }), limbs = Object.fromEntries(['l', 'r'].flatMap(s => ['leg_' + s, 'arm_' + s]).map(name => [name, track(first[name])])), go = (name, from, to, place, lift = 0) => limbs[name].moves.push({ from, to, place, lift });
+  const track = place => ({ first: place, moves: [] }), limbs = Object.fromEntries(['l', 'r'].flatMap(s => ['leg_' + s, 'arm_' + s]).map(name => [name, track(first[name])])), go = (name, from, to, place, lift = 0, out = 0) => limbs[name].moves.push({ from, to, place, lift, out });
   const kneels = s => ({ p: spot(knee(s), -b, 0, rests('foot_' + s, sole(143))), q: sole(143), pole: unit(add(f.map(x => .7 * x), UP, -.7)) });
   for (const s of ['l', 'r']) {
     if (rolls) go('leg_' + s, at.start + (s === lead ? 0 : .1) * (at.over - at.start), at.over, { p: spot(over, -(a * Math.cos(hip) + b * Math.sin(hip)), -turns * (a * Math.sin(hip) - b * Math.cos(hip)), s === lead ? .2 * size : .07), bends: about(X, 35 * degree), pole: unit(add(d.map(x => .26 * x), f, .15)) }, .02);
@@ -132,7 +164,7 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
     // The hands go straight to where the shoulders will be over them. From the side one lies in front of the chest and the other one over it, until the shoulders come near.
     const palm = palmDown(arms[s === 'l' ? 'left' : 'right'], f), pole = unit(add(add(f.map(x => -x), l, k[s] * .3), UP, .4)), under = s === stays;
     if (rolls) go('arm_' + s, at.start, at.over, { p: under ? spot(add(over, d, .25 * size), .3 * size, 0, .05) : spot(add(over, d, .3 * size), .3 * size, 0, .3 * size), bends: { twist: arms[s === 'l' ? 'left' : 'right'].rolls - k[s] * 45 * degree, wrist: [0, 0, 0, 1] }, pole: unit(add(add(f.map(x => -x), d, -.5), UP, under ? .1 : .3)) }, under ? .04 : .2);
-    go('arm_' + s, rolls ? at.over : at.start + (s === lead ? .1 : 0), rolls ? lands : hands, { p: spot(chestAt, 0, k[s] * WIDE.hand * size, rests('hand_' + s, palm)), q: palm, pole }, .1);
+    go('arm_' + s, rolls ? at.over : at.start + (s === lead ? .1 : 0), rolls ? lands : hands, { p: spot(chestAt, 0, k[s] * WIDE.hand * size, rests('hand_' + s, palm)), q: palm, pole }, .1, rolls ? 0 : .2);
   }
   const front_ = { p: [foot[0], stand['leg_' + lead].p[1] - height(stand['leg_' + lead].p) + height(foot), foot[2]], q: stand['leg_' + lead].q, pole: unit(add(add(f, UP, .2), l, k[lead] * .2)) };
   // Until it stands on it, the front foot is pressed no deeper than it is hard.
@@ -167,9 +199,9 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
       for (const move of moves) {
         if (t < move.from) break;
         if (t < move.to || still && t < move.to + 1 / HZ) {
-          const way = (t - move.from) / (move.to - move.from), u = ease(way), early = ease(1.6 * way), [A, B] = [put(name, from), put(name, move.place)];
-          out = { lifts: move.lift && Math.min(1, 12 * u * (1 - u)), p: add(mix(A.p, B.p, u), UP, move.lift * 16 * (u * (1 - u)) ** 2), q: slerp(A.q ?? B.q, B.q ?? A.q, u), bends: u < .5 ? A.bends : B.bends, pole: unit(mix(A.pole, B.pole, u)) };
-          if (!still) { const [from, to] = bendsAt(name, move); out.bends = name.startsWith('leg') ? slerp(from, to, early) : { twist: from.twist + early * (to.twist - from.twist), wrist: slerp(from.wrist, to.wrist, early) }; }
+          const way = (t - move.from) / (move.to - move.from), u = ease(way), early = ease(1.6 * way), bump = 16 * (u * (1 - u)) ** 2, [A, B] = [put(name, from), put(name, move.place)];
+          out = { lifts: move.lift && Math.min(1, 12 * u * (1 - u)), p: add(add(mix(A.p, B.p, u), UP, move.lift * bump), turn(now.chest, [name.endsWith('l') ? 1 : -1, 0, 0]), move.out * bump), q: slerp(A.q ?? B.q, B.q ?? A.q, u), bends: u < .5 ? A.bends : B.bends, pole: unit(mix(A.pole, B.pole, u)) };
+          if (!still) { const [from, to] = bendsAt(name, move); out.bends = name.startsWith('leg') ? slerp(from, to, early) : { swivel: from.swivel + u * around(to.swivel - from.swivel), twist: from.twist + early * (to.twist - from.twist), wrist: slerp(from.wrist, to.wrist, early) }; }
           break;
         }
         from = move.place;
@@ -189,8 +221,8 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity })
   // A hand or a foot on its way stays over the floor, however it turns.
   const over_ = n => {
     const pose = now(n), parts = place(body, arms, pose); let low = false;
-    for (const [name, end] of ENDS) if (pose[name].lifts) {
-      const i = body.list.indexOf(of.get(end)), { p, q } = parts[i], deep = Math.max(...body.list[i].points.map(x => { const at = add(p, turn(q, x)); return height(at) - at[1]; })), up = (deep + .03) * pose[name].lifts;
+    for (const [name, ends] of ENDS) if (pose[name].lifts) {
+      const deep = Math.max(...ends.flatMap(end => { const i = body.list.indexOf(of.get(end)), { p, q } = parts[i]; return body.list[i].points.map(x => { const at = add(p, turn(q, x)); return height(at) - at[1]; }); })), up = (deep + .03) * pose[name].lifts;
       if (up > 0) pose[name].p = add(pose[name].p, UP, up), low = true;
     }
     return low ? place(body, arms, pose) : parts;
@@ -212,11 +244,19 @@ function smoothed(count, keys) {
   return n => { const x = list[Math.min(n, count - 1)]; return { hips: x.slice(0, 3), pelvis: turnOf(x.slice(3, 7)), chest: turnOf(x.slice(7, 11)), head: turnOf(x.slice(11, 15)) }; };
 }
 
+// Every part of the draft over the mean of a moment, twice: an elbow that has to go round the shoulder in no time gets a little longer for it.
+function evened(frames, wide) {
+  for (let n = 1; n < frames.length; n++) for (const [i, x] of frames[n].entries()) if (x.slice(3).reduce((sum, y, k) => sum + y * frames[n - 1][i][3 + k], 0) < 0) for (let k = 3; k < 7; k++) x[k] *= -1;
+  for (let pass = 0; pass < 2; pass++) frames = frames.map((now, n) => { const room = Math.min(Math.round(wide), n, frames.length - 1 - n); return now.map((_, i) => { const sum = Array(7).fill(0); for (let k = n - room; k <= n + room; k++) for (let j = 0; j < 7; j++) sum[j] += frames[k][i][j]; return sum.map(x => x / (2 * room + 1)); }); });
+  return frames.map(now => now.map(x => { const l = Math.hypot(...x.slice(3)); return x.map((y, k) => k < 3 ? y : y / l); }));
+}
+
 // The parts of the body follow the draft as far as the floor, the joints and the other limbs let them.
 function follow({ list, of, joints, ...rest }, way, { floor }) {
   const start = way.place(0).map(({ p, q }, i) => ({ p: add(list[i].p, p, -1), q: times(list[i].q, inverse(q)) }));
   // Where the draft of the lying body is a little off, that goes as it sets off.
-  const at = n => { const off = 1 - ease((n / HZ - way.settle) / 1); return way.place(n).map(({ p, q }, i) => off ? { p: add(p, start[i].p, off), q: times(slerp([0, 0, 0, 1], start[i].q, off), q) } : { p, q }); };
+  const smooth = evened(Array.from({ length: way.count + 1 }, (_, n) => way.place(n).map(({ p, q }) => [...p, ...q])), EVEN * HZ);
+  const at = n => { const off = 1 - ease((n / HZ - way.settle) / 1); return smooth[n].map(x => ({ p: x.slice(0, 3), q: x.slice(3) })).map(({ p, q }, i) => off ? { p: add(p, start[i].p, off), q: times(slerp([0, 0, 0, 1], start[i].q, off), q) } : { p, q }); };
   for (const b of list) { b.v = [0, 0, 0]; b.w = [0, 0, 0]; }
   const guides = list.map(body => ({ body, firm: FIRM })), world = createBodies({ bodies: list, joints: joints.map(({ goal, strong, firm, damp, ...j }) => j), pairs: pairsOf({ of, ...rest }), floor, guides, gravity: 0, rub: RUB.cloth }), frames = [], h = 1 / HZ / SUB;
   let now = at(0);
@@ -246,12 +286,20 @@ export function evaluateGetUp(skeleton, plan, t) {
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
   if (plan.before && t < plan.from) return { ...evaluateFall(skeleton, plan.before, t), phase: 'lies' };
   const time = clamp(t, plan.from, plan.duration) - plan.from, { start, stand } = plan.times, sets = ease((time - start + plan.from) / .6), last = ease((time + plan.from - stand + .55) / .75);
+  giveBack(skeleton);
   // Joints that no part moves, such as those of the toes and fingers, go from how they lay to how they stand.
+  const free = snapshot(skeleton).map(b => new Quaternion(...b.q));
+  evaluateLocomotionPose(skeleton, plan.walk, 0);
+  const end = snapshot(skeleton);
+  if (plan.before) evaluateFall(skeleton, plan.before, plan.from);
+  const lay = plan.start ?? snapshot(skeleton);
   const ends = clamp((time + plan.from - start) / (stand - start), 0, 1);
-  skeleton.bones.forEach((b, i) => { b.position.fromArray(plan.start[i].p); b.quaternion.fromArray(slerp(plan.start[i].q, plan.end[i].q, ends)); });
+  skeleton.bones.forEach((b, i) => { b.position.fromArray(lay[i].p); b.quaternion.fromArray(slerp(lay[i].q, end[i].q, ends)); });
   skeleton.bones[0].updateWorldMatrix(true, true);
   const pelvis = drawBody(skeleton, rig, plan, time * HZ, { arms: sets, toes: 0, open: (down, side) => { const [a, b, c, d] = plan.opens[side]; return ease((time - a) / (b - a)) * (1 - ease((time - c) / (d - c))); } });
-  if (last > 0) skeleton.bones.forEach((b, i) => { b.position.fromArray(mix(b.position.toArray(), plan.end[i].p, last)); b.quaternion.fromArray(slerp(b.quaternion.toArray(), plan.end[i].q, last)); });
+  if (last > 0) skeleton.bones.forEach((b, i) => { b.position.fromArray(mix(b.position.toArray(), end[i].p, last)); b.quaternion.fromArray(slerp(b.quaternion.toArray(), end[i].q, last)); });
   skeleton.bones[0].updateWorldMatrix(true, true);
+  // Whatever poses the figure next finds the joints that it leaves alone as they were before all this.
+  lend(skeleton, skeleton.bones, free);
   return { ...sampleGetUp(plan, t), pelvis };
 }

@@ -1215,6 +1215,11 @@
       "sampleFall",
       "evaluateFall"
     ],
+    "./solvers/get-up": [
+      "planGetUp",
+      "sampleGetUp",
+      "evaluateGetUp"
+    ],
     "./sunburn": [
       "sunburn",
       "readSunburn",
@@ -1740,6 +1745,11 @@
       "planFall",
       "sampleFall",
       "evaluateFall"
+    ],
+    "./solvers/get-up": [
+      "planGetUp",
+      "sampleGetUp",
+      "evaluateGetUp"
     ],
     "./solvers/speech": [
       "planSpeech",

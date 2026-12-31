@@ -96,6 +96,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/recovery` | `planBalanceRecovery`, `sampleBalanceRecovery`, `evaluateBalanceRecovery`. See [Trips, slips, shoves and waits](docs/recovery.md) |
 | `parametric-human/solvers/obstacles` | `readObstacles`: walls, rails and furniture for a recovery. See [Walls, rails and tables](docs/recovery.md#walls-rails-and-tables) |
 | `parametric-human/solvers/fall` | `planFall`, `sampleFall`, `evaluateFall`: how somebody goes down whom nothing could catch. See [Falls](docs/recovery.md#falls) |
+| `parametric-human/solvers/get-up` | `planGetUp`, `sampleGetUp`, `evaluateGetUp`: from lying on the floor to a stand. See [Getting up from the floor](docs/get-up.md) |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |

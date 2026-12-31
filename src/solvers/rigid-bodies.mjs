@@ -71,6 +71,8 @@ const MOST = { goes: 12, turns: 45 };
 // What goes too far in a step is held back at once. What was too far already comes back at no more than so many radians or metres
 // a second, or it would shoot out. Tells which share of it to take back now.
 const EASES = { turns: 1.5, parts: .4 };
+// How fast a body that was held up comes back to the movement it follows, in metres and radians a second.
+const BACK = { goes: 2.5, turns: 12 };
 function late(own, far, much) {
   const leaves = Math.min(far, Math.max(0, (own.far ?? Infinity) - much));
   own.far = leaves;
@@ -93,7 +95,7 @@ export function createBodies({ bodies, joints, pairs = [], floor, guides = [], g
       b.w = turn(b.q, own.map((x, k) => x - h * gyro[k] / i[k]));
       spin(b, b.w.map(x => x * h));
     }
-    for (const { body: b, p, q, firm } of guides) { const share = 1 - Math.exp(-firm * h); b.p = add(b.p, add(p, b.p, -1), share); spin(b, angles(times(q, inverse(b.q))).map(x => x * share)); }
+    for (const { body: b, p, q, firm } of guides) { const share = 1 - Math.exp(-firm * h), back = (way, most) => way.map(x => x * Math.min(share, most * h / (length(way) || 1))); b.p = add(b.p, back(add(p, b.p, -1), BACK.goes)); spin(b, back(angles(times(q, inverse(b.q))), BACK.turns)); }
     for (const j of joints) {
       const { a, b, at, centre, own = STILL, wide, goal, firm, strong } = j;
       if (goal && firm > 0) twist(a, b, turn(a.q, angles(times(times(inverse(a.q), b.q), inverse(goal)))), 1 / (firm * h * h), strong * h * h);

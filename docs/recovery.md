@@ -95,7 +95,7 @@ function drawFall(seconds) { // the walk, the shove and the fall
 - `plan.from`, `plan.rest` and `plan.duration`: the seconds at which the body starts to go down, at which it has landed, and at which nothing moves any more.
 - `plan.touches`: what comes to the floor or against a wall, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
 
-`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. Nobody gets up again, and what the hands carried is yours to drop.
+`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. What the hands carried is yours to drop. From the end of a fall [`planGetUp`](get-up.md) brings the person back to a stand.
 
 ## The plan
 
