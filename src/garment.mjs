@@ -47,11 +47,12 @@ export function triangleGrid(body, points, index, size) {
     list.push(k);
     corners.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   }
-  const flat = Float64Array.from(corners), cells = triangleCells(flat, size), limit = { least: Infinity }, point = new Vector3();
-  let best = -1, p;
-  const visit = (n, spot) => {
+  const flat = Float64Array.from(corners), cells = triangleCells(flat, size), limit = { least: Infinity, skip: true }, point = new Vector3();
+  let best = -1, first, p;
+  const visit = (n, spot, rank) => {
     const x = spot[0] - p.x, y = spot[1] - p.y, z = spot[2] - p.z, d = Math.sqrt(x * x + y * y + z * z);
-    if (!(d < limit.least)) return;
+    if (!(d < limit.least || d === limit.least && rank(n) < first)) return;
+    first = rank(n);
     limit.least = d;
     best = n;
     point.fromArray(spot);

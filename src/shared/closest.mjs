@@ -67,16 +67,23 @@ export function triangleCells(corners, size) {
   for (let id = 1; id < first.length; id++) first[id] += first[id - 1];
   const list = new Uint32Array(first.at(-1)), free = first.slice();
   sort((id, n) => { list[free[id]++] = n; });
+  // How far the cells `n` of one axis lie from a place on it, squared.
+  const off = (n, p) => Math.max(n * size - p, p - (n + 1) * size, 0) ** 2;
   // Calls `visit` for each triangle in a ring of cells round a point that could be
-  // nearer than `limit.least`, once for every query.
+  // nearer than `limit.least`, once for every query. With `limit.skip` cells further
+  // away than that are left out. That changes the order, and of two triangles equally
+  // near the one with the lower `rank` would have come first without it.
   return {
     begin() { query++; },
     ring(px, py, pz, ring, limit, visit) {
       const cx = cell(px), cy = cell(py), cz = cell(pz);
+      const rank = n => ((((ring * (hx - lx + 1) + Math.max(spans[6 * n], cx - ring) - lx) * slab) + (Math.max(spans[6 * n + 1], cy - ring) - ly) * row) + Math.max(spans[6 * n + 2], cz - ring) - lz) * count + n;
       for (let x = Math.max(cx - ring, lx), X = Math.min(cx + ring, hx); x <= X; x++) for (let y = Math.max(cy - ring, ly), Y = Math.min(cy + ring, hy); y <= Y; y++) {
+        const aside = limit.skip ? off(x, px) + off(y, py) - 1e-9 * size * size : -Infinity;
+        if (aside > limit.least ** 2) continue;
         const side = !ring || x === cx - ring || x === cx + ring || y === cy - ring || y === cy + ring, step = side ? 1 : 2 * ring;
         for (let z = side ? Math.max(cz - ring, lz) : cz - ring; z <= cz + ring && z <= hz; z += step) {
-          if (z < lz) continue;
+          if (z < lz || aside + off(z, pz) > limit.least ** 2) continue;
           const id = (x - lx) * slab + (y - ly) * row + z - lz;
           for (let i = first[id]; i < first[id + 1]; i++) {
             const n = list[i], o = 4 * n;
@@ -85,7 +92,7 @@ export function triangleCells(corners, size) {
             const reach = limit.least + balls[o + 3], bx = balls[o] - px, by = balls[o + 1] - py, bz = balls[o + 2] - pz;
             if (bx * bx + by * by + bz * bz > reach * reach * (1 + 1e-9)) continue;
             closestOnTriangle(corners, 9 * n, px, py, pz, spot);
-            visit(n, spot);
+            visit(n, spot, rank);
           }
         }
       }
