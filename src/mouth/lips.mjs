@@ -22,7 +22,7 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
 const HOLE = 2.2;   // How much further in mm the lips part round a small opening, in bodies made for it.
-const WIDTH = .55;  // The share of the line between the drawn-in corners that rounded lips open.
+const WIDTH = .53;  // The share of the line between the drawn-in corners that rounded lips open.
 const FIRMER = 1.1; // How much harder in mm they press on each other beside it.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
