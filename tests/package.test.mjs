@@ -116,6 +116,7 @@ handshape-angles
 hanging
 hanging-arms
 healing
+heels
 helpers
 hinge-fold
 hung
