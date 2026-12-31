@@ -16,6 +16,8 @@ const smooth = x => { const u = clamp(x); return u * u * (3 - 2 * u); };
 const mix = (a, b, t) => a + (b - a) * t;
 const XZ = [0, 1];
 
+// What each fall that was told has been so far, as a plan that evaluateBalanceRecovery() reads.
+export const lost = new WeakMap();
 export const HZ = 120;
 const SUB = 2;
 // Seconds until the legs answer.

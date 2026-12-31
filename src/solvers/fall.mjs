@@ -13,7 +13,8 @@ import { floorGravity, resolveGravity } from './gravity.mjs';
 import { lend } from './loan.mjs';
 import { carryArm, rigFor, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
-import { evaluateBalanceRecovery, lost } from './recovery.mjs';
+import { evaluateBalanceRecovery } from './recovery.mjs';
+import { lost } from './recovery-plan.mjs';
 import { add, angles, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
 
 const HZ = 120, SUB = 12, X = 0, Z = 2;

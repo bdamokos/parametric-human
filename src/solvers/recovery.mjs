@@ -11,7 +11,7 @@ import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
 import { X, Y, Z, carryArm, face, legGeometry, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { readPusher } from './push-force.mjs';
-import { HZ, planCatch } from './recovery-plan.mjs';
+import { HZ, lost, planCatch } from './recovery-plan.mjs';
 import { frameOf, readRun } from './recovery-run.mjs';
 import { table } from './rolling.mjs';
 import { samplePosturalSway, sampleStance } from './motor-variability.mjs';
@@ -78,9 +78,6 @@ function readEvent(event, L) {
 
 // Only adults lose their balance here. Anybody may wait.
 const grownUp = (skeleton, events) => { if (events.some(e => e?.type !== 'wait')) adultParents(skeleton.bones[0], 'Losing the balance'); };
-
-// What each fall that was told has been so far, as a plan that evaluateBalanceRecovery() reads.
-export const lost = new WeakMap();
 
 // `route` is the result of planFootsteps() for this skeleton. `events` happen at
 // the second `at`: { type: 'trip', way }, a toe catches, { type: 'slip', friction },
