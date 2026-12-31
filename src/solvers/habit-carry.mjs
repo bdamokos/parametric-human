@@ -111,6 +111,7 @@ export function freeOf({ skin, values }, parts, { p, q }, way) {
 // of skin, clothes and the thing itself. Each of the `ways` tells the direction
 // from thumb to finger, `across`, the way the fingers point, `ahead`, both in the
 // figure's directions, and what it costs.
+const worse = {};
 export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
   const { bones } = human, rest = facing(human, frame);
   const own = turnOf(bones[frame]).invert().multiply(rest), tries = [];
@@ -127,8 +128,12 @@ export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
     for (const back of [0, .003, .006, .009]) {
       const now = { ...one, p: one.p.clone().addScaledVector(one.ahead, -back), deep: 0 };
       let sum = 0;
-      meet(pinch.skin, parts, now, 0, (_part, gap) => { now.deep = Math.max(now.deep, -gap); sum -= gap; });
-      now.whole = one.cost + (back / .006) ** 2 + (Math.max(0, now.deep - .001) / .001) ** 2 + sum / .02;
+      const weigh = () => now.whole = one.cost + (back / .006) ** 2 + (Math.max(0, now.deep - .001) / .001) ** 2 + sum / .02;
+      // Both only grow. One that is worse than the best already needs no closer look.
+      try {
+        meet(pinch.skin, parts, now, 0, (_part, gap) => { now.deep = Math.max(now.deep, -gap); sum -= gap; if (best && now.deep >= .001 && weigh() > best.whole) throw worse; });
+      } catch (stop) { if (stop !== worse) throw stop; }
+      weigh();
       if (!best || now.whole < best.whole) best = now;
       if (now.deep < .001) break;
     }

@@ -3,6 +3,7 @@
 // Out of the pocket and on again is the same way back.
 import { Vector3 } from 'three';
 import { createPocketHands } from './pocket-hands.mjs';
+import { handSkin } from '../shared/hand-contact.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { DEG, ease, lookAt, turnOf, vec } from './habit-body.mjs';
 import { basis, pinchOf } from './habit-carry.mjs';
@@ -126,7 +127,7 @@ export function planFold(scene, { away, hand, start, reach = .8, leave = .8, to 
     const see = depth => { human.setPose({ ...stood, pockets: pocketed(depth) }); const into = bones[frame].matrixWorld.clone().invert(), hand = into.clone().multiply(bones['hand_' + main].matrixWorld), tips = ['index_03_', 'middle_03_'].map(n => vec().setFromMatrixPosition(bones[n + main].matrixWorld).applyMatrix4(into)); return { ...split(hand), tip: tips[0].lerp(tips[1], .5), elbow: bones.spine_03.worldToLocal(vec().setFromMatrixPosition(bones['lowerarm_' + main].matrixWorld)).toArray() }; };
     const mouth = see(.21), within = see(.6);
     human.setPose(stood);
-    const d = within.p.clone().sub(mouth.p).normalize(), { model } = pinchOf(human, main, .01).skin, n = model.palm.normal.clone().applyQuaternion(mouth.q);
+    const d = within.p.clone().sub(mouth.p).normalize(), { model } = handSkin(human.skeleton, name), n = model.palm.normal.clone().applyQuaternion(mouth.q);
     n.addScaledVector(d, -n.dot(d)).normalize();
     const M = mouth.tip.clone().addScaledVector(n, .023), slope = 17 * DEG, along = d.clone().multiplyScalar(Math.cos(slope)).addScaledVector(n, Math.sin(slope)), backwards = n.clone().addScaledVector(along, -n.dot(along)).normalize();
     // Its free end goes first and the side with the temples faces the leg.
