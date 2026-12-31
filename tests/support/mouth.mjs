@@ -83,29 +83,32 @@ export function band(human, low, high, lower, level = 0) {
 // Names of the surfaces that show around the mouth from three sides, by more
 // than half a square millimetre up close or one from further away.
 export function seen(human, level) {
-  const skin = body(human, level), found = new Set();
+  const areas = [-35, 0, 35].map(yaw => shown(human, level, yaw)), least = level ? 1 : .5;
+  return [...new Set(areas.flatMap(area => Object.keys(area).filter(name => area[name] >= least)))];
+}
+
+// Square millimetres of each surface that show around the mouth, `yaw` degrees from the front.
+export function shown(human, level = 0, yaw = 0) {
+  const skin = body(human, level), area = {};
   const seam = band(human, -1.2, 1.2, undefined, level).map(p => p.y), low = Math.min(...seam) - .012, high = Math.max(...seam) + .012;
   const parts = human.lod[level].filter(m => /_(body|teeth|gums|tongue|throat|mouth|braces_\w+)$/.test(m.name)).map(mesh => ({ mesh, faces: surface(mesh).faces }));
-  for (const yaw of [-35, 0, 35].map(d => d * Math.PI / 180)) {
-    const cells = new Map(), c = Math.cos(yaw), s = Math.sin(yaw);
-    for (const { mesh, faces } of parts) for (const face of faces) {
-      if (face.every(p => p.y < low) || face.every(p => p.y > high) || face[0].z < 0) continue;
-      const [a, b, d] = face.map(p => [(c * p.x - s * p.z) * 2500, p.y * 2500, s * p.x + c * p.z]);
-      const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-      if (Math.abs(area) < 1e-9) continue;
-      for (let y = Math.ceil(Math.max(low * 2500, Math.min(a[1], b[1], d[1]))); y <= Math.min(high * 2500, Math.max(a[1], b[1], d[1])); y++) {
-        for (let x = Math.ceil(Math.min(a[0], b[0], d[0])); x <= Math.max(a[0], b[0], d[0]); x++) {
-          const u = ((x - a[0]) * (d[1] - a[1]) - (y - a[1]) * (d[0] - a[0])) / area, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
-          if (u < 0 || v < 0 || u + v > 1) continue;
-          const z = a[2] + u * (b[2] - a[2]) + v * (d[2] - a[2]), key = x * 65536 + y, top = cells.get(key);
-          if (!top || z > top.z) cells.set(key, { z, name: mesh === skin ? 'skin' : mesh.name });
-        }
+  const cells = new Map(), c = Math.cos(yaw * Math.PI / 180), s = Math.sin(yaw * Math.PI / 180);
+  for (const { mesh, faces } of parts) for (const face of faces) {
+    if (face.every(p => p.y < low) || face.every(p => p.y > high) || face[0].z < 0) continue;
+    const [a, b, d] = face.map(p => [(c * p.x - s * p.z) * 2500, p.y * 2500, s * p.x + c * p.z]);
+    const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+    if (Math.abs(area) < 1e-9) continue;
+    for (let y = Math.ceil(Math.max(low * 2500, Math.min(a[1], b[1], d[1]))); y <= Math.min(high * 2500, Math.max(a[1], b[1], d[1])); y++) {
+      for (let x = Math.ceil(Math.min(a[0], b[0], d[0])); x <= Math.max(a[0], b[0], d[0]); x++) {
+        const u = ((x - a[0]) * (d[1] - a[1]) - (y - a[1]) * (d[0] - a[0])) / area, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const z = a[2] + u * (b[2] - a[2]) + v * (d[2] - a[2]), key = x * 65536 + y, top = cells.get(key);
+        if (!top || z > top.z) cells.set(key, { z, name: mesh === skin ? 'skin' : mesh.name });
       }
     }
-    const area = {};
-    for (const { name } of cells.values()) if ((area[name] = (area[name] ?? 0) + .16) >= (level ? 1 : .5)) found.add(name);
   }
-  return [...found];
+  for (const { name } of cells.values()) area[name] = (area[name] ?? 0) + .16;
+  return area;
 }
 
 // Millimetres by which the lining, the gums or the teeth stand in front of the

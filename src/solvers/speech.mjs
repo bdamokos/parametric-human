@@ -65,9 +65,9 @@ function vowelShape([open, back, round], careful) {
   return {
     // Rounded lips close in over the jaw, less so the lower it is: ɒ stays open. In
     // running speech they come forward little at the back, and more at the front,
-    // where lips alone part y from i.
-    jaw: [.05 + .33 * open * (1 - .25 * round) + .03 * round + .07 * spread],
-    lips: [.35 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread + .16 * open * (1 - round) - .06 * round, 0],
+    // where lips alone part y from i. In i the jaw is as high as in u, behind spread lips.
+    jaw: [.05 + .33 * open * (1 - .25 * round) + .03 * round + (.03 + .16 * open) * spread],
+    lips: [.5 * spread, .2 + .1 * spread - .15 * round, .06 + (.13 + .35 * open) * spread + .16 * open * (1 - round) - .06 * round, 0],
     // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
     round: mix([(.6 - .2 * back) * (1 - .5 * open), .12 + .2 * open, .1 + .15 * open], [.85 - .15 * open, .25 + .15 * open, .2 - .2 * open], careful + (1 - careful) * EVERYDAY * (1 - .3 * open)).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
@@ -390,7 +390,8 @@ export function sampleViseme(timeline, t) {
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
   // The tongue comes out between the lips only once they let go.
   if (tongue.dental) tongue.dental *= free;
-  const raise = upper * free * flat;
+  // The upper lip makes way for a bite, or f would look like p.
+  const raise = upper * free * flat + .35 * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .5), bitten = even(bite, .2);
   // Everyday p, b and m roll the lips in. Pressing them hard would raise the corners

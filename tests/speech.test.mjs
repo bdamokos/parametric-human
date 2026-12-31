@@ -10,7 +10,7 @@ import {
   sampleFacialExpression, sampleViseme, spell, SPEECH_EFFORTS,
 } from 'parametric-human/solvers';
 import { seed } from './support/cover.mjs';
-import { band, body, depth, distance, named, seen, surface } from './support/mouth.mjs';
+import { band, body, depth, distance, named, seen, shown, surface } from './support/mouth.mjs';
 import { random, sentences, twister, utter } from './support/speech.mjs';
 
 const vowels = 'i y ɨ ʉ ɯ u ɪ ʏ ʊ e ø ɘ ɵ ɤ o ə ɛ œ ɜ ɞ ʌ ɔ æ ɐ a ɶ ɑ ɒ'.split(' ');
@@ -417,6 +417,21 @@ for (const [i, file] of files.entries()) {
       if (symbol !== 'ʃ') assert.ok(m.lip < rest.lip, symbol + ' leaves the upper lip up');
       if (/[uw]/.test(symbol)) assert.ok(m.arch > .5, [symbol, 'leaves a slot under a straight upper lip', m.arch].join(' '));
     }
+    human.dispose();
+  });
+
+  // From the front f and v once looked like p, and ee as wide open as e.
+  test(file + ' shows its upper teeth in f and v, and opens little for ee', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    const teeth = pose => (human.setPose(pose), shown(human).LOD0_teeth ?? 0), plan = planSpeech(utter('mˈuv ðə pˈaɪ fɔː vˈiː'));
+    for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => /[fvp]/.test(symbol))) {
+      const most = Math.max(...[.3, .5, .7].map(x => teeth(sampleViseme(plan, start + x * (end - start)))));
+      assert.ok(symbol === 'p' || most > 20, symbol + ' at ' + start + ' shows ' + most + ' mm² of the teeth');
+    }
+    assert.equal(teeth(poseSound('p')), 0);
+    const [i, small, e] = ['i', 'ɪ', 'e'].map(symbol => (human.setPose(poseSound(symbol)), human.mouth.opening));
+    assert.ok(i > 5 && i < small && small < e && i < .72 * e, ['ee, i and e open', i, small, e, 'mm'].join(' '));
     human.dispose();
   });
 
