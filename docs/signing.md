@@ -134,6 +134,7 @@ No signer has reviewed the alphabets (`reviewed: null`). They follow drawings, w
 | Letter | What the pack does | What a signer should tell us |
 | --- | --- | --- |
 | BSL B | Two rings side by side, index fingers and thumbs touch. The other fingers are round behind the index finger | Whether they are round, straight or loosely open |
+| BSL M, N | Three or two fingertips on the palm, side by side. From the front they are the closest pair of the alphabet | Whether the fingers should lie flatter, so that their number shows sooner |
 | BSL S | The little fingers hook, the palm of the base hand faces the signer | How the base hand is turned, and whether a loose crossing is the usual form |
 | BSL W | The fingers take turns down to their middle links, tilted to the front | How deep they go in quick spelling |
 | BSL Z | Three fingertips on the palm of a base hand that leans 40° | Whether the base hand has to stand upright, as drawn |
