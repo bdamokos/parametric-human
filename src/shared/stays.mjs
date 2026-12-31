@@ -1,0 +1,421 @@
+// A flap, a button band, a zip or a belt is stiffer than the cloth it is sewn to.
+// The folds of a pose reach both alike, and would curl a flap or kink a zip. A stay
+// takes from the cloth beneath only what is broader than itself: at nodes along the
+// piece it reads how the shell around has moved, turned and stretched as a whole.
+// The piece, the shell under it and whatever else lies there then follow the nodes
+// together, so that no layer leaves another. Hollows are bridged and nothing sinks
+// in. It starts from the settled clothes, so it depends on the pose alone.
+import { MathUtils, Matrix4, Vector3 } from 'three';
+import { triangleCells } from './closest.mjs';
+
+const { smoothstep } = MathUtils;
+const declared = new WeakMap();
+export const probe = {};
+const drafts = [['draftPlace', 'position'], ['draftNormal', 'normal']];
+
+// A garment on one level: `shells`, its meshes, each with the number of index entries
+// that belong to the cloth which carries the rest. Its stays are { mesh, first, end,
+// reach }, a range of stitches and how far in metres a fold has to go on before the
+// piece follows it. A `rigid` one never bends.
+export function declareStays(figure, { level, shells }) {
+  const garment = { level, shells, stays: shells.flatMap(({ mesh }) => staysOf(mesh)) };
+  if (!garment.stays.length) return;
+  // The pattern while it is closed. An opened front falls, and that is a fold like any
+  // other. As attributes these are cut along with the rest when the front is parted.
+  for (const { mesh: { geometry } } of shells) for (const [name, from] of drafts) geometry.setAttribute(name, geometry.attributes[from].clone());
+  if (!declared.has(figure)) declared.set(figure, []);
+  declared.get(figure).push(garment);
+}
+
+// The stays that were sewn to a mesh.
+const sewn = new WeakMap();
+export const staysOf = mesh => sewn.get(mesh) ?? [];
+
+// Give the `grid` of a pattern, which counts its stitches with `count`, a way to make
+// pieces that belong together. `keep` hands them to the finished mesh.
+export function stayMaker(grid, count) {
+  const stays = [];
+  let inside = false;
+  grid.stay = (reach, work) => {
+    // The stay of a flap holds what is sewn to it as well, but a button stays rigid.
+    if (inside && reach) return work();
+    const own = { first: count(), end: 0, reach, rigid: !reach }, before = inside;
+    stays.push(own);
+    inside = true;
+    const made = work();
+    inside = before;
+    own.end = count();
+    return made;
+  };
+  return { keep(mesh) { sewn.set(mesh, stays.filter(({ first, end }) => end > first).map(stay => ({ mesh, ...stay }))); } };
+}
+// Whatever `work` sews on becomes one stay of this reach, or a rigid piece for 0.
+export const stayed = (grid, reach, work) => grid.stay ? grid.stay(reach, work) : work();
+
+// How far beside a piece the shell still follows it, and how far a crest of the shell
+// may stand into the piece.
+const beside = .016, give = .0008, most = 8;
+// How much a piece stretches or gathers at most along itself.
+const yielding = .12;
+// Cloth this far from where its neighbours went is not one with them.
+const astray = .022;
+const kernel = q => q < 1 ? (1 - q * q) ** 2 : 0;
+
+// The garment as it was cut, all meshes in one list of stitches.
+function layOut({ shells, stays }, cut, drafted) {
+  const meshes = shells.map(({ mesh, faces }) => ({ mesh, faces, hung: cut.get(mesh), ...drafted.get(mesh) }));
+  const starts = [0];
+  for (const { rest } of meshes) starts.push(starts.at(-1) + rest.length / 3);
+  const count = starts.at(-1), rest = new Float64Array(3 * count), normals = new Float64Array(3 * count), hung = new Float64Array(3 * count), hungNormals = new Float64Array(3 * count), used = new Uint8Array(count), stayOf = new Int16Array(count).fill(-1);
+  const cloth = [], all = [];
+  meshes.forEach(({ mesh, faces, rest: points, normals: facing, hung: at, hungNormals: lit }, m) => {
+    rest.set(points, 3 * starts[m]);
+    hung.set(at, 3 * starts[m]);
+    hungNormals.set(lit, 3 * starts[m]);
+    normals.set(facing, 3 * starts[m]);
+    const { index, userData } = mesh.geometry, { array } = userData.sewnIndex ?? userData.fullIndex ?? index;
+    for (let k = 0; k < array.length; k++) {
+      const i = starts[m] + array[k];
+      used[i] = 1;
+      all.push(i);
+      if (k < faces) cloth.push(i);
+    }
+  });
+  stays.forEach(({ mesh, first, end }, n) => {
+    const m = meshes.findIndex(part => part.mesh === mesh);
+    // The smaller piece on top comes later in the list.
+    stayOf.fill(n, starts[m] + first, starts[m] + end);
+  });
+  // The lip of an opened front was cut from a piece after that was made.
+  for (let pass = 0; pass < 2; pass++) for (let k = 0; k < all.length; k += 3) {
+    const face = [all[k], all[k + 1], all[k + 2]], own = Math.max(...face.map(i => stayOf[i]));
+    if (own < 0) continue;
+    const m = meshes.findIndex(part => part.mesh === stays[own].mesh);
+    for (const i of face) if (stayOf[i] < 0 && i >= starts[m] + made(stays, stays[own].mesh)) stayOf[i] = own;
+  }
+  return { meshes, starts, count, rest, normals, hung, hungNormals, used, stayOf, cloth, all };
+}
+const made = (stays, mesh) => Math.max(...stays.filter(stay => stay.mesh === mesh).map(stay => stay.end));
+
+// The shell as a graph over which a node looks for its cloth. The other front of an
+// open coat is near in the closed pattern, but not on this way.
+function shellOf({ count, rest, hung, cloth }) {
+  const area = new Float64Array(count), first = new Map(), place = new Int32Array(count).fill(-1), around = new Map();
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const i of cloth) if (place[i] < 0) {
+    const key = [rest, hung].flatMap(at => [0, 1, 2].map(k => Math.round(at[3 * i + k] * 2e4))).join();
+    if (!first.has(key)) first.set(key, i);
+    place[i] = first.get(key);
+  }
+  for (let k = 0; k < cloth.length; k += 3) {
+    const face = [cloth[k], cloth[k + 1], cloth[k + 2]];
+    a.fromArray(rest, 3 * face[0]);
+    const size = b.fromArray(rest, 3 * face[1]).sub(a).cross(c.fromArray(rest, 3 * face[2]).sub(a)).length() / 6;
+    face.forEach((i, n) => {
+      area[place[i]] += size;
+      const from = place[i], to = place[face[(n + 1) % 3]];
+      for (const [x, y] of [[from, to], [to, from]]) {
+        if (!around.has(x)) around.set(x, new Set());
+        around.get(x).add(y);
+      }
+    });
+  }
+  const points = [...around.keys()].filter(i => area[i] > 0), away = (i, p) => Math.hypot(rest[3 * i] - p[0], rest[3 * i + 1] - p[1], rest[3 * i + 2] - p[2]);
+  return (p, reach) => {
+    let near = points[0], least = Infinity;
+    for (const i of points) {
+      const d = away(i, p) + Math.hypot(hung[3 * i] - p[3], hung[3 * i + 1] - p[4], hung[3 * i + 2] - p[5]);
+      if (d < least) { least = d; near = i; }
+    }
+    for (let far = Math.max(reach, .8 * least); ; far *= 1.4) {
+      const found = [near], seen = new Set(found);
+      for (const i of found) for (const j of around.get(i)) if (!seen.has(j) && away(j, p) < far) { seen.add(j); found.push(j); }
+      if (found.length < 7 && far < .2) continue;
+      return found.map(i => ({ i, w: area[i] * kernel(away(i, p) / far) + 1e-12 }));
+    }
+  };
+}
+
+// Everything about one stay that no pose changes. A node holds, for each stitch of the
+// shell around it, what that adds to the middle of the node and to the best linear
+// map from the pattern to the pose.
+function nodesOf(stay, n, garment, look) {
+  const { rest, normals, hung, used, stayOf, count } = garment, own = [];
+  for (let i = 0; i < count; i++) if (used[i] && stayOf[i] === n) own.push(i);
+  if (!own.length) return null;
+  const at = i => [rest, hung].flatMap(from => [from[3 * i], from[3 * i + 1], from[3 * i + 2]]), away = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k]))), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])));
+  const middle = own.reduce((sum, i) => at(i).map((v, k) => sum[k] + v / own.length), Array(6).fill(0)), { rigid } = stay, reach = rigid ? Math.max(.012, .6 * away(low, high)) : stay.reach;
+  const centres = [];
+  if (rigid) centres.push(middle);
+  // Spread them evenly: always where the piece is furthest from the ones there are.
+  else for (let next = own.reduce((best, i) => away(at(i), middle) > away(at(best), middle) ? i : best, own[0]), room = own.map(() => Infinity); ;) {
+    centres.push(at(next));
+    let far = 0;
+    own.forEach((i, k) => {
+      room[k] = Math.min(room[k], away(at(i), centres.at(-1)));
+      if (room[k] > room[far]) far = k;
+    });
+    if (room[far] < .55 * reach || centres.length > 200) break;
+    next = own[far];
+  }
+  const starts = [0], ids = [], maps = [], mean = [], frames = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const p of centres) {
+    const cloth = look(p, rigid ? reach : 1.2 * reach), total = cloth.reduce((sum, { w }) => sum + w, 0), X = [0, 0, 0], N = [0, 0, 0];
+    for (const s of cloth) {
+      s.w /= total;
+      for (let k = 0; k < 3; k++) { X[k] += s.w * rest[3 * s.i + k]; N[k] += s.w * normals[3 * s.i + k]; }
+    }
+    // Normals count as cloth standing up from the shell. They tell a flat patch how it
+    // turns, and one on a bend how much of its height is bend.
+    let spread = 0;
+    for (const { i, w } of cloth) spread += w * ((rest[3 * i] - X[0]) ** 2 + (rest[3 * i + 1] - X[1]) ** 2 + (rest[3 * i + 2] - X[2]) ** 2);
+    const up = spread / 2, m = new Float64Array(9);
+    for (const { i, w } of cloth) for (let r = 0; r < 3; r++) for (let s = 0; s < 3; s++) {
+      m[3 * r + s] += w * ((rest[3 * i + r] - X[r]) * (rest[3 * i + s] - X[s]) + up * normals[3 * i + r] * normals[3 * i + s]);
+    }
+    for (let k = 0; k < 3; k++) m[4 * k] += 1e-3 * up + 1e-12;
+    const inverse = new Matrix4().set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1).invert();
+    for (const { i, w } of cloth) {
+      ids.push(i);
+      a.set(rest[3 * i] - X[0], rest[3 * i + 1] - X[1], rest[3 * i + 2] - X[2]).applyMatrix4(inverse).multiplyScalar(w);
+      b.set(normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]).applyMatrix4(inverse).multiplyScalar(w * up);
+      maps.push(w, a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    starts.push(ids.length);
+    mean.push(...X);
+    // The pattern at the node: two ways in the cloth and the one out of it.
+    c.fromArray(N).normalize();
+    a.set(Math.abs(c.y) < .8 ? 0 : 1, Math.abs(c.y) < .8 ? 1 : 0, 0).addScaledVector(c, -(Math.abs(c.y) < .8 ? c.y : c.x)).normalize();
+    b.crossVectors(c, a);
+    frames.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+  }
+  return { own, centres, reach, rigid, starts: Uint32Array.from(starts), ids: Uint32Array.from(ids), maps: Float64Array.from(maps), mean: Float64Array.from(mean), frames: Float64Array.from(frames) };
+}
+
+// The stitches that go along, how much, and with which nodes.
+function carried({ own, centres, reach, rigid }, n, { rest, used, stayOf, count, all }, isCloth) {
+  const corners = [];
+  for (let k = 0; k < all.length; k += 3) if (stayOf[all[k]] === n && stayOf[all[k + 1]] === n && stayOf[all[k + 2]] === n) {
+    for (let j = 0; j < 3; j++) corners.push(rest[3 * all[k + j]], rest[3 * all[k + j] + 1], rest[3 * all[k + j] + 2]);
+  }
+  const width = rigid ? .004 : beside, close = .004, size = .02, cells = triangleCells(Float64Array.from(corners), size), limit = { least: Infinity };
+  const visit = (_, spot) => { limit.least = Math.min(limit.least, Math.hypot(spot[0] - p[0], spot[1] - p[1], spot[2] - p[2])); };
+  const low = [0, 1, 2].map(k => Math.min(...own.map(i => rest[3 * i + k])) - width - close), high = [0, 1, 2].map(k => Math.max(...own.map(i => rest[3 * i + k])) + width + close);
+  const ids = [], shares = [], near = [], weights = [], shell = [];
+  let p;
+  for (let i = 0; i < count; i++) {
+    if (!used[i]) continue;
+    p = [rest[3 * i], rest[3 * i + 1], rest[3 * i + 2]];
+    let share = 1;
+    if (stayOf[i] !== n) {
+      if (p.some((v, k) => v < low[k] || v > high[k])) continue;
+      limit.least = Infinity;
+      cells.begin();
+      for (let ring = 0; (ring - 1) * size <= Math.min(limit.least, width + close); ring++) cells.ring(p[0], p[1], p[2], ring, limit, visit);
+      share = 1 - smoothstep(limit.least, close, close + width);
+      if (!share) continue;
+    }
+    // The nearest node always counts, so that nobody is left without one.
+    const to = centres.map((c, j) => ({ j, d: Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) })).sort((a, b) => a.d - b.d).slice(0, most);
+    const wide = Math.max(reach, 1.3 * to[0].d), w = to.map(({ d }) => rigid ? 1 : kernel(d / wide)), sum = w.reduce((a, b) => a + b);
+    ids.push(i);
+    shares.push(share);
+    shell.push(isCloth[i] && stayOf[i] !== n ? share : 0);
+    for (let k = 0; k < most; k++) { near.push(to[k]?.j ?? 0); weights.push((w[k] ?? 0) / sum); }
+  }
+  return { ids: Uint32Array.from(ids), shares: Float64Array.from(shares), shell: Float64Array.from(shell), near: Uint16Array.from(near), weights: Float64Array.from(weights) };
+}
+
+function stiffen(garment, cut, drafted, { read, blend }) {
+  const laid = layOut(garment, cut, drafted), { meshes, starts, rest, normals, count } = laid, look = shellOf(laid), isCloth = new Uint8Array(count);
+  for (const i of laid.cloth) isCloth[i] = 1;
+  // The broad pieces first. A button then takes the band as it lies.
+  const stays = garment.stays.map((stay, n) => ({ stay, n })).sort((a, b) => a.stay.rigid - b.stay.rigid || b.stay.reach - a.stay.reach)
+    .flatMap(({ stay, n }) => { const nodes = nodesOf(stay, n, laid, look); return nodes ? [{ ...nodes, moved: carried(nodes, n, laid, isCloth) }] : []; });
+  if (!stays.length) return null;
+  // Only these stitches are posed, and of them only those that moved go back.
+  const active = new Uint8Array(count), moving = new Uint8Array(count);
+  for (const { ids, moved } of stays) {
+    for (const i of ids) active[i] = 1;
+    for (const i of moved.ids) active[i] = moving[i] = 1;
+  }
+  const lists = meshes.map((_, m) => Uint32Array.from({ length: starts[m + 1] - starts[m] }, (_, i) => i).filter(i => active[starts[m] + i]));
+  const sets = meshes.map((_, m) => lists[m].filter(i => moving[starts[m] + i]));
+  const points = new Float64Array(3 * count), facing = new Float64Array(3 * count), before = new Float64Array(3 * count), lit = new Float64Array(3 * count);
+  const saved = sets.map(ids => ({ points: new Float32Array(3 * ids.length), normals: new Float32Array(3 * ids.length) }));
+  const frame = new Float64Array(12 * Math.max(...stays.map(s => s.centres.length))), lift = new Float64Array(frame.length / 12);
+  const goal = new Float64Array(3 * Math.max(...stays.map(s => s.moved.ids.length))), turned = new Float64Array(goal.length), m = new Float64Array(12);
+  let on = false;
+  // What was near in the closed pattern but hangs elsewhere belongs to the other front.
+  points.set(laid.hung);
+  facing.set(laid.hungNormals);
+  for (const stay of stays) {
+    settle(stay);
+    lay(stay, true);
+  }
+
+  // How the shell around each node lies: where its middle is, and the map of the
+  // pattern to it. What stands up from the cloth keeps its height.
+  function settle({ starts: from, ids, maps, frames, rigid }) {
+    for (let n = 0; n < from.length - 1; n++) {
+      let x = 0, y = 0, z = 0;
+      const f = m.fill(0);
+      for (let s = from[n]; s < from[n + 1]; s++) {
+        const i = 3 * ids[s], k = 7 * s, w = maps[k], a = maps[k + 1], b = maps[k + 2], c = maps[k + 3], d = maps[k + 4], e = maps[k + 5], g = maps[k + 6];
+        const px = points[i], py = points[i + 1], pz = points[i + 2], nx = facing[i], ny = facing[i + 1], nz = facing[i + 2];
+        x += w * px; y += w * py; z += w * pz;
+        f[0] += a * px + d * nx; f[1] += a * py + d * ny; f[2] += a * pz + d * nz;
+        f[3] += b * px + e * nx; f[4] += b * py + e * ny; f[5] += b * pz + e * nz;
+        f[6] += c * px + g * nx; f[7] += c * py + g * ny; f[8] += c * pz + g * nz;
+      }
+      const o = 9 * n, u = [0, 0, 0], v = [0, 0, 0];
+      for (let k = 0; k < 3; k++) {
+        u[k] = f[k] * frames[o] + f[3 + k] * frames[o + 1] + f[6 + k] * frames[o + 2];
+        v[k] = f[k] * frames[o + 3] + f[3 + k] * frames[o + 4] + f[6 + k] * frames[o + 5];
+      }
+      // A stiff piece gives a little in its own plane, a rigid one keeps its shape.
+      const wide = Math.hypot(...u) || 1, high = Math.hypot(...v) || 1, to = rigid ? 1 / wide : (1 + yielding * Math.tanh((wide - 1) / yielding)) / wide;
+      const up = rigid ? 1 / high : (1 + yielding * Math.tanh((high - 1) / yielding)) / high;
+      for (let k = 0; k < 3; k++) { u[k] *= to; v[k] *= up; }
+      // Right-handed like the pattern.
+      let p = u[1] * v[2] - u[2] * v[1], q = u[2] * v[0] - u[0] * v[2], r = u[0] * v[1] - u[1] * v[0];
+      const long = 1 / (Math.sqrt(p * p + q * q + r * r) || 1), t = 12 * n;
+      p *= long; q *= long; r *= long;
+      const out = [p, q, r];
+      if (rigid) { v[0] = q * u[2] - r * u[1]; v[1] = r * u[0] - p * u[2]; v[2] = p * u[1] - q * u[0]; }
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) frame[t + 3 * j + k] = u[k] * frames[o + j] + v[k] * frames[o + 3 + j] + out[k] * frames[o + 6 + j];
+      frame[t + 9] = x; frame[t + 10] = y; frame[t + 11] = z;
+      lift[n] = 0;
+    }
+  }
+  function lay({ mean, frames, rigid, moved: { ids, shares, shell, near, weights } }, sort) {
+    for (let v = 0, o = 0; v < ids.length; v++, o += 3) {
+      const i = 3 * ids[v], X = rest[i], Y = rest[i + 1], Z = rest[i + 2], A = normals[i], B = normals[i + 1], C = normals[i + 2];
+      let x = 0, y = 0, z = 0, a = 0, b = 0, c = 0;
+      for (let k = most * v; k < most * (v + 1); k++) {
+        const w = weights[k], n = near[k], t = 12 * n;
+        if (!w) continue;
+        const dx = X - mean[3 * n], dy = Y - mean[3 * n + 1], dz = Z - mean[3 * n + 2];
+        x += w * (frame[t] * dx + frame[t + 3] * dy + frame[t + 6] * dz + frame[t + 9]);
+        y += w * (frame[t + 1] * dx + frame[t + 4] * dy + frame[t + 7] * dz + frame[t + 10]);
+        z += w * (frame[t + 2] * dx + frame[t + 5] * dy + frame[t + 8] * dz + frame[t + 11]);
+        a += w * (frame[t] * A + frame[t + 3] * B + frame[t + 6] * C);
+        b += w * (frame[t + 1] * A + frame[t + 4] * B + frame[t + 7] * C);
+        c += w * (frame[t + 2] * A + frame[t + 5] * B + frame[t + 8] * C);
+      }
+      goal[o] = x; goal[o + 1] = y; goal[o + 2] = z;
+      if (sort && Math.hypot(x - points[i], y - points[i + 1], z - points[i + 2]) > astray) shares[v] = shell[v] = 0;
+      const s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
+      turned[o] = s * a; turned[o + 1] = s * b; turned[o + 2] = s * c;
+      // A crest of the shell lifts the piece over it.
+      if (shell[v]) for (let k = most * v; k < most * (v + 1); k++) if (weights[k]) {
+        const n = near[k], t = 12 * n, f = 9 * n;
+        let high = -give;
+        for (let j = 0; j < 3; j++) high += (points[i + j] - goal[o + j]) * (frame[t + j] * frames[f + 6] + frame[t + 3 + j] * frames[f + 7] + frame[t + 6 + j] * frames[f + 8]);
+        high *= shell[v] * Math.min(1, 3 * weights[k]);
+        if (high > lift[n]) lift[n] = high;
+      }
+    }
+    for (let v = 0, o = 0; v < ids.length; v++, o += 3) {
+      const i = 3 * ids[v], share = shares[v];
+      let x = goal[o], y = goal[o + 1], z = goal[o + 2];
+      if (!rigid) for (let k = most * v; k < most * (v + 1); k++) {
+        const w = weights[k] * lift[near[k]], t = 12 * near[k], f = 9 * near[k];
+        if (!w) continue;
+        x += w * (frame[t] * frames[f + 6] + frame[t + 3] * frames[f + 7] + frame[t + 6] * frames[f + 8]);
+        y += w * (frame[t + 1] * frames[f + 6] + frame[t + 4] * frames[f + 7] + frame[t + 7] * frames[f + 8]);
+        z += w * (frame[t + 2] * frames[f + 6] + frame[t + 5] * frames[f + 7] + frame[t + 8] * frames[f + 8]);
+      }
+      goal[o] = points[i] + share * (x - points[i]); goal[o + 1] = points[i + 1] + share * (y - points[i + 1]); goal[o + 2] = points[i + 2] + share * (z - points[i + 2]);
+      for (let k = 0; k < 3; k++) facing[i + k] += share * (turned[o + k] - facing[i + k]);
+    }
+    for (let v = 0, o = 0; v < ids.length; v++) for (let i = 3 * ids[v], end = i + 3; i < end; i++, o++) points[i] = goal[o];
+  }
+
+  function release() {
+    if (!on) return;
+    on = false;
+    sets.forEach((ids, s) => {
+      const { position, normal } = meshes[s].mesh.geometry.attributes;
+      for (let v = 0, k = 0; v < ids.length; v++) for (let i = 3 * ids[v], end = i + 3; i < end; i++, k++) {
+        position.array[i] = saved[s].points[k];
+        normal.array[i] = saved[s].normals[k];
+      }
+      position.needsUpdate = normal.needsUpdate = true;
+    });
+  }
+  function pose({ geometry: { attributes: { position: { array: p }, normal: { array: l }, skinIndex, skinWeight } } }, list, bones, first) {
+    for (const id of list) {
+      const i = 3 * id, o = 3 * first + i, x = p[i], y = p[i + 1], z = p[i + 2], u = l[i], v = l[i + 1], w = l[i + 2];
+      blend(m, bones, skinIndex.array, skinWeight.array, id);
+      points[o] = m[0] * x + m[3] * y + m[6] * z + m[9];
+      points[o + 1] = m[1] * x + m[4] * y + m[7] * z + m[10];
+      points[o + 2] = m[2] * x + m[5] * y + m[8] * z + m[11];
+      const a = m[0] * u + m[3] * v + m[6] * w, b = m[1] * u + m[4] * v + m[7] * w, c = m[2] * u + m[5] * v + m[8] * w, s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
+      facing[o] = s * a; facing[o + 1] = s * b; facing[o + 2] = s * c;
+    }
+  }
+  function hang() {
+    const t0 = performance.now();
+    release();
+    const bones = read();
+    meshes.forEach(({ mesh }, s) => pose(mesh, lists[s], bones, starts[s]));
+    before.set(points);
+    lit.set(facing);
+    for (const stay of stays) {
+      settle(stay);
+      lay(stay);
+    }
+    on = true;
+    sets.forEach((ids, s) => {
+      const { position, normal, skinIndex, skinWeight } = meshes[s].mesh.geometry.attributes, p = position.array, l = normal.array;
+      for (let v = 0, k = 0; v < ids.length; v++, k += 3) {
+        const i = 3 * ids[v], j = 3 * starts[s] + i;
+        for (let c = 0; c < 3; c++) { saved[s].points[k + c] = p[i + c]; saved[s].normals[k + c] = l[i + c]; }
+        const x = points[j] - before[j], y = points[j + 1] - before[j + 1], z = points[j + 2] - before[j + 2];
+        const u = facing[j], w = facing[j + 1], r = facing[j + 2];
+        if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 2e-5 && Math.abs(u - lit[j]) + Math.abs(w - lit[j + 1]) + Math.abs(r - lit[j + 2]) < .01) continue;
+        // Back through the blend of the joints into the pattern.
+        blend(m, bones, skinIndex.array, skinWeight.array, ids[v]);
+        const [a, b, c, d, e, f, g, h, q] = m, A = e * q - h * f, B = h * c - b * q, C = b * f - e * c, det = a * A + d * B + g * C;
+        if (Math.abs(det) < .02) continue;
+        const D = g * f - d * q, E = a * q - g * c, F = d * c - a * f, G = d * h - g * e, H = g * b - a * h, L = a * e - d * b;
+        p[i] += (A * x + D * y + G * z) / det; p[i + 1] += (B * x + E * y + H * z) / det; p[i + 2] += (C * x + F * y + L * z) / det;
+        const n0 = (A * u + D * w + G * r) / det, n1 = (B * u + E * w + H * r) / det, n2 = (C * u + F * w + L * r) / det, long = 1 / (Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2) || 1);
+        l[i] = long * n0; l[i + 1] = long * n1; l[i + 2] = long * n2;
+      }
+      position.needsUpdate = normal.needsUpdate = true;
+    });
+    const far = sets.map((ids, s) => ids.reduce((most, id) => { const j = 3 * (starts[s] + id); return Math.max(most, Math.hypot(points[j] - before[j], points[j + 1] - before[j + 1], points[j + 2] - before[j + 2])); }, 0));
+    probe.log?.push((performance.now() - t0).toFixed(1) + 'ms', stays.length + ' stays', sets.map(l => l.length).join('+'), far.map(v => (1000 * v).toFixed(1) + 'mm').join(' '));
+  }
+  return { hang, release };
+}
+
+// The stays of a figure. `cut` has the clothes as they were cut, and `skin` reads the
+// joints, blends them for a stitch and poses a list of stitches.
+export function figureStays(figure, cut, skin) {
+  const drafted = new Map(), made = new Map();
+  let garments = [];
+  return {
+    // Before the first pose folds anything.
+    prepare() {
+      if (garments.length) return;
+      garments = declared.get(figure) ?? [];
+      for (const { shells } of garments) for (const { mesh } of shells) {
+        const { attributes } = mesh.geometry, [rest, normals] = drafts.map(([name]) => attributes[name].array);
+        for (const [name] of drafts) mesh.geometry.deleteAttribute(name);
+        drafted.set(mesh, { rest, normals, hungNormals: attributes.normal.array.slice() });
+      }
+      if (!cut.size) garments = [];
+    },
+    hang(level) {
+      for (const garment of garments) if (garment.level === level) {
+        if (!made.has(garment)) made.set(garment, stiffen(garment, cut, drafted, skin));
+        made.get(garment)?.hang();
+      }
+    },
+    release(level) { for (const [garment, stays] of [...made].reverse()) if (garment.level === level) stays?.release(); },
+  };
+}

@@ -4,6 +4,7 @@
 import { Color, MathUtils } from 'three';
 import { standingCollar } from './band-collar.mjs';
 import { shade } from './coat-details.mjs';
+import { stayed } from '../shared/stays.mjs';
 import { coat } from './coats.mjs';
 import { tails } from './coat-tails.mjs';
 
@@ -15,7 +16,8 @@ const line = .072;
 
 // Tape and teeth along a path of stitches that lie on the cloth.
 const teeth = [-.0095, -.004, -.0033, -.0028, -.0003, .0003, .0028, .0033, .004, .0095];
-function zipper({ grid, simple, level, trim }, length, at) {
+const zipper = (ctx, ...given) => stayed(ctx.grid, .06, () => sewZip(ctx, ...given));
+function sewZip({ grid, simple, level, trim }, length, at) {
   const rows = Math.ceil(length / (simple || level ? .008 : .0024)), phase = v => round(v * rows) % 2 ? 1 : -1;
   const tooth = u => u > .2 && u < .8;
   grid(9, rows, (u, v) => {

@@ -2,13 +2,15 @@
 // the wearer's left on a fitted shirt and right on a straight one.
 // The stitched edge is caught in the front panel on the other side.
 import { MathUtils } from 'three';
+import { stayed } from '../shared/stays.mjs';
 import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
 import { overlapSide, shade } from './coat-details.mjs';
 
 const { lerp } = MathUtils;
 const { sin, PI } = Math;
 
-export function buttonBand(ctx, options) {
+export const buttonBand = (ctx, options) => stayed(ctx.grid, .05, () => sewBand(ctx, options));
+function sewBand(ctx, options) {
   const { top, bottom, count, dye, width = .030, knit = false, half = false, kind = 'pearl', slits = true, buttons = true } = options;
   const { front, grid, level, simple } = ctx;
   const side = -overlapSide(ctx);
