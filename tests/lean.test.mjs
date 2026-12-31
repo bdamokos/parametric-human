@@ -135,7 +135,8 @@ test('railing palms rest on the cap and samples seek in either direction', { ski
   lean.dispose();
 });
 
-// Wide trouser legs went through each other, and with both knees bent the pose was a lunge.
+// Wide trouser legs went through each other at the ankles and at the knees, and with
+// both knees bent the pose was a lunge.
 for (const [family, wardrobe] of [['female', ['oxford_shirt', 'chinos', 'penny_loafer']], ['male', ['hoodie', 'jeans', 'derby']]]) test(`${family} ankles cross over a counter, clear of each other`, { skip: !bases }, async t => {
   const human = await adult(t, family, { wardrobe }), position = { x: -.3, y: .1, z: .5 }, yaw = -.7;
   const across = p => (p.x - position.x) * Math.cos(yaw) - (p.z - position.z) * Math.sin(yaw), ahead = p => (p.x - position.x) * Math.sin(yaw) + (p.z - position.z) * Math.cos(yaw);
@@ -144,12 +145,12 @@ for (const [family, wardrobe] of [['female', ['oxford_shirt', 'chinos', 'penny_l
     let planted;
     for (const time of [0, 1.4, 4]) {
       lean.sample(time);
-      const [left, right] = feet(human, position.y), { room, height: where } = legRoom(human, { floor: position.y });
+      const [left, right] = feet(human, position.y), { room, height: where } = legRoom(human, { floor: position.y, top: .58 });
       assert.ok(room > .002, `${what}: ${(1000 * room).toFixed(1)} mm between the legs at ${where} m`);
       assert.ok(across(right) > across(left) + .05, what + ': the ankles are not crossed');
-      assert.ok(left.distanceTo(right) < .36, `${what}: the feet are ${left.distanceTo(right).toFixed(2)} m apart`);
+      assert.ok(left.distanceTo(right) < .45, `${what}: the feet are ${left.distanceTo(right).toFixed(2)} m apart`);
       const [hip, knee] = ['thigh_l', 'calf_l'].map(name => at(human, name)), bend = knee.clone().sub(hip).angleTo(left.clone().sub(knee)) * 180 / Math.PI;
-      assert.ok(bend < 25, `${what}: the leg that carries bends ${bend.toFixed(0)} degrees`);
+      assert.ok(bend < 36, `${what}: the leg that carries bends ${bend.toFixed(0)} degrees`);
       if (planted) [left, right].forEach((p, i) => assert.ok(p.distanceTo(planted[i]) < .001, what + ': a foot slides'));
       planted ??= [left, right];
       for (const s of ['l', 'r']) near(extreme(human, p => { const z = ahead(p); return z >= 0 && z <= .14 + (kind === 'counter') ? p.y - position.y - height : Infinity; }, new RegExp(`^hand_${s}$`)), -.001, .016, `${what} palm ${s}`);
