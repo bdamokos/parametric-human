@@ -6,6 +6,7 @@ import { expectNumbers } from '../shared/options.mjs';
 import { checkTime, dimensions, fitHand, hold } from './activity-pose.mjs';
 import { clamp, other, sign, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
+import { drape } from './lead-line.mjs';
 import { face, rotation, sides, X, Y, Z } from './locomotion-rig.mjs';
 
 function collar({ x, y, z }) {
@@ -23,31 +24,6 @@ export function planDogWalk({ skeleton, side = 'left', anchor, length = 1.28, gr
   route.targetPos ??= { x: startPos.x - 4 * Math.sin(startYaw), z: startPos.z + 4 * Math.cos(startYaw) };
   const walk = planFootsteps({ ...route, skeleton, armSwing: { [side]: false } });
   return { ...body, walk, duration: walk.duration, side, anchor, gripRadius, pull, leashLength: length, fit: fitHand(rig, side, gripRadius) };
-}
-
-// The sag is chosen for the length of the polyline the viewer draws.
-// Once it reaches the floor, leave excess line there as slack.
-export function drape(start, end, length, floor) {
-  const count = 24, line = Array.from({ length: count + 1 }, () => new Vector3());
-  function place(drop) {
-    let used = 0;
-    for (let i = 0; i <= count; i++) {
-      const t = i / count, p = line[i].lerpVectors(start, end, t);
-      p.y = Math.max(floor, p.y - drop * 4 * t * (1 - t));
-      if (i) used += p.distanceTo(line[i - 1]);
-    }
-    return used;
-  }
-  let lo = 0, hi = length;
-  if (start.distanceTo(end) < length) {
-    for (let i = 0; i < 16; i++) {
-      const mid = (lo + hi) / 2;
-      if (place(mid) < length) lo = mid;
-      else hi = mid;
-    }
-  }
-  const used = place(lo);
-  return { line, slack: Math.max(0, length - used), extension: Math.max(0, used - length) };
 }
 
 export function evaluateDogWalk(skeleton, plan, seconds) {
