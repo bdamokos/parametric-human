@@ -74,4 +74,4 @@ const show = t => (t < 6 ? off : on).show(t);
 
 A jacket is told to be open in the recipe: `{ id: 'puffer_jacket', open: true }`, after `enableWardrobeStyling()`. Bags and headphones are accessories as always. Straps are ropes that lie on the arms, the shoulders and the clothes on them, so a plan with a bag takes longer to make than one with glasses.
 
-The last `show` decides: what its habit does not hold is worn.
+The last `show` decides: what its habit does not hold is worn. A jacket stays as far done up as the last `show` of its own habit left it, in every pose and while other habits show.
