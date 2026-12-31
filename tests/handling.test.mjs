@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Line3, Matrix4, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { bags } from '../src/accessories/carry.mjs';
+import { bags } from '../src/shared/worn-handles.mjs';
 import { enableWardrobeStyling } from '../src/wardrobe/styling.mjs';
 import { closingFront } from '../src/solvers/front-cloth.mjs';
 import { planHabit } from '../src/solvers/habits.mjs';

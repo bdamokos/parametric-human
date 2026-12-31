@@ -1,7 +1,7 @@
 // The parted fronts of a jacket as they close from the hem up. The nets of cloth of
 // worn-open.mjs are solved for a row of heights, and the jacket goes evenly from one
 // to the next. Metres and seconds, in the space of the pattern.
-import { fronts } from '../wardrobe/worn-open.mjs';
+import { fronts } from '../shared/worn-handles.mjs';
 import { clamp, vec } from './habit-body.mjs';
 import { straighten } from './habit-carry.mjs';
 

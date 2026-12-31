@@ -2,7 +2,7 @@
 // are off the body, and what they meet on the way.
 // Metres at the size of the base in the space of the figure's root.
 import { Matrix4, Quaternion } from 'three';
-import { bags, lay, trace } from '../accessories/carry.mjs';
+import { bags } from '../shared/worn-handles.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { onBar } from './bar-grip.mjs';
@@ -92,7 +92,7 @@ const mixed = (f, g, w) => {
 // Leads the bag. `mode` has the place of the bag as `matrix`, the lines of its straps as `free`,
 // and how much of their own way on the body they take, from 0 to 1, as `worn`. `again` places it
 // once more, for what lays itself under the bag after the pose.
-const guide = mode => ({
+const guide = (mode, { lay, trace }) => ({
   matrix: (rest, settings) => mode.matrix ?? rest(settings),
   path(map, stops, settings) {
     const path = mode.free?.[mode.count++], real = mode.worn > 0 ? trace({ ...map, led: null }, stops, settings) : null;
@@ -114,7 +114,7 @@ export function bagInHand({ human, under }, id, start) {
   led.by = null;
   human.setPose(under(start));
   led.place();
-  const inRoot = () => root.matrixWorld.clone().invert().multiply(chest.matrixWorld), into = inRoot().invert(), show = mode => { led.by = { ...guide(mode), again() { mode.count = 0; led.place(); } }; led.by.again(); };
+  const inRoot = () => root.matrixWorld.clone().invert().multiply(chest.matrixWorld), into = inRoot().invert(), show = mode => { led.by = { ...guide(mode, led), again() { mode.count = 0; led.place(); } }; led.by.again(); };
   // Its own place, and how its straps lie there.
   const worn = into.clone().multiply(led.groups[0].matrix.clone().scale(vec(1000, 1000, 1000))), own = { worn: 1 };
   show(own);
@@ -122,7 +122,7 @@ export function bagInHand({ human, under }, id, start) {
   const lengths = own.seen.map(path => path.reduce((sum, p, j) => sum + (j ? p.distanceTo(path[j - 1]) : 0), 0)), rest = own.seen.map(path => pointsFrom(evenly(path, NODES)).map(p => p.applyMatrix4(into)));
   // Where the neck is, in the figure's own directions.
   const base = rigid(chest.worldToLocal(vec().setFromMatrixPosition(bones.neck_01.matrixWorld)), chest.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, 'spine_03')));
-  const solid = obstacles(human, led), quiet = () => { led.by = guide({ worn: 0 }); };
+  const solid = obstacles(human, led), quiet = () => { led.by = guide({ worn: 0 }, led); };
   straighten(human, () => { const { by, handled } = led; led.by = null; led.handled = false; return () => { led.by = by; led.handled = handled; }; });
   // The straps on their way: `first(j, bag)` is the line that strap j starts from, and `pull(j, t, now)`
   // what goes on with it at a second of the plan: { length, ends, pins, draw, past }. `meet(bag)` is what the bag itself does.

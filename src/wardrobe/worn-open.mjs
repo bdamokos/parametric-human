@@ -9,6 +9,7 @@ import { pocketsOf } from '../shared/pocket-cloth.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
 import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
+import { fronts } from '../shared/worn-handles.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
@@ -128,10 +129,6 @@ function frames(points, rows) {
 const spread = t => lerp(.080, .020, t ** .8);
 // The same this far above the foot of a front that is undone from the throat to there.
 const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
-
-// The parted fronts of a figure, for hands that do them up: `fall(foot)` is the net of cloth
-// fastened below that height, and `lay` puts a piece there.
-export const fronts = new WeakMap();
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
@@ -370,6 +367,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   const seam = y => { const v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)); return rest[r * (cols + 1)].clone().lerp(rest[(r + 1) * (cols + 1)], v - r).setX(line(y)); };
   // The edge of one front in a net, the wearer's left as 1 and right as -1.
   const rimOf = ({ points }, side, y) => { const v = clamp((top - y) / pitch, 0, rows), r = min(rows - 1, floor(v)), c = side > 0 ? 0 : cols; return points[r * (cols + 1) + c].clone().lerp(points[(r + 1) * (cols + 1) + c], v - r); };
+  // For hands that do them up: `fall(foot)` is the net of cloth fastened below that height, and `lay` puts a piece there.
   if (foot === null) fronts.set(figure, { pieces, fall, lay, seam, edge: rimOf, top, hem });
   return {
     hem,

@@ -5,7 +5,6 @@
 // The straps are ropes that lie on the arms and the trunk (strap-lead.mjs).
 // Metres at the size of the base and seconds.
 import { Matrix4, Quaternion } from 'three';
-import { frameAt } from '../accessories/carry.mjs';
 import { barTurn, fitBar } from './bar-grip.mjs';
 import { DEG, ease, vec } from './habit-body.mjs';
 import { about, keyed, parts as split, planHandling, rigid } from './handling.mjs';
@@ -34,7 +33,7 @@ export function planBackpack(scene, { off = false, adjust = false, hand, start, 
   const loopAt = mm(0, 36, 27), fist = fitBar(skeleton, other === 'l' ? 'left' : 'right', .0095), lifted = gripAt(fist, loopAt, barTurn(vec(1, 0, 0), vec(0, -1, 0))), axis = vec(1, 0, 0);
   // Both hands take the loose ends of the straps and draw them down.
   const tug = side => {
-    const f = frameAt(held.bag.straps[side === 'l' ? 3 : 10].frames, .55), into = held.inRoot().invert(), k = side === 'l' ? 1 : -1, grip = fitBar(skeleton, side === 'l' ? 'left' : 'right', .007);
+    const f = held.bag.frameAt(held.bag.straps[side === 'l' ? 3 : 10].frames, .55), into = held.inRoot().invert(), k = side === 'l' ? 1 : -1, grip = fitBar(skeleton, side === 'l' ? 'left' : 'right', .007);
     const p = f.p.clone().addScaledVector(f.out, .004).applyMatrix4(into), along = f.along.clone().transformDirection(into), out = f.out.clone().transformDirection(into), up = keyed([[0, .035], [T.tight, 0, T.tight - T.grab - .1]]);
     const hand = gripAt(grip, p, barTurn(along.clone().multiplyScalar(k), out.clone().negate()));
     return { side, from: zero + T.grab, to: zero + T.free, reach: side === other && !adjust ? 0 : reach, leave, digits: grip.held.values, way: [0, 0, 0], lift: .02, wide: 80,

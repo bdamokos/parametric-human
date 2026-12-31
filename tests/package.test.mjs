@@ -151,6 +151,7 @@ touch-places
 trunk-load
 upload
 vehicle
+worn-handles
 worn-surface
 `.trim().split('\n');
 

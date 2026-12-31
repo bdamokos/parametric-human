@@ -13,6 +13,7 @@ import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { hangCharm } from './charm.mjs';
 import { dressedSurfaces, gold, point, tau } from './kit.mjs';
+import { bags } from '../shared/worn-handles.mjs';
 
 // ---- Materials --------------------------------------------------------------
 
@@ -876,9 +877,6 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
 
 // ---- Parts ------------------------------------------------------------------
 
-// The bags that a figure wears, by name, for the hands that move them.
-export const bags = new WeakMap();
-
 // The bags that take a charm at the ring of their strap.
 const hung = ['crossbody_bag', 'messenger_bag'];
 const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
@@ -1036,7 +1034,7 @@ function bag(id, sockets, design) {
       // Hands that take the bag off or put it on lead it. They place it once it and
       // its straps have a course for the pose.
       const led = {
-        id, side, body, groups, straps, by: null, map: null, handled: false,
+        id, side, body, groups, straps, by: null, map: null, handled: false, frameAt, lay, trace,
         around: () => led.map ??= contour(body, led.handled),
         place() {
           const map = led.around();
