@@ -124,6 +124,45 @@ test('nobody in wide sleeves folds the arms or puts a hand on the hip unasked', 
   assert.deepEqual(planned(['kimono'], ['crossed', 'hip']), ['crossed', 'hip']);
 });
 
+// A bag that starts out square behind the arm stays there, as if the wind held it up.
+test('the bag of a kimono sleeve hangs down beside an arm that hangs', on, async () => {
+  for (const family of ['female', 'male']) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: ['kimono'] }), motion = createGarmentMotion(human), box = new Box3();
+    human.setPose({ surfaceY: 0 });
+    motion.settle();
+    human.root.updateMatrixWorld(true);
+    for (const mesh of human.lod[0]) if (mesh.userData.sewn && mesh.material.name === 'Garment_sleeves' && mesh.geometry.attributes.position.count > 5000) box.expandByObject(mesh, true);
+    const behind = human.bones.lowerarm_l.getWorldPosition(new Vector3()).z - box.min.z;
+    assert.ok(behind > 0 && behind < .22, `${family}: the sleeve stands out ${Math.round(100 * behind)} cm behind the elbow`);
+    motion.dispose();
+    human.dispose();
+  }
+});
+
+// Leather that bends with the cloth breaks up on a lap, and one that takes the wrong side
+// of the apron is gone.
+test('a sporran keeps its shape on a lap and lies on the kilt', on, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { wardrobe: ['basic_top', 'kilt'] }), motion = createGarmentMotion(human), ray = new Raycaster();
+  const pouch = human.lod[0].find(m => m.userData.sewn), apron = human.lod[0].find(m => m.material.name === 'Garment_bottom'), { count } = pouch.geometry.attributes.position;
+  const corners = pose => {
+    human.setPose(pose);
+    motion.settle();
+    human.root.updateMatrixWorld(true);
+    // Along the upper edge and down the middle of the front.
+    return [0, 13, 26, 27 * 11 + 13, 27 * 22 + 13, count - 1].map(i => pouch.getVertexPosition(i, new Vector3()).applyMatrix4(pouch.matrixWorld));
+  };
+  const sizes = p => p.flatMap((a, i) => p.slice(i + 1).map(b => a.distanceTo(b)));
+  const stands = sizes(corners({ surfaceY: 0 })), p = corners(planSitting(human, { seat: .45, legs: 'even', seed: 4 }).pose);
+  sizes(p).forEach((d, i) => assert.ok(Math.abs(d - stands[i]) < .001, `${Math.round(1000 * Math.abs(d - stands[i]))} mm out of shape`));
+  const out = p[2].clone().sub(p[0]).cross(p[4].clone().sub(p[1])).normalize().negate();
+  for (const at of [p[1], p[3]]) {
+    ray.set(at.clone().addScaledVector(out, .1), out.clone().negate());
+    assert.equal(ray.intersectObjects([pouch, apron], false)[0]?.object, pouch, 'the pouch lies on the outside');
+  }
+  motion.dispose();
+  human.dispose();
+});
+
 // Loose cloth that remembered the last pose would look different each time a clip is
 // drawn, and in a different order of frames.
 test('loose cloth lies the same way in a pose, whatever came before it', on, async () => {
