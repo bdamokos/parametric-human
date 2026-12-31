@@ -31,5 +31,5 @@ export function shader({ attributes: { position, normal }, index }, ids, from = 
       n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;
     }
     normal.needsUpdate = true;
-  }, { corners: list, shaded: own });
+  }, { shaded: own, touched });
 }
