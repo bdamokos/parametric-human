@@ -2,7 +2,8 @@
 // atlas. Pieces keep clear of each other by whole 4 x 4 blocks, so block
 // compression and the first mip levels never mix two of them.
 // Regions keep a small dense patch from sharing the scale of a larger piece.
-export function unwrap({ position, index }, texels, density = () => 1, regions) {
+// `cell` is how finely, in metres, a piece is searched for faces that land on others.
+export function unwrap({ position, index }, texels, density = () => 1, regions, cell = .003) {
   const faces = index.length / 3, normal = new Float64Array(3 * faces), area = new Float64Array(faces);
   for (let t = 0; t < faces; t++) {
     const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]];
@@ -75,12 +76,12 @@ export function unwrap({ position, index }, texels, density = () => 1, regions) 
   // An arm can lie over a hip once both are flat. Faces that land on others
   // of their piece leave it and grow pieces of their own.
   for (let i = 0; i < charts.length; i++) {
-    const { list } = charts[i], flat = flatten(charts[i]), taken = new Set(), cell = .003, off = [];
+    const { list } = charts[i], flat = flatten(charts[i]), taken = new Set(), off = [];
     for (const t of list) {
       const [a, b, c] = [0, 1, 2].map(j => flat.get(index[3 * t + j]).map(v => v / cell)), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]), mine = [];
       if (det > 1e-9) for (let y = Math.ceil(Math.min(a[1], b[1], c[1])); y <= Math.max(a[1], b[1], c[1]); y++) for (let x = Math.ceil(Math.min(a[0], b[0], c[0])); x <= Math.max(a[0], b[0], c[0]); x++) {
         const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
-        if (u > 1e-6 && v > 1e-6 && u + v < 1 - 1e-6) mine.push(y * 4096 + x);
+        if (u > 1e-6 && v > 1e-6 && u + v < 1 - 1e-6) mine.push(y * 16384 + x);
       }
       if (list.length > 1 && (det <= 1e-9 || mine.some(id => taken.has(id)))) off.push(t);
       else for (const id of mine) taken.add(id);

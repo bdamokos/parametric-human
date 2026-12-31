@@ -1191,6 +1191,30 @@
    "the cloth of a figure is the same however its work was spread over the pictures": 13.9
   }
  },
+ "tests/crowd-open-fronts.test.mjs": {
+  "seconds": 857,
+  "memory": 2002,
+  "slow": {
+   "the double of a female figure in an open cardigan shows the clothes between the fronts": 65,
+   "the double of a female figure in an open hoodie shows the clothes between the fronts": 50,
+   "the double of a female figure in an open track_top shows the clothes between the fronts": 50,
+   "the double of a female figure in an open peacoat shows the clothes between the fronts": 73,
+   "the double of a female figure in an open denim_jacket shows the clothes between the fronts": 50,
+   "the double of a female figure in an open bomber_jacket shows the clothes between the fronts": 48,
+   "the double of a female figure in an open field_jacket shows the clothes between the fronts": 81,
+   "the double of a female figure in an open puffer_jacket shows the clothes between the fronts": 53,
+   "the double of a male figure in an open cardigan shows the clothes between the fronts": 38,
+   "the double of a male figure in an open hoodie shows the clothes between the fronts": 27,
+   "the double of a male figure in an open track_top shows the clothes between the fronts": 25,
+   "the double of a male figure in an open peacoat shows the clothes between the fronts": 37,
+   "the double of a male figure in an open denim_jacket shows the clothes between the fronts": 26,
+   "the double of a male figure in an open bomber_jacket shows the clothes between the fronts": 25,
+   "the double of a male figure in an open field_jacket shows the clothes between the fronts": 41,
+   "the double of a male figure in an open puffer_jacket shows the clothes between the fronts": 28,
+   "nothing sticks out of the double of a figure in an open peacoat over a_line_skirt": 69,
+   "nothing sticks out of the double of a figure in an open cardigan over jeans": 70
+  }
+ },
  "tests/crowd-over-clothes.test.mjs": {
   "seconds": 11,
   "memory": 622,
@@ -4512,6 +4536,14 @@
    "male_base.glb keeps the skin beside a smiling mouth right side out": 5.8
   }
  },
+ "tests/workwear-coat.test.mjs": {
+  "seconds": 218,
+  "memory": 1014,
+  "slow": {
+   "female_base.glb an open coat stays on both shoulders with the weight on one leg and the arms crossed or the hands clasped": 121,
+   "male_base.glb an open coat stays on both shoulders with the weight on one leg and the arms crossed or the hands clasped": 95
+  }
+ },
  "tests/workwear-hair.test.mjs": {
   "seconds": 135,
   "memory": 1477,
@@ -4541,9 +4573,19 @@
    "male_base.glb shells enclose the pressed hair and sit above the brow": 47
   }
  },
+ "tests/workwear-standing.test.mjs": {
+  "seconds": 137,
+  "memory": 943,
+  "slow": {
+   "female_base.glb the vest stays whole at the neck and the armholes with the weight on one leg or folded arms": 24,
+   "male_base.glb the vest stays whole at the neck and the armholes with the weight on one leg or folded arms": 26,
+   "female_base.glb the straps of the apron stay between the neck and the shoulders when the arms are folded": 46,
+   "male_base.glb the straps of the apron stay between the neck and the shoulders when the arms are folded": 41
+  }
+ },
  "tests/workwear.test.mjs": {
-  "seconds": 424,
-  "memory": 2440,
+  "seconds": 444,
+  "memory": 2541,
   "slow": {
    "the layers follow a pose, use the attributes of a garment alone and leave no trace": 19,
    "the options change the piece, and wrong ones throw": 5.2,
@@ -4551,8 +4593,8 @@
    "female_base.glb nothing beneath comes through a layer, standing, reaching, sitting or walking": 159,
    "male_base.glb nothing beneath comes through a layer, standing, reaching, sitting or walking": 158,
    "female_base.glb cloth keeps its shape under a coat when it swings, and the coat is fitted to it again": 20,
-   "female_base.glb the vest stays whole at the neck and the armholes with the weight on one leg": 19,
-   "male_base.glb the vest stays whole at the neck and the armholes with the weight on one leg": 18
+   "female_base.glb bags lie on a coat and a vest, whichever is put on first": 31,
+   "male_base.glb bags lie on a coat and a vest, whichever is put on first": 26
   }
  },
  "tests/zones.test.mjs": {
