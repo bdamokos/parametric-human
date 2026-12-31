@@ -16,7 +16,7 @@ import {
 } from 'three';
 import { contract } from '../contract.mjs';
 import { generator } from '../strands.mjs';
-import { clock, count, dressedSurfaces, part, point, section, tau, tube } from './kit.mjs';
+import { clock, count, outermost, part, point, section, tau, tube } from './kit.mjs';
 
 const { abs, atan, atan2, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -354,8 +354,8 @@ const first = -32, step = 5.5, compass = range(count, i => [cos(tau * i / count)
 function measure(surfaces, side) {
   const skin = surfaces.filter(surface => surface.material === contract.asset.materials.skin);
   let cuff = -Infinity;
-  for (const { vertices, material } of surfaces) {
-    if (/^Garment_(top|outerwear)$/.test(material)) for (const p of vertices) if (p.y < 30 && hypot(p.x, p.z) < 60) cuff = max(cuff, p.y);
+  for (const { vertices, worn } of surfaces) {
+    if (worn.slot === 'top' || worn.slot === 'outerwear') for (const p of vertices) if (p.y < 30 && hypot(p.x, p.z) < 60) cuff = max(cuff, p.y);
   }
   const rows = range(9, k => {
     const loop = section(skin, first + k * step, 2, 0)();
@@ -786,7 +786,7 @@ const worn = (id, make) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, o
   const turn = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0));
   make({ side, options, tier: tiers[figure.detail.trim] ?? 1, wrist: measure(surfaces, side),
     finish: (name, color, shapes, ...rest) => finish(name, color, shapes.map(shape => shape.applyMatrix4(turn)), ...rest) });
-}, { measure: dressedSurfaces, options: ['time', 'readings'] });
+}, { measure: outermost, options: ['time', 'readings'] });
 
 export const parts = {
   digital_watch: worn('digital_watch', everyday), steel_digital_watch: worn('steel_digital_watch', retro),

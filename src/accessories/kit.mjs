@@ -9,6 +9,7 @@ import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
+import { isDressed, wornAs } from '../shared/worn.mjs';
 
 export { clock, setWatchTime } from './clock.mjs';
 
@@ -26,15 +27,17 @@ export const tube = (points, radius, closed = false) =>
 const skin = contract.asset.materials.skin;
 export const classicSurfaces = (socket, material) => !socket.startsWith('ear_') &&
   (material === skin || (socket === 'neck' && ['Garment_top', 'Garment_outerwear'].includes(material)));
-// Skin and every garment, for parts that lie on top of the clothes.
+// What goes on over everything else, workwear included: a scarf, a pin or the chain of glasses.
+export const outermost = (socket, material, mesh) => material === skin || isDressed(mesh);
+// Skin and every garment, for parts that lie on top of the clothes but beneath workwear.
 export const dressedSurfaces = (socket, material) => material === skin || material.startsWith('Garment_');
 
 // An accessory for the library. `make` builds it in the frame of its socket:
 //   make({ local, surfaces, recipe, side, color, options, finish, socket, figure, frame, addMesh, own })
 // `local(bone)` is a joint, `surfaces` are the measured meshes as { vertices,
-// index, material } and `finish` adds one draw per material. `measure(socket,
-// material)` chooses the meshes to fit against, by the name of their material
-// (Human_skin, Garment_<slot>, Hair_<style>). `frame` takes world metres to
+// index, material, worn } and `finish` adds one draw per material. `measure(socket,
+// material, mesh)` chooses the meshes to fit against, by the name of their material
+// (Human_skin, Garment_<slot>, Hair_<style>) or by what they are worn as. `frame` takes world metres to
 // socket metres for parts that build their own meshes. A generator builds in
 // short steps. `options` lists what a recipe may set besides the colour. A part
 // that goes on after it is built returns { hook } with its afterPose or dispose.
@@ -47,7 +50,7 @@ export function part(id, sockets, make, { measure = classicSurfaces, options = [
       const local = bone => worldPoint(figure.bones[bone]).applyMatrix4(frame).multiplyScalar(1000);
       // Skin that a plugin adds, such as a free lobe, counts as skin.
       const surfaces = [], nameOf = ({ material, userData }) => userData.flesh ? skin : material.name;
-      for (const mesh of figure.lod.flat().filter(mesh => measure(socket, nameOf(mesh)))) {
+      for (const mesh of figure.lod.flat().filter(mesh => measure(socket, nameOf(mesh), mesh))) {
         yield;
         const points = fittedPositions(mesh), { geometry } = mesh;
         // A rigid mesh, such as the crown of a hairstyle, keeps its vertices
@@ -59,7 +62,7 @@ export function part(id, sockets, make, { measure = classicSurfaces, options = [
         }
         const vertices = Array.from({ length: points.length / 3 }, (_, i) =>
           new Vector3().fromArray(points, 3 * i).applyMatrix4(place).multiplyScalar(1000));
-        surfaces.push({ vertices, index: (geometry.userData.fullIndex ?? geometry.index).array, material: nameOf(mesh) });
+        surfaces.push({ vertices, index: (geometry.userData.fullIndex ?? geometry.index).array, material: nameOf(mesh), worn: wornAs(mesh) });
       }
       yield;
       // Merge the shapes of one finish into a single draw. `look` may add

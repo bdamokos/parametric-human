@@ -7,9 +7,9 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { WRAP, wear } from '../shared/worn.mjs';
+import { WORKWEAR, WRAP, isCloth, isSkin, isWorkwear, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
-import { dressedSurfaces, gold, part, point, silver, tau, tube } from './kit.mjs';
+import { dressedSurfaces, gold, outermost, part, point, silver, tau, tube } from './kit.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils, { abs, cos, max, min, PI, sin, sign, sqrt } = Math;
 const power = (v, p) => sign(v) * abs(v) ** p;
@@ -386,16 +386,17 @@ const blurRing = (values, passes) => {
 // Soft parts bend with the body. Coarse grids of anchors take their weights
 // from the surface they lie on, all in one go, and the vertices blend between
 // them. That keeps thick cloth from creasing along every joint boundary.
-export function softParts({ figure, frame, addMesh, own, socket }, id, layer) {
+export function softParts({ figure, frame, addMesh, own, socket, surfaces }, id, layer) {
   const grids = [], pieces = [], world = frame.clone().invert(), p = new Vector3();
   const joints = figure.skeleton.bones.map(bone => bone.name), clamped = (i, n, closed) => closed ? mod(i, n) : clamp(i, 0, n - 1);
   // The weights of the nearest surface, cloth before skin.
   function weigh(anchors) {
     const points = anchors.map(p => p.clone().multiplyScalar(.001).applyMatrix4(world));
-    const meshes = figure.lod[0].filter(({ material: { name } }) => name === skin || name.startsWith('Garment_') && name !== 'Garment_feet');
+    const over = surfaces.some(({ worn }) => worn.layer === WORKWEAR);
+    const meshes = figure.lod[0].filter(mesh => isSkin(mesh) || isCloth(mesh) && (over || !isWorkwear(mesh)));
     const nearest = points.map(() => [Infinity, null]);
     for (const mesh of meshes) {
-      const fitted = fittedPositions(mesh), bonus = mesh.material.name === skin ? 0 : .006;
+      const fitted = fittedPositions(mesh), bonus = isSkin(mesh) ? 0 : .006;
       points.forEach((q, i) => {
         let best = Infinity;
         for (let k = 0; k < fitted.length; k += 3) best = min(best, (fitted[k] - q.x) ** 2 + (fitted[k + 1] - q.y) ** 2 + (fitted[k + 2] - q.z) ** 2);
@@ -586,7 +587,7 @@ function gathers(random, depths) {
 // Extra clearance in millimetres where the surface moves most: over the
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
-const stiff = surfaces => surfaces.some(({ material }) => material === 'Garment_outerwear');
+const stiff = surfaces => surfaces.some(({ worn }) => worn.slot === 'outerwear');
 const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
@@ -1178,13 +1179,14 @@ function lapelPin(context) {
   });
 }
 
-const dressed = { measure: dressedSurfaces }, sided = { ...dressed, options: ['side'] };
+// A neckerchief goes round the neck inside a lab coat. A scarf and a pin go on last.
+const dressed = { measure: dressedSurfaces }, over = { measure: outermost }, sided = { options: ['side'] };
 export const parts = {
-  knit_scarf: part('knit_scarf', ['neck'], knitScarf, dressed),
-  neckerchief: part('neckerchief', ['neck'], neckerchief, sided),
+  knit_scarf: part('knit_scarf', ['neck'], knitScarf, over),
+  neckerchief: part('neckerchief', ['neck'], neckerchief, { ...dressed, ...sided }),
   belt: part('belt', ['waist'], belt, dressed),
-  brooch: part('brooch', ['chest'], brooch, sided),
-  lapel_pin: part('lapel_pin', ['chest'], lapelPin, sided),
+  brooch: part('brooch', ['chest'], brooch, { ...over, ...sided }),
+  lapel_pin: part('lapel_pin', ['chest'], lapelPin, { ...over, ...sided }),
 };
 const scarf = { at: 'neck_01', offset: [0, -.115, .06], az: 14, el: 4, height: .46 };
 export const catalog = [
