@@ -94,7 +94,7 @@ export function createStretch(human, options = {}) {
     if (kind === 'hamstring' && holds) {
       const near = smooth((d - .55) / .36), shut = smooth((d - .88) / .11), rest = smooth((d - .3) / .45);
       frame.goals = { right: () => holds.right.goal(near, .05 * (1 - near)), left: () => holds.left.goal(rest, .05 * (1 - rest)) };
-      frame.fingers = { right: grasp(near, shut), left: grasp(rest, smooth((d - .66) / .12), 'flat') };
+      frame.fingers = { right: grasp(near, shut), left: grasp(rest, smooth((d - .66) / .12)) };
     }
     if (kind === 'calf' && holds) {
       // To a wall the hands come up first. On the thigh the second one arrives last.
@@ -144,9 +144,10 @@ export function createStretch(human, options = {}) {
     if (kind === 'hamstring') {
       // Over the toes, with the fingers round the tip of the shoe.
       const { hip, knee, foot, toe } = leg('right'), turn = footTurn(state.feet[real('right')]), tip = v(0, 0, .055 * L).applyQuaternion(turn).add(spot(toe)), across = v(1, 0, 0).applyQuaternion(turn), up = v(0, 1, 0).applyQuaternion(turn), ahead = v(0, 0, 1).applyQuaternion(turn);
-      const shoe = limbSurface(human.skeleton, { a: tip.clone().addScaledVector(across, -.05 * L), b: tip.clone().addScaledVector(across, .05 * L), bones: parts(new RegExp('^ball_' + s('right') + '$')), to: toe, most: .075 });
+      const shoe = limbSurface(human.skeleton, { a: tip.clone().addScaledVector(across, -.05 * L), b: tip.clone().addScaledVector(across, .05 * L), bones: parts(new RegExp('^ball_' + s('right') + '$')), to: toe, from: -.6, till: 1.6, most: .075, ends: true });
       set('right', shoe, around(shoe, [.4, .5, .6], all, [-20, 0, 20], out => out.dot(up) < .3 ? null : .6 * (1 - out.dot(up.clone().addScaledVector(ahead, .6).normalize()))).filter(({ fingers }) => fingers.clone().applyQuaternion(toe.getWorldQuaternion(new Quaternion()).normalize()).dot(ahead) > 0), { touches: WRAP, away: .87, around: .032 });
-      rest('left', leg('left'), .75, .8);
+      const { knee: below, foot: end } = leg('left');
+      rest('left', { hip: below, knee: end }, .25, .4, null, forward, { touches: WRAP, around: .055 });
     }
     if (kind === 'calf') {
       if (wall) {
@@ -158,17 +159,17 @@ export function createStretch(human, options = {}) {
         state.wall = z;
       } else { const first = rest('left', leg('left'), .72, 1); rest('right', leg('left'), .5, -.8, first); }
     }
-    // Flat on a thigh, `to` the outside or the inside of its top, and beside the hand
-    // that already lies there.
-    function rest(name, { hip, knee }, share, to, beside) {
-      const a = spot(hip), b = spot(knee), thigh = limbSurface(human.skeleton, { a, b, bones: parts(new RegExp('^(thigh|calf).*_' + hip.name.at(-1) + '$')), to: hip, from: .25, till: 1.05 }), up = v(0, 1, 0).projectOnPlane(b.clone().sub(a).normalize()).normalize();
-      const outward = out(real(name) === (hip.name.endsWith('l') ? 'left' : 'right') ? 1 : -1, 0, 0), wanted = up.clone().addScaledVector(out(1, 0, 0), to).normalize();
+    // On a limb from `hip` to `knee`, `to` the outside or the inside of its top, beside the hand
+    // that already lies there. Flat, or with another grip.
+    function rest(name, { hip, knee }, share, to, beside, top = v(0, 1, 0), grip = { wish: shapes(name).flat, touches: RESTING }) {
+      const a = spot(hip), b = spot(knee), thigh = limbSurface(human.skeleton, { a, b, bones: parts(new RegExp('^(thigh|calf).*_' + hip.name.at(-1) + '$')), to: hip, from: .25, till: 1.05 }), up = top.clone().projectOnPlane(b.clone().sub(a).normalize()).normalize();
+      const wanted = up.clone().addScaledVector(out(1, 0, 0), to).normalize();
       const tries = around(thigh, beside ? [share - .1, share, share + .1] : [share - .05, share, share + .05], all, [0, 20, 40, 60, 80], way => way.dot(wanted) < (beside ? .5 : .8) ? null : 2 * (1 - way.dot(wanted)));
       const size = .1 * L, thumb = real(name) === 'left' ? -1 : 1;
       // The hand as a few points from the wrist to the fingertips, and the thumb.
       const line = ({ point, fingers, out }) => { const side = out.clone().cross(fingers).multiplyScalar(thumb * size); return [[-.6, 0], [-.2, 0], [.2, 0], [.6, 0], [1, 0], [1.4, 0], [.1, .5], [.5, .75]].map(([s, t]) => point.clone().addScaledVector(fingers, s * size).addScaledVector(side, t)); };
       if (beside) for (const one of tries) one.cost += 40 * Math.max(0, size - Math.min(...line(one).flatMap(p => beside.map(q => p.distanceTo(q))))) / size;
-      return line(set(name, thigh, tries, { wish: shapes(name).flat, touches: RESTING }));
+      return line(set(name, thigh, tries, grip));
     }
     return Object.assign(fits, { wall: state.wall });
   }

@@ -15,8 +15,9 @@ const frameOf = bone => { const q = bone.getWorldQuaternion(new Quaternion()).no
 
 // The worn surface round a line from `a` to `b` in the world, as a radius over the
 // way along it and the angle round it. `bones` are those whose skin and cloth
-// belong to the limb, and `to` is the bone that carries it.
-export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, most = .13 }) {
+// belong to the limb, and `to` is the bone that carries it. With `ends` it stops
+// where the skin and cloth do, like a shoe from side to side.
+export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, most = .13, ends = false }) {
   const { p: origin, q } = frameOf(to), back = q.clone().invert(), start = a.clone().sub(origin).applyQuaternion(back), way = b.clone().sub(a).applyQuaternion(back), length = way.length();
   way.normalize();
   const u = new Vector3(0, 0, 1).projectOnPlane(way).normalize(), v = way.clone().cross(u), rows = Math.ceil((till - from) * length / RINGS) + 1, table = new Float64Array(rows * SECTORS);
@@ -35,6 +36,7 @@ export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, mos
       if (r < most) table[row * SECTORS + sector] = Math.max(table[row * SECTORS + sector], r);
     }
   }
+  const filled = Array.from({ length: rows }, (_, i) => i).filter(i => table.subarray(i * SECTORS, (i + 1) * SECTORS).filter(Boolean).length > 5), low = ends ? from * length + filled[0] * RINGS : -Infinity, high = ends ? from * length + filled.at(-1) * RINGS : Infinity;
   // Gaps between the points take the middle of their neighbours, and cloth is smoothed over.
   for (let round = 0; round < 12; round++) {
     const was = table.slice();
@@ -58,6 +60,8 @@ export function limbSurface(skeleton, { a, b, bones, to, from = 0, till = 1, mos
   const solid = (p, normal) => {
     out.copy(p).sub(start);
     const along = out.dot(way), x = out.dot(u), y = out.dot(v), r = Math.sqrt(x * x + y * y) || 1e-6;
+    const past = Math.max(low - along, along - high);
+    if (past > -.004 && past > r - read(along, Math.atan2(y, x))) { normal.copy(way).multiplyScalar(along > high - .004 ? 1 : -1); return past; }
     out.copy(u).multiplyScalar(x / r).addScaledVector(v, y / r);
     // Far from the limb the way out is enough.
     if (r > widest + .012) { normal.copy(out); return r - widest; }
@@ -96,6 +100,8 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
   // Most tries are out of the question. A plain arm of two bones, with its elbow
   // anywhere on its circle, tells which, and the arm itself tries the best of the rest.
   const joint = name => skeleton.getBoneByName(name + '_' + side[0]).getWorldPosition(new Vector3()), shoulder = joint('upperarm'), upper = shoulder.distanceTo(joint('lowerarm')), fore = joint('lowerarm').distanceTo(joint('hand'));
+  // An elbow folds to about 140°, so a place can be too near as well.
+  const nearest = Math.sqrt(upper ** 2 + fore ** 2 + 2 * upper * fore * Math.cos(140 * degree));
   const placed = tries.map(({ point, out, fingers, cost = 0 }) => {
     const line = fingers.clone().projectOnPlane(out).normalize(), position = point.clone().addScaledVector(out, lift * size).addScaledVector(line, -away * size);
     return { point, out, fingers: line, position, cost, rough: cost + roughly(position.clone().applyQuaternion(q).add(p), line.clone().applyQuaternion(q), out.clone().applyQuaternion(q)) };
@@ -110,7 +116,7 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
       const bone = wrist.clone().sub(elbow).normalize(), flex = Math.atan2(bone.dot(out), bone.dot(line)), aside = Math.asin(clamp(bone.dot(across), -1, 1));
       least = Math.min(least, flex ** 2 + 1.5 * aside ** 2);
     }
-    return least + 400 * Math.max(0, far - upper - fore);
+    return least + 400 * Math.max(0, far - upper - fore, nearest - far);
   }
   const ranked = placed.map(({ cost: extra, position, ...place }) => {
     const turn = handTurn(model, place.fingers, place.out.clone().negate());
@@ -155,7 +161,7 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
     if (best && one.place.point.distanceTo(best.place.point) < .015 && one.place.fingers.dot(best.place.fingers) > .97) continue;
     const now = settle(one);
     if (!(now.cost >= best?.cost)) best = now;
-    if (best.off < .007 || ++count > 2) break;
+    if (best.off < .007 && best.held.positionError < .003 || ++count > 2) break;
   }
   const { fit, held, elbow } = best;
   again();

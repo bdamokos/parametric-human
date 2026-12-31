@@ -84,6 +84,17 @@ test('hands come up to a wall from the front and lie flat on it', needs, async t
   assert.throws(() => createStretch(human, { kind: 'quad', wall: true }), /wall/);
 });
 
+// Fails when a long arm has no place to fold, or a hand stays open on a shoe that is
+// narrower than the hand: long limbs, bare legs and thin shoes find both.
+for (const [name, recipe] of [['a tall lean', { build: 'lean', stature: 'tall', wardrobe: ['athletic_jersey', 'track_shorts', 'runner'] }], ['an old', { age: 72, wardrobe: ['cardigan', 'chinos', 'penny_loafer'] }]])
+  test(`the hands of ${name} man close on toes, ankle and shin`, needs, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), recipe); t.after(() => human.dispose());
+    for (const [kind, side] of [['hamstring', 'left'], ['hamstring', 'right'], ['quad', 'left']]) for (const [hand, { arm, contacts, deep }] of Object.entries(createStretch(human, { kind, side }).holds)) {
+      assert.ok(arm.reach < .003, `${kind}: the ${hand} arm stops ${(1000 * arm.reach).toFixed(0)} mm away`);
+      assert.ok(deep < .003 && contacts.every(c => c.gap < .008), `${kind}: the ${hand} hand is ${(1000 * deep).toFixed(1)} mm in and ${contacts.map(c => (1000 * c.gap).toFixed(0))} mm off`);
+    }
+  });
+
 // Fails when two hands on one thigh go through each other.
 test('two hands on one thigh leave each other room', needs, async t => {
   const human = await adult(t, 'female'), stretch = createStretch(human, { kind: 'calf', hold: 1 }), names = ['hand_', 'index_02_', 'index_03_', 'middle_01_', 'middle_03_', 'pinky_01_', 'pinky_03_', 'thumb_02_', 'thumb_03_'];

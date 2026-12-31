@@ -99,7 +99,7 @@ const step = createStepDown(human, { distance: .5, lead: 'left', terrain: kerb }
 | `kind` | Movement |
 | --- | --- |
 | `overhead` | Both arms up, heels just off the ground, a slow bend to each side |
-| `hamstring` | One heel ahead with the leg nearly straight, hips back, the hand closes over the toes and the other rests on the thigh of the bent leg |
+| `hamstring` | One heel ahead with the leg nearly straight, hips back, the hand closes over the toes and the other round the shin below the bent knee |
 | `quad` | On one leg, the hand holds the other ankle behind the seat, the free arm balances |
 | `calf` | One foot far back with the heel down and the knee straight, the front knee bent, both hands on the front thigh |
 | `twist` | Arms at chest height, the trunk turns to `side` |
