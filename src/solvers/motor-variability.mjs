@@ -66,30 +66,35 @@ export function samplePosturalSway(t, { seed = 0, amount = 1, fastest = Infinity
     pressure: { x: b * (x[0] - x[2] / TOPPLE), z: a * (z[0] - z[2] / TOPPLE) } };
 }
 
-// Nobody stands on both legs evenly for long. One change of stance per slot,
-// at an irregular moment, mostly from one leg to the other. `load` runs from
-// −1 (right leg) to 1 (left leg). `restlessness` 1 changes every 20 s. Above
-// 8 one change would run into the next, so it goes no higher. `habit` favours
-// one leg, from −1 to 1: the other one takes less weight.
-// `moving` rises to 1 halfway through a full transfer. `stays` is the share of slots
-// in which the weight rests between the legs.
-const quintic = x => x * x * x * (10 + x * (6 * x - 15));
-export function sampleStance(t, { seed = 0, restlessness = 1.8, habit = 0, stays = .18 } = {}) {
+// Nobody stands on both legs evenly for long. The weight moves once per slot, at an
+// irregular moment. Mostly that is a fidget, which goes off and comes back. After so
+// many `fidgets` comes a shift to the other leg, which stays. `load` runs from −1 (right
+// leg) to 1 (left leg). `restlessness` 1 moves every 20 s. Above 8 one move would run
+// into the next, so it goes no higher. `habit` favours one leg, from −1 to 1: the
+// other one takes less weight. `moving` rises to 1 halfway through a full transfer.
+// `stays` is the share of shifts after which the weight rests between the legs.
+const quintic = x => x * x * x * (10 + x * (6 * x - 15)), bump = u => 16 * u * u * (1 - u) * (1 - u);
+export function sampleStance(t, { seed = 0, restlessness = 1.8, habit = 0, stays = .18, fidgets = 4 } = {}) {
   if (!(finite(restlessness) >= 0)) throw RangeError('Expected restlessness of 0 or more');
   if (!(Math.abs(finite(habit)) <= 1)) throw RangeError('Expected habit from -1 to 1');
+  if (!(Number.isInteger(fidgets) && fidgets >= 0)) throw RangeError('Expected fidgets as a whole number from 0');
   const key = keyOf(seed, 3), start = draw(key, 0, 9) < .5 ? 1 : -1;
-  const rest = k => {
-    const amount = draw(key, k, 1), between = draw(key, k, 2) < stays;
-    const load = start * (k & 1 ? -1 : 1) * (between ? -.25 * amount : .4 + .6 * amount);
-    return load * habit < 0 ? load * (1 - Math.abs(habit)) : load;
+  const favoured = load => load * habit < 0 ? load * (1 - Math.abs(habit)) : load;
+  // Where the weight rests after so many shifts.
+  const rest = n => {
+    const amount = draw(key, n, 1), between = draw(key, n, 2) < stays;
+    return favoured(start * (n & 1 ? -1 : 1) * (between ? -.25 * amount : .4 + .6 * amount));
   };
   if (!restlessness) return { load: rest(0), moving: 0 };
   const period = 20 / Math.min(8, restlessness), slot = finite(t) / period, k = Math.floor(slot);
-  const from = rest(k - 1), to = rest(k), far = Math.abs(to - from) / 2;
-  // A change ends before the next one starts.
-  const seconds = Math.min(period, 1.1 + .9 * far + 1.1 * draw(key, k, 3));
-  const at = Math.min(period - seconds, (.05 + .7 * draw(key, k, 4)) * period), u = clamp((t - k * period - at) / seconds, 0, 1);
-  return { load: from + (to - from) * quintic(u), moving: 16 * Math.min(1, 1.5 * far) * u * u * (1 - u) * (1 - u) };
+  // One slot of every round has the shift.
+  const slots = fidgets + 1, round = Math.floor(k / slots), turn = slots * round + Math.floor(slots * draw(key, round, 5)), shifts = k === turn, from = rest(round - (k <= turn ? 1 : 0));
+  const to = shifts ? rest(round) : favoured(-(Math.sign(from) || start) * (.1 + .7 * draw(key, k, 6)));
+  // A move ends before the next one starts. In a short slot a fidget stays small.
+  const far = Math.abs(to - from) / 2, go = 1.1 + .9 * far + (shifts ? 1.1 : .5) * draw(key, k, 3), hold = shifts ? 0 : .2 + 2.6 * draw(key, k, 7);
+  const long = shifts ? go : 2 * go + hold, much = Math.min(1, period / long), at = Math.min(period - much * long, (.05 + .7 * draw(key, k, 4)) * period);
+  const since = (t - k * period - at) / much, out = clamp(since / go, 0, 1), back = shifts ? 0 : clamp((since - go - hold) / go, 0, 1), size = shifts ? 1 : much;
+  return { load: from + size * (to - from) * (quintic(out) - quintic(back)), moving: Math.min(1, 1.5 * size * far) * (bump(out) + bump(back)) };
 }
 
 // A hand held in the air. Slow drift, corrections at 2–4 Hz and the 8–10 Hz
