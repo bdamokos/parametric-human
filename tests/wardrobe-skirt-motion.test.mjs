@@ -242,6 +242,19 @@ if (available.includes('female_base.glb')) {
   });
 }
 
+// Somebody who gets up over the front leg bows, so the thigh comes near the trunk as in a seat, and a skirt that takes it for a lap lets the knee through.
+test('the front knee stays under the skirt while the weight goes over it', () => {
+  for (const name of ['wrap_dress', 'shirt_dress', 'pleated_skirt']) {
+    const { figure, motion, mesh } = outfit(name), skin = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), p = new Vector3();
+    for (const [pitch, thigh] of [[10, 85], [20, 75], [30, 65], [35, 55]]) {
+      figure.setPose({ root: { pitch }, joints: { hip_r: { raise: thigh + pitch }, knee_r: { flex: thigh }, hip_l: { raise: pitch - 20 }, knee_l: { flex: 45 } } });
+      motion.settle(); figure.root.updateMatrixWorld(true);
+      const knee = figure.bones.calf_r.getWorldPosition(new Vector3()), near = (_, ids) => ids.every(i => skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).distanceTo(knee) < .16);
+      assert.ok(!crossingTest([skin], near)([mesh]), `the knee comes through the ${name}, bowed by ${pitch} degrees with the thigh at ${thigh}`);
+    }
+  }
+});
+
 test('a skirt hangs plumb from a lifted knee instead of closing under the thigh', () => {
   for (const name of ['a_line_skirt', 'pleated_skirt', 'maxi_skirt', 'pencil_skirt']) {
     const { figure, motion, mesh, cloth, fit } = outfit(name), p = new Vector3();

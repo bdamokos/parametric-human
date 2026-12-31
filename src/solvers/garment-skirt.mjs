@@ -389,7 +389,9 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, wh
     // those of a sitter. With the feet together it lies on a lap sooner, and on the
     // floor where that has laid it.
     const [low, high] = [left, right].map(leg => MathUtils.radToDeg(Math.atan2(leg.thigh.z, -leg.thigh.y))).sort((a, b) => a - b);
-    const sits = max(smoothstep(high, 96, 116), smoothstep(high, 62, 86) * smoothstep(low, 20, 40), smoothstep(low, 42, 62),
+    // Who bows over the front leg to get up does not raise it.
+    const bow = MathUtils.radToDeg(Math.atan2(gravity.z, -gravity.y)), up = high - max(0, bow) * (1 - smoothstep(bow, 40, 60));
+    const sits = max(smoothstep(up, 96, 116), smoothstep(up, 62, 86) * smoothstep(low, 20, 40), smoothstep(low, 42, 62),
       smoothstep(low, ...lapOnset) * (1 - smoothstep(split2, .12 ** 2, .3 ** 2)));
     const laid = frame.laid = microgravity ? 0 : state?.floor ? 1 : sits;
     const walking = split2 / (.11 ** 2 + split2) * (1 - laid), hung = microgravity ? 0 : walking;

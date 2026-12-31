@@ -52,8 +52,8 @@ export function skirtHang(fit, cloth, legs) {
     for (let k = 0; k < around; k++) still[j * around + k] += (a * cos(n * k * angle) + b * sin(n * k * angle)) * (n ? 2 : 1) / around;
   }
   const spheres = limbs(legs), count = 2 * spheres.length;
-  const X = new Float64Array(count), Y = X.slice(), Z = X.slice(), R = X.slice(), E = X.slice(), past = new Uint8Array(count);
-  const whole = length - yoke + .06;
+  const X = new Float64Array(count), Y = X.slice(), Z = X.slice(), R = X.slice(), E = X.slice(), W = X.slice(), past = new Uint8Array(count);
+  const whole = length - yoke + .06, lean = { x: 0, z: 0 };
 
   // The limbs as spheres, up to where the cloth is too short to reach: it ends there on the
   // limb, a straight way from the yoke.
@@ -67,6 +67,8 @@ export function skirtHang(fit, cloth, legs) {
         const A = dx * dx + dy * dy + dz * dz, B = px * dx + py * dy + pz * dz, D = px * px + py * py + pz * pz - whole * whole;
         return D > 0 ? 0 : min(1, (sqrt(max(0, B * B - A * D)) - B) / A);
       };
+      // A kneecap stands out further from a bent knee.
+      const bent = 1 - smoothstep(((b.x - a.x) * (f.x - b.x) + (b.y - a.y) * (f.y - b.y) + (b.z - a.z) * (f.z - b.z)) / (thigh * shin), .2, .85);
       // A calf that swings up behind slips out under a hem that is hardly past the knee.
       let end = span(a, b);
       if (end === 1) end += min(span(b, f), 2.5 * (whole - hypot(b.x - sx, b.y - top, b.z - sz)) / shin);
@@ -80,7 +82,7 @@ export function skirtHang(fit, cloth, legs) {
         X[n] = lerp(p.x, q.x, u);
         Y[n] = lerp(p.y, q.y, u) + ahead * (q.z - p.z) / long;
         Z[n] = lerp(p.z, q.z, u) - ahead * (q.y - p.y) / long - hip.z;
-        R[n++] = r + .007;
+        R[n++] = r + .007 + (at === 1 ? .02 * bent : 0);
       }
     }
   }
@@ -88,12 +90,14 @@ export function skirtHang(fit, cloth, legs) {
   // yoke around the limbs until it hangs free.
   function thread(k, target) {
     const [s, c] = out[k], start = still[k];
-    for (let n = 0; n < count; n++) E[n] = X[n] * s + Z[n] * c;
+    // Cloth that hangs aslant in the frame of the pattern passes a limb closer than one that hangs straight.
+    const aslant = hypot(1, lean.x * s + lean.z * c);
+    for (let n = 0; n < count; n++) { E[n] = X[n] * s + Z[n] * c; W[n] = R[n] * aslant; }
     let e = start, y = top, r = 0, turn = PI, j = 1;
     past.fill(0);
     // A thigh that comes up beside the yoke has the cloth outside it from the start.
     for (let n = 0; n < count; n++) {
-      const wide = R[n] ** 2 - (Y[n] - top) ** 2;
+      const wide = W[n] ** 2 - (Y[n] - top) ** 2;
       if (wide > (E[n] - e) ** 2) e = E[n] + sqrt(wide);
     }
     target[k] = start;
@@ -103,16 +107,16 @@ export function skirtHang(fit, cloth, legs) {
       for (let n = 0; n < count; n++) {
         if (past[n]) continue;
         const de = E[n] - e, dy = y - Y[n], apart = hypot(de, dy);
-        if (apart < 1e-6 || apart <= r - R[n]) continue;
+        if (apart < 1e-6 || apart <= r - W[n]) continue;
         // What would turn it back lies behind.
-        const to = atan2(de, dy) + asin(clamp((R[n] - r) / apart, -1, 1));
+        const to = atan2(de, dy) + asin(clamp((W[n] - r) / apart, -1, 1));
         if (to > best && (!r || to < turn + 1e-6)) { best = min(turn, to); next = n; }
       }
       // Around the limb where it lies, then straight on to the next, or down.
       const e0 = e, y0 = y, r0 = r, from = e + r * cos(best), high = y + r * sin(best);
       if (r) put(high, y => e0 + sqrt(max(0, r0 * r0 - (y - y0) ** 2)));
       if (next < 0) { put(-Infinity, () => from); break; }
-      e = E[next]; y = Y[next]; r = R[next]; turn = best; past[next] = 1;
+      e = E[next]; y = Y[next]; r = W[next]; turn = best; past[next] = 1;
       const to = e + r * cos(best), low = y + r * sin(best);
       if (low < high - 1e-9) put(low, y => lerp(from, to, (high - y) / (high - low)));
     }
@@ -158,7 +162,7 @@ export function skirtHang(fit, cloth, legs) {
   const moved = new Float64Array(3 * size), now = new Float64Array(size), buffer = moved.slice(), level = column.slice();
   // How far the folds are drawn flat, where the cloth lies on a limb or goes taut from one to the other.
   const taut = new Float64Array(size), flat = new Float64Array(size), drawn = new Float64Array(around);
-  const lean = { x: 0, z: 0 }, upright = ({ x, y, z }) => ({ x: x - lean.x * (top - y), y, z: z - lean.z * (top - y) });
+  const upright = ({ x, y, z }) => ({ x: x - lean.x * (top - y), y, z: z - lean.z * (top - y) });
   function soften(values, width, amount) {
     const before = width > 1 ? buffer : taut;
     before.set(values);
