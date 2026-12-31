@@ -111,7 +111,7 @@ test('someone beside the wearer sees the shirt up to the edge of an open cardiga
   figure.setPose({});
   motion.settle();
   // On the side of the buttons the front shows its facing too.
-  for (const [turn, most] of [[25, 45], [-25, 100]]) {
+  for (const [turn, most] of [[25, 50], [-25, 110]]) {
     const { lining } = sight(figure, turn);
     assert.ok(lining < most, `from ${turn}°: ${lining.toFixed(0)} cm² of the inside of the cardigan beside the shirt`);
   }

@@ -495,11 +495,11 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       const far = hypot(p.x, p.z - neck.z);
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves. Someone
-      // beside the wearer looks a hand's breadth in past the edge of a front: as far as
-      // that it stays close behind it, or they would look past it at the lining. Near the
-      // shoulder a raised arm draws the layers together, and it goes back at once.
-      const chest = MathUtils.smoothstep(p.y, shoulder.y - .20, shoulder.y - .12);
-      const deep = .036 * MathUtils.smoothstep(inside(p), lerp(.07, -.002, chest), lerp(.13, .045, chest));
+      // beside the wearer looks a hand's breadth in past the edge of a front: most of the way
+      // back begins there, or they would look past the top at the lining. Near the shoulder a
+      // raised arm draws the layers together, and it goes back at once.
+      const quick = MathUtils.smoothstep(inside(p), -.002, MathUtils.lerp(.055, .035, MathUtils.smoothstep(p.y, shoulder.y - .18, shoulder.y - .08)));
+      const deep = .036 * lerp(MathUtils.smoothstep(inside(p), .07, .13), quick, lerp(.25, 1, MathUtils.smoothstep(p.y, shoulder.y - .20, shoulder.y - .12)));
       // A raised arm draws the inner layer forward near the shoulder.
       const shoulderRoom = .026 * MathUtils.smoothstep(p.y, shoulder.y - .28, shoulder.y - .16);
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
