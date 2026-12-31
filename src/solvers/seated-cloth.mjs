@@ -12,8 +12,9 @@ import { checkObjectOptions } from './object-options.mjs';
 import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
 import { DEG, clamp, finite, positive } from './vectors.mjs';
 
-// Seconds from the seat to the pose, and in which the cloth comes to rest there.
-const ON = 1, REST = .6, ease = u => u * u * (3 - 2 * u);
+// Seconds from the seat to the pose, and in which the cloth comes to rest there. A seat
+// is at least so thick, in metres.
+const ON = 1, REST = .6, THIN = .05, ease = u => u * u * (3 - 2 * u);
 // A knee or a hand that goes further than this on the way is lifted by up to so many
 // degrees, so that a leg gets over the other one and a hand over the lap.
 const LIFTS = [['thigh_', 'calf_', .25, 16], ['lowerarm_', 'hand_', .2, 24]];
@@ -87,9 +88,9 @@ function* making(human, options = {}) {
   checkObjectOptions(options, ['pose', 'motion', 'seat', 'floorY']);
   adultsOnly(human, 'Cloth on a chair');
   const { pose, motion, seat: spot = {}, floorY = 0 } = options, { skeleton } = human;
-  checkObjectOptions(spot, ['height', 'wide', 'deep', 'ahead', 'x', 'z', 'yaw']);
-  const { height = .45, wide = .46, deep = .44, ahead = .06, yaw = pose?.root?.yaw ?? 0 } = spot;
-  for (const [name, value] of Object.entries({ height, wide, deep })) positive(value, 'seat.' + name);
+  checkObjectOptions(spot, ['height', 'wide', 'deep', 'thick', 'ahead', 'x', 'z', 'yaw']);
+  const { height = .45, wide = .46, deep = .44, thick = height, ahead = .06, yaw = pose?.root?.yaw ?? 0 } = spot;
+  for (const [name, value] of Object.entries({ height, wide, deep, thick })) positive(value, 'seat.' + name);
   for (const [name, value] of Object.entries({ ahead, yaw, floorY })) finite(value, name);
   if (pose && motion) throw new TypeError('Expected a pose or a motion, not both');
   if (motion) {
@@ -107,7 +108,7 @@ function* making(human, options = {}) {
       way = { hips: hipsOf(human), duration: motion.duration, pose: motion.sample, fallen() {} };
     } else way = sitDown(human, { pose, height, yaw, floorY });
     const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
-    const { duration } = way, box = { x, z, wide, deep, top: floorY + height, yaw: yaw * DEG }, cloth = createFloorCloth(human, floorY, box);
+    const { duration } = way, box = { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG }, cloth = createFloorCloth(human, floorY, box);
     // The nets go through a movement from standing on. One that ends there comes last.
     yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
     way.fallen();
@@ -127,7 +128,7 @@ function* making(human, options = {}) {
       human.root.updateMatrixWorld(true);
       return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat };
     }
-    return { duration, sat: way.sat, seat: { x, z, wide, deep, height, yaw }, sample, pose: () => sample(up ? 0 : duration),
+    return { duration, sat: way.sat, seat: { x, z, wide, deep, height, thick, yaw }, sample, pose: () => sample(up ? 0 : duration),
       dispose() {
         if (disposed) return;
         disposed = true;

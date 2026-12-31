@@ -30,7 +30,8 @@ test('a box says how to get out of it, round at its edges, and holds up what lie
   assert.ok(!x && y > .6 && z > .6, 'aslant at an edge');
   assert.ok(box.ground(1, 2, 0) === .5 && box.ground(1, 3, 0) === 0);
   assert.ok(box.under(1, .5, 2) === 1 && box.under(1, .7, 2) === 0 && box.under(1, .5, 2.3) === 0);
-});
+  // Feet and cloth go in under a chair.
+  const chair = seatBox({ x: 1, z: 2, wide: .4, deep: .6, top: .5, thick: .06 });
   assert.equal(chair.against(1, .4, 2, .01), null, 'below it');
   assert.ok(chair.against(1, .445, 2, .01).y === -1 && chair.against(1, .49, 2, .01).y === 1);
   assert.ok(chair.ground(1, 2, 0, .3) === 0 && box.ground(1, 2, 0, .3) === .5);

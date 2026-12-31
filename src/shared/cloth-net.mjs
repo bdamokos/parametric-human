@@ -46,14 +46,14 @@ function netWork() {
   const wrap = i => (i % AROUND + AROUND) % AROUND;
 
   // A seat is a box: { x, z } its middle, `wide` and `deep` its size, `top` its height
-  // and `yaw` where its front faces. Its edges are round by this radius, in metres.
+  // and `yaw` where its front faces. It goes down to the floor or is `thick`, with room below. Its edges are round by this radius, in metres.
   const EDGE = .02, SAT = .05;
-  function seatBox({ x = 0, z = 0, wide, deep, top, yaw = 0 }) {
-    const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
+  function seatBox({ x = 0, z = 0, wide, deep, top, thick = Infinity, yaw = 0 }) {
+    const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, B = top - thick + EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
     return {
       // The way out for a point that is in the box or nearer to it than `room`.
       against(X, Y, Z, room) {
-        const a = X - x, b = Z - z, u = c * a - s * b, v = s * a + c * b, du = abs(u) - W, dv = abs(v) - D, dy = Y - T, far = EDGE + room;
+        const a = X - x, b = Z - z, u = c * a - s * b, v = s * a + c * b, du = abs(u) - W, dv = abs(v) - D, dy = max(Y - T, B - Y), far = EDGE + room;
         if (du >= far || dv >= far || dy >= far) return null;
         let nu = max(0, du), nv = max(0, dv), ny = max(0, dy);
         const l = sqrt(nu * nu + nv * nv + ny * ny);
@@ -64,14 +64,14 @@ function netWork() {
           const most = max(du, dv, dy);
           out.depth = far - most; nu = +(du === most); nv = +(dv === most && !nu); ny = +!(nu || nv);
         }
-        nu *= u < 0 ? -1 : 1; nv *= v < 0 ? -1 : 1;
+        nu *= u < 0 ? -1 : 1; nv *= v < 0 ? -1 : 1; ny *= B - Y > Y - T ? -1 : 1;
         out.x = c * nu + s * nv; out.y = ny; out.z = c * nv - s * nu;
         return out;
       },
       // How high the ground is under a place: the seat, going over to the floor beside it.
-      ground(X, Z, floorY) { const a = X - x, b = Z - z; return floorY + (top - floorY) * ease(min(wide / 2 - abs(c * a - s * b), deep / 2 - abs(s * a + c * b)), -.06, .06); },
+      ground(X, Z, floorY, Y = top) { const a = X - x, b = Z - z; return Y < top - thick ? floorY : floorY + (top - floorY) * ease(min(wide / 2 - abs(c * a - s * b), deep / 2 - abs(s * a + c * b)), -.06, .06); },
       // How far a point lies on it, from 0 to 1.
-under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) * ease(Y - top + SAT, 0, .02) * ease(wide / 2 - abs(c * a - s * b), -.01, .01) * ease(deep / 2 - abs(s * a + c * b), -.01, .01); },
+      under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) * ease(Y - top + SAT, 0, .02) * ease(wide / 2 - abs(c * a - s * b), -.01, .01) * ease(deep / 2 - abs(s * a + c * b), -.01, .01); },
     };
   }
 
@@ -640,7 +640,7 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
         const { here } = body.rods[0], x = here[0] + here[3] * here[4] / 2, z = here[2] + here[3] * here[6] / 2, low = 1 - ease((here[1] + here[3] * here[5] / 2 - (body.seat?.ground(x, z, floorY) ?? floorY)) / tall, .2, .34);
         if (!low) return;
         for (let n = sewn; n < count; n++) {
-          const k = 3 * n, dx = p[k] - x, dz = p[k + 2] - z, far = SPREAD * low * floor(n / AROUND) / rows * dt * dt * (body.seat ? 1 - ease(p[k + 1] - body.seat.ground(p[k], p[k + 2], floorY), .02, .08) : 1) / (Math.hypot(dx, dz) + 1e-6);
+          const k = 3 * n, dx = p[k] - x, dz = p[k + 2] - z, far = SPREAD * low * floor(n / AROUND) / rows * dt * dt * (body.seat ? 1 - ease(p[k + 1] - body.seat.ground(p[k], p[k + 2], floorY, p[k + 1]), .02, .08) : 1) / (Math.hypot(dx, dz) + 1e-6);
           p[k] += far * dx; p[k + 2] += far * dz;
         }
       }

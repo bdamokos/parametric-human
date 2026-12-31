@@ -42,7 +42,7 @@ seated.sample(1.2);            // or on the way down to it, 0 to seated.duration
 seated.dispose();
 ```
 
-- `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
+- `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. It goes down to the floor. Where feet go in under a chair, say how `thick` its seat is, such as .05: then the cloth goes in there with them. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
 - `pose` is an entry for `setPose` with the figure on that seat. Without one the figure just sits down.
 - `motion: { duration, sample, ends }` takes a movement of your own instead. It begins on both feet and ends `'seated'`, or the other way round with `ends: 'standing'`. `sample(seconds)` poses the figure.
 - `prepareSeatedCloth` lets a worker do the long part, so that a page keeps drawing. It takes `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. The figure goes through its poses meanwhile, so leave it alone and out of sight until it is done. `createSeatedCloth` does all of it at once. Both need some seconds, most for a skirt under a coat.
