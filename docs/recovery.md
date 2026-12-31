@@ -39,6 +39,8 @@ Other options of `planBalanceRecovery`:
 
 The route counts as well. With a lower `balance` of its `walker` the legs answer later and the steps are shorter. What it is `carrying` makes the body heavier and higher and slower to turn. An arm that its `armSwing` leaves out holds something, and doesn't let go of it to reach or to flail.
 
+The `route` can also be a plan of [`planCarrying`](carrying.md). A hand with a case keeps hold of it and stays down, and `evaluateBalanceRecovery` returns the `things`, the `box` and the `straps` as `evaluateCarrying` does, so the case goes along.
+
 Trips, slips and pushes are for adults: a figure of a minor raises an error. Anybody can wait.
 
 Somebody who waits comes to stand less than a stride after `at`. The plan tells when and where:
@@ -95,7 +97,7 @@ function drawFall(seconds) { // the walk, the shove and the fall
 - `plan.from`, `plan.rest` and `plan.duration`: the seconds at which the body starts to go down, at which it has landed, and at which nothing moves any more.
 - `plan.touches`: what comes to the floor or against a wall, in order, for sounds and dust: `{ part, side, at, speed }`, with the `part` as `'hand'`, `'fore'`, `'shin'`, `'thigh'`, `'pelvis'`, `'chest'` or `'head'`, for example, and its speed in m/s.
 
-`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. What the hands carried is yours to drop. From the end of a fall [`planGetUp`](get-up.md) brings the person back to a stand.
+`sampleFall(plan, t)` tells without a pose whether the person `falls` or `lies`, and the `alarm` for the face, from the steps before the fall on. The floor is that of the route, slopes and stairs too, and the body stops at the `obstacles` of the recovery and comes to lie against them. What the hands carried is yours to drop. From the end of a fall [`planGetUp`](get-up.md) brings the person back to a stand.
 
 ## The plan
 

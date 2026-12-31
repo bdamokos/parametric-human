@@ -8,7 +8,7 @@ import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, RU
 import { clamp, sign, smooth } from './footstep-plan.mjs';
 import { floorGravity, resolveGravity } from './gravity.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
-import { evaluateBalanceRecovery } from './recovery.mjs';
+import { evaluateBalanceRecovery, sampleBalanceRecovery } from './recovery.mjs';
 import { lost } from './recovery-plan.mjs';
 import { add, createBodies, cross, dot, inverse, length, times, turn } from './rigid-bodies.mjs';
 
@@ -155,9 +155,9 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
     }
   }
 }
-/** Where the fall is at time t, without a pose: `alarm`, 1 until the body lies, and `lies`, whether it does. */
+/** Where the fall is at time t, without a pose: `alarm`, that of the steps before it and then 1 until the body lies, and `lies`, whether it does. */
 export function sampleFall(plan, t) {
-  return { time: clamp(t, 0, plan.duration), falls: t > plan.from, lies: t >= plan.rest, alarm: t < plan.from ? undefined : 1 - .6 * smooth((t - plan.rest) / 1.5) };
+  return { time: clamp(t, 0, plan.duration), falls: t > plan.from, lies: t >= plan.rest, alarm: t < plan.from ? sampleBalanceRecovery(plan.until, t).alarm : 1 - .6 * smooth((t - plan.rest) / 1.5) };
 }
 
 /** Poses the skeleton at time t: the walk, the steps that don't save it, the fall, and how it lies from then on. */
