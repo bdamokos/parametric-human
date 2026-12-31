@@ -180,8 +180,9 @@ export function registerMotion(figure, clothes) {
   // stays as it was cut until it is shown. What hangs from the trunk and the
   // legs comes first, with the contact between the layers. The sleeves follow
   // once the arms have come to rest on it.
-  // Last, a sleeve gives way under the other hand.
   // Flaps, bands and zips take on the broad shape of what the folds have left.
+  // Then an open front closes as far as a hand has it, and last a sleeve gives way
+  // under the other hand.
   const joints = paletteOf(figure), stays = stiffening.figureStays?.(figure, layers.cut, { read() { joints.read(); return joints.bones; }, blend: blendInto });
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
   const drape = (level, arms) => finish(draping(level, arms));
@@ -213,6 +214,7 @@ export function registerMotion(figure, clothes) {
       yield;
     }
     stays?.hang(level);
+    for (const hook of clothes) hook.closing?.hang(level);
     held.hang(level);
     trunk.note();
     arms.note();
@@ -224,6 +226,7 @@ export function registerMotion(figure, clothes) {
     if (own) own.still = false;
     for (const level of sleeved) {
       held.release(level);
+      for (const hook of clothes) hook.closing?.release(level);
       stays?.release(level);
       for (const hook of clothes) hook.sleeves?.release(level);
     }

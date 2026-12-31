@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Line3, Matrix4, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { drapes } from '../src/shared/cloth.mjs';
 import { bags } from '../src/shared/worn-handles.mjs';
 import { enableWardrobeStyling } from '../src/wardrobe/styling.mjs';
 import { closingFront } from '../src/solvers/front-cloth.mjs';
@@ -163,6 +164,10 @@ test('a jacket closes from the hem up, and hangs open again as before', { skip }
   assert.ok(shut.some((array, k) => farthest(array, open[k]) > .02), 'the cloth has not moved');
   human.setPose({});
   stays('in the next pose');
+  drapes.get(human.skeleton).lay();
+  stays('while the figure sits down, which lays the clothes without a pose');
+  human.updateControls({});
+  stays('with a control');
   const undo = planHabit(human, { habit: 'jacket_open' }), push = planHabit(human, { habit: 'glasses_push' });
   stays('while other habits are planned');
   push.show(0);
