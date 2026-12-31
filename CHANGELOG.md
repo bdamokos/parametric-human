@@ -5,6 +5,7 @@
 Bodies and faces:
 
 - Adults round their lips into a hole for "oo", "o" and "w", their shut lids and the crease above follow one curve, and the fold of a laugh fades out round the mouth.
+- A shoulder [keeps its flesh](docs/shoulder.md) when the arm of an adult rises overhead: a round cap, no hollow, and sleeves that follow. Recipes and poses need no change.
 - Nostrils lead up into the nose on both sides of a thin septum, and a septum ring goes through it.
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
 - The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it. Heels, toes and knees bend without a notch.
