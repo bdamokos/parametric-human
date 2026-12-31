@@ -37,6 +37,11 @@ export function clothBehind(mesh, { width = .8, height = .8, cell = .025 } = {})
           if (d > map[j * cols + i]) map[j * cols + i] = d;
         }
       }
+      // Beside its edge the cloth slants off, so that a little step aside is no fall.
+      for (let j = 0; j < rows; j++) for (const by of [1, -1]) for (let n = 1; n < cols; n++) {
+        const i = j * cols + (by > 0 ? n : cols - 1 - n);
+        map[i] = max(map[i], map[i - by] - 1.2 * cell);
+      }
     },
     // Out of the garment in that direction, `margin` clear of it.
     clear(P, k, margin) {
