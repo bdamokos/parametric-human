@@ -20,7 +20,7 @@ const HZ = 60, v = (x, y, z) => new Vector3(x, y, z);
 // from them people step aside, clear of the back of the wheel, and the chest comes round.
 // Where it turns towards them the near grip comes at the belly and the far one goes ahead:
 // they step back and aside, both fists roll forward and the far elbow goes up.
-const FOLLOW = { chest: .7, room: .3, back: .12, aside: .11, far: 1.5, fists: [1.1, .1] };
+const FOLLOW = { chest: .8, room: .25, back: .14, aside: .11, far: 1.5, fists: [1.4, .1] };
 // The part of an angle above zero, without a corner.
 const over = a => (a + Math.hypot(a, .06) - .06) / 2;
 
