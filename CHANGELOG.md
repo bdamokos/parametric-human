@@ -10,6 +10,7 @@ Everyday life:
 - [Ride a bicycle](docs/activities.md#ride-through-a-bend-and-stop) out of the saddle, through a bend with the arm out before it, and to a stop with one foot down, and set off again (`planBikeRide`). The handlebar and front wheel of `createBicycle` turn.
 - A [calf stretch](docs/terrain-athletic.md), free or at a wall (`createStretch` with `kind: 'calf'`). The hand of a quad stretch closes round the ankle and that of a hamstring stretch over the toes, over any trousers and shoes.
 - A hand on the belly of somebody who [lies on the back](docs/lying.md) rests on the clothes, and its fingers do not sink into them.
+- The straps of a backpack go round the arms, not through them, while somebody [puts it on](docs/habits.md).
 
 Walking and movement:
 
