@@ -116,16 +116,14 @@ test('clothes without a pocket in reach say so', { skip: !folder }, async () => 
   assert.throws(() => hands.set({ right: { depth: 1.2 } }), /depth from 0 to 1/);
 });
 
-// The seeds are those that put a hand through the closed cloth into the trousers.
-test('no hand goes through closed workwear into a pocket beneath it', { skip: !folder }, async () => {
+// The seeds are those that put a hand through the cloth into the trousers.
+test('no hand goes through workwear into a pocket beneath it', { skip: !folder }, async () => {
   registerWorkwear(library);
   const shirt = ['oxford_shirt', 'chinos'];
-  for (const [family, id, wardrobe, accessories] of [['male', 'lab_coat', [...shirt, 'lab_coat']], ['female', 'bib_apron', shirt, ['bib_apron']], ['male', 'waist_apron', ['hoodie', 'jeans'], ['waist_apron']]]) {
+  for (const [family, id, wardrobe, accessories] of [['male', 'lab_coat', [...shirt, 'lab_coat']], ['female', 'lab_coat', [...shirt, { id: 'lab_coat', closed: false }]], ['female', 'bib_apron', shirt, ['bib_apron']], ['male', 'waist_apron', ['hoodie', 'jeans'], ['waist_apron']]]) {
     const human = await dress(family, wardrobe, 'crowd', accessories);
-    for (const seed of [0, 3, 4, 6]) assert.ok(planStanding(human, { seed }).ways.every(way => way?.use !== 'pocket'), `${id}, seed ${seed}`);
-    assert.throws(() => planStanding(human, { uses: ['pocket'] }), new RegExp(`closed ${id} covers the pocket`));
-    assert.throws(() => createPocketHands(human).set({ left: 'front' }), new RegExp(`closed ${id} covers the pocket for the left hand`));
+    for (const seed of [0, 3, 4, 6]) assert.ok(planStanding(human, { seed }).ways.every(way => way?.use !== 'pocket'), `${family}, ${id}, seed ${seed}`);
+    assert.throws(() => planStanding(human, { uses: ['pocket'] }), new RegExp(`The ${id} covers the pocket`));
+    assert.throws(() => createPocketHands(human).set({ left: 'front' }), new RegExp(`The ${id} covers the pocket for the left hand`));
   }
-  const open = await dress('female', [...shirt, { id: 'lab_coat', closed: false }], 'crowd');
-  assert.equal(planStanding(open, { uses: ['pocket'] }).ways[1].use, 'pocket', 'an open coat leaves the way free');
 });

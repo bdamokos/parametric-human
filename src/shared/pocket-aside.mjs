@@ -25,9 +25,9 @@ export function hangOver(figure, cover) {
 
 export const hangingOf = figure => hung.get(figure) ?? [];
 
-// Workwear that is closed in front, by its id: a buttoned lab coat or an apron. It
-// goes over all other clothes, and a hand gets into none of their pockets. Returns
-// what takes it off again.
+// Workwear that lies over the pockets of all other clothes, by its id: an apron or a
+// lab coat, which does not make way for an arm even when it is open. A hand gets into
+// none of those pockets. Returns what takes it off again.
 export function closeOver(figure, id) {
   if (!closed.has(figure)) closed.set(figure, new Set());
   closed.get(figure).add(id);
@@ -36,7 +36,7 @@ export function closeOver(figure, id) {
 
 export function noPocket(figure, side) {
   const [id] = closed.get(figure) ?? [], beneath = id && pocketsOf(figure).some(p => p.side === side[0] || p.side === 'both');
-  return new RangeError(beneath ? `The closed ${id} covers the pocket for the ${side} hand` : `These clothes have no pocket for the ${side} hand`);
+  return new RangeError(beneath ? `The ${id} covers the pocket for the ${side} hand` : `These clothes have no pocket for the ${side} hand`);
 }
 
 const lowest = pocket => min(...pocket.mouth.map(p => p[1])), middle = ({ mouth }) => mouth[mouth.length >> 1][1];
