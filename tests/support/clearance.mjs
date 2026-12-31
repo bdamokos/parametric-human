@@ -67,7 +67,9 @@ export function crossingTest(meshesA, includeA, within) {
             if (meshA === meshB && (indices.some(i => ids.includes(i)) ||
                 b.some(p => a.some(q => p.equals(q))))) continue;
             if (!apart(a, b) && !apart(b, a) && (crosses(a, b) || crosses(b, a))) {
-              hit = { meshA, meshB, point: point.clone() };
+              // A failed assertion prints every field that it can list, as deep as it goes. With
+              // whole meshes among them it takes all memory and ends without a word.
+              hit = Object.defineProperties({ point: point.clone(), of: [meshA, meshB].map(mesh => mesh.material.name) }, { meshA: { value: meshA }, meshB: { value: meshB } });
               return true;
             }
           }
