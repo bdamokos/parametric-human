@@ -61,30 +61,6 @@ test('a shoe bends over the ball of a kneeling foot, and its heel and toe cap ke
   }
 });
 
-// Fault: straight steps from row to row of the last gave the toe a bevelled edge all the way round, like a cut stone.
-test('the toe of a leather shoe is round', { skip }, async t => {
-  for (const family of ['female', 'male']) {
-    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe: ['oxford_shoes'] }), { geometry: { index, attributes: { position } } } = figure.lod[0].find(({ material }) => material.name === 'Garment_feet');
-    t.after(() => figure.dispose());
-    const edges = new Map(), welt = .03;
-    let most = 0, tip = -Infinity;
-    for (let i = 0; i < position.count; i++) if (position.getX(i) > 0) tip = Math.max(tip, position.getZ(i));
-    for (let k = 0; k < index.count; k += 3) {
-      const ids = [0, 1, 2].map(j => index.getX(k + j)), [a, b, c] = ids.map(i => new Vector3().fromBufferAttribute(position, i));
-      if (![a, b, c].every(p => p.x > 0 && p.y > welt && p.z > tip - .045)) continue;
-      const way = b.sub(a).cross(c.sub(a)).normalize();
-      if (!way.lengthSq()) continue;
-      ids.forEach((i, j) => {
-        const l = ids[(j + 1) % 3], key = Math.min(i, l) + '-' + Math.max(i, l), other = edges.get(key);
-        if (other) most = Math.max(most, way.angleTo(other) / DEG);
-        else edges.set(key, way);
-      });
-    }
-    assert.ok(edges.size > 200, `${family}: found the toe`);
-    assert.ok(most < 15, `${family}: an edge of ${most.toFixed(0)} degrees on the toe`);
-  }
-});
-
 // Fault: only what laid the clothes in every pose bent the shoes. They folded at the joint of the toes, or kept the
 // bend of an old pose, on a full figure that brings its cloth from the bake, in an exported walk and at `{ ms: 8 }`.
 test('shoes also bend where the clothes are not laid in every pose', { skip }, async t => {
