@@ -383,7 +383,9 @@ export function elbowFit({ mesh, data }, drapes, level, room) {
 // whole roll just above the elbow, so that the cloth has no step there.
 export function limbWeights({ bones }, { position, skinIndex: { array: joints }, skinWeight: { array: weights } }, lines) {
   const at = new Map(bones.map((b, i) => [b.name, i]));
-  const to = bones.map(({ name }) => {
+  const to = bones.map(({ name }, i) => {
+    // A cuff goes only half as far with the wrist as the skin in it, or its edge would slant.
+    if (name.startsWith('hand_half_')) return [at.get('lowerarm_twist_00_' + name.at(-1)), i];
     const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold|twist_0\d)_([lr])$/.exec(name) ?? [];
     if (!limb || /^upperarm_(half|twist)/.test(name)) return null;
     const fore = at.get('lowerarm_twist_00_' + side);
