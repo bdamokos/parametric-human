@@ -1,7 +1,7 @@
 // What brows and lids do while somebody talks. Brows rise with the words that carry
 // a phrase, brows and lids sit a little differently in every phrase, and most blinks
 // fall where a phrase ends. Seconds; sources: docs/speech.md.
-import { blink } from './blink.mjs';
+import { BLINK, blink } from './blink.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 
 const { abs, max, min, sqrt } = Math;
@@ -109,7 +109,7 @@ export function sampleFace({ raises: { from, size }, stance, blinks }, spread, t
     const age = t - from[i];
     lift = max(lift, size[i] * ease(age / RISE.up) * (1 - ease((age - RISE.up - RISE.hold) / RISE.down)));
   }
-  for (let i = since(blinks, t, .4); blinks[i] < t; i++) shut = max(shut, blink(t - blinks[i]));
+  for (let i = since(blinks, t, BLINK); blinks[i] < t; i++) shut = max(shut, blink(t - blinks[i]));
   lift = min(1, lift + up * (1 - .5 * lift));
   return { expr_brow_raise: lift, expr_inner_brow_raise: INNER * lift, expr_upper_lid_raise: WIDE * lift * (1 - shut), expr_lid_tighten: min(1, SQUEEZE * spread + narrow * (1 - lift)), blink: shut };
 }

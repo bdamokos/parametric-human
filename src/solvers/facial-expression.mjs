@@ -155,7 +155,7 @@ function pose(rise, actions, pitch, yaw, tilt, nod, blink, bias = 0) {
 // alike for a plain raise: the arch alone looks angry.
 const scores = {
   neutral: pose(.55, {}, 0, 0, 0, 0, 1),
-  contentment: pose(2.1, { smile_duchenne: .34, lid_tighten: .06, inner_brow_raise: .06, brow_raise: .06, lip_press: .05 },
+  contentment: pose(1.5, { smile_duchenne: .34, lid_tighten: .06, inner_brow_raise: .06, brow_raise: .06, lip_press: .05 },
     -2, 1, 2, -1, .84),
   warm_affection: pose(1.35, { smile_duchenne: .95, smile_social_l: .1, smile_social_r: .03, lip_part: .1 }, 1, -2, 5, 2, 1.15),
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,

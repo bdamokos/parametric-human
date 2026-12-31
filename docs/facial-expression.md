@@ -53,7 +53,7 @@ For interactive playback, create `const actor = createFacialExpressionEngine('co
 | `pixelHeight` | Projected face height in pixels (default 480). The sample argument overrides it. Fine actions fade first, with zero weights at 24 px and full detail at 350 px |
 | `seed` | Number or string, default 0. An explicit seed argument takes precedence |
 
-The [22 named scores](../src/solvers/facial-expression.mjs) have distinct timing. Shock peaks at 0.15 s and a yawn lasts 4.5 s. A mask runs once through a pause, an asymmetric reaction, an optional polite smile, gaze aversion, release and reset. The underlying score continues.
+The [22 named scores](../src/solvers/facial-expression.mjs) have distinct timing. Smiles arrive as slowly as [Guo and others (2018)](https://doi.org/10.3389/fpsyg.2018.00202) measured, about 1 s when felt and 0.6 s when posed, with wide differences between people: contentment takes 1.5 s and warm affection 1.35 s. Shock peaks at 0.15 s and a yawn lasts 4.5 s. A mask runs once through a pause, an asymmetric reaction, an optional polite smile, gaze aversion, release and reset. The underlying score continues.
 
 Exasperation fills the cheeks with air and lets it go with a sigh. Holding back tears rolls the lips inwards.
 

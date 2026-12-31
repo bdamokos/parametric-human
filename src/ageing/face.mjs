@@ -85,6 +85,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
   // The cheek behind the smile fold flattens out round the corner of the mouth, the fold below the corner ends on the jaw.
   const size = (smile.find(p => p[1] < mouthY - 3) ?? smile.at(-1))[2], long = corner.at(-1)[2];
   const { hollow, sag, clock, hood, bags, wasted, slack } = a;
+  const inBy = [[9, a.lowerRed], [6.5, a.upperRed]].map(([far, share]) => far * share / (1 - .9 * share)), turnedIn = upper => inBy[0] + upper * (inBy[1] - inBy[0]);
   // The lining of the cheeks stays on the teeth.
   return { lining: mm => 1 - smoothstep(mm, 0, 10), move(px, py, pz, out) {
     const side = sign(px) || 1, w = abs(px) / mm, y = (py - eye.y) / mm, z = (pz - eye.z) / mm;
@@ -144,8 +145,9 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     const t = (y - mouthY) / red, inside = t < 1 ? t : max(0, 1 - (t - 1) / 1.1);
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += .9 * red * share * inside * k;
-    // Only the front of the lips, not what lies on the teeth or the folds above and below.
-    dz += (upper ? 6.5 : 9) * share / (1 - .9 * share) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
+    // Only the front of the lips, not what lies on the teeth or the folds above and below. From one lip
+    // to the other the amount changes gradually, or a point on the line between them faces the wrong way.
+    dz += turnedIn(smoothstep(y - mouthY, -1, 1)) * bell(t - .75, .7) * (1 - smoothstep(t, 1, 1.75)) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
