@@ -2,7 +2,6 @@
 // weights, the way worn things ride on their joint, and optionally how the
 // clothes settle.
 import { Quaternion, Vector3 } from 'three';
-import { motionStates } from '../shared/cloth.mjs';
 import { wornAs } from '../shared/worn.mjs';
 import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './rig.mjs';
 
@@ -51,7 +50,6 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 24 } = {}) {
       offsets[i].push(world[part.joint].clone().invert().multiply(mesh.matrixWorld).multiply(seats[i].clone().invert()));
     }
     if (cloth) {
-      motionStates.get(human)?.tread();
       settled.push(settle(rig, origin));
     }
   }
