@@ -72,15 +72,15 @@ export class Tube {
   // its end, about a point `pivot` in front of the line (behind it for a
   // negative angle). The last stretch only has a length.
   // The dome leans to the joint `towards`, so that its columns meet in the neck and
-  // not on the back of somebody who bends forward.
+  // not on the back of somebody who bends forward. It stays upright on somebody upright.
   constructor({ origin, up, front, bends, dome = .17, above = .27, towards }) {
     this.origin = origin;
     this.up = up;
     this.front = front;
     this.left = up.clone().cross(front);
     if (towards) {
-      const d = towards.clone().sub(origin), x = d.dot(this.left), z = d.dot(front), across = hypot(x, z);
-      this.lean = across > .002 && { angle: min(.7, atan2(across, d.dot(up))), x: x / across, z: z / across };
+      const d = towards.clone().sub(origin), x = d.dot(this.left), z = d.dot(front), across = hypot(x, z), angle = min(.7, atan2(across, d.dot(up)));
+      this.lean = angle > .06 && { angle: angle * smooth(angle, .06, .2), x: x / across, z: z / across };
     }
     this.dome = dome;
     this.top = ceil(above / step);
