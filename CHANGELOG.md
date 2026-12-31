@@ -53,12 +53,13 @@ Clothes and accessories:
 - The elastic edges of stockings and leggings run straight across the leg, all round, also on a low seat, in a squat and on one knee.
 - A tunic keeps loose trousers in at the hip that crossed legs raise.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
+- With `createMuscleTissue` on, an arm can go up in a shirt or a jacket without an error, and the cloth folds at the shoulder as it does without the solver.
 - A jacket that was done up stays so in the next poses and habits and when its wearer sits down, where it sprang open again. Planning the same jacket twice gives the same movement.
 - The shoulders of a safety vest stay off the ears when the arms go up, its back stays whole, and its armholes keep a round edge when the arms are folded.
 - A knit scarf lies on a coat in full rolls, as close as on other clothes, and stays clear of a jacket when the arms go up. The collar of a lab coat lies lower on top of the shoulders and round the nape without a kink, and its sleeves stay joined to its body when the arms go up.
 - The tails of an open coat part at the vent on somebody who sits or kneels on the floor, and fall flat instead of standing up in points.
 - The strap of a badge lies hidden under the collar of a lab coat, a ribbon collar lies on the neck instead of standing off it, and the strap of a backpack hangs straight at the hand that holds it.
-- A bag at the hip, large or small, hangs behind it during a walk, clear of the swinging hands, and goes there and back without a jump.
+- A messenger bag or a document bag hangs behind the hip during a walk, clear of the swinging hands, and a crossbody bag hangs in front without a jump.
 - The ends of a scarf swing on the full figure that takes the place of a double in a [crowd](docs/crowd.md#walk-up-to-somebody).
 - Under an open coat the shirt reaches up to the edges of the fronts when seen from the side. A dark strip of lining showed there.
 - The hem of a top stays beneath a pregnant belly in a crouch or a kneel. Before, it came out through the front, inside out.
@@ -84,6 +85,8 @@ Changes to existing calls:
 - A hand that [touches the body](docs/touch.md) takes 0.96 s to `leave` unless told otherwise, 0.06 s longer than before.
 - `planBoxLift` with the same arguments walks and leans differently: the weight of the box now changes the walk, as in `planCarrying`.
 - `planFootsteps` for a figure in high heels, such as pumps, is 6 to 7 % slower by default. `heels: 0` keeps the old pace.
+- `thumb` angles of your own in `solveHandshape` put the tip of the thumb about 7 mm from where it was, unless `contacts` say what it touches: the thumb now turns in a [saddle joint](docs/hands.md#the-saddle-joint).
+- `planBalanceRecovery` takes other steps for the same events than in 0.3.4.
 
 ## 0.3.4 (31 December 2026)
 

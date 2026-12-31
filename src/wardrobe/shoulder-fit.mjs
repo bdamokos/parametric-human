@@ -150,8 +150,12 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   solveArmClearance(skeleton, { left: 0, right: 0 });
   for (const { attributes } of [cut, ...levels.flat().map(mesh => mesh.geometry)]) yield* ease(attributes, skeleton.bones);
   // Patches are cut out when an arm is first raised. Measure the pattern
-  // now, before any pose has moved it.
-  const cuts = new Map(levels.flat().map(({ geometry: g }) => [g, { cut: g.attributes.position.array.slice(), lit: g.attributes.normal.array.slice() }]));
+  // now, before any pose has moved it. Later a solver may show a pressed copy on
+  // the mesh, so what is cut and folded here is always the cloth's own.
+  const cuts = new Map(levels.flat().map(mesh => {
+    const { geometry } = mesh, { position, normal } = geometry.attributes;
+    return [mesh, { cloth: Object.create(mesh, { geometry: { value: geometry } }), cut: position.array.slice(), lit: normal.array.slice() }];
+  }));
   const poses = ['l', 'r'].map(side => shoulderPose(figure, side));
   const some = name => skeleton.bones.map(bone => name.test(bone.name)), whole = some(/^(upperarm|lowerarm|hand)/), tips = some(/^(hand|head)/);
   const share = ({ skinIndex, skinWeight }, i, joints) => {
@@ -230,8 +234,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     // Lapels, collars and pockets need room of their own under the arm. Both
     // levels share the sheet, so it reads them off the simpler one.
     const high = new Float64Array(hold.length);
-    for (const { geometry } of levels.at(-1)) {
-      const { cut: C } = cuts.get(geometry), seen = new Vector3();
+    for (const mesh of levels.at(-1)) {
+      const { cut: C } = cuts.get(mesh), seen = new Vector3();
       for (let i = 0; 3 * i < C.length; i++) {
         if (side * C[3 * i] < 0 || C[3 * i + 1] < belt + .08) continue;
         const over = under(C, i, .04);
@@ -260,8 +264,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   // its flap and button. Pieces over the same stitch make one patch.
   function patched(under, joint, side) {
     const box = new Box3(), size = new Vector3(), p = new Vector3(), lists = [];
-    for (const { geometry } of levels.at(-1).slice(1)) {
-      const { cut: C } = cuts.get(geometry), first = new Map(), weld = Uint32Array.from({ length: C.length / 3 }, (_, i) => {
+    for (const mesh of levels.at(-1).slice(1)) {
+      const { cloth: { geometry }, cut: C } = cuts.get(mesh), first = new Map(), weld = Uint32Array.from({ length: C.length / 3 }, (_, i) => {
         const key = p.fromArray(C, 3 * i).toArray().map(v => round(1e5 * v)).join();
         return first.get(key) ?? (first.set(key, i), i);
       });
@@ -315,10 +319,10 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
 
   // All meshes of a level tied to the net.
   function* tieAll(level, net, creases) {
-    const meshes = levels[level].map(({ geometry }) => ({ ...cuts.get(geometry), index: geometry.index.array }));
-    const parts = (yield* tieCrew.ask({ net, meshes })) ?? (yield* ties({ net, meshes })), [{ geometry: { attributes: shell } }] = levels[level];
+    const own = levels[level].map(mesh => cuts.get(mesh)), meshes = own.map(({ cloth, cut, lit }) => ({ cut, lit, index: cloth.geometry.index.array }));
+    const parts = (yield* tieCrew.ask({ net, meshes })) ?? (yield* ties({ net, meshes })), [{ cloth: { geometry: { attributes: shell } } }] = own;
     for (const [i, part] of parts.entries()) {
-      part.mesh = levels[level][i];
+      part.mesh = own[i].cloth;
       part.carry = skinned(part.mesh.geometry.attributes, part.ids);
       if (part.foot) part.foot.rest = skinned(shell, part.foot.stays);
       // Cloth near an armpit unfolds there. A collar and the edges down the front, whose own folds may cross, stay as sewn.
@@ -532,7 +536,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       hang(level, lift, raised) {
         wanted = level;
         parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) =>
-          part(mesh, ids, true, slips, points, long && mesh === levels[level][0] && source.joint));
+          part(mesh, ids, true, slips, points, long && mesh === cuts.get(levels[level][0]).cloth && source.joint));
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape(level), lift * weight]));
         const plain = source.frames(source.turn(at));
@@ -672,7 +676,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   const lower = [{}, {}];
   function sleeve(level, side) {
     const own = skeleton.bones.map(b => new RegExp(`^(lowerarm|hand)_.*${side}$`).test(b.name));
-    return lower[level][side] = levels[level].map(({ geometry: { attributes: { position, skinIndex: { array: joints }, skinWeight: { array: weights } } } }) => {
+    return lower[level][side] = levels[level].map(mesh => {
+      const { position, skinIndex: { array: joints }, skinWeight: { array: weights } } = cuts.get(mesh).cloth.geometry.attributes;
       const ids = [];
       for (let i = 0; i < position.count; i++) if ([0, 1, 2, 3].reduce((sum, j) => sum + (own[joints[4 * i + j]] ? weights[4 * i + j] : 0), 0) > .5) ids.push(i);
       return { position, joints, weights, ids };
