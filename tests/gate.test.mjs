@@ -4,6 +4,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { fitPerson } from 'parametric-human/population/bodies';
 import { createGateProps } from 'parametric-human/props/gate';
 import { evaluateLocomotionPose } from 'parametric-human/solvers';
 import { createGateTap } from 'parametric-human/solvers/gate';
@@ -80,4 +81,28 @@ for (const family of ['female', 'male']) test(family + ' taps on the way through
   const props = createGateProps({ mode: 'card', height: 1.3, lane: 1.2 });
   assert.throws(() => createGateTap(human, { props, hand: 'left' }), /cannot lay this card/);
   props.dispose();
+});
+
+// Arms of the broad that go through the cabinets, and readers that are too low for the tall.
+for (const [family, stature, bmi, mode, hand] of [['female', 1.55, 35, 'phone', 'left'], ['male', 1.98, 23, 'phone', 'right']]) test(`somebody of ${stature} m and ${bmi} kg/m² taps on the way through`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const base = await loadHuman(join(folder, family + '_base.glb')), { recipe } = fitPerson(base, { sex: family, dimensions: { stature, bmi } });
+  const human = assembleHuman(base, { ...recipe, wardrobe: clothes[family] }), helpers = createHelperDriver(human);
+  t.after(() => human.dispose());
+  const props = createGateProps({ mode, side: 'right', height: .95 }), motion = createGateTap(human, { props, hand }), { reach, touch, leave, pass } = motion.events;
+  t.after(() => motion.dispose());
+  for (const u of [0, .5, 1]) assert.ok(motion.sample(touch + u * (leave - touch)).contact, `the ${mode} leaves the reader`);
+  for (let time = reach; time < pass + .3; time += .12) {
+    motion.sample(time);
+    helpers();
+    human.root.updateMatrixWorld(true);
+    let deepest = 0, where;
+    drawn(human, motion.gate, (q, mesh) => {
+      for (const [low, high] of props.solids) {
+        const depth = Math.min(q.x - low[0], high[0] - q.x, q.y - low[1], high[1] - q.y, q.z - low[2], high[2] - q.z);
+        if (depth > deepest) { deepest = depth; where = mesh.material.name; }
+      }
+    });
+    assert.ok(deepest < .012, `${where} is ${(deepest * 1e3).toFixed(0)} mm inside a cabinet at ${time.toFixed(2)}`);
+  }
+  smooth(`${stature} m at a gate`, posing(human)(motion.sample), { from: Math.max(0, reach - .8), to: motion.duration, step: 1 / 20, ...touching, fastest: 6 });
 });

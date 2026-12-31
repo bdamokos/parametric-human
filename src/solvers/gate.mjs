@@ -1,7 +1,7 @@
 // A card, phone or watch held to the reader of a ticket gate on the way through.
 // The walk goes on underneath. The hand leaves its swing, rests on the reader
 // while the body passes, and falls back into the swing.
-import { CatmullRomCurve3, MathUtils, Quaternion, Vector3 } from 'three';
+import { CatmullRomCurve3, Line3, MathUtils, Quaternion, Vector3 } from 'three';
 
 import { isAdult } from '../shared/grown.mjs';
 import { createMotionComposer } from './composer.mjs';
@@ -35,15 +35,19 @@ function finite(value, name, least, most) {
 // +Y up along its face: how far the near end is lifted, where it points, which face.
 function presentations(mode) {
   const faces = mode === 'card' ? [0, 180] : mode === 'phone' ? [180] : [0];
-  const pitches = mode === 'watch' ? [0, 10, -10] : mode === 'phone' ? [8, 18, 30, 42, 55] : [6, 12, 20, 30, 42];
+  const pitches = mode === 'watch' ? [0, 10, -10] : mode === 'phone' ? [8, 18, 30, 42, 55, 68] : [6, 12, 20, 30, 42];
   // A wrist that cannot turn a watch right over lays its edge on the reader.
   const rolls = mode === 'watch' ? [0, 18, -18, 36, -36] : [0];
   return pitches.flatMap(pitch => rolls.flatMap(roll => [0, 15, -15, 30, -30, 45, -45, 65, -65, 85, -85].flatMap(heading => faces.map(face =>
     ({ pitch: Math.abs(pitch) + .5 * Math.abs(roll), turn: turn(Z, heading).multiply(turn(X, pitch)).multiply(turn(Y, face + roll)) })))));
 }
 
-// Trunk turned, bent and leaning in degrees and hips moved in metres, the least first.
-const EFFORTS = [{ turn: 5, bend: 5 }, { turn: 14, bend: 8, side: 2, shift: .02 }, { turn: 26, bend: 11, side: 5, shift: .045 }, { turn: 40, bend: 15, side: 9, shift: .08 }];
+// Trunk turned, bent and leaning in degrees and hips moved in metres, the least first. The
+// last two are for tall people, who bend down to a low reader and come nearer.
+const EFFORTS = [{ turn: 5, bend: 5 }, { turn: 14, bend: 8, side: 2, shift: .02 }, { turn: 26, bend: 11, side: 5, shift: .045 }, { turn: 40, bend: 15, side: 9, shift: .08 }, 
+  { turn: 4, bend: 17, side: 13, shift: .08, near: true }, { turn: 46, bend: 17, side: 13, shift: .08, near: true }];
+// An arm may brush a cabinet by this much, in metres, before it is held in front of the body.
+const BRUSH = .015;
 // Radians that the hand may turn on the reader while the body goes by.
 const SPINS = [0, .5, -.5, 1, -1];
 // What a wrist and a forearm feel of a position. They stop at about 70, 25 and 85 degrees.
@@ -53,6 +57,20 @@ const offOf = ({ positionError, orientationError }) => positionError + .1 * orie
 
 // How deep a point is inside a box, in metres.
 const inside = ([low, high], p, room) => Math.max(0, Math.min(...['x', 'y', 'z'].flatMap((axis, i) => [p[axis] - low[i] + room, high[i] - p[axis] + room])));
+
+// The upper arm, the forearm and the hand as rods as thick as what they wear.
+function limbOf(human, side) {
+  const s = side[0], { bones } = human, p = v(0, 0, 0), kinds = [/^upperarm_/, /^lowerarm_/, /^(hand|index|middle|ring|pinky)_/];
+  const rods = [['upperarm_', 'lowerarm_'], ['lowerarm_', 'hand_'], ['hand_', 'middle_03_']].map(([a, b]) => ({ a: bones[a + s], b: bones[b + s], far: [] }));
+  for (const mesh of human.lod[0]) if (mesh.visible && mesh.isSkinnedMesh) {
+    const { position, skinIndex } = mesh.geometry.attributes, kind = mesh.skeleton.bones.map(({ name }) => name.endsWith('_' + s) ? kinds.findIndex(k => k.test(name)) : -1);
+    for (let i = 0; i < position.count; i += 7) {
+      const rod = rods[kind[skinIndex.getX(i)]];
+      if (rod) rod.far.push(new Line3(at(rod.a), at(rod.b)).closestPointToPoint(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld), true, v(0, 0, 0)).distanceTo(p));
+    }
+  }
+  return rods.map(({ a, b, far }) => ({ a, b, room: far.sort((x, y) => x - y)[Math.floor(.8 * far.length)] ?? 0 }));
+}
 
 /**
  * Walk through a gate and tap on the way. Lengths are metres, times seconds,
@@ -84,6 +102,13 @@ export function createGateTap(human, options = {}) {
   const reader = world(...props.position), normal = v(...props.normal).applyQuaternion(facing), into = normal.clone().negate();
 
   human.setPose({});
+  const free = hand === 'left' ? 'right' : 'left', limbs = { [hand]: limbOf(human, hand), [free]: limbOf(human, free) };
+  // How far the belly is before the hips.
+  const front = Math.max(...human.lod[0].filter(mesh => mesh.visible && mesh.isSkinnedMesh).flatMap(mesh => {
+    const { position, skinIndex } = mesh.geometry.attributes, trunk = mesh.skeleton.bones.map(({ name }) => /^(pelvis|spine_0[12])$/.test(name)), p = v(0, 0, 0), list = [0];
+    for (let i = 0; i < position.count; i += 7) if (trunk[skinIndex.getX(i)]) list.push(human.root.worldToLocal(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld)).z - human.root.worldToLocal(at(human.bones.pelvis)).z);
+    return Math.max(...list);
+  }));
   const model = handModel(skeleton, hand[0]), wrist = model.hand, hanging = facing.clone().multiply(human.root.getWorldQuaternion(new Quaternion()).invert()).multiply(wrist.getWorldQuaternion(new Quaternion())), scale = wrist.getWorldScale(v()).x, skin = contactSkin(human, hand[0]);
   const grip = kioskGrip(props, model, scale, skin.hand(), model.measure()), device = grip.root, geometry = meshPoints(device);
   wrist.add(device);
@@ -112,16 +137,16 @@ export function createGateTap(human, options = {}) {
   function pass(ahead, hold) {
     if (through) {
       const touch = passing(through, -ahead * arm);
-      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, tuck: between(passing(through, -.75), passing(through, 1.5)), clear: passing(through, props.wings + .55) };
+      return { locomotion: through, hold, touch, leave: touch + hold, duration: through.duration, inside: [passing(through, -.75), passing(through, 1.7)], tuck: between(passing(through, -.75), passing(through, 1.5)), clear: passing(through, props.wings + .55) };
     }
     const stop = floor(-ahead * arm), first = planFootsteps({ ...common, seed, startPos: floor(-before), targetPos: stop });
     const second = planFootsteps({ ...common, seed: seed + 1, startPos: stop, targetPos: floor(after), leftFoot: first.feet.left, rightFoot: first.feet.right });
     const touch = first.duration + .12, onward = first.duration + pause + hold + .28;
-    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, tuck: between(passing(first, -.75), onward + passing(second, 1.5)), clear: onward + passing(second, props.wings + .55) };
+    return { locomotion: [{ plan: first, rest: pause + hold }, second], hold, touch, leave: touch + pause + hold, duration: onward + second.duration, inside: [passing(first, -.75), onward + passing(second, 1.7)], tuck: between(passing(first, -.75), onward + passing(second, 1.5)), clear: onward + passing(second, props.wings + .55) };
   }
   const spanOf = ({ touch, leave }) => ({ start: touch - THERE - AHEAD, end: leave + ASIDE + BACK, fadeIn: THERE, fadeOut: BACK });
   const helping = (effort, course) => [
-    { channel: 'torso', ...spanOf(course), goal: { yaw: k * degToRad(effort.turn), pitch: degToRad(effort.bend), roll: toReader * degToRad(effort.side ?? 0) } },
+    { channel: 'torso', ...spanOf(course), goal: { yaw: k * degToRad(effort.turn), pitch: degToRad(effort.bend), roll: -toReader * degToRad(effort.side ?? 0) } },
     ...effort.shift ? [{ channel: 'lowerBody', ...spanOf(course), goal: { lateral: toReader * effort.shift } }] : [],
     ...gaze ? [{ channel: 'gaze', start: course.touch - 1.15, end: course.touch + .3, fadeIn: .4, fadeOut: .38, weight: gaze, goal: { target: reader, headWeight: .72 } }] : [],
   ];
@@ -195,7 +220,7 @@ export function createGateTap(human, options = {}) {
   let found;
   // A quick tap is easier than a long one while the body goes by.
   search: for (const hold of asked ? [asked] : HOLDS) for (const effort of EFFORTS) {
-    const courses = (pause ? [1.02, .84, .66] : mode === 'watch' ? [1.25, 1.08, .9, .72, .54, .36] : [1.25, 1.08, .9]).map(ahead => pass(ahead, hold));
+    const courses = (pause ? [1.02, .84, .66] : mode === 'watch' ? [1.25, 1.08, .9, .72, .54, .36] : effort.near ? [.9, .72, .54] : [1.25, 1.08, .9]).map(ahead => pass(ahead, hold));
     for (const way of courses.flatMap(course => easiest(effort, course)).sort((a, b) => a.cost - b.cost).slice(0, 8)) if (found = tap(way)) break search;
   }
   if (!found) throw RangeError(`The ${hand} hand cannot lay this ${mode} on the reader of the ${side} side. Try the other hand or a height nearer the elbow`);
@@ -203,8 +228,10 @@ export function createGateTap(human, options = {}) {
   if (span.start < 0) throw RangeError('Start further before the gate: the hand sets out ' + (touch - span.start).toFixed(1) + ' s before it reaches the reader');
 
   // The movement for one way to lay the device, or nothing if the arm loses it on the way.
-  function tap(best) {
-    const { course, effort } = best, { locomotion, touch, leave, hold } = course, span = spanOf(course);
+  function tap(best, care = {}) {
+    const { course, effort } = best, { locomotion, touch, leave, hold, inside: [enter, exit] } = course, span = spanOf(course);
+    // The hand with the device comes up before the cabinets and stays up until the way is wide again.
+    if (care[hand]) Object.assign(span, { start: Math.min(span.start, Math.max(0, enter - .5)), end: Math.min(course.duration, Math.max(span.end, exit + BACK)) });
     // Seen from the hips, which carry them past the reader: the elbow at its easiest,
     // and where the hand has the device ready before and brings it back to after. There
     // it is inside the lane and above the cabinets, so it never cuts through a corner.
@@ -221,12 +248,33 @@ export function createGateTap(human, options = {}) {
       const { position: there, quaternion } = laid(best, spun(time)), position = ready(hips).applyQuaternion(facing).add(hips).lerp(there, on).addScaledVector(normal, .05 * Math.sin(Math.PI * on));
       return { position, quaternion: halfway.clone().slerp(quaternion, on), elbowPole: bent(hips).lerp(elbowAt(time), on).applyQuaternion(facing).add(hips) };
     };
-    const motion = createMotionComposer(human, { locomotion, corridor: course.tuck, tasks: [...helping(effort, course), { channel: hand + 'Hand', ...span, contact: true, goal }] });
+    // The other forearm lies across the belly.
+    const folded = () => {
+      const hips = at(rig.pelvis.b), s = free === 'left' ? 1 : -1, size = arm / .5;
+      return { position: v(s * .1, -.04 * size, front + .06).applyQuaternion(facing).add(hips), fingerDir: v(-s * .75, .12, .65).applyQuaternion(facing).normalize(), palmNormal: v(-s * .6, -.3, -.75).applyQuaternion(facing).normalize(),
+        elbowPole: v(s * .2, .12 * size, -.12).applyQuaternion(facing).add(hips) };
+    };
+    const motion = createMotionComposer(human, { locomotion, corridor: course.tuck, tasks: [...helping(effort, course),
+      ...care[free] ? [{ channel: free + 'Hand', start: Math.max(0, enter - .7), end: Math.min(course.duration, exit + BACK), fadeIn: .7, fadeOut: BACK, goal: folded }] : [], { channel: hand + 'Hand', ...span, contact: true, goal }] });
     for (const u of [0, .12, .35, .6, .88, 1]) {
       motion.pose(touch + u * (leave - touch));
       if (!touching(gapNow().gap)) return null;
     }
-    return { motion, course, span };
+    if (care[hand] || care[free]) return { motion, course, span };
+    const tight = crowded(motion, enter, exit);
+    return tight[hand] || tight[free] ? tap(best, tight) ?? { motion, course, span } : { motion, course, span };
+  }
+  // Which arms go into a cabinet on the way.
+  function crowded(motion, from, to) {
+    const tight = {};
+    for (let time = from; time <= to; time += .1) {
+      motion.pose(time);
+      for (const side in limbs) for (const { a, b, room } of tight[side] ? [] : limbs[side]) {
+        const start = local(at(a)), end = local(at(b));
+        for (const u of [.2, .5, .8, 1]) for (const solid of solids) if (inside(solid, start.clone().lerp(end, u), room) > BRUSH) tight[side] = true;
+      }
+    }
+    return tight;
   }
 
   const opens = touch + ANSWER;
