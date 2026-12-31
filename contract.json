@@ -2204,6 +2204,9 @@
       "planBikeRide",
       "evaluateBikeRide"
     ],
+    "./solvers/bike-cloth": [
+      "bikeMotion"
+    ],
     "./solvers/bike-mount": [
       "planBikeMount",
       "evaluateBikeMount"

@@ -141,13 +141,13 @@ function* making(human, options = {}) {
       cloth.undo();
       // Until the next pose.
       layers.netted = netted;
-      dressed(() => way.pose(t));
+      const frame = dressed(() => way.pose(t));
       human.root.updateMatrixWorld(true);
       worn.lay();
       worn.sleeves();
       if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
       human.root.updateMatrixWorld(true);
-      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat };
+      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat, ...motion && { frame } };
     }
     return { duration, sat: way.sat, seat: { x, z, wide, deep, height, thick, yaw }, sample, pose: () => sample(up ? 0 : duration),
       dispose() {

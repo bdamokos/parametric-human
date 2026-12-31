@@ -139,6 +139,24 @@ Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to 
 
 People who cannot lift a leg that high take a low frame: `planBikeRide({ skeleton, stepThrough: true, stops: [{ time: 0, seconds: 2 }] })`. The knee comes up in front of the body and the foot passes above the tube, with the trunk nearly upright.
 
+## Skirts and long coats on a bicycle
+
+Skirts, dresses and the tails of long coats can fall over the bicycle as they do [over a chair](sitting.md#skirts-and-coats-that-fall-over-the-seat). They go over the saddle with the leg, hang on both sides of the top tube and stay off the rear wheel. Without this, they pass through the frame.
+
+```js
+import { bikeMotion } from 'parametric-human/solvers/bike-cloth';
+import { prepareClothOver } from 'parametric-human/solvers/cloth-over';
+
+const cycling = await prepareClothOver(human, bikeMotion(human, [mount, journey, dismount]));
+function rideInASkirt(seconds) {
+  city.update(cycling.sample(seconds).frame);
+  helpers();
+}
+```
+
+- `bikeMotion` takes the plan of `planBikeMount`, then that of the ride and, if you like, that of getting off. Getting on is needed: the cloth starts on somebody who stands beside the bicycle.
+- The air goes along with the rider, so nothing flutters and nothing is blown back.
+
 ## Push a bicycle
 
 ```js

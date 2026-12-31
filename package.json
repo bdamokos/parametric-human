@@ -88,6 +88,7 @@
     "./solvers/box-lift": "./src/solvers/box-lift.mjs",
     "./solvers/cycling": "./src/solvers/cycling.mjs",
     "./solvers/bike-ride": "./src/solvers/bike-ride.mjs",
+    "./solvers/bike-cloth": "./src/solvers/bike-cloth.mjs",
     "./solvers/bike-mount": "./src/solvers/bike-mount.mjs",
     "./solvers/bike-walk": "./src/solvers/bike-walk.mjs",
     "./solvers/dog-walk": "./src/solvers/dog-walk.mjs",
