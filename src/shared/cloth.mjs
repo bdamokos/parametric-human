@@ -531,6 +531,8 @@ export function registerMotion(figure, clothes) {
 export function motionPanel(figure, mesh, kind, data) {
   // Seat contact looks through a skirt to the legs that carry the weight.
   if (kind === 'skirt') mesh.userData.hangs = true;
+  // The ends of a scarf swing though it is worn as an accessory, and a crowd bakes them.
+  if (kind === 'scarf') mesh.userData.swings = true;
   motionStates.get(figure).panels.push({ mesh, kind, data });
 }
 
