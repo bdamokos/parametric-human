@@ -317,7 +317,7 @@ function polishPose(mesh, edges, start, eyes) {
     const rest = mesh.applyBoneTransform(id, centre);
     change.lerpVectors(point(i), point(j), .5).sub(mesh.getVertexPosition(id, a))
       .add(mesh.applyBoneTransform(id, mid)).sub(rest);
-    if (change.lengthSq() > 1e-12) write(id, mid.add(change), .00045);
+    if (change.lengthSq() > 1e-12) write(id, a.add(change), .00045);
   }
   upload(position);
   if (color) contactShade(mesh, color);
