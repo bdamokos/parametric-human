@@ -161,7 +161,7 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, slee
         // Above the lap nothing holds it off the trunk.
         for (let k = 3 * c; k < 3 * (Math.ceil(a) * cols + c); k += 3 * cols) for (let d = 0; d < 3; d++) aims[k + d] = hung[k + d];
         // On the lap no place lies behind the one before it.
-        for (let r = Math.ceil(b) + 1, last = out; r <= ends[c]; r++) {
+        for (let next = Math.floor(b) + 1, r = next, last = out - least * (next - b); r <= ends[c]; r++) {
           const at = laidOut[r * cols + c], short = Math.max(out - lies, last + least - at), j = 3 * (r * cols + c);
           for (let d = 0; d < 3; d++) aims[j + d] += short * ahead[d];
           last = at + short;
