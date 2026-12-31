@@ -80,7 +80,7 @@ Clothes and accessories:
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
 - Long hair lies over the collar and the back of [workwear](docs/workwear.md#long-hair-over-workwear): lab coats, safety vests, aprons and lanyards.
 - The cables of the cable sweater and the zip of the track top run on whole to the hem on the female base.
-- The safety vest keeps its neckline and armholes in shape on somebody who stands with the weight on one leg.
+- The safety vest keeps its neckline and armholes in shape on somebody who stands with the weight on one leg, and the straps of the bib apron stay on the shoulders when the arms are folded.
 
 Skin, faces and bodies:
 
