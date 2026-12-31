@@ -7,7 +7,7 @@ import { drapes, motionStates } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
-import { createFloorCloth } from './floor-cloth.mjs';
+import { createFloorCloth, laying } from './floor-cloth.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
 import { DEG, clamp, finite, positive } from './vectors.mjs';
@@ -46,18 +46,6 @@ const hipsOf = ({ root, skeleton }) => {
   return ['thigh_l', 'thigh_r'].reduce((sum, name) => sum.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(name).matrixWorld)), new Vector3()).multiplyScalar(.5);
 };
 
-// What the clothes need for a pose, a sleeve above all, in short steps.
-function* folds(state, pose) {
-  const work = state.ahead(state.level(), [pose]);
-  for (let step; ; yield step.value) {
-    step = state.quietly(() => {
-      state.pause();
-      try { return work.next(); } finally { state.back(); }
-    });
-    if (step.done) return;
-  }
-}
-
 // The way down to a seated pose, or to the seat alone.
 function* sitDown(human, { pose, height, yaw, floorY }) {
   const { skeleton } = human, worn = drapes.get(skeleton), given = { skeleton, direction: 'sit', seatHeight: height, yaw: yaw * DEG };
@@ -89,8 +77,7 @@ function* sitDown(human, { pose, height, yaw, floorY }) {
     * fallen() {
       falls = false;
       if (!to) return;
-      yield* folds(motionStates.get(human), () => down(sat));
-      down(sat);
+      yield* laying(() => down(sat));
       from = jointsOf(human);
     },
     pose(t) {

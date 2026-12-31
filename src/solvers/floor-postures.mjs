@@ -5,7 +5,7 @@ import { isAdult } from '../shared/grown.mjs';
 import { finish as now } from '../shared/pose-grid.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
-import { createFloorCloth } from './floor-cloth.mjs';
+import { createFloorCloth, laying } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion } from './floor-motion.mjs';
 import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
@@ -55,10 +55,10 @@ function stage(human, set) {
   function* fit(spec) {
     for (let pass = 0; ; pass++) {
       let stance = yield* fitStance(body, spec), frames = body.pose(stance);
-      body.worn?.lay();
+      if (body.worn) yield* laying(body.worn.lay);
       if (!pass && body.press(stance) > .001) {
         frames = body.pose(stance = yield* fitStance(body, spec));
-        body.worn?.lay();
+        if (body.worn) yield* laying(body.worn.lay);
       }
       stance.holds = {};
       for (const hand of ['near', 'far']) {

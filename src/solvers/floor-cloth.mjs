@@ -7,6 +7,7 @@ import { BufferGeometry, Matrix3, Matrix4, SkinnedMesh, Vector3 } from 'three';
 import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.mjs';
 import { ease, evenly, fall, netCrew, seatBox } from '../shared/cloth-net.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
+import { together, unsolved } from '../shared/pose-grid.mjs';
 import { clothedBody } from '../shared/seat-contact.mjs';
 import { createFloorCoats, createShortTails } from './floor-coat.mjs';
 import { limbs } from './floor-rods.mjs';
@@ -33,6 +34,13 @@ function skinOf(mesh, id) {
     for (let e = 0; e < 16; e++) sum[e] += w * joint.elements[e];
   }
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
+}
+
+// Do something that lays the clothes, with the folds that it needs for the first time made
+// in short steps before.
+export function* laying(run) {
+  for (let works; (works = unsolved(run)).length;) yield* together(works);
+  return run();
 }
 
 // `seat` is a box that the cloth rests on as well.
