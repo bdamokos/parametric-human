@@ -2,7 +2,7 @@
 // A skinned sample moves partly with the foot and partly about the MTP joint.
 import { Mesh, Vector3 } from 'three';
 import { DEG } from '../math.mjs';
-import { contactSurfaces } from './cloth.mjs';
+import { asCut, contactSurfaces } from './cloth.mjs';
 
 // Footwear supplies the current beds in world metres. The toe controller
 // can refit its last request when footwear repositions a leg.
@@ -44,7 +44,8 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
     if (mesh.skeleton !== skeleton || mesh.userData.contact === false) continue;
     // A shoe that folds at one joint is only fit for the bend of a step.
     stiff ||= mesh.userData.stiff;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
+    // Shoes are measured straight, also under somebody who is on the toes when a solver asks first.
+    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, cut = mesh.material.name === 'Garment_feet' && asCut(mesh);
     const used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
     for (let i = 0; i < position.count; i++) {
@@ -57,7 +58,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
       }
       if (w + f < .975) continue;
       // Apply identity morphs without sampling the current animation.
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(origin).multiplyScalar(scale);
+      (cut ? p.fromArray(cut, 3 * i) : Mesh.prototype.getVertexPosition.call(mesh, i, p)).applyMatrix4(mesh.bindMatrix).sub(origin).multiplyScalar(scale);
       if (p.y > 0) continue;
       const y = w * (p.y - ball.y), z = w * (p.z - ball.z);
       // A few sole vertices carry a trace of calf influence. The calf
