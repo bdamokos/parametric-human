@@ -75,6 +75,133 @@ function netWork() {
     };
   }
 
+  // Other things are made of `list`: boxes, rods and discs in plain numbers, metres.
+  // { axes, at, half } is a box with its three ways as rows, { a, way, long, from, to } a rod
+  // from one radius to another, { axes, at, radius, half } a disc across its second way. Each
+  // has its `kind`, stands in the world or in one of the `parts` that move, and `bears`
+  // whoever sits on it. A `seat` is the first of them.
+  function solidsOf({ seat, list = [], parts = 0 }) {
+    const first = seat && seatBox(seat);
+    if (!list.length) return first;
+    const [ux, uy, uz, vx, vy, vz, wx, wy, wz] = Array(9).keys(), hit = { x: 0, y: 0, z: 0, depth: 0, carry: null }, all = { x: 0, y: 0, z: 0, depth: 0, carry: null }, spot = { y: 0, inside: 0, across: 0, low: 0 };
+    // Where each part is: three ways as columns, one row after the other, and its place.
+    const frames = Array.from({ length: parts }, () => ({ was: new Float64Array(12), is: new Float64Array(12), here: new Float64Array(12), last: new Float64Array(12), carry: new Float64Array(12), known: false }));
+    const kinds = {
+      box({ axes: A, at, half: [a, b, c] }, X, Y, Z, room) {
+        X -= at[0]; Y -= at[1]; Z -= at[2];
+        const u = X * A[ux] + Y * A[uy] + Z * A[uz], v = X * A[vx] + Y * A[vy] + Z * A[vz], w = X * A[wx] + Y * A[wy] + Z * A[wz], edge = min(EDGE, a, b, c), du = abs(u) - a + edge, dv = abs(v) - b + edge, dw = abs(w) - c + edge, far = edge + room;
+        if (du >= far || dv >= far || dw >= far) return false;
+        let nu = max(0, du), nv = max(0, dv), nw = max(0, dw);
+        const l = sqrt(nu * nu + nv * nv + nw * nw), most = max(du, dv, dw);
+        if (l >= far) return false;
+        if (l) { nu /= l; nv /= l; nw /= l; } else { nu = +(du === most); nv = +(dv === most && !nu); nw = +!(nu || nv); }
+        hit.depth = far - (l || most);
+        if (u < 0) nu = -nu; if (v < 0) nv = -nv; if (w < 0) nw = -nw;
+        hit.x = nu * A[ux] + nv * A[vx] + nw * A[wx]; hit.y = nu * A[uy] + nv * A[vy] + nw * A[wy]; hit.z = nu * A[uz] + nv * A[vz] + nw * A[wz];
+        return true;
+      },
+      rod({ a, way: e, long, from, to }, X, Y, Z, room) {
+        X -= a[0]; Y -= a[1]; Z -= a[2];
+        const t = clamp(X * e[0] + Y * e[1] + Z * e[2], 0, long), x = X - t * e[0], y = Y - t * e[1], z = Z - t * e[2], r = sqrt(x * x + y * y + z * z), far = from + (to - from) * t / long + room;
+        if (r >= far) return false;
+        hit.depth = far - r;
+        // On the axis itself: up.
+        if (r > 1e-6) { hit.x = x / r; hit.y = y / r; hit.z = z / r; } else { hit.x = hit.z = 0; hit.y = 1; }
+        return true;
+      },
+      disc({ axes: A, at, radius, half }, X, Y, Z, room) {
+        X -= at[0]; Y -= at[1]; Z -= at[2];
+        const v = X * A[vx] + Y * A[vy] + Z * A[vz], x = X - v * A[vx], y = Y - v * A[vy], z = Z - v * A[vz], r = sqrt(x * x + y * y + z * z), edge = min(EDGE, half), dr = r - radius + edge, dv = abs(v) - half + edge, far = edge + room;
+        if (dr >= far || dv >= far) return false;
+        let nr = max(0, dr), nv = max(0, dv);
+        const l = sqrt(nr * nr + nv * nv);
+        if (l >= far) return false;
+        if (l) { nr /= l; nv /= l; } else { nr = +(dr > dv); nv = 1 - nr; }
+        hit.depth = far - (l || max(dr, dv)); nr /= r + 1e-9;
+        if (v < 0) nv = -nv;
+        hit.x = nr * x + nv * A[vx]; hit.y = nr * y + nv * A[vy]; hit.z = nr * z + nv * A[vz];
+        return true;
+      },
+    };
+    // The top of a thing over a place, how far inside its outline that is, for a box both
+    // ways, and its bottom there.
+    const tops = {
+      box: ({ axes: A, at, half: [a, b, c] }, X, Z) => level(A, at, b, X, Z, (x, y, z) => { spot.across = c - abs(x * A[wx] + y * A[wy] + z * A[wz]); return a - abs(x * A[ux] + y * A[uy] + z * A[uz]); }),
+      disc: ({ axes: A, at, radius, half }, X, Z) => level(A, at, half, X, Z, (x, y, z) => { spot.across = Infinity; return radius - sqrt(max(0, x * x + y * y + z * z - half * half)); }),
+      rod({ a, way: e, long, from, to }, X, Z) {
+        const x = X - a[0], z = Z - a[2], flat = e[0] * e[0] + e[2] * e[2], t = flat > 1e-9 ? clamp((x * e[0] + z * e[2]) / flat, 0, long) : 0, r = from + (to - from) * t / long, off = sqrt((x - t * e[0]) ** 2 + (z - t * e[2]) ** 2), high = sqrt(max(0, r * r - off * off));
+        spot.inside = r - off; spot.across = Infinity; spot.y = a[1] + t * e[1] + high; spot.low = spot.y - 2 * high;
+      },
+    };
+    function level(A, at, b, X, Z, inside) {
+      const s = A[vy] < 0 ? -b : b, x = X - at[0] - s * A[vx], z = Z - at[2] - s * A[vz], y = abs(A[vy]) > .2 ? -(x * A[vx] + z * A[vz]) / A[vy] : 0;
+      spot.y = at[1] + s * A[vy] + y; spot.low = spot.y - 2 * b / max(.2, abs(A[vy]));
+      spot.inside = abs(A[vy]) > .2 ? inside(x + s * A[vx], y + s * A[vy], z + s * A[vz]) : -1;
+    }
+    // What it is over a place in the world. A part that bears somebody stays level enough for that.
+    function top(solid, X, Z) {
+      if (solid.part === undefined) return tops[solid.kind](solid, X, Z);
+      const { here: m } = frames[solid.part], x = X - m[9], z = Z - m[11], turned = solid.held ??= { ...solid };
+      // The thing as it stands in the world now.
+      const go = ([a, b, c], out) => { out[0] = m[0] * a + m[1] * b + m[2] * c; out[1] = m[3] * a + m[4] * b + m[5] * c; out[2] = m[6] * a + m[7] * b + m[8] * c; return out; };
+      if (solid.way) { turned.way = go(solid.way, [0, 0, 0]); turned.a = go(solid.a, [0, 0, 0]); } else { turned.axes = [0, 3, 6].flatMap(k => go(solid.axes.slice(k, k + 3), [0, 0, 0])); turned.at = go(solid.at, [0, 0, 0]); }
+      tops[solid.kind](turned, x, z);
+      spot.y += m[10]; spot.low += m[10];
+    }
+    function meets(solid, X, Y, Z, room) {
+      hit.carry = null;
+      if (solid.part === undefined) return kinds[solid.kind](solid, X, Y, Z, room);
+      const { here: m, carry } = frames[solid.part], x = X - m[9], y = Y - m[10], z = Z - m[11];
+      if (!kinds[solid.kind](solid, m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z, room)) return false;
+      const { x: a, y: b, z: c } = hit;
+      hit.x = m[0] * a + m[1] * b + m[2] * c; hit.y = m[3] * a + m[4] * b + m[5] * c; hit.z = m[6] * a + m[7] * b + m[8] * c; hit.carry = carry;
+      return true;
+    }
+    const bearing = list.filter(({ bears }) => bears);
+    const still = frame => { frame.carry.fill(0); frame.carry[0] = frame.carry[4] = frame.carry[8] = 1; };
+    return {
+      // The way out of all of them together: out of one after the other.
+      against(X, Y, Z, room) {
+        let x = X, y = Y, z = Z, hits = 0;
+        const add = on => { all.x = on.x; all.y = on.y; all.z = on.z; all.depth = on.depth; all.carry = on.carry ?? null; x += on.depth * on.x; y += on.depth * on.y; z += on.depth * on.z; hits++; };
+        const on = first?.against(X, Y, Z, room);
+        if (on) add(on);
+        for (const solid of list) if (meets(solid, x, y, z, room)) add(hit);
+        if (hits > 1) {
+          x -= X; y -= Y; z -= Z;
+          const l = sqrt(x * x + y * y + z * z);
+          if (l < 1e-9) return null;
+          all.x = x / l; all.y = y / l; all.z = z / l; all.depth = l;
+        }
+        return hits ? all : null;
+      },
+      ground(X, Z, floorY, Y) {
+        let high = first ? first.ground(X, Z, floorY, Y) : floorY;
+        for (const solid of bearing) { top(solid, X, Z); if (!(Y < spot.low)) high = max(high, floorY + (spot.y - floorY) * ease(min(spot.inside, spot.across), -.06, .06)); }
+        return high;
+      },
+      under(X, Y, Z) {
+        let on = first ? first.under(X, Y, Z) : 0;
+        for (const solid of bearing) { top(solid, X, Z); on = max(on, ease(spot.y + SAT - Y, 0, .02) * ease(Y - spot.y + SAT, 0, .02) * ease(spot.inside, -.01, .01) * (spot.across < .01 ? ease(spot.across, -.01, .01) : 1)); }
+        return on;
+      },
+      // Where the parts are at the next moment, 12 numbers for each, or right away.
+      write(next) { frames.forEach((frame, k) => { const own = next.subarray(12 * k, 12 * k + 12); frame.was.set(frame.known ? frame.is : own); frame.is.set(own); if (!frame.known) frame.here.set(own); frame.known = true; }); },
+      put(next) { frames.forEach((frame, k) => { const own = next.subarray(12 * k, 12 * k + 12); frame.here.set(own); frame.is.set(own); frame.known = false; still(frame); }); },
+      // Part of the way there, and how that carries what lies on them.
+      move(u) {
+        for (const { was, is, here, last, carry } of frames) {
+          last.set(here);
+          for (let k = 0; k < 12; k++) here[k] = was[k] + (is[k] - was[k]) * u;
+          const x = unit(here[0], here[3], here[6]), by = x[0] * here[1] + x[1] * here[4] + x[2] * here[7], y = unit(here[1] - by * x[0], here[4] - by * x[1], here[7] - by * x[2]), z = across(x, y);
+          for (let a = 0; a < 3; a++) { here[3 * a] = x[a]; here[3 * a + 1] = y[a]; here[3 * a + 2] = z[a]; }
+          for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) carry[3 * a + b] = here[3 * a] * last[3 * b] + here[3 * a + 1] * last[3 * b + 1] + here[3 * a + 2] * last[3 * b + 2];
+          for (let a = 0; a < 3; a++) carry[9 + a] = here[9 + a] - carry[3 * a] * last[9] - carry[3 * a + 1] * last[10] - carry[3 * a + 2] * last[11];
+        }
+      },
+    };
+  }
+
   // Where the net runs in columns: once round, with a border so that no lookup has
   // to turn round the back. A vent ends the cloth. On both of its sides the columns
   // go on for two more, straight ahead below its upper end.
@@ -289,7 +416,8 @@ function netWork() {
       begin() { for (const rod of rods) { rod.was.set(rod.is); rod.here.set(rod.is); rod.before.set(rod.now); rod.far = rod.now.reduce((m, r) => max(m, r), 0); } },
       // One pose, as plain numbers, and back again. The last one is then the one before.
       read: () => ({ is: Float64Array.from(rods.flatMap(({ is }) => [...is])), now: joined(rods.map(({ now }) => now)), spots: joined(skins.map(({ spots }) => spots)) }),
-      write({ is, now, spots, hands: next }) {
+      write({ is, now, spots, hands: next, parts }) {
+        if (parts) seat.write(parts);
         held = hands ?? next; hands = next;
         rods.forEach((rod, k) => {
           rod.was.set(rod.is); rod.before.set(rod.now);
@@ -302,6 +430,7 @@ function netWork() {
       // Part of the way from the last pose to this one, and how that carries what lies on it.
       move(u) {
         for (let k = 0; k < (hands?.length ?? 0); k++) palms[k] = held[k] + (hands[k] - held[k]) * u;
+        seat?.move?.(u);
         for (const rod of rods) {
           const { last, here, carry } = rod;
           last.set(here); mixed(here, rod.was, rod.is, u); mixed(rod.radius, rod.before, rod.now, u);
@@ -391,7 +520,7 @@ function netWork() {
           const { x, y, z, depth } = on;
           p[k] += depth * x; p[k + 1] += depth * y; p[k + 2] += depth * z;
           touch[n] = 1;
-          rub(k, x, y, z, FLOOR_GRIP * depth, null);
+          rub(k, x, y, z, FLOOR_GRIP * depth, on.carry);
         }
       }
     }
@@ -714,15 +843,15 @@ function netWork() {
 
   // A whole fall in one go.
   function solve({ body: { rods, skins, seat }, nets: list, track }) {
-    const body = bodyOf(rods, seat && seatBox(seat)), nets = [];
+    const body = bodyOf(rods, seat && solidsOf(seat)), nets = [];
     for (const { rod, count } of skins) body.skins.push({ rod: body.rods[rod], count, spots: new Float32Array(2 * count) });
     for (const { data, below } of list) nets.push(netOf(data, body, below.map(k => nets[k])));
     const run = fall(body, nets, track);
     for (;;) { const { done, value } = run.next(); if (done) return value; }
   }
-  return { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, columnsOf, surface, locate, spot, bodyOf, netOf, fall, solve };
+  return { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall, solve };
 }
-export const { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, columnsOf, surface, locate, spot, bodyOf, netOf, fall } = netWork();
+export const { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall } = netWork();
 export const netCrew = crewOf(netWork);
 
 // Snapshots of cloth, run through on a curve that turns nowhere at once: the cubic

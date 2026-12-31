@@ -7,6 +7,7 @@ import { drapes, motionStates } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { lapReach } from '../shared/lap-hands.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { backOf, bearingOf, solidsIn } from '../shared/solids.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorCloth, laying } from './floor-cloth.mjs';
 import { checkObjectOptions } from './object-options.mjs';
@@ -15,7 +16,7 @@ import { DEG, clamp, finite, positive } from './vectors.mjs';
 
 // Seconds from the seat to the pose, and in which the cloth comes to rest there. A seat
 // is at least so thick, in metres.
-const ON = 1, REST = .6, THIN = .05, ease = u => u * u * (3 - 2 * u);
+const ON = 1, PULL = .8, REST = .6, THIN = .05, ease = u => u * u * (3 - 2 * u);
 // A knee or a hand that goes further than this on the way is lifted by up to so many
 // degrees, so that a leg gets over the other one and a hand over the lap.
 const LIFTS = [['thigh_', 'calf_', .25, 16], ['lowerarm_', 'hand_', .2, 24]];
@@ -48,7 +49,7 @@ const hipsOf = ({ root, skeleton }) => {
 };
 
 // The way down to a seated pose, or to the seat alone.
-function* sitDown(human, { pose, height, yaw, floorY }) {
+function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
   const { skeleton } = human, worn = drapes.get(skeleton), given = { skeleton, direction: 'sit', seatHeight: height, yaw: yaw * DEG };
   // While the nets fall only the legs count, which takes a third of the time.
   const bare = { ...worn, legs: true, lay: worn.level, sleeves() {} };
@@ -74,7 +75,8 @@ function* sitDown(human, { pose, height, yaw, floorY }) {
   let from = jointsOf(human);
   yield;
   const sat = plan.duration, there = sat + (to ? ON : 0);
-  return { sat, hips: hipsOf(human), duration: there + REST,
+  return { sat, hips: hipsOf(human), duration: there + (pulls ? PULL : 0) + REST,
+    arrived: t => ease(clamp((t - there) / PULL, 0, 1)),
     // Hands are on the clothes from now on.
     * fallen(dressed) {
       falls = false;
@@ -90,11 +92,13 @@ function* sitDown(human, { pose, height, yaw, floorY }) {
 }
 
 function* making(human, options = {}) {
-  checkObjectOptions(options, ['pose', 'motion', 'seat', 'floorY']);
+  checkObjectOptions(options, ['pose', 'motion', 'seat', 'solids', 'where', 'floorY']);
   adultsOnly(human, 'Cloth on a chair');
-  const { pose, motion, seat: spot = {}, floorY = 0 } = options, { skeleton } = human;
-  checkObjectOptions(spot, ['height', 'wide', 'deep', 'thick', 'ahead', 'x', 'z', 'yaw']);
-  const { height = .45, wide = .46, deep = .44, thick = height, ahead = .06, yaw = pose?.root?.yaw ?? 0 } = spot;
+  const { pose, motion, solids = [], where, floorY = 0 } = options, { skeleton } = human;
+  // What it sits on may be among the solids. Without a `seat` there is then no other one.
+  const things = solidsIn(solids, where), high = bearingOf(things.list), spot = options.seat ?? {}, boxed = !!options.seat || high === undefined;
+  checkObjectOptions(spot, ['height', 'wide', 'deep', 'thick', 'ahead', 'x', 'z', 'yaw', 'back']);
+  const { height = boxed ? .45 : high - floorY, wide = .46, deep = .44, thick = height, ahead = .06, yaw = pose?.root?.yaw ?? 0, back } = spot;
   for (const [name, value] of Object.entries({ height, wide, deep, thick })) positive(value, 'seat.' + name);
   for (const [name, value] of Object.entries({ ahead, yaw, floorY })) finite(value, name);
   if (pose && motion) throw new TypeError('Expected a pose or a motion, not both');
@@ -111,9 +115,11 @@ function* making(human, options = {}) {
     if (motion) {
       motion.sample(up ? 0 : motion.duration);
       way = { hips: hipsOf(human), duration: motion.duration, pose: motion.sample, * fallen() {} };
-    } else way = yield* sitDown(human, { pose, height, yaw, floorY });
+    } else way = yield* sitDown(human, { pose, height, yaw, floorY, pulls: solids.some(({ comes }) => comes) });
     const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
-    const { duration } = way, box = { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG }, cloth = createFloorCloth(human, floorY, box);
+    const { duration } = way, box = boxed ? { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG } : null;
+    const all = back ? [...solids, backOf({ x, z, yaw, floorY, height, wide, deep, back })] : solids, { list, parts, at: placed } = solidsIn(all, where, way.arrived);
+    const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, at: placed && (t => placed(up ? t : duration - t)) });
     yield;
     // The nets go through a movement from standing on. One that ends there comes last.
     yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
@@ -151,6 +157,8 @@ function* making(human, options = {}) {
       } };
   } finally { layers.netted = false; }
 }
+
+export { chairSolids } from '../shared/solids.mjs';
 
 // The cloth of a figure that sits, for a seated `pose` or a whole `motion`. It takes some
 // seconds.

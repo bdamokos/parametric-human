@@ -145,6 +145,7 @@ shader-edit
 shoulder-girdle
 sign-shapes
 sole-profile
+solids
 speaking
 spare-time
 step-room

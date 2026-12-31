@@ -2296,9 +2296,11 @@
       "planPacketOpening"
     ],
     "./props/desk": [
-      "createDesk"
+      "createDesk",
+      "deskSolids"
     ],
     "./solvers/cloth-over": [
+      "chairSolids",
       "createClothOver",
       "prepareClothOver"
     ],

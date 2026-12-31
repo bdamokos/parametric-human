@@ -20,6 +20,15 @@ const ROWS = [
 // The middle between G and H, in units from the left edge. It lies in front of the sitter.
 const MIDDLE = 6.75, WIDE = 15;
 
+const THICK = .025;
+
+// What cloth meets of a desk with these measures, for prepareClothOver: its board, up to
+// which the chair is drawn once somebody sits.
+export function deskSolids({ height = .73, edge = .3, width = 1.4, depth = .7 } = {}) {
+  expectNumbers({ height, edge, width, depth }, 'a desk');
+  return [{ box: { at: [0, height - THICK / 2, edge + depth / 2], size: [width, THICK, depth] }, comes: [0, 0, .6] }];
+}
+
 // Where every key is, by name: the middle of its top, its width and its row.
 function layKeys({ x, z, height, slope }) {
   const keys = {};
@@ -97,7 +106,7 @@ export function createDesk({ height = .73, edge = .3, width = 1.4, depth = .7, k
     parent.add(mesh);
     return mesh;
   };
-  const thick = .025, wood = finish(color, .55), metal = finish('#3b3e42', .45), dark = finish('#26282b', .55), pale = finish('#d9dadb', .5);
+  const thick = THICK, wood = finish(color, .55), metal = finish('#3b3e42', .45), dark = finish('#26282b', .55), pale = finish('#d9dadb', .5);
   add(new BoxGeometry(width, thick, depth), wood, 0, height - thick / 2, edge + depth / 2);
   for (const sx of [-1, 1]) {
     for (const z of [edge + .08, edge + depth - .05]) add(new BoxGeometry(.045, height - thick, .045), metal, sx * (width / 2 - .05), (height - thick) / 2, z);

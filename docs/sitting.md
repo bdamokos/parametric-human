@@ -43,6 +43,8 @@ seated.dispose();
 ```
 
 - `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. It goes down to the floor. Where feet go in under a chair, say how `thick` its seat is, such as .05: then the cloth goes in there with them. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
+- `seat.back` gives the chair a backrest that cloth lies against: `true`, or `{ from, to, thick, lean, wide }`, in metres above the seat and degrees that it leans back.
+- `solids` are other things that cloth lies on or hangs over, see [below](#cloth-over-other-things).
 - `pose` is an entry for `setPose` with the figure on that seat. Without one the figure just sits down.
 - `motion: { duration, sample, ends }` takes a movement of your own instead. It begins on both feet and ends `'seated'`, or the other way round with `ends: 'standing'`. `sample(seconds)` poses the figure.
 - `prepareClothOver` lets a worker do the long part, so that a page keeps drawing. It takes `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. The figure goes through its poses meanwhile, so leave it alone and out of sight until it is done. `createClothOver` does all of it at once. Both need some seconds, most for a skirt under a coat.
@@ -57,6 +59,24 @@ await prepareClothes(human, { poses: times.map(time => () => seated.sample(time)
 ```
 
 `pose` and `sample` give the same cloth in any order. With the next `setPose` the clothes hang as before. Trousers, short jackets and tops stay as they are in any other pose.
+
+### Cloth over other things
+
+Hand over what an object is made of as `solids`: boxes, rods and discs, in metres and in the world of the figure, with +Y up.
+
+```js
+import { chairSolids, prepareClothOver } from 'parametric-human/solvers/cloth-over';
+import { deskSolids } from 'parametric-human/props/desk';
+
+const { pose } = planSitting(human, { seat: .45 });
+const seated = await prepareClothOver(human, { pose, seat: { height: .45, back: true }, solids: deskSolids({ height: .73, edge: .3 }) });
+seated.dispose();
+```
+
+- A box is `{ box: { at, size, turn } }` with its middle, its three sizes and a quaternion, a rod `{ rod: { a, b, radius } }` between two points, where `[.07, .02]` is a radius at each end, and a disc `{ disc: { at, axis, radius, thick } }`.
+- `bears: true` marks what somebody sits on. Cloth is held there between body and object. With such a solid and no `seat` there is no other seat. `chairSolids({ x, z, yaw, height, wide, deep, thick, back })` lists a chair in this way.
+- `comes: [0, 0, .6]` holds a thing back by so much until somebody sits, and then moves it into its place, as one pulls a chair up to a desk. `deskSolids` does so, because who stands before the chair stands where the desk will be.
+- `part: 'frame'` puts a solid in the axes of something that moves. `where(seconds)` then returns `{ frame: { position, quaternion } }`, and cloth that lies on it goes along.
 
 ## Work at a desk
 

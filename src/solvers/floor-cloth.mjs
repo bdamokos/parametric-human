@@ -5,7 +5,7 @@
 // it hung. The cut comes back before the next pose.
 import { BufferGeometry, Matrix3, Matrix4, SkinnedMesh, Vector3 } from 'three';
 import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.mjs';
-import { ease, evenly, fall, netCrew, seatBox } from '../shared/cloth-net.mjs';
+import { ease, evenly, fall, netCrew, solidsOf } from '../shared/cloth-net.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { together, unsolved } from '../shared/pose-grid.mjs';
 import { clothedBody, sortedAhead } from '../shared/seat-contact.mjs';
@@ -43,16 +43,17 @@ export function* laying(run) {
   return run();
 }
 
-// `seat` is a box that the cloth rests on as well.
+// `seat` is what the cloth rests on as well: { seat, list, parts } for solidsOf, and `at`,
+// where its parts are at a moment.
 export function createFloorCloth(human, floorY, seat = null) {
   const { skeleton } = human, state = motionStates.get(human), worn = wornLevels.get(skeleton), panels = worn ? motionPanels(human).filter(({ mesh }) => mesh.isSkinnedMesh) : [], bone = name => skeleton.getBoneByName(name);
   const skirted = panels.some(({ kind }) => kind === 'skirt'), dressed = skirted || panels.some(({ kind }) => kind === 'tails');
   // What nets lie on: the skin and the shoes, and trousers. Between two moments and
   // under the hands they have to lie on what is drawn.
-  const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && seatBox(seat), body = dressed ? limbs(human, flesh, false, box) : null, drawn = dressed ? limbs(human, flesh, true, box) : null;
+  const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && solidsOf(seat), body = dressed ? limbs(human, flesh, false, box) : null, drawn = dressed ? limbs(human, flesh, true, box) : null;
   const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed && !(seat && !nets.length) ? worn.quietly(() => createShortTails(human, drawn, skinOf, seat && skirt)) : null;
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
-  let kept = [], shots = [];
+  let kept = [], shots = [], long = 0;
   function undo() {
     if (state?.floor === own) {
       state.floor = null;
@@ -86,8 +87,9 @@ export function createFloorCloth(human, floorY, seat = null) {
   // down to the floor and settles. In short steps, and in a worker if there is one.
   function* followed(pose, duration, down, rest = 0) {
     if (!nets.length) return;
+    long = duration;
     const way = yield* track(pose, duration, down, rest);
-    shots = (yield* netCrew.ask({ body: { ...body.data(), seat }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
+    shots = (yield* netCrew.ask({ body: { ...body.data(), seat: seat && { ...seat, at: undefined } }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
   }
   // Points along the bones of both hands, which push down what lies over a lap.
   const joints = seat ? ['l', 'r'].flatMap(s => [...[.4, .7].map(u => ['lowerarm_', 'hand_', u]), ['hand_', 'middle_01_', 0], ['hand_', 'middle_01_', .5], ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(f => [[f + '_01_', f + '_02_', 0], [f + '_02_', f + '_03_', 0], [f + '_02_', f + '_03_', 1], [f + '_02_', f + '_03_', 1.8]])].map(([a, b, u]) => [bone(a + s), bone(b + s), u])).filter(([a, b]) => a && b) : [];
@@ -96,11 +98,11 @@ export function createFloorCloth(human, floorY, seat = null) {
   function* track(pose, duration, down, rest) {
     const count = Math.ceil(duration * RATE), step = duration / count, times = new Map(), poses = [], ways = [];
     const l = new Vector3(), r = new Vector3(), up = new Vector3(), ahead = new Vector3();
-    function read(straight) {
+    function read(straight, t) {
       l.setFromMatrixPosition(left.matrixWorld); r.setFromMatrixPosition(right.matrixWorld);
       const at = new Vector3().addVectors(l, r).multiplyScalar(.5);
       l.sub(r).normalize(); up.setFromMatrixPosition(bone('spine_02').matrixWorld).sub(at).normalize(); ahead.crossVectors(l, up).normalize();
-      return { ...body.read(), hands: palmsNow(), frame: frame(), hips: [at, l, up, ahead].flatMap(v => v.toArray()), upright: straight };
+      return { ...body.read(), hands: palmsNow(), parts: seat?.at?.(t), frame: frame(), hips: [at, l, up, ahead].flatMap(v => v.toArray()), upright: straight };
     }
     function* go(t, seconds, shot = -1) {
       if (!times.has(t)) {
@@ -108,7 +110,7 @@ export function createFloorCloth(human, floorY, seat = null) {
         human.root.updateMatrixWorld(true);
         body.measure();
         const straight = upright();
-        times.set(t, poses.push({ ...read(straight), nets: nets.map(net => net.hold(straight)) }) - 1);
+        times.set(t, poses.push({ ...read(straight, t), nets: nets.map(net => net.hold(straight)) }) - 1);
         yield;
       }
       ways.push([times.get(t), seconds, shot]);
@@ -118,7 +120,7 @@ export function createFloorCloth(human, floorY, seat = null) {
     drapes.get(skeleton)?.lay();
     human.root.updateMatrixWorld(true);
     body.begin();
-    const start = { pose: read(0), nets: nets.map(net => net.stand()) };
+    const start = { pose: read(0, duration), nets: nets.map(net => net.stand()) };
     if (down) for (let n = 0; n < .5 * RATE; n++) yield* go(duration, 1 / RATE);
     else {
       for (let n = count; n > 0; n -= 2) yield* go(Math.max(0, n - 2) * step, step);
@@ -250,6 +252,7 @@ export function createFloorCloth(human, floorY, seat = null) {
     if (human.level?.parts.motion === 'joints') return;
     if (state) state.floor = own;
     if (!worn) return;
+    if (seat?.at) box.put(seat.at(at * long));
     worn.quietly(() => {
       if (dressed) drawn.begin();
       if (nets.length && shots.length) {

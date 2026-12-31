@@ -9,8 +9,9 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planSitting, prepareClothes } from 'parametric-human/solvers';
 import { createClothOver, prepareClothOver } from 'parametric-human/solvers/cloth-over';
-import { bodyOf, fall, netCrew, netOf, seatBox } from '../src/shared/cloth-net.mjs';
+import { bodyOf, fall, netCrew, netOf, seatBox, solidsOf } from '../src/shared/cloth-net.mjs';
 import { crewOf } from '../src/shared/crew.mjs';
+import { chairSolids, solidsIn } from '../src/shared/solids.mjs';
 import { placed } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -35,6 +36,32 @@ test('a box says how to get out of it, round at its edges, and holds up what lie
   assert.equal(chair.against(1, .4, 2, .01), null, 'below it');
   assert.ok(chair.against(1, .445, 2, .01).y === -1 && chair.against(1, .49, 2, .01).y === 1);
   assert.ok(chair.ground(1, 2, 0, .3) === 0 && box.ground(1, 2, 0, .3) === .5);
+});
+
+// Wrong axes, a turn the other way or a part in another place than its object put cloth into
+// a chair that is turned, or into one that moves.
+test('a chair as solids, still or as a part that moves, holds cloth up like the seat box', () => {
+  const spot = { height: .45, wide: .46, deep: .44, thick: .06 }, yaw = 35 * Math.PI / 180, box = seatBox({ x: .3, z: -.2, wide: .46, deep: .44, top: .45, thick: .06, yaw });
+  const still = solidsOf(solidsIn(chairSolids({ ...spot, x: .3, z: -.2, yaw: 35 }))), part = solidsIn(chairSolids(spot).map(solid => ({ ...solid, part: 'chair' })), t => ({ chair: { position: [.3 * t, 0, -.2 * t], quaternion: [0, Math.sin(yaw * t / 2), 0, Math.cos(yaw * t / 2)] } })), moving = solidsOf(part);
+  moving.write(part.at(0)); moving.write(part.at(1)); moving.move(.5); moving.move(1);
+  let met = 0;
+  for (let x = -.04; x < .64; x += .031) for (let z = -.54; z < .14; z += .029) for (let y = .37; y < .48; y += .0073) {
+    const on = box.against(x, y, z, .004), way = on && [on.x, on.y, on.z].map(v => v * on.depth);
+    if (on) met++;
+    for (const chair of [still, moving]) {
+      const own = chair.against(x, y, z, .004);
+      assert.ok(way ? own && [own.x, own.y, own.z].every((v, e) => Math.abs(v * own.depth - way[e]) < 1e-9) : !own, `at ${x}, ${y}, ${z}`);
+      assert.ok(Math.abs(chair.ground(x, z, 0, y) - box.ground(x, z, 0, y)) < 1e-9 && Math.abs(chair.under(x, y, z) - box.under(x, y, z)) < 1e-9);
+    }
+  }
+  assert.ok(met > 1000);
+  // What lies on it goes along.
+  const { carry } = moving.against(.3, .449, -.2, .004), at = t => [.3 * t + .1 * Math.sin(yaw * t), .45, -.2 * t + .1 * Math.cos(yaw * t)], from = at(.5), to = at(1);
+  for (let e = 0; e < 3; e++) assert.ok(Math.abs(carry[3 * e] * from[0] + carry[3 * e + 1] * from[1] + carry[3 * e + 2] * from[2] + carry[9 + e] - to[e]) < 1e-9);
+});
+
+test('solids that make no sense are refused', () => {
+  for (const [solid, what] of [[{}, /a box, a rod or a disc/], [{ rod: { a: [0, 0, 0], b: [0, 0, 0], radius: .1 } }, /length/], [{ box: { at: [0, 0, 0], size: [1, 0, 1] } }, /size/], [{ box: { at: [0, 0, 0], size: [1, 1, 1] }, part: 'frame' }, /where/], [{ disc: { at: [0, 0, 0], radius: 1, thick: .1, wide: 2 } }, /wide/]]) assert.throws(() => solidsIn([solid]), what);
 });
 
 // The source of the solver, because the test runner puts marks into functions that a worker
