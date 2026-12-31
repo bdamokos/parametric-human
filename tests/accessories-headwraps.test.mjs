@@ -87,6 +87,9 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
     [{ id: 'turban', volume: 0 }, 'jacket', identities[0], 'short'],
     [{ id: 'turban', volume: 1 }, 'basic_top', identities[2], 'ponytail'],
     [{ id: 'turban' }, 'long_sleeve', tallSlim, 'afro'],
+    [{ id: 'turban', style: 'dumalla' }, 'jacket', identities[0], 'long'],
+    [{ id: 'turban', style: 'patiala' }, 'long_sleeve', identities[1], 'short'],
+    [{ id: 'turban', style: 'safa' }, 'jacket', identities[2], 'bun'],
   ]) {
     const accessories = [piece, 'glasses', 'hearing_aid'];
     if (top === 'hoodie' && hair === 'long') accessories.push('pendant');

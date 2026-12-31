@@ -68,7 +68,7 @@ Import `registerAdaptive` from `parametric-human/wardrobe/adaptive` and call it 
 | --- | --- |
 | `seated_trousers` | A high back, dipped front and plain seat. Darts make room at the knees and the longer legs cover the ankles. Pull loops sit at both hips, the side zip has a long tab and the pocket opens on top of the right thigh. |
 | `magnetic_shirt` | A soft collar, roomy armholes and a shorter hem in front. Hidden magnets hold the front closed. Set `buttons: true` to sew decorative buttons onto the plain placket. |
-| `easy_jacket` | A fleece jacket for adults that goes on sitting down. Two zips run from the hem to the top of the collar, so the whole front comes away. Loops on the sliders take a finger or a hook, the pockets sit above the lap and the short hem stays off the seat. `trim` colours the tape, cuffs and loops. The zips stay closed. |
+| `easy_jacket` | A fleece jacket for adults that goes on sitting down. Two zips run from the hem to the top of the collar, so the whole front comes away. Loops on the sliders take a finger or a hook, the pockets sit above the lap and the short hem stays off the seat. `trim` colours the tape, cuffs and loops. The zips stay closed. With `closure: 'magnets'` it opens down the middle instead, under a flap with magnets inside. |
 
 ```js
 import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
@@ -98,6 +98,8 @@ assembleHuman(base, { wardrobe: [{ id: 'kurta', color: '#6d3240', trim: '#d9b36a
 ```
 
 All three hang straight unless you set `cut: 'fitted'`. The `kurta` also goes over `jeans` or `chinos`. The [caps and wraps](accessories.md#hats) are accessories: `kufi`, `kippah`, `turban` and `hijab`.
+
+The abaya, the kilt, the kimono, the sari and a cape for wheelchair users have [a page of their own](world-dress.md).
 
 ### Fitted or straight
 

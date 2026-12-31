@@ -191,6 +191,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
 | `parametric-human/wardrobe/adaptive` | `adaptive`, `registerAdaptive`. See [Dressing for a seated pose](docs/wardrobe.md#dressing-for-a-seated-pose) |
 | `parametric-human/wardrobe/cultural` | `cultural`, `registerCultural`. See [Robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) |
+| `parametric-human/wardrobe/world` | `world`, `registerWorld`. All five of the entries below. See [Dress from around the world](docs/world-dress.md) |
+| `parametric-human/wardrobe/abaya` | `abaya`, `registerAbaya` |
+| `parametric-human/wardrobe/kilt` | `kilt`, `registerKilt` |
+| `parametric-human/wardrobe/kimono` | `kimono`, `registerKimono` |
+| `parametric-human/wardrobe/sari` | `registerSari`, `sari` |
+| `parametric-human/wardrobe/wheelchair-cape` | `cape`, `registerWheelchairCape` |
 | `parametric-human/wardrobe/seated-folds` | `enableSeatedFolds`. See [Fit and movement](docs/wardrobe.md#fit-and-movement) |
 | `parametric-human/wardrobe/styling` | `enableWardrobeStyling`. See [Styling](docs/styling.md) |
 | `parametric-human/wardrobe/shirts` | `shirts` |
