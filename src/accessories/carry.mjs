@@ -4,13 +4,13 @@
 // edge and z away from the wearer. Everything on the body is in metres.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  MathUtils, Matrix4, MeshStandardMaterial, Quaternion, RepeatWrapping, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
 import { finish } from '../shared/pose-grid.mjs';
-import { CARRIED, isDressed, isWorkwear, settles, wear } from '../shared/worn.mjs';
+import { CARRIED, isDressed, isSkin, isWorkwear, settles, wear } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
 import { hangCharm } from './charm.mjs';
 import { gold, point, tau } from './kit.mjs';
@@ -376,7 +376,7 @@ const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, do
 // root (metres). A bag keeps its place when the level changes, and only one
 // level of the clothes has to fold for it. Call pose() after the clothes have
 // settled. The parts below are fitted to these points again for each pose.
-function* wearer(figure) {
+function* wearer(figure, pressing = false) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
     const i = limbs.findIndex(pattern => pattern.test(name));
@@ -412,6 +412,17 @@ function* wearer(figure) {
       weights: Float32Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
     };
   };
+  // The skin of the trunk, also where clothes cover it.
+  const skinOf = mesh => {
+    const { skinIndex, skinWeight, position: { count } } = mesh.geometry.attributes, still = fittedPositions(mesh);
+    const ids = Uint32Array.from({ length: count }, (_, i) => i).filter(i => {
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (group[skinIndex.getComponent(i, j)] === TRUNK) share += skinWeight.getComponent(i, j);
+      return share > .5;
+    });
+    const four = read => [...ids].flatMap(i => [0, 1, 2, 3].map(j => read.getComponent(i, j)));
+    return { ids, source: () => still, counts: { points: [ids.length, ids.length], corners: [0, 0] }, points: new Float32Array(ids.length * 3), joints: Uint16Array.from(four(skinIndex)), weights: Float32Array.from(four(skinWeight)) };
+  };
   const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && isDressed(mesh)));
   const folds = mesh => settles(mesh) && !isWorkwear(mesh) && !near.includes(mesh);
   const layers = [];
@@ -435,7 +446,7 @@ function* wearer(figure) {
       body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
       // Shins only matter when a knee is drawn up near the bag.
       const deep = +knees.some(knee => worldPoint(knee).applyMatrix4(inverse).sub(body.centre).dot(body.up) > -.7);
-      for (const layer of body.layers) {
+      for (const layer of [...body.layers, ...body.skin ?? []]) {
         const { ids, joints, weights, points, source, counts } = layer, from = source();
         layer.count = counts.points[deep];
         layer.corners = counts.corners[deep];
@@ -460,6 +471,7 @@ function* wearer(figure) {
   };
   // The coarse clothes stand out further in places. Find out where, while all
   // of them lie as they were cut, and leave room for either level from then on.
+  if (pressing) body.skin = [skinOf(far.find(isSkin))];
   body.pose();
   yield;
   const own = contour(body).map;
@@ -742,7 +754,10 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // Of all the slopes that touch without sinking in, take the one that keeps the
 // bag closest to where it would hang, so it ends up on the lap of a seated figure.
 // `tuck` lets the lower end lean in, and `ends` is the room for the rings on
-// either side. A `roll` in degrees lowers one end.
+// either side. A `roll` in degrees lowers one end. A bag that is `worn` on the
+// back leans with the trunk instead of hanging straight down, touches as far as
+// `below` metres past its lower end and gives way to the hollow of the back. The
+// `bow` of its matrix is the depth of that half-way down and its height, in millimetres.
 //
 // Everything here changes gradually with the pose. A point that comes near
 // counts little by little, and choices are weighed, never switched. A sway or a
@@ -750,17 +765,27 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 const softness = .0015; // slopes that cost up to about this much more (m) share the decision
 const yielding = .011; // the bag turns in full for an arm this deep in its way (m)
 const spares = [0, .015, .03, .045, .06, .075, .09]; // how much larger the bags are that a side bag follows (m)
+// A bag on the back lies on clothes that fit. Cloth that stands off the skin by more
+// than 40 to 80 mm, such as a hood or a wide shirt, it presses flat, to 15 mm.
+const pressed = off => off + (Math.min(off, .015) - off) * MathUtils.smoothstep(off, .04, .08);
 const away = .02; // an arm farther off than this (m) no longer matters
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
-function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
-  const flat = v => v.clone().setY(0).normalize(), front = flat(body.front), left = flat(body.left);
+function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0, worn = false, below = .022 }) {
+  const upright = worn ? new Quaternion().setFromUnitVectors(body.up, Y) : new Quaternion();
+  const flat = v => v.clone().applyQuaternion(upright).setY(0).normalize(), front = flat(body.front), left = flat(body.left);
   const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
   const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
   // The points around the height of the bag, relative to the axis.
-  const near = [];
+  const near = [], p = point();
   for (const { points, parts, count } of body.layers) for (let i = 0; i < count; i++) {
-    const y = points[3 * i + 1] - axis.y;
-    if (y > -tall - .05 && y < .2) near.push(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z, parts[i]);
+    p.set(points[3 * i] - axis.x, points[3 * i + 1] - axis.y, points[3 * i + 2] - axis.z);
+    if (worn) p.applyQuaternion(upright);
+    if (p.y > -tall - .05 && p.y < .2) near.push(p.x, p.y, p.z, parts[i]);
+  }
+  const flesh = [];
+  if (worn) for (const { points } of body.skin) for (let i = 0; i < points.length; i += 3) {
+    p.set(points[i] - axis.x, points[i + 1] - axis.y, points[i + 2] - axis.z).applyQuaternion(upright);
+    if (p.y > -tall - .08 && p.y < .23) flesh.push(p.x, p.y, p.z);
   }
   // The body seen from the side, `turn` degrees round from the first angle.
   function view(turn) {
@@ -789,7 +814,14 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
       if (column >= 0 && column < 256 && y > high[column]) [high[column], depth[column]] = [y, z];
     }
     const solid = [];
-    for (let i = 0; i < 256; i++) {
+    if (worn) {
+      const hard = new Float64Array(256).fill(-9);
+      for (let i = 0; i < flesh.length; i += 3) {
+        const x = flesh[i] * ax + flesh[i + 2] * az, z = flesh[i] * ox + flesh[i + 2] * oz - 3 * outside(x, -half, half), row = Math.floor((flesh[i + 1] + tall + .05) * 400);
+        for (let k = Math.max(0, row - 4); k <= Math.min(255, row + 4); k++) if (z > hard[k]) hard[k] = z;
+      }
+      for (let i = 0; i < 256; i++) if (far[i] > -9) solid.push(level[i], hard[i] + pressed(far[i] - hard[i]) - girth);
+    } else for (let i = 0; i < 256; i++) {
       if (far[i] > -9) solid.push(level[i], far[i] - girth);
       if (high[i] > -9) solid.push(high[i], depth[i] - girth);
     }
@@ -797,10 +829,10 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   }
   // How far the body holds off a bag that leans by an angle.
   function prop(solid, c, s, slip) {
-    let support = -.05;
+    let support = worn ? -.2 : -.05;
     for (let i = 0; i < solid.length; i += 2) {
       const y = solid[i], z = solid[i + 1], reach = z * c + y * s;
-      if (reach > support) support = Math.max(support, reach - 3 * outside(z * s - y * c - slip, -.015, tall + .022));
+      if (reach > support) support = Math.max(support, reach - 3 * outside(z * s - y * c - slip, -.015, tall + below));
     }
     return support + clear;
   }
@@ -812,11 +844,11 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
       const c = Math.cos(tilt * DEG), s = Math.sin(tilt * DEG), effort = .0006 * Math.abs(tilt);
       // However far the body holds it off, the bag stays on one line, which may
       // pass too far from where it would hang.
-      if (Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + effort > least + 6 * softness) continue;
+      if (!worn && Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + effort > least + 6 * softness) continue;
       const support = prop(solid, c, s, slip);
       // The centre of the bag, outwards and upwards.
       const z = (support + deep / 2) * c + (slip + tall / 2) * s, y = (support + deep / 2) * s - (slip + tall / 2) * c;
-      const cost = Math.hypot(z - deep / 2, y + tall / 2) + effort;
+      const cost = (worn ? support * c + tall / 2 * s : Math.hypot(z - deep / 2, y + tall / 2)) + effort;
       least = Math.min(least, cost);
       leans.push(cost, tilt, slip);
     }
@@ -865,9 +897,32 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   }
   const { out, across, girth } = seen, { c, s, support, slip } = fit;
   const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
-  return new Matrix4().makeBasis(across, climb, normal)
-    .setPosition(axis.clone().addScaledVector(out, girth).addScaledVector(normal, support).addScaledVector(climb, -slip)).scale(point(.001, .001, .001))
+  const at = out.clone().multiplyScalar(girth).addScaledVector(normal, support).addScaledVector(climb, -slip);
+  if (worn) {
+    upright.conjugate();
+    for (const v of [across, climb, normal, at]) v.applyQuaternion(upright);
+  }
+  const matrix = new Matrix4().makeBasis(across, climb, normal).setPosition(at.add(axis)).scale(point(.001, .001, .001))
     .multiply(new Matrix4().makeRotationZ(roll * DEG));
+  if (worn) {
+    const { solid } = seen;
+    let bow = .016;
+    for (let i = 0; i < solid.length; i += 2) {
+      const y = solid[i], z = solid[i + 1], t = (z * s - y * c - slip) / tall;
+      if (hollow(t) > .01) bow = Math.min(bow, (support - clear - z * c - y * s) / hollow(t));
+    }
+    matrix.bow = [1000 * Math.max(0, bow), h];
+  }
+  return matrix;
+}
+// How a bag with a bow gives way at a share of its height, and there at a point
+// of the bag or, with `turned`, at the direction out of its surface.
+const waist = t => Math.PI * Math.min(1, Math.max(0, (t - .2) / .8)), hollow = t => Math.sin(waist(t)) ** 2;
+function giveWay(p, { bow }, turned) {
+  if (!bow) return p;
+  const [deep, tall] = bow, t = -(turned ?? p).y / tall;
+  if (!turned) return p.setZ(p.z - deep * hollow(t));
+  return p.setY(p.y - p.z * deep / tall * Math.PI / .8 * Math.sin(2 * waist(t)));
 }
 
 // ---- Parts ------------------------------------------------------------------
@@ -890,7 +945,7 @@ function bag(id, sockets, design) {
     sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
       const side = hipSide(id, options.side ?? (socket.endsWith('_r') ? 'r' : 'l'));
-      const { skeleton } = figure, body = yield* wearer(figure), finishes = new Map(), groups = [], straps = [];
+      const { skeleton } = figure, body = yield* wearer(figure, id === 'backpack'), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
       let charm = null;
@@ -928,7 +983,7 @@ function bag(id, sockets, design) {
           if (options.charm !== undefined && options.charm !== null) charm = { bag, rings, at, box };
         },
       };
-      const fit = yield* design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point();
+      const fit = yield* design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point(), spot = point();
       yield;
       body.pose();
       fit(body, contour(body));
@@ -1001,18 +1056,19 @@ function bag(id, sockets, design) {
         }
         for (const { geometry, items } of meshes) {
           const { position, normal: normals } = geometry.attributes;
-          const put = (matrix, source, from, to, start) => {
+          const put = (matrix, source, from, to, start, shape = matrix) => {
             normal.copy(matrix).setPosition(0, 0, 0);
             for (let i = from; i < to; i++) {
-              v.fromArray(source.position, 3 * i).applyMatrix4(matrix);
+              spot.fromArray(source.position, 3 * i);
+              giveWay(v.copy(spot), shape).applyMatrix4(matrix);
               position.setXYZ(start + i, v.x, v.y, v.z);
-              v.fromArray(source.normal, 3 * i).applyMatrix4(normal).normalize();
+              giveWay(v.fromArray(source.normal, 3 * i), shape, spot).applyMatrix4(normal).normalize();
               normals.setXYZ(start + i, v.x, v.y, v.z);
             }
           };
           for (const { strap, group, geometry: shape, rest: still, start, width, skin } of items) {
             if (!strap) {
-              if (skin) skin.forEach(([, , , back], i) => put(blend.multiplyMatrices(back, group.matrix), still, i, i + 1, start));
+              if (skin) skin.forEach(([, , , back], i) => put(blend.multiplyMatrices(back, group.matrix), still, i, i + 1, start, group.matrix));
               else put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
               continue;
             }
@@ -1429,14 +1485,15 @@ function* backpack({ color = '#2c2d30', finish, solid, strap }) {
   }));
   yield;
   return (body, map) => {
-    const matrix = pack.matrix = rest(body, { joint: 'neck_01', rise: -.06, angle: 180, box: [w - 60, h, d + 30], tuck: 15 });
+    const matrix = pack.matrix = rest(body, { joint: 'neck_01', rise: -.03, angle: 180, box: [w - 60, h, d + 30], tuck: 15, worn: true, below: -.01 });
     for (const { k, pad, run, tail, loose, hemmed, edges, buckle } of harness) {
       const name = k > 0 ? 'l' : 'r', arm = body.joint('upperarm_' + name), onto = p => { const [u, v] = map.locate(p); return map.point(u, v); };
       const lean = (side, up, ahead) => onto(arm.clone().addScaledVector(body.left, k * side).addScaledVector(body.up, up).addScaledVector(body.front, ahead));
       // Over the shoulder, in front of the armpit and back under the arm. Across
       // the panel, x runs to the wearer's right.
-      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(crestOf(body, name, body.raised[name] ? .3 : .44)),
-        lean(-.078, -.11, .09), lean(-.02, -.235, .02), point(-k * (w / 2 - 18), -h + 64, back + 4).applyMatrix4(matrix)], { count: 100, pull: 24, guides: [3] });
+      const on = (...p) => giveWay(point(...p), matrix).applyMatrix4(matrix);
+      const path = trace(map, [on(-k * 52, -14, 4), onto(crestOf(body, name, body.raised[name] ? .3 : .44)),
+        lean(-.078, -.11, .09), lean(-.02, -.235, .02), on(-k * (w / 2 - 18), -h + 64, back + 4)], { count: 100, pull: 24, guides: [3] });
       const length = lengthOf(path), end = s => Math.max(0, (s - .62) / .38) ** 1.5;
       // A raised shoulder squeezes the padding against the neck.
       pad.frames = lay(map, path, { count: 36, lift: .0036, half: body.raised[name] ? .021 : .027, thick: .0105, trim: [0, length * .53], taper: s => 1 - .5 * end(s), thin: s => 1 - .6 * end(s) });
