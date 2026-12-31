@@ -45,8 +45,11 @@ function read(options) {
 // exchange which one is lowest as the hips turn. Only the points of the part that
 // is asked for are placed, and sideways only those that are lower than all before.
 // Points that lie together are passed over where their joints hold all of them up.
-const GROUPS = ['body', 'hand_l', 'hand_r', 'forearm_l', 'forearm_r', 'all'];
+// `bare` is the skin of the body alone.
+const GROUPS = ['body', 'bare', 'hand_l', 'hand_r', 'forearm_l', 'forearm_r', 'all'];
 const NEAR = .03, SPARE = .002;
+// The clothes under the seat are at most so thick once somebody sits on them.
+const FLAT = .025;
 function surfaces(human, { width, length }) {
   const joint = new Matrix4(), rest = new Matrix4(), patches = [];
   for (const mesh of human.lod[0]) {
@@ -67,7 +70,7 @@ function surfaces(human, { width, length }) {
       groups.all.push(i);
       if (/^(hand|fingers)/.test(part)) groups['hand_' + part.at(-1)].push(i);
       else if (/^forearm/.test(part)) groups[part].push(i);
-      else if (!/^upperarm/.test(part)) groups.body.push(i);
+      else if (!/^upperarm/.test(part)) { groups.body.push(i); if (mesh.material.name === 'Human_skin') groups.bare.push(i); }
     }
     for (const name of GROUPS) {
       const used = new Set();
@@ -81,8 +84,8 @@ function surfaces(human, { width, length }) {
   }
   const own = new Float64Array(3);
   // `keep` also lists the points of the lot that end up near the lowest one, for
-  // `near`, which asks those alone after a small move.
-  return (name = 'all', keep = false, quick = false) => {
+  // `near`, which asks those alone after a small move. `inset` leaves out a strip along the edges.
+  return (name = 'all', keep = false, quick = false, inset = 0) => {
     let bed = Infinity, floor = Infinity;
     for (const patch of patches) {
       const { mesh, groups, joints, weights, rows } = patch, group = groups[name], { points, starts, held, used, boxes, low } = group, heights = keep && [], { skeleton, geometry, morphTargetInfluences: shares = [] } = mesh;
@@ -133,7 +136,7 @@ function surfaces(human, { width, length }) {
           const y = placed(rows, joints, weights, i, 4, own);
           if (y < floor) floor = y;
           if (keep && y < bed + NEAR) heights.push(i, y);
-          if (y < bed && Math.abs(placed(rows, joints, weights, i, 0, own)) <= width / 2 && Math.abs(placed(rows, joints, weights, i, 8, own)) <= length / 2) bed = y;
+          if (y < bed && Math.abs(placed(rows, joints, weights, i, 0, own)) <= width / 2 - inset && Math.abs(placed(rows, joints, weights, i, 8, own)) <= length / 2) bed = y;
         }
       }
       if (keep) patch.heights = heights;
@@ -265,10 +268,18 @@ export function planBedTransfer(human, options = {}) {
   if (sink > 0) chair = { ...chair, dip: slide() };
   function slide() {
     const count = 24, dips = Array(count + 1).fill(0);
-    let room = sink;
+    // The hem of a skirt or a coat hangs down beside the bed and lies flat under who sits on it.
+    // Whose seat is still over the edge when the feet stand presses that much of the edge in.
+    const over = inset => {
+      const { bed } = placedAt('bare', false, false, inset);
+      return Math.max(bed - FLAT, placedAt('body', false, false, inset).bed) - surface;
+    };
+    let room = sink, inset = 0;
     for (let i = count; i >= 0 && room > 0; i--) {
       standAt((back ? 1 - i / count : i / count) * chair.duration);
-      dips[i] = room = clamp(placedAt('body').bed - surface, 0, room);
+      if (i === count) while (inset < .2 && over(inset) < sink) inset += .01;
+      else room = clamp(over(inset), 0, room);
+      dips[i] = room;
     }
     const low = smoothCurve(dips);
     return t => low(count * (back ? 1 - t : t));
@@ -362,7 +373,8 @@ export function planBedTransfer(human, options = {}) {
     }
   }
 
-  let track = null, passes = 1, pose = human.setPose;
+  const loose = human.lod[0].some(mesh => mesh.userData.hangs || mesh.material.name === 'Garment_outerwear');
+  let track = null, passes = 1, pose = entry => human.setPose(entry);
   const stop = { [lower]: 3.4, [upper]: 2.72 };
 
   // The farther knee comes up before the pelvis turns. The shoulder girdle
@@ -463,6 +475,9 @@ export function planBedTransfer(human, options = {}) {
       gap = clearance('near');
     }
     if (gap < 0) move(new Vector3(0, -gap, 0));
+    // Who sits up on a coat or a skirt sinks through its folds, as deep as the chair pose sits.
+    const flat = loose && sitting ? ramp(t, stop[lower] + .16, seated) : 0;
+    if (flat) move(new Vector3(0, flat * Math.min(0, sitting.y - hip().y), 0));
   }
   transfer(lateral, true);
   // One pillow for the back and the side. It is as high as the side needs.
@@ -490,7 +505,7 @@ export function planBedTransfer(human, options = {}) {
       return hip().y;
     }));
   }
-  pose = human.setPose;
+  pose = entry => human.setPose(entry);
   // On the side the arms rest as they do at the height of the push.
   if (!roll) transfer(lateral, true);
   const a = posture === 'lateral' ? lateral : 0, b = roll ? lateral : stand ? rise + chair.duration : seated;

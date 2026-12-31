@@ -92,24 +92,37 @@ test('refusals say what to change', { skip }, async t => {
 
 // Somebody on a high bed who stands beside it when they should sit on its edge, or
 // whose feet never come down.
-test('the feet hang from a high bed and reach the floor as the hips slide off', { skip }, async t => {
-  const human = await person(t, 'female', null, { wardrobe: ['basic_top', 'jeans'] }), height = .68, width = 1;
-  const plan = planBedTransfer(human, { bed: { height, width } });
-  const look = time => {
-    plan.evaluate(time);
-    let over = Infinity, foot = Infinity;
-    eachWornPoint(human, (part, x, y) => {
-      if (Math.abs(x) < width / 2 - .02) over = Math.min(over, y - height);
-      if (part.startsWith('foot')) foot = Math.min(foot, y);
-    });
-    return { over, foot };
-  };
-  const sits = look(plan.times.seat), stands = look(plan.duration);
-  assert.ok(Math.abs(sits.over) < .015, `${sits.over} m over the edge of the bed`);
-  assert.ok(sits.foot > .03, `feet ${sits.foot} m over the floor`);
-  assert.ok(Math.abs(stands.foot) < .002, `ends with the feet at ${stands.foot} m`);
-  for (let i = 1; i < 12; i++) {
-    const { over, foot } = look(plan.times.seat + i / 12 * (plan.duration - plan.times.seat));
-    assert.ok(over > -.012 && foot > -.002, `${i}: ${over} m over the bed, feet at ${foot} m`);
+// A hem that hangs beside the bed, or a broad seat, once held somebody who got up in the air.
+for (const [who, recipe, motion, loose] of [['in jeans', { wardrobe: ['basic_top', 'jeans'] }, 'bed_exit'],
+  ['in a long skirt', { wardrobe: ['basic_top', 'maxi_skirt'] }, 'bed_exit', true], ['in an open coat', { wardrobe: ['basic_top', { id: 'peacoat', open: true }, 'jeans'] }, 'bed_entry', true]])
+  test(`the feet hang from a high bed and reach the floor as the hips slide off: ${who}`, { skip }, async t => {
+    const human = await person(t, 'female', null, recipe), height = .68, width = 1;
+    const plan = planBedTransfer(human, { motion, bed: { height, width } }), exit = motion === 'bed_exit', stood = exit ? plan.duration : 0;
+    const look = time => {
+      plan.evaluate(time);
+      let over = Infinity, foot = Infinity;
+      eachWornPoint(human, (part, x, y) => {
+        if (Math.abs(x) < width / 2 - .02) over = Math.min(over, y - height);
+        if (part.startsWith('foot')) foot = Math.min(foot, y);
+      });
+      return { over, foot };
+    };
+    const sits = look(plan.times.seat), stands = look(stood);
+    assert.ok(loose || Math.abs(sits.over) < .015, `${sits.over} m over the edge of the bed`);
+    assert.ok(sits.foot > .03, `feet ${sits.foot} m over the floor`);
+    assert.ok(Math.abs(stands.foot) < .002, `stands with the feet at ${stands.foot} m`);
+    for (let i = 1; i < 12; i++) {
+      const { over, foot } = look(plan.times.seat + i / 12 * (stood - plan.times.seat));
+      assert.ok((loose || over > -.012) && foot > -.002, `${i}: ${over} m over the bed, feet at ${foot} m`);
+    }
+  });
+
+// Sat up on a long skirt or a coat, somebody once dropped seven centimetres in a tenth of a second as the rise began.
+test('the hips do not drop where sitting up in a long skirt meets the rise', { skip }, async t => {
+  const human = await person(t, 'female', null, { wardrobe: ['basic_top', 'maxi_skirt'] }), plan = planBedTransfer(human, { bed: { height: .5 } });
+  const height = time => { plan.evaluate(time); return human.bones.thigh_l.getWorldPosition(new Vector3()).y; }, { chair } = plan.times;
+  for (let time = chair - .1, last = height(time); time < chair + .1; last = height(time)) {
+    time += .02;
+    assert.ok(Math.abs(height(time) - last) < .012, `${height(time) - last} m at ${time} s`);
   }
 });
