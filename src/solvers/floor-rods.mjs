@@ -26,6 +26,8 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
   const rods = RODS.map(rod => ({ ...rod, a: bone(rod.from), b: bone(rod.to), side: -1, radius: new Float32Array(ALONG * ROUND), before: new Float32Array(ALONG * ROUND), now: new Float32Array(ALONG * ROUND),
     // Origin, length and three axes at the last pose, this one, and the step before and at hand.
     was: new Float64Array(13), is: new Float64Array(13), last: new Float64Array(13), here: new Float64Array(13), carry: new Float64Array(12), far: 0, most: 0 }));
+  for (const rod of rods) rod.above = rod.leg && rods.find(({ leg, to }) => leg && to === rod.from);
+  const lids = { l: new Float32Array(ALONG * ROUND), r: new Float32Array(ALONG * ROUND) };
   const palette = new Float32Array(16 * names.length), joint = new Matrix4();
   // Points of the skin, as whole as it was before clothes hid it, and of the shoes.
   const skins = [];
@@ -46,6 +48,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
   }
   const o = new Vector3(), e = new Vector3(), x = new Vector3(), z = new Vector3();
   function measure() {
+    lids.l.fill(0); lids.r.fill(0);
     for (const rod of rods) {
       const { is } = rod;
       o.setFromMatrixPosition(rod.a.matrixWorld); e.setFromMatrixPosition(rod.b.matrixWorld).sub(o);
@@ -56,7 +59,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
       is.set([o.x, o.y, o.z, length, e.x, e.y, e.z, x.x, x.y, x.z, z.x, z.y, z.z]);
       rod.now.fill(0);
     }
-    for (const { mesh, rod: { is, now }, count, ids, spots, shaped, p, joints, weights } of skins) {
+    for (const { mesh, rod: { is, now, above }, count, ids, spots, shaped, p, joints, weights } of skins) {
       const { attributes: { position }, userData: { fullPosition = position } } = mesh.geometry, skin = mesh.material.name === 'Human_skin';
       // The skin swells round a bent knee.
       if (skin || drawn) { const { array } = skin ? fullPosition : position; for (let i = 0; i < count; i++) for (let k = 3 * ids[i], a = 0; a < 3; a++) p[3 * i + a] = array[k + a] + (skin ? shaped[3 * i + a] : 0); }
@@ -78,9 +81,16 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
           if (r > now[cell]) now[cell] = r;
         }
         spots[2 * i] = spot.s; spots[2 * i + 1] = spot.f;
+        // The kneecap sinks in between thigh and shin as the knee bends, and leaves the end of the
+        // thigh to the skin of the shin. Cloth would catch in that hole on its way over the knee.
+        if (!above || spot.s > CAP + 1.5) continue;
+        const far = locate(above.is, X + is[0] - above.is[0], Y + is[1] - above.is[1], Z + is[2] - above.is[2]);
+        if (spot.s < CAP + LONG + .5) continue;
+        for (let s = floor(spot.s + .3), S = min(ALONG - 1, floor(spot.s + .7)); s <= S; s++) for (let f = floor(spot.f + .3), F = floor(spot.f + .7); f <= F; f++) lids[above.leg][s * ROUND + f % ROUND] = max(lids[above.leg][s * ROUND + f % ROUND], far);
       }
     }
-    for (const rod of rods) { fill(rod.now); if (/^thigh.*calf/.test(rod.from + rod.to)) close(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); }
+    for (const rod of rods) { if (rod.above) lids[rod.leg].forEach((r, k) => { rod.above.now[k] ||= r; }); }
+    for (const rod of rods) { fill(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); }
   }
   // A cell without a vertex takes the mean of its neighbours. Where no skin is
   // at all, as between hip and trunk, there is nothing to lie on.
@@ -96,12 +106,6 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/, drawn = false) 
         if (count > 1) now[k] = sum / count;
       }
     }
-  }
-  // The kneecap sinks in between thigh and shin as the knee bends, so no skin is left right
-  // over the end of the thigh. Cloth would catch in that hole on its way over the knee, so a
-  // flat lid lies on its rim.
-  function close(now) {
-    for (let ring = 1; ring < CAP; ring++) for (let f = 0, k = (CAP + LONG + ring) * ROUND, low = Math.sin(ring / CAP * PI / 2) / Math.sin((ring + 1) / CAP * PI / 2); f < ROUND; f++, k++) now[k + ROUND] ||= now[k] * low;
   }
   // The skin of thighs and shins with cloth right over it, a little way in from
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
