@@ -5,7 +5,7 @@
 // of the figure's root, apart from hardware, which is in millimetres.
 import {
   BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Color, Matrix4, MeshStandardMaterial,
-  Quaternion, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  Quaternion, RepeatWrapping, Uint16BufferAttribute,
 } from 'three';
 import { bindGarment } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';

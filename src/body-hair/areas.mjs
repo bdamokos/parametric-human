@@ -9,7 +9,7 @@
 // at any amount.
 import { smooth } from './chart.mjs';
 
-const { abs, cos, exp, max, min, sin } = Math;
+const { cos, exp, max, min, sin } = Math;
 const bell = (x, size) => exp(-.5 * (x / size) ** 2);
 const band = (a, b, c, d, x) => smooth(a, b, x) * smooth(d, c, x);
 

@@ -6,7 +6,7 @@ import { MathUtils } from 'three';
 import { raster } from '../shared/raster.mjs';
 import { legsOf } from '../shared/seated.mjs';
 
-const { abs, ceil, floor, max, min, sign } = Math, { clamp, lerp, smoothstep } = MathUtils;
+const { abs, floor, max, min, sign } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const STEP = .008, WIDE = 60, LONG = 60, BACK = -.22;
 const SLICE = .016, SLICES = 28, LAYER = .01, LAYERS = 10;
 export const RAMP = [20, 94];

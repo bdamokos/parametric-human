@@ -7,7 +7,7 @@ import { generator } from '../shared/random.mjs';
 import { strongest } from '../shared/strongest.mjs';
 import { bodyChart } from './chart.mjs';
 
-const { abs, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+const { floor, hypot, max, min, PI, sin, sqrt } = Math;
 /** Repeatable numbers from 0 to 1. */
 export { generator as random };
 

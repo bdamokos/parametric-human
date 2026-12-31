@@ -17,7 +17,7 @@ import { raster } from './shared/raster.mjs';
 
 export const CHEST = 'chest';
 const { traits, range, surgery } = contract.chest, { smoothstep, clamp, lerp } = MathUtils;
-const { abs, atan2, cos, exp, hypot, max, min, sin, sqrt, PI } = Math;
+const { abs, atan2, cos, exp, hypot, max, min, sin } = Math;
 const sides = { l: 1, r: -1 };
 
 /** `{ size: .5, implant: 'left' }` checked, or null for the shape of the base. */

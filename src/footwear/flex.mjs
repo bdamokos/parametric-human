@@ -8,7 +8,7 @@ import { MathUtils } from 'three';
 import { heelOver, toesUnder } from '../shared/sole-profile.mjs';
 
 const { clamp, lerp, smoothstep, DEG2RAD } = MathUtils;
-const { cos, floor, max, min, sin, sqrt, tan, PI } = Math;
+const { cos, floor, max, min, sin, sqrt, tan } = Math;
 
 // Metres that a fibre takes behind and in front of the joint: at the outsole and
 // on the upper. In front of the ball the sole stays on the floor.

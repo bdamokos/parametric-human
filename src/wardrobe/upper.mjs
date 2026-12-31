@@ -1,5 +1,5 @@
 import { layGrain } from './grain.mjs';
-import { Color, MathUtils, Vector3 } from 'three';
+import { Color, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
