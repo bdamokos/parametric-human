@@ -37,7 +37,7 @@ const seatedFoot = phase => (-15 - 3 * Math.cos(phase) + 10 * Math.sin(phase)) *
 const standingFoot = phase => (-22 - 4 * Math.cos(phase) + 10 * Math.sin(phase)) * degree;
 // The fists turn on the grips as the trunk comes up, so that the wrists stay straight:
 // in the saddle, out of it, on the brakes and at a stop.
-const FIST = { ride: .55, stand: .3, brake: .32, stop: .12 };
+export const FIST = { ride: .55, stand: .3, brake: .32, stop: .12 };
 const phaseOf = (side, angle) => angle + (side === 'left' ? 0 : Math.PI);
 
 // `standing` { time, seconds } out of the saddle, `turns` { time, seconds, radius, signal }
@@ -154,7 +154,7 @@ export function planBikeRide(options) {
 }
 
 // The ground below the crank axle, and the way the bicycle points.
-function groundAt({ read, ahead, lift }, t) {
+export function groundAt({ read, ahead, lift }, t) {
   const yaw = read.turn(t);
   return { position: v(read.x(t) - Math.sin(yaw) * ahead, lift, read.z(t) + Math.cos(yaw) * ahead), quaternion: face(yaw) };
 }
@@ -162,7 +162,7 @@ const pedalOf = ({ bike }, side, angle) => { const phase = phaseOf(side, angle);
 const ankleOn = (plan, side, angle, pitch) => pedalOf(plan, side, angle).sub(plan.soles[side].clone().applyAxisAngle(X, -pitch));
 // The foot on the road rests on its ball, with the toes flat and the heel a little
 // up. It rolls about the joint behind the toes.
-function groundFoot({ rig, soles }, { side, ball, yaw }, heel = STOP.heel) {
+export function groundFoot({ rig, soles }, { side, ball, yaw }, heel = STOP.heel) {
   const pitch = -heel * degree, joint = rig[side].ball;
   return { ankle: ball.clone().add(v(0, joint.y - soles[side].y, 0)).sub(joint.clone().applyAxisAngle(X, -pitch).applyQuaternion(face(yaw))), pitch, yaw, toeBend: -pitch };
 }
