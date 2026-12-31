@@ -302,6 +302,27 @@ test('leggings cover the legs as far up as a skirt shows them', { skip }, async 
   }
 });
 
+// They came out below the waistband at the back, and the skirt drew the skin of the bent knee through them.
+test('leggings stay under the seat of a skirt and over the knee of somebody on one knee', { skip }, async () => {
+  registerLegwear();
+  const step = .004, area = hits => Math.round(hits.length * step ** 2 * 1e6);
+  for (const [family, id] of [['female', 'a_line_skirt'], ['male', 'pleated_skirt']]) {
+    const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'leggings', id] });
+    const body = skin(figure), legs = worn(figure), cut = legs.geometry.attributes.position.array.slice(), whole = body.geometry.userData.fullPosition.array.slice();
+    const [[, hip], [, knee, shin]] = ['thigh_l', 'calf_l'].map(name => figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(figure.bones[name])].clone().invert().elements.slice(12));
+    createFloorPosture(figure, { posture: 'one_knee' }).pose();
+    figure.root.updateMatrixWorld(true);
+    // The kneecap lies on the floor and does not count.
+    for (const from of [[0, .1, -1], [.8, .1, -.6], [-.8, .1, -.6]]) {
+      const seen = [...eye([...figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), legs, body], from, { step }).values()].filter(({ outer }) => outer);
+      const seat = area(seen.filter(({ mesh, id: i }) => mesh === legs && cut[3 * i + 1] > hip - .05)), bare = area(seen.filter(({ mesh, id: i }) => mesh === body && Math.abs(whole[3 * i + 1] - knee) < .12 && whole[3 * i + 2] < shin + .04));
+      assert.ok(seat <= 100, `${family} in ${id}: ${seat} mm2 of leggings through the seat from ${from}`);
+      assert.ok(bare <= 100, `${family} in ${id}: ${bare} mm2 of skin through the leggings at a knee from ${from}`);
+    }
+    figure.dispose();
+  }
+});
+
 test('elastic puts a small static relief on bare skin and zeroes it under trousers', { skip }, async () => {
   registerLegwear();
   const base = await loadHuman(join(folder, 'female_base.glb'));

@@ -54,6 +54,7 @@ Clothes and accessories:
 - The elastic edges of stockings and leggings run straight across the leg and stay a flat ring on a low seat, in a squat and on one knee.
 - Shorts, trousers and jeans lie over tights and leggings, also on a chair, cross-legged and on one knee.
 - Leggings stay under the seat of a skirt on one knee.
+- The skin of a bent knee stays under the leggings that somebody on the floor wears with a skirt.
 - A tunic keeps loose trousers in at the hip that crossed legs raise.
 - Knees are smooth again on somebody who gets up from crossed legs.
 - The nipples of an adult can show a little [through a thin top](docs/chest.md#through-a-thin-top), more in the cold and not through a lined underlayer (`chest.print`, 0 unless set).
