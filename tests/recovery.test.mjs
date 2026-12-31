@@ -115,8 +115,7 @@ test('on slopes, cobbles and kerbs the feet find the floor', () => {
   const grounds = { up: groundSlope({ pitch: 5 }), down: groundSlope({ pitch: -5 }), aside: groundSlope({ roll: 4 }), cobbles: groundCobbles({ seed: 2 }), kerb: groundStairs({ rise: .13, run: 3, count: 1, start: 3.1 }) };
   for (const [name, ground] of Object.entries(grounds)) {
     const uneven = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 7 }, seed: 1, ground });
-    // Nobody catches a balance on the edge of a kerb.
-    for (const event of [{ type: 'wait', at: 2.1, seconds: 1 }, ...name === 'kerb' ? [{ type: 'wait', at: 2.5 }] : [{ type: 'trip', at: 2.6 }, { type: 'slip', at: 2.2 }]]) {
+    for (const event of [{ type: 'wait', at: 2.1, seconds: 1 }, ...name === 'kerb' ? [{ type: 'wait', at: 2.5 }] : [], { type: 'trip', at: 2.6 }, { type: 'slip', at: 2.2 }]) {
       const p = planBalanceRecovery({ skeleton: human.skeleton, route: uneven, events: [event] });
       for (let t = p.events[0].at - .2; t < p.events[0].at + 3; t += 1 / 30) {
         const stands = [-.15, 0, .15].map(late => sampleBalanceRecovery(p, t + late).planted);
@@ -283,8 +282,6 @@ test('what cannot be caught is refused with a reason', () => {
   assert.throws(() => plan({ type: 'trip' }), /the second `at`/);
   assert.throws(() => plan(), /list with a trip, a slip or a push/);
   assert.throws(() => planBalanceRecovery({ skeleton: human.skeleton, route: { ...route, kind: 'run', knots: undefined }, events: [{ type: 'trip', at: 2 }] }), /somebody who walks/);
-  const stairs = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, ground: groundStairs({ rise: .17, run: .29, count: 6, start: 1 }) });
-  assert.throws(() => planBalanceRecovery({ skeleton: human.skeleton, route: stairs, events: [shove('behind', 200, { at: 3 })] }), /on a step or an edge/);
 });
 
 // The lines through the middle of both shoes, from heel to toe, and of both shins.

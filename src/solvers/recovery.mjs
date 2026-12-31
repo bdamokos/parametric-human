@@ -99,12 +99,12 @@ export function planBalanceRecovery(options) {
   // How this person stands at the end of the walk.
   const last = walk.steps.at(-1), way = face(last.yaw).invert(), between = new Vector3(last.to.x - last.support.x, 0, last.to.z - last.support.z).applyQuaternion(way), stops = walk.body(route.duration);
   walk.rest = { wide: Math.abs(between.x), ahead: new Vector3(stops.x - (last.to.x + last.support.x) / 2, 0, stops.z - (last.to.z + last.support.z) / 2).applyQuaternion(way).z };
-  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room.length || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker.balance, seed, room, arms: room.length ? armsOf(skeleton, rig) : undefined });
+  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: person || (room.length || events.some(e => e.type === 'push')) ? readPusher(L, person).mass : 1, balance: route.walker.balance, seed, room, floor: route.ground && (([x, z]) => route.ground.height(x, z)), arms: room.length ? armsOf(skeleton, rig) : undefined, busy: sides.filter(side => !swings(route, side)), loads: [route.carrying ?? []].flat().map(({ share = 0, above = .3 }) => ({ share, above })) });
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, room, hands: found.hands.map(({ side, from, touch, leave, at, y, out, way }) => ({ side, from, touch, leave, at: { x: at[0], y: y + (route.ground?.height(at[0], at[1]) ?? 0), z: at[1] }, out: { x: out[0], z: out[1] }, way })), end: { x: found.end[0], z: found.end[1] } };
   plan.from = Math.min(...found.events.map(e => e.from ?? e.t));
   plan.waits = found.events.filter(e => e.quiet).flatMap(({ i, quiet }) => quiet.map((stands, k) => ({ stands, looks: events[i].looks !== false, seed: seed + i + 100 * k })));
-  if (route.ground) plan.rises = climbs(plan, skeleton);
+  if (route.ground) climbs(plan, skeleton, rig);
   settle(plan, skeleton, rig, found.slips);
   // Where each one happened, for a kerb, a puddle or somebody who pushes.
   plan.events = found.events.map(({ i, type, t, side, way, stands }) => {
@@ -156,6 +156,7 @@ function placeOf(plan, skeleton, rig, t) {
   const lean = Object.fromEntries(['x', 'z'].map(key => [key, turn[key] + .3 * (e[key] - (moved.left[key] + moved.right[key]) / 2) / height]));
   const waits = waitAt(plan, t), tilted = tip(lean, HIPS).multiply(hipshot(waits, p.yaw, 1)).multiply(orient), middle = center.clone();
   for (const key of ['x', 'z']) middle[key] += e[key] - AWAY * height * turn[key];
+  if (plan.climbs) middle.y += (1 - still) * plan.climbs(t);
   // The hip over the leg that stands gets no higher, so that this leg reaches the floor.
   if (waits) middle.add(new Vector3(waits.x, -.8 * Math.abs(waits.load * WAITS.drop * rig.left.offset.x), waits.z).applyQuaternion(face(p.yaw)));
   for (const side of sides) {
@@ -180,36 +181,58 @@ function placeOf(plan, skeleton, rig, t) {
 
 // How much higher or lower than in the walk each foot is over time. In the air it
 // goes from the one place to the next.
-function climbs(plan, skeleton) {
+function climbs(plan, skeleton, rig) {
   const { read, route } = plan, step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, lists = { left: [], right: [] };
   for (let i = 0; i < count; i++) {
     const t = i * step, { feet } = t > plan.from ? frameOfWalk(skeleton, route, read.clock(t)) : {};
     for (const side of sides) lists[side].push(!feet ? 0 : feet[side].planted && read[side].off(t) < .5 ? rise(route, feet[side].plant.position, { x: read[side].x(t), z: read[side].z(t) }) : null);
   }
-  for (const list of Object.values(lists)) for (let i = 0; i < count; i++) if (list[i] === null) {
+  for (const [side, list] of Object.entries(lists)) for (let i = 0; i < count; i++) if (list[i] === null) {
     let end = i; while (end < count && list[end] === null) end++;
     const from = list[i - 1] ?? 0, to = list[end] ?? from;
-    for (let k = i; k < end; k++) list[k] = from + (to - from) * smooth((k - i + 1) / (end - i + 1));
+    // It is up early, and comes down late. What the walk climbs here in vain is left out as it comes.
+    const high = k => frameOfWalk(skeleton, route, read.clock(k * step)).feet[side].ankle.y, start = high(i - 1), climb = high(end) - start, vain = Math.abs(climb) > .05 && climb * (to - from) < 0;
+    for (let k = i, went = 0; k < end; k++) {
+      const u = (k - i + 1) / (end - i + 1);
+      if (vain) went = Math.max(went, clamp((high(k) - start) / climb / 1.15), smooth(u) ** 2);
+      list[k] = from + (to - from) * (vain ? went : smooth(to > from ? u / .75 : (u - .25) / .75));
+    }
   }
-  return Object.fromEntries(sides.map(side => [side, table(lists[side], step)]));
+  // The body goes up and down with its feet.
+  plan.climbs = table(calmed(lists.left.map((x, i) => (x + lists.right[i]) / 2), 9), step);
+  plan.rises = Object.fromEntries(sides.map(side => [side, table(lists[side], step)]));
+  // A foot that takes another way than in the walk also clears the edges there.
+  for (const side of sides) {
+    const over = lists[side].map((_, i) => {
+      if (i * step <= plan.from) return 0;
+      const now = placeOf(plan, skeleton, rig, i * step).feet[side];
+      if (now.planted || Math.hypot(read[side].x(i * step), read[side].z(i * step)) < .01) return 0;
+      const lacks = ankle => Math.max(0, ...[rig[side].heel, rig[side].ball, rig[side].ball.clone().add(new Vector3(0, 0, .07))].map(v => { const p = v.clone().applyQuaternion(rotation(X, -now.pitch)).applyQuaternion(face(now.yaw)).add(ankle); return route.ground.height(p.x, p.z) + CLEARS - p.y; }));
+      return Math.max(0, lacks(now.ankle) - lacks(now.before.ankle));
+    });
+    if (!over.some(x => x > .002)) continue;
+    const wide = over.map((_, i) => { let most = 0; for (let k = -5; k <= 5; k++) most = Math.max(most, over[clamp(i + k, 0, count - 1)]); return most; }), lift = calmed(wide, 4);
+    // Nothing is added where the foot stands.
+    const air = i => { let k = 0; while (k < 6 && !frameOfWalk(skeleton, route, read.clock((i - k) * step)).feet[side].planted && !frameOfWalk(skeleton, route, read.clock((i + k) * step)).feet[side].planted) k++; return smooth(k / 5); };
+    plan.rises[side] = table(lists[side].map((x, i) => lift[i] > 1e-4 ? x + lift[i] * air(i) : x), step);
+  }
 }
+const CLEARS = .015, calmed = (list, spread) => list.map((_, i) => {
+  let sum = 0, all = 0;
+  for (let k = -spread; k <= spread; k++) { const w = (1 - (k / (spread + 1)) ** 2) ** 2; sum += w * list[clamp(i + k, 0, list.length - 1)]; all += w; }
+  return sum / all;
+});
 
 // Ground that lies higher or lower where the foot comes down instead.
 function rise({ ground }, at, by) {
-  const up = ground.height(at.x + by.x, at.z + by.z) - ground.height(at.x, at.z), [x, y, z] = ground.at(at.x, at.z).normal;
-  if (Math.min(Math.abs(up), Math.abs(up + (x * by.x + z * by.z) / y)) > .035) throw new RangeError('The foot that catches the balance would land on a step or an edge: let it happen on level ground');
-  return up;
+  return ground.height(at.x + by.x, at.z + by.z) - ground.height(at.x, at.z);
 }
 
 // Works out once for the whole walk how far the heel behind comes up and how far
 // the hips go down, so that both legs reach the floor, as calm curves.
 function settle(plan, skeleton, rig, slips) {
   const step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, near = 8, from = Math.floor((plan.from - .3) / step);
-  const calm = (list, spread = near) => list.map((_, i) => {
-    let sum = 0, all = 0;
-    for (let k = -spread; k <= spread; k++) { const w = (1 - (k / (spread + 1)) ** 2) ** 2; sum += w * list[clamp(i + k, 0, count - 1)]; all += w; }
-    return sum / all;
-  });
+  const calm = (list, spread = near) => calmed(list, spread);
   const widest = (list, spread = near) => list.map((_, i) => { let most = 0; for (let k = -spread; k <= spread; k++) most = Math.max(most, list[clamp(i + k, 0, count - 1)]); return most; });
   const lacks = ({ a, b }, { hip, ankle }) => {
     const most = .9975 * (a + b), flat = Math.hypot(hip.x - ankle.x, hip.z - ankle.z);
@@ -352,18 +375,21 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
       setWorld(link, tip(left, 1).multiply(bow).multiply(frame));
     }
   }
-  const swings = route.armSwing !== false;
-  if (swings && stands) for (const side of sides) {
+  const free = sides.filter(side => swings(route, side));
+  if (stands) for (const side of free) {
     const { arm, forearm } = rig[side], [upper, lower] = [arm, forearm].map((link, i) => aim(link).slerp(rests(stands.arms[side][i]), still));
     carryArm(skeleton, side, arm, upper);
     setWorld(forearm, lower);
   }
-  if (swings) for (const side of sides) throwArm(skeleton, rig, side, p.yaw, now, Object.fromEntries(['out', 'ahead', 'bend', 'held'].map(key => [key, read[side][key](time)])));
-  if (swings && alarm > .02) spreadHands(skeleton, .8 * smooth((alarm - .02) / .68));
+  for (const side of free) throwArm(skeleton, rig, side, p.yaw, now, Object.fromEntries(['out', 'ahead', 'bend', 'held'].map(key => [key, read[side][key](time)])));
+  if (alarm > .02) spreadHands(skeleton, free, .8 * smooth((alarm - .02) / .68));
   if (plan.room.length) { placeHands(skeleton, plan, time, p.yaw); keepOff(skeleton, plan, time, center); }
   pelvis.b.updateWorldMatrix(true, true);
   return { ...walked, ...told, feet, pelvis: center, lean: { x: lean.x / degree, z: lean.z / degree } };
 }
+
+// An arm that the walk leaves alone holds something, and keeps it.
+const swings = ({ armSwing }, side) => armSwing !== false && armSwing?.[side] !== false;
 
 const linksOf = ({ spine, neck, head }) => [...spine, neck, head].filter(Boolean);
 // How trunk and arms are at the end of the walk, against the way the person faces.
@@ -393,8 +419,8 @@ function throwArm(skeleton, rig, side, yaw, { lean, alarm }, { out, ahead, bend,
 const WRIST = 32 * degree;
 
 // Fingers open and spread with the fright, and the hands bend back.
-function spreadHands(skeleton, share) {
-  for (const side of sides) {
+function spreadHands(skeleton, free, share) {
+  for (const side of free) {
     const fingers = skeleton.bones.filter(b => /^(thumb|index|middle|ring|pinky)_/.test(b.name) && b.name.endsWith('_' + side[0])), free = fingers.map(b => b.quaternion.clone());
     solveFingerGrasp(skeleton, side, 'open_support');
     fingers.forEach((b, i) => b.quaternion.slerpQuaternions(free[i], b.quaternion.clone(), share));

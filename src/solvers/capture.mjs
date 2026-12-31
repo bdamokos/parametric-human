@@ -25,6 +25,8 @@ export const CROSS = { beside: .1, cross: .3, front: .46, behind: .46 };
 const LOAD = .07;
 // How far the pressure gets from under the ankle, and how firmly it is put beyond the capture point.
 const SOLE = { ahead: .07, back: .05, across: .022, firm: .9, both: .8 };
+// Metres ahead that a foot could go in the time in which it gets a metre up.
+const CLIMB = 3;
 // How far the capture point may be from under the foot that has landed when it is over.
 export const CALM = { ahead: .04, across: .02 };
 // What a plan costs: each step, haste and delay, feet far from where the walk has them, legs that cross, a
@@ -102,8 +104,8 @@ function roll(node, seconds, { w, from, to, wide, since = 0, rate, run, push }) 
 // { side, base, way, air, both, run }, where the walk lands from the foot that stands, the way the foot still has
 // to it, seconds in the air and with both feet down before, and the speed of the walk. `sides(k, last)` lists whose
 // turn it is. `now` is what the leg in the air is doing: { flies, deaf, least, since, whole }, seconds until it answers and until it can
-// land, since the other one has landed, and between two landings of the walk. `legal(k, side, to)` moves a
-// landing that the floor doesn't allow, or gives null. `push(t, d, c, lacks)` is what pushes the body from outside, in m/s²,
+// land, since the other one has landed, and between two landings of the walk. `legal(k, side, to, at, old)` moves a
+// landing that the floor doesn't allow, or gives null. With a third number it tells how far up the foot has to go from `old`. `push(t, d, c, lacks)` is what pushes the body from outside, in m/s²,
 // with a third number for how much of it comes from hands and walls, and `lacks` is how much further the pressure
 // would have to be than the shoes reach.
 // For somebody who stands with the feet `wide` apart, all places are on the floor itself, a beat has no `base` or
@@ -145,7 +147,15 @@ export function capture({ w, leg, d, c = d, feet, beats, sides, now = {}, legal,
               if (now[1] < Math.min(CROSS.beside, normal) - .01 && Math.abs(now[0]) < CROSS.front * smooth((CROSS.beside - now[1]) / .1) - .02) continue;
               race = 1;
             }
-            if (legal) { to = legal(k, side, to, at); if (!to) continue; }
+            if (legal) {
+              const found = legal(k, side, to, at, old);
+              if (!found) continue;
+              to = found.slice(0, 2);
+              // A foothold further away, or higher, takes longer.
+              const climb = found[2] ?? 0, all = Math.hypot(...go.map((_, i) => beat.way[i] + to[i] - old[i] - beat.run[i] * beat.air - then.c[i] + lifts[i]), CLIMB * climb) / most;
+              if (all > 1.1) continue;
+              race = Math.max(race, all);
+            }
             const mark = Math.round(100 * to[0]) + ',' + Math.round(100 * to[1]);
             if (tried.has(mark)) continue; tried.add(mark);
             const left = apart ? outside(then.d, at, to) : [0, 1].map(i => then.d[i] - to[i]), off = Math.max(0, Math.hypot(Math.abs(left[0]) / room.ahead, Math.abs(left[1]) / room.across) - 1) * .04, step = [beat.base[0] + to[0] - at[0], beat.base[1] + to[1] - at[1]], wide = Math.hypot(...step) / (leg * reachOf(step[0], step[1])), moved = Math.hypot(to[0] - at[0], to[1] - at[1] - sign * apart) / leg;
