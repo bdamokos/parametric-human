@@ -28,15 +28,17 @@ const OVER = {
   time: 3.6, point: 28, heel: [1.5, 1.95], step: [.1, .55, .42, -.26, -8], stand: [.6, 1.1], lift: 1.25, land: 2.95,
   lean: [[0, 5], [.7, 5], [1.45, 4], [1.75, 5.5], [2.07, 16.5], [2.5, 18], [3, 11], [3.6, 0]],
   steer: [[0, 0], [1.3, 3], [2.3, 4], [3.6, 0]],
-  hips: [[0, [0, 0]], [.6, [.45, .04]], [1.35, [.39, -.03]], [1.7, [.39, .005]], [2.02, [.37, .115]], [2.45, [.28, .13]], [3, [.17, .125]], [3.6, [0, 0]]],
-  pelvis: [[0, [0, 0, 0]], [.7, [4, 0, 8]], [1.45, [14, 8, 38]], [1.97, [16, 42, 52]], [2.5, [-4, 20, 36]], [3.6, [0, 0, 0]]],
-  chest: [[0, [0, 0, 0]], [.7, [0, 4, 16]], [1.5, [2, -3, 35]], [1.85, [2, -4, 35]], [2.2, [2, 4, 34]], [2.7, [-3, 0, 28]], [3.6, [0, 0, 0]]],
+  hips: [[0, [0, 0]], [.6, [.434, -.067]], [1.35, [.375, -.1]], [1.7, [.35, -.075]], [2.02, [.341, .093]], [2.45, [.28, .13]], [3, [.17, .125]], [3.6, [0, 0]]],
+  pelvis: [[0, [0, 0, 0]], [.7, [4, 0, 8]], [1.45, [21, 8, 24]], [1.97, [26, 42, 56]], [2.5, [-4, 20, 36]], [3.6, [0, 0, 0]]],
+  chest: [[0, [0, 0, 0]], [.7, [2, 0, 14]], [1.5, [8, -9, 17]], [1.85, [8, -7, 9]], [2.2, [-14, 1, 36]], [2.7, [-14, 9, 39]], [3.6, [0, 0, 0]]],
   head: [[0, [0, 0, 0]], [.7, [8, 0, 24]], [1.6, [14, 0, 26]], [2.4, [10, 0, 20]], [3.6, [0, 0, 0]]],
   // The ankle in the plane of the leaning bicycle, up from the road, and where the knee points.
-  swing: [[1.25, [.42, .11, -.26]], [1.55, [.40, .56, -.66]], [1.86, [.34, 1.32, -.92]], [2.08, [-.02, 1.33, -.80]], [2.28, [-.29, 1.06, -.58]], [2.5, [-.40, .70, -.32]], [2.95, [0, 0, 0]]],
-  knee: [[1.25, [0, 0, 1]], [1.8, [.05, -.4, .4]], [2.08, [-.7, .5, .3]], [2.45, [-.8, .3, .8]], [2.95, [-.3, 0, 1]]],
+  swing: [[1.25, [.42, .11, -.26]], [1.55, [.40, .56, -.66]], [1.86, [.34, 1.32, -.92]], [2.08, [.05, 1.36, -.80]], [2.28, [-.29, 1.06, -.58]], [2.5, [-.40, .70, -.32]], [2.95, [0, 0, 0]]],
+  knee: [[1.25, [0, 0, 1]], [1.8, [.05, 0, .4]], [2.08, [-.4, 1, .3]], [2.45, [-.8, .3, .8]], [2.95, [-.3, 0, 1]]],
   // How far the fists are turned forward on their grips, near and far, in radians.
-  near: [[0, .15], [1.1, -.05], [1.9, .15], [3, .15], [3.6, 0]], far: [[0, .45], [1.2, .15], [1.95, .1], [2.35, -.35], [2.7, -.35], [3.6, 0]],
+  near: [[0, .15], [1.1, .55], [1.9, 1.08], [3, .1], [3.6, 0]], far: [[0, .45], [1.2, .14], [1.95, .12], [2.35, -.58], [2.7, -.6], [3.6, 0]],
+  // Where the near elbow points from its grip, in metres.
+  elbow: [[0, [0, 0, 0]], [.6, [.44, -.53, -.32]], [1.2, [.49, -.54, -.33]], [1.8, [.18, -.42, .08]], [2.3, [.29, -.2, -.57]], [3.6, [.05, -.35, -.4]]],
 };
 
 // The same through a low frame, for people who cannot lift a leg over the saddle: the
@@ -44,13 +46,14 @@ const OVER = {
 const THROUGH = {
   ...OVER, point: -12, heel: [2.7, 3.6], lift: 1.4, land: 2.95,
   lean: [[0, 5], [.7, 5], [1.7, 5], [2.3, 10], [2.6, 10], [3.6, 0]],
-  hips: [[0, [0, 0]], [.6, [.45, .05]], [1.2, [.41, .06]], [1.9, [.385, .06]], [2.2, [.34, .06]], [2.5, [.27, .085]], [3.1, [.14, .11]], [3.6, [0, 0]]],
-  pelvis: [[0, [0, 0, 0]], [.7, [2, 0, 5]], [1.45, [0, 4, 4]], [2.05, [2, 12, -4]], [2.6, [0, 8, 2]], [3.6, [0, 0, 0]]],
-  chest: [[0, [0, 0, 0]], [.7, [0, 2, 14]], [1.5, [0, 4, 16]], [2.1, [2, 6, 14]], [2.7, [0, 3, 15]], [3.6, [0, 0, 0]]],
+  hips: [[0, [0, 0]], [.6, [.441, -.034]], [1.2, [.407, -.041]], [1.9, [.363, -.006]], [2.2, [.348, .065]], [2.5, [.27, .085]], [3.1, [.14, .11]], [3.6, [0, 0]]],
+  pelvis: [[0, [0, 0, 0]], [.7, [2, 0, 5]], [1.45, [-3, 4, -3]], [2.05, [4, 12, 0]], [2.6, [0, 8, 2]], [3.6, [0, 0, 0]]],
+  chest: [[0, [0, 0, 0]], [.7, [-1, 3, 10]], [1.5, [1, 2, 15]], [2.1, [4, 4, 13]], [2.7, [-6, 3, 17]], [3.6, [0, 0, 0]]],
   head: [[0, [0, 0, 0]], [.7, [8, 0, 22]], [1.6, [10, 0, 30]], [2.4, [6, 0, 26]], [3.6, [0, 0, 0]]],
   swing: [[1.4, [.42, .11, -.26]], [1.65, [.43, .40, -.12]], [1.9, [.33, .69, .02]], [2.2, [.03, .75, .055]], [2.42, [-.18, .67, .045]], [2.95, [0, 0, 0]]],
   knee: [[1.4, [0, 0, 1]], [1.9, [.1, .5, 1]], [2.2, [-.15, .6, 1]], [2.95, [-.2, 0, 1]]],
-  near: [[0, .15], [1.1, .15], [3, .15], [3.6, 0]], far: [[0, .45], [1.2, .35], [2.1, .2], [2.7, .15], [3.6, 0]],
+  near: [[0, .15], [1.1, .31], [3, .33], [3.6, 0]], far: [[0, .45], [1.2, .26], [2.1, .18], [2.7, .54], [3.6, 0]],
+  elbow: [[0, [0, 0, 0]], [1.4, [.6, -.47, -.41]], [2.6, [.43, -.47, -.32]], [3.6, [.05, -.35, -.4]]],
 };
 
 // `ride` is a plan of `planBikeRide` with a stop at its start to get on, or without an
@@ -77,7 +80,7 @@ export function planBikeMount(options) {
     lean: ends(keys.lean, BESIDE.lean, -k * last.lean / degree), steer: ends(keys.steer, 0, -k * last.steer / degree),
     hips: ends(keys.hips, [BESIDE.aside, BESIDE.ahead + stand.center.z / L], [x, z]), end: y,
     pelvis: turns(keys.pelvis, k > 0 ? stand.turn : flip(stand.turn), local(last.turn)), chest: turns(keys.chest, leaning(BESIDE.chest), local(last.chest)), head: turns(keys.head, leaning(BESIDE.head), local(last.head)),
-    knee: track(keys.knee), near: ends(keys.near, BESIDE.near, FIST.stop), far: ends(keys.far, BESIDE.far, FIST.stop) });
+    knee: track(keys.knee), elbow: ends(keys.elbow, BESIDE.elbow, keys.elbow.at(-1)[1]), near: ends(keys.near, BESIDE.near, FIST.stop), far: ends(keys.far, BESIDE.far, FIST.stop) });
   // The feet on the road, by the balls of the feet.
   const start = s => {
     const { ankle, yaw: out } = stand.feet[s], { ball } = rig[s], turn = rotation(Y, -yaw - out);
@@ -170,7 +173,7 @@ export function evaluateBikeMount(skeleton, plan, seconds) {
   const fists = pair(s => {
     const grip = cycle.at(steered(ride.joints, ride.bike.grips[s], steer)), { values, lever } = ride.brakes[s].at(braking, fore), end = last.fists[s];
     brake = lever;
-    const pole = elbowPole(s === side, k).applyQuaternion(plan.quaternion).lerp(end.pole.clone().sub(end.center), fore).add(grip);
+    const pole = elbowPole(s === side, k, plan.elbow(t)).applyQuaternion(plan.quaternion).lerp(end.pole.clone().sub(end.center), fore).add(grip);
     return { center: grip, turn: bar.clone().multiply(rotation(X, plan[s === side ? 'near' : 'far'](t))), pole, values };
   });
   const { angle, wheelAngle, pedals, pedalPitch } = last;
