@@ -59,7 +59,8 @@ test('yawns, coughs, sneezes and stretches are continuous', options, () => dress
   for (const kind of PHYSIO_GESTURES) {
     const plan = planGesture(human, { kind, pose: { surfaceY: 0 } });
     // The head and the arm of a sneeze are quicker than daily movements.
-    smooth(kind, posed(t => human.setPose(plan.pose(t))), { to: plan.duration, step: 1 / 20, ...touching, fastest: 5 });
+    // For `memory` see gestures-physio.test.mjs.
+    smooth(kind, posed(t => human.setPose(plan.pose(t))), { to: plan.duration, step: 1 / 20, ...touching, fastest: 5, memory: 1e-5 });
   }
 }));
 
