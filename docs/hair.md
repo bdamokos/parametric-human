@@ -34,7 +34,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `short` | Side-part crop | – | 56,600 | 269,300 | 5,800 | 5,100 | 2,100 |
+| `short` | Side-part crop | – | 54,400 | 263,600 | 5,600 | 5,100 | 2,100 |
 | `buzz` | Buzz cut | – | 28,300 | 131,800 | 6,200 | 5,100 | 2,100 |
 | `shaved` | Shaved head | – | 0 | 0 | 0 | 0 | 0 |
 | `textured_crop` | Textured crop | – | 37,000 | 175,000 | 4,600 | 5,100 | 2,100 |
@@ -42,7 +42,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | `side_part` | Tapered side part | – | 46,100 | 282,600 | 5,400 | 5,100 | 2,100 |
 | `pixie` | Pixie crop | `straight` | 40,400 | 221,700 | 5,100 | 10,400 | 4,500 |
 
-`short` is cut with scissors: a centimetre of hair at the ears, close behind them and hanging over the hairline at the nape. For clippers choose `textured_crop` or `side_part`, whose nape tapers to stubble, `fade`, which goes down to the skin, or `buzz`.
+`short` is cut with scissors: a centimetre of hair at the ears and close behind them, and two centimetres on the back of the head that get shorter towards the nape without baring the skin. For clippers choose `textured_crop` or `side_part`, whose nape tapers to stubble, `fade`, which goes down to the skin, or `buzz`.
 
 Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: `short` ends at the upper third of the ear, `medium` at its middle and `long` at the lobe. The default is `medium`. `buzz`, `fade`, `pixie`, `side_part` and `textured_crop` take it too.
 
