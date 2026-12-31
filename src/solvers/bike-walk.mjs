@@ -20,7 +20,8 @@ const HZ = 60, v = (x, y, z) => new Vector3(x, y, z);
 // from them people step aside, clear of the back of the wheel, and the chest comes round.
 // Where it turns towards them the near grip comes at the belly and the far one goes ahead:
 // they step back and aside, both fists roll forward and the far elbow goes up.
-const FOLLOW = { chest: .8, turn: .05, room: .25, back: .06, aside: .11, far: 1.5, fists: [1.4, .1] };
+// Under way they keep a little further aside and ahead, so that no hip sways into the saddle.
+const FOLLOW = { clear: [.045, .015], chest: .8, turn: .05, room: .25, back: .06, aside: .11, far: 1.5, fists: [1.4, .1] };
 // The part of an angle above zero, without a corner.
 const over = a => (a + Math.hypot(a, .06) - .06) / 2;
 
@@ -50,7 +51,7 @@ export function planBikeWalk(options) {
   const bends = tabulate(route.length, .02, s => steering(bike, route.at(s).curvature)), bar = table(blur(bends.list, 6), bends.d);
   // The body goes along beside it, and a little round the bar as that turns.
   const beside = s => {
-    const p = route.at(s), to = -k * bar(s), at = v(k * (BESIDE.aside * L + FOLLOW.room * over(-to) + FOLLOW.aside * over(to)), 0, BESIDE.ahead * L - FOLLOW.back * over(to) + back).applyQuaternion(face(p.yaw));
+    const p = route.at(s), to = -k * bar(s), going = smooth(s / .6) * smooth((route.length - s) / .3), at = v(k * ((BESIDE.aside + FOLLOW.clear[0] * going) * L + FOLLOW.room * over(-to) + FOLLOW.aside * over(to)), 0, (BESIDE.ahead + FOLLOW.clear[1] * going) * L - FOLLOW.back * over(to) + back).applyQuaternion(face(p.yaw));
     return { x: p.x + at.x, z: p.z + at.z, yaw: p.yaw };
   };
   const { d, list } = tabulate(route.length, .02, beside), walked = [0];
