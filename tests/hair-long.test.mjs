@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { createHairPhysics } from 'parametric-human/solvers/hair-physics';
 import { catalog } from '../src/hair/long.mjs';
 import { hairSuite, poses } from './support/catalog.mjs';
 import { firstCrossing } from './support/clearance.mjs';
@@ -95,6 +96,19 @@ for (const file of bases) test(file + ' long hair falls onto the shoulders and l
       const split = Math.max(...angles.slice(1).map((a, i) => a - angles[i]));
       assert.ok(split < .12, id + ' splits ' + (height * 1000).toFixed(0) + ' mm above the shoulders: ' + split.toFixed(2) + ' rad');
     }
+    human.dispose();
+  }
+});
+
+// The guide of locks in front of the shoulder and locks behind it runs through the
+// body. As the hair starts to move it is pushed out to the side, with a lock that stands off.
+for (const file of bases) test(file + ' no guide of long hair runs through the shoulders', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const id of ['long', 'long_layers', 'half_up']) {
+    const human = assembleHuman(base, { hair: id, level: 'live', wardrobe: ['basic_top'], pose: poses.neutral }), physics = createHairPhysics(human), { solver, surface } = physics;
+    const deepest = Math.min(...Array.from({ length: solver.count }, (_, i) => surface.clearance(...surface.toRest(...solver.targets.slice(3 * i, 3 * i + 3), [0, 0, 0]))));
+    assert.ok(deepest > -.045, id + ' has a guide ' + (-1000 * deepest).toFixed(0) + ' mm inside the body');
+    physics.dispose();
     human.dispose();
   }
 });
