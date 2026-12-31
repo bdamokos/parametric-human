@@ -180,9 +180,10 @@ export function drawBody(skeleton, rig, { parts, frames }, u, { arms: first, toe
     const bones = skeleton.bones.filter(b => b.name.endsWith('_' + s) && /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(b.name)), was = bones.map(b => b.quaternion.clone());
     // The collarbone goes with the arm. That moves the shoulder a little, and the elbow gives so that the hand stays where it is.
     carryArm(skeleton, side, arm, at('upper').q);
-    const [shoulder, elbow, wrist] = ['upper', 'fore', 'hand'].map(name => at(name).at), from = arm.b.getWorldPosition(new Vector3()), [a, b] = [elbow.distanceTo(shoulder), wrist.distanceTo(elbow)], axis = wrist.clone().sub(from), d = clamp(axis.length(), Math.abs(a - b) + 1e-4, a + b - 1e-4), u = (d * d + a * a - b * b) / (2 * d);
+    const [shoulder, elbow, wrist] = ['upper', 'fore', 'hand'].map(name => at(name).at), from = arm.b.getWorldPosition(new Vector3()), [a, b] = [elbow.distanceTo(shoulder), wrist.distanceTo(elbow)], axis = wrist.clone().sub(from), d = Math.max(Math.abs(a - b) + 1e-4, nearly(axis.length(), a + b)), u = (d * d + a * a - b * b) / (2 * d);
     axis.normalize();
-    const bent = elbow.clone().sub(from).projectOnPlane(axis).setLength(Math.sqrt(Math.max(0, a * a - u * u))).addScaledVector(axis, u).add(from), end = from.clone().addScaledVector(axis, d);
+    // The elbow points where it does in the body, and where the upper arm has its back when the arm is straight.
+    const bent = elbow.clone().sub(from).add(new Vector3(0, 0, -.03).applyQuaternion(at('upper').q)).projectOnPlane(axis).setLength(Math.sqrt(Math.max(0, a * a - u * u))).addScaledVector(axis, u).add(from), end = from.clone().addScaledVector(axis, d);
     const aim = (link, name, [p, q], [to, on]) => setWorld(link, new Quaternion().setFromUnitVectors(q.clone().sub(p).normalize(), on.clone().sub(to).normalize()).multiply(at(name).q));
     aim(arm, 'upper', [shoulder, elbow], [from, bent]); aim(forearm, 'fore', [elbow, wrist], [bent, end]); setWorld(hand, at('hand').q);
     const down = -handModel(skeleton, side).palm.normal.clone().applyQuaternion(hand.b.getWorldQuaternion(new Quaternion())).y;
@@ -195,5 +196,7 @@ export function drawBody(skeleton, rig, { parts, frames }, u, { arms: first, toe
   rig.pelvis.b.updateWorldMatrix(true, true);
   return pelvis.at;
 }
+// An arm gets straight little by little, or its elbow would shoot out as it bends again: close to its whole length it stays up to a few millimetres short.
+const nearly = (far, long, soft = .025 * long) => far < long - soft ? far : long - soft * Math.exp((long - soft - far) / soft);
 // Toes that lie as the foot does.
 const toeOf = ({ foot, toe }) => foot.q.clone().invert().multiply(toe.q);

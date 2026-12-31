@@ -22,8 +22,8 @@ const HIGH = { lies: .15, tucked: .15 }, WIDE = { knee: .1, hand: .25, foot: .1 
 const FIRM = 25;
 // Nothing goes or turns faster than this, in metres and radians a second: an arm that comes free from under the body doesn't shoot out.
 const MOST = { goes: 4, turns: 14 };
-// The mean over so many seconds to each side.
-const EVEN = .045;
+// The mean over so many seconds to each side, of the draft and of the way that the body then takes.
+const EVEN = .045, SOFT = .03;
 // The steepest floor that somebody gets up on.
 const STEEP = .25;
 const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], ['leg_' + s, ['foot_' + s]]]);
@@ -271,7 +271,8 @@ function follow({ list, of, joints, ...rest }, way, { floor }) {
     }
     now = next;
   }
-  return frames;
+  // An elbow that comes off a thigh takes a moment to get going.
+  return evened(frames, SOFT * HZ);
 }
 
 /** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands'. */
@@ -287,7 +288,8 @@ export function evaluateGetUp(skeleton, plan, t) {
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
   if (plan.before && t < plan.from) return { ...evaluateFall(skeleton, plan.before, t), phase: 'lies' };
-  const time = clamp(t, plan.from, plan.duration) - plan.from, { start, stand } = plan.times, sets = ease((time - start + plan.from) / .6), last = ease((time + plan.from - stand + .55) / .75);
+  // The arms are the solver's by the time the trunk moves: hanging on the chest as they lay, they would dip into the floor.
+  const time = clamp(t, plan.from, plan.duration) - plan.from, { start, stand } = plan.times, rests = Math.min(.6, start - plan.from), sets = ease((time - start + plan.from + rests) / Math.max(.3, rests)), last = ease((time + plan.from - stand + .55) / .75);
   giveBack(skeleton);
   // Joints that no part moves, such as those of the toes and fingers, go from how they lay to how they stand.
   const free = snapshot(skeleton).map(b => new Quaternion(...b.q));
