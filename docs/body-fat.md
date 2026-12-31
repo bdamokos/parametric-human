@@ -69,7 +69,7 @@ When a hip bends, the crease goes, the buttock flattens and widens, and the lowe
 
 ## Deep knee bends
 
-From 66° of bend the flesh round a knee moves as a soft solid. The kneecap slides down over the end of the thigh bone with the skin over it, and calf and thigh keep their volume where they press together: they spread to the sides and up and down the leg, more on a fuller leg. At 88° the effect is complete. A walk and a stair stay below it. A close shorts hem lifts where the thigh pushes against it. Trousers keep their own drape over the knee.
+From 66° of bend the flesh round a knee moves as a soft solid. The kneecap slides down over the end of the thigh bone with the skin over it, and calf and thigh keep their volume where they press together: they spread to the sides and up and down the leg, more on a fuller leg. At 88° the effect is complete. A walk and a stair stay below it. The kneecap follows two thirds of the bend. In the sound knees of ten people it had turned by 65 ± 8° at 90° of a lunge ([Van de Velde and others 2009](https://doi.org/10.1249/mss.0b013e3181981eb5)). A close shorts hem lifts where the thigh pushes against it. Trousers keep their own drape over the knee.
 
 The first deep bend of a body shape takes a few tenths of a second of work, which other figures of that shape share. [`prepareClothes`](drape.md#animate-fitted-clothing) does it ahead, between frames, along with the folds of the clothes. After that a pose depends on its angles alone.
 

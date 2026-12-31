@@ -9,6 +9,8 @@ Use `createMuscleTissue(human)` from `parametric-human/solvers/muscle-tissue` to
 
 The driver operates on owned per-figure geometry buffers (positions and shading normals) with no extra skin attributes, varyings or texture units. Adult figures only; minor bases are rejected.
 
+Skin near the wrist turns with the hand, and skin near the elbow hardly at all. In 34 forearms of body donors, turned by 70° each way, it shifted against the ulna by 4 mm on average beside the elbow, 16 to 18 mm in the middle and 34 mm at the wrist ([Kulesh and others 2015](https://doi.org/10.1051/sicotj/2015005), means of the first table). The figure's skin takes 43 % of the turn halfway along and 86 % near the wrist. Those two shares are our own choice.
+
 ## Quick example
 
 Pose the figure first, then call `apply()` on the current pose. Call `clear()` before setting a new pose, and `dispose()` before disposing the figure. Each `apply()` works through the skin and clothes again, which takes tens of milliseconds at the `live` level, so use it for poses that hold for a while.
