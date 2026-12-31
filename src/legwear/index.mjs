@@ -10,6 +10,7 @@ import { waist } from '../wardrobe/patterns.mjs';
 import { legwearMaterial, stretchOf } from './material.mjs';
 import { followCuts, followCalf } from './cut.mjs';
 import { kneeFold } from './knee.mjs';
+import { onToes } from './lean.mjs';
 import { compressBand, fittedShell } from './shell.mjs';
 
 const designs = {
@@ -52,16 +53,14 @@ function part(id, pattern) {
       return {
         fitsKneeSkin: pattern.top !== 'calf',
         * ready() {
-          let bent = null;
-          if (!pattern.top) {
-            const { frames, joints } = legsOf(figure, 0);
-            bent = joints(frames(85, 90));
-          }
+          const { frames, joints } = legsOf(figure, 0), [raise, flex] = pattern.top ? [0, 0] : [85, 90];
+          const balls = pattern.footless ? [] : ['ball_l', 'ball_r'].map(name => ({ bone: figure.bones[name], joint: worldPoint(figure.bones[name]) }));
+          const bent = onToes(figure.skeleton.bones, joints(frames(raise, flex)), balls);
           for (const [level, meshes] of figure.lod.entries()) {
             const body = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
             const made = name => meshes.filter(mesh => [mesh.material].flat().some(m => m.name === 'Garment_' + name));
             const shod = made('feet').length > 0, hasNails = meshes.some(mesh => mesh.name.endsWith('_toenails'));
-            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent });
+            const shell = fittedShell(body, pattern, legs, made('bottom'), { shod, hasNails, bent, balls });
             if (!shell) continue;
             const relief = pattern.compress && compressBand(body, shell, legs);
             const coversKnee = this.fitsKneeSkin;
