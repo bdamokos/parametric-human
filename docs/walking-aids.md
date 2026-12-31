@@ -76,6 +76,8 @@ This is what patients are taught: "up with the good, down with the bad" ([Medlin
 A stick is in the hand on the side of the stronger leg. Crutches of both kinds go up and down in the three-point gait, one in each hand, and `bearing` says how much the weaker leg takes. At 0 its foot stays off the steps: it hangs behind on the way up and is held out in front on the way down.
 
 ```js
+import { groundStairs, planAided } from 'parametric-human/solvers';
+
 const ground = groundStairs({ rise: .17, run: .29, count: 5, start: 1 }), route = [[0, 0], [0, 3.2]];
 const pair = planAided({ human, aid: 'crutches', weaker: { side: 'left' }, bearing: 0, route, ground });
 const withRail = planAided({ human, aid: 'crutches', weaker: { side: 'left' }, hand: 'left', route, ground });
