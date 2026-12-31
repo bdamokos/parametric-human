@@ -2,17 +2,17 @@
 // one foot down and off again. A function of time. The road, the lean and the cranks
 // are worked out once; every moment is read from them. Metres and seconds, radians
 // but degrees in options. Method and sources: docs/activities.md.
-import { Quaternion, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { barAngle, bikeJoints, steered } from '../shared/bicycle.mjs';
 import { EARTH_GRAVITY } from '../shared/gravity.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
-import { checkTime, dimensions, hold, pair, setHips } from './activity-pose.mjs';
+import { checkTime, dimensions, pair } from './activity-pose.mjs';
 import { fitBrake } from './bike-brake.mjs';
+import { barTurn, bicycleAt, poseOnBike, tipped } from './bike-pose.mjs';
 import { armOut, fitSignal, lookBack, SIGNAL } from './bike-signal.mjs';
 import { planCycling } from './cycling.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
-import { face, legGeometry, poseLeg, rotation, setWorld, sides, X, Y, Z } from './locomotion-rig.mjs';
-import { giveBack } from './loan.mjs';
+import { face, legGeometry, rotation, sides, X, Y, Z } from './locomotion-rig.mjs';
 import { above } from './push-plan.mjs';
 import { table } from './rolling.mjs';
 
@@ -169,7 +169,7 @@ function groundFoot({ rig, soles }, { side, ball, yaw }, heel = STOP.heel) {
 
 // Bicycle, hips and trunk at a moment, before anything is posed.
 function frameAt(plan, t) {
-  const { bike, joints, read, L, axle, tyre, rig } = plan, { position, quaternion: heading } = groundAt(plan, t);
+  const { bike, joints, read, L, axle, rig } = plan, { position, quaternion: heading } = groundAt(plan, t);
   const angle = read.crank(t), speed = read.speed(t), fall = plan.falling(t), up = plan.up(t);
   const rest = plan.rest.find((r, i) => t < (plan.rest[i + 1]?.brake ?? Infinity) && t >= r.brake), k = rest?.k ?? 1;
   const between = (a, b, c, d) => rest ? ramp(t, rest.at + a, rest.at + b) * (1 - ramp(t, rest.go + c, rest.go + d)) : 0;
@@ -178,15 +178,8 @@ function frameAt(plan, t) {
   // The bicycle leans about the middle of its tyres.
   const slow = Math.exp(-speed / .9) * ramp(speed, 0, .5), sway = up * STAND.sway * degree * Math.sin(angle);
   const roll = fall + sway - k * STOP.lean * degree * tilted + .016 * slow * Math.sin(5.1 * t);
-  const tip = turn => { const q = heading.clone().multiply(rotation(Z, turn)); return { q, at: local => local.clone().add(v(0, axle - tyre, 0)).applyQuaternion(q).add(position).add(v(0, tyre, 0)) }; };
-  const cycle = tip(roll), body = tip(fall);
   const steer = barAngle(joints, Math.atan((bike.front.z - bike.rear.z) * read.curve(t)) - .05 * slow * Math.sin(5.1 * t + .9) + .16 * sway) - k * STOP.bar * degree * stopped;
-  // A fork that slopes lifts the front wheel a little as it turns. The bicycle nods
-  // about its rear axle until both wheels are on the road.
-  const hub = cycle.at(steered(joints, bike.front, steer)), across = X.clone().applyAxisAngle(joints.axis, -steer).applyQuaternion(cycle.q), rear = cycle.at(bike.rear);
-  const float = hub.y - position.y - tyre - (bike.wheelRadius - tyre) * Math.hypot(across.x, across.z);
-  cycle.q.multiply(rotation(X, float / (bike.front.z - bike.rear.z)));
-  cycle.at = local => local.clone().sub(bike.rear).applyQuaternion(cycle.q).add(rear);
+  const cycle = bicycleAt(plan, { position, heading, roll, steer }), body = tipped(plan, position, heading, fall);
   // The hips on the saddle, above the pedals or over the top tube.
   const hip = plan.hip.clone().lerp(v(STAND.shift * L * Math.sin(angle), plan.high + STAND.bob * L * Math.cos(2 * angle) - axle, STAND.ahead * L), up);
   if (rest) { hip.z = mix(hip.z, STOP.fore * L, fore); hip.x = mix(hip.x, k * STOP.hip * L, tilted); hip.y = mix(hip.y, rest.high - axle, down) + .025 * L * fore * (1 - down) - (rest.low?.(t - rest.from) ?? 0); }
@@ -232,46 +225,39 @@ function lowering(plan, rest) {
   return table(above(list, 3), step);
 }
 
-export function evaluateBikeRide(skeleton, plan, seconds) {
+export const evaluateBikeRide = (skeleton, plan, seconds) => {
   checkTime(skeleton, plan, seconds);
-  giveBack(skeleton);
+  return poseOnBike(plan, rideMoment(plan, seconds));
+};
+
+// Everything that such a pose takes, worked out from the plan alone.
+export function rideMoment(plan, seconds) {
   const { rig, bike, joints, read } = plan, t = clamp(seconds, 0, plan.duration), frame = frameAt(plan, t), { rest, k, angle, fall, up, fore, cycle, body, steer, lean, list, turn, center } = frame;
-  const pelvis = setHips(rig, center, turn);
   // The chest stays over the hips, and the head level, looking where the way goes.
   const glance = rest && rest.go - rest.at > 2.6 ? Math.sin(TAU * ramp(t, rest.at + .5, Math.min(rest.go - .5, rest.at + 4))) * 24 * degree * -k : 0;
   const showing = plan.signals.find(s => t > s.from && t < s.time);
-  setTrunk(rig, body.q, turn, { lean, look: mix(.24 * lean, 0, fore), roll: -.3 * list, gaze: clamp(1.5 * fall, -.5, .5) + glance + (showing ? lookBack(t, showing) : 0), level: -.65 * fall });
-  const pedals = {}, feet = {}, hands = {}, pedalPitch = {};
+  const gaze = clamp(1.5 * fall, -.5, .5) + glance + (showing ? lookBack(t, showing) : 0);
+  const chest = body.q.clone().multiply(rotation(Z, -.3 * list)).multiply(rotation(X, lean));
+  const head = body.q.clone().multiply(rotation(Z, -.65 * fall)).multiply(rotation(Y, -gaze)).multiply(rotation(X, mix(.24 * lean, 0, fore)));
+  const pedals = {}, feet = {}, fists = {}, pedalPitch = {};
   let down = 0;
   for (const side of sides) {
     const { foot, knees, off, pedal } = footAt(plan, frame, side), leg = rig[side];
     if (foot.hip.distanceTo(foot.ankle) > leg.a + leg.b) throw RangeError(off ? 'Ground beyond leg reach' : 'Pedal beyond leg reach');
-    poseLeg(leg, foot, knees);
-    feet[side] = foot; pedals[side] = pedalOf(plan, side, angle); pedalPitch[side] = pedal;
+    feet[side] = Object.assign(foot, { knees }); pedals[side] = pedalOf(plan, side, angle); pedalPitch[side] = pedal;
     if (off === 1) down = 1;
   }
   // On the brakes from the first slowing of the wheels to the first push.
   const braking = rest ? ramp(t, rest.brake, rest.brake + .55) * (1 - ramp(t, rest.go - .35, rest.go + .1)) : 0;
   let brake = 0;
-  const bar = cycle.q.clone().multiply(new Quaternion().setFromAxisAngle(joints.axis, -steer));
+  const bar = barTurn(plan, cycle.q, steer);
   for (const side of sides) {
     const grip = cycle.at(steered(joints, bike.grips[side], steer)), pole = grip.clone().add(v(sign(side) * .17, -.08, -.4).applyQuaternion(body.q));
     const { values, lever } = plan.brakes?.[side].at(braking, fore) ?? { values: plan.fits[side].values, lever: 0 };
-    const fist = { center: grip, turn: bar.clone().multiply(rotation(X, mix(mix(mix(FIST.ride, FIST.stand, up), FIST.brake, braking), FIST.stop, fore))), pole, values };
+    fists[side] = { center: grip, turn: bar.clone().multiply(rotation(X, mix(mix(mix(FIST.ride, FIST.stand, up), FIST.brake, braking), FIST.stop, fore))), pole, values };
     const out = showing?.side === side ? armOut(t, showing) : 0;
-    if (out) Object.assign(fist, plan.signal[side](out, fist, rig[side].arm.b.getWorldPosition(v()), body.q));
-    hands[side] = hold(rig, side, { ...plan.fits[side], values: fist.values, contacts: out ? [] : plan.fits[side].contacts }, fist.center, fist.turn, fist.pole);
+    if (out) fists[side].lift = shoulder => ({ ...plan.signal[side](out, fists[side], shoulder, body.q), contacts: [] });
     brake = lever;
   }
-  rig.pelvis.b.updateWorldMatrix(true, true);
-  return { time: t, origin: cycle.at(v(0, 0, 0)), orientation: cycle.q, angle, wheelAngle: read.way(t) / bike.wheelRadius, steer, lean: frame.roll, speed: frame.speed, brake, pelvis, pedals, pedalPitch, feet, hands, down };
-}
-
-function setTrunk(rig, facing, pelvisTurn, { lean, look, roll, gaze, level }) {
-  const chest = facing.clone().multiply(rotation(Z, roll)).multiply(rotation(X, lean));
-  rig.spine.forEach((link, i) => setWorld(link, pelvisTurn.clone().slerp(chest, (i + 1) / rig.spine.length)));
-  const head = facing.clone().multiply(rotation(Z, level)).multiply(rotation(Y, -gaze)).multiply(rotation(X, look));
-  if (rig.neck) setWorld(rig.neck, chest.clone().slerp(head, .5));
-  if (rig.head) setWorld(rig.head, head);
-  rig.pelvis.b.updateWorldMatrix(true, true);
+  return { time: t, cycle, steer, angle, wheelAngle: read.way(t) / bike.wheelRadius, lean: frame.roll, speed: frame.speed, brake, center, turn, chest, head, pedals, pedalPitch, feet, fists, down };
 }
