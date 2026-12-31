@@ -845,7 +845,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // Turn until the arm is free, or until turning further stops helping. A
   // forearm can lift off the bag within a few hundredths of a second, so the bag
   // takes the mean of what larger bags would do, which let go one by one.
-  let seen = view(0), fit = lean(seen), turn = 0;
+  let seen = view(0), fit = lean(seen), turn = body.striding ? Math.abs(swing) : 0;
   const ways = [[seen, fit]];
   for (const spare of body.striding ? [] : spares) {
     const room = [blocked(seen, fit, spare)];
@@ -1021,7 +1021,8 @@ function bag(id, sockets, design) {
       function* afterPose() {
         if (!over?.held) yield* refit();
       }
-      // Arms go past a bag on somebody who is `striding`, and turn it otherwise.
+      // On somebody who is `striding` a bag stays turned out of the way of both arms.
+      // Otherwise it turns as far as an arm needs.
       function* refit(striding = false) {
         body.striding = striding;
         body.pose();

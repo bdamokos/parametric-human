@@ -34,8 +34,9 @@ function lapPanels(form, last) {
 
 // For whoever moves the bones without setPose(), as a crowd does: laying(level)
 // lays every layer over the clothes as they are on that level, in short steps,
-// and then what hangs `above` them, such as a bag. That gives no way to an arm:
-// it would go round the hip and back with every swing of a walk.
+// and then what hangs `above` them, such as a bag. That stays
+// out of the way of the arms: following them, it would go round the hip and back
+// with every step.
 // While they are `held`, setPose() leaves that to them.
 function overClothes(figure, form) {
   const above = [];
