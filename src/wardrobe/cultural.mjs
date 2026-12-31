@@ -1,4 +1,4 @@
-// Dress from the Arab world and South Asia: an ankle-length robe, a long tunic
+// Dress of the Arabian Peninsula and South Asia: an ankle-length robe, a long tunic
 // and the full trousers worn under it. The three are cut straight and share a
 // standing collar that is drafted on the measured neck.
 import { MathUtils, Vector3 } from 'three';

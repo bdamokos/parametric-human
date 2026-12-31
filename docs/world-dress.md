@@ -30,7 +30,7 @@ Every piece fits both adult bases. The notes below say who usually wears it, so 
 
 Wide sleeves, the end of the sari and the cape hang freely. They are laid anew in every pose, over the arms, the lap and the clothes below, and lie the same way each time that pose comes back.
 
-Laying them is work for every frame, on top of what the skirts and trousers of the figure take: about 4 ms for the cape, for the two sleeves of the kimono or the abaya, or for the end of the sari, measured with Node.js on an Intel Core Ultra 9 185H that was busy with other work. A figure that does not move costs nothing. For a crowd, or for a phone, take the sari with its end tucked in.
+Laying them is work for every frame, on top of what the skirts and trousers of the figure take: 4 to 6 ms for the cape, for the two sleeves of the kimono or the abaya, or for the end of the sari, measured with Node.js on an Intel Core Ultra 9 185H that was busy with other work. A figure that does not move costs nothing. For a crowd, or for a phone, take the sari with its end tucked in.
 
 ## Sari
 
