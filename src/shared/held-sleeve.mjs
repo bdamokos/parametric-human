@@ -62,10 +62,10 @@ function read(table, t, a) {
 // The part of a mesh that hangs on some bones: its vertices and triangles.
 function piece(mesh, name) {
   const { skeleton, geometry: { index, attributes: { skinIndex, skinWeight } } } = mesh, on = skeleton.bones.map(b => name.test(b.name)), ids = [], place = new Map();
-  for (let i = 0; i < skinIndex.count; i++) {
-    let share = 0;
-    for (let j = 0; j < 4; j++) if (on[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
-    if (share > .5) { place.set(i, ids.length); ids.push(i); }
+  const share = (i, j) => on[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0;
+  for (let i = 0; i < skinIndex.count; i++) if (share(i, 0) + share(i, 1) + share(i, 2) + share(i, 3) > .5) {
+    place.set(i, ids.length);
+    ids.push(i);
   }
   if (!ids.length) return null;
   const faces = [], { array } = index;

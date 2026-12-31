@@ -170,14 +170,15 @@ function* evenSkin(joints, weights, triangles, inset, count, passes) {
   }
   yield;
   const near = around.map(set => [...set]), shares = near.map((list, i) => .5 * MathUtils.smoothstep(inset[i], .035, .06) / list.length);
+  // In a function of its own, which the engine need not compile anew for each round.
+  const ease = (next, now, i) => {
+    const share = shares[i], own = i * width;
+    if (share) for (const n of near[i]) for (let j = 0, other = n * width; j < width; j++) next[own + j] += share * (now[other + j] - now[own + j]);
+  };
   for (let pass = 0; pass < passes; pass++) {
     if (pass % 4 === 0) yield;
     const next = now.slice();
-    for (let i = 0; i < count; i++) {
-      const share = shares[i], own = i * width;
-      if (!share) continue;
-      for (const n of near[i]) for (let j = 0, other = n * width; j < width; j++) next[own + j] += share * (now[other + j] - now[own + j]);
-    }
+    for (let i = 0; i < count; i++) ease(next, now, i);
     now = next;
   }
   yield;
