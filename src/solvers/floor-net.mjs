@@ -28,6 +28,8 @@ const FLOOR = .05, BED = .012, FLAT = .0025;
 const LAID = .03, TENT = .12;
 // How far drawn cloth may stick out through what lies on it.
 const THROUGH = .03;
+// How near two layers of one net press each other flat.
+const LAYERS = .045;
 // How often folds are ironed out that lie under another net.
 const IRON = 8;
 // How often cloth that cuts a corner is taken out of a leg.
@@ -299,6 +301,24 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
     for (let pass = 0; pass < IRON && above.length; pass++) {
       posed.fit(nodes, 4);
       smooth(min(rows - 1, floor((under - top) / high)), j => ease(under - top - j * high, .03, .09), 0);
+    }
+    if (chair) layered();
+  }
+  // On a seat cloth comes to lie on itself. Its pleats are pressed flat between two such
+  // layers, or one would show through the other.
+  function layered() {
+    const { out, of } = posed, cells = new Map(), key = (x, y, z) => (floor(x / LAYERS) * 4001 + floor(y / LAYERS)) * 4001 + floor(z / LAYERS);
+    posed.fit(nodes, 4);
+    for (let n = sewn; n < count; n++) { const k = key(nodes[4 * n], nodes[4 * n + 1], nodes[4 * n + 2]); cells.get(k)?.push(n) ?? cells.set(k, [n]); }
+    for (let n = sewn; n < count; n++) {
+      const X = nodes[4 * n], Y = nodes[4 * n + 1], Z = nodes[4 * n + 2], o = of(n), row = floor(n / AROUND), i = n % AROUND;
+      let near = LAYERS;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const m of cells.get(key(X + a * LAYERS, Y + b * LAYERS, Z + c * LAYERS)) ?? []) {
+        if (abs(floor(m / AROUND) - row) < 4 && abs(wrap(m - i + 48) - 48) < 5) continue;
+        const x = nodes[4 * m] - X, y = nodes[4 * m + 1] - Y, z = nodes[4 * m + 2] - Z, off = x * out[o] + y * out[o + 1] + z * out[o + 2];
+        if (x * x + y * y + z * z - off * off < 3e-4) near = min(near, abs(off));
+      }
+      tightness[n] = max(tightness[n], 1 - ease(near, .4 * LAYERS, LAYERS));
     }
   }
   // With what is beside a node counting for so much, and else what is above and below it.

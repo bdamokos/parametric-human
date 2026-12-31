@@ -27,6 +27,8 @@ function netWork() {
   const LEG_GRIP = .1, FLOOR_GRIP = .35;
   // How deep in the cloth below a net still knows the way out, and how far beside it.
   const CAUGHT = .07, OFF = .022;
+  // How far apart two layers of one net are, on a seat.
+  const APART = .014, MEETS = .028, LOOK = 5;
   // How often the way out of a fold is evened out in time.
   const SLIPS = 2;
 
@@ -448,6 +450,32 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
         }
       }
     }
+    // On a seat a net comes to lie on itself. Its layers stay a little apart. Which nodes are
+    // near enough to matter is looked up now and then.
+    const heads = new Int32Array(4096), next = new Int32Array(count), cell = (x, y, z) => (x * 73 + y * 1129 + z * 2917) & 4095;
+    let pairs = [], looked = 0;
+    function meet() {
+      if (looked++ % LOOK) return;
+      heads.fill(-1); pairs = [];
+      for (let n = sewn; n < count; n++) {
+        const k = 3 * n, x = p[k], y = p[k + 1], z = p[k + 2], a = floor(x / MEETS), b = floor(y / MEETS), c = floor(z / MEETS), j = floor(n / AROUND);
+        for (let e = -1; e < 2; e++) for (let f = -1; f < 2; f++) for (let g = -1; g < 2; g++) for (let m = heads[cell(a + e, b + f, c + g)]; m >= 0; m = next[m]) {
+          const q = 3 * m, X = x - p[q], Y = y - p[q + 1], Z = z - p[q + 2];
+          if (X * X + Y * Y + Z * Z < MEETS * MEETS && !(j - floor(m / AROUND) < 3 && abs(wrap(n - m + AROUND / 2) - AROUND / 2) < 4)) pairs.push(k, q);
+        }
+        const own = cell(a, b, c);
+        next[n] = heads[own]; heads[own] = n;
+      }
+    }
+    function apart() {
+      for (let i = 0; i < pairs.length; i += 2) {
+        const k = pairs[i], q = pairs[i + 1], X = p[k] - p[q], Y = p[k + 1] - p[q + 1], Z = p[k + 2] - p[q + 2], r2 = X * X + Y * Y + Z * Z;
+        if (r2 >= APART * APART || r2 < 1e-12) continue;
+        const r = sqrt(r2), by = (APART - r) / (2 * r);
+        p[k] += by * X; p[k + 1] += by * Y; p[k + 2] += by * Z;
+        p[q] -= by * X; p[q + 1] -= by * Y; p[q + 2] -= by * Z;
+      }
+    }
     // The floor, or a seat, holds up what lies on it: how much of a push down, along `y`,
     // it takes from the cloth at a place.
     const rests = (y, X, Y, Z) => chair ? ease(-y, .2, .4) * (Y < floorY + .05 ? 1 : chair.under(X, Y, Z)) : y < -.3 && Y < floorY + .05 ? 1 : 0;
@@ -531,10 +559,11 @@ under(X, Y, Z) { const a = X - x, b = Z - z; return ease(top + SAT - Y, 0, .02) 
         const home = 1 - exp(-6 * upright * dt);
         if (home) for (let k = 3 * sewn; k < 3 * count; k++) p[k] += home * (hung[k] - p[k]);
         touch.fill(0);
+        if (chair) meet();
         for (let n = 0; n < PULLS; n++) {
           straighten(n % 2);
           if (bends) unbend();
-          if (n % 2 || n === PULLS - 1) { contact(); lieOn(first && n === 1); }
+          if (n % 2 || n === PULLS - 1) { if (chair) apart(); contact(); lieOn(first && n === 1); }
         }
         for (let k = 3 * sewn; k < 3 * count; k++) speed[k] = clamp((p[k] - old[k]) / dt, -3, 3);
         for (let k = 0; k < count; k++) press[k] += (max(touch[k], under[k]) - press[k]) * .12;
