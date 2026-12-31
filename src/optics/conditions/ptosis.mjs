@@ -1,7 +1,7 @@
 import { Float32BufferAttribute, Matrix4, Vector4 } from 'three';
 import { addIdentity } from '../../geometry.mjs';
 import { worldPoint } from '../../math.mjs';
-import { edit } from '../../shared/shader-edit.mjs';
+import { edit, reshade } from '../../shared/shader-edit.mjs';
 
 const { max, min } = Math;
 const NAME = 'ptosis_brow';
@@ -115,9 +115,7 @@ export function foldLid(figure, { eye, amount }) {
   if (!drawn) return;
   const middle = worldPoint(figure.bones['eye_' + eye]), uniforms = { heavyEye: { value: middle }, heavyLid: { value: new Vector4(e ? -1 : 1, drawn, 0, 0) } };
   figure.skin?.extend?.({ key: 'heavy-lid', uniforms, fragmentHead, colour, surface, prepare(mesh, zones, material) {
-    const compile = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, renderer) => {
-      compile.call(material, shader, renderer);
+    reshade(material, '', shader => {
       const { mouth } = material.userData;
       if (mouth) {
         // The light of the mouth hands over the same place, and a graphics card passes on only fifteen vectors.
@@ -127,6 +125,6 @@ export function foldLid(figure, { eye, amount }) {
       }
       // Expressions and the lids have moved the skin by now, the joints have not.
       shader.vertexShader = 'uniform vec3 heavyEye; ' + handed + '\n' + edit('a drooping lid', shader.vertexShader).replace('#include <skinning_vertex>', () => 'vHeavy = 1000.0 * ( transformed - heavyEye );\n#include <skinning_vertex>');
-    };
+    });
   } });
 }

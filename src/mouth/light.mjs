@@ -5,7 +5,7 @@
 import { ShaderChunk, Vector3, Vector4 } from 'three';
 import { ATTRIBUTES } from '../skin/fields.mjs';
 import { softShadow } from '../soft-shadow.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
@@ -56,10 +56,9 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
     // What reaches the back teeth has been red cheeks and gums before. Any dimmer or yellower
     // and the row of an adult is a brown pattern in the corner of the mouth.
     const bright = teeth && !flat && !deep;
-    const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (flat && (lining || teeth || tongue) ? 'flat-' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : gums ? 'gums:' : tongue ? 'tongue:' : 'mouth:') + material.customProgramCacheKey();
+    const mark = ':' + (deep ? 'deep:' : '') + (flat && (lining || teeth || tongue) ? 'flat-' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : gums ? 'gums:' : tongue ? 'tongue:' : 'mouth:');
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
-    material.onBeforeCompile = (shader, renderer) => {
-      before.call(material, shader, renderer);
+    reshade(material, mark, shader => {
       Object.assign(shader.uniforms, { mouthOpening: opening, mouthGap: gap, mouthPlane: plane, toMouth: matrix, mouthHead: head });
       // The shader of the skin has room for the place in the mouth, and calls it vMouth.
       const together = lining && shader.vertexShader.includes('vSkinSite'), passed = together ? '' : 'varying vec4 vMouth;\n';
@@ -155,8 +154,7 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
             #endif` : ''}
           }`);
       if (!flat && (lining || tongue)) shader.fragmentShader = spreadShadows(shader.fragmentShader, lining ? 'smoothstep(16.0, 6.0, abs(vMouth.w))' : '1.0');
-    };
-    material.customProgramCacheKey = () => key;
+    });
   }
   for (const mesh of new Set(figure.lod.flat())) if (isInside(mesh.material)) patch(mesh.material, false);
   for (const { mesh } of levels) patch(mesh.material, true);

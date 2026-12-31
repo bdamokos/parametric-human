@@ -11,7 +11,7 @@ import { ATTRIBUTES, handReader, skinFields } from '../skin/fields.mjs';
 import { createHandOcclusion } from './occlusion.mjs';
 import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 import { outline } from './nails.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -580,7 +580,7 @@ export function* installHandRelief(figure) {
   Object.assign(geometry.userData, source.userData);
   body.geometry = geometry;
   geometry.setAttribute('uv3', sheetUv);
-  const bend = new Float32Array(SLOTS), material = body.material, before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const bend = new Float32Array(SLOTS), material = body.material;
   // Figures from one base share the map, which is drawn when first needed.
   const picture = () => {
     let sizes = drawn.get(full);
@@ -595,8 +595,7 @@ export function* installHandRelief(figure) {
     hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
     for (const hand of [0, 1]) bend[palmSlot(hand)] = .5 * (bend[slotOf(hand, 2, 0)] + bend[slotOf(hand, 3, 0)]);
   }
-  material.onBeforeCompile = (shader, renderer) => {
-    before.call(material, shader, renderer);
+  reshade(material, ':hands', shader => {
     const together = shader.vertexShader.includes('vSkinSite'), way = together ? shared : own;
     Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height }, handSpan: { value: span }, handFrames: { value: sheets } });
     shader.vertexShader = vertexHead(way) + edit('hands', shader.vertexShader).replace('#include <skinning_vertex>', vertexBody(way, handReader(together)) + '#include <skinning_vertex>');
@@ -604,8 +603,7 @@ export function* installHandRelief(figure) {
       .replace('void main() {', fragmentHead + way.fragment + 'void main() {')
       .replace('#include <map_fragment>', '#include <map_fragment>' + fragmentColour)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + fragmentNormal);
-  };
-  material.customProgramCacheKey = () => key + ':hands';
+  });
   // Solvers may bend fingers after the pose, so read them as they are drawn.
   const drawing = material.onBeforeRender;
   material.onBeforeRender = (...args) => {

@@ -6,7 +6,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, MeshDepthMaterial, MeshDistanceMaterial, RGBAIntegerFormat, UnsignedIntType } from 'three';
 import { baseTargets } from '../geometry.mjs';
 import { drawsFigures } from './renderer.mjs';
-import { edit } from './shader-edit.mjs';
+import { edit, reshade } from './shader-edit.mjs';
 
 const WIDTH = 2048;
 // Moves and tilts are whole numbers of 2 µm, 21 bits each, up to 2 m either way.
@@ -171,9 +171,8 @@ function claim(material, mesh) {
 export function readMorphs(material, mesh) {
   const from = readers.get(mesh), known = owners.has(material);
   if (!from || !claim(material, mesh) || known) return material;
-  const before = material.onBeforeCompile, key = material.customProgramCacheKey(), swaps = Object.entries({ '#include <morphtarget_pars_vertex>': head(from.base), ...parts });
-  material.onBeforeCompile = (shader, renderer) => {
-    before.call(material, shader, renderer);
+  const swaps = Object.entries({ '#include <morphtarget_pars_vertex>': head(from.base), ...parts });
+  reshade(material, () => owners.get(material) ? ':morphs' + from.base : '', shader => {
     if (!owners.get(material)) return;
     try {
       const text = '' + swaps.reduce((made, [chunk, text]) => made.replace(chunk, () => text), edit('the shapes of a body', shader.vertexShader));
@@ -183,8 +182,7 @@ export function readMorphs(material, mesh) {
       // Three.js draws the shapes itself then, from a table ten times the size.
       if (!material.isShaderMaterial) console.warn(message);
     }
-  };
-  material.customProgramCacheKey = () => key + (owners.get(material) ? ':morphs' + from.base : '');
+  });
   return material;
 }
 

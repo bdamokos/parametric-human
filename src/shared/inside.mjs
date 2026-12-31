@@ -6,6 +6,7 @@
 // `varying` in all of its shaders, so it is enough to say what that means.
 import { isNamesake } from '../attach.mjs';
 import { plainFill } from './fill-light.mjs';
+import { reshade } from './shader-edit.mjs';
 
 const seen = new WeakSet();
 
@@ -13,14 +14,9 @@ const seen = new WeakSet();
 export function lightInside(material) {
   if (seen.has(material) || !material.isMaterial || material.isShaderMaterial || isNamesake(material)) return material;
   seen.add(material);
-  const { onBeforeCompile, customProgramCacheKey } = material, text = material.customProgramCacheKey();
-  // Without a key of its own a material is known by the text of what changes its shader.
-  const key = Object.hasOwn(material, 'customProgramCacheKey') ? customProgramCacheKey : () => text;
-  material.onBeforeCompile = (shader, renderer) => {
-    onBeforeCompile.call(material, shader, renderer);
+  reshade(material, ' inside', shader => {
     shader.vertexShader = '#undef varying\n#define varying centroid out\n' + shader.vertexShader;
     shader.fragmentShader = '#undef varying\n#define varying centroid in\n' + (material.isMeshStandardMaterial ? plainFill(shader.fragmentShader) : shader.fragmentShader);
-  };
-  material.customProgramCacheKey = () => key.call(material) + ' inside';
+  });
   return material;
 }

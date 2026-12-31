@@ -1,7 +1,7 @@
 import { Vector2, Vector3 } from 'three';
 import { finite } from '../../math.mjs';
 import { layEye, liveEyes } from './layer.mjs';
-import { edit } from '../../shared/shader-edit.mjs';
+import { edit, reshade } from '../../shared/shader-edit.mjs';
 
 const { exp, max, min } = Math;
 
@@ -68,23 +68,15 @@ const paint = (value, dull) => ({
 function redRims(figure, value, dull) {
   const mesh = figure.lod[0].find(({ material }) => material.name === 'Human_waterline');
   if (!mesh) return () => {};
-  const { material } = mesh, { onBeforeCompile: plain } = material, key = Object.getOwnPropertyDescriptor(material, 'customProgramCacheKey');
-  material.onBeforeCompile = (shader, renderer) => {
-    plain.call(material, shader, renderer);
+  const { material } = mesh, undo = reshade(material, '+red', shader => {
     shader.uniforms.eyeRed = value;
     shader.uniforms.eyeDull = dull;
     shader.vertexShader = '' + edit('red eyes', shader.vertexShader).replace('void main() {', 'varying float vEyeSide;\nvoid main() {\nvEyeSide = position.x;');
     shader.fragmentShader = '' + edit('red eyes', shader.fragmentShader).replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nuniform vec3 eyeDull;\nvoid main() {')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * ( vec3( 0.0, 0.66, 0.58 ) + 0.6 * eyeDull ) );');
-  };
-  material.customProgramCacheKey = () => 'human-waterline+red';
+  });
   material.needsUpdate = true;
-  return () => {
-    material.onBeforeCompile = plain;
-    if (key) Object.defineProperty(material, 'customProgramCacheKey', key);
-    else delete material.customProgramCacheKey;
-    material.needsUpdate = true;
-  };
+  return undo;
 }
 
 const reds = new WeakMap();

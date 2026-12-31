@@ -8,7 +8,7 @@
 // has the same shaders as before.
 import { NormalBlending, ShaderChunk } from 'three';
 import { GRAIN, PATCHES, RELIEF } from '../skin/patterns.mjs';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 const swap = (source, from, to) => '' + edit('the studio', source).replace(from, typeof to === 'string' ? () => to : to);
 
@@ -206,19 +206,9 @@ export function dress(meshes, uniforms) {
   for (const mesh of meshes) for (const material of [mesh.material].flat()) {
     const kind = !done.has(material) && kinds.find(([,, fits]) => fits(material));
     if (!kind) continue;
-    const [name, patch] = kind, own = Object.getOwnPropertyDescriptor(material, 'customProgramCacheKey'), { onBeforeCompile, customProgramCacheKey } = material;
-    material.onBeforeCompile = (shader, renderer) => {
-      onBeforeCompile.call(material, shader, renderer);
-      patch(shader, uniforms);
-    };
-    material.customProgramCacheKey = () => customProgramCacheKey.call(material) + ':studio-' + name;
+    const [name, patch] = kind;
+    done.set(material, reshade(material, ':studio-' + name, shader => patch(shader, uniforms)));
     material.needsUpdate = true;
-    done.set(material, () => {
-      material.onBeforeCompile = onBeforeCompile;
-      if (own) material.customProgramCacheKey = customProgramCacheKey;
-      else delete material.customProgramCacheKey;
-      material.needsUpdate = true;
-    });
   }
   return () => {
     for (const undo of done.values()) undo();

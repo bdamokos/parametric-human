@@ -3,7 +3,7 @@
 // what does not, and lies as a film on skin. Hair darkens and clumps. The
 // shaders gain uniforms and one varying, no attributes and no textures.
 import { Vector3, Vector4 } from 'three';
-import { edit } from '../shared/shader-edit.mjs';
+import { edit, reshade } from '../shared/shader-edit.mjs';
 
 // Cloth that sheds water. Everything else that is woven or knitted soaks it up.
 const SHEDS = new Set(['nylon', 'leather', 'calfskin']);
@@ -273,24 +273,14 @@ export function createWetLook(figure, weather, { umbrella, things = umbrella ? [
       const kind = material?.isMeshStandardMaterial && !seen.has(material) && kindOf(material);
       if (!kind) continue;
       seen.add(material);
-      const { onBeforeCompile, customProgramCacheKey } = material, compiles = Object.hasOwn(material, 'onBeforeCompile'), keyed = Object.hasOwn(material, 'customProgramCacheKey'), text = keyed ? null : material.customProgramCacheKey();
-      let live = true;
-      const wrapped = material.onBeforeCompile = (shader, renderer) => {
-        onBeforeCompile.call(material, shader, renderer);
-        if (live) patch(shader, kind, uniforms);
-      };
-      const key = material.customProgramCacheKey = () => (keyed ? customProgramCacheKey.call(material) : text) + (live ? ' wet ' + kind : '');
+      const back = reshade(material, ' wet ' + kind, shader => patch(shader, kind, uniforms));
       // Without a trace of it three.js leaves the clear coat out, and with it the drops.
       const { clearcoat } = material, bare = kind === 'skin' && clearcoat === 0;
       if (bare) material.clearcoat = .001;
       material.needsUpdate = true;
       undo.push(() => {
-        live = false;
         if (bare && material.clearcoat === .001) material.clearcoat = clearcoat;
-        // Something may have been wrapped round it since.
-        if (material.onBeforeCompile === wrapped) { if (compiles) material.onBeforeCompile = onBeforeCompile; else delete material.onBeforeCompile; }
-        if (material.customProgramCacheKey === key) { if (keyed) material.customProgramCacheKey = customProgramCacheKey; else delete material.customProgramCacheKey; }
-        material.needsUpdate = true;
+        back();
       });
     }
   };
