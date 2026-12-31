@@ -200,7 +200,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       let low = 0, high = PI / 2;
       for (let k = 0; k < 24; k++) if (lay((low + high) / 2) > 0) low = (low + high) / 2; else high = (low + high) / 2;
     }
-    const steps = last ? 36 : 90, bend = 4000 / stiff, rim = 40;
+    const steps = last ? 45 : 90, bend = 4000 / stiff, rim = 40;
     const system = clothSystem(points, index, { pins: held.flatMap((h, n) => h > .98 ? [n] : []), density: .35, gravity: [0, -3, 0], stretchCompliance: 2e-5, bendCompliance: bend,
       creaseMemory: .8, drag: 14, dt: 1 / 120, iterations: 6 }, ({ p, n }) => {
       p.lerp(rest[n], .35 * held[n]);
@@ -222,18 +222,21 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       if (d < least) { p.x *= least / d; p.z = axis + z * least / d; }
     });
     system.particles.forEach((q, n) => { q.n = n; });
+    // Folds between points that are all sewn on stay as they are.
+    const { hinges } = system;
+    hinges.splice(0, Infinity, ...hinges.filter(({ edge: { a, b, c, d } }) => a.w + b.w + c.w + d.w));
     // The turned edge and the seam of the collar don't roll up.
     const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
-    const folds = system.hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);
+    const folds = hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);
     for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
     const start = points.map(p => p.clone());
-    if (last) points.forEach((p, n) => p.add(last.points[n]).sub(last.start[n]));
+    if (last) points.forEach((p, n) => p.lerp(last.points[n], 1 - smoothstep(p.distanceTo(last.start[n]), .002, .012)));
     // Stiff cloth would spring out of the folds that the swing leaves in it, and tear.
     // It hangs limp at first, and stiffens as it comes to rest.
-    const limp = 30;
+    const limp = last ? 18 : 30;
     for (let now = 0; now < steps; now++) {
-      const soft = last ? 1 : 1000 ** max(0, 1 - now / limp);
-      system.hinges.forEach((h, k) => { h.alpha = folds[k] * soft; });
+      const soft = 1000 ** max(0, 1 - now / limp);
+      hinges.forEach((h, k) => { h.alpha = folds[k] * soft; });
       system.step(now);
     }
 
