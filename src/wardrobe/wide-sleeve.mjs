@@ -42,7 +42,7 @@ function seamRing({ geometry, skeleton }, arm, down) {
       most += w * v.r; sum += w;
       if (d + 8 * v.off < least) { least = d + 8 * v.off; best = v.i; }
     }
-    const r = (sum ? most / sum : .06) + .002;
+    const r = (sum ? most / sum : .06) + .004;
     return { id: best, p: arm.shoulder.clone().addScaledVector(arm.along, down).addScaledVector(arm.out, r * cos(angle)).addScaledVector(front, r * sin(angle)) };
   };
   at.mean = near.reduce((sum, v) => sum + v.r, 0) / (near.length || 1);
@@ -93,7 +93,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   // The same net carries a fine and a simple cloth. A facing is turned in at the
   // hand, and at the inner edge where that is open.
   for (const level of [0, 1]) {
-    const cols = level ? 12 : 40, rows = level ? 28 : bell ? 60 : 84, draft = clothDraft(), { index, turned, laid } = draft;
+    const cols = level ? 12 : bell ? 28 : 40, rows = level ? 28 : bell ? 60 : 84, draft = clothDraft(), { index, turned, laid } = draft;
     for (const s of sides) {
       const { arm, sheet, width, fold } = s, start = draft.count, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
       // Rows close to the edges, where the facing ends.
@@ -209,7 +209,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
         if (long) { way[0] = x / long; way[1] = y / long; way[2] = z / long; }
       }
     };
-    sheet.settle(gravity, { clear, join, part, before: sides, steps: 12, sweeps: 2, fall: .038 });
+    sheet.settle(gravity, { clear, join, part, before: sides, often: 2, steps: 12, sweeps: 2, fall: .038 });
   }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.
   function lay(gravities) {
