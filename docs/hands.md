@@ -43,7 +43,7 @@ You set where the metacarpal points with `abduct` and `flex` and how far the pad
 
 From a flat hand to a pinch the base turns by 44°. A review gives 40 to 50° (*BioMed Research International*). The knuckle turns some 10° further than the 34° that Hamann et al. measured. The pads would not face each other without it: on both bases the metacarpal is 36 mm long, about 10 mm shorter than in life.
 
-A metacarpal comes 48° out of the palm at most (de Kraker et al.). As modelled it stands at 34°, and `abduct` and `flex` take it to 53 to 56° in a pinch. Handshapes stop at 20° of `abduct`. A thumb that goes round a bottle or reaches over a phone may use the whole range: at 44° the short metacarpal brings the knuckle 35 mm out of the palm. In life, 46 mm of bone at 48° reach 34 mm. The axes lie up to 9 mm apart and the bone slides by up to 3 mm. The figure turns the bone about one point and leaves that out.
+A metacarpal comes 48° out of the palm at most (de Kraker et al.). As modelled it stands at 34°, and `abduct` and `flex` take it to 53 to 56° in a pinch. Handshapes stop at 20° of `abduct` and a thumb on a screen at 38°. One that goes round a bottle uses the whole range: at 44° the short metacarpal brings the knuckle 35 mm out of the palm. In life, 46 mm of bone at 48° reach 34 mm. The axes lie up to 9 mm apart and the bone slides by up to 3 mm. The figure turns the bone about one point and leaves that out.
 
 ## Proportions
 
