@@ -75,7 +75,8 @@ function drawn(x, y, z, armpit, sign) {
   const angle = Math.atan2(down, level);
   let sum = 0;
   for (const [towards, high, broad] of ridges[+(z * sign > 0)]) sum += high * crease((angle - towards - .25 * (r - .2)) * r / (broad * (.010 + .062 * r)));
-  return sum * fade * smoothstep(down, -.05, .02);
+  // Over the flat of the back a full ridge reads as a shelf.
+  return sum * fade * smoothstep(down, -.05, .02) * (1 - .5 * smoothstep(-z, 0, .06));
 }
 
 // Each point's part in the ride of either arm. Beneath the raised arm all of it

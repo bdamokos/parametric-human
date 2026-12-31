@@ -54,22 +54,24 @@ for (const family of families) test('thread stays narrow and on the cloth round 
   }
 });
 
-for (const family of families) test('no shelf crosses the back between two raised arms, ' + family, options, async t => {
-  // Fails if the folds that each arm draws add up over the spine to one level ridge.
+for (const family of families) test('no shelf crosses the back under raised arms, ' + family, options, async t => {
+  // Fails if the fold that an arm draws over the spine is a level ridge, or if those of both arms add up to one.
   const { figure, shirt, stands, part, points } = await dressed(family), index = shirt.geometry.index.array, { start, count } = part('cloth'), spine = new Set();
   figure.setPose({});
   const top = figure.bones.upperarm_l.getWorldPosition(new Vector3()).y, hangs = points(), { normal } = shirt.geometry.attributes;
   for (let k = start; k < start + count; k++) { const i = index[k]; if (Math.abs(stands[3 * i]) < .03 && normal.getZ(i) < -.3 && hangs[i].y > top - .4 && hangs[i].y < top - .06) spine.add(i); }
-  figure.setPose(poses['arms up']);
-  const p = points(), run = [...spine].map(i => p[i]), low = Math.min(...run.map(({ y }) => y)) + .04, high = Math.max(...run.map(({ y }) => y)) - .04;
-  // How far back the cloth lies at a height.
-  const back = height => {
-    let sum = 0, all = 0;
-    for (const { y, z } of run) { const share = Math.exp(-(((y - height) / .008) ** 2)); sum -= share * z; all += share; }
-    return sum / all;
-  };
-  let most = 0;
-  for (let y = low; y < high; y += .004) most = Math.max(most, back(y) - (back(y - .03) + back(y + .03)) / 2);
-  t.diagnostic(`${run.length} points, a ridge of ${(1e3 * most).toFixed(1)} mm`);
-  assert.ok(run.length > 50 && most < .0045, `a ridge of ${most} m`);
+  for (const [name, pose] of Object.entries({ 'arms up': poses['arms up'], 'one arm up': { joints: { shoulder_l: { raise: 155, abduct: 12 } } } })) {
+    figure.setPose(pose);
+    const p = points(), run = [...spine].map(i => p[i]), low = Math.min(...run.map(({ y }) => y)) + .04, high = Math.max(...run.map(({ y }) => y)) - .04;
+    // How far back the cloth lies at a height.
+    const back = height => {
+      let sum = 0, all = 0;
+      for (const { y, z } of run) { const share = Math.exp(-(((y - height) / .008) ** 2)); sum -= share * z; all += share; }
+      return sum / all;
+    };
+    let most = 0;
+    for (let y = low; y < high; y += .004) most = Math.max(most, back(y) - (back(y - .03) + back(y + .03)) / 2);
+    t.diagnostic(`${name}: ${run.length} points, a ridge of ${(1e3 * most).toFixed(1)} mm`);
+    assert.ok(run.length > 50 && most < .0045, `${name}: a ridge of ${most} m`);
+  }
 });

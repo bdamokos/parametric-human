@@ -21,7 +21,7 @@ const { smoothstep } = MathUtils, { floor, hypot, max, min } = Math, AXES = [0, 
 const LEVEL = { name: 'live', body: 'full', skin: 'plain', hair: 'solid', eyes: 'painted' };
 // Raise, abduct and twist of the shoulder, bend of the elbow, and how much the pose counts.
 const POSES = [[168, 8, 0, 8, 1], [150, 10, 0, 8, 1], [128, -8, 10, 62, 1], [122, 34, 0, 22, .5], [155, 12, -80, 20, .7], [155, 6, 60, 20, .7], [130, 5, 0, 5, .7], [0, 130, 0, 5, .7]];
-const HANGING = 12, STEPS = 14, SOFTEN = .06, CREASES = 3;
+const HANGING = 12, STEPS = 14, SOFTEN = .06, CREASES = 4;
 const posed = ([raise, abduct, twist, flex], s) => ({ joints: { shoulder_l: { raise: raise * s, abduct: HANGING + (abduct - HANGING) * s, twist: twist * s }, elbow_l: { flex: flex * s }, shoulder_r: { abduct: HANGING } } });
 
 /** Shape for the left arm of a loaded base: one row [vertex, move, turn of the normal] for each point of LOD0 that moves. */
@@ -134,13 +134,25 @@ export function raisedShape(source, family) {
     }
     return out;
   };
-  const top = ids.map((id, i) => rim[i] ? 0 : (1 - smoothstep(hypot(...from(id)), .09, .16)) * smoothstep(from(id)[1], -.03, 0)), hung = sharp(own);
+  // The outline behind the deltoid stays as it is.
+  const over = lift => ids.map((id, i) => { const [x, y, z] = from(id); return rim[i] ? 0 : smoothstep(y + lift * smoothstep(z, .03, .06), -.03, 0) * (lift ? (1 - smoothstep(hypot(x, y, z), .09, .16)) * smoothstep(z, -.045, -.015) : 1 - smoothstep(hypot(x, y, z), .10, .17)); });
+  const top = over(.03), room = over(0), hung = sharp(own), long = near.map((list, i) => list.map(([j]) => at(i).distanceTo(at(j))));
+  // Skin that would be squeezed to nothing there pushes its neighbours away instead.
+  const eased = y => {
+    const by = new Float64Array(3 * N);
+    room.forEach((much, i) => { if (much) near[i].forEach(([j], e) => {
+      const d = AXES.map(c => y[3 * i + c] - y[3 * j + c]), now = hypot(...d) + 1e-9, push = .08 * much * max(0, .6 * long[i][e] / now - 1);
+      for (const c of AXES) by[3 * i + c] += push * d[c];
+    }); });
+    return y.map((q, k) => q + by[k]);
+  };
   for (let round = 0; round < CREASES; round++) {
     const moved = seen.map(({ B, w }) => {
       const x = apply(B, own.map((p, k) => p + w * shape[k])), bent = sharp(x);
       let loose = top.map((t, i) => t * smoothstep(bent[i] - .6 * hung[i], .03, .2)), y = x;
       for (let ring = 0; ring < 3; ring++) loose = loose.map((l, i) => near[i].reduce((most, [j]) => max(most, .8 * loose[j] * top[i]), l));
-      for (let pass = 0; pass < 15; pass++) y = y.map((q, k) => { const i = floor(k / 3); return loose[i] ? q + .6 * loose[i] * (near[i].reduce((s, [j]) => s + y[3 * j + k % 3], 0) / near[i].length - q) : q; });
+      // Every other step goes back by nearly as much, so that nothing shrinks.
+      for (let pass = 0; pass < 120; pass++) y = eased(y.map((q, k) => { const i = floor(k / 3); return loose[i] ? q + (pass % 2 ? -.5 : .6) * loose[i] * (near[i].reduce((s, [j]) => s + y[3 * j + k % 3], 0) / near[i].length - q) : q; }));
       return y.map((q, k) => q - x[k]);
     });
     const more = closest(moved);
@@ -187,7 +199,8 @@ export function withRaisedArms(bytes, rows) {
   const view = data => { const raw = Buffer.from(data.buffer, data.byteOffset, data.byteLength); json.bufferViews.push({ buffer: 0, byteOffset: end, byteLength: raw.length }); added.push(raw); end += raw.length; pad(raw.length); return json.bufferViews.length - 1; };
   pad(end);
   const bodies = json.meshes.filter(m => /^LOD[01]_body$/.test(m.name)), fine = read(bodies[0].primitives[0].attributes.POSITION);
-  const known = rows.map(([i, move, turn]) => [fine[3 * i], fine[3 * i + 1], fine[3 * i + 2], ...move, ...turn]);
+  // Points in one place count once, or the coarse body would copy single points instead of blending four.
+  const known = [...new Map(rows.map(row => [AXES.map(c => Math.round(fine[3 * row[0] + c] * 1e5)).join(), row])).values()].map(([i, move, turn]) => [fine[3 * i], fine[3 * i + 1], fine[3 * i + 2], ...move, ...turn]);
   for (const mesh of bodies) {
     const [primitive] = mesh.primitives, P = read(primitive.attributes.POSITION), { targetNames } = mesh.extras;
     if (targetNames.includes(RAISED.l)) throw new Error('This base has the targets of a raised arm already. Build it again first.');

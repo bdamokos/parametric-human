@@ -10,8 +10,8 @@ export const raisedArm = defineFeature({
     for (const meshes of figure.lod) {
       const skin = meshes.find(mesh => all.includes(mesh));
       if (skin?.morphTargetDictionary.raised_l === undefined) return;
-      // A garment that serves both levels goes with the detailed skin.
-      const clothes = meshes.filter(mesh => mesh.isSkinnedMesh && !done.has(mesh) && mesh.material.name?.startsWith('Garment_'));
+      // Scarves count as clothes. A garment that serves both levels goes with the detailed skin.
+      const clothes = meshes.filter(mesh => mesh.isSkinnedMesh && !done.has(mesh) && (mesh.userData.soft || mesh.material.name?.startsWith('Garment_')));
       yield* raiseClothes(skin, clothes, own);
       for (const mesh of clothes) done.add(mesh);
     }

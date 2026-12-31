@@ -319,6 +319,7 @@ function bench({ id, frame, socket, addMesh, own }, rigid = false) {
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
         if (!rigid) rides.set(mesh, ride);
+        mesh.userData.soft = !rigid;
         addMesh(mesh);
         return mesh;
       },
