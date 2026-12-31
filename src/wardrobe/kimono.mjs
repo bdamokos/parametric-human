@@ -11,6 +11,7 @@ import { sew } from './notions.mjs';
 import { armTest, includePatterns } from './patterns.mjs';
 import { skirt } from './skirt.mjs';
 import { textileInSteps } from './textiles.mjs';
+import { through } from './through.mjs';
 import { wideSleeves } from './wide-sleeve.mjs';
 
 const { abs, cos, exp, max, min, PI, sign, sin } = Math;
@@ -73,16 +74,6 @@ function lower(pattern, fit, level, main, trim) {
 }
 
 // ---- The collar, the sash and what ties it
-
-// A curve through some points, at even steps of its parameter.
-function through(points) {
-  return t => {
-    const u = clamp(t, 0, 1) * (points.length - 1), i = min(points.length - 2, Math.floor(u)), f = u - i, at = k => points[clamp(k, 0, points.length - 1)];
-    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], f2 = f * f, f3 = f2 * f;
-    const mix = e => .5 * (2 * b[e] + (c[e] - a[e]) * f + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * f2 + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * f3);
-    return new Vector3(mix('x'), mix('y'), mix('z'));
-  };
-}
 
 // A band folded in half along its length runs from the nape down both fronts. The
 // white collar of the robe beneath shows inside it.

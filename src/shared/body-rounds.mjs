@@ -3,7 +3,7 @@
 // clothes and move with the joints.
 import { Matrix4, Vector3 } from 'three';
 
-const { abs, max, min, sqrt } = Math;
+const { abs, max, min, sign, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t, clamp01 = t => min(1, max(0, t));
 const trunkBones = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
 
@@ -103,11 +103,13 @@ export function bodyRounds(figure, meshes, patch) {
       const sx = lerp(O[a + 3], O[b + 3], t), sy = lerp(O[a + 4], O[b + 4], t), sz = lerp(O[a + 5], O[b + 5], t);
       const fx = lerp(O[a + 9], O[b + 9], t), fy = lerp(O[a + 10], O[b + 10], t), fz = lerp(O[a + 11], O[b + 11], t);
       const wide = lerp(A.wide, B.wide, t) + margin, deep = lerp(A.deep, B.deep, t) + margin;
-      const u = (dx * sx + dy * sy + dz * sz) / wide, w = (dx * fx + dy * fy + dz * fz) / deep, r2 = u * u + w * w;
-      if (r2 >= 1) return;
-      // Along the steepest way out of the oval.
-      const gx = u / wide, gz = w / deep, g = sqrt(gx * gx + gz * gz) || 1e-9, r = sqrt(r2) || 1e-9, out = (1 - r) / (g / r);
-      const du = out * gx / g, dw = out * gz / g;
+      const u = (dx * sx + dy * sy + dz * sz) / wide, w = (dx * fx + dy * fy + dz * fz) / deep;
+      // A trunk is squarer than an ellipse, above all across the shoulder blades.
+      const f = (abs(u) ** 2.6 + abs(w) ** 2.6) ** (1 / 2.6);
+      if (f >= 1) return;
+      // Along the steepest way out.
+      const gx = (abs(u) || 1e-9) ** 1.6 * sign(u) / wide, gz = (abs(w) || 1e-9) ** 1.6 * sign(w) / deep, g2 = gx * gx + gz * gz, out = (1 - f) * max(f, .2) ** 1.6 / g2;
+      const du = min(out * abs(gx), wide * (1 - abs(u))) * sign(u), dw = min(out * abs(gz), deep * (1 - abs(w))) * sign(w);
       P[k] += du * sx + dw * fx; P[k + 1] += du * sy + dw * fy; P[k + 2] += du * sz + dw * fz;
     },
     // With `last`, where the points were a step ago, none of them slips through to the

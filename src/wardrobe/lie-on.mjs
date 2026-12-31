@@ -4,13 +4,19 @@ import { Vector3 } from 'three';
 import { triangleCells } from '../shared/closest.mjs';
 
 // Returns the point `lift` metres off the cloth nearest to `p`, and `n` as the way it
-// faces there. `meshes` lie as they were cut.
-export function outside(meshes) {
+// faces there. `meshes` lie as they were cut. `skip(mesh, i)` leaves out what is not to lie on.
+export function outside(meshes, skip = () => false) {
   const corners = [], normals = [];
-  for (const { geometry: { index, attributes: { position, normal } } } of meshes) for (let k = 0; k < index.count; k++) {
-    const i = index.getX(k);
-    corners.push(position.getX(i), position.getY(i), position.getZ(i));
-    normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+  for (const mesh of meshes) {
+    const { index, attributes: { position, normal } } = mesh.geometry, off = Uint8Array.from({ length: position.count }, (_, i) => skip(mesh, i) ? 1 : 0);
+    for (let k = 0; k < index.count; k += 3) {
+      const face = [0, 1, 2].map(c => index.getX(k + c));
+      if (face.some(i => off[i])) continue;
+      for (const i of face) {
+        corners.push(position.getX(i), position.getY(i), position.getZ(i));
+        normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      }
+    }
   }
   const size = .03, flat = Float64Array.from(corners), cells = triangleCells(flat, size), limit = { least: Infinity }, spot = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3(), share = new Vector3(), e = new Vector3(), f = new Vector3();
   let best = -1, from;
@@ -60,3 +66,11 @@ export function girdle(points, middle, low, high, count = 96) {
     return radius[k] * (1 - u) + radius[(k + 1) % count] * u;
   };
 }
+
+/** Tells the stitches of a sleeve, or the skin of an arm, for `outside`. */
+export const onArm = most => (mesh, i) => {
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, { bones } = mesh.skeleton;
+  let share = 0;
+  for (let j = 0; j < 4; j++) if (/arm|hand|thumb|index|middle|ring|pinky/.test(bones[skinIndex.getComponent(i, j)].name)) share += skinWeight.getComponent(i, j);
+  return share > most;
+};
