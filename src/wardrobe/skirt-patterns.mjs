@@ -182,6 +182,7 @@ function flared({ cut, band, flare, folds, amplitude }, fit, level, main, trim) 
 
 export function patternPieces(pattern, fit, level, main, trim) {
   const { cut, band } = pattern;
+  if (pattern.draft) return pattern.draft(pattern, fit, level, main, trim);
   if (cut === 'wrap') return wrapSkirt(pattern, fit, level, main, trim);
   if (['aline', 'maxi', 'robe'].includes(cut)) return flared(pattern, fit, level, main, trim);
   const { length, width, front, back, leg } = fit;

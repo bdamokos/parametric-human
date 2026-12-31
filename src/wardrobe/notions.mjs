@@ -209,7 +209,7 @@ export function* sew(ctx, decorate) {
   trim.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   if (metals.some(Boolean)) trim.setAttribute('metalness', new Float32BufferAttribute(metals, 1));
   const outward = new Float32Array(positions.length);
-  yield* transferring(trim, mesh, { outward });
+  yield* transferring(trim, mesh, { outward, maxDistance: ctx.spec.reach });
   yield;
   faceOut(positions, indices, pieces, outward);
   trim.setIndex(indices);
