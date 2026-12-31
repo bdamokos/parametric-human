@@ -21,6 +21,12 @@ const stages = ['vertexShader', 'fragmentShader'];
 const all = { STANDARD: 1, PHYSICAL: 1, USE_MAP: 1, USE_NORMALMAP: 1, USE_NORMALMAP_TANGENTSPACE: 1, USE_ROUGHNESSMAP: 1, USE_COLOR: 1, USE_CLEARCOAT: 1, USE_SHEEN: 1, USE_ENVMAP: 1, ENVMAP_TYPE_PMREM: 1,
   USE_SHADOWMAP: 1, SHADOWMAP_TYPE_PCF: 1, USE_SKINNING: 1, USE_MORPHTARGETS: 1, NUM_DIR_LIGHTS: 1, NUM_DIR_LIGHT_SHADOWS: 1, NUM_HEMI_LIGHTS: 1 };
 
+// First, while this process holds no figures yet: two sets of them are too much for a small machine.
+test('all of this holds with the newest release of three.js too', { skip: REVISION !== '187' && 'this run has release ' + REVISION }, async () => {
+  const { NODE_TEST_CONTEXT, NODE_OPTIONS, ...env } = process.env, hook = new URL('./support/three-next.mjs', import.meta.url).href;
+  await promisify(execFile)(process.execPath, ['--import', hook, fileURLToPath(import.meta.url)], { env, maxBuffer: 1e8 }).catch(({ stdout, stderr }) => assert.fail(stdout.slice(-6000) + stderr.slice(-2000)));
+});
+
 test('every change of a shader finds its line, and a part whose line is gone is named or does the rest as before', async t => {
   const strange = [], warned = [], silent = [], seen = new Set();
   t.mock.method(console, 'warn', message => warned.push(message));
@@ -87,9 +93,4 @@ test('WebGPURenderer is named once, and refused by what cannot work with it', as
   await assert.rejects(measureDevice(renderer), /measureDevice needs the WebGLRenderer/);
   assert.throws(() => createPhotoStudio({ renderer }), /createPhotoStudio needs the WebGLRenderer/);
   human.dispose();
-});
-
-test('all of this holds with the newest release of three.js too', { skip: REVISION !== '187' && 'this run has release ' + REVISION }, async () => {
-  const { NODE_TEST_CONTEXT, NODE_OPTIONS, ...env } = process.env, hook = new URL('./support/three-next.mjs', import.meta.url).href;
-  await promisify(execFile)(process.execPath, ['--import', hook, fileURLToPath(import.meta.url)], { env, maxBuffer: 1e8 }).catch(({ stdout, stderr }) => assert.fail(stdout.slice(-6000) + stderr.slice(-2000)));
 });
