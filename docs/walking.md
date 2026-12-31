@@ -38,6 +38,19 @@ For the whole change of a walk, with shorter steps, the turn of the pelvis, the 
 
 An array holds several loads. A [mood](#moods) that bends the trunk the same way shares its lean with the load: somebody tired under a pack of 30 % leans about 20°, less than the two leans added up.
 
+## Pregnancy
+
+A figure with a [`pregnancy`](../CONTRACT.md#assembling-a-human) walks slower, with its feet further apart, and turns less at pelvis and chest. The body goes further over the foot that carries it, and the back stays hollow. All of it grows with the belly.
+
+| From no pregnancy to the last weeks | Measured | Female figure |
+| --- | --- | --- |
+| Hips from side to side | 4.6 to 6.0 cm | 4.0 to 5.2 cm |
+| Neck from side to side | 4.7 to 6.5 cm | 5.3 to 6.5 cm |
+| Speed | 1.47 to 1.28 m/s | 1.31 to 1.16 m/s |
+| Step width | 1.0 cm more | 3 cm more |
+
+The measurements are those of [McCrory and others 2014](https://doi.org/10.1016/j.jbiomech.2014.07.009). [Gilleard 2013](https://doi.org/10.1186/1471-2393-13-71) followed women through the second half of pregnancy and also found wider steps and less turn of the pelvis.
+
 ## Raised heels
 
 A walk follows the heels of the shoes that a figure has on: the evening pump and the block heel of the [wardrobe](wardrobe.md), and open shoes with their `heelHeight`. Plan the route once the shoes are on. `heels` sets another height in metres, from 0 to 0.13, or `{ left, right }`. `heels: 0` walks as in flat shoes. People who [pass or queue](meeting.md) follow their shoes too.
@@ -48,6 +61,8 @@ A walk follows the heels of the shoes that a figure has on: the evening pump and
 | Knee as the foot lands, under load and in the swing | 5° and 4° more, 4.5° less, Esenyel | 3.5° and 4° more, 5° less |
 | Foot to the floor as it lands and leaves | about 20 % flatter, Tanigawa | 18 and 21 % flatter |
 | Stance | 1.3 % of the stride longer at 8 cm, [Totorean and others 2026](https://doi.org/10.3390/life16060977) | 1.5 % longer |
+
+Studies disagree on the speed. The 75 women of Totorean and others walked no slower in heels of 8 and 12 cm (1.54 m/s) than in flat shoes (1.52 m/s).
 
 The pelvis tips forward by up to 2° and keeps its turn on the shorter steps. The hollow of the back changes no further, as [one study](https://pubmed.ncbi.nlm.nih.gov/28407504/) found it flatter in heels and others deeper.
 

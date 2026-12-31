@@ -7,7 +7,7 @@ import { pregnancyOf } from '../shared/pregnancy.mjs';
 import { resolveGravity } from './gravity.mjs';
 import { planFreeFloat, sampleFreeFloat, poseFreeFloat } from './free-float.mjs';
 import { giveBack } from './loan.mjs';
-import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
+import { buildPlan, clamp, degree, left, sign, smooth, strideShare } from './footstep-plan.mjs';
 import { SPINE } from './walking-mood.mjs';
 import { runningPlan } from './running-plan.mjs';
 import { runningPose } from './running-pose.mjs';
@@ -757,7 +757,7 @@ function restingArms(skeleton, plan, t) {
 
 export function evaluateLocomotionPose(skeleton, plan, t) {
   const frame = poseWalk(skeleton, plan, t);
-  wornLevels.get(skeleton)?.afterWalk?.();
+  wornLevels.get(skeleton)?.afterWalk?.(frame.striding);
   return frame;
 }
 
@@ -792,7 +792,7 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,
-    sway: p.sway, apa: plan.apa ? clamp(time / plan.apa.end) : 1,
+    sway: p.sway, apa: plan.apa ? clamp(time / plan.apa.end) : 1, striding: strideShare(plan, time),
     doubleSupport: feet.left.planted && feet.right.planted,
     clearance: Math.hypot(feet.left.ankle.x - feet.right.ankle.x, feet.left.ankle.z - feet.right.ankle.z) };
 }

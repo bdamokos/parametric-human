@@ -3,7 +3,7 @@ import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { defineFeature } from '../plugins.mjs';
 import { movingArmShaft } from '../shared/arm-shaft.mjs';
-import { whatIsLeft } from '../shared/own-geometry.mjs';
+import { passCover, whatIsLeft } from '../shared/own-geometry.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { installSkin, personOf, skinTraits } from '../skin.mjs';
 import { askPatches } from '../skin/extra.mjs';
@@ -47,6 +47,7 @@ export const skin = defineFeature({
             const geometry = mesh.geometry = shareGeometry(source);
             geometry.setAttribute('skinIndex', shaft.joints);
             geometry.setAttribute('skinWeight', shaft.weights);
+            passCover(source.attributes, geometry.attributes);
             const release = shoulderGirdle(figure.skeleton).fitShaft(shaft.update);
             undo.push(() => {
               release();

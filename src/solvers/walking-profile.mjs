@@ -18,7 +18,7 @@ function childStep(length) {
 // `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
 // shorter steps, a flatter foot, longer on both feet. A `profile` between 0, a
 // child, and 1, an adult, is the walk of a teenager. `pregnancy` in weeks keeps
-// both feet down longer and turns pelvis and chest less.
+// both feet down longer, turns pelvis and chest less and goes further from side to side.
 export function walkingProfile(length, speed, { caution = 0, profile = 'adult', pregnancy = 0 } = {}) {
   const grown = grownShare(profile), ownStep = grown === 1 ? .78 : grown === 0 ? childStep(length) : childStep(length) + (.78 - childStep(length)) * grown;
   const ratio = speed / naturalSpeed(length, profile);
@@ -56,7 +56,7 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult', 
     // Lean of the trunk over a leg that is spared, filled in per step.
     limp: 0,
     // Share of the usual sway, and what a mood adds. See walking-mood.mjs.
-    sway: 1, head: 0, lift: 0, round: 0, bend: 0, fold: 0, tuck: 0, tip: 0, grip: 0,
+    sway: carried?.swayScale ?? 1, head: 0, lift: 0, round: 0, bend: 0, fold: 0, tuck: 0, tip: 0, grip: 0,
   };
 }
 

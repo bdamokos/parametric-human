@@ -5,6 +5,7 @@ import { Bone, Object3D, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, groundCobbles, groundSlope, groundStairs, planFootsteps } from 'parametric-human/solvers';
+import { evaluateCarrying, planCarrying } from 'parametric-human/solvers/carrying';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
 import { posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -48,6 +49,25 @@ test('a foot on the floor stays where it is, and only the shoe on ice slides', (
     const [{ side, slid: far }] = p.events;
     for (const each of sides) if (event.type !== 'slip' || each !== side) assert.ok((slid[each] ?? 0) < .004, `${JSON.stringify(event)}: ${each} slides by ${slid[each]}`);
     if (event.type === 'slip') assert.ok(far > .03 && far < .3 && Math.abs(slid[side] - far) < .05, `slides ${far}, ${slid[side]}`);
+  }
+});
+
+// The faults: a plan of planCarrying() that is refused, an arm that flails with the case, and a case that stays behind or drags on the floor.
+test('a case stays in the hand while the balance is caught, off the floor and without a jump', () => {
+  const carried = planCarrying({ skeleton: human.skeleton, targetPos: { x: 0, z: 9 }, seed: 3, loads: { as: 'hand', side: 'left', share: .12, item: 'suitcase' } }), { size: [, tall], grip } = carried.held[0].thing;
+  const before = evaluateCarrying(human.skeleton, carried, 2).things[0].position;
+  for (const event of [{ type: 'trip', at: 2.46 }, { type: 'slip', at: 2.2 }, shove('behind', 200), { type: 'wait', at: 2.2, seconds: 2 }]) {
+    const p = planBalanceRecovery({ skeleton: human.skeleton, route: carried, events: [event] }); let last, far;
+    assert.ok(pose(human, p, 2).things[0].position.distanceTo(before) < 1e-6, event.type + ': the case is where the walk has it');
+    for (let t = 2; t < 5.5; t += 1 / 60) {
+      const { position } = pose(human, p, t).things[0], hand = at(human, 'hand_l'), line = hand.clone().sub(at(human, 'upperarm_l'));
+      assert.ok(line.angleTo(new Vector3(0, -1, 0)) < .7, `${event.type}: the arm with the case swings up at ${t}`);
+      far ??= hand.distanceTo(position);
+      assert.ok(Math.abs(hand.distanceTo(position) - far) < .002, `${event.type}: the case leaves the hand at ${t}`);
+      assert.ok(position.y - grip - tall > .02, `${event.type}: the case drags on the floor at ${t}`);
+      if (last) assert.ok(position.distanceTo(last) * 60 < 3.5, `${event.type}: the case jumps at ${t}`);
+      last = position;
+    }
   }
 });
 

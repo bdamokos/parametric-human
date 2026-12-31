@@ -17,6 +17,10 @@ function cloneMarked(...given) {
   return copy;
 }
 
+// How far a belly stands out in a pregnancy, 0 to 1, by the skeleton. It is noted here for
+// the clothes, which every page loads, so that a page without pregnancies has none of its tables.
+export const bellies = new WeakMap();
+
 // The scene of a base that nobody has assembled yet has only its metadata.
 const markOf = part => part?.[STAGE] ?? part?.userData?.[userDataKey]?.stage;
 

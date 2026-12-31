@@ -271,7 +271,7 @@ function danceHold({ duration: D, seed }) {
         const chest = plan.people.map(({ human }) => v().setFromMatrixPosition(human.bones.spine_03.matrixWorld)), line = ground(chest[1].sub(chest[0])), out = v(0, 1, 0).addScaledVector(v(-line.z, 0, line.x), .62);
         out.addScaledVector(axis, -out.dot(axis)).normalize();
         const share = .43 + .26 * clamp((a.y - shoulderOf(plan.people[1], 'left').y - .02) / .18);
-        return { bone: 'upperarm_r', from: a.lerp(b, share), out, fingers: axis.clone().multiplyScalar(-.62).addScaledVector(line, -.55), only: /^upperarm.*_r$/, shape: 'rest', wide: .16 };
+        return { bone: 'upperarm_r', from: a.lerp(b, share), out, fingers: axis.clone().multiplyScalar(-.5).addScaledVector(line, -.55), only: /^upperarm.*_r$/, shape: 'rest', wide: .16 };
       } } } },
   body: body(1) };
   function body(i) {

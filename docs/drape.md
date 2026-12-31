@@ -168,7 +168,7 @@ blend.morphTargetInfluences[blend.morphTargetDictionary.Fold] = .5;
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `pins` | `[]` | Vertex indices or `{ index, position }` entries for fixed world points |
-| `density` | 0.24 | Kilograms per square metre. Each face splits its mass between its corners |
+| `density` | 0.24 | Kilograms per square metre. Each face splits its mass between its corners. The default lies between the T-shirt cloth (0.187) and the denim (0.324) that [Wang and others (2011)](http://graphics.berkeley.edu/papers/Wang-DDE-2011-08/) measured |
 | `stretchCompliance`, `bendCompliance` | 0.00001, 9000 | Larger values soften the edge and hinge constraints |
 | `creaseMemory` | 0.4 | Fraction of the initial hinge angle to retain, from 0 to 1 |
 | `gravity`, `wind`, `drag` | `[0, -9.81, 0]`, `[0, 0, 0]`, 6 | Acceleration, air velocity or a function of elapsed seconds returning velocity, and drag per second |

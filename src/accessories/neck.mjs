@@ -837,13 +837,18 @@ function cord(length, width, depth) {
 
 // A grosgrain ribbon close to the throat. Its ends are held in clamps at the
 // nape, and a slider at the front carries an oval stone in a bezel. The ribbon
-// goes rigidly with the neck, so leave room for the shoulders and shirt to move.
+// lies on the neck and follows its skin. Only its front goes rigidly with the
+// joint that the stone swings from, so there it leaves room for the throat.
 function collar(context) {
-  const { color = ink, surfaces, figure, socket } = context, field = contactField(context, [-120, 70]), finish = bench({ id: 'collar', ...context }, true);
-  const { level, slope, gap, limit } = throatline(surfaces), rise = gap + 4, wide = 6.4, thick = .8;
-  const outline = section(surfaces, level, wide, rise + .1, slope, limit)(), nodes = [...outline.slice(48), ...outline.slice(0, 49)];
-  const path = follow(field, nodes, () => rise, p => p.setY(level - slope * p.z));
-  const ribbon = finish('ribbon', color, 0, .78, { kind: 'fabric' }), metal = finish('setting', gold, .92, .24);
+  const { color = ink, surfaces, figure, socket } = context, field = contactField(context, [-120, 70]), worn = bench({ id: 'collar', ...context }), finish = bench({ id: 'collar', ...context }, true);
+  const { level, slope, gap, limit } = throatline(surfaces), wide = 6.4, thick = .8, joint = figure.skeleton.bones.indexOf(figure.bones.neck_01), front = t => smoothstep(t, .6, .9);
+  const outline = section(surfaces, level, wide, gap + .1, slope, limit)(), nodes = [...outline.slice(48), ...outline.slice(0, 49)];
+  const path = follow(field, nodes, t => gap + 4 * front(t), p => p.setY(level - slope * p.z)), { at: on } = path;
+  path.at = s => {
+    const at = on(s), k = front(1 - Math.abs(2 * s / path.length - 1)), weights = new Map([...at.weights].map(([bone, w]) => [bone, w * (1 - k)]));
+    return { ...at, weights: weights.set(joint, (weights.get(joint) ?? 0) + k) };
+  };
+  const ribbon = worn('ribbon', color, 0, .78, { kind: 'fabric' }), metal = worn('setting', gold, .92, .24);
   const stone = finish('stone', '#0f5a5e', .05, .03, { kind: 'gem' });
   const start = claspLength / 2 - .4, from = start + 2, count = Math.round((path.length - 2 * from) / 1.05), step = (path.length - 2 * from) / count;
   const weft = cord(step, wide, thick);
@@ -950,7 +955,7 @@ function necklace(id, make, { socket = 'chest', options, loose: free = true } = 
             return Math.max(4 * smoothstep(up.dot(arm), -.2, .6), 2.8 * turn);
           });
           if (loose) loose.lift(raise);
-          else for (const mesh of meshes) mesh.morphTargetInfluences.splice(0, 2, ...raise);
+          else for (const mesh of meshes) mesh.morphTargetInfluences?.splice(0, 2, ...raise);
         },
         dispose: () => loose?.remove(),
       };
@@ -968,7 +973,7 @@ export const parts = {
 };
 
 // Takes the place of the first ribbon collar, under the same id.
-export const classics = { collar: part('collar', ['neck'], collar, { measure: dressedSurfaces }) };
+export const classics = { collar: necklace('collar', collar, { socket: 'neck', loose: false }) };
 
 // Offsets are in metres from the root of the neck. Pendants lean back with the
 // chest, so look at those from higher up.

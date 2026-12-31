@@ -56,11 +56,13 @@ async function items() {
   }
   const { registerAdaptive } = await optional('parametric-human/wardrobe/adaptive');
   const { registerCultural } = await optional('parametric-human/wardrobe/cultural');
+  const { registerWorld } = await optional('parametric-human/wardrobe/world');
   const { registerHeadwraps } = await optional('parametric-human/accessories/headwear');
   const { enableFootwearResponse } = await optional('parametric-human/wardrobe/footwear');
   const { enableSeatedFolds } = await optional('parametric-human/wardrobe/seated-folds');
   registerAdaptive?.(library);
   registerCultural?.(library);
+  registerWorld?.(library);
   registerHeadwraps?.(library);
   enableSeatedFolds?.();
   enableFootwearResponse?.();

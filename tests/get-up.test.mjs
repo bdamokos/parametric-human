@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Bone, Object3D, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
-import { evaluateFall, planFall } from 'parametric-human/solvers/fall';
+import { evaluateFall, planFall, sampleFall } from 'parametric-human/solvers/fall';
 import { evaluateGetUp, planGetUp, sampleGetUp } from 'parametric-human/solvers/get-up';
 import { readObstacles } from 'parametric-human/solvers/obstacles';
 import { planBalanceRecovery } from 'parametric-human/solvers/recovery';
@@ -34,7 +34,7 @@ test('whoever has fallen gets up from every side without a jump, and keeps hands
       last = now;
     }
     const kneels = show(plan, times.kneel), ahead = new Vector3(-Math.sin(plan.stand.yaw), 0, Math.cos(plan.stand.yaw)), lead = kneels.foot_l.clone().sub(kneels.foot_r).dot(ahead) > 0 ? 'l' : 'r', stays = lead === 'l' ? 'r' : 'l';
-    for (const [bone, from, to, most] of [['hand_' + lead, times.fours - .15, times.fours, .03], ['hand_' + stays, times.fours - .15, times.fours, .03], ['calf_' + stays, times.fours, times.kneel, .05], ['foot_' + lead, times.step + .05, times.stand, .04]]) {
+    for (const [bone, from, to, most] of [['hand_' + lead, times.fours - .15 * plan.pace, times.fours, .03], ['hand_' + stays, times.fours - .15 * plan.pace, times.fours, .03], ['calf_' + stays, times.fours, times.kneel, .05], ['foot_' + lead, times.step + .05 * plan.pace, times.stand, .04]]) {
       const start = show(plan, from)[bone];
       for (let t = from; t <= to; t += .05) { const q = show(plan, t)[bone], far = Math.hypot(q.x - start.x, q.z - start.z); assert.ok(far < most, `${name}: ${bone} slides by ${far} m after ${t - plan.from} s`); }
     }
@@ -58,11 +58,28 @@ test('the way up begins as the fall ends, ends as the walk begins, and reads the
 });
 
 // The faults: somebody who gets up through the wall they fell against, and one who is slower when young.
+// setPose() refuses an alarm or a blink that is no number, and a face that freezes at the start of a fall jumps.
+test('the face can follow from the first step to the stand', () => {
+  const plan = plans.back; let last;
+  for (let t = 0; t <= plan.duration + .5; t += 1 / 30) {
+    const told = sampleGetUp(plan, t), { alarm, blink } = told;
+    human.setPose({ morphs: { blink: Math.max(blink, .4 * alarm) } });
+    assert.ok(alarm >= 0 && alarm <= 1 && blink === 0, JSON.stringify(told));
+    assert.equal(sampleFall(plan.before, Math.min(t, plan.from)).alarm >= alarm, true);
+    if (last !== undefined) assert.ok(Math.abs(alarm - last) < .4, `the alarm jumps from ${last} to ${alarm} at ${t}`);
+    last = alarm;
+  }
+  assert.equal(last, 0);
+});
+
 test('beside a wall one gets up clear of it, and older people take longer', () => {
   const wall = .9, beside = planGetUp({ skeleton, from: down([900, 0], { obstacles: readObstacles([{ from: { x: wall, z: -3 }, to: { x: wall, z: 14 } }]) }) });
   for (let t = beside.from; t <= beside.duration; t += 1 / 30) for (const [bone, q] of Object.entries(show(beside, t))) if (q.isVector3) assert.ok(q.x < wall + .01, `${bone} is ${q.x - wall} m in the wall after ${t - beside.from} s`);
-  const old = planGetUp({ skeleton, from: falls.back, age: 75 }), { back } = plans, takes = plan => plan.times.stand - plan.times.start;
-  assert.ok(takes(old) > 1.25 * takes(back));
+  const [name, young] = Object.entries(plans).find(([, plan]) => plan.times.over), old = planGetUp({ skeleton, from: falls[name], age: 75 }), takes = plan => plan.times.stand - plan.times.start;
+  assert.ok(takes(old) > 1.25 * takes(young));
+  // The fault: a healthy adult who gets up as slowly as a patient. Over a side it takes as long as the middle half of the people measured, see docs/get-up.md.
+  assert.ok(takes(young) > 3.8 && takes(young) < 5.2, `takes ${takes(young)} s at 35`);
+  assert.ok(takes(old) > 5.5 && takes(old) < 7, `takes ${takes(old)} s at 75`);
 });
 
 // The fault: a pose that makes no sense in place of an error that says what is missing.

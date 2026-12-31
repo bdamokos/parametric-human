@@ -31,8 +31,9 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 for (const file of bases) test(file + ' necklaces rest on the body instead of floating around it', async () => {
   const base = await loadHuman(join(folder, file));
   // Necklaces ignore one another, so one figure per outfit wears them all.
+  const worn = [...ids, 'collar'];
   for (const wardrobe of [[], ['basic_top'], ['jacket']]) {
-    const human = assembleHuman(base, { wardrobe, accessories: ids, pose: poses.neutral });
+    const human = assembleHuman(base, { wardrobe, accessories: worn, pose: poses.neutral });
     human.root.updateMatrixWorld(true);
     const faces = [], near = new Vector3(), neck = human.socket('neck').getWorldPosition(new Vector3());
     for (const body of human.lod[0].filter(m => /^(Human_skin|Garment_(top|outerwear))$/.test(m.material.name))) {
@@ -43,7 +44,7 @@ for (const file of bases) test(file + ' necklaces rest on the body instead of fl
       }
     }
     for (const entry of faces) entry.size = Math.max(...['a', 'b', 'c'].map(k => entry.centre.distanceTo(entry.face[k])));
-    for (const id of ids) {
+    for (const id of worn) {
       const meshes = necklace(human).filter(m => m.material.name.startsWith('Accessory_' + id + '_'));
       assert.ok(meshes.reduce((sum, m) => sum + m.geometry.index.count / 3, 0) < 30000, id + ' triangle budget');
       // Split the chain itself, which is the longest draw, into 40 stretches and
@@ -62,6 +63,8 @@ for (const file of bases) test(file + ' necklaces rest on the body instead of fl
       }).sort((a, b) => a - b);
       // Only the band around a collar that reaches the jaw stands off further.
       assert.ok(gaps[34] < 7 && gaps[39] < 10, [id, 'over', wardrobe[0] ?? 'skin', 'stands off by', gaps[34].toFixed(1), 'to', gaps[39].toFixed(1), 'mm'].join(' '));
+      // Catches a ribbon as stiff as a hoop, with light between it and the sides of the neck.
+      if (id === 'collar') assert.ok(gaps[20] < 4.5, ['half of the ribbon over', wardrobe[0] ?? 'skin', 'stands off by', gaps[20].toFixed(1), 'mm'].join(' '));
     }
     human.dispose();
   }
