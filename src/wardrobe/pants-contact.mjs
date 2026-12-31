@@ -193,7 +193,7 @@ export function* distanceField(points, faces) {
 // calf that the trousers hide: a shin that lies down carries the cloth on it.
 export function* footColliders(figure, meshes, leg, reach, loose) {
   const foot = { points: [], faces: [] }, shin = { points: [], faces: [] };
-  const inverse = leg.lower.clone().invert(), p = new Vector3(), q = new Vector3();
+  const inverse = leg.lower.clone().invert(), p = new Vector3(), q = new Vector3(), up = new Vector3(0, 1, 0).applyQuaternion(leg.lower);
   const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
   const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
   for (const { mesh, position, skinIndex, skinWeight, index, whole = index } of meshes) {
@@ -207,8 +207,8 @@ export function* footColliders(figure, meshes, leg, reach, loose) {
     for (let i = 0; i < count; i++) {
       if (position[3 * i] * leg.sign <= 0 || skip[i]) continue;
       p.set(position[3 * i] - leg.ankle.x, position[3 * i + 1] - leg.ankle.y, position[3 * i + 2] - leg.ankle.z);
-      q.copy(p).applyQuaternion(inverse);
-      if (q.y > reach) continue;
+      // Most of the body is far above.
+      if (p.dot(up) > reach + .001 || q.copy(p).applyQuaternion(inverse).y > reach) continue;
       let w = 0, front = 0;
       for (let k = 4 * i; k < 4 * i + 4; k++) {
         if (calves.has(joints[k])) w += weights[k];

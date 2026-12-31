@@ -50,20 +50,20 @@ export function lineOn({ mesh, points }, path, eye) {
 // Nearby segments blend smoothly so the derivative stays continuous on the concave side of bends.
 export function besideLine(line, w, y) {
   let best = Infinity;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [a, b] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
-    const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t));
-    const r = sqrt((w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2 + 1e-4);
-    if (r < best) best = r;
-  }
+  const near = [];
   let sum = 0, along = 0, cx = 0, cy = 0, tx = 0, ty = 0;
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, u] = line[i], [c, d] = line[i + 1], p = c - a, q = d - b, size = hypot(p, q), t = ((w - a) * p + (y - b) * q) / size;
     const held = max(i ? 0 : -Infinity, min(i + 2 < line.length ? size : Infinity, t));
     const px = a + held * p / size, py = b + held * q / size;
-    const r = sqrt((w - px) ** 2 + (y - py) ** 2 + 1e-4), weight = exp(-(r - best) / 1.2);
+    const r = sqrt((w - px) ** 2 + (y - py) ** 2 + 1e-4);
+    best = min(best, sqrt((w - a - held * p / size) ** 2 + (y - b - held * q / size) ** 2 + 1e-4));
+    near.push([r, u + t, px, py, p, q, size]);
+  }
+  for (const [r, at, px, py, p, q, size] of near) {
+    const weight = exp(-(r - best) / 1.2);
     sum += weight;
-    along += weight * (u + t);
+    along += weight * at;
     cx += weight * px;
     cy += weight * py;
     tx += weight * p / size;

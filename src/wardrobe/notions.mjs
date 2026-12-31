@@ -28,11 +28,17 @@ function projection(geometry) {
       }
     }
   }
+  // Whether a triangle lies to one side of `v` along axis `k`. The margin is that of the slit above.
+  const beside = (i, k, v) => {
+    const { array } = position, p = array[3 * index[i] + k], q = array[3 * index[i + 1] + k], r = array[3 * index[i + 2] + k];
+    return v < Math.min(p, q, r) - 3e-6 || v > Math.max(p, q, r) + 3e-6;
+  };
   const weights = new Vector3(), query = new Vector3();
   return sign => (x, y, lift = .002, exact = false) => {
     let z = -Infinity;
     query.set(x, y, 0);
     for (const i of cells.get(cell(x) * 1024 + cell(y)) ?? []) {
+      if (beside(i, 0, x) || beside(i, 1, y)) continue;
       read(i);
       const az = a.z, bz = b.z, cz = c.z;
       a.z = b.z = c.z = 0;
