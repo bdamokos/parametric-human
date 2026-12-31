@@ -53,7 +53,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in degrees
 
 `plan.steps` lists the steps, each `{ side, lift, land }` in seconds, with `back: true` for those that bring the feet together again or lead back to the hold. `plan.releases` lists the times when the hand is off its hold, as `{ lift, reach, hold }`: it comes off at `lift`, reaches out at `reach` and has the hold again from `hold` on. `reach` and `hold` are `null` if the ride ends before that.
 
-A ride that would throw this person over raises a `RangeError` that says when. A hold out of reach, behind the person or in the way of the body or the arm does too.
+A ride that would throw this person over raises a `RangeError` that says when. Nobody falls down in a vehicle: `planFall` of [recovery](recovery.md) shows falls of people who walk, run or stand on a floor that stays still. A hold out of reach, behind the person or in the way of the body or the arm does too.
 
 `evaluatePassenger(human, plan, t, options)` poses the figure and returns:
 

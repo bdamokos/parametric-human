@@ -77,7 +77,7 @@ export function planFall(options) {
   expectOptions(options, ['skeleton', 'fall', 'seed'], 'option for a fall');
   const { skeleton, fall, seed = 0 } = options, before = lost.get(fall);
   adultParents(skeleton.bones[0], 'Falling');
-  if (!before) throw new TypeError('Expected fall, the one of an error that planBalanceRecovery() raised');
+  if (!before) throw new TypeError('Expected fall, the one of an error that planBalanceRecovery() raised. Falls in a vehicle are not covered');
   const kept = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   try {
     const until = before(), rig = rigFor(skeleton), from = beginning(skeleton, until), parts = build(skeleton, rig, until, from);

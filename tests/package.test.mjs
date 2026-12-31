@@ -98,6 +98,7 @@ arm-clearance
 bare-feet
 body-envelope
 body-zones
+carried-things
 cloth
 cloth-shading
 door-geometry
@@ -115,6 +116,7 @@ handshape-angles
 hanging
 hanging-arms
 healing
+heels
 helpers
 hinge-fold
 hung

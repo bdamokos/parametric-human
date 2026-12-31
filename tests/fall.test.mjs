@@ -6,6 +6,7 @@ import { planFootsteps } from 'parametric-human/solvers';
 import { evaluateFall, planFall, sampleFall } from 'parametric-human/solvers/fall';
 import { readObstacles } from 'parametric-human/solvers/obstacles';
 import { planBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { rigFor } from '../src/solvers/locomotion-rig.mjs';
 import { places } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -37,6 +38,21 @@ test('whoever nobody can catch goes down to every side with the hands first, and
     evaluateFall(skeleton, p, p.duration - .2); human.root.updateMatrixWorld(true);
     ends.forEach((bone, i) => assert.ok(at(bone).distanceTo(lies[i]) < .02, `${name}: ${bone} still moves`));
     assert.ok(sampleFall(p, p.duration).lies && !sampleFall(p, p.from).falls);
+  }
+});
+
+// The faults: a forearm or a shin that stands up in the air for good, and a face flat on the floor.
+test('at the end no limb stands up in the air, and the face looks aside', () => {
+  const more = Object.fromEntries([['far ahead', { x: 100, z: 950 }], ['ahead and left', { x: 600, z: 500 }], ['ahead and right', { x: -450, z: 700 }], ['back and right', { x: -500, z: -700 }]].map(([name, force]) => [name, planFall({ skeleton, fall: falls(force) })]));
+  const { b: head, q } = rigFor(skeleton).head, ahead = new Vector3(0, 0, 1).applyQuaternion(q.clone().invert());
+  for (const [name, p] of Object.entries({ ...plans, ...more })) {
+    evaluateFall(skeleton, p, p.duration); human.root.updateMatrixWorld(true);
+    for (const s of ['l', 'r']) for (const [from, to, most] of [['lowerarm_', 'hand_', 35], ['upperarm_', 'lowerarm_', 45], ['calf_', 'foot_', 30]]) {
+      const [a, b] = [at(from + s), at(to + s)], up = Math.asin((b.y - a.y) / a.distanceTo(b)) * 180 / Math.PI;
+      assert.ok(up < most, `${name}: from ${from + s} to ${to + s} it goes up by ${up}°`);
+    }
+    const looks = ahead.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())).y;
+    assert.ok(looks > -.7, `${name}: the face looks into the floor, ${looks}`);
   }
 });
 
