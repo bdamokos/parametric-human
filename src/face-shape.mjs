@@ -43,6 +43,20 @@ function readEyes(value) {
   return Object.fromEntries(Object.entries(sum).map(([trait, v]) => [trait, MathUtils.clamp(v, ...range)]));
 }
 
+// The front of a lower lip is nearly flat, so which point stands foremost is chance. This is the
+// one closest to the middle of the front, however densely the points lie.
+function fullest(points) {
+  const line = points.toSorted((a, b) => a[1] - b[1]), front = Math.max(...points.map(p => p[2])) - .6 * mm;
+  let sum = 0, y = 0;
+  for (let i = 0; i < line.length; i++) {
+    const weight = Math.max(0, line[i][2] - front) * ((line[i + 1] ?? line[i])[1] - (line[i - 1] ?? line[i])[1]);
+    sum += weight;
+    y += weight * line[i][1];
+  }
+  const far = p => p[2] < front ? Infinity : Math.abs(p[1] - y / sum) + .3 * Math.abs(p[0]);
+  return line.reduce((best, p) => best && far(best) <= far(p) ? best : p, null);
+}
+
 // Heights and depths of the profile, read from the middle of the face. The
 // lips meet where the skin outside ends and their lining begins.
 function landmarksOf(points, eye, chart) {
@@ -51,7 +65,7 @@ function landmarksOf(points, eye, chart) {
     p[1] > low && p[1] < high && p[2] > deep && (!best || sign * p[2] > sign * best[2]) ? p : best, null);
   const tip = peak(eye.y - .06, eye.y - .025);
   const base = tip && peak(tip[1] - .02, tip[1] - .006, -1, tip[2] - .03), root = tip && peak(tip[1] + .025, tip[1] + .05, -1, tip[2] - .03);
-  const upper = base && peak(base[1] - .016, base[1] - .005), lower = base && peak(base[1] - .033, base[1] - .021);
+  const upper = base && peak(base[1] - .016, base[1] - .005), lower = base && fullest(middle.filter(p => p[1] > base[1] - .033 && p[1] < base[1] - .021));
   const inside = p => chart && (chartAt(chart, points.indexOf(p))?.[0] ?? 0) < -.1;
   const parting = lower && middle.reduce((best, p) => p[1] > lower[1] && p[1] < upper[1] && p[2] > upper[2] - 10 * mm && !inside(p) && !(best?.[2] <= p[2]) ? p : best, null);
   const skin = lower && middle.filter(p => p[1] < lower[1] && p[2] > lower[2] - 26 * mm), chin = skin?.reduce((low, p) => p[1] < low[1] ? p : low, lower);
