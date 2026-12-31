@@ -211,7 +211,7 @@ function draft(body, { skeleton, rig, crouches, wants, side, seed, wait, ground,
 }
 
 // The draft at any moment, from the stations of the trunk and the places of the hands and feet.
-function played({ body, arms, limbs, size, f, l, k, height, hipAt, walkFrom, yaw }, { at, keys, stand, held = () => {} }) {
+function played({ body, arms, limbs, size, f, l, k, height, hipAt, walkFrom, yaw }, { at, keys, stand, loose, held = () => {} }) {
   const { of } = body;
   const count = Math.ceil((at.stand + .25) * HZ) + 1, even = smoothed(count, keys);
   const inside = { l: null, r: null }; for (const s of ['l', 'r']) inside[s] = { p: turn(inverse(stand.chest), add(stand['arm_' + s].p, stand.hips, -1)), q: times(inverse(stand.chest), stand['arm_' + s].q), pole: turn(inverse(stand.chest), stand['arm_' + s].pole) };
@@ -244,8 +244,8 @@ function played({ body, arms, limbs, size, f, l, k, height, hipAt, walkFrom, yaw
     }
     return now;
   }
-  // The hands open for the floor and the knee.
-  const opens = Object.fromEntries(sides.map(side => { const { moves } = limbs['arm_' + side[0]], [open] = moves, close = moves.findLast(m => m.place.hangs); return [side, [open.from, open.to, close.from, close.to]]; }));
+  // The hands open for the floor and the knee. One that only reaches ahead stays as it hangs.
+  const opens = Object.fromEntries(sides.map(side => { const { moves } = limbs['arm_' + side[0]], [open] = moves, close = moves.findLast(m => m.place.hangs); return [side, side[0] === loose ? [1e6, 1e6 + 1, 1e6 + 2, 1e6 + 3] : [open.from, open.to, close.from, close.to]]; }));
   // A hand or a foot on its way stays over the floor, however it turns.
   const over_ = n => {
     const pose = now(n), parts = place(body, arms, pose); let low = false;
