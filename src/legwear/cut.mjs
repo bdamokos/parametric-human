@@ -1,5 +1,5 @@
-import { Matrix3, Matrix4, Mesh, Vector3 } from 'three';
-import { baseGeometry } from '../shared/own-geometry.mjs';
+import { Matrix3, Matrix4, Vector3 } from 'three';
+import { baseGeometry, unposed } from '../shared/own-geometry.mjs';
 
 // The knit stands .4 mm off the skin, so a third of that needs no answer.
 const LEAST = .00012;
@@ -48,8 +48,8 @@ export function followCuts(mesh, body, cuts) {
     shaped = [...now];
     ends.forEach((i, k) => { known[3 * k] = skin.getX(i); known[3 * k + 1] = skin.getY(i); known[3 * k + 2] = skin.getZ(i); });
     for (const { a, b, t, by } of parts) {
-      Mesh.prototype.getVertexPosition.call(body, a, from);
-      Mesh.prototype.getVertexPosition.call(body, b, to);
+      unposed(body, a, from);
+      unposed(body, b, to);
       for (const part of by) {
         const wa = part.a - part.own * (1 - t), wb = part.b - part.own * t;
         part.x = wa * from.x + wb * to.x;

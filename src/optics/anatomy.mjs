@@ -32,16 +32,17 @@ export function eyeShape({ radius, irisAngle, cornea = .65 * radius }) {
 }
 
 // The same surface for the shader. eyeA = radius, corneal radius, offset, sulcus.
+// `eyeB`: iris radius, depth, fall, 1 / index
+// `eyeNormal`: Outward normal, from the slope of the reach along the meridian.
 export const eyeGLSL = /* glsl */`
 uniform vec4 eyeA;
-uniform vec4 eyeB; // iris radius, depth, fall, 1 / index
+uniform vec4 eyeB;
 float eyeReach( float c ) {
   float k = max( c, 0.0 );
   float gap = eyeA.z * k + sqrt( max( 0.0, eyeA.y * eyeA.y - eyeA.z * eyeA.z * ( 1.0 - k * k ) ) ) - eyeA.x;
   float t = clamp( 0.5 + 0.5 * gap / eyeA.w, 0.0, 1.0 );
   return eyeA.x + t * gap + 0.5 * eyeA.w * t * ( 1.0 - t );
 }
-// Outward normal, from the slope of the reach along the meridian.
 vec3 eyeNormal( vec3 dir ) {
   float c = dir.z, s = sqrt( max( 1e-8, 1.0 - c * c ) ), h = 0.002;
   float slope = ( eyeReach( c - h * s ) - eyeReach( c + h * s ) ) / ( 2.0 * h );

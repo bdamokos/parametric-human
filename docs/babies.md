@@ -105,13 +105,13 @@ function carry(seconds) {
 }
 ```
 
-`cradle` lays the baby across the chest with its head in the crook of an elbow. `shoulder` holds it upright with its cheek on a shoulder. `side` is the arm that carries the head, or the shoulder. A swaddled baby can be held both ways.
+`cradle` lays the baby across the chest with its head in the crook of an elbow. `shoulder` holds it upright with its cheek on a shoulder. `hip` sets it astride a hip, with one leg before the waist, one behind it and one arm of the adult round its back, for a baby that can sit. `side` is the arm that carries the head, or the shoulder or hip. The other arm is free with `hip`. A swaddled baby can be held in the first two ways.
 
 `planBabyHold` fits the baby to the arms and the clothes of this adult, so plan once, before the animation starts. `evaluateBabyHold` then moves only the arms of the adult: pose the adult with a walk or anything else first, and run the helper driver last. It returns where the baby and the hands are, and `clearance`, the least room in metres between the clothes of both. `{ breath: false }` stills the breathing.
 
 ## In a carrier
 
-The baby sits face to face on the adult’s chest, with its knees above its bottom. It wears a sleepsuit or a snowsuit, as swaddled legs do not go round a waist.
+The baby sits face to face on the adult’s chest, or on the back with its chest to the adult, with its knees above its bottom. It wears a sleepsuit or a snowsuit, as swaddled legs do not go round a waist.
 
 ```js
 import { evaluateBabySling, planBabySling, wearCarrier } from 'parametric-human/babies';
@@ -130,6 +130,7 @@ function wander(seconds) {
 | Option of `planBabySling` | Values |
 | --- | --- |
 | `style` | `structured`, a padded carrier with a belt and straps (the default), or `wrap`, a length of soft cloth |
+| `place` | `front` (the default) or `back`, with the straps over the shoulders and a strap across the chest. On the back the hands are free |
 | `hands` | `free` (the default): the arms stay as they are. `left` or `right`: that hand lies on the baby’s back. `support`: both hold it |
 | `colors` | `{ fabric, lining, webbing, plastic }` as `#rrggbb` |
 | `level`, `seed` | The detail of the carrier, and which way the baby turns its head |
@@ -137,6 +138,21 @@ function wander(seconds) {
 `wearCarrier` puts the carrier over the clothes as the adult stands, and it follows the joints from then on. It is a child of `adult.root`, and `carrier.userData.dispose()` takes it off. `evaluateBabySling` takes `hands` for each frame. `createCarrier(adult, baby, sling)` returns the carrier as a group of its own, in the frame of the adult’s chest.
 
 To draw many of them, [bake](crowd.md) the pair together: `bakePerson(adult, { things: [baby.root, carrier] })`.
+
+## Walk with a child
+
+Whoever carries a child walks differently. `carriedLoad` knows the hip, the chest and the back, and `planFootsteps` takes the result:
+
+```js
+import { carriedLoad } from 'parametric-human/solvers/carrying';
+import { planFootsteps } from 'parametric-human/solvers';
+
+const kilograms = 9, share = kilograms / 65; // of the adult's own weight
+const stroll = planFootsteps({ skeleton: adult.skeleton, targetPos: { x: 0, z: 5 },
+  carrying: carriedLoad({ as: 'hip', side: 'left', share }, { always: true }) });
+```
+
+Use `as: 'front'` with `planBabySling` and with a baby at the shoulder or across the chest, and `as: 'back'` with `place: 'back'`. The [measurements](carrying.md#measurements) say what changes.
 
 ## In a group of people
 

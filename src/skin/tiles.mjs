@@ -2,6 +2,7 @@
 // veins and scars take they would be smaller than a texel, so each gets a small tile of its own,
 // a few millimetres wide. The tiles share layers of the picture that the other marks are in.
 import { DataArrayTexture, Vector4 } from 'three';
+import { edit } from '../shared/shader-edit.mjs';
 import { layerTexture } from './layers.mjs';
 import { raster } from './raster.mjs';
 
@@ -111,12 +112,12 @@ export function tileShader(shader, { count, side, parts, sheets }, picture) {
   shader.uniforms.skinTiles = { get value() { return picture() && parts; } };
   shader.uniforms.skinTileShare = { get value() { return picture(); } };
   const head = 'void readOwn(vec2 at, vec2 gx, vec2 gy) {\n', loop = '  for (int i = 0; i < SKIN_OWN; i++) {\n    vec4 part = skinParts[i];', from = shader.fragmentShader.indexOf(loop), end = shader.fragmentShader.indexOf('\n  }\n}\n#endif', from);
-  if (from < 0 || end < 0 || !shader.fragmentShader.includes(head)) throw new Error('The tiles do not fit this skin shader');
+  if (from < 0 || end < 0) throw new Error('The tiles do not fit this skin shader');
   const body = shader.fragmentShader.slice(from, end + 4), tiles = body.replace('i < SKIN_OWN', `i < ${count}`).replace('skinParts[i]', 'skinTiles[i]')
     .replaceAll('gx * part.z, gy * part.z', 'gx * part.z * skinTileShare, gy * part.z * skinTileShare')
     // Half a texel off the edge, where the next tile begins.
     .replaceAll('vec3(q, float(2 * i', `vec3((vec2(float(i % ${side}), float(i % ${side ** 2} / ${side})) + clamp(q, 0.01, 0.99)) * skinTileShare, float(${2 * (all - sheets)} + 2 * (i / ${side ** 2})`);
-  shader.fragmentShader = shader.fragmentShader.replace(head, () => `uniform vec4 skinTiles[${count}]; uniform float skinTileShare;\n` + head + tiles + '\n');
+  shader.fragmentShader = '' + edit('the tiles of the skin', shader.fragmentShader).replace(head, () => `uniform vec4 skinTiles[${count}]; uniform float skinTileShare;\n` + head + tiles + '\n');
 }
 /** Entries for the layers with tiles in the list of parts, where the ink counts on. They match no place. */
 export const sheetParts = plan => Array.from({ length: plan?.sheets ?? 0 }, away);

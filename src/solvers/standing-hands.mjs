@@ -147,6 +147,9 @@ export const HAND_USES = {
   },
   // A hand in the outermost pocket on its side.
   pocket: { clear: [.5, 1], pocket: true },
+  // The thumbs hook in the waistband, or in the front pockets where a shirt
+  // hangs over it, and the fingers lie on the hips.
+  hooked: { clear: [.3, 1], pocket: true, manners: { both: true, one: true } },
   // A hand on the strap of a bag, in front of the shoulder that carries it.
   strap: {
     on: 'spine_03',
@@ -238,6 +241,11 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   if (!legal.includes(use)) throw new RangeError(`Unknown use of the hands ${use}. Expected ${legal.join(', ')}`);
   const manners = Object.keys(plan.manners ?? {});
   if (manner !== undefined && !manners.includes(manner)) throw new RangeError(`Unknown manner ${manner} of ${use}. Expected ${manners.join(', ') || 'none'}`);
+  if (use === 'hooked') {
+    const { hooks } = createPocketHands(human), sides = manner === 'one' ? [side] : [side, side === 'left' ? 'right' : 'left'], place = side => hooks(side)[0];
+    if (!sides.every(place)) throw new RangeError('These clothes have no waistband or trouser pocket to hook a thumb in');
+    return { use, strain: 0, manner: manner ?? 'both', sides, seconds: 1.1 * pace, leaves: .9 * pace, lead: 0, stir: 0, pockets: Object.fromEntries(sides.map(side => [side, { pocket: place(side), thumb: 'hook' }])), clearance: { body: 0, arms: Infinity } };
+  }
   if (plan.pocket) {
     const { pockets } = createPocketHands(human), [pocket] = pockets(side);
     if (!pocket) throw noPocket(human, side);

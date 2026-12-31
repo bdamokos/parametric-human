@@ -2,7 +2,6 @@
 // their places throughout the descent, including a lunge from a split stance.
 import { Vector3 } from 'three';
 import { drapes, motionPanels } from '../shared/cloth.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { X, Y, Z, sides, rotation, face, setWorld, poseLeg } from './locomotion-rig.mjs';
 import { sign, degree } from './footstep-plan.mjs';
 
@@ -45,9 +44,8 @@ export function floorStance(human, rig, { stance, side, heels, yaw, origin, pick
   function plant(name, amount) {
     const k = sign(name), leg = rig[name], rear = kneel && side === name;
     const lift = (rear ? mix(16, 81, amount) : raised ? 18 * amount : 0) * degree;
-    const pitch = -lift, toeBend = toesUnder(lift);
     const footYaw = yaw - k * (rear ? 0 : turnout) * degree;
-    const { height, forward } = leg.sole(pitch, toeBend);
+    const { height, forward, bend: toeBend } = leg.sole.resting(lift), pitch = -lift;
     const z = kneel ? rear ? -.61 : .444 : 0;
     const ankle = local(k * stanceWidth, height, z * L)
       .addScaledVector(Z.clone().applyQuaternion(face(footYaw)), forward);

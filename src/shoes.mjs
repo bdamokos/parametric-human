@@ -291,6 +291,7 @@ export const shoes = {
     material.bumpScale = .00055;
     const mesh = bindGarment(figure, geometry, material);
     const give = simple ? null : footwearResponse.give?.(figure, mesh, parts, { leather: { depth: .0026, width: 1.30, ridge: .0011 }, foam: .0020, pliable });
+    mesh.userData.stiff = !give;
     yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes), fitted = fittedPositions(mesh);

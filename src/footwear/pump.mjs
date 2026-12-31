@@ -1,5 +1,6 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
+import { setHeels } from '../shared/heels.mjs';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair } from './construction.mjs';
@@ -178,6 +179,7 @@ export const eveningPump = {
     const colors = palette(options);
     const index = body.geometry.userData.fullIndex ?? body.geometry.index;
     const lasts = ['l', 'r'].map(side => pumpLast(figure, points, index.array, side));
+    const forget = setHeels(figure.skeleton, lasts[0].drop);
     for (const last of lasts) {
       yield;
       courtShoe(build.shoe(last, colors), colors);
@@ -188,6 +190,6 @@ export const eveningPump = {
       const mesh = skin(meshes);
       return fitFoot(mesh, mesh === body ? points : fittedPositions(mesh), lasts);
     });
-    return { dispose() { for (const undo of restore) undo(); } };
+    return { dispose() { for (const undo of [...restore, forget]) undo(); } };
   },
 };

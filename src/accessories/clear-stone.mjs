@@ -3,6 +3,7 @@
 // stone turns. The angles are those of a well-cut stone: 34.5 degrees above the girdle and
 // 41 below it. The stone has its girdle, of radius 1, at height 0 and looks along z.
 import { Matrix4, Vector4 } from 'three';
+import { edit } from '../shared/shader-edit.mjs';
 
 const { atan, cos, PI, sin, tan } = Math;
 const plane = (azimuth, tilt, from, down) => new Vector4(sin(tilt) * cos(azimuth), sin(tilt) * sin(azimuth), down * cos(tilt), from);
@@ -26,6 +27,8 @@ vStone = (stoneFrom * vec4(position, 1.0)).xyz;
 vStoneEye = (stoneFrom * inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 vStoneOut = mat3(modelViewMatrix) * transpose(mat3(stoneFrom));
 `;
+// `if (!free)`: Below, the setting throws a part of it back.
+// `open`: The head of whoever looks keeps the light off, and so does the skin round the stone.
 const fragment = `
 uniform vec4 stonePlanes[${PLANES.length}];
 varying vec3 vStone, vStoneEye;
@@ -55,7 +58,6 @@ vec3 stoneLight(vec3 gloss) {
     vec3 out1 = refract(way, last, 2.42);
     if (dot(out1, out1) > 0.0) {
       free = hit < ${UP};
-      // Below, the setting throws a part of it back.
       if (!free) kept *= 0.35;
     }
     if (!free) way = reflect(way, last);
@@ -63,7 +65,6 @@ vec3 stoneLight(vec3 gloss) {
   vec3 green = free ? refract(way, last, 2.42) : way, red = refract(way, last, 2.37), blue = refract(way, last, 2.48);
   if (dot(red, red) == 0.0) red = green;
   if (dot(blue, blue) == 0.0) blue = green;
-  // The head of whoever looks keeps the light off, and so does the skin round the stone.
   float open = kept * mix(1.0, 0.1, smoothstep(0.9, 0.97, dot(green, eye))) * mix(0.12, 1.0, smoothstep(0.02, 0.3, green.z));
   vec3 seen = normalize(vStoneOut * green), mean = stoneSky(normalize(vStoneOut * vec3(0.0, 0.0, 1.0)), 1.0) + 1e-4, sky = stoneSky(seen, 0.08);
   float share = dot(sky, vec3(0.333)) / dot(mean, vec3(0.333));
@@ -80,10 +81,7 @@ vec3 stoneLight(vec3 gloss) {
 `;
 
 /** The source of a shader with `text` in place of a chunk. */
-export function insert(source, chunk, text) {
-  if (!source.includes(chunk)) throw new Error('The shader of a piercing does not fit this version of three.js: ' + chunk);
-  return source.replace(chunk, () => text);
-}
+export const insert = (source, chunk, text) => '' + edit('jewellery', source).replace(chunk, () => text);
 
 /** Let a material show the light in a stone. `frame` is where the stone is in the shape: its middle, axes and radius. */
 export function clearLight(material, frame) {

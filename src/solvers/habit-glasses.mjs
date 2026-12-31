@@ -22,31 +22,23 @@ export function glassesOn(human, touch) {
   return all;
 }
 
-export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, leave = .8 }) {
-  const { human, touch, under } = scene, side = hand[0], s = side === 'l' ? 1 : -1;
-  human.setPose(under(start));
-  const thing = carried(human, glassesOn(human, touch)), shown = thing.meshes.filter(mesh => human.lod[0].includes(mesh));
-  thing.wear();
-  const nod = { pitch: 5, tilt: 3, lean: 1, eyes: 0 };
-  const posed = under(start + (off ? reach : 0));
-  human.setPose({ ...posed, joints: { ...posed.joints, head: { ...posed.joints?.head, pitch: (posed.joints?.head?.pitch ?? 0) + nod.pitch } } });
-
-  // The temple behind the hinge, on the side of the hand.
-  const worn = pointsOf(human, shown, 'head'), front = Math.max(...worn.map(p => p.z)), wide = Math.max(...worn.map(p => s * p.x));
+// Thumb and index finger on the temple behind its hinge, on the side of the hand.
+export function templeHold(human, side, worn, parts) {
+  const s = side === 'l' ? 1 : -1, front = Math.max(...worn.map(p => p.z)), wide = Math.max(...worn.map(p => s * p.x));
   const at = front - .034, slice = worn.filter(p => Math.abs(p.z - at) < .009 && s * p.x > .8 * wide), range = key => [Math.min, Math.max].map(f => f(...slice.map(p => p[key])));
-  const [low, high] = range('y'), [inner, outer] = range('x'), point = vec((inner + outer) / 2, (low + high) / 2, at);
-  const { parts } = touch.resolve(touch.anchor('temple', side), side), pinch = pinchOf(human, side, high - low - .0004);
-  const ways = [];
+  const [low, high] = range('y'), [inner, outer] = range('x'), point = vec((inner + outer) / 2, (low + high) / 2, at), pinch = pinchOf(human, side, high - low - .0004), ways = [];
   for (let tilt = -24; tilt <= 72; tilt += 12) for (let turn = -72; turn <= 36; turn += 12) {
     const across = vec(s * Math.sin(tilt * DEG), Math.cos(tilt * DEG), 0), ahead = vec(-s, 0, 0).addScaledVector(across, s * across.x).normalize().applyAxisAngle(across, s * turn * DEG);
     ways.push({ across, ahead, cost: ((tilt - 20) / 35) ** 2 + ((turn + 10) / 45) ** 2 });
   }
-  const taken = takeHold(human, { side, frame: 'head', point, pinch, ways, parts });
+  return { point, pinch, taken: takeHold(human, { side, frame: 'head', point, pinch, ways, parts }) };
+}
 
-  // Where the glasses are after a share of the way: forward by `z`, up by `y`, and
-  // turned about their bridge so that the ends rise by an angle.
-  // First the ends rise behind the ears, then all goes forward.
-  const skin = parts.filter(part => part.kind === 'skin'), bridge = vec(0, point.y, front), back = Math.min(...worn.map(p => p.z)), ends = few(worn.filter(p => p.z < front - .02), 260);
+// Where the glasses are after a share of the way: forward by `z`, up by `y`, and
+// turned about their bridge so that the ends rise by an angle.
+// First the ends rise behind the ears, then all goes forward.
+export function wayOff(worn, parts, bridge) {
+  const skin = parts.filter(part => part.kind === 'skin'), front = bridge.z, back = Math.min(...worn.map(p => p.z)), ends = few(worn.filter(p => p.z < front - .02), 260);
   const spread = p => Math.sign(p.x) * clamp((front - .02 - p.z) / (front - .02 - back)) ** 2;
   // The temples give outwards while their ends pass the ears and the head, which
   // widens above them. Metres at the ends.
@@ -87,6 +79,20 @@ export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, 
     const { z, y, pitch } = along(share), turn = new Quaternion().setFromAxisAngle(turned, pitch), over = Math.max(0, share - 1) * pace;
     return { turn, shift: bridge.clone().sub(bridge.clone().applyQuaternion(turn)).add(vec(0, y, z + over)) };
   };
+  return { moved, stations, spread, opened, along, pace };
+}
+
+export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, leave = .8 }) {
+  const { human, touch, under } = scene, side = hand[0], s = side === 'l' ? 1 : -1;
+  human.setPose(under(start));
+  const thing = carried(human, glassesOn(human, touch)), shown = thing.meshes.filter(mesh => human.lod[0].includes(mesh));
+  thing.wear();
+  const nod = { pitch: 5, tilt: 3, lean: 1, eyes: 0 };
+  const posed = under(start + (off ? reach : 0));
+  human.setPose({ ...posed, joints: { ...posed.joints, head: { ...posed.joints?.head, pitch: (posed.joints?.head?.pitch ?? 0) + nod.pitch } } });
+
+  const worn = pointsOf(human, shown, 'head'), { parts } = touch.resolve(touch.anchor('temple', side), side), { point, taken } = templeHold(human, side, worn, parts);
+  const { moved, stations, spread, opened, along, pace } = wayOff(worn, parts, vec(0, point.y, Math.max(...worn.map(p => p.z))));
 
   // The lids half close as the frame goes past the eyes.
   const flex = shown.map(mesh => {

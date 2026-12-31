@@ -9,6 +9,7 @@
 import { BufferAttribute, Color, Uint32BufferAttribute, Vector3, Vector4 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions, triangleGrid } from '../garment.mjs';
+import { reshade } from '../shared/shader-edit.mjs';
 import { hash } from '../skin/noise.mjs';
 import { smooth } from '../skin/chart.mjs';
 import { ZONES } from '../skin/zones.mjs';
@@ -111,18 +112,8 @@ export function wetCloth(figure) {
     if (!cloth) return null;
     const [take, ...look] = cloth, levels = new Float32Array(ZONES.length).fill(-9);
     const peaks = new Float32Array(ZONES.length).fill(-9), uniforms = { wetLevel: { value: levels }, wetPeak: { value: peaks }, wetCloth: { value: new Vector4(...look) }, wetBeneath: { value: new Color(figure.skinHex) } };
-    const { onBeforeCompile, customProgramCacheKey } = material, own = ['onBeforeCompile', 'customProgramCacheKey'].map(name => [name, Object.getOwnPropertyDescriptor(material, name)]), text = material.customProgramCacheKey();
-    const key = own[1][1] ? customProgramCacheKey : () => text;
-    material.onBeforeCompile = (shader, renderer) => {
-      onBeforeCompile.call(material, shader, renderer);
-      wetShader(shader, uniforms);
-    };
-    material.customProgramCacheKey = () => key.call(material) + ' wet';
+    undo.push(reshade(material, ' wet', shader => wetShader(shader, uniforms)));
     material.needsUpdate = true;
-    undo.push(() => {
-      for (const [name, before] of own) if (before) Object.defineProperty(material, name, before); else delete material[name];
-      material.needsUpdate = true;
-    });
     // A coat gets wet late, through what is worn beneath it.
     const through = spread => level(take * (slot === 'outerwear' ? max(0, 1.15 * spread - .7) : spread));
     return (spread, reached) => {
