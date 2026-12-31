@@ -91,7 +91,7 @@ const { back } = evaluateBoxLift(skeleton, tired, .3 * tired.liftDuration);
 | Start of a session, `fatigue: 0.6` | 70% | 72% in the first minute |
 | Tired, `fatigue: 1` | 98% | 98% in the last minute |
 
-The measurements are those of Boocock and others (2019) in a [review of lifting and fatigue](https://stacks.cdc.gov/view/cdc/123816). There, people who lift until they are tired go from a squat towards a stoop, with less movement in the knees and hips, and the trunk lags further behind the legs.
+The measurements are those of Boocock and others (2019), of men who lifted a 13 kg box ten times a minute until they were exhausted, as quoted in a [narrative review of repetitive deadlifts](https://stacks.cdc.gov/view/cdc/123816). In two of the studies that it covers, tired people went from a squat towards a stoop, and in one of these their hips and lower back moved further out of step. In a third study, people who began with a stoop went towards a squat.
 
 ## Cycle
 
