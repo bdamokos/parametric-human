@@ -10,7 +10,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 // What makes room for a belly at term: feet further apart and turned out, knees
 // over the toes, and a trunk that comes less far down. `out` and `near` are for
-// the front foot of somebody who kneels, `lean` is a share. See docs/walking.md#pregnancy.
+// the front foot of somebody who kneels, `lean` is a share.
 const ROOM = {
   crouch: { spread: .145, turnout: 25, lean: .83 },
   stoop: { spread: .135, turnout: 26, lean: .8 },

@@ -105,10 +105,11 @@ export function createFloorMotion(human, options = {}) {
       if (stance === 'kneel' && !hold) balance.copy(name === side
         ? local(s * .36 * L, .60 * L, .12 * L)
         : local(s * .31 * L, .75 * L, .53 * L));
-      // Over a thigh that is turned out.
-      if (stance !== 'stoop') balance.addScaledVector(Y, .09 * L * apart);
+      // Over a thigh that is turned out, the elbow as well.
+      const over = stance === 'stoop' ? 0 : (stance === 'kneel' ? .16 : .09) * L * apart;
+      balance.addScaledVector(Y, over);
       const position = atSide.lerp(balance, depth);
-      const pole = local(s * .56 * L, (1.19 - .46 * depth) * L, (-.26 + .31 * depth) * L);
+      const pole = local(s * .56 * L, (1.19 - .46 * depth) * L, (-.26 + .31 * depth) * L).addScaledVector(Y, 1.5 * over * depth);
       if (!hold || name !== side) {
         pole.y -= .14 * L * depth;
         // A loose hand follows the forearm with only a small downward bend.
