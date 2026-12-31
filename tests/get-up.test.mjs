@@ -53,7 +53,7 @@ test('the way up begins as the fall ends, ends as the walk begins, and reads the
     const t = plan.times.fours + .4, once = show(plan, t); show(plan, plan.duration);
     assert.equal(far(once, show(plan, t)), 0);
   }
-  const { back: { times, from } } = plans, phases = [from, times.start + .1, times.over + .1, times.fours + .1, times.step + .1, times.kneel + .1, times.stand + .1].map(t => sampleGetUp(plans.back, t).phase);
+  const rolls = Object.values(plans).find(plan => plan.times.over), { times, from } = rolls, phases = [from, times.start + .1, times.over + .1, times.fours + .1, times.step + .1, times.kneel + .1, times.stand + .1].map(t => sampleGetUp(rolls, t).phase);
   assert.deepEqual(phases, ['lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes', 'stands']);
 });
 
