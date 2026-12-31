@@ -6,12 +6,13 @@ import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
+import { staysOf } from '../shared/stays.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
 import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
-const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
+const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
 const cols = 72;
 const isArm = ({ name }) => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name);
 
@@ -327,6 +328,38 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
+  // The band that ends at the waist on one side of a piece, and its last stitches there.
+  function bandAt(mesh, s) {
+    const { attributes: { position }, index } = mesh.geometry, off = i => abs(position.getY(i) - belt);
+    for (const { first, end, rigid } of staysOf(mesh)) if (!rigid) {
+      const own = [...new Set(index.array)].filter(i => i >= first && i < end && s * position.getX(i) > 0), near = min(...own.map(off));
+      if (own.length && near < .02 && max(...own.map(off)) > .1) return { own, last: own.filter(i => off(i) < near + .004) };
+    }
+    return null;
+  }
+  // The band of the chest goes on in that of the skirt. The one below comes to it over
+  // the cloth, which stays sewn to the waist as it is: in the closed pattern, from which
+  // the band takes its shape, and as it hangs.
+  function meetBands({ details, tail }) {
+    const { attributes, index } = tail.mesh.geometry, { position } = attributes, pitch = .005;
+    for (const s of [1, -1]) {
+      const above = bandAt(details, s), below = bandAt(tail.mesh, s);
+      if (!above || !below) continue;
+      const band = new Set(below.own), ways = below.own.map(i => smoothstep(position.getY(i), belt - .13 * scale, belt)), waist = [...index.array].filter(i => !band.has(i) && abs(position.getY(i) - belt) < .03 && position.getZ(i) > axis);
+      for (const name of ['draftPlace', 'position']) if (attributes[name]) {
+        const at = attributes[name], middle = (from, { last }) => last.reduce((sum, i) => sum + s * from.getX(i), 0) / last.length, far = new Map();
+        const from = middle(at, below), to = middle(details.geometry.attributes[name], above);
+        // How far to the front the cloth lies along the waist.
+        for (const i of waist) {
+          const c = round(s * at.getX(i) / pitch);
+          far.set(c, max(far.get(c) ?? -Infinity, at.getZ(i)));
+        }
+        const depth = x => [...far].reduce((near, cell) => abs(cell[0] * pitch - x) < abs(near[0] * pitch - x) ? cell : near)[1];
+        const deeper = far.size ? depth(to) - depth(from) : 0;
+        below.own.forEach((i, n) => at.setXYZ(i, at.getX(i) + ways[n] * s * (to - from), at.getY(i), at.getZ(i) + ways[n] * deeper));
+      }
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
@@ -334,7 +367,10 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
       join({ mesh, details, tail });
-      if (settleBand && details) layBand(details, tail);
+      if (settleBand && details) {
+        layBand(details, tail);
+        meetBands({ details, tail });
+      }
       tail.parted(cuts);
     }
     mesh.userData.open = true;
@@ -460,6 +496,18 @@ function sunken(meshes, neck, rim) {
   };
 }
 
+// How far a place is from the nearest of some points, up to 12 cm.
+function nearTo(position, chosen) {
+  const cell = .02, cells = new Map(), key = (x, y, z) => round(x / cell) + 64 * (round(y / cell) + 256 * round(z / cell));
+  for (let i = 0; i < position.count; i++) if (chosen(i)) cells.set(key(position.getX(i), position.getY(i), position.getZ(i)), [position.getX(i), position.getY(i), position.getZ(i)]);
+  const points = [...cells.values()];
+  return p => {
+    let far = .0144;
+    for (const [x, y, z] of points) far = min(far, (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2);
+    return sqrt(far);
+  };
+}
+
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
@@ -474,7 +522,7 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
   const low = max(belt - .05, min(belt + .02, hem + .05));
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
     // The shell lies further in than the collar and the pockets that are sewn to it.
-    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003;
+    const arm = sleeves(figure, mesh.geometry), { position } = mesh.geometry.attributes, layer = mesh.userData.coatInsert ? 0 : .003, besideHole = nearTo(position, i => arm[i] > .13 && arm[i] < .6);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       // It begins in the gap: arms held out in front draw the edge of the coat over that.
@@ -491,8 +539,11 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       // At the armhole it stays right under the coat, or the top would tear open there; so deep
       // because a raised arm drapes the two layers differently.
       const hole = smoothstep(arm[i], .02, .25);
+      // From there it goes back over a hand's breadth. A ledge below the armhole would
+      // show in the gap, with the lining of the coat under it.
+      const room = lerp((edge ? .019 : .017) + deep + shoulderRoom, .034, 1 - smoothstep(besideHole(p), 0, .10));
       if (hole) tuck(q.copy(p), .034 + layer);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom + layer, share * (1 - above), layer ? null : base);
+      if (above < 1) press(p, room + layer, share * (1 - above), layer ? null : base);
       if (above) {
         // Around the neck it goes in under the edge of the coat, and a collar rises
         // out of that. Where the neckline is wider than that of the coat, it goes down

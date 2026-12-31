@@ -23,6 +23,8 @@ import { styling } from './styling-hooks.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { hangingOf } from '../shared/pocket-aside.mjs';
+import { declareStays } from '../shared/stays.mjs';
 import { flapLining } from './pockets.mjs';
 import { bump, dipBelow, gathered, maternity } from './maternity.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
@@ -144,6 +146,9 @@ export function upper(cut) {
         if (details) yield* made(spec.finishDetails?.(details, ctx));
         if (parts) yield* openFront({ ...ctx, mesh, inset: interior }, { mesh, details, tail: tail && { mesh: tail.mesh, ...tail.front } }, { ...parts, top: belt + parts.top * (shoulder.y - belt) });
         if (details) trimPockets(figure, slot, level, details);
+        declareStays(figure, { level, shells: [{ mesh, faces: Infinity },
+          ...tail ? [hangingOf(figure).find(piece => piece.mesh === tail.mesh) ?? { mesh: tail.mesh, faces: Infinity }] : [],
+          ...details ? [{ mesh: details, faces: 0 }] : []] });
         yield;
         yield* layGrain(figure, mesh, 'bodice');
         if (motion.length) {

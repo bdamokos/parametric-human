@@ -55,7 +55,7 @@ function cornersOf({ geometry: { index, userData } }, array) {
 // figure share it. `read` brings it up to date, and `turn` counts how often a
 // joint had moved since.
 const palettes = new WeakMap();
-function paletteOf({ root, skeleton }) {
+export function paletteOf({ root, skeleton }) {
   if (palettes.has(skeleton)) return palettes.get(skeleton);
   const bones = new Float64Array(12 * skeleton.bones.length), inverse = new Matrix4(), m = new Matrix4();
   const palette = { bones, turn: 1, read() {
@@ -75,7 +75,7 @@ function paletteOf({ root, skeleton }) {
 }
 
 // Written out per element, since every stitch passes here in every pose.
-function blendInto(m, bones, joints, weights, i) {
+export function blendInto(m, bones, joints, weights, i) {
   let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, l = 0, x = 0, y = 0, z = 0;
   for (let j = 4 * i; j < 4 * i + 4; j++) {
     const w = weights[j], k = 12 * joints[j];
