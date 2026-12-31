@@ -240,6 +240,18 @@ test('the folds of every fabric travel evenly from one solved bend to the next',
   }
 });
 
+// Catches a coat or a sweater that runs to a corner at a bent elbow, like paper.
+test('thick cloth goes round the point of a bent elbow in a wide curve', () => {
+  const rows = Array.from({ length: 40 }, () => [.05, 0, 0, 0, 0]);
+  for (const weave of ['knit', 'rib', 'wool', 'cashmere', 'fleece', 'cotton', 'melton', 'hopsack', 'tweed', 'denim', 'canvas', 'leather']) for (const flex of [116, 143]) {
+    const { P } = sleeveShell({ from: -.32, step: .014, rows }, { cuff: .2, length: .29, fabric: fabrics[weave] })((180 - flex) * Math.PI / 360);
+    const points = Array.from({ length: P.length / 3 }, (_, i) => P.subarray(3 * i, 3 * i + 3)), tip = Math.min(...points.map(p => p[0]));
+    // How wide the sleeve is a centimetre above that point, in the plane of the bend.
+    const near = points.filter(p => p[0] < tip + .01 && Math.abs(p[2]) < .02).map(p => p[1]), wide = Math.max(...near) - Math.min(...near);
+    assert.ok(wide > .05, `${weave} is ${(1000 * wide).toFixed(0)} mm wide above the point at ${flex} degrees`);
+  }
+});
+
 test('refitting a sleeve without a new pose neither moves it nor marks the cut', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
   release(figure);
