@@ -1262,6 +1262,28 @@ test('meshes borrow a shorter list of triangles while they are drawn, and shadow
   assert.ok(a.onBeforeRender === own && seen.length === 1 && !Object.hasOwn(b, 'onBeforeRender') && !Object.hasOwn(a, 'onAfterShadow'));
 });
 
+// Otherwise the shirt sleeve comes out through the armpit of a lab coat, and
+// stays there.
+test('faces that a sleeve covers are drawn neither on a full figure nor on the ones of a crowd', async () => {
+  for (const side of [FrontSide, DoubleSide]) {
+    const geometry = new SphereGeometry(.1, 96, 64), { index, attributes: { position } } = geometry, shirt = new Mesh(geometry, new MeshStandardMaterial({ side })), kept = 3 * Math.floor(index.count / 6), low = v => position.getY(v) < -.01;
+    geometry.setDrawRange(0, kept);
+    assert.ok(!gather({ root: shirt, skeleton: { bones: [] } }, [shirt]).index.some(low), 'a covered face is baked');
+    const detail = createDetail([shirt]);
+    await detail.ready;
+    detail.fit(.003);
+    for (const pass of ['Render', 'Shadow']) {
+      shirt['onBefore' + pass]({}, null, new PerspectiveCamera());
+      const { drawRange: { start, count }, index: { array } } = geometry, drawn = Array.from(array.slice(start, start + count));
+      shirt['onAfter' + pass]();
+      assert.ok(drawn.length && drawn.length < .5 * kept, `${pass}: ${drawn.length / 3} of ${kept / 3} triangles`);
+      assert.ok(!drawn.some(low), `${pass}: a covered face is drawn`);
+      assert.deepEqual([geometry.index === index, geometry.drawRange.start, geometry.drawRange.count], [true, 0, kept], 'and the covered ones stay out of its own list');
+    }
+    detail.dispose();
+  }
+});
+
 // Otherwise the inside of a coat's far side is shaded first and then covered.
 test('the near side of clothes is drawn first, whichever way the figure and the camera turn', async () => {
   const geometry = new SphereGeometry(.2, 96, 64).translate(0, 1, 0), { index, attributes: { position } } = geometry, hip = new Bone(), body = new SkinnedMesh(geometry, new MeshStandardMaterial({ side: DoubleSide }));

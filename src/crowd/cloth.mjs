@@ -2,18 +2,26 @@
 // nothing to solve before it takes over from its double, and both wear the same
 // folds. All that a mesh does in a clip is a mean shape and a few movements that
 // come and go, found as the main components of its frames.
-import { isWorkwear, settles, wornAs } from '../shared/worn.mjs';
+import { CARRIED, isWorkwear, settles, wornAs } from '../shared/worn.mjs';
 
 // How far off a corner may lie, but for one in a hundred: so many metres, and
 // this share of how far the garment swings.
 const enough = .001, swung = .01;
 
-export const worn = mesh => mesh.isMesh && settles(mesh) && wornAs(mesh).slot !== 'feet';
+// What is laid on the clothes in each pose, such as a lab coat, and what is laid
+// on that: a bag. Without such a coat a bag needs no help.
+export const laidOver = meshes => (meshes.some(isWorkwear) ? meshes.filter(mesh => isWorkwear(mesh) || wornAs(mesh).layer === CARRIED) : []);
+// What comes along in the bake.
+export function worn(meshes) {
+  const over = new Set(laidOver(meshes));
+  return meshes.filter(mesh => mesh.isMesh && (over.has(mesh) || settles(mesh) && wornAs(mesh).slot !== 'feet'));
+}
 // The garments among some meshes in groups, by their numbers. A coat, its seams
 // and its buttons share their movements, or a seam would sink into the cloth.
+// So do the parts of a bag.
 export function togetherIn(meshes) {
-  const garments = meshes.filter(worn), over = garments.flatMap((mesh, i) => (isWorkwear(mesh) ? [i] : []));
-  return [...garments.flatMap((mesh, i) => (isWorkwear(mesh) ? [] : [[i]])), ...over.length ? [over] : []];
+  const garments = worn(meshes), those = which => garments.flatMap((mesh, i) => (which(mesh) ? [i] : [])), bag = mesh => wornAs(mesh).layer === CARRIED;
+  return [...those(mesh => !isWorkwear(mesh) && !bag(mesh)).map(i => [i]), ...[those(isWorkwear), those(bag)].filter(list => list.length)];
 }
 
 // Vectors that a symmetric matrix only stretches, by falling stretch.
@@ -45,7 +53,7 @@ function squeeze(values, Kind) {
 }
 
 // The cloth as it lies in the meshes now, and one such shape in fewer bytes.
-export const lies = meshes => meshes.filter(worn).map(({ geometry: { attributes: { position, normal } } }) => [position.array.slice(), normal.array.slice()]);
+export const lies = meshes => worn(meshes).map(({ geometry: { attributes: { position, normal } } }) => [position.array.slice(), normal.array.slice()]);
 export const packRest = shape => shape.map(([places, normals]) => ({ places: squeeze(places, Int16Array), normals: squeeze(normals, Int8Array) }));
 export const unpackRest = rest => rest.map(({ places, normals }) => [places, normals].map(({ scale, data }) => Float32Array.from(data, v => v * scale)));
 

@@ -1016,7 +1016,12 @@ function bag(id, sockets, design) {
       }
       yield;
       write();
+      // The workwear beneath it. In a crowd both are laid later.
+      const over = motionStates.get(figure)?.over;
       function* afterPose() {
+        if (!over?.held) yield* refit();
+      }
+      function* refit() {
         body.pose();
         yield;
         const map = contour(body);
@@ -1029,10 +1034,11 @@ function bag(id, sockets, design) {
       // trouser surface and carry the ends of the strap along with it.
       if (id === 'crossbody_bag') wornLevels.get(skeleton).afterWalk = () => {
         if (figure.level.parts.motion === 'joints') return;
+        if (over?.held) return;
         motionStates.get(figure).follow(0);
-        finish(afterPose());
+        finish(refit());
       };
-      motionStates.get(figure)?.over?.above.push(afterPose);
+      over?.above.push(refit);
       return { contact: true, dispose: () => charm?.dispose(), afterPose };
     },
   };

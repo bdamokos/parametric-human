@@ -20,8 +20,8 @@ Everyday life:
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 - [Everyday props](docs/everyday.md) with hand grips: an insulated flask, a coffee cup, a laptop and a hardback notebook with a pen. Standing adults carry a [camera, yoga mat or shopping basket](docs/street.md).
 - [Groups](docs/groups.md) find a shape that fits their place, leave doors and ways free and stand as far apart as they like. Whoever sees a newcomer nods.
-- [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip.
-- In a [crowd](docs/crowd.md), coats open below the last button in a stride, a loose shirt under an open coat stays free of dark patches, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
+- [Walk up to somebody in a crowd](docs/crowd.md#walk-up-to-somebody) without a stall: a full figure works out its cloth behind its double, in steps of a few milliseconds. `crowd.update` counts the figures that still do so (`preparing`), and lab coats and aprons follow the clothes below them in every moment of a clip, as does a bag that hangs over them.
+- In a [crowd](docs/crowd.md), coats open below the last button in a stride, a loose shirt under an open coat stays free of dark patches, a shirt sleeve stays hidden in the sleeve of a lab coat, the cuff of a crutch lies over the sleeve, and eyes are shaded by their lids as they are on the full figure.
 
 Walking and movement:
 
@@ -80,7 +80,7 @@ Clothes and accessories:
 - [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
 - Long hair lies over the collar and the back of [workwear](docs/workwear.md#long-hair-over-workwear): lab coats, safety vests, aprons and lanyards.
 - The cables of the cable sweater and the zip of the track top run on whole to the hem on the female base.
-- The safety vest keeps its neckline and armholes in shape on somebody who stands with the weight on one leg.
+- The safety vest keeps its neckline and armholes in shape on somebody who stands with the weight on one leg, and the straps of the bib apron stay on the shoulders when the arms are folded.
 
 Skin, faces and bodies:
 

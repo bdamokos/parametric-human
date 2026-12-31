@@ -98,7 +98,7 @@ function tabulate(garments) {
 // Dress the garments among `meshes` in the cloth that `person` has from the bake
 // for the clips in `names`. Not for a mesh of another shape.
 export function createDrape(meshes, { cloth, clips }, names) {
-  const still = unpackRest(cloth), garments = meshes.filter(worn).map((mesh, g) => {
+  const still = unpackRest(cloth), garments = worn(meshes).map((mesh, g) => {
     const { position, normal } = mesh.geometry.attributes;
     return { mesh, count: position.count, attributes: [position, normal], tapes: names.map(name => ({ cloth: clips[name].cloth[g], frames: clips[name].frames })) };
   });
