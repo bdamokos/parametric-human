@@ -261,12 +261,13 @@ See the [solver guide](docs/solvers.md) for units and conventions.
 
 ## Rig
 
-Both adult bases share the same 112-joint hierarchy. Children, teenagers and babies have it without the six elbow helpers.
+Both adult bases share the same 114-joint hierarchy. Children, teenagers and babies have it without the six elbow helpers and the two wrist helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and carry the shoulder cap. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take increasing shares of its axial roll. During strong overhead turns the cap stays closer to the blade, and the roll builds toward the elbow. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
 - **6 elbow helpers.** `lowerarm_half_l/r` take half the bend and hold the cap over the point of the elbow. `upperarm_fold_l/r` and `lowerarm_fold_l/r` rest in the skin of the crook, each on its own limb. Once forearm and upper arm touch, they turn towards the plane between the two, and the flesh presses flat.
 - **6 forearm helpers.** `lowerarm_twist_00_l/r`, `lowerarm_twist_01_l/r` and `lowerarm_twist_02_l/r` stand at the elbow and carry the skin and sleeves of the forearm, which `lowerarm` only moves. They take 0, 43 and 86 % of the turn of the palm, whether a pose puts it in the forearm or in the wrist, at 0, 46 and 92 % of the way to the wrist. What is worn at a wrist hangs on the last one. They follow on every scene update.
+- **2 wrist helpers.** `hand_half_l/r` hang on `lowerarm` and carry the skin round the wrist, 10% of the forearm’s length to each side. They take half of the hand’s bend and all of its turn, and stand a little out on the curve of the bend, so the skin stays round. `blender/limbs/wrist.mjs` adds them to finished adult bases.
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
 - **8 finger pads.** `<finger>_01_pad_l/r` bulge the palm side of a folded finger.
