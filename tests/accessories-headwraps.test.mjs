@@ -105,6 +105,25 @@ function face(human, cloth) {
 
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+// Sikhs keep their hair uncut and wind the cloth over the ears. Above them it sits like a hat.
+for (const file of bases) test(file + ' a Sikh turban goes over the tops of the ears', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const style of ['dumalla', 'patiala']) {
+    const human = assembleHuman(base, { hair: 'long', accessories: [{ id: 'turban', style }] }), ray = new Raycaster(), p = new Vector3(), inside = new Vector3();
+    human.root.updateMatrixWorld(true);
+    const skin = human.lod[0].find(m => m.material.name === 'Human_skin'), eye = human.bones.eye_l.getWorldPosition(new Vector3()), points = [];
+    for (let i = 0; i < skin.geometry.attributes.position.count; i++) if (Math.abs(skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).y - eye.y) < .05) points.push(p.clone());
+    for (const side of [-1, 1]) {
+      // The ears stand out furthest at the height of the eyes.
+      const reach = Math.max(...points.map(q => side * q.x)), top = points.filter(q => side * q.x > reach - .006).reduce((a, b) => b.y > a.y ? b : a);
+      ray.set(inside.copy(top).setX(top.x + side * .1), new Vector3(-side, 0, 0));
+      const [hit] = ray.intersectObjects([skin, ...wraps(human.lod[0])], false);
+      assert.ok(hit && hit.object !== skin, `${style}: a bare ear on side ${side}`);
+    }
+    human.dispose();
+  }
+});
+
 const nod = { joints: { ...poses.neutral.joints, head: { pitch: 20 } } };
 for (const file of bases) test(file + ' the face stays open and the wraps clear the collar and glasses', async () => {
   const base = await loadHuman(join(folder, file));

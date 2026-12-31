@@ -15,14 +15,19 @@ const crown = PI / 2 - .004;
 // is low at the wearer's right and high at the left, `back` where it rises to
 // the front. Each turn covers what was wound before from its lower edge up.
 const styles = {
-  // Wound round and round into a tall dome.
-  dumalla: (volume, fine) => ({
-    stand: (d, height) => 9 + (17 + 15 * volume) * smoothstep(height, -.06, .62) * (1 - .3 * smoothstep(d.y, .5, 1)),
-    rise: d => (26 + 40 * volume) * smoothstep(d.y, -.05, .96),
-    turns: Array.from({ length: 10 }, (_, k) => ({
-      lean: (k % 2 ? -1 : 1) * lerp(.27, .13, k / 9), back: .1 - .02 * k, from: -.1 + .098 * k, thick: 1.5, ply: 2.6, trim: k % 2 === 1,
-      crease: (u, a) => .7 * sin(9 * u + 1.7 * sin(2 * a + k)) + .5 * sin(17 * u + 2 * sin(a - k)),
-    })),
+  // A tall dome of many thin, tight layers that cross above the brow. The cloth
+  // wound first shows there.
+  dumalla: volume => ({
+    stand: (d, height) => 9 + (15 + 12 * volume) * smoothstep(height, -.04, .55) * (1 - .35 * smoothstep(d.y, .45, 1)),
+    rise: d => (38 + 44 * volume) * smoothstep(d.y, -.02, .97),
+    ears: true,
+    turns: [
+      { lean: 0, back: .28, from: -.2, thick: 0, ply: 1, trim: true, crease: (u, a) => .3 * sin(30 * u + a) },
+      ...Array.from({ length: 14 }, (_, k) => [-1, 1].map(side => ({
+        lean: side * (.62 - .022 * k), back: .36 - .008 * k, from: -.114 + .068 * k, thick: .8, ply: 1,
+        crease: (u, a) => .2 * sin(26 * u + 1.5 * sin(2 * a + k)) + .1 * sin(3 * a + 2 * k),
+      }))).flat(),
+    ],
   }),
   // Clear, even layers on both sides, wound left and right by turns, so that
   // they meet in points above the brow. The rolled edge of one, half its
@@ -31,6 +36,7 @@ const styles = {
     stand: (d, height) => 8 + (11 + 9 * volume) * smoothstep(height, -.04, .5) + (10 + 12 * volume) * d.x * d.x * smoothstep(height, .16, .9) + 13 * abs(d.x) * bell((d.y - .66) / .26) +
       7 * max(0, d.z) ** 2 * smoothstep(height, .15, .6),
     rise: d => (24 + 36 * volume) * smoothstep(d.y, 0, .92),
+    ears: true,
     turns: [
       { lean: 0, back: .28, from: -.2, thick: 0, ply: 1, trim: true, crease: () => 0 },
       ...Array.from({ length: 10 }, (_, k) => [-1, 1].map(side => ({
@@ -55,18 +61,47 @@ const styles = {
 };
 export const turbanStyles = ['crossed', ...Object.keys(styles)];
 
+// How far the ears stand off the scalp, by the way round the head and the height.
+function* earsOf({ figure, frame }, fit) {
+  const across = 90, up = 24, low = -.75, step = tau / across, reach = new Float64Array(across * up), d = point();
+  for (const mesh of figure.lod[0].filter(m => m.isSkinnedMesh && m.material.name === 'Human_skin')) {
+    const points = fittedPositions(mesh), v = point();
+    for (let k = 0; k < points.length; k += 3) {
+      v.fromArray(points, k).applyMatrix4(frame).multiplyScalar(1000).sub(fit.centre);
+      if (abs(v.x) < .75 * fit.radii.x || v.length() > 1.6 * fit.radii.x) continue;
+      d.copy(v).divide(fit.radii).normalize();
+      const i = Math.round((atan2(d.x, d.z) + PI) / step) % across, j = Math.round((d.y - low) / .05);
+      if (j < 0 || j >= up) continue;
+      reach[i * up + j] = max(reach[i * up + j], v.length() - fit.offset(d, 0).sub(fit.centre).length());
+    }
+    yield;
+  }
+  // Cloth drawn over an ear slants off on all sides.
+  for (let pass = 0; pass < 8; pass++) for (let i = 0; i < across; i++) for (let j = 0; j < up; j++) {
+    const at = (a, b) => reach[(a + across) % across * up + clamp(b, 0, up - 1)];
+    reach[i * up + j] = max(at(i, j), at(i - 1, j) - 3.5, at(i + 1, j) - 3.5, at(i, j - 1) - 3, at(i, j + 1) - 3);
+  }
+  return d => {
+    const x = (atan2(d.x, d.z) + PI) / step, y = clamp((d.y - low) / .05, 0, up - 1.001), i = Math.floor(x), j = Math.floor(y);
+    const at = (a, b) => reach[a % across * up + b];
+    return lerp(lerp(at(i, j), at(i + 1, j), x - i), lerp(at(i, j + 1), at(i + 1, j + 1), x - i), y - j);
+  };
+}
+
 const axis = ({ lean, back }) => point(-sin(lean), cos(lean) * cos(back), -sin(back)).normalize();
 
 export function* woundTurban(context, style, fit, { rim, cotton, shade }) {
   const { figure, options: { color = '#365675', volume = .55, trim = color } } = context;
   const fine = figure.atLeast('trim', 'fitted');
-  const { stand, rise, turns, tail } = styles[style](volume);
-  const edge = a => asin(rim(a)), around = fine ? 120 : 60;
+  const { stand, rise, turns, tail, ears } = styles[style](volume);
+  // Over uncut hair it comes down over the ears and the nape.
+  const over = ears && (yield* earsOf(context, fit)), lower = a => .16 * (1 - smoothstep(cos(a), .22, .66)) * (1 - .65 * smoothstep(-cos(a), .35, 1));
+  const edge = a => asin(rim(a) - (ears ? lower(a) : 0)), around = fine ? 120 : 60;
   function place(d, out) {
     const a = atan2(d.x, d.z), low = edge(a), h = asin(clamp(d.y, -1, 1));
     // Below the rim the cloth turns in under itself, back to the head.
     const under = smoothstep(low - h, 0, .09), q = h < low ? point(cos(low) * sin(a), sin(low), cos(low) * cos(a)) : d;
-    const p = fit.offset(q, max(3, lerp(stand(q, h - low) + out, 3, under)));
+    const p = fit.offset(q, max(3, lerp(max(stand(q, h - low), over ? over(q) + 2.5 : 0) + out, 3, under)));
     p.y += rise(q) + 2.5 * under;
     return p;
   }

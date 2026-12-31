@@ -30,7 +30,7 @@ Every piece fits both adult bases. The notes below say who usually wears it, so 
 
 Wide sleeves, the end of the sari and the cape hang freely. They are laid anew in every pose, over the arms, the lap and the clothes below, and lie the same way each time that pose comes back.
 
-Laying them is work for every frame, on top of what the skirts and trousers of the figure take: 4 to 6 ms for the cape, for the two sleeves of the kimono or the abaya, or for the end of the sari, measured with Node.js on an Intel Core Ultra 9 185H that was busy with other work. A figure that does not move costs nothing. For a crowd, or for a phone, take the sari with its end tucked in.
+Laying them is work for every frame, on top of what the skirts and trousers of the figure take: 4 to 7 ms for the cape, for the two sleeves of the kimono or the abaya, or for the end of the sari, measured with Node.js on an Intel Core Ultra 9 185H that was busy with other work. A figure that does not move costs nothing. For a crowd, or for a phone, take the sari with its end tucked in.
 
 ## Sari
 
@@ -89,8 +89,8 @@ The [`turban`](accessories.md#with-hair) can be tied in four ways with `style`.
 | `style` | Shape |
 | --- | --- |
 | `crossed` | Turns that cross at the brow. The default |
-| `dumalla` | Round and tall, wound from two cloths, of which `trim` can dye the second. Worn by Sikh men and women |
-| `patiala` | *Patiala shahi*, a Sikh style from the Punjab: clear, even layers, the *larrs*, on both sides, which meet above the brow. A turban with layers on one side only is a style of its own. `trim` dyes the under-turban that shows at the brow |
+| `dumalla` | A tall dome of thin, tight layers over the ears, wound from two cloths. `trim` dyes the first one, which shows at the brow. Worn by Sikh men and women |
+| `patiala` | *Patiala shahi*, a Sikh style from the Punjab: clear, even layers, the *larrs*, on both sides, which meet above the brow and cover the ears. A turban with layers on one side only is a style of its own. `trim` dyes the under-turban that shows at the brow |
 | `safa` | Twisted coils as worn in Rajasthan, with one end down the back. `trim` dyes the stripes |
 
 For Sikhs the turban, or *dastar*, is an article of faith and covers uncut hair. Do not put a hat over it, and do not use it as fancy dress.
