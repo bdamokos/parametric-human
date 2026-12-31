@@ -145,6 +145,22 @@ const bases = process.env.HUMAN_BASES, skip = !bases && 'set HUMAN_BASES to a fo
 const figure = async (family, recipe) => { const human = assembleHuman(await loadHuman(join(bases, family + '_base.glb')), recipe); release(human); return human; };
 const PEOPLE = { jeans: ['female', { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] }], coat: ['male', { build: 'soft', wardrobe: ['peacoat', 'trousers', 'chelsea_boot'] }], skirt: ['female', { build: 'athletic', stature: 'tall', wardrobe: ['basic_top', 'a_line_skirt', 'court_sneaker'] }] };
 
+// The bow lies on the instep, halfway from the ankle to the ball of the front foot.
+function fromTheBow(human) {
+  const front = at(human, 'calf_l').y > at(human, 'calf_r').y ? 'l' : 'r', ankle = at(human, 'foot_' + front), bow = ankle.clone().lerp(at(human, 'ball_' + front), .5).setY(ankle.y + .01);
+  return ['l', 'r'].map(s => 100 * at(human, 'index_03_' + s).lerp(at(human, 'thumb_03_' + s), .5).distanceTo(bow));
+}
+for (const [family, weeks, most] of [['female', 0, 4], ['male', 0, 4], ['female', 16, 6]]) test(`both hands reach the bow of the front shoe on one knee, ${family} in week ${weeks}`, { skip }, async () => {
+  const human = await figure(family, { pregnancy: weeks, wardrobe: ['long_sleeve', 'jeans', 'derby'] });
+  for (const side of ['left', 'right']) {
+    const own = createFloorPosture(human, { posture: 'one_knee', task: 'shoelace', side });
+    within(own.pose().feet, side);
+    human.root.updateMatrixWorld(true);
+    for (const off of fromTheBow(human)) assert.ok(off < most, `${side}: the fingers stop ${off} cm from the bow`);
+    own.dispose();
+  }
+});
+
 for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: every posture rests on the floor and bends as far as people do`, { skip }, async () => {
   const human = await figure(family, recipe), y = .3;
   for (const options of [...FLOOR_POSTURES.map(posture => ({ posture })), { variant: 'relaxed' }, { posture: 'deep_squat', heels: 'raised' }, ...KNEEL_TASKS.slice(1).map(task => ({ posture: 'one_knee', task }))]) {
