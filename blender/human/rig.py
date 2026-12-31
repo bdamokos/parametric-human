@@ -2,13 +2,13 @@
 
 MPFB's game rig supplies the joints and weights of the trunk and limbs, hands.py
 those of the hands. Half-angle helpers and the collarbone patch spread deep bends
-over more skin.
+over more skin, forearm.py those of the turn of the palm.
 """
 import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import hands, hinge, shoulder
+from . import forearm, hands, hinge, shoulder
 from .source import smooth
 
 HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm', 'lowerarm_half': 'lowerarm',
@@ -27,6 +27,7 @@ def joints(source, rest, eyes):
     for helper, bone in HELPERS.items():
         for side in 'lr':
             result[f'{helper}_{side}'] = dict(result[f'{bone}_{side}'])
+    forearm.joints(result)
     size = source.height/1.745
     for side in 'lr':
         lower = result['lowerarm_'+side]
@@ -47,6 +48,7 @@ def offsets(source, delta, eye_centres, anchors):
     for helper, bone in HELPERS.items():
         for side in 'lr':
             moved[f'{helper}_{side}'] = moved[f'{bone}_{side}']
+    moved.update({f'{name}_{side}': moved['lowerarm_'+side] for name in forearm.STATIONS for side in 'lr'})
     return {**moved, **{'eye_'+side: value for side, value in eye_centres.items()}}
 
 
@@ -125,6 +127,7 @@ def weights(source, rest, joints):
     shoulder.weights(source, w, names)
     for side in 'lr':
         hinge.weights(w, p, edges, joints, column, side, size)
+        forearm.weights(w, p, joints, column, side)
     # Subtracting the fifth weight leaves four without a jump where one drops out.
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0
