@@ -78,7 +78,10 @@ function part(id, pattern) {
               mesh.geometry.attributes.position.needsUpdate = true;
               mesh.geometry.computeVertexNormals();
             };
+            let laying = false;
             onFootFit.set(body, (before, after) => {
+              // A knee that bends far shapes the skin while the knit is being laid, which ends with the feet anyway.
+              if (laying) { shell.readFootFit(before, after); return; }
               const returned = shell.restoreFeet(), freed = cuts.reset();
               shell.readFootFit(before, after);
               const laid = cuts.apply();
@@ -87,8 +90,10 @@ function part(id, pattern) {
               stretch();
             });
             layers.push(() => {
+              laying = true;
               const returned = shell.restoreFeet();
               const freed = cuts.reset(), restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply(), laid = cuts.apply();
+              laying = false;
               if (shell.deformFeet() || returned || restored || seated || bent) redraw();
               else if (freed || laid) mesh.geometry.attributes.position.needsUpdate = true;
               stretch();
