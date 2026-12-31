@@ -1,9 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BLINK, blink } from '../src/solvers/blink.mjs';
 import { createPortraitAttention, sampleEyeLife } from '../src/solvers/portrait-attention.mjs';
+import { sampleFace } from '../src/solvers/speech-face.mjs';
 
 const viewer = { yaw: 34, pitch: -8, distance: 2 };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' vs ' + b);
+
+// Kwon and others 2013: shut for 58 ms, 97 % open after .3 s, and the last bit takes as long again. A lid that
+// stops dead at the end looks like a shutter, and a caller that looks back less far than it lasts lets it jump.
+test('a blink stays shut for a moment and ends softly wherever it is used', () => {
+  const times = Array.from({ length: 700 }, (_, i) => i / 1000), shut = times.filter(t => blink(t) > .98).length;
+  assert.ok(shut >= 50 && shut <= 70, shut + ' ms shut');
+  assert.ok(blink(.32) < .05 && blink(.4) > .005 && blink(BLINK) < 1e-9);
+  const none = { from: [], size: [], brows: [], lids: [] };
+  const speech = t => sampleFace({ raises: none, stance: none, blinks: [1] }, 0, t).blink;
+  for (const seed of [1, 2, 3, 4, 5, 6]) for (const [last, sample] of [[60, t => sampleEyeLife(t, { seed, blinkRateScale: 2 }).blink], [2, speech]]) {
+    for (let t = 0, was = sample(0); t < last; t += .002) {
+      const is = sample(t + .002);
+      // Closing takes a tenth of a second and opening longer.
+      assert.ok(is - was < .035 && was - is < .02, `the lid jumps from ${was} to ${is} at ${t}`);
+      was = is;
+    }
+  }
+});
 
 test('eye life holds fixations between short saccades and blinks at irregular intervals', () => {
   const eye = t => sampleEyeLife(t, { seed: 'a' });
