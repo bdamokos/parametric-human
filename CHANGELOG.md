@@ -16,7 +16,7 @@ Changes to existing calls:
 - Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.
 - Adults have [six more joints](docs/moving-to-0.4.md#six-more-joints), which carry the skin of the forearm. The socket at the wrist hangs on `lowerarm_twist_02`.
 - `distributeForearmTwist` is gone, since the joints of the forearm turn by themselves.
-- New bases have 1,110 more points on the face of an adult and 376 round the mouth of a child or baby.
+- New bases have 746 more points on the face of an adult and 376 round the mouth of a child or baby.
 - Works with [releases 187 and 188 of Three.js](docs/three.md) and looks the same on both. If a later release lacks a line that a shader needs, the error names the part of the figure and the line.
 - With `WebGPURenderer` the console says once that figures need `WebGLRenderer`. `measureDevice` and `createPhotoStudio` throw.
 - `node scripts/pack.mjs` packs a checkout for another project like `npm pack`, without the comments in shaders: up to 11 KB less for a page.

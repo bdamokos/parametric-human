@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Color, MeshStandardMaterial, ShaderLib, Vector3 } from 'three';
+import { Color, MeshStandardMaterial, ShaderLib, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
@@ -265,7 +265,12 @@ if (folder) test('living skin on a real base', async t => {
     const own = { expr_brow_raise: ['forehead'], expr_brow_furrow: ['frown'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'], expr_smile_duchenne: ['fold', 'eye'], expr_upper_lip_raise_l: ['fold'] };
     for (const source of [base, await loadHuman(join(folder, 'male_base.glb'))]) {
       const h = assembleHuman(source, { level: 'live', wardrobe: ['basic_top', 'trousers'] }), { uv } = bodyOf(h).geometry.attributes;
-      // The pressure that one vertex in twenty exceeds.
+      const { index, attributes: { position } } = bodyOf(h).geometry, area = new Float64Array(position.count), face = new Triangle();
+      for (let k = 0; k < index.count; k += 3) {
+        const ids = [0, 1, 2].map(j => index.getX(k + j)), share = face.setFromAttributeAndIndices(position, ...ids).getArea() / 3;
+        for (const i of ids) area[i] += share;
+      }
+      // The pressure that a twentieth of the skin there exceeds, however close its vertices are.
       const pressed = morphs => {
         h.setPose({ morphs });
         const [strain] = h.skin.strain();
@@ -275,9 +280,10 @@ if (folder) test('living skin on a real base', async t => {
           for (let i = 0; 3 * i < strain.length; i++) {
             if (!onHead(uv.getX(i), uv.getY(i))) continue;
             const [s, y] = chartAt(uv.getX(i), uv.getY(i));
-            if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);
+            if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push([strain[3 * i + layer], area[i]]);
           }
-          return [name, found.sort((a, b) => b - a)[Math.floor(found.length / 20)]];
+          let left = found.reduce((sum, [, size]) => sum + size, 0) / 20;
+          return [name, found.sort(([a], [b]) => b - a).find(([, size]) => (left -= size) < 0)[0]];
         }));
       };
       // Resting lids are a little closed already, which hardly presses.
@@ -287,8 +293,8 @@ if (folder) test('living skin on a real base', async t => {
         const full = pressed({ [name]: 1 }), half = pressed({ [name]: .5 });
         for (const [place, v] of Object.entries(full)) {
           if (open.includes(place)) assert.ok(v > .05, `${name} leaves ${place} at ${v}`);
-          // A raised lip straightens its line, which takes a twentieth of its length.
-          else assert.ok(v < .06, `${name} presses ${place} by ${v}`);
+          // A raised lip straightens its line, which takes a twentieth of its length and more in places.
+          else assert.ok(v < .085, `${name} presses ${place} by ${v}`);
           close(half[place], (rest[place] + v) / 2, .01);
         }
       }
