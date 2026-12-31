@@ -34,8 +34,7 @@ export function shoeBend(figure, mesh, parts, spec) {
     };
   });
   const give = footwearResponse.give?.(figure, mesh, parts, { ...spec, feet });
-  const ids = [...new Set([...feet.flatMap(({ flex }) => [...flex.list]), ...give?.ids ?? []])], paint = shader(geometry, ids, posed), moved = [...ids, ...feet.flatMap(({ flex }) => flex.front)];
-  for (const { flex } of feet) flex.shade(paint);
+  const ids = [...feet.flatMap(({ flex }) => flex.list), ...give?.ids ?? []], paint = shader(geometry, ids, posed), moved = new Set([...ids, ...feet.flatMap(({ flex }) => flex.front)]);
   let active = false;
   function update() {
     if (!active) return;
@@ -61,7 +60,7 @@ export function shoeBend(figure, mesh, parts, spec) {
     const bends = turns.map(angle => angle > .05 && turned(angle, flat));
     feet.forEach(({ flex }, f) => bends[f] && flex.bend(array, posed, bends[f]));
     paint();
-    feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f]));
+    feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f], paint.touched));
     position.needsUpdate = true;
   }
   // For whoever turns the joints without laying the clothes. Toes that stay as they are need nothing.
