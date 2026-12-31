@@ -40,7 +40,7 @@ An array holds several loads. A [mood](#moods) that bends the trunk the same way
 
 ## Raised heels
 
-A walk follows the heels of the shoes that a figure has on: the evening pump and the block heel of the [wardrobe](wardrobe.md), and open shoes with their `heelHeight`. Plan the route once the shoes are on. `heels` sets another height in metres, from 0 to 0.13, or `{ left, right }`. `heels: 0` walks as in flat shoes.
+A walk follows the heels of the shoes that a figure has on: the evening pump and the block heel of the [wardrobe](wardrobe.md), and open shoes with their `heelHeight`. Plan the route once the shoes are on. `heels` sets another height in metres, from 0 to 0.13, or `{ left, right }`. `heels: 0` walks as in flat shoes. People who [pass or queue](meeting.md) follow their shoes too.
 
 | At 6 cm over a flat shoe | Measured | Figure |
 | --- | --- | --- |

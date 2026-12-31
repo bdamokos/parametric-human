@@ -6,7 +6,8 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { describeWalker, evaluateLocomotionPose, measureOutline, planFootsteps, planPassing } from 'parametric-human/solvers';
+import { setHeels } from '../src/shared/heels.mjs';
 import { carriedLoad } from 'parametric-human/solvers/carrying';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -81,4 +82,20 @@ if (folder) test('a walk follows the shoes that are on, and forgets those that a
   rack.dispose();
   assert.equal(step(human), bare, 'shoes that are gone count');
   human.dispose();
+});
+
+test('people who pass each other walk in the shoes they have on', () => {
+  const steps = heels => {
+    const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), people = ['start', 'end'].map(from => ({ ...describeWalker(human, measureOutline(human), { seed: 4 }), from }));
+    if (heels) {
+      setHeels(human.skeleton, heels);
+      people[0] = { ...describeWalker(human, measureOutline(human), { seed: 4 }), from: 'start' };
+    }
+    const { people: tracks } = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 12 }], width: 3 });
+    human.dispose();
+    return tracks.map(({ walks }) => Math.max(...walks.map(({ plan }) => plan.preferred ?? 0)));
+  };
+  const flat = steps(), high = steps(.08);
+  assert.ok(high[0] < .97 * flat[0], `steps of ${high[0]} instead of ${flat[0]}`);
+  assert.equal(high[1], flat[1], 'the other one walks as before');
 });
