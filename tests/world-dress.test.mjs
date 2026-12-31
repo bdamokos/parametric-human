@@ -110,6 +110,40 @@ test('a bent elbow stays inside a kimono sleeve', on, async () => {
   assert.deepEqual(faults, []);
 });
 
+// Bent more tightly, the arm came out of the sleeve at the elbow, or all along the upper
+// arm where the seam had turned further than the cloth.
+test('an arm stays inside a kimono sleeve with folded arms, a hand on the hip and hands behind the back', on, async () => {
+  const faults = [];
+  for (const [family, build, uses, levels] of [['female', undefined, ['crossed', 'hip', 'behind'], [0, 1]], ['female', 'lean', ['crossed', 'hip', 'behind'], [0]], ['male', 'broad', ['crossed', 'behind'], [0]]]) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe: ['kimono'] }), motion = createGarmentMotion(human), p = new Vector3();
+    const ofArm = human.skeleton.bones.map(b => /^(upper|lower)arm/.test(b.name)), arms = ['l', 'r'].map(side => ['upperarm_', 'lowerarm_', 'hand_'].map(name => patternPoint(human, name + side)));
+    // From below the seam to the middle of the forearm.
+    const covered = ({ geometry: { attributes: { position, skinIndex, skinWeight } } }, ids) => ids.every(i => {
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (ofArm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
+      const [shoulder, elbow, wrist] = arms[+(p.fromBufferAttribute(position, i).x * arms[0][0].x < 0)];
+      return share > .9 && p.distanceTo(shoulder) > .13 && p.distanceTo(wrist) > .5 * elbow.distanceTo(wrist);
+    });
+    const { ways, ...standing } = planStanding(human, { seed: 2, uses });
+    for (const way of ways.slice(1)) {
+      const { pose } = createIdleLife({ seed: 2, standing: { ...standing, first: 1, ways: [way, way] }, restlessness: 0 }).sample(0, { pose: { surfaceY: 0 } });
+      for (const lod of levels) {
+        human.setLOD(lod);
+        human.setPose(pose);
+        motion.settle();
+        human.root.updateMatrixWorld(true);
+        const shown = human.lod[lod].filter(m => m.visible), bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), shown.filter(m => clothes.test(m.material.name)), covered, shown);
+        // The large triangles of the simple cloth leave a gap in the crook of the arm, in the shade.
+        if (bare.length > (lod ? 60 : 10)) faults.push([family, build, way.use, 'LOD' + lod, bare.length].join(' '));
+      }
+      human.setLOD(0);
+    }
+    motion.dispose();
+    human.dispose();
+  }
+  assert.deepEqual(faults, []);
+});
+
 // Bent so tightly, the elbows came out of the sleeves, and people who stand about folded
 // their arms or put a hand on the hip by themselves.
 test('nobody in wide sleeves folds the arms or puts a hand on the hip unasked', on, async () => {

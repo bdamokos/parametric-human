@@ -112,7 +112,8 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     const cols = level ? 12 : bell ? 28 : 40, rows = level ? 28 : bell ? 60 : 84, draft = clothDraft(), { index, turned, laid } = draft;
     for (const s of sides) {
       const { arm, sheet, width, fold } = s, start = draft.count, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
-      // Rows close to the edges, where the facing ends.
+      // More of the simple cloth round the elbow, and rows close to the edges, where the facing ends.
+      if (level) list.push(...[-.02, .02].map(at => (arm.upper - seam + at) / width));
       if (!level) list.splice(-1, 0, 1 - .012 / width);
       const lines = edging?.lines ?? [];
       if (!level) list.push(...lines.flatMap(([from, to]) => [from - .0008, from, to, to + .0008].map(x => 1 - x / width)));
@@ -186,20 +187,29 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     aside.copy(back).multiplyScalar(.3).addScaledVector(up, .25).addScaledVector(low, -.25);
     const square = (out, way, a) => { out.copy(way).add(aside); return out.addScaledVector(a, -out.dot(a)).normalize(); };
     square(drop, gravity, low);
-    // Along an arm that hangs, the cloth slants down from it: it gives that way without stretching.
-    drop.addScaledVector(low, SLANT * smooth(low.dot(gravity), .5, .95)).normalize();
+    const straight = up.dot(low), behind = smooth(up.dot(back), .1, .5), bent = smooth(-straight, -lerp(.7, .92, behind), -lerp(.25, .6, behind)) * (1 - smooth(-low.dot(gravity), .3, .7));
+    // Along an arm that hangs, the cloth slants down from it: it gives that way without
+    // stretching. Bent behind the back, the arm would come through it.
+    drop.addScaledVector(low, SLANT * smooth(low.dot(gravity), .5, .95) * lerp(1, smooth(straight, .9, .98), behind)).normalize();
+    // The seam turns with the arm, and so does the cloth next to it round a bent one.
+    body.carry(held[0].id, held[0].p.x, held[0].p.y, held[0].p.z, v, 0);
+    c.set(v[0] - u[0], v[1] - u[1], v[2] - u[2]);
+    square(down, drop, up);
+    const twist = Math.atan2(-c.dot(b.crossVectors(up, down)), -c.dot(down));
     for (let i = 0; i < columns; i++) {
       const at = far[i * across + across / 2], bend = smooth(at, arm.upper - .06, arm.upper + .06);
       a.lerpVectors(up, low, bend).normalize();
       const past = at - arm.upper;
       c.set(l[0], l[1], l[2]).addScaledVector(past < 0 ? up : low, past);
       square(down, drop, a);
+      const early = bent * (1 - smooth(i, 0, 5));
+      if (early) down.applyQuaternion(turn.setFromAxisAngle(a, early * twist));
       // The front half stays in front of an arm held out, and at the inner side of one that hangs.
       b.crossVectors(a, down).multiplyScalar(-arm.sign);
       // The two halves close below the arm, as far as they get away from it.
       const r = lerp(outer - .001, .046, i / (columns - 1)) + .006, quarter = PI / 2 * r, away = Math.sqrt(max(0, 1 - drop.dot(a) ** 2));
       for (let j = 0; j < across; j++) {
-        const w = s.fold(i, j), h = abs(w), t = min(1, h / quarter) * PI / 2, k = 3 * sheet.at(i, j), hang = max(0, h - quarter);
+        const w = s.fold(i, j), h = abs(w), t = min(1, h / quarter) * PI / 2, k = 3 * sheet.at(i, j), hang = max(0, h - quarter) * (1 - early);
         const off = Math.sign(w || 1) * (r * sin(t) * (1 - .8 * smooth(hang * away, 0, .2))), lift = -r * cos(t), on = far[i * across + j] - at;
         P[k] = c.x + on * a.x + off * b.x + lift * down.x + hang * drop.x; P[k + 1] = c.y + on * a.y + off * b.y + lift * down.y + hang * drop.y; P[k + 2] = c.z + on * a.z + off * b.z + lift * down.z + hang * drop.z;
       }
@@ -208,9 +218,15 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       body.carry(id, p.x, p.y, p.z, v, 0);
       for (let e = 0; e < 3; e++) P[3 * k + e] = v[e];
     }
+    // Along a bent arm the cloth keeps close to where it starts, or its weight would draw the
+    // wide meshes of the net off the elbow. Behind the back it slips off sooner.
+    const start = bent && P.slice(), firm = new Float64Array(columns * across);
+    if (bent) for (let k = 0; k < P.length; k += 3) firm[k / 3] = .3 * bent * (1 - smooth(rounds.off(rods, P, k), .07, .11));
     const slip = lerp(.03, .24, smooth(-low.dot(gravity), .2, .9));
     const clear = (P, k, last) => {
       near.clear(P, k, last);
+      const f = firm[k / 3];
+      if (f) for (let e = 0; e < 3; e++) P[k + e] += f * (start[k + e] - P[k + e]);
       // Where it lies on the forearm it stays, unless the hand is raised.
       const i = Math.floor(k / 3 / across), j = k / 3 - i * across, at = far[k / 3] - arm.upper - slip;
       if (at < 0 || min(j, across - j) > 1) return;
@@ -218,6 +234,11 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       if (less > 0) { P[k] += less * low.x; P[k + 1] += less * low.y; P[k + 2] += less * low.z; }
     };
     near.begin(P);
+    if (bent) {
+      // Far enough off the arm that the finer cloth between two points clears it as well.
+      for (let n = 0; n < 4; n++) for (let k = 0; k < P.length; k += 3) if (firm[k / 3]) { near.clear(start, k); near.touch(start, k, k / 3, .014); }
+      near.begin(P);
+    }
     // The two halves stay on their sides of the cloth as it lies now: beside one another
     // where the bag hangs, one on the other where it rests on a thigh.
     const half = across / 2, mid = new Float64Array(3 * columns * (half + 1)), M = (i, j) => 3 * (i * (half + 1) + j);
@@ -232,11 +253,12 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     };
     sheet.settle(gravity, { clear, join, part, before: sides, often: 2, steps: 12, sweeps: 2, fall: .038 });
   }
-  // The net cuts the corner of a bent elbow, and its stitches go round it.
+  // The net cuts the corner of a bent elbow, and its stitches go round it, those of the
+  // simple cloth with more room.
   function touch(P, level) {
     for (const { sheet, near, next } of sides) {
       const { start, at } = next[level];
-      for (let n = 0; n < at.length; n++) if (sheet.free[at[n]]) near.touch(P, 3 * (start + n), at[n]);
+      for (let n = 0; n < at.length; n++) if (sheet.free[at[n]]) near.touch(P, 3 * (start + n), at[n], .012 * level);
     }
   }
   // As the arms hang, or gravity as it would be for them where the pattern holds them out.

@@ -90,6 +90,15 @@ export function bodyRounds(figure, meshes, patch) {
       });
     },
     posed: n => R.subarray(7 * n, 7 * n + 6),
+    // How far a point is from the middle of the nearest of these rods.
+    off(list, P, k) {
+      let least = Infinity;
+      for (const n of list) {
+        const m = 7 * n, x = P[k] - R[m], y = P[k + 1] - R[m + 1], z = P[k + 2] - R[m + 2], t = clamp01((x * R[m + 3] + y * R[m + 4] + z * R[m + 5]) * R[m + 6]);
+        least = min(least, sqrt((x - t * R[m + 3]) ** 2 + (y - t * R[m + 4]) ** 2 + (z - t * R[m + 5]) ** 2));
+      }
+      return least;
+    },
     // Out of the trunk, sideways only, so that nothing is lifted by the slope of a chest.
     trunk(P, k, margin) {
       const x = P[k], y = P[k + 1], z = P[k + 2];
@@ -180,9 +189,9 @@ export function bodyRounds(figure, meshes, patch) {
           for (let c = 0; c < 3; c++) { const d = M[c] - (c ? c > 1 ? z : y : x); P[a + c] += d; P[b + c] += d; }
         },
         // The same for a stitch at `k` of a finer cloth next to the point `i` of the net. It
-        // keeps off the rods that have a fourth number, by that.
-        touch(P, k, i) {
-          for (let n = 0, from = i * list.length; n < many[i]; n++) { const one = list[close[from + n]]; if (one[3] !== undefined) shape.along(one[0], P, k, one[3]); }
+        // keeps off the rods that have a fourth number, by that and `more`.
+        touch(P, k, i, more = 0) {
+          for (let n = 0, from = i * list.length; n < many[i]; n++) { const one = list[close[from + n]]; if (one[3] !== undefined) shape.along(one[0], P, k, one[3] + more); }
         },
         clear(P, k, last) {
           const i = k / 3, x = P[k] - seen[k], y = P[k + 1] - seen[k + 1], z = P[k + 2] - seen[k + 2];
