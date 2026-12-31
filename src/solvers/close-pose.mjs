@@ -239,14 +239,13 @@ function aim(skeleton, side, position, pole, quaternion, weight, grip, support) 
     // twist with the forearm, then finish the wrist turn as the fingers close.
     const target = answer.quaternion.clone().slerp(quaternion, weight);
     const axis = answer.position.clone().sub(answer.elbow).normalize();
-    if (support) {
-      // Let the palm rest more lightly if the cloth turns past a relaxed wrist.
-      const finger = handModel(skeleton, side).palm.along.clone().applyQuaternion(target);
-      const bend = finger.angleTo(axis), limit = 37 * degree;
-      if (bend > limit) {
-        const swing = new Quaternion().setFromUnitVectors(finger, axis);
-        target.premultiply(new Quaternion().slerp(swing, 1 - limit / bend));
-      }
+    // Let the palm rest more lightly if the cloth turns past a relaxed wrist, and
+    // let go of what a wrist can't follow while the arm leaves.
+    const finger = handModel(skeleton, side).palm.along.clone().applyQuaternion(target);
+    const bend = finger.angleTo(axis), limit = (support ? 37 : 85) * degree;
+    if (bend > limit) {
+      const swing = new Quaternion().setFromUnitVectors(finger, axis);
+      target.premultiply(new Quaternion().slerp(swing, 1 - limit / bend));
     }
     const delta = target.clone().multiply(answer.quaternion.clone().invert()), roll = v(delta.x, delta.y, delta.z).dot(axis);
     const twist = new Quaternion(axis.x * roll, axis.y * roll, axis.z * roll, delta.w).normalize();
