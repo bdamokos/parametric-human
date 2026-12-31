@@ -49,7 +49,7 @@ function draw(seconds) {
 }
 ```
 
-Points on the screen run from 0 to 1, from the left and from the top. The tip of the index finger rests on the glass in a tap and stays on it for the whole swipe. A row of cards on the screen follows the finger and coasts after it. `touch.key` names the key beneath the finger. The person looks at the next point, leans in as far as the reach asks for and rests the other hand.
+Points on the screen run from 0 to 1, from the left and from the top. The tip of the index finger rests on the glass in a tap and stays on it for the whole swipe. A row of cards on the screen follows the finger and coasts after it. `touch.key` names the key beneath the finger. The person looks at the next point, leans in as far as the reach asks for and rests the other hand. The finger points up, level or down as the height of the person asks for. A hand that hangs lower than a screen that lies back comes up beside it and takes a little longer.
 
 | Option of `createTerminalProps` | Values |
 | --- | --- |

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { fitPerson } from 'parametric-human/population/bodies';
 import { createTerminalProps } from 'parametric-human/props/terminal';
 import { createScreenTouch } from 'parametric-human/solvers/terminal';
 import { posing, smooth, touching } from './support/continuity.mjs';
@@ -77,4 +78,27 @@ for (const family of ['female', 'male']) test(family + ' taps and swipes on tick
   assert.throws(() => createScreenTouch(human, { props, forward: 1.3 }), /out of the reach/);
   assert.throws(() => createScreenTouch(human, { props, gestures: [{ type: 'tap', at: [.5, 1.2] }] }), /on the screen/);
   props.dispose();
+});
+
+// Keys that are too low for the tall, and hands of the short that come up through the edge of a screen that lies back.
+for (const [family, stature, kind, tilt, hand] of [['female', 1.5, 'ticket', 60, 'left'], ['male', 1.98, 'ticket', 0, 'right']]) test(`somebody of ${stature} m works a machine of the usual height`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const base = await loadHuman(join(folder, family + '_base.glb')), { recipe } = fitPerson(base, { sex: family, dimensions: { stature, bmi: 23 } });
+  const human = assembleHuman(base, { ...recipe, wardrobe: clothes[family] }), helpers = createHelperDriver(human);
+  t.after(() => human.dispose());
+  const props = createTerminalProps({ kind, tilt }), motion = createScreenTouch(human, { props, hand }), wrist = human.bones['hand_' + hand[0]];
+  t.after(() => motion.dispose());
+  for (const { type, down, up } of motion.gestures) for (const u of [0, .5, 1]) {
+    const { contact, gap } = motion.sample(down + u * (up - down));
+    assert.ok(contact, `the ${type} misses the glass by ${(1e3 * gap).toFixed(1)} mm`);
+  }
+  for (let i = 0, was; i * .05 < motion.duration; i++) {
+    const time = i * .05;
+    const { arm } = motion.sample(time);
+    helpers();
+    human.root.updateMatrixWorld(true);
+    const { deepest, where } = i % 2 ? { deepest: 0 } : buried(human.lod[0].filter(mesh => mesh.visible && mesh.isSkinnedMesh), props.solids), now = at(wrist), speed = was ? now.distanceTo(was) / .05 : 0;
+    assert.ok(deepest < .006, `${where}, ${(1e3 * deepest).toFixed(0)} mm deep at ${time.toFixed(2)}`);
+    assert.ok(speed < 4 && !(arm?.elbowFlex > 2.4), `the hand moves at ${speed.toFixed(1)} m/s with the elbow bent by ${arm?.elbowFlex.toFixed(2)} at ${time.toFixed(2)}`);
+    was = now;
+  }
 });

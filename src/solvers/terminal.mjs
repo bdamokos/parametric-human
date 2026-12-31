@@ -1,7 +1,7 @@
 // Taps and swipes of a fingertip on a touchscreen, standing or from a
 // wheelchair. The path belongs to the fingertip. The wrist, the elbow and the
 // lean of the back follow from it.
-import { MathUtils, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 import { readAid } from '../shared/aids.mjs';
 import { isAdult } from '../shared/grown.mjs';
@@ -19,14 +19,29 @@ const X = v(1, 0, 0), Y = v(0, 1, 0), NONE = v(0, 0, 0);
 const OPTIONS = ['props', 'hand', 'yaw', 'origin', 'forward', 'lateral', 'gestures', 'start', 'gaze'];
 // The skin rests this close to the glass, in metres, and may miss it by OFF.
 const GAP = .0001, OFF = .0004;
-// Seconds: a tap on the glass, the first reach and the way back.
-const TAP = .12, REACH = .95, BACK = .9;
+// What a finger that points down costs, and how far a hand passes over the edge of the housing.
+const STEEP = 2, OVER = .14, FRAME = .022;
+// The least distance of the wrist from the shoulder in arm lengths.
+const NEAR = .5, soft = (x, round) => (x + Math.hypot(x, round)) / 2;
+// Seconds that a tap stays on the glass.
+const TAP = .12;
 // How far the back leans to the screen, in degrees. The least that reaches is taken.
 const LEANS = [2, 5, 9, 13, 17, 22, 27];
 const USUAL = {
   ticket: [{ type: 'swipe', from: [.78, .32], to: [.26, .32] }, { type: 'tap', at: [.73, .57] }, { type: 'tap', at: [.68, .91] }],
   cash: [{ type: 'swipe', from: [.76, .48], to: [.3, .48] }, { type: 'tap', at: [.5, .48] }, { type: 'tap', at: [.77, .85] }],
 };
+
+// The time at which ease() has come this far.
+function unease(share) {
+  let low = 0, high = 1;
+  for (let i = 0; i < 30; i++) {
+    const middle = (low + high) / 2;
+    if (ease(middle) < share) low = middle;
+    else high = middle;
+  }
+  return high;
+}
 
 function spot(value, name) {
   if (!Array.isArray(value) || value.length !== 2 || !value.every(Number.isFinite)) throw TypeError(`Expected ${name} as [from the left, from the top]`);
@@ -48,8 +63,9 @@ function readGestures(list) {
 
 // The index finger meets the glass with its pad, the others are folded away. The
 // finger points up along the glass and into it. In a frame with +Z into the glass.
-const presentations = side => [.62, .85, .42, 1.15, 1.5].flatMap(up => [-.12, -.45, .25, -.8].flatMap(across => [0, -.38, .36, -.8].map(palm =>
-  ({ dir: v(side * across, up, 1), palm: v(-side, palm, .1) }))));
+// A key far below the shoulder is met with the finger level or pointing down.
+const presentations = side => [.62, .85, .42, 1.15, 1.5, .15, -.15, -.45].flatMap(up => [-.12, -.45, .25, -.8].flatMap(across => [0, -.38, .36, -.8].map(palm =>
+  ({ dir: v(side * across, up, 1), palm: v(-side, palm, .1), steep: Math.max(0, .42 - up) }))));
 const strain = ({ wristFlex, wristDeviation, pronation }) => .3 * (wristFlex / 1.1) ** 2 + .5 * (wristDeviation / .4) ** 2 + .25 * (pronation / 1.2) ** 4;
 
 /**
@@ -89,9 +105,13 @@ export function createScreenTouch(human, options = {}) {
   const across = X.clone().applyQuaternion(plane), up = Y.clone().applyQuaternion(plane);
   const place = ([a, b]) => centre.clone().addScaledVector(across, (.5 - a) * props.width).addScaledVector(up, (.5 - b) * props.tall);
 
+  // A hand that hangs lower than the glass goes round its edge, which takes longer.
+  human.setPose(stance);
+  human.root.updateMatrixWorld(true);
+  const lower = height => ease(.5 - height / .2), detour = .4 * lower(at(wrist).sub(centre).dot(normal)), reaching = .95 + detour, returning = .9 + detour;
   // The clock. A finger takes longer to a place further away (Fitts 1954).
   const touches = [];
-  let clock = start + REACH, last = null;
+  let clock = start + reaching, last = null;
   for (const [index, { type, from, to, seconds }] of gestures.entries()) {
     const a = place(from), b = place(to), away = last ? a.distanceTo(last) : 0;
     if (last) clock += .2 + .13 * Math.log2(away / .02 + 1);
@@ -99,7 +119,7 @@ export function createScreenTouch(human, options = {}) {
     touches.push({ index, type, a, b, down: clock, up: clock += long, hop: .016 + .13 * away });
     last = b;
   }
-  const done = clock, duration = done + BACK, first = touches[0];
+  const done = clock, duration = done + returning, first = touches[0];
 
   function bend(lean, eyes, look) {
     human.setPose({ ...stance, joints: { ...joints, spine: { ...joints.spine, lean: (joints.spine?.lean ?? 0) + lean, twist: -k * .55 * lean, side: 0 } },
@@ -115,10 +135,10 @@ export function createScreenTouch(human, options = {}) {
   // The hand is stiff while it pokes: where its skin is, seen from the wrist.
   const unturn = turned(wrist).invert(), from = at(wrist).negate().applyQuaternion(unturn);
   const tipShape = transformPoints(skin.tip(), unturn, from), handShape = transformPoints(skin.hand(), unturn, from);
-  const ways = presentations(k).map(({ dir, palm }) => {
+  const ways = presentations(k).map(({ dir, palm, steep }) => {
     const along = dir.normalize(), quaternion = plane.clone().multiply(handFrame(model, along, palm.projectOnPlane(along).normalize()));
     const pad = support(transformPoints(tipShape, quaternion, NONE), into, null), hand = support(transformPoints(handShape, quaternion, NONE), into, null);
-    return { quaternion, pad: pad.point, inTheWay: Math.max(0, hand.depth - pad.depth) };
+    return { quaternion, steep, pad: pad.point, inTheWay: Math.max(0, hand.depth - pad.depth) };
   }).filter(way => way.inTheWay < .0002);
   if (!ways.length) throw RangeError('These fingers cannot touch the glass without another one in the way');
 
@@ -147,7 +167,7 @@ export function createScreenTouch(human, options = {}) {
     }
     return list.filter(way => places.every((_, j) => way.at[j])).sort((a, b) => a.cost - b.cost);
   }
-  const fresh = way => ({ ...way, cost: 0, off: 0, short: undefined, at: [] });
+  const fresh = way => ({ ...way, cost: STEEP * way.steep, off: 0, short: undefined, at: [] });
   const tried = leaning(spots.map(({ p }) => p), leaning([central], ways.map(fresh), 12).slice(0, 12).map(fresh), 12);
   const best = tried.reduce((a, b) => b.cost < a.cost ? b : a);
   if (best.off > OFF) {
@@ -155,6 +175,12 @@ export function createScreenTouch(human, options = {}) {
     throw RangeError(`gestures[${touch.index}] is out of the reach of the ${hand} hand. Change height, forward or lateral`);
   }
   spots.forEach((spot, i) => Object.assign(spot, best.at[i]));
+  // The forearm along +Y with the plane of the bent elbow across it.
+  const elbowBone = bones['lowerarm_' + side];
+  function forearm() {
+    const joint = at(elbowBone), along = at(wrist).sub(joint).normalize(), across = joint.sub(at(shoulder)).cross(along).normalize();
+    return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across, along, across.clone().cross(along)));
+  }
   // The pad of the finger, fixed to its last bone.
   const padAt = (() => {
     model.apply(poking);
@@ -204,33 +230,52 @@ export function createScreenTouch(human, options = {}) {
     if (disposed || props.disposed) throw Error('Touchscreen has been disposed');
     if (human.disposed) throw Error('The adult figure has been disposed');
     if (!Number.isFinite(seconds)) throw TypeError('Expected finite touchscreen sample time');
-    const time = clamp(seconds, 0, duration), share = ease((time - start) / REACH) * (1 - ease((time - done) / BACK));
+    const time = clamp(seconds, 0, duration), share = ease((time - start) / reaching) * (1 - ease((time - done) / returning));
     const { lean, elbow } = carried(time), { p, off, touch } = path(time);
     bend(lean * share, .15 + .85 * ease((time - start + .3) / .4) * (1 - ease((time - done) / .5)), look(time));
     let solved = null;
     if (share > 0) {
-      const limb = [...chain, ...fingers], before = limb.map(b => b.quaternion.clone()), hanging = at(wrist), turn = turned(wrist).slerp(best.quaternion, share);
-      const elbowPole = at(bones['lowerarm_' + side]).lerp(elbow.applyQuaternion(facing).add(at(shoulder)), share);
+      const limb = [...chain, ...fingers], before = limb.map(b => b.quaternion.clone());
       const digits = rest.map((angle, i) => lerp(angle, poking[i], ease(share / .8)));
       model.apply(digits);
       human.root.updateMatrixWorld(true);
-      const down = fingertip.localToWorld(padAt.clone());
-      // The hand comes up in front of the glass, never through its lower edge.
-      const goal = p.clone().addScaledVector(normal, GAP + off), away = down.clone().sub(goal), above = away.dot(normal);
-      // Over a flat screen it comes up beside the machine first, and in over the glass after that.
-      const flat = ease(.5 - above / .2), late = lerp(share, ease((share - .3) / .7), flat);
-      const height = above * (1 - share) + flat * (.12 - above) * ease(share / .5) * (1 - ease((share - .5) / .5)) + .12 * Math.sin(Math.PI * share) ** 2 * (1 - share);
-      goal.addScaledVector(away.addScaledVector(normal, -above), 1 - late).addScaledVector(normal, height);
-      const position = hanging.clone().add(goal).sub(down);
-      for (let i = 0; i < 4; i++) {
-        solved = solveHandChain(skeleton, hand, { position, quaternion: turn, elbowPole, elbowFixed: true }, { spine: false });
+      const reach = (position, quaternion, elbowPole) => {
+        solved = solveHandChain(skeleton, hand, { position, quaternion, elbowPole, elbowFixed: true }, { spine: false });
         model.apply(digits);
         human.root.updateMatrixWorld(true);
-        const miss = goal.clone().sub(fingertip.localToWorld(padAt.clone()));
-        // The deepest skin decides about the glass, not one point of the pad.
-        if (share === 1) miss.addScaledVector(into, goal.dot(into) - miss.dot(into) - support(skin.tip(), into, null).depth);
-        if (miss.lengthSq() < 1e-10) break;
-        if (i < 3) position.add(miss);
+      };
+      const pole = at(elbowBone).lerp(elbow.applyQuaternion(facing).add(at(shoulder)), share), goal = p.clone().addScaledVector(normal, GAP + off);
+      if (share < 1) {
+        // The way there and back belongs to the wrist. How the hand sits on the
+        // forearm goes from how it hangs to how it is on the glass, so the wrist
+        // is never asked for a turn that it cannot make.
+        const hangs = at(wrist), turn = turned(wrist), loose = forearm().invert().multiply(turn), there = goalOf(best, p).addScaledVector(normal, off);
+        reach(there, best.quaternion, pole);
+        const placed = forearm().invert().multiply(best.quaternion);
+        // It comes up in front of the glass. A hand that hangs lower than a screen
+        // that lies back comes up before its lower edge first, beside the machine,
+        // and turns in over the glass once it is above that edge.
+        const away = hangs.sub(there), above = away.dot(normal), below = lower(above), ends = there.clone().sub(centre).dot(up), starts = ends + away.dot(up);
+        const crossing = ends > starts ? unease(clamp((-props.tall / 2 - FRAME - .03 - starts) / (ends - starts), 0, 1)) : 0, wait = below * clamp((.5 - crossing) / (1 - crossing), 0, .5);
+        const late = ease((share - wait) / (1 - wait)), arc = above * (1 - share) + .12 * Math.sin(Math.PI * share) ** 2 * (1 - share);
+        const over = lerp(above, OVER, ease(share / .5)) * (1 - ease((share - .5) / .5));
+        const position = there.addScaledVector(up, away.dot(up) * (1 - lerp(share, late, below))).addScaledVector(across, away.dot(across) * (1 - lerp(share, ease((share - .4) / .6), below))).addScaledVector(normal, lerp(arc, over, below));
+        // Nobody folds the elbow all the way for this: the hand passes well in front of the shoulder.
+        const ahead = v(0, 0, 1).applyQuaternion(facing), apart = position.clone().sub(at(shoulder)), front = apart.dot(ahead), least = Math.sqrt(soft((NEAR * length * size) ** 2 - apart.lengthSq() + front ** 2, .02));
+        position.addScaledVector(ahead, ease(share / .35) * (1 - ease((share - .65) / .35)) * soft(least - front, .05));
+        reach(position, turn.slerp(best.quaternion, share), pole);
+        reach(position, forearm().multiply(loose.slerp(placed, lerp(share, ease(share / .85), below))), pole);
+      } else {
+        // The finger and the hand are one rigid thing, which tells where the wrist goes.
+        const position = goal.clone().sub(fingertip.localToWorld(padAt.clone()).sub(at(wrist)).applyQuaternion(best.quaternion.clone().multiply(turned(wrist).invert())));
+        for (let i = 0; i < 4; i++) {
+          reach(position, best.quaternion, pole);
+          const miss = goal.clone().sub(fingertip.localToWorld(padAt.clone()));
+          // The deepest skin decides about the glass, not one point of the pad.
+          miss.addScaledVector(into, goal.dot(into) - miss.dot(into) - support(skin.tip(), into, null).depth);
+          if (miss.lengthSq() < 1e-10) break;
+          if (i < 3) position.add(miss);
+        }
       }
       const settle = ease(share / .3);
       if (settle < 1) limb.forEach((b, i) => b.quaternion.copy(before[i].slerp(b.quaternion, settle)));
