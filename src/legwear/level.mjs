@@ -1,9 +1,12 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { posedWriter } from '../garment.mjs';
+import { layer } from './lay.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 // How far past the band the knit gives way, in metres.
 const GIVE = .055;
+// How far over its old place the moved knit lies, in metres.
+const ROOM = .0002;
 
 /** An elastic edge is a tight ring. The skin below it slides up on one side and down on the other as the knee closes
  * and the calf spreads. Keep the band level across its bone, on the skin as it lies there. Each ring has its bone, the
@@ -16,18 +19,41 @@ export function levelBand(mesh, rings, relief) {
     for (let i = 0; i < position.count; i++) {
       const depth = -a.fromBufferAttribute(position, i).sub(middle).dot(axis);
       if ((position.getX(i) >= 0) !== (suffix === 'l') || depth > reach) continue;
-      const point = { i, depth, share: 1 - smoothstep(depth, band, reach), before: new Vector3(), at: new Vector3(), out: new Vector3() };
-      points.push(point);
-      near.set(i, point);
+      const point = { i, depth, share: 1 - smoothstep(depth, band, reach), before: new Vector3(), at: new Vector3(), to: new Vector3(), out: new Vector3() };
+      near.set(i, points.push(point) - 1);
     }
     const triangles = [];
     for (let k = 0; k < faces.length; k += 3) {
       const face = [near.get(faces[k]), near.get(faces[k + 1]), near.get(faces[k + 2])];
-      if (face.every(Boolean)) triangles.push(face);
+      if (face.every(n => n !== undefined)) triangles.push(face);
     }
     const at = name => skeleton.bones.findIndex(b => b.name === name + suffix);
-    return { points, triangles, rim: points.filter(({ depth }) => depth < .0007), middle, axis, joint: at(bone), knee: [at('thigh_'), at('calf_')] };
+    const laid = layer(points, triangles.flat(), points.flatMap(({ i }) => [position.getX(i), position.getY(i), position.getZ(i)]));
+    return { points, laid, triangles: triangles.map(face => face.map(n => points[n])), rim: points.filter(({ depth }) => depth < .0007), last: [], middle, axis, joint: at(bone), knee: [at('thigh_'), at('calf_')] };
   }).filter(({ rim }) => rim.length > 5);
+  // Where every stitch of a band goes, from where it lies. The band is `up` across its bone, about `centre`.
+  function slide({ points, laid, triangles, rim }, share, scale) {
+    for (const { out } of points) out.setScalar(0);
+    for (const [p, q, r] of triangles) {
+      a.subVectors(q.at, p.at).cross(b.subVectors(r.at, p.at));
+      p.out.add(a);
+      q.out.add(a);
+      r.out.add(a);
+    }
+    const height = p => a.subVectors(p, centre).dot(up), level = rim.reduce((sum, { at }) => sum + height(at), 0) / rim.length;
+    let most = 0;
+    for (const point of points) {
+      const { depth, share: here, at, to, out } = point, by = point.by = share * here * (level - scale * depth - height(at));
+      most = Math.max(most, Math.abs(by) / scale);
+      out.normalize();
+      // Along the skin, which gets wider or narrower on the way.
+      const slope = out.dot(up), rise = 1 - slope * slope, step = by / Math.max(.6, rise);
+      to.copy(at).addScaledVector(a.copy(up).addScaledVector(out, -slope), step).addScaledVector(up, by - step * rise);
+    }
+    laid.settle(scale);
+    if (relief) for (const { depth, by, to, out } of points) to.addScaledVector(out, scale * Math.max(0, relief(by / scale - depth) - relief(-depth)));
+    laid.cover(scale, ROOM * Math.min(1, most / .002));
+  }
   return {
     reset() {
       const any = moved.length > 0;
@@ -37,7 +63,8 @@ export function levelBand(mesh, rings, relief) {
     },
     apply() {
       let write;
-      for (const { points, triangles, rim, middle, axis, joint, knee: [thigh, calf] } of patches) {
+      for (const patch of patches) {
+        const { points, middle, axis, joint, knee: [thigh, calf], last } = patch;
         const turn = i => carry.multiplyMatrices(skeleton.bones[i].matrixWorld, skeleton.boneInverses[i]).elements;
         up.fromArray(turn(thigh), 4).normalize();
         const bend = Math.acos(clamp(up.dot(centre.fromArray(turn(calf), 4).normalize()), -1, 1)), share = smoothstep(bend, .15, .6);
@@ -46,29 +73,22 @@ export function levelBand(mesh, rings, relief) {
         turn(joint);
         up.copy(axis).transformDirection(carry);
         centre.copy(middle).applyMatrix4(carry);
-        for (const { i, at, out } of points) {
+        // A pose lays the knit several times over the same leg.
+        const now = [share, scale, ...centre, ...up];
+        let same = now.every((v, k) => v === last[k]);
+        last.splice(0, last.length, ...now);
+        for (const { i, at } of points) {
+          a.copy(at);
           mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld);
-          out.setScalar(0);
+          same &&= a.equals(at);
         }
-        for (const [p, q, r] of triangles) {
-          a.subVectors(q.at, p.at).cross(b.subVectors(r.at, p.at));
-          p.out.add(a);
-          q.out.add(a);
-          r.out.add(a);
-        }
-        const height = p => a.subVectors(p, centre).dot(up), level = rim.reduce((sum, { at }) => sum + height(at), 0) / rim.length;
+        if (!same) slide(patch, share, scale);
         write ??= posedWriter(mesh);
         into.copy(mesh.matrixWorld).invert();
-        for (const { i, depth, share: here, before, at, out } of points) {
-          const by = share * here * (level - scale * depth - height(at));
+        for (const { i, before, to } of points) {
           before.fromBufferAttribute(position, i);
           moved.push({ i, before });
-          out.normalize();
-          // Along the skin, which gets wider or narrower on the way.
-          const slope = out.dot(up), rise = 1 - slope * slope, step = by / Math.max(.6, rise);
-          at.addScaledVector(a.copy(up).addScaledVector(out, -slope), step).addScaledVector(up, by - step * rise);
-          if (relief) at.addScaledVector(out, scale * Math.max(0, relief(by / scale - depth) - relief(-depth)));
-          write(i, at.applyMatrix4(into), .025);
+          write(i, a.copy(to).applyMatrix4(into), .025);
         }
       }
       return moved.length > 0;
