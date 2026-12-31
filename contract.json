@@ -2109,6 +2109,18 @@
     "./props/kiosk": [
       "createKioskProps"
     ],
+    "./solvers/gate": [
+      "createGateTap"
+    ],
+    "./props/gate": [
+      "createGateProps"
+    ],
+    "./solvers/terminal": [
+      "createScreenTouch"
+    ],
+    "./props/terminal": [
+      "createTerminalProps"
+    ],
     "./props/vehicle": [
       "CAR",
       "E_SCOOTER",

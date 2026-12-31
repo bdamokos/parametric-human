@@ -238,7 +238,7 @@ export function createGateTap(human, options = {}) {
     return { time, phase: time <= span.start || time >= span.end ? 'walk' : time < touch ? 'approach' : time <= leave ? 'contact' : 'withdraw',
       contact, unreachable: time >= touch && time <= leave && !contact, gap, point, reader: reader.clone(), normal: normal.clone(), open, active, hand: solved, walking: pose.walking };
   }
-  return { sample, duration, hand, device, gate: props.root, props: [props.root],
+  return { sample, duration, hand, device, gate: props.root, props: [props.root], walk: through,
     events: { reach: span.start, touch, leave, swing: span.end, open: opens + SWING, pass: clear },
     dispose() {
       if (disposed) return;
