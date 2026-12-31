@@ -24,7 +24,7 @@ const GATHER = .16; // How much further than the targets rounded lips draw in, a
 const HOLE = 1.2;   // How much further in mm the lips part for an open o, in bodies made for it.
 const FLAT = 4;     // How far in mm they part for oo and w.
 const WIDTH = .74;  // The share of the line between the drawn-in corners that they open for an open o, with ends that taper off.
-const EASE = .38;   // The share of the pucker they leave out. With all of it the corners come in much further than people's.
+const SPARE = [.1, .8, 1]; // What the lips leave out of the pucker sideways, at the corners backwards, and upwards. With all of it the corners lie further back and the upper lip lower than people's.
 const FIRMER = 1.1; // How much harder in mm they press on each other beside it.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
@@ -138,6 +138,12 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps, rounded
     flesh[v] = room === room ? smooth(3, 8, chart.d[v]) * smooth(30, 22, chart.d[v]) * min(FLESH, maps.spaced ? max(1.2, room) : room) : 0;
   }
   yield;
+  // Lips that round come forward in the middle and keep their height. The jaw alone moves the chin.
+  const spare = rounded && deltas.get('expr_lip_pucker')?.map((move, i) => {
+    const v = (i / 3) | 0, off = chart.d[v], [side, corner, rise] = SPARE;
+    return move * smooth(58, 40, off) * [side, max(smooth(7, 20, off), corner * smooth(.4, .95, abs(chart.across[v]))), rise][i % 3];
+  });
+  yield;
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
   for (let i = 0; i < distance.length; i++) {
@@ -147,7 +153,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps, rounded
   mesh.geometry.setAttribute(ATTRIBUTES.lips, new BufferAttribute(distance, 1));
   const slack = yield* measureSlack(chart, rest, deltas, wall);
   const level = {
-    mesh, chart, rounded, rest, deltas, swing, place, top, flesh, n, base: position.array.slice(),
+    mesh, chart, rounded, spare, rest, deltas, swing, place, top, flesh, n, base: position.array.slice(),
     points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack, smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
@@ -237,8 +243,9 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const { profile, chart, points, shift, swing, place, top, flesh, slack, n } = level, { d } = chart;
   const e = jaw.elements, { open, x: across, height } = level;
   const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
-  const pucker = weights.expr_lip_pucker ?? 0, eased = level.rounded ? EASE * pucker : 0;
-  pointsOf(level, { ...weights, [SEAL]: 0, expr_lip_pucker: pucker - eased });
+  const pucker = weights.expr_lip_pucker ?? 0, spare = pucker && level.spare;
+  pointsOf(level, { ...weights, [SEAL]: 0 });
+  if (spare) for (let i = 0; i < points.length; i++) points[i] -= pucker * spare[i];
   if (slide) for (let v = 0; v < n; v++) points[3 * v] += slide * swing[v];
   // A smile bares the teeth and holds the corners while the jaw drops.
   // A child's lower lip has to clear the tips of the upper teeth on a shorter way.
@@ -360,7 +367,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
     // While the lower lip slides under the teeth, the gap in front of them jumps. The upper lip waits for it.
-    if (rounded && tuck) close[j] = min(close[j], 1 + 8 * smooth(.6, .4, tuck) + .5 * smooth(.3, .6, beside(j)));
+    if (rounded && tuck) close[j] = min(close[j], 1 + 8 * smooth(.4, .2, tuck) + .5 * smooth(.3, .6, beside(j)));
   }
   // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
@@ -416,8 +423,10 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   if (hole) {
     const high = side => close.map((_, j) => profile[slot(side, j, SEAM) + 2]), [upper, lower] = [high(0), high(1)];
     const ends = .25 * (upper[0] + lower[0] + upper[COLUMNS - 1] + lower[COLUMNS - 1]), most = max(half + 1, abs(profile[slot(0, 0, SEAM)] - centre));
-    // The corners of the mouth lie hardly lower than the middle of the opening.
-    const free = upper[middle] - UPPER_SHARE * parted + .6 * (tall - parted) - .5 * tall, level = free - max(-3, min(3, .5 * (free - ends)));
+    // The corners of the mouth lie hardly lower than the middle of the opening. A small one hangs
+    // from the upper lip, which stays where it is.
+    const free = upper[middle] - UPPER_SHARE * parted + .6 * (tall - parted) - .5 * tall, wide = free - max(-3, min(3, .5 * (free - ends)));
+    const level = wide + (upper[middle] - .3 - above * tall - wide) * smooth(7, 4.2, tall);
     for (let j = 0; j < COLUMNS; j++) {
       const left = tall * oval(j), line = level + (ends - level) * smooth(.8 * half, most, abs(profile[slot(0, j, SEAM)] - centre));
       // Where the skin of the two lips touches, their edges are this far apart. Round the opening they
@@ -477,10 +486,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     }
   }
   if (slide) for (let v = 0; v < n; v++) shift[3 * v] += slide * swing[v];
-  if (eased) {
-    const delta = level.deltas.get('expr_lip_pucker');
-    for (let v = 0; v < n; v++) for (let i = 3 * v, w = eased * smooth(58, 40, d[v]); i < 3 * v + 3; i++) shift[i] -= w * delta[i];
-  }
+  if (spare) for (let i = 0; i < 3 * n; i++) shift[i] -= pucker * spare[i];
   for (let j = 0; j < COLUMNS; j++) {
     const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
     across[j] = .5 * (profile[p] + profile[q]);
