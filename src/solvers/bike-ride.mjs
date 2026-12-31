@@ -72,7 +72,7 @@ export function planBikeRide(options) {
   });
   const falling = t => bends.reduce((sum, { time, seconds, into, fall }) => sum + fall * (ease((t - time) / into) - ease((t - time - seconds) / into)), 0);
   const pushing = t => bends.reduce((sum, { time, seconds, into, fall }) => sum + fall / into ** 2 * (bow((t - time) / into) - bow((t - time - seconds) / into)), 0);
-  const busy = (from, to, what) => { for (const { brake, go } of plan.rest) if (from < go + speed / PULL + .5 && to > brake) throw RangeError(`${what} cannot fall into a stop or the way out of one`); };
+  const busy = (from, to, what) => { for (const { brake, go } of plan.rest) if (from < go + speed / PULL + .5 && to > brake) throw RangeError(`${what} cannot fall into a stop or the way out of one. Possible: ` + [brake > 0 && `an end by ${brake.toFixed(1)} s`, go < Infinity && `a start after ${(go + speed / PULL + .5).toFixed(1)} s`].filter(Boolean).join(' or ')); };
   for (const { time, seconds, into } of bends) busy(time, time + seconds + into, 'A bend');
   for (const { time, seconds = 4 } of standing) { expectNumbers({ time, seconds }, 'riding out of the saddle'); if (!(seconds >= 1)) throw RangeError('Expected at least 1 s out of the saddle'); busy(time, time + seconds + STAND.down, 'Riding out of the saddle'); }
   plan.up = t => standing.reduce((sum, { time, seconds = 4 }) => sum + ramp(t, time, time + STAND.up) * (1 - ramp(t, time + seconds, time + seconds + STAND.down)), 0);
