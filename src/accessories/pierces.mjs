@@ -240,7 +240,7 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
             const loop = one ? ringFrom(first.at, way, lead, d / 2) : ringThrough(first.at, second.at, towards, d / 2);
             return Object.assign(loop, { balls: ringBalls(wanted, loop) });
           } });
-          path = ringPath({ field, ring: loop, thick: gauge, first, second: across && !ring.sink && !ring.shared ? null : { ...second, open: true, thin: !!ring.sink }, hidden: at.edge, dark: ring.dark });
+          path = ringPath({ field, ring: loop, thick: gauge, first, second: across && !ring.sink && !ring.shared ? null : { ...second, open: true, thin: !!ring.sink, shared: ring.shared }, hidden: at.edge, dark: ring.dark });
         }
         handle.rings.push({ path: path.points.map(p => p.toArray()), pivot: loop.pivot.toArray(), centre: loop.centre.toArray(), across: loop.across.toArray(), length: loop.pivot.distanceTo(loop.centre), radius: loop.radius, wire: gauge });
       }

@@ -107,8 +107,11 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
     }
     return { points: line.slice(ends[0], ends[1] + 1), holes };
   }
-  const O = first.at, into = inwards(field, O, first.normal, O.clone().sub(onRing(ring, ring.from - .9 * thick / ring.radius)).normalize());
-  line.push(...dive(O, into, second?.open && !second.thin ? 2 : depthAt(field, O, into)).reverse());
+  // Between the nostrils both ends stop in the middle of the wall, where they stay in the
+  // flesh when a smile pulls it aside.
+  const wall = second?.shared && first.at.distanceTo(second.at) / 2, across = wall && second.at.clone().sub(first.at).normalize();
+  const O = first.at, into = across || inwards(field, O, first.normal, O.clone().sub(onRing(ring, ring.from - .9 * thick / ring.radius)).normalize());
+  line.push(...dive(O, into, wall || (second?.open && !second.thin ? 2 : depthAt(field, O, into))).reverse());
   holes.push({ at: O, out: first.normal, face: first.face, dark: false, sign: 1 });
   const stop = second?.open ? second.at : null;
   let entry = null;
@@ -135,8 +138,8 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
       if (ahead.face && ahead.at.distanceTo(entry.at) < 2 * thick) Object.assign(entry, { at: ahead.at, out: ahead.out, face: ahead.face });
     }
     while (line.length > 8 && line.at(-1).distanceTo(entry.at) < .7 * thick) line.pop();
-    const back = inwards(field, entry.at, entry.out, last.clone().sub(line.at(-3)).normalize());
-    line.push(...dive(entry.at, back, stop && !second.thin ? 2 : depthAt(field, entry.at, back)));
+    const back = across ? across.clone().negate() : inwards(field, entry.at, entry.out, last.clone().sub(line.at(-3)).normalize());
+    line.push(...dive(entry.at, back, wall || (stop && !second.thin ? 2 : depthAt(field, entry.at, back))));
     holes.push({ ...entry, sign: -1 });
   }
   return { points: rounded(line, holes, thick), holes };
