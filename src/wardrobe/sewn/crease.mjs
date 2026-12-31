@@ -14,14 +14,14 @@ const wide = 5 * DEG2RAD, most = 85 * DEG2RAD, pitch = .008, near = 4;
 const sunk = .005, turned = .012, least = .002;
 const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-// `held` tells how much of a stitch belongs to the front. `blended` gives the joints
+// `sides` are the two legs, and `sleeve` tells the stitches of an arm. `blended` gives the joints
 // of a stitch, and `shift` takes a way in the pose back into the cloth as it was cut.
-export function creased({ mesh, rest, cloth }, bones, { top, middle, held, blended, shift }) {
+export function creased({ mesh, rest, cloth }, bones, { top, middle, sides, sleeve, blended, shift }) {
   const cols = 2 * Math.round(most / wide) + 1, ids = [], strips = [], shares = [];
   const turnOf = i => Math.atan2(rest[3 * i], rest[3 * i + 2] - middle);
   let low = top;
   for (let i = 0; i < rest.length / 3; i++) {
-    const y = rest[3 * i + 1], share = y < top ? held(i) * (1 - smoothstep(Math.abs(turnOf(i)), .8 * most, most)) : 0;
+    const y = rest[3 * i + 1], share = y < top && !sleeve(i) ? smoothstep(rest[3 * i + 2] - middle, 0, .04) * (1 - smoothstep(Math.abs(turnOf(i)), .8 * most, most)) : 0;
     if (!share) continue;
     ids.push(i);
     strips.push(turnOf(i));
@@ -71,11 +71,22 @@ export function creased({ mesh, rest, cloth }, bones, { top, middle, held, blend
       for (let c = 0; c < cols; c++) list[c] = .25 * old[Math.max(0, c - 1)] + .5 * old[c] + .25 * old[Math.min(cols - 1, c + 1)];
     }
   }
+  // Which way the thighs run, and straight up from them in the frame of the pelvis.
+  const { pelvis } = sides[0], ahead = [0, 0, 0], up = [0, 0, 0];
+  function unit(list) { const long = Math.hypot(...list) || 1; list.forEach((v, a) => { list[a] = v / long; }); }
+  function turn() {
+    ahead.forEach((_, a) => { ahead[a] = sides.reduce((sum, { thigh, down: [x, y, z] }) => sum + bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z, 0); });
+    unit(ahead);
+    const rise = ahead.reduce((sum, v, a) => sum + v * bones[pelvis + 3 + a], 0);
+    ahead.forEach((v, a) => { up[a] = bones[pelvis + 3 + a] - rise * v; });
+    unit(up);
+  }
   return {
     // The cloth as the joints and the folds of the trunk leave it.
     before() { read(hung, spots[0]); },
-    // Once it lies on the lap. `ahead` runs along the thighs and `up` away from them.
-    after(much, ahead, up) {
+    // Once it lies on the lap.
+    after(much) {
+      turn();
       read(laid, spots[1]);
       aims.set(laid);
       for (let c = 0; c < cols; c++) {
