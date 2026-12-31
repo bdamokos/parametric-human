@@ -188,6 +188,9 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   });
   for (const object of remove) object.removeFromParent();
   claim([root, ...lod.flat()]);
+  // The skin as all people of this base have it, before any of them gets a body of their own.
+  const { attributes: first, userData: { fullPosition } = {} } = lod[0].find(object => object.material.name === asset.materials.skin)?.geometry ?? {};
+  const untouched = first && { position: fullPosition ?? first.position, normal: first.normal };
   yield;
   const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
@@ -369,7 +372,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         installed.push(yield* run(figure, facts, states.get(id)));
         yield;
       }
-      // The resting base decides where the skin is divided, so that every
+      // The untouched base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints }, wanted = [];
       for (const { id, run } of steps(features, 'edges')) wanted.push((yield* run(base, facts, states.get(id))) ?? {});
@@ -395,7 +398,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         return (a, b) => each.some(ask => ask(a, b));
       });
       const divide = (all, often) => refineSkin(skin, meta.eyes, {
-        all, hands: i => hands.some(on => on(i)), also, often, more, feet, passes: ends.length || feet ? 3 : 2,
+        all, hands: i => hands.some(on => on(i)), also, often, more, feet, common: untouched, passes: ends.length || feet ? 3 : 2,
       });
       if (round) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), often));
