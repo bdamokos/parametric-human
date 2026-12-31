@@ -4,6 +4,7 @@
 // into it. That shape lives in the pattern, so it follows the shell in every
 // pose for the price of adding it.
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Vector3 } from 'three';
+import { facing, unit } from './facing.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, atan2, ceil, cos, floor, hypot, max, min, round, sin } = Math;
@@ -376,19 +377,7 @@ function leaveOut({ geometry }, faces, on) {
 }
 
 export function faceNormals(points, faces, count) {
-  const out = new Float32Array(3 * count);
-  for (let k = 0; k < faces.length; k += 3) {
-    const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];
-    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2];
-    const vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const i of [a, b, c]) { out[i] += x; out[i + 1] += y; out[i + 2] += z; }
-  }
-  for (let i = 0; i < out.length; i += 3) {
-    const l = hypot(out[i], out[i + 1], out[i + 2]) || 1;
-    out[i] /= l; out[i + 1] /= l; out[i + 2] /= l;
-  }
-  return out;
+  return unit(facing(points, faces, new Float32Array(3 * count)));
 }
 
 // Whether a stitch is in a list of ranges, first and last in turn.

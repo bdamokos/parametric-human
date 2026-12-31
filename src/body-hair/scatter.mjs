@@ -2,6 +2,7 @@
 // takes the joints of that spot, so it moves with the skin by itself.
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { facing, unit } from '../shared/facing.mjs';
 import { bodyChart } from './chart.mjs';
 
 const { abs, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
@@ -19,22 +20,8 @@ export function noise(next, size) {
 
 /** The skin at rest: points and normals of every vertex, with the shape of the figure in them. */
 export function restingSkin(mesh) {
-  const { geometry } = mesh, points = fittedPositions(mesh), normals = new Float32Array(points.length), index = (geometry.userData.fullIndex ?? geometry.index).array;
-  for (let k = 0; k < index.length; k += 3) {
-    const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2];
-    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2], vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const i of [a, b, c]) {
-      normals[i] += x;
-      normals[i + 1] += y;
-      normals[i + 2] += z;
-    }
-  }
-  for (let i = 0; i < normals.length; i += 3) {
-    const size = hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
-    for (let j = 0; j < 3; j++) normals[i + j] /= size;
-  }
-  return { points, normals };
+  const { geometry } = mesh, points = fittedPositions(mesh);
+  return { points, normals: unit(facing(points, (geometry.userData.fullIndex ?? geometry.index).array, new Float32Array(points.length))) };
 }
 
 // How close cloth lies over each vertex, from 0 to 1. Hair lies flat under it.

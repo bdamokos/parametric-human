@@ -9,6 +9,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { contract } from '../../contract.mjs';
 import { fittedPositions } from '../../garment.mjs';
+import { facing, unit } from '../../shared/facing.mjs';
 import { bump, hemDrop } from '../maternity.mjs';
 
 const { smoothstep, clamp, mapLinear } = MathUtils;
@@ -328,13 +329,6 @@ function net({ position, normal, inset }, cloth, triangles, sides) {
   // The collar is stiff: it only moves as a whole, with the neck.
   return { size, side, place, out, links: Int32Array.from(links), free: Float64Array.from(neck, v => smoothstep(v, .035, .07)) };
 }
-function unit(list) {
-  for (let i = 0; i < list.length; i += 3) {
-    const l = hypot(list[i], list[i + 1], list[i + 2]) || 1;
-    for (let c = i; c < i + 3; c++) list[c] /= l;
-  }
-  return list;
-}
 
 // Draws the net from `goal` into place. `rest` is the length of every link.
 const gap = { skin: .004, trousers: .022, belt: .029 }, look = .035, ball = 1 / (2 * .05), sweeps = 40;
@@ -390,18 +384,7 @@ function settle({ size, side, place, out, links, free }, goal, rest, skin, belt)
 
 // Normals turn as the triangles around each point do.
 function turned(before, after, index, normal) {
-  const facing = points => {
-    const sums = new Float64Array(points.length);
-    for (let k = 0; k < index.length; k += 3) {
-      const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2], ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2], vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      sums[a] += x; sums[a + 1] += y; sums[a + 2] += z;
-      sums[b] += x; sums[b + 1] += y; sums[b + 2] += z;
-      sums[c] += x; sums[c + 1] += y; sums[c + 2] += z;
-    }
-    return unit(sums);
-  };
-  const old = facing(before), own = facing(after);
+  const face = points => unit(facing(points, index, new Float64Array(points.length))), old = face(before), own = face(after);
   return unit(Float32Array.from(normal, (v, c) => v + own[c] - old[c]));
 }
 

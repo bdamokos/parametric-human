@@ -2,25 +2,18 @@
 // mesh per material shows them. Points are set in the pose and taken back
 // through the skinning, so between two fittings the parts follow the joints.
 import { BufferAttribute, BufferGeometry, Color, Matrix4, MeshStandardMaterial, SkinnedMesh, Uint16BufferAttribute } from 'three';
+import { facing, unit } from '../shared/facing.mjs';
 import { lerp, vec } from './field.mjs';
 
-const { hypot, max, min, cos, sin, PI } = Math;
+const { max, min, cos, sin, PI } = Math;
 const a = vec(), b = vec(), c = vec(), d = vec(), white = new Color(1, 1, 1);
 
 // Normals of a mesh of triangles, weighted by area, with doubled points joined.
 function normals(p, n, index, twins) {
   n.fill(0);
-  for (let k = 0; k < index.length; k += 3) {
-    const i = 3 * index[k], j = 3 * index[k + 1], l = 3 * index[k + 2];
-    const ux = p[j] - p[i], uy = p[j + 1] - p[i + 1], uz = p[j + 2] - p[i + 2], vx = p[l] - p[i], vy = p[l + 1] - p[i + 1], vz = p[l + 2] - p[i + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const at of [i, j, l]) { n[at] += x; n[at + 1] += y; n[at + 2] += z; }
-  }
+  facing(p, index, n);
   for (const [i, j] of twins) for (let x = 0; x < 3; x++) n[3 * i + x] = n[3 * j + x] += n[3 * i + x];
-  for (let k = 0; k < n.length; k += 3) {
-    const l = hypot(n[k], n[k + 1], n[k + 2]) || 1;
-    n[k] /= l; n[k + 1] /= l; n[k + 2] /= l;
-  }
+  unit(n);
 }
 
 export class Work {
