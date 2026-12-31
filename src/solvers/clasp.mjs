@@ -4,6 +4,7 @@
 import { MathUtils, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
+import { coverOf } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -22,7 +23,7 @@ export function solid(figure, side) {
   const p = v(), q = v();
   for (const mesh of figure.lod[0]) {
     if (mesh.material.name !== 'Human_skin') continue;
-    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    const { skinIndex, skinWeight } = coverOf(mesh.geometry);
     for (let i = 0; i < skinIndex.count; i++) {
       let main = 0;
       for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, main)) main = j;

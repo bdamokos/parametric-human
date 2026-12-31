@@ -51,6 +51,49 @@ export function shareGeometry(source) {
   return geometry;
 }
 
+// Skin can move with another joint than the one whose flesh it covers: the root
+// of the ball of the thumb stays with the wrist. By the shares that move it, what
+// each point has `lent` and for each joint that borrowed the one that lent.
+const covering = new WeakMap(), covers = new WeakMap();
+export const keepCover = ({ skinWeight }, lent, lenders) => { covering.set(skinWeight, { lent, lenders }); };
+
+// The same for a finer mesh, with a new point in the middle of each of the `edges`.
+export function passCover(from, to, edges = []) {
+  const known = covering.get(from.skinWeight);
+  if (!known) return;
+  const start = known.lent.length, lent = new Float32Array(start + edges.length / 2);
+  lent.set(known.lent);
+  for (let k = 0; k < edges.length; k += 2) lent[start + k / 2] = .5 * (lent[edges[k]] + lent[edges[k + 1]]);
+  keepCover(to, lent, known.lenders);
+}
+
+/** The joints and shares that say what the skin covers, which are not always those that move it. Read them with `getComponent`. */
+export function coverOf({ attributes: { skinIndex, skinWeight } }) {
+  const known = covering.get(skinWeight);
+  if (!known) return { skinIndex, skinWeight };
+  if (covers.has(skinWeight)) return covers.get(skinWeight);
+  const { lent, lenders } = known, { itemSize, count } = skinIndex, joints = new Map(), shares = new Map();
+  lent.forEach((share, i) => {
+    if (!share) return;
+    const joint = Array.from({ length: itemSize }, (_, k) => skinIndex.getComponent(i, k)), part = joint.map((_, k) => skinWeight.getComponent(i, k));
+    const from = joint.findIndex((id, k) => part[k] && lenders.has(id));
+    if (from < 0) return;
+    const lender = lenders.get(joint[from]), back = Math.min(share, part[from]);
+    part[from] -= back;
+    let to = joint.findIndex((id, k) => part[k] && id === lender);
+    if (to < 0) part[to = part.indexOf(Math.min(...part))] = 0;
+    joint[to] = lender;
+    part[to] += back;
+    joints.set(i, joint);
+    shares.set(i, part);
+  });
+  // Shares away from the ball of the thumb may still change, so those are read as they are.
+  const over = (own, attribute) => ({ itemSize, count, getComponent: (i, k) => lent[i] && own.has(i) ? own.get(i)[k] : attribute.getComponent(i, k) });
+  const cover = { skinIndex: over(joints, skinIndex), skinWeight: over(shares, skinWeight) };
+  covers.set(skinWeight, cover);
+  return cover;
+}
+
 // A layer can be taken off while the layer above it still reads its buffers.
 // Skip it when restoring the mesh and keep those buffers until their last reader goes.
 const layers = new WeakMap();

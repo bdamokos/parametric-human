@@ -4,6 +4,7 @@
 // instead and lets go of it little by little towards the thumb knuckle.
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { ofBase, plain, shareGeometry } from '../geometry.mjs';
+import { keepCover } from '../shared/own-geometry.mjs';
 
 // Lengths as shares of the way from the wrist to the middle knuckle, which is
 // 85 mm on the base of a woman. Along the hand, the skin is tied down up to the
@@ -31,11 +32,12 @@ export function tieThumbs(mesh) {
 }
 
 function tied({ geometry: { attributes: { position, skinIndex, skinWeight } }, bindMatrix, skeleton: { bones, boneInverses } }) {
-  const joints = Uint16Array.from(plain(skinIndex)), shares = Float32Array.from(plain(skinWeight)), size = skinIndex.itemSize, p = new Vector3();
+  const joints = Uint16Array.from(plain(skinIndex)), shares = Float32Array.from(plain(skinWeight)), lent = new Float32Array(position.count), lenders = new Map(), size = skinIndex.itemSize, p = new Vector3();
   let any = false;
   for (const side of ['l', 'r']) {
     const at = name => bones.findIndex(bone => bone.name === name + '_' + side), hand = at('hand'), thumb = at('thumb_01'), [middle, index, pinky] = ['middle_01', 'index_01', 'pinky_01'].map(at);
     if ([hand, thumb, middle, index, pinky].includes(-1)) continue;
+    lenders.set(hand, thumb);
     const toHand = boneInverses[hand], place = bone => new Vector3().setFromMatrixPosition(new Matrix4().multiplyMatrices(toHand, boneInverses[bone].clone().invert()));
     const along = place(middle), length = along.length(), root = place(thumb), out = place(index).sub(place(pinky));
     along.normalize();
@@ -56,8 +58,12 @@ function tied({ geometry: { attributes: { position, skinIndex, skinWeight } }, b
       shares[own] -= held;
       shares[base] += held;
       joints[base] = hand;
+      lent[i] = held;
       any = true;
     }
   }
-  return any ? { skinIndex: new BufferAttribute(joints, size), skinWeight: new BufferAttribute(shares, size) } : null;
+  if (!any) return null;
+  const skin = { skinIndex: new BufferAttribute(joints, size), skinWeight: new BufferAttribute(shares, size) };
+  keepCover(skin, lent, lenders);
+  return skin;
 }

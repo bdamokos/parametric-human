@@ -27,6 +27,7 @@ import { drapes } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { encloses, handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf, FINGERS, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { coverOf } from '../shared/own-geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../shared/worn-surface.mjs';
@@ -829,6 +830,13 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
   poseSkin(skin, values);
 }
 
+// How far the ball of the thumb gives before the rest of the palm rests on something.
+const BALL = .005;
+// How much of the skin at a vertex goes with the joints of a name.
+const shareOn = ({ skinIndex, skinWeight }, { skeleton }, test) => {
+  const mine = skeleton.bones.map(bone => test.test(bone.name));
+  return i => [0, 1, 2, 3].reduce((sum, k) => sum + (mine[skinIndex.getComponent(i, k)] ? skinWeight.getComponent(i, k) : 0), 0);
+};
 // Lay a palm on the partner. The spot is a ray from inside the partner's trunk.
 function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNames], only, press = .001, wide = .19, fixed, shape = 'ease', draft }) {
   const me = plan.people[i], other = plan.people[1 - i], { skeleton } = me.human, model = handModel(skeleton, side);
@@ -877,20 +885,25 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
   }
   dir.addScaledVector(normal, -dir.dot(normal)).normalize();
   const palm = normal.clone().negate();
-  if (shape === 'back' && !fixed) palm.applyAxisAngle(dir, model.sign * 5 * degree);
   const turn = handTurn(me, side, dir, palm), size = v().setFromMatrixScale(me.human.bones['hand_' + side[0]].matrixWorld).x;
   const skin = handSkin(skeleton, side), long = model.bind.middle_01.p.length() * size;
-  // The flat hand itself: skin of the palm in the frame of the hand bone.
-  const own = me.reader.around('hand_' + side[0], v(), .14, named(me.human, /^(thumb|index|middle|ring|pinky)_/), kind => kind === 'skin'), pads = [];
-  for (const { vertices, points } of own) for (const k of vertices.filter((_, n) => n % 2)) {
-    const p = v().fromArray(points, 3 * k), far = p.dot(model.palm.along) * size;
-    if (p.dot(model.palm.normal) > 0 && far > .015 && far < long + .01) pads.push(p.multiplyScalar(size).applyQuaternion(turn));
+  // The flat hand itself: skin of the palm in the frame of the hand bone. The
+  // root of the ball of the thumb lies on it too, and gives.
+  const own = me.reader.around('hand_' + side[0], v(), .14, named(me.human, /^(thumb_0[23]|index|middle|ring|pinky)_/), kind => kind === 'skin'), pads = [], give = [];
+  for (const { mesh, vertices, points } of own) {
+    const cover = coverOf(mesh.geometry), ball = shareOn(cover, mesh, /^thumb_/), carried = shareOn(mesh.geometry.attributes, mesh, /^hand_/);
+    for (const k of vertices.filter((_, n) => n % 2)) {
+      const p = v().fromArray(points, 3 * k), far = p.dot(model.palm.along) * size, soft = ball(k) > .5;
+      if (soft && carried(k) <= .5 || p.dot(model.palm.normal) <= 0 || far <= .015 || far >= long + .01) continue;
+      pads.push(p.multiplyScalar(size).applyQuaternion(turn));
+      give.push(soft ? BALL : 0);
+    }
   }
   const wrist = fixed ? fixed.position.clone() : spot.point.clone().addScaledVector(dir, -.75 * long).addScaledVector(normal, .06);
-  const palmGap = fixed ? Math.min(...pads.map(p => surface(p.clone().add(wrist), .03)?.gap ?? .03)) : 0;
+  const palmGap = fixed ? Math.min(...pads.map((p, n) => (surface(p.clone().add(wrist), .03)?.gap ?? .03) + give[n])) : 0;
   for (let k = fixed ? 4 : 0; k < 4; k++) {
     let gap = k ? .03 : .07;
-    for (const [n, p] of pads.entries()) { const hit = nearby('palm' + n, p.clone().add(wrist), Math.max(.012, gap)); if (hit) gap = Math.min(gap, hit.gap); }
+    for (const [n, p] of pads.entries()) { const hit = nearby('palm' + n, p.clone().add(wrist), Math.max(.012, gap)); if (hit) gap = Math.min(gap, hit.gap + give[n]); }
     wrist.addScaledVector(normal, -gap - press);
   }
   let values = null, digitGap = .022, thumbGap = .022;
