@@ -79,11 +79,11 @@ const outdoors = ['long_sleeve', { id: 'easy_jacket', color: '#6b4a5e' }, 'seate
 
 ### Robe, tunic and shalwar
 
-Three pieces of dress from the Arab world and South Asia, for adults. Import `registerCultural` from `parametric-human/wardrobe/cultural` and call it once to add them to the library.
+A robe of the Arabian Peninsula and a tunic and trousers of South Asia, for adults. Import `registerCultural` from `parametric-human/wardrobe/cultural` and call it once to add them to the library.
 
 | ID | Slot | Details |
 | --- | --- | --- |
-| `thobe` | `top` + `bottom` | An ankle-length robe, cut in one from the shoulder, with a band collar, a buttoned placket and a chest pocket |
+| `thobe` | `top` + `bottom` | An ankle-length robe, cut in one from the shoulder, with a band collar, a buttoned placket and a chest pocket. This is a form with a collar, [as in Saudi Arabia, Kuwait or Qatar](https://www.esquireme.com/news/40562-why-do-arabs-wear-a-kandora). The robes of [Oman and the Emirates](https://gulfnews.com/photos/lifestyle/gulf-what-differentiates-the-dishdasha-from-the-kandora-1.1601284787970) have none, and a tassel instead |
 | `kurta` | `top` | A tunic to the knee with a striped band collar and placket and a slit at each side |
 | `shalwar` | `bottom` | Full trousers gathered at the waist that taper to a plain cuff |
 
