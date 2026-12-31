@@ -25,16 +25,16 @@ const flip = q => new Quaternion(q.x, -q.y, -q.z, q.w);
 // The foot that stays on the ground steps in to where it stands at a stop. The other one
 // steps back, swings over the rear wheel and finds its pedal.
 const OVER = {
-  time: 3.6, point: 28, step: [.1, .55, .42, -.26, -8], stand: [.6, 1.1], lift: 1.35, land: 2.95,
-  lean: [[0, 5], [.6, 7], [1.45, 8], [1.85, 10], [2.25, 17], [2.55, 18], [3, 11], [3.6, 0]],
+  time: 3.6, point: 28, heel: [1.5, 1.95], step: [.1, .55, .42, -.26, -8], stand: [.6, 1.1], lift: 1.25, land: 2.95,
+  lean: [[0, 5], [.7, 5], [1.45, 4], [1.75, 5.5], [2.07, 16.5], [2.5, 18], [3, 11], [3.6, 0]],
   steer: [[0, 0], [1.3, 3], [2.3, 4], [3.6, 0]],
-  hips: [[0, [0, 0]], [.6, [.45, .04]], [1.35, [.39, -.03]], [1.8, [.385, -.015]], [2.1, [.37, .01]], [2.5, [.26, .06]], [3, [.17, .1]], [3.6, [0, 0]]],
-  pelvis: [[0, [0, 0, 0]], [.7, [4, 0, 8]], [1.45, [14, 8, 34]], [2, [12, 28, 40]], [2.5, [-4, 18, 34]], [3.6, [0, 0, 0]]],
-  chest: [[0, [0, 0, 0]], [.7, [0, 4, 16]], [1.5, [2, -3, 37]], [1.85, [2, -4, 40]], [2.2, [2, 4, 40]], [2.7, [-3, 0, 29]], [3.6, [0, 0, 0]]],
+  hips: [[0, [0, 0]], [.6, [.45, .04]], [1.35, [.39, -.03]], [1.7, [.39, .005]], [2.02, [.37, .115]], [2.45, [.28, .13]], [3, [.17, .125]], [3.6, [0, 0]]],
+  pelvis: [[0, [0, 0, 0]], [.7, [4, 0, 8]], [1.45, [14, 8, 38]], [1.97, [16, 42, 52]], [2.5, [-4, 20, 36]], [3.6, [0, 0, 0]]],
+  chest: [[0, [0, 0, 0]], [.7, [0, 4, 16]], [1.5, [2, -3, 35]], [1.85, [2, -4, 35]], [2.2, [2, 4, 34]], [2.7, [-3, 0, 28]], [3.6, [0, 0, 0]]],
   head: [[0, [0, 0, 0]], [.7, [8, 0, 24]], [1.6, [14, 0, 26]], [2.4, [10, 0, 20]], [3.6, [0, 0, 0]]],
   // The ankle in the plane of the leaning bicycle, up from the road, and where the knee points.
-  swing: [[1.35, [.42, .11, -.26]], [1.6, [.40, .54, -.66]], [1.87, [.31, 1.04, -.92]], [2.12, [-.09, 1.14, -.82]], [2.4, [-.36, .86, -.46]], [2.95, [0, 0, 0]]],
-  knee: [[1.35, [0, 0, 1]], [1.8, [.05, -.55, .7]], [2.1, [-.7, .1, .5]], [2.45, [-.8, .2, .8]], [2.95, [-.3, 0, 1]]],
+  swing: [[1.25, [.42, .11, -.26]], [1.55, [.40, .56, -.66]], [1.86, [.34, 1.32, -.92]], [2.08, [-.02, 1.33, -.80]], [2.28, [-.29, 1.06, -.58]], [2.5, [-.40, .70, -.32]], [2.95, [0, 0, 0]]],
+  knee: [[1.25, [0, 0, 1]], [1.8, [.05, -.4, .4]], [2.08, [-.7, .5, .3]], [2.45, [-.8, .3, .8]], [2.95, [-.3, 0, 1]]],
   // How far the fists are turned forward on their grips, near and far, in radians.
   near: [[0, .15], [1.1, -.05], [1.9, .15], [3, .15], [3.6, 0]], far: [[0, .45], [1.2, .15], [1.95, .1], [2.35, -.35], [2.7, -.35], [3.6, 0]],
 };
@@ -42,14 +42,14 @@ const OVER = {
 // The same through a low frame, for people who cannot lift a leg over the saddle: the
 // trunk stays up, and the knee rises between the saddle and the bar.
 const THROUGH = {
-  ...OVER, point: -12, lift: 1.4, land: 2.95,
-  lean: [[0, 5], [.6, 7], [1.45, 11], [2.4, 11], [3.6, 0]],
-  hips: [[0, [0, 0]], [.6, [.45, .04]], [1.35, [.41, .0]], [2.05, [.37, .02]], [2.6, [.26, .06]], [3.6, [0, 0]]],
+  ...OVER, point: -12, heel: [2.7, 3.6], lift: 1.4, land: 2.95,
+  lean: [[0, 5], [.7, 5], [1.7, 5], [2.3, 10], [2.6, 10], [3.6, 0]],
+  hips: [[0, [0, 0]], [.6, [.45, .05]], [1.2, [.41, .06]], [1.9, [.385, .06]], [2.2, [.34, .06]], [2.5, [.27, .085]], [3.1, [.14, .11]], [3.6, [0, 0]]],
   pelvis: [[0, [0, 0, 0]], [.7, [2, 0, 5]], [1.45, [0, 4, 4]], [2.05, [2, 12, -4]], [2.6, [0, 8, 2]], [3.6, [0, 0, 0]]],
   chest: [[0, [0, 0, 0]], [.7, [0, 2, 14]], [1.5, [0, 4, 16]], [2.1, [2, 6, 14]], [2.7, [0, 3, 15]], [3.6, [0, 0, 0]]],
   head: [[0, [0, 0, 0]], [.7, [8, 0, 22]], [1.6, [10, 0, 30]], [2.4, [6, 0, 26]], [3.6, [0, 0, 0]]],
-  swing: [[1.4, [.42, .11, -.26]], [1.65, [.43, .38, -.06]], [1.9, [.33, .62, .11]], [2.15, [.06, .68, .12]], [2.4, [-.17, .60, .10]], [2.95, [0, 0, 0]]],
-  knee: [[1.4, [0, 0, 1]], [1.9, [.1, .3, 1]], [2.2, [-.15, .3, 1]], [2.95, [-.2, 0, 1]]],
+  swing: [[1.4, [.42, .11, -.26]], [1.65, [.43, .40, -.12]], [1.9, [.33, .69, .02]], [2.2, [.03, .75, .055]], [2.42, [-.18, .67, .045]], [2.95, [0, 0, 0]]],
+  knee: [[1.4, [0, 0, 1]], [1.9, [.1, .5, 1]], [2.2, [-.15, .6, 1]], [2.95, [-.2, 0, 1]]],
   near: [[0, .15], [1.1, .15], [3, .15], [3.6, 0]], far: [[0, .45], [1.2, .35], [2.1, .2], [2.7, .15], [3.6, 0]],
 };
 
@@ -103,13 +103,16 @@ function standing(rig) {
 const world = ({ position, quaternion, k, L }, aside, up, ahead) => v(k * aside * L, up * L, ahead * L).applyQuaternion(quaternion).add(position);
 const facing = ({ quaternion, k }, own) => quaternion.clone().multiply(k > 0 ? own : flip(own));
 
+// How far the heel on the road is up, in degrees. It stays up for the ride.
+const heelUp = ({ last, side, keys }, t) => last.feet[side].pitch / -degree * ramp(t, ...keys.heel);
 function frameAt(plan, t) {
   const { ride, rig, k, L, position, quaternion } = plan;
   const roll = -k * plan.lean(t) * degree, steer = -k * plan.steer(t) * degree, cycle = bicycleAt(ride, { position, heading: quaternion, roll, steer });
   const [x, z] = plan.hips(t), turn = facing(plan, plan.pelvis(t)), tall = (rig.left.a + rig.left.b + rig.left.height) / L - .002;
   const center = world(plan, x, mix(mix(plan.from, tall, ramp(t, 0, .9)), plan.end, ramp(t, 2.4, plan.length)), z), middle = rig.left.offset.clone().lerp(rig.right.offset, .5);
-  // A tipped pelvis takes the hip above the foot on the road down.
-  center.y += Math.abs(middle.x - rig.left.offset.x) * Math.abs(X.clone().applyQuaternion(turn).y) * (1 - ramp(t, 2.4, plan.length)) - (plan.low?.(t) ?? 0) * ramp(t, 0, .25);
+  // A tipped pelvis takes the hip above the foot on the road down, and a heel that comes up lifts it.
+  const ankle = heel => groundFoot(ride, { side: plan.side, ball: v(0, 0, 0), yaw: 0 }, heel).ankle.y;
+  center.y += (Math.abs(middle.x - rig.left.offset.x) * Math.abs(X.clone().applyQuaternion(turn).y) + ankle(heelUp(plan, t)) - ankle(0)) * (1 - ramp(t, 2.4, plan.length)) - (plan.low?.(t) ?? 0) * ramp(t, 0, .25);
   return { t, roll, steer, cycle, turn, center, hips: side => rig[side].offset.clone().sub(middle).applyQuaternion(turn).add(center) };
 }
 
@@ -122,7 +125,7 @@ function stepping({ ride, feet, steps, L }, t, side, heel = 0) {
 
 function footAt(plan, frame, side) {
   const { ride, keys, last, k, way } = plan, { t, cycle, hips } = frame, hip = hips(side), end = last.feet[side];
-  if (side !== way) return { hip, ...stepping(plan, t, side, end.pitch / -degree * ramp(t, 2.7, plan.length)), knees: mix(plan.yaw, end.knees, ramp(t, 1, plan.length)) };
+  if (side !== way) return { hip, ...stepping(plan, t, side, heelUp(plan, t)), knees: mix(plan.yaw, end.knees, ramp(t, 1, plan.length)) };
   const { lift, land } = keys;
   const foot = { hip, ...stepping(plan, t, side, 30 * ramp(t, lift - .25, lift + .15)), knees: plan.yaw };
   if (t <= lift) return foot;
