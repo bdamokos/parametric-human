@@ -28,7 +28,7 @@ attribute vec3 hairMove;
 uniform highp sampler3D hairField, hairCarriers[ 2 ];
 uniform mat4 hairBack[ 8 ], hairSkull;
 uniform vec3 hairOrigin, hairScale, hairWideOrigin, hairWideScale, hairHead, hairShift, hairTurn;
-uniform float hairSize;
+uniform float hairSize, hairLoose;
 uniform int hairRounds;
 float hairW[ 8 ];
 void hairCarry( vec3 p ) {
@@ -105,7 +105,7 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     hairCarriers: { get value() { return surface.carriers; } },
     hairOrigin: { value: corner({ cell }) }, hairScale: { value: scale({ size, cell }) },
     hairWideOrigin: { value: corner(wide) }, hairWideScale: { value: scale(wide) },
-    hairHead: { value: head }, hairShift: { value: shift }, hairTurn: { value: turn }, hairSize: { value: 1 }, hairRounds: { value: surface.rounds },
+    hairHead: { value: head }, hairShift: { value: shift }, hairTurn: { value: turn }, hairSize: { value: 1 }, hairLoose: { value: +!/tail|braid/.test(structure) }, hairRounds: { value: surface.rounds },
   };
 
   // The lag of the hair behind the head, as a shift and a turn about its

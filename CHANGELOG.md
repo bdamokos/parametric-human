@@ -35,6 +35,7 @@ Skin, faces and bodies:
 
 - Somebody who [kneels or squats on the toes](docs/floor-postures.md) has them flat on the floor.
 - Bare feet with [foot biomechanics](docs/foot-biomechanics.md) have a smooth, round heel when it leaves the floor, and an update takes less than half the time.
+- Long hair keeps an even tone when the head bows, turns or walks, without dark locks where the hair slides apart. `long_straight` closes over the back of a coat collar, and a lock turns grey from its root to its tip alike.
 
 Changes to existing calls:
 

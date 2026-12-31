@@ -182,9 +182,12 @@ function compile(shader) {
   }
   if (flow) startHairs(shader);
   if (motion) {
+    // The shade was measured on the hair as it was cut. A lock that slides by a
+    // finger's width lays bare the one below, which would show as a dark patch.
+    // So `hairGone` fades the shade to the tone of the hair on top as a lock
+    // leaves its place. A tail or braid moves as one and keeps its shade.
     Object.assign(shader.uniforms, motion);
     shader.uniforms.hairShade = { value: shadeOf(light) };
-    // `hairGone`: The shade was measured on the hair as it was cut. It fades from inner hair that has since come away from its place on the head.
     shader.vertexShader = 'uniform float hairShade;\n' + motionShader + edit('hair', shader.vertexShader)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vec3 hairMiddle = transformed;
@@ -196,8 +199,8 @@ function compile(shader) {
         #endif
         transformed = hairMoved( transformed, hairMiddle );
         #ifdef USE_SKINNING
-          float hairGone = smoothstep( .03, .12, distance( hairSkull * modelMatrix * vec4( transformed, 1.0 ), bindMatrix * vec4( position, 1.0 ) ) );
-          float hairBare = mix( vOpen, max( vOpen, .65 ), hairGone );
+          float hairGone = hairLoose * smoothstep( .006, .03, distance( hairSkull * modelMatrix * vec4( transformed, 1.0 ), bindMatrix * vec4( position, 1.0 ) ) );
+          float hairBare = mix( vOpen, max( vOpen, .5 ), hairGone );
           vColor.rgb *= mix( hairShade, 1.0, hairBare ) / mix( hairShade, 1.0, vOpen );
           vOpen = hairBare;
         #endif`);
