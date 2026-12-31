@@ -7,6 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createMeetingActor, describeWalker, evaluateLocomotionPose, groundStairs, measureOutline, planFootsteps, planPassing } from 'parametric-human/solvers';
+import { createCarriedThing } from 'parametric-human/props/carried';
 import { carriedLoad, evaluateCarrying, planCarrying } from 'parametric-human/solvers/carrying';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -173,6 +174,26 @@ for (const [who, make] of Object.entries(people)) test(`the feet stay where the 
   human.dispose();
 });
 
+test('a hand opens again in the walk after a case', () => {
+  // The fist stayed closed for as long as the figure walked on without the case.
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), { skeleton } = human;
+  human.setPose({});
+  const walk = planFootsteps({ skeleton, targetPos }), plan = planCarrying({ skeleton, targetPos, loads: { as: 'hand', side: 'left', share: .1 } });
+  const fingers = skeleton.bones.filter(({ name }) => /^(thumb|index|middle|ring|pinky)_.*_l$/.test(name)), read = () => fingers.map(bone => bone.quaternion.clone());
+  const apart = (a, b) => Math.max(...a.map((q, i) => q.angleTo(b[i]))) * deg;
+  evaluateLocomotionPose(skeleton, walk, 2);
+  const free = read();
+  for (const t of [1, 2]) evaluateCarrying(skeleton, plan, t);
+  assert.ok(apart(read(), free) > 20, 'the hand does not close round the handle');
+  evaluateLocomotionPose(skeleton, walk, 2);
+  assert.ok(apart(read(), free) < .01, `a finger stays bent by ${apart(read(), free)} degrees`);
+  human.dispose();
+});
+
+test('a thing of your own is not drawn, and the error says what to do', () => {
+  assert.throws(() => createCarriedThing({ size: [.4, .3, .1], grip: .05, radius: .01 }), /suitcase and tote.*mesh/);
+});
+
 test('a hand that holds a strap needs one', () => {
   const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), plan = loads => () => planCarrying({ skeleton: human.skeleton, targetPos, loads });
   assert.throws(plan({ as: 'backpack', share: .1, holds: 'both' }), /No strap/);
@@ -206,7 +227,7 @@ if (folder) for (const [sex, accessory, load] of [['female', 'backpack', { as: '
   human.dispose();
 });
 
-if (folder) for (const sex of ['female', 'male']) for (const [accessory, load] of [['messenger_bag', { as: 'shoulder', side: 'left', share: .08 }], ['crossbody_bag', { as: 'crossbody', side: 'left', share: .06 }]]) test(`the arm swings clear of a ${accessory}, which hangs still, ${sex}`, async () => {
+if (folder) for (const sex of ['female', 'male']) for (const [accessory, load] of [['messenger_bag', { as: 'shoulder', side: 'left', share: .08 }], ['crossbody_bag', { as: 'crossbody', side: 'left', share: .06 }], ['document_bag', { as: 'crossbody', side: 'left', share: .08 }]]) test(`the arm swings clear of a ${accessory}, which hangs still, ${sex}`, async () => {
   // An arm with its usual swing goes through the one and knocks the other from hip to belly at every step.
   const human = assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live', wardrobe, accessories: [accessory] }), { skeleton, bones } = human, p = new Vector3();
   human.setPose({});

@@ -14,7 +14,8 @@ export const footMotion = new WeakMap();
 // they stay flat. Then they give less and less, and the foot rolls on over
 // their tips, which raises the ankle further before it leaves the floor. The firm
 // sole of a boot begins to roll at eight degrees: 22 at push-off instead of 30.
-const FLAT = 18 * DEG, FIRM = 8 * DEG, GIVE = 8 * DEG;
+const FLAT = 18 * DEG, GIVE = 8 * DEG;
+export const FIRM = 8 * DEG;
 export function toesUnder(lift, flat = FLAT) {
   const x = Math.max(0, lift - flat);
   return lift - .85 * x * x / (x + GIVE);

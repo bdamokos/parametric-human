@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
 import { track, mix } from './motion-track.mjs';
-import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
+import { clamp, degree, sign, smooth, strideShare } from './footstep-plan.mjs';
 import { X, Y, Z, sides, carryArm, face, legGeometry, poseLeg, rigFor, rotation, setWorld } from './locomotion-rig.mjs';
 import { EARTH_GRAVITY as G } from './gravity.mjs';
 import { MASS } from './segment-mass.mjs';
@@ -379,7 +379,7 @@ export function runningPose(skeleton, plan, time, shapeHand) {
   return { time, feet, pelvis: center, mass, yaw: plan.yaw, pelvisYaw: motion.pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : plan.yaw, gazeYaw: plan.yaw,
     sway: across, apa: plan.apa ? clamp(time / plan.apa.end) : 1,
-    airborne, running: motion.gait.run, speed: plan.at(time).speed,
+    airborne, running: motion.gait.run, speed: plan.at(time).speed, striding: strideShare(plan, time),
     doubleSupport: feet.left.planted && feet.right.planted,
     clearance: Math.hypot(feet.left.ankle.x - feet.right.ankle.x, feet.left.ankle.z - feet.right.ankle.z) };
 }

@@ -16,8 +16,14 @@ function buttonsOf({ sewn, seam, top }) {
   return list;
 }
 
-export function planFront(scene, { off = false, hand, start, reach = .8, leave = .8 }) {
-  const { human, under } = scene, { bones } = human, front = closingFront(human), { hem, top } = front, chest = bones.spine_03;
+// Measured on the open jacket. Then it is done up as far as before.
+export function planFront(scene, options) {
+  const front = closingFront(scene.human), { share } = front;
+  front.share = 0;
+  try { return doneUp(scene, front, options); } finally { front.share = share; }
+}
+function doneUp(scene, front, { off = false, hand, start, reach = .8, leave = .8 }) {
+  const { human, under } = scene, { bones } = human, { hem, top } = front, chest = bones.spine_03;
   human.setPose(under(start));
   human.root.updateMatrixWorld(true);
   const zip = front.slider.some(list => list.length), pulls = hand === 'left' ? 'l' : 'r', holdsHem = pulls === 'r' ? 'l' : 'r', at = t => t - start - reach;
@@ -75,7 +81,7 @@ export function planFront(scene, { off = false, hand, start, reach = .8, leave =
   const total = zero + T.free + leave, turned = t => off ? start + total - t : t;
   return {
     ...plan, duration: total, marks: { T, zip, heights },
-    pose: (t, entry = under(t)) => { front.lift(); return plan.pose(turned(t), entry); },
-    carry(t) { front.at(closing(at(turned(t)))); },
+    pose: (t, entry = under(t)) => plan.pose(turned(t), entry),
+    ready(t) { front.share = closing(at(turned(t))); },
   };
 }

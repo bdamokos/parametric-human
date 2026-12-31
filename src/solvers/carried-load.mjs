@@ -28,7 +28,7 @@ const LOADS = {
   box: { behind: -.18, above: .1, turn: .7, chest: .3, level: 1, steady: .9, width: .45 },
   // A child astride the hip, on the shelf of a pelvis that is up and out on that
   // side, or in a carrier on the chest or the back.
-  hip: { behind: -.06, above: .15, turn: 2, chest: 1, hold: 2, list: 32, hike: 22, shift: -.05, swing: 9, bend: 20 },
+  hip: { behind: -.06, above: .15, turn: 2, chest: 1, hold: 2, list: 20, hike: 22, shift: -.05, swing: 9, bend: 20 },
   front: { behind: -.22, above: .25, turn: .8, chest: .8, steady: .5, swing: 2, bend: 25 },
   back: { behind: .16, above: .3, turn: 1.2, chest: 1.2, level: .8, swing: 1, lift: 6, round: 12 },
 };

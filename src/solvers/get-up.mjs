@@ -5,7 +5,7 @@ import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, reachLeg, RUB, slerp, turned, unit, UP, X, Y } from './fall-body.mjs';
-import { evaluateFall } from './fall.mjs';
+import { evaluateFall, sampleFall } from './fall.mjs';
 import { clamp, degree, sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
 import { giveBack, lend } from './loan.mjs';
@@ -14,16 +14,18 @@ import { add, angles, createBodies, cross, dot, inverse, length, times, turn } f
 
 const HZ = 120, SUB = 4;
 const ease = u => { u = clamp(u, 0, 1); return u ** 3 * (10 + u * (6 * u - 15)); }, mix = (a, b, u) => a.map((x, i) => x + u * (b[i] - x));
-// When what is done, in seconds after the wait, for somebody of 35. From the back or a side the body rolls first.
+// When what is done, in seconds after the wait, at a pace of 1. From the back or a side the body rolls first.
 const TIMES = { over: 1.4, hands: 1.1, fours: 1.7, step: .95, kneel: .75, push: .65, stand: .95 };
 // Heights over the floor of a joint that lies or stands on it, in metres, and how far the thighs, the hands and the front foot are from the middle.
 const HIGH = { lies: .15, tucked: .15 }, WIDE = { knee: .1, hand: .25, foot: .1 };
 // How fast a part that was held up comes back to its way, a second.
 const FIRM = 25;
-// Nothing goes or turns faster than this, in metres and radians a second: an arm that comes free from under the body doesn't shoot out.
+// Nothing goes or turns faster than this, in metres and radians a second at a pace of 1: an arm that comes free from under the body doesn't shoot out.
 const MOST = { goes: 4, turns: 14 };
 // The mean over so many seconds to each side, of the draft and of the way that the body then takes.
 const EVEN = .045, SOFT = .03;
+// Seconds in which the eyes of somebody who slept open, and in which the fright of a fall goes.
+const WAKES = .8;
 // The steepest floor that somebody gets up on.
 const STEEP = .25;
 const ENDS = ['l', 'r'].flatMap(s => [['arm_' + s, ['fore_' + s, 'hand_' + s]], ['leg_' + s, ['foot_' + s]]]);
@@ -41,15 +43,16 @@ export function planGetUp(options) {
   if (!(age >= 18 && age <= 110)) throw new RangeError('Expected an age from 18 to 110');
   if (strength !== undefined && !(strength >= 0 && strength <= 1)) throw new RangeError('Expected strength from 0 to 1');
   if (!(wait >= 0)) throw new RangeError('Expected seconds to wait');
-  const old = clamp((age - 35) / 50, 0, 1), slow = 1 + .4 * old + .5 * (1 - (strength ?? 1 - .7 * old)) * (1 - old);
+  // The whole way is planned at a pace of 1 and takes `pace` times as long as it is shown, so that hands, knees and feet keep their places however fast it goes.
+  const old = clamp((age - 35) / 50, 0, 1), pace = .75 + .25 * old + .5 * (1 - (strength ?? 1 - .7 * old)) * (1 - old);
   if (from) giveBack(skeleton);
   const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? evaluateFall(skeleton, from, from.duration) : pose(skeleton, kept);
   try {
     const { ground, gravity } = from?.until.route ?? {}, body = build(skeleton, rig, { early: lies, now: lies, step: 1, uneven: ground }), start = snapshot(skeleton);
     if (!from && (low(body) > .1 || body.of.get('pelvis').p[1] > .4 * rig.legLength)) throw new RangeError('Expected a figure that lies on the floor, at the height 0');
-    const room = from?.until.room, way = draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, room }), frames = follow(body, way, floorOf(ground, room, body.of.get('pelvis').p));
-    return { before: from, from: from?.duration ?? 0, legLength: rig.legLength, ...!from && { start }, walk: way.walk, parts: body.list.map(({ name, com }) => ({ name, com })), frames, opens: way.opens, times: Object.fromEntries(Object.entries(way.times).map(([key, t]) => [key, t + (from?.duration ?? 0)])),
-      stand: way.stand, duration: (from?.duration ?? 0) + way.duration };
+    const room = from?.until.room, way = draft(body, { skeleton, rig, side, seed, wait: wait / pace, ground, gravity, room }), frames = follow(body, way, floorOf(ground, room, body.of.get('pelvis').p));
+    return { before: from, from: from?.duration ?? 0, legLength: rig.legLength, pace, ...!from && { start }, walk: way.walk, parts: body.list.map(({ name, com }) => ({ name, com })), frames, opens: way.opens, times: Object.fromEntries(Object.entries(way.times).map(([key, t]) => [key, t * pace + (from?.duration ?? 0)])),
+      stand: way.stand, duration: (from?.duration ?? 0) + way.duration * pace };
   } finally { pose(skeleton, kept); }
 }
 
@@ -109,7 +112,7 @@ function clearOf(room, start, a, b, f, size) {
 }
 
 // The way up: where the body wants to be at each moment.
-function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, room }) {
+function draft(body, { skeleton, rig, side, seed, wait, ground, gravity, room }) {
   const { of } = body, first = read(body), arms = Object.fromEntries(sides.map(side => [side, armOf(skeleton, rig, side, of)])), key = keyOf(seed, 977);
   const a = length(of.get('thigh_l').end), b = length(of.get('shin_l').end), size = (a + b) / .84, height = ([x, , z]) => ground ? ground.height(x, z) : 0;
   // Everything points the way the head lies.
@@ -128,9 +131,9 @@ function draft(body, { skeleton, rig, side, seed, slow, wait, ground, gravity, r
 
   const at = {}; let t = wait;
   at.start = t;
-  if (rolls) at.over = t += TIMES.over * slow;
-  at.fours = t += TIMES.fours * slow; at.step = t += TIMES.step * slow; at.kneel = t += TIMES.kneel * slow; at.push = t += TIMES.push * slow; at.stand = t += TIMES.stand * slow;
-  const hands = rolls ? at.start + .85 * (at.over - at.start) : at.start + TIMES.hands * slow, lands = at.over + .62 * (at.fours - at.over), up = a + knelt;
+  if (rolls) at.over = t += TIMES.over;
+  at.fours = t += TIMES.fours; at.step = t += TIMES.step; at.kneel = t += TIMES.kneel; at.push = t += TIMES.push; at.stand = t += TIMES.stand;
+  const hands = rolls ? at.start + .85 * (at.over - at.start) : at.start + TIMES.hands, lands = at.over + .62 * (at.fours - at.over), up = a + knelt;
 
   // On the side with hips and knees bent, then over the knees.
   const hip = 75 * degree, away = room ? clearOf(room, first.hips, rolls ? spot(first.hips, -.25 * size, 0, 0) : first.hips, rolls ? add(first.hips, d, .7 * size) : first.hips, f, size) : [0, 0, 0], over = spot(add(add(first.hips, away), d, rolls ? .05 * size : 0), 0, 0, HIGH.lies * size), knees = add(over, d, a * Math.sin(hip));
@@ -276,10 +279,12 @@ function follow({ list, of, joints, ...rest }, way, { floor }) {
   return evened(frames, SOFT * HZ);
 }
 
-/** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands'. */
+/** Where somebody who gets up is at time t, without a pose: `phase`, one of 'lies', 'rolls', 'rises', 'steps', 'kneels', 'pushes' and 'stands',
+ * the `alarm` of the fall as it fades, and `blink`, 1 to 0, how far the eyes of somebody who slept are still shut. */
 export function sampleGetUp(plan, t) {
   const { start, over = start, fours, step, kneel, push, stand } = plan.times;
-  return { time: clamp(t, 0, plan.duration), phase: t < start ? 'lies' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
+  const { before, from } = plan, woken = ease((t - from) / WAKES);
+  return { time: clamp(t, 0, plan.duration), alarm: before ? sampleFall(before, Math.min(t, from)).alarm * (1 - woken) : 0, blink: before ? 0 : 1 - woken, phase: t < start ? 'lies' : t < over ? 'rolls' : t < fours ? 'rises' : t < step ? 'steps' : t < kneel ? 'kneels' : t < push ? 'pushes' : t < stand ? 'rises' : 'stands' };
 }
 
 /** Poses the skeleton at time t: the fall, if there is one, how the body lies, and how it gets up to the first moment of a walk from `plan.stand`. */
@@ -288,9 +293,9 @@ export function evaluateGetUp(skeleton, plan, t) {
   adultParents(skeleton.bones[0], 'Getting up from the floor');
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
-  if (plan.before && t < plan.from) return { ...evaluateFall(skeleton, plan.before, t), phase: 'lies' };
+  if (plan.before && t < plan.from) return { ...evaluateFall(skeleton, plan.before, t), ...sampleGetUp(plan, t) };
   // The arms are the solver's by the time the trunk moves: hanging on the chest as they lay, they would dip into the floor.
-  const time = clamp(t, plan.from, plan.duration) - plan.from, { start, stand } = plan.times, rests = Math.min(.6, start - plan.from), sets = ease((time - start + plan.from + rests) / Math.max(.3, rests)), last = ease((time + plan.from - stand + .55) / .75);
+  const [time, start, stand] = [clamp(t, plan.from, plan.duration), plan.times.start, plan.times.stand].map(t => (t - plan.from) / plan.pace), rests = Math.min(.6, start), sets = ease((time - start + rests) / Math.max(.3, rests)), last = ease((time - stand + .55) / .75);
   giveBack(skeleton);
   // Joints that no part moves, such as those of the toes and fingers, go from how they lay to how they stand.
   const free = snapshot(skeleton).map(b => new Quaternion(...b.q));
@@ -298,7 +303,7 @@ export function evaluateGetUp(skeleton, plan, t) {
   const end = snapshot(skeleton);
   if (plan.before) evaluateFall(skeleton, plan.before, plan.from);
   const lay = plan.start ?? snapshot(skeleton);
-  const ends = clamp((time + plan.from - start) / (stand - start), 0, 1);
+  const ends = clamp((time - start) / (stand - start), 0, 1);
   skeleton.bones.forEach((b, i) => { b.position.fromArray(lay[i].p); b.quaternion.fromArray(slerp(lay[i].q, end[i].q, ends)); });
   skeleton.bones[0].updateWorldMatrix(true, true);
   const pelvis = drawBody(skeleton, rig, plan, time * HZ, { arms: sets, toes: 0, open: (down, side) => { const [a, b, c, d] = plan.opens[side]; return ease((time - a) / (b - a)) * (1 - ease((time - c) / (d - c))); } });

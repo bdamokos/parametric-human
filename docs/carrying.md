@@ -38,7 +38,7 @@ The rest is for `planCarrying`:
 
 | Field | Meaning |
 | --- | --- |
-| `item` | What hangs from the hand: `'suitcase'`, `'tote'` or a record `{ size: [length, height, thickness], grip, radius }` in metres. `grip` is the height of the handle over the top |
+| `item` | What hangs from the hand: `'suitcase'`, `'tote'` or a record `{ size: [length, height, thickness], grip, radius }` in metres. `grip` is the height of the handle over the top. `createCarriedThing` draws the two with a name; for a record, give a mesh of your own the `position` and `quaternion` from `things` |
 | `size` | Another size for the item or the box. A box takes `[width, height, depth]` |
 | `holds` | `'left'`, `'right'` or `'both'`: hands that hold the straps of a worn bag at the chest |
 
@@ -73,6 +73,6 @@ The change comes in with the first step and goes out with the last, so the walk 
 | Trunk with 10 kg in a carrier on the chest | 7 to 8° further back, with no change in the tilt of the pelvis from side to side | [Junqueira and others 2015](https://doi.org/10.1016/j.gaitpost.2015.02.014) |
 | Trunk, step and stance with an infant | Trunk 4° further back in the arms and 7° in a carrier, steps 2 % shorter in the arms, stance 1 to 3 % longer | [Havens and others 2020](https://doi.org/10.1016/j.gaitpost.2020.05.013) |
 
-We know of no measured angles for a child on the hip. The hip that it sits on is up by about 3°, the trunk leans about 5° to the other side, and the pelvis turns less. These sizes are our choices, in the range of a case of the same weight in one hand.
+With 9 kg in a sling on one hip, 22 women leaned less than 2° to the other side ([Singh 2009](https://udspace.udel.edu/items/4a3ee0ce-e392-4193-94dc-4ee2d4c7ef83), a bachelor's thesis). We know of no measurement of a child that an arm holds there. The figure leans about 3.5° at 15 % of body weight, the hip under the child is up by about 3°, and the pelvis turns less. These sizes are our choices.
 
 [Gsell and others 2018](https://doi.org/10.1016/j.gaitpost.2018.08.028) found that a load in the hand reduces the swing of the arm. How much it does here, the height of the shoulder under a strap and the shift of the hips away from a case are our choices.

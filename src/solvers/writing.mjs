@@ -176,6 +176,8 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
       .sub(fit.wrist).applyQuaternion(inverse).divideScalar(scale),
   }));
   relax(skin, values, values.slice(), [], { steps: 22, loose: 1.6, stride: .075, object: { distance, held, spots } });
+  // Sliding can leave a pad just off the barrel. Close it where it is.
+  relax(skin, values, values.slice(), [], { steps: 8, loose: 2, object: { distance, held } });
   const edge = floor(skin, hand, scale);
   fit.wrist.y -= (edge.y + seat) / up.clone().applyQuaternion(rotation).y;
   // The outer edge slides along the line. Split each upstroke between

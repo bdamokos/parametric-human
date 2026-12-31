@@ -65,6 +65,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/carried` | `createCarriedThing`, `CARRIED_THINGS` |
 | `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
 | `parametric-human/solvers/bike-ride` | `planBikeRide`, `evaluateBikeRide` |
+| `parametric-human/solvers/bike-mount` | `planBikeMount`, `evaluateBikeMount` |
+| `parametric-human/solvers/bike-walk` | `planBikeWalk`, `evaluateBikeWalk` |
 | `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
@@ -85,6 +87,14 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/white-cane` | `createWhiteCane` |
 | `parametric-human/solvers/kiosk` | `createKioskReach` |
 | `parametric-human/props/kiosk` | `createKioskProps` |
+| `parametric-human/solvers/leash-walk` | `createLeashWalk`. See [a dog that lunges](docs/activities.md#a-dog-that-lunges) |
+| `parametric-human/solvers/case-pull` | `createCasePull`. See [Luggage on wheels](docs/luggage.md) |
+| `parametric-human/solvers/door-force` | `planDoorForce`, `evaluateDoorForce`, `sampleDoorForce`, `doorClosers`. See [heavy doors](docs/doors.md#heavy-doors) |
+| `parametric-human/props/shopping-trolley` | `shoppingTrolley`, `createShoppingTrolley`, `moveAid`. See [a shopping trolley](docs/pushing.md#a-shopping-trolley) |
+| `parametric-human/solvers/gate` | `createGateTap`. See [Gates and touchscreens](docs/gates-and-screens.md) |
+| `parametric-human/props/gate` | `createGateProps` |
+| `parametric-human/solvers/terminal` | `createScreenTouch`. See [Gates and touchscreens](docs/gates-and-screens.md#touchscreens) |
+| `parametric-human/props/terminal` | `createTerminalProps` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/physiology` | `cold`, a plugin for [cold skin](docs/cold.md), `readCold`, and `legVeinsFor`, [typical veins](docs/veins.md#typical-amounts) |
 | `parametric-human/accessories/orthotics` | `orthotics`, `registerOrthotics`, `fitOrthotics`. Opt-in accessories. See [Face masks, braces, an insulin pump and an ostomy pouch](docs/orthotics.md) |
@@ -189,6 +199,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
 | `parametric-human/wardrobe/adaptive` | `adaptive`, `registerAdaptive`. See [Dressing for a seated pose](docs/wardrobe.md#dressing-for-a-seated-pose) |
 | `parametric-human/wardrobe/cultural` | `cultural`, `registerCultural`. See [Robe, tunic and shalwar](docs/wardrobe.md#robe-tunic-and-shalwar) |
+| `parametric-human/wardrobe/world` | `world`, `registerWorld`. All five of the entries below. See [Dress from around the world](docs/world-dress.md) |
+| `parametric-human/wardrobe/abaya` | `abaya`, `registerAbaya` |
+| `parametric-human/wardrobe/kilt` | `kilt`, `registerKilt` |
+| `parametric-human/wardrobe/kimono` | `kimono`, `registerKimono` |
+| `parametric-human/wardrobe/sari` | `registerSari`, `sari` |
+| `parametric-human/wardrobe/wheelchair-cape` | `cape`, `registerWheelchairCape` |
 | `parametric-human/wardrobe/seated-folds` | `enableSeatedFolds`. See [Fit and movement](docs/wardrobe.md#fit-and-movement) |
 | `parametric-human/wardrobe/styling` | `enableWardrobeStyling`. See [Styling](docs/styling.md) |
 | `parametric-human/wardrobe/shirts` | `shirts` |
@@ -549,7 +565,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
-3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. With `beneathHair: true`, a part goes on before the hair, so that long hair is styled over it. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
+3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. With `beneathHair: true`, a part goes on before the hair, so that long hair is styled over it, and with `beneathHair: 2` after all of those, like a scarf over a vest. On `crossbody_bag` and `messenger_bag`, [`side`](docs/accessories.md#options) selects the wearer's hip, either `left` (`l`, the default) or `right` (`r`). The strap rests on the opposite shoulder. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |
@@ -659,7 +675,7 @@ Import [solvers](docs/solvers.md) from `parametric-human/solvers`. Skeletal solv
 
 Each controller takes an assembled adult and an options object. Call `sample(seconds)` to pose the figure at any time from zero to `duration`, in any order. Call `dispose()` on the controller when finished. The figure stays yours. Distances are in metres.
 
-- **Floor.** `createFloorMotion(human, { stance: 'kneel', side: 'right', pickup: true })` lowers the right knee, grasps a handle and rises. Other stances are `crouch` (default, with `heels: 'flat'` or `'raised'`) and `stoop`. Omit `pickup` for the motion alone. Set `position` to the floor mark `{ x, y, z }`. Positive `yaw` turns right. For a bag with its origin on the floor and a horizontal grip along local X, copy the sampled `object.position` and `object.quaternion` to the bag. The grip centre is 0.21 m above the base and its radius is 0.012 m. Override these with `pickup: { height, radius, ahead, across }`. The last two distances are forward and towards the chosen hand. Leave 0.16 m of clear grip. An unreachable handle raises a range error. The hand takes the load at `contact` seconds.
+- **Floor.** `createFloorMotion(human, { stance: 'kneel', side: 'right', pickup: true })` lowers the right knee, grasps a handle and rises. Other stances are `crouch` (default, with `heels: 'flat'` or `'raised'`) and `stoop`. With a [`pregnancy`](#assembling-a-human) the feet stand further apart and turn out, the knees go beside the belly and the trunk bends up to a fifth less. A long skirt keeps the knees together in a crouch. Omit `pickup` for the motion alone. Set `position` to the floor mark `{ x, y, z }`. Positive `yaw` turns right. For a bag with its origin on the floor and a horizontal grip along local X, copy the sampled `object.position` and `object.quaternion` to the bag. The grip centre is 0.21 m above the base and its radius is 0.012 m. Override these with `pickup: { height, radius, ahead, across }`. The last two distances are forward and towards the chosen hand. Leave 0.16 m of clear grip. An unreachable handle raises a range error. The hand takes the load at `contact` seconds.
 - **Supported lean.** `createLean(human, { kind: 'wall', stance: 'crossed', hands: 'folded' })` rests the back against a wall. The default stance is `staggered`. Hands can also be `relaxed` or in `pockets` on clothes with reachable pockets. Use `kind: 'counter'` with `hands: 'forearms'` or `'palms'`, or `kind: 'railing'` for palms on a flat cap. Set `height` between 0.85 and 1.15 m. Place the wall or near edge at `position` on the floor. The top extends along local +Z, with `yaw` about +Y.
 - **White cane.** Pass `createProp: createWhiteCane` to `createCaneWalk` and add the controller's `prop` to the scene. The cane fits the walker unless you specify `length`. Use `technique: 'constant-contact'` to sweep along the surface and check kerbs and detectable paving, or the default `'two-point'` to tap opposite the leading foot. See [white cane navigation](docs/solvers.md#white-cane-navigation) for prop variants, terrain and sample times.
-- **Kiosk.** Make `props` with `createKioskProps({ mode: 'card', stance: 'wheelchair' })`, then call `createKioskReach(human, { props, height: 1.08, lateral: -0.22, forward: 0.6 })`. Add each root in the controller’s `props` array to the scene. Modes are `button`, `card`, `phone` and `watch`. The defaults are a standing adult and the right hand. Set `hand` to `'left'` to switch sides. The reader sits at the given height above the floor, with positive lateral offset to the left. A sample reports the gap to the reader and whether contact succeeded. Check `unreachable` during the contact phase before treating a tap as successful.
+- **Kiosk.** Make `props` with `createKioskProps({ mode: 'card', stance: 'wheelchair' })`, then call `createKioskReach(human, { props, height: 1.08, lateral: -0.22, forward: 0.6 })`. Add each root in the controller’s `props` array to the scene. Modes are `button`, `card`, `phone` and `watch`. The defaults are a standing adult and the right hand. Set `hand` to `'left'` to switch sides. The reader sits at the given height above the floor, with positive lateral offset to the left. A sample reports the gap to the reader and whether contact succeeded. Check `unreachable` during the contact phase before treating a tap as successful. For a tap in passing and for touchscreens, see [Gates and touchscreens](docs/gates-and-screens.md).

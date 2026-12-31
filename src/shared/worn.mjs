@@ -34,6 +34,9 @@ export const isSkin = mesh => wornAs(mesh).layer === SKIN;
 export const isCloth = mesh => { const { kind, layer } = wornAs(mesh); return kind === 'cloth' && layer <= WORKWEAR; };
 // Skin, clothes and shoes: what a scarf, a strap or long hair comes to lie on.
 export const isDressed = mesh => { const { layer } = wornAs(mesh); return layer !== null && layer <= WORKWEAR; };
+// What long hair falls over: those, a scarf, and the straps of a bag. The bag itself
+// hangs over the hair.
+export const liesUnderHair = mesh => { const { kind, layer } = wornAs(mesh); return layer !== null && (layer <= WRAP || kind === 'strap'); };
 export const isWorkwear = mesh => wornAs(mesh).layer === WORKWEAR;
 // Which of these slots a mesh takes. A lab coat is outerwear, as a jacket is.
 export const takes = (mesh, ...slots) => slots.includes(wornAs(mesh).slot);

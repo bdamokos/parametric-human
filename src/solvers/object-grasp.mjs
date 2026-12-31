@@ -214,7 +214,7 @@ function pen({ skin, scale, spec }) {
   // with all of them on the barrel. From farther off it stops with the ring
   // finger just short, and rounding decides which way the search closes it.
   const values = anglesOf(model, {
-    thumb: four ? { abduct: 16, flex: 17, roll: 21, mcp: 18, ip: 10 } : { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
+    thumb: four ? { abduct: 16, flex: 13, roll: 21, mcp: 18, ip: 10 } : { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
     index: four ? { mcp: 47, pip: 46, dip: 6, spread: -2 } : { mcp: 49, pip: 44, dip: 5, spread: 2 },
     middle: four ? { mcp: 52, pip: 50, dip: 10, spread: 1 } : { mcp: 52, pip: 67, dip: 25, spread: 3 },
     ring: four ? { mcp: 58, pip: 62, dip: 50, spread: 2, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
@@ -660,7 +660,9 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const skin = handSkin(human.skeleton, side);
   if (!skin) throw TypeError('Manipulation requires fitted hand skin');
   const { model } = skin;
-  const scale = model.hand.getWorldScale(new Vector3()).x;
+  // The arm above the hand leaves rounding in its scale, and a grip with several
+  // ways to close may take another one for it.
+  const scale = Math.round(1e5 * model.hand.getWorldScale(new Vector3()).x) / 1e5;
   // Fingertips on a lid come down beside the neck and the shoulder of the
   // vessel. Everywhere else the hand and what it holds move together.
   const parts = solids.filter(p => spec.style === 'cap' || !!p.fixed === !!spec.part.fixed);

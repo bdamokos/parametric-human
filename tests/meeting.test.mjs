@@ -63,6 +63,15 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
 });
 
+// A restlessness that only the feet hear of, while the hips go on from leg to leg.
+test('people in a line stand calmer with less restlessness, in the hips and on their feet', () => {
+  const count = more => { const { people } = planQueue({ people: cast(['woman', 'man', 'woman', 'man'], i => ({ seed: i, ...more })), path: hall(-6), service: 200, duration: 200 }); return ['shifts', 'shuffles'].map(kind => people.reduce((sum, track) => sum + track[kind].length, 0)); };
+  const [usual, calm] = [count(), count({ restlessness: .4 })];
+  assert.deepEqual(count({ restlessness: 1.8 }), usual);
+  assert.ok(usual[0] > 50 && calm[0] < .5 * usual[0] && calm[0] > 4, `${calm[0]} shifts of the hips instead of ${usual[0]}`);
+  assert.ok(calm[1] < usual[1], `${calm[1]} small steps instead of ${usual[1]}`);
+});
+
 test('somebody who comes too late for the plan stays out of the queue, and the next one takes the place', () => {
   const plan = planQueue({ people: cast(['woman', 'man', 'woman', 'man'], i => i && { arrive: [0, 1, 40, 6][i] }), path: hall(-6), entrance: [{ x: 4, z: -7 }, { x: 0, z: -6 }], service: 60, duration: 30 });
   assert.equal(trackAt(plan.people[2], 29), null);
