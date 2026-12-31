@@ -25,6 +25,13 @@ function directions(count) {
   return out;
 }
 
+// Level lines all around, close to each other. Too few of the others find their
+// way between the fronts of a coat that is worn open, a hand's breadth before
+// the shirt.
+function fan(count) {
+  return Array.from({ length: count }, (_, i) => [Math.sin(Math.PI * i / count), 0, Math.cos(Math.PI * i / count)]);
+}
+
 function bounds(soup, size) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const i of soup.index) for (let k = 0; k < 3; k++) {
@@ -78,9 +85,9 @@ function close(solid, dims, by) {
 // Follow parallel lines through the grid from both ends and count how many of
 // them reach each empty cell. People are seen from level or above, so steep
 // lines of sight from below, which would look up a skirt, are left out.
-function expose({ solid, dims }, count) {
+function expose({ solid, dims }, ways) {
   const seen = new Uint8Array(solid.length), stride = [1, dims[0], dims[0] * dims[1]];
-  for (const d of directions(count)) {
+  for (const d of ways) {
     const main = [0, 1, 2].reduce((a, b) => (Math.abs(d[b]) > Math.abs(d[a]) ? b : a)), [p, q] = [0, 1, 2].filter(k => k !== main);
     const [n, np, nq] = [dims[main], dims[p], dims[q]], sp = d[p] / d[main], sq = d[q] / d[main];
     const shift = slope => (slope > 0 ? Math.ceil(slope * n) : 0), wide = np + Math.ceil(Math.abs(sp) * n) + 1, tall = nq + Math.ceil(Math.abs(sq) * n) + 1;
@@ -215,11 +222,15 @@ function lower(inside, cave, [nx, ny, nz], thick) {
 
 // Around an opening, cloth is a wall up to `thick` cells with a cave on one
 // side. Tells the outer face of such a wall (1) from its inner face and lower
-// edge (2), and from what closes the cave above, its lid (3).
-function wallOf({ inside, solid, cave }, [sx, sy, sz], thick) {
+// edge (2), and from what closes the cave above, its lid (3). With `ledges`, a
+// face that looks down is no edge where the wall goes on below it, as it does
+// from the bulge of a jacket to its waistband.
+function wallOf({ inside, solid, cave, ledges }, [sx, sy, sz], thick) {
   const far = (at, d) => { for (let k = 1; k <= thick; k++) if (!inside[at + k * d]) return at + k * d; return -1; };
+  const ledge = (empty, d) => { for (const way of [d, -d]) for (let k = 1; k <= thick && inside[empty + sy + k * way]; k++) if (inside[empty + k * way]) return true; return false; };
   return (cell, empty) => {
     const down = cell - empty === sy;
+    if (ledges && down && !cave[empty] && [sx, sz].some(d => ledge(empty, d))) return 1;
     if (down || cave[empty]) {
       const ends = [sx, sz].map(d => [far(cell, d), far(cell, -d)]);
       if (ends.some(([a, b]) => a >= 0 && b >= 0 && cave[a] !== cave[b])) return 2;
@@ -232,8 +243,8 @@ function wallOf({ inside, solid, cave }, [sx, sy, sz], thick) {
 
 // Naive surface nets over the solid cells: a vertex per mixed corner block and
 // a quad per exposed face, wound outwards.
-function net({ inside, solid, cave, wide, lo, dims: [nx, ny, nz], size }) {
-  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sides = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave }, [1, sy, sz], wide);
+function net({ inside, solid, cave, ledges, wide, lo, dims: [nx, ny, nz], size }) {
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sides = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave, ledges }, [1, sy, sz], wide);
   const vertex = at => {
     if (id[at] >= 0) return id[at];
     let x = 0, y = 0, z = 0, n = 0;
@@ -412,10 +423,13 @@ function stepsTo(solid, [nx, ny], most, free) {
 // where it stands for body and hair. Objects that stand beside the person begin
 // at `aside` metres. `slitOf(mesh)` may tell the points where a coat falls open:
 // what is beneath it there goes all the way up, and nothing closes the room
-// between.
-export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05, open = .2 } = {}) {
+// between. `parts` says that some front hangs open, even if it stays where it is:
+// one looks farther in there, past the edge of the coat, so more cloth stays. On a
+// fine grid less of it does: what lies on nothing there follows the wrong joints
+// and sticks out when the figure moves.
+export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitOf, parts = false, lines = 24, seen = 3, reach = .05, below = parts ? Math.min(.16, 24 * size) : .08, rim = parts && size > .006 ? .1 : .05, gap = .05, open = .2 } = {}) {
   const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
-  const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
+  const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, ways = [...directions(lines), ...parts ? fan(lines) : []], look = solid => even(expose({ solid, dims }, ways), solid, dims);
   let zone = null;
   if (hair) hair.solid = close(hair.solid, dims, Math.round(.016 / size));
   const whole = hair && look(united(grids)), outfit = clothes.length ? united([grids[0], ...clothes]) : null, worn = outfit && look(outfit), all = whole ?? worn, deep = Math.round(.07 / size);
@@ -456,7 +470,7 @@ export function shell(soup, rays, accept, { size = .008, aside = Infinity, slitO
     largest(inside, dims, (aside - grid.lo[0]) / size);
     tidy(inside, dims);
     lower(inside, cave, dims, wide);
-    return { ...grid, inside, cave, wide };
+    return { ...grid, inside, cave, wide, ledges: parts };
   };
   const over = clothes.reduce((list, grid) => [...list, volume(grid, list)], []), volumes = [volume(grids[0], over), ...hair ? [volume(hair, [])] : [], ...over];
   const wrap = (volume, l) => {
