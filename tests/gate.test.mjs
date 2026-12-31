@@ -78,7 +78,7 @@ for (const family of ['female', 'male']) test(family + ' taps on the way through
     if (i < 2) smooth(label, posing(human)(motion.sample), { from: Math.max(0, reach - .1), to: Math.min(motion.duration, swing + .1), step: 1 / 24, ...touching, fastest: 6 });
     motion.dispose();
   }
-  const props = createGateProps({ mode: 'card', height: 1.3, lane: 1.2 });
+  const props = createGateProps({ mode: 'card', height: .8, lane: 1.2 });
   assert.throws(() => createGateTap(human, { props, hand: 'left' }), /cannot lay this card/);
   props.dispose();
 });
