@@ -174,7 +174,7 @@ def verify(path):
     check(meta['stage'] == family['stage'], 'Wrong stage')
     check(names == family['identity']+CONTRACT['targets']['expression'], 'Targets differ from the contract')
     pose = meta['targets']['pose']
-    check(pose == CONTRACT['targets']['pose'], 'The shapes for poses are missing. They are added to a finished base, see docs/building.md')
+    check(pose == CONTRACT['targets']['pose'], 'The shapes for poses are missing. blender/shoulder/raised.mjs adds them')
     size = meta['nativeHeight']/1.745
     report = []
     for level in ASSET['lods']:

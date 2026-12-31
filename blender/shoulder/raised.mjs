@@ -1,4 +1,4 @@
-// The targets `raised_l` and `raised_r` of finished bases, written in place:
+// The targets `raised_l` and `raised_r` of finished bases, written in place. build_base.py calls it for each base:
 //
 //   node blender/shoulder/raised.mjs build/female_base.glb build/male_base.glb
 //
@@ -205,7 +205,7 @@ export function withRaisedArms(bytes, rows) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) for (const file of process.argv.slice(2)) {
-  const bytes = readFileSync(file), rows = raisedShape(await loadHuman(file), basename(file).replace(/_base.*/, '')), out = withRaisedArms(bytes, rows);
+  const bytes = readFileSync(file), rows = raisedShape(await loadHuman(file, { extensions: true }), basename(file).replace(/_base.*/, '')), out = withRaisedArms(bytes, rows);
   writeFileSync(file, out);
   console.log(basename(file), rows.length, 'points move, the farthest', (1e3 * max(...rows.map(([, move]) => hypot(...move)))).toFixed(0), 'mm, file grows by', out.length - bytes.length, 'bytes');
 }
