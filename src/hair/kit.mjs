@@ -963,7 +963,7 @@ export function defineStyle(id, build, {
         });
         yield;
         for (const part of spare) {
-          unbury(part);
+          unbury(part, cropped);
           if (part.afterTrim) yield* part.afterTrim(part);
           yield;
         }

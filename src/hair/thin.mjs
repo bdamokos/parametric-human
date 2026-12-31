@@ -4,7 +4,7 @@
 // inside the hair go.
 import { Vector3 } from 'three';
 
-const { abs, floor, hypot, min } = Math;
+const { abs, floor, hypot, max, min } = Math;
 
 // How far the drawn hair may stray from its shape and the longest piece of free
 // hair that stays straight, in millimetres, and the share of the sky that a card
@@ -161,13 +161,17 @@ export function simplify(part) {
   part.triangles = triangles;
 }
 
-// Drops the cards that lie deep inside the hair along their whole length.
-export function unbury(part) {
-  const { uv, light, fine } = part, kept = [], shown = new Uint8Array(uv.length / 2);
+// Drops the cards that lie deep inside the hair along their whole length. In a `cropped`
+// cut all of the hair can lie in the dark, as under the back of the head. The lightest
+// of it there is still what shows, so it stays.
+export function unbury(part, cropped) {
+  const { positions, uv, light, fine } = part, kept = [], shown = new Uint8Array(uv.length / 2), best = new Map();
+  const place = i => [0, 1, 2].map(k => floor(positions[3 * i + k] / 7)).join();
+  if (cropped) for (let i = 0; i < light.length; i++) best.set(place(i), max(best.get(place(i)) ?? 0, light[i]));
   for (const { start, across, rows } of cardsOf(uv)) {
     const end = start + across * rows;
     let open = fine && start >= fine.start && start < fine.end;
-    for (let i = start; !open && i < end; i++) open = light[i] > least;
+    for (let i = start; !open && i < end; i++) open = light[i] > least || cropped && light[i] > .75 * best.get(place(i));
     if (!open) continue;
     shown.fill(1, start, end);
     for (let i = start; i < end; i++) kept.push(i);
