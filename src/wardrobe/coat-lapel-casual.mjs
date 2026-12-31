@@ -48,7 +48,8 @@ export function openStand(ctx, stand, cloth, cols, depth = .003) {
   for (const s of [-1, 1]) on(s, () => stayed(grid, .04, () => {
     const from = atan2(s === hand ? lap : -lap, middle) + s * .012, at = (u, v, inside) => stand(lerp(from, s * PI, u ** 1.4), v, inside);
     grid(cols, 5, at, (_, v) => shade(cloth, !v ? .68 : .91));
-    grid(cols, 5, (u, v) => at(u, v, depth), shade(cloth, .7), { under: true });
+    // One looks at its inner side where it ends in front. At the nape the collar of a shirt lies there.
+    grid(cols >> 1, 5, (u, v) => at(.35 * u, v, depth), shade(cloth, .7), { under: true });
     grid(cols, 2, (u, v) => at(u, 1, depth * v), (_, v) => shade(cloth, .91 - .2 * v));
     grid(2, 5, (u, v) => at(0, v, depth * u), u => shade(cloth, .91 - .2 * u));
   }));
