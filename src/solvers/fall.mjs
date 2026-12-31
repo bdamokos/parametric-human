@@ -17,13 +17,13 @@ const HZ = 120, SUB = 12;
 // And how fast a foot can be, in metres a second.
 const LOST = { lean: .36, foot: 10 };
 // How somebody goes down who falls ahead, back and to a side, in radians: hips and knees that bend, the spine, the neck. Ahead the knees come first
-// and then the hands, back the body sits down over bent legs with the chin on the chest. To a side trunk and head bend `away` and `aside` from the floor and turn the back
-// to it by `turn`. `soon` seconds pass until the legs give in to it.
-const WAYS = { ahead: { hip: .35, knee: 1.1, foot: .5, spine: -.15, neck: -.4 }, back: { hip: 1.5, knee: 1.35, foot: 0, spine: .3, neck: .45 }, side: { hip: 1, knee: 1.5, foot: .2, spine: .1, neck: .1 }, soon: .3, away: .8, aside: .5, turn: .3 };
+// and then the hands, back the body sits down over bent legs with the chin on the chest. Who falls `flat` to a side bends hips and
+// knees more, bends trunk and head `away` and `aside` from the floor and turns the back to it by `turn`. `soon` seconds pass until the legs give in to it.
+const WAYS = { ahead: { hip: .35, knee: 1.1, foot: .5, spine: -.15, neck: -.4 }, back: { hip: 1.5, knee: 1.35, foot: 0, spine: .3, neck: .45 }, side: { hip: .85, knee: 1.2, foot: .2, spine: .1, neck: .1 }, flat: { hip: .15, knee: .3, away: .55, aside: .25, turn: .3 }, soon: .3, away: .25 };
 // The hands go to the floor `lead` metres beyond the shoulders the way the body falls and `wide` out from them, on arms that are straight up to `long`
 // of their length, after `late` seconds.
 // Once on the floor a hand stays where it is and brakes: for `brakes` seconds it pushes as if it wanted to be up to `push` metres further away than it has been so far. It gives in when
-// the shoulder is `past` metres beyond it. To a side, where one arm has to stop the body, it holds up to `firm` times what it lifts.
+// the shoulder is `past` metres beyond it. Flat to a side, where one arm has to stop the body, it holds up to `firm` times what it lifts.
 const HANDS = { firm: 1.6, lead: .24, wide: .1, long: .94, late: .06, ease: .12, push: .14, brakes: .4, past: .2 };
 // Once the body is `slow` for `sure` seconds it holds itself where it is, on the hands and knees that carry it. Limbs that carry nothing sink to the floor with a muscle `tone` this
 // low, bent as somebody lies: hips, knees and elbows, in radians, and hips beyond `tuck` hold against it. It is still after `still` seconds. The legs of somebody who comes against a wall give in after `stands` seconds. Somebody who still rolls down a stair or a slope stops `rolls` seconds after coming down. Whoever is not down after
@@ -80,7 +80,7 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
   const leans = add(pelvis.p, feet.reduce((sum, b) => add(sum, b.p, .5), [0, 0, 0]), -1), way = unit([leans[0] + .3 * pelvis.v[0], 0, leans[2] + .3 * pelvis.v[2]]);
   let down = null, leant = null, rest = null, slow = null, held = null, to = 0, aside = 0, prone = 0;
   const plant = {}, carries = {};
-  const h = 1 / HZ / SUB, strength = joints.map(({ name, strong, firm, damp }) => { const holds = /upper|fore|hand/.test(name) ? 1 + (HANDS.firm - 1) * bearing().share.side : 1; return { strong: strong * holds, firm: firm * holds, damp }; });
+  const h = 1 / HZ / SUB, strength = joints.map(({ name, strong, firm, damp }) => { const holds = /upper|fore|hand/.test(name) ? 1 + (HANDS.firm - 1) * bearing().flat : 1; return { strong: strong * holds, firm: firm * holds, damp }; });
   // Nobody lets the legs go over the head: from 0 to .5 as the hip bends that far.
   const tucked = ({ a, b }) => { const down = turn(inverse(a.q), turn(b.q, [0, -1, 0])); return .5 * smooth((Math.atan2(down[2], -down[1]) - REST.tuck) / .6); };
   // How a limb lies that carries nothing, or null for one that does. The arms of somebody on the back lie beside the body.
@@ -128,17 +128,17 @@ function drop(parts, { skeleton, rig, route, room, seed }) {
   }
   return { frames, touches, rest: rest ?? (frames.length - 1) / HZ };
 
-  // How much of the fall goes ahead, back and to a side of the hips as they are turned now.
+  // How much of the fall goes ahead, back and to a side of the hips as they are turned now. From 30 degrees aslant on it turns `flat` to a side.
   function bearing() {
     const flat = turn(pelvis.q, [0, 0, 1]), ahead = unit([flat[0], 0, flat[2]]), left = [ahead[2], 0, -ahead[0]], along = dot(way, ahead), across = dot(way, left);
-    return { across, share: { ahead: Math.max(0, along) ** 2, back: Math.max(0, -along) ** 2, side: across ** 2 } };
+    return { across, flat: smooth((across ** 2 - .25) / .5), share: { ahead: Math.max(0, along) ** 2, back: Math.max(0, -along) ** 2, side: across ** 2 } };
   }
   // The muscles draw every joint towards the way to go down.
   function steer(t) {
-    const { across, share } = bearing(), like = key => share.ahead * WAYS.ahead[key] + share.back * WAYS.back[key] + share.side * WAYS.side[key], give = smooth(t / WAYS.soon);
+    const { across, flat, share } = bearing(), more = key => flat * (WAYS.flat[key] ?? 0), like = key => share.ahead * WAYS.ahead[key] + share.back * WAYS.back[key] + share.side * (WAYS.side[key] + more(key)), give = smooth(t / WAYS.soon);
     const go = (name, goal) => { const j = joint[name], from = aims[joints.indexOf(j)]; j.goal = slerp(from, goal, give); };
-    for (const name of ['loin', 'waist', 'chest']) go(name, times(times(about(Y, -across * WAYS.turn * own(10, .3) / 3), about(X, like('spine') / 3)), about(Z, across * WAYS.away / 3)));
-    for (const name of ['neck', 'head']) go(name, times(about(X, like('neck') / 2), about(Z, across * WAYS.aside)));
+    for (const name of ['loin', 'waist', 'chest']) go(name, times(times(about(Y, -across * more('turn') * own(10, .3) / 3), about(X, like('spine') / 3)), about(Z, across * (WAYS.away + more('away')) / 3)));
+    for (const name of ['neck', 'head']) go(name, times(about(X, like('neck') / 2), about(Z, across * (WAYS.away + more('aside')))));
     for (const [i, side] of sides.entries()) {
       const s = side[0], k = sign(side), near = Math.max(0, k * across), much = own(i, .15) * (1 + .2 * near);
       go('thigh_' + s, times(about(Z, k * .12), about(X, -like('hip') * much)));
