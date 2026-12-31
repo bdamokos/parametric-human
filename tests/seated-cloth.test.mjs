@@ -86,6 +86,11 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   cloth.sample(.4 * cloth.duration);
   cloth.pose();
   assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'another way to the same moment');
+  // Hands that feel for a skirt as it is cut on their way to the lap throw the arms about by
+  // up to 5 cm between two pictures.
+  const track = Array.from({ length: 50 }, (_, i) => { cloth.sample(1.05 + i / 60); human.root.updateMatrixWorld(true); return ['lowerarm_l', 'lowerarm_r'].map(name => human.bones[name].getWorldPosition(new Vector3())); });
+  const jump = Math.max(...track.slice(2).flatMap((now, i) => now.map((at, k) => at.clone().addScaledVector(track[i + 1][k], -2).add(track[i][k]).length())));
+  assert.ok(jump < .01, `an elbow jumps by ${jump.toFixed(3)} m on the way to the lap`);
   await prepareClothes(human, { poses: [() => cloth.sample(.3 * cloth.duration)], wait: async () => {} });
   cloth.pose();
   // The skin of a hand rounds out along with what it goes through, by less than anybody can see.
@@ -100,6 +105,41 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   other.pose();
   assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'the same with a worker');
   other.dispose();
+  human.dispose();
+});
+
+// The highest cloth of a mesh over a field of cells of 4 mm, seen from above.
+function topOf(mesh, { x, z }, size = 110) {
+  const at = placed(mesh), { array } = mesh.geometry.index, top = new Float32Array(size * size).fill(-1), col = i => (at[3 * i] - x) / .004 + size / 2, row = i => (at[3 * i + 2] - z) / .004;
+  for (let k = 0; k < array.length; k += 3) {
+    const [a, b, c] = array.slice(k, k + 3), [ax, bx, cx] = [a, b, c].map(col), [ay, by, cy] = [a, b, c].map(row), area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-9) continue;
+    for (let j = Math.max(0, Math.ceil(Math.min(ay, by, cy))); j <= Math.min(size - 1, Math.max(ay, by, cy)); j++) for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); i <= Math.min(size - 1, Math.max(ax, bx, cx)); i++) {
+      const u = ((bx - i) * (cy - j) - (cx - i) * (by - j)) / area, v = ((cx - i) * (ay - j) - (ax - i) * (cy - j)) / area, w = 1 - u - v;
+      if (u >= 0 && v >= 0 && w >= 0) top[j * size + i] = Math.max(top[j * size + i], u * at[3 * a + 1] + v * at[3 * b + 1] + w * at[3 * c + 1]);
+    }
+  }
+  return top;
+}
+
+// The front of a short jacket on somebody who leans forward faces the lap. Taken for the
+// inside of the skirt, that came through it in patches as large as a coin.
+test('a short jacket stays on the skirt of somebody who leans with the hands between the knees', { skip }, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['blazer', 'oxford_shirt', 'pleated_skirt', 'derby'] }), { pose } = planSitting(human, { seat: SEAT.height, seed: 5, legs: 'even', hands: 'between' });
+  const cloth = createSeatedCloth(human, { seat: SEAT, pose });
+  cloth.pose();
+  human.root.updateMatrixWorld(true);
+  const hip = human.bones.pelvis.getWorldPosition(new Vector3()).add(new Vector3(0, 0, .1)), size = 110;
+  const [jacket, skirt] = ['Garment_outerwear', 'Garment_bottom'].map(name => human.lod[0].filter(mesh => mesh.material.name === name).map(mesh => topOf(mesh, hip)).reduce((all, own) => all.map((v, i) => Math.max(v, own[i]))));
+  let covered = 0, through = 0;
+  for (let j = 3; j < size - 3; j++) for (let i = 3; i < size - 3; i++) {
+    const n = j * size + i, high = skirt[n] - jacket[n];
+    if (skirt[n] < 0 || [-3, 0, 3].some(b => [-3, 0, 3].some(a => jacket[n + b * size + a] < 0))) continue;
+    covered++;
+    if (high > .001 && high < .06) through++;
+  }
+  assert.ok(covered > 1000 && through < .01 * covered, `${through} of ${covered} places on the lap`);
+  cloth.dispose();
   human.dispose();
 });
 
