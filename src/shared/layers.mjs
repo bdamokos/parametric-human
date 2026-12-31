@@ -361,8 +361,11 @@ function* net(meshes, riders, belt, isArm, cut, closed, partedFront, top = belt 
     for (let y = levels - 1; y > 0; y--) if (depth[c * levels + y] > 0) return y;
     return 1;
   });
-  // A column in the opening of the fronts runs beside the nearest edge.
+  // A column in the opening of the fronts runs beside the edge of its own front. With
+  // the nearest one instead, a row would change sides and sew both fronts together.
   const beside = (c, holds) => {
+    const way = c < cols / 4 ? 1 : c >= .75 * cols ? -1 : 0;
+    for (let step = 0; way && step < cols / 4; step++) if (holds((c + way * step + cols) % cols)) return (c + way * step + cols) % cols;
     for (let step = 0; step < cols / 2; step++) for (const a of [-step, step]) if (holds((c + a + cols) % cols)) return (c + a + cols) % cols;
     return c;
   };

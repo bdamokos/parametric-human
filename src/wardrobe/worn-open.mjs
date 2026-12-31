@@ -7,7 +7,7 @@ import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
 import { staysOf } from '../shared/stays.mjs';
-import { details, overlapSide, shade } from './coat-details.mjs';
+import { details, knitBand, overlapSide, shade } from './coat-details.mjs';
 import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
 
@@ -328,35 +328,91 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       position.setZ(i, z - settle * min(z - stop, .025));
     }
   }
-  // The band that ends at the waist on one side of a piece, and its last stitches there.
+  // The band that ends at the waist on one side of a piece, and the last stitches there.
   function bandAt(mesh, s) {
     const { attributes: { position }, index } = mesh.geometry, off = i => abs(position.getY(i) - belt);
-    for (const { first, end, rigid } of staysOf(mesh)) if (!rigid) {
+    const found = staysOf(mesh).flatMap(({ first, end, rigid }) => {
+      if (rigid) return [];
       const own = [...new Set(index.array)].filter(i => i >= first && i < end && s * position.getX(i) > 0), near = min(...own.map(off));
-      if (own.length && near < .02 && max(...own.map(off)) > .1) return { own, last: own.filter(i => off(i) < near + .004) };
-    }
-    return null;
+      return own.length && near < .02 && max(...own.map(off)) > .1 ? [{ first, own, last: own.filter(i => off(i) < near + .004) }] : [];
+    });
+    // The facing of the chest is a piece of its own beside the band.
+    return found.length ? { ...found[0], last: found.flatMap(({ last }) => last) } : null;
   }
-  // The band of the chest goes on in that of the skirt. The one below comes to it over
-  // the cloth, which stays sewn to the waist as it is: in the closed pattern, from which
-  // the band takes its shape, and as it hangs.
+  // Puts a stitch on the outside of some cloth in front: so far past the edge of that or,
+  // along the cloth, in from there, and at a height above it. Past the edge the cloth
+  // goes on as it ends there.
+  function onFront({ position, normal }, faces) {
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), up = new Vector3(), near = [];
+    for (let k = 0; k < faces.length; k += 3) {
+      const face = [...faces.subarray(k, k + 3)], xs = face.map(i => position.getX(i)), ys = face.map(i => position.getY(i));
+      if (face.every(i => position.getZ(i) > axis)) near.push([face, min(...xs), max(...xs), min(...ys), max(...ys)]);
+    }
+    function find(x, y) {
+      let best = null;
+      for (const [face, left, right, low, high] of near) {
+        if (x < left || x > right || y < low || y > high) continue;
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, face[k]));
+        const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y), v = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, w = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
+        if (!(v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)) continue;
+        const z = a.z + v * (b.z - a.z) + w * (c.z - a.z);
+        if (z > (best?.z ?? -Infinity)) best = { z, face, shares: [1 - v - w, v, w] };
+      }
+      return best;
+    }
+    const step = .002;
+    return (i, s, edge, inwards, lift) => {
+      const y = position.getY(i);
+      let hit = null, x = edge, left = inwards;
+      const at = to => [0, .004, -.004, -.008, -.012].reduce((found, up) => found ?? find(s * to, y + up), null);
+      for (let n = 0; n < 6 && !hit; n++) hit = at(x = edge + step * n);
+      while (hit && left > 0) {
+        const next = at(x + step);
+        if (!next) break;
+        const long = hypot(step, next.z - hit.z);
+        if (long > left) {
+          x += step * left / long;
+          hit = at(x) ?? hit;
+          break;
+        }
+        left -= long;
+        x += step;
+        hit = next;
+      }
+      if (!hit) return;
+      up.setScalar(0);
+      hit.face.forEach((j, k) => up.addScaledVector(a.fromBufferAttribute(normal, j), hit.shares[k]));
+      up.normalize();
+      position.setXYZ(i, s * (inwards < 0 ? edge + inwards : x) + lift * up.x, y, hit.z + lift * up.z);
+      normal.setXYZ(i, up.x, up.y, up.z);
+    };
+  }
+  // The band of the chest goes on in that of the skirt. In the closed pattern, from
+  // which the band takes its shape, the one below comes over to it. As the coat hangs it
+  // runs along the edge of the cloth, and at the waist it reaches as far past that as the
+  // band of the chest.
   function meetBands({ details, tail }) {
-    const { attributes, index } = tail.mesh.geometry, { position } = attributes, pitch = .005;
+    const { attributes, index } = tail.mesh.geometry, { position, draftPlace } = attributes, chest = details.geometry.attributes;
+    const faces = index.array.subarray(0, shells.find(({ mesh }) => mesh === tail.mesh)?.faces ?? index.count), lay = onFront(attributes, faces);
     for (const s of [1, -1]) {
       const above = bandAt(details, s), below = bandAt(tail.mesh, s);
       if (!above || !below) continue;
-      const band = new Set(below.own), ways = below.own.map(i => smoothstep(position.getY(i), belt - .13 * scale, belt)), waist = [...index.array].filter(i => !band.has(i) && abs(position.getY(i) - belt) < .03 && position.getZ(i) > axis);
-      for (const name of ['draftPlace', 'position']) if (attributes[name]) {
-        const at = attributes[name], middle = (from, { last }) => last.reduce((sum, i) => sum + s * from.getX(i), 0) / last.length, far = new Map();
-        const from = middle(at, below), to = middle(details.geometry.attributes[name], above);
-        // How far to the front the cloth lies along the waist.
-        for (const i of waist) {
-          const c = round(s * at.getX(i) / pitch);
-          far.set(c, max(far.get(c) ?? -Infinity, at.getZ(i)));
-        }
-        const depth = x => [...far].reduce((near, cell) => abs(cell[0] * pitch - x) < abs(near[0] * pitch - x) ? cell : near)[1];
-        const deeper = far.size ? depth(to) - depth(from) : 0;
-        below.own.forEach((i, n) => at.setXYZ(i, at.getX(i) + ways[n] * s * (to - from), at.getY(i), at.getZ(i) + ways[n] * deeper));
+      const { own, first, last } = below, over = i => smoothstep(position.getY(i), belt - .13 * scale, belt), free = (at, list) => min(...list.map(i => s * at.getX(i)));
+      if (draftPlace) {
+        const far = free(chest.draftPlace, above.last) - free(draftPlace, last);
+        for (const i of own) draftPlace.setX(i, draftPlace.getX(i) + s * over(i) * far);
+      }
+      const low = min(...own.map(i => position.getY(i))), edge = edgeOf({ index: { array: faces }, attributes }, s, belt, low);
+      const even = y => [-1, -.5, 0, .5, 1].reduce((sum, d) => sum + edge(y + d * clamp(min(belt - y, y - low), 0, .03)) / 5, 0), past = even(belt) - free(chest.position, above.last);
+      for (const i of own) {
+        const u = (i - first) % (knitBand + 1) / knitBand, from = even(position.getY(i));
+        if (isFinite(from)) lay(i, s, from, .037 * u - lerp(.0015, past, over(i)), .0035 + .0015 * sin(PI * u));
+      }
+      // It is too stiff for the small turns of the edge.
+      const row = knitBand + 1;
+      for (let pass = 0; pass < 8; pass++) for (const at of [position, attributes.normal]) {
+        const was = at.array.slice(3 * first, 3 * (first + own.length));
+        for (let k = 3 * row; k < was.length - 3 * row; k++) at.array[3 * first + k] = (was[k - 3 * row] + 2 * was[k] + was[k + 3 * row]) / 4;
       }
     }
   }
