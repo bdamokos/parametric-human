@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { contract } from '../contract.mjs';
 import { families } from '../families.mjs';
+import { RAISED } from '../shared/raised-arm.mjs';
 import { checkPacked, chunks, parseGLB } from './glb.mjs';
 
 export { parseGLB };
@@ -64,7 +65,9 @@ export function verifyAsset(bytes, { extensions = false, registry = families } =
   const kept = (have, all) => packed ? extensions || includes(all, have) : matches(have, all);
   check(kept(meta.targets.identity, family.identity), 'Unexpected identity targets');
   check(kept(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
-  const all = [...meta.targets.identity, ...meta.targets.expression];
+  // Targets that a pose drives, which older bases lack.
+  const { pose = [] } = meta.targets, all = [...meta.targets.identity, ...meta.targets.expression, ...pose];
+  check(extensions || includes(Object.values(RAISED), pose), 'Unexpected pose targets');
   for (const node of meshes) {
     const targets = json.meshes[node.mesh].extras?.targetNames ?? [];
     check(targets.every(name => all.includes(name)), 'Undeclared target on ' + node.name);
