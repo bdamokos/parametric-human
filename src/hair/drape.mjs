@@ -155,7 +155,11 @@ export function* measure(figure, fit) {
   function normal(p) {
     const e = 4, at = (x, y, z) => depth(p.x + x, p.y + y, p.z + z);
     const n = v(at(e, 0, 0) - at(-e, 0, 0), at(0, e, 0) - at(0, -e, 0), at(0, 0, e) - at(0, 0, -e));
-    return n.lengthSq() > 1e-3 ? n.normalize() : null;
+    if (n.lengthSq() < 1e-3) return null;
+    // The rim of a standing collar slopes to the neck. It would gather the hair on
+    // the spine and leave a gap beside it.
+    if (n.normalize().x * p.x < 0) n.x *= 1 - .9 * smoothstep(-p.z, 20, 60);
+    return n.normalize();
   }
   function settle(p, gap) {
     for (let pass = 0; pass < 3; pass++) {
