@@ -64,4 +64,22 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
     assert.ok(near, 'expected the coat beneath the brooch');
     human.dispose();
   });
+
+  // Fails when the short front of a vest hangs on down through a lap. The shirt then lay
+  // over the hem, and the vest came out again beneath it.
+  test(file + ' the hem of a vest rests on the clothes over a lap', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe: ['oxford_shirt', 'trousers'], accessories: ['hi_vis_vest'] });
+    const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value }), joints = { ...both('hip', { raise: 88, abduct: 7 }), ...both('knee', { flex: 88 }), ...both('shoulder', { abduct: 14, raise: 18 }), ...both('elbow', { flex: 45 }) };
+    const of = name => human.lod[0].filter(mesh => name.test(mesh.material.name)), through = pose => {
+      human.setPose(pose);
+      human.root.updateMatrixWorld(true);
+      return crossings(of(/^Garment_(top|bottom)/), of(/^Accessory_hi_vis_vest_(shell|binding)/)).length;
+    };
+    const standing = through({ joints: relaxed });
+    for (const lean of [0, 25]) {
+      const count = through({ seat: true, surfaceY: .45, joints: { ...joints, spine: { lean } } });
+      assert.ok(count < 2 * standing, `leaning ${lean}°, ${count} edges go through the clothes, and ${standing} standing`);
+    }
+    human.dispose();
+  });
 }
