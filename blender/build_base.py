@@ -18,7 +18,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, clothes, export, eyes, features, finer, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, shut, skin, smile, toes, whole
+from human import brows, clothes, export, eyes, features, finer, frown, hands, lids, lips, mesh, nostrils, oral, proportions, relief, rig, shapes, shut, skin, smile, toes, whole
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -96,7 +96,11 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     finer.refine(ctx, patches)
     if 'lids' in patches:
         shut.level(ctx)
+    if 'nose' in patches:
+        tubes = nostrils.hollow(ctx.source, ctx.rest)
     turns = whole.draw(ctx.source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, patches=patches)
+    if 'nose' in patches:
+        nostrils.hold(ctx.source, tubes, {**ctx.identity, **ctx.expression})
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)

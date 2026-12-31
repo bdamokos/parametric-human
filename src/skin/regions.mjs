@@ -359,7 +359,8 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm, form.hollow * max(hollow(i), crease)], 3 * i);
+    // Inside a nostril nothing gleams.
+    marks.set([r.mole, r.palm, max(form.hollow * max(hollow(i), crease), r.hole)], 3 * i);
     back[4 * i + 3] = r.sun;
     for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside) * lerp(1, HOLE[c], r.hole);
   }
