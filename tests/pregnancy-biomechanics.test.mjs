@@ -11,6 +11,7 @@ import { appearanceOf } from 'parametric-human/population/bodies';
 import { bodyCapsules, evaluateLocomotionPose, planFootsteps, planSitting, planStanding } from 'parametric-human/solvers';
 import { planStance } from '../src/solvers/ways-to-stand.mjs';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
+import { setStepRoom } from '../src/shared/step-room.mjs';
 import { depth, halfWidth, measureOutline } from '../src/solvers/outline.mjs';
 import { drawPregnancy, pregnancyShareAt } from '../src/population/pregnancy-data.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -42,6 +43,16 @@ test('gait slows, widens, stays longer on both feet and twists less', () => {
   const wider = stride(late) - stride(none);
   assert.ok(wider > .008 && wider < .016, String(wider));
   assert.deepEqual(walk(flat, { pregnancy: 0 }).steps.map(s => s.gait), none.steps.map(s => s.gait));
+});
+
+// Full thighs already keep the feet apart, and a belly once added nothing to that.
+test('a belly widens the steps of somebody with full thighs as well', t => {
+  const width = human => { const { to, support } = walk(human).steps[2]; return Math.abs(to.position.x - support.position.x); };
+  t.after(() => { for (const human of [flat, term]) setStepRoom(human.skeleton, 0); });
+  const slim = width(term) - width(flat);
+  for (const human of [flat, term]) setStepRoom(human.skeleton, .046);
+  const full = width(term) - width(flat);
+  assert.ok(Math.abs(full - slim) < .001, `${full} against ${slim}`);
 });
 
 // McCrory et al. 2014: 4.6 cm at the hips without a pregnancy and 6.0 at its end.
