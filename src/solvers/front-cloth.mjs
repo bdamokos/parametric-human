@@ -3,7 +3,6 @@
 // to the next. Metres and seconds, in the space of the pattern.
 import { fronts } from '../shared/worn-handles.mjs';
 import { clamp, vec } from './habit-body.mjs';
-import { straighten } from './habit-carry.mjs';
 
 const made = new WeakMap(), STAGES = 9;
 // Small pieces that are sewn on, by the triangles that hang together: buttons, the slider.
@@ -19,7 +18,7 @@ function loosePieces({ index: { array }, attributes: { position } }, closed) {
 }
 
 // `at(share)` closes the jacket: 0 hangs open, 1 has the two hems together, and from there
-// to 2 the fastening goes up to the throat. `lift()` puts it back as it hung.
+// to 2 the fastening goes up to the throat. It stays so in every pose until the next call.
 export function closingFront(human) {
   const front = fronts.get(human);
   if (!front) throw new RangeError('The figure wears no jacket with both fronts open. Set `open` on one');
@@ -41,7 +40,7 @@ export function closingFront(human) {
     if (!near.has(key)) { const { side: own, closed: [list] } = pieces[0], to = seam(y); let best = Infinity, spot = 0; for (let i = 0; i < own.length; i++) { const d = (list[3 * i] - to.x) ** 2 + (list[3 * i + 1] - y) ** 2 + (list[3 * i + 2] - to.z) ** 2; if (own[i] === side && d < best) { best = d; spot = i; } } near.set(key, spot); }
     return mesh.localToWorld(mesh.applyBoneTransform(near.get(key), point));
   }
-  let base = null;
+  let base = null, shut = 0;
   function lift() {
     if (!base) return;
     pieces.forEach(({ geometry: { attributes: { position, normal } } }, k) => { position.array.set(base[k][0]); normal.array.set(base[k][1]); position.needsUpdate = normal.needsUpdate = true; });
@@ -49,6 +48,7 @@ export function closingFront(human) {
   }
   function at(share) {
     lift();
+    shut = share;
     if (share <= 0) return;
     const [a, u, first] = stage(share), ride = seam(foot(share)).sub(seam(hem));
     base = pieces.map(({ geometry: { attributes: { position, normal } } }, k) => {
@@ -62,8 +62,15 @@ export function closingFront(human) {
       return keep;
     });
   }
-  straighten(human, () => { lift(); return () => {}; });
-  const out = { at, lift, edge, worn, pieces, seam, top, hem, foot, sewn, slider };
+  // Clothes are laid anew in every pose, with the fronts as they hang.
+  const { setPose } = human;
+  human.setPose = entry => {
+    lift();
+    const state = setPose(entry);
+    at(shut);
+    return state;
+  };
+  const out = { at, share: () => shut, edge, worn, pieces, seam, top, hem, foot, sewn, slider };
   made.set(front, out);
   return out;
 }

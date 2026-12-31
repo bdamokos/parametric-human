@@ -36,6 +36,7 @@ Clothes and accessories:
 - Open shoes stand on [stairs, slopes and terrain](docs/open-footwear.md), and people in them sit down on a chair and rise from it without floating above the seat.
 - Tights cover the roots of the toes when they bend back, and stay on the feet in open shoes when a knee bends far.
 - A short sleeve of the basic top ends on the upper arm at every length, and the forearm stays bare.
+- A jacket that was done up stays so in the next poses and habits, where it sprang open again. Planning the same jacket twice gives the same movement.
 
 Skin, faces and bodies:
 
