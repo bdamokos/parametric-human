@@ -69,6 +69,8 @@ function legsFirst(m, duck) {
 
 function seatFirst(m, duck) {
   const { stand, hip, sill, floor, foot } = m, out = m.edge + .12 * m.size, wide = .1, low = Math.max(0, (duck - 1) / .6);
+  // The back bends so far, and what a deeper bow asks for comes from the hips.
+  const bend = Math.min(duck, 1.15), hinge = duck - bend;
   const down = z => [out + .06, foot, z], step = [.1, floor + foot, .64 * m.size];
   return {
     length: 5, sits: 1.2, passes: [.4, 3.6], through: 2.7,
@@ -76,8 +78,8 @@ function seatFirst(m, duck) {
     // Turn the shoulders away from the rising knee. Hinge from the hips
     // through the opening, with no second fold as the foot clears the sill.
     yaw: through([[0, 84], [1.3, 83], [1.71, 72], [2.12, 42], [2.7, 12], [3.2, 0]]),
-    spine: through([[0, 4], [.55, 30], [1.23, 36 * duck], [1.9, 32 * duck], [2.27, 27 * duck], [2.56, 23], [3.3 + .3 * low, m.back.spine]]),
-    tip: through([[0, 0], [.55, 16], [1.2, 9], [1.7, 2], [2.5, -10 - 18 * low], [3.2, m.back.pelvis - 14 * low], [3.3 + .5 * low, m.back.pelvis]]),
+    spine: through([[0, 4], [.55, 30], [1.23, 36 * bend], [1.9, 32 * bend], [2.27, 27 * bend], [2.56, 23], [3.3 + .3 * low, m.back.spine]]),
+    tip: through([[0, 0], [.55, 16], [1.2, 9 + 36 * hinge], [1.7, 2 + 33 * hinge], [2.5, -10 - 18 * low], [3.2, m.back.pelvis - 14 * low], [3.3 + .5 * low, m.back.pelvis]]),
     side: through([[0, 0], [1.2, 0], [1.75, 3], [2.6, 0], [3, 0]]),
     duck: through([[0, 0], [.5, .4], [1.2, 1], [2.2, 1], [2.9, 0]]),
     // A tall person slumps below the roof until the back leans, with the chin down.
