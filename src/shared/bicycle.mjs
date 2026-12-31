@@ -1,13 +1,15 @@
 // The joints of a bicycle frame round a fitted rider, in the frame of its crank
 // axle: metres, +Y up, +Z ahead. The bicycle and the solver of a ride read the
 // same head tube, about which bar, fork and front wheel turn. The top tube slopes
-// down to the seat, low enough to stand over.
+// down to the middle of the seat tube, clear of thighs and coats when the rider stands over it.
 import { Vector3 } from 'three';
 
 export function bikeJoints({ saddle, grips }) {
   const grip = grips.left.clone().lerp(grips.right, .5), from = (p, y, z) => p.clone().add(new Vector3(0, y, z));
   const headTop = from(grip, -.19, .051), headBottom = from(headTop, -.112, .039);
-  return { grip, headTop, headBottom, seatTube: from(saddle, -.250, .060), top: headTop.clone().lerp(headBottom, .45), saddlePost: from(saddle, -.035, .031), axis: headTop.clone().sub(headBottom).normalize() };
+  // Saddle post and seat tube, and the low top tube between them and the head.
+  const seatTube = from(saddle, -.200, .048), low = seatTube.clone().multiplyScalar(.6);
+  return { grip, headTop, headBottom, seatTube, low, top: headTop.clone().lerp(headBottom, .45), saddlePost: from(saddle, -.035, .031), axis: headTop.clone().sub(headBottom).normalize() };
 }
 
 // How far the bar turns for a bend of the front wheel's track on the road.

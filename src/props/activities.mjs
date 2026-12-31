@@ -222,13 +222,13 @@ function bikeFrame(bike, materials) {
   const { rear, front, saddle, grips, gripRadius, wheelRadius } = bike;
   // `fixed` stays with the frame, and `b` turns with the bar.
   const fixed = builder(detail), turning = builder(detail);
-  const { grip, headTop, headBottom, seatTube, saddlePost, top, axis } = bikeJoints(bike);
+  const { grip, headTop, headBottom, seatTube, saddlePost, low, top, axis } = bikeJoints(bike);
   const crank = [0, 0, 0];
   let b = fixed;
   const tube = (material, a, end, radius, tip = radius) => b.rod(material, a.toArray(), end.toArray(), radius, tip);
   b.rod('paint', crank, seatTube.toArray(), .022, .017);
   b.rod('paint', crank, headBottom.toArray(), .025, .019);
-  tube('paint', seatTube, top, .018);
+  tube('paint', low, top, .018);
   tube('paint', headBottom, headTop, .024);
   tube('metal', seatTube, saddlePost, .013);
   tube('darkMetal', seatTube, seatTube.clone().add(v(0, .017, -.005)), .020, .018);
@@ -287,7 +287,7 @@ function bikeFrame(bike, materials) {
       // The rear cable goes into the head tube, which it leaves within the frame.
       const entry = headTop.clone().lerp(headBottom, .6).add(v(-.022, 0, 0));
       cable.push(entry);
-      fixed.tube('darkMetal', [entry, headBottom.clone().lerp(seatTube, .5).add(v(-.020, .034, 0)), seatTube.clone().add(v(-.018, -.017, .013)), brake.add(v(-.012, 0, 0))], .0024, { fillet: .07 });
+      fixed.tube('darkMetal', [entry, top.clone().lerp(low, .5).add(v(-.020, 0, 0)), low.clone().add(v(-.021, .006, 0)), brake.add(v(-.012, 0, 0))], .0024, { fillet: .07 });
     }
     b.tube('darkMetal', cable, .0024, { fillet: .05 });
   }

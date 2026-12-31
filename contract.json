@@ -2160,6 +2160,10 @@
       "planCycling",
       "evaluateCycling"
     ],
+    "./solvers/bike-ride": [
+      "planBikeRide",
+      "evaluateBikeRide"
+    ],
     "./solvers/dog-walk": [
       "planDogWalk",
       "evaluateDogWalk"
