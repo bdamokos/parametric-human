@@ -31,7 +31,7 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 
 ### The saddle joint
 
-The metacarpal of the thumb sits on the trapezium like a rider on a saddle. It bends about one axis in the trapezium and lifts out of the palm about another in its own base. The two stand 124 ± 19° apart, and neither is square to the bone (Crisco et al., 44 people; Hollister et al. found the same pair). So the thumb turns its pad towards the fingers by itself when it lifts and bends, and away from them when it spreads. [`saddle.mjs`](../src/shared/saddle.mjs) holds the axes and a short formula that stays within 5° of them.
+The metacarpal of the thumb sits on the trapezium like a rider on a saddle. It bends about one axis in the trapezium and lifts out of the palm about another in its own base. The two stand 124 ± 19° apart, and neither is square to the bone (Crisco et al., 44 people; Hollister et al. found the same pair). So the thumb turns its pad towards the fingers by itself when it lifts and bends, and away from them when it spreads. [`hand-model.mjs`](../src/shared/hand-model.mjs) holds the axes and a short formula that stays within 5° of them.
 
 You set where the metacarpal points with `abduct` and `flex` and how far the pad faces the fingers in all with `roll`. The base takes the turn that comes with its direction and up to 30° more, because the joint is loose, and the thumb knuckle takes the rest. Both turn together all the way:
 
