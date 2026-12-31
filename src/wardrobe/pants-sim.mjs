@@ -33,6 +33,11 @@ export const drop = .13;
 // has no time to drop all the way, so its weight counts this much across. The
 // hem has nothing below to hold it out and drops on the shoe in full.
 const swing = .05;
+// Trousers that have been worn are creased where they break, at the front above
+// the hem. Without the crease a millimetre of the shoe decides whether the
+// surplus folds or slides down the vamp. How high it is and how far it reaches,
+// and how far the cloth is bent there from knot to knot, in metres.
+const crease = { at: .055, wide: .012, half: .003, single: .006 };
 // How often cloth on the shoe is evened out.
 const EVEN = 6;
 // Metres that a tooth stands out: none, and surely one.
@@ -59,7 +64,7 @@ function inSteps(work) {
 }
 
 // One leg's shell. The draft supplies its rest shape in metres.
-export function legShell({ draft, lower, sign, ball }, colliders, spec, gravity) {
+export function legShell({ draft, lower, sign, ball }, colliders, spec, gravity, cut) {
   const { vector, earth, magnitude } = resolveGravity(gravity);
   const { density, bend, weft, bias, grip, hem = .0076 } = cloths[spec.weave];
   const rest = Float64Array.from(draft);
@@ -94,10 +99,10 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec, gravity)
   // Second differences along both yarns. A finite rest curvature keeps
   // the leg a tube instead of letting the seams collapse on the shin.
   const triples = [], curve = [];
-  function hinge(a, b, c, stiffness, memory) {
+  function hinge(a, b, c, stiffness, memory, ahead = 0) {
     const s = .5 * (length(a, b) + length(b, c)), area = s * s;
     triples.push(3 * a, 3 * b, 3 * c);
-    for (let k = 0; k < 3; k++) curve.push(memory * (rest[3 * a + k] - 2 * rest[3 * b + k] + rest[3 * c + k]));
+    for (let k = 0; k < 3; k++) curve.push(memory * (rest[3 * a + k] - 2 * rest[3 * b + k] + rest[3 * c + k]) + (k > 1 ? ahead : 0));
     const u = inverse[a], v = inverse[b], w = inverse[c];
     const give = 1 / (u + 4 * v + w + s ** 4 / (bend * stiffness * area * dt * dt));
     curve.push(u * give, 2 * v * give, w * give);
@@ -106,7 +111,8 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec, gravity)
     // Pressed cloth is folded along the grain and set there. It takes
     // several times the moment to buckle, and kinks when it does.
     const edge = 5 * (spec.pressed && i % (cols / 2) === cols / 4 ? 2 : 1);
-    hinge(id(i, j - 1), id(i, j), id(i, j + 1), j * span / top < hemmed ? 40 : edge, 1);
+    const h = j * span / top, worn = max(0, sin(2 * PI * i / cols)) * Math.exp(-(((h - crease.at) / crease.wide) ** 2));
+    hinge(id(i, j - 1), id(i, j), id(i, j + 1), h < hemmed ? 40 : edge, 1, (crease[cut] ?? 0) * worn);
   }
   const band = 3 * cols * floor(hemmed * top / span);
   for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
