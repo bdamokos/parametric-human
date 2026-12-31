@@ -562,6 +562,8 @@ test('every export is checked for continuity or has a reason not to be', async (
     'joins checked movements, and chain.test.mjs checks the seams': 'ChainError planChain',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'lays the clothes of a built figure over a seat, cloth-over.test.mjs checks the way there': 'createClothOver prepareClothOver',
+    'tells where the bicycle of a checked movement is, bike-cloth.test.mjs compares it with the drawn one': 'riddenAt mountedAt pushedAt',
+    'plays checked movements with a bicycle one after the other, bike-mount.test.mjs checks where they meet': 'bikeMotion',
     'puts a thing where a checked function says': 'doorAt carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion prepareClosePose prepareFloorToStand prepareStandToFloor rideMotion',
     'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
