@@ -16,7 +16,7 @@ import { face, legGeometry, rotation, sides, X, Y, Z } from './locomotion-rig.mj
 import { above } from './push-plan.mjs';
 import { table } from './rolling.mjs';
 
-const HZ = 120, TAU = 2 * Math.PI, RIDE = ['skeleton', 'position', 'yaw', 'cadence', 'phase', 'speed', 'lean', 'crankLength', 'gripWidth'];
+const HZ = 120, TAU = 2 * Math.PI, RIDE = ['skeleton', 'position', 'yaw', 'cadence', 'phase', 'speed', 'lean', 'crankLength', 'gripWidth', 'stepThrough'];
 const mix = (a, b, t) => a + (b - a) * t, v = (x, y, z) => new Vector3(x, y, z);
 // Rises from 0 to 1 without a jerk at either end, and its second derivative.
 const ease = u => { const x = clamp(u); return x * x * x * (10 + x * (6 * x - 15)); }, bow = u => u > 0 && u < 1 ? 60 * u * (1 + u * (2 * u - 3)) : 0;
