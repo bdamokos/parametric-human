@@ -194,10 +194,20 @@ function tuckOf({ attributes: { position }, userData: { fullPosition } }, ids) {
   return out;
 }
 
+// The hem of a top can end a little above the last face left out behind it. The knit goes on behind
+// that hem, drawn in as far as the skin beside it is.
+const behindHem = .012;
+function drawIn(tucked, fitted, normals, hem) {
+  for (let i = 0; i < tucked.length; i += 3) {
+    const above = fitted[i + 1] - hem;
+    if (above > 0 && above < .1 && !tucked[i] && !tucked[i + 1] && !tucked[i + 2]) for (let j = 0; j < 3; j++) tucked[i + j] = -.5 * above * normals[i + j];
+  }
+}
+
 export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent, under }) {
   const { geometry } = body, fitted = fittedPositions(body);
   // Skirts stand off the legs, and show more of them on a seat and on the floor.
-  const clad = under || bottoms.some(({ userData }) => !userData.hangs);
+  const clad = under !== undefined || bottoms.some(({ userData }) => !userData.hangs);
   const triangles = (geometry.userData.fullIndex ?? geometry.index).array;
   const { normal } = geometry.attributes;
   const weld = new Map(), ids = new Uint32Array(fitted.length / 3), normals = new Float32Array(fitted.length);
@@ -216,10 +226,12 @@ export function fittedShell(body, pattern, legs, bottoms, { shod, hasNails, bent
   })) : null;
   // Clothes leave out the skin that nobody sees under them, and may lie a little inside it there. The knit of
   // legwear ends with the skin, or it would come through them.
-  const shown = (a, b, c, low) => !(low ? shod : clad) || bare.has(a + '/' + b + '/' + c);
+  const shown = (a, b, c, low) => !(low ? shod : clad) || bare.has(a + '/' + b + '/' + c) || Math.min(fitted[3 * a + 1], fitted[3 * b + 1], fitted[3 * c + 1]) < under + behindHem && !low;
   const faces = triangles.map(i => ids[i]), [{ hip, knee }] = legs;
   const ways = bent ? leanInFold(fitted, normals, faces, geometry.attributes, { bent, hip: hip.y, reach: .5 * (hip.y - knee.y) }) : normals;
-  const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, clad && tuckOf(geometry, ids), hasNails);
+  const tucked = clad && tuckOf(geometry, ids);
+  if (tucked && under) drawIn(tucked, fitted, normals, under);
+  const cloth = clothGeometry(fitted, ways, faces, body, legs, pattern, outer, shown, tucked, hasNails);
   if (!cloth) return null;
   const { made, ...shell } = cloth;
   const stitches = Int32Array.from(ids, i => made.get(i) ?? -1);
