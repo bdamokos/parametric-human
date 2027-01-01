@@ -9,6 +9,7 @@ import { repeating } from '../shared/repeating.mjs';
 import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { hangs } from './hang.mjs';
 import { ink, part, point, silver, sorted, tau, tube } from './kit.mjs';
 
@@ -955,11 +956,11 @@ function* glassesChain(context) {
     for (let k = -3; k <= 3; k++) for (const [joint, w] of carried[clamp(i + k, 0, count - 1)]) {
       mix.set(joint, (mix.get(joint) ?? 0) + (1 - hold) * w / 7);
     }
-    const top = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), total = top.reduce((sum, [, w]) => sum + w, 0);
-    mixes.push(new Map(top.map(([joint, w]) => [joint, w / total])));
+    const top = strongest(mix);
+    mixes.push(new Map(top));
     for (let j = 0; j < n; j++) for (let k = 0; k < 4; k++) {
       joints.push(top[k]?.[0] ?? 0);
-      weights.push((top[k]?.[1] ?? 0) / total);
+      weights.push(top[k]?.[1] ?? 0);
     }
   }
   const geometry = own(new BufferGeometry().setIndex(indices));

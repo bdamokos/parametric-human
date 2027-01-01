@@ -5,6 +5,7 @@
 Skin, faces and bodies:
 
 - Putting a dressed adult together takes about a sixth less time (measured in Node) and gives the same figure. The pictures of skin, eyes, hair, nails and cloth are made when they are first drawn or read.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:

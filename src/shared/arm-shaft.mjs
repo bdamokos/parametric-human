@@ -1,5 +1,6 @@
 import { BufferAttribute, MathUtils, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
+import { strongest } from './strongest.mjs';
 
 const { smoothstep } = MathUtils;
 
@@ -82,13 +83,12 @@ export function armShaftWeights({ skinIndex, skinWeight }, { bones, boneInverses
       const joint = twist[k];
       weights.set(joint, (weights.get(joint) ?? 0) + roll * share);
     }
-    const kept = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const sum = kept.reduce((total, [, weight]) => total + weight, 0);
+    const kept = strongest(weights);
     joints ??= new BufferAttribute(new Uint16Array(plain(skinIndex)), 4);
     for (let j = 0; j < 4; j++) {
       const [joint, weight] = kept[j] ?? [0, 0];
       joints.setComponent(i, j, joint);
-      result.setComponent(i, j, weight / sum);
+      result.setComponent(i, j, weight);
     }
   }
   return result && { joints: joints ?? skinIndex, weights: result };

@@ -6,6 +6,7 @@ import { repeating } from './shared/repeating.mjs';
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { generator } from './shared/random.mjs';
+import { split } from './shared/split.mjs';
 import { addZip } from './zipper.mjs';
 import { coatDrag, raglanSeam } from './wardrobe/sleeve-pattern.mjs';
 import { clings } from './wardrobe/maternity.mjs';
@@ -71,18 +72,11 @@ function* refine(geometry, inset, seam, least) {
     midpoints.set(key, id);
     return id;
   }
-  function split(a, b, c, ab, bc, ca) {
-    if (ab < 0 && bc < 0 && ca < 0) triangles.push(a, b, c);
-    else if (ab >= 0 && bc >= 0 && ca >= 0) triangles.push(a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca);
-    else if (ab < 0 || ca >= 0) split(b, c, a, bc, ca, ab);
-    else if (bc < 0) triangles.push(a, ab, c, ab, b, c);
-    else triangles.push(ab, b, bc, a, ab, bc, a, bc, c);
-  }
   const index = geometry.index.array;
   for (let k = 0; k < index.length; k += 3) {
     if (!(k % 24576)) yield;
     const a = index[k], b = index[k + 1], c = index[k + 2];
-    split(a, b, c, middle(a, b), middle(b, c), middle(c, a));
+    split(triangles, a, b, c, middle(a, b), middle(b, c), middle(c, a));
   }
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));

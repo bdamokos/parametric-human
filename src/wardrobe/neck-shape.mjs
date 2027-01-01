@@ -3,6 +3,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { fittedPositions, nearestSkin } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { tie } from '../shared/strongest.mjs';
 
 const { PI, abs, atan2, ceil, cos, exp, floor, hypot, max, min, sin } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -158,10 +159,6 @@ export function* followNeck({ geometry }, { figure, body }, near = .012, far = .
       const joint = skinIndex.getComponent(i, k);
       all.set(joint, (all.get(joint) ?? 0) + (1 - share) * skinWeight.getComponent(i, k));
     }
-    const most = [...all].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = most.reduce((total, [, w]) => total + w, 0);
-    for (let k = 0; k < 4; k++) {
-      skinIndex.setComponent(i, k, most[k]?.[0] ?? 0);
-      skinWeight.setComponent(i, k, (most[k]?.[1] ?? 0) / sum);
-    }
+    tie(geometry.attributes, i, all);
   }
 }

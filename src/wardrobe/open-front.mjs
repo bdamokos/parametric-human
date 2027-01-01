@@ -2,13 +2,13 @@
 // closed coat, then each one is drawn aside round the belly with all that is
 // sewn to it. Behind them hangs the top that is worn underneath.
 import { BufferAttribute, Color, MathUtils, Vector3 } from 'three';
-import { facing } from '../shared/facing.mjs';
 import { overlapSide, shade } from './coat-details.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
-import { trace } from './maternity.mjs';
 import { sew } from './notions.mjs';
 import { armTest, coverBeneath } from './patterns.mjs';
 import { textileInSteps, withHardware } from './textiles.mjs';
+import { facingOf } from '../shared/facing.mjs';
+import { unwind, wind } from '../shared/raster.mjs';
 
 const { abs, atan2, ceil, cos, floor, hypot, max, min, PI, sign, sin } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -55,7 +55,7 @@ export function slit(geometry, inset, top) {
 // How far out the closed coat reaches, by angle and height.
 function reach(meshes, z, low, top) {
   const rows = ceil((top - low) / step) + 1, map = new Float32Array(rows * turns);
-  for (const { points, index, skip } of meshes) trace(map, { rows, low, z, step, turns }, points, index, i => skip?.(i));
+  for (const { points, index, skip } of meshes) wind(map, { turns, step, low, z }, points, index, skip);
   // Over the slit itself lies no cloth, or only the turned edge far inside.
   // Bridge it from one front to the other.
   for (let j = 0; j < rows; j++) {
@@ -66,11 +66,7 @@ function reach(meshes, z, low, top) {
   // Past the hem and above the shoulders it goes on as it is there.
   for (let j = 1; j < rows; j++) for (let i = 0; i < turns; i++) map[j * turns + i] ||= map[(j - 1) * turns + i];
   for (let j = rows - 2; j >= 0; j--) for (let i = 0; i < turns; i++) map[j * turns + i] ||= map[(j + 1) * turns + i];
-  return (a, y) => {
-    const u = (a / (2 * PI) + 1) % 1 * turns, v = clamp((y - low) / step, 0, rows - 1), i = floor(u), j = min(rows - 2, floor(v));
-    const cell = (i, j) => map[j * turns + i % turns];
-    return lerp(lerp(cell(i, j), cell(i + 1, j), u - i), lerp(cell(i, j + 1), cell(i + 1, j + 1), u - i), v - j);
-  };
+  return (a, y) => unwind(map, { turns, step, low }, (a / (2 * PI) + 1) % 1 * turns, y);
 }
 
 // The pieces that hang together, by their vertices.
@@ -161,7 +157,7 @@ export function* openFront(ctx, { mesh, details, tail }, { top, gap, more = 0 })
       const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
       if (apart(a) && apart(b) && apart(c) && (side[a] !== side[b] || side[a] !== side[c])) index[k + 1] = index[k + 2] = a;
     }
-    const before = facing(points, index, new Float32Array(points.length)), after = facing(moved, index, new Float32Array(points.length)), { position, normal } = mesh.geometry.attributes;
+    const [before, after] = [points, moved].map(p => facingOf(p, index, new Float32Array(p.length))), { position, normal } = mesh.geometry.attributes;
     for (let i = 0; i < points.length; i += 3) {
       if (moved[i] === points[i] && moved[i + 2] === points[i + 2]) continue;
       const u = hypot(before[i], before[i + 1], before[i + 2]) || 1, v = hypot(after[i], after[i + 1], after[i + 2]) || 1;

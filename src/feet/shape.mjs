@@ -4,7 +4,7 @@
 import { addShape, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { legSkin, readFoot, smooth, soleAt, toeSides } from './anatomy.mjs';
 
-const { abs, max, min, exp, sin, cos, hypot, atan2, PI } = Math;
+const { abs, max, min, exp, sin, cos, hypot, PI } = Math;
 const bell = x => exp(-.5 * x * x), lerp = (a, b, t) => a + t * (b - a);
 
 // Height of the back of the foot over the floor at half its length, standing

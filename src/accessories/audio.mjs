@@ -11,6 +11,7 @@ import { repeating } from '../shared/repeating.mjs';
 import { contract } from '../contract.mjs';
 import { registerCover } from '../hair/cover.mjs';
 import { worldPoint } from '../math.mjs';
+import { amid } from '../shared/raster.mjs';
 import { generator } from '../strands.mjs';
 import { part, tau } from './kit.mjs';
 
@@ -203,7 +204,7 @@ const lattice = (cells, seed) => {
   return (x, y) => {
     const fx = x * cells, fy = y * cells, i = floor(fx), j = floor(fy), s = smoothstep(fx - i, 0, 1), t = smoothstep(fy - j, 0, 1);
     const at = (a, b) => values[(a % cells) * cells + b % cells];
-    return lerp(lerp(at(i, j), at(i + 1, j), s), lerp(at(i, j + 1), at(i + 1, j + 1), s), t);
+    return amid(at, i, j, s, t);
   };
 };
 const coarse = lattice(14, 71), finer = lattice(31, 113);

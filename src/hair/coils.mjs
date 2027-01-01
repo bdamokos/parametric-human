@@ -10,7 +10,7 @@ import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { measureLine, measureSkin, scalpOf, settle } from './short.mjs';
 import { made } from '../shared/pose-grid.mjs';
-import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 import { compress, pressures, sag, under } from './cover.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';

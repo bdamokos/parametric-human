@@ -2,7 +2,7 @@
 // the 3 o'clock direction of a dial, Y is 12 o'clock and Z leaves the back of
 // the wrist. Straps and links are drawn flat and bent onto the measured skin.
 import {
-  BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute,
+  CatmullRomCurve3, Color, Float32BufferAttribute,
   MathUtils, Matrix4, SphereGeometry, Vector3,
 } from 'three';
 import { repeating } from '../shared/repeating.mjs';

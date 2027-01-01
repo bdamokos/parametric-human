@@ -2,7 +2,7 @@
 // mesh per material shows them. Points are set in the pose and taken back
 // through the skinning, so between two fittings the parts follow the joints.
 import { BufferAttribute, BufferGeometry, Color, Matrix4, MeshStandardMaterial, SkinnedMesh, Uint16BufferAttribute } from 'three';
-import { facing, unit } from '../shared/facing.mjs';
+import { facingOf, unit } from '../shared/facing.mjs';
 import { lerp, vec } from './field.mjs';
 
 const { max, min, cos, sin, PI } = Math;
@@ -11,7 +11,7 @@ const a = vec(), b = vec(), c = vec(), d = vec(), white = new Color(1, 1, 1);
 // Normals of a mesh of triangles, weighted by area, with doubled points joined.
 function normals(p, n, index, twins) {
   n.fill(0);
-  facing(p, index, n);
+  facingOf(p, index, n);
   for (const [i, j] of twins) for (let x = 0; x < 3; x++) n[3 * i + x] = n[3 * j + x] += n[3 * i + x];
   unit(n);
 }

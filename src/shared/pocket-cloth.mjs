@@ -4,7 +4,8 @@
 // into it. That shape lives in the pattern, so it follows the shell in every
 // pose for the price of adding it.
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Vector3 } from 'three';
-import { facing, unit } from './facing.mjs';
+import { facingOf, unit } from './facing.mjs';
+import { strongest } from './strongest.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, atan2, ceil, cos, floor, hypot, max, min, round, sin } = Math;
@@ -377,7 +378,7 @@ function leaveOut({ geometry }, faces, on) {
 }
 
 export function faceNormals(points, faces, count) {
-  return unit(facing(points, faces, new Float32Array(3 * count)));
+  return unit(facingOf(points, faces, new Float32Array(3 * count)));
 }
 
 // Whether a stitch is in a list of ranges, first and last in turn.
@@ -521,8 +522,7 @@ export function pocketCloth(figure, pocket, cut) {
       for (let c = 0; c < 2; c++) coords[2 * v + c] += w[k] * of(id, 'uv', c);
     });
     if (lined && lining) lining.clone().multiplyScalar(tone).toArray(colors, 3 * v);
-    const top = blendOf(part.hits[i]).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((t, [, share]) => t + share, 0);
-    top.forEach(([bone, share], j) => { joints[4 * v + j] = bone; weights[4 * v + j] = share / sum; });
+    strongest(blendOf(part.hits[i])).forEach(([bone, share], j) => { joints[4 * v + j] = bone; weights[4 * v + j] = share; });
   });
   const piece = new BufferGeometry();
   piece.setAttribute('position', new BufferAttribute(points, 3));

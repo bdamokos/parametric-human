@@ -13,7 +13,7 @@ import { formOn, smooth } from './nail-forms.mjs';
 import { NAILS, readNails } from './nail-look.mjs';
 import { nailSeats, outline } from './nails.mjs';
 
-const { abs, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math;
+const { abs, cos, exp, floor, max, min, sin, sqrt } = Math;
 const p = new Vector3(), n = new Vector3();
 
 // Raise the skin past the edge of each short plate, and beside a bitten one.

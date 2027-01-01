@@ -11,6 +11,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
+import { amid } from '../shared/raster.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
@@ -116,7 +117,7 @@ export function* measureScalp(figure) {
   gaps.set(Array.from(gaps, (_, k) => around(k, 1).reduce((sum, value) => sum + value) / 9));
   function gap(d) {
     const [x, y] = cell(d), i = floor(x), j = floor(y), u = x - i, w = y - j;
-    return lerp(lerp(at(i, j), at(i + 1, j), u), lerp(at(i, j + 1), at(i + 1, j + 1), u), w);
+    return amid(at, i, j, u, w);
   }
   function offset(direction, distance) {
     const d = direction.clone().normalize();

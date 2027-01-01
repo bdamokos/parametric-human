@@ -12,6 +12,7 @@ import { directions, foldPull, openingAt } from './creases.mjs';
 import { chartAt, onHead } from './chart.mjs';
 import { contract } from '../contract.mjs';
 import { later, pixels } from '../shared/pixels.mjs';
+import { unit } from '../shared/facing.mjs';
 
 export const COLUMNS = 32; // vertices per row of the table
 export const TARGETS = contract.targets.expression.length;
@@ -94,10 +95,7 @@ export function* strainTable(mesh, names, adult = true) {
         open[at + 3 + j] += size * (y1 * du - s1 * dv);
       });
     }
-    for (let i = 0; i < open.length; i += 3) {
-      const l = Math.hypot(open[i], open[i + 1], open[i + 2]) || 1;
-      for (let j = 0; j < 3; j++) open[i + j] /= l;
-    }
+    unit(open);
     const values = new Float32Array(4 * width * used.length), sum = new Float64Array(6 * places.size);
     for (const t of targets) {
       if (!(t % 8)) yield;

@@ -8,7 +8,7 @@ import { trodden } from './soles.mjs';
 import { fitFoot, pumpLast } from './pump-last.mjs';
 
 const { lerp, smoothstep } = MathUtils;
-const { PI, sin, cos } = Math;
+const { PI, sin } = Math;
 const tau = 2 * PI;
 const skin = meshes => meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
 const shade = (dye, value) => dye.clone().multiplyScalar(value);

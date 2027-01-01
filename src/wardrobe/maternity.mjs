@@ -4,6 +4,7 @@ import { MathUtils } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { contract } from '../contract.mjs';
 import { worldPoint } from '../math.mjs';
+import { unwind, wind } from '../shared/raster.mjs';
 import { armTest, selected, waist } from './patterns.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils, { PI, abs, atan2, cos, exp, floor, ceil, hypot, log1p, max, min, sin } = Math;
@@ -31,30 +32,9 @@ export function maternity(figure, slot, value = 'auto', { usual = 'ruched', open
 }
 
 const step = .01, turns = 96, forms = new WeakMap();
-/** Marks in `raw` how far out a surface reaches at each angle and height. */
-export function trace(raw, { rows, low, z, step, turns }, points, index, skip) {
-  const at = i => [atan2(points[3 * i], points[3 * i + 2] - z) * turns / (2 * PI), (points[3 * i + 1] - low) / step, hypot(points[3 * i], points[3 * i + 2] - z)];
-  for (let k = 0; k < index.length; k += 3) {
-    const ids = [index[k], index[k + 1], index[k + 2]];
-    if (ids.some(skip)) continue;
-    const [a, b, c] = ids.map(at);
-    for (const v of [b, c]) v[0] -= turns * Math.round((v[0] - a[0]) / turns);
-    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-    if (abs(area) < 1e-9) continue;
-    for (let j = max(0, ceil(min(a[1], b[1], c[1]))); j <= min(rows - 1, max(a[1], b[1], c[1])); j++) {
-      for (let i = ceil(min(a[0], b[0], c[0])); i <= max(a[0], b[0], c[0]); i++) {
-        const u = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / area, v = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / area;
-        if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-        const cell = j * turns + (i % turns + turns) % turns;
-        raw[cell] = max(raw[cell], a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
-      }
-    }
-  }
-}
-
-// Only what lies wholly between the hips and the chest counts for the belly.
-function mark(shape, points, index, skip) {
-  trace(shape.raw, shape, points, index, i => points[3 * i + 1] < shape.low - .03 || points[3 * i + 1] > shape.top + .03 || skip(i));
+// Marks in `raw` how far out a surface reaches at each angle and height.
+function trace(raw, { low, top, z }, points, index, skip) {
+  wind(raw, { turns, step, low, z }, points, index, i => points[3 * i + 1] < low - .03 || points[3 * i + 1] > top + .03 || skip(i));
 }
 
 // The belly as a distance from an upright axis, by angle and height, without arms.
@@ -65,9 +45,9 @@ function form(figure) {
   const arm = armTest(figure, body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
   const hip = worldPoint(figure.bones.thigh_l), chest = worldPoint(figure.bones.spine_03), low = hip.y - .03, top = chest.y + .08, neck = worldPoint(figure.bones.neck_01).y;
   const rows = ceil((top - low) / step) + 1, raw = new Float64Array(rows * turns);
-  const made = { step, turns, raw, rows, low, top, z: hip.z, hip: hip.y, bust: neck - .44 * (neck - worldPoint(figure.bones.pelvis).y), belt: waist(figure), cuts: new Map() };
+  trace(raw, { low, top, z: hip.z }, points, index, arm);
+  const made = { raw, rows, low, top, z: hip.z, hip: hip.y, bust: neck - .44 * (neck - worldPoint(figure.bones.pelvis).y), belt: waist(figure), cuts: new Map() };
   forms.set(figure, made);
-  mark(made, points, index, arm);
   return made;
 }
 
@@ -97,7 +77,7 @@ export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
   const belly = form(figure);
   if (!belly) return null;
   const shape = over ? { ...belly, raw: new Float64Array(belly.raw.length), cuts: new Map() } : belly;
-  for (const mesh of over ?? []) mark(shape, fittedPositions(mesh), mesh.geometry.index.array, () => false);
+  for (const mesh of over ?? []) trace(shape.raw, shape, fittedPositions(mesh), mesh.geometry.index.array, () => false);
   const { raw, rows, low, top, bust, z: middle } = shape;
   if (!shape.cuts.has(fall)) {
     // Up to the next stitch the cloth is straight. Cover the neighbours as well.
@@ -111,11 +91,7 @@ export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
     shape.cuts.set(fall, wide);
   }
   const cells = shape.cuts.get(fall);
-  const radius = (cells, a, y) => {
-    const u = a * turns / (2 * PI) + turns, v = clamp((y - low) / step, 0, rows - 1), i = floor(u), j = min(rows - 2, floor(v));
-    const cell = (i, j) => cells[j * turns + i % turns];
-    return lerp(lerp(cell(i, j), cell(i + 1, j), u - i), lerp(cell(i, j + 1), cell(i + 1, j + 1), u - i), v - j);
-  };
+  const radius = (cells, a, y) => unwind(cells, { turns, step, low }, a * turns / (2 * PI) + turns, y);
   const support = (a, y) => radius(cells, a, y) - fall * max(0, low - y);
   return {
     // Move a stitch out to the support. `lift` is its height above its own layer.

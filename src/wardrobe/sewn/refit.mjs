@@ -9,8 +9,8 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { contract } from '../../contract.mjs';
 import { fittedPositions } from '../../garment.mjs';
-import { facing, unit } from '../../shared/facing.mjs';
 import { bump, hemDrop } from '../maternity.mjs';
+import { facingOf, unit } from '../../shared/facing.mjs';
 
 const { smoothstep, clamp, mapLinear } = MathUtils;
 const { min, max, abs, sqrt, hypot, floor, ceil, round, sin, cos, PI } = Math;
@@ -384,7 +384,7 @@ function settle({ size, side, place, out, links, free }, goal, rest, skin, belt)
 
 // Normals turn as the triangles around each point do.
 function turned(before, after, index, normal) {
-  const face = points => unit(facing(points, index, new Float64Array(points.length))), old = face(before), own = face(after);
+  const [old, own] = [before, after].map(points => unit(facingOf(points, index, new Float64Array(points.length))));
   return unit(Float32Array.from(normal, (v, c) => v + own[c] - old[c]));
 }
 

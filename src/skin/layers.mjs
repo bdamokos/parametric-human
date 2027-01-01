@@ -6,6 +6,7 @@ import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGBA
 import { fittedPositions } from '../garment.mjs';
 import { plain, samePlace } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { wayOut } from '../shared/ray.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
@@ -53,39 +54,11 @@ export function* readSurface(mesh, skeleton) {
   return { points, normals, joints, held, bonesOf, uv, index, position, same };
 }
 
-// A ray in the middle plane runs along the edges there and must not slip between two triangles.
-const EDGE = 1e-6;
-// The triangles that many rays ask: a corner, two sides and the square of the longer one.
-const packs = new WeakMap(), WIDE = 10;
-function pack({ points, index }, faces) {
-  const out = new Float64Array(WIDE * faces.length);
-  packs.set(faces, out);
-  faces.forEach((f, n) => {
-    const [a, b, c] = [0, 1, 2].map(k => 3 * index.getX(f + k)), side = i => [0, 1, 2].map(k => points[i + k] - points[a + k]), sides = [side(b), side(c)];
-    out.set([...points.subarray(a, a + 3), ...sides.flat(), 1.002 * max(...sides.map(([x, y, z]) => x * x + y * y + z * z))], WIDE * n);
-  });
-  return out;
-}
-
 /** Where a ray from inside the body leaves it through one of the triangles, or null. */
-export function exit(surface, faces, from, way) {
-  const e = packs.get(faces) ?? pack(surface, faces), long = way.lengthSq();
-  let best = Infinity;
-  for (let o = 0; o < e.length; o += WIDE) {
-    const x = from.x - e[o], y = from.y - e[o + 1], z = from.z - e[o + 2];
-    // Most triangles lie further off the ray than they are wide.
-    if ((y * way.z - z * way.y) ** 2 + (z * way.x - x * way.z) ** 2 + (x * way.y - y * way.x) ** 2 > e[o + 9] * long) continue;
-    const px = way.y * e[o + 8] - way.z * e[o + 7], py = way.z * e[o + 6] - way.x * e[o + 8], pz = way.x * e[o + 7] - way.y * e[o + 6], det = e[o + 3] * px + e[o + 4] * py + e[o + 5] * pz;
-    // Only faces seen from behind: the ray comes from the flesh.
-    if (det > -1e-14) continue;
-    const u = (x * px + y * py + z * pz) / det;
-    if (u < -EDGE || u > 1 + EDGE) continue;
-    const qx = y * e[o + 5] - z * e[o + 4], qy = z * e[o + 3] - x * e[o + 5], qz = x * e[o + 4] - y * e[o + 3], v = (way.x * qx + way.y * qy + way.z * qz) / det;
-    if (v < -EDGE || u + v > 1 + EDGE) continue;
-    const t = (e[o + 6] * qx + e[o + 7] * qy + e[o + 8] * qz) / det;
-    if (t > 0 && t < best) best = t;
-  }
-  return best < Infinity ? from.clone().addScaledVector(way, best) : null;
+export function exit({ points, index }, faces, from, way) {
+  // A ray in the middle plane runs along the edges there and must not slip between two triangles.
+  const far = wayOut(points, index.array, faces, from, way, 1e-6);
+  return far < Infinity ? from.clone().addScaledVector(way, far) : null;
 }
 
 /**

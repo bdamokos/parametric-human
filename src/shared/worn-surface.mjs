@@ -3,6 +3,7 @@
 // points are in the space of one joint, in metres at the size of the base, so a
 // surface that travels with that joint keeps its numbers.
 import { Matrix4, Vector3 } from 'three';
+import { facing } from './facing.mjs';
 import { coverOf } from './own-geometry.mjs';
 import { WORKWEAR, gives, wornAs } from './worn.mjs';
 
@@ -172,8 +173,7 @@ function region(r, kind, { centre, radius, skip, axes }) {
   };
   for (let f = 0; f < count; f++) {
     const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2], P = points;
-    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z);
+    const [x, y, z] = facing(P, a, b, c), l = Math.hypot(x, y, z);
     if (l < 1e-12) continue;
     normals[3 * f] = x / l;
     normals[3 * f + 1] = y / l;

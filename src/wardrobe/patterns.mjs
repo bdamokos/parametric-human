@@ -1,6 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
 import { has, namePattern, selected } from '../shared/pattern-selection.mjs';
+import { raster } from '../shared/raster.mjs';
 
 export { has, selected, selectPatterns } from '../shared/pattern-selection.mjs';
 
@@ -62,12 +63,9 @@ function hang(figure, geometry, points, inset, index, crests, rib, cling) {
   const grid = new Float64Array(columns * rows), tops = crests.map(at), places = points.map(at);
   const far = p => hypot(p.x, p.z - axis), radii = points.map(far), stand = crests.map(far), sleeve = points.map((_, i) => arm(i));
   for (let f = 0; f < index.length; f += 3) {
-    const ids = [index[f], index[f + 1], index[f + 2]], [a, b, c] = ids.map(i => tops[i]), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-    if (abs(det) < 1e-9 || ids.some(i => sleeve[i]) || max(a[0], b[0], c[0]) - min(a[0], b[0], c[0]) > columns / 2) continue;
-    for (let j = max(0, Math.ceil(min(a[1], b[1], c[1]))); j <= min(rows - 1, max(a[1], b[1], c[1])); j++) for (let i = max(0, Math.ceil(min(a[0], b[0], c[0]))); i <= min(columns - 1, max(a[0], b[0], c[0])); i++) {
-      const s = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / det, t = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / det;
-      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) grid[j * columns + i] = max(grid[j * columns + i], stand[ids[0]] + s * (stand[ids[1]] - stand[ids[0]]) + t * (stand[ids[2]] - stand[ids[0]]));
-    }
+    const ids = [index[f], index[f + 1], index[f + 2]], [a, b, c] = ids.map(i => [...tops[i], stand[i]]);
+    if (ids.some(i => sleeve[i]) || max(a[0], b[0], c[0]) - min(a[0], b[0], c[0]) > columns / 2) continue;
+    raster(a, b, c, rows, columns, (i, j, r) => { grid[j * columns + i] = max(grid[j * columns + i], r); });
   }
   // Across: a straight pull from one crest to the next. Down: straight from the crest to the hem.
   const spread = new Float64Array(grid), clear = new Float64Array(columns);

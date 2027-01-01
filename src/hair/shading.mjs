@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { edgeOf, rootShader } from './edge.mjs';
 import { atlas, FOILS, WARMTH } from './fibres.mjs';
+import { facing } from '../shared/facing.mjs';
 import { edit } from '../shared/shader-edit.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
@@ -389,8 +390,7 @@ function courses(positions, triangles, uv, grain, cord) {
 function outward(p, triangles, normals) {
   for (let pass = 0; pass < 6; pass++) for (let k = 0; k < triangles.length; k += 3) {
     const [a, b, c] = [3 * triangles[k], 3 * triangles[k + 1], 3 * triangles[k + 2]];
-    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, size = hypot(x, y, z);
+    const [x, y, z] = facing(p, a, b, c), size = hypot(x, y, z);
     if (!size) continue;
     const short = .45 - ((normals[a] + normals[b] + normals[c]) * x + (normals[a + 1] + normals[b + 1] + normals[c + 1]) * y + (normals[a + 2] + normals[b + 2] + normals[c + 2]) * z) / size;
     if (short > 0) for (const i of [a, b, c]) {

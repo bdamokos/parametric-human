@@ -10,7 +10,7 @@ import { random, smooth } from './chart.mjs';
 import { limb } from './places.mjs';
 import { noise } from './noise.mjs';
 
-const { abs, atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math, TAU = 2 * PI;
+const { atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math, TAU = 2 * PI;
 const lerp = (a, b, t) => a + (b - a) * t;
 const FROM = .22, TO = 2.02, ROWS = 46, TURNS = 24;
 

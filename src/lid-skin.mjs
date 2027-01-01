@@ -1,6 +1,7 @@
 // The skin of the lids as a net of vertices, for the folds that a smooth field cannot make.
 // Lengths are in millimetres from the middle of the eye: along to the temple, up and forwards.
 import { MathUtils } from 'three';
+import { areaOf, heightAt } from './shared/raster.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils, { hypot, max, min } = Math;
 
@@ -88,10 +89,8 @@ export const nearest = (nodes, a, b) => nodes.reduce((best, n, i) => n.skin && (
 export function depthOf(nodes, triangles, a, b) {
   let front = -Infinity;
   for (const ids of triangles) {
-    const [p, q, r] = ids.map(i => nodes[i].p), area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
-    if (area < 1e-9) continue;
-    const s = ((a - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (b - p[1])) / area, t = ((q[0] - p[0]) * (b - p[1]) - (a - p[0]) * (q[1] - p[1])) / area;
-    if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) front = max(front, p[2] + s * (q[2] - p[2]) + t * (r[2] - p[2]));
+    const [p, q, r] = ids.map(i => nodes[i].p), z = areaOf(p, q, r) < 1e-9 ? NaN : heightAt(p, q, r, a, b);
+    if (z > front) front = z;
   }
   return front;
 }
