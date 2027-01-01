@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createIdleLife, planStanding } from 'parametric-human/solvers';
+import { createIdleLife, createLean, planStanding } from 'parametric-human/solvers';
 import { registerWorkwear } from 'parametric-human/wardrobe/workwear';
 
 const folder = process.env.HUMAN_BASES;
@@ -68,6 +68,21 @@ function cloth(human) {
     points: all.map(i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld)),
     joints: all.map(i => [0, 1, 2, 3].filter(k => skinWeight.getComponent(i, k) > 0).map(k => skinIndex.getComponent(i, k) + ':' + skinWeight.getComponent(i, k)).sort().join()),
   };
+}
+
+// How far each of the places comes out of the cloth over it, for somebody who
+// looks at them from there. Endless where there is none.
+function bared(places, points, faces, from, up) {
+  const across = up.clone().cross(from), look = p => [p.dot(across), p.dot(up), p.dot(from)], coat = points.map(look), seen = places.map(look), over = seen.map(() => -Infinity);
+  for (const face of faces) {
+    const c = face.map(i => coat[i]), [low, high] = [0, 1].map(k => c.map(p => p[k])).reduce(([a, b], list) => [[...a, Math.min(...list)], [...b, Math.max(...list)]], [[], []]);
+    seen.forEach((p, n) => {
+      if (p[0] < low[0] || p[0] > high[0] || p[1] < low[1] || p[1] > high[1]) return;
+      const turns = c.map((a, i) => { const b = c[(i + 1) % 3]; return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); }), all = turns[0] + turns[1] + turns[2];
+      if (all && !turns.some(x => x * all < 0)) over[n] = Math.max(over[n], (turns[1] * c[0][2] + turns[2] * c[1][2] + turns[0] * c[2][2]) / all);
+    });
+  }
+  return seen.map((p, n) => p[2] - over[n]);
 }
 
 // The sleeve and the body each cut their own corners of the armhole, and the
@@ -140,19 +155,33 @@ for (const file of bases) test(file + ' the shirt stays covered in front of the 
       const tip = at('upperarm_' + side), near = under.filter(p => { const d = p.clone().sub(tip); return d.length() < .13 && d.dot(front) > .02 && d.dot(up) < -.03; });
       // Seen from in front and to the side, the coat covers every one of them.
       for (const turn of [30, 50, 70]) {
-        const to = front.clone().applyAxisAngle(up, way * turn * Math.PI / 180), across = up.clone().cross(to), look = p => [p.dot(across), p.dot(up), p.dot(to)], coat = points.map(look), left = new Set(near.map(look));
-        for (const face of faces) {
-          const c = face.map(i => coat[i]), [low, high] = [0, 1].map(k => c.map(p => p[k])).reduce(([a, b], list) => [[...a, Math.min(...list)], [...b, Math.max(...list)]], [[], []]);
-          for (const p of left) {
-            if (p[0] < low[0] || p[0] > high[0] || p[1] < low[1] || p[1] > high[1]) continue;
-            const turns = c.map((a, i) => { const b = c[(i + 1) % 3]; return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); }), all = turns[0] + turns[1] + turns[2];
-            if (!all || turns.some(x => x * all < 0)) continue;
-            if ((turns[1] * c[0][2] + turns[2] * c[1][2] + turns[0] * c[2][2]) / all > p[2]) left.delete(p);
-          }
-        }
-        if (left.size) bare.push(`${seed}${side} from ${turn}: ${left.size} of ${near.length}`);
+        const left = bared(near, points, faces, front.clone().applyAxisAngle(up, way * turn * Math.PI / 180), up).filter(d => d >= 0).length;
+        if (left) bare.push(`${seed}${side} from ${turn}: ${left} of ${near.length}`);
       }
     }
   }
   assert.deepEqual(bare, []);
+});
+
+// Crossed at a counter, the ankles made a long coat follow the calf behind far
+// below its hem, which drew a corner of the front out into a point. The chest turns
+// on the hips there, and the armhole of the arm ahead tore open over the shirt.
+for (const file of bases) test(file + ' a long coat keeps its hem and its shoulder on somebody who leans on a counter with crossed ankles', async t => {
+  if (!bodies.has(file)) bodies.set(file, loadHuman(join(folder, file)));
+  const human = assembleHuman(await bodies.get(file), { level: 'live', wardrobe: ['oxford_shirt', 'chinos', { id: 'lab_coat', length: 1.25 }] });
+  t.after(() => human.dispose());
+  createLean(human, { kind: 'counter', stance: 'crossed', height: .95 }).sample(1.4);
+  const { points, faces } = cloth(human), at = name => human.bones[name].getWorldPosition(new Vector3());
+  const across = at('thigh_l').sub(at('thigh_r')).setY(0).normalize(), hips = at('pelvis'), wide = (low, top) => [1, -1].map(way => Math.max(...points.filter(p => p.y > low && p.y < top).map(p => way * p.clone().sub(hips).dot(across))));
+  const hem = Math.min(...points.map(p => p.y)), corner = wide(hem - 1, hem + .06), above = wide(hem + .2, hem + .3), out = corner.map((x, i) => 1000 * (x - above[i]));
+  assert.ok(Math.max(...out) < 15, `a corner of the hem stands ${Math.max(...out).toFixed()} mm out beside the coat above it`);
+  const shirt = human.lod[0].find(m => m.material.name === 'Garment_top'), under = Array.from({ length: shirt.geometry.attributes.position.count }, (_, i) => shirt.getVertexPosition(i, new Vector3()).applyMatrix4(shirt.matrixWorld));
+  const { index, drawRange } = shirt.geometry, drawn = new Set(index.array.slice(drawRange.start, drawRange.start + drawRange.count));
+  const left = at('upperarm_l').sub(at('upperarm_r')).normalize(), up = at('neck_01').sub(at('spine_01')).normalize(), back = up.clone().cross(left).normalize();
+  for (const side of ['l', 'r']) for (const turn of [30, 60]) {
+    const near = under.filter((p, i) => { const d = p.clone().sub(at('upperarm_' + side)); return drawn.has(i) && d.length() < .16 && d.dot(back) > .02; });
+    // Seen from behind and above. A place far in front of the cloth has only the other side of the coat beyond it.
+    const [to, high] = [back, up].map(way => way.clone().applyAxisAngle(left, turn * Math.PI / 180)), out = bared(near, points, faces, to, high).filter(d => d > .001 && d < .04);
+    assert.equal(out.length, 0, `${side} from ${turn}: ${out.length} of ${near.length} places of the shirt come out behind the shoulder`);
+  }
 });

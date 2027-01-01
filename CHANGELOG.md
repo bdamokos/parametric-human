@@ -48,6 +48,7 @@ Clothes and accessories:
 - Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
 - Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
 - The band of an open cardigan runs on from the chest to the skirt without a gap.
+- A long lab coat keeps its hem and its shoulder on somebody who leans on a counter with crossed ankles.
 - The front of a sewn [Oxford shirt](docs/wardrobe.md) folds into the lap bit by bit when somebody leans forward or draws up the knees, without a jump. Its inside no longer shows, and the buttons stay on the cloth.
 - Trousers and tops lie closer to the hips beside a pregnant belly.
 - In a [crowd](docs/crowd.md), an open coat shows its lining where one looks in past the front, instead of a gap.
