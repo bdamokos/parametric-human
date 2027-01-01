@@ -642,8 +642,9 @@ export function buildPlan({
     // With `onward` the turn is part of the walk: the foot on that side opens it
     // with a step along the way, and the other one goes past it. In a wider turn
     // that one first comes round beside it, once or twice, and the first foot
-    // opens again. The hips never turn far over the foot that carries. A step
-    // gets as long as the body already faces the way, or it is a lunge aside.
+    // opens again. The hips never turn far over the foot that carries. From a
+    // stand a step gets as long as the body already faces the way, or it is a
+    // lunge aside. In queues and groups people make room at once and step out.
     let begun = 0;
     const round = step => { step.comes = Math.min(1, Math.abs(step.to.yaw - step.from.yaw) / (90 * degree)); };
     if (!micro && wide) {
@@ -660,7 +661,7 @@ export function buildPlan({
         const first = open(change);
         for (let k = 1; k <= rounds; k++) {
           const there = k * angle / (rounds + 1);
-          opens(there - 3, first, (k > 1 ? .5 : .34) * Math.max(.2, Math.cos((angle - there + angle / (rounds + 1) / 2) * degree)) * legLength);
+          opens(there - 3, first, (k > 1 ? .5 : .34) * (onward ? 1 : Math.max(.2, Math.cos((angle - there + angle / (rounds + 1) / 2) * degree))) * legLength);
           opens(there + 3, other(first), 0, passingWidth + .02 * small - walkRadius(begun));
         }
         if (!rounds) opens(angle - 10, first, .34 * legLength);
