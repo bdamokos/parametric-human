@@ -58,6 +58,8 @@ export function* raiseClothes(skin, clothes, own) {
   const [joint, arm] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert()));
   arm.sub(joint).normalize();
   const { beneath } = geometry.userData;
+  // The points of the skin that move a stitch, and how much.
+  const mix = new Uint32Array(points.length / 3 + 3), by = new Float64Array(mix.length);
   let bare = 0;
   for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint.x && !beneath?.[i]) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
   const open = smoothstep(bare, ...BARE), along = MathUtils.lerp(HANG, 1, open);
@@ -69,24 +71,31 @@ export function* raiseClothes(skin, clothes, own) {
       if (!within(at, k)) continue;
       const hit = nearest(here.fromArray(at, k), REACH);
       if (!hit) continue;
-      const least = hit.point.distanceTo(here), loose = smoothstep(least, ...LOOSE), reach = 1.5 * (least + SPREAD), near = [];
+      const least = hit.point.distanceTo(here), loose = smoothstep(least, ...LOOSE), reach = 1.5 * (least + SPREAD);
       const down = smoothstep(off.set(Math.abs(at[k]), at[k + 1], at[k + 2]).sub(joint).dot(arm), ...DOWN);
       if (down) shares[k / 3] *= 1 - (1 - open) * down * [0, 1, 2, 3].reduce((sum, j) => sum + (limb[skinIndex.getComponent(k / 3, j)] ? skinWeight.getComponent(k / 3, j) : 0), 0);
       // What is worn on the skin itself stays on it.
       if (mesh.userData.soft) shares[k / 3] = MathUtils.lerp(1, along, loose);
       hit.triangle.getBarycoord(hit.point, part);
-      const mix = hit.ids.map((i, c) => [3 * i, (1 - loose) * part.getComponent(c)]);
-      let sum = 0;
+      let sum = 0, count = 3;
+      hit.ids.forEach((i, c) => { mix[c] = 3 * i; by[c] = (1 - loose) * part.getComponent(c); });
       if (loose) {
-        const [x, y, z] = [0, 1, 2].map(c => floor(at[k + c] / CELL)), wide = Math.ceil(reach / CELL);
-        for (let u = x - wide; u <= x + wide; u++) for (let v = y - wide; v <= y + wide; v++) for (let w = z - wide; w <= z + wide; w++) for (const j of cells.get(key(u, v, w)) ?? []) {
-          const share = max(0, 1 - hypot(points[j] - at[k], points[j + 1] - at[k + 1], points[j + 2] - at[k + 2]) / reach) ** 2;
-          if (share) { near.push([j, share]); sum += share; }
+        const X = at[k], Y = at[k + 1], Z = at[k + 2], x = floor(X / CELL), y = floor(Y / CELL), z = floor(Z / CELL), wide = Math.ceil(reach / CELL), far = reach * reach * 1.000001;
+        for (let u = x - wide; u <= x + wide; u++) for (let v = y - wide; v <= y + wide; v++) for (let w = z - wide; w <= z + wide; w++) {
+          const cell = cells.get(key(u, v, w));
+          if (cell) for (let n = 0; n < cell.length; n++) {
+            const j = cell[n], a = points[j] - X, b = points[j + 1] - Y, c = points[j + 2] - Z;
+            // Most are too far off. Only the others need their distance.
+            if (a * a + b * b + c * c > far) continue;
+            const share = max(0, 1 - hypot(a, b, c) / reach) ** 2;
+            if (share) { mix[count] = j; by[count++] = share; sum += share; }
+          }
         }
-        for (const [j, share] of near) mix.push([j, loose * share / sum]);
+        for (let n = 3; n < count; n++) by[n] = loose * by[n] / sum;
       }
-      targets.forEach((by, t) => {
-        for (const [j, share] of mix) for (let c = 0; c < 3; c++) if (by[j + c]) { moved[t][k + c] += share * by[j + c]; any = true; }
+      targets.forEach((target, t) => {
+        const move = moved[t];
+        for (let n = 0; n < count; n++) for (let j = mix[n], c = 0; c < 3; c++) if (target[j + c]) { move[k + c] += by[n] * target[j + c]; any = true; }
         if (loose === 1 || !hit.ids.some(i => tilts[t][3 * i] || tilts[t][3 * i + 1] || tilts[t][3 * i + 2])) return;
         before.set(0, 0, 0);
         after.set(0, 0, 0);

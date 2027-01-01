@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Speed:
+
+- Dressing a figure takes less time: only the cloth that moves is checked at the shoulder, and only the skin near it is measured.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:
