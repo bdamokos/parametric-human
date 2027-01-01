@@ -50,9 +50,6 @@ export const lapShapes = new WeakMap();
 const inSkirt = one => one > 3 ? seatedExtras.across : seatedExtras.crossed, inTrousers = one => one > 3 ? seatedExtras.across : seatedExtras.padded;
 // The knees of a sitter are a little apart.
 export const apart = 5;
-// How far the folds of a skirt stand up from its net under a coat, how far a sitter reaches
-// behind the hips, and how far around the middle of a lap the skirt on it goes.
-const relief = .014, behind = .17, widest = .32;
 
 const along = (a, b) => b.clone().sub(a).normalize();
 
@@ -194,7 +191,7 @@ function roomUnder({ rows, turns, step, room, hung }, t, u, v) {
 
 // Fill the turns no stitch fell into, first around and then along, and round them off.
 // Nothing where too few came by.
-function evened(reach, rows, least) {
+export function evened(reach, rows, least) {
   const full = [];
   for (let t = 0; t < rows; t++) {
     const row = reach.slice(t * turns, (t + 1) * turns);
@@ -221,7 +218,7 @@ function evened(reach, rows, least) {
   return reach;
 }
 
-function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn } = {}) {
+function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -280,21 +277,6 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
     // covers that corner.
     if (set) tube('calf_half_' + s, rest['calf_' + s].clone().setX(rest['calf_' + s].x - .06), rest['calf_' + s].clone().setX(rest['calf_' + s].x + .06), 0, 0, [.02, .02]);
     yield;
-  }
-  // A skirt over crossed legs spans the room between them. What lies on it lies on one
-  // more tube, from the hips to the middle of the knees.
-  if (worn) {
-    const at = sides.map(s => rest['calf_' + s].clone().applyMatrix4(set['thigh_' + s])), axis = at[0].lerp(at[1], .5).sub(middle), long = axis.length() + behind, rows = Math.ceil(long / step) + 1;
-    axis.normalize();
-    middle.addScaledVector(axis, -behind);
-    const side = X.clone().addScaledVector(axis, -axis.x).normalize(), front = new Vector3().crossVectors(axis, side), reach = new Float64Array(rows * turns);
-    for (let i = 0; i < worn.length; i += 3) {
-      const t = Math.round(p.fromArray(worn, i).sub(middle).dot(axis) / step), u = p.dot(side), v = p.dot(front);
-      if (t < 0 || t >= rows) continue;
-      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
-      reach[at] = Math.max(reach[at], Math.min(widest, Math.hypot(u, v) + relief));
-    }
-    if (evened(reach, rows, 6)) tubes.push({ name: 'lap', lid: null, origin: middle, axis, side, front, rows, reach, caps: [.03, .03], long: (rows - 1) * step, most: Math.max(...reach) });
   }
   return tubes;
 }
@@ -503,12 +485,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
-    // A tunic lies close to its legs where an ankle is on the other knee, and a coat goes
-    // round it on each of them.
     const worn = twice && skirt && (yield* skirt().along(at)), near = trousers && one > 3;
-    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn: !near && worn });
+    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at) });
     yield;
-    const bent = worn && near ? seatedExtras.thickened(legs, set, worn) : legs;
+    const covers = worn ? seatedExtras.covered(legs, set, worn, rest, near && tubes) : [legs], bent = covers.at(-1);
     const sat = twice ? seatedExtras.beneath(raise, wayOf(one)) : raise, load = twice ? [sides[1 - one % 2], new RegExp('pelvis|thigh_' + sides[1 - one % 2])] : [];
     const scene = { ...pull(sat, lean, yaw), seat: !microgravity && (one === undefined || twice) ? seatFor(bent, set, sat, flex, lean, ...load) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
@@ -518,11 +498,9 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // A leg by itself takes every fold on from the pose before. A coat over crossed
     // legs hangs beside a sitter or lies beneath, and does the same at every raise.
     const from = twice ? raise !== wayOf(one).raise && [wayOf(one).raise, flex, lean, one, yaw] : one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean, one, yaw] : before(raise, flex, one, yaw), eased = from && (yield* settled(from));
-    // A coat comes to lie on the legs first and a tunic then lifts it. Laid on both at
-    // once, its hem would roll up on the thicker cloth.
-    const first = eased ? bent : legs, start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, legs, frames, at, scene));
+    const first = eased ? bent : covers[0], start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, first, frames, at, scene));
     let shape = yield* drape(cloth, tubes, first, frames, at, { ...scene, whole: twice && !eased }, start);
-    if (first !== bent) shape = yield* drape(cloth, tubes, bent, frames, at, scene, shape);
+    if (!eased) for (const next of covers.slice(1)) shape = yield* drape(cloth, tubes, next, frames, at, scene, shape);
     return { shape, joints: pose, at };
   }
 

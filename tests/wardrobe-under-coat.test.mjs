@@ -86,7 +86,7 @@ test('what one sees between a short jacket and a tunic has the colour of the tun
 // Fault: over a tunic the skirt of a coat rolled up at the back with an ankle on the other knee, on some bodies as far as the waist.
 test('the back of a coat hangs over a tunic with an ankle on the other knee', { skip: !folder }, async () => {
   enableSeatedFolds();
-  for (const [family, coat, age] of [['female', 'blazer'], ['male', 'peacoat', 75]]) {
+  for (const [family, coat, age] of [['female', 'blazer'], ['male', 'blazer', 75], ['male', 'peacoat', 75]]) {
     const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', ...(age && { age }), wardrobe: ['kurta', 'shalwar', coat] }), motion = createGarmentMotion(figure);
     const points = () => {
       motion.settle();
@@ -99,6 +99,9 @@ test('the back of a coat hangs over a tunic with an ankle on the other knee', { 
     figure.setPose(planSitting(figure, { seat: .45, seed: 3, legs: 'ankle_over_knee' }).pose);
     const at = points(), up = back.filter(i => rest[3 * i + 1] < end + .012).map(i => at[3 * i + 1] - Math.min(...back.filter(j => Math.abs(rest[3 * j] - rest[3 * i]) < .015).map(j => at[3 * j + 1])));
     assert.ok(up.length && Math.max(...up) < .035, `${family}, ${coat}: the hem lies ${Math.max(...up).toFixed(3)} m above the lowest part of the back`);
+    // A hem that rolls up as a whole turns the inside of the coat to the eye. Over trousers one sees up to 20 cm2 of it here.
+    const over = worn(figure, 'outerwear'), inside = [...eye([...over, ...worn(figure, 'top'), ...worn(figure, 'bottom')], [1, .1, -.1], { step }).values()].filter(({ mesh, outer }) => !outer && over.includes(mesh)).length * step ** 2 * 1e4;
+    assert.ok(inside < 50, `${family}, ${coat}: ${Math.round(inside)} cm2 of its inside from the side`);
     figure.dispose();
   }
 });
