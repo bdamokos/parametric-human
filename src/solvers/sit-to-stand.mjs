@@ -5,7 +5,7 @@ import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { hangArms, weighArms } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, lapReach, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
-import { incomplete } from '../shared/pose-grid.mjs';
+import { finish, incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
@@ -324,8 +324,8 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
 // Whether hands feel for the clothes: not while folds are missing, nor for `legs` alone.
 const feels = skeleton => !incomplete() && !drapes.get(skeleton)?.legs;
 
-// The figure at one moment, up to its hands on the clothes as they lie then.
-function moment(skeleton, rig, plan, t, { felt, note } = {}) {
+// The figure at one moment, up to its hands on the clothes as they lie then. In short steps.
+function* moment(skeleton, rig, plan, t, { felt, note } = {}) {
   const motion = timing(plan, t), body = lowerBody(skeleton, rig, plan, motion);
   // The hands meet the clothes as they lie at this moment, round hanging arms.
   // Where the arms were before has no say in it.
@@ -335,13 +335,18 @@ function moment(skeleton, rig, plan, t, { felt, note } = {}) {
     setWorld(rig[side].forearm, forearm);
     rig[side].arm.b.updateWorldMatrix(true, true);
   }
+  yield;
   const level = drapes.get(skeleton)?.lay(), hands = {};
+  yield;
   // Whoever looks for missing folds comes again once the lap has them.
   const laid = feels(skeleton);
   let surface;
   const clothes = () => surface ??= drapes.get(skeleton)?.feel?.() ?? clothedBody(skeleton, level);
-  for (const side of sides) hands[side] = laid ? supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt: felt?.[side], note: note?.[side] })
-    : { position: at(rig[side].hand.b), contact: null, gap: null };
+  for (const side of sides) {
+    hands[side] = laid ? supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt: felt?.[side], note: note?.[side] })
+      : { position: at(rig[side].hand.b), contact: null, gap: null };
+    yield;
+  }
   return { motion, body, hands, laid };
 }
 
@@ -358,24 +363,27 @@ function stepsOf(skeleton, plan) {
   return known.notes;
 }
 
-export function evaluateSitToStandPose(skeleton, plan, seconds) {
+export const evaluateSitToStandPose = (...given) => finish(standingUp(...given));
+// The same in short steps, where nobody else touches the figure meanwhile.
+evaluateSitToStandPose.inSteps = standingUp;
+function* standingUp(skeleton, plan, seconds) {
   if (!Number.isFinite(seconds)) throw TypeError('Expected time in seconds');
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
   const time = clamp(seconds, 0, plan.duration), count = Math.max(24, Math.ceil(steps * plan.duration));
   const notes = stepsOf(skeleton, plan), now = time / plan.duration * count, near = Math.round(now), on = Math.abs(now - near) < 1e-6;
-  const feel = k => {
-    const note = { left: {}, right: {} }, seen = moment(skeleton, rig, plan, k / count, { note });
+  const feel = function* (k) {
+    const note = { left: {}, right: {} }, seen = yield* moment(skeleton, rig, plan, k / count, { note });
     if (seen.laid) notes[k] = note;
     return seen;
   };
   let seen;
-  if (on) seen = feel(near);
+  if (on) seen = yield* feel(near);
   else {
     const before = Math.floor(now), four = [before - 1, before, before + 1, before + 2].map(k => Math.min(Math.max(k, 0), count));
-    for (const k of four) if (!notes[k] && feels(skeleton)) feel(k);
+    for (const k of four) if (!notes[k] && feels(skeleton)) yield* feel(k);
     const moments = four.map(k => notes[k]);
-    seen = moment(skeleton, rig, plan, time / plan.duration, moments.every(Boolean)
+    seen = yield* moment(skeleton, rig, plan, time / plan.duration, moments.every(Boolean)
       ? { felt: Object.fromEntries(sides.map(side => [side, between(moments, side, now - before)])) } : {});
   }
   const { motion, body, hands, laid } = seen;

@@ -154,6 +154,25 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   human.dispose();
 });
 
+// Work that stops between two short steps left the clothes off the net, or the figure in a pose
+// that the next one started from.
+test('a figure whose cloth was given up on the way takes the next pose as ever', async () => {
+  const dressed = () => assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), pose = { joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { bend: 80 }, knee_r: { bend: 80 } } };
+  const show = human => { human.setPose({ ...pose, surfaceY: 0 }); human.root.updateMatrixWorld(true); return [...human.lod[0].filter(mesh => mesh.isSkinnedMesh).map(placed), ...human.skeleton.bones.map(bone => bone.matrixWorld.elements)]; };
+  const fresh = dressed(), own = show(fresh);
+  let steps = 0;
+  const whole = await prepareClothOver(fresh, { seat: SEAT, pose, budget: 1e-6, wait: async () => { steps++; } });
+  whole.dispose();
+  for (const share of [.01, .1, .3, .6, .95]) {
+    const human = dressed(), stop = new AbortController();
+    let turns = 0;
+    await assert.rejects(prepareClothOver(human, { seat: SEAT, pose, budget: 1e-6, signal: stop.signal, wait: async () => { if (++turns >= share * steps) stop.abort(new Error('enough')); } }), /enough/);
+    show(human).forEach((now, k) => assert.ok(now.every((v, i) => v === own[k][i]), `part ${k} after ${turns} of ${steps} steps`));
+    human.dispose();
+  }
+  fresh.dispose();
+});
+
 // The cloth of a mesh that is nearest to somebody who looks down on `middle` from a side, in a
 // field of cells of 4 mm. Both angles in degrees.
 function nearest(mesh, middle, side, down, size) {

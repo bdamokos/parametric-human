@@ -24,7 +24,7 @@ import { restHanging } from '../shared/hanging.mjs';
 import { lightInside } from '../shared/shader-edit.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
 import { dents, faces, rememberFigure } from '../shared/own-geometry.mjs';
-import { finish, hurried, made } from '../shared/pose-grid.mjs';
+import { finish, hurried, hurrying, made } from '../shared/pose-grid.mjs';
 import { checkNailForce, expectNames, reflexOf } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
 
@@ -540,6 +540,9 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));
+    // For a planner whose figure nobody else touches meanwhile. Whoever wraps
+    // `setPose` hands on steps of their own, or has none.
+    figure.setPose.inSteps = entry => hurrying(posing(entry));
     yield;
     // Arms are measured against the clothes as they were cut, before anything drapes them.
     yield* calibrate(figure.skeleton);

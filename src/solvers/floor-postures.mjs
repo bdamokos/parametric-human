@@ -6,7 +6,7 @@ import { finish as now } from '../shared/pose-grid.mjs';
 import { sortedAhead } from '../shared/seat-contact.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
-import { createFloorCloth, laying } from './floor-cloth.mjs';
+import { laying, makingFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion, measured } from './floor-motion.mjs';
 import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
@@ -55,7 +55,7 @@ function* stage(human, set) {
   yield;
   const body = createFloorBody(human, set);
   yield;
-  const cloth = createFloorCloth(human, set.origin.y);
+  const cloth = yield* makingFloorCloth(human, set.origin.y);
   yield;
   const hands = createFloorHands(body, cloth.lap);
   function* fit(spec) {

@@ -4,20 +4,23 @@
 // seat and over the knees, and skin that it leaves is drawn again.
 import { BufferAttribute, Vector3 } from 'three';
 import { motionPanels, wornLevels } from '../shared/cloth.mjs';
+import { within } from '../shared/pose-grid.mjs';
 import { pressedSkin } from '../shared/pressed-skin.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 import { AROUND, ease } from '../shared/cloth-net.mjs';
-import { createNet } from './floor-net.mjs';
+import { makingNet } from './floor-net.mjs';
 
 const { abs, sqrt, min, max, floor } = Math;
 
+// How many points, each of which looks for its nearest, and how many faces go into one short step.
+const MANY = 128, FACES = 8192;
 // Where the net starts below the waist.
 const TOP = .066;
 // How much of a bend a skirt gives back each time, down and round.
 const BEND = [.04, .15];
 
 // `body` are the limbs that every net lies on. The waist may be `covered` by a coat.
-export function createFloorSkirt(human, body, floorY, covered) {
+export function* makingFloorSkirt(human, body, floorY, covered) {
   const { skeleton } = human, worn = wornLevels.get(skeleton), panels = motionPanels(human).filter(({ kind, mesh }) => kind === 'skirt' && mesh.isSkinnedMesh);
   if (!panels.length || !worn) return null;
   const levelOf = ({ mesh }) => human.lod.findIndex(list => list.includes(mesh)), { fit, flare = 0, whole } = (panels.find(p => levelOf(p) === 0) ?? panels[0]).data, narrow = whole ? 0 : 1 - ease(flare, .02, .09);
@@ -43,7 +46,7 @@ export function createFloorSkirt(human, body, floorY, covered) {
       thread(0, 0, 0, 2, 9, .35, 0, .20 - .08 * narrow);
     };
   }
-  const net = createNet(human, body, floorY, { panels: panels.map(({ mesh, data: { cloth } }) => ({ mesh, level: levelOf({ mesh }), cloth, belt: fit.belt, centre: fit.hip.z })),
+  const net = yield* makingNet(human, body, floorY, { panels: panels.map(({ mesh, data: { cloth } }) => ({ mesh, level: levelOf({ mesh }), cloth, belt: fit.belt, centre: fit.hip.z })),
     top: TOP, length: fit.length, sewn: fit.yoke - .015, own: [TOP, max(TOP + .03, fit.yoke - .012)], lets: true, lifts: !covered, threads, bend: BEND });
   const { size } = net;
 
@@ -63,29 +66,38 @@ export function createFloorSkirt(human, body, floorY, covered) {
     body.bared.forEach((id, m) => { places[id] = m; });
     return places;
   }
-  function nearest(position) {
+  function* nearest(position) {
     const { fullPosition: full } = skins[0], places = new Int32Array(position.count).fill(-1);
+    let many = 0;
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
       if (y > fit.belt) continue;
+      if (++many % MANY === 0) yield;
       let least = .0009;
       body.bared.forEach((id, m) => { const d = (full.getX(id) - x) ** 2 + (full.getY(id) - y) ** 2 + (full.getZ(id) - z) ** 2; if (d < least) { least = d; places[i] = m; } });
     }
     return places;
   }
-  function readSkins() {
+  function* readSkins() {
     for (const [level, skin] of skins.entries()) {
       if (!skin || skin.faces) continue;
-      const { mesh: { geometry }, shoes, fullIndex, fullPosition } = skin, { position } = geometry.attributes, places = level ? nearest(fullPosition) : placed(fullPosition);
+      const { mesh: { geometry }, shoes, fullIndex, fullPosition } = skin, { position } = geometry.attributes, places = level ? yield* nearest(fullPosition) : placed(fullPosition);
       const mine = i => places[i] >= 0 && fullPosition.getY(i) > shoes + .004 && fullPosition.getY(i) < fit.belt - fit.rise + .1;
       const faces = [], others = [], source = geometry.index.array, drawn = new Set();
       const key = (list, k) => list[k] + ',' + list[k + 1] + ',' + list[k + 2];
       for (let k = 0; k < source.length; k += 3) (mine(source[k]) && mine(source[k + 1]) && mine(source[k + 2]) ? [] : others).push(source[k], source[k + 1], source[k + 2]);
-      for (let k = 0; k < others.length; k += 3) drawn.add(key(others, k));
+      yield;
+      for (let k = 0; k < others.length; k += 3) {
+        if (k && k % (3 * FACES) === 0) yield;
+        drawn.add(key(others, k));
+      }
+      yield;
       for (let k = 0; k < fullIndex.count; k += 3) {
+        if (k && k % (3 * FACES) === 0) yield;
         const face = [fullIndex.getX(k), fullIndex.getX(k + 1), fullIndex.getX(k + 2)];
         if (face.every(mine) && !drawn.has(key(face, 0))) faces.push(...face);
       }
+      yield;
       // Where the skin was cut it was also drawn in under the hem, and thighs go in
       // under the cloth.
       const inset = [...new Set(faces)].filter(i => body.top[places[i]] || [0, 1, 2].some(a => abs(position.array[3 * i + a] - fullPosition.array[3 * i + a]) > 1e-5));
@@ -117,9 +129,9 @@ export function createFloorSkirt(human, body, floorY, covered) {
   const bared = [], marks = new Uint8Array(body.bared.length), deep = new Float32Array(marks.length);
   return {
     ...net,
-    stand() {
-      worn.quietly(readSkins);
-      return net.stand();
+    * stand() {
+      yield* within(worn.quietly, readSkins());
+      return yield* net.stand();
     },
     wear(level, a, b, u) {
       net.wear(level);

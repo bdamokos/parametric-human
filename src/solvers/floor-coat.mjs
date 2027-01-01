@@ -5,7 +5,7 @@
 import { Matrix3, Vector3 } from 'three';
 import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
 import { BETWEEN, CAUGHT, OFF, ease } from '../shared/cloth-net.mjs';
-import { createNet } from './floor-net.mjs';
+import { makingNet } from './floor-net.mjs';
 
 const { atan2 } = Math;
 // Tails longer than this are nets, which start so far below the waist and are sewn
@@ -82,12 +82,15 @@ function seamsOf(human, panels) {
 }
 
 // The nets of all long tails, each on those before it, the first on `below`.
-export function createFloorCoats(human, body, floorY, below) {
+export function* makingFloorCoats(human, body, floorY, below) {
   const nets = [], long = tailsOf(human).filter(({ data }) => data.length > LONG), worn = wornLevels.get(human.skeleton);
   for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
     const panels = long.filter(p => orderOf(p) === order), main = panels.find(p => p.data.level === 0) ?? panels[0], turn = main.data.open && worn.quietly(() => roundFrom(main));
-    nets.push(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
-      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
+    yield;
+    const sewnOn = worn.quietly(() => seamsOf(human, panels));
+    yield;
+    nets.push(yield* makingNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
+      sewnOn, top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
   }
   return nets;
 }

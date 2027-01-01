@@ -5,7 +5,7 @@ import { drapes, wornLevels } from './cloth.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
 import { coverOf } from './own-geometry.mjs';
 import { finish } from './pose-grid.mjs';
-import { skinner } from './posed-points.mjs';
+import { skinner, skinning } from './posed-points.mjs';
 
 const cache = new WeakMap();
 const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
@@ -24,8 +24,19 @@ function regions(skeleton, level = 0) {
 const listed = new WeakMap();
 const regionOf = (skeleton, meshes) => listed.get(meshes) ?? listed.set(meshes, sort(skeleton, meshes)).get(meshes);
 
+// So many vertices are looked at in one short step.
+const MANY = 2048;
 // The joints or weights of all vertices as plain numbers.
-const numbers = attribute => !attribute.array || attribute.isInterleavedBufferAttribute || attribute.normalized ? Float64Array.from({ length: 4 * attribute.count }, (_, k) => attribute.getComponent(k >> 2, k & 3)) : attribute.array;
+function* numbers(attribute) {
+  if (attribute.array && !attribute.isInterleavedBufferAttribute && !attribute.normalized) return attribute.array;
+  const all = new Float64Array(4 * attribute.count);
+  for (let i = 0; i < attribute.count; i++) {
+    if (i && i % (4 * MANY) === 0) yield;
+    for (let k = 0; k < 4; k++) all[4 * i + k] = attribute.getComponent(i, k);
+  }
+  yield;
+  return all;
+}
 
 const sort = (...given) => finish(sorting(...given));
 // One mesh after the other.
@@ -40,8 +51,8 @@ function* sorting(skeleton, meshes, cut) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
     yield;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, J = numbers(skinIndex), W = numbers(skinWeight);
-    const cover = coverOf(mesh.geometry), same = cover.skinWeight === skinWeight, led = same ? J : numbers(cover.skinIndex), by = same ? W : numbers(cover.skinWeight);
+    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, J = yield* numbers(skinIndex), W = yield* numbers(skinWeight);
+    const cover = coverOf(mesh.geometry), same = cover.skinWeight === skinWeight, led = same ? J : yield* numbers(cover.skinIndex), by = same ? W : yield* numbers(cover.skinWeight);
     const major = id => {
       let most = 4 * id;
       for (let k = most + 1; k < 4 * id + 4; k++) if (by[k] > by[most]) most = k;
@@ -57,9 +68,14 @@ function* sorting(skeleton, meshes, cut) {
     // Knuckles and pads round out with each picture. A hand that feels for the lap is
     // measured as it was cut, or its place would depend on the picture before.
     const skinned = name === 'Human_skin' && cut?.get(mesh), still = skinned?.length === 3 * position.count
-      ? ids => { const rest = new Float64Array(3 * ids.length); for (let k = 0; k < rest.length; k++) rest[k] = skinned[3 * ids[Math.floor(k / 3)] + k % 3]; return skinner(mesh, ids, rest); } : ids => skinner(mesh, ids);
+      ? ids => { const rest = new Float64Array(3 * ids.length); for (let k = 0; k < rest.length; k++) rest[k] = skinned[3 * ids[Math.floor(k / 3)] + k % 3]; return skinning(mesh, ids, rest); } : ids => skinning(mesh, ids);
     const { yields = [] } = mesh.userData, pieceOf = id => pieces[+yields.some(([from, to]) => id >= from && id < to)];
-    for (const id of new Set(corners)) {
+    yield;
+    const all = new Set(corners);
+    let many = 0;
+    yield;
+    for (const id of all) {
+      if (++many % MANY === 0) yield;
       const part = major(id);
       kind.set(id, part);
       if (share(id, arm) < .2) { const { ids, place } = pieceOf(id); place[id] = ids.push(id) - 1; }
@@ -68,35 +84,41 @@ function* sorting(skeleton, meshes, cut) {
       if (!own.has(part)) own.set(part, []);
       own.get(part).push(id);
     }
+    yield;
     for (let i = 0; i < corners.length; i += 3) {
+      if (i && i % (6 * MANY) === 0) yield;
       const { place, faces } = pieceOf(corners[i]), a = place[corners[i]], b = place[corners[i + 1]], c = place[corners[i + 2]];
       if (a >= 0 && b >= 0 && c >= 0) faces.push(a, b, c);
     }
     for (const { gives, ids, faces } of pieces) if (faces.length) {
       const array = cut?.get(mesh) ?? position.array, pattern = new Float32Array(3 * ids.length);
       for (let k = 0; k < pattern.length; k++) pattern[k] = array[3 * ids[Math.floor(k / 3)] + k % 3];
-      result.body.push({ ...skinner(mesh, ids), faces: Uint32Array.from(faces), pattern, gives });
+      yield;
+      result.body.push({ ...yield* skinning(mesh, ids), faces: Uint32Array.from(faces), pattern, gives });
     }
     if (own.size || sleeves.l.length || sleeves.r.length) yield;
     for (const s of ['l', 'r']) if (sleeves[s].length) {
       const place = new Int32Array(position.count).fill(-1), faces = [];
       sleeves[s].forEach((id, i) => { place[id] = i; });
       for (let i = 0; i < corners.length; i += 3) { const a = place[corners[i]], b = place[corners[i + 1]], c = place[corners[i + 2]]; if (a >= 0 && b >= 0 && c >= 0) faces.push(a, b, c); }
-      result.hands[s].push({ ...still(sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
+      yield;
+      result.hands[s].push({ ...yield* still(sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
     }
-    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...still(sleeves[s]).group(1, .008), cloth: name?.startsWith('Garment_') });
+    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...yield* (yield* still(sleeves[s])).grouping(1, .008), cloth: name?.startsWith('Garment_') });
     // The edges of each part too, on to the next segment. Those of a coarse hand are
     // long enough to cut through the edge of a fold.
     const ends = new Map([...own.keys()].map(key => [key, []]));
     if (own.size) for (let i = 0; i < corners.length; i++) {
+      if (i % (12 * MANY) === 0) yield;
       const a = corners[i], b = corners[i % 3 === 2 ? i - 2 : i + 1], next = kind.get(b);
       if (next && next !== 'lap') ends.get(kind.get(a))?.push(a, b);
     }
     for (const [key, ids] of own) {
+      yield;
       if (!result.patches.has(key)) result.patches.set(key, []);
-      result.patches.get(key).push(still(ids).group(1, .006));
+      result.patches.get(key).push(yield* (yield* still(ids)).grouping(1, .006));
       if (!result.edges.has(key)) result.edges.set(key, []);
-      result.edges.get(key).push(still(ends.get(key)).group(2, .01));
+      result.edges.get(key).push(yield* (yield* still(ends.get(key))).grouping(2, .01));
     }
     // The shoulder blades belong to the back, and the arms do not.
     result.back.push(() => skinner(mesh, [...kind.keys()].filter(id => share(id, free) < .5)).group(1, .03));
@@ -139,6 +161,7 @@ export function* sortedAhead(skeleton, level, others) {
 function* plant(region) {
   if (region.tree) return;
   region.groups = yield* groupsOf(region.body);
+  yield;
   region.tree = treeOf(region.groups.flat());
   region.flats = region.body.map(({ points }) => new Float64Array(points.length));
 }

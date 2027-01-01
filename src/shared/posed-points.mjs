@@ -3,7 +3,10 @@
 import { Matrix3, Matrix4, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
 import { unposed } from './own-geometry.mjs';
+import { finish } from './pose-grid.mjs';
 
+// How many points are looked at in one short step.
+const MANY = 8192;
 const morphed = new Vector3(), blend = new Matrix4(), undo = new Matrix3();
 
 // Items that lie close together, in lists of at most `most`. `at` has the place
@@ -20,7 +23,9 @@ export function neighbours(at, cell, most) {
 }
 
 // Skin a fixed list of vertices to world space through the bones they use.
-export function skinner(mesh, ids, fitted) {
+export const skinner = (...given) => finish(skinning(...given));
+// The same skinner, made in short steps.
+export function* skinning(mesh, ids, fitted) {
   const { skeleton } = mesh, n = ids.length;
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
   const worn = wornLevels.get(skeleton), positions = () => mesh.geometry.attributes.position;
@@ -28,7 +33,9 @@ export function skinner(mesh, ids, fitted) {
   const slot = new Map();
   // How far the weights of a point are from one in all.
   let uneven = 0;
-  ids.forEach((id, i) => {
+  for (let i = 0; i < n; i++) {
+    if (i && i % MANY === 0) yield;
+    const id = ids[i];
     let sum = 0;
     for (let j = 0; j < 4; j++) {
       const w = Math.fround(skinWeight.getComponent(id, j)), bone = skinIndex.getComponent(id, j);
@@ -40,7 +47,8 @@ export function skinner(mesh, ids, fitted) {
     }
     starts[i + 1] = joints.length;
     uneven = Math.max(uneven, Math.abs(sum - 1));
-  });
+  }
+  yield;
   const links = Uint16Array.from(joints), shares = Float32Array.from(weights);
   const m = new Float64Array(12 * used.length), rest = fitted ?? new Float64Array(3 * n);
   // A solver may supply a fixed cut of skin, before its own corrections.
@@ -102,12 +110,14 @@ export function skinner(mesh, ids, fitted) {
   // The points in groups of neighbours, each in a box that every bone of the
   // group takes along. Skinned points lie between those boxes, so what a group
   // can reach is known before its points are. `unit` points stay together.
-  function gather(unit, cell) {
+  function* gather(unit, cell) {
     // Whoever poses first reads the skin as it is then.
     bind();
     shape = null;
+    yield;
     const middles = Float64Array.from({ length: 3 * n / unit }, (_, k) => rest[3 * unit * Math.floor(k / 3) + k % 3]);
     const lists = neighbours(middles, cell, 24 / unit).map(list => unit === 1 ? list : Uint32Array.from([...list].flatMap(i => Array.from({ length: unit }, (_, k) => unit * i + k))));
+    yield;
     // One more group is all of them together.
     groups = { unit, lists, bones: [...lists.map(part.movers), Uint16Array.from(used, (_, k) => 12 * k)], boxes: new Float64Array(6 * lists.length + 6), turned: new Float64Array(12 * used.length), first: 0, last: { m: new Float64Array(m.length) } };
     stale = true;
@@ -271,5 +281,6 @@ export function skinner(mesh, ids, fitted) {
       Object.assign(last, { surface, most, least });
       return least;
     } };
-  return Object.assign(part, { group(unit, cell) { gather(unit, cell); return part; } });
+  function* grouping(unit, cell) { yield* gather(unit, cell); return part; }
+  return Object.assign(part, { grouping, group: (...given) => finish(grouping(...given)) });
 }
