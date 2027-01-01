@@ -198,7 +198,7 @@ function draw(seconds) {
 }
 ```
 
-The plan works wherever the one before did, also with `claimSpeech`, which then takes the mouth from the breath on. With `claimSpeech(mixer, plan, { at: 2 })`, sample the breath at `seconds - 2`. To move the skin and close clothes over the ribs as well, pass the same `breath` to [`createTissueMotion`](life.md#combine-a-facial-score-breathing-and-surface-motion).
+The plan works wherever the one before did, also with `claimSpeech`, which then takes the mouth from the breath on. With `claimSpeech(mixer, plan, { at: 2 })`, sample the breath at `seconds - 2`. To move chest and belly under a shirt as well, give [`createTissueMotion`](life.md#combine-a-facial-score-breathing-and-surface-motion) the meshes of the skin and the clothes, and `apply` the same `breath`.
 
 - **When.** Before the first phrase, and in every pause of 0.4 s or more between phrases. After more than 3 s of speech on one breath, 0.3 s is enough. The sounds keep their times, so leave the pauses in the voice where a speaker would breathe, and about 0.8 s of silence before the first word.
 - **How long.** 0.4 to 0.7 s, longer ahead of more speech, or as much as the pause leaves. Each breath ends 0.05 s before the first sound.
