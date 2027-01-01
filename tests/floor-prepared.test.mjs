@@ -30,5 +30,7 @@ test('a plan between frames checks its options and stops when told to', async ()
   let turns = 0;
   await assert.rejects(prepareFloorPosture(human, { posture: 'one_knee', signal: stop.signal, wait: async () => { if (++turns === 3) stop.abort(new Error('enough')); } }), /enough/);
   assert.equal(turns, 3);
-  human.dispose();
+  // Whoever takes the figure away meanwhile hears so.
+  turns = 0;
+  await assert.rejects(prepareFloorPosture(human, { posture: 'one_knee', wait: async () => { if (++turns === 3) human.dispose(); } }), /This figure was disposed/);
 });

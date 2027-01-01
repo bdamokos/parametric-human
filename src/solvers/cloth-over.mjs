@@ -9,7 +9,7 @@ import { lapReach } from '../shared/lap-hands.mjs';
 import { finish, poseInSteps, within } from '../shared/pose-grid.mjs';
 import { backOf, bearingOf, solidsIn } from '../shared/solids.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
-import { laying, makingFloorCloth } from './floor-cloth.mjs';
+import { lasting, laying, makingFloorCloth } from './floor-cloth.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
 import { DEG, clamp, finite, positive } from './vectors.mjs';
@@ -131,6 +131,8 @@ function* making(human, options = {}) {
   }
   const state = motionStates.get(human), { layers } = state, worn = drapes.get(skeleton), up = motion?.ends === 'standing';
   let way;
+  // Cloth that is still on from another time would take `netted` with it when it goes.
+  state.floor?.undo();
   layers.netted = true;
   try {
     if (motion) {
@@ -162,7 +164,7 @@ function* making(human, options = {}) {
     function sample(seconds) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
       const t = clamp(finite(seconds, 'seconds'), 0, duration);
-      cloth.undo();
+      state.floor?.undo();
       // Until the next pose, which takes the nets off. Without nets the clothes fold as ever.
       layers.netted = netted;
       try {
@@ -184,24 +186,11 @@ function* making(human, options = {}) {
   } finally { layers.netted = false; }
 }
 
-// The same for as long as there is a figure.
-function* lasting(human, options) {
-  const work = making(human, options);
-  try {
-    for (;;) {
-      if (human?.disposed) throw new Error('This figure was disposed');
-      const step = work.next();
-      if (step.done) return step.value;
-      yield step.value;
-    }
-  } finally { work.return(); }
-}
-
 export { chairSolids } from '../shared/solids.mjs';
 
 // The cloth of a figure that sits, for a seated `pose` or a whole `motion`. It takes some
 // seconds.
-export const createClothOver = (human, options) => finish(lasting(human, options));
+export const createClothOver = (human, options) => finish(lasting(human, making(human, options)));
 
 // The same with the cloth in a worker, so that a page keeps drawing.
-export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, options), { signal, budget, wait });
+export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, making(human, options)), { signal, budget, wait });

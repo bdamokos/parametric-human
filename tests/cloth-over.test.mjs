@@ -130,6 +130,21 @@ test('a sample that lays no net leaves the next pose its folds', () => {
   human.dispose();
 });
 
+// The first picture after another cloth had the skirt folded twice, up to 2 cm off, and then it jumped.
+test('two cloths of one figure take turns, and one is made while the other is on', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'pleated_skirt', 'peacoat'] }), legs = raise => ({ joints: { hip_l: { raise }, hip_r: { raise }, knee_l: { flex: 80 }, knee_r: { flex: 80 } } });
+  const made = raise => createClothOver(human, { seat: SEAT, motion: { duration: .2, sample: () => human.setPose(legs(raise)) } }), show = cloth => { cloth.pose(); human.root.updateMatrixWorld(true); return shape(human); };
+  const one = made(80), own = show(one), same = (now, why) => now.forEach((at, k) => assert.ok(at.every((v, i) => v === own[k][i]), why));
+  const other = made(65);
+  show(other);
+  same(show(one), 'after the other one');
+  show(other);
+  const again = made(80);
+  same(show(again), 'made while the other one was on');
+  for (const cloth of [one, other, again]) cloth.dispose();
+  human.dispose();
+});
+
 test('a figure that is disposed, before or while its cloth is prepared, is refused', async () => {
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] });
   let turns = 0;
