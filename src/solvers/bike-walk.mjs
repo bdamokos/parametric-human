@@ -27,14 +27,15 @@ const over = a => (a + Math.hypot(a, .06) - .06) / 2;
 
 // `ride` is a plan of `planBikeRide` that begins or ends on one foot. The walk ends where
 // it begins, or with `after` begins where it ends. `route` lists the other points of the
-// way, [x, z] of the ground below the crank axle.
+// way, [x, z] of the ground below the crank axle. With the `mount` of a rolling start the
+// walk ends where that begins.
 export function planBikeWalk(options) {
-  expectOptions(options, ['ride', 'route', 'after', 'turnRadius', 'speed', 'seed', 'variability'], 'option for pushing a bicycle');
-  const { ride, route: given, after = false, turnRadius = 2.2, seed = 0, variability = 1 } = options, rest = after ? ride?.rest.at(-1) : ride?.rest[0];
+  expectOptions(options, ['ride', 'mount', 'route', 'after', 'turnRadius', 'speed', 'seed', 'variability'], 'option for pushing a bicycle');
+  const { mount, ride = mount?.ride, route: given, after = false, turnRadius = 2.2, seed = 0, variability = 1 } = options, rest = after ? ride?.rest.at(-1) : ride?.rest[0];
   if (!rest || (after ? rest.go < Infinity : rest.at >= 0)) throw new RangeError(after ? 'Expected a ride whose last stop has no `seconds`' : 'Expected a ride that begins with a stop at 0 s');
   if (!Array.isArray(given) || !given.length) throw new TypeError('Expected route as a list of points [x, z]');
-  const { rig, L, bike } = ride, { skeleton } = rig.pelvis, { k } = rest, when = after ? ride.duration : 0, last = rideMoment(ride, when);
-  const { speed = .86 * naturalSpeed(L) } = options, { position, quaternion } = groundAt(ride, when), yaw = ride.read.turn(when);
+  const { rig, L, bike } = ride, { skeleton } = rig.pelvis, { k } = rest, when = after ? ride.duration : 0, from = mount?.rolls && !after ? mount.start : null, last = from ?? rideMoment(ride, when);
+  const { speed = .86 * naturalSpeed(L) } = options, { position } = from ?? groundAt(ride, when), yaw = ride.read.turn(when);
   expectNumbers({ turnRadius, speed, seed, variability }, 'pushing a bicycle');
   if (!(turnRadius >= 2 && turnRadius <= 20) || !(speed >= .4 && speed <= 1.7)) throw new RangeError('Expected a turnRadius from 2 to 20 m and a speed from 0.4 to 1.7 m/s');
   const here = [position.x, position.z], points = after ? [here, ...given.map(flatPoint)] : [...given.map(flatPoint), here], back = -bike.rear.z, way = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);

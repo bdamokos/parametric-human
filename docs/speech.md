@@ -158,7 +158,7 @@ For speech that arrives while it plays, call `planSpeech` again with all sounds 
 
 ## Mood, head and hands
 
-The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows and eyelids keep the mood and speak along on top of it.
+The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows and eyelids keep the mood and speak along on top of it; in a broad smile or a laugh the lower lids stay tight.
 
 ```js
 import { claimSpeech, createChannelMixer, createEmotionTimeline, planSpeech } from 'parametric-human/solvers';
@@ -173,7 +173,7 @@ function draw(seconds) {
 }
 ```
 
-With `undertone: .2`, a smile fades over the first words, and a fifth of it stays in the cheeks and the corners of the mouth. Much more would turn open vowels into a grin. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
+With `undertone: .2`, a light smile fades over the first words, and a fifth of it stays in the cheeks and the corners of the mouth. Of a broad smile, a laugh, an angry lip or a chin before tears, [half stays](life.md#share-the-figure-between-layers). Ten speakers who smiled as they spoke kept their lips wider and the corners up in *ee*, *ah* and *oo*, and pushed the lips forward for *oo* as far as without a smile ([Keough et al., 2015](https://jcaa.caa-aca.ca/index.php/jcaa/article/view/2797)). Listeners hear such a smile ([Tartter, 1980](https://doi.org/10.3758/BF03199901)). How much of each feeling stays is our own choice. *p*, *b* and *m* still close. In pauses longer than `pause` (default 0.8 s) the mouth goes back to the mood. `speech.release(seconds)` ends it early.
 
 The brows set off 0.06 s before a stressed vowel and take 0.3 s to rise. In the English dialogues of [Flecha-García (2006)](http://hdl.handle.net/1842/29103) they set off 0.06 s before the nearest pitch accent on average, but with a spread of 0.46 s. A typical speaker marks about half of the main words and few others. In every phrase the brows and the lower lids sit a little higher or lower than in the last one. The eyes blink where a phrase ends, in long phrases also before the main word, and otherwise after 2 to 4 s. These blinks take the place of those of idle life and make about 22 a minute (people in conversation blink 26 times, [Bentivoglio et al., 1997](https://pubmed.ncbi.nlm.nih.gov/9399231/)). Which words and phrases it is depends on the `seed` of the plan. `sampleUpperFace(plan, seconds)` returns these `morphs` for use without a mixer, and `claimSpeech(mixer, plan, { face: false })` leaves brows and eyelids alone, as a figure that signs needs them for grammar. [Conversations](conversation.md) plan brows, blinks and gaze themselves, so leave them to `claimConversation` there.
 

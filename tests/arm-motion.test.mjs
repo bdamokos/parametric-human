@@ -349,6 +349,56 @@ test('an arm that has turned far arrives without a jump and lets go the short wa
   assert.ok(way < .7, `the hand goes ${way.toFixed(2)} m on its way down`);
 });
 
+// Held out in front, the hand rolls on by half a turn to where no forearm can follow. The forearm went back
+// through the whole of its range on the way, four times as fast as the hand asked for.
+test('a forearm at its stop waits there while the hand rolls on', t => {
+  const human = assembleHuman(syntheticHuman()), { bones, skeleton } = human, turned = b => b.getWorldQuaternion(new Quaternion());
+  t.after(() => human.dispose());
+  human.setPose({});
+  const shoulder = at(bones.upperarm_r), elbow = at(bones.lowerarm_r), long = shoulder.distanceTo(elbow) + elbow.distanceTo(at(bones.hand_r));
+  for (const way of [v(0, -.2, 1), v(.3, -.6, .6), v(-.5, -.5, .7)]) {
+    const fingerDir = way.normalize(), palm = v(0, -1, 0).addScaledVector(fingerDir, fingerDir.y).normalize();
+    const target = time => ({ right: { position: shoulder.clone().addScaledVector(fingerDir, .8 * long), fingerDir,
+      palmNormal: palm.clone().applyAxisAngle(fingerDir, -Math.PI * ease(time)) } });
+    const plan = planArmMotion(skeleton, target, { to: 1, spine: false, pose: () => human.setPose({}) });
+    let last, most = 0;
+    for (let i = 0; i <= 120; i++) {
+      human.setPose({});
+      plan.solve(i / 120);
+      const now = turned(bones.lowerarm_r);
+      if (last) most = Math.max(most, now.angleTo(last) * 180 / Math.PI);
+      last = now;
+    }
+    // The hand itself turns by 2.8 degrees in a frame at most.
+    assert.ok(most < 3, `the forearm turns ${most.toFixed(1)} degrees in a frame`);
+  }
+});
+
+test('an arm is not thrown about to spare the forearm a spin', t => {
+  const human = assembleHuman(syntheticHuman()), { bones, skeleton } = human;
+  t.after(() => human.dispose());
+  human.setPose({});
+  const shoulder = at(bones.upperarm_r), elbow = at(bones.lowerarm_r), long = shoulder.distanceTo(elbow) + elbow.distanceTo(at(bones.hand_r));
+  for (const [from, to, start, by] of [[[.2, -.6, .6], [-.1, -.5, .6], 5.9, -5.9], [[.2, -.6, .8], [.3, .3, .8], 5.1, -3.6]]) {
+    const [a, b] = [from, to].map(p => v(...p).normalize());
+    const target = time => {
+      const late = ease((time - .3) / 1.4), fingerDir = a.clone().lerp(b, late).normalize();
+      return { right: { position: shoulder.clone().addScaledVector(fingerDir, .7 * long), fingerDir, weight: Math.min(ease(time / .35), ease((2 - time) / .35)),
+        palmNormal: v(0, -1, 0).addScaledVector(fingerDir, fingerDir.y).normalize().applyAxisAngle(fingerDir, start + by * late) } };
+    };
+    const plan = planArmMotion(skeleton, target, { to: 2, spine: false, pose: () => human.setPose({}) });
+    let last, most = 0;
+    for (let i = 0; i <= 120; i++) {
+      human.setPose({});
+      plan.solve(i / 60);
+      const now = bones.upperarm_r.getWorldQuaternion(new Quaternion());
+      if (last) most = Math.max(most, now.angleTo(last) * 180 / Math.PI);
+      last = now;
+    }
+    assert.ok(most < 9, `the upper arm turns ${most.toFixed(1)} degrees in a frame`);
+  }
+});
+
 test('nonsense is refused', t => {
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());

@@ -6,6 +6,30 @@ Figures work with releases 187 and 188 of Three.js, on its `WebGLRenderer`, and 
 npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"
 ```
 
+## The first picture
+
+A dressed adult has about 35 shaders. Three.js asks the graphics driver for each one when it first draws with it, and the page stands still until it is compiled. `shadersAhead` asks for them while the figure is being put together, and the driver compiles them in the meantime. It also paints the creases of the hands and sends the textures before the first picture:
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { shadersAhead } from 'parametric-human/shaders-ahead';
+
+const human = assembleHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
+```
+
+The pictures are the same, and the page stands still for less time. With [`prepareHuman`](../CONTRACT.md#assembling-a-human), which works in short steps, drawing the first picture is the longest wait: about 1 second with the plugin and about 8 without. `assembleHuman` takes longer with it, because most of that work moves there, but the figure is still on the page a little earlier. In Chrome on an Intel Arc of a Core Ultra 9 185H that was busy with other work, means of two and three loads with `assembleHuman`:
+
+| Adult | Putting together | Drawing the first picture | On the page after |
+| --- | --- | --- | --- |
+| Long hair, shirt, blazer, jeans, glasses | 16.2 s instead of 12.1 s | 1.1 s instead of 7.2 s | 18.1 s instead of 20.0 s |
+| Bun, hoodie, chinos | 15.6 s instead of 10.6 s | 1.3 s instead of 7.5 s | 17.6 s instead of 18.9 s |
+
+Loads differ by several seconds, and one of these five was slower with the plugin. It costs the memory of three to five shaders that no picture uses, until the figure is disposed.
+
+- Set the scene up first: lights, fog, `environment`, shadows and tone mapping are part of every shader.
+- If you draw into a render target, as for post-processing, pass it as `target`.
+- It works with `prepareHuman` too, for adults. List it once for every figure. A second one in the same clothes finds its shaders there.
+
 ## With another release
 
 Skin, eyes, hair, clothes and crowds change lines in the shaders of Three.js. If a release words such a line differently, the first picture stops with an error that names the part, the line and the release:

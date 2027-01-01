@@ -1,13 +1,14 @@
 // Somebody who lies on the floor gets up: over onto a side, up on the hands and knees, one foot ahead, a hand on that knee, and to a stand.
 // Goes on from a fall, or from the pose the figure lies in, and can be read at any time in any order. Method and sources: docs/get-up.md.
 import { Quaternion } from 'three';
+import { wornLevels } from '../shared/cloth.mjs';
 import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, reachLeg, RUB, slerp, turned, unit, UP, X, Y } from './fall-body.mjs';
 import { evaluateFall, sampleFall } from './fall.mjs';
 import { clamp, degree, sign } from './footstep-plan.mjs';
-import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
+import { planFootsteps, poseWalk } from './footstep-pose.mjs';
 import { sitUp } from './get-up-sit.mjs';
 import { giveBack, lend } from './loan.mjs';
 import { rigFor, sides } from './locomotion-rig.mjs';
@@ -52,7 +53,7 @@ export function planGetUp(options) {
   // The whole way is planned at a pace of 1 and takes `pace` times as long as it is shown, so that hands, knees and feet keep their places however fast it goes.
   const old = clamp((age - 35) / 50, 0, 1), fit = strength ?? 1 - .7 * old, pace = .75 + .25 * old + .5 * (1 - fit) * (1 - old);
   if (from) giveBack(skeleton);
-  const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? evaluateFall(skeleton, from, from.duration) : pose(skeleton, kept);
+  const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? evaluateFall(skeleton, from, from.duration, { bags: false }) : pose(skeleton, kept);
   try {
     const { ground, gravity } = from?.until.route ?? {}, body = build(skeleton, rig, { early: lies, now: lies, step: 1, uneven: ground }), start = snapshot(skeleton);
     if (!from && (low(body) > .1 || body.of.get('pelvis').p[1] > .4 * rig.legLength)) throw new RangeError('Expected a figure that lies on the floor, at the height 0');
@@ -148,7 +149,7 @@ function draft(body, { skeleton, rig, crouches, wants, side, seed, wait, ground,
     }
   };
   // A walk keeps how the arms hang as it is first drawn. The one to end in is a new one, so that it is not weighed on a body that lies.
-  const walkFrom = startPos => planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }), stood = startPos => { evaluateLocomotionPose(skeleton, walkFrom(startPos), 0); return { startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
+  const walkFrom = startPos => planFootsteps({ skeleton, startPos, startYaw: yaw, targetPos: startPos, ...ground && { ground }, ...gravity && { gravity } }), stood = startPos => { poseWalk(skeleton, walkFrom(startPos), 0); return { startPos, ...read(build(skeleton, rig, { early() {}, now() {}, step: 1 })) }; };
   const hipAt = Object.fromEntries(['l', 'r'].map(s => { const at = name => body.joints.find(j => j.name === name).at[0]; return [s, add(at('thigh_' + s), at('thigh_' + (s === 'l' ? 'r' : 'l')), -1).map(x => x / 2)]; }));
   // Each limb goes from place to place, and stays there in between.
   const track = place => ({ first: place, moves: [] }), limbs = Object.fromEntries(['l', 'r'].flatMap(s => ['leg_' + s, 'arm_' + s]).map(name => [name, track(first[name])])), go = (name, from, to, place, lift = 0, out = 0) => limbs[name].moves.push({ from, to, place, lift, out });
@@ -327,9 +328,9 @@ export function evaluateGetUp(skeleton, plan, t) {
   giveBack(skeleton);
   // Joints that no part moves, such as those of the toes and fingers, go from how they lay to how they stand.
   const free = snapshot(skeleton).map(b => new Quaternion(...b.q));
-  evaluateLocomotionPose(skeleton, plan.walk, 0);
+  poseWalk(skeleton, plan.walk, 0);
   const end = snapshot(skeleton);
-  if (plan.before) evaluateFall(skeleton, plan.before, plan.from);
+  if (plan.before) evaluateFall(skeleton, plan.before, plan.from, { bags: false });
   const lay = plan.start ?? snapshot(skeleton);
   const ends = clamp((time - start) / (stand - start), 0, 1);
   skeleton.bones.forEach((b, i) => { b.position.fromArray(lay[i].p); b.quaternion.fromArray(slerp(lay[i].q, end[i].q, ends)); });
@@ -339,5 +340,6 @@ export function evaluateGetUp(skeleton, plan, t) {
   skeleton.bones[0].updateWorldMatrix(true, true);
   // Whatever poses the figure next finds the joints that it leaves alone as they were before all this.
   lend(skeleton, skeleton.bones, free);
+  wornLevels.get(skeleton)?.afterWalk?.(0, true);
   return { ...sampleGetUp(plan, t), pelvis };
 }

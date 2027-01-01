@@ -2,6 +2,7 @@
 // They follow a moving rest shape with inertia and slide over capsules and
 // over the measured surface of a dressed figure.
 import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
+import { readGround } from './ground.mjs';
 
 export function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
@@ -62,10 +63,13 @@ const segmentGap = (p0, p1, q0, q1) => {
 // thickness against it, and it gives way where the body pinches the hair
 // against it or where the chain cannot keep its length.
 //
+// `ground`, heights over x and z in the world, is what the chains come to lie on:
+// a floor, a mattress, a pillow.
+//
 // `air` on the solver, when set, holds the push of the wind on every point as
 // an acceleration, and `wet` from 0 to 1 how much water weighs the hair down.
 export function createChainSolver(chains, {
-  surface, gravity, colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
+  surface, ground, gravity, colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
   if (!(finite(substep) > 0)) throw RangeError('Expected a positive substep in seconds');
   const { vector: fieldGravity, magnitude, earth, microgravity } = resolveGravity(gravity);
@@ -83,7 +87,7 @@ export function createChainSolver(chains, {
     offsets.push(n);
     n += points.length;
   }
-  const h = substep, m = colliders.length;
+  const h = substep, m = colliders.length, bed = readGround(ground);
   const many = k => new Float64Array(k * n);
   const targets = many(3), turns = many(4), positions = many(3), rotations = many(4);
   const pos = many(3), prev = many(3), from = many(3), aim = many(3), load = many(3), tangent = many(3), was = many(4), unspread = many(4);
@@ -444,6 +448,46 @@ export function createChainSolver(chains, {
     return deepest;
   }
 
+  // Every chain with the two that are styled nearest to it, point by point, and
+  // how far apart they are there.
+  const beside = [], total = gaps => gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
+  if (bed) chains.forEach(({ points }, c) => {
+    const apart = d => points.slice(0, chains[d].points.length).map((p, j) => Math.hypot(...p.map((v, k) => v - chains[d].points[j][k])));
+    const near = offsets.map((_, d) => d).filter(d => d !== c).map(d => [d, apart(d)]).sort(([, a], [, b]) => total(a) - total(b)).slice(0, 2);
+    for (const [d, gaps] of near) gaps.forEach((gap, j) => j && beside.push([3 * (offsets[c] + j), 3 * (offsets[d] + j), gap]));
+  });
+  const lies = (a, over) => free[a / 3] && pos[a + 1] < bed.height(pos[a], pos[a + 2]) + over * solver.scale;
+
+  // Locks that lie side by side hold on to each other. They run on together
+  // from where they land, instead of spreading like the teeth of a comb.
+  function gather(most = 1) {
+    for (const [a, b, gap] of beside) {
+      if (!lies(a, .03) || !lies(b, .03)) continue;
+      const x = pos[b] - pos[a], z = pos[b + 2] - pos[a + 2], d = Math.hypot(x, z);
+      const before = Math.hypot(pos[b - 3] - pos[a - 3], pos[b - 2] - pos[a - 2], pos[b - 1] - pos[a - 1]);
+      const over = d - Math.max(.01 * solver.scale, gap * solver.scale, before);
+      if (!(over > 0)) continue;
+      const pull = Math.min(.15 * over, most * solver.scale) / d;
+      for (const at of [pos, prev]) { at[a] += pull * x; at[a + 2] += pull * z; at[b] -= pull * x; at[b + 2] -= pull * z; }
+    }
+  }
+
+  // The points against the ground. Under the body they give way to it. What
+  // lies there has no swing left, so a lock drops where it lands and does not
+  // slide on into a fan.
+  function land() {
+    const thick = .006 * solver.scale;
+    let deepest = 0;
+    for (let i = 0; i < n; i++) {
+      const a = 3 * i;
+      if (!free[i] || pos[a + 1] > bed.height(pos[a], pos[a + 2]) + thick) continue;
+      const { height, normal: up } = bed.at(pos[a], pos[a + 2]), push = (height + thick - pos[a + 1]) * up[1];
+      deepest = Math.max(deepest, push);
+      for (let k = 0; k < 3; k++) prev[a + k] = pos[a + k] += up[k] * push;
+    }
+    return deepest;
+  }
+
   // Advance the targets and colliders by fraction `f` of what is left of
   // their motion, then the particles by one fixed substep.
   function advance(f, calm) {
@@ -495,7 +539,17 @@ export function createChainSolver(chains, {
     }
     shape();
     lengths();
-    fit();
+    const falling = calm && loose;
+    if (bed && !falling && !quiet) gather(.0005);
+    fit(4, falling);
+    // Linen holds the hair that lies on it: a breath or a small turn of the head
+    // does not set it crawling. What touches the body still gives way to it.
+    if (bed && !falling) for (let a = 0; a < 3 * n; a += 3) {
+      if (!lies(a, .012) || surface && leeway[a / 3] < .003 * s) continue;
+      const x = pos[a] - start[a], z = pos[a + 2] - start[a + 2], held = Math.min(1, 2 * EARTH_GRAVITY * hh * s / (Math.hypot(x, z) || 1));
+      pos[a] -= held * x; pos[a + 2] -= held * z;
+      prev[a] = pos[a]; prev[a + 2] = pos[a + 2];
+    }
     // Static friction damps the last slip after the body stops. Relax
     // short corrections and dissipate their Verlet velocity together.
     // Motion of a joint or collider releases the contact immediately.
@@ -508,7 +562,7 @@ export function createChainSolver(chains, {
         const move = Math.sqrt(x * x + y * y + z * z) / s;
         // Limit the correction to the static friction available in this
         // substep. Larger movements such as a swinging tip keep sliding.
-        const drag = rate * Math.min(1, .042 * tuned / Math.max(1e-12, move));
+        const drag = rate * Math.min(1, (bed ? .07 : .042) * tuned / Math.max(1e-12, move));
         for (let j = a; j < a + 3; j++) {
           const velocity = pos[j] - prev[j];
           pos[j] += (start[j] - pos[j]) * drag;
@@ -519,13 +573,14 @@ export function createChainSolver(chains, {
   }
   // Lengths and contacts disturb each other. Alternate until a contact moves
   // a point by less than a fifth of a millimetre.
-  function fit(rounds = 4) {
+  function fit(rounds = 4, falling = false) {
     const slack = 2e-4 * solver.scale;
     lengths();
     collide();
     for (let k = 0; k < rounds; k++) {
       lengths(true);
-      const push = collide();
+      if (bed && falling) gather();
+      const push = Math.max(bed ? land() : 0, collide());
       const over = surface ? lay(false) : 0;
       const between = surface && k % 2 ? lay(true) : 0;
       if (over < slack && push < slack && between < slack && k) break;
@@ -681,7 +736,10 @@ export function createChainSolver(chains, {
       if (still && solver.scale === settledScale) return false;
       settledScale = 0;
     }
-    quiet = still ? quiet + time : 0;
+    // In bed a breath moves the body a little all the time. Hair rests all the
+    // same, or a lock would slip off the shoulder in every picture.
+    const near = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < .02 * time * solver.scale);
+    quiet = still || bed && !cut && !solver.air && near(capsules, now) && near(targets, from) ? quiet + time : 0;
     if (cut) now.set(capsules);
     was.set(turns);
     weigh();
@@ -739,8 +797,10 @@ export function createChainSolver(chains, {
   // pack or a shoulder could leave its end on the wrong side.
   function fall() {
     const s = solver.scale, p = [0, 0, 0], q = [0, 0, 0], course = [0, 0, 0], way = [0, 0, 0], neck = surface.neck;
+    surface.turn(0, 0, 1, carried);
+    const faceUp = bed && carried[1] > .7;
     for (let c = 0; c < chains.length; c++) {
-      let laid = false;
+      let laid = false, landed = false, ahead = 0, across = 0;
       const first = offsets[c], last = first + chains[c].points.length - 1;
       for (let i = first + 1; i <= last; i++) {
         if (!free[i]) continue;
@@ -781,6 +841,28 @@ export function createChainSolver(chains, {
               for (let k = 0; k < 3; k++) q[k] += normal[k] * push;
             }
           }
+          // Behind somebody on the back it runs on over the bed the way it came, and
+          // round the shoulder. Pressed against the shoulder it would bundle up.
+          if (faceUp && q[1] < bed.height(q[0], q[2]) + .006 * s) {
+            if (!landed) {
+              landed = true;
+              const d = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
+              ahead = (q[0] - p[0]) / d; across = (q[2] - p[2]) / d;
+            }
+            for (let pass = 0; pass < 3; pass++) {
+              q[0] = p[0] + ahead * step; q[2] = p[2] + across * step;
+              q[1] = bed.height(q[0], q[2]) + .006 * s;
+              surface.toRest(q[0], q[1], q[2], at);
+              surface.sample(at[0], at[1], at[2], field);
+              if (field[3] >= room[i]) break;
+              surface.turn(field[0], field[1], field[2], normal);
+              const d = Math.hypot(normal[0], normal[2]) || 1, x = normal[0] / d, z = normal[2] / d, into = ahead * x + across * z;
+              if (into >= 0) break;
+              const u = ahead - into * x, v = across - into * z, e = Math.hypot(u, v);
+              ahead = e > .05 ? u / e : -z;
+              across = e > .05 ? v / e : x;
+            }
+          }
           for (let k = 0; k < 3; k++) p[k] = q[k];
         }
         for (let k = 0; k < 3; k++) pos[a + k] = p[k];
@@ -812,6 +894,22 @@ export function createChainSolver(chains, {
       advance(1, true);
     }
     prev.set(pos);
+    // In bed, on until it lies still as a breathing body keeps it. Otherwise a lock
+    // would still creep out from under the neck afterwards.
+    if (bed) {
+      quiet = 2.4;
+      const before = many(3);
+      for (let k = 0, far = Infinity; k < 2 * steps && far > 1e-4 * solver.scale; k += 8) {
+        before.set(pos);
+        nearby(h * 8);
+        for (let j = 0; j < 8; j++) {
+          leeway.fill(0);
+          advance(1);
+        }
+        far = pos.reduce((most, v, a) => Math.max(most, Math.abs(v - before[a])), 0);
+      }
+      prev.set(pos);
+    }
     if (seconds > 0 && surface) settledScale = solver.scale;
     report();
   }

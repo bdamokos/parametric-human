@@ -34,8 +34,18 @@ function outline(points) {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
-const folder = process.env.HUMAN_BASES;
-for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+const folder = process.env.HUMAN_BASES, files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
+
+// Painted in one go, a page that puts a figure together in steps would stand still for two seconds.
+for (const file of files.slice(0, 1)) test('the creases of the hands are painted in steps, once for a base', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), { level: { skin: 'mapped' } });
+  release(human);
+  const { paint } = skinOf(human).material.userData.hands;
+  assert.ok([...paint()].length > 20);
+  assert.equal([...paint()].length, 0);
+});
+
+for (const file of files) {
   // Catches a knuckle whose middle points stay on the chord of the bend, and
   // skin that keeps the shape of the last pose.
   test(file + ' keeps the skin round over a bent joint and brings it back', async () => {

@@ -49,7 +49,18 @@ human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne:
 await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 ```
 
-**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
+**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), make the figure with `prepareHuman` and add `human.root`. It makes the same figure as `assembleHuman`, but [between frames](CONTRACT.md#assembling-a-human), so the page goes on drawing meanwhile. With the plugin [`shadersAhead`](docs/three.md#the-first-picture) the first picture takes about 1 second to draw instead of 8:
+
+```js
+import { prepareHuman } from 'parametric-human';
+import { shadersAhead } from 'parametric-human/shaders-ahead';
+
+// After the lights are in the scene.
+const human = await prepareHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
+scene.add(human.root);
+```
+
+`human.dispose()` frees a figure and keeps the base.
 
 **In another project:** run `npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js, [release 187 or 188](docs/three.md). Copy the `.glb` bases from `build/` to where your project reads or serves them.
 

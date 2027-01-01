@@ -5,6 +5,8 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { typicalPerson } from 'parametric-human/population/adults';
+import { fitPerson } from 'parametric-human/population/bodies';
 import { createDoor, doorAt, readDoor } from '../src/props/doors.mjs';
 import { KNOB, LEVER, PULL_BAR } from '../src/shared/door-geometry.mjs';
 import { drawnHandSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
@@ -299,6 +301,23 @@ test('an older figure pulls a bar on a standard door', { skip: !male || !existsS
     try { return pose(s); }
     catch (error) { throw new Error(`${error.message} at ${s.toFixed(2)} s, with swap at ${e.swap.toFixed(2)} s and release at ${e.release.toFixed(2)} s`, { cause: error }); }
   }, { to: plan.duration, step: 1 / 30, ...daily, fastest: 6, memory: 1e-5 });
+});
+
+// The plate is low for him, and his wrist had to bend back too far to push it.
+test('a man of 1.98 m pushes a door by its plate', { skip: !male || !existsSync(male) }, async t => {
+  const base = await loadHuman(male), person = typicalPerson({ sex: 'male', age: 40, given: { stature: 1.98, bmi: 24 } });
+  const human = assembleHuman(base, { ...fitPerson(base, person).recipe, wardrobe: ['oxford_shirt', 'chinos', 'court_sneaker'] });
+  t.after(() => human.dispose());
+  for (const hingeSide of ['left', 'right']) {
+    const door = readDoor({ opens: 'push', hingeSide, width: .95, handle: { type: 'pull_bar' } }), plan = planDoor(human, { door }), { events: e } = plan;
+    assert.ok(plan.door(e.release).angle > 55, `hinges ${hingeSide}: the hand lets go at ${plan.door(e.release).angle.toFixed(0)} degrees`);
+    for (let s = e.reach; s <= plan.duration; s += 1 / 15) {
+      const state = evaluateDoor(human, plan, s), { leaf, frame } = gaps(door, state, bodyCapsules(human).filter(c => !((c.side === plan.hand || c.side === plan.leafHand) && /^(forearm|hand|thumb|index|middle|ring|pinky)/.test(c.part))));
+      assert.ok(leaf[0] > -.002 && frame[0] > -.002, `hinges ${hingeSide}: the ${leaf[0] < frame[0] ? leaf[1] : frame[1]} hits the door at ${s.toFixed(2)} s`);
+    }
+    const { positionError, orientationError } = evaluateDoor(human, plan, (e.grasp + e.open) / 2).hand[plan.hand];
+    assert.ok(positionError < .003 && orientationError < .16, `hinges ${hingeSide}: the wrist is ${(1000 * positionError).toFixed(1)} mm and ${(orientationError * 180 / Math.PI).toFixed(0)}° off`);
+  }
 });
 
 test('a plan says what it cannot do', { skip: !male || !existsSync(male) }, async t => {

@@ -51,6 +51,21 @@ Every strand card goes as a whole with the two chains that run nearest to it. Ne
 
 The field follows the figure with the joint weights of the skin and clothes it was measured on. The contact directions are smoothed over the clavicles, collar rims and straps, so a lock can slide across a ridge together. At the top of the field the neck contact fades into the region handled by the head colliders. A backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
 
+## Lying down
+
+Loose hair needs to know what a figure lies on, or it hangs down through the bed. `ground` is a height callback `(x, z) => metres` in the world, or `{ height }` as for [walking](walking.md).
+
+```js
+const hair = createHairPhysics(human, { ground: () => 0 }); // lies on the floor
+hair.settle();
+```
+
+On a bed pass `pressed` of the plan from [`planLying`](lying.md), which has the pillow and the hollow under the head.
+
+Hair that lies there keeps its place while the figure breathes, and locks that are styled side by side run on together. It follows when the head turns far enough to pull it along.
+
+`pressed` of a [way in or out of bed](bed-transfer.md) works too, but it measures the pillow anew in every frame, which takes about 0.1 s. That suits a recording. Live, pass `() => exit.surface`.
+
 ## Tuning
 
 A style sets `structure` when it is defined. Pass `structure` to override it, or scale single properties.
@@ -71,6 +86,7 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 | `gravity` | `[0, -9.81, 0]` | World gravity in m/s² |
 | `colliders` | `extractHairColliders(human)` | Capsules for the head, the upper arms and what is worn on the head |
 | `surface` | `createHairSurface(human)` | The skin and clothes to lie on |
+| `ground` | – | What the hair of somebody who lies down [comes to rest on](#lying-down) |
 | `substep`, `maxSubsteps` | 1/120, 8 | Longest substep and the most substeps in one step |
 
 `HAIR_STRUCTURES` lists the presets. `stiffness` 1 swings like a free-hanging strand of the same length. `shape` adds a spring back to the styled position, `bend` and `anchor` run from 0 to 1, `damping` is the decay per second and `reach` is in metres.
@@ -120,6 +136,7 @@ Give a capsule a `kind` to treat it as worn and `thin: true` for anything narrow
 | Option | Default | Effect |
 | --- | --- | --- |
 | `gravity` | `[0, -9.81, 0]` | m/s² |
+| `ground` | – | Height callback `(x, z) => metres` in the world, or `{ height }` |
 | `colliders` | `[]` | `{ a, b, radius, kind, thin, leaves }` in the same rest space |
 | `substep`, `maxSubsteps` | 1/120, 8 | Longest substep and the most substeps in one step |
 | `friction` | 0.1 | Share of the sliding motion a contact takes away each substep |
@@ -153,6 +170,8 @@ Write `targets` (three numbers per point), `turns` (four) and `capsules` (six pe
 ## Cost
 
 A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms for long hair over a hood, a scarf or a pack, on one core of a laptop. The draw calls stay the same. Creating the motion measures the dressed figure once: 0.3 to 0.4 s in light clothes, up to 1.2 s with a pack or a scarf. `settle()` runs 1.5 seconds of motion at once, 20 to 60 ms.
+
+On a bed with a pillow, `settle()` goes on until loose hair lies still, 0.15 to 0.2 s in one go. Call it while the page loads or before the figure comes into view. A step takes 1.5 to 2.5 ms there.
 
 ## Limits
 

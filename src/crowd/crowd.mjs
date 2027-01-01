@@ -9,6 +9,7 @@ import {
 import { decodeBlocks } from './atlas.mjs';
 import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
+import { slopeHead, slopeNormal, slopes } from './slope.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 import { drawsFigures, edit, plainFill } from '../shared/shader-edit.mjs';
 
@@ -27,10 +28,17 @@ mat4 crowdJoint(float j) {
 }
 mat4 crowdSkin;
 `;
-const skin = /* glsl */`
+const skin = leaning => /* glsl */`
 crowdMember = texelFetch(crowdMembers, ivec2(int(getIndirectIndex(gl_DrawID)), 0), 0);
 crowdSkin = mat4(0.);
-for (int k = 0; k < 4; k++) if (crowdWeight[k] > 0.) crowdSkin += crowdWeight[k] * crowdJoint(crowdIndex[k]);
+${leaning ? 'crowdLeanX = crowdLeanY = vec3(0.);' : ''}
+for (int k = 0; k < 4; k++) if (crowdWeight[k] > 0.) {
+  mat4 joint = crowdJoint(crowdIndex[k]);
+  crowdSkin += crowdWeight[k] * joint;
+  ${leaning ? `vec3 there = (joint * vec4(position, 1.)).xyz;
+  crowdLeanX += crowdSlopeX[k] * there;
+  crowdLeanY += crowdSlopeY[k] * there;` : ''}
+}
 `;
 // Of two levels that overlap, the finer one is drawn a little nearer, so the
 // other never shows through it. What lies inside a hem is drawn farther, so a
@@ -51,9 +59,9 @@ function patch(material, uniforms, { shadow, fades } = {}) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     const swap = (stage, chunk, text) => { shader[stage] = '' + edit('the crowd', shader[stage]).replace(`#include <${chunk}>`, text); };
-    swap('vertexShader', 'batching_pars_vertex', `#include <batching_pars_vertex>\nattribute vec4 crowdIndex;\nattribute vec4 crowdWeight;\nattribute vec4 crowdSurface;\nattribute vec2 crowdUv;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;\n${head}`);
-    swap('vertexShader', 'batching_vertex', `#include <batching_vertex>\n${skin}`);
-    swap('vertexShader', 'skinnormal_vertex', 'objectNormal = normalize(mat3(crowdSkin) * objectNormal);');
+    swap('vertexShader', 'batching_pars_vertex', `#include <batching_pars_vertex>\nattribute vec4 crowdIndex;\nattribute vec4 crowdWeight;\nattribute vec4 crowdSurface;\nattribute vec2 crowdUv;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;\n${head}${shadow ? '' : slopeHead}`);
+    swap('vertexShader', 'batching_vertex', `#include <batching_vertex>\n${skin(!shadow)}`);
+    swap('vertexShader', 'skinnormal_vertex', shadow ? '' : slopeNormal);
     swap('vertexShader', 'skinning_vertex', 'transformed = (crowdSkin * vec4(transformed, 1.)).xyz;');
     swap('vertexShader', 'project_vertex', `#include <project_vertex>\n${pull.replace('NEARER', shadow ? '0.' : '.03')}\nvCrowdUv = crowdUv;\nvCrowd = vec2(crowdMember.y, abs(crowdMember.z));\nvCrowdSurface = crowdSurface.xyz;`);
     if (shadow) return;
@@ -149,7 +157,10 @@ function shelf(places, fill) {
   };
 }
 
-const compact = (level, person) => {
+// Kept with the level: somebody who comes back needs no second look.
+const leans = new WeakMap(), leansOf = level => leans.get(level) ?? leans.set(level, slopes(level)).get(level);
+
+const compact = (level, person, { shadow } = {}) => {
   const { position, normal, uv, joints, weights, surface, index } = level, n = position.length / 3, geometry = new BufferGeometry(), normals = new Int8Array(4 * n);
   for (let i = 0; i < n; i++) normals.set(normal.subarray(3 * i, 3 * i + 3), 4 * i);
   geometry.setAttribute('position', new BufferAttribute(position, 3));
@@ -158,6 +169,7 @@ const compact = (level, person) => {
   geometry.setAttribute('crowdIndex', new BufferAttribute(joints, 4));
   geometry.setAttribute('crowdWeight', new BufferAttribute(weights, 4, true));
   geometry.setAttribute('crowdSurface', new BufferAttribute(surface, 4, true));
+  if (!shadow) for (const [name, lean] of Object.entries({ crowdSlopeX: leansOf(level).x, crowdSlopeY: leansOf(level).y })) geometry.setAttribute(name, new BufferAttribute(lean, 4, true));
   geometry.setIndex(new BufferAttribute(index, 1));
   geometry.boundingSphere = new Sphere(new Vector3(0, person.height / 2, 0), person.height * .75);
   return geometry;
@@ -219,7 +231,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       relief.write(slot, level.bump, 2);
     });
     load(people[0], 0);
-    return { mesh, fading, table, textures: [table, colors.texture, relief.texture], load, has, bytes: colors.bytes + relief.bytes + places * (vertices * 32 + indices * 4), triangles: person => person.levels[l].index.length / 3 };
+    return { mesh, fading, table, textures: [table, colors.texture, relief.texture], load, has, bytes: colors.bytes + relief.bytes + places * (vertices * 48 + indices * 4), triangles: person => person.levels[l].index.length / 3 };
   });
 
   // Shadows come from one batch of their own, with the mesh a level lighter
@@ -242,9 +254,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     mesh.onBeforeShadow = (renderer, object, camera, shadowCamera, geometry, material) => draw(renderer, null, shadowCamera, geometry, material);
     mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => draw(renderer, scene, nowhere, geometry, material);
     root.add(mesh);
-    const far = new Map(people.map(person => [person, mesh.addGeometry(compact(person.levels[last], person), v0, i0)]));
+    const far = new Map(people.map(person => [person, mesh.addGeometry(compact(person.levels[last], person, { shadow: true }), v0, i0)]));
     for (const [l, room] of rooms.entries()) room.shelf = shelf(room.places, (person, slot, fresh) => {
-      const geometry = compact(person.levels[l + 1], person);
+      const geometry = compact(person.levels[l + 1], person, { shadow: true });
       if (fresh) room.ids[slot] = mesh.addGeometry(geometry, ...room.size);
       else mesh.setGeometryAt(room.ids[slot], geometry);
     });

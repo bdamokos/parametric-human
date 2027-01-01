@@ -17,8 +17,10 @@ export const ease = u => { const x = clamp(u); return x * x * x * (10 + x * (6 *
 // rider and how far hips tip, shift and bob, in degrees and leg lengths.
 export const STAND = { lean: 31, sway: 5.5, tip: 4, shift: .024, bob: .012, ahead: .035, up: .7, down: .9 };
 // At a stop: the lean of the bicycle to the foot on the ground, and where the ball of
-// that foot stands from the crank axle, in degrees and leg lengths.
-export const STOP = { lean: 8, aside: .37, ahead: .17, heel: 13, trunk: 13, hip: .045, fore: .115, tip: 3, bar: 7 };
+// that foot stands from the crank axle, in degrees and leg lengths. The elbows point out
+// by metres, so that thick sleeves clear a belly: first the one over that foot, then the
+// other, whose wrist bends too far beyond this.
+export const STOP = { lean: 8, aside: .37, ahead: .17, heel: 13, trunk: 13, hip: .045, fore: .115, tip: 3, bar: 7, elbows: [.42, .25] };
 // The pedal under the foot that stays: a little before the lowest point while the
 // bicycle stands, and ready ahead of the top for the first push.
 export const LOW = 165 * degree, READY = 58 * degree;
@@ -35,7 +37,7 @@ export function groundAt({ read, ahead, lift }, t) {
   const yaw = read.turn(t);
   return { position: v(read.x(t) - Math.sin(yaw) * ahead, lift, read.z(t) + Math.cos(yaw) * ahead), quaternion: face(yaw) };
 }
-const pedalOf = ({ bike }, side, angle) => { const phase = phaseOf(side, angle); return v(sign(side) * bike.pedalOffset, bike.crankLength * Math.cos(phase), bike.crankLength * Math.sin(phase)); };
+export const pedalOf = ({ bike }, side, angle) => { const phase = phaseOf(side, angle); return v(sign(side) * bike.pedalOffset, bike.crankLength * Math.cos(phase), bike.crankLength * Math.sin(phase)); };
 export const ankleOn = (plan, side, angle, pitch) => pedalOf(plan, side, angle).sub(plan.soles[side].clone().applyAxisAngle(X, -pitch));
 // The foot on the road rests on its ball, with the toes flat and the heel a little
 // up. It rolls about the joint behind the toes.
@@ -65,12 +67,9 @@ function frameAt(plan, t) {
   return { t, position, heading, angle, speed, fall, up, rest, k, fore, down, cycle, body, roll, steer, lean, list, turn, center, hips: side => rig[side].offset.clone().sub(middle).applyQuaternion(turn).add(center) };
 }
 
-// One leg at that moment, with its foot on the pedal, on the ground or between them.
-// `off` is 0 on the pedal and 1 on the ground.
-function footAt(plan, { t, angle, up, down, rest, cycle, roll, heading, hips }, side) {
-  const s = sign(side), leg = plan.rig[side], phase = phaseOf(side, angle), yaw = plan.read.turn(t), knees = yaw - s * mix(mix(.16, .27, up), .3, down);
-  const off = rest?.side === side ? ramp(t, rest.off, rest.on) * (1 - ramp(t, rest.leave, rest.back)) : 0, foot = { hip: hips(side), yaw, toeBend: 0, lay: rotation(Z, roll) };
-  foot.pitch = mix(seatedFoot(phase), standingFoot(phase), up);
+// A foot on its pedal, with `up` from 0 in the saddle to 1 out of it.
+export function pedalFoot(plan, { angle, cycle, roll, yaw, hip, knees, up = 0 }, side) {
+  const leg = plan.rig[side], phase = phaseOf(side, angle), foot = { hip, yaw, toeBend: 0, lay: rotation(Z, roll), pitch: mix(seatedFoot(phase), standingFoot(phase), up) };
   // The heel comes up further where the ankle would fold too sharply.
   for (let pass = 0; pass < 5; pass++) {
     foot.ankle = cycle.at(ankleOn(plan, side, angle, foot.pitch));
@@ -78,6 +77,16 @@ function footAt(plan, { t, angle, up, down, rest, cycle, roll, heading, hips }, 
     if (bend <= 97 * degree) break;
     foot.pitch -= bend - 97 * degree;
   }
+  return foot;
+}
+// How far the knees point out, in and out of the saddle.
+export const KNEES = [.16, .27];
+
+// One leg at that moment, with its foot on the pedal, on the ground or between them.
+// `off` is 0 on the pedal and 1 on the ground.
+function footAt(plan, { t, angle, up, down, rest, cycle, roll, heading, hips }, side) {
+  const s = sign(side), yaw = plan.read.turn(t), knees = yaw - s * mix(mix(...KNEES, up), .3, down);
+  const off = rest?.side === side ? ramp(t, rest.off, rest.on) * (1 - ramp(t, rest.leave, rest.back)) : 0, foot = pedalFoot(plan, { angle, cycle, roll, yaw, hip: hips(side), knees, up }, side);
   const pedal = mix(foot.pitch, 0, ease(3 * off));
   if (off) {
     const home = t > rest.go, arc = Math.sin(Math.PI * off) ** 2, ground = groundFoot(plan, rest, STOP.heel + 34 * ramp(t, rest.go - .05, rest.leave + .1));
@@ -124,7 +133,7 @@ export function rideMoment(plan, seconds) {
   let brake = 0;
   const bar = barTurn(plan, cycle.q, steer);
   for (const side of sides) {
-    const grip = cycle.at(steered(joints, bike.grips[side], steer)), pole = grip.clone().add(v(sign(side) * .17, -.08, -.4).applyQuaternion(body.q));
+    const grip = cycle.at(steered(joints, bike.grips[side], steer)), pole = grip.clone().add(v(sign(side) * mix(.17, STOP.elbows[rest?.side === side ? 0 : 1], fore), -.08, -.4).applyQuaternion(body.q));
     const { values, lever } = plan.brakes?.[side].at(braking, fore) ?? { values: plan.fits[side].values, lever: 0 };
     fists[side] = { center: grip, turn: bar.clone().multiply(rotation(X, mix(mix(mix(FIST.ride, FIST.stand, up), FIST.brake, braking), FIST.stop, fore))), pole, values };
     const out = showing?.side === side ? armOut(t, showing) : 0;

@@ -3,22 +3,26 @@
 `planFootsteps` plans one walk from the first weight shift to the moment the body has settled, on a level floor or on the ground you give it. `evaluateLocomotionPose` poses the skeleton at any second of it. This page covers the ground, the person and what a route asks of them. The [basic options](solvers.md#walking) are in the solver guide.
 
 ```js
-import { planFootsteps, evaluateLocomotionPose, assessRoute, groundStairs } from 'parametric-human/solvers';
+import { assessRoute, createArrival, groundStairs, planFootsteps, planStanding } from 'parametric-human/solvers';
 
+const seed = 4, targetPos = { x: 0, z: 4 };
+const ground = groundStairs({ rise: .17, run: .29, count: 5, start: 1 });
+const mark = { root: { ...targetPos, yaw: 0 }, surfaceY: ground(targetPos.x, targetPos.z) };
+const standing = planStanding(human, { seed, ground, mark }); // how the person stands at the top
 const route = planFootsteps({
-  skeleton: human.skeleton,
-  targetPos: { x: 0, z: 4 },
-  ground: groundStairs({ rise: .17, run: .29, count: 5, start: 1 }),
+  skeleton: human.skeleton, targetPos, ground, seed, standing,
   walker: { age: 72, sex: 'female', weaker: { side: 'left', strength: .6 } },
-  seed: 4,
 });
 const report = assessRoute(human.skeleton, route); // margins and knee effort, step by step
+const arrival = createArrival(human, { route, seed });
 
-// Call this in your render loop, after human.setPose(...): it writes the joints for this moment.
+// Call this in your render loop. It poses the whole figure, for as long as you like.
 function walk(seconds) {
-  evaluateLocomotionPose(human.skeleton, route, Math.min(seconds, route.duration));
+  arrival.pose(seconds);
 }
 ```
+
+With `standing` and `createArrival` a person comes to rest: the walk goes over into [a stance of its own](life.md#arrive-and-stand), and the figure keeps breathing and shifting its weight. To write only the joints of the walk, after your own `human.setPose(...)`, call `evaluateLocomotionPose(human.skeleton, route, seconds)`. It holds its last pose from `route.duration` on.
 
 `human` is a [loaded figure](../README.md). Positions are world metres with Y up, and the walk starts where `startPos` says, by default at the origin. The solver places the pelvis itself, so leave `human.root` where it is. Any second can be posed in any order, for scrubbing and for offline frames.
 
@@ -71,6 +75,8 @@ The pelvis tips forward by up to 2° and keeps its turn on the shorter steps. Th
 Set `gait: 'auto'` to let a route on firm, level ground accelerate from standing through a walk into a run and brake back to standing. Plan a straight route with room to build speed and slow down. If the route is too short to run or the requested pace is below the transition speed, the figure walks.
 
 ```js
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+
 const runningRoute = planFootsteps({
   skeleton: human.skeleton,
   targetPos: { x: 0, z: 20 },
@@ -185,6 +191,27 @@ Against the cold, hands can also go into [pockets](solvers.md#hands-in-pockets).
 
 Slow pace, small arm swing, a bowed head, a rounded back and more sway in sad walkers follow the two studies under [Sources](#sources). How large each change is, and the other moods, are animation choices.
 
+## Turning round
+
+Who sets off to the side or back by more than 65° on level ground walks out of the turn. The eyes go first, then the head, the chest, the hips and the feet.
+
+| Turn by 180° | Measured, 22 and 67 years | The figure at 22 and 67 |
+| --- | --- | --- |
+| Time | 2.3 s and 2.5 s | 2.3 s and 2.3 s |
+| Head ahead of the chest at most | 22° and 19° | 21° and 18° |
+| Head ahead of the hips at most | 28° and 20° | 26° and 22° |
+| Fastest turn of the head | 173°/s and 140°/s | 143°/s and 111°/s |
+
+The people measured turned on the spot, as fast as they safely could. That older people than these take still smaller steps and hold head and chest closer together is an assumption.
+
+The walk moves the head but not the eyes. To let them lead, turn them after each pose:
+
+```js
+const back = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: -3 } });
+const pose = evaluateLocomotionPose(human.skeleton, back, .8);
+human.updateOptics({ eyes: { yaw: (pose.headYaw - pose.gazeYaw) * 180 / Math.PI, pitch: 0 } });
+```
+
 ## Stopping
 
 The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. With a [`standing` plan](life.md#arrive-and-stand) the last two feet land in a stance of its own, and idle motion takes over while they do, on level ground and on slopes. Without one the figure keeps the last pose of the walk. Where a foot lies on a slope or stones, `route.steps.at(-1).to.rest` tells, with its slopes `along` and `across`.
@@ -260,8 +287,9 @@ Means and standard deviations between people. The figures are the two built-in b
 | Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.70**, 0.32 |
 | Stop: peak braking | 3.4 ± 0.7 m/s² | 4.1 m/s² |
 | Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.5 to 5.8 cm |
-| Stop: time from the last footfall to rest | 1.2 ± 0.4 s | **0.6 s** |
-| Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.3 cm |
+| Stop: time from the last footfall until the hips stay below 5 cm/s, median and middle half of 91 stops | 0.9 s, 0.55 to 1.6 s | 0.65 s |
+| Stop: way of the hips still to go 0.2, 0.4 and 0.6 s after the last footfall | 4.3 ± 1.6, 1.8 ± 1.2, 0.6 ± 0.9 cm | 5.8, 2.2, 0.4 cm |
+| Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.6 cm |
 | Stairs, risers of 11 to 18 cm: time for two steps, up and down | 1.20, 1.11 s | 1.20 to 1.22, 1.12 to 1.14 s |
 | Peak knee extension moment up, risers 11 and 18 cm | 0.85 ± 0.23, 1.18 ± 0.27 N·m/kg | 0.5 to 0.9, 1.0 to 1.3 |
 | Peak knee extension moment down, risers 11 and 18 cm | 1.13 ± 0.25, 1.32 ± 0.24 N·m/kg | 0.8 to 1.0, 1.2 to 1.4 |
@@ -276,7 +304,7 @@ Means and standard deviations between people. The figures are the two built-in b
 | Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.09 to 1.12, 1.02 to 1.03 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
-Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
+Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. On stairs the shin of the figure leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
 
 ## Cost
 
@@ -301,6 +329,7 @@ Plan and assess before the walk starts, not between two frames. A plan holds fun
 | Level walking | [Schreiber and Moissenet 2019](https://doi.org/10.6084/m9.figshare.7734767), 50 people | CC BY 4.0 |
 | Walking and age | [Van Criekinge and others 2023](https://doi.org/10.6084/m9.figshare.24192480), 138 people aged 21 to 86 | CC0 |
 | Stops, stairs, ramps, knee moments | [Camargo and others 2021](https://doi.org/10.17632/fcgm3chfff.2) and [part 2](https://doi.org/10.17632/k9kvm5tn3f.2), 10 young adults | CC BY 4.0 |
+| Turning round | [Khobkhun and others 2022](https://doi.org/10.3390/app12115474), 40 people, and for the eyes [Degani and others 2010](https://doi.org/10.1016/j.humov.2010.02.003), 8 people | Findings only, no data included |
 | Sad walking | [Michalak and others 2009](https://doi.org/10.1097/PSY.0b013e3181a2515c), 14 patients and 23 students, and [Gross and others 2012](https://doi.org/10.1016/j.humov.2011.05.001), 16 people | Findings only, no data included |
 | Kerbs | [Jendro and others 2026](https://doi.org/10.1371/journal.pone.0338968), 60 people | CC BY 4.0 |
 | Soft ground | [Grant and others 2024](https://doi.org/10.1242/jeb.246787) and [2022](https://doi.org/10.1098/rsif.2022.0483) | CC BY 4.0 |

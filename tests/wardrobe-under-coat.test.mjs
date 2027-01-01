@@ -9,8 +9,10 @@ import { loadHuman } from 'parametric-human/node';
 import { planSitting } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerCultural } from 'parametric-human/wardrobe/cultural';
+import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { eye } from './support/eye.mjs';
 import { release } from './support/release.mjs';
+import { placed } from './support/showing.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 registerCultural();
@@ -79,4 +81,43 @@ test('what one sees between a short jacket and a tunic has the colour of the tun
       if (down > .1) assert.ok(!tunic, `level ${level}: ${down} m below the waist`);
     }
   }
+});
+
+// Fault: over a tunic the skirt of a coat rolled up at the back with crossed legs, on some bodies as far as the waist.
+test('the back of a coat hangs over a tunic when its wearer crosses the legs', { skip: !folder }, async () => {
+  enableSeatedFolds();
+  for (const [family, coat, age, legs = 'ankle_over_knee', shoes = []] of [['female', 'blazer'], ['male', 'blazer', 75], ['male', 'peacoat', 75], ['male', 'blazer', 41, 'knee_over_knee', ['derby']]]) {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', ...(age && { age }), wardrobe: ['kurta', 'shalwar', coat, ...shoes] }), motion = createGarmentMotion(figure);
+    const points = () => {
+      motion.settle();
+      figure.root.updateMatrixWorld(true);
+      return Float64Array.from(worn(figure, 'outerwear').flatMap(mesh => [...placed(mesh)]));
+    };
+    figure.setPose({});
+    const rest = points(), hip = figure.bones.thigh_l.getWorldPosition(new Vector3());
+    const back = Array.from({ length: rest.length / 3 }, (_, i) => i).filter(i => Math.abs(rest[3 * i]) < .12 && rest[3 * i + 1] < hip.y + .12 && rest[3 * i + 2] < hip.z), end = Math.min(...back.map(i => rest[3 * i + 1]));
+    figure.setPose(planSitting(figure, { seat: .45, seed: 3, legs }).pose);
+    const at = points(), up = back.filter(i => rest[3 * i + 1] < end + .012).map(i => at[3 * i + 1] - Math.min(...back.filter(j => Math.abs(rest[3 * j] - rest[3 * i]) < .015).map(j => at[3 * j + 1])));
+    assert.ok(up.length && Math.max(...up) < .035, `${family}, ${coat}: the hem lies ${Math.max(...up).toFixed(3)} m above the lowest part of the back`);
+    // It can also slide up the back as a whole.
+    const hem = back.filter(i => rest[3 * i + 1] < end + .012), below = figure.bones.pelvis.getWorldPosition(new Vector3()).y - hem.reduce((sum, i) => sum + at[3 * i + 1] / hem.length, 0);
+    assert.ok(below > .02, `${family}, ${coat}, ${legs}: the hem lies ${below.toFixed(3)} m below the middle of the pelvis`);
+    // A hem that rolls up as a whole turns the inside of the coat to the eye.
+    const over = worn(figure, 'outerwear'), inside = [...eye([...over, ...worn(figure, 'top'), ...worn(figure, 'bottom')], [-.5, .08, -.87], { step }).values()].filter(({ mesh, outer }) => !outer && over.includes(mesh)).length * step ** 2 * 1e4;
+    assert.ok(inside < 100, `${family}, ${coat}: ${Math.round(inside)} cm2 of its inside from behind`);
+    figure.dispose();
+  }
+});
+
+// Fault: in shoes, with stiff hips or on a high seat the ankle rests a little past the knee, and the cloth took a part of its shape from legs side by side. The trousers came through the tunic on the raised thigh.
+test('a tunic covers the raised thigh of an older person in shoes with an ankle on the other knee', { skip: !folder }, async () => {
+  enableSeatedFolds();
+  const figure = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { level: 'live', age: 75, wardrobe: ['kurta', 'shalwar', 'derby'] }), tops = worn(figure, 'top'), bottoms = worn(figure, 'bottom');
+  figure.setPose(planSitting(figure, { seat: .45, seed: 1, legs: 'ankle_over_knee', cross: 'right' }).pose);
+  figure.root.updateMatrixWorld(true);
+  for (const from of [[-.5, .08, -.87], [-1, .1, -.1]]) {
+    const tunic = eye(tops, from, { step }), through = [...eye([...tops, ...bottoms], from, { step })].filter(([ray, { mesh, near }]) => bottoms.includes(mesh) && near - tunic.get(ray)?.near < .04).length * step ** 2 * 1e4;
+    assert.ok(through < 5, `${Math.round(through)} cm2 of trousers through the tunic`);
+  }
+  figure.dispose();
 });

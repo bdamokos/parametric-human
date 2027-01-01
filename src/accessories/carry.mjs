@@ -371,7 +371,7 @@ const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, do
 // root (metres). A bag keeps its place when the level changes, and only one
 // level of the clothes has to fold for it. Call pose() after the clothes have
 // settled. The parts below are fitted to these points again for each pose.
-function* wearer(figure, pressing = false) {
+function* wearer(figure, { pressing = false, light = false } = {}) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
     const i = limbs.findIndex(pattern => pattern.test(name));
@@ -379,7 +379,7 @@ function* wearer(figure, pressing = false) {
   });
   const shin = names.map(name => /^calf/.test(name)), knees = ['calf_l', 'calf_r'].map(name => bones[name]);
   const layerOf = function* (mesh) {
-    const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [];
+    const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [], bare = new Set();
     const part = i => {
       const share = [0, 0, 0, 0];
       for (let j = 0; j < 4; j++) share[group[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
@@ -390,12 +390,18 @@ function* wearer(figure, pressing = false) {
       if (!(k % 24576)) yield;
       const ids = [0, 1, 2].map(j => index.getX(k + j)), parts = ids.map(part);
       if (parts.includes(REST)) continue;
+      if (mesh === fine && parts.every(part => part === ARM)) {
+        ids.forEach(i => bare.add(i));
+        continue;
+      }
       (ids.every(low) ? lower : upper).push(...ids);
     }
     yield;
     // The shins come last, so that they can be left out.
     const number = i => used.get(i) ?? used.set(i, used.size).get(i);
-    const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
+    const triangles = Uint32Array.from(upper, number);
+    [...bare].filter((_, k) => !(k % 4)).forEach(number);
+    const high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
     const still = settles(mesh) ? null : fittedPositions(mesh);
@@ -419,6 +425,9 @@ function* wearer(figure, pressing = false) {
     return { ids, source: () => still, counts: { points: [ids.length, ids.length], corners: [0, 0] }, points: new Float32Array(ids.length * 3), joints: Uint16Array.from(four(skinIndex)), weights: Float32Array.from(four(skinWeight)) };
   };
   const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && isDressed(mesh)));
+  // The fine skin has most of its faces on arms and hands. A `light` body takes those of the coarse one,
+  // and every fourth point of the fine one, which say how near an arm comes to the bag.
+  const fine = light && near.find(isSkin) !== far.find(isSkin) ? near.find(isSkin) : null;
   const folds = mesh => settles(mesh) && !isWorkwear(mesh) && !near.includes(mesh);
   const layers = [];
   for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
@@ -490,12 +499,11 @@ function* wearer(figure, pressing = false) {
   return body;
 }
 
-// Math.atan2 as a turn from 0 to tau, to half a millionth of a radian and
+// Math.atan2 as a turn from 0 to tau, to a hundred-thousandth of a radian and
 // several times as fast.
 function bearing(y, x) {
-  const a = Math.abs(x), b = Math.abs(y), swap = b > a, t = swap ? a / b : b / a || 0, s = t * t;
-  let r = t * (.9999993278 + s * (-.3332637452 + s * (.1987987216 + s * (-.1348040561 + s * (.08374155656 + s * (-.03689862926 + s * .00782548295))))));
-  if (swap) r = tau / 4 - r;
+  const a = Math.abs(x), b = Math.abs(y), t = (b - a) / (a + b) || 0, s = t * t;
+  let r = tau / 8 + t * (.99987 + s * (-.3303 + s * (.18014 + s * (-.08513 + s * .02084))));
   if (x < 0) r = tau / 2 - r;
   return y < 0 ? tau - r : r;
 }
@@ -511,41 +519,41 @@ function contour(body, handled) {
   // [column, row, distance] of a point.
   function locate(p, out = [0, 0, 0]) {
     d.subVectors(p, centre);
-    const x = d.dot(left), y = d.dot(up), z = d.dot(front), ring = Math.hypot(x, z);
-    out[0] = (Math.atan2(x, z) / tau + 1) % 1 * columns;
-    out[1] = depth + (y < 0 ? y : Math.atan2(y, ring) * dome) / step;
-    out[2] = y < 0 ? ring : Math.hypot(ring, y);
+    const x = d.dot(left), y = d.dot(up), z = d.dot(front), ring = Math.sqrt(x * x + z * z);
+    out[0] = (bearing(x, z) / tau + 1) % 1 * columns;
+    out[1] = depth + (y < 0 ? y : bearing(y, ring) * dome) / step;
+    out[2] = y < 0 ? ring : Math.sqrt(ring * ring + y * y);
     return out;
   }
-  const half = columns / 2, [cx, cy, cz] = centre, [lx, ly, lz] = left, [ux, uy, uz] = up, [fx, fy, fz] = front;
+  const half = columns / 2, [lx, ly, lz] = left, [ux, uy, uz] = up, [fx, fy, fz] = front, [cx, cy, cz] = [left, up, front].map(v => v.dot(centre));
   for (const { points, triangles, parts, spots, count, corners } of body.layers) {
     for (let k = 0; k < 3 * count; k += 3) {
-      const dx = points[k] - cx, dy = points[k + 1] - cy, dz = points[k + 2] - cz;
-      const x = dx * lx + dy * ly + dz * lz, y = dx * ux + dy * uy + dz * uz, z = dx * fx + dy * fy + dz * fz, ring = Math.sqrt(x * x + z * z);
+      const a = points[k], b = points[k + 1], c = points[k + 2];
+      const x = a * lx + b * ly + c * lz - cx, y = a * ux + b * uy + c * uz - cy, z = a * fx + b * fy + c * fz - cz, ring = Math.sqrt(x * x + z * z);
       spots[k] = bearing(x, z) / tau * columns;
       spots[k + 1] = depth + (y < 0 ? y : bearing(y, ring) * dome) / step;
       spots[k + 2] = y < 0 ? ring : Math.sqrt(ring * ring + y * y);
     }
     for (let k = 0; k < corners; k += 3) {
       const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2];
-      const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = Math.min(av, bv, cv), high = Math.max(av, bv, cv);
-      const bottom = low > 0 ? Math.ceil(low) | 0 : 0, top = high < rows - 1 ? Math.floor(high) | 0 : rows - 1;
+      const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = Math.min(av, bv, cv);
+      const bottom = Math.ceil(Math.max(0, low)), top = Math.floor(Math.min(rows - 1, Math.max(av, bv, cv)));
       if (bottom > top) continue;
-      const arm = parts[i] === ARM || parts[j] === ARM || parts[l] === ARM, leg = parts[i] === LEG || parts[j] === LEG || parts[l] === LEG;
-      const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], reach = Math.max(ar, br, cr), au = spots[3 * i];
-      // The shoulder cap lies next to the straps, unless it is raised. The rest
-      // of the arm covers them from outside. Thighs of a seated figure reach
-      // beyond the hips.
-      const cover = arm && low < depth + 10;
-      if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
-      if (leg && reach > .27) continue;
-      if ((handled || body.skin) && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
+      const au = spots[3 * i];
       let bu = spots[3 * j], cu = spots[3 * l];
       bu -= columns * Math.round((bu - au) / columns);
       cu -= columns * Math.round((cu - au) / columns);
+      const start = Math.ceil(Math.min(au, bu, cu)), end = Math.floor(Math.max(au, bu, cu));
       const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);
-      if (!area) continue;
-      const start = Math.ceil(Math.min(au, bu, cu)) | 0, end = Math.floor(Math.max(au, bu, cu)) | 0;
+      if (start > end || !area) continue;
+      // The shoulder cap lies next to the straps, unless it is raised. The rest
+      // of the arm covers them from outside. Thighs of a seated figure reach
+      // beyond the hips.
+      const part = parts[i] | parts[j] | parts[l], arm = part & ARM, cover = arm && low < depth + 10;
+      const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], reach = Math.max(ar, br, cr);
+      if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
+      if (part & LEG && reach > .27) continue;
+      if ((handled || body.skin) && arm && !cover && Math.min(au, columns - au) < .18 * columns) continue;
       for (let v = bottom; v <= top; v++) for (let u = start; u <= end; u++) {
         const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area;
         const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
@@ -557,19 +565,12 @@ function contour(body, handled) {
     }
   }
   // Bridge the armholes.
-  let empty = [];
-  map.forEach((r, cell) => { if (!r) empty.push(cell); });
-  for (let pass = 0; pass < 40; pass++) {
-    const fills = [], rest = [];
-    for (const cell of empty) {
-      const u = cell % columns, row = cell - u, near = [map[row + (u + 1) % columns], map[row + (u + columns - 1) % columns], map[cell + columns], map[cell - columns]];
-      const n = near.reduce((n, r) => n + !!r, 0);
-      if (n) fills.push([cell, near.reduce((sum, r) => sum + (r || 0), 0) / n]);
-      else rest.push(cell);
+  for (let pass = 0; pass < 40 && map.includes(0); pass++) {
+    const old = map.slice();
+    for (let cell = 0; cell < map.length; cell++) if (!old[cell]) {
+      const u = cell % columns, row = cell - u, a = old[row + (u + 1) % columns], b = old[row + (u + columns - 1) % columns], c = old[cell + columns] || 0, d = old[cell - columns] || 0;
+      map[cell] = (a + b + c + d) / (!!a + !!b + !!c + !!d || 1);
     }
-    if (!fills.length) break;
-    for (const [cell, r] of fills) map[cell] = r;
-    empty = rest;
   }
   body.spare?.forEach((r, cell) => { map[cell] += r; });
   const read = (u, v) => {
@@ -756,8 +757,9 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // bag closest to where it would hang, so it ends up on the lap of a seated figure.
 // `tuck` lets the lower end lean in, and `ends` is the room for the rings on
 // either side. A `roll` in degrees lowers one end. A bag that is `worn` on the
-// back leans with the trunk instead of hanging straight down. The body holds it off
-// as far as `below` metres past its lower end.
+// back leans with the trunk instead of hanging straight down, and so does every bag
+// on a trunk that lies or leans far over: it rests there, and its strap would slip off
+// the shoulder. The body holds it off as far as `below` metres past its lower end.
 //
 // Everything here changes gradually with the pose. A point that comes near
 // counts little by little, and choices are weighed, never switched. A sway or a
@@ -772,7 +774,13 @@ const away = .02; // an arm farther off than this (m) no longer matters
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0, worn = false, below = .022 }) {
   if (body.led) return body.led.matrix(settings => rest({ ...body, led: null }, settings), { joint, rise, angle, side, box: [w, h, d], ends, swing, tuck, roll, worn, below });
-  const upright = worn ? new Quaternion().setFromUnitVectors(body.up, Y) : new Quaternion();
+  // From a lean of the trunk of 35 degrees on a bag goes along with it, from 65 in full.
+  // One behind the hip already does so on a back that bows by 6 to 27, and slides to the middle of it from 15 to 40.
+  const bow = worn || angle < 90 ? 0 : -body.front.y, slid = MathUtils.smoothstep(bow, .26, .64);
+  const follows = worn ? 1 : Math.max(MathUtils.smoothstep(bow, .1, .45), MathUtils.smoothstep(-body.up.y, -.82, -.42));
+  angle += slid * (172 - angle);
+  swing *= 1 - slid;
+  const upright = new Quaternion().slerp(new Quaternion().setFromUnitVectors(body.up, Y), follows);
   const flat = v => v.clone().applyQuaternion(upright).setY(0).normalize(), front = flat(body.front), left = flat(body.left);
   const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
   const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
@@ -780,7 +788,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   const near = [], p = point();
   for (const { points, parts, count } of body.layers) for (let i = 0; i < count; i++) {
     p.set(points[3 * i] - axis.x, points[3 * i + 1] - axis.y, points[3 * i + 2] - axis.z);
-    if (worn) p.applyQuaternion(upright);
+    if (follows) p.applyQuaternion(upright);
     if (p.y > -tall - .05 && p.y < .2) near.push(p.x, p.y, p.z, parts[i]);
   }
   const flesh = [];
@@ -878,14 +886,12 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   // Turn until the arm is free, or until turning further stops helping. A
   // forearm can lift off the bag within a few hundredths of a second, so the bag
   // takes the mean of what larger bags would do, which let go one by one.
-  let seen = view(0), fit = lean(seen), turn = 0;
-  const ways = [[seen, fit]];
+  // In the middle of a walk it is turned in full.
+  const ways = [], turned = turn => { const seen = view(turn); return [seen, lean(seen)]; }, way = k => ways[k] ??= turned(5 * k);
+  let turn = 0;
   for (const spare of body.striding === 1 ? [] : spares) {
-    const room = [blocked(seen, fit, spare)];
-    for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
-      if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
-      room.push(Math.min(room.at(-1), blocked(...ways[k], spare)));
-    }
+    const room = [blocked(...way(0), spare)];
+    for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) room.push(Math.min(room.at(-1), blocked(...way(k), spare)));
     const least = Math.max(0, room.at(-1));
     for (let k = 0; k < 5 * (room.length - 1); k++) {
       const i = Math.floor(k / 5), t = (k + .5) / 5 - i;
@@ -893,14 +899,10 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     }
   }
   turn += body.striding * (Math.abs(swing) - turn);
-  if (turn) {
-    seen = view(turn);
-    fit = lean(seen);
-  }
-  const { out, across, girth } = seen, { c, s, support, slip } = fit;
+  const [{ out, across, girth }, { c, s, support, slip }] = turn ? turned(turn) : way(0);
   const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
   const at = out.clone().multiplyScalar(girth).addScaledVector(normal, support).addScaledVector(climb, -slip);
-  if (worn) {
+  if (follows) {
     upright.conjugate();
     for (const v of [across, climb, normal, at]) v.applyQuaternion(upright);
   }
@@ -929,7 +931,7 @@ function bag(id, sockets, design) {
     beneathHair: 2, sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
       const side = hipSide(id, options.side ?? (socket.endsWith('_r') ? 'r' : 'l'));
-      const { skeleton } = figure, body = yield* wearer(figure, id === 'backpack'), finishes = new Map(), groups = [], straps = [];
+      const { skeleton } = figure, body = yield* wearer(figure, { pressing: id === 'backpack', light: id !== 'backpack' }), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
       let charm = null;
@@ -1067,8 +1069,10 @@ function bag(id, sockets, design) {
       write();
       // The workwear beneath it. In a crowd both are laid later.
       const over = motionStates.get(figure)?.over;
+      const worn = wornLevels.get(skeleton);
       function* afterPose() {
-        if (!over?.held) yield* refit();
+        // Before a walk moves the legs a fit would be for nothing.
+        if (!over?.held && !(worn.waits && !body.skin && !led.by)) yield* refit();
       }
       // On somebody who is `striding` a bag stays turned out of the way of both arms.
       // Otherwise it turns as far as an arm needs. Between 0 and 1 a walk begins or ends.
@@ -1100,12 +1104,13 @@ function bag(id, sockets, design) {
       bags.set(skeleton, new Map(bags.get(skeleton)).set(id, led));
       // Walking moves the thighs after setPose. Rest a bag at the hip on the new
       // surface of the clothes and carry the ends of its strap along with it.
-      if (!body.skin) wornLevels.get(skeleton).afterWalk = share => {
-        if (figure.level.parts.motion === 'joints') return;
-        if (over?.held) return;
-        motionStates.get(figure).follow(0);
+      // A movement over the floor has `laid` the clothes itself.
+      led.walk = (share, laid) => {
+        if (figure.level.parts.motion === 'joints' || over?.held || body.skin && !laid) return;
+        if (!laid) motionStates.get(figure).follow(0);
         finish(refit(share));
       };
+      worn.afterWalk = (...how) => bags.get(skeleton).forEach(({ walk }) => walk(...how));
       // A bag that hands lead is placed again, too, once the coat lies.
       over?.above.push(function* (striding) { yield* refit(striding); led.by?.again?.(); });
       return { contact: true, dispose: () => { bags.get(skeleton).delete(id); charm?.dispose(); }, afterPose };
@@ -1168,7 +1173,12 @@ const rounded = (half, radius, length) => s => {
 
 // A point inside the shoulder below its crest, `share` of the way from the neck
 // to the arm. The collarbone starts at the front of the chest, so step back.
-const crestOf = (body, side, share) => body.joint('clavicle_' + side).addScaledVector(body.front, -.055).lerp(body.joint('upperarm_' + side), share);
+// Arms that reach ahead and a rounded back take the shoulder along to the front.
+// There a strap would slide off it, so the point stays behind.
+const crestOf = (body, side, share) => {
+  const p = body.joint('clavicle_' + side).addScaledVector(body.front, -.055).lerp(body.joint('upperarm_' + side), share), d = p.clone().sub(body.centre);
+  return p.addScaledVector(body.front, Math.min(0, .9 * Math.abs(d.dot(body.left)) - d.dot(body.front)));
+};
 
 // A strap worn across the body, from the ring at the front end of the bag over
 // the opposite shoulder and down the back to the other ring.

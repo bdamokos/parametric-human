@@ -19,12 +19,23 @@ const { asset, targets } = contract;
 const JAW = 'jaw', SIDEWAYS = 6;
 const ONE = new Vector3(1, 1, 1);
 const LIFTS = ['expr_lower_lip_depress', 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'];
+const clamp = x => Math.min(1, Math.max(0, x));
 
-// An sh draws its funnel of lips apart. In the small mouth of the young that leaves the two big front teeth
-// alone in a dark hole, so their lips part less there. An oo makes less of a funnel, and an s beside it needs the gap.
-function keepSmall(weights) {
-  const funnel = Math.min(1, Math.max(0, (weights.expr_lip_funnel ?? 0) - .18) / .12), less = 1 - .9 * funnel * (1 - Math.min(1, weights.expr_lip_tuck ?? 0));
-  return less < 1 ? { ...weights, ...Object.fromEntries(LIFTS.filter(name => weights[name]).map(name => [name, weights[name] * less])) } : weights;
+// What the young do otherwise with the weights that adults speak with.
+function young(weights) {
+  const { expr_lip_pucker: pucker = 0, expr_lip_funnel: funnel = 0, expr_lip_tuck: tuck = 0, expr_lip_seal: seal = 0 } = weights, out = { ...weights };
+  // An sh draws its funnel of lips apart. In a small mouth that leaves the two big front teeth alone
+  // in a dark hole. An oo makes less of a funnel, and an s beside it needs the gap.
+  const hiss = clamp((funnel - .18) / .12) * (1 - clamp(tuck)), less = 1 - .65 * hiss;
+  for (const name of LIFTS) if (weights[name]) out[name] *= less;
+  // Their lips are full for a small jaw, and would all but close an oo or an s beside it. So the light
+  // closing that goes with rounding falls away, and the jaw opens a little more unless it is shut.
+  if (seal) out.expr_lip_seal = seal * clamp((seal - .15) / .25);
+  const jaw = weights.jaw_open ?? 0, round = clamp(2 * pucker) * clamp(jaw / .05) * clamp((.3 - jaw) / .14) * (1 - clamp(tuck)) * (1 - clamp(2 * seal - .3));
+  // The funnel drops the jaw a little. In the narrow opening of their sh the gap between the rows of
+  // teeth would show as a black band, so the jaw takes that back.
+  if (round || hiss) out.jaw_open = jaw + .025 * round - .075 * funnel * hiss;
+  return out;
 }
 
 export function* createMouth(figure) {
@@ -127,7 +138,7 @@ export function* createMouth(figure) {
     if (!(Math.abs(side) <= SIDEWAYS)) throw new RangeError('Expected mouth.side from -' + SIDEWAYS + ' to ' + SIDEWAYS);
     if (!(swallow >= 0 && swallow <= 1)) throw new RangeError('Expected mouth.swallow from 0 to 1');
     asked = ask;
-    if (figure.form.teethSpaced) weights = keepSmall(weights);
+    if (figure.form.teethSpaced) weights = young(weights);
     const angle = jaw(weights, side), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
     let result;
     for (const level of levels) {

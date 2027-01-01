@@ -7,6 +7,7 @@ import { basename, join, posix, resolve } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
 import * as three from 'three';
+import { blankCanvas } from './support/blank-gl.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const root = new URL('../', import.meta.url), read = path => files.readFile(new URL(path, root), 'utf8');
@@ -78,6 +79,8 @@ const quicker = {
   bakeClip: (human, rig, motion, options) => formats.bakeClip(human, rig, motion, { ...options, fps: 5 }),
   planArmMotion: (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 }),
   planStanding: (human, { uses, ...options } = {}) => solvers.planStanding(human, { ...options, uses: Array.isArray(uses) ? uses : 0 }),
+  // The renderer that every page may take for granted only has `render`. This needs one with shaders.
+  shadersAhead: options => published['parametric-human/shaders-ahead'].shadersAhead({ ...options, renderer: new three.WebGLRenderer(blankCanvas()) }),
   loadHuman: async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }),
   loadChild: path => node.loadChild(join(folder, basename(path))),
   loadBaby: () => node.loadBaby(babyBase),

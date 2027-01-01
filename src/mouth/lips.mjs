@@ -21,6 +21,7 @@ const K = ROWS.length, REACH = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
+const GATHER_YOUNG = .05; // The skin of a child lies closer to its teeth.
 const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
@@ -328,8 +329,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // only the edges of the two in the middle show. Those beside them would look like chips.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
-  const tall = max(0, gapAt(level, middle) + level.fit[middle]), reach = .18 + .03 * tall, half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
-  // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
+  const tall = max(0, gapAt(level, middle) + level.fit[middle]), half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
+  // The opening has the outline of an ellipse, a little drawn in at the ends.
   // Straight sides would come to a point in the middle of the lower lip.
   const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** .45, oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
@@ -339,8 +340,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
     // The rows of teeth hold the lips together at the sides of the ellipse.
-    if (!maps.spaced) left = max(left, pursed * (1 - min(1, tuck)) * (1 - min(1, seal)) * min(tall * oval(j), left + 1.8));
-    const round = maps.spaced ? smooth(reach - .22, reach + .12, beside(j)) : left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
+    left = max(left, pursed * (1 - min(1, tuck)) * (1 - min(1, seal)) * min(tall * oval(j), left + 1.8));
+    const round = left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
     const together = max(pursed * round * (level.finer ? 1 - min(1, tuck) : 1), min(1, tuck) * (level.finer ? .9 * smooth(.2, .5, beside(j)) : .5 * smooth(.4, .8, beside(j))));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
@@ -378,7 +379,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   }
   // Rounded lips gather in front of the teeth: the corners move in, the lower lip comes
   // as far forward as the upper one, and both hang lower, so the teeth show less.
-  const gathered = maps.spaced ? 0 : pursed * (1 - min(1, tuck)) * (1 - min(1, seal));
+  const gathered = pursed * (1 - min(1, tuck)) * (1 - min(1, seal)), drawn = maps.spaced ? GATHER_YOUNG : GATHER;
   if (gathered) {
     const [top, bottom] = [0, 1].map(side => slot(side, middle, SEAM));
     const jut = gathered * min(2, max(0, profile[bottom + 1] - profile[top + 1] - .6));
@@ -422,7 +423,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * rise;
-      if (gathered) shift[q] = -GATHER * gathered * near * (points[q] - centre);
+      if (gathered) shift[q] = -drawn * gathered * near * (points[q] - centre);
     }
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
@@ -448,7 +449,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   for (let j = 0; j < COLUMNS; j++) {
     const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
     across[j] = .5 * (profile[p] + profile[q]);
-    if (gathered) across[j] -= GATHER * gathered * (across[j] - centre);
+    if (gathered) across[j] -= drawn * gathered * (across[j] - centre);
     height[j] = .5 * (profile[p + 2] + up[0][j] + profile[q + 2] + up[1][j]);
   }
   const depth = [0, 1].map(side => {

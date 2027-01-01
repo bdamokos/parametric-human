@@ -272,7 +272,7 @@ function clearance(elbow, wrist, body, radius, d = v()) {
 // wrist bend. The log of the swing resolves into flexion and radial deviation
 // in the *unbent*, rolled palm frame. This avoids Euler singularities.
 function wristAngles(g, fore, hinge, n, tangent, swing, moving) {
-  if (!g.desired) return { roll: 0, flex: 0, deviation: 0, excess: 0 };
+  if (!g.desired) return { roll: 0, flex: 0, deviation: 0, excess: 0, asked: 0 };
   n.copy(g.normal).applyQuaternion(swing.setFromUnitVectors(g.dir, fore));
   const sign = g.arm.sign;
   const roll = Math.atan2(sign * tangent.crossVectors(hinge, n).dot(fore), sign * hinge.dot(n));
@@ -290,7 +290,7 @@ function wristAngles(g, fore, hinge, n, tangent, swing, moving) {
   // all and the hand never flips from one stop to the other.
   const past = moving ? Math.max(0, Math.abs(roll) - limit) / (Math.PI - limit) : 0;
   return { roll: clamp(roll, -limit, limit) * (1 - smoothstep(past, 0, 1)), flex: flex * scale, deviation: deviation * scale,
-    excess: Math.max(0, Math.abs(roll) - limit) + bend * (1 - scale) };
+    excess: Math.max(0, Math.abs(roll) - limit) + bend * (1 - scale), asked: roll };
 }
 
 function circle(g, target, axes) {

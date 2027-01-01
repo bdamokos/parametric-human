@@ -47,7 +47,7 @@ export function handsOf(kind, side, { trunk, hips, arm, forearm }, alone) {
   if (kind === 'watch') return { [side]: [side === 'left' ? -.02 : .02, trunk.z + trunk.r + .11], high: arm.high };
   const z = kind === 'behind' ? hips.z - hips.r - .05 : kind === 'belly' ? trunk.z + trunk.r + .05 : hips.z + hips.r + .05;
   const hands = { left: [.05, z], right: [-.05, z] };
-  return alone ? { [side]: hands[side] } : hands;
+  return { ...alone ? { [side]: hands[side] } : hands, ...kind === 'belly' && { elbow: .45 * arm.upper } };
 }
 
 // The time that somebody stands after a walk, but for what they need to set

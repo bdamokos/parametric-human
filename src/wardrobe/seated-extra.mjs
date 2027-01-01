@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { gap, step, turns } from '../shared/lap-solver.mjs';
+import { evened, quarter } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
 
 const { smoothstep, degToRad, lerp } = MathUtils;
@@ -118,4 +119,60 @@ export function seatOf(mesh, legs, poser) {
       return true;
     },
   };
+}
+
+// How far the folds of a skirt stand up from its net under a coat, how far a sitter reaches
+// behind the hips, and how far around the middle of a lap the skirt on it goes.
+const relief = .014, behind = .17, widest = .32;
+// The tubes of crossed legs with the skirt on them, for a coat that lies on both: a list of
+// them, in the order in which the coat comes to lie on them. A skirt spans the room between
+// the legs, and is one more tube from the hips to the middle of the knees. With an ankle on
+// the other knee a tunic lies close to its legs instead, and makes them thicker: that takes
+// the legs as they are when straight.
+export function covered(tubes, set, cloth, rest, straight) {
+  if (straight) return thickened(tubes, set, cloth, straight);
+  const p = new Vector3(), origin = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
+  const at = sides.map(s => rest['calf_' + s].clone().applyMatrix4(set['thigh_' + s])), axis = at[0].lerp(at[1], .5).sub(origin), long = axis.length() + behind, rows = Math.ceil(long / step) + 1;
+  axis.normalize();
+  origin.addScaledVector(axis, -behind);
+  const side = X.clone().addScaledVector(axis, -axis.x).normalize(), front = new Vector3().crossVectors(axis, side), reach = new Float64Array(rows * turns);
+  for (let i = 0; i < cloth.length; i += 3) {
+    const t = Math.round(p.fromArray(cloth, i).sub(origin).dot(axis) / step), u = p.dot(side), v = p.dot(front);
+    if (t < 0 || t >= rows) continue;
+    const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
+    reach[at] = max(reach[at], min(widest, Math.hypot(u, v) + relief));
+  }
+  return [evened(reach, rows, 6) ? [...tubes, { name: 'lap', lid: null, origin, axis, side, front, rows, reach, caps: [.03, .03], long: (rows - 1) * step, most: max(...reach) }] : tubes];
+}
+
+// How far a tunic may lift a coat off the legs, how much slimmer the hips and thighs are
+// where the coat first hangs down beside them, and in how many steps they fill it.
+const lift = .025, slimmer = .08, steps = 6;
+// The pelvis and the thighs made thicker by the tunic that lies near them. Laid on all that
+// at once, the hem of a coat rolls up on it and stays so.
+function thickened(tubes, set, cloth, straight) {
+  const p = new Vector3(), limb = /^(pelvis|thigh)/;
+  const thick = tubes.map(tube => {
+    const { name, rows } = tube;
+    if (!limb.test(name)) return tube;
+    const o = tube.origin.clone().applyMatrix4(set[name]), [side, axis, front] = [tube.side, tube.axis, tube.front].map(d => d.clone().transformDirection(set[name]));
+    const about = (k, by) => k - k % turns + (k + by + turns) % turns;
+    let extra = new Float64Array(tube.reach.length);
+    for (let i = 0; i < cloth.length; i += 3) {
+      const t = Math.round(p.fromArray(cloth, i).sub(o).dot(axis) / step), u = p.dot(side), v = p.dot(front);
+      if (t < 0 || t >= rows) continue;
+      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns, more = Math.hypot(u, v) + .006 - tube.reach[at];
+      // What is further off belongs to the other leg.
+      if (more < .07) extra[at] = max(extra[at], more);
+    }
+    for (let pass = 0; pass < 3; pass++) extra = extra.map((most, k) => max(most, ...[k - turns, k + turns, about(k, 1), about(k, -1)].map(n => .85 * (extra[n] ?? 0))));
+    const least = straight.find(tube => tube.name === name).reach;
+    // A tunic gathered in the crease of the hip belongs to neither limb.
+    const reach = tube.reach.map((r, k) => max(r, min(r + extra[k], (k - k % turns) / turns > rows / 2 && Math.cos(2 * Math.PI * (k % turns) / turns) > .3 ? Infinity : least[k] + lift)));
+    return { ...tube, reach, most: max(...reach) };
+  });
+  return Array.from({ length: steps + 1 }, (_, step) => thick.map((tube, i) => {
+    if (step === steps || !limb.test(tube.name)) return tube;
+    return { ...tube, reach: tube.reach.map((r, k) => { const bare = tubes[i].reach[k], thin = max(min(bare, .06), bare - slimmer); return lerp(thin, r, step / steps); }) };
+  }));
 }

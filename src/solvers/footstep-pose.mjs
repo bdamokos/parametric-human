@@ -59,7 +59,8 @@ export function planFootsteps(options = {}) {
     if (run.kind === 'run') return run;
     options = { ...options, speed: run.speed };
   }
-  return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
+  // Who sets off to the side or back walks out of the turn. With a thing in the hands it comes first.
+  return buildPlan({ ...options, leaves: !options.load, stepWidth: options.stepWidth ?? options.stanceWidth,
     pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton), stepRoom: stepRoomOf(options.skeleton), heels: options.heels ?? heelsOf(options.skeleton),
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
 }
@@ -82,8 +83,10 @@ function bodyYaw({ apa, knots }, time) {
 // curve a little further ahead than the one below it, so onset, travel and
 // arrival all keep the order and everyone arrives at the same final facing.
 // Twist between neighbours saturates smoothly within the range of the spine.
-const LEAD = { pelvis: .14, chest: .19, head: .34, gaze: .375 };
-const TWIST = { pelvis: 15 * degree, chest: 15 * degree, head: 25 * degree, gaze: 20 * degree };
+// In a fast turn the head goes further ahead of the chest, less so with age,
+// and the eyes up to 40° further still. Sources: docs/walking.md.
+const LEAD = { pelvis: .14, chest: .19, head: .34, gaze: .5 };
+const TWIST = { pelvis: 15 * degree, chest: 15 * degree, head: 30 * degree, gaze: 40 * degree };
 function facing(plan, time) {
   // The shortest initiation outlasts the longest preview. An instant start
   // does not, so grow the preview from zero there instead of jumping at t = 0.
@@ -92,7 +95,8 @@ function facing(plan, time) {
   let below = bodyYaw(plan, time), yaw = below;
   for (const part of ['pelvis', 'chest', 'head', 'gaze']) {
     const ahead = bodyYaw(plan, time + LEAD[part] * ready);
-    yaw += TWIST[part] * Math.tanh((ahead - below) / TWIST[part]);
+    const gap = ahead - below, more = part === 'head' ? .9 * clamp(1 - 5 * (1 - plan.walker.balance)) : part === 'gaze' ? 1 : 0;
+    yaw += TWIST[part] * Math.tanh(gap * (1 + more * gap ** 2 / (gap ** 2 + .01)) / TWIST[part]);
     result[part] = yaw;
     below = ahead;
   }

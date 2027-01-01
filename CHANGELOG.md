@@ -8,16 +8,38 @@ Everyday life:
 - [Buckles on shoes](docs/open-footwear.md) are in reach from an ordinary chair, with a bow in the hips and the knees apart.
 - Somebody gets on [a high bed](docs/bed-transfer.md) and sits on it with hanging feet, and slides off to stand up.
 - Where a bed, a chair or a car really doesn't suit a person, the message names what would: another height, the other way in, or another shoe.
+- Somebody who crouches or kneels to pick up a bag leans the free hand on the thigh, and the bag hangs level from an almost straight arm on the way up.
+- [Push off with a foot on the pedal](docs/activities.md#push-off-with-a-foot-on-the-pedal): `planBikeMount({ ride, start: 'rolling' })` pushes the bicycle along two or three times with the other foot, and the leg goes over while it rolls. With `age` and `seed` the person chooses: 30% of people up to 40 years get on like this, and 80% from 65 years.
+- Whoever gets on or off a bicycle leads with a bent knee, and the foot passes closer over the saddle.
+- At a stop the elbows of a cyclist point out a little, so that thick sleeves stay clear of the belly.
+- A forearm that has turned as far as it goes waits there while the hand turns on, where the elbow can give way calmly. Before, it spun back through its whole range. A man of 1.87 m whom a pulled [door](docs/doors.md) with a lever refused can now open it.
+- A [bag at the hip](docs/accessories.md) stays on its strap and against the body when its wearer kneels, squats, stoops, falls or gets up from the floor. A messenger bag lies along the back.
+- Tall people push a [door](docs/doors.md) higher up on its plate. A man of 1.98 m was refused there before.
 
 Clothes:
 
 - Crossing the legs of a dressed figure without [`enableSeatedFolds`](docs/wardrobe.md) logs a warning, once for each figure, that names the call. Without it clothes do not follow crossed legs.
 - The hem of a T-shirt, polo, hoodie or sweater dips between the thighs of somebody who sits, where it used to hang straight across from one thigh to the other.
+- With an ankle on the other knee, the back of a coat hangs over a tunic and does not roll up, and the tunic covers the raised thigh, also in shoes and on a high seat. Loose trousers no longer show below the hem of a blazer on older people who sit.
+- The untucked `oxford_shirt` hangs on the hips over leggings, where its sides caught on the hands, and covers the drawstring of shorts and joggers.
+- The edges of a seat no longer show through the long faces of a skirt or a coat that [falls over it](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat), nor through a skirt at the front corner when the legs are crossed.
+- Skirts in a [crowd](docs/crowd.md) keep their shape when somebody squats, kneels or sits: the folds catch the light as they lie, and the knees stay covered.
 
 Skin, faces and bodies:
 
 - Somebody who sits with [`createMuscleTissue`](docs/muscle-tissue.md) and `seat` touches the seat. Before, a gap of 3 to 6 mm stayed under them.
 - With [hair physics](docs/hair-physics.md), hair over the forehead keeps its roots in a walk. It slid up and down by up to 3 cm with every step.
+- The long hair of somebody who [lies down](docs/hair-physics.md#lying-down) comes to rest on the pillow, the mattress or the floor (`ground` of `createHairPhysics`). It hung down through the bed. It lies there in broad locks and keeps its place while the figure breathes.
+- Hair gets drawn right when a figure gets hair physics a second time, for example to lie down after a walk. Bare patches showed in the hair, because the shader kept the body in its former pose.
+- People who laugh, smile broadly, are angry or close to tears still [look it while they speak](docs/speech.md): half of the smile and the laugh stays and the eyes stay narrow, the lip stays raised and the chin pushed up. Light smiles are as before.
+- Children and teenagers round their lips in "oo" and "o", with a small dark opening in place of a slit full of teeth. The rows of their teeth nearly meet in *sh*, without a black band between them.
+
+Walking and movement:
+
+- The hands of a pregnant figure go round the hips as it gets up from a squat.
+- The hips roll past the mark and back when a walk stops.
+- Who sets off to the side or back [walks out of the turn](docs/walking.md#turning-round), eyes and head first, and old people turn in smaller steps.
+- Plans for queues and groups leave room for the elbow of somebody who waits with a hand on the belly.
 
 Speed:
 
@@ -26,6 +48,8 @@ Speed:
 - Cloth [falls over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) in a worker while the figure is still being posed, so the way down to the seat is ready sooner.
 - [`prepareHabit`](docs/habits.md) plans a habit between the frames of a page, which goes on meanwhile.
 - Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
+- The plugin [`shadersAhead`](docs/three.md#the-first-picture) has the graphics driver compile the shaders of an adult while the figure is put together. The first picture is drawn in 1 to 1.5 seconds instead of 6 to 8, and is on the page 1 to 2 seconds sooner (`parametric-human/shaders-ahead`).
+- A bag at the hip takes about half of the time per picture in a composed walk.
 
 ## 0.4.0 (1 January 2027)
 

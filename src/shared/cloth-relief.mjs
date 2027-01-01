@@ -3,24 +3,27 @@
 import { Vector3 } from 'three';
 import { neighbours } from './posed-points.mjs';
 
+// How many triangles are looked at in one short step, and how many groups of them.
+const MANY = 512, LISTS = 12;
 // Spots all over the clothes, close enough together to stand for them in a
 // relief: one on a small triangle, more on a large one, and one of several that
 // lie side by side in the pattern. The triangles come in groups of neighbours,
 // with their points and their spots.
 const pitch = .005, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, apart = .005;
 export function* groupsOf(body) {
-  const taken = new Set(), a = new Vector3(), b = new Vector3(), c = new Vector3(), normal = new Vector3(), cell = v => Math.floor(v / apart) & 1023;
+  const taken = new Set(), a = new Vector3(), b = new Vector3(), c = new Vector3(), normal = new Vector3(), edge = new Vector3(), cell = v => Math.floor(v / apart) & 1023;
   const groups = [];
   for (const [n, { faces, pattern, movers }] of body.entries()) {
     if (n) yield;
-    const middles = new Float64Array(faces.length), spots = [];
-    for (let t = 0; t < faces.length; t += 3) {
-      const ids = [3 * faces[t], 3 * faces[t + 1], 3 * faces[t + 2]], own = spots[t / 3] = { corners: [], shares: [] };
-      [a, b, c].forEach((p, k) => p.fromArray(pattern, ids[k]));
+    // The spots of a triangle are those from its start on to the next one's.
+    const middles = new Float64Array(faces.length), starts = new Uint32Array(faces.length / 3 + 1), spots = [], parts = [];
+    const look = t => {
+      const ids = [3 * faces[t], 3 * faces[t + 1], 3 * faces[t + 2]];
+      a.fromArray(pattern, ids[0]); b.fromArray(pattern, ids[1]); c.fromArray(pattern, ids[2]);
       for (let k = 0; k < 3; k++) middles[t + k] = (pattern[ids[0] + k] + pattern[ids[1] + k] + pattern[ids[2] + k]) / 3;
       const cuts = Math.min(8, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (2 * apart)));
-      normal.subVectors(b, a).cross(c.clone().sub(a));
-      const facing = [normal.x, normal.y, normal.z].reduce((most, v, k, all) => Math.abs(v) > Math.abs(all[most]) ? k : most, 0), side = 2 * facing + (normal.getComponent(facing) > 0);
+      normal.subVectors(b, a).cross(edge.subVectors(c, a));
+      const X = Math.abs(normal.x), Y = Math.abs(normal.y), Z = Math.abs(normal.z), facing = Z > Math.max(X, Y) ? 2 : Y > X ? 1 : 0, side = 2 * facing + (normal.getComponent(facing) > 0);
       for (let i = 0; i < cuts; i++) for (let j = 0; j < 2 * (cuts - i) - 1; j++) {
         // The middle of each of the triangles it divides into.
         const down = j % 2, u = (i + (1 + down) / 3) / cuts, v = ((j - down) / 2 + (1 + down) / 3) / cuts, w = 1 - u - v;
@@ -28,16 +31,33 @@ export function* groupsOf(body) {
         const key = ((cell(x) * 1024 + cell(y)) * 1024 + cell(z)) * 6 + side;
         if (taken.has(key)) continue;
         taken.add(key);
-        own.corners.push(...ids);
-        own.shares.push(u, v, w);
+        spots.push(ids[0], ids[1], ids[2]);
+        parts.push(u, v, w);
       }
+      starts[t / 3 + 1] = spots.length;
+    };
+    for (let t = 0; t < faces.length; t += 3) {
+      if (t && t % (3 * MANY) === 0) yield;
+      look(t);
     }
-    groups.push(neighbours(middles, .045, 96).map(list => {
-      const mine = Uint32Array.from([...list].flatMap(t => [faces[3 * t], faces[3 * t + 1], faces[3 * t + 2]]));
-      const corners = Uint32Array.from([...list].flatMap(t => spots[t].corners)), ids = Uint32Array.from(new Set(mine));
-      return { faces: mine, ids, bones: movers(ids), rests: new Float64Array(6), middle: [0, 1, 2].map(a => list.reduce((sum, t) => sum + middles[3 * t + a], 0) / list.length),
-        corners, shares: Float64Array.from([...list].flatMap(t => spots[t].shares)), at: new Float64Array(2 * corners.length), posed: 0, placed: 0, drawn: [], box: 0, part: n };
-    }));
+    yield;
+    const near = [], lists = neighbours(middles, .045, 96);
+    yield;
+    const gather = list => {
+      const mine = new Uint32Array(3 * list.length), corners = [], shares = [];
+      list.forEach((t, n) => {
+        for (let k = 0; k < 3; k++) mine[3 * n + k] = faces[3 * t + k];
+        for (let k = starts[t]; k < starts[t + 1]; k++) { corners.push(spots[k]); shares.push(parts[k]); }
+      });
+      const ids = Uint32Array.from(new Set(mine));
+      near.push({ faces: mine, ids, bones: movers(ids), rests: new Float64Array(6), middle: [0, 1, 2].map(a => list.reduce((sum, t) => sum + middles[3 * t + a], 0) / list.length),
+        corners: Uint32Array.from(corners), shares: Float64Array.from(shares), at: new Float64Array(2 * corners.length), posed: 0, placed: 0, drawn: [], box: 0, part: n });
+    };
+    for (const list of lists) {
+      if (near.length && near.length % LISTS === 0) yield;
+      gather(list);
+    }
+    groups.push(near);
   }
   return groups;
 }

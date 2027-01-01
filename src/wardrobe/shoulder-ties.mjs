@@ -1,7 +1,6 @@
 // What ties the clothes round a shoulder to the net of shoulder-shell.mjs: for
 // each stitch the places it has in the frames of the net near it. As there, all
 // of it is one function that a worker can be made of.
-import { placeKey } from '../geometry.mjs';
 import { crewOf } from '../shared/crew.mjs';
 import { shoulderWork } from './shoulder-shell.mjs';
 
@@ -203,7 +202,7 @@ function tieWork({ around, pick, smoothstep }) {
   function knots({ ids, points, creased }, { index }) {
     const first = new Map(), slot = new Map(), near = new Map(), twins = new Map(), at = (n, m) => hypot(points[3 * n] - points[3 * m], points[3 * n + 1] - points[3 * m + 1], points[3 * n + 2] - points[3 * m + 2]);
     ids.forEach((i, n) => {
-      const key = placeKey(points, n);
+      const key = [0, 1, 2].map(c => round(1e6 * points[3 * n + c])).join();
       if (!first.has(key)) { first.set(key, n); twins.set(n, []); }
       slot.set(i, first.get(key));
       twins.get(first.get(key)).push(n);

@@ -9,6 +9,7 @@ import { assembleHuman } from 'parametric-human';
 import { describeFigure } from 'parametric-human/export';
 import { parseGLB } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
+import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { release } from './support/release.mjs';
 import { placed, showing } from './support/showing.mjs';
 
@@ -51,6 +52,27 @@ test('a figure wears the shirt of its base where it has the look for it', option
   const human = assembleHuman((await base('male')).scene, { family: 'male', level: 'live', wardrobe: ['oxford_shirt'] });
   release(human);
   assert.ok(!shirt(human));
+});
+
+test('the hem hangs on the hips and not on the hands, over leggings as over trousers', options, async () => {
+  registerLegwear();
+  // Without trousers the shirt lies on the skin, whose hands are as low as the hem and pushed it out in points at both sides.
+  const wide = async (family, bottom) => {
+    const human = await dress(family, { wardrobe: ['oxford_shirt', bottom, 'derby'] }), { skinIndex, skinWeight } = shirt(human).geometry.attributes, { bones } = human.skeleton;
+    human.setPose({});
+    human.root.updateMatrixWorld(true);
+    const at = placed(shirt(human)), waist = human.bones.spine_01.getWorldPosition(new Vector3()).y;
+    let most = 0;
+    for (let i = 0; i < skinIndex.count; i++) {
+      if (at[3 * i + 1] > waist - .05 || [0, 1, 2, 3].some(k => skinWeight.getComponent(i, k) && /arm|hand/.test(bones[skinIndex.getComponent(i, k)].name))) continue;
+      most = Math.max(most, Math.abs(at[3 * i]));
+    }
+    return most;
+  };
+  for (const family of families) {
+    const legs = await wide(family, 'leggings'), cloth = await wide(family, 'chinos');
+    assert.ok(legs > .1 && legs < cloth + .01, `${family}: ${legs.toFixed(3)} m over leggings, ${cloth.toFixed(3)} m over chinos`);
+  }
 });
 
 test('the shirt takes the colours of the recipe', options, async () => {

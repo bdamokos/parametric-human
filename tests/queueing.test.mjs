@@ -8,7 +8,8 @@ import { loadHuman } from 'parametric-human/node';
 import { createTrolleyCase, moveAid, spinnerCase, travelPack } from 'parametric-human/props/luggage';
 import { measureOutline, trackAt } from 'parametric-human/solvers';
 import { closestPair, createQueueActor, describeQueuer, planClip, planQueue } from 'parametric-human/solvers/queue';
-import { append, createTrack, planOnward } from '../src/solvers/track.mjs';
+import { outlineGap } from '../src/solvers/outline.mjs';
+import { append, createTrack, outlineAt, planOnward, swayingAt, TICK } from '../src/solvers/track.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { smooth, walking } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -57,6 +58,19 @@ test('a short shove settles continuously into the next stand in any seek order',
   const end = walk.start + walk.plan.duration;
   assert.ok(read(end).position[1] > read(0).position[1] + .1);
   smooth('short shove', read, { from: walk.start - .1, to: end + .1, ...walking });
+});
+
+// Planners counted on 10 cm of room that the sleeve of a waiting arm took.
+test('the elbow of a hand on the belly stays in the outline beside a stick', () => {
+  for (const seed of [22, 23, 24]) {
+    const { people: [track] } = planQueue({ people: [queuer({ seed, waits: ['belly'], uses: 'stick' })], path, service: 60, apart: 0, duration: 20 }), draw = createQueueActor(figure, track);
+    for (const tick of [30, 90, 150]) {
+      draw(tick * TICK);
+      figure.root.updateMatrixWorld(true);
+      const { x, y, z } = at(figure, 'lowerarm_l'), gap = Math.min(...[outlineAt, swayingAt].map(place => outlineGap([[x, z, x, z, 0, y, y]], place(track, tick))));
+      assert.ok(gap < .03, `${(100 * gap).toFixed(1)} cm outside at ${tick * TICK} s with seed ${seed}`);
+    }
+  }
 });
 
 test('a clip leaves the plan it is given alone, and the line stays apart', () => {

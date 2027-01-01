@@ -1,13 +1,14 @@
 // Sitting, kneeling and squatting on the floor, and the way between there and
 // standing. Metres, seconds, radians, +Y up. See docs/floor-postures.md.
 import { Vector3 } from 'three';
+import { wornLevels } from '../shared/cloth.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { finish as now } from '../shared/pose-grid.mjs';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { sortedAhead } from '../shared/seat-contact.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
-import { createFloorCloth, laying } from './floor-cloth.mjs';
+import { lasting, laying, makingFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion, measured } from './floor-motion.mjs';
 import { crossLegged, fitStance, frontFoot, halfKneel, holdKnees, opening, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
@@ -42,6 +43,8 @@ function read(human, options, extra) {
   return { skirt, belly, side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
 }
 
+const smooth = x => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
+
 // Somebody with stiff ankles squats on the balls of the feet.
 const heelsOf = ({ heels, ease }) => heels === 'auto' ? ease < .45 ? 'raised' : 'flat' : heels;
 
@@ -59,7 +62,7 @@ function* stage(human, set) {
   yield;
   const body = createFloorBody(human, set);
   yield;
-  const cloth = createFloorCloth(human, set.origin.y);
+  const cloth = yield* makingFloorCloth(human, set.origin.y);
   yield;
   const hands = createFloorHands(body, cloth.lap);
   function* fit(spec) {
@@ -114,6 +117,7 @@ function show({ human, body, hands, cloth, motion, at = t => t / motion.duration
   human.root.updateMatrixWorld(true);
   body.worn?.sleeves();
   cloth.lay(at(t));
+  wornLevels.get(human.skeleton)?.afterWalk?.(0, true);
   const out = { time: t, seated: motion.seated(t), hips: body.point(V(stance.trunk.x, stance.trunk.y, stance.trunk.z)), feet: {}, hands: {} }, flex = flexOf(body, stance);
   for (const leg of ['near', 'far']) {
     const { move, from, to, rolls, knee } = legs[leg], name = body.names[leg];
@@ -191,7 +195,10 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
     // The hands open in front of the knees before they come down at the sides.
     const open = yield* fit({ ...spec, trunk: { ...spec.trunk, y: .8, z: .7 * spec.trunk.z, lean: spec.trunk.lean + 9, bend: spec.trunk.bend + 5 },
       hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .3, .64, .5], fingers: [-s * .15, -.9, .4], palm: [-s, -.1, -.3], elbow: [s * .6, .8, .1], on: 'chest' }])) });
-    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], open.holds[leg], .1 * t, .47 * t, { lift: 0 }); move(hold[leg], high.holds[leg], .47 * t, .95 * t, { lift: 0 }); }
+    // On their way down they go round hips that pregnancy has made wider.
+    const begin = .47 * t, until = set.belly ? t : .95 * t;
+    const round = leg => now => { const u = (now - begin) / (until - begin); return V(body.k * body.legs[leg].sign * .1 * set.belly * smooth(u / .4) * smooth((1 - u) / .2), 0, 0).applyQuaternion(body.facing); };
+    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], open.holds[leg], .1 * t, begin, { lift: 0 }); move(hold[leg], high.holds[leg], begin, until, { lift: 0, ...set.belly && { off: round(leg) } }); }
     return finish(high);
   }
 
@@ -319,5 +326,5 @@ function* lowering(human, options = {}) {
 }
 
 // The same three with skirts and coats in a worker, so that a page keeps drawing.
-const prepared = making => (human, { signal, budget, wait, ...options } = {}) => inTurn(making(human, options), { signal, budget, wait });
+const prepared = making => (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, making(human, options)), { signal, budget, wait });
 export const prepareFloorPosture = prepared(resting), prepareFloorToStand = prepared(rising), prepareStandToFloor = prepared(lowering);

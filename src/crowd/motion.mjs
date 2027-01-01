@@ -120,8 +120,9 @@ export function fitter(rest, { joints: ids, weights }, count, hold = .02) {
 // `weights` has room for `limit` joints per vertex and is changed in place.
 // `parents` receives the joint each new one starts from. `clips` says how many
 // of the targets belong to each clip: cloth that is off in one of them counts
-// in full, however long the others are.
-export function freeJoints({ position, index }, targets, weights, limit, count, solve, parents, { enough = .004, spread = .3, apart = false, clips = [targets.length] } = {}) {
+// in full, however long the others are. Past `usual` joints only cloth that is
+// `far` metres off gets another, such as a skirt over bent knees.
+export function freeJoints({ position, index }, targets, weights, limit, count, solve, parents, { enough = .004, usual = limit, far = .015, spread = .3, apart = false, clips = [targets.length] } = {}) {
   const n = position.length / 3, area = new Float32Array(n), near = Array.from({ length: n }, () => new Set());
   if (!targets.length) return 0;
   for (let k = 0; k < index.length; k += 3) {
@@ -170,7 +171,7 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
         for (const u of near[v]) { sum += left[u] * area[u]; all += area[u]; }
         if (sum / all > most) [most, seed] = [sum / all, v];
       }
-      if (seed < 0 || Math.sqrt(most) < enough) return false;
+      if (seed < 0 || Math.sqrt(most) < (count < usual ? enough : far)) return false;
       way = from(seed);
       patch = Array.from({ length: n }, (_, v) => v).filter(v => way[v] < spread / 3 && !stray[v] && !Number.isNaN(targets[0][3 * v]) && left[v] > most / 6);
       if (patch.length < 6) stray[seed] = 1;

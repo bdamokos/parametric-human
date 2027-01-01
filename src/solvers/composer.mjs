@@ -255,7 +255,10 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
   function pose(seconds, { bones = false } = {}) {
     const time = finite(seconds, 'time');
     const entry = sample(base, { time, human }) ?? {};
-    human.setPose(entry);
+    // The legs of a walk come after this. A bag at the hip waits for them, unless a hand needs it.
+    const worn = wornLevels.get(skeleton), waits = !!(worn && locomotion && !cloth) && human.level?.parts?.motion !== 'joints';
+    if (waits) worn.waits = true;
+    try { human.setPose(entry); } finally { if (waits) worn.waits = false; }
     const walk = !sequence && sample(locomotion, { time, human });
     const walking = sequence ? sequence(time, entry) : walk && poseWalk(skeleton, groundedPlan(walk.plan ?? walk), walk.time ?? time);
     const pelvis = skeleton.getBoneByName('pelvis'), origin = at(pelvis);
@@ -295,7 +298,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
     if (cloth && !bones && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
-    if (walking) wornLevels.get(skeleton)?.afterWalk?.(walking.striding);
+    if (walking || waits) worn?.afterWalk?.(walking?.striding);
     return { ...frame, hands, solved, torso, head, gaze, pelvisShift, corridor: passage };
   }
 

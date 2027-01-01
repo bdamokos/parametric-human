@@ -5,6 +5,7 @@
 // palm and smooth the knuckles as the joints bend.
 import { BufferAttribute, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { shareGeometry, releaseShared } from '../geometry.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { ATTRIBUTES, handReader, skinFields } from '../skin/fields.mjs';
@@ -318,10 +319,12 @@ function spanOf({ points, uv, triangles, unit }, frame) {
   return frame.size * unit * Math.sqrt(skin / flat);
 }
 
-// Visit every texel of the hand once, with the triangle it lies in.
-function raster({ uv, triangles }, frame, size, visit) {
+// Visit every texel of the hand once, with the triangle it lies in. All of a hand
+// takes a second or two, so this goes in small steps.
+function* raster({ uv, triangles }, frame, size, visit) {
   const seen = new Uint8Array(size * size), X = [0, 0, 0], Y = [0, 0, 0], w = [0, 0, 0];
   for (let f = 0; f < triangles.length; f += 3) {
+    if (f % 96 === 0) yield;
     const t = [triangles[f], triangles[f + 1], triangles[f + 2]];
     t.forEach((i, k) => {
       X[k] = (uv[2 * i] - frame.u) / frame.size * size - .5;
@@ -355,11 +358,11 @@ function sheet(data, width, height, type = UnsignedByteType) {
   return texture;
 }
 
-function draw(surface, frame, size) {
+function* draw(surface, frame, size) {
   const { points, normals } = surface, sample = sampler(surface), out = [0, 0, 0, 0];
   const data = new Uint16Array(4 * size * size), fine = size >= 2048, { toHalfFloat } = DataUtils;
   const mix = (list, t, w, k) => w[0] * list[3 * t[0] + k] + w[1] * list[3 * t[1] + k] + w[2] * list[3 * t[2] + k];
-  const seen = raster(surface, frame, size, (at, t, w) => {
+  const seen = yield* raster(surface, frame, size, (at, t, w) => {
     sample(mix(points, t, w, 0), mix(points, t, w, 1), mix(points, t, w, 2), mix(normals, t, w, 0), mix(normals, t, w, 1), mix(normals, t, w, 2), fine, out);
     data[4 * at] = toHalfFloat(out[0] / RELIEF_SPAN);
     data[4 * at + 1] = toHalfFloat(out[1] / RELIEF_SPAN);
@@ -370,6 +373,7 @@ function draw(surface, frame, size) {
   let front = [];
   for (let at = 0; at < size * size; at++) if (seen[at]) front.push(at);
   for (let round = 0; round < 8; round++) {
+    yield;
     const next = [];
     for (const at of front) for (const step of [1, -1, size, -size]) {
       const to = at + step;
@@ -487,7 +491,7 @@ function heights(picture, surfaces, frames, { handJoint, handPalm, handLines }, 
   surfaces.forEach((surface, hand) => {
     const { vertices } = surface, frame = frames[hand], mirrored = frame.lean !== frames[0].lean;
     const weights = Array.from(vertices, id => strength(bend[Math.round(handJoint.get(id))], handPalm.get(id), handLines.get(id)));
-    raster(surface, frame, size, (at, t, w) => {
+    finish(raster(surface, frame, size, (at, t, w) => {
       const from = mirrored ? at + size - 1 - 2 * (at % size) : at;
       let fold = 0, steady = 0;
       for (let k = 0; k < 3; k++) {
@@ -498,7 +502,7 @@ function heights(picture, surfaces, frames, { handJoint, handPalm, handLines }, 
       const value = byte(127.5 + 255 * (fold * fromHalfFloat(data[4 * from]) + steady * fromHalfFloat(data[4 * from + 1])));
       const to = 4 * (2 * size * Math.floor(from / size) + from % size + hand * size);
       both.fill(value, to, to + 3);
-    });
+    }));
   });
   const texture = sheet(both, 2 * size, size);
   texture.channel = 3;
@@ -580,12 +584,17 @@ export function* installHandRelief(figure) {
   geometry.setAttribute('uv3', sheetUv);
   const bend = new Float32Array(SLOTS), material = body.material;
   // Figures from one base share the map, which is drawn when first needed.
-  const picture = () => {
+  function* paint() {
     let sizes = drawn.get(full);
     if (!sizes) drawn.set(full, sizes = new Map());
-    if (!sizes.has(size)) sizes.set(size, draw(surfaces[0], frames[0], size));
+    if (!sizes.has(size)) {
+      const made = yield* draw(surfaces[0], frames[0], size);
+      // Someone else may have been quicker.
+      if (!sizes.has(size)) sizes.set(size, made);
+    }
     return sizes.get(size);
-  };
+  }
+  const picture = () => finish(paint());
   // From the map to the sheet: twice a factor, then twice what is added.
   const sheets = frames.map(({ u, v, size, lean }) => lean !== frames[0].lean ? new Vector4(-1 / size, 1 / size, 1 + u / size, -v / size) : new Vector4(1 / size, 1 / size, -u / size, -v / size));
   const height = RELIEF_SPAN * surfaces[0].unit, span = spanOf(surfaces[0], frames[0]);
@@ -613,7 +622,7 @@ export function* installHandRelief(figure) {
   const nails = figure.lod[0].find(mesh => mesh.name === 'LOD0_nails');
   if (nails) occlusion.occlude(nails.material);
   material.userData.hands = {
-    height,
+    height, paint,
     get bend() {
       read();
       return bend;

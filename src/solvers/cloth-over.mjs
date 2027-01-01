@@ -6,10 +6,10 @@ import { Quaternion, Vector3 } from 'three';
 import { drapes, motionStates } from '../shared/cloth.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { lapReach } from '../shared/lap-hands.mjs';
-import { finish } from '../shared/pose-grid.mjs';
+import { finish, poseInSteps, within } from '../shared/pose-grid.mjs';
 import { backOf, bearingOf, solidsIn } from '../shared/solids.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
-import { createFloorCloth, laying } from './floor-cloth.mjs';
+import { lasting, laying, makingFloorCloth } from './floor-cloth.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
 import { DEG, clamp, finite, positive } from './vectors.mjs';
@@ -54,24 +54,33 @@ function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
   // While the nets fall only the legs count, which takes a third of the time.
   const bare = { ...worn, legs: true, lay: worn.level, sleeves() {} };
   let plan = planSitToStand({ ...given, position: { y: floorY } }), falls = true, to = null, stood = null;
+  // While they fall every moment starts from the same stand, which has to be found once.
+  function* stand() {
+    yield* poseInSteps(human, { surfaceY: floorY });
+    stood = jointsOf(human).joints;
+  }
   function down(t) {
-    // Every moment starts from the same stand, which only has to be found once.
-    if (falls && stood) stood.forEach(([place, turn], i) => { const { position, quaternion } = i ? skeleton.bones[i - 1] : human.root; position.copy(place); quaternion.copy(turn); });
+    if (falls) stood.forEach(([place, turn], i) => { const { position, quaternion } = i ? skeleton.bones[i - 1] : human.root; position.copy(place); quaternion.copy(turn); });
     else human.setPose({ surfaceY: floorY });
-    stood ??= jointsOf(human).joints;
+    sit(t);
+  }
+  function sit(t) {
     const over = drapes.get(skeleton);
     if (falls) drapes.set(skeleton, bare);
     try { evaluateSitToStandPose(skeleton, falls ? { ...plan } : plan, t); } finally { drapes.set(skeleton, over); }
     human.root.updateMatrixWorld(true);
   }
+  yield* stand();
+  yield;
   down(plan.duration);
   yield;
   if (pose) {
     const at = hipsOf(human);
-    human.setPose(pose);
-    stood = null;
+    yield* poseInSteps(human, pose);
     const off = hipsOf(human).sub(at);
     to = jointsOf(human);
+    yield;
+    yield* stand();
     yield;
     plan = planSitToStand({ ...given, position: { x: off.x, y: floorY, z: off.z } });
     down(plan.duration);
@@ -84,10 +93,16 @@ function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
     // Hands are on the clothes from now on. `ready` sorts in short steps what they feel
     // for, as it is when somebody sits.
     * fallen(dressed, ready) {
-      if (to && ready) { down(sat); yield* ready(); }
+      if (to && ready) { down(sat); yield; yield* ready(); }
       falls = false;
       if (!to) return;
-      yield* laying(() => dressed(() => down(sat)));
+      yield;
+      yield* laying(() => within(dressed, function* () {
+        yield* poseInSteps(human, { surfaceY: floorY });
+        yield;
+        yield* evaluateSitToStandPose.inSteps(skeleton, plan, sat);
+        human.root.updateMatrixWorld(true);
+      }()));
       from = jointsOf(human);
     },
     pose(t) {
@@ -116,6 +131,8 @@ function* making(human, options = {}) {
   }
   const state = motionStates.get(human), { layers } = state, worn = drapes.get(skeleton), up = motion?.ends === 'standing';
   let way;
+  // Cloth that is still on from another time would take `netted` with it when it goes.
+  state.floor?.undo();
   layers.netted = true;
   try {
     if (motion) {
@@ -125,7 +142,7 @@ function* making(human, options = {}) {
     const { x = way.hips.x + ahead * Math.sin(yaw * DEG), z = way.hips.z + ahead * Math.cos(yaw * DEG) } = spot;
     const { duration } = way, box = boxed ? { x, z, wide, deep, top: floorY + height, ...thick < height && { thick: Math.max(thick, THIN) }, yaw: yaw * DEG } : null;
     const all = back ? [...solids, backOf({ x, z, yaw, floorY, height, wide, deep, back })] : solids, { list, parts, rides, at: placed } = solidsIn(all, where, way.arrived);
-    const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, rides, quick: rides >= 0, at: placed && (t => placed(up ? t : duration - t)) });
+    const cloth = yield* makingFloorCloth(human, floorY, { seat: box, list, parts, rides, quick: rides >= 0, at: placed && (t => placed(up ? t : duration - t)) });
     yield;
     // Nothing else folds what the nets carry. A short coat or top right over a skirt is
     // laid on the lap as ever, and then on the net.
@@ -147,7 +164,7 @@ function* making(human, options = {}) {
     function sample(seconds) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
       const t = clamp(finite(seconds, 'seconds'), 0, duration);
-      cloth.undo();
+      state.floor?.undo();
       // Until the next pose, which takes the nets off. Without nets the clothes fold as ever.
       layers.netted = netted;
       try {
@@ -169,24 +186,11 @@ function* making(human, options = {}) {
   } finally { layers.netted = false; }
 }
 
-// The same for as long as there is a figure.
-function* lasting(human, options) {
-  const work = making(human, options);
-  try {
-    for (;;) {
-      if (human?.disposed) throw new Error('This figure was disposed');
-      const step = work.next();
-      if (step.done) return step.value;
-      yield step.value;
-    }
-  } finally { work.return(); }
-}
-
 export { chairSolids } from '../shared/solids.mjs';
 
 // The cloth of a figure that sits, for a seated `pose` or a whole `motion`. It takes some
 // seconds.
-export const createClothOver = (human, options) => finish(lasting(human, options));
+export const createClothOver = (human, options) => finish(lasting(human, making(human, options)));
 
 // The same with the cloth in a worker, so that a page keeps drawing.
-export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, options), { signal, budget, wait });
+export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, making(human, options)), { signal, budget, wait });

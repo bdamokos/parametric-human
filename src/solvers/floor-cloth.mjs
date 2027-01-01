@@ -7,11 +7,11 @@ import { BufferGeometry, Matrix3, Matrix4, SkinnedMesh, Vector3 } from 'three';
 import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.mjs';
 import { ease, evenly, fall, netCrew, solidsOf } from '../shared/cloth-net.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
-import { together, unsolved } from '../shared/pose-grid.mjs';
+import { asking, made, together } from '../shared/pose-grid.mjs';
 import { clothedBody, sortedAhead } from '../shared/seat-contact.mjs';
-import { createFloorCoats, createShortTails } from './floor-coat.mjs';
+import { createShortTails, makingFloorCoats } from './floor-coat.mjs';
 import { limbs } from './floor-rods.mjs';
-import { createFloorSkirt } from './floor-skirt.mjs';
+import { makingFloorSkirt } from './floor-skirt.mjs';
 
 // The height within which cloth lies on the floor, in metres, and how often the
 // nets are looked at, in a second. The seconds in which they come back to their cut.
@@ -20,6 +20,9 @@ const THICK = .006, RATE = 20, BACK = .4;
 const STEP = 1 / 120;
 // How far from a leg a hand still lies on it, in metres, and how far it goes up at most to do so.
 const ON = [.2, .26], RISE = .05, ASIDE = .12;
+// In which seconds before the end cloth comes clear of the edges of a seat. On the way it
+// would jump there.
+const SITS = [.1, .5];
 // How high a hand is that lies on the floor.
 const LOW = [.08, .12], DOWN = new Vector3(0, -1, 0);
 const p = new Vector3(), blend = new Matrix4(), joint = new Matrix4(), turn = new Matrix3();
@@ -36,23 +39,41 @@ function skinOf(mesh, id) {
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
 }
 
+// Work in short steps on a figure, for as long as there is one.
+export function* lasting(human, work) {
+  try {
+    for (;;) {
+      if (human?.disposed) throw new Error('This figure was disposed');
+      const step = work.next();
+      if (step.done) return step.value;
+      yield step.value;
+    }
+  } finally { work.return(); }
+}
+
 // Do something that lays the clothes, with the folds that it needs for the first time made
-// in short steps before.
+// in short steps before. `run` may take short steps itself.
 export function* laying(run) {
-  for (let works; (works = unsolved(run)).length;) yield* together(works);
-  return run();
+  const again = function* () { return yield* made(run()); };
+  for (let works; (works = yield* asking(again())).length;) yield* together(works);
+  return yield* again();
 }
 
 // `seat` is what the cloth rests on as well: { seat, list, parts } for solidsOf, and `at`,
-// where its parts are at a moment. On the way of a `quick` one legs swing.
-export function createFloorCloth(human, floorY, seat = null) {
+// where its parts are at a moment. On the way of a `quick` one legs swing. In short steps.
+export function* makingFloorCloth(human, floorY, seat = null) {
   const { skeleton } = human, state = motionStates.get(human), worn = wornLevels.get(skeleton), panels = worn ? motionPanels(human).filter(({ mesh }) => mesh.isSkinnedMesh) : [], bone = name => skeleton.getBoneByName(name);
   const skirted = panels.some(({ kind }) => kind === 'skirt'), dressed = skirted || panels.some(({ kind }) => kind === 'tails');
   // What nets lie on: the skin and the shoes, and trousers. Between two moments and
   // under the hands they have to lie on what is drawn.
-  const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && solidsOf(seat), body = dressed ? limbs(human, flesh, false, box) : null, drawn = dressed ? limbs(human, flesh, true, box) : null;
+  const flesh = skirted ? /^(Human_skin|Garment_feet)$/ : /^(Human_skin|Garment_bottom|Garment_feet)$/, box = seat && solidsOf(seat), body = dressed ? yield* limbs(human, flesh, false, box) : null;
+  yield;
+  const drawn = dressed ? yield* limbs(human, flesh, true, box) : null;
+  yield;
   if (box) box.quick = Boolean(seat.quick);
-  const skirt = skirted ? createFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...createFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [], short = dressed && !(seat && !nets.length) ? worn.quietly(() => createShortTails(human, drawn, skinOf, seat && skirt)) : null;
+  const skirt = skirted ? yield* makingFloorSkirt(human, body, floorY, panels.some(({ kind, data }) => kind === 'tails' && !data.open)) : null, nets = dressed ? [...skirt ? [skirt] : [], ...yield* makingFloorCoats(human, body, floorY, skirt ? [skirt] : [])] : [];
+  yield;
+  const short = dressed && !(seat && !nets.length) ? worn.quietly(() => createShortTails(human, drawn, skinOf, seat && skirt)) : null;
   const netted = new Set(nets.flatMap(({ meshes }) => [...meshes]));
   let kept = [], shots = [], long = 0;
   function undo() {
@@ -94,9 +115,10 @@ export function createFloorCloth(human, floorY, seat = null) {
     const sent = { body: { ...body.data(), seat: seat && { ...seat, at: undefined } }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track };
     const laid = yield* netCrew.ask(sent, function* (give) {
       for (const piece of going) {
+        yield;
+        if (!piece) continue;
         whole.poses.push(...piece.poses); whole.ways.push(...piece.ways);
         give(piece);
-        yield;
       }
     }, seat?.quick ? null : beside);
     shots = laid ?? (yield* fall(body.core, nets, whole));
@@ -134,7 +156,7 @@ export function createFloorCloth(human, floorY, seat = null) {
   const joints = seat ? ['l', 'r'].flatMap(s => [...[.4, .7].map(u => ['lowerarm_', 'hand_', u]), ['hand_', 'middle_01_', 0], ['hand_', 'middle_01_', .5], ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(f => [[f + '_01_', f + '_02_', 0], [f + '_02_', f + '_03_', 0], [f + '_02_', f + '_03_', 1], [f + '_02_', f + '_03_', 1.8]])].map(([a, b, u]) => [bone(a + s), bone(b + s), u])).filter(([a, b]) => a && b) : [];
   const palmsNow = () => seat && Float32Array.from(joints.flatMap(([a, b, u]) => l.setFromMatrixPosition(a.matrixWorld).lerp(r.setFromMatrixPosition(b.matrixWorld), u).toArray()));
   // The poses of the way, as plain numbers: how it starts, and `going` on from there piece
-  // by piece.
+  // by piece, with nothing in between where there is more to do for the next one.
   function* tracking(pose, duration, down, rest) {
     const count = Math.ceil(duration * RATE), step = duration / count, times = new Map();
     let fresh = [], last = -1;
@@ -148,8 +170,10 @@ export function createFloorCloth(human, floorY, seat = null) {
     function* go(t, seconds, shot = -1) {
       if (!times.has(t)) {
         pose(t);
+        yield null;
         human.root.updateMatrixWorld(true);
-        body.measure();
+        for (const _ of body.measuring()) yield null;
+        yield null;
         const straight = upright();
         times.set(t, times.size);
         fresh.push({ ...read(straight, t), nets: nets.map(net => net.hold(straight)) });
@@ -165,7 +189,10 @@ export function createFloorCloth(human, floorY, seat = null) {
     yield;
     body.begin();
     yield;
-    const start = { pose: read(0, duration), nets: nets.map(net => net.stand()) };
+    const start = { pose: read(0, duration), nets: [] };
+    yield;
+    for (const net of nets) start.nets.push(yield* net.stand());
+    yield;
     function* going() {
       if (down) for (let n = 0; n < .5 * RATE; n++) yield* go(duration, 1 / RATE);
       else {
@@ -271,8 +298,9 @@ export function createFloorCloth(human, floorY, seat = null) {
     },
   } : undefined;
 
-  const skin = human.lod[0].find(mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin'), palms = nets.length && skin?.geometry.index ? ['l', 'r'].map(s => {
-    const own = RegExp(`^(hand|thumb|index|middle|ring|pinky)_.*${s}$`), { index, attributes: { skinIndex } } = skin.geometry, all = [...new Set(index.array)].filter(i => own.test(skeleton.bones[skinIndex.getX(i)].name));
+  yield;
+  const skin = human.lod[0].find(mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin'), shown = nets.length && skin?.geometry.index ? [...new Set(skin.geometry.index.array)] : null, palms = shown ? ['l', 'r'].map(s => {
+    const own = RegExp(`^(hand|thumb|index|middle|ring|pinky)_.*${s}$`), { skinIndex } = skin.geometry.attributes, all = shown.filter(i => own.test(skeleton.bones[skinIndex.getX(i)].name));
     return all.filter((_, n) => !(n % Math.max(1, Math.floor(all.length / 260))));
   }) : [];
   // How thick a net is on the middle of a thigh. On a lap the ones over it stay so far off the leg.
@@ -319,7 +347,8 @@ export function createFloorCloth(human, floorY, seat = null) {
         }
         press();
         for (const net of nets) { net.posed.fit(net.nodes, 4); net.clear(drawn, level, true); }
-        nets.forEach((net, k) => net.wear(level, a[k], b[k], moment[2]));
+        const sat = seat ? 1 - ease(at * long, ...SITS) : 0;
+        nets.forEach((net, k) => net.wear(level, a[k], b[k], moment[2], sat));
       }
       short?.lay(level, (mesh, ids, move) => {
         const { position } = mesh.geometry.attributes, from = [];

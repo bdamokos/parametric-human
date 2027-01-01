@@ -160,7 +160,10 @@ test('speech owns the mouth while it talks and leaves the rest to the mood', () 
     const { mood, own } = at(2 + (start + end) / 2), spoken = sampleViseme(plan, (start + end) / 2).morphs;
     assert.ok(Math.abs(own.jaw_open - spoken.jaw_open) < 1e-9, symbol + ' ' + own.jaw_open + ' for ' + spoken.jaw_open);
     if (contactOf(symbol)) assert.ok(own.expr_lip_seal > .9);
-    for (const name in mood) if (/brow|blink|lid|nose/.test(name)) assert.equal(own[name], mood[name]);
+    for (const name in mood) if (/brow|blink|lid(?!_tighten)|nose/.test(name)) assert.equal(own[name], mood[name]);
+    // The laugh that words take from the mouth stays in the lower lids: never wider, and narrower by no more than a third of it.
+    const taken = ['expr_smile_duchenne', 'expr_laugh'].reduce((sum, name) => sum + (mood[name] ?? 0) - (own[name] ?? 0), 0), squeeze = own.expr_lid_tighten - mood.expr_lid_tighten;
+    assert.ok(squeeze >= 0 && squeeze <= taken / 3, symbol + ' tightens the lids by ' + squeeze.toFixed(3) + ' for ' + taken.toFixed(3));
   }
   assert.deepEqual(at(4.2).own, { ...at(4.2).own, ...at(4.2).mood });
   release(5);
