@@ -37,7 +37,7 @@ const habit = await prepareHabit(human, { habit: 'glasses_away' }, { budget: 8, 
 
 The rest of the page goes on. The figure itself takes up one pose after the other meanwhile, so keep it out of sight and pose it again only when the plan is there. At one turn a frame, the plan takes about twice as long as in one go. When `signal` is aborted, the promise rejects with its reason and the figure stands as before.
 
-`glasses_away` and `glasses_out` are planned in steps of a few milliseconds. A few take longer the first time on a figure, up to half a second for the first hand in a pocket. The other habits still take most of their time in one step.
+All habits are planned in steps of a few milliseconds. The first plan on a figure has some longer ones, up to a second or two, where folds and pockets are solved once.
 
 Then sleeves and trunk still have folds to solve, and the first showing is late wherever one comes up. Have the folds of the plan [solved ahead](drape.md#solve-folds-before-they-are-needed):
 

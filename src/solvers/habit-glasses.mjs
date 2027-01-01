@@ -5,9 +5,9 @@
 import { Quaternion } from 'three';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { clamp, DEG, ease, vec } from './habit-body.mjs';
-import { finish } from '../shared/pose-grid.mjs';
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { carried, pinching, pointsOf, takingHold } from './habit-carry.mjs';
-import { planTake } from './habit-take.mjs';
+import { planningTake } from './habit-take.mjs';
 
 // The glasses move this much further once their ends are past the face, in metres.
 const BEYOND = .03, FLEX = .009;
@@ -24,7 +24,6 @@ export function* findingGlasses(human, touch) {
 }
 
 // Thumb and index finger on the temple behind its hinge, on the side of the hand.
-export const templeHold = (...given) => finish(holdingTemple(...given));
 export function* holdingTemple(human, side, worn, parts) {
   const s = side === 'l' ? 1 : -1, front = Math.max(...worn.map(p => p.z)), wide = Math.max(...worn.map(p => s * p.x));
   const at = front - .034, slice = worn.filter(p => Math.abs(p.z - at) < .009 && s * p.x > .8 * wide), range = key => [Math.min, Math.max].map(f => f(...slice.map(p => p[key])));
@@ -39,7 +38,6 @@ export function* holdingTemple(human, side, worn, parts) {
 // Where the glasses are after a share of the way: forward by `z`, up by `y`, and
 // turned about their bridge so that the ends rise by an angle.
 // First the ends rise behind the ears, then all goes forward.
-export const wayOff = (...given) => finish(findingWayOff(...given));
 export function* findingWayOff(worn, parts, bridge) {
   const skin = parts.filter(part => part.kind === 'skin'), front = bridge.z, back = Math.min(...worn.map(p => p.z)), ends = few(worn.filter(p => p.z < front - .02), 260);
   const spread = p => Math.sign(p.x) * clamp((front - .02 - p.z) / (front - .02 - back)) ** 2;
@@ -87,17 +85,19 @@ export function* findingWayOff(worn, parts, bridge) {
   return { moved, stations, spread, opened, along, pace };
 }
 
-export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, leave = .8 }) {
+// In short steps, which leave the figure in any pose.
+export function* planningGlasses(scene, { off, hand, start, reach = .8, hold = true, leave = .8 }) {
   const { human, touch, under } = scene, side = hand[0], s = side === 'l' ? 1 : -1;
-  human.setPose(under(start));
-  const thing = carried(human, finish(findingGlasses(human, touch))), shown = thing.meshes.filter(mesh => human.lod[0].includes(mesh));
+  yield* poseInSteps(human, under(start));
+  yield;
+  const thing = carried(human, yield* findingGlasses(human, touch)), shown = thing.meshes.filter(mesh => human.lod[0].includes(mesh));
   thing.wear();
   const nod = { pitch: 5, tilt: 3, lean: 1, eyes: 0 };
   const posed = under(start + (off ? reach : 0));
-  human.setPose({ ...posed, joints: { ...posed.joints, head: { ...posed.joints?.head, pitch: (posed.joints?.head?.pitch ?? 0) + nod.pitch } } });
+  yield* poseInSteps(human, { ...posed, joints: { ...posed.joints, head: { ...posed.joints?.head, pitch: (posed.joints?.head?.pitch ?? 0) + nod.pitch } } });
 
-  const worn = pointsOf(human, shown, 'head'), { parts } = touch.resolve(touch.anchor('temple', side), side), { point, taken } = templeHold(human, side, worn, parts);
-  const { moved, stations, spread, opened, along, pace } = wayOff(worn, parts, vec(0, point.y, Math.max(...worn.map(p => p.z))));
+  const worn = pointsOf(human, shown, 'head'), { parts } = yield* touch.resolving(touch.anchor('temple', side), side), { point, taken } = yield* holdingTemple(human, side, worn, parts);
+  const { moved, stations, spread, opened, along, pace } = yield* findingWayOff(worn, parts, vec(0, point.y, Math.max(...worn.map(p => p.z))));
 
   // The lids half close as the frame goes past the eyes.
   const flex = shown.map(mesh => {
@@ -111,6 +111,6 @@ export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, 
     if (open > 0) out.hands = { ...entry.hands, temples: { frame: 'head', weight: 1, dent: [{ parts: flex, share: open }] } };
     return out;
   };
-  const plan = planTake(scene, { off, hand, start, reach, hold, leave, slide: SLIDE, carry: .75, beyond: BEYOND / pace, taken, path: moved, thing, shown, nod, way: [s * .8, -.1, .6], soft });
+  const plan = yield* planningTake(scene, { off, hand, start, reach, hold, leave, slide: SLIDE, carry: .75, beyond: BEYOND / pace, taken, path: moved, thing, shown, nod, way: [s * .8, -.1, .6], soft });
   return { ...plan, marks: { ...plan.marks, stations } };
 }

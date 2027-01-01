@@ -11,8 +11,8 @@ import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surfa
 import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { meetHand } from './touch-nod.mjs';
-import { behind, clearanceOf, contactPatch, meet, meeting, pierced, settle, sink, turnTo } from './touch-settle.mjs';
-import { createDents, dentOf, heldBy } from './touch-dent.mjs';
+import { behind, clearanceOf, contactPatch, meeting, pierced, settling, sink, turnTo } from './touch-settle.mjs';
+import { createDents, denting, heldBy } from './touch-dent.mjs';
 import { GRIPS } from './touch-grips.mjs';
 import { evenly, LINGER, spread, STEPS, timing } from './touch-timing.mjs';
 
@@ -402,7 +402,8 @@ export function createTouch(figure) {
 
   // One contact with what is worn. `start` is a solved contact close by.
   // It stays close to `home`, by default the comfortable pose at the place.
-  function contact(side, at, grip, { start, home, over, bars = [], room } = {}) {
+  const contact = (...given) => finished(contacting(...given));
+  function* contacting(side, at, grip, { start, home, over, bars = [], room } = {}) {
     const skin = skins[side], shape = shapeOf(side, grip), first = start?.first ?? { ...comfortable(side, grip, at, shape, over, bars, room), at };
     // The elbow stays where it is in the comfortable pose, as seen from the chest.
     first.elbow ??= first.arm.elbow.clone().applyMatrix4(reader.space('spine_03')).toArray();
@@ -428,12 +429,14 @@ export function createTouch(figure) {
     if (!way) {
       const turn = upright(at.bone), ahead = v(0, 0, 1).applyQuaternion(turn), ways = grip.way ? [v((side === 'l' ? 1 : -1) * grip.way[0], grip.way[1], grip.way[2]).normalize().applyQuaternion(turn)] : [at.normal, at.normal.clone().add(ahead).normalize(), at.normal.clone().addScaledVector(ahead, 3).normalize()];
       for (const [i, tried] of ways.entries()) for (let height = .02; height < .08 && least > .001; height += .01) {
+        yield;
         at.parts.out = tried;
         const depth = free(height, tried);
         if (depth < least - .001 * i) { least = depth; top = height; way = tried; }
       }
       first.way = way;
     } else for (let height = top; height < .08 && least > .001; height += .01) {
+      yield;
       at.parts.out = way;
       const depth = free(height, way);
       if (depth < least - 1e-4) { least = depth; top = height; }
@@ -442,7 +445,7 @@ export function createTouch(figure) {
     let state = { values, ...above(top, way) };
     for (const height of [...top > .03 ? [.6 * top] : [], ...start && top < .01 ? [] : [.01], 0]) {
       const goals = [{ patch: grip.patch, point: at.point.clone().addScaledVector(way, height), normal: at.normal, gap: at.lift - press, slide: grip.slide ?? .5, face: grip.face ?? (grip.palm ? 0 : .3) }];
-      state = settle(skin, at.parts, state, { ...wish, p: wish.p.clone().addScaledVector(way, height) }, at.kind === 'air' ? [] : goals,
+      state = yield* settling(skin, at.parts, state, { ...wish, p: wish.p.clone().addScaledVector(way, height) }, at.kind === 'air' ? [] : goals,
         { lie: height ? [] : grip.lie ?? [], allow, loose: grip.loose ?? 1, steps: height ? 5 : 16, ...(grip.palm && { wrist: { shift: .012, turn: Math.max(1.5, .5 * (grip.turn ?? 8)) } }) });
     }
     // Where the wrist cannot follow, settle again around what it can do.
@@ -455,18 +458,18 @@ export function createTouch(figure) {
       if (short.length() > 5e-4) within.push({ least: got.p.dot(short.normalize()), normal: short });
       const turn = turnTo(got.q, state.q, v());
       if (turn.length() > .004) within.push({ axis: turn.normalize(), q: got.q });
-      state = settle(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
+      state = yield* settling(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
         { lie: grip.lie ?? [], within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
-    return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
+    return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : yield* denting(figure.lod[0], skin, at.parts, state, most) };
   }
 
   // A solved hand as a contact of its own. Skin, cloth and hair make room for it.
-  function given(side, { bone, hand: { p, q, values, elbow, fixed, way, hair, alone } }, grip) {
+  function* given(side, { bone, hand: { p, q, values, elbow, fixed, way, hair, alone } }, grip) {
     const skin = skins[side], parts = alone ? [] : reader.around(bone, p, .24, own[side]), state = { p, q, values };
     parts.out = way;
     poseSkin(skin, values);
-    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, alone, lift: 0, follow: null }, first: { elbow, fixed }, way, grip, dent: dentOf(figure.lod[0], skin, hair ? parts : Object.assign(parts.filter(({ kind }) => kind !== 'hair'), { out: way }), state, () => .004) };
+    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, alone, lift: 0, follow: null }, first: { elbow, fixed }, way, grip, dent: yield* denting(figure.lod[0], skin, hair ? parts : Object.assign(parts.filter(({ kind }) => kind !== 'hair'), { out: way }), state, () => .004) };
   }
 
   // The nearest the arm gets to a hand pose, when that is not the pose itself.
@@ -645,14 +648,14 @@ export function createTouch(figure) {
 
   // How far the hand on show is deeper than it may be, against the clothes as
   // they lie with the arm raised.
-  function excess(side, grip, { at: { kind }, way, values }, place) {
+  function* excess(side, grip, { at: { kind }, way, values }, place) {
     if (kind === 'air') return 0;
-    const at = place(), skin = skins[side], most = mostOf(at, grip), p = v(), q = new Quaternion();
+    const at = yield* place(), skin = skins[side], most = mostOf(at, grip), p = v(), q = new Quaternion();
     at.parts.out = way;
     reader.space(at.bone).multiply(bones['hand_' + side].matrixWorld).decompose(p, q, v());
     poseSkin(skin, values);
     let deepest = 0;
-    meet(skin, at.parts, { p, q }, 0, (part, gap) => { deepest = Math.max(deepest, -gap - most(part)); });
+    yield* meeting(skin, at.parts, { p, q }, 0, (part, gap) => { deepest = Math.max(deepest, -gap - most(part)); });
     return deepest;
   }
 
@@ -660,16 +663,18 @@ export function createTouch(figure) {
   // move with the arm. Three rounds settle it.
   function* solving({ side, grip, target, offset, nod }, under, { rounds = 3, over = false, before = null, from = null, whole = true } = {}) {
     const name = 'hand_' + side, pose = meetHand(under, nod, side);
-    const place = () => { const at = resolve(target, side, grip); return offset ? along(at, offset, basis(at, side)) : at; };
+    const place = function* () { const at = yield* resolving(target, side, grip); return offset ? along(at, offset, basis(at, side)) : at; };
+    // Without a break where the figure may be posed anew in between.
+    const steps = whole ? function* (work) { return finished(work); } : work => work;
     const alone = target.hand?.alone, stand = standBy(alone, whole);
     if (alone) rounds = 1;
     let solved = from, bars = alone ? [] : null, sunk = 0, room = before?.spec.room ?? 0, entry = before ? { ...pose, hands: { ...pose.hands, [name]: before.spec } } : pose;
     // A collar can go on moving with the arm. Look again until the hand fits.
-    for (let round = 0; round < rounds || (sunk = excess(side, grip, solved, place)) > .002 && round < rounds + 3; round++) {
+    for (let round = 0; round < rounds || (sunk = yield* steps(excess(side, grip, solved, place))) > .002 && round < rounds + 3; round++) {
       yield;
       yield* stand(entry);
       bars ??= trunk();
-      solved = target.hand ? given(side, target, grip) : contact(side, clear(place(), grip.room ?? .008), grip, { start: solved, over, bars, room });
+      solved = target.hand ? yield* steps(given(side, target, grip)) : yield* steps(contacting(side, clear(yield* steps(place()), grip.room ?? .008), grip, { start: solved, over, bars, room }));
       entry = { ...pose, hands: { ...pose.hands, [name]: { ...data(solved), trunk: bars, ...(over && { over, room }) } } };
       if (round >= rounds - 1) yield* stand(entry);
     }
@@ -682,7 +687,7 @@ export function createTouch(figure) {
         yield* standBy(false, whole)(entry);
       }
       const { skin, at, parts } = underSleeve(side, target.bone);
-      solved.dent = entry.hands[name].dent = [...solved.dent, ...dentOf(figure.lod[0], skin, parts, at, () => .006)];
+      solved.dent = entry.hands[name].dent = [...solved.dent, ...yield* steps(denting(figure.lod[0], skin, parts, at, () => .006))];
     }
     // The arm to cross, as seen from the chest.
     if (over) entry.hands[name].bars = crossing(side, over, room).map(({ a, end, radius }) => [...[a, end].flatMap(p => p.applyMatrix4(reader.space('spine_03')).toArray()), radius / figure.root.scale.x]);
@@ -804,9 +809,9 @@ export function createTouch(figure) {
         const frame = basis(middle.at, side);
         let from = middle, spot = [0, 0];
         // Where wrist or body stop the hand, the stroke stays that much shorter.
-        const go = offset => {
+        const go = function* (offset) {
           for (const to of [offset, offset.map((x, k) => (x + spot[k]) / 2)]) {
-            const next = contact(side, along(middle.at, to, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
+            const next = yield* contacting(side, along(middle.at, to, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
             if (next.p.distanceTo(next.home.p) > .025 || next.q.angleTo(next.home.q) > .35 || !reaches(next, middle.arm, .005)) continue;
             [from, spot] = [next, to];
             break;
@@ -820,11 +825,14 @@ export function createTouch(figure) {
           const by = v().addScaledVector(frame.across, x).addScaledVector(frame.up, y).addScaledVector(middle.at.normal, (middle.at.held ? .6 : taken.length && .3) * Math.hypot(x, y)), way = by.toArray();
           return { ...middle.spec, position: v(...middle.spec.position).add(by).toArray(), dent: [...middle.dent, ...by.length() ? taken.map(part => ({ ...part, by: way })) : []] };
         });
-        else spread([[0, 0], path[0]]).slice(1).forEach(go);
-        if (!taken) keys = spread(path, loop).map(offset => {
-          const { p, q, values, dent } = go(offset);
-          return { ...middle.spec, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), dent };
-        });
+        else {
+          for (const offset of spread([[0, 0], path[0]]).slice(1)) yield* go(offset);
+          keys = [];
+          for (const offset of spread(path, loop)) {
+            const { p, q, values, dent } = yield* go(offset);
+            keys.push({ ...middle.spec, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), dent });
+          }
+        }
         // Round again without a step.
         if (loop) keys[keys.length - 1] = keys[0];
       }

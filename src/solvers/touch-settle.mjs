@@ -247,7 +247,7 @@ export function turnTo(to, from, out) {
 // allow(vertex, part): how far a point of the hand may sink in, in metres.
 // brisk: look at the surface once per place of the hand, a third less work. The hand may come
 //   to rest a little differently.
-export function settle(skin, parts, state, wish, goals, { lie = [], within = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006, brisk = false } = {}) {
+export function* settling(skin, parts, state, wish, goals, { lie = [], within = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006, brisk = false } = {}) {
   const { model } = skin, { angles, hinges } = model, chains = chainsOf(skin), m = lead + angles.length;
   const values = Float64Array.from(state.values), at = { p: state.p.clone(), q: state.q.clone() };
   const A = new Float64Array(m * m), B = new Float64Array(m), row = new Float64Array(m), J = new Float64Array(3 * angles.length);
@@ -289,10 +289,10 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
   contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { held[pair(i, face)] = Math.max(held[pair(i, face)], -gap); }, { palm: false });
   // How far the hand is past what is allowed: into the surface, into itself. `met` is all of the
   // surface that is close and how far off, for the step that goes on from there if it is `brisk`.
-  const past = () => {
+  const past = function* () {
     let into = 0;
     const by = new Float64Array(64), met = [];
-    meet(skin, parts, at, brisk ? reach : 0, (part, gap, normal, _p, hand, _v, off) => {
+    yield* meeting(skin, parts, at, brisk ? reach : 0, (part, gap, normal, _p, hand, _v, off) => {
       if (brisk) met.push([part, gap, normal.clone(), hand, off]);
       if (!brisk || off < 0) into = Math.max(into, -gap - allow(hand[0][0], part));
     });
@@ -305,13 +305,13 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
   // Digits that press on each other do so little by little. Look for the point in
   // the step where two seem to run into each other. If they are deep at once,
   // they were touching before, seen only now, as at the web between them.
-  const seenLate = before => {
+  const seenLate = function* (before) {
     let low = 0, high = .125, late = null;
     for (let round = 0; round < 7; round++) {
       const share = round ? .5 * (low + high) : high;
       for (let i = 0; i < angles.length; i++) next[i] = values[i] + share * x[lead + i];
       poseSkin(skin, next);
-      const { by } = past();
+      const { by } = yield* past();
       if (by.some((deep, k) => deep > before.by[k] + .0002)) {
         high = share;
         late = by;
@@ -326,9 +326,10 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     });
     return any;
   };
-  let depth = past(), pull = 0;
+  let depth = yield* past(), pull = 0;
   const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, .0002);
   for (let step = 0; step < steps; step++) {
+    yield;
     A.fill(0);
     B.fill(0);
     // Stay close to the wished hand and wrist.
@@ -381,7 +382,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     }
     const near = [];
     // The surface that the hand is close to, here or where the step `from` here ends.
-    const looked = reach => { const list = []; meet(skin, parts, at, reach, (part, gap, normal, _p, hand) => list.push([part, gap, normal.clone(), hand])); return list; };
+    const looked = function* (reach) { const list = []; yield* meeting(skin, parts, at, reach, (part, gap, normal, _p, hand) => list.push([part, gap, normal.clone(), hand])); return list; };
     const gather = (met, from) => {
       for (const [part, gap, normal, hand] of met) {
         const line = along(normal, hand, new Float64Array(m));
@@ -390,7 +391,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
         near.push({ line, need: Math.min(-allow(hand[0][0], part) - gap, .004) + travelled });
       }
     };
-    gather(brisk ? depth.met : looked(reach));
+    gather(brisk ? depth.met : yield* looked(reach));
     for (const { normal, least, axis, q } of within) {
       const line = new Float64Array(m);
       if (axis) {
@@ -448,11 +449,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       if (l > 1e-12) at.q.premultiply(turn.setFromAxisAngle(a.set(x[3] / l, x[4] / l, x[5] / l), scale * l)).normalize();
       for (let i = 0; i < angles.length; i++) next[i] = values[i] + scale * x[lead + i];
       poseSkin(skin, next);
-      reached = past();
+      reached = yield* past();
       if (fine(reached, depth)) break;
       if (trial < 2) {
         // The rows belong to the pose before the step. Look again at its end.
-        const far = Float64Array.from(x), seen = brisk ? reached.met.filter(([,,,, off]) => off < .0005) : looked(.0005), fingers = touching(.0002);
+        const far = Float64Array.from(x), seen = brisk ? reached.met.filter(([,,,, off]) => off < .0005) : yield* looked(.0005), fingers = touching(.0002);
         at.p.copy(old.p);
         at.q.copy(old.q);
         poseSkin(skin, values);
@@ -463,7 +464,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     if (!fine(reached, depth)) {
       at.p.copy(old.p);
       at.q.copy(old.q);
-      if (!seenLate(depth)) break;
+      if (!(yield* seenLate(depth))) break;
       poseSkin(skin, values);
       continue;
     }

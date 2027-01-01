@@ -6,10 +6,9 @@ import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { at, DEG, facing, handIn, turnOf, vec } from './habit-body.mjs';
-import { finish } from '../shared/pose-grid.mjs';
 import { planningHandshape } from './handshapes.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { meet, meeting } from './touch-settle.mjs';
+import { meeting } from './touch-settle.mjs';
 
 // Where each mesh hangs while it is worn, and all that have left their place.
 const homes = new WeakMap(), away = new WeakMap();
@@ -74,8 +73,6 @@ function* pinched(skeleton, gap, angles) {
   return known.get(key).slice();
 }
 // Thumb and index finger with `gap` metres between their pads.
-export const pinchOf = (...given) => finish(pinching(...given));
-// The same in short steps.
 export function* pinching(human, side, gap, angles = LOOSE) {
   const name = side === 'l' ? 'left' : 'right';
   const values = yield* pinched(human.skeleton, gap, angles), skin = handSkin(human.skeleton, name);
@@ -105,13 +102,13 @@ export function reachFor(human, side, frame, p, q, cost = 0) {
 }
 
 // Move a posed hand out along `way` until it no longer sinks in.
-export function freeOf({ skin, values }, parts, { p, q }, way) {
+export function* freeing({ skin, values }, parts, { p, q }, way) {
   const spot = p.clone();
   let off = 0, deep = 0;
   poseSkin(skin, values);
   for (let i = 0; i < 8; i++) {
     deep = 0;
-    meet(skin, parts, { p: spot, q }, 0, (_part, gap) => { deep = Math.max(deep, -gap); });
+    yield* meeting(skin, parts, { p: spot, q }, 0, (_part, gap) => { deep = Math.max(deep, -gap); });
     if (deep < .0012) break;
     off += Math.max(.0015, deep);
     spot.copy(p).addScaledVector(way, off);
@@ -124,7 +121,6 @@ export function freeOf({ skin, values }, parts, { p, q }, way) {
 // from thumb to finger, `across`, the way the fingers point, `ahead`, both in the
 // figure's directions, and what it costs.
 const worse = {};
-export const takeHold = (...given) => finish(takingHold(...given));
 export function* takingHold(human, { side, frame, point, pinch, ways, parts }) {
   const { bones } = human, rest = facing(human, frame);
   const own = turnOf(bones[frame]).invert().multiply(rest), tries = [];
@@ -159,13 +155,14 @@ export const armOf = ({ skeleton }, side) => skeleton.bones.filter(({ name }) =>
 
 // A hand before the lower chest, the forearm a little up, turned so that what it
 // holds hangs clear of the clothes. `things` are points as seen from the hand.
-export function keepBefore(human, { side, things, digits, parts }) {
+export function* keepingBefore(human, { side, things, digits, parts }) {
   const { skeleton, bones } = human, s = side === 'l' ? 1 : -1, chest = facing(human, 'spine_03'), size = human.root.scale.x, shoulder = at(bones['upperarm_' + side]);
   const upper = bones['lowerarm_' + side].position.length() * size, fore = bones['hand_' + side].position.length() * size, saved = armOf(human, side).map(bone => bone.quaternion.clone()), into = bones.spine_03.matrixWorld.clone().invert();
   const way = (up, out) => vec(s * Math.cos(up * DEG) * Math.sin(out * DEG), Math.sin(up * DEG), Math.cos(up * DEG) * Math.cos(out * DEG)).applyQuaternion(chest);
   const elbow = shoulder.clone().addScaledVector(way(-68, 14), upper);
   let best = null;
   for (const rise of [8, 18]) for (const inward of [20, 32, 44]) for (const roll of [-20, 5, 30, 55, 80]) for (const flex of [-20, 0, 20]) {
+    yield;
     const along = way(rise, -inward), position = elbow.clone().addScaledVector(along, fore);
     // The palm faces the middle at a roll of 0 and the floor at 90.
     const palm = vec(0, 1, 0).applyQuaternion(chest).cross(along).normalize().multiplyScalar(-s).applyAxisAngle(along, s * roll * DEG);

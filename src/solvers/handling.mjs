@@ -7,7 +7,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf } from '../shared/hand-model.mjs';
 import { handSkin } from '../shared/hand-contact.mjs';
-import { finish, made } from '../shared/pose-grid.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { clamp, DEG, ease, facing, vec } from './habit-body.mjs';
 import { reachFor } from './habit-carry.mjs';
 
@@ -57,8 +57,7 @@ export function easiest(human, { side, frame, at, grip, turns }) {
 // Look for the best place of a thing around a first guess: six numbers, the
 // place in metres from a joint and the turns about x, y and z in degrees, both in
 // the figure's directions. `cost` also gets the least so far and may stop adding up beyond that.
-export const seek = (...given) => finish(seeking(...given));
-// The same in short steps, for which `cost` may be a generator too.
+// In short steps. `cost` may be a generator too.
 export function* seeking(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12, 12], rounds = 4 } = {}) {
   const joint = human.bones[frame], turn = joint.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, frame));
   const at = x => {
@@ -94,8 +93,7 @@ export function* seeking(human, frame, guess, cost, { steps = [.03, .03, .03, 12
 // `thing.show(matrix, t)` draws the thing.
 // `push(local)` tells how far the thing has to go to be clear of the body: `local` is
 // where it is, seen from each joint, and the answer is in the space of the chest.
-export const planHandling = (...given) => finish(planningHandling(...given));
-// The same in short steps.
+// In short steps, which leave the figure in any pose.
 export function* planningHandling({ human, touch, under }, { thing, legs, holds, push, body = (_t, entry) => entry, from, to }) {
   const { bones } = human, frames = [...new Set([...legs.map(leg => leg.frame), 'spine_03'])], main = legs[0].frame, plans = [];
   const stands = t => body(t, under(t)), count = Math.ceil((to - from) / STEP) + 1, samples = [], moment = i => from + i * STEP;
@@ -139,8 +137,11 @@ export function* planningHandling({ human, touch, under }, { thing, legs, holds,
   if (push) {
     const off = samples.map(() => vec()), moved = ({ chest, local }, by) => Object.fromEntries(frames.map(name => { const own = parts(chest[name]), back = by.clone().applyQuaternion(own.q.invert()); return [name, new Matrix4().makeTranslation(back.x, back.y, back.z).multiply(local[name])]; }));
     for (let pass = 0; pass < 14; pass++) {
-      yield;
-      samples.forEach((sample, i) => { const by = push(moved(sample, off[i])); if (by) off[i].add(by.multiplyScalar(Math.min(1, 8 * i / count, 8 * (count - 1 - i) / count))); });
+      for (const [i, sample] of samples.entries()) {
+        if (!(i % 8)) yield;
+        const by = push(moved(sample, off[i]));
+        if (by) off[i].add(by.multiplyScalar(Math.min(1, 8 * i / count, 8 * (count - 1 - i) / count)));
+      }
       for (let k = 0; k < 2; k++) off.map((o, i) => i && i < count - 1 ? o.clone().multiplyScalar(2).add(off[i - 1]).add(off[i + 1]).multiplyScalar(.25) : vec()).forEach((o, i) => off[i].copy(o));
     }
     samples.forEach((sample, i) => { sample.off = off[i]; sample.local = moved(sample, off[i]); });

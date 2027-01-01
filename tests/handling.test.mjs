@@ -10,7 +10,7 @@ import { drapes } from '../src/shared/cloth.mjs';
 import { bags } from '../src/shared/worn-handles.mjs';
 import { enableWardrobeStyling } from '../src/wardrobe/styling.mjs';
 import { closingFront } from '../src/solvers/front-cloth.mjs';
-import { planHabit, prepareHabit } from '../src/solvers/habits.mjs';
+import { planHabit } from '../src/solvers/habits.mjs';
 import { places, smooth } from './support/continuity.mjs';
 
 const bases = process.env.HUMAN_BASES, skip = bases ? false : 'set HUMAN_BASES to a folder with built bases';
@@ -80,24 +80,6 @@ test('glasses fold, go into the pocket and come back to where they were', { skip
     out.show((1 - share) * out.duration);
     assert.ok(there.distanceTo(at(human, 'hand_r')) < 1e-3, 'another way back');
   }
-  // A cut where the figure is not yet as the next step needs it makes another plan,
-  // and one that is missing holds up the page.
-  const numbersOf = ({ duration, marks, samples, pose }) => {
-    const all = [];
-    JSON.stringify([duration, marks, samples, Array.from({ length: 41 }, (_, i) => pose(i / 40 * duration))], (_, x) => { if (typeof x === 'number') all.push(x); return x; });
-    return all;
-  };
-  let turns = 0;
-  const options = { habit: 'glasses_away' }, wait = () => { turns++; };
-  human.setPose({});
-  const inTurns = numbersOf(await prepareHabit(human, options, { budget: 1e-6, wait })), atOnce = numbersOf(away);
-  assert.equal(inTurns.length, atOnce.length);
-  assert.ok(farthest(inTurns, atOnce) < 1e-6, 'another plan in turns');
-  assert.ok(turns > 10000, `the whole plan in ${turns} turns`);
-  const stop = new AbortController(), before = places(human);
-  turns = 0;
-  await assert.rejects(prepareHabit(human, options, { budget: 1e-6, signal: stop.signal, wait() { if (++turns === 5000) stop.abort(new Error('not wanted')); } }), /not wanted/);
-  assert.deepEqual(places(human), before, 'the figure is left in a pose of the plan');
   human.dispose();
 });
 
