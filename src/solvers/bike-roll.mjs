@@ -54,7 +54,7 @@ export function planRoll({ ride, pace, pushes = 2 }) {
   if (!(ride.duration > joins)) throw RangeError(`A rolling start joins the ride at ${joins.toFixed(1)} s: plan a longer one`);
   const last = rideMoment(ride, joins), { position: end, quaternion } = groundAt(ride, joins), yaw = ride.read.turn(joins), into = quaternion.clone().invert();
   const local = q => { const own = into.clone().multiply(q); return k > 0 ? own : flip(own); }, clock = pace / Math.sqrt(L / .84);
-  const plan = { ride, rig, rest, side, way, k, L, last, joins, quaternion, yaw, end, rolls: true, into, local };
+  const plan = { ride, rig, rest, side, way, k, L, last, joins, quaternion, yaw, end, rolls: true, into, local, board: ROLL.board };
   // The outside pedal waits at the bottom. The cranks turn as soon as the other foot is on its pedal.
   const low = ROLL.low * degree - phaseOf(side, 0); let turn = (last.angle - low) % TAU; while (turn < 1) turn += TAU;
   // The faster the bicycle goes by, the shorter the foot can stay where it is.
@@ -83,7 +83,8 @@ export function planRoll({ ride, pace, pushes = 2 }) {
 // Getting off while the bicycle rolls is looked at backwards in time, as the way on: `s` is
 // the seconds left until both feet are on the road. The brakes take the speed away while the
 // leg comes over, one foot steps down ahead of the hips and takes the rest of it.
-const OFF = { walking: 1.05, stay: .62, over: 1.6, lands: -.13, heel: .25, hips: [.26, -.05], away: .4, calm: .9 };
+const OFF = { walking: 1.05, stay: .62, over: 1.6, lands: -.06, heel: .25, board: [.75, 1.35],
+  hips: [[.55, [.36, -.03]], [1.2, [.31, -.05]], [1.82, [.28, -.05]]], away: .4, calm: .88 };
 // The last second before the brakes at which the near pedal is on its way down, so that the
 // cranks run out with it at the bottom.
 function leavesAt({ read }, rest, low) {
@@ -95,7 +96,7 @@ export function planRollOff({ ride, pace }) {
   const { rig, L, bike } = ride, rest = ride.rest.at(-1), { side, k } = rest, way = other(side), low = ROLL.low * degree - phaseOf(side, 0);
   const { leaves, rate, far } = leavesAt(ride, rest, low), last = rideMoment(ride, leaves), { position: begin, quaternion } = groundAt(ride, leaves), yaw = ride.read.turn(leaves), into = quaternion.clone().invert();
   const local = q => { const own = into.clone().multiply(q); return k > 0 ? own : flip(own); }, clock = OFF.calm * pace / Math.sqrt(L / .84);
-  const plan = { ride, rig, rest, side, way, k, L, last, joins: leaves, leaves, quaternion, yaw, rolls: true, off: true, into, local };
+  const plan = { ride, rig, rest, side, way, k, L, last, joins: leaves, leaves, quaternion, yaw, rolls: true, off: true, into, local, board: OFF.board };
   const goal = last.speed / clock, walking = Math.min(OFF.walking, goal), stance = [[ROLL.first, ROLL.first + OFF.stay]], pushed = stance[0][1], land = pushed + OFF.over, runs = 2 * far / (rate / clock), length = land + Math.max(.9, runs);
   const speedAt = s => walking * ramp(s, ROLL.first - .1, pushed + .1) + (goal - walking) * ramp(s, pushed + .1, length);
   const n = Math.ceil(length * HZ) + 1, d = length / (n - 1), rolled = [0], cranks = Array.from({ length: n }, (_, i) => last.angle + far * (1 - clamp(1 - (length - i * d) / runs) ** 2));
@@ -118,7 +119,7 @@ function posed(plan) {
   Object.assign(plan, {
     lean: ends([[0, 0], [.55, 4], [begin, -7], ...late(OVER.lean), [length, 0]], BESIDE.lean, -k * last.lean / degree),
     steer: ends([[0, 0], [length, 0]], 0, -k * last.steer / degree),
-    hips: ends([[0, 0], ...ROLL.hips, ...late(plan.off ? [[0, OFF.hips], ...OVER.hips.slice(1)] : OVER.hips), [length, 0]], [BESIDE.aside, BESIDE.ahead + stand.center.z / L], seat),
+    hips: ends([[0, 0], ...(plan.off ? OFF.hips : ROLL.hips), ...late(plan.off ? OVER.hips.slice(1) : OVER.hips), [length, 0]], [BESIDE.aside, BESIDE.ahead + stand.center.z / L], seat),
     pelvis: turns([[0, 0], ...ROLL.pelvis, ...late(OVER.pelvis), [length, 0]], k > 0 ? stand.turn : flip(stand.turn), local(last.turn)),
     chest: turns([[0, 0], ...ROLL.chest, ...late(OVER.chest), [length, 0]], leaning(BESIDE.chest), local(last.chest)),
     head: turns([[0, 0], [.55, [4, 0, 18]], [begin, [0, 0, 10]], ...late(OVER.head), [length, 0]], leaning(BESIDE.head), local(last.head)),
@@ -166,7 +167,7 @@ function pushing({ ride, prints, moves, stance, yaw, L, k, quaternion, off }, t)
 function footAt(plan, frame, side) {
   const { ride, k, L, way, pushed, land, quaternion } = plan, { t, cycle, hips } = frame, hip = hips(side);
   if (side !== way) {
-    const [a, b] = ROLL.board, on = footOn(plan, frame, side), s = ramp(t, a, b);
+    const [a, b] = plan.board, on = footOn(plan, frame, side), s = ramp(t, a, b);
     if (s === 1) return on;
     // Up, and round the front of the other foot onto the pedal.
     const from = groundFoot(ride, plan.outside, 24 * Math.sin(Math.PI * clamp(1.2 * (t - a) / (b - a) + .1)) ** 2 * (t > a - .06 ? ramp(t, a - .06, a + .1) : 0)), arc = Math.sin(Math.PI * s) ** 2;
@@ -203,7 +204,7 @@ export function evaluateRoll(plan, seconds) {
     return { center: grip, turn: bar.clone().multiply(rotation(X, plan[near ? 'near' : 'far'](t))), pole: elbowPole(near, k, plan.elbow(t)).applyQuaternion(quaternion).lerp(end.pole.clone().sub(end.center), near ? fore : apart).add(grip), values: ride.brakes[s].at(0, 0).values };
   });
   // A pedal hangs level until a foot is on it.
-  const taken = { [side]: ramp(t, ROLL.board[1] - .2, ROLL.board[1]), [way]: ramp(t, land - .2, land) };
+  const taken = { [side]: ramp(t, plan.board[1] - .2, plan.board[1]), [way]: ramp(t, land - .2, land) };
   const pedalPitch = pair(s => taken[s] ? taken[s] * footOn(plan, frame, s).pitch : 0), pedals = pair(s => pedalOf(ride, s, angle));
   return poseOnBike(ride, { time, cycle, steer, angle, wheelAngle: last.wheelAngle + (plan.off ? plan.total - plan.rolled(t) : plan.rolled(t) - plan.total) / ride.bike.wheelRadius, lean: roll, speed: plan.speedAt(t), brake: 0, center, turn, chest: own(plan.chest(t)), head: own(plan.head(t)), pedals, pedalPitch, feet, fists, down: +feet[way].planted });
 }
