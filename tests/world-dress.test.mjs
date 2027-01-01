@@ -165,6 +165,17 @@ test('a sporran keeps its shape on a lap and lies on the kilt', on, async () => 
   human.dispose();
 });
 
+// Solvers that took them for trousers sat people down with the knees wide apart, or with
+// an ankle on the other knee, which opens what they wear.
+test('nobody sits in a way that opens a kilt, a sari, a kimono or an abaya', on, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  for (const id of ['kilt', 'sari', 'kimono', 'abaya']) {
+    const human = assembleHuman(base, { wardrobe: [id] });
+    assert.throws(() => planSitting(human, { seat: .45, legs: 'ankle_over_knee' }), /opens a skirt/, id);
+    human.dispose();
+  }
+});
+
 // The finer cloth round a thumb took the leather and the chain for cloth and cut holes in them.
 test('the straps and the chain stay whole with the thumbs in the waistband', on, async () => {
   const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { wardrobe: ['basic_top', 'kilt'] }), motion = createGarmentMotion(human);
