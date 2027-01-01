@@ -26,6 +26,7 @@ Skin, faces and bodies:
 - The long hair of somebody who [lies down](docs/hair-physics.md#lying-down) comes to rest on the pillow, the mattress or the floor (`ground` of `createHairPhysics`). It hung down through the bed. It lies there in broad locks and keeps its place while the figure breathes.
 - Hair gets drawn right when a figure gets hair physics a second time, for example to lie down after a walk. Bare patches showed in the hair, because the shader kept the body in its former pose.
 - Children and teenagers round their lips in "oo" and "o", with a small dark opening in place of a slit full of teeth.
+- People who laugh, smile broadly, are angry or close to tears still [look it while they speak](docs/speech.md): half of the smile and the laugh stays and the eyes stay narrow, the lip stays raised and the chin pushed up. Light smiles are as before.
 
 Walking and movement:
 

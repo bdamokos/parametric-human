@@ -118,7 +118,7 @@ For another surface, supply `target` instead of `lip`. Pass a world point as a `
 | `O` | o | Half open and rounded | `back` |
 | `U` | oo | Small and pushed forward | `back` |
 
-With the [channel mixer](life.md), speech takes the mouth over from an emotion and hands it back. `undertone` is the share of the smile that stays meanwhile:
+With the [channel mixer](life.md), speech takes the mouth over from an emotion and hands it back. `undertone` is the share of a light smile that stays meanwhile, and [more stays of strong feelings](life.md#share-the-figure-between-layers):
 
 ```js
 import { articulate, createChannelMixer, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';

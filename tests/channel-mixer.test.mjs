@@ -158,6 +158,30 @@ test('a smile fades to its share over the first words, without touching jaw or l
   assert.throws(() => mixer.claim('speech', { channels: ['mouth'], at: 1, undertone: 2 }), /undertone/);
 });
 
+test('strong feelings stay in a speaking mouth as far as the lips are free, and a laugh keeps the eyes narrow', () => {
+  const mixer = createChannelMixer({ layers: { speech: { undertone: .2 } } });
+  mixer.claim('speech', { channels: ['mouth'], at: 0, until: 9 });
+  mixer.claim('speech', { channels: ['brows', 'eyelids'], at: 0, until: 9, mode: 'add' });
+  const at = (mood, spoken = {}) => mixer.mix(4, { morphs: mood }, { speech: { morphs: spoken } }).morphs;
+  const laugh = at({ expr_smile_duchenne: 1, expr_laugh: 1, expr_lid_tighten: .3, expr_jaw_drop: .5 });
+  for (const name of ['expr_smile_duchenne', 'expr_laugh']) assert.ok(laugh[name] > .45 && laugh[name] < .55, name + laugh[name]);
+  assert.ok(laugh.expr_lid_tighten > .5 && laugh.expr_lid_tighten < .7, 'squeezed once, whatever else speech claims: ' + laugh.expr_lid_tighten);
+  assert.equal(laugh.expr_jaw_drop, 0);
+  // More of a smile below never leaves less above.
+  let last = 0;
+  for (let k = 0; k <= 1; k += .01) {
+    const { expr_smile_duchenne: now } = at({ expr_smile_duchenne: k });
+    assert.ok(now >= last && now - last < .02, `${k}: ${last} to ${now}`);
+    last = now;
+  }
+  const angry = { expr_upper_lip_raise_l: .4, expr_lower_lip_depress: .5, expr_chin_frown: .5 };
+  for (const name in angry) {
+    assert.ok(at(angry)[name] > .4 * angry[name], name);
+    assert.ok(at(angry, { expr_lip_pucker: 1 })[name] < .2 * angry[name], name + ' leaves rounded lips alone');
+    for (const shut of ['expr_lip_seal', 'expr_lip_tuck']) assert.equal(at(angry, { [shut]: 1 })[name], 0, name + ' under ' + shut);
+  }
+});
+
 // A repeatable stream of numbers from 0 to 1.
 function numbers(state) {
   return () => {
