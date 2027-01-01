@@ -25,7 +25,7 @@ const leading = (skinIndex, skinWeight, i) => {
 const key = (p, cell) => Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell) + ',' + Math.floor(p.z / cell);
 
 // Every point of the worn surface of the posed figure: visit(part, x, y, z). The same
-// numbers as `getVertexPosition` to the last digit, with each joint worked out once.
+// numbers as `unposed` to the last digit, with each joint worked out once.
 const owners = new WeakMap();
 function ownersOf({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
   let own = owners.get(skinIndex);
