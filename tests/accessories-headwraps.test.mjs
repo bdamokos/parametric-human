@@ -75,7 +75,8 @@ test('a Patiala turban has as many layers on the left as on the right', () => {
       out.setFromSphericalCoords(1, (90 - up) * Math.PI / 180, azimuth * Math.PI / 180);
       ray.set(middle.clone().addScaledVector(out, .5), out.clone().negate());
       const hit = ray.intersectObjects(cloth, false)[0];
-      if (hit) seen.add(hit.object.uuid + turns.get(hit.object)(hit.face));
+      // Below the brow the ray goes on to the inside of the far side.
+      if (hit?.distance < .5) seen.add(hit.object.uuid + turns.get(hit.object)(hit.face));
     }
     return seen.size;
   };
