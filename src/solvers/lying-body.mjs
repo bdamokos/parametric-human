@@ -1,7 +1,7 @@
 // A light double of a figure for solvers that try hundreds of poses: its
 // joints, posed by the same bridge as the figure, and a few thousand points of
 // its skin and clothes by part of the body. Metres, world axes.
-import { Bone, Matrix4, Object3D, Skeleton, Vector3 } from 'three';
+import { Bone, Matrix4, Object3D, Skeleton, Vector3, Vector4 } from 'three';
 import { handModel } from '../shared/hand-model.mjs';
 import { unposed } from '../shared/own-geometry.mjs';
 
@@ -24,16 +24,44 @@ const leading = (skinIndex, skinWeight, i) => {
 };
 const key = (p, cell) => Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell) + ',' + Math.floor(p.z / cell);
 
-// Every point of the worn surface of the posed figure: visit(part, x, y, z).
+// Every point of the worn surface of the posed figure: visit(part, x, y, z). The same
+// numbers as `unposed` to the last digit, with each joint worked out once.
+const owners = new WeakMap();
+function ownersOf({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
+  let own = owners.get(skinIndex);
+  if (!own) {
+    const parts = skeleton.bones.map(b => partOf(b.name)), { count } = skinIndex;
+    own = { part: new Array(count), joints: new Uint16Array(4 * count), weights: new Float64Array(4 * count) };
+    for (let i = 0; i < count; i++) {
+      own.part[i] = parts[leading(skinIndex, skinWeight, i)];
+      for (let k = 0; k < 4; k++) { own.joints[4 * i + k] = skinIndex.getComponent(i, k); own.weights[4 * i + k] = skinWeight.getComponent(i, k); }
+    }
+    owners.set(skinIndex, own);
+  }
+  return own;
+}
 export function eachWornPoint(human, visit) {
   human.root.updateMatrixWorld(true);
-  const p = new Vector3();
+  const p = new Vector3(), q = new Vector4();
   for (const mesh of human.lod[0]) {
     if (!touching(mesh)) continue;
-    const { position, skinIndex, skinWeight } = mesh.geometry.attributes, parts = mesh.skeleton.bones.map(b => partOf(b.name));
-    for (let i = 0; i < position.count; i++) {
-      const part = parts[leading(skinIndex, skinWeight, i)];
-      if (part) { mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld); visit(part, p.x, p.y, p.z); }
+    const { part, joints, weights } = ownersOf(mesh), { bones, boneInverses } = mesh.skeleton;
+    const turns = bones.map((bone, b) => new Matrix4().multiplyMatrices(bone.matrixWorld, boneInverses[b]).elements);
+    for (let i = 0; i < part.length; i++) {
+      if (!part[i]) continue;
+      unposed(mesh, i, p);
+      const { x, y, z, w } = q.set(p.x, p.y, p.z, 1).applyMatrix4(mesh.bindMatrix);
+      let a = 0, b = 0, c = 0;
+      for (let k = 4 * i; k < 4 * i + 4; k++) {
+        const s = weights[k];
+        if (s === 0) continue;
+        const e = turns[joints[k]];
+        a += (e[0] * x + e[4] * y + e[8] * z + e[12] * w) * s;
+        b += (e[1] * x + e[5] * y + e[9] * z + e[13] * w) * s;
+        c += (e[2] * x + e[6] * y + e[10] * z + e[14] * w) * s;
+      }
+      p.set(a, b, c).applyMatrix4(mesh.bindMatrixInverse).applyMatrix4(mesh.matrixWorld);
+      visit(part[i], p.x, p.y, p.z);
     }
   }
 }
@@ -49,7 +77,7 @@ function lineOf(skeleton, part) {
 // Points in the bind pose: one per cell, and the outermost in many directions,
 // because it is one of those that touches first.
 function samples(human) {
-  const all = [], worn = new Set(), directions = [], lines = {}, out = new Vector3();
+  const all = [], covered = new Set(), directions = [], lines = {}, out = new Vector3();
   for (let i = 0; i < 48; i++) { const y = 1 - (2 * i + 1) / 48, r = Math.sqrt(1 - y * y), a = 2.399963 * i; directions.push(new Vector3(r * Math.cos(a), y, r * Math.sin(a))); }
   for (const mesh of human.lod[0].filter(touching).sort((a, b) => (a.material.name === 'Human_skin') - (b.material.name === 'Human_skin'))) {
     const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, parts = mesh.skeleton.bones.map(b => partOf(b.name)), skin = mesh.material.name === 'Human_skin';
@@ -63,8 +91,8 @@ function samples(human) {
         if (out.addScaledVector(along, -out.dot(along)).dot(n) < .2 * out.length()) continue;
       }
       // Skin under clothes never touches anything itself.
-      if (!skin) for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) worn.add(key({ x: p.x + .012 * x, y: p.y + .012 * y, z: p.z + .012 * z }, .012));
-      else if (worn.has(key(p, .012))) continue;
+      if (!skin) for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) covered.add(key({ x: p.x + .012 * x, y: p.y + .012 * y, z: p.z + .012 * z }, .012));
+      else if (covered.has(key(p, .012))) continue;
       all.push({ part, p, n, bones: [0, 1, 2, 3].map(k => skinIndex.getComponent(i, k)), weights: [0, 1, 2, 3].map(k => skinWeight.getComponent(i, k)) });
     }
   }
@@ -78,9 +106,35 @@ function samples(human) {
   return chosen;
 }
 
-// The double: `pose(entry)` places it, `clouds[part]` then holds points as
-// x, y, z and their outward normals, `at(name)` a joint, `box` its bounds.
-export function lyingDouble(human) {
+// Points that lie together, a few at a time, so that a search for the nearest one
+// passes over most of them. Returns the order of the points and where each few start.
+// `from` holds `stride` numbers a point, its place first.
+export function flocks(from, count, few = 8, stride = 6) {
+  const order = Int32Array.from({ length: count }, (_, i) => i), starts = [];
+  const split = (low, high) => {
+    if (high - low <= few) { starts.push(low); return; }
+    let axis = 0, widest = -1;
+    for (let k = 0; k < 3; k++) {
+      let a = Infinity, b = -Infinity;
+      for (let i = low; i < high; i++) { const v = from[stride * order[i] + k]; a = Math.min(a, v); b = Math.max(b, v); }
+      if (b - a > widest) { widest = b - a; axis = k; }
+    }
+    order.subarray(low, high).sort((i, j) => from[stride * i + axis] - from[stride * j + axis] || i - j);
+    const middle = (low + high) >> 1;
+    split(low, middle);
+    split(middle, high);
+  };
+  split(0, count);
+  return { order, starts: Int32Array.from([...starts, count]) };
+}
+
+// Where the points of a part are for one stand of its joints. A part keeps two:
+// the one that `hold` marked, and the last other one.
+let stamps = 0;
+const stand = (count, joints) => ({ stamp: 0, joints: new Float64Array(16 * joints).fill(NaN), points: new Float64Array(3 * count), normals: new Float64Array(3 * count), box: new Float64Array(6), bounds: {} });
+
+// A copy of the joints alone, posed by the bridge of the figure.
+function jointsOf(human) {
   const { skeleton, root } = human, copies = new Map(), top = new Object3D();
   copies.set(root, top);
   const copy = node => {
@@ -103,17 +157,60 @@ export function lyingDouble(human) {
   });
   top.updateMatrixWorld(true);
   const bridge = human.createPoser({ root: top, bones, skeleton: joints });
+  return { top, list, bones, inverses, joints, bind, bridge };
+}
+// Poses the figure itself by its joints alone. Its clothes, face and state stay behind.
+export function quickPoser(human) {
+  const { top, list, bridge } = jointsOf(human), pairs = [[human.root, top], ...human.skeleton.bones.map((bone, i) => [bone, list[i]])];
+  return entry => {
+    bridge(entry);
+    for (const [bone, { position, quaternion, scale }] of pairs) {
+      bone.position.copy(position); bone.quaternion.copy(quaternion); bone.scale.copy(scale);
+    }
+    human.root.updateMatrixWorld(true);
+  };
+}
+
+// The double: `pose(entry)` places it, `clouds[part]` then holds points as
+// x, y, z and their outward normals, `at(name)` a joint, `box` its bounds.
+// `hold()` marks the pose as one to come back to: what does not move away from
+// it, or returns to it, is not worked out again.
+export function lyingDouble(human) {
+  const { top, list, bones, inverses, joints, bind, bridge } = jointsOf(human);
   const clouds = {}, matrices = list.map(() => new Matrix4()), hands = Object.fromEntries(['l', 'r'].map(s => [s, handModel(joints, s).palm]));
   for (const [part, points] of samples(human)) {
     const n = points.length;
-    clouds[part] = { count: n, points: new Float64Array(3 * n), normals: new Float64Array(3 * n), box: new Float64Array(6), rest: points,
-      bones: Int32Array.from(points.flatMap(s => s.bones)), weights: Float64Array.from(points.flatMap(s => s.weights)), from: Float64Array.from(points.flatMap(s => [s.p.x, s.p.y, s.p.z, s.n.x, s.n.y, s.n.z])) };
+    const bones = Int32Array.from(points.flatMap(s => s.bones)), weights = Float64Array.from(points.flatMap(s => s.weights));
+    const from = Float64Array.from(points.flatMap(s => [s.p.x, s.p.y, s.p.z, s.n.x, s.n.y, s.n.z])), joints = [...new Set(bones.filter((_, i) => weights[i]))];
+    const held = stand(n, joints.length), other = stand(n, joints.length);
+    clouds[part] = { count: n, rest: points, bones, weights, from, joints, held, other, gaps: new Map(), groups: new WeakMap(), ...flocks(from, n) };
+    show(clouds[part], held);
+  }
+  function show(cloud, state) {
+    cloud.state = state;
+    cloud.points = state.points;
+    cloud.normals = state.normals;
+    cloud.box = state.box;
+  }
+  const stands = ({ joints }, state) => joints.every((b, j) => {
+    const e = matrices[b].elements;
+    for (let k = 0; k < 16; k++) if (state.joints[16 * j + k] !== e[k]) return false;
+    return true;
+  });
+  function hold() {
+    for (const c of Object.values(clouds)) if (c.state !== c.held) [c.held, c.other] = [c.other, c.held];
   }
   function pose(entry) {
     bridge(entry);
     top.updateMatrixWorld(true);
     list.forEach((bone, i) => matrices[i].multiplyMatrices(bone.matrixWorld, inverses[i]));
     for (const c of Object.values(clouds)) {
+      const known = [c.held, c.other].find(state => stands(c, state));
+      show(c, known ?? c.other);
+      if (known) continue;
+      c.state.stamp = ++stamps;
+      c.state.bounds = {};
+      c.joints.forEach((b, j) => c.state.joints.set(matrices[b].elements, 16 * j));
       const { points, normals, bones: b, weights: w, from: f, box } = c;
       box.fill(Infinity, 0, 3); box.fill(-Infinity, 3, 6);
       for (let i = 0; i < c.count; i++) {
@@ -171,7 +268,7 @@ export function lyingDouble(human) {
       return group.filter(({ distance }) => distance >= far - .009).map(({ i }) => i);
     });
   };
-  return { pose, clouds, at, bones, root: top, skeleton: joints,
+  return { pose, hold, clouds, at, bones, root: top, skeleton: joints,
     armBands, fingertips,
     // Which way the palm faces and the fingers point.
     palm: s => Object.fromEntries(['normal', 'along', 'radial'].map(axis => [
@@ -186,19 +283,115 @@ export function lyingDouble(human) {
 
 // The gap between two parts, below 0 where one is inside the other. Beside the
 // nearest point the distance is measured to the plane of the skin there.
-export function gapBetween(a, only, b, enough = .1) {
+export function gapBetween(a, only, b, limit = Infinity) {
   let apart = 0;
   for (let k = 0; k < 3; k++) apart = Math.max(apart, a.box[k] - b.box[k + 3], b.box[k] - a.box[k + 3]);
-  if (apart > enough) return apart;
-  let least = Infinity;
-  const { points: p } = a, { points: q, normals: n } = b, count = only ? only.length : a.count;
-  for (let j = 0; j < count; j++) {
-    const i = 3 * (only ? only[j] : j), x = p[i], y = p[i + 1], z = p[i + 2];
-    let near = Infinity, at = 0;
-    for (let k = 0; k < q.length; k += 3) { const dx = x - q[k], dy = y - q[k + 1], dz = z - q[k + 2], d = dx * dx + dy * dy + dz * dz; if (d < near) { near = d; at = k; } }
-    const s = (x - q[at]) * n[at] + (y - q[at + 1]) * n[at + 1] + (z - q[at + 2]) * n[at + 2], aside = Math.max(0, Math.sqrt(Math.max(0, near - s * s)) - .02);
-    const gap = s >= 0 ? Math.hypot(s, aside) : s + 2 * aside;
-    if (gap < least) least = gap;
+  if (apart > .1) return apart;
+  // Most pairs of parts stand as they did a moment ago.
+  if (!a.gaps.has(b)) a.gaps.set(b, []);
+  const known = a.gaps.get(b), from = a.state.stamp, to = b.state.stamp;
+  let memo = known.find(m => m.only === only);
+  if (!memo) {
+    if (known.length > 7) known.shift();
+    known.push(memo = { only, held: [0, 0, 0], other: [0, 0, 0] });
+  }
+  const before = [memo.held, memo.other].find(([i, j, gap, up]) => i === from && j === to && (gap < up || limit <= up));
+  const least = before ? before[2] : measureGap(a, only, b, limit), entry = before ?? [from, to, least, limit];
+  if (a.state === a.held && b.state === b.held) memo.held = entry;
+  else if (!before) memo.other = entry;
+  return least;
+}
+
+// Bounds of each few points of a part, or of their normals, as it stands.
+function boundsOf({ state, order, starts }, of = 'points') {
+  if (state.bounds[of]) return state.bounds[of];
+  const p = state[of], bounds = state.bounds[of] = new Float64Array(6 * (starts.length - 1));
+  for (let f = 0; f + 1 < starts.length; f++) for (let k = 0; k < 3; k++) {
+    let low = Infinity, high = -Infinity;
+    for (let i = starts[f]; i < starts[f + 1]; i++) { const v = p[3 * order[i] + k]; if (v < low) low = v; if (v > high) high = v; }
+    bounds[6 * f + k] = low; bounds[6 * f + 3 + k] = high;
+  }
+  return bounds;
+}
+
+// The points asked about, a few that lie together at a time.
+function groupsOf({ order, starts, groups }, only) {
+  if (!groups.has(only)) {
+    const wanted = only !== ALL && new Set(only);
+    groups.set(only, Array.from({ length: starts.length - 1 }, (_, f) => order.slice(starts[f], starts[f + 1]).filter(i => !wanted || wanted.has(i))));
+  }
+  return groups.get(only);
+}
+
+const ALL = [];
+function measureGap(a, only, b, limit) {
+  let least = limit, at = 0;
+  const { points: p } = a, { points: q, normals: n, order, starts } = b, from = boundsOf(a), bounds = boundsOf(b), last = starts.length - 1;
+  const groups = groupsOf(a, only ?? ALL), away = new Float64Array(last * groups.length), close = new Int32Array(last), queue = [];
+  for (let g = 0; g < groups.length; g++) {
+    if (!groups[g].length) continue;
+    // Something of `b` is within `reach` of all of these points. What is
+    // further than that from all of them is nearest to none.
+    let reach = Infinity, apart = Infinity;
+    const c = 6 * g, x0 = from[c], y0 = from[c + 1], z0 = from[c + 2], x1 = from[c + 3], y1 = from[c + 4], z1 = from[c + 5];
+    for (let f = 0, d = 0; f < last; f++, d += 6) {
+      const xu = x0 - bounds[d + 3], xv = bounds[d] - x1, yu = y0 - bounds[d + 4], yv = bounds[d + 1] - y1, zu = z0 - bounds[d + 5], zv = bounds[d + 2] - z1;
+      const x = xu > xv ? xu : xv, y = yu > yv ? yu : yv, z = zu > zv ? zu : zv;
+      const low = (x > 0 ? x * x : 0) + (y > 0 ? y * y : 0) + (z > 0 ? z * z : 0);
+      const xs = xu + xv - x, ys = yu + yv - y, zs = zu + zv - z, high = xs * xs + ys * ys + zs * zs;
+      away[g * last + f] = low;
+      if (low < apart) apart = low;
+      if (high < reach) reach = high;
+    }
+    queue.push({ g, reach: reach * (1 + 1e-9), apart: Math.sqrt(apart) });
+  }
+  queue.sort((u, v) => u.apart - v.apart);
+  const turned = boundsOf(b, 'normals');
+  for (const { g, reach, apart } of queue) {
+    const group = groups[g];
+    let count = 0;
+    // The nearest first, so that a point can stop at the first out of its reach.
+    for (let f = 0; f < last; f++) {
+      const far = away[g * last + f];
+      if (far > reach) continue;
+      let h = count++;
+      for (; h > 0 && away[g * last + close[h - 1]] > far; h--) close[h] = close[h - 1];
+      close[h] = f;
+    }
+    // Out of reach of the least gap so far, unless it lies well behind what is nearest.
+    if (apart > least + .021 && 1.23 * apart > least + .041) {
+      let behind = false;
+      for (let h = 0; h < count && !behind; h++) {
+        let s = 0;
+        for (let k = 0; k < 3; k++) {
+          const c = 6 * close[h] + k, u = from[6 * g + k] - bounds[c + 3], v = from[6 * g + 3 + k] - bounds[c], m = turned[c], w = turned[c + 3];
+          s += Math.min(u * m, u * w, v * m, v * w);
+        }
+        behind = s < -.5 * Math.sqrt(away[g * last + close[h]]);
+      }
+      if (!behind) continue;
+    }
+    for (let j = 0; j < group.length; j++) {
+      const i = 3 * group[j], x = p[i], y = p[i + 1], z = p[i + 2];
+      // Start from what was nearest to the point before.
+      const ex = x - q[at], ey = y - q[at + 1], ez = z - q[at + 2];
+      let near = ex * ex + ey * ey + ez * ez;
+      for (let h = 0; h < count; h++) {
+        const f = close[h], c = 6 * f;
+        if (away[g * last + f] * (1 - 1e-9) > near) break;
+        const cx = x < bounds[c] ? x - bounds[c] : x > bounds[c + 3] ? x - bounds[c + 3] : 0;
+        const cy = y < bounds[c + 1] ? y - bounds[c + 1] : y > bounds[c + 4] ? y - bounds[c + 4] : 0, cz = z < bounds[c + 2] ? z - bounds[c + 2] : z > bounds[c + 5] ? z - bounds[c + 5] : 0;
+        if (cx * cx + cy * cy + cz * cz > near) continue;
+        for (let m = starts[f]; m < starts[f + 1]; m++) {
+          const k = 3 * order[m], dx = x - q[k], dy = y - q[k + 1], dz = z - q[k + 2], d = dx * dx + dy * dy + dz * dz;
+          // Of points equally near, the first in the part.
+          if (d < near || d === near && k < at) { near = d; at = k; }
+        }
+      }
+      const s = (x - q[at]) * n[at] + (y - q[at + 1]) * n[at + 1] + (z - q[at + 2]) * n[at + 2], aside = Math.max(0, Math.sqrt(Math.max(0, near - s * s)) - .02);
+      const gap = s >= 0 ? Math.hypot(s, aside) : s + 2 * aside;
+      if (gap < least) least = gap;
+    }
   }
   return least;
 }

@@ -13,7 +13,7 @@ import { shortHemSkin } from './open-hem.mjs';
 import { contours, measureLast, sampleSkin, skinFit, unit } from './open-last.mjs';
 import { baseline, coupling, entering, profile, seated, solveLegs, stepIn, headingOf, openShoes } from './open-motion.mjs';
 import { bentBack, mostOf, readStance, setShoe, shoeOn } from './open-stance.mjs';
-import { placeTransferLegs } from './open-transfer-posture.mjs';
+import { knees, placeTransferLegs } from './open-transfer-posture.mjs';
 import { buckleChecks, handBuckle, transferClock } from './open-transfer.mjs';
 
 export { openShoes };
@@ -398,7 +398,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     if (action !== 'don' && action !== 'doff') throw new RangeError('Expected don or doff');
     if (seatHeight !== undefined) {
       if (!handBuckle(shoe.style)) throw new RangeError('seatHeight is available for buckled styles');
-      finite(seatHeight, .20 * rig.legLength, .64 * rig.legLength, 'seatHeight');
+      const [low, high] = [.20, .74].map(share => share * rig.legLength);
+      if (!(seatHeight >= low && seatHeight <= high)) throw new RangeError(`Choose a seatHeight from ${Math.ceil(100 * low) / 100} to ${Math.floor(100 * high) / 100} m for this person, or leave it out to put the shoe on kneeling`);
     }
     const on = worn[side];
     if (action === 'don' && on) throw new Error('Set down the shoe before starting to don');
@@ -526,7 +527,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     const input = { walk, time, floor, tracking };
     if (data?.manual) checkBuckle(data, input);
     const state = sample(input, data);
-    if (state.buckle?.gripping && !state.buckle.reached) refuseBuckle(input);
+    if (state.buckle?.gripping && !state.buckle.reached) refuseBuckle(input, data, state.buckle);
     followClothes(Boolean(state.buckle || state.seat));
     return state;
   }
@@ -540,10 +541,14 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     clothMoved = active;
   }
 
-  function refuseBuckle(input) {
+  function refuseBuckle(input, { source, posture, plan }, buckle) {
     const state = sample(input);
     followClothes(Boolean(state.seat));
-    throw new RangeError('Both hands need to reach the buckle and strap before operating the fastening');
+    const ahead = posture.seatAnchor.clone().sub(source.ankle).setY(0).length();
+    const miss = buckle && ` They stop ${Math.ceil(100 * Math.max(buckle.stabilizeError, buckle.pinchError))} cm short.`;
+    const far = plan.action === 'don' && (!miss || ahead >= .35 * rig.legLength);
+    throw new RangeError('Both hands need to reach the buckle and strap.' + (miss ?? '') + (far ? ` Set the shoe down closer to the foot: it is ${Math.round(100 * ahead)} cm away`
+      : posture.seatHeight === undefined ? ' Give a seatHeight, to sit down for it' : ' Use a lower seatHeight'));
   }
 
   function checkBuckle(data, input) {
@@ -555,9 +560,10 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
         checked.rearBed === rear?.bed && checked.floor === input.floor &&
         checked.world.equals(root.matrixWorld)) return;
     const run = data.posture.seatAnchor.clone().sub(data.source.ankle).setY(0).length();
-    if (run > .65 * rig.legLength) refuseBuckle(input);
+    if (run > .65 * rig.legLength) refuseBuckle(input, data);
     for (const time of buckleChecks(data.plan)) {
-      if (!sample({ ...input, time }, data).buckle?.reached) refuseBuckle(input);
+      const { buckle } = sample({ ...input, time }, data);
+      if (!buckle?.reached) refuseBuckle(input, data, buckle);
     }
     data.checked = { entry, bed, rear, rearBed: rear?.bed, floor: input.floor, world: root.matrixWorld.clone() };
   }
@@ -714,7 +720,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
             stabilize: worldContact(shoe.model.root, stabilize),
             pinch: worldContact(shoe.model.root, grasp),
             style: shoe.style, foot: side, weight: frame.buckle.weight, grip: frame.buckle.grip, floorY: frame.prop.floor,
-            seated: Boolean(seat), depart: frame.buckle.depart, lift: frame.buckle.lift, pin: frame.buckle.controls.pin,
+            seated: Boolean(seat), chair: seat ? posture.seatHeight / rig.legLength : 0, depart: frame.buckle.depart, lift: frame.buckle.lift, pin: frame.buckle.controls.pin,
           });
           buckle = { ...pose, gripping: frame.buckle.grip === 1 };
         }
@@ -728,7 +734,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
     }
     for (const shoe of owned.values()) if (!present.has(shoe)) drawProp(shoe, shoe.prop);
     if (manual?.weight) figure.followJoints?.();
-    hems?.(Boolean(seat) || (manual?.weight ?? 0) > .05);
+    // On a chair the thighs slope down, and the hems stay over the skin that the clothes keep.
+    hems?.(seat ? knees(posture.seatHeight / rig.legLength) < .5 : (manual?.weight ?? 0) > .05);
     applied = snapshot();
     return { feet, phase: active?.phase, pelvis: rig.pelvis.b.getWorldPosition(v()), ...(buckle && { buckle }), ...(seat && { seat }) };
   }

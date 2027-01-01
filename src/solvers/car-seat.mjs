@@ -16,13 +16,16 @@ export { clamp, degree, smooth };
 
 // The cushion gives by so much under a person, and the backrest.
 const SINK = { cushion: .055, back: .03 };
+// Clothes that hang down there are at most so thick once somebody sits on them.
+const FLAT = .025;
 // The seat surfaces around the hip point of the record: below it, and behind it.
 const SEAT = { below: .095, behind: .115 };
 // Bend of the left knee with the clutch on the floor, and of an arm on the rim.
 const KNEE = 27, ARM = .8;
 
 const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/;
-// Points of the skin and the clothes as they are now, without the arms.
+// Points of the skin and the clothes as they are now, without the arms. `loose`
+// says whether a point is on a coat, a skirt or a robe, `bare` whether it is skin.
 export function* trunkPoints({ skeleton }, near, reach) {
   const arm = skeleton.bones.map(b => armBone.test(b.name)), p = new Vector3();
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
@@ -30,6 +33,8 @@ export function* trunkPoints({ skeleton }, near, reach) {
     if (mesh.skeleton !== skeleton || !skinIndex) continue;
     for (let i = 0; i < position.count; i++) {
       if ([0, 1, 2, 3].some(j => arm[skinIndex.getComponent(i, j)] && skinWeight.getComponent(i, j) > .1)) continue;
+      p.loose = Boolean(mesh.userData.hangs) || mesh.material.name === 'Garment_outerwear';
+      p.bare = mesh.material.name === 'Human_skin';
       if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(near) < reach) yield p;
     }
   }
@@ -55,27 +60,31 @@ export function shoe(leg) {
 
 // Sets the seat and the column for this person and finds how the body lies in it.
 // `setting` fixes any of slide, lift, back, reach and rise.
-export function sitIn(human, options, given = {}) {
+// `tight` presses the trousers flat too.
+export function sitIn(human, options, given = {}, tight = false) {
   const car = readCar(options), rig = rigFor(human.skeleton), { bones } = human, k = hand(car), setting = { ...plain, ...given };
   human.setPose({});
   const scale = rig.scale, driver = { human, car, rig, k, scale, back: car.seat.back + setting.back, offset: { y: 0, z: 0 }, hip: new Vector3(), soles: Object.fromEntries(sides.map(s => [s, shoe(rig[s])])) };
   const middle = () => at(bones.thigh_l).add(at(bones.thigh_r)).multiplyScalar(.5);
   // The head passes upright between the duck and the reclined driving
   // pose. Measure that height before sitting, including room for hair.
-  const head = bodyCapsules(human).find(c => c.part === 'head');
-  const upright = Math.max(head.a[1], head.b[1]) + head.radius + .02 - middle().y;
+  const crown = () => { const { a, b, radius } = bodyCapsules(human).find(c => c.part === 'head'); return Math.max(a[1], b[1]) + radius + .02; };
+  const upright = crown() - middle().y;
   // A root height that brings the hip joints to where they are asked for.
   const settle = () => { human.setPose(seated(driver)); const miss = middle(); driver.offset.y += driver.hip.y - miss.y; driver.offset.z += driver.hip.z - miss.z; human.setPose(seated(driver)); };
   settle(); settle();
   // How deep the seat is below the hip joints of this person, and how far behind.
   const a = driver.back * degree, normal = new Vector3(0, -Math.sin(a), -Math.cos(a)), along = new Vector3(0, Math.cos(a), -Math.sin(a));
-  let below = 0, behind = 0;
+  // A coat, a skirt or a robe hangs down there, and is flat under who sits on it.
+  let below = 0, behind = 0, firm = 0;
   for (const p of trunkPoints(human, driver.hip.clone(), .72 * scale)) {
     if (Math.abs(p.x) > .2) continue;
     const up = p.dot(along);
     if (up > .02 && up < .52 * scale) behind = Math.max(behind, p.dot(normal));
-    if (Math.abs(p.z) < .13 && p.length() < .24 * scale) below = Math.max(below, -p.y);
+    if (Math.abs(p.z) < .13 && p.length() < .24 * scale) { below = Math.max(below, -p.y); if (tight ? p.bare : !p.loose) firm = Math.max(firm, -p.y); }
   }
+  const long = below > firm + FLAT;
+  below = Math.min(below, firm + FLAT);
   // The seat comes as far forward as the clutch asks, and up for a short person.
   const seat = setting => { const [x, y, z] = hipOf(car, setting); return new Vector3(k * x, y + below - SINK.cushion - SEAT.below, z + (behind - SINK.back - SEAT.behind) / Math.cos(a)); };
   if (given.lift === undefined) {
@@ -98,6 +107,11 @@ export function sitIn(human, options, given = {}) {
     driver.bend[side] = [Math.atan2(thigh.z, -thigh.y) / degree, legs[side].kneeFlex / degree];
   }
   settle();
+  // Whose head still meets the roof on the lowest seat sinks in deeper, and then leans further back.
+  // In long clothes so does whoever could not sit upright there on the way in.
+  const high = crown() - car.roof, tall = upright + driver.hip.y - car.roof;
+  if (!tight && (high > 0 || long && tall > .02)) return sitIn(human, options, given, true);
+  if (high > 0 && given.back === undefined) return sitIn(human, options, { ...given, back: Math.min(16, 3 + 300 * high) }, true);
   // The column comes out to the hands and up over the thighs.
   const { wheel } = car, arm = (rig.left.forearm.b.position.length() + rig.left.hand.b.position.length()) * scale, shoulder = at(bones.upperarm_l).add(at(bones.upperarm_r)).multiplyScalar(.5);
   if (given.rise === undefined) {

@@ -2,11 +2,19 @@
 
 ## Unreleased
 
+Everyday life:
+
+- Tall and heavy people, and people in coats and long skirts, get [into a car](docs/vehicles.md) that has room for them. Tall people sit down first with the chin down, a driver leans back under the roof, and a coat or a skirt lies flat under them.
+- [Buckles on shoes](docs/open-footwear.md) are in reach from an ordinary chair, with a bow in the hips and the knees apart.
+- Somebody gets on [a high bed](docs/bed-transfer.md) and sits on it with hanging feet, and slides off to stand up.
+- Where a bed, a chair or a car really doesn't suit a person, the message names what would: another height, the other way in, or another shoe.
+
 Speed:
 
 - Dressing a figure takes less time: only the cloth that moves is checked at the shoulder, and only the skin near it is measured.
 - Cloth [falls over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) in a worker while the figure is still being posed, so the way down to the seat is ready sooner.
 - [`prepareHabit`](docs/habits.md) plans a habit between the frames of a page, which goes on meanwhile.
+- Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
 
 ## 0.4.0 (1 January 2027)
 

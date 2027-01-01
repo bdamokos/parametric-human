@@ -42,7 +42,7 @@ The floor is at Y = 0. Centre the bed at X = Z = 0 with the head towards −Z. L
 
 All lengths are in metres. The defaults are 1 wide, 2.1 long and .5 high, with a firm mattress and the left edge. `softness` is the compression under load, from 0 to .12. Draw the flat supporting surface at `exit.surface` (height less compression). The plan includes the resolved `bed` dimensions.
 
-The supported height after compression is 38–85% of the person's leg length, measured from hip to ankle. Use at least one leg length of width and two of length. Allow extra room at the head and foot for a tall person. The bed is flat, without rails or a backrest.
+The supported height after compression is 38–92% of the person's leg length, measured from hip to ankle. Above 76% the feet hang while the person sits on the edge, and reach the floor as the hips slide off. Use at least one leg length of width and two of length. An error names the heights or the size that suit this person. Allow extra room at the head and foot for a tall person. The bed is flat, without rails or a backrest.
 
 ## Add the pillow
 

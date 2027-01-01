@@ -52,6 +52,9 @@ function stepBack(leg, start, end, heading, weight, { rearLast, rearFrame, suppo
   return { ankle, heading: turn, foot, toe, support, plantarflexion: 0, mtp: bend };
 }
 
+// How far the knees open for a seat this many leg lengths high, from 0 to 1.
+export const knees = height => smoothstep(height, .32, .52);
+
 export function placeTransferLegs(rig, options) {
   const { base, targets, shift, foot, style, weight = 0, floorY, seatHeight, seatAnchor, rearLast, rearFrame } = options;
   const rear = rearLast.side, front = targets[foot], back = targets[rear];
@@ -65,7 +68,9 @@ export function placeTransferLegs(rig, options) {
   const hips = anchor.clone().addScaledVector(forward, -.505 * length).addScaledVector(out, -.03 * length);
   // Open the knee to give the trunk room while keeping the arms on either side.
   const turnout = style === 'slingback' ? .16 : (sitting && style === 'mary_jane' ? .13 : .11);
-  front.heading = front.heading.clone().multiply(rotation(Y, sign(foot) * turnout * amount));
+  // On a chair the trunk comes down between the knees.
+  const open = sitting ? knees(seatHeight / length) : 0;
+  front.heading = front.heading.clone().multiply(rotation(Y, sign(foot) * (turnout * amount + .42 * open)));
 
   if (sitting) {
     // The stool is fixed to the shoe's original position, independent of
@@ -76,7 +81,7 @@ export function placeTransferLegs(rig, options) {
     const move = rest.sub(back.ankle).setY(0);
     back.ankle = back.ankle.clone().add(move);
     rearFrame?.origin.add(move);
-    back.heading = back.heading.clone().multiply(rotation(Y, sign(rear) * .24));
+    back.heading = back.heading.clone().multiply(rotation(Y, sign(rear) * (.24 + .3 * open)));
     posture.adjust = () => seat.y - seatBottom(rig.pelvis.skeleton, seat, forward, length);
     return { seat };
   }
