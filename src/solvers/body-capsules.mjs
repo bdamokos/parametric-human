@@ -2,6 +2,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { fittedPoints } from '../shared/hand-contact.mjs';
+import { leadingJoint } from '../shared/leading-joint.mjs';
 import { coverOf } from '../shared/own-geometry.mjs';
 
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -18,11 +19,9 @@ function fit(human) {
   const { skinIndex, skinWeight } = coverOf(mesh.geometry), points = fittedPoints(mesh), number = new Map(skeleton.bones.map((b, i) => [b.name, i]));
   const parts = [...PARTS.map(([part, joint, to]) => ({ part, side: null, joint, to })), ...[['left', '_l'], ['right', '_r']].flatMap(([side, s]) => PAIRS.map(([part, joint, to]) => ({ part, side, joint: joint + s, to: to && to + s })))].filter(p => number.has(p.joint));
   const own = new Map(parts.map(p => [p.joint, p])), of = skeleton.bones.map(bone => { let b = bone; while (b && !own.has(b.name)) b = b.parent; return b ? own.get(b.name) : null; });
-  const toBone = parts.map(p => new Matrix4().multiplyMatrices(skeleton.boneInverses[number.get(p.joint)], mesh.bindMatrix)), held = new Map(parts.map((p, i) => [p, { matrix: toBone[i], points: [] }]));
+  const leading = leadingJoint(skeleton.bones), toBone = parts.map(p => new Matrix4().multiplyMatrices(skeleton.boneInverses[number.get(p.joint)], mesh.bindMatrix)), held = new Map(parts.map((p, i) => [p, { matrix: toBone[i], points: [] }]));
   for (let i = 0; i < skinIndex.count; i++) {
-    let most = 0;
-    for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
-    const part = of[skinIndex.getComponent(i, most)];
+    const part = of[leading(skinIndex, skinWeight, i)];
     if (part) { const own = held.get(part); own.points.push(new Vector3().fromArray(points, 3 * i).applyMatrix4(own.matrix)); }
   }
   return parts.flatMap(({ part, side, joint, to }) => {

@@ -172,5 +172,5 @@ export function fitHold(body, side, surface, tries, { wish, around, touches = WR
     position.addScaledVector(normal.clone().applyQuaternion(hand), -clear);
     return { position, palm: normal.clone().applyQuaternion(hand), fingers: along.clone().applyQuaternion(hand), spot: middle, at: middle.clone().multiplyScalar(scale).applyQuaternion(hand).add(position), pole: elbow.clone().applyQuaternion(q).add(p), weight };
   };
-  return { goal, place: best.place, values: fit.values, contacts: fit.contacts ?? [], deep: fit.deep ?? 0, arm: { reach: held.positionError, off: held.orientationError / degree, flex: held.wristFlex / degree, aside: held.wristDeviation / degree, elbow: held.elbowFlex / degree }, cost: best.cost };
+  return { goal, place: best.place, values: fit.values, contacts: fit.contacts ?? [], off: best.off, deep: fit.deep ?? 0, arm: { reach: held.positionError, off: held.orientationError / degree, flex: held.wristFlex / degree, aside: held.wristDeviation / degree, elbow: held.elbowFlex / degree }, cost: best.cost };
 }

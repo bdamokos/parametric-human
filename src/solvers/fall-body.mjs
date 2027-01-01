@@ -3,6 +3,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { fittedPoints } from '../shared/hand-contact.mjs';
 import { handModel } from '../shared/hand-model.mjs';
+import { leadingJoint } from '../shared/leading-joint.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
@@ -96,10 +97,9 @@ function outline(skeleton, rig, slices) {
   // The fingers give way: they are left out.
   const of = skeleton.bones.map(bone => { let b = bone; while (b && !own.has(b)) b = b.parent; return /_0[23]_[lr]$/.test(bone.name) && !/spine|neck|twist/.test(bone.name) ? null : b ? own.get(b) : null; });
   const into = new Map(PARTS.map(part => { const { b, q } = linkOf(rig, part); return [part, new Matrix4().makeRotationFromQuaternion(q).scale(new Vector3(rig.scale, rig.scale, rig.scale)).multiply(skeleton.boneInverses[number.get(b)]).multiply(mesh.bindMatrix)]; })), v = new Vector3();
+  const leading = leadingJoint(skeleton.bones);
   for (let i = 0; i < skinIndex.count; i++) {
-    let most = 0;
-    for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
-    const part = of[skinIndex.getComponent(i, most)];
+    const part = of[leading(skinIndex, skinWeight, i)];
     if (!part) continue;
     const p = vec(v.fromArray(points, 3 * i).applyMatrix4(into.get(part))), all = found.get(part.name), best = all.length > 1 ? all[clamp(Math.floor(-p[1] / long[part.name] * slices), 0, slices - 1)] : all[0];
     for (const [k, d] of WAYS_OUT.entries()) { const far = dot(p, d); if (far > best[k][0]) best[k] = [far, p]; }

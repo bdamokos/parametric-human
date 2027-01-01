@@ -43,7 +43,7 @@ What the files leave out:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `include` | visible meshes | `mesh => boolean` |
-| `expressions` | all | Names of the expressions to keep. `true` for all, `false` for none |
+| `expressions` | all | Names of the expressions to keep. `true` for all, `false` for none. `raised_l` and `raised_r` stay either way |
 | `film` | `false` | Keep the extra detail of the [film level](levels.md), such as a clear cornea |
 
 The result is plain data: `joints`, `pose`, `parts`, `materials`, `textures` and in `morphs` the names of the expressions, with `raised_l` and `raised_r` for the skin round a raised arm. Units are metres, Y is up and the figure faces +Z. Every joint is rigid and has scale 1, because the stature is already in the geometry.

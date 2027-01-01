@@ -182,8 +182,9 @@ export function createStretch(human, options = {}) {
   for (let round = 0; round < 3 && kind === 'quad' && strained(holds.right.arm); round++) { give += Math.min(9, 1 + 1.4 * holds.right.arm.reach / .17 / degree); holds = hang = null; holds = measure(); }
   if (give) { give += 1.5; hang = null; }
   // Straight arms leave no choice of where the elbow is, and a steep forearm folds the
-  // wrist to its limit. Both get better as the trunk comes down.
-  const bent = () => Math.min(...Object.values(holds).filter(hold => hold?.arm).map(({ arm }) => arm.elbow - 300 * arm.reach - 4 * Math.max(0, Math.abs(arm.flex) - 60)));
+  // wrist to its limit. A hand at a wrong angle rocks on its heel with the fingers in the
+  // air. All of them get better as the trunk comes down.
+  const bent = () => Math.min(...Object.values(holds).filter(hold => hold?.arm).map(({ arm, off }) => arm.elbow - 300 * arm.reach - 4 * Math.max(0, Math.abs(arm.flex) - 60) - 1000 * Math.max(0, off - .007)));
   if (kind === 'calf' && !wall) for (let round = 0; round < 3 && bent() < 14; round++) { give += Math.min(12, 3 + .35 * (20 - bent())); holds = measure(); }
   return { duration, kind, side, wall: holds?.wall, holds: holds && Object.fromEntries(['left', 'right'].filter(name => holds[name]).map(name => [real(name), holds[name]])), deepest: t0 + into, release: t0 + into + hold, dispose() { disposed = true; }, sample(seconds) {
     if (disposed || human.disposed) throw new Error('The stretch is disposed');
