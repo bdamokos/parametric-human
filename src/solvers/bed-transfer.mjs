@@ -155,6 +155,8 @@ export function planBedTransfer(human, options = {}) {
     seatHeight: surface - step, position: { x: dir * (edge + .21 * L), y: step } });
   if (chair) {
     chair.seat.x = dir * (edge - .24 * L);
+    // The mattress gives way, so flesh and hands stay as they come to lie.
+    chair.soft = true;
     for (const ankle of Object.values(chair.ankles)) ankle.y -= step;
   }
   function standAt(time) {

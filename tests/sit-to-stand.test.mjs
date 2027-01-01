@@ -4,6 +4,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { fitPerson } from 'parametric-human/population/bodies';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
 import { seatBottom } from '../src/shared/seat-contact.mjs';
 import { sinking } from './support/sinking.mjs';
@@ -473,6 +474,26 @@ for (const family of folder ? ['male', 'female'] : []) {
     for (const bottom of ['joggers', 'trousers']) {
       const higher = height(bottom) - skirt;
       assert.ok(Math.abs(higher) < .016, `in ${bottom} the hips are ${1000 * higher} mm higher than in a skirt`);
+    }
+  });
+
+  // Soft thighs at the front edge once held a heavy woman 11 cm above a high chair, out of reach of her own lap.
+  const heavy = { sex: family, age: 50, dimensions: { stature: family === 'male' ? 1.78 : 1.66, bmi: 34 } };
+  for (const [who, recipe] of Object.entries({ 'of 75 years': { age: 75 }, 'with a BMI of 34': fitPerson(real, heavy).recipe })) test(`${family} ${who} sits on the sitting bones, low chair or high, with the hands on the lap`, () => {
+    const human = assembleHuman(real, { family, ...recipe, wardrobe: ['basic_top', 'joggers'] }), { skeleton, bones } = human, p = new Vector3();
+    release(human);
+    for (const seatHeight of [.43, .5]) {
+      const plan = planSitToStand({ skeleton, seatHeight }), { hands } = evaluateSitToStandPose(skeleton, plan, 0);
+      human.root.updateMatrixWorld(true);
+      const [left, right] = [bones.thigh_l, bones.thigh_r].map(at), apart = Math.abs(left.x - right.x) / 2;
+      let low = Infinity;
+      for (const mesh of human.lod[0]) if (mesh.material.name === 'Human_skin') for (const i of new Set((mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array)) {
+        mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+        const ahead = p.z - left.z, beside = Math.abs(p.x - plan.seat.x) / apart;
+        if (ahead > -.07 && ahead < .03 && beside > .3 && beside < 1.3) low = Math.min(low, p.y - plan.seat.y);
+      }
+      assert.ok(Math.abs(low) < .009, `the sitting bones are ${1000 * low} mm above a seat of ${seatHeight} m`);
+      for (const side of ['left', 'right']) assert.equal(hands[side].contact, 'thigh', `${side} hand on a seat of ${seatHeight} m`);
     }
   });
 }

@@ -321,8 +321,9 @@ export const nearRail = (chain, rail, L) => onRail(chain, rail, L).addScaledVect
 // the other leg and turns its fingers that way by `turn` degrees. `on` is a
 // hand at rest: this one lies on its back. `out` turns the elbow outwards, in
 // radians, before it looks for the clothes. `front` is how far ahead of the point
-// the rail ends, for a hand that holds on to it.
-export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, out = 0, on, settled = 1, lift = .05 }) {
+// the rail ends, for a hand that holds on to it. An arm that is too short for the
+// place, from the shoulder at `short`, draws its hand back along the thigh.
+export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, out = 0, on, short, settled = 1, lift = .05 }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
   chain.swing = out;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
@@ -338,7 +339,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // Keep the intended support on the rail as the rising shoulder
   // moves beyond it. The arm is clamped only in the final reach.
   let position;
-  const surface = rail ? p => p.y - rail.y - (position ? position.y - target.y : 0)
+  let surface = rail ? p => p.y - rail.y - (position ? position.y - target.y : 0)
     : clothes.thigh(target, normal, L, on);
   const spot = new Vector3(), around = [[0, 0], [.025, 0], [-.025, 0], [0, .025], [0, -.025]];
   const settle = () => {
@@ -365,6 +366,17 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // inner side, and rolls to the outside.
   if (!rail) palm.premultiply(inwards).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
   position = reach(chain, target, palm, 0);
+  // The hand goes back until the elbow is a little bent, and that sets in gradually. On a
+  // stretched arm the smallest lean would throw the elbow about.
+  for (let pass = 0; short && pass < 3; pass++) {
+    const way = target.clone().sub(short), length = way.length(), whole = chain.a + chain.b, soft = .02 * whole;
+    const far = length - .96 * whole, back = far > soft ? far : Math.max(0, far + soft) ** 2 / (4 * soft);
+    if (!back) break;
+    target.addScaledVector(tangent, -back / Math.max(.5, way.dot(tangent) / length));
+    surface = clothes.thigh(target.clone().addScaledVector(normal, -.1 * L), normal, L);
+    settle();
+    position = reach(chain, target, palm, 0);
+  }
   const span = at(arm.hand.b).distanceTo(at(arm.knuckle));
   // A wrist bends back only so far. As the body goes on over the rail the heel
   // of the hand comes up, and the knuckles take the weight where they are.
