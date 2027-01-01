@@ -12,6 +12,7 @@ Everyday life:
 - [Push off with a foot on the pedal](docs/activities.md#push-off-with-a-foot-on-the-pedal): `planBikeMount({ ride, start: 'rolling' })` pushes the bicycle along two or three times with the other foot, and the leg goes over while it rolls. With `age` and `seed` the person chooses: 30% of people up to 40 years get on like this, and 80% from 65 years.
 - Whoever gets on or off a bicycle leads with a bent knee, and the foot passes closer over the saddle.
 - At a stop the elbows of a cyclist point out a little, so that thick sleeves stay clear of the belly.
+- A forearm that has turned as far as it goes waits there while the hand turns on, where the elbow can give way calmly. Before, it spun back through its whole range. A man of 1.87 m whom a pulled [door](docs/doors.md) with a lever refused can now open it.
 
 Clothes:
 
