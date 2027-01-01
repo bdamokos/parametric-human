@@ -13,11 +13,22 @@ import {
   sampleMuscleTension,
   sampleSeatedCompression,
 } from 'parametric-human/solvers/muscle-tissue';
+import { createTissueMotion } from 'parametric-human/solvers/soft-tissue';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { baseGeometry, unposed } from '../src/shared/own-geometry.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const DEG = Math.PI / 180;
+
+// The clothes of a figure with a solver on lie in themselves as those of the `plain` one. `shown` looks at what is on display.
+function sameCloth(plain, human, pose, shown) {
+  plain.lod[0].forEach((mesh, k) => {
+    if (!/^Garment_(top|bottom|outerwear)$/.test(mesh.material.name)) return;
+    const { geometry } = human.lod[0][k], mine = (shown ? geometry : baseGeometry(geometry)).attributes.position.array;
+    const far = mesh.geometry.attributes.position.array.reduce((far, x, i) => Math.max(far, Math.abs(x - mine[i])), 0);
+    assert.ok(far < 1e-4, `${pose}: ${mesh.material.name} is ${(1000 * far).toFixed(1)} mm from where it lies without the solver`);
+  });
+}
 
 function collectForearmVerts(human, body, side = 'l') {
   const idx = new Map(human.skeleton.bones.map((b, i) => [b.name, i]));
@@ -390,12 +401,7 @@ for (const family of ['male', 'female']) {
     const base = await loadHuman(join(folder, family + '_base.glb')), [plain, human] = [0, 1].map(() => assembleHuman(base, { level: 'live', wardrobe }));
     const tissue = createMuscleTissue(human);
     t.after(() => { tissue.dispose(); plain.dispose(); human.dispose(); });
-    const alike = (pose, shown) => plain.lod[0].forEach((mesh, k) => {
-      if (!/^Garment_(top|outerwear)$/.test(mesh.material.name)) return;
-      const { geometry } = human.lod[0][k], mine = (shown ? geometry : baseGeometry(geometry)).attributes.position.array;
-      const far = mesh.geometry.attributes.position.array.reduce((far, x, i) => Math.max(far, Math.abs(x - mine[i])), 0);
-      assert.ok(far < 1e-4, `${family}, ${pose}: ${mesh.material.name} is ${(1000 * far).toFixed(1)} mm from where it lies without the solver`);
-    });
+    const alike = (pose, shown) => sameCloth(plain, human, `${family}, ${pose}`, shown);
     const joints = raise => ({ shoulder_l: { raise }, shoulder_r: { abduct: raise / 2 } });
     for (const raise of [0, 34, 68, 102, 136, 170]) {
       for (const one of [plain, human]) one.setPose({ joints: joints(raise) });
@@ -407,6 +413,27 @@ for (const family of ['male', 'female']) {
     alike('170° up, without the solver again', true);
     for (const one of [plain, human]) one.setPose({ joints: joints(90) });
     alike('90° up after the solver', true);
+  });
+
+  // Catches folds that go into the copy a solver shows, where the next update loses them, or that stay when it goes.
+  for (const [wardrobe, solver] of [[['breton', 'jeans'], 'muscles'], [['blazer', 'basic_top', 'jeans'], 'muscles'], [['breton', 'jeans'], 'breath']]) test(`${family} adult in ${wardrobe[0]}: a lap and a bent waist fold the cloth under the solver of the ${solver} as they do without`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
+    const base = await loadHuman(join(folder, family + '_base.glb')), [plain, human] = [0, 1].map(() => assembleHuman(base, { level: 'live', wardrobe }));
+    const muscles = solver === 'muscles', seat = { surfaceY: .45 }, sitting = { hip_l: { raise: 86 }, hip_r: { raise: 86 }, knee_l: { flex: 86 }, knee_r: { flex: 86 } };
+    const tissue = muscles ? createMuscleTissue(human) : createTissueMotion(human.lod[0].filter(m => /^Garment_top$/.test(m.material.name)));
+    const update = state => tissue.apply(muscles ? state : { abdomen: .002, chest: .002, lift: .001 });
+    t.after(() => { tissue.dispose(); plain.dispose(); human.dispose(); });
+    for (const [name, pose, state] of [
+      ['standing', {}, {}], ['sitting', { seat: true, ...seat, joints: sitting }, { seat }], ['leaning', { joints: { spine: { lean: 40 } } }, {}],
+      ['sitting again', { seat: true, ...seat, joints: sitting }, { seat }], ['leaning again', { joints: { spine: { lean: 40 } } }, {}],
+    ]) {
+      for (const one of [plain, human]) one.setPose(pose);
+      update(state);
+      sameCloth(plain, human, `${family}, ${name}`);
+    }
+    tissue.dispose();
+    sameCloth(plain, human, `${family}, leaning without the solver again`, true);
+    for (const one of [plain, human]) one.setPose({ joints: { shoulder_l: { raise: 90 }, shoulder_r: { raise: 90 } } });
+    sameCloth(plain, human, `${family}, the arms up after the solver`, true);
   });
 
   test(`${family} adult: muscle tension stays within anatomical volume bounds and seated compression never penetrates seat plane`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
