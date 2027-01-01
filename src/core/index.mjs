@@ -10,7 +10,7 @@ import { assembling } from './assemble.mjs';
 
 export { contract } from '../contract.mjs';
 export { createFamilyRegistry, families } from '../families.mjs';
-export { bindGuest as bindGarment, cutGarment, fittedPositions, hideCovered, transferSkin } from '../garment.mjs';
+export { bindGuest as bindGarment, cutAtRest as cutGarment, fittedAtRest as fittedPositions, hideCovered, skinAtRest as transferSkin } from '../garment.mjs';
 export { createGazeDriver } from '../gaze.mjs';
 export { definePart, plan as planLevel } from '../ladder.mjs';
 export { defineFeature, definePlugin } from '../plugins.mjs';

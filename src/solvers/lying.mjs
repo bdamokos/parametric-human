@@ -170,7 +170,8 @@ export function planLying(human, options = {}) {
     const limits = way === 'curled' && curledLimits[joint]?.[control];
     const ankle = onSide && joint.startsWith('ankle_') && control === 'flex'
       ? joint.endsWith('_' + a) ? [5, 39, 51] : [5, 29, 42]
-      : null;
+      // On the back a foot falls to its side. Nearly in line with the shin it would point like a dancer's.
+      : joint.startsWith('ankle_') && control === 'flex' && plan.limbs[joint.at(-1)].footFall ? [7, -5, 30] : null;
     // An arm that lies before the chest keeps its elbow bent.
     const bent = joint === 'elbow_' + b && plan.limbs[b].aim?.frame === 'before' && [14, 38, 120];
     // An arm on the front lies open: a tight elbow folds the sleeve, and the

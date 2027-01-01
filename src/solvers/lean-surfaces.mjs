@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { wornLevels } from '../shared/cloth.mjs';
+import { leadingJoint } from '../shared/leading-joint.mjs';
 
 const SLICE = .015, WAYS = 48;
 
@@ -20,16 +21,14 @@ export function leanSurfaces(human) {
     if (/^upperarm_/.test(name)) return 'upperarm_' + side;
     return '';
   });
-  const quiet = work => worn ? worn.reading(work) : work();
+  const leading = leadingJoint(skeleton.bones), quiet = work => worn ? worn.reading(work) : work();
   const patches = quiet(() => lod.map(meshes => [...new Set(meshes)].flatMap(mesh => {
     if (mesh.skeleton !== skeleton || mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_')) return [];
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const ids = index ? new Set(index.array) : Array.from({ length: position.count }, (_, i) => i);
     const byRegion = new Map();
     for (const id of ids) {
-      let major = 0;
-      for (let k = 1; k < skinWeight.itemSize; k++) if (skinWeight.getComponent(id, k) > skinWeight.getComponent(id, major)) major = k;
-      const region = regions[skinIndex.getComponent(id, major)];
+      const region = regions[leading(skinIndex, skinWeight, id)];
       if (!byRegion.has(region)) byRegion.set(region, []);
       byRegion.get(region).push(id);
     }

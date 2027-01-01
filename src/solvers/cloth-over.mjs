@@ -94,6 +94,8 @@ function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
 function* making(human, options = {}) {
   checkObjectOptions(options, ['pose', 'motion', 'seat', 'solids', 'where', 'floorY']);
   adultsOnly(human, 'Cloth on a chair');
+  const living = () => { if (human.disposed) throw new Error('This figure was disposed'); };
+  living();
   const { pose, motion, solids = [], where, floorY = 0 } = options, { skeleton } = human;
   // What it sits on may be among the solids. Without a `seat` there is then no other one.
   const things = solidsIn(solids, where), high = bearingOf(things.list), spot = options.seat ?? {}, boxed = !!options.seat || high === undefined;
@@ -108,7 +110,7 @@ function* making(human, options = {}) {
     if (typeof motion.sample !== 'function') throw new TypeError('Expected motion.sample as a function of seconds');
     if (!['seated', 'standing'].includes(motion.ends ?? 'seated')) throw new RangeError("Expected motion.ends as 'seated' or 'standing'");
   }
-  const { layers } = motionStates.get(human), worn = drapes.get(skeleton), up = motion?.ends === 'standing';
+  const state = motionStates.get(human), { layers } = state, worn = drapes.get(skeleton), up = motion?.ends === 'standing';
   let way;
   layers.netted = true;
   try {
@@ -122,7 +124,8 @@ function* making(human, options = {}) {
     const cloth = createFloorCloth(human, floorY, { seat: box, list, parts, rides, quick: rides >= 0, at: placed && (t => placed(up ? t : duration - t)) });
     yield;
     // The nets go through a movement from standing on. One that ends there comes last.
-    yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up);
+    yield* cloth.followed(t => { living(); return way.pose(up ? t : duration - t); }, duration, !up);
+    living();
     // Nothing else folds what the nets carry. A short coat or top right over a skirt is
     // laid on the lap as ever, and then on the net.
     const netted = layers.netted = cloth.nets.length > 0 && !cloth.laps;
@@ -134,20 +137,23 @@ function* making(human, options = {}) {
       try { return run(); } finally { drapes.set(skeleton, worn); }
     }
     yield* way.fallen(dressed);
+    living();
     let disposed = false;
     function sample(seconds) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
       const t = clamp(finite(seconds, 'seconds'), 0, duration);
       cloth.undo();
-      // Until the next pose.
+      // Until the next pose, which takes the nets off. Without nets the clothes fold as ever.
       layers.netted = netted;
-      const frame = dressed(() => way.pose(t));
-      human.root.updateMatrixWorld(true);
-      worn.lay();
-      worn.sleeves();
-      if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
-      human.root.updateMatrixWorld(true);
-      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat, ...motion && { frame } };
+      try {
+        const frame = dressed(() => way.pose(t));
+        human.root.updateMatrixWorld(true);
+        worn.lay();
+        worn.sleeves();
+        if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
+        human.root.updateMatrixWorld(true);
+        return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat, ...motion && { frame } };
+      } finally { if (state.floor !== cloth) layers.netted = false; }
     }
     return { duration, sat: way.sat, seat: { x, z, wide, deep, height, thick, yaw }, sample, pose: () => sample(up ? 0 : duration),
       dispose() {
