@@ -52,6 +52,8 @@ Speed:
 - The plugin [`shadersAhead`](docs/three.md#the-first-picture) has the graphics driver compile the shaders of an adult while the figure is put together. The first picture is drawn in 1 to 1.5 seconds instead of 6 to 8, and is on the page 1 to 2 seconds sooner (`parametric-human/shaders-ahead`).
 - A bag at the hip takes about half of the time per picture in a composed walk.
 - [Habits](docs/habits.md) with glasses, bags and jackets are planned in up to a fifth less time, with the same movements.
+- Clothes are solved in [compiled loops](docs/kernels.md) that a page loads when it first needs them. In Chrome, clothes settle on a chair or the floor in about 25 to 40 % less time and round a raised arm in about 30 % less. In Node it is about 17 to 27 % less. The shapes are the same to the last bit.
+- There is nothing to set up. A page with a `script-src` policy needs `'wasm-unsafe-eval'` for the compiled loops, and with esbuild `kernels.wasm` has to lie next to the bundle. Without them clothes are solved in JavaScript as before. In esbuild, `splitting` keeps the 32 KB around the loops out of the first file.
 
 ## 0.4.0 (1 January 2027)
 

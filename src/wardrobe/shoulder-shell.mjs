@@ -4,7 +4,7 @@
 // spare above the shoulder stands up in rolls beside the neck. The order of its
 // sums is part of the result, as in lap-solver.mjs, and all of the solver is one
 // function that a worker can be made of.
-import { crewOf } from '../shared/crew.mjs';
+import { crewOf, faster } from '../shared/crew.mjs';
 
 // How a cloth takes a raised arm. Lengths are in metres.
 //
@@ -35,7 +35,7 @@ export function shoulderCloth({ weave, slot, setIn }) {
   return setIn && drags.get(own) || own;
 }
 
-export function shoulderWork() {
+export function shoulderWork(kernels) {
   const { sqrt, hypot, floor, min, max, abs, exp } = Math;
   const clamp = (v, low, high) => max(low, min(high, v));
   const smoothstep = (v, low, high) => {
@@ -60,7 +60,7 @@ export function shoulderWork() {
       starts[n + 1] = joints.length;
     });
     const used = [...new Set(joints)], link = Uint16Array.from(joints, j => 12 * used.indexOf(j)), share = Float64Array.from(shares), table = new Float64Array(12 * used.length);
-    return (frames, from, out, turn = false) => {
+    const carry = (frames, from, out, turn = false) => {
       used.forEach((j, u) => table.set(frames.get(j) ?? still, 12 * u));
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const x = from[k], y = from[k + 1], z = from[k + 2];
@@ -74,6 +74,8 @@ export function shoulderWork() {
       }
       return out;
     };
+    //| Object.assign(carry, { own: { starts, link, share, table }, set(frames, table) { used.forEach((j, u) => table.set(frames.get(j) ?? still, 12 * u)); } });
+    return carry;
   }
 
   // Some points of a list, and what joints some vertices hang on.
@@ -195,6 +197,7 @@ export function shoulderWork() {
     const panel = [...lift.keys()].filter(n => lift[n] > 0), crest = panel.filter(n => lift[n] > .999);
     // How far a stitch that is held goes back to its place in one step.
     const pull = Float64Array.from(hold, (h, n) => free[n] ? 1 - (1 - .3 * h ** 2 - .65 * smoothstep(h, .8, .99)) ** 2.5 : 1);
+    //| const nearby = [...kernels.lined(near), ...kernels.lined(beside)];
     const { gap } = fabric, apart = (1.5 * gap) ** 2, top = high.reduce((a, b) => max(a, b), 0);
 
     // The cloth under a patch moves and turns, but keeps its shape.
@@ -228,13 +231,19 @@ export function shoulderWork() {
         limits = pattern.slice();
         for (let k = 4; k < 9 * edges; k += 9) limits[k] *= 1 - slack;
       }
-      const now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
-      const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice(), turns = stiff.map(() => [0, 0, 0, 1]);
+      let now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
+      let wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice(), turns = stiff.map(() => [0, 0, 0, 1]);
       const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
       let pairs = new Int32Array(4096), needs = new Float64Array(2048), met = 0;
-      const heads = new Int32Array(8192), nexts = new Int32Array(size);
+      let heads = new Int32Array(8192), nexts = new Int32Array(size);
+      // The same arrays in the memory of a module.
+      //| const F = Float64Array, fast = kernels.arena([now, home, old, normal, wall, out, at, heads, nexts, [F, size], [F, count], points, free, room, hold, high, Uint8Array.from(sleeve), Uint32Array.from(index), ends, limits,
+      //|   ...nearby, body.points, body.normals, ...[carry, flesh].flatMap(({ own: { starts, link, share, table } }) => [starts, Uint32Array.from(link), share, table]), [Int32Array, 256 * size], [F, 128 * size], Uint8Array.from(sewn), crown, [F, size]]);
+      //| if (fast) [now, home, old, normal, wall, out, at, heads, nexts] = fast.arrays;
+      //| const [Now, Home, Old, Normal, Wall, Out, At, Heads, Nexts, Loose, Mean, Points, Free, Room, Hold, High, Sleeve, Index, Ends, Limits, NearAt, Near, BesideAt, Beside, Skin, Lit, CarryAt, CarryLink, CarryShare, CarryTable, FleshAt, FleshLink, FleshShare, FleshTable, Pairs, Needs, Sewn, Crown, Slack] = fast?.spots ?? [];
       const away = (n, b) => (now[n] - wall[3 * b]) ** 2 + (now[n + 1] - wall[3 * b + 1]) ** 2 + (now[n + 2] - wall[3 * b + 2]) ** 2;
       function clear(seek, rubs) {
+        //| if (fast) return fast.e.shell_clear(...Free, ...Room, ...Wall, ...Out, ...NearAt, ...Near, ...Old, ...Now, ...At, +seek, +rubs);
         for (let n = 0, i = 0; n < size; n++, i += 3) if (free[n]) {
           if (seek) for (let tries = 4, d = away(i, at[n]); tries--;) {
             let best = at[n];
@@ -254,6 +263,11 @@ export function shoulderWork() {
       // Stitches that lay apart in the cut and have come near each other.
       function meet() {
         const reach = 1.8 * gap + top, limit = reach ** 2;
+        //| if (fast) {
+        //|   met = fast.e.shell_meet(...Now, ...Points, ...Free, ...Sleeve, ...High, ...Heads, ...Nexts, ...Pairs, ...Needs, gap, top, apart) >>> 0;
+        //|   if (met < 0xffffffff) return;
+        //|   throw new Error('Too many stitches near each other');
+        //| }
         met = 0;
         heads.fill(-1);
         for (let n = 0; n < size; n++) {
@@ -280,6 +294,7 @@ export function shoulderWork() {
         }
       }
       function part() {
+        //| if (fast) return fast.e.shell_part(...Pairs, ...Needs, ...Free, ...Now, met);
         for (let e = 0; e < met; e += 2) {
           const a = pairs[e], b = pairs[e + 1], x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], square = x * x + y * y + z * z, need = needs[e / 2];
           if (square >= need * need || !square) continue;
@@ -292,11 +307,24 @@ export function shoulderWork() {
       // The arm and the skin some part of the way up.
       function pose(part) {
         const frames = path(part);
+        //| if (fast) {
+        //|   const { e } = fast;
+        //|   carry.set(frames, fast.arrays[29]); flesh.set(frames, fast.arrays[33]);
+        //|   e.shell_skin(...CarryAt, ...CarryLink, ...CarryShare, ...CarryTable, ...Points, ...Home, 0);
+        //|   settle(home);
+        //|   e.shell_skin(...FleshAt, ...FleshLink, ...FleshShare, ...FleshTable, ...Skin, ...Wall, 0);
+        //|   e.shell_skin(...FleshAt, ...FleshLink, ...FleshShare, ...FleshTable, ...Lit, ...Out, 1);
+        //|   return e.shell_units(...Out);
+        //| }
         carry(frames, points, home);
         settle(home);
         flesh(frames, body.points, wall);
         flesh(frames, body.normals, out, true);
         for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
+      }
+      function light() {
+        //| if (fast) return fast.e.shell_face(...Now, ...Index, ...Normal);
+        face(now, index, normal);
       }
       // How far the armpit has come up.
       const climb = () => crest.length && crest.reduce((sum, n) => sum + now[3 * n + 1] - points[3 * n + 1], 0) / crest.length;
@@ -308,7 +336,7 @@ export function shoulderWork() {
           for (let i = 0; i < count; i++) now[i] += home[i] - before[i];
           const rise = climb();
           for (const n of panel) now[3 * n + 1] += .59 * max(0, points[3 * n + 1] + lift[n] * rise - now[3 * n + 1]);
-          face(now, index, normal);
+          light();
         }
         old.set(now);
         const puff = falling ? 0 : 5e-4 * fabric.puff;
@@ -324,6 +352,7 @@ export function shoulderWork() {
           // Work through the cloth both ways in turn, or it creeps to one side.
           // The spans, which come last, change slowly.
           const total = pass % 3 ? edges : ends.length / 2, back = k + pass & 1;
+          //| if (fast) fast.e.shell_pull(...Ends, ...Limits, ...Now, total, back); else
           for (let n = 0; n < total; n++) {
             const e = back ? total - 1 - n : n, l = 9 * e, a = ends[2 * e], b = ends[2 * e + 1];
             const x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], square = x * x + y * y + z * z;
@@ -342,17 +371,21 @@ export function shoulderWork() {
       // Where the pose leaves no room the sheet has gone through itself. Let the
       // slack there run out, a little further round each time, until it is clear.
       function* clean() {
-        const loose = new Float64Array(size), mean = new Float64Array(count);
+        let loose = new Float64Array(size), mean = new Float64Array(count);
+        //| if (fast) { loose = fast.arrays[9].fill(0); mean = fast.arrays[10]; }
         for (let round = 0; ; round++) {
           const crossed = yield* tangled(now, index);
           if (!crossed.size || round === 9) return !crossed.size;
           for (const n of crossed) loose[n] = 1;
           const share = min(.95, .75 + .02 * round);
+          //| if (fast) fast.e.shell_spread(...BesideAt, ...Beside, ...Loose, share, 2 + round); else
           for (let ring = 0; ring < 2 + round; ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) if (share * loose[m] > loose[n]) loose[n] = share * loose[m];
           for (let pass = 0; pass < 12; pass++) {
+            //| if (fast) fast.e.shell_smooth(...BesideAt, ...Beside, ...Loose, ...Free, ...Hold, ...Mean, ...Now); else {
             mean.fill(0);
             for (let n = 0; n < size; n++) if (loose[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
             for (let n = 0; n < size; n++) if (loose[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .6 * loose[n] * (1 - .8 * hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
+            //| }
             if (pass % 3 === 2 && round !== 5 && round < 8) clear(true, false);
           }
           yield;
@@ -378,7 +411,7 @@ export function shoulderWork() {
         }
         // Under the arm it spans the hollow beside the seam instead of lying in it.
         for (let pass = 0; pass < 15; pass++) {
-          face(now, index, normal);
+          light();
           mean.fill(0);
           for (let n = 0, i = 0; n < size; n++, i += 3) if (beneath[n] && free[n]) {
             for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[i + a] += (now[3 * m + a] - now[i + a]) / beside[n].length;
@@ -392,7 +425,7 @@ export function shoulderWork() {
       function bow() {
         const mean = new Float64Array(count), ring = [...sewn.keys()].filter(n => sewn[n]);
         for (let pass = 0; pass < 12; pass++) {
-          face(now, index, normal);
+          light();
           mean.fill(0);
           for (const n of ring) if (beneath[n] && free[n]) {
             const line = beside[n].filter(m => sewn[m]), i = 3 * n;
@@ -401,6 +434,11 @@ export function shoulderWork() {
             const out = mean[i] * normal[i] + mean[i + 1] * normal[i + 1] + mean[i + 2] * normal[i + 2];
             for (let a = 0; a < 3; a++) mean[i + a] -= out * normal[i + a];
           }
+          //| if (fast) {
+          //|   fast.arrays[10].set(mean);
+          //|   fast.e.shell_wide(...BesideAt, ...Beside, ...Sewn, ...Free, ...Mean, 3);
+          //|   mean.set(fast.arrays[10]);
+          //| } else
           for (let wide = 0; wide < 3; wide++) for (let n = 0, i = 0; n < size; n++, i += 3) if (!sewn[n] && free[n]) for (let a = 0; a < 3; a++) {
             let sum = 0;
             for (const m of beside[n]) sum += mean[3 * m + a];
@@ -419,10 +457,13 @@ export function shoulderWork() {
           for (const n of [a / 3, b / 3]) slack[n] = max(slack[n], short);
         }
         for (let wide = 0; wide < 3; wide++) slack = slack.map((own, n) => (own + beside[n].reduce((sum, m) => sum + slack[m], 0)) / (1 + beside[n].length));
+        //| fast?.arrays[38].set(slack);
         for (let pass = 0; pass < 24; pass++) {
+          //| if (fast) fast.e.shell_flat(...BesideAt, ...Beside, ...Crown, ...Free, ...Slack, ...Mean, ...Now); else {
           mean.fill(0);
           for (let n = 0; n < size; n++) if (crown[n] && free[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += (now[3 * m + a] - now[3 * n + a]) / beside[n].length;
           for (let i = 0; i < count; i++) { const n = floor(i / 3); now[i] += .5 * min(1, 2 * slack[n]) * crown[n] * mean[i]; }
+          //| }
           if (pass % 4 === 3) clear(true, false);
         }
       }
@@ -457,7 +498,7 @@ export function shoulderWork() {
           line.set(next);
         }
         armhole.forEach((n, r) => { for (let a = 0; a < 3; a++) line[3 * r + a] -= now[3 * n + a]; });
-        face(now, index, normal);
+        light();
         for (const { n, share, all } of along) {
           const i = 3 * n;
           let x = 0, y = 0, z = 0;
@@ -506,6 +547,7 @@ export function shoulderWork() {
           }
         }
         if (armhole.length) yield* round();
+        //| if (fast) return { shape: now.slice(), part };
         return { shape: now, part };
       }
     };
@@ -561,6 +603,8 @@ export function shoulderWork() {
   // lie where the last check of this sheet found them need no second look.
   const checked = new WeakMap();
   function* tangled(P, index) {
+    //| const fast = kernels.tangled(P, index);
+    //| if (fast) return fast;
     const faces = index.length / 3, last = checked.get(index), met = [], still = [], moved = [], low = new Float64Array(3 * faces), high = new Float64Array(3 * faces), cell = v => floor(v / .02), out = new Set();
     const heads = new Int32Array(8192).fill(-1), nexts = [], items = [], seen = new Int32Array(faces).fill(-1);
     for (let f = 0; f < faces; f++) for (let c = 0; c < 3; c++) {
@@ -611,6 +655,66 @@ export function shoulderWork() {
     checked.set(index, { P: P.slice(), met });
     return out;
   }
+  // Draws stitches that pass through each other towards those around them, a
+  // little further out each time, until they lie in order. The blend with the
+  // turns beside this one presses a crease less far or further, and stitches that
+  // cross there need the same. More rounds than it takes leave them room. Each stitch moves as
+  // far as it is `free`, and none goes in towards the skin against the normals `lit`.
+  // `thick` is the cloth.
+  function* unfold(place, own, crossed, { faces, beside, twins }, free, lit, thick) {
+    const far = [];
+    let loose = new Float64Array(beside.length), next = new Float64Array(place.length);
+    //| const given = place, fast = kernels.keep(beside, () => kernels.arena([...kernels.lined(beside), Uint32Array.from(twins.keys()), ...kernels.lined([...twins.values()]), loose, Float64Array.from(free), next, next, next, next, loose]));
+    //| const [BesideAt, Beside, First, TwinsAt, Twins, Loose, Free, Lit, From, Next, Drawn, Last] = fast?.spots ?? [];
+    //| if (fast) {
+    //|   loose = fast.arrays[5].fill(0); next = fast.arrays[9]; place = fast.arrays[10];
+    //|   fast.arrays[7].set(lit); place.set(given);
+    //| }
+    for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
+    const loosen = ids => {
+      let any = false;
+      for (const n of ids) if (free[n]) { loose[n] = 1; any = true; }
+      return any;
+    };
+    // Whether stitches cross where the cloth is pressed that far.
+    const pressed = function* (share) {
+      for (let k = 0; k < next.length; k++) next[k] = own[k] + share * (place[k] - own[k]);
+      return loosen(yield* tangled(next, far));
+    };
+    let folded = loosen(crossed);
+    if (!(yield* pressed(.8)) && !folded) return;
+    const from = place.slice();
+    //| fast?.arrays[8].set(from);
+    // Thin cloth that crosses beside this turn gets one round more. Further ones would
+    // draw in the sleeve down to the elbow. Wadding and heavy wool keep their stand.
+    const beyond = function* () { return thick < .01 && [yield* pressed(1.1), yield* pressed(.8)].includes(true); };
+    for (let round = 0; round < 5 || round < 9 && folded || round < 6 && (yield* beyond()); round++) {
+      next.set(place);
+      const share = .75 + .04 * round;
+      //| if (fast) fast.e.fit_loosen(...BesideAt, ...Beside, ...Loose, ...Last, share, 2 + round); else
+      for (let ring = 0; ring < 2 + round; ring++) {
+        const last = loose.slice();
+        beside.forEach((near, n) => { for (const m of near) loose[n] = max(loose[n], min(1, share * last[m])); });
+      }
+      for (let pass = 0; pass < 12; pass++) {
+        //| if (fast) fast.e.fit_draw(...BesideAt, ...Beside, ...First, ...TwinsAt, ...Twins, ...Loose, ...Free, ...Lit, ...From, ...Next, ...Drawn); else
+        for (const [n, same] of twins) if (loose[n]) {
+          const moved = [0, 1, 2].map(c => {
+            const here = place[3 * n + c], mean = beside[n].reduce((sum, m) => sum + place[3 * m + c], 0) / beside[n].length;
+            return here + free[n] * loose[n] * (mean - here) - from[3 * n + c];
+          });
+          const sink = min(0, moved.reduce((sum, d, c) => sum + d * lit[3 * n + c], 0));
+          for (const twin of same) for (let c = 0; c < 3; c++) next[3 * twin + c] = from[3 * n + c] + moved[c] - sink * lit[3 * n + c];
+        }
+        //| if (!fast)
+        place.set(next);
+        if (pass % 3 === 2) yield;
+      }
+      folded = loosen(yield* tangled(place, faces));
+      yield;
+    }
+    //| if (fast) given.set(place);
+  }
   // One turn of the arm in one go, with the joints at each step of the way.
   function solve({ sheet, frames, rise }) {
     const turn = shoulderShell(sheet)(part => frames[part * raise - 1], rise);
@@ -618,7 +722,8 @@ export function shoulderWork() {
     do step = turn.next(); while (!step.done);
     return step.value;
   }
-  return { around, face, held, pick, raise, shoulderShell, skinned, smoothstep, solve, tangled };
+  return { around, face, held, pick, raise, shoulderShell, skinned, smoothstep, solve, tangled, unfold };
 }
-export const { around, face, held, pick, raise, shoulderShell, skinned, tangled } = shoulderWork();
-export const shoulderCrew = crewOf(shoulderWork);
+const own = shoulderWork();
+export const { around, face, held, pick, raise, skinned } = own, shoulderShell = (...all) => faster(own).shoulderShell(...all), tangled = (...all) => faster(own).tangled(...all), unfold = (...all) => faster(own).unfold(...all);
+export const shoulderCrew = crewOf(shoulderWork, null, 'shoulderWork');

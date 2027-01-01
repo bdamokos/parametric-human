@@ -84,6 +84,20 @@ jobs:
         with: { node-version: 26.15.0, cache: npm }
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node scripts/bundles.mjs
+      # The compiled loops come from the sources beside them: the same compiler makes the same bytes. See docs/kernels.md.
+      - run: node scripts/kernels.mjs
+      - id: kernels
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/blood, key: blood-0.0.28 }
+      - if: steps.kernels.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLo blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz
+          echo "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  blood.tar.gz" | sha256sum -c
+          mkdir -p ~/blood && tar -xzf blood.tar.gz -C ~/blood && rm blood.tar.gz
+      - run: |
+          sudo apt-get install -qy --no-install-recommends clang-18 lld-18
+          mkdir bin && ln -s /usr/bin/clang-18 bin/clang && ln -s /usr/bin/wasm-ld-18 bin/wasm-ld && ln -s /usr/bin/ld.lld-18 bin/ld.lld
+          PATH="$PWD/bin:$(dirname "$(find ~/blood -name blood -type f | head -1)"):$PATH" BLOOD_OFFLINE=1 node scripts/kernels.mjs --same
 
   lists:
     needs: plan

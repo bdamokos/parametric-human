@@ -1,0 +1,341 @@
+/// The inner loops of src/wardrobe/shoulder-shell.mjs. They work on the arrays that the
+/// JavaScript reads as well, so nothing is copied between two of them. Sums are in its order.
+namespace human.shell
+
+@inline
+fn least(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+@inline
+@overflow(wrap)
+fn bucket(x: i32, y: i32, z: i32) -> u64 { (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 8191).to_u64() }
+
+/// Points or directions with a set of joint transforms.
+@export("shell_skin")
+@overflow(wrap)
+pub fn shell_skin(starts: [u32], link: [u32], share: [f64], table: [f64], from: [f64], mut out: [f64], turn: u32) {
+    let size = starts.len() - 1
+    let j = starts[0].to_u64()
+    for n in 0..size {
+        let k = 3 * n
+        let x = from[k]
+        let y = from[k + 1]
+        let z = from[k + 2]
+        let a: f64 = 0.0
+        let b: f64 = 0.0
+        let c: f64 = 0.0
+        let end = starts[n + 1].to_u64()
+        while j < end {
+            let e = link[j].to_u64()
+            let t = table[e..e + 12]
+            let w = share[j]
+            a += w * (t[0] * x + t[3] * y + t[6] * z)
+            b += w * (t[1] * x + t[4] * y + t[7] * z)
+            c += w * (t[2] * x + t[5] * y + t[8] * z)
+            if turn == 0 {
+                a += w * t[9]
+                b += w * t[10]
+                c += w * t[11]
+            }
+            j += 1
+        }
+        out[k] = a
+        out[k + 1] = b
+        out[k + 2] = c
+    }
+}
+
+@export("shell_units")
+@overflow(wrap)
+pub fn shell_units(mut out: [f64]) {
+    for n in 0..out.len() / 3 {
+        let k = 3 * n
+        let h = human.lap.hypot(out[k], out[k + 1], out[k + 2])
+        let l = 1.0 / (if h == 0.0 { 1.0 } else { h })
+        out[k] *= l
+        out[k + 1] *= l
+        out[k + 2] *= l
+    }
+}
+
+/// Unit normals of a sheet.
+@export("shell_face")
+@overflow(wrap)
+pub fn shell_face(p: [f64], index: [u32], mut out: [f64]) {
+    for i in 0..out.len() { out[i] = 0.0 }
+    for f in 0..index.len() / 3 {
+        let a = 3 * index[3 * f].to_u64()
+        let b = 3 * index[3 * f + 1].to_u64()
+        let c = 3 * index[3 * f + 2].to_u64()
+        let ax = p[a] - p[b]
+        let ay = p[a + 1] - p[b + 1]
+        let az = p[a + 2] - p[b + 2]
+        let cx = p[c] - p[b]
+        let cy = p[c + 1] - p[b + 1]
+        let cz = p[c + 2] - p[b + 2]
+        let x = cy * az - cz * ay
+        let y = cz * ax - cx * az
+        let z = cx * ay - cy * ax
+        let three: [u64; 3] = [a, b, c]
+        for i in 0..3u64 {
+            let v = three[i]
+            out[v] += x
+            out[v + 1] += y
+            out[v + 2] += z
+        }
+    }
+    shell_units(mut out)
+}
+
+/// Threads and spans pull their ends together or push them apart.
+@export("shell_pull")
+@overflow(wrap)
+pub fn shell_pull(ends: [u32], limits: [f64], mut now: [f64], total: u32, back: u32) {
+    let all = total.to_u64()
+    for n in 0..all {
+        let e = if back != 0 { all - 1 - n } else { n }
+        let i = limits[9 * e..9 * e + 9]
+        let a = ends[2 * e].to_u64()
+        let b = ends[2 * e + 1].to_u64()
+        let ax = now[a]
+        let ay = now[a + 1]
+        let az = now[a + 2]
+        let bx = now[b]
+        let by = now[b + 1]
+        let bz = now[b + 2]
+        let x = bx - ax
+        let y = by - ay
+        let z = bz - az
+        let square = x * x + y * y + z * z
+        let long = square > i[1]
+        let firm = if long { i[5] } else if square < i[0] { i[4] } else { i[6] }
+        if firm == 0.0 { continue }
+        let w = firm * (1.0 - (if long { i[3] } else { i[2] }) / std.f64.sqrt(square))
+        let p = w * i[7]
+        let q = w * i[8]
+        now[a] = ax + p * x
+        now[a + 1] = ay + p * y
+        now[a + 2] = az + p * z
+        now[b] = bx - q * x
+        now[b + 1] = by - q * y
+        now[b + 2] = bz - q * z
+    }
+}
+
+/// Pairs that have come too near go apart.
+@export("shell_part")
+@overflow(wrap)
+pub fn shell_part(pairs: [i32], needs: [f64], free: [f64], mut now: [f64], met: u32) {
+    for e in 0..met.to_u64() / 2 {
+        let a = pairs[2 * e].to_u32().to_u64()
+        let b = pairs[2 * e + 1].to_u32().to_u64()
+        let x = now[b] - now[a]
+        let y = now[b + 1] - now[a + 1]
+        let z = now[b + 2] - now[a + 2]
+        let square = x * x + y * y + z * z
+        let need = needs[e]
+        if square >= need * need || square == 0.0 { continue }
+        let d = std.f64.sqrt(square)
+        let wa = free[a / 3]
+        let wb = free[b / 3]
+        let w = 0.8 * (d - need) / d / (wa + wb)
+        now[a] += wa * w * x
+        now[a + 1] += wa * w * y
+        now[a + 2] += wa * w * z
+        now[b] -= wb * w * x
+        now[b + 1] -= wb * w * y
+        now[b + 2] -= wb * w * z
+    }
+}
+
+@inline
+@overflow(wrap)
+fn away(now: [f64], wall: [f64], i: u64, b: u64) -> f64 {
+    let x = now[i] - wall[3 * b]
+    let y = now[i + 1] - wall[3 * b + 1]
+    let z = now[i + 2] - wall[3 * b + 2]
+    x * x + y * y + z * z
+}
+
+/// Out of the skin under each stitch.
+@export("shell_clear")
+@overflow(wrap)
+pub fn shell_clear(free: [f64], room: [f64], wall: [f64], out: [f64], starts: [u32], near: [u32], old: [f64], mut now: [f64], mut at: [i32], seek: u32, rubs: u32) {
+    for n in 0..free.len() {
+        if free[n] == 0.0 { continue }
+        let i = 3 * n
+        let here = at[n].to_u32().to_u64()
+        if seek != 0 {
+            let d = away(now, wall, i, here)
+            for _ in 0..4u64 {
+                let best = here
+                for k in starts[here].to_u64()..starts[here + 1].to_u64() {
+                    let b = near[k].to_u64()
+                    let e = away(now, wall, i, b)
+                    if e < d {
+                        d = e
+                        best = b
+                    }
+                }
+                if best == here { break }
+                here = best
+            }
+            at[n] = here.to_i32()
+        }
+        let q = 3 * here
+        let ox = out[q]
+        let oy = out[q + 1]
+        let oz = out[q + 2]
+        let depth = room[n] - (now[i] - wall[q]) * ox - (now[i + 1] - wall[q + 1]) * oy - (now[i + 2] - wall[q + 2]) * oz
+        if depth <= 0.0 || depth > 0.07 { continue }
+        now[i] += depth * ox
+        now[i + 1] += depth * oy
+        now[i + 2] += depth * oz
+        if rubs == 0 { continue }
+        let u = now[i] - old[i]
+        let v = now[i + 1] - old[i + 1]
+        let w = now[i + 2] - old[i + 2]
+        let along = u * ox + v * oy + w * oz
+        let x = u - along * ox
+        let y = v - along * oy
+        let z = w - along * oz
+        let grip = least(1.0, 0.4 * depth / (human.lap.hypot(x, y, z) + 1e-9))
+        now[i] -= grip * x
+        now[i + 1] -= grip * y
+        now[i + 2] -= grip * z
+    }
+}
+
+/// Stitches that lay apart in the cut and have come near each other. Hands back how many numbers
+/// `pairs` holds, or 0xffffffff where it has no room for all.
+@export("shell_meet")
+@overflow(wrap)
+pub fn shell_meet(now: [f64], points: [f64], free: [f64], sleeve: [u8], high: [f64], mut heads: [i32], mut nexts: [i32], mut pairs: [i32], mut needs: [f64], gap: f64, top: f64, apart: f64) -> u32 {
+    let reach = 1.8 * gap + top
+    let limit = reach * reach
+    let met: u64 = 0
+    for i in 0..heads.len() { heads[i] = -1 }
+    for n in 0..free.len() {
+        let i = 3 * n
+        let px = now[i]
+        let py = now[i + 1]
+        let pz = now[i + 2]
+        let x = std.f64.floor(px / reach).to_i32()
+        let y = std.f64.floor(py / reach).to_i32()
+        let z = std.f64.floor(pz / reach).to_i32()
+        for a in x - 1..=x + 1 {
+            for b in y - 1..=y + 1 {
+                for c in z - 1..=z + 1 {
+                    let m = heads[bucket(a, b, c)]
+                    while m >= 0 {
+                        let o = m.to_u64()
+                        m = nexts[o]
+                        let j = 3 * o
+                        let dx = px - now[j]
+                        let dy = py - now[j + 1]
+                        let dz = pz - now[j + 2]
+                        if dx * dx + dy * dy + dz * dz > limit || free[n] + free[o] == 0.0 { continue }
+                        let ex = points[i] - points[j]
+                        let ey = points[i + 1] - points[j + 1]
+                        let ez = points[i + 2] - points[j + 2]
+                        let square = ex * ex + ey * ey + ez * ez
+                        if square <= apart { continue }
+                        if met + 1 >= pairs.len() { return 0xffffffff }
+                        let rise = if sleeve[n] == sleeve[o] { 0.0 } else { high[n] + high[o] }
+                        needs[met / 2] = if rise != 0.0 { least(gap + rise, std.f64.sqrt(square) / 1.5) } else { gap }
+                        pairs[met] = i.to_i32()
+                        pairs[met + 1] = j.to_i32()
+                        met += 2
+                    }
+                }
+            }
+        }
+        let key = bucket(x, y, z)
+        nexts[n] = heads[key]
+        heads[key] = n.to_i32()
+    }
+    met.to_u32()
+}
+
+/// How far each stitch gives way, handed on from one to the next.
+@export("shell_spread")
+@overflow(wrap)
+pub fn shell_spread(starts: [u32], near: [u32], mut loose: [f64], share: f64, rings: u32) {
+    for _ in 0..rings {
+        for n in 0..loose.len() {
+            for k in starts[n].to_u64()..starts[n + 1].to_u64() {
+                let m = near[k].to_u64()
+                if share * loose[m] > loose[n] { loose[n] = share * loose[m] }
+            }
+        }
+    }
+}
+
+/// Loose stitches go towards the middle of those beside them.
+@export("shell_smooth")
+@overflow(wrap)
+pub fn shell_smooth(starts: [u32], near: [u32], loose: [f64], free: [f64], hold: [f64], mut mean: [f64], mut now: [f64]) {
+    for i in 0..mean.len() { mean[i] = 0.0 }
+    for n in 0..loose.len() {
+        if loose[n] == 0.0 { continue }
+        let from = starts[n].to_u64()
+        let end = starts[n + 1].to_u64()
+        let count = (end - from).to_f64()
+        for k in from..end {
+            let m = 3 * near[k].to_u64()
+            for a in 0..3u64 { mean[3 * n + a] += now[m + a] / count }
+        }
+    }
+    for n in 0..loose.len() {
+        if loose[n] == 0.0 || free[n] == 0.0 { continue }
+        for a in 0..3u64 {
+            let i = 3 * n + a
+            now[i] += 0.6 * loose[n] * (1.0 - 0.8 * hold[n]) * (mean[i] - now[i])
+        }
+    }
+}
+
+/// The seam round a lined armhole takes the cloth beside it along.
+@export("shell_wide")
+@overflow(wrap)
+pub fn shell_wide(starts: [u32], near: [u32], sewn: [u8], free: [f64], mut mean: [f64], rounds: u32) {
+    for _ in 0..rounds {
+        for n in 0..free.len() {
+            if sewn[n] != 0 || free[n] == 0.0 { continue }
+            let from = starts[n].to_u64()
+            let end = starts[n + 1].to_u64()
+            let x: f64 = 0.0
+            let y: f64 = 0.0
+            let z: f64 = 0.0
+            for k in from..end {
+                let m = 3 * near[k].to_u64()
+                x += mean[m]
+                y += mean[m + 1]
+                z += mean[m + 2]
+            }
+            let count = (end - from).to_f64()
+            mean[3 * n] = 0.95 * x / count
+            mean[3 * n + 1] = 0.95 * y / count
+            mean[3 * n + 2] = 0.95 * z / count
+        }
+    }
+}
+
+/// The canvas draws the head of a sleeve flat.
+@export("shell_flat")
+@overflow(wrap)
+pub fn shell_flat(starts: [u32], near: [u32], crown: [f64], free: [f64], slack: [f64], mut mean: [f64], mut now: [f64]) {
+    for i in 0..mean.len() { mean[i] = 0.0 }
+    for n in 0..free.len() {
+        if crown[n] == 0.0 || free[n] == 0.0 { continue }
+        let from = starts[n].to_u64()
+        let end = starts[n + 1].to_u64()
+        let count = (end - from).to_f64()
+        for k in from..end {
+            let m = 3 * near[k].to_u64()
+            for a in 0..3u64 { mean[3 * n + a] += (now[m + a] - now[3 * n + a]) / count }
+        }
+    }
+    for n in 0..free.len() {
+        let by = 0.5 * least(1.0, 2.0 * slack[n]) * crown[n]
+        for a in 0..3u64 { now[3 * n + a] += by * mean[3 * n + a] }
+    }
+}

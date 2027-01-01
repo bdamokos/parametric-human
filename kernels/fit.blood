@@ -1,0 +1,179 @@
+/// How the cloth follows a solved sheet: the loops of src/wardrobe/shoulder-fit.mjs.
+namespace human.fit
+
+@inline
+fn smoothstep(v: f64, low: f64, high: f64) -> f64 {
+    if v <= low { return 0.0 }
+    if v >= high { return 1.0 }
+    let x = (v - low) / (high - low)
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Where the net puts the stitches tied to it.
+@export("fit_lay")
+@overflow(wrap)
+pub fn fit_lay(starts: [u32], near: [u32], w: [f64], place: [f64], flush: [f64], kept: [f64], shape: [f64], a: [f64], b: [f64], c: [f64], mut out: [f64]) {
+    let e = starts[0].to_u64()
+    for n in 0..flush.len() {
+        let stand = 1.0 - flush[n] * (1.0 - kept[n])
+        let x: f64 = 0.0
+        let y: f64 = 0.0
+        let z: f64 = 0.0
+        let end = starts[n + 1].to_u64()
+        while e < end {
+            let v = near[e].to_u64()
+            let p = place[3 * e]
+            let q = place[3 * e + 1]
+            let r = stand * place[3 * e + 2]
+            let s = w[e]
+            x += s * (shape[v] + p * a[v] + q * b[v] + r * c[v])
+            y += s * (shape[v + 1] + p * a[v + 1] + q * b[v + 1] + r * c[v + 1])
+            z += s * (shape[v + 2] + p * a[v + 2] + q * b[v + 2] + r * c[v + 2])
+            e += 1
+        }
+        out[3 * n] = x
+        out[3 * n + 1] = y
+        out[3 * n + 2] = z
+    }
+}
+
+@inline
+fn more(mut out: [f32], i: u64, by: f64) { out[i] = (out[i].to_f64() + by).to_f32() }
+
+/// How far each stitch goes from its skinned place, and how its normal turns. `now` and `then` come
+/// from fit_lay, `own` and `light` from the skinning.
+@export("fit_bake")
+@overflow(wrap)
+pub fn fit_bake(starts: [u32], near: [u32], w: [f64], flush: [f64], kept: [f64], held: [f64], fade: [f64], drop: [f64], band: [f64], shade: [f64], points: [f64], drags: [f32], heights: [f64],
+    now: [f64], then: [f64], own: [f64], light: [f64], shape: [f64], along: [f64], up: [f64], flat: [f64], cut: [f64], mut out: [f32]) {
+    let folds = heights.len()
+    for v in 0..held.len() {
+        let k = 3 * v
+        let h = held[v]
+        let m = std.f64.abs(fade[v])
+        let below = fade[v] < 0.0
+        let close = smoothstep(h, 0.75, 1.0)
+        let from = starts[v].to_u64()
+        let end = starts[v + 1].to_u64()
+        for c in 0..3u64 {
+            out[2 * k + c] = (m * (now[k + c] - (if below { then[k + c] } else { own[k + c] + close * (then[k + c] - own[k + c]) }))).to_f32()
+        }
+        if below {
+            if drop[v] != 0.0 {
+                for c in 0..3u64 {
+                    let shift: f64 = 0.0
+                    for e in from..end {
+                        let t = near[e].to_u64()
+                        shift += w[e] * (shape[t + c] - flat[t + c])
+                    }
+                    if c == 1 && shift <= 0.0 { shift = 0.0 }
+                    let was = out[2 * k + c].to_f64()
+                    more(mut out, 2 * k + c, drop[v] * (m * shift - was))
+                }
+            }
+            continue
+        }
+        if band[v] != 0.0 {
+            for c in 0..3u64 {
+                let shift = points[k + c] - own[k + c]
+                for e in from..end {
+                    let t = near[e].to_u64()
+                    shift += w[e] * (shape[t + c] - cut[t + c])
+                }
+                more(mut out, 2 * k + c, band[v] * shift)
+            }
+        }
+        let even = if shade[k + 2] > 0.0 { flush[v] * (1.0 - kept[v]) } else { 0.0 }
+        let a = (1.0 - even) * shade[k]
+        let b = (1.0 - even) * shade[k + 1]
+        let c = shade[k + 2] + even * (1.0 - shade[k + 2])
+        let rise: f64 = 0.0
+        for j in 0..folds {
+            let o = 3 * (v * folds + j)
+            if drags[o] != 0.0 {
+                let high = heights[j] * (1.0 - close)
+                rise += high * drags[o].to_f64()
+                a -= high * drags[o + 1].to_f64()
+                b -= high * drags[o + 2].to_f64()
+            }
+        }
+        let nx: f64 = 0.0
+        let ny: f64 = 0.0
+        let nz: f64 = 0.0
+        for e in from..end {
+            let j = near[e].to_u64()
+            let s = w[e]
+            let ax = along[j]
+            let ay = along[j + 1]
+            let az = along[j + 2]
+            let x = up[j]
+            let y = up[j + 1]
+            let z = up[j + 2]
+            let d = ax * x + ay * y + az * z
+            let long = human.lap.hypot(ax - d * x, ay - d * y, az - d * z)
+            let l = 1.0 / (if long == 0.0 { 1.0 } else { long })
+            ax = (ax - d * x) * l
+            ay = (ay - d * y) * l
+            az = (az - d * z) * l
+            if rise != 0.0 {
+                more(mut out, 2 * k, m * s * rise * x)
+                more(mut out, 2 * k + 1, m * s * rise * y)
+                more(mut out, 2 * k + 2, m * s * rise * z)
+            }
+            nx += s * (a * ax + b * (y * az - z * ay) + c * x)
+            ny += s * (a * ay + b * (z * ax - x * az) + c * y)
+            nz += s * (a * az + b * (x * ay - y * ax) + c * z)
+        }
+        let long = std.f64.sqrt(nx * nx + ny * ny + nz * nz)
+        let l = 1.0 / (if long == 0.0 { 1.0 } else { long })
+        let f = m * (1.0 - smoothstep(h, 0.6, 1.0))
+        out[2 * k + 3] = (f * (nx * l - light[k])).to_f32()
+        out[2 * k + 4] = (f * (ny * l - light[k + 1])).to_f32()
+        out[2 * k + 5] = (f * (nz * l - light[k + 2])).to_f32()
+    }
+}
+
+/// Stitches that cross hand on how far they give way.
+@export("fit_loosen")
+@overflow(wrap)
+pub fn fit_loosen(starts: [u32], near: [u32], mut loose: [f64], mut last: [f64], share: f64, rings: u32) {
+    for _ in 0..rings {
+        for n in 0..loose.len() { last[n] = loose[n] }
+        for n in 0..loose.len() {
+            for k in starts[n].to_u64()..starts[n + 1].to_u64() {
+                let by = share * last[near[k].to_u64()]
+                if by > 1.0 { by = 1.0 }
+                if by > loose[n] { loose[n] = by }
+            }
+        }
+    }
+}
+
+/// Loose stitches go towards the middle of those beside them, and none in towards the skin.
+@export("fit_draw")
+@overflow(wrap)
+pub fn fit_draw(starts: [u32], near: [u32], first: [u32], begins: [u32], twins: [u32], loose: [f64], free: [f64], lit: [f64], from: [f64], mut next: [f64], mut place: [f64]) {
+    for t in 0..first.len() {
+        let n = first[t].to_u64()
+        if loose[n] == 0.0 { continue }
+        let a = starts[n].to_u64()
+        let b = starts[n + 1].to_u64()
+        let count = (b - a).to_f64()
+        let moved: [f64; 3] = [0.0; 3]
+        let sum: f64 = 0.0
+        for c in 0..3u64 {
+            let here = place[3 * n + c]
+            let mean: f64 = 0.0
+            for k in a..b { mean += place[3 * near[k].to_u64() + c] }
+            mean /= count
+            moved[c] = here + free[n] * loose[n] * (mean - here) - from[3 * n + c]
+            sum += moved[c] * lit[3 * n + c]
+        }
+        let sink = if sum < 0.0 { sum } else { 0.0 }
+        for k in begins[t].to_u64()..begins[t + 1].to_u64() {
+            let twin = 3 * twins[k].to_u64()
+            for c in 0..3u64 { next[twin + c] = from[3 * n + c] + moved[c] - sink * lit[3 * n + c] }
+        }
+    }
+    for i in 0..place.len() { place[i] = next[i] }
+}

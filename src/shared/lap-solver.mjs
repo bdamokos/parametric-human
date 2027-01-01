@@ -4,9 +4,9 @@
 //
 // All of it is one function that needs nothing from outside, because its source
 // is what a worker is made of. What goes in and comes out is plain data.
-import { crewOf } from './crew.mjs';
+import { crewOf, faster } from './crew.mjs';
 
-function lapWork() {
+function lapWork(kernels) {
   // The tubes are read in rings of turns columns, a step apart.
   const turns = 48, step = .012;
   // Steps while the legs bend, and how many of them with the tubes of legs that
@@ -57,6 +57,8 @@ function lapWork() {
   // where each tube lies (its origin, axis, side and front). Cloth that begins on
   // bent legs has the last step alone, and with `whole` all of its fall to go.
   function lapSolver({ ring, pattern, free, skin, own, slide, lead, wefts, cols, close, ends, links: { band, limits } }, { tubes, bent, limbs: matrices, places: ways, raise, flex, gravity, weight = 1, ahead, seat, begin, whole }) {
+    //| const fast = kernels.lap(arguments[0], arguments[1], { rate, bends, falls, smooths, finish });
+    //| if (fast) return fast;
     const count = pattern.length, size = count / 3, stitches = wefts.length / 2, limbs = skin.length / size, moves = Q * limbs, wide = begin ? ways.length : ways.length / (bends + 1);
     const now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count), home = new Float64Array(count), last = new Float64Array(count);
     const touched = new Uint8Array(size), out = new Float64Array(3);
@@ -354,5 +356,6 @@ function lapWork() {
   }
   return { bends, straight, turns, step, gap, linksOf, packed, lapSolver, solve };
 }
-export const { bends, straight, turns, step, gap, linksOf, packed, lapSolver } = lapWork();
-export const lapCrew = crewOf(lapWork);
+const own = lapWork();
+export const { bends, straight, turns, step, gap, linksOf, packed } = own, lapSolver = (...all) => faster(own).lapSolver(...all);
+export const lapCrew = crewOf(lapWork, null, 'lapWork');
