@@ -134,12 +134,14 @@ export function shoulderGirdle(skeleton) {
   }
 
   // Raise an arm: the girdle follows its rhythm, the upper arm takes the turn.
-  function pose(side, turn, controls) {
+  // With `alone` what hangs on the upper arm stays behind in the world.
+  function pose(side, turn, controls, alone = false) {
     const s = key(side), g = sides[s], angles = rhythm(s, turn, controls);
     seat(g, s, angles);
     p.copy(g.blade).multiply(g.scapulaBind).invert();
     g.upper.quaternion.copy(p.multiply(turn).multiply(g.fromArm)).normalize();
-    g.clavicle.updateMatrixWorld(true);
+    if (alone) for (const bone of [g.clavicle, g.scapula, g.upper]) bone.updateWorldMatrix(false, false);
+    else g.clavicle.updateMatrixWorld(true);
     return angles;
   }
 
