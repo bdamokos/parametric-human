@@ -59,6 +59,12 @@ for (const [family, recipe, touches] of folder ? [
     same(state(), before, name + ': planning moves the figure');
     human.setPose(plan.pose(hold));
     const there = state();
+    // The second palm aimed for the hollow of the first, started inside it and came out 4 cm too low.
+    if (name === 'prayer') {
+      const [l, r] = ['l', 'r'].map(side => human.bones['middle_03_' + side].getWorldPosition(new Vector3()));
+      t.diagnostic(`prayer: the middle fingertips are ${(l.distanceTo(r) * 1e3).toFixed(0)} mm apart, ${((l.y - r.y) * 1e3).toFixed(0)} mm in height`);
+      assert.ok(Math.abs(l.y - r.y) < .02, `one praying hand lies ${Math.abs(l.y - r.y)} m above the other`);
+    }
     for (const [i, { name: hand }] of plan.tracks.entries()) {
       const { sink, gap, into } = drawn(human, hand.at(-1), outs[i]);
       t.diagnostic(`${name} ${hand}: sinks ${(sink * 1e3).toFixed(1)} mm into ${into}, nearest ${(gap * 1e3).toFixed(1)} mm`);

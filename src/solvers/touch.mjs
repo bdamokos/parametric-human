@@ -18,6 +18,8 @@ import { evenly, LINGER, spread, STEPS, timing } from './touch-timing.mjs';
 
 const DEG = Math.PI / 180;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+// Metres between the hollows of two palms that lie on each other.
+const HOLLOW = .014;
 const list = x => x?.isVector3 || x?.isQuaternion ? x.toArray() : x;
 const armJoint = /^(?:clavicle|scapula|(?:upper|lower)arm(?:_half|_twist_\d+)?|hand)_([lr])$/;
 // Skin and sleeves that travel with a hand never stand in its own way.
@@ -400,6 +402,20 @@ export function createTouch(figure) {
   // How deep a hand may press. A loose cuff gives way when two hands meet.
   const mostOf = (at, grip) => part => part.kind === 'hard' ? .0002 : part.kind === 'strap' ? .012 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .008 : pressOf(grip);
 
+  // How far out of the other hand a hand has to go, digits but not thumbs, to lie on it.
+  function* clearing(skin, { normal, parts }, { p, q, values }, press) {
+    const thumb = new Set(skin.members[0]), inside = function* (far) {
+      let deep = false;
+      yield* meeting(skin, parts, { p: p.clone().addScaledVector(normal, far), q }, 0, (_part, gap, _n, _p, [[i]]) => { deep ||= gap < -press && !thumb.has(i); });
+      return deep;
+    };
+    poseSkin(skin, values);
+    parts.out = normal;
+    let far = .06;
+    while (far > 0 && !(yield* inside(far - .002))) far -= .002;
+    return far;
+  }
+
   // One contact with what is worn. `start` is a solved contact close by.
   // It stays close to `home`, by default the comfortable pose at the place.
   const contact = (...given) => finished(contacting(...given));
@@ -418,6 +434,12 @@ export function createTouch(figure) {
     };
     const press = at.kind === 'hard' ? 0 : pressOf(grip), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
     const most = mostOf(at, grip), allow = (_i, part) => most(part);
+    // Two palms meet round their hollows. A palm that aims for the bottom of the
+    // other one starts inside it and comes out anywhere. Start where they just
+    // touch, and leave the hollows HOLLOW apart.
+    const apart = home?.apart ?? (grip.match && /^hand_/.test(at.bone) ? yield* clearing(skin, at, wish, press) : 0), lift = at.lift - press + Math.min(apart, HOLLOW);
+    if (!home) wish.p.addScaledVector(at.normal, apart);
+    if (!start) from.p.addScaledVector(at.normal, apart);
     // Come down from above, from where everything is outside.
     const values = Float64Array.from(start?.values ?? shape), above = (height, way) => ({ p: from.p.clone().addScaledVector(way, height), q: from.q.clone() });
     poseSkin(skin, values);
@@ -446,7 +468,7 @@ export function createTouch(figure) {
     at.parts.out = way;
     let state = { values, ...above(top, way) };
     for (const height of [...top > .03 ? [.6 * top] : [], ...start && top < .01 ? [] : [.01], 0]) {
-      const goals = [{ patch: grip.patch, point: at.point.clone().addScaledVector(way, height), normal: at.normal, gap: at.lift - press, slide: grip.slide ?? .5, face: grip.face ?? (grip.palm ? 0 : .3) }];
+      const goals = [{ patch: grip.patch, point: at.point.clone().addScaledVector(way, height), normal: at.normal, gap: lift, slide: grip.slide ?? .5, face: grip.face ?? (grip.palm ? 0 : .3) }];
       state = yield* settling(skin, at.parts, state, { ...wish, p: wish.p.clone().addScaledVector(way, height) }, at.kind === 'air' ? [] : goals,
         { lie: height ? [] : lie, allow, loose: grip.loose ?? 1, steps: height ? 5 : 16, ...(grip.palm && { wrist: { shift: .012, turn: Math.max(1.5, .5 * (grip.turn ?? 8)) } }) });
     }
@@ -460,10 +482,10 @@ export function createTouch(figure) {
       if (short.length() > 5e-4) within.push({ least: got.p.dot(short.normalize()), normal: short });
       const turn = turnTo(got.q, state.q, v());
       if (turn.length() > .004) within.push({ axis: turn.normalize(), q: got.q });
-      state = yield* settling(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
+      state = yield* settling(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: lift, slide: .5 * (grip.slide ?? .5), face: 0 }],
         { lie, within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
-    return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : yield* denting(figure.lod[0], skin, at.parts, state, most) };
+    return { ...state, side, at, first, home: wish, apart, way, grip, shape, dent: at.kind === 'air' ? [] : yield* denting(figure.lod[0], skin, at.parts, state, most) };
   }
 
   // A solved hand as a contact of its own. Skin, cloth and hair make room for it.

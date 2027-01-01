@@ -7,6 +7,7 @@ Everyday life:
 - Tall and heavy people, and people in coats and long skirts, get [into a car](docs/vehicles.md) that has room for them. Tall people sit down first with the chin down, a driver leans back under the roof, and a coat or a skirt lies flat under them.
 - [Buckles on shoes](docs/open-footwear.md) are in reach from an ordinary chair, with a bow in the hips and the knees apart.
 - Somebody gets on [a high bed](docs/bed-transfer.md) and sits on it with hanging feet, and slides off to stand up.
+- Two hands [laid together](docs/touch.md#two-hands) as in prayer meet palm on palm, fingertips level. The second one used to slide up to 4 cm down.
 - Where a bed, a chair or a car really doesn't suit a person, the message names what would: another height, the other way in, or another shoe.
 - Somebody who crouches or kneels to pick up a bag leans the free hand on the thigh, and the bag hangs level from an almost straight arm on the way up.
 
