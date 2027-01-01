@@ -254,7 +254,7 @@ for (const file of files.filter(file => /^(fe)?male_/.test(file))) test(file + '
     }
     human.setPose({});
     planLying(human, { way: 'supine', surface: 0, softness: 0, pillow: false });
-    const plan = planGetUp({ skeleton });
+    const plan = planGetUp({ skeleton, way: 'knees' });
     human.setPose({});
     evaluateGetUp(skeleton, plan, plan.times.fours);
     holds('on all fours');
