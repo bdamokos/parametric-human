@@ -542,10 +542,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (!solutions.has(key)) solutions.set(key, yield* shared(begun, key, () => solve(at)));
     return solutions.get(key);
   }
-  // A skirt over crossed legs has one shape, which goes along with them. A tunic is solved
-  // again for legs that come up further.
+  // A skirt over crossed legs has one shape, which goes along with them. A tunic with
+  // an ankle on the other knee is solved again for each raise.
   function* along([raise, flex, lean, one, yaw]) {
-    const at = [round ? wayOf(one).raise : raise, flex, lean, one, yaw], { shape } = yield* settled(at);
+    const at = [one > 3 ? raise : wayOf(one).raise, flex, lean, one, yaw], { shape } = yield* settled(at);
     return raise === at[0] ? shape : moved(shape, frames(at[0], flex, one), frames(raise, flex, one), { skin: lying(shape, at) });
   }
   // The room beneath a coat at a corner of the grid, from the thighs and behind

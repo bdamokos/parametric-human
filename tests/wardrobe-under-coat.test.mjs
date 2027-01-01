@@ -83,11 +83,11 @@ test('what one sees between a short jacket and a tunic has the colour of the tun
   }
 });
 
-// Fault: over a tunic the skirt of a coat rolled up at the back with an ankle on the other knee, on some bodies as far as the waist.
-test('the back of a coat hangs over a tunic with an ankle on the other knee', { skip: !folder }, async () => {
+// Fault: over a tunic the skirt of a coat rolled up at the back with crossed legs, on some bodies as far as the waist.
+test('the back of a coat hangs over a tunic when its wearer crosses the legs', { skip: !folder }, async () => {
   enableSeatedFolds();
-  for (const [family, coat, age] of [['female', 'blazer'], ['male', 'blazer', 75], ['male', 'peacoat', 75]]) {
-    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', ...(age && { age }), wardrobe: ['kurta', 'shalwar', coat] }), motion = createGarmentMotion(figure);
+  for (const [family, coat, age, legs = 'ankle_over_knee', shoes = []] of [['female', 'blazer'], ['male', 'blazer', 75], ['male', 'peacoat', 75], ['male', 'blazer', 41, 'knee_over_knee', ['derby']]]) {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', ...(age && { age }), wardrobe: ['kurta', 'shalwar', coat, ...shoes] }), motion = createGarmentMotion(figure);
     const points = () => {
       motion.settle();
       figure.root.updateMatrixWorld(true);
@@ -96,7 +96,7 @@ test('the back of a coat hangs over a tunic with an ankle on the other knee', { 
     figure.setPose({});
     const rest = points(), hip = figure.bones.thigh_l.getWorldPosition(new Vector3());
     const back = Array.from({ length: rest.length / 3 }, (_, i) => i).filter(i => Math.abs(rest[3 * i]) < .12 && rest[3 * i + 1] < hip.y + .12 && rest[3 * i + 2] < hip.z), end = Math.min(...back.map(i => rest[3 * i + 1]));
-    figure.setPose(planSitting(figure, { seat: .45, seed: 3, legs: 'ankle_over_knee' }).pose);
+    figure.setPose(planSitting(figure, { seat: .45, seed: 3, legs }).pose);
     const at = points(), up = back.filter(i => rest[3 * i + 1] < end + .012).map(i => at[3 * i + 1] - Math.min(...back.filter(j => Math.abs(rest[3 * j] - rest[3 * i]) < .015).map(j => at[3 * j + 1])));
     assert.ok(up.length && Math.max(...up) < .035, `${family}, ${coat}: the hem lies ${Math.max(...up).toFixed(3)} m above the lowest part of the back`);
     // A hem that rolls up as a whole turns the inside of the coat to the eye.
