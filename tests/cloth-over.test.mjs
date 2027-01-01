@@ -130,6 +130,21 @@ test('a sample that lays no net leaves the next pose its folds', () => {
   human.dispose();
 });
 
+// The first picture after another cloth had the skirt folded twice, up to 2 cm off, and then it jumped.
+test('two cloths of one figure take turns, and one is made while the other is on', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'pleated_skirt', 'peacoat'] }), legs = raise => ({ joints: { hip_l: { raise }, hip_r: { raise }, knee_l: { flex: 80 }, knee_r: { flex: 80 } } });
+  const made = raise => createClothOver(human, { seat: SEAT, motion: { duration: .2, sample: () => human.setPose(legs(raise)) } }), show = cloth => { cloth.pose(); human.root.updateMatrixWorld(true); return shape(human); };
+  const one = made(80), own = show(one), same = (now, why) => now.forEach((at, k) => assert.ok(at.every((v, i) => v === own[k][i]), why));
+  const other = made(65);
+  show(other);
+  same(show(one), 'after the other one');
+  show(other);
+  const again = made(80);
+  same(show(again), 'made while the other one was on');
+  for (const cloth of [one, other, again]) cloth.dispose();
+  human.dispose();
+});
+
 test('a figure that is disposed, before or while its cloth is prepared, is refused', async () => {
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] });
   let turns = 0;
@@ -177,6 +192,25 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
   assert.ok(shape(human).every((own, k) => own.every((v, i) => v === sat[k][i])), 'the same with a worker');
   other.dispose();
   human.dispose();
+});
+
+// Work that stops between two short steps left the clothes off the net, or the figure in a pose
+// that the next one started from.
+test('a figure whose cloth was given up on the way takes the next pose as ever', async () => {
+  const dressed = () => assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), pose = { joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { flex: 80 }, knee_r: { flex: 80 } } };
+  const show = human => { human.setPose({ ...pose, surfaceY: 0 }); human.root.updateMatrixWorld(true); return [...human.lod[0].filter(mesh => mesh.isSkinnedMesh).map(placed), ...human.skeleton.bones.map(bone => bone.matrixWorld.elements.slice())]; };
+  const fresh = dressed(), own = show(fresh);
+  let steps = 0;
+  const whole = await prepareClothOver(fresh, { seat: SEAT, pose, budget: 1e-6, wait: async () => { steps++; } });
+  whole.dispose();
+  for (const share of [.01, .1, .3, .6, .95]) {
+    const human = dressed(), stop = new AbortController();
+    let turns = 0;
+    await assert.rejects(prepareClothOver(human, { seat: SEAT, pose, budget: 1e-6, signal: stop.signal, wait: async () => { if (++turns >= share * steps) stop.abort(new Error('enough')); } }), /enough/);
+    show(human).forEach((now, k) => assert.ok(now.every((v, i) => Math.abs(v - own[k][i]) < 1e-9), `part ${k} after ${turns} of ${steps} steps`));
+    human.dispose();
+  }
+  fresh.dispose();
 });
 
 // The cloth of a mesh that is nearest to somebody who looks down on `middle` from a side, in a

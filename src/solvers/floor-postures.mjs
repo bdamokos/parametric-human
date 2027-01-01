@@ -7,7 +7,7 @@ import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { sortedAhead } from '../shared/seat-contact.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
-import { createFloorCloth, laying } from './floor-cloth.mjs';
+import { lasting, laying, makingFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion, measured } from './floor-motion.mjs';
 import { crossLegged, fitStance, frontFoot, halfKneel, holdKnees, opening, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
@@ -61,7 +61,7 @@ function* stage(human, set) {
   yield;
   const body = createFloorBody(human, set);
   yield;
-  const cloth = createFloorCloth(human, set.origin.y);
+  const cloth = yield* makingFloorCloth(human, set.origin.y);
   yield;
   const hands = createFloorHands(body, cloth.lap);
   function* fit(spec) {
@@ -324,5 +324,5 @@ function* lowering(human, options = {}) {
 }
 
 // The same three with skirts and coats in a worker, so that a page keeps drawing.
-const prepared = making => (human, { signal, budget, wait, ...options } = {}) => inTurn(making(human, options), { signal, budget, wait });
+const prepared = making => (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, making(human, options)), { signal, budget, wait });
 export const prepareFloorPosture = prepared(resting), prepareFloorToStand = prepared(rising), prepareStandToFloor = prepared(lowering);

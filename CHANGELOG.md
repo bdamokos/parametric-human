@@ -15,6 +15,7 @@ Clothes:
 - The hem of a T-shirt, polo, hoodie or sweater dips between the thighs of somebody who sits, where it used to hang straight across from one thigh to the other.
 - With an ankle on the other knee, the back of a coat hangs over a tunic and does not roll up, and the tunic covers the raised thigh, also in shoes and on a high seat. Loose trousers no longer show below the hem of a blazer on older people who sit.
 - The untucked `oxford_shirt` hangs on the hips over leggings, where its sides caught on the hands, and covers the drawstring of shorts and joggers.
+- The edges of a seat no longer show through the long faces of a skirt or a coat that [falls over it](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat).
 
 Skin, faces and bodies:
 

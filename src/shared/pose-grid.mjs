@@ -51,6 +51,15 @@ export function* rows(height, visit, width = height) {
   }
 }
 
+// The same work with each of its steps done by `run`.
+export function* within(run, work) {
+  for (;;) {
+    const step = run(() => work.next());
+    if (step.done) return step.value;
+    yield step.value;
+  }
+}
+
 // Remembers what a job waits for until that has settled.
 function waits(job, promise) {
   const until = job.until = promise.then(() => { if (job.until === until) job.until = null; });
