@@ -338,6 +338,18 @@ test('the arms go round the knees of somebody who squats in a skirt', { skip }, 
   }
 });
 
+// In trousers the forearms went through both knees, 5 cm deep, on raised heels.
+for (const family of ['female', 'male']) test(`the forearms lie on the knees of somebody who squats in trousers, not in them, ${family}`, { skip }, async () => {
+  const human = await figure(family, { wardrobe: ['basic_top', 'trousers', 'court_sneaker'] });
+  for (const heels of ['flat', 'raised']) {
+    const own = createFloorPosture(human, { posture: 'deep_squat', heels });
+    own.pose();
+    const { hands, sleeves } = sinking(human), deep = Math.round(1000 * Math.max(hands, sleeves));
+    assert.ok(deep < 9, `heels ${heels}: an arm lies ${deep} mm deep in a knee`);
+    own.dispose();
+  }
+});
+
 // The waistband came out through the back of the coat for a moment.
 test('the waist of a skirt stays under a coat on the way up', { skip }, async () => {
   const human = await figure('female', { wardrobe: LAYERS['a skirt under a coat'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), tails = human.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear' && mesh.userData.contact === false);
