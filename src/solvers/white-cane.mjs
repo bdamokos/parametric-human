@@ -69,22 +69,36 @@ function putCane(prop, { position, quaternion }, roll) {
 // World-space, seekable mobility cane walk for an assembled adult.
 export function createCaneWalk(human, options = {}) {
   if (typeof options.obstacle !== 'function' || options.stopAtObstacle === false) return layWalk(human, options);
-  // Who stops at a thing needs a foot to land within reach of it. The walk ends there, so its way may just
-  // as well lead a little further or less far: that makes every step a little longer or shorter.
+  // Who stops at a thing needs a foot to land with some room before it. A wall gives that by itself. Something
+  // narrow has to be met by a sweep at the right time too. The walk ends there, so its way may just as well lead
+  // a little further or less far, and the steps may be slower. And who meets the thing in the middle of a step
+  // makes that one shorter.
   const { targetPos: goal, waypoints, startPos } = options, from = waypoints?.at?.(-1) ?? startPos ?? { x: 0, z: 0 };
   const x = goal?.x - from.x, z = goal?.z - from.z, leg = Math.hypot(x, z);
-  let best;
+  let best, tries = 0;
   // The other foot first moves every sweep on by a whole step.
   for (const pace of [1, .9, .8]) for (const more of [0, .15, -.15, .3, -.3]) for (const swap of [false, true]) {
     if ((more || swap) && !(leg > 1)) continue;
-    const tried = { ...options, ...more && { targetPos: { ...goal, x: goal.x + more * x / leg, z: goal.z + more * z / leg } }, ...swap && { weightBias: best.swap }, ...pace < 1 && { speed: pace * best.speed } };
-    const { room, enough, foot, speed } = layWalk(human, tried, true);
-    best ??= { room, tried, speed, swap: foot === 'left' ? 1e-6 : -1e-6 };
-    if (room > best.room) Object.assign(best, { room, tried });
-    if (!(best.room < enough)) return layWalk(human, best.tried);
+    let cut;
+    for (const stride of [1, .75, .5]) {
+      if (stride < 1 && cut === undefined) break;
+      const tried = { ...options, ...more && { targetPos: { ...goal, x: goal.x + more * x / leg, z: goal.z + more * z / leg } }, ...swap && { weightBias: best.swap }, ...pace < 1 && { speed: pace * best.speed },
+        ...stride < 1 && { load: shorter(options.load, cut, stride) } };
+      const found = layWalk(human, tried, true), { room, enough, foot, speed } = found;
+      best ??= { room, tried, speed, swap: foot === 'left' ? 1e-6 : -1e-6 };
+      if (room > best.room) Object.assign(best, { room, tried });
+      // After some tries a tenth less will do.
+      if (!(best.room < (tries++ < 12 ? 1 : .9) * enough)) return layWalk(human, best.tried);
+      cut ??= found.cut;
+    }
   }
   return layWalk(human, best.tried);
 }
+
+const shorter = (load, cut, stride) => s => {
+  const own = load?.(s);
+  return s < cut ? own : { ...own, stride: stride * (own?.stride ?? 1) };
+};
 
 function layWalk(human, { createProp, side = 'right', length, armSwing = true,
   technique = 'two-point', cane, tactile, obstacle, stopAtObstacle = true, detect = technique === 'constant-contact' || tactile !== undefined, ...options }, trial = false) {
@@ -95,7 +109,7 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
   if (technique !== 'two-point' && technique !== 'constant-contact') throw new RangeError('Expected two-point or constant-contact technique');
   if (tactile !== undefined && typeof tactile !== 'function') throw new TypeError('Expected tactile(x, z)');
   if (obstacle !== undefined && typeof obstacle !== 'function') throw new TypeError('Expected obstacle(from, to)');
-  if (typeof stopAtObstacle !== 'boolean') throw new TypeError('Expected stopAtObstacle, true or false');
+  if (typeof stopAtObstacle !== 'boolean' && !(stopAtObstacle > 0 && stopAtObstacle < Infinity)) throw new TypeError('Expected stopAtObstacle: true, false or a distance in metres');
   const contact = technique === 'constant-contact';
   const { skeleton } = human, k = sign(side), key = side[0];
   const rig = rigFor(skeleton), { scale, legLength: leg } = rig;
@@ -176,7 +190,24 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
   function roomAt({ position, yaw }, { point, level }) {
     const way = point.clone().sub(position), forward = forwardAt(yaw), facing = -level.dot(forward);
     const slant = facing > .2 && facing < .97 ? (-way.dot(level) - halfShoulders * Math.sqrt(1 - facing ** 2)) / facing : Infinity;
-    return Math.min(way.dot(forward), slant);
+    let on = way.dot(forward);
+    if (facing < .2) {
+      // A post that is felt on its side begins a little nearer.
+      const inside = point.clone().addScaledVector(level, -.01), beside = inside.clone().addScaledVector(forward, -on), front = obstacle(beside.clone(), inside);
+      if (front) on = new Vector3(front.point.x, 0, front.point.z).sub(beside.setY(0)).dot(forward);
+    }
+    return Math.min(on, slant);
+  }
+  // How far the walk has come where a step begins, metres.
+  function walkedTo({ lift, support }) {
+    let far = 0, last = start;
+    for (let i = 1, count = Math.ceil(20 * lift); i <= count; i++) {
+      const { position, yaw } = sampleHips(skeleton, plan, i / count * lift);
+      far += Math.hypot(position.x - last.x, position.z - last.z);
+      last = position;
+      if (i === count) far += support.position.clone().sub(position).dot(forwardAt(yaw));
+    }
+    return far;
   }
   // Whether the hips would walk into something narrow that the cane swings past on both sides, below the hands.
   function bumps() {
@@ -206,7 +237,7 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
       const i = Math.floor(time * often), a = read(i), b = read(i + 1), u = time * often - i;
       return { position: a.position.clone().lerp(b.position, u), yaw: a.yaw + (b.yaw - a.yaw) * u, clock };
     };
-    const meet = look => meetObstacles({ obstacle, duration: route.duration, marks, floor, radius: tipRadius, width, shoulders: halfShoulders, stops: stopAtObstacle, look, centre: above,
+    const meet = look => meetObstacles({ obstacle, duration: route.duration, marks, floor, radius: tipRadius, width, shoulders: halfShoulders, stops: Boolean(stopAtObstacle), look, centre: above,
       frame(time, turns) {
         const { clock, position, yaw } = hipsAt(time);
         return { ...route.tip(time, nominal(clock, position, yaw, turns)), position, yaw, clock };
@@ -215,13 +246,16 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
       ahead: clock => ({ ...sampleHips(skeleton, plan, clock), done: clock > plan.duration }) });
     const { stop } = meet(true);
     const landed = stop && plan.steps.find((step, i) => !(plan.steps[i + 1]?.lift <= stop.clock + .05));
+    const enough = stopAtObstacle === true ? .5 * leg : stopAtObstacle;
+    let room = !stop ? bumps() ? -Infinity : undefined : landed && stop.clock > plan.steps[0].lift ? roomAt(landed.to, stop) : undefined;
+    if (stop && !(trial && room < .9 * enough)) route = lay({ clock: stop.clock, lift: plan.steps[plan.steps.indexOf(landed) + 1]?.lift });
+    known.clear();
     if (trial) {
       prop.userData.dispose();
-      const room = !stop ? bumps() ? -Infinity : undefined : landed && stop.clock > plan.steps[0].lift ? roomAt(landed.to, stop) : undefined;
-      return { room, enough: .33 * leg, foot: plan.startFoot, speed: plan.speed };
+      // Not everybody comes to a stand with the first foot that lands.
+      if (room >= .9 * enough) room = roomAt(hipsAt(route.duration), stop);
+      return { cut: landed && walkedTo(landed), room, enough, foot: plan.startFoot, speed: plan.speed };
     }
-    if (stop) route = lay({ clock: stop.clock, lift: plan.steps[plan.steps.indexOf(landed) + 1]?.lift });
-    known.clear();
     met = meet(false);
     met.stop ??= stop;
   }

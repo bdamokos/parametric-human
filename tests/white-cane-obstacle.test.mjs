@@ -43,7 +43,7 @@ test('the cane stops at a wall, a post, a tapping rail and a plinth, and so does
   // Without this the tip sweeps through things, the tap comes from nowhere or the body follows the cane into the wall.
   for (const [thing, on, options, ...things] of [
     ['wall', 'tip', {}, wall],
-    ['post', 'tip', { side: 'left' }, ['post', -.1, .6, 2.6, .1, 1.2, .1]],
+    ['post', 'tip', { side: 'left', stopAtObstacle: .28 }, ['post', -.1, .6, 2.6, .1, 1.2, .1]],
     ['rail', 'shaft', rolling, ['rail', 0, .17, 2.7, 1.6, .05, .05], ['screen', 0, 1, 3, 1.6, .5, .5]],
     ['plinth', 'tip', {}, ['top', 0, .86, 2.95, 1.6, .08, .8], ['plinth', 0, .41, 3.05, 1.4, .82, .5]],
     ['edge', 'shaft', rolling, ['edge', 0, .7, 3, 1.6, .04, 1]],
@@ -83,6 +83,22 @@ test('a narrow post that two sweeps would pass on either side still stops the wa
     const left = 2.705 - walk.sample(walk.duration).pelvis.z;
     assert.ok(left > .2, `${speed} m/s, ${side}: the hips end ${left} m before the post`);
   }
+});
+
+test('at a thin post there is as much room as at a wall, unless less is asked for', t => {
+  // Without this the walk ended with the hips 18 cm before the post, and the face and the hand against it.
+  const roomBefore = (x, z, options, width = .08) => {
+    const walk = walkIn(t, room(['thing', x, 1, z + .04, width, 2, .08]), options);
+    assert.equal(walk.events.at(-1)?.hit.thing, 'thing');
+    return z - walk.sample(walk.duration).pelvis.z;
+  };
+  for (const [side, speed, x, z] of [['left', 1.1, .1, 2], ['right', .8, -.1, 2.1], ['left', .8, .1, 2.5], ['right', 1.3, -.2, 3.3]]) {
+    const wall = roomBefore(0, z, { side, speed }, 3), post = roomBefore(x, z, { side, speed });
+    assert.ok(wall > .37 && post > .37 && post < .8, `${side}, ${speed} m/s: ${post} m before the post, ${wall} m before the wall`);
+  }
+  const usual = roomBefore(.1, 2.5, { side: 'left', speed: .8 }), close = roomBefore(.1, 2.5, { side: 'left', speed: .8, stopAtObstacle: .15 });
+  assert.ok(close > .1 && close < usual - .05, `${close} m where .15 is enough, ${usual} m otherwise`);
+  assert.throws(() => walkIn(t, room(wall), { stopAtObstacle: 0 }), /distance in metres/);
 });
 
 test('along a wall every sweep to its side ends there and the next goes back in step', t => {
