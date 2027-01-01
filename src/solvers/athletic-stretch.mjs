@@ -140,7 +140,8 @@ export function createStretch(human, options = {}) {
       // Round the ankle, from the side of the shin that faces away from the thigh.
       const { hip, knee, foot } = leg('right'), a = spot(knee), b = spot(foot), away = b.clone().sub(spot(hip)).projectOnPlane(b.clone().sub(a).normalize()).normalize();
       const shin = limbSurface(human.skeleton, { a, b, bones: parts(new RegExp('^(calf|foot).*_' + s('right') + '$')), to: knee, from: .5, till: 1.08, most: .08 });
-      set('right', shin, around(shin, [.9, .94, .98, 1.02], all, [-50, -30, -10, 10, 30, 50], (out, share) => out.dot(away) < -.2 ? null : .3 * (1 - out.dot(away)) + 12 * (1.02 - share)), { touches: WRAP, away: .87, around: .045 });
+      // With 20° from one tilt to the next, none may suit both the palm and the fingers.
+      set('right', shin, around(shin, [.9, .94, .98, 1.02], all, [-50, -40, -30, -20, -10, 10, 20, 30, 40, 50], (out, share) => out.dot(away) < -.2 ? null : .3 * (1 - out.dot(away)) + 12 * (1.02 - share)), { touches: WRAP, away: .87, around: .045 });
     }
     if (kind === 'hamstring') {
       // Over the toes, with the fingers round the tip of the shoe.
