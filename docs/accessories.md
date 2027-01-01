@@ -408,6 +408,8 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 
 Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. With settled clothing, `evaluateLocomotionPose` and the [motion composer](motion-composer.md) also fit a bag at the hip to the moving thighs. During a walk it hangs clear of the swinging arms, a messenger or document bag behind the hip and a crossbody bag in front of the belly. It moves there and back over the first and last steps. In a composed walk it takes about 23 ms a picture on a 2023 laptop (Core Ultra 9 185H).
 
+On somebody who kneels, squats, falls or [gets up from the floor](get-up.md) a bag lies against the leaning trunk, and its strap stays on the shoulder.
+
 After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`. For a bag the hook returns a generator. Run it to completion to apply the fit.
 
 Accessories never affect floor or seat contact. Hearing devices leave room for glasses. Other combinations can overlap, such as a watch and a bracelet on the same socket. Tight grips can bring neighbouring fingers into contact with a band.

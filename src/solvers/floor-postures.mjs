@@ -3,6 +3,7 @@
 import { Vector3 } from 'three';
 import { isAdult } from '../shared/grown.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
+import { wornLevels } from '../shared/cloth.mjs';
 import { createFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion } from './floor-motion.mjs';
@@ -94,6 +95,7 @@ function show({ human, body, hands, cloth, motion, at = t => t / motion.duration
   human.root.updateMatrixWorld(true);
   body.worn?.sleeves();
   cloth.lay(at(t));
+  wornLevels.get(human.skeleton)?.hangBags?.();
   const out = { time: t, seated: motion.seated(t), hips: body.point(V(stance.trunk.x, stance.trunk.y, stance.trunk.z)), feet: {}, hands: {} }, flex = flexOf(body, stance);
   for (const leg of ['near', 'far']) {
     const { move, from, to, rolls, knee } = legs[leg], name = body.names[leg];

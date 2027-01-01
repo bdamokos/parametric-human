@@ -801,8 +801,9 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // bag closest to where it would hang, so it ends up on the lap of a seated figure.
 // `tuck` lets the lower end lean in, and `ends` is the room for the rings on
 // either side. A `roll` in degrees lowers one end. A bag that is `worn` on the
-// back leans with the trunk instead of hanging straight down. The body holds it off
-// as far as `below` metres past its lower end.
+// back leans with the trunk instead of hanging straight down, and so does every bag
+// on a trunk that lies or leans far over: it rests there, and its strap would slip off
+// the shoulder. The body holds it off as far as `below` metres past its lower end.
 //
 // Everything here changes gradually with the pose. A point that comes near
 // counts little by little, and choices are weighed, never switched. A sway or a
@@ -814,10 +815,21 @@ const spares = [0, .015, .03, .045, .06, .075, .09]; // how much larger the bags
 // than 40 to 80 mm, such as a hood or a wide shirt, it presses flat, to 15 mm.
 const pressed = off => off + (Math.min(off, .015) - off) * MathUtils.smoothstep(off, .04, .08);
 const away = .02; // an arm farther off than this (m) no longer matters
+// From the first of these leans of the trunk on (degrees) a bag goes along with it, from the second in full.
+// One behind the hip already does so on a back that bows, and slides from the hip to the middle of it.
+const lies = [35, 65], bows = [15, 40], slides = [25, 60], middle = 172;
+const ahead = .8; // how far in front of the middle of the chest a strap may cross the shoulder, as a share of how far beside it
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0, worn = false, below = .022 }) {
   if (body.led) return body.led.matrix(settings => rest({ ...body, led: null }, settings), { joint, rise, angle, side, box: [w, h, d], ends, swing, tuck, roll, worn, below });
-  const upright = worn ? new Quaternion().setFromUnitVectors(body.up, Y) : new Quaternion();
+  const bow = -Math.asin(body.front.y) / DEG, share = (x, range) => MathUtils.smoothstep(x, ...range);
+  const follows = worn ? 1 : Math.max(share(body.up.angleTo(Y) / DEG, lies), angle > 90 ? share(bow, bows) : 0), turned = follows > 0;
+  if (!worn && angle > 90) {
+    const slid = share(bow, slides);
+    angle += slid * (middle - angle);
+    swing *= 1 - slid;
+  }
+  const upright = new Quaternion().slerp(new Quaternion().setFromUnitVectors(body.up, Y), follows);
   const flat = v => v.clone().applyQuaternion(upright).setY(0).normalize(), front = flat(body.front), left = flat(body.left);
   const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
   const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
@@ -825,9 +837,9 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   const near = [], p = point();
   for (const { points, parts, count } of body.layers) for (let i = 0; i < count; i++) {
     const y = points[3 * i + 1] - axis.y;
-    if (!worn && (y <= -tall - .05 || y >= .2)) continue;
+    if (!turned && (y <= -tall - .05 || y >= .2)) continue;
     p.set(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z);
-    if (worn) p.applyQuaternion(upright);
+    if (turned) p.applyQuaternion(upright);
     if (p.y > -tall - .05 && p.y < .2) near.push(p.x, p.y, p.z, parts[i]);
   }
   const flesh = [];
@@ -949,7 +961,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   const { out, across, girth } = seen, { c, s, support, slip } = fit;
   const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
   const at = out.clone().multiplyScalar(girth).addScaledVector(normal, support).addScaledVector(climb, -slip);
-  if (worn) {
+  if (turned) {
     upright.conjugate();
     for (const v of [across, climb, normal, at]) v.applyQuaternion(upright);
   }
@@ -1158,7 +1170,10 @@ function bag(id, sockets, design) {
         motionStates.get(figure).follow(0);
         finish(refit(share));
       };
+      // Where a movement has laid the clothes itself, or leaves them as they are.
+      led.hang = share => { if (figure.level.parts.motion !== 'joints' && !over?.held) finish(refit(share)); };
       worn.afterWalk = share => { for (const { walk } of bags.get(skeleton).values()) walk?.(share); };
+      worn.hangBags = share => { for (const { hang } of bags.get(skeleton).values()) hang(share); };
       // A bag that hands lead is placed again, too, once the coat lies.
       over?.above.push(function* (striding) { yield* refit(striding); led.by?.again?.(); });
       return { contact: true, dispose: () => { bags.get(skeleton).delete(id); charm?.dispose(); }, afterPose };
@@ -1221,7 +1236,13 @@ const rounded = (half, radius, length) => s => {
 
 // A point inside the shoulder below its crest, `share` of the way from the neck
 // to the arm. The collarbone starts at the front of the chest, so step back.
-const crestOf = (body, side, share) => body.joint('clavicle_' + side).addScaledVector(body.front, -.055).lerp(body.joint('upperarm_' + side), share);
+// Arms that reach ahead and a rounded back take the shoulder along to the front.
+// There a strap would slide off it, so the point stays behind.
+const crestOf = (body, side, share) => {
+  const p = body.joint('clavicle_' + side).addScaledVector(body.front, -.055).lerp(body.joint('upperarm_' + side), share), d = p.clone().sub(body.centre);
+  const wide = Math.abs(d.dot(body.left)), over = d.dot(body.front) - ahead * wide;
+  return over > 0 ? p.addScaledVector(body.front, .1 * wide * Math.tanh(over / (.1 * wide)) - over) : p;
+};
 
 // A strap worn across the body, from the ring at the front end of the bag over
 // the opposite shoulder and down the back to the other ring.
