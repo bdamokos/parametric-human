@@ -10,7 +10,7 @@ import { handSkin } from '../shared/hand-contact.mjs';
 import { clamp, DEG, ease, facing, vec } from './habit-body.mjs';
 import { reachFor } from './habit-carry.mjs';
 
-const STEP = 1 / 30, LATE = .15, sides = ['l', 'r'], one = new Vector3(1, 1, 1);
+const STEP = 1 / 30, WIDELY = 4, LATE = .15, sides = ['l', 'r'], one = new Vector3(1, 1, 1);
 export const rigid = (p, q) => new Matrix4().compose(p, q, one);
 export const parts = m => { const p = vec(), q = new Quaternion(); m.decompose(p, q, vec()); return { p, q }; };
 // A turn about a line through a point.
@@ -24,6 +24,19 @@ export const keyed = keys => t => {
   return x;
 };
 const jerk = u => ease(u, 0, 1);
+// A smooth way through places [point, turn] that are known at even steps: that of row `j` in
+// `all`, `x` steps from the first.
+export function smoothly(all, j, x, position, quaternion) {
+  const k = Math.floor(x), u = x - k, own = all[clamp(k, 0, all.length - 1)][j][1];
+  position.set(0, 0, 0);
+  quaternion?.set(0, 0, 0, 0);
+  [-u * (1 - u) ** 2, 2 - 5 * u * u + 3 * u ** 3, u * (1 + 4 * u - 3 * u * u), -u * u * (1 - u)].forEach((w, n) => {
+    const [p, q] = all[clamp(k + n - 1, 0, all.length - 1)][j], s = quaternion && q.dot(own) < 0 ? -w : w;
+    position.addScaledVector(p, w / 2);
+    quaternion?.set(quaternion.x + s * q.x, quaternion.y + s * q.y, quaternion.z + s * q.z, quaternion.w + s * q.w);
+  });
+  quaternion?.normalize();
+}
 
 // The hand's place in the space of a joint from one of the thing there.
 const specOf = (frame, m) => { const { p, q } = parts(m); return { frame, position: p.toArray(), quaternion: q.toArray() }; };
@@ -42,20 +55,20 @@ export function easiest(human, { side, frame, at, grip, turns }) {
 
 // Look for the best place of a thing around a first guess: six numbers, the
 // place in metres from a joint and the turns about x, y and z in degrees, both in
-// the figure's directions.
+// the figure's directions. `cost` also gets the least so far and may stop adding up beyond that.
 export function seek(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12, 12], rounds = 4 } = {}) {
   const joint = human.bones[frame], turn = joint.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, frame));
   const at = x => {
     const [a, b, c] = x.slice(3).map(v => v * DEG), q = new Quaternion().setFromAxisAngle(vec(0, 1, 0), b).multiply(new Quaternion().setFromAxisAngle(vec(1, 0, 0), a)).multiply(new Quaternion().setFromAxisAngle(vec(0, 0, 1), c));
     return rigid(vec(x[0], x[1], x[2]).applyQuaternion(turn), turn.clone().multiply(q));
   };
-  let x = guess.slice(), best = cost(at(x), x);
+  let x = guess.slice(), best = cost(at(x), x, Infinity);
   for (let round = 0, size = 1; round < rounds; size /= 2, round++) for (let again = true, n = 0; again && n < 6; n++) {
     again = false;
     steps.forEach((step, k) => { if (step) for (const way of [step, -step]) {
       const next = x.slice();
       next[k] += way * size;
-      const now = cost(at(next), next);
+      const now = cost(at(next), next, best);
       if (now < best - 1e-3) { best = now; x = next; again = true; break; }
     } });
   }
@@ -94,13 +107,21 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     }
     return { at, shares };
   };
-  // The joints at each step, to go back to without a new pose.
-  const joints = human.skeleton.bones.concat(human.root), frozen = [], again = i => { frozen[i].forEach(([p, q, s], k) => { joints[k].position.copy(p); joints[k].quaternion.copy(q); joints[k].scale.copy(s); }); human.root.updateMatrixWorld(true); };
+  // The joints at every fourth step, and a smooth way for them in between.
+  const joints = human.skeleton.bones.concat(human.root), frozen = Array.from({ length: Math.ceil((count - 1) / WIDELY) + 1 }, (_, k) => {
+    human.poseJoints(stands(moment(WIDELY * k)));
+    return joints.map(({ position, quaternion, scale }) => [position.clone(), quaternion.clone(), scale.clone()]);
+  });
+  const again = i => {
+    joints.forEach((joint, j) => {
+      smoothly(frozen, j, i / WIDELY, joint.position, joint.quaternion);
+      joint.scale.copy(frozen[0][j][2]);
+    });
+    bones.pelvis.updateWorldMatrix(true, true);
+  };
   // Where hands and thing are at even steps, seen from every joint that they ride on.
   for (let i = 0; i < count; i++) {
-    human.setPose(stands(moment(i)));
-    human.root.updateMatrixWorld(true);
-    frozen.push(joints.map(({ position, quaternion, scale }) => [position.clone(), quaternion.clone(), scale.clone()]));
+    again(i);
     const { at, shares } = course(moment(i)), to = bones.spine_03.matrixWorld.clone().invert();
     samples.push({ shares, local: Object.fromEntries(frames.map(name => [name, bones[name].matrixWorld.clone().invert().multiply(at)])), chest: Object.fromEntries(frames.map(name => [name, to.clone().multiply(bones[name].matrixWorld)])) });
   }
@@ -197,7 +218,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   // The ways to the thing and back, round the body, one after the other.
   for (const hold of [...holds].sort((a, b) => a.from - b.from)) {
     const hand = hold.side === 'l' ? 'left' : 'right', base = { hand, using: { patch: 'index.tip', approach: hold.approach ?? .03 }, nod: null };
-    const placed = t => { const { rides: _, weight: __, ...spec } = holding(hold, t); return { ...spec, way: vec(hold.way).normalize().applyQuaternion(new Quaternion(...spec.quaternion)).toArray(), hair: false }; };
+    const placed = t => { const { rides: _, weight: __, ...spec } = holding(hold, t); return { ...spec, way: vec(hold.way).normalize().applyQuaternion(new Quaternion(...spec.quaternion)).toArray(), hair: false, alone: true }; };
     if (hold.reach) {
       const plan = touch.plan({ ...base, start: hold.from - hold.reach, reach: hold.reach, hold: .1, leave: 0, place: placed(hold.from) }, { pose });
       plan.tracks.forEach(gently);

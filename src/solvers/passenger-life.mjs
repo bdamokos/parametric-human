@@ -27,7 +27,7 @@ const LOOK = { yaw: 6, pitch: 2.4, slot: 4.8, often: .8, near: 20, far: 44 };
 // and most of all at `full`, the knees give and both legs carry.
 const GIVE = { steady: .5, from: .2, full: .95, after: .3 };
 // How far the hips go over the leg with more weight, as a share of the leg, how many degrees
-// they drop on the other side, and how often the legs take turns.
+// they drop on the other side, and how often the legs take turns to keep the balance.
 const WEIGHT = { shift: .036, drop: 7, turns: 4.2 };
 // Without a hold the legs do all the work. The weight goes over further and more often and
 // never waits between the legs, and ankles, hips and shoulders correct the balance each at
@@ -119,7 +119,7 @@ export function planLife({ motion, duration, seed, legLength, size = 1, free = f
     // The centre of the body and the hips: metres to the left and ahead, and how
     // far the hips drop on the side with less weight, in radians, left side up.
     stand(t) {
-      const sway = samplePosturalSway(t, { seed: key, amount: size * (free ? FREE.ankles : 1), fastest: 1.7 }), stance = sampleStance(t, { seed: key, restlessness: turns, ...free && { stays: 0 } }).load, load = free ? stance + FREE.load * hips(t).x : stance, quiet = 1 - .5 * give(t);
+      const sway = samplePosturalSway(t, { seed: key, amount: size * (free ? FREE.ankles : 1), fastest: 1.7 }), stance = sampleStance(t, { seed: key, restlessness: turns, fidgets: 0, ...free && { stays: 0 } }).load, load = free ? stance + FREE.load * hips(t).x : stance, quiet = 1 - .5 * give(t);
       return { x: sway.x + size * quiet * leg * shift * legLength * load, z: sway.z, drop: size * quiet * leg * drop * degree * load, down: .02 * legLength * deep * give(t) };
     },
     trunk(t) { const own = righting(t); return { x: size * shaken.x.trunk(t) + own.x, z: size * shaken.z.trunk(t) + own.z }; },

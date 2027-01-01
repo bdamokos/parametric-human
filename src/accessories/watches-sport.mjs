@@ -21,7 +21,7 @@ import {
   BufferGeometry, CatmullRomCurve3, Color, DataTexture, Float32BufferAttribute, LinearFilter,
   LinearMipmapLinearFilter, Matrix4, SRGBColorSpace, Vector3,
 } from 'three';
-import { clock, part, point, section, tau } from './kit.mjs';
+import { between, clock, part, point, section, shaped, tau } from './kit.mjs';
 
 const { abs, asin, atan2, ceil, cos, exp, floor, hypot, max, min, round, sign, sin, sqrt } = Math;
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -65,27 +65,12 @@ function solid(points, faces, { crease = 34, closed = true, uv } = {}) {
       if (uv) uvs.push(...uv(points[id]));
     }
   });
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  if (uv) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(index.flatMap(([p, q, r]) => closed && volume < 0 ? [p, r, q] : [p, q, r]));
-  geometry.computeVertexNormals();
-  return geometry;
+  return shaped(positions, uv && uvs, index, closed && volume < 0);
 }
 
-// Join rings of equal length. `closed` joins the last ring to the first,
-// `wrap` the last point of a ring to its first. Open ends get flat caps.
+// Join rings of equal length, see `between`.
 function loft(rings, { closed = false, wrap = true, ...options } = {}) {
-  const n = rings[0].length, points = rings.flat(), faces = [];
-  for (let i = 0; i < rings.length - (closed ? 0 : 1); i++) for (let j = 0; j < n - (wrap ? 0 : 1); j++) {
-    const next = (i + 1) % rings.length * n, a = i * n + j, b = i * n + (j + 1) % n;
-    faces.push([a, next + j, b], [b, next + j, next + (j + 1) % n]);
-  }
-  if (!closed) for (let j = 1; j < n - 1; j++) {
-    const last = (rings.length - 1) * n;
-    faces.push([0, j, j + 1], [last, last + j + 1, last + j]);
-  }
-  return solid(points, faces, options);
+  return solid(rings.flat(), between(rings, closed, wrap), options);
 }
 
 // A lathe about Z. `profile` lists [radius, z, mark] from axis to axis or, when

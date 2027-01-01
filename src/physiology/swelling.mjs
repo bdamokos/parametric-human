@@ -10,6 +10,7 @@ import { Float32BufferAttribute, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { addIdentity, plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
+import { wayOut } from '../shared/ray.mjs';
 
 export const SWELLING = 'swelling';
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math, mm = .001;
@@ -44,29 +45,13 @@ function table(columns, rows, values, closed) {
   };
 }
 
-// Distances along rays to the triangles of `faces`, the furthest or nearest one.
+// Distances along rays to the skin inside `box`, or -1.
 function caster(points, index, box) {
   const faces = [];
   for (let f = 0; f < index.length; f += 3) if ([0, 1, 2].some(k => box(points[3 * index[f + k]], points[3 * index[f + k] + 1], points[3 * index[f + k] + 2]))) faces.push(f);
-  const e = new Float64Array(6);
   return (from, way) => {
-    let best = -1;
-    for (const f of faces) {
-      const a = 3 * index[f], b = 3 * index[f + 1], c = 3 * index[f + 2];
-      for (let k = 0; k < 3; k++) {
-        e[k] = points[b + k] - points[a + k];
-        e[3 + k] = points[c + k] - points[a + k];
-      }
-      const px = way.y * e[5] - way.z * e[4], py = way.z * e[3] - way.x * e[5], pz = way.x * e[4] - way.y * e[3], det = e[0] * px + e[1] * py + e[2] * pz;
-      if (det > -1e-14) continue;
-      const x = from.x - points[a], y = from.y - points[a + 1], z = from.z - points[a + 2], u = (x * px + y * py + z * pz) / det;
-      if (u < 0 || u > 1) continue;
-      const qx = y * e[2] - z * e[1], qy = z * e[0] - x * e[2], qz = x * e[1] - y * e[0], v = (way.x * qx + way.y * qy + way.z * qz) / det;
-      if (v < 0 || u + v > 1) continue;
-      const t = (e[3] * qx + e[4] * qy + e[5] * qz) / det;
-      if (t > 0 && (best < 0 || t < best)) best = t;
-    }
-    return best;
+    const far = wayOut(points, index, faces, from, way);
+    return far < Infinity ? far : -1;
   };
 }
 

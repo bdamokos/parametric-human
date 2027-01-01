@@ -42,11 +42,11 @@ export function railTreads({ steps, ground, legLength }, { list }) {
   });
 }
 
-export function needsSupport({ age = 30, weaker, strength = 2, balance = 1 } = {}, down) {
-  return !!weaker || strength < 1.1 || balance < .7 || down && age >= 75;
+export function needsSupport({ age = 30, weaker, strength = 2, balance = 1 } = {}, down, stairs) {
+  return !!stairs || !!weaker || strength < 1.1 || balance < .7 || down && age >= 75;
 }
 
-export function railUse({ steps, walker = {} }, policy, seed) {
+export function railUse({ steps, walker = {}, stairs }, policy, seed) {
   if (policy === 'hold' || policy === 'off') return policy;
   const flight = steps.filter(s => Math.abs(s.ledge) > .06), count = flight.length;
   if (policy !== 'auto') {
@@ -60,7 +60,7 @@ export function railUse({ steps, walker = {} }, policy, seed) {
   }
   if (!count) return 'hold';
   const { age = 30, balance = 1 } = walker, down = flight.some(s => s.ledge < 0);
-  if (needsSupport(walker, down)) return 'hold';
+  if (needsSupport(walker, down, stairs)) return 'hold';
 
   // These are animation choices. With a longer climb a walker who started
   // unaided can tire. A steady walker may let go a few treads from the end.

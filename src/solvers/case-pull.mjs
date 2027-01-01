@@ -45,11 +45,14 @@ export function createCasePull(human, { hand = 'right', record = trolleyCase, ma
   const { duration } = walk, ground = readGround(route.ground), floor = (x, z) => ground?.height(x, z) ?? 0;
   const body = dimensions(skeleton), { rig, arm, span } = body, fit = fitHand(rig, hand, pull.radius);
 
-  // The arm hangs back, a little bent, and the case leans as far as that asks for.
+  // The arm hangs well back and a little out, not quite straight, and the case leans as far as that asks for.
   const joint = rig[hand].arm.b.getWorldPosition(new Vector3()), hips = sampleHips(skeleton, walk, 0).position;
-  const reach = .87 * arm + .07, back = .3 * reach, shoulder = joint.y - human.root.getWorldPosition(new Vector3()).y - .02;
-  const along = pull.length - fixed.r, grip = shoulder - Math.sqrt(reach ** 2 - back ** 2), out = span + .075;
-  const tiltAt = rise => Math.acos(clamp((rise - fixed.r) / along, .25, .97)), slant = tiltAt(grip);
+  const reach = .92 * arm + .07, shoulder = joint.y - human.root.getWorldPosition(new Vector3()).y - .02, along = pull.length - fixed.r;
+  const tiltAt = rise => Math.acos(clamp((rise - fixed.r) / along, .25, .97)), hangs = (...away) => shoulder - Math.sqrt(reach ** 2 - Math.hypot(...away) ** 2);
+  // Behind a tall person the case stands steeper, and nearer to the heel that
+  // comes up behind. It rolls further out to the side, and the hand less far back.
+  const aside = .165 + .06 * ease((.56 - tiltAt(hangs(.4 * reach))) / .3), grip = hangs(.4 * reach, aside), slant = tiltAt(grip), out = span + aside;
+  const back = Math.sqrt(clamp(reach ** 2 - aside ** 2 - (shoulder - fixed.r - along * Math.cos(slant)) ** 2, 0, (.4 * reach) ** 2));
 
   // The way of the hand without the sway of the hips.
   const n = Math.ceil(duration * HZ), hz = n / duration, way = Array.from({ length: n + 1 }, (_, i) => sampleHips(skeleton, walk, i / hz));

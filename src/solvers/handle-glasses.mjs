@@ -3,6 +3,7 @@
 // Out of the pocket and on again is the same way back.
 import { Vector3 } from 'three';
 import { createPocketHands } from './pocket-hands.mjs';
+import { handSkin } from '../shared/hand-contact.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { DEG, ease, lookAt, turnOf, vec } from './habit-body.mjs';
 import { basis, pinchOf } from './habit-carry.mjs';
@@ -96,11 +97,12 @@ export function planFold(scene, { away, hand, start, reach = .8, leave = .8, to 
   human.setPose(body(contact + T.before, under(contact + T.before)));
   const turns = range(-75, 75, 25), torso = touch.resolve(touch.anchor('sternum', main), main, {}, .4).parts.filter(part => part.kind === 'cloth' || part.kind === 'skin'), few = glasses.worn.filter((_, i) => i % 23 === 0), p = new Vector3();
   const stages = [[[other, turn => temple(other, 0, turn)], [main, turn => temple(main, 0, turn)]], [[other, turn => temple(other, FOLD[other], turn)], [main, turn => temple(main, 0, turn)]], [[other, corner.grip], [main, turn => temple(main, 0, turn)]], [[other, corner.grip], [main, turn => temple(main, FOLD[main], turn)]], [[other, corner.grip], [main, flat.grip]]];
-  const best = seek(human, 'spine_03', [0, -.02, .32, 20, 0, 0], (here, x) => {
+  const best = seek(human, 'spine_03', [0, -.02, .32, 20, 0, 0], (here, x, enough) => {
     let near = 0;
     for (const point of few) { p.copy(point).applyMatrix4(here); for (const part of torso) if (nearest(part, p.x, p.y, p.z, .06)) near = Math.max(near, .04 - found.gap); }
-    return stages.reduce((sum, stage) => sum + stage.reduce((sum, [side, grip]) => sum + easiest(human, { side, frame: 'spine_03', at: here, grip, turns }).cost, 0), 0)
-      + 40 * (near / .02) ** 2 + (x[0] / .05) ** 2 + ((x[1] + .02) / .08) ** 2 + (Math.max(0, .26 - x[2]) / .03) ** 2 + ((x[3] - 25) / 25) ** 2 + (x[4] / 15) ** 2 + (x[5] / 8) ** 2;
+    let cost = 40 * (near / .02) ** 2 + (x[0] / .05) ** 2 + ((x[1] + .02) / .08) ** 2 + (Math.max(0, .26 - x[2]) / .03) ** 2 + ((x[3] - 25) / 25) ** 2 + (x[4] / 15) ** 2 + (x[5] / 8) ** 2;
+    for (const [side, grip] of stages.flat()) if (cost < enough) cost += easiest(human, { side, frame: 'spine_03', at: here, grip, turns }).cost;
+    return cost;
   }, { rounds: 3 });
   const place = best.at;
   home.copy(bridge).applyMatrix4(place);
@@ -126,7 +128,7 @@ export function planFold(scene, { away, hand, start, reach = .8, leave = .8, to 
     const see = depth => { human.setPose({ ...stood, pockets: pocketed(depth) }); const into = bones[frame].matrixWorld.clone().invert(), hand = into.clone().multiply(bones['hand_' + main].matrixWorld), tips = ['index_03_', 'middle_03_'].map(n => vec().setFromMatrixPosition(bones[n + main].matrixWorld).applyMatrix4(into)); return { ...split(hand), tip: tips[0].lerp(tips[1], .5), elbow: bones.spine_03.worldToLocal(vec().setFromMatrixPosition(bones['lowerarm_' + main].matrixWorld)).toArray() }; };
     const mouth = see(.21), within = see(.6);
     human.setPose(stood);
-    const d = within.p.clone().sub(mouth.p).normalize(), { model } = pinchOf(human, main, .01).skin, n = model.palm.normal.clone().applyQuaternion(mouth.q);
+    const d = within.p.clone().sub(mouth.p).normalize(), { model } = handSkin(human.skeleton, name), n = model.palm.normal.clone().applyQuaternion(mouth.q);
     n.addScaledVector(d, -n.dot(d)).normalize();
     const M = mouth.tip.clone().addScaledVector(n, .023), slope = 17 * DEG, along = d.clone().multiplyScalar(Math.cos(slope)).addScaledVector(n, Math.sin(slope)), backwards = n.clone().addScaledVector(along, -n.dot(along)).normalize();
     // Its free end goes first and the side with the temples faces the leg.

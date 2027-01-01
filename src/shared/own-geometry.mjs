@@ -112,6 +112,24 @@ export function* geometriesBelow(geometry) {
   while (layers.has(geometry)) yield geometry = layers.get(geometry).source;
 }
 
+// Do `work` with the clothes among `meshes` in their own geometry, without the
+// copies that solvers show on top. What folds cloth writes to it, and a solver
+// presses the new folds when it is applied again.
+export function onOwnCloth(meshes, work) {
+  const off = [];
+  for (const mesh of meshes) if (layers.has(mesh.geometry) && (/^Garment_(?!feet)/.test(mesh.material.name) || mesh.userData.sewn)) {
+    const top = mesh.geometry, own = mesh.geometry = baseGeometry(top);
+    off.push([mesh, top, own]);
+  }
+  try { return work(); } finally {
+    for (const [mesh, top, own] of off) if (mesh.geometry === own) {
+      let layer = layers.get(top);
+      while (layer && !layer.on) layer = layer.below;
+      if (layer) mesh.geometry = layer.geometry;
+    }
+  }
+}
+
 // Give a mesh points of its own by way of `take`, below the layers that lie on it
 // already, and return them. A layer reads what it lies on from its `source`.
 export function ownBelow(mesh, take) {

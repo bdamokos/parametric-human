@@ -54,14 +54,34 @@ test('quiet standing sways as far and as fast as young adults on a force plate',
   within(median(rows.map(r => r[2])), 6.98, 11.08, 'mm/s');
 });
 
-test('stance changes at irregular moments, both ways, and rests in between', () => {
-  const loads = Array.from({ length: 6000 }, (_, i) => sampleStance(i / 10, { seed: 2, restlessness: 1 }));
-  const starts = loads.flatMap((s, i) => s.moving > 0 && !(loads[i - 1]?.moving > 0) ? [i / 10] : []);
-  within(starts.length, 27, 31, 'changes in ten minutes');
-  const gaps = starts.slice(1).map((t, i) => t - starts[i]);
-  assert.ok(Math.min(...gaps) < 14 && Math.max(...gaps) > 26);
-  assert.ok(loads.some(s => s.load > .6) && loads.some(s => s.load < -.6) && loads.every(s => Math.abs(s.load) <= 1));
-  // However restless, one change ends before the next one starts.
+// People who stand for half an hour fidget about every 50 s and shift their weight for good
+// about every 200 (Duarte and Zatsiorsky 1999). With one rate for both, a queue rocks.
+test('weight goes off and comes back, and now and then stays on the other leg', () => {
+  let fidgets = 0, shifts = 0;
+  const hours = 6, gaps = [];
+  for (let seed = 0; seed < hours; seed++) {
+    let rest = null, since = 0, last = null;
+    for (let i = 0; i < 36000; i++) {
+      const { load, moving } = sampleStance(i / 10, { seed, restlessness: .5 });
+      assert.ok(Math.abs(load) <= 1);
+      if (moving) { since = i; continue; }
+      // Whoever is on the way back holds still for less than three seconds.
+      if (i - since !== 30) continue;
+      if (rest !== null && Math.abs(load - rest) < 1e-9) fidgets++;
+      else if (rest !== null) {
+        shifts++;
+        if (last !== null) gaps.push((since - last) / 10);
+        last = since;
+      }
+      rest = load;
+    }
+  }
+  within(3600 * hours / fidgets, 45, 55, 's from fidget to fidget');
+  within(3600 * hours / shifts, 180, 220, 's from shift to shift');
+  assert.ok(Math.min(...gaps) < 100 && Math.max(...gaps) > 280, 'like a clock');
+  const loads = Array.from({ length: 6000 }, (_, i) => sampleStance(i / 10, { seed: 2, restlessness: 1 }).load);
+  assert.ok(Math.max(...loads) > .6 && Math.min(...loads) < -.6, 'never on the other leg');
+  // However restless, one move ends before the next one starts.
   for (const restlessness of [2, 3, 4, 8, 50]) for (let seed = 0; seed < 8; seed++) {
     let before = sampleStance(0, { seed, restlessness }).load;
     for (let t = 1 / 60; t < 120; t += 1 / 60) {
@@ -151,7 +171,7 @@ test('a varied walk still ends on its mark, on feet that stay put', () => {
 });
 
 // Feet keep their place while a layer borrows the legs, and a figure that is
-// touched comes back to the middle no faster than it shifts by itself.
+// touched comes back to the middle no faster than it shifts by itself within two minutes.
 function yields(human) {
   human.setPose({});
   const legs = measureLegs(human.skeleton), feet = ['foot_l', 'foot_r', 'pelvis'].map(name => human.bones[name]);
@@ -168,7 +188,7 @@ function yields(human) {
     const life = createIdleLife({ seed: 1, legs });
     if (touch) life.noteInteraction(touch);
     let hips = 0, knee = 0, last = null;
-    for (let t = touch ?? 0; t < (touch ?? 40) + 6; t += 1 / 30) {
+    for (let t = touch ?? 0; t < (touch ?? 114) + 6; t += 1 / 30) {
       const { pose } = life.sample(t);
       human.setPose(pose);
       const now = [places()[2], pose.joints.knee_l?.flex ?? 0, pose.joints.knee_r?.flex ?? 0];
@@ -193,8 +213,9 @@ function poises(human, scale) {
   human.setPose({});
   const life = createIdleLife({ seed: 11, legs: measureLegs(human.skeleton) }), { bones } = human;
   const at = name => bones[name].getWorldPosition(new Vector3());
+  // This one changes legs after 200 seconds.
   const frames = Array.from({ length: 240 }, (_, i) => {
-    const { shift, breath, pose } = life.sample(30 + i / 10);
+    const { shift, breath, pose } = life.sample(190 + i / 10);
     human.setPose(pose);
     return { shift, lift: breath.lift, hips: at('pelvis').x, head: at('head').x, drop: at('thigh_l').y - at('thigh_r').y,
       slope: at('upperarm_l').y - at('upperarm_r').y, hand: at('hand_l') };

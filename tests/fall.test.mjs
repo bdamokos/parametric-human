@@ -41,6 +41,14 @@ test('whoever nobody can catch goes down to every side with the hands first, and
   }
 });
 
+// The fault: a head that cracks onto the floor from its full height because the arm under it gives way.
+test('in a fall to a side the head comes down gently', () => {
+  for (const [x, z] of [[800, 0], [650, -100], [-800, 0], [-900, 0], [-800, -100], [-750, 200]]) {
+    const { speed = 0 } = planFall({ skeleton, fall: falls({ x, z }) }).touches.find(touch => touch.part === 'head') ?? {};
+    assert.ok(speed < 3.5, `pushed by ${x}, ${z} N the head strikes at ${speed} m/s`);
+  }
+});
+
 // The faults: a forearm or a shin that stands up in the air for good, and a face flat on the floor.
 test('at the end no limb stands up in the air, and the face looks aside', () => {
   const more = Object.fromEntries([['far ahead', { x: 100, z: 950 }], ['ahead and left', { x: 600, z: 500 }], ['ahead and right', { x: -450, z: 700 }], ['back and right', { x: -500, z: -700 }]].map(([name, force]) => [name, planFall({ skeleton, fall: falls(force) })]));

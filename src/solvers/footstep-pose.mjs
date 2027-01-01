@@ -45,7 +45,7 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity', 'gait', 'strike', 'heels'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity', 'gait', 'strike', 'heels', 'stairs'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
@@ -299,7 +299,7 @@ function footAt(rig, plan, phase, side) {
       lift = plan.legLength * (.05 - .035 * heel) * Math.sin(Math.PI * swing ** 1.5) ** 2;
     }
   }
-  if (pitch < 0) toeBend = toesUnder(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .62) + (step.strike < 0 ? smooth((swing - .7) / .3) : 0));
+  if (pitch < 0) toeBend = leg.toes(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .62) + (step.strike < 0 ? smooth((swing - .7) / .3) : 0));
   let height, forward;
   if (leg.sole) {
     ({ height, forward } = leg.sole(pitch, toeBend));
@@ -647,7 +647,7 @@ const plain = new WeakMap();
 function plainRig(plan) {
   if (!plain.has(plan)) {
     const L = plan.legLength, height = .115 * L;
-    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), offset: new Vector3(k * .128 * L, -.01 * L, 0) });
+    const leg = k => ({ a: .49 * L, b: .51 * L, height, heel: new Vector3(0, -height, -.033 * L), ball: new Vector3(0, -.075 * L, .145 * L), toes: toesUnder, offset: new Vector3(k * .128 * L, -.01 * L, 0) });
     plain.set(plan, { legLength: L, breadth: .6, left: leg(1), right: leg(-1), contacts: new WeakMap() });
   }
   return plain.get(plan);

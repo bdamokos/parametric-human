@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createShoppingTrolley, moveAid, shoppingTrolley } from 'parametric-human/props/shopping-trolley';
-import { evaluatePush, groundCobbles, planPush } from 'parametric-human/solvers';
+import { bodyCapsules, evaluatePush, groundCobbles, planPush } from 'parametric-human/solvers';
 import { evaluateBoxLift, planBoxLift } from 'parametric-human/solvers/box-lift';
 import { createCasePull } from 'parametric-human/solvers/case-pull';
 import { evaluateDoorForce, planDoorForce, sampleDoorForce } from 'parametric-human/solvers/door-force';
@@ -71,6 +71,15 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
     // Pulled behind the back, the elbow has to go round and may not flip over.
     const behind = createLeashWalk(human, { side: 'left', seed: 1, targetPos: { x: 0, z: 6 }, pulls: [{ at: 2, force: { x: 0, z: -120 }, seconds: .3 }] });
     smooth('lunge backwards', posing(human)(behind.sample), { from: 1.8, to: 2.8, step: 1 / 20, fastest: 9 });
+    // A fist that points down the lead while the forearm goes elsewhere bends the wrist by up to 58 degrees.
+    for (const force of [{ x: 150, z: 80 }, { x: 0, z: -125 }]) {
+      const tug = createLeashWalk(human, { side: 'left', targetPos: { x: 0, z: 6 }, pulls: [{ at: 2, force }] }), look = show(tug.sample);
+      const bends = times(1.4, 3.6, 44).map(time => { look(time); const [a, b, c] = ['lowerarm_l', 'hand_l', 'middle_01_l'].map(name => at(bones[name])); return b.clone().sub(a).angleTo(c.sub(b)) * 180 / Math.PI; });
+      assert.ok(Math.max(...bends) < 30, `the wrist bends by ${Math.max(...bends).toFixed(0)} degrees on a lead pulled to ${Object.values(force)}`);
+      // The loop of the lead that flips over the fist from one frame to the next.
+      const loops = times(1.95, 2.35, 97).map(time => tug.sample(time).gripTurn), flips = Math.max(...loops.slice(1).map((q, i) => q.angleTo(loops[i]) * 180 / Math.PI));
+      assert.ok(flips < 20, `the loop of the lead turns by ${flips.toFixed(0)} degrees in a frame, pulled to ${Object.values(force)}`);
+    }
     assert.throws(() => createLeashWalk(human, { pulls: [{ at: 1, force: { x: 0, z: 900 } }] }), RangeError);
   });
 
@@ -87,6 +96,15 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
         for (const k of [1, -1]) {
           const hub = new Vector3(k * fixed.x, fixed.r, fixed.z ?? 0).applyQuaternion(thing.quaternion).add(thing.position), height = under?.(hub.x, hub.z) ?? 0;
           assert.ok(hub.y - fixed.r - height > -.004, `a wheel is ${((fixed.r + height - hub.y) * 1e3).toFixed(0)} mm in the ground at ${time.toFixed(2)}`);
+        }
+      }
+      // The heel that comes up behind went 5 cm into the case at every step.
+      const [wide, high, deep] = pull.record.size, over = (x, half) => Math.max(0, Math.abs(x) - half), side = hand[0];
+      if (!under) for (const time of times(1.5, 3.5, 60)) {
+        const { thing } = pose(time), back = thing.quaternion.clone().invert();
+        for (const { part, side: leg, a, b, radius } of bodyCapsules(human)) if (/foot|shin/.test(part) && leg[0] === side) for (const u of times(0, 1, 7)) {
+          const p = new Vector3(...a).lerp(new Vector3(...b), u).sub(thing.position).applyQuaternion(back), gap = Math.hypot(over(p.x, wide / 2), over(p.y - high / 2, high / 2), over(p.z, deep / 2)) - radius;
+          assert.ok(gap > 0, `the ${part} is ${(-1e3 * gap).toFixed(0)} mm inside the case at ${time.toFixed(2)}`);
         }
       }
       if (under) smooth('case', time => { const { thing } = pull.sample(time); human.root.updateMatrixWorld(true); return { ...places(human), case: thing.position }; }, { from: 1.5, to: 2.7, step: 1 / 20, ...walking });
@@ -190,6 +208,14 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
           was[name] = now;
         }
       }
+      // An arm that the body pulls straight after the hand has let go: its elbow snapped into line at up to 7 m/s.
+      let last = null;
+      if (opens === 'pull') for (let time = release; time < release + .25; time += 1 / 240) {
+        evaluateDoorForce(human, load, time);
+        const now = at(bones['lowerarm_' + plan.hand[0]]), step = last ? now.distanceTo(last) : 0;
+        assert.ok(step < .0125, `the elbow snaps straight with ${(240 * step).toFixed(1)} m/s at ${time.toFixed(2)} s`);
+        last = now;
+      }
     }
   });
 
@@ -203,6 +229,25 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       const off = free.distanceTo(at(hand));
       assert.ok(off < .003, `the hand is ${(1e3 * off).toFixed(0)} mm off the handle at ${time.toFixed(2)}`);
     }
+  });
+
+  await t.test('a door with a measured moment', () => {
+    // A moment that is taken for a force, counted twice or read at another angle.
+    const plan = planDoor(human, { door: { width: .9, opens: 'pull', handle: { type: 'pull_bar' } } }), ask = options => planDoorForce(human, plan, { mass: 5, ...options });
+    const load = ask({ moment: 30 }), { events: e } = load, hinge = new Vector3().setFromMatrixPosition(frameOf(plan.spec).multiply(leafIn(plan.spec, 0)));
+    for (const time of times(e.open + .1, e.release - .4, 6)) {
+      show(s => evaluateDoorForce(human, load, s))(time);
+      const hand = at(bones['hand_' + plan.hand[0]]), arm = Math.hypot(hand.x - hinge.x, hand.z - hinge.z), { normal } = sampleDoorForce(load, time);
+      // 40 N at 0.75 m, and a little for a leaf of 5 kg that has to be set in motion.
+      assert.ok(Math.abs(normal * arm / .75 - 40) < 3, `${normal.toFixed(1)} N at ${arm.toFixed(2)} m are not 30 N·m`);
+    }
+    assert.ok(load.moment > 29.9 && load.moment < 33, `the hardest moment is ${load.moment.toFixed(1)} N·m`);
+    const seal = ask({ moment: angle => angle < 2 ? 60 : 12 }), later = seal.events.release - .4;
+    assert.ok(seal.door(later).angle > 20 && Math.abs(sampleDoorForce(seal, later).moment - 12) < 3, 'the seal still holds an open door');
+    assert.ok(seal.peak > 1.5 * load.peak, 'nobody has to break the seal');
+    assert.throws(() => ask({ moment: 600 }), /shoes slip/);
+    for (const moment of [-1, NaN, '30', angle => angle > 50 ? NaN : 5]) assert.throws(() => ask({ moment }), /0 to 1000 N·m/);
+    assert.throws(() => ask({ moment: 30, closer: 2 }), TypeError);
   });
 
   await t.test('a box, rested and tired', () => {

@@ -309,13 +309,13 @@ test('leggings stay under the seat of a skirt and over the knee of somebody on o
   for (const [family, id] of [['female', 'a_line_skirt'], ['male', 'pleated_skirt']]) {
     const figure = make(await loadHuman(join(folder, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'leggings', id] });
     const body = skin(figure), legs = worn(figure), cut = legs.geometry.attributes.position.array.slice(), whole = body.geometry.userData.fullPosition.array.slice();
-    const [[, hip], [, knee, shin]] = ['thigh_l', 'calf_l'].map(name => figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(figure.bones[name])].clone().invert().elements.slice(12));
+    const [hip, knee] = ['thigh_l', 'calf_l'].map(name => figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(figure.bones[name])].clone().invert().elements[13]);
     createFloorPosture(figure, { posture: 'one_knee' }).pose();
     figure.root.updateMatrixWorld(true);
-    // The kneecap lies on the floor and does not count.
-    for (const from of [[0, .1, -1], [.8, .1, -.6], [-.8, .1, -.6]]) {
+    // The floor lifted the knit off the kneecap that lies on it, and bare skin showed beside the knee.
+    for (const from of [[0, .1, -1], [.8, .1, -.6], [-.8, .1, -.6], [-.6, .2, 1]]) {
       const seen = [...eye([...figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), legs, body], from, { step }).values()].filter(({ outer }) => outer);
-      const seat = area(seen.filter(({ mesh, id: i }) => mesh === legs && cut[3 * i + 1] > hip - .05)), bare = area(seen.filter(({ mesh, id: i }) => mesh === body && Math.abs(whole[3 * i + 1] - knee) < .12 && whole[3 * i + 2] < shin + .03));
+      const seat = area(seen.filter(({ mesh, id: i }) => mesh === legs && cut[3 * i + 1] > hip - .05)), bare = area(seen.filter(({ mesh, id: i }) => mesh === body && Math.abs(whole[3 * i + 1] - knee) < .12));
       assert.ok(seat <= 100, `${family} in ${id}: ${seat} mm2 of leggings through the seat from ${from}`);
       assert.ok(bare <= 100, `${family} in ${id}: ${bare} mm2 of skin through the leggings at a knee from ${from}`);
     }

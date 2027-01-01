@@ -79,3 +79,13 @@ export function settleTip(from, k, { reach, shoes, height, short }) {
 // from the thigh.
 export const shoeOf = (rig, side, aid, { ankle, yaw }) => ({ x: ankle.x, z: ankle.z, yaw, heel: 1.5 * rig[side].heel.z, toe: 1.55 * rig[side].ball.z, room: .055 * rig.legLength / .85 + aid.feet.r + .014 });
 export const hipsOf = (arms, aid, { x, z }, yaw) => ({ x, z, yaw, heel: -.12, toe: .12, room: arms.half + aid.support.beside.out - .015 });
+
+// Where on the tread of a foot, { position, yaw, rest }, a tip may stand that is
+// at `tip` beside it: clear of the edge, of the riser behind, and further from the
+// riser ahead, over which the shaft leans. The tip moves along the foot only.
+export function onTread(tip, { position, yaw, rest }, height) {
+  const n = -Math.sin(yaw), c = Math.cos(yaw), on = (tip.x - position.x) * n + (tip.z - position.z) * c, x = tip.x - on * n, z = tip.z - on * c, up = d => height(x + d * n, z + d * c) - rest.height;
+  const end = way => { for (let d = 0; Math.abs(d) < .6; d += .01 * way) if (Math.abs(up(d)) > .02) return d - way * (up(d) < 0 ? .045 : way > 0 ? .11 : .07); return way * .6; };
+  const back = end(-1), front = end(1), to = back > front ? (back + front) / 2 : clamp(on, back, front);
+  return new Vector3(x + to * n, rest.height, z + to * c);
+}

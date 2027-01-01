@@ -4,7 +4,8 @@ import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { createLidContact } from './contact.mjs';
 import { paintBrows, readBrows } from '../brows.mjs';
-import { LID, brows, hairMaterial, lashes, plant, randomSource, rootOnSkin, sweep, whiten } from './fibres.mjs';
+import { generator } from '../shared/random.mjs';
+import { LID, brows, hairMaterial, lashes, plant, rootOnSkin, sweep, whiten } from './fibres.mjs';
 import { lidLine, rimLines } from './lidline.mjs';
 import { fitTissue } from './tissue.mjs';
 
@@ -50,7 +51,7 @@ function follow(mesh, pitch, resting) {
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
 function fitLashes(lids, material, dense, { add }, grey = 0, lost = 0, white, share = 1, folds) {
-  const { eyes, contact, rims } = lids, random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
+  const { eyes, contact, rims } = lids, random = generator(8149), fallen = generator(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
   for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, (dense ? 1 : .8) * share, share)) {
     // None grows through a fold in front of the inner corner, nor leans back behind it. The fold runs on below the lower lid.
     // They come out where it draws back from a lid that shuts.
@@ -200,12 +201,12 @@ export function surface(mesh) {
 }
 
 function* fitBrows(card, body, family, { tint, density, grey, sweep: brushed, strays }, dense, { add }, { bald, white } = {}, lost = 0) {
-  const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
+  const skin = surface(body), brow = surface(card), random = generator(3301), fallen = generator(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
   let hairs = [], fresh = false;
   for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density, { sweep: brushed }));
-  const loose = strays && randomSource(9127);
+  const loose = strays && generator(9127);
   if (loose) for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, .2 * strays, { strays: loose }));
   yield;
   if (bald || white || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
