@@ -313,6 +313,7 @@ function eyeSurfaces(bones, soup, rays) {
 // as do parts that turn inside it, such as wheels.
 // At most `extra` joints follow what no joint of the figure does, and the clips
 // share them: a skirt takes most for a walk and needs some to hang at rest.
+// Up to twelve more go to cloth that is still far off, as a skirt in a squat is.
 // `loose` picks the materials that lie over the rest and swing away from it.
 // Clothes that the clips move away from the body are found by themselves.
 // With `cloth` the folds of clips with a run-up come along, so the full figure
@@ -359,7 +360,8 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   const slitOf = mesh => (sheets = partSheets(soup, rays, mesh, glance(human, things, clips)))?.slit, whole = shell(soup, rays, accept, { size, aside: side - .02, slitOf: soup.layer.some(l => l > 1) ? slitOf : null, parts }), dense = sheets ? unsew(soup, rays, whole, sheets) : whole;
   // Two fronts that swing apart need more joints than a coat in one piece. The straps of
   // a bag bend over the shoulders and slide on the cloth: they get two on each side.
-  const limit = own + extra + (sheets ? 6 : 0) + (soup.parts.some(({ mesh }) => kindOf(mesh) === 'strap') ? 4 : 0);
+  const usual = own + extra + (sheets ? 6 : 0) + (soup.parts.some(({ mesh }) => kindOf(mesh) === 'strap') ? 4 : 0);
+  const limit = usual + (extra ? 12 : 0);
   human.setPose(reference);
   restore();
   let height = 0, radius = 0;
@@ -388,12 +390,14 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   const { layer } = dense, loosened = layer.some(l => l > 1), held = new Set(), isThing = v => D[3 * v] >= side - .02, grips = v => { point.fromArray(D, 3 * v); return hands.some(h => h && point.distanceTo(h) < .1 * scale); };
   if (loosened || things.length) {
     const track = follow(soup, dense, vertexNormals(dense), rays);
-    for (const _ of glance(human, things, clips, 2)) {
+    let moment = 0;
+    for (const _ of glance(human, things, clips)) {
       const at = track();
       if (things.length) coverIn(at, dense.index, { over: isThing, may: v => !held.has(v) && !isThing(v) && D[3 * v + 1] > .15 * scale && !grips(v) }, v => held.add(v));
       if (!loosened) continue;
       coverIn(at, dense.index, { over: u => layer[u] > 1, on: (v, u) => !layer[v] || layer[u] < layer[v], may: v => layer[v] !== 1 && !dense.under[v] && !isThing(v) && free(v) }, v => { dense.under[v] = 1; });
-      dense.poses.push(at.map((x, i) => (layer[Math.floor(i / 3)] > 1 ? x : NaN)));
+      // Every fourth is enough to tell where the cloth bends.
+      if (moment++ % 4 === 0) dense.poses.push(at.map((x, i) => (layer[Math.floor(i / 3)] > 1 ? x : NaN)));
     }
     human.setPose(reference);
     restore();
@@ -432,7 +436,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     return frames.map(frame => { const out = prior(frame.joints, count); frame.miss = fit(frame.target, out); return out; });
   };
   const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
-  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads, { apart: !!sheets, clips: watched.map(([, w]) => w.frames.length) });
+  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads, { usual, apart: !!sheets, clips: watched.map(([, w]) => w.frames.length) });
   let solved = frames.length ? solve(count) : [];
   for (let pass = 0; pass < 3 && frames.length; pass++) {
     shareAnew(surface, frames.map(f => f.target), solved, weights, limit, count);
