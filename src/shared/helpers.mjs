@@ -93,7 +93,7 @@ export function forearmTurn(lower, hand, rest, still) {
 }
 
 // The skin of the wrist takes up the bend of the hand over this share of the forearm's length on each side.
-export const WRIST_BEND = .12;
+export const WRIST_BEND = contract.skeleton.helpers.hand_half_l.bend;
 // A joint half-way stands this far out on the curve, in the same measure. A quarter would be on
 // it. A little more makes up for what a blend of joints takes from the flesh of a bend.
 export const WRIST_OUT = .45 * WRIST_BEND;

@@ -262,7 +262,8 @@ export default {
       "hand_half_l": {
         "parent": "lowerarm_l",
         "follows": "hand_l",
-        "share": 0.5
+        "share": 0.5,
+        "bend": 0.12
       },
       "upperarm_half_r": {
         "parent": "scapula_r",
@@ -316,7 +317,8 @@ export default {
       "hand_half_r": {
         "parent": "lowerarm_r",
         "follows": "hand_r",
-        "share": 0.5
+        "share": 0.5,
+        "bend": 0.12
       },
       "index_01_half_l": {
         "parent": "hand_l",
