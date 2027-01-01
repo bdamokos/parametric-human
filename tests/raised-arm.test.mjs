@@ -121,6 +121,49 @@ for (const family of ['female', 'male']) test('a garment that a page binds follo
   other.dispose();
 });
 
+// What somebody might cut on the coarse skin of a figure, 5 mm off it.
+const cutOn = body => {
+  const { normal } = body.geometry.attributes, cut = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(fittedPositions(body).map((v, k) => v + .005 * normal.array[k]), 3)).setIndex(body.geometry.index);
+  cut.computeVertexNormals();
+  return transferSkin(cut, body);
+};
+
+test('a garment of a page needs no normals to follow a raised arm', needs, async () => {
+  // Fails if every pose with an arm above level throws for a garment without normals, if it gets some that
+  // its page did not ask for, or if one that cannot be fitted leaves the skin without the shape of the arm.
+  const figure = assembleHuman(await base('female'), { level: 'live' }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin');
+  const cut = cutOn(body).deleteAttribute('normal'), worn = bindGarment(figure, cut, new MeshBasicMaterial(), { lod: 1 });
+  figure.setPose(arms(150));
+  const { attributes, morphAttributes } = worn.geometry, m = worn.morphTargetDictionary.raised_l;
+  assert.ok(morphAttributes.position[m].array.some(v => Math.abs(v) > .01), 'it stays behind');
+  assert.ok(!attributes.normal && !morphAttributes.normal && !cut.attributes.normal);
+  const share = () => body.morphTargetInfluences[body.morphTargetDictionary.raised_l], up = share(), broken = bindGarment(figure, cutOn(body), new MeshBasicMaterial(), { lod: 1 });
+  Object.defineProperty(broken.userData, 'soft', { get() { throw new Error('broken'); } });
+  assert.throws(() => figure.setPose(arms(150)), /broken/);
+  assert.ok(up > .5 && share() === up, `${share()} of the shape is left, not ${up}`);
+  figure.dispose();
+});
+
+test('a garment of a page keeps its own targets on a raised arm', needs, async () => {
+  // Fails if targets that hold whole shapes, as three.js has them unless told otherwise, are read as moves
+  // once the shape of the arm joins them: the garment then stands twice as high as its wearer.
+  const figure = assembleHuman(await base('female'), { level: 'live' }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin'), cut = cutOn(body);
+  const { position, normal } = cut.attributes, puffed = position.array.map((v, k) => v + .02 * normal.array[k]);
+  cut.morphAttributes = { position: [new Float32BufferAttribute(puffed, 3)], normal: [normal.clone()] };
+  const worn = bindGarment(figure, cut, new MeshBasicMaterial(), { lod: 1 }), here = new Vector3(), there = new Vector3();
+  for (const pose of [arms(150), {}]) {
+    figure.setPose(pose);
+    for (let i = 0; i < position.count; i += 7) {
+      const [flat, full] = [[0, here], [.5, there]].map(([share, p]) => { worn.morphTargetInfluences[0] = share; return worn.getVertexPosition(i, p).length(); });
+      const gone = here.distanceTo(there);
+      // Skin that turns with two joints draws such a puff in a little.
+      assert.ok(gone > .004 && gone < .0101, `a puff of 10 mm moves the cloth ${(1000 * gone).toFixed(1)} mm, from ${flat.toFixed(2)} to ${full.toFixed(2)} m`);
+    }
+  }
+  assert.ok(!cut.morphTargetsRelative && cut.morphAttributes.position.length === 1 && cut.morphAttributes.position[0].getX(0) === puffed[0], 'the geometry of the page is changed');
+  figure.dispose();
+});
+
 for (const family of ['female', 'male']) test('the hem of a short sleeve stays outside a raised arm, ' + family, needs, async () => {
   // Fails if skin comes through the hem in ragged patches: when evening the hem draws it in,
   // or when the cloth behind a full arm lags after the skin.

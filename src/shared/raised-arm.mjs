@@ -31,12 +31,16 @@ export function raiseArms({ skeleton }, meshes, later = () => []) {
 export function raisedGuests(figure, skins) {
   const fitted = new WeakMap();
   function fit(mesh, skin) {
-    guestGeometry(mesh);
+    const geometry = guestGeometry(mesh), flat = !geometry.attributes.normal;
+    if (flat) geometry.computeVertexNormals();
     // The arms may be up already. The targets belong to the resting pose.
     const { morphTargetDictionary: names, morphTargetInfluences: now } = skin, held = now.slice();
     for (const name of Object.values(RAISED)) now[names[name]] = 0;
-    finish(raiseClothes(skin, [mesh]));
-    held.forEach((share, m) => { now[m] = share; });
+    try { finish(raiseClothes(skin, [mesh])); } finally { held.forEach((share, m) => { now[m] = share; }); }
+    if (flat) {
+      geometry.deleteAttribute('normal');
+      delete geometry.morphAttributes.normal;
+    }
     fitted.set(mesh, mesh.geometry);
   }
   return share => {
