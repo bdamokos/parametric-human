@@ -48,10 +48,10 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 - `pattern`: one from the table above.
 - `weaker`: `{ side, strength }`, with `strength` as a share of the other leg. The default is the left leg at 0.6.
 - `bearing`: the share of its normal load that the weaker leg takes, from 0 to 1, in the gaits that move one support after the other. The arms take the rest. The default is 0.3 in a three-point gait and `weaker.strength` in the others. At 1 the arms only help to balance, and 0 keeps the foot off the floor.
-- `hand`: the hand that holds a single stick. The default is the side of the stronger leg.
+- `hand`: the hand that holds a single stick. The default is the side of the stronger leg. On stairs with crutches it leaves one crutch in this hand and the other hand free for a rail.
 - `route`: points on the floor as `[x, z]`. Corners are rounded to `turnRadius`, 0.7 m by default.
 - `pace`: 1 is the usual speed of the gait.
-- `ground`: a height function `(x, z) => y`, such as `groundSlope({ pitch: 5 })` from the same entry. Soles and tips lie on it, on a slope across the way as well. On a ramp crutch and walker steps get shorter and the trunk leans with the slope. Steps and stairs are an error.
+- `ground`: a height function `(x, z) => y`, such as `groundSlope({ pitch: 5 })` from the same entry. Soles and tips lie on it, on a slope across the way as well. On a ramp crutch and walker steps get shorter and the trunk leans with the slope. A stick and crutches also take [stairs and kerbs](#stairs). With a walker they are an error.
 - `person`: `{ mass, strength }`.
 
 `evaluateAided` poses the figure and returns:
@@ -60,6 +60,32 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 - `hands` with elbow and wrist angles, and `feet`
 - `force`: how much of the weight each hand carries, and `load`: how much each foot carries
 - `lean` of the trunk
+- `rail`: what the other hand has to carry on the rail, on stairs with one crutch
+
+## Stairs
+
+Give `planAided` a `ground` with steps, such as `groundStairs({ rise: .17, run: .29, count: 5, start: 1 })`. The person takes one step at a time, and both feet come on to every step:
+
+| | First | Then |
+|---|---|---|
+| Up | the stronger leg | the weaker leg, with the stick or the crutches |
+| Down | the stick or the crutches, and the weaker leg right after | the stronger leg |
+
+This is what patients are taught: "up with the good, down with the bad" ([MedlinePlus](https://medlineplus.gov/ency/patientinstructions/000343.htm) and [American Family Physician](https://www.aafp.org/afp/2011/0815/p412) for a stick, [UW Medicine](https://healthonline.washington.edu/sites/default/files/record_pdfs/How-Use-Crutches.pdf) and [NHS Fife](https://www.nhsfife.org/media/g6u4slpa/using_elbow_crutches_v7.pdf) for crutches). Some of them bring the crutches up after the weaker leg and not with it. The tips stand clear of the edges and the shafts clear of the next step.
+
+A stick is in the hand on the side of the stronger leg. Crutches of both kinds go up and down in the three-point gait, one in each hand, and `bearing` says how much the weaker leg takes. At 0 its foot stays off the steps: it hangs behind on the way up and is held out in front on the way down.
+
+```js
+import { groundStairs, planAided } from 'parametric-human/solvers';
+
+const ground = groundStairs({ rise: .17, run: .29, count: 5, start: 1 }), route = [[0, 0], [0, 3.2]];
+const pair = planAided({ human, aid: 'crutches', weaker: { side: 'left' }, bearing: 0, route, ground });
+const withRail = planAided({ human, aid: 'crutches', weaker: { side: 'left' }, hand: 'left', route, ground });
+```
+
+For a rail in the free hand, call [`planHandrail`](walking.md#a-hand-on-the-rail) with `route: plan.walk` and `body: t => evaluateAided(human, plan, t)`, and `evaluateHandrail` after `evaluateAided`. The second crutch, which people carry in the hand with the first one, is not in the result.
+
+A pickup walker stands on level ground or a ramp only, and `planAided` refuses steps with it. Take the stairs with a stick or crutches.
 
 ## Set the height
 

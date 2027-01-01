@@ -9,13 +9,15 @@ const { smoothstep } = MathUtils;
 export const bared = .10;
 
 // Further in the arm is drawn a little thinner, so that it stays inside the
-// sleeve when the wrist bends or turns. `depth` is how far a vertex lies in it.
-export function slim({ geometry: { index, userData: { fullPosition }, attributes: { position, normal } } }, depth) {
+// sleeve when the wrist bends or turns. `depth` is how far a vertex lies in it. A short
+// sleeve is `close`: the arm draws in sooner, and more towards the shoulder, whose skin
+// moves farther than the cloth when the arm goes up.
+export function slim({ geometry: { index, userData: { fullPosition }, attributes: { position, normal } } }, depth, close = false) {
   const p = new Vector3(), n = new Vector3(), used = new Uint8Array(position.count);
   for (const i of index.array) used[i] = 1;
   for (let i = 0; i < used.length; i++) {
     if (!used[i]) continue;
-    const by = .005 * smoothstep(depth(i), .012, .035) + .006 * smoothstep(depth(i), .030, .060);
+    const deep = depth(i), d = close ? 2.5 * deep : deep, by = .005 * smoothstep(d, .012, .035) + .006 * smoothstep(d, .030, .060) + (close ? .016 * smoothstep(deep, .02, .045) : 0);
     if (!by || position.getX(i) !== fullPosition.getX(i) || position.getY(i) !== fullPosition.getY(i)) continue;
     p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), -by);
     position.setXYZ(i, p.x, p.y, p.z);

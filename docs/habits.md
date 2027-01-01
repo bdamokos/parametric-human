@@ -13,7 +13,7 @@ const habit = planHabit(human, { habit: 'glasses_off', hand: 'right', start: 1 }
 habit.show(2.4); // any second, in any order
 ```
 
-A plan measures the figure once and takes some seconds. After that it is a pure function of time.
+A plan measures the figure once and takes [some seconds](#before-the-figure-is-seen). After that it is a pure function of time.
 
 | Result | Meaning |
 | --- | --- |
@@ -23,6 +23,19 @@ A plan measures the figure once and takes some seconds. After that it is a pure 
 | `tracks` | As in [touch](touch.md#a-touch): `start`, `contact`, `release`, `end` and `reached` |
 
 The third argument takes `{ pose }`, the pose underneath, as a pose entry or a function of time. Without it the figure stands as it is. Plan again after a change of clothes, hair or accessories.
+
+### Before the figure is seen
+
+Planning works in one go and holds up the page: a few seconds for one hand, up to ten or more for a backpack or a coat. Then sleeves and trunk still have folds to solve, and the first showing is late wherever one comes up. Make the plan behind a loading screen, and have its folds [solved ahead](drape.md#solve-folds-before-they-are-needed):
+
+```js
+import { prepareClothes } from 'parametric-human/solvers';
+
+const samples = Array.from({ length: Math.ceil(20 * habit.duration) + 1 }, (_, i) => () => habit.show(i / 20));
+await prepareClothes(human, { poses: samples });
+```
+
+Workers solve the folds, so the page goes on. The figure takes off and puts on its things meanwhile, so keep it out of sight until then. A second plan for the same figure takes about 70% of the time. A plan holds functions and cannot be sent from a worker or stored. `pose(t)` is plain data and can be, for habits in which nothing is taken along, such as `watch` or `glasses_push`.
 
 ## The habits
 

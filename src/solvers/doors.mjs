@@ -827,7 +827,10 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       const out = fingers.dot(normal), into = fore.dot(normal), flatFingers = fingers.clone().addScaledVector(normal, -out), flatFore = fore.clone().addScaledVector(normal, -into);
       const size = flatFingers.length() * flatFore.length(), between = flatFingers.angleTo(flatFore);
       const goal = Math.acos(clamp((Math.cos((over + 89 - give) * degree) - out * into) / size, -1, 1));
-      const axis = flatFingers.cross(flatFore).normalize(), pivot = new Quaternion().setFromAxisAngle(axis, share * clamp(between - goal, 0, 50 * degree));
+      // A forearm square to the leaf has no direction along it, and no pivot
+      // would straighten the wrist.
+      const slanted = ease((size - .1) / .3);
+      const axis = flatFingers.cross(flatFore).normalize(), pivot = new Quaternion().setFromAxisAngle(axis, share * slanted * clamp(between - goal, 0, 50 * degree));
       turn(pivot);
       q.premultiply(pivot);
     }
@@ -891,6 +894,11 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       const fingers = on ? ease((over - .52) / .48) : shaped(t) * (1 - ease(over / .46));
       const contact = 1 - ease(over / .15) + ease((over - .85) / .15);
       const position = goal.position.add(arrive);
+      // The body walks on faster than the hand comes after it. The arm follows before it is quite straight.
+      if (s < 0 && left > 0) {
+        const joint = at(shoulderBone), line = position.clone().sub(joint), far = line.length(), over = .03 * Math.log1p(Math.exp((far - .97 * length) / .03));
+        position.addScaledVector(line, -ease(left / .05) * over / far);
+      }
       const reaches = s < 0 && (door.width < .9 || type === 'lever' || more >= 14);
       const shoulder = reaches ? { protract: (type === 'lever' ? 13 : 8) * weight * ease((position.distanceTo(at(shoulderBone)) / length - .83) / .17) } : undefined;
       return { [hand]: { position, fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, shoulder, weight, grasp: { ...hold.grasp, amount: fingers * (1 - backwards * (.55 * ease(left / .2) + .45 * ease((left - .3) / .3)) - (1 - backwards) * ease(left / (s < 0 ? .35 : .16))) },

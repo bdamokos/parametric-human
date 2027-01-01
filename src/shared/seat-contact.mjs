@@ -2,6 +2,7 @@
 // new pose, identity or trouser fit cannot leave stale world coordinates.
 import { Vector3 } from 'three';
 import { drapes, wornLevels } from './cloth.mjs';
+import { palmShare } from './hand-model.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
 import { coverOf } from './own-geometry.mjs';
 import { finish } from './pose-grid.mjs';
@@ -42,8 +43,10 @@ const sort = (...given) => finish(sorting(...given));
 // One mesh after the other.
 function* sorting(skeleton, meshes, cut) {
   const { bones } = skeleton, result = { body: [], seat: [], back: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
-  const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
+  const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_(half_)?[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
+  // In the middle of the wrist the hand begins where it has more than half of the skin.
+  const palm = bones.map(({ name }) => palmShare(name, name.at(-1)));
   const arm = bones.map(b => armBone.test(b.name)), free = bones.map((b, i) => arm[i] && !bladeBone.test(b.name));
   const fore = ['l', 'r'].map(s => bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) && b.name.at(-1) === s));
   let skin, skirt = false;
@@ -56,7 +59,10 @@ function* sorting(skeleton, meshes, cut) {
     const major = id => {
       let most = 4 * id;
       for (let k = most + 1; k < 4 * id + 4; k++) if (by[k] > by[most]) most = k;
-      return label[led[most]];
+      if (palm[led[most]] !== .5) return label[led[most]];
+      let own = 0;
+      for (let k = 4 * id; k < 4 * id + 4; k++) own += palm[led[k]] * by[k];
+      return own < .5 ? null : label[led[most]];
     };
     const share = (id, on) => {
       let sum = 0;

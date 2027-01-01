@@ -349,7 +349,8 @@ export function* makingFloorCloth(human, floorY, seat = null) {
         kept.push({ position, ids, from });
       });
       for (const mesh of human.lod[level]) {
-        if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^Garment_(?!feet)/.test(mesh.material.name) || netted.has(mesh)) continue;
+        // A knit as thin as tights stays on the skin that rests on the floor.
+        if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^Garment_(?!feet|legwear)/.test(mesh.material.name) || netted.has(mesh)) continue;
         const { position } = mesh.geometry.attributes, low = [];
         visitLowest(mesh, () => floorY + THICK, id => {
           mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld);

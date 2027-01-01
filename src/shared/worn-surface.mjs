@@ -456,8 +456,8 @@ export function createSurfaceReader(figure) {
       figure.root.updateMatrixWorld(true);
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);
       const axes = figure.skeleton.bones.map(({ name }) => {
-        // The skin and sleeves of the forearm hang on the joints that share out its turn.
-        name = name.replace(/^(lowerarm)_twist_0\d/, '$1');
+        // The skin and sleeves of the forearm hang on the joints that share out its turn and the bend of the wrist.
+        name = name.replace(/^(lowerarm_twist_0\d|hand_half)/, 'lowerarm');
         if (!child.test(name) && name !== 'pelvis') return null;
         const [, part, side] = /^(.*?)(?:_([lr]))?$/.exec(name), p = at(name), end = at(side ? limb[part] + '_' + side : next[name]);
         if (!end) return null;

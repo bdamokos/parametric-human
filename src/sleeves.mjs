@@ -1,14 +1,15 @@
 // Relax a raised sleeve in its posed shape. Work only on the cloth around
 // the shoulder. Keep the two sewn edges and the opposite arm fixed.
 import { MathUtils, Vector3 } from 'three';
-import { posedWriter } from './garment.mjs';
+import { fittedPositions, posedWriter, triangleGrid } from './garment.mjs';
+import { RAISED } from './shared/raised-arm.mjs';
 import { worldPoint } from './math.mjs';
 import { posedPatch } from './wardrobe/posed-patch.mjs';
 import { foldRelaxation } from './wardrobe/fold-relax.mjs';
 import { armTest } from './wardrobe/patterns.mjs';
 import { raglanSeam } from './wardrobe/sleeve-pattern.mjs';
 
-export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, passes = 24 } = {}) {
+export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, passes = 24, skin } = {}) {
   const { bones } = figure, { geometry } = mesh;
   const { position } = geometry.attributes;
   const anchors = ['l', 'r'].map(s => worldPoint(bones['upperarm_' + s]));
@@ -77,16 +78,19 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
   }
   // A sleeve cut off near the shoulder ends where the skin divides between
   // chest, blade and arm, and each point of its hem takes its own share.
-  // Give every point there the place its neighbours would carry it to.
+  // Give every point there the place its neighbours would carry it to, with
+  // the shape of a raised arm in it, and keep it outside the skin it lay on.
   function hem(side) {
-    const { x, y, z } = anchors[side], ids = [], amount = [], starts = [0], to = [], share = [];
+    const { x, y, z } = anchors[side], ids = [], amount = [], held = [], starts = [0], to = [], share = [];
     const at = i => original.subarray(3 * i, 3 * i + 3), near = [];
     for (let i = 0; i < position.count; i++) {
       const [a, b, c] = at(i), distance = Math.hypot(a - x, b - y, c - z);
-      if (distance < .24 && a * Math.sign(x) > .6 * Math.abs(x) && depth[i] < .09) near.push(i);
+      if (distance < (skin ? .32 : .24) && a * Math.sign(x) > .6 * Math.abs(x) && depth[i] < .09) near.push(i);
       const weight = (1 - MathUtils.smoothstep(distance, .17, .2)) * (1 - MathUtils.smoothstep(depth[i], .02, .06))
         * MathUtils.smoothstep(a * Math.sign(x), .6 * Math.abs(x), .8 * Math.abs(x));
-      if (weight) { ids.push(i); amount.push(weight); }
+      // Farther down the hem goes with the upper arm alone, and only has to stay off the skin.
+      const hold = skin && depth[i] < .06 && a * Math.sign(x) > .8 * Math.abs(x) ? 1 - MathUtils.smoothstep(distance, .26, .3) : 0;
+      if (weight || hold) { ids.push(i); amount.push(weight); held.push(weight ? 1 : hold); }
     }
     for (const i of ids) {
       const [a, b, c] = at(i), first = share.length;
@@ -98,10 +102,51 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
       for (let k = first; k < share.length; k++) share[k] /= sum;
       starts.push(share.length);
     }
-    return ids.length ? { ids, amount, starts, to, share, points: new Set([...to]), P: new Float64Array(3 * position.count), next: new Float64Array(3 * ids.length) } : null;
+    return ids.length ? { ids, amount, starts, to, share, points: new Set([...to]), P: new Float64Array(3 * position.count), next: new Float64Array(3 * ids.length), clear: skin ? keepOff(ids, held, starts, to, share) : null } : null;
   }
-  function evenHem({ ids, amount, starts, to, share, points, P, next }, open) {
-    const o = new Float64Array(3);
+  // Each point of the hem stays as far outside the skin under it as on a hanging arm,
+  // 2 to 3 mm: behind a full arm the cut can lie a little inside the skin. Its
+  // neighbours share the way out, so that the hem stays even.
+  function keepOff(ids, held, starts, to, share) {
+    // The arms may be up already when the first pose asks for this.
+    const { geometry, morphTargetDictionary: names = {} } = skin, morphTargetInfluences = skin.morphTargetInfluences?.slice() ?? [];
+    for (const name of Object.values(RAISED)) if (names[name] !== undefined) morphTargetInfluences[names[name]] = 0;
+    const nearest = triangleGrid(geometry, fittedPositions({ geometry, morphTargetInfluences }), (geometry.userData.fullIndex ?? geometry.index).array, .025);
+    const p = new Vector3(), q = new Vector3(), n = new Vector3(), at = new Map(), order = new Map(ids.map((i, k) => [i, k])), push = new Float64Array(3 * ids.length);
+    const under = ids.map(i => {
+      const hit = nearest(p.fromArray(original, 3 * i), .03), gap = hit ? hit.triangle.getNormal(n).dot(p.sub(hit.point)) : -1;
+      if (gap < -.006) return null;
+      const corners = hit.ids.map(k => at.get(k) ?? at.set(k, new Vector3()).get(k));
+      return { room: MathUtils.clamp(gap, .002, .003), corners, part: hit.triangle.getBarycoord(hit.point, new Vector3()).toArray() };
+    });
+    // How far point k of the hem at P is short of its room, and in `n` the way out.
+    const short = ({ room, corners: [a, b, c], part }, P, k) => {
+      n.subVectors(b, a).cross(q.subVectors(c, a)).normalize();
+      q.fromArray(P, k).addScaledVector(a, -part[0]).addScaledVector(b, -part[1]).addScaledVector(c, -part[2]);
+      return MathUtils.clamp(room - q.dot(n), 0, .02);
+    };
+    return (P, much) => {
+      // Skin that goes on beneath the sleeve is drawn thinner there. Measure from its true place.
+      const { attributes, morphAttributes, userData } = skin.geometry, place = userData.fullPosition ?? attributes.position;
+      for (const [i, corner] of at) {
+        corner.fromBufferAttribute(place, i);
+        skin.morphTargetInfluences?.forEach((share, m) => { if (share) corner.addScaledVector(q.fromBufferAttribute(morphAttributes.position[m], i), share); });
+        skin.applyBoneTransform(i, corner);
+      }
+      const out = k => under[k] ? n.multiplyScalar(much * held[k] * short(under[k], P, 3 * ids[k])) : n.setScalar(0);
+      for (let pass = 0; pass < 3; pass++) {
+        ids.forEach((_, k) => out(k).toArray(push, 3 * k));
+        ids.forEach((i, k) => {
+          for (let m = starts[k]; m < starts[k + 1]; m++) {
+            const j = order.get(to[m]);
+            if (j !== undefined) for (let c = 0; c < 3; c++) P[3 * i + c] += share[m] * push[3 * j + c];
+          }
+        });
+      }
+    };
+  }
+  function evenHem({ ids, amount, starts, to, share, points, P, next, clear }, open) {
+    const o = new Float64Array(3), cut = k => original[k] + (skin ? surface.added(k) : 0);
     for (const i of points) surface.read(i, P, 3 * i);
     for (let pass = 0; pass < 3; pass++) {
       for (let n = 0; n < ids.length; n++) {
@@ -110,13 +155,14 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
         let x = 0, y = 0, z = 0;
         for (let k = starts[n]; k < starts[n + 1]; k++) {
           const j = to[k];
-          surface.rotate(j, original[3 * i] - original[3 * j], original[3 * i + 1] - original[3 * j + 1], original[3 * i + 2] - original[3 * j + 2], o, 0);
+          surface.rotate(j, cut(3 * i) - cut(3 * j), cut(3 * i + 1) - cut(3 * j + 1), cut(3 * i + 2) - cut(3 * j + 2), o, 0);
           x += share[k] * (P[3 * j] + o[0]); y += share[k] * (P[3 * j + 1] + o[1]); z += share[k] * (P[3 * j + 2] + o[2]);
         }
         next[3 * n] = MathUtils.lerp(P[3 * i], x, w); next[3 * n + 1] = MathUtils.lerp(P[3 * i + 1], y, w); next[3 * n + 2] = MathUtils.lerp(P[3 * i + 2], z, w);
       }
       for (let n = 0; n < ids.length; n++) for (let c = 0; c < 3; c++) P[3 * ids[n] + c] = next[3 * n + c];
     }
+    clear?.(P, MathUtils.smoothstep(open, 0, .25));
     for (const i of ids) surface.write(i, P[3 * i], P[3 * i + 1], P[3 * i + 2]);
   }
   const axis = new Vector3();

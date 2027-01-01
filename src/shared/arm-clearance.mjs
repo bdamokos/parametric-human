@@ -66,13 +66,13 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   const { bones, boneInverses } = skeleton;
   const bind = bones.map((_, i) => new Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()));
   const segment = bones.map(b => segmentOf(b.name));
-  // The joints that carry the flesh of an elbow count as the bone they sit on.
-  const stems = bones.map((b, i) => /^(upperarm_fold|lowerarm_(half|fold|twist_0\d))_/.test(b.name) ? bones.findIndex(s => s.name === b.name.replace(/_(half|fold|twist_0\d)/, '')) : i);
+  // The joints that carry the flesh of an elbow or a wrist count as the bone they sit on.
+  const stems = bones.map((b, i) => /^(upperarm_fold|hand_half|lowerarm_(half|fold|twist_0\d))_/.test(b.name) ? bones.findIndex(s => s.name === b.name.replace(/_(half|fold|twist_0\d)/, '')) : i);
   const at = name => bind[bones.findIndex(b => b.name === name)];
   // Straight axes from each joint to the next one along the limb.
   const axes = stems.map(i => {
     if (segment[i] < 0) return null;
-    const b = bones[i], child = b.children.findLast(c => c.isBone && segmentOf(c.name) >= 0 && !/_(fold|twist_0\d)_/.test(c.name));
+    const b = bones[i], child = b.children.findLast(c => c.isBone && segmentOf(c.name) >= 0 && !/^hand_half|_(fold|twist_0\d)_/.test(c.name));
     const next = b.name.startsWith('hand_') ? at(b.name.replace('hand', 'middle_01'))
       : b.name.startsWith('upperarm_') ? at('lowerarm_' + b.name.at(-1)) : child && bind[bones.indexOf(child)];
     const from = next ? bind[i] : bind[bones.indexOf(b.parent)], to = next ?? bind[i];

@@ -1,12 +1,12 @@
 // Procedural strand cards. The four lanes of the atlas are successively
 // lighter in coverage, from the body of a lock to just a few loose hairs.
 import { MathUtils } from 'three';
+import { generator } from './shared/random.mjs';
+
+export { generator };
 
 const { sin, cos, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 const tau = PI * 2;
-export function generator(seed) {
-  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-}
 
 // Points and widths in the fitted head frame, in millimetres. Use the same
 // conversion to socket space or skin weights as the solid underlayer.

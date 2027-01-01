@@ -42,6 +42,7 @@ export function createHelperDriver(figure) {
       if (rig && !arms.includes(side)) arms.push(side);
       continue;
     }
+    if (name.startsWith('hand_half_')) continue;
     const rest = restRotation(helper, rig);
     if (digit.test(name)) {
       follow(helper, limb, rest);
@@ -79,6 +80,7 @@ export function clothTurn(share) {
   return [Math.max(0, 1 - u), 1 - Math.abs(1 - u), Math.max(0, u - 1)];
 }
 const lay = new Quaternion(), swing = new Quaternion(), from = new Vector3(), to = new Vector3(), axis = new Vector3();
+const lead = new Vector3(), none = new Quaternion();
 const twist = q => { const a = 2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w); return a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); };
 
 // How far palm and forearm have turned about the forearm since the bind pose, in radians.
@@ -90,6 +92,24 @@ export function forearmTurn(lower, hand, rest, still) {
   return { elbow, wrist: twist(lay.copy(hand.quaternion).multiply(swing.copy(still).invert())) };
 }
 
+// The skin of the wrist takes up the bend of the hand over this share of the forearm's length on each side.
+export const WRIST_BEND = contract.skeleton.helpers.hand_half_l.bend;
+// A joint half-way stands this far out on the curve, in the same measure. A quarter would be on
+// it. A little more makes up for what a blend of joints takes from the flesh of a bend.
+export const WRIST_OUT = .45 * WRIST_BEND;
+
+// A joint in the wrist that goes half of the way with the hand and all of the way with its
+// turn. It stands on a curve that leaves along the forearm and arrives along the hand, or
+// the skin on both sides of it would fold to an edge.
+export function halfWrist(half, hand, still) {
+  axis.copy(hand.position).normalize();
+  lay.copy(hand.quaternion).multiply(swing.copy(still).invert());
+  to.copy(axis).applyQuaternion(lay);
+  const angle = twist(lay);
+  half.quaternion.copy(none).slerp(swing.setFromUnitVectors(axis, to), .5).multiply(lay.setFromAxisAngle(axis, angle)).multiply(still);
+  half.position.copy(hand.position).addScaledVector(lead.subVectors(to, axis), WRIST_OUT * hand.position.length());
+}
+
 // Solvers write forearm and hand directly, so each helper reads both whenever the scene updates.
 // Some of them update the hand alone and then measure its skin, which goes with the helpers too.
 export function followForearms(skeleton) {
@@ -99,7 +119,16 @@ export function followForearms(skeleton) {
     if (!at.has(name(0, s))) continue;
     const lower = skeleton.bones[at.get('lowerarm_' + s)], hand = skeleton.bones[at.get('hand_' + s)];
     const rest = bind(lower.parent.name).invert().multiply(bind(lower.name)), still = bind(lower.name).invert().multiply(bind(hand.name));
-    const helpers = forearmTwists(s).map(own => skeleton.bones[at.get(own)]), { updateWorldMatrix } = hand;
+    const helpers = forearmTwists(s).map(own => skeleton.bones[at.get(own)]), { updateWorldMatrix } = hand, half = skeleton.bones[at.get('hand_half_' + s)];
+    if (half && !turned.has(half)) {
+      turned.add(half);
+      const { updateMatrix } = half;
+      half.updateMatrix = function () {
+        halfWrist(this, hand, still);
+        updateMatrix.call(this);
+      };
+      helpers.push(half);
+    }
     if (!turned.has(hand)) hand.updateWorldMatrix = function (...how) {
       updateWorldMatrix.apply(this, how);
       for (const helper of helpers) helper.updateWorldMatrix(false, true);

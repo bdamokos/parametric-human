@@ -57,8 +57,9 @@ export function* raiseClothes(skin, clothes, own) {
   const { bones, boneInverses } = skin.skeleton, limb = bones.map(bone => /^(upperarm|lowerarm|hand)/.test(bone.name));
   const [joint, arm] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert()));
   arm.sub(joint).normalize();
+  const { beneath } = geometry.userData;
   let bare = 0;
-  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint.x) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
+  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint.x && !beneath?.[i]) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
   const open = smoothstep(bare, ...BARE), along = MathUtils.lerp(HANG, 1, open);
   for (const mesh of clothes) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes, at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length)), shares = new Float32Array(at.length / 3).fill(along);

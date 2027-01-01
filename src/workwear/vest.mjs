@@ -10,13 +10,16 @@ import { evenly, spread } from './spread.mjs';
 const { abs, sin, cos, max, min, PI } = Math;
 const quarter = columns / 4, half = columns / 2;
 
+// How far an upper arm points up along the trunk: 0 up to a little above level, 1 overhead.
+const lifted = ({ at, body }, s) => smooth(vec().subVectors(at['lowerarm_' + s], at['upperarm_' + s]).normalize().dot(body.up), .1, .7);
+
 // The edges of one half of the vest, on the side `way`, as places on the tube.
 function outline(form, cloth, way, turn) {
   const { body } = form, s = way > 0 ? 'l' : 'r', tip = form.local(form.at['upperarm_' + s]), out = [0, 0, 0], p = vec();
   const locate = (x, y, z) => { form.world(x, y, z, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
-  // The neck is off the middle when the trunk leans over one hip.
-  const x = way * tip.x, inner = .092 + way * form.neck.x, outer = lerp(inner, x, .74);
-  const overhead = smooth(p.subVectors(form.at['lowerarm_' + s], form.at['upperarm_' + s]).normalize().dot(body.up), .1, .7);
+  // The neck is off the middle when the trunk leans over one hip. A raised arm comes in towards it,
+  // and the shoulder of the vest keeps the width of its tape.
+  const overhead = lifted(form, s), x = way * tip.x, inner = .092 + way * form.neck.x, outer = max(lerp(inner, x, .74), inner + .055 * overhead);
   // Armhole: an oval round the joint, from under the arm to the shoulder seam. A
   // raised arm does not take the seam up beside the head.
   const low = tip.y - .152, high = lerp(tip.y + .048, min(tip.y + .048, form.neck.y - .045), overhead);
@@ -76,7 +79,13 @@ export function* vest({ figure, form, work, options, own }) {
     long ??= hip + .045 + form.local(form.at.spine_01).y;
     // Beside the arms it closes in below the shoulder.
     const pit = body.level(-min(form.local(form.at.upperarm_l).y, form.local(form.at.upperarm_r).y) + .12), beside = (u, v) => lerp(.09, .8, smooth(abs(sin(u / columns * tau)), .6, .92) * (1 - smooth(v, pit, pit + 9)));
-    const map = yield* hang(body, { ease: .006, fall: beside, soft: 10 + 10 * seated, cinch: form.belted, lift: (u, v) => {
+    // A raised arm stands in the armhole. The vest lies on the trunk beside it, not on its sleeve.
+    const aloft = ['l', 'r'].map(s => lifted(form, s)), under = aloft.some(Boolean) ? Float32Array.from(body.chest) : body.map;
+    if (under !== body.map) {
+      yield* form.bridge({ rows: body.rows, top: body.top, map: under });
+      for (let k = 0; k < under.length; k++) under[k] = lerp(body.map[k], min(body.map[k], under[k] + .02), aloft[+(k % columns > half)]);
+    }
+    const map = yield* hang(body, { map: under, ease: .006, fall: beside, soft: 10 + 10 * seated, cinch: form.belted, lift: (u, v) => {
       // Soft vertical folds below the chest.
       const a = u / columns * tau, low = smooth(v, body.top + 14, waist + 6);
       return low * (.0022 + .0022 * sin(7 * a + 1.3) + .0016 * sin(13 * a + .05 * v));
@@ -85,7 +94,7 @@ export function* vest({ figure, form, work, options, own }) {
     // clearance for its folds.
     for (let v = 0; v < pit; v++) for (let u = 0; u < columns; u++) {
       const k = v * columns + u, cap = smooth(abs(sin(u / columns * tau)), .6, .92) * smooth(pit - v, 4, 12);
-      map[k] -= cap * clamp(map[k] - body.map[k] - .006, 0, .005);
+      map[k] -= cap * clamp(map[k] - under[k] - .006, 0, .005);
     }
     // At the inside of a bend the rows converge on the pivot. The short
     // front hangs straight down to the lap, instead of turning along it.
@@ -139,8 +148,9 @@ export function* vest({ figure, form, work, options, own }) {
         const [u, v] = cut.locate(x, y, z);
         return [i ? turn(u) : middle, v];
       });
-      // Both edges as functions of the share up from the hem.
-      const vee = line[0][1], knee = .52;
+      // Both edges as functions of the share up from the hem. The neckline starts on a row of
+      // the panel. Between two rows the halves of the back would not meet below it.
+      const vee = line[0][1], knee = 23 / nv;
       const read = (list, t) => { const x = clamp(t, 0, 1) * (list.length - 1), i = min(list.length - 2, Math.floor(x)); return [0, 1].map(k => lerp(list[i][k], list[i + 1][k], x - i)); };
       const inner = t => (t < knee ? [middle, lerp(hem(middle), vee, t / knee)] : read(line, (t - knee) / (1 - knee)));
       const outer = t => (t < knee ? [side + (under[0] - side) * smooth(t, .2, knee), lerp(hem(side), under[1], t / knee)] : read(edgeArm, (t - knee) / (1 - knee)));

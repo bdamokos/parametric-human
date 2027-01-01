@@ -283,7 +283,7 @@ export function trouserBreak(figure, fit, spec) {
       // Someone may have finished it in the meantime.
       if (shapes) return;
       flattenBow(bow, colliders.foot, leg);
-      shell = legShell(leg, colliders, spec, figure.gravity);
+      shell = legShell(leg, colliders, spec, figure.gravity, fit.stack);
       refine(leg.draft, base);
       shapes = legShapes(shell, leg.lower.clone().invert());
     }

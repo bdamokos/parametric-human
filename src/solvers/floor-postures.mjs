@@ -3,13 +3,14 @@
 import { Vector3 } from 'three';
 import { isAdult } from '../shared/grown.mjs';
 import { finish as now } from '../shared/pose-grid.mjs';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { sortedAhead } from '../shared/seat-contact.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
 import { createFloorBody, V, mix } from './floor-body.mjs';
 import { laying, makingFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createStanceMotion, measured } from './floor-motion.mjs';
-import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
+import { crossLegged, fitStance, frontFoot, halfKneel, holdKnees, opening, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
 import { clamp, finite, handSide, known, positive } from './vectors.mjs';
 
 const DEG = 180 / Math.PI, FOLDED = 113, POINTS = 46, EARLY = .2;
@@ -35,7 +36,10 @@ function read(human, options, extra) {
   for (const [name, value] of [['strength', power], ['flexibility', ease]]) if (!(finite(value, name) >= 0 && value <= 1)) throw RangeError(`Expected ${name} from 0 to 1`);
   known(position, ['x', 'y', 'z'], 'A floor position');
   const { x = 0, y = 0, z = 0 } = position;
-  return { skirt: human.lod[0].some(({ userData }) => userData.hangs), side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
+  const skirt = human.lod[0].some(({ userData }) => userData.hangs);
+  // The thighs meet a belly long before it is at its largest. A skirt holds them together.
+  const belly = skirt ? 0 : Math.sqrt(pregnancyAmounts(pregnancyOf(human.skeleton))?.belly ?? 0);
+  return { skirt, belly, side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
 }
 
 // Somebody with stiff ankles squats on the balls of the feet.
@@ -44,8 +48,8 @@ const heelsOf = ({ heels, ease }) => heels === 'auto' ? ease < .45 ? 'raised' : 
 function specOf(posture, set) {
   if (posture === 'cross_legged') return crossLegged({ ease: set.ease, relaxed: set.variant === 'relaxed' });
   if (posture === 'side_sit') return sideSit({ ease: set.ease });
-  if (posture === 'one_knee') return halfKneel({ task: set.task });
-  if (posture === 'deep_squat') return squat({ heels: heelsOf(set), depth: .7 + .3 * set.ease, closed: set.skirt });
+  if (posture === 'one_knee') return halfKneel({ task: set.task, belly: set.belly });
+  if (posture === 'deep_squat') return squat({ heels: heelsOf(set), depth: .7 + .3 * set.ease, closed: set.skirt, belly: set.belly });
   throw RangeError('Expected posture ' + FLOOR_POSTURES.join(', '));
 }
 
@@ -192,9 +196,11 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
   }
 
   // On one knee: where it is on the floor, and which way it faces.
-  // From a seat the front foot lands nearer and further out, under its knee.
+  // From a seat the front foot lands nearer and further out, under its knee. It points
+  // ahead beside a belly as well: turned out, it would pull the hips off the floor.
   let knee = [-.105, 0], turn = 0, kneel;
-  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .376 };
+  const { belly } = set, open = from === 'one_knee' ? opening(set) : 0;
+  const front = from === 'one_knee' ? frontFoot(open) : { across: .33 + .18 * belly, reach: .376 - .1 * belly };
   const pushes = support !== 'none', reaches = support === 'floor';
   const hands = { near: pushes ? { kind: 'thigh', along: .8 } : { kind: 'hang' }, far: { kind: 'hang' } };
   if (from !== 'one_knee') {
@@ -215,10 +221,10 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
     }
     // The front foot is planted from the seat, so that it bears weight before the hand lets go.
     const seated = t, back = { ...seat.trunk, lean: seat.trunk.lean - .4 }, leant = stop(back, .36), sat = stop(back, .34);
-    kneel = yield* fit({ ...halfKneel({ knee, turn, ...front, lean: 12, bend: 22, nod: 12 }), hands });
+    kneel = yield* fit({ ...halfKneel({ knee, turn, belly, open, ...front, lean: 12, bend: 22, nod: 12 }), hands });
     const { how, points } = yield* stepOut(body, seat, kneel.near, back, leant - seated, sat - seated), heel = body.onHeel('near', kneel.near, Math.max(0, points - POINTS) / DEG);
     move(near, heel, seated, sat, how);
-    const over = stop(trunk(rollOver({ knee, turn })), .72);
+    const over = stop(trunk(rollOver({ knee, turn, belly })), .72);
     sits.push([0, sat + .12 * (over - sat)]);
     move(near, kneel.near, sat, sat + .7 * (over - sat), { stays: true });
     const up = stop(kneel.trunk, .8);
@@ -234,7 +240,7 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
     Object.assign(first, kneel);
     stop(kneel.trunk);
   }
-  const low = halfKneel({ knee, turn, ...front, forward: .13, lean: reaches ? 24 : pushes ? 18 : 15, bend: reaches ? 52 : pushes ? 38 : 32, nod: reaches ? 30 : 18 });
+  const low = halfKneel({ knee, turn, belly, open, ...front, forward: .13, lean: reaches ? 24 : pushes ? 18 : 15, bend: reaches ? 52 : pushes ? 38 : 32, nod: reaches ? 30 : 18 });
   // On a hand, the trunk leans over to it.
   const loaded = yield* fit({ ...low, trunk: { ...low.trunk, side: reaches ? -14 : 0 }, hands: { near: hands.near, far: reaches ? { kind: 'floor', at: beside(knee, turn, -.12, .55), turn: -turn, tips: 55 } : hands.far }, to: 'bend' });
   const before = t, load = stop(loaded.trunk, reaches ? .9 : .5);
@@ -242,7 +248,7 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
   move(far, loaded.far, before, load, { stays: true });
   move(hold.near, loaded.holds.near, before + (from === 'one_knee' ? 0 : .2), load, { lift: .02 });
   move(hold.far, loaded.holds.far, before, load - .1, { lift: .02, sure: load });
-  const { x, z, turn: back } = loaded.far.on, push = yield* fit({ ...pushOff({ knee, turn, ...front, foot: { x, z, turn: back * DEG } }), hands });
+  const { x, z, turn: back } = loaded.far.on, push = yield* fit({ ...pushOff({ knee, turn, belly, open, ...front, foot: { x, z, turn: back * DEG } }), hands });
   const pushed = stop(push.trunk, .55);
   move(near, push.near, load, pushed, { stays: true });
   // The back foot leaves a little before its leg is straight, or it would hold the hips back.
@@ -250,7 +256,7 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
   move(far, push.far, load, leaves);
   move(hold.near, push.holds.near, load, pushed, { lift: 0 });
   move(hold.far, push.holds.far, load + .15 * (pushed - load), pushed + .1, { lift: .02 });
-  const [cx, cz] = beside(knee, turn, front.across - .135, front.reach), high = yield* fit(standing({ x: cx, z: cz, turn }));
+  const [cx, cz] = beside(knee, turn, front.across - .135, front.reach), high = yield* fit(standing({ x: cx, z: cz, turn, open }));
   // The hips are nearly up before the trunk is.
   const nearly = { ...high.trunk, y: high.trunk.y - .055, x: .8 * high.trunk.x + .2 * push.trunk.x, z: .8 * high.trunk.z + .2 * push.trunk.z, lean: .32 * push.trunk.lean, bend: .4 * push.trunk.bend, nod: .5 * push.trunk.nod };
   stop(holdKnees(body, nearly, [{ leg: 'near', to: high.near.ankle, length: .985 * (body.legs.near.a + body.legs.near.b), most: true }]), .5);

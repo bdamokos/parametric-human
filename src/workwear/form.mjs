@@ -4,6 +4,8 @@
 import { Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { RAISED } from '../shared/raised-arm.mjs';
+import { plain } from '../geometry.mjs';
 
 const { abs, atan2, ceil, cos, floor, hypot, max, min, sin, PI } = Math;
 export const tau = 2 * PI, columns = 180, step = .007;
@@ -15,6 +17,16 @@ const TRUNK = 0, LEG = 1, ARM = 2, HAND = 3, REST = 4;
 const patterns = [/^(thigh|calf)/, /^(upperarm|lowerarm)/, /^(hand|thumb|index|middle|ring|pinky)/, /^(head|eye|foot|ball|jaw)/];
 
 const isWorn = ({ isSkinnedMesh, material }) => isSkinnedMesh && (material.name === 'Human_skin' || material.name.startsWith('Garment_'));
+
+// The points of a mesh as they are now: the shape at rest and the share of the raised arms.
+function raisedPoints(rest, { geometry, morphTargetDictionary: names = {}, morphTargetInfluences: now }) {
+  const moves = Object.values(RAISED).flatMap(name => (now?.[names[name]] ? [[now[names[name]], plain(geometry.morphAttributes.position[names[name]])]] : []));
+  return moves.length ? rest.map((x, k) => moves.reduce((sum, [share, move]) => sum + share * move[k], x)) : rest;
+}
+function atRest(mesh) {
+  const { geometry, morphTargetDictionary: names = {}, morphTargetInfluences: now = [] } = mesh, raised = Object.values(RAISED).map(name => names[name]);
+  return fittedPositions({ geometry, morphTargetInfluences: now.map((share, k) => (raised.includes(k) ? 0 : share)) });
+}
 
 // The triangles of the skin and the clothes at a level: what one sees, and as `under` the whole skin, for the gap between a sleeve and a bodice.
 function* gather({ bones }, worn) {
@@ -42,7 +54,7 @@ function* gather({ bones }, worn) {
       triangles.push(number.get(i));
     }
     yield;
-    const ids = Uint32Array.from(number.keys()), still = mesh.material.name === 'Human_skin' ? fittedPositions(mesh) : null;
+    const ids = Uint32Array.from(number.keys()), still = mesh.material.name === 'Human_skin' ? atRest(mesh) : null;
     const joints = new Uint16Array(4 * ids.length), weights = new Float32Array(4 * ids.length);
     ids.forEach((i, k) => {
       for (let j = 0; j < 4; j++) {
@@ -51,7 +63,7 @@ function* gather({ bones }, worn) {
       }
     });
     pieces.push({ under, ids, corners: Uint32Array.from(ids, (_, k) => k), triangles: Uint32Array.from(triangles), parts: Uint8Array.from(parts), sides: Float32Array.from(sides), joints, weights,
-      points: new Float32Array(3 * ids.length), spots: new Float32Array(3 * ids.length), kind: new Uint8Array(ids.length), source: () => still ?? position.array });
+      points: new Float32Array(3 * ids.length), spots: new Float32Array(3 * ids.length), kind: new Uint8Array(ids.length), source: () => raisedPoints(still ?? position.array, mesh) });
   }
   return pieces;
 }
@@ -202,7 +214,7 @@ export const wrap = u => ((u % columns) + columns) % columns;
 const sines = Float64Array.from({ length: columns }, (_, u) => sin(u / columns * tau)), cosines = Float64Array.from({ length: columns }, (_, u) => cos(u / columns * tau));
 
 // The outline of a row as a taut thread would follow it.
-function tighten(map, row) {
+export function tighten(map, row) {
   const at = row * columns, points = [];
   for (let u = 0; u < columns; u++) {
     const r = map[at + u];

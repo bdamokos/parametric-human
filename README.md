@@ -120,8 +120,8 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. `planRecovery` lets someone [get their breath back](docs/life.md#getting-the-breath-back). [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
-- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats. After a fall or a rest they [get up from lying flat](docs/get-up.md), over the hands and knees.
-- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). [`planBalanceRecovery`](docs/recovery.md) catches trips, slips and shoves, and stops for a wait. On the level, people can [speed up into a run](docs/walking.md#running-on-the-level). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail), and recover from [heel clips, trodden toes, toe catches and rolling-suitcase heel clips](docs/misstep.md).
+- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats. After a fall or a rest they [get up from lying flat](docs/get-up.md), over the hands and knees or out of a crouch.
+- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs (also with [both feet on every step](docs/walking.md#both-feet-on-every-step)), slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). [`planBalanceRecovery`](docs/recovery.md) catches trips, slips and shoves, and stops for a wait. On the level, people can [speed up into a run](docs/walking.md#running-on-the-level). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail), and recover from [heel clips, trodden toes, toe catches and rolling-suitcase heel clips](docs/misstep.md).
 - **Gravity.** [Set the gravity field](docs/gravity.md) for adult movement, hair, cloth, jewellery and loads, including free float at zero gravity.
 - **Bare feet.** Arches [sink under weight and rise with the heel](docs/foot-biomechanics.md), pads press flat, and toes grip, lift and fidget.
 - **Terrain and sport.** [Adults walk and stand on any surface you describe](docs/terrain-athletic.md), with feet that take slopes, kerbs, sand and ice. They throw and catch, jump, hop off a ledge and stretch.
@@ -195,9 +195,9 @@ A bare textured figure (`standard` base) has about 15,000 triangles at `crowd`, 
 
 ## Extending the library
 
-A page can [load only what it needs](docs/modules.md): the core with the features and clothes of your choice, or a crowd in 39 KB. `npx parametric-human pack` makes [smaller copies of the bases](docs/pack.md) for it.
+A page can [load only what it needs](docs/modules.md): the core with the features and clothes of your choice, or a crowd in 37 KB. `npx parametric-human pack` makes [smaller copies of the bases](docs/pack.md) for it.
 
-[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 35 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
+[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists the 114 joints of an adult, 37 expression targets, 35 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
 
 ## Licences
 

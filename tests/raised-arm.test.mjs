@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { bakeClip, rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { RAISED, raiseClothes, raisedShare } from '../src/shared/raised-arm.mjs';
+import { crossings } from './support/clearance.mjs';
 
 const needs = { skip: !process.env.HUMAN_BASES && 'Set HUMAN_BASES' };
 const arms = (raise, abduct = 0) => ({ joints: { shoulder_l: { raise, abduct }, shoulder_r: { raise, abduct } } });
@@ -72,6 +73,43 @@ for (const family of ['female', 'male']) test('cloth goes with the skin round a 
   for (const mesh of [skins[0], cloths[0]]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
   now.dispose();
   off.dispose();
+});
+
+for (const family of ['female', 'male']) test('the hem of a short sleeve stays outside a raised arm, ' + family, needs, async () => {
+  // Fails if skin comes through the hem in ragged patches: when evening the hem draws it in,
+  // or when the cloth behind a full arm lags after the skin.
+  const figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [top, 'trousers'] });
+  for (const [way, raise, abduct] of [['up', 168, 8], ['forward', 90, 0], ['sideways', 0, 90], ['sideways and up', 0, 120]]) {
+    figure.setPose(arms(raise, abduct));
+    figure.root.updateMatrixWorld(true);
+    const chest = figure.bones.spine_02.getWorldPosition(new Vector3()).y;
+    const deepest = Math.max(0, ...crossings([skinOf(figure)], [clothOf(figure)]).filter(({ point }) => point.y > chest).map(({ depth }) => depth));
+    assert.ok(deepest < .003, 'arm ' + way + ': skin comes ' + deepest + ' m through the sleeve');
+  }
+  figure.dispose();
+});
+
+for (const family of ['female', 'male']) test('the skin goes on beneath the hem of a short sleeve, ' + family, needs, async () => {
+  // Fails if the skin ends at the hem: a lifted arm opens the sleeve, and the hem looks torn where the
+  // teeth of the skin show in it.
+  const figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [{ id: 'basic_top', sleeve: .4 }, 'trousers'] });
+  for (const lod of [0, 1]) {
+    const [skin, cloth] = ['Human_skin', 'Garment_top'].map(name => figure.lod[lod].find(mesh => mesh.material.name === name)), { bones, boneInverses } = skin.skeleton;
+    const [joint, elbow] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert())), p = new Vector3();
+    // How far down the left arm the last of these points lies. Those of the trunk and the legs do not count.
+    const arm = elbow.sub(joint).normalize(), limb = new Set(bones.flatMap(({ name }, j) => (/arm.*_l$/.test(name) ? [j] : [])));
+    const last = ({ attributes: { position, skinIndex, skinWeight } }, points) => points.reduce((most, i) => {
+      const own = [0, 1, 2, 3].reduce((sum, c) => sum + (limb.has(skinIndex.getComponent(i, c)) ? skinWeight.getComponent(i, c) : 0), 0);
+      return own > .9 ? Math.max(most, p.fromBufferAttribute(position, i).sub(joint).dot(arm)) : most;
+    }, 0);
+    const hem = last(cloth.geometry, Array.from({ length: cloth.geometry.attributes.position.count }, (_, i) => i));
+    // The corners of the skin that is left out.
+    const { index, userData: { fullIndex } } = skin.geometry, faces = ({ array }) => Array.from({ length: array.length / 3 }, (_, k) => Array.from(array.slice(3 * k, 3 * k + 3)));
+    const drawn = new Set(faces(index).map(String)), end = last(skin.geometry, faces(fullIndex).filter(face => !drawn.has(String(face))).flat());
+    assert.ok(hem > .08 && end > .02, `hem ${hem} m and skin ${end} m down the arm`);
+    assert.ok(hem - end > .025, `the skin ends ${(1000 * (hem - end)).toFixed()} mm inside the hem`);
+  }
+  figure.dispose();
 });
 
 for (const bare of [true, false]) test(bare ? 'close cloth keeps its distance from skin that turns' : 'a sleeve over covered skin goes only part of the way', () => {

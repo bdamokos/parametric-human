@@ -502,7 +502,6 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         if (!done) yield* shapeLast();
         if (still) {
           pose.settleArms(() => {});
-          motion.tread();
           motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           restHanging(figure);
@@ -543,6 +542,17 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // For a planner whose figure nobody else touches meanwhile. Whoever wraps
     // `setPose` hands on steps of their own, or has none.
     figure.setPose.inSteps = entry => hurrying(posing(entry));
+    // The joints alone, for whoever looks through many poses. Clothes keep the folds they
+    // have, and the fingers their round skin, until they are asked for.
+    figure.poseJoints = entry => {
+      const was = still, { userData } = skin, { stillness } = userData;
+      still = true;
+      userData.stillness = Infinity;
+      try { return finish(posing(entry)); } finally {
+        still = was;
+        userData.stillness = stillness;
+      }
+    };
     yield;
     // Arms are measured against the clothes as they were cut, before anything drapes them.
     yield* calibrate(figure.skeleton);

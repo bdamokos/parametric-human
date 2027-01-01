@@ -1674,6 +1674,24 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
     });
     return smoothstep(Math.min(left, right), 112, 128);
   }
+  // A thigh that is turned out over an upright shin goes beside a belly and carries
+  // nothing of it. The hem hangs there as over a trunk that bends forward.
+  const across = new Vector3(), forward = new Vector3();
+  function astride() {
+    if (!belly) return 0;
+    across.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[0]), 0).setY(0).normalize();
+    forward.set(-across.z, 0, across.x);
+    let least = 1, raised = 0;
+    for (const k of [1, 3]) {
+      thigh.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k]), 1).normalize();
+      if (thigh.y > .7) continue;
+      shin.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k + 1]), 1).normalize();
+      const out = MathUtils.radToDeg(Math.atan2((k === 1 ? -1 : 1) * thigh.dot(across), -thigh.dot(forward)));
+      least = Math.min(least, smoothstep(out, 18, 30) * smoothstep(shin.y, .6, .8));
+      raised = 1;
+    }
+    return raised * least * Math.min(1, 2 * belly);
+  }
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
     return {
@@ -1685,7 +1703,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
         laid = true;
         palette.read();
         mount(matrices);
-        const taut = skirt ? 0 : drawn(), under = skirt ? 0 : slouch();
+        const taut = skirt ? 0 : Math.max(drawn(), astride()), under = skirt ? 0 : slouch();
         const room = tuck && 1 - squats(), folds = tuck && .85 * smoothstep(taut, .5, 1);
         for (const [m, { mesh, ids }] of parts.entries()) {
           yield;

@@ -19,7 +19,7 @@ const down = ([x, z], { ground, ...more } = {}) => {
 };
 const show = (plan, t) => { evaluateGetUp(skeleton, plan, t); human.root.updateMatrixWorld(true); return places(human); };
 const falls = { ahead: down([0, 800]), back: down([100, -900]), left: down([700, 0]), right: down([-750, 200]), uphill: down([0, -900], { ground: (x, z) => slope * z }) };
-const plans = Object.fromEntries(Object.entries(falls).map(([name, from]) => [name, planGetUp({ skeleton, from })]));
+const plans = Object.fromEntries(Object.entries(falls).map(([name, from]) => [name, planGetUp({ skeleton, from, way: 'knees' })]));
 
 // The faults: a hand that whips round or goes through the floor, a thigh that turns over in one frame, and a hand, a knee or a foot that carries the body and slides.
 test('whoever has fallen gets up from every side without a jump, and keeps hands, knee and foot where they are put', () => {
@@ -84,7 +84,7 @@ test('beside a wall one gets up clear of it, and older people take longer', () =
 
 // The fault: a pose that makes no sense in place of an error that says what is missing.
 test('stairs, narrow rooms, people who stand, minors and wrong options are refused', () => {
-  assert.throws(() => planGetUp({ skeleton, from: down([700, 300], { ground: stairs }) }), /level floor or a gentle slope/);
+  assert.throws(() => planGetUp({ skeleton, from: down([300, 800], { ground: stairs }) }), /level floor or a gentle slope/);
   human.setPose({ surfaceY: 0 }); human.root.updateMatrixWorld(true);
   assert.throws(() => planGetUp({ skeleton }), /lies on the floor/);
   for (const [wrong, says] of [[{ from: {} }, /planFall/], [{ side: 'up' }, /side/], [{ age: 9 }, /age/], [{ strength: 2 }, /strength/], [{ wait: -1 }, /wait/], [{ speed: 2 }, /option/]]) assert.throws(() => planGetUp({ skeleton, ...wrong }), says);

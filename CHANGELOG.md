@@ -1,16 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (1 January 2027)
 
 Bodies and faces:
 
-- Adults round their lips into an oval for "oo", "o" and "w", and the fold of a laugh fades out round the mouth.
+- The fold of an adult's laugh fades out round the mouth, and the lower lip of an old man stays round as it gets thinner.
 - A shoulder [keeps its flesh](docs/shoulder.md) when the arm of an adult rises overhead: a round cap, no hollow, and sleeves that follow. Recipes and poses need no change.
-- In speech the edges of the upper teeth show in *f* and *v*, and the mouth opens less for "ee". The teeth show as a row in *s*, *z*, *sh*, *t* and *d*, also next to "oo" and "o", and lips and corners move no faster than those of people. "Oo", "w" and "oh" open the lips like a lens instead of a round hole.
+- In speech the edges of the two upper front teeth show in *f* and *v*, and the mouth opens less for "ee". The teeth show as a row in *s*, *z*, *sh*, *t* and *d*, also next to "oo" and "o", and lips and corners move no faster than those of people.
 - A blink stays shut a little longer and ends softly, after half a second in all. Contentment takes 1.5 s to reach the face in place of 2.1 s.
 - Nostrils lead up into the nose on both sides of a thin septum, and a septum ring goes through it.
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
-- The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it. Heels, toes and knees bend without a notch.
+- The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it.
+- The wrist of an adult stays round when the hand bends, on a cup or a handrail.
 
 Clothes:
 
@@ -22,13 +23,57 @@ Clothes:
 Changes to existing calls:
 
 - Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.
-- Adults have [six more joints](docs/moving-to-0.4.md#six-more-joints), which carry the skin of the forearm. The socket at the wrist hangs on `lowerarm_twist_02`.
+- Adults have [eight more joints](docs/moving-to-0.4.md#eight-more-joints), which carry the skin of the forearm and the wrist. They follow `lowerarm` and `hand` by themselves, so poses, clips and retargeting need no change. The socket at the wrist hangs on `lowerarm_twist_02`.
 - `distributeForearmTwist` is gone, since the joints of the forearm turn by themselves.
 - New bases have 746 more points on the face of an adult and 376 round the mouth of a child or baby. The file of an adult is 1 MB larger, that of a child 0.4 MB.
 - A bare adult has about 203,000 triangles at `live` and 305,000 from `preview` up, 7,000 to 8,000 more than in 0.3.5. `crowd` stays as it was.
-- A page that loads everything by default has 14 KB more code with gzip, the core 1.4 KB.
+- A page that loads everything by default has 15 KB more code with gzip than in 0.3.6, the core 1.8 KB.
 - Exported adults have two more morph targets, `raised_l` and `raised_r`, for the skin round a raised arm. [Clips](docs/exports.md) set them, and `writeVRMA` does in a VRM.
 - Blender needs `node` on its `PATH` to [build an adult](docs/building.md). `--finer` chooses which parts of the face get more points.
+
+## 0.3.6 (1 January 2027)
+
+Everyday life:
+
+- Planning a habit with two hands, such as headphones, a backpack or a coat, takes less time.
+- In [idle life](docs/life.md) and in a line, the weight mostly goes off a leg and comes back, and only one time in five stays on the other. `restlessness` 0.5 now gives the rate measured in long standing.
+- Crossed legs in a [supported lean](docs/solvers.md) stay clear of each other at a wall, a counter and a railing, in wide trousers and thick boots too.
+- The second palm lands on a pushed [door](docs/doors.md) without turning on the spot.
+- On a straight walk, a pulled [case](docs/luggage.md) stays clear of the heel in front of it.
+- A tall person lowers the hand from a pulled [door](docs/doors.md) straight down, without a swing up past the shoulder.
+- The wrist stays straight on the [lead](docs/activities.md) of a dog that pulls to the side or backwards.
+- Somebody on [one knee at a shoelace](docs/floor-postures.md) has both hands on the bow of the front shoe.
+- A deep [squat](docs/floor-postures.md) on raised heels has the weight over the balls of the feet, and the forearms rest on the knees instead of going through them.
+- Doors that stick, close against a seal or stand in the wind: give the [moment that you have measured](docs/doors.md#a-door-that-you-have-measured) in N·m, and see what it takes at the handle (`planDoorForce`: `moment`).
+
+Clothes and accessories:
+
+- Closed shoes have round toes, and the saddle of the penny loafer goes down into its welt.
+- Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
+- Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
+- The band of an open cardigan runs on from the chest to the skirt without a gap.
+- A long lab coat keeps its hem and its shoulder on somebody who leans on a counter with crossed ankles.
+- The lowest buttons of a closed coat lie on the lap of somebody who sits, and the tails of an open coat no longer jump with the first step.
+- The front of a sewn [Oxford shirt](docs/wardrobe.md) folds into the lap bit by bit when somebody leans forward or draws up the knees, without a jump. Its inside no longer shows, and the buttons stay on the cloth.
+- Trousers and tops lie closer to the hips beside a pregnant belly.
+- Leggings and tights cover the knee that somebody kneels on.
+- Clothes fold over a lap and at a bent waist under `createMuscleTissue`, `createTissueMotion` and other solvers that press them, as they do without. No fold stays behind when the solver is taken off.
+- In a [crowd](docs/crowd.md), an open coat shows its lining where one looks in past the front, instead of a gap.
+
+Skin, faces and bodies:
+
+- [`short`](docs/hair.md#short) is an ordinary haircut cut with scissors. The hair hides the skin down to the hairline, comes close behind the ears and ends unevenly at the nape. Before, its sides and nape thinned out like a fade. `fade` stays as it was. At the `live` level the nape of every short cut keeps its hair, where patches of skin showed under the back of the head.
+- [Calves tense](docs/muscle-tissue.md) on tiptoe and as a heel leaves the floor, where they stayed flat, and thighs tense in a deep squat and on stairs, no longer in the leg that swings (`sampleMuscleTension`, `createMuscleTissue`).
+- In British [finger-spelling](docs/signing.md), one hand goes round the other between letters such as L and F, not through it, and fingers no longer pass through each other between letters such as E and V.
+
+Walking and movement:
+
+- Walkers bring [both feet on to every step](docs/walking.md#both-feet-on-every-step) of a stair with `stairs: 'step-to'`, up and down.
+- Somebody with a stick or with crutches of either kind takes [stairs and kerbs](docs/walking-aids.md#stairs) (`planAided`), with a weaker leg that bears a part or nothing, and with one crutch and a rail.
+- From the back, most young people [get up](docs/get-up.md#which-way) by sitting up and rising out of a crouch. `way` chooses it or the way over the knees.
+- In a [fall](docs/recovery.md) to a side, the arm catches the body and the head mostly stays off the floor.
+- With a pregnancy, the front foot of somebody on [one knee](docs/floor-postures.md) stands further out and turned out, and [steps](docs/walking.md) are 1.4 cm wider in place of 3 cm, as measured.
+- The [white cane](docs/solvers.md#walls-posts-and-rails) meets walls, posts, plinths and rails (`obstacle`): the tip stops there, the next sweep starts back from it, and the walker stops with the hips 40 to 70 cm before the thing, or nearer with `stopAtObstacle: .3`.
 
 ## 0.3.5 (1 January 2027)
 
