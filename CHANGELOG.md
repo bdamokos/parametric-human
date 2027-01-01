@@ -5,6 +5,7 @@
 Skin, faces and bodies:
 
 - The long hair of somebody who [lies down](docs/hair-physics.md#lying-down) comes to rest on the pillow, the mattress or the floor (`ground` of `createHairPhysics`). It hung down through the bed.
+- Hair gets drawn right when a figure gets hair physics a second time, for example to lie down after a walk. Bare patches showed in the hair, because the shader kept the body in its former pose.
 
 ## 0.3.5 (1 January 2027)
 

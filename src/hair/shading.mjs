@@ -109,7 +109,7 @@ function startHairs(shader) {
 }
 
 function compile(shader) {
-  const { flow, width, under, motion, white, foil, kind, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
+  const { flow, width, under, motion, white, foil, kind, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair, { hair } = this.userData;
   shader.uniforms.hairWidth = { value: width };
   shader.uniforms.hairReflection = { value: reflection };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
@@ -188,7 +188,9 @@ function compile(shader) {
     // leaves its place, and turns its normal away from the head. On the way there a
     // normal that pointed inwards gets short, and the pixel takes the side that shows.
     // A tail or braid moves as one and keeps its shade.
-    Object.assign(shader.uniforms, motion);
+    // Three.js keeps the program and its uniforms when the figure gets new hair
+    // physics, so they ask for what moves the hair now.
+    for (const name in motion) shader.uniforms[name] = { get value() { return hair.motion?.[name].value; } };
     shader.uniforms.hairShade = { value: shadeOf(light) };
     shader.vertexShader = 'uniform float hairShade;\n' + motionShader + edit('hair', shader.vertexShader)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>

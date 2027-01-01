@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { ShaderLib, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from 'parametric-human/solvers';
@@ -181,6 +181,24 @@ test('the hair of somebody who lies down comes to rest on the pillow, not in the
   assert.ok(settled < .002 && later < .002, `it lies on top, not ${Math.round(1000 * Math.max(settled, later))} mm deep`);
   assert.ok(moved < .001, 'and lies still');
   assert.throws(() => createHairPhysics(human, { ground: 1 }), TypeError);
+  human.dispose();
+});
+
+// Three.js compiles a program once and keeps its uniforms. Hair physics made anew,
+// say for a bed, then drew the hair off the body in the pose it had for the last one.
+test('a program compiled for the first hair physics of a figure draws the hair of the next', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' });
+  human.setPose({});
+  const { material } = lengths(human)[0], first = createHairPhysics(human), { uniforms, vertexShader, fragmentShader } = ShaderLib.physical;
+  const shader = { uniforms: { ...uniforms }, vertexShader, fragmentShader };
+  material.onBeforeCompile(shader);
+  const names = Object.keys(material.userData.hair.motion), held = () => names.map(name => shader.uniforms[name].value), before = held();
+  first.dispose();
+  human.setPose({ joints: { head: { yaw: 50 } } });
+  const next = createHairPhysics(human), now = names.map(name => material.userData.hair.motion[name].value);
+  assert.notEqual(now[names.indexOf('hairField')], before[names.indexOf('hairField')]);
+  held().forEach((value, i) => assert.equal(value, now[i], names[i]));
+  next.dispose();
   human.dispose();
 });
 
