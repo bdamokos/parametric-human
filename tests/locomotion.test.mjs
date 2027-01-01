@@ -325,6 +325,17 @@ test('the hips are quickest at heel strike, slowest over the leg, and roll to a 
   human.dispose();
 });
 
+// Fault: the body freezes half a second after the last footfall. People pass the mark by half a centimetre and come back.
+test('the hips roll past the mark and back after the last footfall', () => {
+  const human = assembleHuman(base), { skeleton, bones } = human;
+  const plan = planFootsteps({ skeleton, targetPos, speed: 1.23, variability: 0 }), { feet, end } = plan.arrival;
+  const read = t => { evaluateLocomotionPose(skeleton, plan, t); human.root.updateMatrixWorld(true); return bones.pelvis.getWorldPosition(new Vector3()).z; };
+  const rest = read(end), past = t => read(feet + t) - rest, furthest = Math.max(past(.8), past(.9), past(1)), back = (past(1.1) - past(1.2)) / .1;
+  assert.ok(furthest > .004 && furthest < .011, `${100 * furthest} cm past the mark`);
+  assert.ok(back > .01, `${100 * back} cm/s on the way back`);
+  human.dispose();
+});
+
 test('a very slow first step cannot start before the weight shift or overshoot the stance', () => {
   const human = assembleHuman(base);
   const { skeleton } = human;

@@ -179,7 +179,7 @@ function walk(seconds) {
 - `standing` takes a plan from `planStanding`, and the last two feet land in that stance. `createArrival` poses the walk and [the way into it](life.md#arrive-and-stand).
 - The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
 
-`route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall.
+`route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall. From then on the pose stays as it is. For somebody who stays in view, plan the walk with `standing` and pose it with `createArrival`, which goes on as idle motion.
 
 Each step reports `lift` and `land` times. During stance, `pose.feet.left.plant.position` stays fixed while the ankle rolls over the heel, flat sole and forefoot. The `patch` is `'heel'`, `'flat'`, `'ball'` or `null` in swing. The solver measures the fitted LOD0 sole on assembled figures. It estimates the heel pivot on meshes that lack a heel and both pivots on standalone skeletons.
 

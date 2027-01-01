@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The hands of a pregnant figure go round the hips as it gets up from a squat.
+- The hips roll past the mark and back when a walk stops.
 
 ## 0.4.0 (1 January 2027)
 

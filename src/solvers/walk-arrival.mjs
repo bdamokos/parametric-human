@@ -16,7 +16,7 @@ export function ring(t, x, v, rate, damping) {
   return Math.exp(-damping * rate * t) * (x * Math.cos(d * t) + (v + damping * rate * x) / d * Math.sin(d * t));
 }
 
-const HIPS = [4.2, .8], ARMS = [4.9, .42], CHEST = [6.4, .3], TRUNK = [5.4, .42];
+const HIPS = [3, .82], ARMS = [4.9, .34], CHEST = [6.4, .3], TRUNK = [5.4, .42];
 
 // People put the last foot down with the hips still a hand's breadth behind
 // the mark and a quarter of their speed left, and spend a second closing in.
@@ -53,7 +53,7 @@ export function planArrival({ steps, knots, legLength, goal, paceScale = 1 }) {
   return arrival;
 }
 
-const fade = (a, t) => 1 - smooth((t - a.feet - .5 * (a.end - a.feet)) / (.5 * (a.end - a.feet)));
+const fade = (a, t) => 1 - smooth((t - a.feet - .6 * (a.end - a.feet)) / (.4 * (a.end - a.feet)));
 
 // Offset of the hips from the mark after the last foot is down.
 export function settleHips(a, t, offset, speed, [rate, damping] = HIPS) {
