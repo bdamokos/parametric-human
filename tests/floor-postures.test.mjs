@@ -8,6 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { registerCultural } from 'parametric-human/wardrobe/cultural';
+import { MASS } from '../src/solvers/segment-mass.mjs';
 import { bellyInThighs } from './support/belly.mjs';
 import { release } from './support/release.mjs';
 import { bare, placed, showing, sides } from './support/showing.mjs';
@@ -144,6 +145,22 @@ test('nonsense is refused', () => {
 const bases = process.env.HUMAN_BASES, skip = !bases && 'set HUMAN_BASES to a folder of generated bases';
 const figure = async (family, recipe) => { const human = assembleHuman(await loadHuman(join(bases, family + '_base.glb')), recipe); release(human); return human; };
 const PEOPLE = { jeans: ['female', { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] }], coat: ['male', { build: 'soft', wardrobe: ['peacoat', 'trousers', 'chelsea_boot'] }], skirt: ['female', { build: 'athletic', stature: 'tall', wardrobe: ['basic_top', 'a_line_skirt', 'court_sneaker'] }] };
+
+// On raised heels the body was 6 cm behind the balls of the feet, where nobody could stay.
+for (const family of ['synthetic', 'female', 'male']) test(`somebody who squats has the weight over the feet, ${family}`, { skip: family !== 'synthetic' && skip }, async () => {
+  const human = family === 'synthetic' ? plain : await figure(family, { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] }), middle = name => at(human, name + '_l').lerp(at(human, name + '_r'), .5);
+  const parts = [['thigh', 'upperarm', 'trunk', 1], ['upperarm', 'lowerarm', 'upper', 2], ['lowerarm', 'hand', 'fore', 2], ['thigh', 'calf', 'thigh', 2], ['calf', 'foot', 'shank', 2], ['foot', 'ball', 'foot', 2]];
+  for (const options of [{ heels: 'flat' }, { heels: 'raised' }, { flexibility: .1 }]) {
+    const own = createFloorPosture(human, { posture: 'deep_squat', ...options });
+    own.pose();
+    human.root.updateMatrixWorld(true);
+    let sum = MASS.head[0] * at(human, 'head').z, mass = MASS.head[0];
+    for (const [from, to, part, count] of parts) { const [share, along] = MASS[part]; sum += count * share * middle(from).lerp(middle(to), along).z; mass += count * share; }
+    const ball = middle('ball').z, back = options.heels === 'flat' ? middle('foot').z : ball - .015, off = sum / mass;
+    assert.ok(off > back && off < ball + .05, `${JSON.stringify(options)}: ${Math.round(100 * (off - ball))} cm from the balls of the feet`);
+    own.dispose();
+  }
+});
 
 // The bow lies on the instep, halfway from the ankle to the ball of the front foot.
 function fromTheBow(human) {
@@ -318,6 +335,18 @@ test('the arms go round the knees of somebody who squats in a skirt', { skip }, 
       assert.ok(deep < 9, `${family}, heels ${heels}: an arm lies ${deep} mm deep in the skirt`);
       own.dispose();
     }
+  }
+});
+
+// In trousers the forearms went through both knees, 5 cm deep, on raised heels.
+for (const family of ['female', 'male']) test(`the forearms lie on the knees of somebody who squats in trousers, not in them, ${family}`, { skip }, async () => {
+  const human = await figure(family, { wardrobe: ['basic_top', 'trousers', 'court_sneaker'] });
+  for (const heels of ['flat', 'raised']) {
+    const own = createFloorPosture(human, { posture: 'deep_squat', heels });
+    own.pose();
+    const { hands, sleeves } = sinking(human), deep = Math.round(1000 * Math.max(hands, sleeves));
+    assert.ok(deep < 9, `heels ${heels}: an arm lies ${deep} mm deep in a knee`);
+    own.dispose();
   }
 });
 
