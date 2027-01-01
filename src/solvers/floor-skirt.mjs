@@ -133,8 +133,8 @@ export function* makingFloorSkirt(human, body, floorY, covered) {
       yield* within(worn.quietly, readSkins());
       return yield* net.stand();
     },
-    wear(level, a, b, u) {
-      net.wear(level);
+    wear(level, a, b, u, sat) {
+      net.wear(level, a, b, u, sat);
       // Between two moments only what the cloth hides in both of them is hidden.
       for (let k = 0; k < marks.length; k++) marks[k] = min(a[size + k], b[size + k]) > .5 ? 1 : 0;
       for (let k = 0, o = size + marks.length; k < marks.length; k++) deep[k] = a[o + k] + (b[o + k] - a[o + k]) * u;

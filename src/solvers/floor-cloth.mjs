@@ -20,6 +20,9 @@ const THICK = .006, RATE = 20, BACK = .4;
 const STEP = 1 / 120;
 // How far from a leg a hand still lies on it, in metres, and how far it goes up at most to do so.
 const ON = [.2, .26], RISE = .05, ASIDE = .12;
+// In which seconds before the end cloth comes clear of the edges of a seat. On the way it
+// would jump there.
+const SITS = [.1, .5];
 // How high a hand is that lies on the floor.
 const LOW = [.08, .12], DOWN = new Vector3(0, -1, 0);
 const p = new Vector3(), blend = new Matrix4(), joint = new Matrix4(), turn = new Matrix3();
@@ -332,7 +335,8 @@ export function* makingFloorCloth(human, floorY, seat = null) {
         }
         press();
         for (const net of nets) { net.posed.fit(net.nodes, 4); net.clear(drawn, level, true); }
-        nets.forEach((net, k) => net.wear(level, a[k], b[k], moment[2]));
+        const sat = seat ? 1 - ease(at * long, ...SITS) : 0;
+        nets.forEach((net, k) => net.wear(level, a[k], b[k], moment[2], sat));
       }
       short?.lay(level, (mesh, ids, move) => {
         const { position } = mesh.geometry.attributes, from = [];
