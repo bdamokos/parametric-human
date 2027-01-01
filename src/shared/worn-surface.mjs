@@ -20,16 +20,21 @@ export function kindOf(mesh) {
   return 'hard';
 }
 
-// One reader per mesh: skin weights and faces never change, points do.
-function reader(mesh) {
-  const { geometry, skeleton } = mesh, { skinIndex, skinWeight, position } = geometry.attributes, count = position.count;
-  const skinned = mesh.isSkinnedMesh, joints = skinned && new Uint16Array(4 * count), weights = skinned && new Float32Array(4 * count);
-  if (skinned) for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) {
+// The joints and shares of every point, four by four.
+function sharesOf({ skinIndex, skinWeight }, count) {
+  const joints = new Uint16Array(4 * count), weights = new Float32Array(4 * count);
+  for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) {
     joints[4 * i + k] = skinIndex.getComponent(i, k);
     weights[4 * i + k] = skinWeight.getComponent(i, k);
   }
+  return { joints, weights };
+}
+
+// One reader per mesh: skin weights and faces never change, points do.
+function reader(mesh) {
+  const { geometry, skeleton } = mesh, { count } = geometry.attributes.position;
   const index = geometry.index?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
-  return { mesh, geometry, count, joints, weights, index, bones: skeleton?.bones, points: new Float64Array(3 * count) };
+  return { mesh, geometry, count, ...mesh.isSkinnedMesh && sharesOf(geometry.attributes, count), index, bones: skeleton?.bones, points: new Float64Array(3 * count) };
 }
 
 // Does something for which the fine skin of these joints is not needed.
@@ -158,13 +163,13 @@ const CELL = .01;
 
 // Faces of one mesh near the place, sorted into a grid.
 function region(r, kind, { centre, radius, skip, axes }) {
-  const { points, index, joints, weights, bones, mesh } = r, cover = bones && coverOf(r.geometry), near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
+  const { points, index, joints, weights, bones, mesh } = r, cover = bones && (r.cover ??= sharesOf(coverOf(r.geometry), r.count)), near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
   for (let i = 0; i < r.count; i++) {
     const d = (points[3 * i] - centre.x) ** 2 + (points[3 * i + 1] - centre.y) ** 2 + (points[3 * i + 2] - centre.z) ** 2;
     if (!(d < r2)) continue;
     if (bones) {
       let own = 0;
-      for (let k = 0; k < 4; k++) if (skipped[cover.skinIndex.getComponent(i, k)]) own += cover.skinWeight.getComponent(i, k);
+      for (let k = 4 * i; k < 4 * i + 4; k++) if (skipped[cover.joints[k]]) own += cover.weights[k];
       if (own > .5) continue;
     }
     near[i] = 1;
