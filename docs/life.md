@@ -54,7 +54,7 @@ On level ground a long wait brings a small step every minute or two. The weight 
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often, but only by name in the wide sleeves of an abaya and under a wheelchair cape |
 | `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag |
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
-| `behind` | The same behind the back | Only by name |
+| `behind` | The same behind the back | Only by name. The wide sleeves of a kimono or an abaya crumple at the upper arm |
 | `pocket` | One hand in the outermost [pocket](solvers.md#hands-in-pockets) on its side | With a pocket in reach, most often in trousers |
 | `hooked` | The thumbs hook in the waistband, or in the front pockets where a shirt hangs over it, with the fingers on the hips. One hand in some | Only by name, with trousers or a skirt |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
