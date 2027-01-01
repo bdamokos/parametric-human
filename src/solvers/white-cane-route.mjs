@@ -240,10 +240,12 @@ function probe(e, progress, floor) {
   return point;
 }
 
-export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand, skeleton, halt) {
+export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, hand, skeleton, halt, before) {
   const find = gathers => detect ? findChecks(plan, t => nominal(t).point, floor, tactile, radius, hand, gathers).filter(event => !(event.stop >= halt?.clock)) : [];
-  let events = find(true), timing = pauses(plan, events, skeleton);
-  if (!timing.gathered) timing = pauses(plan, events = find(false), skeleton);
+  // The pauses of the same walk without the `halt` stay as they are, if all come before it.
+  const same = halt && before?.events.every(event => event.stop < halt.clock);
+  let events = same ? before.events : find(true), timing = same ? before : pauses(plan, events, skeleton);
+  if (!same && !timing.gathered) timing = pauses(plan, events = find(false), skeleton);
   if (halt) timing = stopShort(plan, events, timing, skeleton, halt);
   for (const [i, event] of events.entries()) {
     // When leaving a kerb, blend back to the walking arc on the far side.
