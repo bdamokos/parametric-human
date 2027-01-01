@@ -55,6 +55,9 @@ export function* skinning(mesh, ids, fitted) {
   // Otherwise cloth moves between calls. A touch can also give the skin its own copy
   // of the positions. The knuckles then round out on that copy alone.
   let shape = null, groups = null, stale = true;
+  // What the shapes of a mesh add to its points, in plain numbers. Solvers move the points
+  // themselves many times while the shapes stay as they are.
+  let known = [], added;
   const read = () => {
     if (fitted) return;
     const position = worn ? worn.reading(positions) : positions();
@@ -62,13 +65,18 @@ export function* skinning(mesh, ids, fitted) {
     if (morphs && shape?.position === position && shape.version === position.version &&
       shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;
     shape = morphs ? { position, version: position.version, weights: [...now] } : null;
-    // In the shapes of the mesh, and in plain numbers, because this is done for every pose.
-    const array = plain(position), { morphAttributes, morphTargetsRelative } = mesh.geometry, moves = (morphAttributes.position ?? []).flatMap((to, k) => now[k] ? { to: plain(to), by: now[k] } : []);
+    const array = plain(position), { morphAttributes, morphTargetsRelative } = mesh.geometry, moves = (morphs && morphAttributes.position || []).flatMap((to, k) => now[k] ? [to, to.version, now[k]] : []);
+    if (moves.length && !morphTargetsRelative || moves.length !== known.length || moves.some((v, i) => v !== known[i])) {
+      added = new Float64Array(3 * n);
+      for (let s = 0; s < moves.length; s += 3) {
+        const to = plain(moves[s]);
+        for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) added[k] += (to[o + a] - (morphTargetsRelative ? 0 : array[o + a])) * moves[s + 2];
+      }
+      known = moves;
+    }
     for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) {
-      const v = array[o + a];
-      let moved = 0;
-      for (let s = 0; s < moves.length; s++) moved += (morphTargetsRelative ? moves[s].to[o + a] : moves[s].to[o + a] - v) * moves[s].by;
-      if (rest[k] !== v + moved) { rest[k] = v + moved; stale = true; }
+      const v = array[o + a] + (added ? added[k] : 0);
+      if (rest[k] !== v) { rest[k] = v; stale = true; }
     }
   };
   // Take up the pose, without the points.

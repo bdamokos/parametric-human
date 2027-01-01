@@ -15,6 +15,7 @@ Everyday life:
 - A forearm that has turned as far as it goes waits there while the hand turns on, where the elbow can give way calmly. Before, it spun back through its whole range. A man of 1.87 m whom a pulled [door](docs/doors.md) with a lever refused can now open it.
 - A [bag at the hip](docs/accessories.md) stays on its strap and against the body when its wearer kneels, squats, stoops, falls or gets up from the floor. A messenger bag lies along the back.
 - Tall people push a [door](docs/doors.md) higher up on its plate. A man of 1.98 m was refused there before.
+- Somebody who [sits down on a chair or gets up](docs/solvers.md#chair-transfers) has their weight on the sitting bones. Soft thighs give way at the front edge of the seat and slack trousers lie flat on it, where both held people up, older and heavier ones by up to 11 cm on a high chair. Hands that do not reach as far along the thighs rest nearer the hips.
 
 Clothes:
 

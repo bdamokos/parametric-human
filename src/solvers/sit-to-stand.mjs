@@ -3,7 +3,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { hangArms, weighArms } from '../shared/arm-clearance.mjs';
-import { drapes } from '../shared/cloth.mjs';
+import { drapes, seats } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, lapReach, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
 import { finish, incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
@@ -145,11 +145,11 @@ function timing(plan, t) {
   // The hands of a person are never quite together.
   const hands = { left: holds[direction](clamp(t + .008), plan), right: holds[direction](clamp(t - .008), plan) };
   // `dip` lowers the feet and all that rests on them, as when somebody slides off a high bed.
-  return { ...rest, drop: plan.dip?.(t) ?? 0, shin: shin * degree, lean: lean * ease * degree, nod: nod * degree, hands, left, right };
+  return { ...rest, drop: plan.dip?.(t) ?? 0, shin: shin * degree, lean: lean * ease * degree, still: 6 * ease * degree, nod: nod * degree, hands, left, right };
 }
 
 function lowerBody(skeleton, rig, plan, motion) {
-  const { yaw, ankles, seat, origin, legLength: L } = plan;
+  const { yaw, ankles, seat, soft, origin, legLength: L } = plan;
   const facing = face(yaw), forward = Z.clone().applyQuaternion(facing), across = X.clone().applyQuaternion(facing);
   const a = (rig.left.a + rig.right.a) / 2, b = L - a;
   const pelvis = rig.pelvis.b, inverse = new Matrix4().copy(pelvis.parent.matrixWorld).invert();
@@ -193,6 +193,7 @@ function lowerBody(skeleton, rig, plan, motion) {
   // to sample the chair edge as the hips move forward would make the
   // ascent depend on which trouser vertex happens to cross it.
   let height = seat.y + .11 * L;
+  seats.delete(skeleton);
   if (motion.rise < 1) {
     const { place } = frame(motion.rise ? timing(plan, plan.direction === 'rise' ? off : on) : motion);
     const dress = drapes.get(skeleton);
@@ -200,7 +201,7 @@ function lowerBody(skeleton, rig, plan, motion) {
     for (let i = 0; i < 16; i++) {
       place(height);
       dress?.sit();
-      const gap = seatBottom(skeleton, seat, forward, L) - seat.y;
+      const gap = seatBottom(skeleton, seat, forward, L, soft) - seat.y;
       if (!Number.isFinite(gap) || Math.abs(gap) < .00001 || i === 15) break;
       if (gap < 0) { below = height; gapBelow = gap; }
       else { above = height; gapAbove = gap; }
@@ -216,6 +217,7 @@ function lowerBody(skeleton, rig, plan, motion) {
     const seated = Math.acos(clamp((height - kneeY) / a, -.95, .95));
     place(kneeY + a * Math.cos(mix(seated, 5.6 * degree, motion.rise)));
   }
+  if (motion.rise < 1 && !soft) seats.set(skeleton, { at: seat, forward, depth: .24 * L, width: .28 * L });
   return { center, feet, forward, facing };
 }
 
@@ -280,10 +282,13 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
 
   // Over hands on the thighs the elbows go out as the trunk comes down.
   const out = .42 * ramp(motion.lean, 8 * degree, 32 * degree);
+  // How far along the thigh an arm reaches is decided as the trunk is at rest on the seat.
+  // So the hand stays where it lies while the trunk leans over it.
+  const hip = body.feet[side].hip, upright = chain.shoulder.clone().sub(hip).applyAxisAngle(across.clone().multiplyScalar(dir), -.85 * (motion.lean - motion.still)).add(hip);
   const support = push => {
     const name = push ? 'push' : 'lap', known = felt[name], held = push && rail, thigh = held ? null : rig[side].hip.b;
     const hand = known ? { ...known, ...readHold(skeleton, side, chain, known.held, thigh), normal: offThigh(skeleton, side) }
-      : restHand(skeleton, side, chain, clothes(), { feet: body.feet, length: L, ...held ? { rail, front: plan.grip } : { along: push ? along : lapReach, out }, settled });
+      : restHand(skeleton, side, chain, clothes(), { feet: body.feet, length: L, ...held ? { rail, front: plan.grip } : { along: push ? along : lapReach, out, short: !push && !plan.soft && upright }, settled });
     if (!known) note[name] = { held: writeHold(skeleton, side, hand, thigh), gap: hand.gap, contact: hand.contact };
     if (held && release) hand.position = hand.target;
     return hand;
