@@ -155,6 +155,8 @@ function report(skin, values, goals) {
   return { contacts, overlap: overlap(skin) };
 }
 
+// How high above its place a pad stops on the way in, and how freely the joints leave the wish there.
+const HIGH = [[.022, 1.2], [.010, 1.5], [.002, 1.8]];
 function* close(skin, wish, wanted, lead, via, press) {
   const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal })), hollow = !!press;
   const first = lead ?? DIGITS, open = Float64Array.from(wish), start = Float64Array.from(wish);
@@ -178,7 +180,10 @@ function* close(skin, wish, wanted, lead, via, press) {
       yield* relaxing(skin, values, start, [], { easy: true, steps: 6, loose: .6, hollow });
     }
   };
-  for (const [g, group] of groups.entries()) {
+  // Two pinches that differ in their width alone begin alike, and the last beginning is kept.
+  const wide = goals.every(({ gap = 0 }) => gap <= HIGH[0][0]), key = JSON.stringify([[...wish], wanted.map(({ gap, ...goal }) => goal), lead, via, hollow, wide]), begun = skin.begun?.key === key;
+  if (begun) values.set(skin.begun.values);
+  else for (const [g, group] of groups.entries()) {
     const to = Float64Array.from(wish);
     for (const a of angles) if (!g && !group.includes(a.digit)) to[a.index] = open[a.index];
     if (g && last) {
@@ -189,8 +194,12 @@ function* close(skin, wish, wanted, lead, via, press) {
     yield* go(Float64Array.from(values), to, 14);
   }
   // Come in from above the place, then settle on it.
-  if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
+  if (!begun && !wide) skin.begun = { key, values: values.slice() };
+  if (goals.length) for (const [k, [height, loose]] of HIGH.entries()) {
+    if (!k && begun && wide) continue;
     yield* relaxing(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { easy: true, steps: 30, loose, hollow });
+    if (!k && wide) skin.begun = { key, values: values.slice() };
+  }
   yield* relaxing(skin, values, wish, goals, { easy: true, steps: 40, loose: goals.length ? 1.8 : 1, hollow });
   // A clenched hand squeezes its flesh.
   if (press) {
