@@ -526,12 +526,13 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       v.hip.setFromMatrixPosition(bones['thigh_' + s].matrixWorld).applyMatrix4(inverse);
       v.knee.setFromMatrixPosition(bones['calf_' + s].matrixWorld).applyMatrix4(inverse);
       v.ankle.setFromMatrixPosition(bones['foot_' + s].matrixWorld).applyMatrix4(inverse);
-      // How far this ankle is from the other knee.
+      // How far this ankle is from the other knee. A shank that lies across counts as nearer:
+      // in shoes, on a high seat or with stiff hips its ankle rests a little past the knee.
       const far = v.ankle.distanceTo(v.other.setFromMatrixPosition(bones['calf_' + (s === 'l' ? 'r' : 'l')].matrixWorld).applyMatrix4(inverse));
-      v.ankle.sub(v.knee);
+      const inward = (s === 'l' ? -1 : 1) * v.ankle.sub(v.knee).x;
       const [x, y] = [100 * v.knee.x, 100 * v.knee.y];
       v.knee.sub(v.hip);
-      return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean, x, y, far];
+      return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean, x, y, far - .7 * Math.max(0, inward - 2.5 * hip.x)];
     });
   }
   // A corner solved for one level of detail serves the other.
@@ -541,9 +542,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (!solutions.has(key)) solutions.set(key, yield* shared(begun, key, () => solve(at)));
     return solutions.get(key);
   }
-  // A skirt over crossed legs has one shape, which goes along with them.
+  // A skirt over crossed legs has one shape, which goes along with them. A tunic is solved
+  // again for legs that come up further.
   function* along([raise, flex, lean, one, yaw]) {
-    const at = [wayOf(one).raise, flex, lean, one, yaw], { shape } = yield* settled(at);
+    const at = [round ? wayOf(one).raise : raise, flex, lean, one, yaw], { shape } = yield* settled(at);
     return raise === at[0] ? shape : moved(shape, frames(at[0], flex, one), frames(raise, flex, one), { skin: lying(shape, at) });
   }
   // The room beneath a coat at a corner of the grid, from the thighs and behind
