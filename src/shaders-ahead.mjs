@@ -18,7 +18,8 @@ const inside = material => / inside/.test(material.customProgramCacheKey());
 const behind = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
 
 /**
- * A plugin that sends the shaders of every part to `renderer` as soon as the part is there.
+ * A plugin that sends the shaders of every part to `renderer` as soon as the part is there,
+ * and its pictures at the end.
  * `scene` has its lights, fog and surroundings already. `target` is what the scene is drawn
  * into, where that is not the page.
  */
@@ -31,6 +32,10 @@ export function shadersAhead({ renderer, scene, camera, target = null }) {
       // it knows then that there is a shadow, and of no lamp.
       const asked = new Map(), stands = [], map = new WebGLRenderTarget(1, 1), dark = new Scene(), { skin } = asset.materials;
       dark.add(Object.assign(new Light(), { castShadow: true }));
+      // Three.js asks the context something when it makes a map. Once the driver has shaders to do, the answer takes as long as they do.
+      const drawn = renderer.getRenderTarget();
+      renderer.setRenderTarget(map);
+      renderer.setRenderTarget(drawn);
       const compile = (mesh, material, lit = scene) => {
         const { material: own, children } = mesh;
         Object.assign(mesh, { material, children: [] });
@@ -66,30 +71,44 @@ export function shadersAhead({ renderer, scene, camera, target = null }) {
         }
         renderer.setRenderTarget(before);
       }
-      // Of what has come so far. The last one may still change while its part goes on, and
-      // what `LATE` names changes with everything that is worn.
-      function askAll(last) {
-        const level = figure.detail.body === 'coarse' ? 1 : 0, meshes = [];
-        for (const mesh of last ? figure.lod[level] : figure.lod[level].slice(0, -1)) mesh.traverseVisible(part => { if (part.isMesh) meshes.push(part); });
+      // The parts on show so far. The last one may still change while its part goes on.
+      function shown(last) {
+        const level = figure.lod[figure.detail.body === 'coarse' ? 1 : 0], meshes = [];
+        for (const mesh of last ? level : level.slice(0, -1)) mesh.traverseVisible(part => { if (part.isMesh) meshes.push([part, mesh === part]); });
         // Skin last: its pictures of the hands are painted with it, and the driver works on the others meanwhile.
-        meshes.sort((a, b) => (a.material.name === skin) - (b.material.name === skin));
-        for (const mesh of meshes) {
-          if (!last && [mesh.material].flat().some(({ name }) => LATE.test(name))) continue;
-          const key = [mesh.material].flat().map(material => material.uuid + material.version + material.customProgramCacheKey()).join();
-          if (asked.get(mesh) === key) continue;
-          asked.set(mesh, key);
-          ask(mesh, figure.lod[level].includes(mesh));
-          // Off to the driver, which compiles beside the page.
-          renderer.getContext().flush();
-        }
+        return meshes.sort(([a], [b]) => (a.material.name === skin) - (b.material.name === skin));
       }
-      const added = () => askAll(false);
-      askAll(false);
+      function askOnce(mesh, whole) {
+        const key = [mesh.material].flat().map(material => material.uuid + material.version + material.customProgramCacheKey()).join();
+        if (asked.get(mesh) === key) return;
+        asked.set(mesh, key);
+        ask(mesh, whole);
+        // Off to the driver, which compiles beside the page.
+        renderer.getContext().flush();
+      }
+      // What `LATE` names changes with everything that is worn.
+      const added = () => { for (const [mesh, whole] of shown(false)) if (![mesh.material].flat().some(({ name }) => LATE.test(name))) askOnce(mesh, whole); };
+      added();
       figure.root.addEventListener('childadded', added);
+      // The pictures that materials name, and those that only their shaders get.
+      function pictures() {
+        const found = new Set(), take = value => { if (value?.isTexture && !value.isRenderTargetTexture && value.image) found.add(value); };
+        for (const [mesh] of shown(true)) for (const material of [mesh.material].flat()) Object.values(material).forEach(take);
+        for (const stand of stands) for (const uniform of Object.values(renderer.properties.get(stand).uniforms ?? {})) [uniform?.value].flat().forEach(take);
+        return found;
+      }
       return {
-        ready() {
+        *ready() {
           figure.root.removeEventListener('childadded', added);
-          askAll(true);
+          for (const [mesh, whole] of shown(true)) {
+            askOnce(mesh, whole);
+            yield;
+          }
+          // While the driver compiles, the page paints and sends the pictures.
+          for (const picture of pictures()) {
+            renderer.initTexture(picture);
+            yield;
+          }
         },
         dispose() {
           figure.root.removeEventListener('childadded', added);
