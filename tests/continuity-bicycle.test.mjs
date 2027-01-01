@@ -28,3 +28,8 @@ for (const stepThrough of [false, true]) test(`getting on and off ${stepThrough 
 test('pushing a bicycle through a bend each way and to a stand is continuous', () => {
   check('pushing', planBikeWalk({ ride: rideOf(false), route: [[3, -12], [3, -8], [0, -4]], turnRadius: 2 }), (...at) => evaluateBikeWalk(...at), 6);
 });
+
+test('getting on a bicycle that rolls is continuous', () => {
+  // As fast as over a standing bicycle, and the way that this one rolls.
+  for (const pushes of [2, 3]) check(`getting on with ${pushes} pushes`, planBikeMount({ ride: rideOf(false), start: 'rolling', pushes }), (...at) => evaluateBikeMount(...at), 6);
+});

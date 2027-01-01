@@ -67,12 +67,32 @@ export function placeLeg(leg, foot) {
   return Object.assign(foot, { knee, kneeFlex: flex });
 }
 
+// The trunk bends further towards a grip that an arm cannot reach, as on a low bar.
+const REACH = .985;
+function bowed(rig, fits, fists, turn, chest) {
+  const at = b => b.getWorldPosition(new Vector3()), bent = chest.clone();
+  for (let i = 0; i < 16; i++) {
+    rig.spine.forEach((link, n) => setWorld(link, turn.clone().slerp(bent, (n + 1) / rig.spine.length)));
+    rig.pelvis.b.updateWorldMatrix(true, true);
+    const way = new Vector3(), low = at(rig.spine[0].b); let most = 0;
+    for (const side of sides) {
+      if (fists[side].lift) continue;
+      const { b } = rig[side].arm, shoulder = at(b), elbow = at(b.children.find(c => c.name.startsWith('lowerarm'))), hand = at(rig[side].hand.b), wrist = fits[side].position.clone().applyQuaternion(fists[side].turn).add(fists[side].center);
+      const long = REACH * (shoulder.distanceTo(elbow) + elbow.distanceTo(hand)), short = wrist.distanceTo(shoulder) - long;
+      if (short <= 0) continue;
+      const lever = shoulder.sub(low); way.addScaledVector(lever.clone().cross(wrist.sub(low).sub(lever)).normalize(), short / lever.length()); most = Math.max(most, short);
+    }
+    if (most < 2e-6) break;
+    bent.premultiply(rotation(way.clone().normalize(), Math.min(.3, way.length())));
+  }
+  return bent;
+}
+
 // Hips, trunk, legs and hands, and what a drawn bicycle reads. A fist has the middle
 // of its grip as `center`, and `lift` for a hand that lets go.
-export function poseOnBike({ rig, fits }, { time, cycle, steer, angle, wheelAngle, lean, speed, brake, center, turn, chest, head, pedals, pedalPitch, feet, fists, down }) {
+export function poseOnBike({ rig, fits }, { time, cycle, steer, angle, wheelAngle, lean, speed, brake, center, turn, chest: upright, head, pedals, pedalPitch, feet, fists, down }) {
   giveBack(rig.pelvis.skeleton);
-  const pelvis = setHips(rig, center, turn);
-  rig.spine.forEach((link, i) => setWorld(link, turn.clone().slerp(chest, (i + 1) / rig.spine.length)));
+  const pelvis = setHips(rig, center, turn), chest = bowed(rig, fits, fists, turn, upright);
   if (rig.neck) setWorld(rig.neck, chest.clone().slerp(head, .5));
   if (rig.head) setWorld(rig.head, head);
   rig.pelvis.b.updateWorldMatrix(true, true);

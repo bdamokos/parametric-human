@@ -2,23 +2,22 @@
 // pedal, where a ride begins and ends. The leg goes over the rear wheel, or through a
 // low frame. A function of time, joined to the ride. Metres and seconds, radians but
 // degrees in the tables. Method: docs/activities.md.
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Vector3 } from 'three';
+import { draw, keyOf } from '../shared/seeded.mjs';
 import { steered } from '../shared/bicycle.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { checkTime, pair } from './activity-pose.mjs';
 import { BESIDE, barTurn, bicycleAt, elbowPole, leaning, legAt, poseOnBike } from './bike-pose.mjs';
+import { evaluateRoll, joinsAt, planRoll, rolledAt } from './bike-roll.mjs';
+import { basis, ends, flip, lowering, standing, turns } from './bike-stance.mjs';
 import { FIST, groundAt, groundFoot, rideMoment } from './bike-moment.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
-import { frameOfWalk, planFootsteps } from './footstep-pose.mjs';
 import { rotation, sides, X, Y, Z } from './locomotion-rig.mjs';
 import { mix, track } from './motion-track.mjs';
-import { above } from './push-plan.mjs';
-import { table } from './rolling.mjs';
 
 const v = (x, y, z) => new Vector3(x, y, z);
 const ease = u => { const x = clamp(u); return x * x * x * (10 + x * (6 * x - 15)); };
 const ramp = (t, a, b) => ease((t - a) / (b - a));
-const flip = q => new Quaternion(q.x, -q.y, -q.z, q.w);
 
 // Everything in leg lengths and degrees for somebody who stands on the left of the bicycle,
 // [aside, up, ahead], with aside towards them and turns [to the right, to the left side, forward].
@@ -56,24 +55,40 @@ const THROUGH = {
   elbow: [[0, [0, 0, 0]], [1.4, [.6, -.47, -.41]], [2.6, [.43, -.47, -.32]], [3.6, [.05, -.35, -.4]]],
 };
 
+// How somebody of an age gets on when nobody says it. In the study named in the docs 30 %
+// of the young riders and 80 % of the old ones pushed off with one foot on its pedal. A ride
+// that is too short to roll into begins from a stand.
+function usualStart({ off, age, seed = 0, leg, ride }) {
+  if (age === undefined) return 'standing';
+  expectNumbers({ age }, 'getting on');
+  if (off || leg === 'through' || !leg && ride?.bike.stepThrough || !(ride?.rest[0] && ride.duration > joinsAt(ride.rest[0]))) return 'standing';
+  return draw(keyOf('bicycle ' + seed), 0) < mix(.3, .8, clamp((age - 40) / 25)) ? 'rolling' : 'standing';
+}
+
 // `ride` is a plan of `planBikeRide` with a stop at its start to get on, or without an
 // end to get off. The foot on the ground there tells the side.
 export function planBikeMount(options) {
-  expectOptions(options, ['ride', 'off', 'pace', 'leg'], 'option for getting on a bicycle');
-  const { ride, off = false, pace = 1, leg = options.ride?.bike.stepThrough ? 'through' : 'over' } = options, rest = off ? ride?.rest.at(-1) : ride?.rest[0];
+  expectOptions(options, ['ride', 'off', 'pace', 'leg', 'start', 'pushes', 'age', 'seed'], 'option for getting on a bicycle');
+  const { ride, off = false, pace = 1, start: begin = usualStart(options), leg = options.ride?.bike.stepThrough ? 'through' : 'over' } = options, rest = off ? ride?.rest.at(-1) : ride?.rest[0];
   expectNumbers({ pace }, 'getting on');
   if (!(pace >= .5 && pace <= 1.6)) throw RangeError('Expected a pace from 0.5 to 1.6');
   if (!['over', 'through'].includes(leg)) throw RangeError('Expected leg over or through');
   if (leg === 'through' && !ride?.bike.stepThrough) throw RangeError('A leg passes through a low frame only: plan the ride with stepThrough: true');
   if (!rest || (off ? rest.go < Infinity || ride.duration < rest.at + .85 : rest.at >= 0)) throw RangeError(off ? 'Getting off follows a ride whose last stop has no `seconds` and lasts for 0.85 s' : 'Getting on needs a ride that begins with a stop at 0 s');
+  if (!['standing', 'rolling'].includes(begin)) throw RangeError('Expected start standing or rolling');
+  if (begin === 'rolling') {
+    if (off || leg === 'through') throw RangeError('A rolling start is a way on, with the leg over the rear wheel');
+    const { age, seed = 0, pushes = age === undefined ? 2 : 2 + (draw(keyOf('bicycle ' + seed), 1) < .5) } = options;
+    if (![2, 3].includes(pushes)) throw RangeError('Expected 2 or 3 pushes');
+    return planRoll({ ride, pace, pushes });
+  }
+  if (options.pushes !== undefined && options.age === undefined) throw RangeError('pushes are those of a rolling start: set start: \'rolling\'');
   const { rig, L } = ride, last = rideMoment(ride, off ? ride.duration : 0), keys = leg === 'over' ? OVER : THROUGH, yaw = ride.read.turn(off ? ride.duration : 0), { side, k } = rest, way = other(side);
   const { position, quaternion } = groundAt(ride, off ? ride.duration : 0), into = quaternion.clone().invert();
   const local = q => { const own = into.clone().multiply(q); return k > 0 ? own : flip(own); };
-  const plan = { ride, rig, rest, keys, last, side, way, k, L, off, position, quaternion, yaw, length: keys.time, duration: keys.time * Math.sqrt(L / .84) / pace };
+  const plan = { ride, rig, rest, keys, last, side, way, k, L, off, position, quaternion, yaw, joins: off ? ride.duration : 0, start: { position, yaw }, length: keys.time, duration: keys.time * Math.sqrt(L / .84) / pace };
   const place = p => { const own = p.clone().sub(position).applyQuaternion(into); return [k * own.x / L, own.y / L, own.z / L]; };
   // From beside the bicycle to the moment of the ride.
-  const ends = (list, first, final) => track(list.map(([t, value], i) => [t, i ? i === list.length - 1 ? final : value : first]));
-  const turns = (list, first, final) => { let before; const at = track(list.map(([t, value], i) => { const q = i === list.length - 1 ? final.clone() : i ? leaning(value) : first.clone(); if (before && q.dot(before) < 0) q.set(-q.x, -q.y, -q.z, -q.w); before = q; return [t, q.toArray()]; })); return t => new Quaternion(...at(t)).normalize(); };
   const [x, y, z] = place(last.center), stand = standing(rig);
   plan.from = stand.center.y / L;
   Object.assign(plan, {
@@ -94,15 +109,10 @@ export function planBikeMount(options) {
   plan.swing = track(keys.swing.map(([t, p], i) => [t, i === keys.swing.length - 1 ? [k * end.x / L, end.y / L, end.z / L] : p]));
   const { yaw: heading, lay, pitch } = last.feet[way];
   plan.pedal = cycle.q.clone().invert().multiply(rotation(Y, -heading)).multiply(lay).multiply(rotation(X, -pitch));
-  plan.low = lowering(plan);
+  plan.low = lowering(plan.rig, plan.length, t => { const frame = frameAt(plan, t); return side => footAt(plan, frame, side); });
   return plan;
 }
 
-// Somebody who stands still at the origin, as a walk begins and ends.
-function standing(rig) {
-  const { skeleton } = rig.pelvis, walk = planFootsteps({ skeleton, startPos: { x: 0, z: 0 }, startYaw: 0, targetPos: { x: 0, z: 1 }, targetYaw: 0, armSwing: false }), { center, orient, feet } = frameOfWalk(skeleton, walk, 0);
-  return { center: rig.left.offset.clone().lerp(rig.right.offset, .5).applyQuaternion(orient).add(center), turn: orient, feet };
-}
 const world = ({ position, quaternion, k, L }, aside, up, ahead) => v(k * aside * L, up * L, ahead * L).applyQuaternion(quaternion).add(position);
 const facing = ({ quaternion, k }, own) => quaternion.clone().multiply(k > 0 ? own : flip(own));
 
@@ -146,30 +156,13 @@ function footAt(plan, frame, side) {
   foot.toeBend *= 1 - ramp(t, lift, lift + .3);
   return foot;
 }
-function basis(up, front) {
-  const z = front.clone().projectOnPlane(up).normalize(), x = up.clone().cross(z);
-  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, up, z));
-}
-
-// How far the hips come down so that both legs reach, looked at ahead of time.
-function lowering(plan) {
-  const step = 1 / 60, list = [];
-  for (let t = 0; t < plan.length + step; t += step) {
-    const frame = frameAt(plan, t);
-    list.push(Math.max(0, ...sides.map(side => {
-      const { ankle, hip } = footAt(plan, frame, side), leg = plan.rig[side];
-      return hip.y - ankle.y - Math.sqrt(Math.max(.01, (.992 * (leg.a + leg.b)) ** 2 - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2));
-    })));
-  }
-  return table(above(list, 3), step);
-}
-
 const timeOn = ({ duration, length, off }, seconds) => { const u = clamp(seconds, 0, duration) / duration * length; return off ? length - u : u; };
 // Where the bicycle is, without a pose.
-export const mountedAt = (plan, seconds) => frameAt(plan, timeOn(plan, seconds)).cycle;
+export const mountedAt = (plan, seconds) => plan.rolls ? rolledAt(plan, seconds) : frameAt(plan, timeOn(plan, seconds)).cycle;
 
 export function evaluateBikeMount(skeleton, plan, seconds) {
   checkTime(skeleton, plan, seconds);
+  if (plan.rolls) return evaluateRoll(plan, seconds);
   const { ride, last, k, side } = plan, time = clamp(seconds, 0, plan.duration), t = timeOn(plan, seconds);
   const frame = frameAt(plan, t), { cycle, steer, roll, turn, center } = frame;
   const feet = pair(s => footAt(plan, frame, s)), fore = ramp(t, 2.4, plan.length), braking = ramp(t, plan.length - .7, plan.length - .05), bar = barTurn(ride, cycle.q, steer);

@@ -160,8 +160,8 @@ const city = createBicycle(journey);
 scene.add(city.group);
 const cloth = createGarmentMotion(human);
 function getOnAndRide(seconds, elapsed) {
-  const riding = seconds - mount.duration, last = riding - journey.duration;
-  city.update(riding < 0 ? evaluateBikeMount(skeleton, mount, seconds)
+  const riding = seconds - mount.duration + mount.joins, last = riding - journey.duration;
+  city.update(seconds < mount.duration ? evaluateBikeMount(skeleton, mount, seconds)
     : last < 0 ? evaluateBikeRide(skeleton, journey, riding) : evaluateBikeMount(skeleton, dismount, last));
   helpers();
   cloth.step(elapsed);
@@ -179,9 +179,26 @@ Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to 
 | `ride` | A plan of `planBikeRide` | Required |
 | `off` | `true` to get off at the end of the ride | `false` |
 | `leg` | `over` the rear wheel, or `through` a low frame | `through` for a ride with `stepThrough: true`, else `over` |
-| `pace` | 0.5–1.6. At 1 it takes 3.6 s | 1 |
+| `pace` | 0.5–1.6. At 1 it takes 3.6 s, or 5 to 7 s with a rolling start | 1 |
+| `start` | `standing`, or `rolling` with a foot on the pedal | `standing`, or by `age` and `seed` |
+| `age`, `seed` | Years, and a number for the person | Not set, 0 |
+| `pushes` | 2 or 3 pushes of a rolling start | 2, or by `seed` for a person with an `age` |
 
 People who cannot lift a leg that high take a low frame: `planBikeRide({ skeleton, stepThrough: true, stops: [{ time: 0, seconds: 2 }] })`. The knee comes up in front of the body and the foot passes above the tube, with the trunk nearly upright.
+
+### Push off with a foot on the pedal
+
+```js
+const rolling = planBikeMount({ ride: journey, start: 'rolling' });
+```
+
+Play it with `getOnAndRide` above.
+
+The outside foot goes onto its pedal, low down, and the other one pushes off from the road. The leg goes over the rear wheel while the bicycle rolls, and the first stroke of the pedals takes the rider into the saddle. The ride carries on from its second `joins`, with the same speed and pose. For a start from a stand `joins` is 0.
+
+The bicycle first stands about as far back as it rolls meanwhile, some metres. `start` gives its `position` and `yaw` there, for either way on. To walk to it, give the plan to the walk and count the route from that place, as [below](#push-a-bicycle).
+
+With an `age` the person chooses: 30% of people up to 40 years take a rolling start, 80% from 65 years, and a share in between at other ages. The same `seed` always chooses the same way. On a ride with `stepThrough: true` people step through from a stand, and they also start from one when the ride is too short to roll into. The two shares are those of the study above; the times, the lean of the bicycle away from the rider (up to 8°) and the number of pushes are typical choices.
 
 ## Skirts and long coats on a bicycle
 
@@ -221,7 +238,8 @@ For long skirts plan the ride with `stepThrough: true`: the leg then goes throug
 ```js
 import { planBikeWalk, evaluateBikeWalk } from 'parametric-human/solvers/bike-walk';
 
-const arrive = planBikeWalk({ ride: journey, route: [[3, -12], [3, -8], [0, -4]] });
+const { x, z } = mount.start.position;
+const arrive = planBikeWalk({ mount, route: [[x + 3, z - 12], [x + 3, z - 8], [x, z - 4]] });
 function pushBike(seconds, elapsed) {
   city.update(evaluateBikeWalk(skeleton, arrive, seconds));
   helpers();
@@ -229,8 +247,8 @@ function pushBike(seconds, elapsed) {
 }
 ```
 
-The walk ends where the ride begins, in the first pose of `planBikeMount`. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off, and `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
+The walk ends in the first pose of `mount`. With `ride` in place of `mount` it ends where a start from a stand begins. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off, and `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
 
 The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
 
-The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (10° while pushing, up to 16° for the leg), the distance beside it and the times of the swing are typical choices.
+The frames of both solvers have the fields of `evaluateBikeRide`. The rear wheel rolls where it points and the front wheel is turned by the curvature of its track, atan(κ × wheelbase), so neither slides sideways. The lean of the bicycle towards the person (10° while pushing, up to 16° for the leg), the distance beside it and the times of the swing are typical choices. The knee leads and stays bent, and the shoe passes about 8 cm above the saddle.
