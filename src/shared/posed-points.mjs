@@ -55,7 +55,7 @@ export function skinner(mesh, ids, fitted) {
       shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;
     shape = morphs ? { position, version: position.version, weights: [...now] } : null;
     if (morphs) {
-      for (let i = 0; i < n; i++) unposed(mesh, ids[i], morphed).toArray(rest, 3 * i);
+      shaped(position, now);
       stale = true;
       return;
     }
@@ -65,6 +65,21 @@ export function skinner(mesh, ids, fitted) {
       if (rest[k] !== v) { rest[k] = v; stale = true; }
     }
   };
+  // The points in the shapes of the mesh. In plain numbers, because this is done for every pose.
+  function shaped(position, shares) {
+    const { morphAttributes: { position: shapes = [] }, morphTargetsRelative: relative } = mesh.geometry, on = shapes.map((shape, k) => [shape, shares[k]]).filter(([, share]) => share !== 0);
+    if ([position, ...on.map(([shape]) => shape)].some(({ array, isInterleavedBufferAttribute, normalized }) => !(array instanceof Float32Array) || isInterleavedBufferAttribute || normalized)) {
+      for (let i = 0; i < n; i++) unposed(mesh, ids[i], morphed).toArray(rest, 3 * i);
+      return;
+    }
+    const { array } = position, moves = on.map(([{ array }]) => array), by = on.map(([, share]) => share);
+    for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) {
+      const v = array[o + a];
+      let moved = 0;
+      for (let s = 0; s < moves.length; s++) moved += (relative ? moves[s][o + a] : moves[s][o + a] - v) * by[s];
+      rest[k] = v + moved;
+    }
+  }
   // Take up the pose, without the points.
   function bind() {
     used.forEach((bone, k) => {

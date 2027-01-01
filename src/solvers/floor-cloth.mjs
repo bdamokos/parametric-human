@@ -90,7 +90,7 @@ export function createFloorCloth(human, floorY, seat = null) {
   function* followed(pose, duration, down, rest = 0, beside) {
     if (!nets.length) return beside && (yield* beside());
     long = duration;
-    const { track, going } = tracking(pose, duration, down, rest), whole = { ...track, poses: [], ways: [] };
+    const { track, going } = yield* tracking(pose, duration, down, rest), whole = { ...track, poses: [], ways: [] };
     const sent = { body: { ...body.data(), seat: seat && { ...seat, at: undefined } }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track };
     const laid = yield* netCrew.ask(sent, function* (give) {
       for (const piece of going) {
@@ -135,7 +135,7 @@ export function createFloorCloth(human, floorY, seat = null) {
   const palmsNow = () => seat && Float32Array.from(joints.flatMap(([a, b, u]) => l.setFromMatrixPosition(a.matrixWorld).lerp(r.setFromMatrixPosition(b.matrixWorld), u).toArray()));
   // The poses of the way, as plain numbers: how it starts, and `going` on from there piece
   // by piece.
-  function tracking(pose, duration, down, rest) {
+  function* tracking(pose, duration, down, rest) {
     const count = Math.ceil(duration * RATE), step = duration / count, times = new Map();
     let fresh = [], last = -1;
     const l = new Vector3(), r = new Vector3(), up = new Vector3(), ahead = new Vector3();
@@ -159,9 +159,12 @@ export function createFloorCloth(human, floorY, seat = null) {
     }
     state?.floor?.undo();
     pose(duration);
+    yield;
     drapes.get(skeleton)?.lay();
     human.root.updateMatrixWorld(true);
+    yield;
     body.begin();
+    yield;
     const start = { pose: read(0, duration), nets: nets.map(net => net.stand()) };
     function* going() {
       if (down) for (let n = 0; n < .5 * RATE; n++) yield* go(duration, 1 / RATE);

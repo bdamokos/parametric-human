@@ -53,9 +53,12 @@ function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
   const { skeleton } = human, worn = drapes.get(skeleton), given = { skeleton, direction: 'sit', seatHeight: height, yaw: yaw * DEG };
   // While the nets fall only the legs count, which takes a third of the time.
   const bare = { ...worn, legs: true, lay: worn.level, sleeves() {} };
-  let plan = planSitToStand({ ...given, position: { y: floorY } }), falls = true, to = null;
+  let plan = planSitToStand({ ...given, position: { y: floorY } }), falls = true, to = null, stood = null;
   function down(t) {
-    human.setPose({ surfaceY: floorY });
+    // Every moment starts from the same stand, which only has to be found once.
+    if (falls && stood) stood.forEach(([place, turn], i) => { const { position, quaternion } = i ? skeleton.bones[i - 1] : human.root; position.copy(place); quaternion.copy(turn); });
+    else human.setPose({ surfaceY: floorY });
+    stood ??= jointsOf(human).joints;
     const over = drapes.get(skeleton);
     if (falls) drapes.set(skeleton, bare);
     try { evaluateSitToStandPose(skeleton, falls ? { ...plan } : plan, t); } finally { drapes.set(skeleton, over); }
@@ -66,6 +69,7 @@ function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
   if (pose) {
     const at = hipsOf(human);
     human.setPose(pose);
+    stood = null;
     const off = hipsOf(human).sub(at);
     to = jointsOf(human);
     yield;
@@ -77,8 +81,10 @@ function* sitDown(human, { pose, height, yaw, floorY, pulls }) {
   const sat = plan.duration, there = sat + (to ? ON : 0);
   return { sat, hips: hipsOf(human), duration: there + (pulls ? PULL : 0) + REST,
     arrived: t => ease(clamp((t - there) / PULL, 0, 1)),
-    // Hands are on the clothes from now on.
-    * fallen(dressed) {
+    // Hands are on the clothes from now on. `ready` sorts in short steps what they feel
+    // for, as it is when somebody sits.
+    * fallen(dressed, ready) {
+      if (to && ready) { down(sat); yield* ready(); }
       falls = false;
       if (!to) return;
       yield* laying(() => dressed(() => down(sat)));
@@ -135,7 +141,7 @@ function* making(human, options = {}) {
     // they fall in a worker the hands come to lie on the clothes, which needs no net.
     yield* cloth.followed(up ? way.pose : t => way.pose(duration - t), duration, !up, 0, function* () {
       layers.netted = netted;
-      yield* way.fallen(dressed);
+      yield* way.fallen(dressed, netted && cloth.lap.ready);
     });
     let disposed = false;
     function sample(seconds) {
