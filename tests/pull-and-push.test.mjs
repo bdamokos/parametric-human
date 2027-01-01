@@ -71,6 +71,15 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
     // Pulled behind the back, the elbow has to go round and may not flip over.
     const behind = createLeashWalk(human, { side: 'left', seed: 1, targetPos: { x: 0, z: 6 }, pulls: [{ at: 2, force: { x: 0, z: -120 }, seconds: .3 }] });
     smooth('lunge backwards', posing(human)(behind.sample), { from: 1.8, to: 2.8, step: 1 / 20, fastest: 9 });
+    // A fist that points down the lead while the forearm goes elsewhere bends the wrist by up to 58 degrees.
+    for (const force of [{ x: 150, z: 80 }, { x: 0, z: -125 }]) {
+      const tug = createLeashWalk(human, { side: 'left', targetPos: { x: 0, z: 6 }, pulls: [{ at: 2, force }] }), look = show(tug.sample);
+      const bends = times(1.4, 3.6, 44).map(time => { look(time); const [a, b, c] = ['lowerarm_l', 'hand_l', 'middle_01_l'].map(name => at(bones[name])); return b.clone().sub(a).angleTo(c.sub(b)) * 180 / Math.PI; });
+      assert.ok(Math.max(...bends) < 30, `the wrist bends by ${Math.max(...bends).toFixed(0)} degrees on a lead pulled to ${Object.values(force)}`);
+      // The loop of the lead that flips over the fist from one frame to the next.
+      const loops = times(1.95, 2.35, 97).map(time => tug.sample(time).gripTurn), flips = Math.max(...loops.slice(1).map((q, i) => q.angleTo(loops[i]) * 180 / Math.PI));
+      assert.ok(flips < 20, `the loop of the lead turns by ${flips.toFixed(0)} degrees in a frame, pulled to ${Object.values(force)}`);
+    }
     assert.throws(() => createLeashWalk(human, { pulls: [{ at: 1, force: { x: 0, z: 900 } }] }), RangeError);
   });
 
