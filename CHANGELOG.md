@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Everyday life:
+
+- A forearm that has turned as far as it goes waits there, and the elbow gives way, while the hand turns on. At a pulled [door](docs/doors.md) the arm of a tall man used to spin back by 28 degrees in a frame.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:

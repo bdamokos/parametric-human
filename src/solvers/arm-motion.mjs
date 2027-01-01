@@ -19,6 +19,9 @@ const choices = 48; // elbow angles considered at each moment
 // time constants of a detour around an obstacle.
 const calm = { swivel: .2, bend: .13, detour: .07, ease: .06 };
 const knot = .1; // seconds between control points
+// What a forearm that turns back from one stop to the other costs, and how many
+// times more a turn of the elbow costs on the way that avoids it.
+const rewind = 1000, patient = 3;
 const haste = 1; // metres a second at which a contact may push an arm
 const reachable = .1; // metres at which a live arm begins to mind the other one
 const approach = .12; // metres from which a live hand comes down on the other arm
@@ -593,7 +596,8 @@ function share(turn, weight) {
 
 // What an elbow angle costs: effort, strained joints, and a forearm or elbow
 // in the body. Every part grows gradually, so there is always a way out.
-function appraise(crew, g, { axes, outline }) {
+// Writes how far the hand asks the forearm to turn into `rolls`.
+function appraise(crew, g, { axes, outline }, rolls) {
   const at = bender(g, g.circle, axes, true), { circle: c } = g, radii = crew.squeezed(sleeves[0])[g.side[0]], { scale } = outline;
   const p = v(), n = v();
   let preferred;
@@ -601,8 +605,9 @@ function appraise(crew, g, { axes, outline }) {
     const hint = v().subVectors(g.elbowPole, c.centre), a = hint.dot(c.p), b = hint.dot(c.tangent);
     if (a * a + b * b > 1e-14) preferred = Math.atan2(b, a);
   }
-  return angle => {
+  return (angle, i) => {
     const { elbow, strain, effort, w } = at(angle);
+    if (rolls) rolls[i] = w.asked;
     let cost = preferred === undefined ? effort : .02 * effort + 3 * (1 - Math.cos(angle - preferred));
     // Even a small twist at a wrist limit can prise a key out of a
     // pinch. Budget for it along the path while the grip bears weight.
@@ -639,25 +644,39 @@ function read(costs, angle) {
 // then as a smooth curve.
 function followElbow(track, { count, dt, controls, w }) {
   if (!track.length) return null;
-  const grid = 2 * Math.PI / choices, lambda = calm.swivel ** 2;
-  let total = Float64Array.from(track[0].costs, x => x * dt);
-  const back = [], turned = [0];
-  for (let k = 1; k < track.length; k++) {
-    const a = track[k - 1], b = track[k], gap = (b.k - a.k) * dt, next = new Float64Array(choices), from = new Int16Array(choices);
-    turned.push(drift(a.circle, b.circle));
-    for (let j = 0; j < choices; j++) {
-      let best = Infinity;
-      for (let i = 0; i < choices; i++) {
-        const c = total[i] + lambda * wrap((j - i) * grid - turned[k]) ** 2 / gap;
-        if (c < best) [best, from[j]] = [c, i];
+  const grid = 2 * Math.PI / choices, turned = track.map((b, k) => k ? drift(track[k - 1].circle, b.circle) : 0);
+  // Past half a turn the same hand asks for a forearm turned the other way, and
+  // the whole arm would spin back from one stop to the other. A hand that had no
+  // target in between is free to come back as it likes.
+  const spins = (k, i, j) => track[k].k - track[k - 1].k === 1 && Math.abs(track[k].rolls[j] - track[k - 1].rolls[i]) > Math.PI;
+  const spun = path => path.filter((j, k) => k && track[k].weight > .5 && spins(k, path[k - 1], j)).length;
+  function search(lambda, price) {
+    let total = Float64Array.from(track[0].costs, x => x * dt);
+    const back = [];
+    for (let k = 1; k < track.length; k++) {
+      const a = track[k - 1], b = track[k], gap = (b.k - a.k) * dt, next = new Float64Array(choices), from = new Int16Array(choices);
+      for (let j = 0; j < choices; j++) {
+        let best = Infinity;
+        for (let i = 0; i < choices; i++) {
+          let c = total[i] + lambda * wrap((j - i) * grid - turned[k]) ** 2 / gap;
+          if (price && spins(k, i, j)) c += price * Math.min(a.weight, b.weight);
+          if (c < best) [best, from[j]] = [c, i];
+        }
+        next[j] = best + b.costs[j] * dt * (.1 + .9 * b.weight);
       }
-      next[j] = best + b.costs[j] * dt * (.1 + .9 * b.weight);
+      total = next;
+      back.push(from);
     }
-    total = next;
-    back.push(from);
+    const path = [total.indexOf(Math.min(...total))];
+    for (const from of back.reverse()) path.unshift(from[path[0]]);
+    return path;
   }
-  const path = [total.indexOf(Math.min(...total))];
-  for (const from of back.reverse()) path.unshift(from[path[0]]);
+  let lambda = calm.swivel ** 2, path = search(lambda);
+  const often = spun(path);
+  if (often) {
+    const detour = search(lambda * patient, rewind);
+    if (spun(detour) < often) { path = detour; lambda *= patient; }
+  }
   const angles = [wrap(path[0] * grid)];
   for (let k = 1; k < path.length; k++) angles.push(angles[k - 1] + turned[k] + wrap((path[k] - path[k - 1]) * grid - turned[k]));
 
@@ -893,9 +912,9 @@ function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step =
     // playback, even when the arm has found a way around the torso.
     if (!onJoint(g.asked) && g.circle.short > (unreachable[g.side]?.short ?? .001))
       unreachable[g.side] = { at: time(k), short: g.circle.short };
-    const cost = appraise(crew, g, scene);
+    const rolls = new Float64Array(choices), cost = appraise(crew, g, scene, rolls);
     tracks[g.side].push({ k, circle: g.circle, weight: g.weight, bias: g.swivelBias, sign: g.arm.sign,
-      costs: Float64Array.from({ length: choices }, (_, i) => cost(i * 2 * Math.PI / choices)) });
+      rolls, costs: Float64Array.from({ length: choices }, (_, i) => cost(i * 2 * Math.PI / choices, i)) });
   };
   for (let k = 0; k < count; k++) {
     yield;
