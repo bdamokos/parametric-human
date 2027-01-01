@@ -57,7 +57,14 @@ for (const [family, build, stature, stance, heels, side, bottomId, pickup, pregn
   const skin = select('Human_skin'), cloth = select('Garment_bottom'), shoes = select('Garment_feet');
   assert.ok(skin.length && cloth.length && shoes.length);
   for (const [name, foot] of Object.entries(middle.feet)) {
-    if (!pickup || name !== side) {
+    // The hand that does not lift leans on its thigh, or hangs in a stoop.
+    if (pickup && name !== side && stance !== 'stoop') {
+      const thigh = human.bones['thigh_' + name[0]], hand = human.bones['hand_' + name[0]], on = u => { sample(u); return thigh.worldToLocal(point(hand)); };
+      const place = on(.56), [near, far] = [thigh, human.bones['calf_' + name[0]]].map(point), axis = far.sub(near), from = point(hand).sub(near), along = from.dot(axis) / axis.lengthSq();
+      assert.ok(along > .25 && along < 1.05 && from.addScaledVector(axis, -along).length() < .17, `the free hand is off the thigh, ${along.toFixed(2)} along it, ${from.length().toFixed(3)} m from its bone`);
+      for (const u of [.42, .5, .63]) assert.ok(on(u).distanceTo(place) < .01, 'the free hand slides along the thigh at ' + u);
+      sample(.56);
+    } else if (!pickup || name !== side) {
       const arm = middle.arms[name];
       const forearm = arm.position.clone().sub(arm.elbow);
       assert.ok(forearm.angleTo(arm.fingerDir) < .32, 'unsupported hand folds at the wrist');
@@ -100,13 +107,15 @@ for (const [family, build, stature, stance, heels, side, bottomId, pickup, pregn
     assert.ok(before.arms[side].elbow.distanceTo(after.arms[side].elbow) < .001);
     const floor = start.object.position;
     for (const u of [.38, .44, .51, .55999, .56, .64, .79, 1]) {
-      const { held, object } = sample(u);
+      const { held, object, arms } = sample(u);
+      const askew = new Vector3(0, 1, 0).applyQuaternion(object.quaternion).angleTo(new Vector3(0, 1, 0));
+      assert.ok(askew < .02, `the bag leans ${askew.toFixed(2)} from the plumb line at ${u}`);
       const moving = { position: object.position.toArray(), rotation: object.quaternion.toArray() };
       const { loop } = objectContact(human, side, props, { moving });
       assert.ok(Math.min(...Object.values(loop)) > -.0012, 'finger inside handle at ' + u + ' ' + JSON.stringify(loop));
       if (held) assert.ok(Math.max(loop.index, loop.middle, loop.thumb) < .0012, 'lost contact at ' + u);
       if (u <= .56) assert.ok(floor.distanceTo(object.position) < .001, 'jump at grasp ' + floor.distanceTo(object.position));
-      if (u === 1) assert.ok(object.position.y > floor.y + .42);
+      if (u === 1) assert.ok(object.position.y > floor.y + .42 && arms[side].elbowFlex < .9, 'the bag hangs from a bent arm');
     }
   }
   const again = sample(.56);
