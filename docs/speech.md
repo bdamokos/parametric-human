@@ -158,7 +158,7 @@ For speech that arrives while it plays, call `planSpeech` again with all sounds 
 
 ## Mood, head and hands
 
-The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows and eyelids keep the mood and speak along on top of it.
+The [channel mixer](life.md#share-the-figure-between-layers) decides which layer moves which part of the body. `claimSpeech` reserves only the mouth, and only while the plan talks. Brows and eyelids keep the mood and speak along on top of it; in a broad smile or a laugh the lower lids stay tight.
 
 ```js
 import { claimSpeech, createChannelMixer, createEmotionTimeline, planSpeech } from 'parametric-human/solvers';
