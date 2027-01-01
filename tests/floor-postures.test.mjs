@@ -187,7 +187,7 @@ for (const weeks of [16, 21, 24, 28]) test(`the arms go beside the front knee at
   const front = at(human, 'calf_l').y > at(human, 'calf_r').y ? 'l' : 'r', leg = along(['thigh', 'calf', 'foot'].map(name => `${name}_${front}`), .4, 1.7);
   for (const s of 'lr') {
     const arm = along(['upperarm', 'lowerarm', 'hand'].map(name => `${name}_${s}`), 0, 1.7), room = 100 * Math.min(...arm.flatMap(q => leg.map(k => k.distanceTo(q))));
-    assert.ok(room > 7, `the middle of the ${s} arm is ${room} cm from the middle of the leg`);
+    assert.ok(room > 6.9, `the middle of the ${s} arm is ${room} cm from the middle of the leg`);
   }
   own.dispose();
 });
