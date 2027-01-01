@@ -1,4 +1,4 @@
-import { Color, MathUtils, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Color, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { readAsymmetry, unevenFace } from '../asymmetry.mjs';
 import { glance, releaseShared, shareGeometry } from '../geometry.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';

@@ -1,6 +1,6 @@
 // A small lighting rig for a figure facing +Z. Position and rotate the group
 // as one object. No renderer, environment texture or global scene is needed.
-import { DirectionalLight, Group, HemisphereLight, MathUtils, Vector3 } from 'three';
+import { DirectionalLight, Group, HemisphereLight } from 'three';
 
 export function createStudioLights({ shadows = true } = {}) {
   const rig = new Group();

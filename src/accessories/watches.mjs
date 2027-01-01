@@ -7,6 +7,7 @@ import {
   BufferGeometry, CatmullRomCurve3, Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
   MathUtils, Matrix4, Path, RepeatWrapping, Shape, ShapeGeometry, Vector2, Vector3,
 } from 'three';
+import { lattice } from '../shared/raster.mjs';
 import { generator } from '../strands.mjs';
 import { clock, count, part, point, tau, turning } from './kit.mjs';
 
@@ -201,15 +202,6 @@ function relief(name, size, field, { depth = 1, tone = .15 } = {}) {
   }
   const [tint, normal] = baked.get(key);
   return { map: image(name, size, tint), normalMap: image(name + ' relief', size, normal) };
-}
-// Smooth noise that repeats every unit, on a lattice of nx by ny cells.
-function lattice(nx, ny, seed) {
-  const random = generator(seed), values = range(nx * ny, random), fade = t => t * t * (3 - 2 * t);
-  const at = (i, j) => values[euclideanModulo(j, ny) * nx + euclideanModulo(i, nx)];
-  return (u, v) => {
-    const x = u * nx, y = v * ny, i = floor(x), j = floor(y), a = fade(x - i), b = fade(y - j);
-    return lerp(lerp(at(i, j), at(i + 1, j), a), lerp(at(i, j + 1), at(i + 1, j + 1), a), b);
-  };
 }
 // Hairline brushing: fine scratches along u that break and restart.
 const brushing = size => {

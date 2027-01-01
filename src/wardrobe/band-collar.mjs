@@ -1,5 +1,6 @@
 // A band collar that stands up round the neck, drafted on the measured skin.
 import { MathUtils, Vector3 } from 'three';
+import { tie } from '../shared/strongest.mjs';
 import { shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { neckRadius } from './coat-lapel-shirt.mjs';
@@ -122,8 +123,7 @@ export function holdCollar(mesh, { figure, body }) {
     for (const [bone, w] of a) mix.set(bone, (1 - rise) * (1 - f) * w);
     for (const [bone, w] of b) mix.set(bone, (mix.get(bone) ?? 0) + (1 - rise) * f * w);
     mix.set(joint, (mix.get(joint) ?? 0) + rise);
-    const most = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = most.reduce((total, [, w]) => total + w, 0);
-    for (let j = 0; j < 4; j++) { skinIndex.setComponent(i, j, most[j]?.[0] ?? 0); skinWeight.setComponent(i, j, (most[j]?.[1] ?? 0) / sum); }
+    tie(mesh.geometry.attributes, i, mix);
   }
   steadyFront(mesh, figure, mid, i => .8 * lift[i]);
 }

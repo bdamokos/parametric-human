@@ -5,6 +5,7 @@
 import { MathUtils } from 'three';
 import { contract } from './contract.mjs';
 import { adultForm } from './families.mjs';
+import { heightAt } from './shared/raster.mjs';
 
 const { smoothstep, lerp } = MathUtils, { abs, exp, hypot, max, min, sign } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
@@ -231,10 +232,8 @@ export function shapeBrows(value, points, skin, index, eye, rise, later) {
   const depth = (faces, x, y) => {
     let front = -Infinity;
     for (const [a, b, c] of faces) {
-      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-      if (abs(area) < 1e-12) continue;
-      const s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area, t = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
-      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) front = max(front, a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]));
+      const z = heightAt(a, b, c, x, y);
+      if (z > front) front = z;
     }
     return front;
   };

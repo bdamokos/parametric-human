@@ -4,6 +4,7 @@ import { worldPoint } from '../math.mjs';
 import { wearsSkirt } from '../shared/lap-cloth.mjs';
 import { lapOnset } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
+import { tie } from '../shared/strongest.mjs';
 import { shaping } from './cut.mjs';
 import { armTest, has } from './patterns.mjs';
 
@@ -133,12 +134,7 @@ export function waistSeam({ geometry, inset, main, belt, belly }, fit, tension) 
       const bone = skinIndex.getComponent(i, j);
       joints.set(bone, (joints.get(bone) ?? 0) + (1 - near) * skinWeight.getComponent(i, j));
     }
-    const skin = [...joints].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const total = skin.reduce((sum, [, w]) => sum + w, 0);
-    for (let j = 0; j < 4; j++) {
-      skinIndex.setComponent(i, j, skin[j]?.[0] ?? 0);
-      skinWeight.setComponent(i, j, (skin[j]?.[1] ?? 0) / total);
-    }
+    tie(geometry.attributes, i, joints);
   }
   geometry.computeVertexNormals();
 }

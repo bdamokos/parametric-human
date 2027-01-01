@@ -3,9 +3,10 @@
 // in the seated pose and taken back into the pattern, so that the skin and the
 // clothes over it, each with its own share of the joints, come out alike.
 import { MathUtils } from 'three';
+import { raster } from '../shared/raster.mjs';
 import { legsOf } from '../shared/seated.mjs';
 
-const { abs, ceil, floor, max, min, sign } = Math, { clamp, lerp, smoothstep } = MathUtils;
+const { abs, floor, max, min, sign } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const STEP = .008, WIDE = 60, LONG = 60, BACK = -.22;
 const SLICE = .016, SLICES = 28, LAYER = .01, LAYERS = 10;
 export const RAMP = [20, 94];
@@ -21,16 +22,13 @@ function read(grid, a, b, wide) {
 
 // The lowest place of a surface over each cell of the floor, smoothed.
 function undersideOf(points, index, hip, size) {
-  const low = new Float64Array(WIDE * LONG).fill(NaN), u = i => points[3 * i] / size / STEP + WIDE / 2, w = i => ((points[3 * i + 2] - hip[2]) / size - BACK) / STEP;
+  const low = new Float64Array(WIDE * LONG).fill(NaN), corner = i => [points[3 * i] / size / STEP + WIDE / 2, ((points[3 * i + 2] - hip[2]) / size - BACK) / STEP, points[3 * i + 1]];
   for (let f = 0; f < index.length; f += 3) {
-    const [a, b, c] = [index[f], index[f + 1], index[f + 2]], [ua, ub, uc, wa, wb, wc] = [u(a), u(b), u(c), w(a), w(b), w(c)], det = (ub - ua) * (wc - wa) - (uc - ua) * (wb - wa);
-    if (abs(det) < 1e-9 || min(points[3 * a + 1], points[3 * b + 1], points[3 * c + 1]) > hip[1] + .02) continue;
-    for (let j = max(0, ceil(min(wa, wb, wc))); j <= min(LONG - 1, max(wa, wb, wc)); j++) for (let i = max(0, ceil(min(ua, ub, uc))); i <= min(WIDE - 1, max(ua, ub, uc)); i++) {
-      const s = ((i - ua) * (wc - wa) - (uc - ua) * (j - wa)) / det, t = ((ub - ua) * (j - wa) - (i - ua) * (wb - wa)) / det;
-      if (s < -1e-6 || t < -1e-6 || s + t > 1 + 1e-6) continue;
-      const y = (points[3 * a + 1] + s * (points[3 * b + 1] - points[3 * a + 1]) + t * (points[3 * c + 1] - points[3 * a + 1]) - hip[1]) / size, at = j * WIDE + i;
+    const [a, b, c] = [corner(index[f]), corner(index[f + 1]), corner(index[f + 2])];
+    if (min(a[2], b[2], c[2]) <= hip[1] + .02) raster(a, b, c, LONG, WIDE, (i, j, up) => {
+      const y = (up - hip[1]) / size, at = j * WIDE + i;
       if (!(low[at] <= y)) low[at] = y;
-    }
+    });
   }
   // Beside the body the floor of the grid rises to the joints, where nothing moves.
   let out = low.map(y => Number.isNaN(y) ? 0 : min(y, 0));

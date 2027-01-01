@@ -7,6 +7,7 @@ import { bump, dip, panelSeam } from './maternity.mjs';
 import { relaxingSkirt } from './cloth-settle.mjs';
 import { bareLegs } from './bare-legs.mjs';
 import { letOut } from './cut.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { armTest, waist } from './patterns.mjs';
 import { styling } from './styling-hooks.mjs';
 import { panelGrain } from './textiles.mjs';
@@ -123,10 +124,7 @@ function legFit(figure, fit) {
       add(upper[j], amount * (1 - shinWeight));
       add(lower[j], amount * shinWeight);
     }
-    const skin = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const sum = skin.reduce((total, [, w]) => total + w, 0);
-    for (const joint of skin) joint[1] /= sum;
-    return { p, skin, rest };
+    return { p, skin: strongest(weights), rest };
   };
 }
 

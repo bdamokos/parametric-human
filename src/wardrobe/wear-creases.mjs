@@ -4,6 +4,7 @@
 // knits stay soft. Strictly deterministic and outward-biased so skin never clips.
 import { MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
+import { facingOf } from '../shared/facing.mjs';
 import { armTest } from './patterns.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 
@@ -358,19 +359,7 @@ export function wearSewn(figure, garment, wear, weave, colors) {
   carry(fresh, rest, cloth);
 
   // Recompute smooth vertex normals on moved cloth vertices so crease ridges catch light.
-  const sums = new Float32Array(3 * cloth);
-  for (let k = 0; k < index.length; k += 3) {
-    const a = index[k], b = index[k + 1], c = index[k + 2];
-    if (a >= cloth || b >= cloth || c >= cloth) continue;
-    if (!moved[a] && !moved[b] && !moved[c]) continue;
-    const ax = rest[3 * a], ay = rest[3 * a + 1], az = rest[3 * a + 2];
-    const ux = rest[3 * b] - ax, uy = rest[3 * b + 1] - ay, uz = rest[3 * b + 2] - az;
-    const vx = rest[3 * c] - ax, vy = rest[3 * c + 1] - ay, vz = rest[3 * c + 2] - az;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    for (const id of [a, b, c]) if (moved[id]) {
-      sums[3 * id] += nx; sums[3 * id + 1] += ny; sums[3 * id + 2] += nz;
-    }
-  }
+  const sums = facingOf(rest, index, new Float32Array(3 * cloth), (...corners) => corners.some(o => o >= 3 * cloth) || !corners.some(o => moved[o / 3]));
   for (let i = 0; i < cloth; i++) {
     if (!moved[i]) continue;
     const l = hypot(sums[3 * i], sums[3 * i + 1], sums[3 * i + 2]);

@@ -13,10 +13,11 @@ import { addIdentity, plain, turnedNormals } from './geometry.mjs';
 import { fittedPositions } from './garment.mjs';
 import { finite, worldPoint } from './math.mjs';
 import { finish } from './shared/pose-grid.mjs';
+import { raster } from './shared/raster.mjs';
 
 export const CHEST = 'chest';
 const { traits, range, surgery } = contract.chest, { smoothstep, clamp, lerp } = MathUtils;
-const { abs, atan2, cos, exp, hypot, max, min, sin, sqrt, PI } = Math;
+const { abs, atan2, cos, exp, hypot, max, min, sin } = Math;
 const sides = { l: 1, r: -1 };
 
 /** `{ size: .5, implant: 'left' }` checked, or null for the shape of the base. */
@@ -65,14 +66,10 @@ function* frontOf(mesh, points, frame) {
       place[k][2] = hypot(x, z);
     }
     if (out) continue;
-    const [a, b, c] = place, det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-    if (abs(det) < 1e-9) continue;
-    for (let j = max(0, Math.ceil(min(a[1], b[1], c[1]))); j <= min(ROWS - 1, max(a[1], b[1], c[1])); j++) for (let i = max(0, Math.ceil(min(a[0], b[0], c[0]))); i <= min(COLUMNS - 1, max(a[0], b[0], c[0])); i++) {
-      const s = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / det, t = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / det;
-      if (s < -1e-6 || t < -1e-6 || s + t > 1 + 1e-6) continue;
-      const at = j * COLUMNS + i, r = a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]);
+    raster(...place, ROWS, COLUMNS, (i, j, r) => {
+      const at = j * COLUMNS + i;
       if (!(front[at] >= r)) front[at] = r;
-    }
+    });
   }
   return front;
 }

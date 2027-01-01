@@ -4,6 +4,8 @@
 // into it. That shape lives in the pattern, so it follows the shell in every
 // pose for the price of adding it.
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Vector3 } from 'three';
+import { facingOf, unit } from './facing.mjs';
+import { strongest } from './strongest.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, atan2, ceil, cos, floor, hypot, max, min, round, sin } = Math;
@@ -376,19 +378,7 @@ function leaveOut({ geometry }, faces, on) {
 }
 
 export function faceNormals(points, faces, count) {
-  const out = new Float32Array(3 * count);
-  for (let k = 0; k < faces.length; k += 3) {
-    const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];
-    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2];
-    const vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const i of [a, b, c]) { out[i] += x; out[i + 1] += y; out[i + 2] += z; }
-  }
-  for (let i = 0; i < out.length; i += 3) {
-    const l = hypot(out[i], out[i + 1], out[i + 2]) || 1;
-    out[i] /= l; out[i + 1] /= l; out[i + 2] /= l;
-  }
-  return out;
+  return unit(facingOf(points, faces, new Float32Array(3 * count)));
 }
 
 // Whether a stitch is in a list of ranges, first and last in turn.
@@ -532,8 +522,7 @@ export function pocketCloth(figure, pocket, cut) {
       for (let c = 0; c < 2; c++) coords[2 * v + c] += w[k] * of(id, 'uv', c);
     });
     if (lined && lining) lining.clone().multiplyScalar(tone).toArray(colors, 3 * v);
-    const top = blendOf(part.hits[i]).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((t, [, share]) => t + share, 0);
-    top.forEach(([bone, share], j) => { joints[4 * v + j] = bone; weights[4 * v + j] = share / sum; });
+    strongest(blendOf(part.hits[i])).forEach(([bone, share], j) => { joints[4 * v + j] = bone; weights[4 * v + j] = share; });
   });
   const piece = new BufferGeometry();
   piece.setAttribute('position', new BufferAttribute(points, 3));

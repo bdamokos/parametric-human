@@ -18,7 +18,7 @@
 //                     distance   kilometres run this week (42.6)
 //                     pace       seconds per kilometre, or 'M:SS' (292)
 import {
-  BufferGeometry, CatmullRomCurve3, Color, DataTexture, Float32BufferAttribute, LinearFilter,
+  CatmullRomCurve3, Color, DataTexture, LinearFilter,
   LinearMipmapLinearFilter, Matrix4, SRGBColorSpace, Vector3,
 } from 'three';
 import { between, clock, part, point, section, shaped, tau } from './kit.mjs';

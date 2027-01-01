@@ -2,10 +2,12 @@
 // takes the joints of that spot, so it moves with the skin by itself.
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { facing, facingOf, unit } from '../shared/facing.mjs';
 import { generator } from '../shared/random.mjs';
+import { strongest } from '../shared/strongest.mjs';
 import { bodyChart } from './chart.mjs';
 
-const { abs, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+const { floor, hypot, max, min, PI, sin, sqrt } = Math;
 /** Repeatable numbers from 0 to 1. */
 export { generator as random };
 
@@ -20,22 +22,8 @@ export function noise(next, size) {
 
 /** The skin at rest: points and normals of every vertex, with the shape of the figure in them. */
 export function restingSkin(mesh) {
-  const { geometry } = mesh, points = fittedPositions(mesh), normals = new Float32Array(points.length), index = (geometry.userData.fullIndex ?? geometry.index).array;
-  for (let k = 0; k < index.length; k += 3) {
-    const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2];
-    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2], vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const i of [a, b, c]) {
-      normals[i] += x;
-      normals[i + 1] += y;
-      normals[i + 2] += z;
-    }
-  }
-  for (let i = 0; i < normals.length; i += 3) {
-    const size = hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
-    for (let j = 0; j < 3; j++) normals[i + j] /= size;
-  }
-  return { points, normals };
+  const { geometry } = mesh, points = fittedPositions(mesh);
+  return { points, normals: unit(facingOf(points, (geometry.userData.fullIndex ?? geometry.index).array, new Float32Array(points.length))) };
 }
 
 // How close cloth lies over each vertex, from 0 to 1. Hair lies flat under it.
@@ -105,8 +93,7 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
   for (let f = 0; f < areas.length; f++) {
     const [a, b, c] = [3 * index[3 * f], 3 * index[3 * f + 1], 3 * index[3 * f + 2]];
     if (!bearing[a / 3] && !bearing[b / 3] && !bearing[c / 3]) continue;
-    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2], vx = points[c] - points[a], vy = points[c + 1] - points[a + 1], vz = points[c + 2] - points[a + 2];
-    areas[f] = 5e3 * hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    areas[f] = 5e3 * hypot(...facing(points, a, b, c));
     kinds.forEach((_, k) => { expected[k] += areas[f] * (densities[k][a / 3] + densities[k][b / 3] + densities[k][c / 3]) / 3; });
   }
   // Chance adds a few hairs to the number expected, and `most` holds.
@@ -152,13 +139,13 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
         side.crossVectors(n, flow);
         const stray = .34 * swirl(p) + .26 * eddy(p) + .55 * (next() + next() + next() - 1.5) * (hair.stray ?? 1);
         flow.multiplyScalar(Math.cos(stray)).addScaledVector(side, sin(stray));
-        const four = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = four.reduce((all, [, weight]) => all + weight, 0);
+        const four = strongest(mix);
         while (four.length < 4) four.push([0, 0]);
         const lift = (hair.lift ?? .3) * (.55 + .9 * next()), length = .001 * hair.length;
         rows.push({
           root: p.toArray(), normal: n.toArray(), flow: flow.toArray(), lift: min(1, lift * (1 - .92 * cloth)), bend: .7 * (next() + next() - 1) * min(1, 200 * length), length: length * (1 - .35 * cloth), width: .001 * hair.width * wider,
           tone: (hair.tone ?? 1) * (.78 + .44 * next()), white: hair.white ?? 0, curl: hair.curl ?? 0, phase: next(), taper: hair.taper ?? 1,
-          key: first ? next() : 1 + 3 * next(), joints: four.map(([bone]) => bone), weights: four.map(([, weight]) => weight / sum), corners: t, share,
+          key: first ? next() : 1 + 3 * next(), joints: four.map(([bone]) => bone), weights: four.map(([, weight]) => weight), corners: t, share,
         });
       }
     }

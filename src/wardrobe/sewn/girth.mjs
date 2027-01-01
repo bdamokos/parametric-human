@@ -1,8 +1,9 @@
 // How far cloth or skin lies from a line through an arm, by the way along it and
 // the turn round it.
 import { MathUtils, Vector3 } from 'three';
+import { amid } from '../../shared/raster.mjs';
 
-const { clamp, lerp } = MathUtils;
+const { clamp } = MathUtils;
 const step = .01, turns = 16;
 
 // The line runs through `elbow` along `axis`, `from` metres to `to`. A place `v`,
@@ -35,6 +36,6 @@ export function girth(points, ids, { elbow, rows, row, place }, mean = false) {
   });
   return (t, turn) => {
     const f = clamp(row(t), 0, rows - 1), a = Math.floor(f), b = Math.floor(turn);
-    return lerp(lerp(at(a, b), at(a, b + 1), turn - b), lerp(at(a + 1, b), at(a + 1, b + 1), turn - b), f - a);
+    return amid((turn, row) => at(row, turn), b, a, turn - b, f - a);
   };
 }

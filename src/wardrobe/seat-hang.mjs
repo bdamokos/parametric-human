@@ -13,6 +13,7 @@ import { before } from '../body-fat/steps.mjs';
 import { standing } from '../body-fat/thighs.mjs';
 import { clings } from './maternity.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
+import { raster } from '../shared/raster.mjs';
 
 const { abs, max, min } = Math, { lerp, smoothstep } = MathUtils;
 const COLUMNS = 61, ROWS = 79, WIDE = .27, HIGH = .13, LOW = -.39;
@@ -38,19 +39,13 @@ function hull(line) {
 function fallOf(figure, geometry, inset, way) {
   const { position } = geometry.attributes, index = geometry.index.array, hip = worldPoint(figure.bones.thigh_l), size = figure.nativeHeight / 1.68;
   const du = 2 * WIDE / (COLUMNS - 1), dv = (HIGH - LOW) / (ROWS - 1), count = position.count;
-  const u = i => (position.getX(i) / size + WIDE) / du, v = i => ((position.getY(i) - hip.y) / size - LOW) / dv, back = i => way * position.getZ(i);
+  const corner = i => [(position.getX(i) / size + WIDE) / du, ((position.getY(i) - hip.y) / size - LOW) / dv, way * position.getZ(i)];
   // The cloth from behind: how far back it lies at each place of a grid.
   const seen = new Float64Array(COLUMNS * ROWS).fill(NaN);
-  for (let f = 0; f < index.length; f += 3) {
-    const [a, b, c] = [index[f], index[f + 1], index[f + 2]], [ua, ub, uc, va, vb, vc] = [u(a), u(b), u(c), v(a), v(b), v(c)], det = (ub - ua) * (vc - va) - (uc - ua) * (vb - va);
-    if (abs(det) < 1e-9) continue;
-    for (let j = max(0, Math.ceil(min(va, vb, vc))); j <= min(ROWS - 1, max(va, vb, vc)); j++) for (let i = max(0, Math.ceil(min(ua, ub, uc))); i <= min(COLUMNS - 1, max(ua, ub, uc)); i++) {
-      const s = ((i - ua) * (vc - va) - (uc - ua) * (j - va)) / det, t = ((ub - ua) * (j - va) - (i - ua) * (vb - va)) / det, at = j * COLUMNS + i;
-      if (s < -1e-6 || t < -1e-6 || s + t > 1 + 1e-6) continue;
-      const d = back(a) + s * (back(b) - back(a)) + t * (back(c) - back(a));
-      if (!(seen[at] >= d)) seen[at] = d;
-    }
-  }
+  for (let f = 0; f < index.length; f += 3) raster(corner(index[f]), corner(index[f + 1]), corner(index[f + 2]), ROWS, COLUMNS, (i, j, d) => {
+    const at = j * COLUMNS + i;
+    if (!(seen[at] >= d)) seen[at] = d;
+  });
   // Below a hem the inside of the other half shows. That is not this cloth.
   const lowest = seen.findIndex(d => !Number.isNaN(d)) / COLUMNS | 0;
   for (let at = COLUMNS * max(Math.round((-.135 - LOW) / dv), lowest + Math.round(.05 / dv)); at--;) if (!(seen[at] >= seen[at + COLUMNS] - .045 * size)) seen[at] = NaN;
@@ -121,9 +116,9 @@ function fallOf(figure, geometry, inset, way) {
   };
   const ids = [], moves = [], bent = [], sides = [], ease = way < 0 ? () => 0 : lapEase(figure.root), amount = way < 0 ? 1 : 1 - clings(figure);
   for (let i = 0; i < count; i++) {
-    const a = u(i), b = v(i);
+    const [a, b, back] = corner(i);
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
-    const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
+    const by = read(fill, a, b), deep = read(seen, a, b) - back, spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
     if (!(by > 1e-4 || spare > 1e-4)) continue;
     const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .010, .045), short ? 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05) : 0), share = amount * max(0, by || 0) * near;
     // It starts below the band and its seam, which stay as they are.

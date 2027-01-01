@@ -2,6 +2,7 @@
 // one lock falls over it, and the joints that carry it there.
 import { MathUtils } from 'three';
 import { contract } from '../contract.mjs';
+import { facingOf } from '../shared/facing.mjs';
 import { restingPositions } from '../shared/hanging-arms.mjs';
 import { CARRIED, WRAP, liesUnderHair, wornAs } from '../shared/worn.mjs';
 import { carriers, v } from './kit.mjs';
@@ -27,7 +28,7 @@ export function* measure(figure, fit, over) {
     yield;
     const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
     const index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index)?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
-    const at = new Float64Array(points.length), normals = new Float64Array(points.length);
+    const at = new Float64Array(points.length);
     for (let i = 0; i < points.length; i += 3) {
       at[i] = (points[i] - origin.x) * 1000;
       at[i + 1] = (points[i + 1] - origin.y) * 1000;
@@ -35,17 +36,7 @@ export function* measure(figure, fit, over) {
     }
     yield;
     const outside = i => at[i + 1] > top - 90 || at[i + 1] < top - 820 || abs(at[i]) > 260;
-    for (let k = 0; k < index.length; k += 3) {
-      const i = 3 * index[k], j = 3 * index[k + 1], l = 3 * index[k + 2];
-      if (outside(i) && outside(j) && outside(l)) continue;
-      const ux = at[j] - at[i], uy = at[j + 1] - at[i + 1], uz = at[j + 2] - at[i + 2], wx = at[l] - at[i], wy = at[l + 1] - at[i + 1], wz = at[l + 2] - at[i + 2];
-      const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
-      for (const o of [i, j, l]) {
-        normals[o] += x;
-        normals[o + 1] += y;
-        normals[o + 2] += z;
-      }
-    }
+    const normals = facingOf(at, index, new Float64Array(points.length), (...corners) => corners.every(outside));
     const add = (x, y, z, nx, ny, nz) => {
       const id = key(x, y, z), long = sqrt(nx * nx + ny * ny + nz * nz) || 1, list = cells.get(id);
       if (list) list.push(x, y, z, nx / long, ny / long, nz / long);

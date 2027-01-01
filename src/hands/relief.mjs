@@ -13,7 +13,7 @@ import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 import { outline } from './nails.mjs';
 import { edit, reshade } from '../shared/shader-edit.mjs';
 
-const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
+const { max, min, abs, exp, sin, hypot, floor, sqrt } = Math;
 const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);

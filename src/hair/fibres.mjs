@@ -11,7 +11,7 @@ import {
 import { generator } from '../strands.mjs';
 import { rows } from '../shared/pose-grid.mjs';
 
-const { sin, cos, abs, min, max, floor, ceil, sqrt, PI } = Math, { clamp, lerp, smoothstep } = MathUtils;
+const { sin, cos, min, max, floor, ceil, sqrt, PI } = Math, { clamp, lerp, smoothstep } = MathUtils;
 const tau = PI * 2;
 
 // Hairs per lane, from the body of a lock to a few loose hairs, and the

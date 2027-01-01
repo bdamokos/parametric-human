@@ -11,6 +11,7 @@ import { directions, foldPull, openingAt } from './creases.mjs';
 import { chartAt, onHead } from './chart.mjs';
 import { contract } from '../contract.mjs';
 import { glance } from '../geometry.mjs';
+import { unit } from '../shared/facing.mjs';
 
 export const COLUMNS = 32; // vertices per row of the table
 export const TARGETS = contract.targets.expression.length;
@@ -75,10 +76,7 @@ export function* strainTable(mesh, names, adult = true) {
     }
     for (const i of [a, b, c]) area[place[i]] += l * fy;
   }
-  for (let i = 0; i < open.length; i += 3) {
-    const l = Math.hypot(open[i], open[i + 1], open[i + 2]) || 1;
-    for (let j = 0; j < 3; j++) open[i + j] /= l;
-  }
+  unit(open);
 
   yield;
   const rows = new Int32Array(count).fill(-1), used = [], spots = [];
