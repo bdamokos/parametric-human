@@ -69,5 +69,5 @@ export function* braid({ figure, body, fit, spec, level, simple, own, main, trim
   const mesh = bindGarment(figure, geometry, satin, { lod: level });
   const bend = bendFit(mesh, fit, spec, rim, stitches, hem);
   motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest: bend.rest, cuffs: bend.cuffs, boots: fit.boots, contact: fit.contact });
-  return bend;
+  return { ...bend, * afterPose() { const raised = yield* bend.afterPose(); bend.light(); return raised; } };
 }

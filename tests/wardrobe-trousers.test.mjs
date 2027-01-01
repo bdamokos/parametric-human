@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Ray, Vector3 } from 'three';
+import { Matrix4, Ray, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
@@ -79,6 +79,42 @@ test('trousers keep their outline round the hips when the thighs turn out or in'
         const out = Math.round(1000 * (reach - plain[name][row]));
         assert.ok(out < 12, `${id}, thighs turned by ${twist} degrees: ${out} mm further out at the ${name}, ${2 * row - 6} cm below the hip joint`);
       });
+    } finally { figure.dispose(); }
+  }
+});
+
+// Shaded in the cut, cloth turned back at the thighs went dark in front between the legs, in some pictures
+// of somebody who gets up from a squat with the feet apart and not in others.
+test('trousers are shaded as they lie when raised thighs turn out', () => {
+  const both = (joint, value) => ({ [joint + '_l']: value, [joint + '_r']: value }), move = new Matrix4(), blend = new Matrix4(), a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const id of ['jeans', 'dinner_trousers']) {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id] });
+    try {
+      const mesh = figure.lod[0].find(({ material }) => material.name === 'Garment_bottom'), { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, { bones, boneInverses } = mesh.skeleton;
+      for (const raise of [45, 60, 75]) {
+        figure.setPose({ joints: { ...both('hip', { raise, abduct: 35, twist: 45 }), ...both('knee', { flex: raise + 20 }) } });
+        figure.root.updateMatrixWorld(true);
+        const at = Array.from({ length: position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld)), lies = at.map(() => new Vector3());
+        for (let i = 0; i < index.count; i += 3) {
+          const corners = [0, 1, 2].map(k => index.getX(i + k)), [p, q, r] = corners.map(k => at[k]);
+          b.subVectors(q, p).cross(c.subVectors(r, p));
+          for (const k of corners) lies[k].add(b);
+        }
+        const hips = figure.bones.thigh_l.getWorldPosition(new Vector3()).lerp(figure.bones.thigh_r.getWorldPosition(c), .5);
+        let seen = 0, wrong = 0;
+        for (let i = 0; i < position.count; i++) {
+          a.copy(at[i]).sub(hips);
+          if (Math.abs(a.x) > .1 || a.y > 0 || a.y < -.18 || a.z < .05) continue;
+          blend.elements.fill(0);
+          for (let k = 0; k < 4; k++) {
+            const bone = skinIndex.getComponent(i, k), weight = skinWeight.getComponent(i, k);
+            move.multiplyMatrices(bones[bone].matrixWorld, boneInverses[bone]).elements.forEach((value, n) => { blend.elements[n] += weight * value; });
+          }
+          seen++;
+          if (a.fromBufferAttribute(normal, i).transformDirection(blend).angleTo(lies[i]) > Math.PI / 3) wrong++;
+        }
+        assert.ok(seen > 500 && wrong < .01 * seen, `${id}, thighs raised by ${raise} degrees: ${wrong} of ${seen} stitches between the legs are shaded as if they faced another way`);
+      }
     } finally { figure.dispose(); }
   }
 });

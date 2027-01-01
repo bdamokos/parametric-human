@@ -45,6 +45,11 @@ export function poser(mesh, ids) {
       p.set(s[0] * x + s[3] * y + s[6] * z + s[9], s[1] * x + s[4] * y + s[7] * z + s[10], s[2] * x + s[5] * y + s[8] * z + s[11]);
       return p;
     },
+    // The direction in the cut that the vertex read last shows as `p` in the pose.
+    back(p) {
+      const [a, b, c, d, e, f, g, h, l] = s, { x, y, z } = p, A = e * l - f * h, B = f * g - d * l, C = d * h - e * g;
+      return p.set(A * x + B * y + C * z, (h * c - b * l) * x + (a * l - g * c) * y + (g * b - a * h) * z, (b * f - e * c) * x + (d * c - a * f) * y + (a * e - d * b) * z).multiplyScalar(Math.sign(a * A + b * B + c * C)).normalize();
+    },
     // Move the vertex read last by a posed offset.
     write(i, x, y, z, limit) {
       const [a, b, c, d, e, f, g, h, l] = s;
@@ -254,7 +259,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), framesOf = thighFrames(mesh.skeleton, legs), p = new Vector3(), start = new Vector3(), moved = new Vector3(), place = new Vector3(), ahead = new Vector3(), above = new Vector3();
   const seat = seatedExtras.seatOf?.(mesh, legs, poser), drawn = [];
   const turnBack = turnedLegs(mesh, fit, stitches, ids => poser(mesh, ids));
-  let active = false, settled = false, raised = 0;
+  let active = false, settled = false, raised = 0, turned;
   function update() {
     if (!active) return;
     position.array.set(rest);
@@ -308,13 +313,13 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     }
     const bends = bendsOf(), turns = turnBack(bends.toPelvis), taut = tighten(bends.flex), lifted = loose?.apply();
     if (taut || lifted || turns) active = position.needsUpdate = true;
-    if (turns) normal.needsUpdate = true;
     const folds = bendAll(bends);
     yield;
     if (folds) shadeAll();
     else if (taut || lifted) shadeLegs();
     else shadeCuffs?.();
     if (settled) seat.shade();
+    turned = turns && bends.toPelvis;
     return raised;
   }
   // For a look at what lies on the seat, without the breaks at the feet and the
@@ -466,5 +471,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
       skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
     }
   }
-  return { update, afterPose, sit, rest, cuffs };
+  // Last of all, when nothing moves the cloth any more.
+  const light = () => { if (turned) turnBack.shade(turned); };
+  return { update, afterPose, sit, light, rest, cuffs };
 }

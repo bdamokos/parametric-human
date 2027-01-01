@@ -83,6 +83,7 @@ export function followKnees(mesh, under, long = false) {
       // What the fit below tells about the pose goes on to whoever asked.
       const raised = yield* made(under?.afterPose());
       lift();
+      under?.light?.();
       return raised;
     },
   };

@@ -1,8 +1,8 @@
 // Shade again only the vertices whose faces moved. These panels always have
 // tightly packed xyz attributes, and the others keep their standing normals.
-// `from` holds the points if they are not those of the geometry itself.
-export function shader({ attributes: { position, normal }, index }, ids, from = position.array) {
-  const p = from, n = normal.array, corners = index.array;
+// `from` holds the points if they are not those of the geometry itself, `to` takes the shading elsewhere.
+export function shader({ attributes: { position, normal }, index }, ids, from = position.array, to = normal.array) {
+  const p = from, n = to, corners = index.array;
   const moving = new Uint8Array(position.count), touched = new Uint8Array(position.count), faces = [], shaded = [];
   for (const i of ids) moving[i] = 1;
   for (let i = 0; i < corners.length; i += 3) {
@@ -31,5 +31,6 @@ export function shader({ attributes: { position, normal }, index }, ids, from = 
       n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;
     }
     normal.needsUpdate = true;
-  }, { shaded: own, touched });
+    return n;
+  }, { shaded: own, touched, corners: new Set(Array.from(list, k => k / 3)) });
 }
