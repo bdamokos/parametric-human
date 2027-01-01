@@ -153,6 +153,9 @@ const parts = {
   '#include <morphtarget_vertex>': '#ifdef USE_MORPHTARGETS\n  transformed += morphMove;\n#endif\n',
 };
 
+const swapped = (shader, base) => '' + Object.entries({ '#include <morphtarget_pars_vertex>': head(base), ...parts })
+  .reduce((made, [chunk, text]) => made.replace(chunk, () => text), edit('the shapes of a body', shader));
+
 const readers = new WeakMap();
 // The mesh a material belongs to, or null if several have it. Its values are sent
 // once for all of them, so those leave the targets to three.js.
@@ -170,11 +173,10 @@ function claim(material, mesh) {
 export function readMorphs(material, mesh) {
   const from = readers.get(mesh), known = owners.has(material);
   if (!from || !claim(material, mesh) || known) return material;
-  const swaps = Object.entries({ '#include <morphtarget_pars_vertex>': head(from.base), ...parts });
   reshade(material, () => owners.get(material) ? ':morphs' + from.base : '', shader => {
     if (!owners.get(material)) return;
     try {
-      const text = '' + swaps.reduce((made, [chunk, text]) => made.replace(chunk, () => text), edit('the shapes of a body', shader.vertexShader));
+      const text = swapped(shader.vertexShader, from.base);
       Object.assign(shader.uniforms, from.uniforms);
       shader.vertexShader = text;
     } catch ({ message }) {
@@ -242,14 +244,27 @@ function spare(renderer, scene, camera, geometry, material, object, group) {
   if (compiled()?.morphTable) drawn = geometry;
 }
 
+// How many targets of a mesh go into the table that figures share, or 0 if it can't have one.
+function tabled(mesh) {
+  const { morphAttributes: { position, normal }, morphTargetsRelative } = mesh.geometry, base = baseTargets(mesh);
+  return base <= 64 && morphTargetsRelative && [position, normal ?? []].flat().every(plain) ? base : 0;
+}
+
+/** Let a stand-in for a material of `mesh` ask for the shader that the material has once `shareMorphs` has run. */
+export function likeShared(stand, mesh) {
+  const base = readers.has(mesh) ? 0 : tabled(mesh);
+  if (base) reshade(stand, ':morphs' + base, shader => { shader.vertexShader = swapped(shader.vertexShader, base); });
+  return stand;
+}
+
 /**
  * Draw the targets of a body from tables that figures share. Call it when nothing
  * else changes the material any more. `own` takes the function that frees what
  * belongs to this figure.
  */
 export function shareMorphs(mesh, own) {
-  const { morphAttributes: { position, normal }, morphTargetsRelative } = mesh.geometry, base = baseTargets(mesh);
-  if (!base || base > 64 || !morphTargetsRelative || ![position, normal ?? []].flat().every(plain)) return;
+  const base = tabled(mesh);
+  if (!base) return;
   const from = reader(mesh, base), shades = { customDepthMaterial: new MeshDepthMaterial(), customDistanceMaterial: new MeshDistanceMaterial() };
   readers.set(mesh, from);
   for (const material of [mesh.material, ...Object.values(shades)]) readMorphs(material, mesh);

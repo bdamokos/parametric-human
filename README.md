@@ -49,7 +49,17 @@ human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne:
 await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 ```
 
-**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
+**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. With the plugin [`shadersAhead`](docs/three.md#the-first-picture) the first picture comes seconds earlier:
+
+```js
+import { shadersAhead } from 'parametric-human/shaders-ahead';
+
+// After the lights are in the scene.
+const human = assembleHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
+scene.add(human.root);
+```
+
+While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
 
 **In another project:** run `npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js, [release 187 or 188](docs/three.md). Copy the `.glb` bases from `build/` to where your project reads or serves them.
 

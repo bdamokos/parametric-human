@@ -27,12 +27,14 @@
   "three": "../node_modules/three/build/three.module.js",
   "three/addons/": "../node_modules/three/examples/jsm/",
   "parametric-human": "../src/index.mjs",
+  "parametric-human/shaders-ahead": "../src/shaders-ahead.mjs",
   "parametric-human/solvers": "../src/solvers/index.mjs"
 } }</script>
 <script type="module">
 import { AgXToneMapping, Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assembleHuman, createStudioLights } from 'parametric-human';
+import { shadersAhead } from 'parametric-human/shaders-ahead';
 import {
   claimSpeech, createChannelMixer, createEmotionTimeline, createIdleLife, hearSpeech, planSpeech, sampleEmphasis, SPEAKING, spell,
 } from 'parametric-human/solvers';
@@ -53,7 +55,7 @@ document.body.prepend(renderer.domElement);
 
 // Build the base meshes first: npm run build:bases. `?base=` picks another file.
 const file = new URLSearchParams(location.search).get('base') ?? '../build/female_base.glb';
-const human = assembleHuman(await new GLTFLoader().loadAsync(file), { hair: 'bob' });
+const human = assembleHuman(await new GLTFLoader().loadAsync(file), { hair: 'bob' }, { plugins: [shadersAhead({ renderer, scene, camera })] });
 scene.add(human.root);
 human.setPose({});
 const eyes = human.bones.eye_l.getWorldPosition(new Vector3()).lerp(human.bones.eye_r.getWorldPosition(new Vector3()), .5);

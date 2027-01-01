@@ -145,6 +145,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/workwear` | `workwear`, `registerWorkwear`, `fitWorkwear`. Opt-in clothes and accessories. See [Workwear](docs/workwear.md) |
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
 | `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
+| `parametric-human/shaders-ahead` | `shadersAhead`, a plugin that [has the shaders ready for the first picture](docs/three.md#the-first-picture) |
 | `parametric-human/sunburn` | `sunburn`, a plugin for [sunburn, tan and peeling](docs/sunburn.md), `readSunburn`, `sunClothing`, `skinAfterSun`, `erythemaDose`, `phototypeOf` |
 | `parametric-human/makeup` | `makeup`, a plugin for [makeup and lip care](docs/makeup.md) on adults, `readMakeup`, `makeupProducts`, `finishes` |
 | `parametric-human/mouth/dentition` | `dentition`. See [Teeth of one's own](docs/mouth.md#teeth-of-ones-own) |

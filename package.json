@@ -55,6 +55,7 @@
     "./solvers/chain": "./src/solvers/chain.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./sunburn": "./src/sunburn/index.mjs",
+    "./shaders-ahead": "./src/shaders-ahead.mjs",
     "./node": "./src/node/index.mjs",
     "./export": "./src/export.mjs",
     "./export/formats": "./src/export/index.mjs",

@@ -6,6 +6,22 @@ Figures work with releases 187 and 188 of Three.js, on its `WebGLRenderer`, and 
 npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"
 ```
 
+## The first picture
+
+A dressed adult has about 35 shaders. Three.js asks the graphics driver for each one when it first draws with it, and the page stands still until it is compiled. `shadersAhead` asks for them while the figure is being put together, and the driver compiles them in the meantime:
+
+```js
+import { shadersAhead } from 'parametric-human/shaders-ahead';
+
+const human = assembleHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
+```
+
+In Chrome on an Intel Arc of a Core Ultra 9 185H, an adult in shirt, blazer and jeans was on the page after 27 s instead of 32 s, and looked the same. It costs the memory of about seven shaders that no picture uses, until the figure is disposed.
+
+- Set the scene up first: lights, fog, `environment`, shadows and tone mapping are part of every shader.
+- If you draw into a render target, as for post-processing, pass it as `target`.
+- It works with `prepareHuman` too, for adults. List it once for every figure. A second one in the same clothes finds its shaders there.
+
 ## With another release
 
 Skin, eyes, hair, clothes and crowds change lines in the shaders of Three.js. If a release words such a line differently, the first picture stops with an error that names the part, the line and the release:

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The plugin [`shadersAhead`](docs/three.md#the-first-picture) has the graphics driver compile the shaders of an adult while the figure is put together. The first picture comes about 5 seconds earlier (`parametric-human/shaders-ahead`).
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:
