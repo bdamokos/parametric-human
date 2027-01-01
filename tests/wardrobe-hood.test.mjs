@@ -13,6 +13,8 @@ import { release } from './support/release.mjs';
 
 // A darker stripe alone can pass a colour check. Follow the changing
 // slope across the front of the rib, then sit and check the same wales.
+// Between the thighs the whole band slopes, so each wale counts against the
+// cloth around it.
 test('the hoodie waistband keeps its relief when gathered over a seated lap', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie'], level: 'live' });
   release(figure);
@@ -25,20 +27,22 @@ test('the hoodie waistband keeps its relief when gathered over a seated lap', ()
   const row = front.filter(i => {
     const h = position.getY(i) - low;
     return h > .014 && h < .031;
-  }).sort((a, b) => position.getX(a) - position.getX(b));
+  }).sort((a, b) => position.getX(a) - position.getX(b)), across = row.map(i => position.getX(i));
+  const around = across.map(x => row.filter((_, k) => Math.abs(across[k] - x) < .009));
   function ridges() {
     let up = false, count = 0;
-    for (const i of row) {
-      if (normal.getX(i) < -.06) up = true;
-      if (normal.getX(i) > .06 && up) { count++; up = false; }
+    for (const [k, i] of row.entries()) {
+      const slope = normal.getX(i) - around[k].reduce((sum, j) => sum + normal.getX(j), 0) / around[k].length;
+      if (slope < -.12) up = true;
+      if (slope > .12 && up) { count++; up = false; }
     }
     return count;
   }
-  assert.ok(ridges() >= 7, 'smooth band at rest');
+  assert.ok(ridges() >= 12, 'smooth band at rest');
   const hip = { raise: 100 }, knee = { flex: 110 };
   figure.setPose({ seat: true, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } });
   assert.ok(position.getY(row[0]) > low + .05, 'band stayed at the standing hip');
-  assert.ok(ridges() >= 7, 'rib flattened over the lap');
+  assert.ok(ridges() >= 12, 'rib flattened over the lap');
 });
 
 // The chest rises towards the centre and the lower fold projects beyond
