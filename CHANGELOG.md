@@ -42,6 +42,7 @@ Speed:
 - Cloth [falls over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) in a worker while the figure is still being posed, so the way down to the seat is ready sooner.
 - [`prepareHabit`](docs/habits.md) plans a habit between the frames of a page, which goes on meanwhile.
 - Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
+- The fingers of a hanging hand curl together instead of fanning out.
 
 ## 0.4.0 (1 January 2027)
 
