@@ -448,6 +448,30 @@ export function createChainSolver(chains, {
     return deepest;
   }
 
+  // Every chain with the two that are styled nearest to it, point by point, and
+  // how far apart they are there.
+  const beside = [], total = gaps => gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
+  if (bed) chains.forEach(({ points }, c) => {
+    const apart = d => points.slice(0, chains[d].points.length).map((p, j) => Math.hypot(...p.map((v, k) => v - chains[d].points[j][k])));
+    const near = offsets.map((_, d) => d).filter(d => d !== c).map(d => [d, apart(d)]).sort(([, a], [, b]) => total(a) - total(b)).slice(0, 2);
+    for (const [d, gaps] of near) gaps.forEach((gap, j) => j && beside.push([3 * (offsets[c] + j), 3 * (offsets[d] + j), gap]));
+  });
+  const lies = (a, over) => free[a / 3] && pos[a + 1] < bed.height(pos[a], pos[a + 2]) + over * solver.scale;
+
+  // Locks that lie side by side hold on to each other. They run on together
+  // from where they land, instead of spreading like the teeth of a comb.
+  function gather(most = 1) {
+    for (const [a, b, gap] of beside) {
+      if (!lies(a, .03) || !lies(b, .03)) continue;
+      const x = pos[b] - pos[a], z = pos[b + 2] - pos[a + 2], d = Math.hypot(x, z);
+      const before = Math.hypot(pos[b - 3] - pos[a - 3], pos[b - 2] - pos[a - 2], pos[b - 1] - pos[a - 1]);
+      const over = d - Math.max(.01 * solver.scale, gap * solver.scale, before);
+      if (!(over > 0)) continue;
+      const pull = Math.min(.15 * over, most * solver.scale) / d;
+      for (const at of [pos, prev]) { at[a] += pull * x; at[a + 2] += pull * z; at[b] -= pull * x; at[b + 2] -= pull * z; }
+    }
+  }
+
   // The points against the ground. Under the body they give way to it. What
   // lies there has no swing left, so a lock drops where it lands and does not
   // slide on into a fan.
@@ -515,7 +539,17 @@ export function createChainSolver(chains, {
     }
     shape();
     lengths();
-    fit();
+    const falling = calm && loose;
+    if (bed && !falling) gather(.0005);
+    fit(4, falling);
+    // Linen holds the hair that lies on it: a breath or a small turn of the head
+    // does not set it crawling. What touches the body still gives way to it.
+    if (bed && !falling) for (let a = 0; a < 3 * n; a += 3) {
+      if (!lies(a, .012) || surface && leeway[a / 3] < .003 * s) continue;
+      const x = pos[a] - start[a], z = pos[a + 2] - start[a + 2], held = Math.min(1, 2 * EARTH_GRAVITY * hh * s / (Math.hypot(x, z) || 1));
+      pos[a] -= held * x; pos[a + 2] -= held * z;
+      prev[a] = pos[a]; prev[a + 2] = pos[a + 2];
+    }
     // Static friction damps the last slip after the body stops. Relax
     // short corrections and dissipate their Verlet velocity together.
     // Motion of a joint or collider releases the contact immediately.
@@ -539,12 +573,13 @@ export function createChainSolver(chains, {
   }
   // Lengths and contacts disturb each other. Alternate until a contact moves
   // a point by less than a fifth of a millimetre.
-  function fit(rounds = 4) {
+  function fit(rounds = 4, falling = false) {
     const slack = 2e-4 * solver.scale;
     lengths();
     collide();
     for (let k = 0; k < rounds; k++) {
       lengths(true);
+      if (bed && falling) gather();
       const push = Math.max(bed ? land() : 0, collide());
       const over = surface ? lay(false) : 0;
       const between = surface && k % 2 ? lay(true) : 0;
