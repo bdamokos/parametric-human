@@ -28,7 +28,14 @@ const letGo = region => returning[region] ?? 2 * CHANNEL_REGIONS[region];
 // The muscles that lift the corners of the mouth and the cheeks leave the lips
 // and the jaw free, so a person can speak through a smile. Cheeks full of air or
 // sucked in belong to the lips that hold them.
-const undertones = /smile|smirk|dimpler|cheek(?!_(?:puff|suck))/;
+const undertones = /smile|laugh|smirk|dimpler|cheek(?!_(?:puff|suck))/;
+// What bares the teeth in anger or pushes the chin up before tears shows in a speaking mouth too,
+// as far as the lips are free: not where they shut or lie on the teeth, and less where they round.
+const strains = /upper_lip_raise|lower_lip_depress|chin_frown/;
+const holding = ['expr_lip_seal', 'expr_lip_press', 'expr_lip_tuck'];
+// Nobody laughs or cries out with a fifth of the face. Strong feelings keep this power of the share, which makes .2 to .5.
+const STRONG = .43;
+const squeezes = ['expr_smile_duchenne', 'expr_laugh'], SQUEEZE = .3; // How far the lids close for what speech takes of these.
 const SMILE = 1.6; // Seconds until a speaker's smile has gone down to its share.
 const slowest = Math.max(...Object.keys(CHANNEL_REGIONS).map(letGo));
 const groups = {
@@ -212,15 +219,23 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     const adds = mode === 'add', above = frame.joints ?? {};
     // Lips that round draw the corners in, against the smile. A felt smile stays,
     // or the lower lids would twitch with every round vowel.
-    const round = .75 * clamp(1.6 * ((frame.morphs?.expr_lip_pucker ?? 0) + (frame.morphs?.expr_lip_funnel ?? 0)), 0, 1);
+    const said = name => frame.morphs?.[name] ?? 0, round = .75 * clamp(1.6 * (said('expr_lip_pucker') + said('expr_lip_funnel')), 0, 1);
+    const free = 1 - clamp(Math.max(...holding.map(said)), 0, 1), broad = ease((Math.max(mood.expr_smile_duchenne ?? 0, mood.smile ?? 0) - .5) / .45);
+    const kept = undertone ** mix(1, STRONG, broad), strained = undertone ** STRONG * free;
     for (const name of targets) {
       const w = weight(name, regionOf(name)), below = morphs[name] ?? 0, value = frame.morphs?.[name] ?? 0;
       // The smile comes from the mood, so sentences in a row do not wear it down.
-      const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (name === 'expr_smile_duchenne' ? 1 : 1 - round) : 0;
+      const part = !undertone ? 0 : undertones.test(name) ? kept : strains.test(name) ? strained : 0;
+      const through = part && part * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (squeezes.includes(name) ? 1 : 1 - round);
       if (!w) continue;
       // Two blinks at once close the lids once.
       morphs[name] = adds ? Math.min(1, below + w * value) : mix(below, value + through, w);
       if (!undertone) mood[name] = adds ? Math.min(1, (mood[name] ?? 0) + w * value) : mix(mood[name] ?? 0, value, w);
+    }
+    // The cheeks of a broad smile and a laugh squeeze the eyes, and words do not open them.
+    if (undertone && broad && !adds && weight('expr_smile_duchenne', 'mouth')) {
+      const lost = squeezes.reduce((sum, name) => sum + Math.max(0, (mood[name] ?? 0) - (morphs[name] ?? 0)), 0);
+      morphs.expr_lid_tighten = Math.min(1, (morphs.expr_lid_tighten ?? 0) + SQUEEZE * broad * lost);
     }
     const spoken = weight('tongue', 'mouth');
     if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);

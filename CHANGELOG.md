@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- People who laugh, smile broadly, are angry or close to tears still [look it while they speak](docs/speech.md): half of the smile and the laugh stays and the eyes stay narrow, the lip stays raised and the chin pushed up. Light smiles are as before.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:
