@@ -894,14 +894,19 @@ export function createChainSolver(chains, {
       advance(1, true);
     }
     prev.set(pos);
-    // In bed, on until it lies as a breathing body keeps it. Otherwise a lock
+    // In bed, on until it lies still as a breathing body keeps it. Otherwise a lock
     // would still creep out from under the neck afterwards.
     if (bed) {
       quiet = 2.4;
-      for (let k = Math.round(.4 * steps); k > 0; k--) {
-        if (k % 8 === 0) nearby(h * 8);
-        leeway.fill(0);
-        advance(1);
+      const before = many(3);
+      for (let k = 0, far = Infinity; k < 2 * steps && far > 1e-4 * solver.scale; k += 8) {
+        before.set(pos);
+        nearby(h * 8);
+        for (let j = 0; j < 8; j++) {
+          leeway.fill(0);
+          advance(1);
+        }
+        far = pos.reduce((most, v, a) => Math.max(most, Math.abs(v - before[a])), 0);
       }
       prev.set(pos);
     }
