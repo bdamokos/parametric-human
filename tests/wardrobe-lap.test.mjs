@@ -287,6 +287,28 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
+  // It was strung from one thigh to the other like a line, so its inside showed from in front.
+  test(file + ' the hem of a knit dips between the thighs of a sitter', () => {
+    for (const [item, cloth] of [['hoodie', 'woven'], ['pique_polo', 'woven'], ['pique_polo', 'plain']]) {
+      const figure = assembleHuman(base, { family, build: 'athletic', wardrobe: [item, 'chinos'], level: { name: 'preview', cloth } }), p = new Vector3();
+      release(figure);
+      figure.setPose(sit());
+      figure.root.updateMatrixWorld(true);
+      const hip = joint(figure, 'thigh_l');
+      // The height of the hem where it reaches furthest forward.
+      const [middle, left, right] = [0, hip.x, -hip.x].map(x => {
+        let far = -Infinity, height;
+        for (const mesh of slot(figure, 0, 'Garment_top')) for (const i of new Set(mesh.geometry.index.array)) {
+          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+          if (Math.abs(p.x - x) < .008 && p.y < hip.y + .2 && p.z > far) [far, height] = [p.z, p.y];
+        }
+        return height;
+      });
+      const dip = .5 * (left + right) - middle;
+      assert.ok(dip > .012, `${item} in ${cloth} cloth dips by ${1000 * dip} mm`);
+    }
+  });
+
   test(file + ' a hem that swings after a pose clears the trousers like one that is looked at anew', () => {
     const figure = wear('athletic', 'hoodie', 'jeans'), motion = createGarmentMotion(figure);
     const lowest = () => slot(figure, 0, 'Garment_top').map(m => m.geometry.attributes.position.array.slice());

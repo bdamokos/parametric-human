@@ -12,6 +12,7 @@ Everyday life:
 Clothes:
 
 - Crossing the legs of a dressed figure without [`enableSeatedFolds`](docs/wardrobe.md) logs a warning, once for each figure, that names the call. Without it clothes do not follow crossed legs.
+- The hem of a T-shirt, polo, hoodie or sweater dips between the thighs of somebody who sits, where it used to hang straight across from one thigh to the other.
 
 Skin, faces and bodies:
 

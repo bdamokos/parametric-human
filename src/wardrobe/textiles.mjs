@@ -158,9 +158,11 @@ export function* textileInSteps(slot, own, simple, weave = 'cotton', ...look) {
 }
 
 export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, vertexColors = true) {
-  const { rough, depth, sheen, specular, anisotropy = 0, sheenRoughness } = fabrics[weave];
+  const { knit, rough, depth, sheen, specular, anisotropy = 0, sheenRoughness } = fabrics[weave];
+  // How much further than a woven cloth it gives over a lap. Jerseys and jumpers are knitted too.
+  const stretch = knit || weave === 'cotton' || weave === 'wool' ? 1.1 : 1;
   const base = { name: 'Garment_' + slot, vertexColors, color, side: DoubleSide };
-  if (simple) return own(Object.assign(new MeshStandardMaterial({ ...base, roughness: rough }), { onBeforeCompile: seenSide, userData: { weave } }));
+  if (simple) return own(Object.assign(new MeshStandardMaterial({ ...base, roughness: rough }), { onBeforeCompile: seenSide, userData: { weave, stretch } }));
   const cloth = swatch(weave), paint = slot === 'feet', relief = tile(own, weave + ' surface', cloth, 'surface', paint);
   const material = own(new MeshPhysicalMaterial({
     ...base, map: tile(own, weave, cloth, 'albedo', paint),
@@ -173,7 +175,7 @@ export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, v
   }));
   material.onBeforeCompile = seenSide;
   if (paint) sole(material, cloth.size);
-  material.userData.textile = weave;
+  Object.assign(material.userData, { textile: weave, stretch });
   takesHardware(material, own);
   return material;
 }
