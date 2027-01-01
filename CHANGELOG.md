@@ -45,6 +45,7 @@ Speed:
 - Cloth [falls over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) in a worker while the figure is still being posed, so the way down to the seat is ready sooner.
 - [`prepareHabit`](docs/habits.md) plans a habit between the frames of a page, which goes on meanwhile.
 - Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
+- The plugin [`shadersAhead`](docs/three.md#the-first-picture) has the graphics driver compile the shaders of an adult while the figure is put together. The first picture is drawn in 1 to 1.5 seconds instead of 6 to 8, and is on the page 1 to 2 seconds sooner (`parametric-human/shaders-ahead`).
 
 ## 0.4.0 (1 January 2027)
 

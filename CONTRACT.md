@@ -145,6 +145,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/workwear` | `workwear`, `registerWorkwear`, `fitWorkwear`. Opt-in clothes and accessories. See [Workwear](docs/workwear.md) |
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
 | `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
+| `parametric-human/shaders-ahead` | `shadersAhead`, a plugin that [has the shaders ready for the first picture](docs/three.md#the-first-picture) |
 | `parametric-human/sunburn` | `sunburn`, a plugin for [sunburn, tan and peeling](docs/sunburn.md), `readSunburn`, `sunClothing`, `skinAfterSun`, `erythemaDose`, `phototypeOf` |
 | `parametric-human/makeup` | `makeup`, a plugin for [makeup and lip care](docs/makeup.md) on adults, `readMakeup`, `makeupProducts`, `finishes` |
 | `parametric-human/mouth/dentition` | `dentition`. See [Teeth of one's own](docs/mouth.md#teeth-of-ones-own) |
@@ -378,7 +379,7 @@ On a page, use `await prepareHuman(base, recipe, options)` by default. It makes 
 
 `assembleHuman` does everything in one go. That is quicker in all, but the page stands still until it is done, so keep it for Node and for pages that show nothing yet. It leaves some pictures of skin, hair and cloth to the first drawing.
 
-Either way the page stands still for a few seconds more at the first drawing, while the browser compiles the shaders of the figure.
+Either way the page stands still for a few seconds more at the first drawing, while the browser compiles the shaders of the figure. The plugin [`shadersAhead`](docs/three.md#the-first-picture) shortens that to about one.
 
 `base` has to be one of an adult. Children, teenagers and babies have [functions of their own](docs/children.md). `createAssembler` gives you one with [only the features and clothes that a page needs](docs/modules.md).
 

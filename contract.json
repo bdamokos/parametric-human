@@ -1603,6 +1603,9 @@
       "createSigner",
       "claimSigning"
     ],
+    "./shaders-ahead": [
+      "shadersAhead"
+    ],
     "./signs/bsl": [
       "default"
     ],
