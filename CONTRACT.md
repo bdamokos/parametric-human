@@ -374,6 +374,12 @@ human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
+On a page, use `await prepareHuman(base, recipe, options)` by default. It makes the same figure in short steps between frames, of about `budget` milliseconds each (10), so the page goes on drawing; a few steps take some tenths of a second. Figures that you prepare together come one after the other, and an `AbortSignal` as `signal` stops one.
+
+`assembleHuman` does everything in one go. That is quicker in all, but the page stands still until it is done, so keep it for Node and for pages that show nothing yet. It leaves some pictures of skin, hair and cloth to the first drawing.
+
+Either way the page stands still for a few seconds more at the first drawing, while the browser compiles the shaders of the figure.
+
 `base` has to be one of an adult. Children, teenagers and babies have [functions of their own](docs/children.md). `createAssembler` gives you one with [only the features and clothes that a page needs](docs/modules.md).
 
 The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figures, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
