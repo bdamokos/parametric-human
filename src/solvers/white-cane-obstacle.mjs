@@ -16,8 +16,8 @@ const vector = p => new Vector3(p.x, p.y, p.z);
 // `frame(time, turns)` gives { point, sw, checking, position, yaw, clock }: where the tip is meant to be
 // and where the hips are. `hand(frame, tip)` gives the grip for a tip, `centre(frame, point)` the middle
 // of the tip above a point of the floor. `ahead(clock)` gives the hips on the further route. With `look`
-// it goes no further than to the first thing in the way.
-export function meetObstacles({ obstacle, duration, marks, floor, radius, width, shoulders, frame, hand, centre, ahead, stops, look }) {
+// it goes no further than to the first thing in the way, and begins at the time `from`.
+export function meetObstacles({ obstacle, duration, marks, floor, radius, width, shoulders, frame, hand, centre, ahead, stops, look, from = 0 }) {
   const touches = [], turns = [], way = [], count = Math.max(1, Math.ceil(duration * rate)), offset = new Float64Array(2 * count + 2);
 
   // The first upright thing on a line, with a level normal that faces who asks.
@@ -84,7 +84,7 @@ export function meetObstacles({ obstacle, duration, marks, floor, radius, width,
 
   let pinned = null, latest = -Infinity, last = null, stop = null;
   const lost = new Vector3(), place = new Vector3(), before = new Vector3();
-  for (let i = 0; i <= count; i++) {
+  for (let i = Math.floor(from / duration * count); i <= count; i++) {
     const time = i / count * duration;
     let now = frame(time, turns);
     if (pinned && time > pinned.until) { lost.copy(pinned.at).sub(now.point).setY(0); pinned = null; }

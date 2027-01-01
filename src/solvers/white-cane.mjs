@@ -74,34 +74,55 @@ export function createCaneWalk(human, options = {}) {
   // a little further or less far, and the steps may be slower. And who meets the thing in the middle of a step
   // makes that one shorter.
   const { targetPos: goal, waypoints, startPos } = options, from = waypoints?.at?.(-1) ?? startPos ?? { x: 0, z: 0 };
-  const x = goal?.x - from.x, z = goal?.z - from.z, leg = Math.hypot(x, z);
-  let best, tries = 0;
-  // The other foot first moves every sweep on by a whole step.
-  for (const pace of [1, .9, .8]) for (const more of [0, .15, -.15, .3, -.3]) for (const swap of [false, true]) {
-    if ((more || swap) && !(leg > 1)) continue;
-    let cut;
-    for (const stride of [1, .75, .5]) {
-      if (stride < 1 && cut === undefined) break;
-      const tried = { ...options, ...more && { targetPos: { ...goal, x: goal.x + more * x / leg, z: goal.z + more * z / leg } }, ...swap && { weightBias: best.swap }, ...pace < 1 && { speed: pace * best.speed },
-        ...stride < 1 && { load: shorter(options.load, cut, stride) } };
-      const found = layWalk(human, tried, true), { room, enough, foot, speed } = found;
-      best ??= { room, tried, speed, swap: foot === 'left' ? 1e-6 : -1e-6 };
-      if (room > best.room) Object.assign(best, { room, tried });
-      // After some tries a tenth less will do.
-      if (!(best.room < (tries++ < 12 ? 1 : .9) * enough)) return layWalk(human, best.tried);
-      cut ??= found.cut;
+  const x = goal?.x - from.x, z = goal?.z - from.z, leg = Math.hypot(x, z), seen = [];
+  let best, speed, other, met, laid = 0;
+  // Gives a walk if the foot that lands has that share of the wanted room, and keeps the one that ends with the most.
+  const lay = (tried, share, step) => {
+    const trial = { share, first: !speed, met, step }, walk = layWalk(human, tried, trial);
+    if (walk && !(trial.room <= best?.room)) {
+      best?.walk.dispose();
+      best = { walk, room: trial.room };
+    } else walk?.dispose();
+    if (walk) laid++;
+    return trial;
+  };
+  for (const pace of [1, .8, .65]) {
+    for (const more of leg > 1 ? [0, .15, -.15, .3, -.3].slice(0, pace < .8 ? 3 : 5) : [0]) {
+      // Where the cane swings past the thing it may meet it with the other foot first: that moves every sweep on by a step.
+      for (const swap of leg > 1 ? [false, true] : [false]) {
+        let cut, step;
+        for (const stride of [1, .75, .5, .35]) {
+          const tried = { ...options, ...more && { targetPos: { ...goal, x: goal.x + more * x / leg, z: goal.z + more * z / leg } }, ...swap && { weightBias: other },
+            ...pace < 1 && { speed: pace * speed }, ...stride < 1 && { load: shorter(options.load, cut, stride) } };
+          const trial = lay(tried, 1, step);
+          if (best && !(laid < 3 && best.room < .9)) return best.walk;
+          speed ??= trial.speed;
+          other ??= trial.foot === 'left' ? 1e-6 : -1e-6;
+          met ??= trial.far;
+          cut ??= trial.cut;
+          step ??= trial.landed;
+          if (cut === undefined || trial.room === -Infinity) break;
+          if (!best) seen.push({ tried, step, room: trial.room });
+        }
+        if (cut !== undefined) break;
+      }
     }
+    // Nearly enough will do before the steps get slower still, and at last whatever comes nearest to it.
+    const [near] = seen.sort((a, b) => b.room - a.room);
+    if (!best && near && (near.room > .96 || pace === .65)) lay(near.tried, -Infinity, near.step);
+    if (best && !(best.room < .88)) return best.walk;
   }
-  return layWalk(human, best.tried);
+  return best?.walk ?? layWalk(human, options);
 }
 
 const shorter = (load, cut, stride) => s => {
   const own = load?.(s);
-  return s < cut ? own : { ...own, stride: stride * (own?.stride ?? 1) };
+  // A short step is a slow one too: otherwise the feet would patter.
+  return s < cut ? own : { ...own, stride: stride * (own?.stride ?? 1), pace: stride ** .7 * (own?.pace ?? 1) };
 };
 
 function layWalk(human, { createProp, side = 'right', length, armSwing = true,
-  technique = 'two-point', cane, tactile, obstacle, stopAtObstacle = true, detect = technique === 'constant-contact' || tactile !== undefined, ...options }, trial = false) {
+  technique = 'two-point', cane, tactile, obstacle, stopAtObstacle = true, detect = technique === 'constant-contact' || tactile !== undefined, ...options }, trial) {
   if (!human?.skeleton || !isAdult(human) || human.disposed)
     throw new TypeError('Expected an assembled adult');
   if (typeof createProp !== 'function') throw new TypeError('Expected createProp: createWhiteCane');
@@ -150,8 +171,10 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
     const { position, yaw } = sampleHips(skeleton, plan, time);
     return nominal(time, position, yaw);
   };
-  const lay = halt => planCaneRoute(plan, usual, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile), side, skeleton, halt);
-  let route = lay();
+  const checks = detect && Boolean(plan.ground || tactile);
+  const lay = (halt, checked = checks) => planCaneRoute(plan, usual, floor, tactile, tipRadius, checked, side, skeleton, halt, route);
+  let route;
+  route = lay(undefined, checks && !trial);
   function surfaceNormal(point, event) {
     const n = contact && !event && plan.ground ? new Vector3(...plan.ground.at(point.x, point.z).normal) : Y;
     return n.y >= .65 ? n : Y;
@@ -214,7 +237,7 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
     let last;
     for (let time = 0; time < plan.duration; time += .1) {
       const { position, yaw } = sampleHips(skeleton, plan, time), low = position.setY(floor(position.x, position.z) + .5 * leg);
-      for (const aside of last ? [-1.2, -.6, 0, .6, 1.2] : []) {
+      for (const aside of last ? [-1.2, -.9, -.6, -.3, 0, .3, .6, .9, 1.2] : []) {
         const over = left(yaw).multiplyScalar(aside * halfShoulders), hit = obstacle(last.clone().add(over), low.clone().add(over));
         if (hit) return true;
       }
@@ -237,25 +260,44 @@ function layWalk(human, { createProp, side = 'right', length, armSwing = true,
       const i = Math.floor(time * often), a = read(i), b = read(i + 1), u = time * often - i;
       return { position: a.position.clone().lerp(b.position, u), yaw: a.yaw + (b.yaw - a.yaw) * u, clock };
     };
-    const meet = look => meetObstacles({ obstacle, duration: route.duration, marks, floor, radius: tipRadius, width, shoulders: halfShoulders, stops: Boolean(stopAtObstacle), look, centre: above,
+    const meet = (look, from = 0) => meetObstacles({ from, obstacle, duration: route.duration, marks, floor, radius: tipRadius, width, shoulders: halfShoulders, stops: Boolean(stopAtObstacle), look, centre: above,
       frame(time, turns) {
         const { clock, position, yaw } = hipsAt(time);
         return { ...route.tip(time, nominal(clock, position, yaw, turns)), position, yaw, clock };
       },
       hand: ({ position, yaw, sw, event }, tip) => gripAt(position, yaw, sw.side, tip, contact || event, event),
       ahead: clock => ({ ...sampleHips(skeleton, plan, clock), done: clock > plan.duration }) });
-    const { stop } = meet(true);
-    const landed = stop && plan.steps.find((step, i) => !(plan.steps[i + 1]?.lift <= stop.clock + .05));
-    const enough = stopAtObstacle === true ? .5 * leg : stopAtObstacle;
-    let room = !stop ? bumps() ? -Infinity : undefined : landed && stop.clock > plan.steps[0].lift ? roomAt(landed.to, stop) : undefined;
-    if (stop && !(trial && room < .9 * enough)) route = lay({ clock: stop.clock, lift: plan.steps[plan.steps.indexOf(landed) + 1]?.lift });
-    known.clear();
-    if (trial) {
-      prop.userData.dispose();
-      // Not everybody comes to a stand with the first foot that lands.
-      if (room >= .9 * enough) room = roomAt(hipsAt(route.duration), stop);
-      return { cut: landed && walkedTo(landed), room, enough, foot: plan.startFoot, speed: plan.speed };
+    const enough = stopAtObstacle === true ? .54 * leg : stopAtObstacle;
+    let stop, landed, room;
+    const look = from => {
+      ({ stop } = meet(true, from));
+      landed = stop ? plan.steps.find((step, i) => !(plan.steps[i + 1]?.lift <= stop.clock + .05)) : undefined;
+      room = !stop ? bumps() ? -Infinity : undefined : landed && stop.clock > plan.steps[0].lift ? roomAt(landed.to, stop) : undefined;
+      // One short step is enough: nobody goes on with them.
+      const i = plan.steps.indexOf(landed);
+      if (stop && trial?.step !== undefined && i !== trial.step) room = -Infinity;
+      // A `trial` learns how much of the wanted room there is, and is laid only where that is its `share`.
+      if (trial) Object.assign(trial, { cut: landed && walkedTo(landed), landed: landed && i, room: room / enough, speed: plan.speed, foot: plan.startFoot, far: stop && (stop.clock - 1.5) * plan.speed });
+      return !trial || room >= trial.share * enough || trial.first && room === undefined;
+    };
+    // A later trial first looks only at the last part before the thing, and without the pauses at kerbs, which take long to plan.
+    const soon = Math.max(0, trial?.met / plan.speed || 0);
+    let fits = look(soon);
+    if (fits && trial && (checks || soon)) {
+      if (checks) route = lay();
+      known.clear();
+      fits = look();
     }
+    if (!fits) {
+      prop.userData.dispose();
+      return;
+    }
+    if (stop) {
+      route = lay({ clock: stop.clock, lift: plan.steps[plan.steps.indexOf(landed) + 1]?.lift });
+      // Not everybody comes to a stand with the first foot that lands.
+      if (trial) trial.room = roomAt(hipsAt(route.duration), stop) / enough;
+    }
+    known.clear();
     met = meet(false);
     met.stop ??= stop;
   }

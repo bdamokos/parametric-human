@@ -90,9 +90,11 @@ test('at a thin post there is as much room as at a wall, unless less is asked fo
   const roomBefore = (x, z, options, width = .08) => {
     const walk = walkIn(t, room(['thing', x, 1, z + .04, width, 2, .08]), options);
     assert.equal(walk.events.at(-1)?.hit.thing, 'thing');
+    // The last step may be short. Without the slower pace the feet then pattered, six steps a second.
+    for (const step of walk.plan.steps) if (step.lift < walk.events.at(-1).walkTime) assert.ok(step.duration > .3, `a step takes ${step.duration} s`);
     return z - walk.sample(walk.duration).pelvis.z;
   };
-  for (const [side, speed, x, z] of [['left', 1.1, .1, 2], ['right', .8, -.1, 2.1], ['left', .8, .1, 2.5], ['right', 1.3, -.2, 3.3]]) {
+  for (const [side, speed, x, z] of [['left', 1.1, .1, 2], ['right', .8, -.1, 2.1], ['left', .8, .1, 2.5], ['right', 1.3, -.2, 3.3], ['right', 1.3, .24, 2.56]]) {
     const wall = roomBefore(0, z, { side, speed }, 3), post = roomBefore(x, z, { side, speed });
     assert.ok(wall > .37 && post > .37 && post < .8, `${side}, ${speed} m/s: ${post} m before the post, ${wall} m before the wall`);
   }
