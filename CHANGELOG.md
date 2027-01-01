@@ -32,6 +32,7 @@ Bodies and faces:
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
 - The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it.
 - The wrist of an adult stays round when the hand bends, on a cup or a handrail.
+- On the back, no foot points like a dancer's.
 
 Clothes:
 

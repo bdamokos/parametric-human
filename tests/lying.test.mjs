@@ -162,6 +162,9 @@ for (const [sex, recipe] of Object.entries(builds)) test(sex + ' lies on the bed
       const outward = [['l', 1], ['r', -1]].map(([s, sign]) => 1000 * sign * body.at('ball_' + s).sub(body.at('foot_' + s)).dot(left));
       const turns = ['l', 'r'].map(s => plan.pose.joints['hip_' + s].twist.toFixed(1));
       assert.ok(Math.min(...outward) > 10, `both feet fall outward: toes ${outward.map(v => v.toFixed(1)).join(' and ')} mm, hips turned ${turns.join(' and ')} degrees, ankles ${(1000 * span).toFixed(0)} mm apart`);
+      // Asleep, nobody points the feet like a dancer.
+      const raised = ['l', 'r'].map(s => 1000 * (body.at('ball_' + s).y - body.at('foot_' + s).y));
+      assert.ok(Math.min(...raised) > 20, `the toes stand ${raised.map(v => v.toFixed(1)).join(' and ')} mm above the ankles`);
     }
     // Trunk and legs may press the mattress in by its softness, a head its pillow by a good third.
     for (const part of carried[way]) {
