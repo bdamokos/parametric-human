@@ -390,7 +390,7 @@ function napeField(field, near = 0) {
     return lerp(high, min(high, down), smoothstep(a, back + .04 - .08 * near, back + corner - .04));
   }, field.outline);
   const outline = line(sideHeld, middleHeld), painted = line(side, middle);
-  const low = { ...field, at: (d, height) => field.at(d, height - 1.5 * near * hollow(d)), outline, inside: insideDistance(outline), painted, graded: insideDistance(painted), roots: Object.assign(angle => min(painted(angle), field.roots(angle)), painted) };
+  const low = { ...field, outline, inside: insideDistance(outline), painted, graded: insideDistance(painted), roots: Object.assign(angle => min(painted(angle), field.roots(angle)), painted) };
   napes.set(key, low);
   return low;
 }
@@ -665,7 +665,7 @@ const cropSides = (d, rim) => lerp(tapered(rim, 11 - 6 * exp(-(((abs(atan2(d.x, 
 const crop = cut({
   field: field => napeField(field, 1),
   beside: off(cropParting), line: z => cropParting(v(0, 0, z)),
-  count: 4500, seed: 131, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.7, 1.04],
+  count: 3800, seed: 131, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
   density: d => 1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12),
   length: (d, rim) => lerp(cropSides(d, rim), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),

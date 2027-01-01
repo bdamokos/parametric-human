@@ -34,7 +34,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `short` | Side-part crop | – | 54,400 | 263,600 | 5,600 | 5,100 | 2,100 |
+| `short` | Side-part crop | – | 49,700 | 245,000 | 5,200 | 5,100 | 2,100 |
 | `buzz` | Buzz cut | – | 28,300 | 131,800 | 6,200 | 5,100 | 2,100 |
 | `shaved` | Shaved head | – | 0 | 0 | 0 | 0 | 0 |
 | `textured_crop` | Textured crop | – | 37,000 | 175,000 | 4,600 | 5,100 | 2,100 |
