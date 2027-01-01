@@ -17,14 +17,14 @@ import { shadersAhead } from 'parametric-human/shaders-ahead';
 const human = assembleHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
 ```
 
-The pictures are the same. In Chrome on an Intel Arc of a Core Ultra 9 185H that was busy with other work, means of three loads:
+The pictures are the same, and the page stands still for less time. With [`prepareHuman`](../CONTRACT.md#assembling-a-human), which works in short steps, drawing the first picture is the longest wait: about 1 second with the plugin and about 8 without. `assembleHuman` takes longer with it, because most of that work moves there, but the figure is still on the page a little earlier. In Chrome on an Intel Arc of a Core Ultra 9 185H that was busy with other work, means of two and three loads with `assembleHuman`:
 
-| Adult | On the page after | Drawing the first picture |
-| --- | --- | --- |
-| Long hair, shirt, blazer, jeans, glasses | 27.1 s instead of 32.4 s | 1.3 s instead of 7.6 s |
-| Bun, hoodie, chinos | 26.3 s instead of 27.4 s | 1.6 s instead of 7.6 s |
+| Adult | Putting together | Drawing the first picture | On the page after |
+| --- | --- | --- | --- |
+| Long hair, shirt, blazer, jeans, glasses | 16.2 s instead of 12.1 s | 1.1 s instead of 7.2 s | 18.1 s instead of 20.0 s |
+| Bun, hoodie, chinos | 15.6 s instead of 10.6 s | 1.3 s instead of 7.5 s | 17.6 s instead of 18.9 s |
 
-The gain varies from load to load: one of the three loads of the second adult was a second slower with the plugin. It costs the memory of three to five shaders that no picture uses, until the figure is disposed.
+Loads differ by several seconds, and one of these five was slower with the plugin. It costs the memory of three to five shaders that no picture uses, until the figure is disposed.
 
 - Set the scene up first: lights, fog, `environment`, shadows and tone mapping are part of every shader.
 - If you draw into a render target, as for post-processing, pass it as `target`.
