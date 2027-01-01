@@ -10,7 +10,7 @@ Bodies and faces:
 - A blink stays shut a little longer and ends softly, after half a second in all. Contentment takes 1.5 s to reach the face in place of 2.1 s.
 - Nostrils lead up into the nose on both sides of a thin septum, and a septum ring goes through it.
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
-- The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it. Heels, toes and knees bend without a notch.
+- The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it.
 
 Clothes:
 
