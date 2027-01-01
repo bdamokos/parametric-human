@@ -191,12 +191,13 @@ export function pushOff({ knee = [-.105, 0], turn = 0, across, reach, belly, ope
 }
 
 // In a skirt the knees stay together, with the arms round them. Raised heels bring
-// them up, and somebody who holds them there leans on.
+// them up, and somebody who holds them there leans on. The weight is over the feet,
+// on raised heels over the balls of the feet.
 export function squat({ heels = 'flat', depth = 1, closed = false, belly = 0 }) {
   const raised = heels === 'raised', room = ROOM.squat, wide = closed ? .1 : .227 + room.wide * belly, turn = closed ? 4 : 20 + room.turn * belly, out = closed ? 3 : 30 + room.out * belly, up = raised ? .085 : 0;
-  const [lean, bend, nod] = !raised ? [8, 48, 14] : closed ? [4, 36, 10] : [-4, 24, 6];
+  const [lean, bend, nod] = raised ? [4, 35, 10] : [8, 48, 14];
   return { name: 'deep_squat',
-    trunk: upright({ y: mix(.6, raised ? closed ? .39 : .36 : .375, depth), z: raised ? -.09 : -.18, lean, bend, nod }, room.lean, belly),
+    trunk: upright({ y: mix(.6, raised ? .395 : .375, depth), z: raised ? closed ? -.065 : -.025 : -.18, lean, bend, nod }, room.lean, belly),
     near: { kind: 'sole', x: wide, z: 0, turn, out, lift: raised ? 34 : 0 }, far: { kind: 'sole', x: -wide, z: 0, turn: -turn, out: -out, lift: raised ? 34 : 0 },
     hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, closed ? { kind: 'at', at: [s * .11, .47 + up, s > 0 ? .54 : .57], fingers: [-s * .9, -.3, .1], palm: [-s * .1, -.1, -1], elbow: [s * .8, .62 + up, .3] } : { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
 }
