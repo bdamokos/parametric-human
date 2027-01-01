@@ -128,15 +128,16 @@ function bodyAxes(r) {
 
 // Stamp out our previous additive layer, leaving an upstream animation free to
 // replace any spine joint. Avoids creeping toward the target on repeated solves.
-function setup(r, goals, spine, spineWeight = 1) {
+function setup(r, goals, spine, spineWeight = 1, { probe, settled } = {}) {
   for (const layer of spine ? r.layers : []) {
     if (layer.last?.equals(layer.b.quaternion)) layer.b.quaternion.copy(layer.initial);
     else layer.initial.copy(layer.b.quaternion);
     layer.last = null;
   }
-  r.pelvis.updateWorldMatrix(true, true);
+  if (!settled) r.pelvis.updateWorldMatrix(true, true);
   const scale = v().setFromMatrixScale(r.chest.matrixWorld).x;
   for (const g of goals) {
+    g.alone = probe;
     const { lower, hand } = g.arm;
     g.girdle = r.girdle;
     g.a = lower.position.length() * scale;
@@ -201,7 +202,8 @@ function setup(r, goals, spine, spineWeight = 1) {
 // Collarbone and blade follow the arm by the rhythm shared with every other
 // solver, and stretch after a target the elbow alone can hardly reach.
 function girdleFor(g, turn, stretch) {
-  g.angles = g.girdle.pose(g.arm.side, turn, { ...g.controls, stretch });
+  g.angles = g.girdle.pose(g.arm.side, turn, { ...g.controls, stretch }, g.alone);
+  if (g.alone) for (const bone of [g.arm.clavicle, g.arm.scapula, g.arm.upper]) bone.updateWorldMatrix(false, false);
   g.shoulder = point(g.arm.upper);
 }
 function collar(g, axes, arm) {
@@ -469,7 +471,7 @@ function place(g, { u, f, h, w, angle, elbowFlex, axial }, body) {
   const bend = turn(cross(f, tangent).normalize(), tangent.length());
   orient(arm.hand, bend.multiply(frame(f, n)).multiply(arm.palmOffset));
   if (g.grasp) poseDigits(arm, g.grasp);
-  arm.hand.updateWorldMatrix(false, true);
+  if (!g.alone) arm.hand.updateWorldMatrix(false, true);
   const wrist = point(arm.hand), elbow = point(arm.lower), world = rotation(arm.hand);
   const positionError = wrist.distanceTo(g.position);
   const orientationError = desired ? world.angleTo(desired) : 0;
@@ -492,7 +494,7 @@ function solve(r, goals, options) {
     if (!validRadius(c.radius) || !c.a?.isVector3 || !c.end?.isVector3 || !Number.isFinite(c.a.distanceToSquared(c.end)))
       throw new TypeError('Expected capsule { a, end, radius }');
   }
-  setup(r, goals, options.spine !== false, options.spineWeight);
+  setup(r, goals, options.spine !== false, options.spineWeight, options);
   const axes = bodyAxes(r);
   const body = obstacles(r, axes, options);
   return goals.map(g => {
@@ -507,6 +509,21 @@ export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender,
 function inRoom(target) {
   if (target.frame || target.over) throw new TypeError('A target on a joint needs planArmMotion or createArmMotion');
   return target;
+}
+
+// With `probe` only the joints from the collarbone to the hand follow in the world, for whoever
+// asks how an arm would lie and puts it back with `putBack`. `settled` says that the matrices
+// of the figure are already those of its joints.
+export function putBack(skeleton, side, turns) {
+  const { clavicle, scapula, upper, lower, hand } = rig(skeleton)[sideKey(side)];
+  [clavicle, scapula, upper, lower, hand].forEach((bone, i) => {
+    bone.quaternion.copy(turns[i]);
+    bone.updateWorldMatrix(false, false);
+  });
+}
+export function turnsOf(skeleton, side) {
+  const { clavicle, scapula, upper, lower, hand } = rig(skeleton)[sideKey(side)];
+  return [clavicle, scapula, upper, lower, hand].map(bone => bone.quaternion.clone());
 }
 
 export function solveHandChain(skeleton, side, target, opts = {}) {

@@ -223,9 +223,10 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
       if (d < least) { p.x *= least / d; p.z = axis + z * least / d; }
     });
     system.particles.forEach((q, n) => { q.n = n; });
-    // Folds between points that are all sewn on stay as they are.
-    const { hinges } = system;
+    // Folds and threads between points that are all sewn on stay as they are.
+    const { hinges, edges } = system;
     hinges.splice(0, Infinity, ...hinges.filter(({ edge: { a, b, c, d } }) => a.w + b.w + c.w + d.w));
+    edges.splice(0, Infinity, ...edges.filter(({ a, b }) => a.w + b.w));
     // The turned edge and the seam of the collar don't roll up.
     const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
     const folds = hinges.map(({ edge }) => bend / (1 + rim * max(firm(edge.a), firm(edge.b))) * 120 ** 2);

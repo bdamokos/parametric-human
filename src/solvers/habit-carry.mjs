@@ -7,7 +7,7 @@ import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mj
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { at, DEG, facing, handIn, turnOf, vec } from './habit-body.mjs';
 import { planningHandshape } from './handshapes.mjs';
-import { solveHandChain } from './hand-ik.mjs';
+import { putBack, solveHandChain, turnsOf } from './hand-ik.mjs';
 import { meeting } from './touch-settle.mjs';
 
 // Where each mesh hangs while it is worn, and all that have left their place.
@@ -90,11 +90,11 @@ export const basis = (across, ahead) => {
 // The arm that brings a hand to a place in the space of a joint, and how far
 // that is from an arm at ease: the wrist near straight, the elbow below the shoulder
 // and not before the chest.
-export function reachFor(human, side, frame, p, q, cost = 0) {
-  const { skeleton, bones } = human, size = human.root.scale.x, joints = armOf(human, side), saved = joints.map(bone => bone.quaternion.clone());
-  const arm = solveHandChain(skeleton, side, { position: bones[frame].localToWorld(p.clone()), quaternion: turnOf(bones[frame]).multiply(q) }, { spine: false });
-  joints.forEach((bone, i) => bone.quaternion.copy(saved[i]));
-  bones['clavicle_' + side].updateMatrixWorld(true);
+// `settled` says that the figure has not moved since the last time this was asked.
+export function reachFor(human, side, frame, p, q, cost = 0, settled = false) {
+  const { skeleton, bones } = human, size = human.root.scale.x, saved = turnsOf(skeleton, side);
+  const arm = solveHandChain(skeleton, side, { position: bones[frame].localToWorld(p.clone()), quaternion: turnOf(bones[frame]).multiply(q) }, { spine: false, probe: true, settled });
+  putBack(skeleton, side, saved);
   const inward = arm.shoulder.clone().sub(arm.elbow).applyQuaternion(facing(human, 'spine_03').invert()).x * (side === 'l' ? 1 : -1) / size;
   const over = (x, limit, unit) => Math.max(0, Math.abs(x) - limit) / unit;
   return { arm, cost: cost + (arm.positionError / size / .004) ** 2 + (arm.orientationError / .02) ** 2 + (arm.wristFlex / .6) ** 2 + over(arm.wristFlex, .95, .15) ** 2 + (arm.wristDeviation / .3) ** 2 + .3 * arm.pronation ** 2 + over(arm.pronation, 1.3, .2) ** 2
@@ -124,10 +124,10 @@ const worse = {};
 export function* takingHold(human, { side, frame, point, pinch, ways, parts }) {
   const { bones } = human, rest = facing(human, frame);
   const own = turnOf(bones[frame]).invert().multiply(rest), tries = [];
-  for (const { across, ahead, cost: base } of ways) {
+  for (const [i, { across, ahead, cost: base }] of ways.entries()) {
     yield;
     const q = own.clone().multiply(basis(across, ahead)).multiply(pinch.frame.clone().invert()), p = point.clone().sub(pinch.middle.clone().applyQuaternion(q));
-    tries.push({ p, q, ahead: ahead.clone().applyQuaternion(own), ...reachFor(human, side, frame, p, q, base) });
+    tries.push({ p, q, ahead: ahead.clone().applyQuaternion(own), ...reachFor(human, side, frame, p, q, base, i > 0) });
   }
   tries.sort((a, b) => a.cost - b.cost);
   poseSkin(pinch.skin, pinch.values);
@@ -157,7 +157,7 @@ export const armOf = ({ skeleton }, side) => skeleton.bones.filter(({ name }) =>
 // holds hangs clear of the clothes. `things` are points as seen from the hand.
 export function* keepingBefore(human, { side, things, digits, parts }) {
   const { skeleton, bones } = human, s = side === 'l' ? 1 : -1, chest = facing(human, 'spine_03'), size = human.root.scale.x, shoulder = at(bones['upperarm_' + side]);
-  const upper = bones['lowerarm_' + side].position.length() * size, fore = bones['hand_' + side].position.length() * size, saved = armOf(human, side).map(bone => bone.quaternion.clone()), into = bones.spine_03.matrixWorld.clone().invert();
+  const upper = bones['lowerarm_' + side].position.length() * size, fore = bones['hand_' + side].position.length() * size, saved = turnsOf(skeleton, side), into = bones.spine_03.matrixWorld.clone().invert();
   const way = (up, out) => vec(s * Math.cos(up * DEG) * Math.sin(out * DEG), Math.sin(up * DEG), Math.cos(up * DEG) * Math.cos(out * DEG)).applyQuaternion(chest);
   const elbow = shoulder.clone().addScaledVector(way(-68, 14), upper);
   let best = null;
@@ -167,9 +167,8 @@ export function* keepingBefore(human, { side, things, digits, parts }) {
     // The palm faces the middle at a roll of 0 and the floor at 90.
     const palm = vec(0, 1, 0).applyQuaternion(chest).cross(along).normalize().multiplyScalar(-s).applyAxisAngle(along, s * roll * DEG);
     const fingers = along.clone().multiplyScalar(Math.cos(flex * DEG)).addScaledVector(palm, Math.sin(flex * DEG));
-    const arm = solveHandChain(skeleton, side, { position, fingerDir: fingers, palmNormal: palm, elbowPole: elbow }, { spine: false });
-    armOf(human, side).forEach((bone, i) => bone.quaternion.copy(saved[i]));
-    bones['clavicle_' + side].updateMatrixWorld(true);
+    const arm = solveHandChain(skeleton, side, { position, fingerDir: fingers, palmNormal: palm, elbowPole: elbow }, { spine: false, probe: true });
+    putBack(skeleton, side, saved);
     // Only a hand that would do goes through the search for clothes in the way.
     let cost = (flex / 25) ** 2 + ((rise - 14) / 14) ** 2 + ((inward - 32) / 20) ** 2 + ((roll - 35) / 45) ** 2 + (arm.positionError / size / .005) ** 2 + (arm.pronation / 1.2) ** 2, near = 0;
     if (best && cost >= best.cost) continue;

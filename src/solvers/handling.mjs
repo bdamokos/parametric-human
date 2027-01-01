@@ -45,11 +45,17 @@ const specOf = (frame, m) => { const { p, q } = parts(m); return { frame, positi
 const WIDE = 70, TURNS = Array.from({ length: 23 }, (_, i) => 10 * i - 110);
 // The turn of a hand about the axis of its pinch that is easiest for the arm.
 // `grip(turn)` is the hand in the space of the thing, `at` the thing in that of `frame`.
-export function easiest(human, { side, frame, at, grip, turns }) {
-  let best = null;
-  for (const turn of turns) {
-    const { p, q } = parts(at.clone().multiply(grip(turn))), { arm, cost } = reachFor(human, side, frame, p, q, (turn / WIDE) ** 2);
-    if (!best || cost < best.cost) best = { turn, cost, arm };
+// Nothing that costs `enough` is of use: then that is the cost, without a turn.
+export function easiest(human, { side, frame, at, grip, turns, enough = Infinity }) {
+  let best = { cost: enough }, settled = false;
+  // The turn itself costs, and the arm only adds to it: the small turns come first and may
+  // leave the wide ones without a chance. Of two that cost the same the first counts.
+  for (const [i, turn] of [...turns.entries()].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))) {
+    const own = (turn / WIDE) ** 2;
+    if (own > best.cost) break;
+    const { p, q } = parts(at.clone().multiply(grip(turn))), { arm, cost } = reachFor(human, side, frame, p, q, own, settled);
+    settled = true;
+    if (cost < best.cost || cost === best.cost && i < best.i) best = { i, turn, cost, arm };
   }
   return best;
 }
@@ -156,7 +162,7 @@ export function* planningHandling({ human, touch, under }, { thing, legs, holds,
       // A look at every third moment is enough for a slow turn.
       if (!(i % 3)) for (const turn of hold.firm !== undefined && t < hold.from + hold.firm ? [0] : TURNS) {
         yield;
-        const { p, q } = parts(handAt(hold, local, t, turn)), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q, (turn / (hold.wide ?? WIDE)) ** 2);
+        const { p, q } = parts(handAt(hold, local, t, turn)), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q, (turn / (hold.wide ?? WIDE)) ** 2, true);
         tried.push({ turn, cost, elbow: bones.spine_03.worldToLocal(arm.elbow.clone()) });
       }
       options[holds.indexOf(hold)] = tried;
@@ -185,7 +191,7 @@ export function* planningHandling({ human, touch, under }, { thing, legs, holds,
     const t = moment(i);
     again(i);
     for (const k of Object.keys(options)) {
-      const hold = holds[k], { p, q } = parts(hold.free ? gripped(hold, t) : samples[i].local.spine_03.clone().multiply(gripped(hold, t))), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q);
+      const hold = holds[k], { p, q } = parts(hold.free ? gripped(hold, t) : samples[i].local.spine_03.clone().multiply(gripped(hold, t))), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q, 0, true);
       hands[k] = { elbow: bones.spine_03.worldToLocal(arm.elbow.clone()).toArray(), short: arm.positionError / human.root.scale.x, cost, arm };
     }
     delete samples[i].options;

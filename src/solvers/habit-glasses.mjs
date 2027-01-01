@@ -46,12 +46,18 @@ export function* findingWayOff(worn, parts, bridge) {
   const opened = z => FLEX * smooth(z / .006) * (1 - smooth((z - .075) / .03));
   const nose = Math.max(...skin.flatMap(part => Array.from(part.vertices, i => part.points[3 * i + 2])));
   const far = nose - back - .02, p = vec(), turned = vec(1, 0, 0);
+  // Each point starts from the face it was nearest to one step before.
+  const last = skin.map(() => new Int32Array(ends.length).fill(-1));
   const inside = (z, y, pitch) => {
     let sum = 0, most = 0;
-    for (const q of ends) {
+    for (const [i, q] of ends.entries()) {
       p.copy(q).sub(bridge).applyAxisAngle(turned, pitch).add(bridge);
       p.x += opened(z) * spread(q); p.y += y; p.z += z;
-      for (const part of skin) if (nearest(part, p.x, p.y, p.z, .012) && found.gap < 0) { sum -= found.gap; most = Math.max(most, -found.gap); }
+      for (const [k, part] of skin.entries()) {
+        if (!nearest(part, p.x, p.y, p.z, .012, last[k][i])) continue;
+        last[k][i] = found.face;
+        if (found.gap < 0) { sum -= found.gap; most = Math.max(most, -found.gap); }
+      }
     }
     return { sum, most };
   };

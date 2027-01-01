@@ -12,10 +12,11 @@ function loosePieces({ index: { array }, attributes: { position } }, closed) {
   const up = Int32Array.from({ length: position.count }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   // Neighbours share places, not always vertices.
   const same = new Map();
-  for (const i of array) { const key = [0, 1, 2].map(c => Math.round(closed[3 * i + c] * 2e4)).join(); if (same.has(key)) up[root(i)] = root(same.get(key)); else same.set(key, i); }
+  const used = new Set(array);
+  for (const i of used) { const key = [0, 1, 2].map(c => Math.round(closed[3 * i + c] * 2e4)).join(); if (same.has(key)) up[root(i)] = root(same.get(key)); else same.set(key, i); }
   for (let k = 0; k < array.length; k += 3) { up[root(array[k])] = root(array[k + 1]); up[root(array[k + 1])] = root(array[k + 2]); }
   const all = new Map();
-  for (const i of new Set(array)) { const r = root(i); if (!all.has(r)) all.set(r, { ids: [], low: vec(9, 9, 9), high: vec(-9, -9, -9) }); const one = all.get(r), p = vec().fromArray(closed, 3 * i); one.ids.push(i); one.low.min(p); one.high.max(p); }
+  for (const i of used) { const r = root(i); if (!all.has(r)) all.set(r, { ids: [], low: vec(9, 9, 9), high: vec(-9, -9, -9) }); const one = all.get(r), p = vec().fromArray(closed, 3 * i); one.ids.push(i); one.low.min(p); one.high.max(p); }
   return [...all.values()].map(one => ({ ...one, middle: one.low.clone().lerp(one.high, .5), size: one.high.clone().sub(one.low) }));
 }
 

@@ -51,6 +51,7 @@ Speed:
 - Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
 - The plugin [`shadersAhead`](docs/three.md#the-first-picture) has the graphics driver compile the shaders of an adult while the figure is put together. The first picture is drawn in 1 to 1.5 seconds instead of 6 to 8, and is on the page 1 to 2 seconds sooner (`parametric-human/shaders-ahead`).
 - A bag at the hip takes about half of the time per picture in a composed walk.
+- [Habits](docs/habits.md) with glasses, bags and jackets are planned in up to a fifth less time, with the same movements.
 
 ## 0.4.0 (1 January 2027)
 

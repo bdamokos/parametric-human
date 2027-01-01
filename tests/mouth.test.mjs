@@ -40,6 +40,24 @@ if (files.length) test('the first swallow of a person is shaded like the next', 
   human.dispose();
 });
 
+// A planner that moves only joints leaves the mouth alone while the same is asked of it.
+// This fails when it is left alone for too long: the lips of an earlier pose, or a tongue
+// that somebody else has moved since.
+if (files.length) test('a mouth in a pose of the joints alone is the one that is asked for', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, files[0])), { level: 'live', wardrobe: ['basic_top', 'trousers'] });
+  const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), shown = () => [...skin.morphTargetInfluences, ...['jaw', 'tongue_01', 'tongue_02'].flatMap(name => human.bones[name]?.matrix.elements ?? [])];
+  const open = { morphs: { jaw_open: .5 } }, smile = { morphs: { expr_smile_social_l: .6, expr_smile_social_r: .6 } }, asked = [open, { ...open, tongue: { alveolar: 1 } }, smile, { ...smile, mouth: { side: 3 } }, smile, {}, open];
+  const whole = asked.map(entry => (human.setPose(entry), shown()));
+  for (const [i, entry] of asked.entries()) for (const pass of ['first', 'again']) {
+    human.poseJoints(entry);
+    assert.deepEqual(shown(), whole[i], `mouth ${i}, ${pass}`);
+  }
+  human.setPose(smile);
+  human.poseJoints(open);
+  assert.deepEqual(shown(), whole[0], 'after a whole pose');
+  human.dispose();
+});
+
 const thinChin = { face: { jaw_width: -.74, chin_width: -.54, chin_height: -.65, chin_projection: -.28, chin_side: -.27, mouth_width: .97, mouth_projection: .61, mouth_tilt: .5, lips: -.23, lip_balance: .54, lip_seam: .93, cheekbones: -.29, jowls: -.3 } };
 
 for (const file of files) {

@@ -3,6 +3,7 @@
 // Metres at the size of the base in the space of the figure's root.
 import { Matrix4, Quaternion } from 'three';
 import { bags } from '../shared/worn-handles.mjs';
+import { unseen } from '../shared/worn-surface.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { onBar } from './bar-grip.mjs';
@@ -46,14 +47,28 @@ function free(points, heart, { count, half, thick, trim = [0, 0], taper = () => 
   return line.map((p, i) => { const n = out[i].addScaledVector(along[i], -out[i].dot(along[i])).normalize(), s = i / (count - 1); return { p, out: n, along: along[i], across: along[i].clone().cross(n), half: half * taper(s), thick: thick * thin(s) }; });
 }
 
+// The trunk with `within`: how far inside a point can be at most, without asking which way round
+// it is. Below zero it is outside for sure.
+function bounded(around) {
+  const { map, body: { centre, up, columns, depth, step } } = around, d = vec(), rows = map.length / columns;
+  const own = Array.from({ length: rows }, (_, v) => map.subarray(v * columns, (v + 1) * columns).reduce((a, b) => Math.max(a, b)));
+  // A point between two rows is between what these have. Over the shoulders any may count.
+  const wide = own.map((r, v) => Math.max(r, own[Math.min(rows - 1, v + 1)])), widest = Math.max(...own);
+  return { ...around, within(p) {
+    const y = d.subVectors(p, centre).dot(up), all = d.lengthSq();
+    return y < 0 ? wide[clamp(Math.floor(depth + y / step), 0, rows - 2)] - Math.sqrt(Math.max(0, all - y * y)) : widest - Math.sqrt(all);
+  } };
+}
+
 // What the straps meet: both arms as rods as thick as their sleeves, the head, and the trunk with
 // its clothes. `see()` reads them from the pose, `clear` moves a point out of them.
 export function* obstacles(human, led) {
+  const everywhere = { has: () => true };
   const { bones, root } = human, names = side => ['upperarm_', 'lowerarm_', 'hand_', 'middle_03_'].map(name => name + side), into = new Matrix4();
   const joint = name => vec().setFromMatrixPosition(bones[name].matrixWorld).applyMatrix4(into);
   const rods = () => { into.copy(root.matrixWorld).invert(); return ['l', 'r'].flatMap(side => { const [a, b, c, d] = names(side).map(joint); return [[a, b], [b, c], [c, c.clone().lerp(d, 1.12)]]; }).concat([[.03, .13].map(y => vec(0, y, .015).applyQuaternion(facing(human, 'head')).multiplyScalar(root.scale.x).add(vec().setFromMatrixPosition(bones.head.matrixWorld)).applyMatrix4(into))]); };
   // The thickness of a sleeve half-way along each part.
-  led.body.pose();
+  unseen(human, everywhere, () => led.body.pose());
   const start = rods(), far = start.map(() => []), p = vec(), d = vec();
   for (const { points, parts, count } of led.body.layers) for (let i = 0; i < count; i++) if (parts[i] === 1) {
     if (!(i % 256)) yield;
@@ -61,31 +76,44 @@ export function* obstacles(human, led) {
     start.slice(0, 6).forEach(([a, b], k) => { d.subVectors(b, a); const u = p.clone().sub(a).dot(d) / d.lengthSq(); if (u > .3 && u < .9) { const r = p.clone().sub(a).addScaledVector(d, -u).length(); if (r < .11) far[k].push(r); } });
   }
   const thick = far.map((list, k) => { list.sort((x, y) => x - y); return list.length ? list[Math.floor(.85 * list.length)] : k === 6 ? .105 : k % 3 === 2 ? .035 : .05; }).map((r, k) => k % 3 === 2 ? Math.min(r, .036) : r);
+  const spot = [0, 0, 0];
   return {
     thick,
-    see: () => ({ rods: rods(), around() { led.body.pose(); led.map = null; return led.around(); } }),
+    see: () => ({ rods: rods(), around() { unseen(human, everywhere, () => led.body.pose()); led.map = null; return bounded(led.around()); } }),
     // Between two moments.
     clear(a, b, u, room) {
-      const now = a.rods.map(([p, q], k) => [p.clone().lerp(b.rods[k][0], u), q.clone().lerp(b.rods[k][1], u)]), share = a.at + (a === b ? 0 : u / 4), spot = [0, 0, 0], ray = vec();
+      // Each rod as its start, the way to its end, the square of its length and where it begins to be thick.
+      const now = new Float64Array(7 * a.rods.length), share = a.at + (a === b ? 0 : u / 4), ray = vec(), { maps } = a, parts = [1 - share, share];
+      a.rods.forEach(([p, q], k) => {
+        const from = p.clone().lerp(b.rods[k][0], u), d = q.clone().lerp(b.rods[k][1], u).sub(from);
+        now.set([from.x, from.y, from.z, d.x, d.y, d.z, d.x * d.x + d.y * d.y + d.z * d.z], 7 * k);
+      });
       // `past` is an arm, 0 or 1, that the strap is round already and lies close to.
       return (x, k, past) => {
-        for (const [i, [p, q]] of now.entries()) {
+        for (let i = 0, o = 0; o < now.length; i++, o += 7) {
           if (i < 6 && Math.floor(i / 3) === past) continue;
-          const ax = q.x - p.x, ay = q.y - p.y, az = q.z - p.z, bx = x[k] - p.x, by = x[k + 1] - p.y, bz = x[k + 2] - p.z, s = clamp((ax * bx + ay * by + az * bz) / (ax * ax + ay * ay + az * az));
+          const ax = now[o + 3], ay = now[o + 4], az = now[o + 5], bx = x[k] - now[o], by = x[k + 1] - now[o + 1], bz = x[k + 2] - now[o + 2], s = clamp((ax * bx + ay * by + az * bz) / now[o + 6]);
           const nx = bx - s * ax, ny = by - s * ay, nz = bz - s * az, l = Math.sqrt(nx * nx + ny * ny + nz * nz), r = thick[i] * (i % 3 || i > 5 ? 1 : .45 + .55 * clamp(s / .4)) + room;
           if (l < r && l > 1e-6) { const m = (r - l) / l; x[k] += m * nx; x[k + 1] += m * ny; x[k + 2] += m * nz; }
         }
         // The trunk is known at two moments round this one. Between them it goes evenly.
-        const own = [0, 0, 0];
-        a.maps.forEach((map, n) => {
+        // Most of a strap hangs further out than the trunk goes at that height.
+        ray.set(x[k], x[k + 1], x[k + 2]);
+        let most = 1e-9;
+        for (let n = 0; n < 2; n++) if (parts[n]) most += parts[n] * (maps[n].within(ray) + room);
+        if (most <= 0) return;
+        let sum = 0, ox = 0, oy = 0, oz = 0;
+        for (let n = 0; n < 2; n++) {
+          if (!parts[n]) continue;
+          const map = maps[n];
           ray.set(x[k], x[k + 1], x[k + 2]);
           map.locate(ray, spot);
-          const sink = (map.read(spot[0], spot[1]) + room - spot[2]) * (n ? share : 1 - share);
+          const sink = (map.read(spot[0], spot[1]) + room - spot[2]) * parts[n];
           map.ray(spot[0], spot[1], ray);
-          for (let c = 0; c < 3; c++) own[c] += sink * ray.getComponent(c);
-          own.sum = (own.sum ?? 0) + sink;
-        });
-        if (own.sum > 0) for (let c = 0; c < 3; c++) x[k + c] += own[c];
+          ox += sink * ray.x; oy += sink * ray.y; oz += sink * ray.z;
+          sum += sink;
+        }
+        if (sum > 0) { x[k] += ox; x[k + 1] += oy; x[k + 2] += oz; }
       };
     },
   };

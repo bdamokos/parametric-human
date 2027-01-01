@@ -350,6 +350,22 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   });
 }
 
+// The beginning of a pinch is kept for the next width. Kept for too long, a hand would
+// close on a thing as it did on the one before, and a plan would depend on what went before it.
+test('a pinch is the same whatever the hand has pinched before', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), [contact] = HANDSHAPES.button_pinch.contacts;
+  const shapes = [[.004], [.012], [.03], [.012, { slide: .6 }], [.034], [.008]].map(([gap, more]) => ({ ...HANDSHAPES.button_pinch, contacts: [{ ...contact, gap, ...more }] }));
+  const pinched = order => {
+    const figure = assembleHuman(base, { level: 'crowd' }), all = [];
+    for (const i of order) all[i] = [...planHandshape(figure.skeleton, 'left', shapes[i]).values];
+    figure.dispose();
+    return all;
+  };
+  const one = pinched([0, 1, 2, 3, 4, 5]);
+  for (const order of [[5, 4, 3, 2, 1, 0], [2, 0, 4, 1, 5, 3]]) assert.deepEqual(pinched(order), one);
+  assert.equal(new Set(one.map(String)).size, shapes.length, 'six pinches, all different');
+});
+
 test('an old man has a whole hand to hold', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   const load = async (sex, age) => assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), { age, level: 'crowd' });
   const wife = await load('female', 80), man = await load('male', 80), young = await load('male', 25);

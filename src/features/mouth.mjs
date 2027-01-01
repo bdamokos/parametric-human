@@ -12,6 +12,6 @@ export const mouth = defineFeature({
     const made = yield* createMouth(figure);
     if (!made) return;
     figure.mouth = made.state;
-    return { dispose: made.dispose, express: (frame, { tongue, mouth }) => made.pose(frame, tongue, mouth) };
+    return { dispose: made.dispose, express: (frame, { tongue, mouth }, joints) => made.pose(frame, tongue, mouth, joints) };
   },
 });

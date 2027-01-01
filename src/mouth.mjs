@@ -130,9 +130,14 @@ export function* createMouth(figure) {
 
   // Shapes the mouth for one frame of weights. Returns the weights to draw with.
   // `side` moves the lower jaw sideways in mm, `swallow` lifts the larynx.
-  function pose(weights, posture = {}, { side = 0, swallow = 0 } = {}) {
+  // With `again` a mouth that is asked for the shape it has keeps it.
+  let asked, given;
+  function pose(weights, posture = {}, { side = 0, swallow = 0 } = {}, again = false) {
+    const ask = JSON.stringify([weights, posture, side, swallow]);
+    if (again && ask === asked) return { ...given };
     if (!(Math.abs(side) <= SIDEWAYS)) throw new RangeError('Expected mouth.side from -' + SIDEWAYS + ' to ' + SIDEWAYS);
     if (!(swallow >= 0 && swallow <= 1)) throw new RangeError('Expected mouth.swallow from 0 to 1');
+    asked = ask;
     if (figure.form.teethSpaced) weights = young(weights);
     const angle = jaw(weights, side), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
     let result;
@@ -147,7 +152,8 @@ export function* createMouth(figure) {
     for (const throat of throats) throat(swallow);
     for (const name of chain.slice(1)) place(name);
     bones[JAW].updateMatrixWorld(true);
-    return SEAL in weights ? { ...weights, [SEAL]: result.seal } : weights;
+    given = SEAL in weights ? { ...weights, [SEAL]: result.seal } : { ...weights };
+    return { ...given };
   }
   const state = {};
   return { pose, state, frame, toMouth, maps, levels, tongue, dispose: () => cleanup.reverse().forEach(f => f()) };

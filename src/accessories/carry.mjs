@@ -584,7 +584,7 @@ function contour(body, handled) {
     return out.set(0, 0, 0).addScaledVector(left, Math.sin(a) * Math.cos(e)).addScaledVector(front, Math.cos(a) * Math.cos(e)).addScaledVector(up, Math.sin(e));
   }
   return {
-    map, locate, read, ray,
+    map, locate, read, ray, body: { centre, up, columns, depth, step },
     point(u, v, r = read(u, v)) {
       return ray(u, v, point()).multiplyScalar(r).add(centre).addScaledVector(up, Math.min(0, v - depth) * step);
     },

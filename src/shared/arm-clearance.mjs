@@ -26,7 +26,7 @@ const share = .5;
 // Down to the elbow the arm sinks into the side, where flesh and cloth give
 // way and nobody can look in. Both are less for a padded jacket.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 1100, onset: .016, palm: .014 }, thin = { gap: -.009, sink: .018 }, padded = { gap: -.007, sink: .010 };
+const press = 1100, onset = .016, palmRoom = .014, thinGap = -.009, thinSink = .018, paddedGap = -.007, paddedSink = .010;
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
@@ -179,7 +179,7 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   const knit = surfaces.some(mesh => mesh.material.name === 'Garment_top' && knits.has(mesh.material.userData.textile))
     && !surfaces.some(mesh => mesh.material.name === 'Garment_outerwear');
   const profile = { skeleton, segment, matrices: bones.map(() => new Matrix4()), length,
-    gap: lerp(thin.gap, padded.gap, padding), sink: lerp(thin.sink, padded.sink, padding), sleeveGive: knit ? .009 : 0,
+    gap: lerp(thinGap, paddedGap, padding), sink: lerp(thinSink, paddedSink, padding), sleeveGive: knit ? .009 : 0,
     inverse: boneInverses[bones.findIndex(b => b.name === 'spine_03')] };
   for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
@@ -239,7 +239,7 @@ export function sampleClothes(skeleton, level = 0) {
         p.applyMatrix4(mesh.bindMatrix);
       }
       moved = Math.max(moved, Math.abs(p.x - rest[k]), Math.abs(p.y - rest[k + 1]), Math.abs(p.z - rest[k + 2]));
-      rest[k] = p.x; rest[k + 1] = p.y; rest[k + 2] = p.z;
+      p.toArray(rest, k);
     }
   }
   return moved;
@@ -426,7 +426,7 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
   const along = elbow.clone().normalize(), fore = wrist.clone().sub(elbow).normalize();
   const shifts = new Float64Array(20), m = [0, 1, 2, 3, 4].map(() => new Matrix4()), v = new Vector3();
   // Stiff cloth answers to the order of magnitude, hence the steep power.
-  const k = contact.stiffness * gain ** 4;
+  const k = press * gain ** 4;
   let tilt = lift;
   for (let i = 0; i < near; i++) live[i] = 20 * i;
   for (let pass = 0; pass < passes; pass++) {
@@ -457,7 +457,7 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
       // Knit gives at the side of the chest and around the elbow, while the
       // lower sleeve and the hand keep their clearance.
       const give = sleeveGive && sleeveGive * (1 - swing) * (1 - smoothstep(-y / length, .85, 1.50)) * (1 - palm);
-      const depth = gap - sink * pit - give + contact.palm * palm + edge[0] - x;
+      const depth = gap - sink * pit - give + palmRoom * palm + edge[0] - x;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       if (depth < (pass ? -.07 : -.1) - .4 * low * Math.max(0, tilt - .15)) continue;
       live[kept++] = o;
@@ -471,7 +471,7 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
     // and narrows, so no step runs past the surface before meeting it.
     let da = 0, db = 0;
     for (let step = 0; step < steps; step++) {
-      const smooth = contact.onset * (1 + 3 * Math.max(0, 1 - step / 5) ** 2);
+      const smooth = onset * (1 + 3 * Math.max(0, 1 - step / 5) ** 2);
       const fa = lift + da, fb = tilt + db;
       let ga = stiffness.lift * fa + stiffness.joint * (fa - fb), gb = stiffness.tilt * fb - stiffness.joint * (fa - fb);
       let aa = stiffness.lift + stiffness.joint, ab = -stiffness.joint, bb = stiffness.tilt + stiffness.joint;

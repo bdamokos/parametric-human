@@ -111,7 +111,7 @@ export function* planningFold(scene, { away, hand, start, reach = .8, leave = .8
     let cost = 40 * (near / .02) ** 2 + (x[0] / .05) ** 2 + ((x[1] + .02) / .08) ** 2 + (Math.max(0, .26 - x[2]) / .03) ** 2 + ((x[3] - 25) / 25) ** 2 + (x[4] / 15) ** 2 + (x[5] / 8) ** 2;
     for (const [side, grip] of stages.flat()) if (cost < enough) {
       yield;
-      cost += easiest(human, { side, frame: 'spine_03', at: here, grip, turns }).cost;
+      cost += easiest(human, { side, frame: 'spine_03', at: here, grip, turns, enough: enough - cost }).cost;
     }
     return cost;
   }, { rounds: 3 });
