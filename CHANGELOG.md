@@ -14,6 +14,7 @@ Everyday life:
 - At a stop the elbows of a cyclist point out a little, so that thick sleeves stay clear of the belly.
 - A forearm that has turned as far as it goes waits there while the hand turns on, where the elbow can give way calmly. Before, it spun back through its whole range. A man of 1.87 m whom a pulled [door](docs/doors.md) with a lever refused can now open it.
 - A [bag at the hip](docs/accessories.md) stays on its strap and against the body when its wearer kneels, squats, stoops, falls or gets up from the floor. A messenger bag lies along the back.
+- Tall people push a [door](docs/doors.md) higher up on its plate. A man of 1.98 m was refused there before.
 
 Clothes:
 

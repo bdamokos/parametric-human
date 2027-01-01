@@ -56,10 +56,11 @@ function takeHandle(door, hand, centre, shoulder, arms) {
   const elbowPole = shoulder.clone().add(new Vector3(.45 * sign(hand), -1, -.35));
   if (type === 'pull_bar') {
     // The ball of the hand and the fingers on the plate, the heel a little off
-    // it: a wrist does not bend back far enough for a flat palm this low.
+    // it: a wrist does not bend back far enough for a flat palm this low. Tall
+    // people put it higher up.
     const off = 24, dir = new Vector3(-.1 * sign(hand) * Math.cos(off * degree), Math.cos(off * degree), Math.sin(off * degree)).normalize(), normal = new Vector3(0, 0, 1);
     normal.addScaledVector(dir, -normal.dot(dir)).normalize();
-    return { position: centre.clone().add(new Vector3(h * .025, .2, 0)).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'flat_palm' }, elbowPole };
+    return { position: centre.clone().add(new Vector3(h * .025, .2 + clamp((shoulder.y - 1.44) * .45, 0, .08), 0)).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'flat_palm' }, elbowPole };
   }
   // A hand comes to a knob from the room. The palm is over the front of the
   // ball and looks at the leaf and down, the fingers reach round it, and the
