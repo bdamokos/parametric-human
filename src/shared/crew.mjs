@@ -1,9 +1,10 @@
 // Workers for long sums, a few for all solvers together. A crew is made from the
 // source of one function that needs nothing from outside and returns `solve`,
-// which takes plain data and hands plain data back. `open` is for data that go on:
-// it returns a function that takes each piece, and at last nothing for the result. So there is no file for a
-// bundler or a page to find. Where workers can't start, or a crew fails, it
-// hands nothing back, and whoever sent the work does it.
+// which takes plain data and hands plain data back. It may also return `open`, for
+// data that go on: that gives back a function which takes each piece, and at last
+// nothing for the result. So there is no file for a bundler or a page to find. Where
+// workers can't start, or a crew fails, it hands nothing back, and whoever sent the
+// work does it.
 import { hurried } from './pose-grid.mjs';
 
 const most = 8, linger = 3000;
