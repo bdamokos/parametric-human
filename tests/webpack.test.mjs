@@ -26,7 +26,9 @@ test('a tree-shaken web bundle can dress a figure using the default library', as
       else resolve();
     });
   });
-  const { stdout } = await promisify(execFile)(process.execPath, [join(folder, filename)]);
+  // A bundle for the web asks its page for the address that other files of the bundle are next to.
+  const page = 'data:text/javascript,globalThis.self = globalThis; globalThis.location = { href: "http://localhost/" };';
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', page, join(folder, filename)]);
   const materials = JSON.parse(stdout);
   assert.ok(materials.includes('Garment_top'));
   assert.ok(materials.some(name => name.startsWith('Hair_')));
