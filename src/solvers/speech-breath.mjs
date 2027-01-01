@@ -4,9 +4,9 @@ import { sampleBreathing } from './breathing.mjs';
 
 const { max, min } = Math;
 const EDGE = .05;               // Silence between a breath and the first sound.
-const LONG = [.3, .6];          // Seconds that a breath takes, more ahead of a long phrase,
-const GROWS = .06;              // by this much for each second of it.
-const PAUSE = .4, SHORT = .25;  // A pause this long gets a breath, a shorter one only
+const LONG = [.4, .7];          // Seconds that a breath takes where the pause has room, more ahead of a long phrase,
+const GROWS = .04;              // by this much for each second of it.
+const PAUSE = .4, SHORT = .3;   // A pause this long gets a breath, a shorter one only
 const NEED = 3;                 // after this many seconds of speech.
 const OPEN = [.1, .2];          // How far the jaw drops.
 const FULL = .38, EMPTY = .91;  // Where in its turn a breath at rest turns round, and where it is out.

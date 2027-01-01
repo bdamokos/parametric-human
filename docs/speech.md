@@ -181,6 +181,32 @@ The gaze stays with [idle life](life.md) or with the layer that aims it. A speak
 
 For nods and gestures of your own, `plan.beats` lists the stressed syllables as `{ t, strength, word, phrase }` and `plan.phrases` the phrases as `{ start, end, final }`. The last full stress of each phrase has strength 1. `sampleEmphasis(plan, seconds)` returns `{ stress, phrase, progress }`: `stress` peaks on the stressed vowel, `progress` runs from 0 to 1 through a phrase, and `phrase` is −1 in a pause.
 
+## Breath
+
+People who speak breathe in quickly through the open mouth and let the air out slowly as they talk. `breatheSpeech` from a subpath of its own adds these breaths to a plan. The lips part and the jaw drops a little before a phrase, and `sampleSpeechBreath` moves chest and belly along:
+
+```js
+import { createIdleLife, planSpeech, sampleViseme } from 'parametric-human/solvers';
+import { breatheSpeech, sampleSpeechBreath } from 'parametric-human/solvers/speech-breath';
+
+const plan = breatheSpeech(planSpeech(sounds));
+const idle = createIdleLife({ seed: 4 });
+
+function draw(seconds) {
+  const breath = sampleSpeechBreath(plan, seconds);
+  human.setPose(idle.sample(seconds, { pose: { ...pose, ...sampleViseme(plan, seconds) }, breath }).pose);
+}
+```
+
+The plan works wherever the one before did, also with `claimSpeech`, which then takes the mouth from the breath on. With `claimSpeech(mixer, plan, { at: 2 })`, sample the breath at `seconds - 2`. To move the skin and close clothes over the ribs as well, pass the same `breath` to [`createTissueMotion`](life.md#combine-a-facial-score-breathing-and-surface-motion).
+
+- **When.** Before the first phrase, and in every pause of 0.4 s or more between phrases. After more than 3 s of speech on one breath, 0.3 s is enough. The sounds keep their times, so leave the pauses in the voice where a speaker would breathe, and about 0.8 s of silence before the first word.
+- **How long.** 0.4 to 0.7 s, longer ahead of more speech, or as much as the pause leaves. Each breath ends 0.05 s before the first sound.
+- **How deep.** Up to 1.7 times a breath at rest ahead of 5 s of speech. `exertion` and `arousal` in `sampleSpeechBreath(plan, seconds, { exertion: .4 })` deepen it further, as in [`sampleBreathing`](life.md#timing-and-units).
+- **In the plan.** `plan.breaths` lists them as `{ from, until, open, size, phrase }`, for a breath in the sound at the same time.
+
+Twelve German speakers took 0.52 s to breathe in before sentences of 14 syllables and 0.57 s before 24 ([Fuchs et al., 2013](https://doi.org/10.1016/j.wocn.2012.08.007)), and 26 took 0.68 s on average as they talked freely, for about 3.5 s of speech ([Rochet-Capellan and Fuchs, 2013](https://doi.org/10.21437/Interspeech.2013-478)). Most pauses hold an audible breath through the mouth of 0.2 to 0.6 s, with about 0.05 s of silence on either side ([Trouvain et al., 2020](https://doi.org/10.21437/SpeechProsody.2020-161)). The mouth opens at about the time the breath begins, and the first sound takes shape before it ends ([Rasskazova et al., 2019](https://doi.org/10.21437/Interspeech.2019-2876)). How deep the breaths are and how far the jaw drops is our own choice.
+
 ## Cost
 
 On a desktop processor one sample takes about 3 µs, whatever the length of the plan, and planning a minute of speech about 4 ms.

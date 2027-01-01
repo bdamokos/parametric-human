@@ -16,7 +16,7 @@ const jaw = (plan, t) => sampleViseme(plan, t).morphs.jaw_open;
 test('a speaker breathes in before talking and in a rest, not between words that follow each other', () => {
   assert.deepEqual([.15, .3, .6, 1.5].map(gap => breatheSpeech(talk(gap).plan).breaths.length), [1, 1, 2, 2]);
   // After a long phrase a short rest is enough.
-  assert.equal(breatheSpeech(talk(.3, sentences.en.slice(0, 90)).plan).breaths.length, 2);
+  assert.equal(breatheSpeech(talk(.32, sentences.en.slice(0, 90)).plan).breaths.length, 2);
   const { plan, ends, start } = talk(.6), breathing = breatheSpeech(plan), [, second] = breathing.breaths;
   assert.ok(second.from >= ends && second.until < start && second.until - second.from >= .3);
   const middle = (second.from + second.until) / 2;

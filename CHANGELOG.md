@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- [Breath before a phrase](docs/speech.md#breath) (`parametric-human/solvers/speech-breath`): speakers breathe in through parted lips before they talk and in longer pauses, and chest and belly sink as the words come.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:
