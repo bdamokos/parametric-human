@@ -202,7 +202,7 @@ export const wrap = u => ((u % columns) + columns) % columns;
 const sines = Float64Array.from({ length: columns }, (_, u) => sin(u / columns * tau)), cosines = Float64Array.from({ length: columns }, (_, u) => cos(u / columns * tau));
 
 // The outline of a row as a taut thread would follow it.
-function tighten(map, row) {
+export function tighten(map, row) {
   const at = row * columns, points = [];
   for (let u = 0; u < columns; u++) {
     const r = map[at + u];
