@@ -4,7 +4,7 @@
 
 Bodies and faces:
 
-- The fold of an adult's laugh fades out round the mouth.
+- The fold of an adult's laugh fades out round the mouth, and the lower lip of an old man stays round as it gets thinner.
 - A shoulder [keeps its flesh](docs/shoulder.md) when the arm of an adult rises overhead: a round cap, no hollow, and sleeves that follow. Recipes and poses need no change.
 - In speech the edges of the two upper front teeth show in *f* and *v*, and the mouth opens less for "ee". The teeth show as a row in *s*, *z*, *sh*, *t* and *d*, also next to "oo" and "o", and lips and corners move no faster than those of people.
 - A blink stays shut a little longer and ends softly, after half a second in all. Contentment takes 1.5 s to reach the face in place of 2.1 s.
