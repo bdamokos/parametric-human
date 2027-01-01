@@ -23,6 +23,7 @@ Clothes and accessories:
 - The front of a sewn [Oxford shirt](docs/wardrobe.md) folds into the lap bit by bit when somebody leans forward or draws up the knees, without a jump. Its inside no longer shows, and the buttons stay on the cloth.
 - Trousers and tops lie closer to the hips beside a pregnant belly.
 - Leggings and tights cover the knee that somebody kneels on.
+- Clothes fold over a lap and at a bent waist under `createMuscleTissue`, `createTissueMotion` and other solvers that press them, as they do without. No fold stays behind when the solver is taken off.
 - In a [crowd](docs/crowd.md), an open coat shows its lining where one looks in past the front, instead of a gap.
 
 Skin, faces and bodies:

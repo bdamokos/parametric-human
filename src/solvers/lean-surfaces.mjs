@@ -20,7 +20,7 @@ export function leanSurfaces(human) {
     if (/^upperarm_/.test(name)) return 'upperarm_' + side;
     return '';
   });
-  const quiet = work => worn ? worn.quietly(work) : work();
+  const quiet = work => worn ? worn.reading(work) : work();
   const patches = quiet(() => lod.map(meshes => [...new Set(meshes)].flatMap(mesh => {
     if (mesh.skeleton !== skeleton || mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_')) return [];
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
