@@ -169,7 +169,7 @@ export function sampleFall(plan, t) {
 /** Poses the skeleton at time t: the walk, the steps that don't save it, the fall, and how it lies from then on. */
 export function evaluateFall(skeleton, plan, t) {
   const frame = poseFall(skeleton, plan, t);
-  wornLevels.get(skeleton)?.afterWalk?.(frame.striding);
+  wornLevels.get(skeleton)?.afterWalk?.(frame.striding, true);
   return frame;
 }
 

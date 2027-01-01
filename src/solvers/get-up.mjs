@@ -340,6 +340,6 @@ export function evaluateGetUp(skeleton, plan, t) {
   skeleton.bones[0].updateWorldMatrix(true, true);
   // Whatever poses the figure next finds the joints that it leaves alone as they were before all this.
   lend(skeleton, skeleton.bones, free);
-  wornLevels.get(skeleton)?.afterWalk?.();
+  wornLevels.get(skeleton)?.afterWalk?.(0, true);
   return { ...sampleGetUp(plan, t), pelvis };
 }
