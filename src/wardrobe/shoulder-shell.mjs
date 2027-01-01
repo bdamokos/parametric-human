@@ -557,13 +557,20 @@ export function shoulderWork() {
     return out;
   }
 
-  // The stitches of all faces that pass through another, in short steps.
+  // The stitches of all faces that pass through another, in short steps. Two faces that both
+  // lie where the last check of this sheet found them need no second look.
+  const checked = new WeakMap();
   function* tangled(P, index) {
-    const faces = index.length / 3, low = new Float64Array(3 * faces), high = new Float64Array(3 * faces), cell = v => floor(v / .02), out = new Set();
+    const faces = index.length / 3, last = checked.get(index), met = [], still = [], moved = [], low = new Float64Array(3 * faces), high = new Float64Array(3 * faces), cell = v => floor(v / .02), out = new Set();
     const heads = new Int32Array(8192).fill(-1), nexts = [], items = [], seen = new Int32Array(faces).fill(-1);
     for (let f = 0; f < faces; f++) for (let c = 0; c < 3; c++) {
       const [x, y, z] = [P[3 * index[3 * f] + c], P[3 * index[3 * f + 1] + c], P[3 * index[3 * f + 2] + c]];
       low[3 * f + c] = min(x, y, z); high[3 * f + c] = max(x, y, z);
+    }
+    for (let f = 0; f < faces; f++) (last && stays(f) ? still : moved).push(f);
+    function stays(f) {
+      for (let k = 0; k < 9; k++) { const i = 3 * index[3 * f + floor(k / 3)] + k % 3; if (P[i] !== last.P[i]) return false; }
+      return true;
     }
     // Whether the line from p to q goes through face f.
     function pierces(p, q, f) {
@@ -576,11 +583,13 @@ export function shoulderWork() {
       const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (dx * qx + dy * qy + dz * qz) / det, w = (vx * qx + vy * qy + vz * qz) / det;
       return v >= 0 && u + v <= 1 && w >= 0 && w <= 1;
     }
-    for (let f = 0; f < faces; f++) {
-      if (f % 256 === 255) yield;
+    let count = 0;
+    for (const f of moved.length ? still.concat(moved) : moved) {
+      const look = count >= still.length;
+      if (++count % 256 === 0) yield;
       for (let x = cell(low[3 * f]); x <= cell(high[3 * f]); x++) for (let y = cell(low[3 * f + 1]); y <= cell(high[3 * f + 1]); y++) for (let z = cell(low[3 * f + 2]); z <= cell(high[3 * f + 2]); z++) {
         const key = slot(x, y, z);
-        for (let n = heads[key]; n >= 0; n = nexts[n]) {
+        for (let n = look ? heads[key] : -1; n >= 0; n = nexts[n]) {
           const g = items[n];
           if (g === f || seen[g] === f) continue;
           seen[g] = f;
@@ -589,7 +598,7 @@ export function shoulderWork() {
           for (let i = 0; i < 9 && !apart; i++) if (index[3 * f + i % 3] === index[3 * g + floor(i / 3)]) apart = true;
           if (apart) continue;
           for (let e = 0; e < 3; e++) if (pierces(3 * index[3 * f + e], 3 * index[3 * f + (e + 1) % 3], g) || pierces(3 * index[3 * g + e], 3 * index[3 * g + (e + 1) % 3], f)) {
-            for (let j = 0; j < 3; j++) { out.add(index[3 * f + j]); out.add(index[3 * g + j]); }
+            met.push(f, g);
             break;
           }
         }
@@ -597,6 +606,9 @@ export function shoulderWork() {
         heads[key] = items.push(f) - 1;
       }
     }
+    if (last) for (let k = 0; k < last.met.length; k += 2) if (stays(last.met[k]) && stays(last.met[k + 1])) met.push(last.met[k], last.met[k + 1]);
+    for (const f of met) for (let j = 0; j < 3; j++) out.add(index[3 * f + j]);
+    checked.set(index, { P: P.slice(), met });
     return out;
   }
   // One turn of the arm in one go, with the joints at each step of the way.
