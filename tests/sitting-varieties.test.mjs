@@ -216,6 +216,27 @@ real('a skirt lies over both thighs of crossed legs, right side out', async t =>
   }
 });
 
+// Tucked in beside the hips, the cloth rolled up under the upper thigh, on the side that its
+// knee points to.
+real('a skirt falls straight down beside the upper thigh of crossed legs', async t => {
+  for (const [family, item, cross] of [['male', 'shift_dress', 'right'], ['female', 'pencil_skirt', 'left']]) {
+    const human = await figure(t, family, { wardrobe: item === 'shift_dress' ? [item] : ['basic_top', item] }), seat = .45, ray = new Raycaster(), side = cross === 'left' ? -1 : 1;
+    show(human, planSitting(human, { seed: 1, seat, legs: 'knee_over_knee', cross }).pose);
+    const name = cross === 'left' ? '_l' : '_r', from = at(human, 'thigh' + name).lerp(at(human, 'calf' + name), .8), meshes = human.lod[0].filter(mesh => cloth(mesh.material.name)), way = new Vector3(-side, 0, 0);
+    let far = -Infinity, back = 0, all = 0;
+    // Somebody at that side looks at it from above the thigh down to where it lies on the seat.
+    for (let y = from.y + .08; y > seat + .035; y -= .01) {
+      ray.set(new Vector3(from.x + .5 * side, y, from.z), way);
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit) continue;
+      all++;
+      far = Math.max(far, side * hit.point.x);
+      back = Math.max(back, far - side * hit.point.x);
+    }
+    assert.ok(all > 20 && back < .025, `${item} on ${family}, ${cross} leg on top: the cloth goes ${mm(back)} back in below the thigh, in ${all} places`);
+  }
+});
+
 // Tights stand off the skin that a skirt was laid on, and came through it at the hip.
 real('a skirt covers the tights at the hips of crossed legs', async t => {
   for (const [family, skirt, cross] of [['female', 'a_line_skirt', 'left'], ['male', 'a_line_skirt', 'right']]) {
