@@ -47,6 +47,18 @@ export function skinner(mesh, ids, fitted) {
   // Otherwise cloth moves between calls. A touch can also give the skin its own copy
   // of the positions. The knuckles then round out on that copy alone.
   let shape = null, groups = null, stale = true;
+  // What the shapes of a mesh add to its points. Solvers move the points themselves many
+  // times while the shapes stay as they are.
+  let added = null;
+  function shifts(now) {
+    const { morphAttributes: { position: shapes }, morphTargetsRelative } = mesh.geometry;
+    if (!morphTargetsRelative || [positions(), ...shapes].some(({ array, normalized, isInterleavedBufferAttribute }) => !(array instanceof Float32Array) || normalized || isInterleavedBufferAttribute)) return null;
+    if (added && shapes.every((shape, j) => added.shapes[j] === shape && added.versions[j] === shape.version && added.now[j] === now[j])) return added.sum;
+    const sum = new Float64Array(3 * n);
+    shapes.forEach(({ array }, j) => { if (now[j]) for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) sum[k] += array[o + a] * now[j]; });
+    added = { shapes: [...shapes], versions: shapes.map(({ version }) => version), now: [...now], sum };
+    return sum;
+  }
   const read = () => {
     if (fitted) return;
     const position = worn ? worn.reading(positions) : positions();
@@ -54,14 +66,15 @@ export function skinner(mesh, ids, fitted) {
     if (morphs && shape?.position === position && shape.version === position.version &&
       shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;
     shape = morphs ? { position, version: position.version, weights: [...now] } : null;
-    if (morphs) {
+    const offset = morphs && shifts(now);
+    if (morphs && !offset) {
       for (let i = 0; i < n; i++) unposed(mesh, ids[i], morphed).toArray(rest, 3 * i);
       stale = true;
       return;
     }
-    const { array } = position;
+    const { array } = offset ? positions() : position;
     for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) {
-      const v = array[o + a];
+      const v = offset ? array[o + a] + offset[k] : array[o + a];
       if (rest[k] !== v) { rest[k] = v; stale = true; }
     }
   };
