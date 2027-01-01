@@ -191,6 +191,27 @@ Against the cold, hands can also go into [pockets](solvers.md#hands-in-pockets).
 
 Slow pace, small arm swing, a bowed head, a rounded back and more sway in sad walkers follow the two studies under [Sources](#sources). How large each change is, and the other moods, are animation choices.
 
+## Turning round
+
+Who sets off to the side or back by more than 65° on level ground walks out of the turn. The eyes go first, then the head, the chest, the hips and the feet.
+
+| Turn by 180° | Measured, 22 and 67 years | The figure at 22 and 67 |
+| --- | --- | --- |
+| Time | 2.3 s and 2.5 s | 2.3 s and 2.3 s |
+| Head ahead of the chest at most | 22° and 19° | 21° and 18° |
+| Head ahead of the hips at most | 28° and 20° | 26° and 22° |
+| Fastest turn of the head | 173°/s and 140°/s | 143°/s and 111°/s |
+
+The people measured turned on the spot, as fast as they safely could. That older people than these take still smaller steps and hold head and chest closer together is an assumption.
+
+The walk moves the head but not the eyes. To let them lead, turn them after each pose:
+
+```js
+const back = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: -3 } });
+const pose = evaluateLocomotionPose(human.skeleton, back, .8);
+human.updateOptics({ eyes: { yaw: (pose.headYaw - pose.gazeYaw) * 180 / Math.PI, pitch: 0 } });
+```
+
 ## Stopping
 
 The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. With a [`standing` plan](life.md#arrive-and-stand) the last two feet land in a stance of its own, and idle motion takes over while they do, on level ground and on slopes. Without one the figure keeps the last pose of the walk. Where a foot lies on a slope or stones, `route.steps.at(-1).to.rest` tells, with its slopes `along` and `across`.
@@ -308,6 +329,7 @@ Plan and assess before the walk starts, not between two frames. A plan holds fun
 | Level walking | [Schreiber and Moissenet 2019](https://doi.org/10.6084/m9.figshare.7734767), 50 people | CC BY 4.0 |
 | Walking and age | [Van Criekinge and others 2023](https://doi.org/10.6084/m9.figshare.24192480), 138 people aged 21 to 86 | CC0 |
 | Stops, stairs, ramps, knee moments | [Camargo and others 2021](https://doi.org/10.17632/fcgm3chfff.2) and [part 2](https://doi.org/10.17632/k9kvm5tn3f.2), 10 young adults | CC BY 4.0 |
+| Turning round | [Khobkhun and others 2022](https://doi.org/10.3390/app12115474), 40 people, and for the eyes [Degani and others 2010](https://doi.org/10.1016/j.humov.2010.02.003), 8 people | Findings only, no data included |
 | Sad walking | [Michalak and others 2009](https://doi.org/10.1097/PSY.0b013e3181a2515c), 14 patients and 23 students, and [Gross and others 2012](https://doi.org/10.1016/j.humov.2011.05.001), 16 people | Findings only, no data included |
 | Kerbs | [Jendro and others 2026](https://doi.org/10.1371/journal.pone.0338968), 60 people | CC BY 4.0 |
 | Soft ground | [Grant and others 2024](https://doi.org/10.1242/jeb.246787) and [2022](https://doi.org/10.1098/rsif.2022.0483) | CC BY 4.0 |

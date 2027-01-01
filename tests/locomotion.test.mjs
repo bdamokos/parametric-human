@@ -199,6 +199,48 @@ test('feet never point at each other in a turn', () => {
   }
 });
 
+// Faults: who goes off to the side or back turns on the spot first, feet together, as in a drill.
+// Somebody of 80 turns in the same four steps and two seconds as somebody of 30.
+test('who sets off to the side or back walks out of the turn, and old people take smaller steps round', () => {
+  const D = Math.PI / 180, turn = (degrees, age) => {
+    const plan = planFootsteps({ legLength: .84, seed: 5, walker: { age }, targetPos: { x: Math.sin(degrees * D) * 3, z: Math.cos(degrees * D) * 3 } });
+    const round = plan.steps.findIndex(({ to }) => Math.abs(Math.abs(to.yaw) / D - degrees) < 10), step = plan.steps[round];
+    return { steps: round + 1, seconds: step.land - plan.steps[0].lift, gone: Math.hypot(step.to.position.x, step.to.position.z) };
+  };
+  for (const degrees of [90, 135, 180]) for (const age of [30, 80]) assert.ok(turn(degrees, age).gone > .5, `${age} years, ${degrees}°: ${turn(degrees, age).gone} m on the way as the first foot points along it`);
+  const [young, old] = [30, 80].map(age => turn(180, age));
+  assert.ok(old.steps >= young.steps + 2 && old.seconds > 1.3 * young.seconds, `${old.steps} steps in ${old.seconds} s against ${young.steps} in ${young.seconds} s`);
+});
+
+test('a turn on the way off is no lunge to the side', () => {
+  const { skeleton, bones, root } = assembleHuman(base), D = Math.PI / 180, at = name => bones[name].getWorldPosition(root.position.clone());
+  const spread = () => {
+    root.updateMatrixWorld(true);
+    return Math.abs(at('foot_l').sub(at('foot_r')).dot(at('thigh_l').sub(at('thigh_r')).setY(0).normalize()));
+  };
+  for (const degrees of [135, 180]) for (const age of [30, 80]) {
+    const plan = planFootsteps({ skeleton, seed: 5, walker: { age }, targetPos: { x: Math.sin(degrees * D) * 3, z: Math.cos(degrees * D) * 3 } });
+    let most = 0;
+    for (let t = 0; t < 4; t += .04) { evaluateLocomotionPose(skeleton, plan, t); most = Math.max(most, spread()); }
+    assert.ok(most < .5 * plan.legLength, `${age} years, ${degrees}°: the feet are ${most.toFixed(2)} m apart across the body`);
+  }
+});
+
+test('in a turn the head goes well ahead of the chest, less so in old age, and the eyes ahead of the head', () => {
+  const { skeleton } = assembleHuman(base), turn = age => {
+    const plan = planFootsteps({ skeleton, seed: 5, walker: { age }, targetPos: { x: 0, z: -3 } }), most = { head: 0, eyes: 0 };
+    for (let t = 0; t < 3; t += .04) {
+      const { gazeYaw, headYaw, chestYaw } = evaluateLocomotionPose(skeleton, plan, t);
+      most.head = Math.max(most.head, Math.abs(headYaw - chestYaw) * 180 / Math.PI);
+      most.eyes = Math.max(most.eyes, Math.abs(gazeYaw - headYaw) * 180 / Math.PI);
+    }
+    return most;
+  };
+  const [young, old] = [22, 67].map(turn);
+  assert.ok(young.head > 17 && young.head < 30 && old.head < young.head - 2, `the head is ${young.head.toFixed(0)}° ahead at 22 and ${old.head.toFixed(0)}° at 67`);
+  assert.ok(young.eyes > 15 && young.eyes < 45, `the eyes are ${young.eyes.toFixed(0)}° ahead of the head`);
+});
+
 test('on a straight way and in a gentle bend each foot points along it', () => {
   const D = Math.PI / 180, radius = 5, on = angle => ({ x: radius * (Math.cos(angle) - 1), z: radius * Math.sin(angle) });
   for (const bend of [0, 1]) {
