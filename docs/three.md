@@ -8,7 +8,7 @@ npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"
 
 ## The first picture
 
-A dressed adult has about 35 shaders. Three.js asks the graphics driver for each one when it first draws with it, and the page stands still until it is compiled. `shadersAhead` asks for them while the figure is being put together, and the driver compiles them in the meantime:
+A dressed adult has about 35 shaders. Three.js asks the graphics driver for each one when it first draws with it, and the page stands still until it is compiled. `shadersAhead` asks for them while the figure is being put together, and the driver compiles them in the meantime. It also paints the creases of the hands and sends the textures before the first picture:
 
 ```js
 import { shadersAhead } from 'parametric-human/shaders-ahead';
@@ -16,7 +16,14 @@ import { shadersAhead } from 'parametric-human/shaders-ahead';
 const human = assembleHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
 ```
 
-In Chrome on an Intel Arc of a Core Ultra 9 185H, an adult in shirt, blazer and jeans was on the page after 27 s instead of 32 s, and looked the same. It costs the memory of about seven shaders that no picture uses, until the figure is disposed.
+The pictures are the same. In Chrome on an Intel Arc of a Core Ultra 9 185H that was busy with other work, means of three loads:
+
+| Adult | On the page after | Drawing the first picture |
+| --- | --- | --- |
+| Long hair, shirt, blazer, jeans, glasses | 27.1 s instead of 32.4 s | 1.3 s instead of 7.6 s |
+| Bun, hoodie, chinos | 26.3 s instead of 27.4 s | 1.6 s instead of 7.6 s |
+
+The gain varies from load to load: one of the three loads of the second adult was a second slower with the plugin. It costs the memory of three to five shaders that no picture uses, until the figure is disposed.
 
 - Set the scene up first: lights, fog, `environment`, shadows and tone mapping are part of every shader.
 - If you draw into a render target, as for post-processing, pass it as `target`.

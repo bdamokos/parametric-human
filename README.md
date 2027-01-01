@@ -49,7 +49,7 @@ human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne:
 await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 ```
 
-**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. With the plugin [`shadersAhead`](docs/three.md#the-first-picture) the first picture comes seconds earlier:
+**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. With the plugin [`shadersAhead`](docs/three.md#the-first-picture) the first picture comes 1 to 5 seconds earlier:
 
 ```js
 import { shadersAhead } from 'parametric-human/shaders-ahead';
