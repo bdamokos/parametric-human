@@ -4,6 +4,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { restingAngles } from '../shared/hand-library.mjs';
 import { handModel } from '../shared/hand-model.mjs';
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { angles, at, clamp, DEG, ease, eyesOf, facing, handIn, lookAt, turnOf, vec } from './habit-body.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 
@@ -31,7 +32,7 @@ export function readDial(human, side) {
 // How well a raised forearm shows the dial. Lengths count at a scale of one. The
 // eyes read best at about 40 cm and a little to the side of the watch.
 const READ = { far: .4, below: .33, across: .02 };
-export function planWatch({ human, touch, under }, { hand, start, reach = .75, hold = 1.6, leave = .85 }) {
+export function* planningWatch({ human, touch, under }, { hand, start, reach = .75, hold = 1.6, leave = .85 }) {
   const side = hand[0], s = side === 'l' ? 1 : -1, { skeleton, bones } = human, scale = () => human.root.scale.x, contact = start + reach, release = contact + hold;
   const upper = bones['lowerarm_' + side].position.length(), fore = bones['hand_' + side].position.length(), joints = skeleton.bones.filter(({ name }) => new RegExp(`^(clavicle|scapula|upperarm|lowerarm|hand).*_${side}$`).test(name));
   const head = { pitch: 28, yaw: 0, tilt: 0 };
@@ -53,9 +54,9 @@ export function planWatch({ human, touch, under }, { hand, start, reach = .75, h
     return { turns, cost: (off / 12) ** 2 + (level / .3) ** 2 + ((seen.length() - READ.far) / .05) ** 2 + ((seen.dot(up) - READ.below) / .05) ** 2 + ((s * seen.dot(right) - READ.across) / .04) ** 2
       + over(turns[0], -28, 12) ** 2 + over(-turns[0], 62, 12) ** 2 + over(Math.abs(arm.pronation) / DEG, 72, 12) ** 2 + over(arm.shoulderRoll / DEG, 75, 20) ** 2 + (arm.wristFlex / .3) ** 2 + (arm.wristDeviation / .2) ** 2 + (arm.positionError / size / .008) ** 2 };
   }
-  function search() {
+  function* search() {
     for (let round = 0; round < 3; round++) {
-      human.setPose(shown(contact + .2, 1));
+      yield* poseInSteps(human, shown(contact + .2, 1));
       const before = joints.map(bone => bone.quaternion.clone()), rest = () => { joints.forEach((bone, i) => bone.quaternion.copy(before[i])); joints[0].updateMatrixWorld(true); };
       const tried = turns => { const found = attempt(turns); rest(); return found; };
       if (!round) best = [[-48, 42, 2, 74], [-38, 58, 6, 82], [-55, 25, 0, 62]].map(tried).reduce((a, b) => b.cost < a.cost ? b : a);
@@ -63,6 +64,7 @@ export function planWatch({ human, touch, under }, { hand, start, reach = .75, h
       for (const step of round ? [2, 1] : [8, 4, 2]) for (let again = true; again;) {
         again = false;
         for (const k of [0, 1, 2, 3]) for (const way of [-step, step]) {
+          yield;
           const next = tried(best.turns.map((x, i) => x + (i === k ? way : 0)));
           if (next.cost < best.cost - 1e-4) [best, again] = [next, true];
         }
@@ -88,8 +90,8 @@ export function planWatch({ human, touch, under }, { hand, start, reach = .75, h
     const headShare = all ?? ease(t, start + .05, contact + .08) - ease(t, release - .05, release + .6), eyeShare = all ?? ease(t, start + .3 * reach, start + .3 * reach + .16) - ease(t, release - .12, release + .06);
     return lookAt(human, lean(under(t), all ?? ease(t, start, contact) - ease(t, release, release + leave)), { ...look, headShare, eyeShare });
   };
-  search();
+  yield* search();
   const digits = Array.from(restingAngles(handModel(skeleton, hand)));
-  const plan = touch.plan({ hand, place: { ...spec, digits, way: vec(0, -.6, .8).applyQuaternion(new Quaternion().multiplyQuaternions(turnOf(bones.spine_03).invert(), facing(human, 'spine_03'))).toArray() }, using: { patch: 'palm', approach: .015 }, start, reach, hold, leave, nod: false }, { pose: t => shown(t) });
+  const plan = yield* touch.planning({ hand, place: { ...spec, digits, way: vec(0, -.6, .8).applyQuaternion(new Quaternion().multiplyQuaternions(turnOf(bones.spine_03).invert(), facing(human, 'spine_03'))).toArray() }, using: { patch: 'palm', approach: .015 }, start, reach, hold, leave, nod: false }, { pose: t => shown(t) });
   return { duration: Math.max(plan.duration, release + .62), tracks: plan.tracks, pose: (t, entry) => entry ? plan.pose(t, entry) : plan.pose(t) };
 }

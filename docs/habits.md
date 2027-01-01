@@ -26,7 +26,20 @@ The third argument takes `{ pose }`, the pose underneath, as a pose entry or a f
 
 ### Before the figure is seen
 
-Planning works in one go and holds up the page: a few seconds for one hand, up to ten or more for a backpack or a coat. Then sleeves and trunk still have folds to solve, and the first showing is late wherever one comes up. Make the plan behind a loading screen, and have its folds [solved ahead](drape.md#solve-folds-before-they-are-needed):
+`planHabit` works in one go and holds up the page: a few seconds for one hand, ten and more for both. `prepareHabit` makes the same plan between the frames, for up to `budget` milliseconds at a time, 10 without it:
+
+```js
+import { prepareHabit } from 'parametric-human/solvers/habits';
+
+const leaving = new AbortController();
+const habit = await prepareHabit(human, { habit: 'glasses_away' }, { budget: 8, signal: leaving.signal });
+```
+
+The rest of the page goes on. The figure itself takes up one pose after the other meanwhile, so keep it out of sight and pose it again only when the plan is there. At one turn a frame, the plan takes about twice as long as in one go. When `signal` is aborted, the promise rejects with its reason and the figure stands as before.
+
+All habits are planned in steps of a few milliseconds. The first plan on a figure has some longer ones, up to a second or two, where folds and pockets are solved once.
+
+Then sleeves and trunk still have folds to solve, and the first showing is late wherever one comes up. Have the folds of the plan [solved ahead](drape.md#solve-folds-before-they-are-needed):
 
 ```js
 import { prepareClothes } from 'parametric-human/solvers';

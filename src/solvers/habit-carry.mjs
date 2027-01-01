@@ -6,9 +6,9 @@ import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { at, DEG, facing, handIn, turnOf, vec } from './habit-body.mjs';
-import { planHandshape } from './handshapes.mjs';
+import { planningHandshape } from './handshapes.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { meet } from './touch-settle.mjs';
+import { meeting } from './touch-settle.mjs';
 
 // Where each mesh hangs while it is worn, and all that have left their place.
 const homes = new WeakMap(), away = new WeakMap();
@@ -65,17 +65,17 @@ export function pointsOf(human, meshes, frame, step = 1) {
 const LOOSE = { ...HANDSHAPES.edge_pinch.angles, middle: { mcp: 42, pip: 50, dip: 20, spread: 0 }, ring: { mcp: 46, pip: 54, dip: 22, spread: 0, cup: 3 }, pinky: { mcp: 46, pip: 54, dip: 22, spread: 2, cup: 6 } };
 // The angles of a pinch. Both hands are mirror images, so what one has found serves the other.
 const pinches = new WeakMap();
-function pinched(skeleton, gap, angles) {
+function* pinched(skeleton, gap, angles) {
   const key = JSON.stringify([gap, angles]);
   if (!pinches.has(skeleton)) pinches.set(skeleton, new Map());
   const known = pinches.get(skeleton);
-  if (!known.has(key)) known.set(key, planHandshape(skeleton, 'left', { angles, contacts: [{ a: 'thumb.pad', b: 'index.pad', gap, slide: .5, face: .4 }] }).values);
+  if (!known.has(key)) known.set(key, (yield* planningHandshape(skeleton, 'left', { angles, contacts: [{ a: 'thumb.pad', b: 'index.pad', gap, slide: .5, face: .4 }] })).values);
   return known.get(key).slice();
 }
 // Thumb and index finger with `gap` metres between their pads.
-export function pinchOf(human, side, gap, angles = LOOSE) {
+export function* pinching(human, side, gap, angles = LOOSE) {
   const name = side === 'l' ? 'left' : 'right';
-  const values = pinched(human.skeleton, gap, angles), skin = handSkin(human.skeleton, name);
+  const values = yield* pinched(human.skeleton, gap, angles), skin = handSkin(human.skeleton, name);
   poseSkin(skin, values);
   const [thumb, index] = ['thumb.pad', 'index.pad'].map(place => patchPoint(skin, patch(skin, place), vec())), across = index.clone().sub(thumb).normalize(), middle = thumb.clone().lerp(index, .5);
   const knuckle = skin.model.digits.index.at(-3).p.clone(), ahead = middle.clone().sub(knuckle);
@@ -102,13 +102,13 @@ export function reachFor(human, side, frame, p, q, cost = 0) {
 }
 
 // Move a posed hand out along `way` until it no longer sinks in.
-export function freeOf({ skin, values }, parts, { p, q }, way) {
+export function* freeing({ skin, values }, parts, { p, q }, way) {
   const spot = p.clone();
   let off = 0, deep = 0;
   poseSkin(skin, values);
   for (let i = 0; i < 8; i++) {
     deep = 0;
-    meet(skin, parts, { p: spot, q }, 0, (_part, gap) => { deep = Math.max(deep, -gap); });
+    yield* meeting(skin, parts, { p: spot, q }, 0, (_part, gap) => { deep = Math.max(deep, -gap); });
     if (deep < .0012) break;
     off += Math.max(.0015, deep);
     spot.copy(p).addScaledVector(way, off);
@@ -121,10 +121,11 @@ export function freeOf({ skin, values }, parts, { p, q }, way) {
 // from thumb to finger, `across`, the way the fingers point, `ahead`, both in the
 // figure's directions, and what it costs.
 const worse = {};
-export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
+export function* takingHold(human, { side, frame, point, pinch, ways, parts }) {
   const { bones } = human, rest = facing(human, frame);
   const own = turnOf(bones[frame]).invert().multiply(rest), tries = [];
   for (const { across, ahead, cost: base } of ways) {
+    yield;
     const q = own.clone().multiply(basis(across, ahead)).multiply(pinch.frame.clone().invert()), p = point.clone().sub(pinch.middle.clone().applyQuaternion(q));
     tries.push({ p, q, ahead: ahead.clone().applyQuaternion(own), ...reachFor(human, side, frame, p, q, base) });
   }
@@ -133,6 +134,7 @@ export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
   let best = null;
   for (const one of tries.slice(0, 40)) {
     if (best && one.cost > best.whole) break;
+    yield;
     // Held nearer to the tips, the fingers reach less far past it.
     for (const back of [0, .003, .006, .009]) {
       const now = { ...one, p: one.p.clone().addScaledVector(one.ahead, -back), deep: 0 };
@@ -140,7 +142,7 @@ export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
       const weigh = () => now.whole = one.cost + (back / .006) ** 2 + (Math.max(0, now.deep - .001) / .001) ** 2 + sum / .02;
       // Both only grow. One that is worse than the best already needs no closer look.
       try {
-        meet(pinch.skin, parts, now, 0, (_part, gap) => { now.deep = Math.max(now.deep, -gap); sum -= gap; if (best && now.deep >= .001 && weigh() > best.whole) throw worse; });
+        yield* meeting(pinch.skin, parts, now, 0, (_part, gap) => { now.deep = Math.max(now.deep, -gap); sum -= gap; if (best && now.deep >= .001 && weigh() > best.whole) throw worse; });
       } catch (stop) { if (stop !== worse) throw stop; }
       weigh();
       if (!best || now.whole < best.whole) best = now;
@@ -153,13 +155,14 @@ export const armOf = ({ skeleton }, side) => skeleton.bones.filter(({ name }) =>
 
 // A hand before the lower chest, the forearm a little up, turned so that what it
 // holds hangs clear of the clothes. `things` are points as seen from the hand.
-export function keepBefore(human, { side, things, digits, parts }) {
+export function* keepingBefore(human, { side, things, digits, parts }) {
   const { skeleton, bones } = human, s = side === 'l' ? 1 : -1, chest = facing(human, 'spine_03'), size = human.root.scale.x, shoulder = at(bones['upperarm_' + side]);
   const upper = bones['lowerarm_' + side].position.length() * size, fore = bones['hand_' + side].position.length() * size, saved = armOf(human, side).map(bone => bone.quaternion.clone()), into = bones.spine_03.matrixWorld.clone().invert();
   const way = (up, out) => vec(s * Math.cos(up * DEG) * Math.sin(out * DEG), Math.sin(up * DEG), Math.cos(up * DEG) * Math.cos(out * DEG)).applyQuaternion(chest);
   const elbow = shoulder.clone().addScaledVector(way(-68, 14), upper);
   let best = null;
   for (const rise of [8, 18]) for (const inward of [20, 32, 44]) for (const roll of [-20, 5, 30, 55, 80]) for (const flex of [-20, 0, 20]) {
+    yield;
     const along = way(rise, -inward), position = elbow.clone().addScaledVector(along, fore);
     // The palm faces the middle at a roll of 0 and the floor at 90.
     const palm = vec(0, 1, 0).applyQuaternion(chest).cross(along).normalize().multiplyScalar(-s).applyAxisAngle(along, s * roll * DEG);

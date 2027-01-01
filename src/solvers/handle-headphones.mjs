@@ -6,11 +6,12 @@ import { anglesOf } from '../shared/hand-model.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { found, nearest, surfaceOf } from '../shared/worn-surface.mjs';
+import { finish, poseInSteps } from '../shared/pose-grid.mjs';
 import { DEG, ease, vec } from './habit-body.mjs';
 import { basis, reachFor } from './habit-carry.mjs';
 import { inPieces } from './handling-pieces.mjs';
-import { about, keyed, parts as split, planHandling, rigid, seek } from './handling.mjs';
-import { settle } from './touch-settle.mjs';
+import { about, keyed, parts as split, planningHandling, rigid, seeking } from './handling.mjs';
+import { settling } from './touch-settle.mjs';
 
 const signs = { l: 1, r: -1 }, both = ['l', 'r'], ahead = vec(0, 0, 1);
 const halves = (P, order) => {
@@ -50,12 +51,12 @@ function cupHold(human, side, cup, angle, lean) {
   // The line from thumb to middle finger lies across the cup, the palm faces it.
   const own = basis(model.palm.normal.clone().addScaledVector(line, -model.palm.normal.dot(line) / line.lengthSq()), line).invert(), d = vec(0, Math.sin(angle * DEG), Math.cos(angle * DEG));
   const into = vec(-s, 0, 0), q = basis(into.clone().multiplyScalar(Math.cos(lean * DEG)).addScaledVector(d, -Math.sin(lean * DEG)), d.clone().multiplyScalar(Math.cos(lean * DEG)).addScaledVector(into, Math.sin(lean * DEG))).multiply(own), start = { values: wish, q, p: centre.clone().sub(middle.applyQuaternion(q)).add(vec(s * .012, 0, 0)) };
-  const lay = (within, poor) => {
+  const lay = function* (within, poor) {
     const goals = [['thumb.pad', 176], ['index.pad', 24], ['middle.pad', 0], ['ring.pad', -24]].map(([name, by]) => ({ patch: name, gap: -.0005, slide: .35, face: .6, ...rim(angle + by) }));
     let state = start, hold;
     for (const steps of [14, 20]) {
       if (hold && poor(hold)) break;
-      state = settle(skin, surface, state, start, goals, { steps, within, loose: 3, wrist: { shift: .03, turn: 20 }, allow: () => .001, brisk: true });
+      state = yield* settling(skin, surface, state, start, goals, { steps, within, loose: 3, wrist: { shift: .03, turn: 20 }, allow: () => .001, brisk: true });
       poseSkin(skin, state.values);
       const off = goals.map(({ patch: name, point, normal }) => patchPoint(skin, patch(skin, name), vec()).applyQuaternion(state.q).add(state.p).sub(point).dot(normal));
       hold = { hand: rigid(state.p, state.q), digits: Array.from(state.values), off, depth: state.depth };
@@ -65,10 +66,13 @@ function cupHold(human, side, cup, angle, lean) {
   return { hand: rigid(start.p, start.q), angle, lean, lay };
 }
 
-export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 }) {
+// In short steps, which leave the figure in any pose.
+export function* planningHeadphones(scene, { from, to, start, reach = .8, leave = .8 }) {
   const { human, touch, under } = scene, { bones } = human;
-  human.setPose(under(start));
+  yield* poseInSteps(human, under(start));
+  yield;
   const things = bandedHeadphones(human);
+  yield;
   things.wear();
   human.root.updateMatrixWorld(true);
   const cups = Object.fromEntries(both.map(side => [side, cupOf(things, side)])), ears = cups.l.centre.clone().lerp(cups.r.centre, .5), few = things.worn.filter((_, i) => i % Math.ceil(things.worn.length / 420) === 0), p = vec();
@@ -76,12 +80,12 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
   const spreadBy = (points, spread) => points.map(q => q.clone().applyMatrix4(things.joint(q.x > 0 ? 'l' : 'r', { spread })));
 
   // Round the neck: they slide down until the band meets the nape and the cups lie on the collarbones.
-  const chest = bones.spine_03, worn = touch.resolve(touch.anchor('nape', 'l'), 'l', {}, .3).parts, around = touch.resolve(touch.anchor('sternum', 'l'), 'l', {}, .36).parts.filter(part => part.kind !== 'hair' && part.kind !== 'hard');
+  const chest = bones.spine_03, worn = (yield* touch.resolving(touch.anchor('nape', 'l'), 'l', {}, .3)).parts, around = (yield* touch.resolving(touch.anchor('sternum', 'l'), 'l', {}, .36)).parts.filter(part => part.kind !== 'hair' && part.kind !== 'hard');
   const base = chest.worldToLocal(vec().setFromMatrixPosition(bones.neck_01.matrixWorld)), sunk = (points, m, enough = Infinity) => { let sum = 0, most = 0; for (const q of points) { if (sum > enough) break; p.copy(q).applyMatrix4(m); for (const part of around) if (nearest(part, p.x, p.y, p.z, .05) && found.gap < 0) { sum += found.gap ** 2; most = Math.max(most, -found.gap); } } return { sum, most }; };
   const mean = (points, { elements: e }) => points.reduce((sum, q) => sum + e[1] * q.x + e[5] * q.y + e[9] * q.z + e[13], 0) / points.length;
   let neck = null;
   if (from === 'neck' || to === 'neck') for (const spread of [0, 4, 8].map(x => x * DEG)) {
-    const points = spreadBy(few, spread), best = seek(human, 'spine_03', [0, base.y + .05, base.z + .06, -100, 0, 0], (m, x, enough) => {
+    const points = spreadBy(few, spread), best = yield* seeking(human, 'spine_03', [0, base.y + .05, base.z + .06, -100, 0, 0], (m, x, enough) => {
       const rest = 60 * mean(points, centred(m)) + ((x[3] + 78) / 22) ** 2 + ((x[2] - base.z - .07) / .05) ** 2 + (spread / DEG / 8) ** 2;
       return 4e5 * sunk(points, centred(m), (enough - rest) / 4e5).sum + rest;
     }, { steps: [0, .03, .03, 10, 0, 0], rounds: 6 });
@@ -89,7 +93,7 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
   }
 
   // Before the chest, a little below the chin, the band up or tipped ahead as it suits the arms.
-  const fronts = [12, 45, 75].map(tip => centred(seek(human, 'spine_03', [0, -.02, .3, tip, 0, 0], () => 0, { rounds: 0 }).at)), places = { neck: neck?.at, hands: fronts[0] };
+  const fronts = [12, 45, 75].map(tip => centred(finish(seeking(human, 'spine_03', [0, -.02, .3, tip, 0, 0], () => 0, { rounds: 0 })).at)), places = { neck: neck?.at, hands: fronts[0] };
 
   // How the hands lie on the cups: at ease at both ends of the way.
   const goal = to === 'ears' ? from : to, holds = {};
@@ -105,23 +109,29 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
   });
   // The same hold on both sides, as long as both can, and the place before the chest that goes with it.
   const spots = goal === 'hands' && from !== to ? fronts : [places[goal]];
-  const tries = Array.from({ length: 18 }, (_, i) => 20 * i).flatMap(angle => [0, 25, 50, 70].map(lean => both.map(side => cupHold(human, side, cups[side], angle, lean)))).flatMap(pair => spots.map(place => {
-    if (place) places[goal] = place;
-    return { pair, place, cost: pair.reduce((sum, { hand }, k) => sum + strain(both[k], hand), 0) + 2 * (pair[0].lean / 40) ** 2 };
-  })).sort((a, b) => a.cost - b.cost);
+  const tries = [];
+  for (let angle = 0; angle < 360; angle += 20) for (const lean of [0, 25, 50, 70]) {
+    const pair = both.map(side => cupHold(human, side, cups[side], angle, lean));
+    for (const place of spots) {
+      yield;
+      if (place) places[goal] = place;
+      tries.push({ pair, place, cost: pair.reduce((sum, { hand }, k) => sum + strain(both[k], hand), 0) + 2 * (lean / 40) ** 2 });
+    }
+  }
+  tries.sort((a, b) => a.cost - b.cost);
   // Both hands are mirror images, near enough: the left one tells which hold is best. No hold gets
   // easier for the arm as the fingers close.
   let best = null;
   const weigh = (side, { hand, off, depth }) => strain(side, hand) + off.reduce((sum, x) => sum + (x / .002) ** 2, 0) + (depth / .002) ** 2;
-  const lay = (one, side) => { const hold = one.lay(room(side, one.hand), hold => best && weigh(side, hold) > 2 * best.whole); return { hold, whole: weigh(side, hold) }; };
+  const lay = function* (one, side) { const hold = yield* one.lay(room(side, one.hand), hold => best && weigh(side, hold) > 2 * best.whole); return { hold, whole: weigh(side, hold) }; };
   for (const { pair, place } of tries.slice(0, 5)) {
     if (place) places[goal] = place;
     if (best && strain('l', pair[0].hand) > best.whole) continue;
-    const { hold, whole } = lay(pair[0], 'l');
+    const { hold, whole } = yield* lay(pair[0], 'l');
     if (!best || whole < best.whole) best = { laid: [hold], pair, whole, angle: pair[0].angle, lean: pair[0].lean, place };
   }
   if (best.place) places[goal] = best.place;
-  const { hold, whole } = lay(best.pair[1], 'r');
+  const { hold, whole } = yield* lay(best.pair[1], 'r');
   best.laid.push(hold);
   best.whole += whole;
   best.laid.forEach((hold, k) => { holds[both[k]] = hold; });
@@ -137,7 +147,7 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
 
   // The head with its hair as distances from its middle, by direction.
   const skull = ears.clone(), key = q => `${Math.round(Math.atan2(q.x, q.z) * 8)},${Math.round(Math.asin(q.y / q.length()) * 8)}`, shell = new Map();
-  for (const part of worn.concat(touch.resolve(touch.anchor('temple', 'l'), 'l', {}, .3).parts)) if (part.kind === 'skin' || part.kind === 'hair') {
+  for (const part of worn.concat((yield* touch.resolving(touch.anchor('temple', 'l'), 'l', {}, .3)).parts)) if (part.kind === 'skin' || part.kind === 'hair') {
     const into = bones.head.matrixWorld.clone().invert().multiply(bones[worn.includes(part) ? touch.anchor('nape', 'l').bone : 'head'].matrixWorld);
     for (const i of part.vertices) { const q = vec().fromArray(part.points, 3 * i).applyMatrix4(into).sub(skull); if (q.y > -.1 && q.length() < .22) shell.set(key(q), Math.max(shell.get(key(q)) ?? 0, q.length())); }
   }
@@ -155,7 +165,7 @@ export function planHeadphones(scene, { from, to, start, reach = .8, leave = .8 
     return most > .001 && by.lengthSq() ? by.setLength(.6 * most) : null;
   };
   const end = goal === 'hands' ? Infinity : contact + T.free;
-  const plan = planHandling(scene, {
+  const plan = yield* planningHandling(scene, {
     legs, body, push: adjust ? null : push, from: contact, to: contact + T.free, thing: { wear() { things.wear(); }, show(matrix, t) { things.show(matrix, { spread: spread(at(t)) }); } },
     holds: both.map(side => ({
       side, from: contact, to: end, reach, leave: end === Infinity ? 0 : leave, digits: holds[side].digits, way: vec(signs[side], 0, 0).applyQuaternion(split(holds[side].hand).q.invert()).toArray(), wide: 22,

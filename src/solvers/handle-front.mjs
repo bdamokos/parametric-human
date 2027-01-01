@@ -2,10 +2,11 @@
 // them together. Then one pulls the zip up while the other holds the hem, or both go
 // up the front from button to button. The cloth is in front-cloth.mjs.
 // Metres at the size of the base and seconds.
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { DEG, vec } from './habit-body.mjs';
-import { basis, pinchOf } from './habit-carry.mjs';
-import { about, keyed, planHandling, rigid } from './handling.mjs';
-import { closingFront } from './front-cloth.mjs';
+import { basis, pinching } from './habit-carry.mjs';
+import { about, keyed, planningHandling, rigid } from './handling.mjs';
+import { findingFront } from './front-cloth.mjs';
 import { flowing } from './strap-lead.mjs';
 
 const sides = { l: 1, r: -1 };
@@ -17,14 +18,16 @@ function buttonsOf({ sewn, seam, top }) {
 }
 
 // Measured on the open jacket. Then it is done up as far as before.
-export function planFront(scene, options) {
-  const front = closingFront(scene.human), { share } = front;
+// In short steps, which leave the figure in any pose.
+export function* planningFront(scene, options) {
+  const front = yield* findingFront(scene.human), { share } = front;
   front.share = 0;
-  try { return doneUp(scene, front, options); } finally { front.share = share; }
+  try { return yield* doneUp(scene, front, options); } finally { front.share = share; }
 }
-function doneUp(scene, front, { off = false, hand, start, reach = .8, leave = .8 }) {
+function* doneUp(scene, front, { off = false, hand, start, reach = .8, leave = .8 }) {
   const { human, under } = scene, { bones } = human, { hem, top } = front, chest = bones.spine_03;
-  human.setPose(under(start));
+  yield* poseInSteps(human, under(start));
+  yield;
   human.root.updateMatrixWorld(true);
   const zip = front.slider.some(list => list.length), pulls = hand === 'left' ? 'l' : 'r', holdsHem = pulls === 'r' ? 'l' : 'r', at = t => t - start - reach;
   const heights = zip ? [] : buttonsOf(front), long = top - hem, share = y => 1 + (y - hem) / long, low = hem + .012;
@@ -53,8 +56,8 @@ function doneUp(scene, front, { off = false, hand, start, reach = .8, leave = .8
   const tab = zip && table(t => { const y = front.foot(closing(t)), p = front.seam(y); return front.worn(p.setZ(p.z + .016).setY(y + .012), 1, y); });
   const ahead = figure(vec(0, 0, 1)), left = figure(vec(1, 0, 0));
   // The cloth between thumb and finger. `turn` swings the hand about the line between them.
-  const pinched = (side, point, gap, way) => {
-    const pinch = pinchOf(human, side, gap), own = pinch.frame.clone().invert();
+  const pinched = function* (side, point, gap, way) {
+    const pinch = yield* pinching(human, side, gap), own = pinch.frame.clone().invert();
     return { digits: pinch.values, free(t, turn) {
       const p = point(at(t)), [axis, points] = way(at(t)), q = basis(axis, points).multiply(own);
       return about(p, axis, sides[side] * turn * DEG).multiply(rigid(p.clone().sub(pinch.middle.clone().applyQuaternion(q)), q));
@@ -66,10 +69,11 @@ function doneUp(scene, front, { off = false, hand, start, reach = .8, leave = .8
   const palmsIn = (side, height) => t => { const k = upwards((height(t) - hem) / long); return [0, 3].map(i => figure(vec(sides[side] * k[i], k[i + 1], k[i + 2]).normalize())); };
   const edgeHold = side => pinched(side, t => edges[side](t).addScaledVector(left, .006 * sides[side]).addScaledVector(ahead, .002), .006, palmsIn(side, high)), tabHold = side => pinched(side, tab, .003, palmsIn(side, t => Math.min(front.foot(closing(t)), hem + .88 * long)));
   const zero = start + reach, common = { reach, way: [0, 0, 0], wide: 110, approach: .02 }, holds = zip ? [
-    { ...common, side: holdsHem, from: zero, to: zero + T.tab + .45 * (T.up - T.tab), leave, ...edgeHold(holdsHem) },
-    { ...common, side: pulls, from: zero, to: zero + T.met + .1, leave: 0, ...edgeHold(pulls) },
-    { ...common, side: pulls, from: zero + T.tab - .05, to: zero + T.free, reach: 0, leave, lift: 0, open: .5, ...tabHold(pulls) },
-  ] : ['l', 'r'].map(side => ({ ...common, side, from: zero, to: zero + T.free, leave, ...edgeHold(side) }));
+    { ...common, side: holdsHem, from: zero, to: zero + T.tab + .45 * (T.up - T.tab), leave, ...yield* edgeHold(holdsHem) },
+    { ...common, side: pulls, from: zero, to: zero + T.met + .1, leave: 0, ...yield* edgeHold(pulls) },
+    { ...common, side: pulls, from: zero + T.tab - .05, to: zero + T.free, reach: 0, leave, lift: 0, open: .5, ...yield* tabHold(pulls) },
+  ] : [];
+  if (!zip) for (const side of ['l', 'r']) holds.push({ ...common, side, from: zero, to: zero + T.free, leave, ...yield* edgeHold(side) });
 
   // The eyes follow the hands down and come up again.
   const bow = flowing(zip ? [[-reach, 0], [0, 26], [T.tab + .2, 26], [T.up, -4], [T.free + leave, 0]] : [[-reach, 0], [0, 26], [T.up, 14], [T.free + leave, 0]]);
@@ -77,7 +81,7 @@ function doneUp(scene, front, { off = false, hand, start, reach = .8, leave = .8
     const [nod] = bow(at(t)), { head = {}, neck = {}, spine = {} } = entry.joints ?? {};
     return { ...entry, joints: { ...entry.joints, neck: { ...neck, pitch: (neck.pitch ?? 0) + .45 * nod }, head: { ...head, pitch: (head.pitch ?? 0) + .55 * nod }, spine: { ...spine, lean: (spine.lean ?? 0) + .12 * Math.max(0, nod) } } };
   };
-  const plan = planHandling(scene, { legs: [{ frame: 'spine_03', from: -Infinity, to: Infinity, at: () => rigid(vec(), chest.quaternion.clone().identity()), loose: -Infinity }], holds, body, from: zero, to: zero + T.free, thing: { wear() {}, show() {} } });
+  const plan = yield* planningHandling(scene, { legs: [{ frame: 'spine_03', from: -Infinity, to: Infinity, at: () => rigid(vec(), chest.quaternion.clone().identity()), loose: -Infinity }], holds, body, from: zero, to: zero + T.free, thing: { wear() {}, show() {} } });
   const total = zero + T.free + leave, turned = t => off ? start + total - t : t;
   return {
     ...plan, duration: total, marks: { T, zip, heights },

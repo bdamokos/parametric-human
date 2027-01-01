@@ -7,13 +7,14 @@
 import { Matrix4, Quaternion } from 'three';
 import { barTurn, fitBar } from './bar-grip.mjs';
 import { DEG, ease, vec } from './habit-body.mjs';
-import { about, keyed, parts as split, planHandling, rigid } from './handling.mjs';
+import { about, keyed, parts as split, planningHandling, rigid } from './handling.mjs';
 import { evenly } from './strap-rope.mjs';
-import { bagInHand, flowing, gripAt, placeOn, pointsFrom, relaxed, through } from './strap-lead.mjs';
+import { takingBag, flowing, gripAt, placeOn, pointsFrom, relaxed, through } from './strap-lead.mjs';
 
 const mm = (x, y, z) => vec(x, y, z).multiplyScalar(.001);
-export function planBackpack(scene, { off = false, adjust = false, hand, start, reach = .7, leave = .8 }) {
-  const { human, under } = scene, { skeleton } = human, held = bagInHand(scene, 'backpack', start), { base, worn, reach: size } = held;
+// In short steps, which leave the figure in any pose.
+export function* planningBackpack(scene, { off = false, adjust = false, hand, start, reach = .7, leave = .8 }) {
+  const { human, under } = scene, { skeleton } = human, held = yield* takingBag(scene, 'backpack', start), { base, worn, reach: size } = held;
   // `m` is 1 where the right arm goes first, as the numbers below have it, and -1 for its mirror image.
   const first = hand === 'left' ? 'l' : 'r', other = first === 'r' ? 'l' : 'r', m = first === 'r' ? 1 : -1;
   const back = base.clone().invert().multiply(worn), spot = split(back).p;
@@ -59,7 +60,7 @@ export function planBackpack(scene, { off = false, adjust = false, hand, start, 
     return { ...entry, joints: { ...entry.joints, spine: { ...spine, twist: (spine.twist ?? 0) + m * twist, side: (spine.side ?? 0) + m * side }, head: { ...head, pitch: (head.pitch ?? 0) + nod } } };
   };
   held.quiet();
-  const plan = planHandling(scene, { legs, holds, body, from, to: total, thing: { wear() {}, show() {} } });
+  const plan = yield* planningHandling(scene, { legs, holds, body, from, to: total, thing: { wear() {}, show() {} } });
 
   // How far each loop is along its arm: 0 off the fingertips, 1 at the wrist, 2 at the elbow, 3 at the shoulder.
   const along = [flowing([[.9, -.4], [1.5, 1], [2.1, 2], [T.let + .1, 2.8]]), flowing([[T.second, -.45], [T.second + .3, .9], [T.on - .75, 2], [T.on - .3, 2.85]])];
@@ -81,7 +82,7 @@ export function planBackpack(scene, { off = false, adjust = false, hand, start, 
   const ahead = vec(0, 0, 1).applyQuaternion(split(base).q);
   // The straps: the top and the lower end of each on the pack.
   const roots = k => [mm(-k * 52, -14, 4), mm(-k * 123, -356, 18)], local = vec(), hint = vec();
-  const paths = held.run(plan, {
+  const paths = yield* held.run(plan, {
     from, seconds: total - from,
     first(j, pack, { chest }) { if (adjust) return held.rest[j].map(p => p.clone().applyMatrix4(chest)); const [a, b] = roots(j ? -1 : 1); return [a, a.clone().lerp(b, .5).add(vec(0, 0, -.2)), b].map(p => p.applyMatrix4(pack)); },
     // Not into the pack.
