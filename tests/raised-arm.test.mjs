@@ -103,12 +103,13 @@ for (const family of ['female', 'male']) test('a garment that a page binds follo
     figure.root.updateMatrixWorld(true);
     worn.forEach((mesh, k) => assert.ok(through(mesh) < 40, `${through(mesh)} cm² of skin come through cloth that was cut ${[3, 6, 10][k]} mm off it`));
   }
-  const late = bind(figure, spare);
+  // Put on with the arms up, and cut before that or only now.
+  const late = bind(figure, spare), latest = bind(figure, suit(.003));
   figure.setPose(arms(170));
   figure.root.updateMatrixWorld(true);
-  assert.ok(through(late) < 40, `${through(late)} cm² through a garment put on with the arms up`);
+  for (const mesh of [late, latest]) assert.ok(through(mesh) < 40, `${through(mesh)} cm² through a garment put on with the arms up`);
   figure.setPose({});
-  for (const mesh of [...worn, late]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
+  for (const mesh of [...worn, late, latest]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
   worn.forEach((mesh, k) => assert.deepEqual(mesh.geometry.attributes.position.array, sewn[k]));
   assert.equal(still.geometry, cuts[0]);
   assert.ok(!cuts[0].morphAttributes.position);
