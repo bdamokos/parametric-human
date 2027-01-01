@@ -1,0 +1,52 @@
+/// Triangles and their boxes, for tangle.blood.
+namespace human.cross
+
+
+@derive(Copy)
+struct Spot { x: f64, y: f64, z: f64 }
+@derive(Copy)
+struct Face { a: Spot, b: Spot, c: Spot }
+@derive(Copy)
+struct Box3 { x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64 }
+@derive(Copy)
+struct Hit { x: f64, y: f64, z: f64, met: bool }
+
+@inline
+fn sub(a: Spot, b: Spot) -> Spot { Spot { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@inline
+fn dot(a: Spot, b: Spot) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline
+fn cross(a: Spot, b: Spot) -> Spot { Spot { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+@inline
+fn low(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+@inline
+fn high(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+@inline
+@overflow(wrap)
+fn spot(p: [f64], i: u32) -> Spot {
+    let k = 3 * i.to_u64()
+    Spot { x: p[k], y: p[k + 1], z: p[k + 2] }
+}
+@inline
+@overflow(wrap)
+fn face(p: [f64], index: [u32], n: u64) -> Face { Face { a: spot(p, index[3 * n]), b: spot(p, index[3 * n + 1]), c: spot(p, index[3 * n + 2]) } }
+@inline
+fn box_of(f: Face) -> Box3 {
+    Box3 {
+        x0: low(low(f.a.x, f.b.x), f.c.x), y0: low(low(f.a.y, f.b.y), f.c.y), z0: low(low(f.a.z, f.b.z), f.c.z),
+        x1: high(high(f.a.x, f.b.x), f.c.x), y1: high(high(f.a.y, f.b.y), f.c.y), z1: high(high(f.a.z, f.b.z), f.c.z),
+    }
+}
+@inline
+fn touch(a: Box3, b: Box3) -> bool { a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0 && a.z0 <= b.z1 && a.z1 >= b.z0 }
+
+/// Are all corners of `q` on one side of `p`? Nearly all neighbours are.
+@inline
+fn apart(p: Face, q: Face) -> bool {
+    let n = cross(sub(p.b, p.a), sub(p.c, p.a))
+    let d = dot(sub(q.a, p.a), n)
+    let e = dot(sub(q.b, p.a), n)
+    let f = dot(sub(q.c, p.a), n)
+    d > 1e-15 && e > 1e-15 && f > 1e-15 || d < -1e-15 && e < -1e-15 && f < -1e-15
+}

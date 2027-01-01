@@ -3,7 +3,8 @@ import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { finish, poseGrid, shared, together, unsolved } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
 import { foldRelaxation } from './fold-relax.mjs';
-import { around, face, held, pick, raise, shoulderCrew, shoulderShell, skinned, tangled } from './shoulder-shell.mjs';
+import { around, face, held, pick, raise, shoulderCrew, shoulderShell, skinned, tangled, unfold } from './shoulder-shell.mjs';
+import { faster } from '../shared/crew.mjs';
 import { lattice, tieCrew, ties } from './shoulder-ties.mjs';
 
 const { smoothstep, clamp } = MathUtils;
@@ -349,6 +350,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
   function* bake(part, solved, plain, joints, points, heights, { skins, kept } = {}) {
+    const fast = faster()?.bakePart(drags.length, ...arguments);
+    if (fast) return fast;
     const { ids, starts, near: ties, w, held, fade, drop, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
     const now = lay(part, solved, new Float64Array(size), kept), then = lay(part, plain, new Float64Array(size), kept);
     const own = skins ?? part.carry(joints, part.points, new Float64Array(size)), light = skins ? part.light : part.carry(joints, part.light, new Float64Array(size), true);
@@ -395,53 +398,6 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     }
     return { out, own };
   }
-  // Draws stitches that pass through each other towards those around them, a
-  // little further out each time, until they lie in order. The blend with the
-  // turns beside this one presses a crease less far or further, and stitches that
-  // cross there need the same. More rounds than it takes leave them room. Each stitch moves as
-  // far as it is `free`, and none goes in towards the skin against the normals `lit`.
-  function* unfold(place, own, crossed, { faces, beside, twins }, free, lit) {
-    const loose = new Float64Array(beside.length), next = new Float64Array(place.length), far = [];
-    for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
-    const loosen = ids => {
-      let any = false;
-      for (const n of ids) if (free[n]) { loose[n] = 1; any = true; }
-      return any;
-    };
-    // Whether stitches cross where the cloth is pressed that far.
-    const pressed = function* (share) {
-      for (let k = 0; k < next.length; k++) next[k] = own[k] + share * (place[k] - own[k]);
-      return loosen(yield* tangled(next, far));
-    };
-    let folded = loosen(crossed);
-    if (!(yield* pressed(.8)) && !folded) return;
-    const from = place.slice();
-    // Thin cloth that crosses beside this turn gets one round more. Further ones would
-    // draw in the sleeve down to the elbow. Wadding and heavy wool keep their stand.
-    const beyond = function* () { return fabric.thick < .01 && [yield* pressed(1.1), yield* pressed(.8)].includes(true); };
-    for (let round = 0; round < 5 || round < 9 && folded || round < 6 && (yield* beyond()); round++) {
-      next.set(place);
-      const share = .75 + .04 * round;
-      for (let ring = 0; ring < 2 + round; ring++) {
-        const last = loose.slice();
-        beside.forEach((near, n) => { for (const m of near) loose[n] = max(loose[n], min(1, share * last[m])); });
-      }
-      for (let pass = 0; pass < 12; pass++) {
-        for (const [n, same] of twins) if (loose[n]) {
-          const moved = [0, 1, 2].map(c => {
-            const here = place[3 * n + c], mean = beside[n].reduce((sum, m) => sum + place[3 * m + c], 0) / beside[n].length;
-            return here + free[n] * loose[n] * (mean - here) - from[3 * n + c];
-          });
-          const sink = min(0, moved.reduce((sum, d, c) => sum + d * lit[3 * n + c], 0));
-          for (const twin of same) for (let c = 0; c < 3; c++) next[3 * twin + c] = from[3 * n + c] + moved[c] - sink * lit[3 * n + c];
-        }
-        place.set(next);
-        if (pass % 3 === 2) yield;
-      }
-      folded = loosen(yield* tangled(place, faces));
-      yield;
-    }
-  }
   // The moves of all meshes of a level.
   function* bakeAll(parts, ...solved) {
     const moves = [];
@@ -466,7 +422,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       yield;
       const crossed = yield* tangled(place, faces);
       if (!crossed.size || again) {
-        yield* unfold(place, own, crossed, shell.knots, shell.free, shell.carry(solved[2], shell.light, new Float64Array(place.length), true));
+        yield* unfold(place, own, crossed, shell.knots, shell.free, shell.carry(solved[2], shell.light, new Float64Array(place.length), true), fabric.thick);
         for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
         break;
       }

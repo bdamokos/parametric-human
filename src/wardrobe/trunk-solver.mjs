@@ -2,9 +2,9 @@
 // the trunk, as plain numbers in typed arrays, and what it does to the stitches
 // that lie on it. The order of its sums is part of the result, as in
 // lap-solver.mjs, and all of it is one function that a worker can be made of.
-import { crewOf } from '../shared/crew.mjs';
+import { crewOf, faster } from '../shared/crew.mjs';
 
-function trunkWork() {
+function trunkWork(kernels) {
   // Nodes around the net, and the parts of the trunk that carry them.
   const cols = 64, groups = 4, frame = 16 * groups;
   // Steps while the trunk bends and while the cloth falls, and steps a second.
@@ -86,6 +86,8 @@ function trunkWork() {
   // net: the cloth and the body in it. matrices: how each part of the trunk lies
   // at rest and after every step of the bend.
   function trunkSolver({ points, skin, body, free, ends, limits, rows, room, run, heavy, ground }, matrices) {
+    //| const fast = kernels.trunk(arguments[0], matrices, carry({ points, skin }, matrices, 0, new Float64Array(points.length)), { rate, bends, falls });
+    //| if (fast) return fast;
     const count = points.length, size = count / 3, cloth = { points, skin }, now = carry(cloth, matrices, 0, new Float64Array(count)), home = now.slice(), last = now.slice();
     const wall = new Float64Array(count), out = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
     const near = Int32Array.from({ length: size }, (_, j) => j), g = 5 / rate ** 2, rub = .8, drag = Math.exp(-6 / rate), most = 1.2 / rate, total = ends.length / 2;
@@ -190,6 +192,7 @@ function trunkWork() {
   // it turns their normals, for the stitches from one to another. Three by three
   // nodes carry each, so that a coarse net leaves no corners in the cloth.
   function bake({ points, flat, free, rows, calmed }, { rest, lit, off, node, fade, owner, weight }, { shape, turned }, matrices, out, begin, end) {
+    //| if (kernels.lay(...arguments)) return out;
     const e = new Float64Array(16), t = new Float64Array(9), a = new Float64Array(3), b = new Float64Array(3), last = matrices.length - frame;
     for (let v = begin; v < end; v++) {
       const i = 3 * v, x = rest[i], y = rest[i + 1], z = rest[i + 2], f = off[2 * v], h = off[2 * v + 1], r = node[2 * v], c = node[2 * v + 1];
@@ -244,5 +247,6 @@ function trunkWork() {
   }
   return { cols, bends, wrap, blur, normals, trunkSolver, turnsOf, bake, solve };
 }
-export const { cols, bends, wrap, blur, normals, trunkSolver, turnsOf, bake } = trunkWork();
-export const trunkCrew = crewOf(trunkWork);
+const own = trunkWork();
+export const { cols, bends, wrap, blur, normals, turnsOf } = own, trunkSolver = (...all) => faster(own).trunkSolver(...all), bake = (...all) => faster(own).bake(...all);
+export const trunkCrew = crewOf(trunkWork, null, 'trunkWork');
