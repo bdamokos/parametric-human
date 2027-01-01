@@ -1,6 +1,7 @@
 // Somebody who can't get the balance back goes down: the hands look for the floor, the knees give, and the body comes to rest.
 // Goes on from the recovery that was lost, and can be read at any time in any order. Method and sources: docs/recovery.md.
 import { Vector3 } from 'three';
+import { wornLevels } from '../shared/cloth.mjs';
 import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
@@ -44,7 +45,7 @@ export function planFall(options) {
   if (!before) throw new TypeError('Expected fall, the one of an error that planBalanceRecovery() raised. Falls in a vehicle are not covered');
   const kept = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   try {
-    const until = before(), rig = rigFor(skeleton), from = beginning(skeleton, until), pose = t => () => evaluateBalanceRecovery(skeleton, until, t), parts = build(skeleton, rig, { early: pose(from - 1 / 60), now: pose(from), step: 1 / 60, uneven: until.route.ground });
+    const until = before(), rig = rigFor(skeleton), from = beginning(skeleton, until), pose = t => () => evaluateBalanceRecovery(skeleton, until, t, { bags: false }), parts = build(skeleton, rig, { early: pose(from - 1 / 60), now: pose(from), step: 1 / 60, uneven: until.route.ground });
     const { frames, touches, rest } = drop(parts, { skeleton, rig, route: until.route, room: until.room, seed });
     return { until, from, legLength: rig.legLength, parts: parts.list.map(({ name, com }) => ({ name, com })), frames, touches: touches.map(({ t, ...touch }) => ({ at: from + t, ...touch })), rest: from + rest, duration: from + (frames.length - 1) / HZ };
   } finally {
@@ -60,7 +61,7 @@ function beginning(skeleton, plan) {
   const ground = plan.route.ground, low = sides.flatMap(side => ['knee', 'hand'].map(name => rigFor(skeleton)[side][name].b)), at = new Vector3();
   let from = Math.min(last, end), old = null;
   for (let t = from; t < end; t += 1 / 60) {
-    const { feet, pelvis } = evaluateBalanceRecovery(skeleton, plan, t), now = sides.map(side => feet[side].ankle.clone()), off = Math.min(...sides.filter(side => feet[side].planted).map(side => Math.hypot(pelvis.x - feet[side].ankle.x, pelvis.z - feet[side].ankle.z)));
+    const { feet, pelvis } = evaluateBalanceRecovery(skeleton, plan, t, { bags: false }), now = sides.map(side => feet[side].ankle.clone()), off = Math.min(...sides.filter(side => feet[side].planted).map(side => Math.hypot(pelvis.x - feet[side].ankle.x, pelvis.z - feet[side].ankle.z)));
     if (old?.some((p, i) => p.distanceTo(now[i]) * 60 > LOST.foot)) { from = Math.min(from, t - 4 / 60); break; }
     old = now;
     if (low.some(b => { b.getWorldPosition(at); return at.y < (ground ? ground.height(at.x, at.z) : 0) - .01; })) { from = Math.min(from, t - 1 / 60); break; }
@@ -165,15 +166,21 @@ export function sampleFall(plan, t) {
   return { time: clamp(t, 0, plan.duration), falls: t > plan.from, lies: t >= plan.rest, alarm: t < plan.from ? sampleBalanceRecovery(plan.until, t).alarm : 1 - .6 * smooth((t - plan.rest) / 1.5) };
 }
 
-/** Poses the skeleton at time t: the walk, the steps that don't save it, the fall, and how it lies from then on. */
-export function evaluateFall(skeleton, plan, t) {
+/** Poses the skeleton at time t: the walk, the steps that don't save it, the fall, and how it lies from then on. What goes on to move the figure leaves its `bags` for later. */
+export function evaluateFall(skeleton, plan, t, { bags = true } = {}) {
+  const frame = poseFall(skeleton, plan, t);
+  if (bags) wornLevels.get(skeleton)?.afterWalk?.(frame.striding, true);
+  return frame;
+}
+
+function poseFall(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   adultParents(skeleton.bones[0], 'Falling');
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
-  if (t <= plan.from) return { ...evaluateBalanceRecovery(skeleton, plan.until, t), falls: false, lies: false };
+  if (t <= plan.from) return { ...evaluateBalanceRecovery(skeleton, plan.until, t, { bags: false }), falls: false, lies: false };
   // Joints that nothing here turns go on from where they were.
-  evaluateBalanceRecovery(skeleton, plan.until, plan.from);
+  evaluateBalanceRecovery(skeleton, plan.until, plan.from, { bags: false });
   const time = Math.min(t, plan.duration), since = time - plan.from, free = 1 - smooth(since / .25);
   // The hands open on the way down. One that lies with the palm up closes a little again.
   const pelvis = drawBody(skeleton, rig, plan, since * HZ, { arms: smooth(since / .12), toes: 1 - free, open: down => Math.min(1 - free, 1 - smooth((t - plan.rest) / .6) * (1 - smooth((down + .9) / .4))) });

@@ -1,6 +1,7 @@
 // Sitting, kneeling and squatting on the floor, and the way between there and
 // standing. Metres, seconds, radians, +Y up. See docs/floor-postures.md.
 import { Vector3 } from 'three';
+import { wornLevels } from '../shared/cloth.mjs';
 import { isAdult } from '../shared/grown.mjs';
 import { finish as now } from '../shared/pose-grid.mjs';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
@@ -116,6 +117,7 @@ function show({ human, body, hands, cloth, motion, at = t => t / motion.duration
   human.root.updateMatrixWorld(true);
   body.worn?.sleeves();
   cloth.lay(at(t));
+  wornLevels.get(human.skeleton)?.afterWalk?.(0, true);
   const out = { time: t, seated: motion.seated(t), hips: body.point(V(stance.trunk.x, stance.trunk.y, stance.trunk.z)), feet: {}, hands: {} }, flex = flexOf(body, stance);
   for (const leg of ['near', 'far']) {
     const { move, from, to, rolls, knee } = legs[leg], name = body.names[leg];

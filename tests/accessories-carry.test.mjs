@@ -8,6 +8,9 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createIdleLife, evaluateLocomotionPose, groundStairs, measureLegs, planFootsteps, planStanding } from 'parametric-human/solvers';
 import { createMotionComposer } from 'parametric-human/solvers/composer';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
+import { evaluateGetUp, planGetUp } from 'parametric-human/solvers/get-up';
+import { planLying } from 'parametric-human/solvers/lying';
 import { bags as worn } from '../src/shared/worn-handles.mjs';
 import { accessorySuite, poses, tried } from './support/catalog.mjs';
 import { crossingTest, firstCrossing } from './support/clearance.mjs';
@@ -216,6 +219,45 @@ for (const file of files.filter(file => /^(fe)?male_/.test(file))) test(file + '
       const hit = crossingTest(body, bare)(pouch);
       assert.ok(!hit, [id, 'cuts', hit?.meshA.material.name, 'at', time, hit?.point.toArray()].join(' '));
     }
+    human.dispose();
+  }
+});
+
+// The strap came off the bag on somebody who knelt or squatted, and on all fours the bag stood up on the back.
+// Fitted again, a bag behind the hip hung straight down there, and its strap slid off the shoulder and round the hip.
+for (const file of files.filter(file => /^(fe)?male_/.test(file))) test(file + ' a bag keeps to its strap and the strap to the shoulder on the floor', async () => {
+  const base = await loadHuman(join(folder, file)), p = new Vector3(), up = new Vector3(), front = new Vector3();
+  for (const id of ['messenger_bag', 'crossbody_bag']) {
+    const human = assembleHuman(base, { level: 'live', wardrobe: ['oxford_shirt', 'jeans', 'peacoat'], accessories: [id] }), { skeleton, bones } = human, at = name => bones[name].getWorldPosition(new Vector3());
+    const drawn = pattern => human.lod[0].filter(m => m.material.name.startsWith('Accessory_') && pattern.test(m.material.name)).flatMap(m => Array.from({ length: m.geometry.attributes.position.count }, (_, i) => m.getVertexPosition(i, new Vector3()).applyMatrix4(m.matrixWorld)));
+    let whole;
+    const holds = pose => {
+      human.root.updateMatrixWorld(true);
+      const strap = drawn(/_strap$/), corner = [...drawn(/_canvas$/), ...drawn(/_leather$/)][0], shoulder = at('upperarm_r');
+      up.subVectors(at('neck_01'), at('pelvis')).normalize();
+      front.crossVectors(at('upperarm_l').sub(shoulder), up).normalize();
+      // The long strap comes first and the other pieces after it, somewhere else. Its end behind keeps its place on the bag.
+      const next = strap.findIndex((q, i) => i && q.distanceTo(strap[i - 1]) > .1), far = strap.at(next < 0 ? -1 : next - 1).distanceTo(corner), torn = Math.abs(far - (whole ??= far));
+      assert.ok(torn < .02, `${id}, ${pose}: the end of the strap is ${Math.round(1000 * torn)} mm from its place on the bag`);
+      // At the height of the shoulder one strand goes down behind and one before it.
+      const across = strap.filter(q => Math.abs(p.subVectors(q, shoulder).dot(up)) < .03).map(q => p.subVectors(q, shoulder).dot(front));
+      assert.ok(Math.min(...across) < -.05 && Math.max(...across) > .05, `${id}, ${pose}: the strap is off the shoulder, ${across.length ? Math.round(1000 * Math.min(...across)) : '-'} mm behind it`);
+    };
+    human.setPose({});
+    holds('standing');
+    for (const options of [{ posture: 'one_knee', task: 'shoelace' }, { posture: 'deep_squat' }]) {
+      human.setPose({});
+      const posture = createFloorPosture(human, options);
+      posture.pose();
+      holds(options.posture);
+      posture.dispose();
+    }
+    human.setPose({});
+    planLying(human, { way: 'supine', surface: 0, softness: 0, pillow: false });
+    const plan = planGetUp({ skeleton, way: 'knees' });
+    human.setPose({});
+    evaluateGetUp(skeleton, plan, plan.times.fours);
+    holds('on all fours');
     human.dispose();
   }
 });

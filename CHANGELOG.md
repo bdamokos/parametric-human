@@ -13,6 +13,7 @@ Everyday life:
 - Whoever gets on or off a bicycle leads with a bent knee, and the foot passes closer over the saddle.
 - At a stop the elbows of a cyclist point out a little, so that thick sleeves stay clear of the belly.
 - A forearm that has turned as far as it goes waits there while the hand turns on, where the elbow can give way calmly. Before, it spun back through its whole range. A man of 1.87 m whom a pulled [door](docs/doors.md) with a lever refused can now open it.
+- A [bag at the hip](docs/accessories.md) stays on its strap and against the body when its wearer kneels, squats, stoops, falls or gets up from the floor. A messenger bag lies along the back.
 
 Clothes:
 
@@ -47,6 +48,7 @@ Speed:
 - [`prepareHabit`](docs/habits.md) plans a habit between the frames of a page, which goes on meanwhile.
 - Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
 - The plugin [`shadersAhead`](docs/three.md#the-first-picture) has the graphics driver compile the shaders of an adult while the figure is put together. The first picture is drawn in 1 to 1.5 seconds instead of 6 to 8, and is on the page 1 to 2 seconds sooner (`parametric-human/shaders-ahead`).
+- A bag at the hip takes about half of the time per picture in a composed walk.
 
 ## 0.4.0 (1 January 2027)
 

@@ -2,6 +2,7 @@
 // on. Lies over a plan of planFootsteps() and can be read at any time in any
 // order. The physics: recovery-plan.mjs. Method and sources: docs/recovery.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { wornLevels } from '../shared/cloth.mjs';
 import { adultParents } from '../shared/grown.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { evaluateCarrying } from './carrying.mjs';
@@ -382,8 +383,15 @@ export function sampleBalanceRecovery(plan, t) {
     planted: Object.fromEntries(sides.map(side => [side, read[side].off(time) < .5 && !route.steps.some(s => s.side === side && clock > s.lift && clock < s.land)])) };
 }
 
-// Poses the skeleton at time t, in place of evaluateLocomotionPose().
-export function evaluateBalanceRecovery(skeleton, plan, t) {
+// Poses the skeleton at time t, in place of evaluateLocomotionPose(). What goes on
+// to move the figure leaves its `bags` for later.
+export function evaluateBalanceRecovery(skeleton, plan, t, { bags = true } = {}) {
+  const frame = poseRecovery(skeleton, plan, t);
+  if (bags) wornLevels.get(skeleton)?.afterWalk?.(frame.striding);
+  return frame;
+}
+
+function poseRecovery(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   grownUp(skeleton, plan.events);
   const pose = t => poseCatch(skeleton, plan, t);
