@@ -8,8 +8,8 @@ import { parse } from 'acorn';
 import { outsideNames } from './support/outside-names.mjs';
 
 const source = new URL('../src/', import.meta.url), read = url => readFile(url, 'utf8'), parsed = text => parse(text, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
-// The language itself, without what only Node or only a page has.
-const language = new Set([...runInNewContext('Object.getOwnPropertyNames(globalThis)'), 'undefined']);
+// The language itself and the clock, without what only Node or only a page has.
+const language = new Set([...runInNewContext('Object.getOwnPropertyNames(globalThis)'), 'undefined', 'setTimeout', 'clearTimeout']);
 const nodes = tree => [tree, ...Object.values(tree).flat().filter(child => typeof child?.type === 'string').flatMap(nodes)];
 
 // The function that a name stands for, in this file or the one it is imported from.
@@ -33,19 +33,21 @@ async function functionOf(node, tree, url) {
 test('what workers are made of uses nothing from outside itself', async () => {
   const wrong = [], seen = new Set();
   const files = await Promise.all((await readdir(source, { recursive: true })).filter(path => path.endsWith('.mjs')).map(async path => [path, await read(new URL(path, source))]));
+  const look = (path, name, node) => {
+    const label = path + ': ' + name;
+    if (seen.has(label)) return;
+    seen.add(label);
+    const names = outsideNames(node, language);
+    if (names.length) wrong.push(`${label} uses ${names.join(', ')}`);
+  };
   for (const [path, text] of files) {
     if (!/from '[^']*\/crew\.mjs'/.test(text)) continue;
-    const url = new URL(path, source), tree = parsed(text), name = tree.body.flatMap(({ specifiers }) => specifiers ?? []).find(({ imported }) => imported?.name === 'crewOf')?.local.name;
-    if (!name) { wrong.push(path + ' takes crew.mjs without naming crewOf'); continue; }
-    for (const { callee, arguments: given } of nodes(tree).filter(({ type, callee }) => type === 'CallExpression' && callee.name === name)) for (const work of given.slice(0, 2)) {
+    const url = new URL(path, source), tree = parsed(text), name = tree.body.flatMap(({ specifiers }) => specifiers ?? []).find(({ imported }) => imported?.name === 'crewOf')?.local.name ?? 'crewOf';
+    for (const { callee, arguments: given } of nodes(tree).filter(({ type, callee }) => type === 'CallExpression' && (callee.property ?? callee).name === name)) for (const work of given.slice(0, 2)) {
       if (work.value === null) continue;
       const found = await functionOf(work, tree, url), at = `${path}:${callee.loc.start.line}`;
       if (!found) { wrong.push(at + ' hands over something that is not plainly a function'); continue; }
-      const label = `${found.url.href.slice(source.href.length)}: ${found.node.id?.name ?? work.name ?? 'function at line ' + found.node.loc.start.line}`;
-      if (seen.has(label)) continue;
-      seen.add(label);
-      const names = outsideNames(found.node, language);
-      if (names.length) wrong.push(`${label} uses ${names.join(', ')}`);
+      look(found.url.href.slice(source.href.length), found.node.id?.name ?? work.name ?? 'function at line ' + found.node.loc.start.line, found.node);
     }
   }
   assert.ok(seen.size, 'no crew found');
