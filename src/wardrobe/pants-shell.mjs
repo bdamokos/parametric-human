@@ -133,7 +133,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
   });
   yield;
-  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem, belt);
+  const { update, afterPose, sit, light, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem, belt);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
   yield;
@@ -169,6 +169,6 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     const over = within(i);
     if (over < .09) at.addScaledVector(axisOf(legOf(i)), over);
   }) });
-  if (figure.meta.stage !== 'adult') return { update, afterPose, sit, dispose };
-  return { ...followKnees(mesh, { update, afterPose, sit }, !spec.shorts), dispose };
+  if (figure.meta.stage !== 'adult') return { update, * afterPose() { const raised = yield* afterPose(); light(); return raised; }, sit, dispose };
+  return { ...followKnees(mesh, { update, afterPose, sit, light }, !spec.shorts), dispose };
 }

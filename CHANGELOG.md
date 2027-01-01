@@ -25,6 +25,7 @@ Clothes:
 - The untucked `oxford_shirt` hangs on the hips over leggings, where its sides caught on the hands, and covers the drawstring of shorts and joggers.
 - The edges of a seat no longer show through the long faces of a skirt or a coat that [falls over it](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat), nor through a skirt at the front corner when the legs are crossed.
 - Skirts in a [crowd](docs/crowd.md) keep their shape when somebody squats, kneels or sits: the folds catch the light as they lie, and the knees stay covered.
+- Jeans and other tailored trousers keep their shape round the hips of somebody who stands with the feet wide apart or sits cross-legged.
 
 Skin, faces and bodies:
 

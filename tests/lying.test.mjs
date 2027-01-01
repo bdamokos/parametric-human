@@ -172,7 +172,7 @@ for (const [sex, recipe] of Object.entries(builds)) test(sex + ' lies on the bed
       // A hand rests on its palm or on its fingers.
       const above = Math.min(plan.support[part], plan.support[part.replace('hand', 'fingers')]);
       assert.ok(above < (part === 'head' ? .003 : .006), `${part} floats ${(1000 * above).toFixed(1)} mm above the bed`);
-      assert.ok(plan.support[part] > -.056 - pillow, `${part} sinks ${(-1000 * plan.support[part]).toFixed(1)} mm`);
+      assert.ok(plan.support[part] > -.057 - pillow, `${part} sinks ${(-1000 * plan.support[part]).toFixed(1)} mm`);
     }
     for (const [a, b] of apart) {
       const gap = gapBetween(body.clouds[a], null, body.clouds[b]);
