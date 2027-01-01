@@ -52,9 +52,6 @@ export const fleshCuts = new WeakMap();
 const inSkirt = one => one > 3 ? seatedExtras.across : seatedExtras.crossed, inTrousers = one => one > 3 ? seatedExtras.across : seatedExtras.padded;
 // The knees of a sitter are a little apart.
 export const apart = 5;
-// How far the folds of a skirt stand up from its net under a coat, how far a sitter reaches
-// behind the hips, and how far around the middle of a lap the skirt on it goes.
-const relief = .014, behind = .17, widest = .32;
 
 const along = (a, b) => b.clone().sub(a).normalize();
 
@@ -104,7 +101,7 @@ export function legsOf(figure, spread = apart, wayOf = inSkirt) {
 // from each bone, by turn and by height. Cloth is pushed straight out of a tube,
 // which is defined however deep it starts.
 // A quarter turn counts one. Cheaper than an angle and just as even here.
-function quarter(u, v) {
+export function quarter(u, v) {
   const q = u / (Math.abs(u) + Math.abs(v) + 1e-12);
   return v < 0 ? 2 - q : q < 0 ? 4 + q : q;
 }
@@ -123,7 +120,8 @@ function column(u, v, turns, hung) {
 const past = .10;
 // How far below the hips a coat may hang, and how the room opens beside it.
 const skirts = .45, hanging = { edge: .004, along: 12, around: 12 };
-// A skirt pressed under a coat stays under it a little past its edge.
+// A skirt pressed under a coat stays under it a little past its edge. A tunic does for
+// less, or it has no room there for the trousers.
 const pressed = { turns: 192, step: .004, edge: .03 };
 function roofOf({ o, axis, side, front, length }, { points, faces }, { turns, step, edge = 0, along = 3, around = 2, hung }) {
   const rows = Math.ceil((length + past) / step) + 1, all = rows * turns, room = new Float32Array(all).fill(Infinity);
@@ -195,7 +193,7 @@ function roomUnder({ rows, turns, step, room, hung }, t, u, v) {
 
 // Fill the turns no stitch fell into, first around and then along, and round them off.
 // Nothing where too few came by.
-function evened(reach, rows, least) {
+export function evened(reach, rows, least) {
   const full = [];
   for (let t = 0; t < rows; t++) {
     const row = reach.slice(t * turns, (t + 1) * turns);
@@ -222,7 +220,7 @@ function evened(reach, rows, least) {
   return reach;
 }
 
-function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn, crossed } = {}) {
+function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, crossed } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -284,21 +282,6 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
     // covers that corner.
     if (set) tube('calf_half_' + s, rest['calf_' + s].clone().setX(rest['calf_' + s].x - .06), rest['calf_' + s].clone().setX(rest['calf_' + s].x + .06), 0, 0, [.02, .02]);
     yield;
-  }
-  // A skirt over crossed legs spans the room between them. What lies on it lies on one
-  // more tube, from the hips to the middle of the knees.
-  if (worn) {
-    const at = sides.map(s => rest['calf_' + s].clone().applyMatrix4(set['thigh_' + s])), axis = at[0].lerp(at[1], .5).sub(middle), long = axis.length() + behind, rows = Math.ceil(long / step) + 1;
-    axis.normalize();
-    middle.addScaledVector(axis, -behind);
-    const side = X.clone().addScaledVector(axis, -axis.x).normalize(), front = new Vector3().crossVectors(axis, side), reach = new Float64Array(rows * turns);
-    for (let i = 0; i < worn.length; i += 3) {
-      const t = Math.round(p.fromArray(worn, i).sub(middle).dot(axis) / step), u = p.dot(side), v = p.dot(front);
-      if (t < 0 || t >= rows) continue;
-      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
-      reach[at] = Math.max(reach[at], Math.min(widest, Math.hypot(u, v) + relief));
-    }
-    if (evened(reach, rows, 6)) tubes.push({ name: 'lap', lid: null, origin: middle, axis, side, front, rows, reach, caps: [.03, .03], long: (rows - 1) * step, most: Math.max(...reach) });
   }
   return tubes;
 }
@@ -507,9 +490,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     const set = frames(raise, flex, one), pose = joints(set), points = yield* beneath.pose(pose, raise, flex, lean);
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
-    const worn = twice && skirt && (yield* skirt().along(at));
-    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn, crossed: twice });
+    const worn = twice && skirt && (yield* skirt().along(at)), near = trousers && one > 3;
+    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), crossed: twice });
     yield;
+    const covers = worn ? seatedExtras.covered(legs, set, worn, rest, near && tubes) : [legs], bent = covers.at(-1);
     const sat = twice ? seatedExtras.beneath(raise, wayOf(one)) : raise, load = twice ? [sides[1 - one % 2], new RegExp('pelvis|thigh_' + sides[1 - one % 2])] : [];
     const scene = { ...pull(sat, lean, yaw), seat: !microgravity && (one === undefined || twice) ? seatFor(bent, set, sat, flex, lean, ...load) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
@@ -519,8 +503,9 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // A leg by itself takes every fold on from the pose before. A coat over crossed
     // legs hangs beside a sitter or lies beneath, and does the same at every raise.
     const from = twice ? raise !== wayOf(one).raise && [wayOf(one).raise, flex, lean, one, yaw] : one === undefined ? raise > (round ? 90 : knots.raise.at(-2)) && [knots.raise[knots.raise.indexOf(raise) - 1], flex, lean, one, yaw] : before(raise, flex, one, yaw), eased = from && (yield* settled(from));
-    const start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
-    const shape = yield* drape(cloth, tubes, bent, frames, at, { ...scene, whole: twice && !eased }, start);
+    const first = eased ? bent : covers[0], start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one < 2 ? one : 'both']) : refine(yield* drape(coarse, tubes, first, frames, at, scene));
+    let shape = yield* drape(cloth, tubes, first, frames, at, { ...scene, whole: twice && !eased }, start);
+    if (!eased) for (const next of covers.slice(1)) shape = yield* drape(cloth, tubes, next, frames, at, scene, shape);
     return { shape, joints: pose, at };
   }
 
@@ -541,12 +526,13 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       v.hip.setFromMatrixPosition(bones['thigh_' + s].matrixWorld).applyMatrix4(inverse);
       v.knee.setFromMatrixPosition(bones['calf_' + s].matrixWorld).applyMatrix4(inverse);
       v.ankle.setFromMatrixPosition(bones['foot_' + s].matrixWorld).applyMatrix4(inverse);
-      // How far this ankle is from the other knee.
+      // How far this ankle is from the other knee. A shank that lies across counts as nearer:
+      // in shoes, on a high seat or with stiff hips its ankle rests a little past the knee.
       const far = v.ankle.distanceTo(v.other.setFromMatrixPosition(bones['calf_' + (s === 'l' ? 'r' : 'l')].matrixWorld).applyMatrix4(inverse));
-      v.ankle.sub(v.knee);
+      const inward = (s === 'l' ? -1 : 1) * v.ankle.sub(v.knee).x;
       const [x, y] = [100 * v.knee.x, 100 * v.knee.y];
       v.knee.sub(v.hip);
-      return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean, x, y, far];
+      return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean, x, y, far - .7 * Math.max(0, inward - 2.5 * hip.x)];
     });
   }
   // A corner solved for one level of detail serves the other.
@@ -556,9 +542,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (!solutions.has(key)) solutions.set(key, yield* shared(begun, key, () => solve(at)));
     return solutions.get(key);
   }
-  // A skirt over crossed legs has one shape, which goes along with them.
+  // A skirt over crossed legs has one shape, which goes along with them. A tunic with
+  // an ankle on the other knee is solved again for each raise.
   function* along([raise, flex, lean, one, yaw]) {
-    const at = [wayOf(one).raise, flex, lean, one, yaw], { shape } = yield* settled(at);
+    const at = [one > 3 ? raise : wayOf(one).raise, flex, lean, one, yaw], { shape } = yield* settled(at);
     return raise === at[0] ? shape : moved(shape, frames(at[0], flex, one), frames(raise, flex, one), { skin: lying(shape, at) });
   }
   // The room beneath a coat at a corner of the grid, from the thighs and behind
@@ -573,7 +560,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       side.addScaledVector(axis, -axis.x).normalize();
       return { o, axis, side, front: new Vector3().crossVectors(axis, side), length };
     };
-    const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { ...pressed, ...open }) });
+    const place = (frame, faces, open) => ({ ...frame, reach: frame.length + past, roof: roofOf(frame, { points, faces }, { ...pressed, ...(!round && { edge: .012 }), ...open }) });
     // Right on the middle, where a roof has no other side to leave out.
     const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5).setX(0), hips = middle.clone().setY(rest.spine_01.y + .05);
     const [left, right] = sides.map((s, i) => {
