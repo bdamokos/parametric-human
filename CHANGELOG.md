@@ -9,6 +9,10 @@ Everyday life:
 - Somebody gets on [a high bed](docs/bed-transfer.md) and sits on it with hanging feet, and slides off to stand up.
 - Where a bed, a chair or a car really doesn't suit a person, the message names what would: another height, the other way in, or another shoe.
 
+Skin, faces and bodies:
+
+- Somebody who sits with [`createMuscleTissue`](docs/muscle-tissue.md) and `seat` touches the seat. Before, a gap of 3 to 6 mm stayed under them.
+
 Speed:
 
 - Dressing a figure takes less time: only the cloth that moves is checked at the shoulder, and only the skin near it is measured.
