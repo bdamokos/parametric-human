@@ -119,15 +119,21 @@ for (const family of families) {
   });
 
   // F lies across the back of the other hand and L in its palm. The way round the edge
-  // of that hand was too narrow, and the fingers went 12 mm through it.
+  // of that hand was too narrow: the palms went 12 mm into each other. The hand also
+  // left a letter with a jolt, at .8 m/s from one frame to the next.
   test(`the ${family} brings a hand round the other from the palm to the back`, { skip }, async () => {
     const { human, signer } = await open(family, bsl);
-    for (const word of ['LF', 'FM']) {
+    for (const word of ['LF', 'FH']) {
       const plan = signer.spell(word, { mouth: false }), [from, to] = plan.stations;
       for (let k = 1; k < 40; k++) {
         human.setPose(plan.pose(from.end + (to.start - from.end) * k / 40));
         const { depth } = signer.touch.measure('right', 'palm').sink;
         assert.ok(depth < .003, `the hands are ${mm(depth)} in each other between ${word[0]} and ${word[1]}`);
+      }
+      const wrist = t => { human.setPose(plan.pose(t)); return human.bones.spine_03.worldToLocal(joint(human, 'hand_r')); }, dt = 1 / 240;
+      for (const [t, dir] of [[from.end, 1], [to.start, -1]]) {
+        const speed = wrist(t + dir * dt).distanceTo(wrist(t)) / dt;
+        assert.ok(speed < .3, `the hand moves at ${speed.toFixed(2)} m/s next to a letter of ${word}`);
       }
     }
     human.dispose();
