@@ -102,6 +102,8 @@ export function shadersAhead({ renderer, scene, camera, target = null }) {
         *ready() {
           figure.root.removeEventListener('childadded', added);
           for (const [mesh, whole] of shown(true)) {
+            // The shader of the skin needs the relief of the hands, which takes a second or two to paint.
+            for (const { userData } of [mesh.material].flat()) if (userData.hands?.paint) yield* userData.hands.paint();
             askOnce(mesh, whole);
             yield;
           }
