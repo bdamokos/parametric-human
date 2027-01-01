@@ -7,6 +7,7 @@ import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { onBar } from './bar-grip.mjs';
 import { handTurn } from './control-grip.mjs';
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { clamp, DEG, facing, vec } from './habit-body.mjs';
 import { straighten } from './habit-carry.mjs';
 import { rigid, parts as split, smoothly } from './handling.mjs';
@@ -47,7 +48,7 @@ function free(points, heart, { count, half, thick, trim = [0, 0], taper = () => 
 
 // What the straps meet: both arms as rods as thick as their sleeves, the head, and the trunk with
 // its clothes. `see()` reads them from the pose, `clear` moves a point out of them.
-export function obstacles(human, led) {
+export function* obstacles(human, led) {
   const { bones, root } = human, names = side => ['upperarm_', 'lowerarm_', 'hand_', 'middle_03_'].map(name => name + side), into = new Matrix4();
   const joint = name => vec().setFromMatrixPosition(bones[name].matrixWorld).applyMatrix4(into);
   const rods = () => { into.copy(root.matrixWorld).invert(); return ['l', 'r'].flatMap(side => { const [a, b, c, d] = names(side).map(joint); return [[a, b], [b, c], [c, c.clone().lerp(d, 1.12)]]; }).concat([[.03, .13].map(y => vec(0, y, .015).applyQuaternion(facing(human, 'head')).multiplyScalar(root.scale.x).add(vec().setFromMatrixPosition(bones.head.matrixWorld)).applyMatrix4(into))]); };
@@ -55,6 +56,7 @@ export function obstacles(human, led) {
   led.body.pose();
   const start = rods(), far = start.map(() => []), p = vec(), d = vec();
   for (const { points, parts, count } of led.body.layers) for (let i = 0; i < count; i++) if (parts[i] === 1) {
+    if (!(i % 256)) yield;
     p.fromArray(points, 3 * i);
     start.slice(0, 6).forEach(([a, b], k) => { d.subVectors(b, a); const u = p.clone().sub(a).dot(d) / d.lengthSq(); if (u > .3 && u < .9) { const r = p.clone().sub(a).addScaledVector(d, -u).length(); if (r < .11) far[k].push(r); } });
   }
@@ -116,34 +118,39 @@ const guide = (mode, { lay, trace }) => ({
 });
 
 // A worn bag and its straps, ready to be led. Places are seen from the chest.
-export function bagInHand({ human, under }, id, start) {
+export function* takingBag({ human, under }, id, start) {
   const led = wornBag(human, id), { bones, root } = human, chest = bones.spine_03;
   led.by = null;
-  human.setPose(under(start));
+  yield* poseInSteps(human, under(start));
+  yield;
   led.place();
+  yield;
   const inRoot = () => root.matrixWorld.clone().invert().multiply(chest.matrixWorld), into = inRoot().invert(), show = mode => { led.by = { ...guide(mode, led), again() { mode.count = 0; led.place(); } }; led.by.again(); };
   // Its own place, and how its straps lie there.
   const worn = into.clone().multiply(led.groups[0].matrix.clone().scale(vec(1000, 1000, 1000))), own = { worn: 1 };
   show(own);
+  yield;
   led.by = null;
   const lengths = own.seen.map(path => path.reduce((sum, p, j) => sum + (j ? p.distanceTo(path[j - 1]) : 0), 0)), rest = own.seen.map(path => pointsFrom(evenly(path, NODES)).map(p => p.applyMatrix4(into)));
   // Where the neck is, in the figure's own directions.
   const base = rigid(chest.worldToLocal(vec().setFromMatrixPosition(bones.neck_01.matrixWorld)), chest.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, 'spine_03')));
-  const solid = obstacles(human, led), quiet = () => { led.by = guide({ worn: 0 }, led); };
+  yield;
+  const solid = yield* obstacles(human, led), quiet = () => { led.by = guide({ worn: 0 }, led); };
   straighten(human, () => { const { by, handled } = led; led.by = null; led.handled = false; return () => { led.by = by; led.handled = handled; }; });
   // The straps on their way: `first(j, bag)` is the line that strap j starts from, and `pull(j, t, now)`
   // what goes on with it at a second of the plan: { length, ends, pins, draw, past }. `meet(bag)` is what the bag itself does.
-  function run(plan, { from, seconds, first, pull, meet }) {
+  function* run(plan, { from, seconds, first, pull, meet }) {
     const count = Math.round(seconds / STEP) + 1, moments = [];
     quiet();
     // Arms at every second step and the trunk at every fourth. In between they go smoothly.
     const seen = [], maps = [];
     for (let i = 0; 2 * i <= count + 3; i++) {
+      yield;
       const t = from + 2 * i * STEP;
       human.poseJoints(plan.pose(t));
       const { rods, around } = solid.see(), into = root.matrixWorld.clone().invert(), at = m => { const { p, q } = split(into.clone().multiply(m)); return [p, q]; };
       seen.push([at(plan.where(t)), at(chest.matrixWorld), at(bones.hand_l.matrixWorld), at(bones.hand_r.matrixWorld), ...rods.flat().map(p => [p])]);
-      if (!(i % 2)) maps.push(around());
+      if (!(i % 2)) { yield; maps.push(around()); }
     }
     for (let i = 0; i < count; i++) {
       const [bag, own, l, r, ...rods] = seen[0].map(([, turn], j) => { const p = vec(), q = turn && new Quaternion(); smoothly(seen, j, i / 2, p, q); return turn ? { p, q } : p; }), k = Math.floor(i / 4);
@@ -152,6 +159,7 @@ export function bagInHand({ human, under }, id, start) {
     led.by = null;
     const ropes = rest.map((_, j) => strapRope(first(j, rigid(moments[0].bag.p, moments[0].bag.q), moments[0]), NODES)), frames = rest.map(() => []);
     for (let i = -30; i < count; i++) {
+      yield;
       const a = moments[Math.max(0, i - 1)], b = moments[Math.max(0, i)], t = from + Math.max(0, i) * STEP, back = b.chest.clone().invert();
       for (let s = 1; s <= SUB; s++) {
         const u = s / SUB, bag = rigid(a.bag.p.clone().lerp(b.bag.p, u), a.bag.q.clone().slerp(b.bag.q, u)), clear = solid.clear(a, b, u, .004), off = meet(bag);

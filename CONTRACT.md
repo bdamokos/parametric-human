@@ -160,7 +160,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
 | `parametric-human/solvers/close-pose` | `planClosePose`, `prepareClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
 | `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
-| `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
+| `parametric-human/solvers/habits` | `HABITS`, `planHabit`, `prepareHabit`. See [Habits of the hands](docs/habits.md) |
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
 | `parametric-human/props/packets` | `createPacketProp`. See [Opening a packet](docs/packets.md) |

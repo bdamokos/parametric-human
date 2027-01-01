@@ -5,8 +5,9 @@
 import { Quaternion } from 'three';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { clamp, DEG, ease, vec } from './habit-body.mjs';
-import { carried, pinchOf, pointsOf, takeHold } from './habit-carry.mjs';
-import { planTake } from './habit-take.mjs';
+import { poseInSteps } from '../shared/pose-grid.mjs';
+import { carried, pinching, pointsOf, takingHold } from './habit-carry.mjs';
+import { planningTake } from './habit-take.mjs';
 
 // The glasses move this much further once their ends are past the face, in metres.
 const BEYOND = .03, FLEX = .009;
@@ -14,8 +15,8 @@ const STEPS = 14, SLIDE = .5;
 const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const few = (points, count) => { const step = Math.max(1, Math.floor(points.length / count)); return points.filter((_, i) => i % step === 0); };
 
-export function glassesOn(human, touch) {
-  const { held } = touch.resolve(touch.anchor('glasses', 'r'), 'r');
+export function* findingGlasses(human, touch) {
+  const { held } = yield* touch.resolving(touch.anchor('glasses', 'r'), 'r');
   const all = [];
   human.root.traverse(o => { if (o.isMesh && o.parent === held.mesh.parent && o.material.name.startsWith(held.name)) all.push(o); });
   if (all.some(mesh => mesh.parent.children.some(({ material }) => material?.name.startsWith('Accessory_glasses_chain')))) throw new RangeError('Glasses on a chain stay on. Take off `glasses_chain` first');
@@ -23,21 +24,21 @@ export function glassesOn(human, touch) {
 }
 
 // Thumb and index finger on the temple behind its hinge, on the side of the hand.
-export function templeHold(human, side, worn, parts) {
+export function* holdingTemple(human, side, worn, parts) {
   const s = side === 'l' ? 1 : -1, front = Math.max(...worn.map(p => p.z)), wide = Math.max(...worn.map(p => s * p.x));
   const at = front - .034, slice = worn.filter(p => Math.abs(p.z - at) < .009 && s * p.x > .8 * wide), range = key => [Math.min, Math.max].map(f => f(...slice.map(p => p[key])));
-  const [low, high] = range('y'), [inner, outer] = range('x'), point = vec((inner + outer) / 2, (low + high) / 2, at), pinch = pinchOf(human, side, high - low - .0004), ways = [];
+  const [low, high] = range('y'), [inner, outer] = range('x'), point = vec((inner + outer) / 2, (low + high) / 2, at), pinch = yield* pinching(human, side, high - low - .0004), ways = [];
   for (let tilt = -24; tilt <= 72; tilt += 12) for (let turn = -72; turn <= 36; turn += 12) {
     const across = vec(s * Math.sin(tilt * DEG), Math.cos(tilt * DEG), 0), ahead = vec(-s, 0, 0).addScaledVector(across, s * across.x).normalize().applyAxisAngle(across, s * turn * DEG);
     ways.push({ across, ahead, cost: ((tilt - 20) / 35) ** 2 + ((turn + 10) / 45) ** 2 });
   }
-  return { point, pinch, taken: takeHold(human, { side, frame: 'head', point, pinch, ways, parts }) };
+  return { point, pinch, taken: yield* takingHold(human, { side, frame: 'head', point, pinch, ways, parts }) };
 }
 
 // Where the glasses are after a share of the way: forward by `z`, up by `y`, and
 // turned about their bridge so that the ends rise by an angle.
 // First the ends rise behind the ears, then all goes forward.
-export function wayOff(worn, parts, bridge) {
+export function* findingWayOff(worn, parts, bridge) {
   const skin = parts.filter(part => part.kind === 'skin'), front = bridge.z, back = Math.min(...worn.map(p => p.z)), ends = few(worn.filter(p => p.z < front - .02), 260);
   const spread = p => Math.sign(p.x) * clamp((front - .02 - p.z) / (front - .02 - back)) ** 2;
   // The temples give outwards while their ends pass the ears and the head, which
@@ -57,13 +58,15 @@ export function wayOff(worn, parts, bridge) {
   const choices = [0, .004, .008, .012, .016].flatMap(y => [0, 2, 4, 6, 8, 10, 12, 14, 16].map(a => ({ y, pitch: a * DEG })));
   let routes = [{ list: [{ z: 0, y: 0, pitch: 0, ...inside(0, 0, 0) }], cost: 0 }];
   for (let k = 1; k <= STEPS; k++) {
-    const z = far * (k / STEPS) ** 1.6, next = choices.map(({ y, pitch }) => {
+    const z = far * (k / STEPS) ** 1.6, next = [];
+    for (const { y, pitch } of choices) {
+      yield;
       const { sum, most } = inside(z, y, pitch), own = 60 * sum + (most / .0006) ** 2 + .2 * (y / .012) ** 2 + .2 * (pitch / DEG / 9) ** 2;
-      return routes.reduce((best, way) => {
+      next.push(routes.reduce((best, way) => {
         const last = way.list.at(-1), cost = way.cost + own + ((y - last.y) / .008) ** 2 + ((pitch - last.pitch) / DEG / 5) ** 2;
         return !best || cost < best.cost ? { cost, way, at: { z, y, pitch, sum, most } } : best;
-      }, null);
-    });
+      }, null));
+    }
     routes = next.map(({ cost, way, at }) => ({ cost, list: [...way.list, at] }));
   }
   const stations = routes.reduce((a, b) => b.cost < a.cost ? b : a).list;
@@ -82,17 +85,19 @@ export function wayOff(worn, parts, bridge) {
   return { moved, stations, spread, opened, along, pace };
 }
 
-export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, leave = .8 }) {
+// In short steps, which leave the figure in any pose.
+export function* planningGlasses(scene, { off, hand, start, reach = .8, hold = true, leave = .8 }) {
   const { human, touch, under } = scene, side = hand[0], s = side === 'l' ? 1 : -1;
-  human.setPose(under(start));
-  const thing = carried(human, glassesOn(human, touch)), shown = thing.meshes.filter(mesh => human.lod[0].includes(mesh));
+  yield* poseInSteps(human, under(start));
+  yield;
+  const thing = carried(human, yield* findingGlasses(human, touch)), shown = thing.meshes.filter(mesh => human.lod[0].includes(mesh));
   thing.wear();
   const nod = { pitch: 5, tilt: 3, lean: 1, eyes: 0 };
   const posed = under(start + (off ? reach : 0));
-  human.setPose({ ...posed, joints: { ...posed.joints, head: { ...posed.joints?.head, pitch: (posed.joints?.head?.pitch ?? 0) + nod.pitch } } });
+  yield* poseInSteps(human, { ...posed, joints: { ...posed.joints, head: { ...posed.joints?.head, pitch: (posed.joints?.head?.pitch ?? 0) + nod.pitch } } });
 
-  const worn = pointsOf(human, shown, 'head'), { parts } = touch.resolve(touch.anchor('temple', side), side), { point, taken } = templeHold(human, side, worn, parts);
-  const { moved, stations, spread, opened, along, pace } = wayOff(worn, parts, vec(0, point.y, Math.max(...worn.map(p => p.z))));
+  const worn = pointsOf(human, shown, 'head'), { parts } = yield* touch.resolving(touch.anchor('temple', side), side), { point, taken } = yield* holdingTemple(human, side, worn, parts);
+  const { moved, stations, spread, opened, along, pace } = yield* findingWayOff(worn, parts, vec(0, point.y, Math.max(...worn.map(p => p.z))));
 
   // The lids half close as the frame goes past the eyes.
   const flex = shown.map(mesh => {
@@ -106,6 +111,6 @@ export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, 
     if (open > 0) out.hands = { ...entry.hands, temples: { frame: 'head', weight: 1, dent: [{ parts: flex, share: open }] } };
     return out;
   };
-  const plan = planTake(scene, { off, hand, start, reach, hold, leave, slide: SLIDE, carry: .75, beyond: BEYOND / pace, taken, path: moved, thing, shown, nod, way: [s * .8, -.1, .6], soft });
+  const plan = yield* planningTake(scene, { off, hand, start, reach, hold, leave, slide: SLIDE, carry: .75, beyond: BEYOND / pace, taken, path: moved, thing, shown, nod, way: [s * .8, -.1, .6], soft });
   return { ...plan, marks: { ...plan.marks, stations } };
 }

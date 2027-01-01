@@ -2,6 +2,7 @@
 // worn-open.mjs are solved for a row of heights, and the jacket goes evenly from one
 // to the next. Metres and seconds, in the space of the pattern.
 import { motionStates } from '../shared/cloth.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { fronts } from '../shared/worn-handles.mjs';
 import { clamp, vec } from './habit-body.mjs';
 
@@ -20,15 +21,27 @@ function loosePieces({ index: { array }, attributes: { position } }, closed) {
 
 // `share` tells how far the jacket is closed, from the next pose on: 0 hangs open, 1 has the
 // two hems together, and from there to 2 the fastening goes up to the throat.
-export function closingFront(human) {
+export const closingFront = human => finish(findingFront(human));
+// The same in short steps.
+export function* findingFront(human) {
   const front = fronts.get(human);
   if (!front) throw new RangeError('The figure wears no jacket with both fronts open. Set `open` on one');
   if (made.has(front)) return made.get(front);
   const { pieces, open: hung, fall, lay, seam, edge: rim, top, hem } = front, foot = share => hem + (top - hem) * clamp(share - 1), feet = Array.from({ length: STAGES }, (_, k) => hem + (top - hem) * k / (STAGES - 1));
   const stand = ({ array, count }) => ({ count, array: new Float32Array(array.length), getX(i) { return this.array[3 * i]; }, getY(i) { return this.array[3 * i + 1]; }, getZ(i) { return this.array[3 * i + 2]; }, setXYZ(i, x, y, z) { this.array[3 * i] = x; this.array[3 * i + 1] = y; this.array[3 * i + 2] = z; } });
-  const placed = net => pieces.map(piece => { const { position, normal } = piece.geometry.attributes, p = stand(position), n = stand(normal); lay(piece, net, p, n); return [p.array, n.array]; });
+  const placed = function* (net) { const out = []; for (const piece of pieces) { yield; const { position, normal } = piece.geometry.attributes, p = stand(position), n = stand(normal); lay(piece, net, p, n); out.push([p.array, n.array]); } return out; };
   // From the throat down, each net sets out from the one above it.
-  const nets = [hung, ...feet.reduceRight((list, y) => [fall(y, list[0]), ...list], [])], open = placed(nets[0]), moves = nets.slice(1).map(net => placed(net).map((pair, k) => pair.map((list, c) => { for (let i = 0; i < list.length; i++) list[i] -= open[k][c][i]; return list; })));
+  const falls = [], moves = [];
+  for (const y of feet.toReversed()) {
+    yield;
+    falls.unshift(fall(y, falls[0]));
+  }
+  const nets = [hung, ...falls], open = yield* placed(hung);
+  for (const net of falls) {
+    const move = yield* placed(net);
+    move.forEach((pair, k) => pair.forEach((list, c) => { for (let i = 0; i < list.length; i++) list[i] -= open[k][c][i]; }));
+    moves.push(move);
+  }
   // What is sewn on, and the slider that sits at the foot of a zip.
   const sewn = pieces.map(({ geometry, closed }) => loosePieces(geometry, closed[0]).filter(({ middle, size }) => size.length() < .045 && Math.abs(middle.x - seam(middle.y).x) < .03));
   const slider = sewn.map(list => list.filter(({ middle, size }) => middle.y < hem + .05 && size.x < .02 && size.y < .03 && Math.abs(middle.x - seam(middle.y).x) < .008));

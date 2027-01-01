@@ -6,13 +6,14 @@
 import { Matrix4, Quaternion } from 'three';
 import { barTurn, fitBar } from './bar-grip.mjs';
 import { DEG, ease, vec } from './habit-body.mjs';
-import { about, parts as split, planHandling, rigid } from './handling.mjs';
-import { bagInHand, flowing, gripAt, NODES, placeOn, relaxed, through } from './strap-lead.mjs';
+import { about, parts as split, planningHandling, rigid } from './handling.mjs';
+import { takingBag, flowing, gripAt, NODES, placeOn, relaxed, through } from './strap-lead.mjs';
 
 const times = { thread: .6, over: 1.25, near: 1.65, lift: 2.05, high: 2.45, down: 3.15, free: 3.4 };
-export function planSling(scene, { off = false, adjust = false, start, reach = adjust ? .75 : .6, leave = .8 }) {
+// In short steps, which leave the figure in any pose.
+export function* planningSling(scene, { off = false, adjust = false, start, reach = adjust ? .75 : .6, leave = .8 }) {
   const T = { ...times, free: adjust ? times.down + 1 : times.free };
-  const { human, under } = scene, { skeleton } = human, held = bagInHand(scene, ['crossbody_bag', 'messenger_bag', 'document_bag'], start), { base, worn, reach: size, rest: [rest], lengths: [length] } = held;
+  const { human, under } = scene, { skeleton } = human, held = yield* takingBag(scene, ['crossbody_bag', 'messenger_bag', 'document_bag'], start), { base, worn, reach: size, rest: [rest], lengths: [length] } = held;
   // The numbers are for a bag on the left hip and the right hand. `m` is -1 for the mirror image.
   const m = held.bag.side, lifts = m > 0 ? 'r' : 'l', other = m > 0 ? 'l' : 'r', zero = adjust ? start + reach - T.down : start, from = adjust ? zero + T.down : start, at = t => t - zero, neck = base.clone().invert(), seat = split(neck.clone().multiply(worn)), hung = length / 2 - .05;
   // The hand holds the strap where it lies a hand's breadth before the top of the shoulder.
@@ -47,11 +48,11 @@ export function planSling(scene, { off = false, adjust = false, start, reach = a
     return { ...entry, joints: { ...entry.joints, spine: { ...spine, twist: plus(spine.twist, m * twist), side: plus(spine.side, m * side) }, neck: { ...throat, pitch: plus(throat.pitch, nod / 2) }, head: { ...head, pitch: plus(head.pitch, nod / 2), tilt: plus(head.tilt, m * tilt) } } };
   };
   held.quiet();
-  const plan = planHandling(scene, { legs: [{ frame: 'spine_03', from: -Infinity, to: Infinity, at: bagAt, loose: -Infinity }], holds, body, from, to: zero + T.free, thing: { wear() {}, show() {} } });
+  const plan = yield* planningHandling(scene, { legs: [{ frame: 'spine_03', from: -Infinity, to: Infinity, at: bagAt, loose: -Infinity }], holds, body, from, to: zero + T.free, thing: { wear() {}, show() {} } });
 
   // The strap: from the front ring through the hand and round to the ring behind.
   const roots = [rest[0], rest.at(-1)].map(p => p.clone().applyMatrix4(worn.clone().invert())), hint = vec(), spot = vec();
-  const paths = held.run(plan, {
+  const paths = yield* held.run(plan, {
     from, seconds: zero + T.free - from,
     first: (_j, bag, { hands, chest }) => { if (adjust) return rest.map(p => p.clone().applyMatrix4(chest)); const { p, q } = hands[lifts], [a, b] = roots.map(root => root.clone().applyMatrix4(bag)); return [a, vec().applyMatrix4(centre).applyQuaternion(q).add(p), b]; },
     meet: () => () => {},

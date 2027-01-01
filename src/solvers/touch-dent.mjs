@@ -1,10 +1,11 @@
 // Skin and soft cloth give way under a hand, and hair lies flat. A dent is found
 // once per contact, as offsets of the points around it. Drawing it only adds them.
 import { Matrix4, Vector3 } from 'three';
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { copyShape, dents, mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 import { found, kindOf, nearest } from '../shared/worn-surface.mjs';
-import { meet } from './touch-settle.mjs';
+import { meeting } from './touch-settle.mjs';
 
 const soft = part => part.kind === 'skin' || part.kind === 'cloth' || part.kind === 'strap';
 
@@ -50,9 +51,9 @@ function normalsOf({ points: P, faces }, ids) {
 // space of the parts, `most(part)` the deepest a hand may press there. A dent names its
 // mesh by the place in the list and says how many points that has, so it fits
 // every figure of the same recipe.
-export function dentOf(meshes, skin, parts, at, most) {
+export function* denting(meshes, skin, parts, at, most) {
   const wanted = new Map();
-  meet(skin, parts, at, 0, (part, gap, _n, _p, _hand, vertex) => {
+  yield* meeting(skin, parts, at, 0, (part, gap, _n, _p, _hand, vertex) => {
     const depth = -gap;
     if (!soft(part) || depth < 1e-4 || depth > (part.kind === 'strap' ? .03 : most(part) + .002)) return;
     if (!wanted.has(part)) wanted.set(part, new Map());
@@ -65,7 +66,8 @@ export function dentOf(meshes, skin, parts, at, most) {
     if (!soft(part) || part !== outer && wanted.has(part)) continue;
     const deepest = Math.max(...own.values()), wide = .008 + 1.5 * deepest, reach = 1.8 * wide, faced = normalsOf(outer, [...own.keys()]);
     const { points: P } = part, share = new Map(), way = new Map(), marks = [...own].map(([i, depth]) => [outer.points[3 * i], outer.points[3 * i + 1], outer.points[3 * i + 2], depth, faced.get(i)]);
-    for (const i of part.vertices) {
+    for (const [k, i] of part.vertices.entries()) {
+      if (k % 128 === 127) yield;
       const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
       let value = 0;
       // A strap goes down as one piece under the whole hand, until it lies on something.
@@ -366,25 +368,42 @@ export function createDents(figure) {
   // Everything that writes to the same meshes lifts the dents first.
   for (const key of [figure, ...meshes]) dents.set(key, { lift, press });
   const { setPose, dispose } = figure;
-  figure.setPose = entry => {
-    const state = setPose(entry);
+  const posed = (entry, state) => {
     if (!quiet) {
       shown = entry ?? {};
       press();
     }
     return state;
   };
+  figure.setPose = entry => posed(entry, setPose(entry));
+  if (setPose.inSteps) figure.setPose.inSteps = function* (entry) { return posed(entry, yield* setPose.inSteps(entry)); };
   figure.dispose = () => {
     for (const free of owned.splice(0)) free();
     dispose();
   };
   // Measure and plan on the surfaces as they are before a hand presses in, and
   // leave the figure as it was.
-  return { without(run) {
-    quiet = true;
-    try { return run(); } finally {
-      quiet = false;
-      figure.setPose(shown);
-    }
-  } };
+  return {
+    without(run) {
+      quiet = true;
+      try { return run(); } finally {
+        quiet = false;
+        figure.setPose(shown);
+      }
+    },
+    // The same for work in short steps.
+    * within(work) {
+      let done = false, value;
+      quiet = true;
+      try {
+        value = yield* work;
+        done = true;
+      } finally {
+        quiet = false;
+        if (!done) figure.setPose(shown);
+      }
+      yield* poseInSteps(figure, shown);
+      return value;
+    },
+  };
 }

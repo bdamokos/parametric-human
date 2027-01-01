@@ -2,31 +2,33 @@
 // before the chest, or brings back the same way. While it leaves its place the
 // hand follows the thing, then the thing follows the hand.
 import { Quaternion } from 'three';
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { ease, vec } from './habit-body.mjs';
-import { keepBefore, pointsOf } from './habit-carry.mjs';
+import { keepingBefore, pointsOf } from './habit-carry.mjs';
 
 // `path` tells how the worn thing has moved after a share of its way off: a turn
 // and a shift in the space of the head. It goes on beyond 1 at an even pace.
-export function planTake({ human, touch, under }, { off, hand, start, reach, hold, leave, slide, carry, grip = .1, over = .62, beyond = 0, taken, path, thing, shown, nod, way, soft = null }) {
+export function* planningTake({ human, touch, under }, { off, hand, start, reach, hold, leave, slide, carry, grip = .1, over = .62, beyond = 0, taken, path, thing, shown, nod, way, soft = null }) {
   const side = hand[0], name = 'hand_' + side, { bones } = human, bone = bones[name];
   const rests = typeof hold === 'number' ? hold : 0, whole = grip + slide * over + carry;
   // The way off counts from the grip. On the way back the same clock runs down.
   const contact = off ? start + reach : start + (hold === true ? 0 : reach + rests) + whole;
   const times = off ? { start, reach, hold: grip + .15, leave: slide + carry } : { start: contact - slide - .3, reach: slide + .3, hold: grip, leave };
-  const plan = touch.plan({ hand, ...times, place: { ...taken.hand, way }, using: { patch: 'index.tip', approach: .02 }, nod }, { pose: under });
+  const plan = yield* touch.planning({ hand, ...times, place: { ...taken.hand, way }, using: { patch: 'index.tip', approach: .02 }, nod }, { pose: under });
   const [track] = plan.tracks, { dent, ...firm } = { ...track.keys[0], weight: 1 }, wrist = vec(firm.position), palm = new Quaternion(...firm.quaternion);
   const onWay = share => {
     const { turn, shift } = path(share), combed = Math.max(0, 1 - 12 * share);
     return { ...firm, ...(dent.length && combed && { dent: [{ parts: dent, share: combed }] }), position: wrist.clone().applyQuaternion(turn).add(shift).toArray(), quaternion: turn.clone().multiply(palm).toArray() };
   };
-  human.setPose(plan.pose(off ? contact : track.release));
+  yield* poseInSteps(human, plan.pose(off ? contact : track.release));
   const offset = thing.offset(bone);
 
   // The hand that keeps it before the chest.
-  human.setPose(under(start));
+  yield* poseInSteps(human, under(start));
+  yield;
   const inHand = offset.clone().multiply(thing.parent.matrixWorld.clone().invert()).multiply(bones.head.matrixWorld), all = pointsOf(human, shown, 'head'), step = Math.max(1, Math.floor(all.length / 70));
-  const things = all.filter((_, i) => i % step === 0).map(q => q.applyMatrix4(inHand)), { parts } = touch.resolve(touch.anchor('sternum', side), side, {}, .4);
-  const kept = keepBefore(human, { side, things, digits: firm.digits, parts }), keep = { ...kept.spec, weight: 1 };
+  const things = all.filter((_, i) => i % step === 0).map(q => q.applyMatrix4(inHand)), { parts } = yield* touch.resolving(touch.anchor('sternum', side), side, {}, .4);
+  const kept = yield* keepingBefore(human, { side, things, digits: firm.digits, parts }), keep = { ...kept.spec, weight: 1 };
 
   const total = off ? contact + whole : contact + grip, end = off ? hold === true ? total : total + rests + leave : track.end;
   const clock = t => off ? t - contact : contact - t + grip;
