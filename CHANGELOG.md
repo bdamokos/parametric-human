@@ -24,6 +24,7 @@ Clothes and accessories:
 Skin, faces and bodies:
 
 - [Calves tense](docs/muscle-tissue.md) on tiptoe and as a heel leaves the floor, where they stayed flat, and thighs tense in a deep squat and on stairs, no longer in the leg that swings (`sampleMuscleTension`, `createMuscleTissue`).
+- In British [finger-spelling](docs/signing.md), one hand goes round the other between letters such as L and F, not through it, and fingers no longer pass through each other between letters such as E and V.
 
 Walking and movement:
 
