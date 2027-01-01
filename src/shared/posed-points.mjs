@@ -1,13 +1,13 @@
 // Points of a mesh in the pose of the moment, for searches that need only some
 // of them.
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4 } from 'three';
+import { plain } from '../geometry.mjs';
 import { wornLevels } from './cloth.mjs';
-import { unposed } from './own-geometry.mjs';
 import { finish } from './pose-grid.mjs';
 
 // How many points are looked at in one short step.
 const MANY = 8192;
-const morphed = new Vector3(), blend = new Matrix4(), undo = new Matrix3();
+const blend = new Matrix4(), undo = new Matrix3();
 
 // Items that lie close together, in lists of at most `most`. `at` has the place
 // of each, and `cell` is the size of a neighbourhood.
@@ -62,32 +62,15 @@ export function* skinning(mesh, ids, fitted) {
     if (morphs && shape?.position === position && shape.version === position.version &&
       shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;
     shape = morphs ? { position, version: position.version, weights: [...now] } : null;
-    if (morphs) {
-      shaped(position, now);
-      stale = true;
-      return;
-    }
-    const { array } = position;
-    for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) {
-      const v = array[o + a];
-      if (rest[k] !== v) { rest[k] = v; stale = true; }
-    }
-  };
-  // The points in the shapes of the mesh. In plain numbers, because this is done for every pose.
-  function shaped(position, shares) {
-    const { morphAttributes: { position: shapes = [] }, morphTargetsRelative: relative } = mesh.geometry, on = shapes.map((shape, k) => [shape, shares[k]]).filter(([, share]) => share !== 0);
-    if ([position, ...on.map(([shape]) => shape)].some(({ array, isInterleavedBufferAttribute, normalized }) => !(array instanceof Float32Array) || isInterleavedBufferAttribute || normalized)) {
-      for (let i = 0; i < n; i++) unposed(mesh, ids[i], morphed).toArray(rest, 3 * i);
-      return;
-    }
-    const { array } = position, moves = on.map(([{ array }]) => array), by = on.map(([, share]) => share);
+    // In the shapes of the mesh, and in plain numbers, because this is done for every pose.
+    const array = plain(position), { morphAttributes, morphTargetsRelative } = mesh.geometry, moves = (morphAttributes.position ?? []).flatMap((to, k) => now[k] ? { to: plain(to), by: now[k] } : []);
     for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) {
       const v = array[o + a];
       let moved = 0;
-      for (let s = 0; s < moves.length; s++) moved += (relative ? moves[s][o + a] : moves[s][o + a] - v) * by[s];
-      rest[k] = v + moved;
+      for (let s = 0; s < moves.length; s++) moved += (morphTargetsRelative ? moves[s].to[o + a] : moves[s].to[o + a] - v) * moves[s].by;
+      if (rest[k] !== v + moved) { rest[k] = v + moved; stale = true; }
     }
-  }
+  };
   // Take up the pose, without the points.
   function bind() {
     used.forEach((bone, k) => {
@@ -110,7 +93,7 @@ export function* skinning(mesh, ids, fitted) {
   // The points in groups of neighbours, each in a box that every bone of the
   // group takes along. Skinned points lie between those boxes, so what a group
   // can reach is known before its points are. `unit` points stay together.
-  function* gather(unit, cell) {
+  function* grouping(unit, cell) {
     // Whoever poses first reads the skin as it is then.
     bind();
     shape = null;
@@ -121,6 +104,7 @@ export function* skinning(mesh, ids, fitted) {
     // One more group is all of them together.
     groups = { unit, lists, bones: [...lists.map(part.movers), Uint16Array.from(used, (_, k) => 12 * k)], boxes: new Float64Array(6 * lists.length + 6), turned: new Float64Array(12 * used.length), first: 0, last: { m: new Float64Array(m.length) } };
     stale = true;
+    return part;
   }
   // The middle of some points at rest and how far they go from it.
   function around(list, out, o) {
@@ -281,6 +265,5 @@ export function* skinning(mesh, ids, fitted) {
       Object.assign(last, { surface, most, least });
       return least;
     } };
-  function* grouping(unit, cell) { yield* gather(unit, cell); return part; }
   return Object.assign(part, { grouping, group: (...given) => finish(grouping(...given)) });
 }
