@@ -99,6 +99,9 @@ test('the back of a coat hangs over a tunic when its wearer crosses the legs', {
     figure.setPose(planSitting(figure, { seat: .45, seed: 3, legs }).pose);
     const at = points(), up = back.filter(i => rest[3 * i + 1] < end + .012).map(i => at[3 * i + 1] - Math.min(...back.filter(j => Math.abs(rest[3 * j] - rest[3 * i]) < .015).map(j => at[3 * j + 1])));
     assert.ok(up.length && Math.max(...up) < .035, `${family}, ${coat}: the hem lies ${Math.max(...up).toFixed(3)} m above the lowest part of the back`);
+    // It can also slide up the back as a whole.
+    const hem = back.filter(i => rest[3 * i + 1] < end + .012), below = figure.bones.pelvis.getWorldPosition(new Vector3()).y - hem.reduce((sum, i) => sum + at[3 * i + 1] / hem.length, 0);
+    assert.ok(below > .02, `${family}, ${coat}, ${legs}: the hem lies ${below.toFixed(3)} m below the middle of the pelvis`);
     // A hem that rolls up as a whole turns the inside of the coat to the eye.
     const over = worn(figure, 'outerwear'), inside = [...eye([...over, ...worn(figure, 'top'), ...worn(figure, 'bottom')], [-.5, .08, -.87], { step }).values()].filter(({ mesh, outer }) => !outer && over.includes(mesh)).length * step ** 2 * 1e4;
     assert.ok(inside < 100, `${family}, ${coat}: ${Math.round(inside)} cm2 of its inside from behind`);
