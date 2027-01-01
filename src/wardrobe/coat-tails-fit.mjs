@@ -231,7 +231,9 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       const climb = abs(s) * follow * rising;
       const dy = ((1 - c) * h + climb) * (1 - seat);
       const wrap = seat * (1 - lap);
-      const y = base[k + 1] + dy;
+      // A closed coat hangs by its cut, to the last digit. What is stored is rounded, and on the
+      // floor the folds of a skirt under it would fall another way for that.
+      const cut = belt - d, y = (abs(base[k + 1] - cut) < 1e-5 ? cut : base[k + 1]) + dy;
       const hem = max(0, belt - .199 - y);
       const spread = sin(open) * flare * (1 - .85 * seat);
       // A swinging thigh lifts the bellows pocket under the side
