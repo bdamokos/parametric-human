@@ -29,7 +29,8 @@ const shortest = .0022;
 // Radians that a joint may turn before the skin over it is worked out again.
 // That moves no point by more than about a hundredth of a millimetre. A figure
 // far away can do with more: set `userData.stillness` of its skin. With Infinity
-// the hands rest until it is set back.
+// the hands rest until it is set back. `userData.unseen` names joints that nobody looks
+// at for now, and a hand among them rests too: see `unseen` in worn-surface.mjs.
 const fine = .001;
 // Levels that are drawn ahead of time or one picture at a time. To press the
 // flesh of a hand that closes takes far longer than a frame of the others has.
@@ -363,6 +364,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
 
   function* updating(hand, drawn) {
     const { arm, palm, bones, frames, turning } = hand;
+    if (mesh.userData.unseen?.has(palm.name)) return;
     // From the bind pose to the space of the palm. A wrist that turns doesn't
     // change the fingers, so only what bends is worked out again.
     const still = mesh.userData.stillness ?? fine;

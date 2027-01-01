@@ -32,6 +32,12 @@ function reader(mesh) {
   return { mesh, geometry, count, joints, weights, index, bones: skeleton?.bones, points: new Float64Array(3 * count) };
 }
 
+// Does something for which the fine skin of these joints is not needed.
+export function unseen({ lod }, joints, work) {
+  for (const { userData } of lod[0]) userData.unseen = joints;
+  try { return work(); } finally { for (const { userData } of lod[0]) delete userData.unseen; }
+}
+
 const m = new Matrix4(), n = new Matrix4();
 // Points of a mesh in the space `into` gives, with morphs and skinning.
 export function readPoints(r, into) {
@@ -456,7 +462,7 @@ export function createSurfaceReader(figure) {
     around(...given) { return finish(this.reading(...given)); },
     // The same in short steps.
     * reading(bone, centre, radius, skip = new Set(), wanted = () => true) {
-      figure.root.updateMatrixWorld(true);
+      unseen(figure, skip, () => figure.root.updateMatrixWorld(true));
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);
       const axes = figure.skeleton.bones.map(({ name }) => {
         // The skin and sleeves of the forearm hang on the joints that share out its turn and the bend of the wrist.
