@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { coverAt } from '../src/hair/scalp.mjs';
@@ -125,6 +125,42 @@ for (const family of folder ? ['female', 'male'] : []) {
       assert.ok(above > 1.4 * beside && beside > 1.4 * below && below < .2, id + ' does not thin out: ' + [above, beside, below].map(n => n.toFixed(2)));
       human.dispose();
     }
+  });
+}
+
+// The sides of `short` once were as thin as clipped ones. Skin showed through over the
+// hairline of the nape and in a wide band behind the ears, and the cut read as a fade.
+for (const family of folder ? ['female', 'male'] : []) {
+  test(family + ' ordinary short hair hides the skin at the nape and close behind the ears', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { hair: 'short', level: 'live' });
+    human.root.updateMatrixWorld(true);
+    const lobe = human.socket('ear_l').getWorldPosition(new Vector3()), ray = new Raycaster();
+    const [skin, cards] = [m => m.material.name === contract.asset.materials.skin, m => m.material.name.startsWith('Hair_')].map(only => human.lod[0].filter(only).map(m => {
+      const points = vertices(m), { array } = m.geometry.index, faces = [];
+      for (let k = 0; k < array.length; k += 3) {
+        const face = [array[k], array[k + 1], array[k + 2]];
+        if (face.every(i => points[i].z < lobe.z + .01 && Math.abs(points[i].y - lobe.y) < .06)) faces.push(...face);
+      }
+      return new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(points.flatMap(p => p.toArray())), 3)).setIndex(faces), new MeshBasicMaterial({ side: 2 }));
+    }));
+    // The share of the points on the skin that lie under hair, seen along `way`.
+    const hidden = (points, way) => {
+      const hits = points.map(p => {
+        ray.set(p, way);
+        const [below, above] = [skin, cards].map(meshes => ray.intersectObjects(meshes)[0]?.distance ?? Infinity);
+        return +(above < below);
+      });
+      return hits.reduce((sum, hit) => sum + hit, 0) / hits.length;
+    };
+    const grid = (across, up, at) => across.flatMap(a => up.map(b => at(a / 1000, b / 1000)));
+    const steps = (from, to, by) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + by * i);
+    const nape = hidden(grid(steps(-32, 32, 2), steps(4, 20, 2), (x, y) => new Vector3(x, lobe.y + y, lobe.z - .2)), new Vector3(0, 0, 1));
+    assert.ok(nape > .97, 'hair covers ' + (100 * nape).toFixed(0) + '% of the nape over the lobes');
+    for (const side of [-1, 1]) {
+      const near = hidden(grid(steps(29, 35, 1), steps(12, 28, 2), (back, y) => new Vector3(.2 * side, lobe.y + y, lobe.z - back)), new Vector3(-side, 0, 0));
+      assert.ok(near > .8, 'hair covers ' + (100 * near).toFixed(0) + '% of the skin behind ear ' + side);
+    }
+    human.dispose();
   });
 }
 
