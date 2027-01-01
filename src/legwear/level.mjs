@@ -7,6 +7,8 @@ const { clamp, smoothstep } = MathUtils;
 const GIVE = .055;
 // How far over its old place the moved knit lies, in metres.
 const ROOM = .0002;
+// From where to where the calf of a bent knee, in radians, gets round enough for the moved knit to cut into it.
+const ROUND = [1.62, 1.85];
 
 /** An elastic edge is a tight ring. The skin below it slides up on one side and down on the other as the knee closes
  * and the calf spreads. Keep the band level across its bone, on the skin as it lies there. Each ring has its bone, the
@@ -32,7 +34,7 @@ export function levelBand(mesh, rings, relief) {
     return { points, laid, triangles: triangles.map(face => face.map(n => points[n])), rim: points.filter(({ depth }) => depth < .0007), last: [], middle, axis, joint: at(bone), knee: [at('thigh_'), at('calf_')] };
   }).filter(({ rim }) => rim.length > 5);
   // Where every stitch of a band goes, from where it lies. The band is `up` across its bone, about `centre`.
-  function slide({ points, laid, triangles, rim }, share, scale) {
+  function slide({ points, laid, triangles, rim }, share, scale, round) {
     for (const { out } of points) out.setScalar(0);
     for (const [p, q, r] of triangles) {
       a.subVectors(q.at, p.at).cross(b.subVectors(r.at, p.at));
@@ -50,9 +52,9 @@ export function levelBand(mesh, rings, relief) {
       const slope = out.dot(up), rise = 1 - slope * slope, step = by / Math.max(.6, rise);
       to.copy(at).addScaledVector(a.copy(up).addScaledVector(out, -slope), step).addScaledVector(up, by - step * rise);
     }
-    laid.settle(scale);
+    if (round) laid.settle(scale, round);
     if (relief) for (const { depth, by, to, out } of points) to.addScaledVector(out, scale * Math.max(0, relief(by / scale - depth) - relief(-depth)));
-    laid.cover(scale, ROOM * Math.min(1, most / .002));
+    if (round) laid.cover(scale, ROOM * Math.min(1, most / .002), round);
   }
   return {
     reset() {
@@ -74,7 +76,7 @@ export function levelBand(mesh, rings, relief) {
         up.copy(axis).transformDirection(carry);
         centre.copy(middle).applyMatrix4(carry);
         // A pose lays the knit several times over the same leg.
-        const now = [share, scale, ...centre, ...up];
+        const round = smoothstep(bend, ...ROUND), now = [share, scale, round, ...centre, ...up];
         let same = now.every((v, k) => v === last[k]);
         last.splice(0, last.length, ...now);
         for (const { i, at } of points) {
@@ -82,7 +84,7 @@ export function levelBand(mesh, rings, relief) {
           mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld);
           same &&= a.equals(at);
         }
-        if (!same) slide(patch, share, scale);
+        if (!same) slide(patch, share, scale, round);
         write ??= posedWriter(mesh);
         into.copy(mesh.matrixWorld).invert();
         for (const { i, before, to } of points) {
