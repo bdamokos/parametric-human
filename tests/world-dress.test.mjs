@@ -8,7 +8,9 @@ import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { walking } from 'parametric-human/export/formats';
 import { createAid, moveAid } from 'parametric-human/props/aids';
-import { createIdleLife, evaluatePropel, planPropel, planSitting, planStanding } from 'parametric-human/solvers';
+import { createIdleLife, evaluatePropel, planBalanceRecovery, planFootsteps, planPropel, planSitting, planStanding } from 'parametric-human/solvers';
+import { planFall } from 'parametric-human/solvers/fall';
+import { evaluateGetUp, planGetUp } from 'parametric-human/solvers/get-up';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerHeadwraps } from 'parametric-human/accessories/headwear';
 import { registerWorld, world } from 'parametric-human/wardrobe/world';
@@ -222,6 +224,25 @@ test('the end of a sari lies on the skirt in a stride', on, async () => {
     motion.dispose();
     human.dispose();
   }
+});
+
+// One raised thigh passed for a seat, on which the end lay flat in the air, and on all fours
+// it went on through the floor.
+test('the end of a sari hangs down behind somebody who gets up from the floor', on, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['sari'] }), motion = createGarmentMotion(human), { skeleton } = human, box = new Box3();
+  const end = human.lod[0].find(m => m.userData.sewn && m.material.name === 'Garment_sleeves'), route = planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3 });
+  let fall;
+  try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.3, force: { x: 0, z: -900 } }] }); } catch (error) { ({ fall } = error); }
+  const up = planGetUp({ skeleton, from: planFall({ skeleton, fall }) });
+  for (const time of ['fours', 'step', 'kneel']) {
+    evaluateGetUp(skeleton, up, up.times[time]);
+    motion.settle();
+    human.root.updateMatrixWorld(true);
+    const low = box.setFromObject(end, true).min.y, hips = human.bones.pelvis.getWorldPosition(new Vector3()).y;
+    assert.ok(low > -.03 && low < hips - .25, `${time}: the end reaches down to ${low.toFixed(2)} m, with the hips at ${hips.toFixed(2)} m`);
+  }
+  motion.dispose();
+  human.dispose();
 });
 
 // The end that hangs goes through the back of a chair. Tucked in, none of it may be there.
