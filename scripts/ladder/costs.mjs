@@ -61,18 +61,24 @@ for (const part of Object.keys(kinds)) {
   }
 }
 // Two digits say enough about a cost, and every page loads this table.
-const brief = value => JSON.stringify(value, (_, v) => Number.isInteger(v) || typeof v !== 'number' ? v : +v.toPrecision(2));
-const lines = Object.entries(items).map(([id, item]) => `    ${id}: ${brief(item)},\n`).join('');
+const digits = v => Number.isInteger(v) ? v : +v.toPrecision(2), brief = value => JSON.stringify(value, (_, v) => typeof v === 'number' ? digits(v) : v);
+const write = v => String(digits(v)).replace(/\b0\./, '.');
+function tableOf(rows) {
+  const meshes = rows.map(([, { light, steps }]) => [light, ...steps]);
+  return [rows.map(([id]) => id), rows.map(([, { area }]) => write(area)), rows.map(([, { hook }]) => write(hook)), rows.map(([, { steps }]) => steps.at(-1)[2] ? write(steps.at(-1)[2]) : ''),
+    ...meshes[0].flatMap((_, i) => [0, 1].map(j => meshes.map(mesh => i && mesh[i][j] === mesh[i - 1][j] ? '' : write(mesh[i][j]))))].join('\n');
+}
 const rows = Object.entries(work).map(([part, steps]) => `    ${part}: ${brief(steps)},\n`).join('');
 writeFileSync(new URL('../../src/ladder-costs.mjs', import.meta.url), `// Written by scripts/ladder/costs.mjs. Draws, thousands of vertices, shaded
 // megapixels for a figure 1000 px tall, and milliseconds per pose. The fill of
-// cloth, hair and trim is per megapixel that an item covers, its area.
+// cloth, hair and trim is per megapixel that an item covers, its area. ladder.mjs
+// says how to read the items.
 export default {
   device: ${JSON.stringify(device)}, loop: ${loop}, light: ${light},
   work: {
 ${rows}  },
   items: {
-${lines}  },
+${Object.keys(kinds).map(part => `    ${part}: \`${tableOf(Object.entries(items).filter(([, item]) => item.part === part))}\`,\n`).join('')}  },
 };
 `);
 const outfits = [{ hair: 'bob', wardrobe: ['pintuck_blouse', 'pleated_skirt', 'penny_loafer'], accessories: ['watch'] }, { hair: 'long_waves', wardrobe: ['hoodie', 'jeans', 'court_sneaker'], accessories: ['backpack', 'stud'] }, { hair: 'side_part', wardrobe: ['oxford_shirt', 'blazer', 'pleated_trousers', 'derby'], accessories: ['glasses', 'dress_watch'] }];
