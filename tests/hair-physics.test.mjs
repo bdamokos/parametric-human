@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, Matrix4, Vector3 } from 'three';
+import { Box3, Matrix4, ShaderLib, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, evaluateLocomotionPose, extractHairColliders, planFootsteps } from 'parametric-human/solvers';
+import { planLying } from 'parametric-human/solvers/lying';
 import { createHairSurface } from 'parametric-human/solvers/hair-physics';
 import { hairCatalog } from '../src/hair.mjs';
 import { hairMotion } from '../src/shared/hair-motion.mjs';
@@ -156,6 +157,48 @@ test('styles without free lengths and low detail cost nothing or still move', ()
     first.dispose();
     createHairPhysics(twice).dispose();
   }
+});
+
+test('the hair of somebody who lies down comes to rest on the pillow, not in the bed below it', () => {
+  const pillow = (x, z) => -.16 + .04 * Math.cos(2 * x), human = assembleHuman(syntheticHuman(), { hair: 'long' });
+  human.root.rotation.x = -Math.PI / 2;
+  human.root.updateMatrixWorld(true);
+  const sunk = options => {
+    const physics = createHairPhysics(human, options), { solver } = physics, depth = () => Math.max(...[...solver.free].map((moves, i) => {
+      const [x, y, z] = point(solver.positions, i);
+      return moves ? pillow(x, z) - y : -1;
+    }));
+    physics.settle();
+    const settled = depth(), { positions } = solver, before = positions.slice();
+    for (let i = 0; i < 60; i++) physics.step(1 / 60);
+    const moved = Math.max(...before.map((v, i) => Math.abs(v - positions[i])));
+    physics.dispose();
+    return [settled, depth(), moved];
+  };
+  assert.ok(sunk({})[0] > .1, 'without it the hair hangs through the bed');
+  const [settled, later, moved] = sunk({ ground: pillow });
+  assert.ok(settled < .002 && later < .002, `it lies on top, not ${Math.round(1000 * Math.max(settled, later))} mm deep`);
+  assert.ok(moved < .001, 'and lies still');
+  assert.throws(() => createHairPhysics(human, { ground: 1 }), TypeError);
+  human.dispose();
+});
+
+// Three.js compiles a program once and keeps its uniforms. Hair physics made anew,
+// say for a bed, then drew the hair off the body in the pose it had for the last one.
+test('a program compiled for the first hair physics of a figure draws the hair of the next', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' });
+  human.setPose({});
+  const { material } = lengths(human)[0], first = createHairPhysics(human), { uniforms, vertexShader, fragmentShader } = ShaderLib.physical;
+  const shader = { uniforms: { ...uniforms }, vertexShader, fragmentShader };
+  material.onBeforeCompile(shader);
+  const names = Object.keys(material.userData.hair.motion), held = () => names.map(name => shader.uniforms[name].value), before = held();
+  first.dispose();
+  human.setPose({ joints: { head: { yaw: 50 } } });
+  const next = createHairPhysics(human), now = names.map(name => material.userData.hair.motion[name].value);
+  assert.notEqual(now[names.indexOf('hairField')], before[names.indexOf('hairField')]);
+  held().forEach((value, i) => assert.equal(value, now[i], names[i]));
+  next.dispose();
+  human.dispose();
 });
 
 // Vertices that touch at rest but belong to different locks stay together in
@@ -376,6 +419,32 @@ test('the classic styles record guides for all their free hair', () => {
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
+// Hair crept up to sixteen centimetres over the pillow within a second and a half of
+// breathing, one lock slid off the shoulder each time somebody lay down, and the
+// locks ran from where they landed to all sides like a comb.
+for (const [file, hair, side] of [['female_base.glb', 'curly_bob'], ['female_base.glb', 'long_layers'], ['male_base.glb', 'long', true]]) {
+  test(`${hair} on a pillow stays where it lies while somebody breathes${side ? ', and its locks run on together' : ''}`, { skip: !files.includes(file) }, async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { hair, level: 'live', wardrobe: ['basic_top', 'jeans'] });
+    const night = planLying(human, { way: 'supine', seed: 3, surface: .5 }), breathe = t => { human.setPose(night.evaluate(1 + t).pose); human.root.updateMatrixWorld(true); };
+    breathe(0);
+    const physics = createHairPhysics(human, { ground: night.pressed }), { solver } = physics, links = solver.count / physics.chains;
+    physics.settle();
+    const before = solver.positions.slice(), at = i => point(before, i), moves = [...solver.free.keys()].filter(i => solver.free[i]);
+    for (let i = 1; i <= 60; i++) { breathe(i / 60); physics.step(1 / 60); }
+    const crept = Math.max(...moves.map(i => new Vector3(...at(i)).distanceTo(new Vector3(...point(solver.positions, i)))));
+    assert.ok(crept < .02, `it crept ${Math.round(1000 * crept)} mm`);
+    if (side) {
+      // Which way the ends point that lie on the bed: 1 when all go one way, 0 for a fan.
+      const lies = i => solver.free[i] && at(i)[1] < night.pressed(at(i)[0], at(i)[2]) + .01;
+      const ends = moves.filter(i => i % links === links - 1 && lies(i) && lies(i - 2)).map(i => Math.atan2(at(i)[2] - at(i - 2)[2], at(i)[0] - at(i - 2)[0]));
+      const together = Math.hypot(...[Math.cos, Math.sin].map(part => ends.reduce((sum, a) => sum + part(a), 0))) / ends.length;
+      assert.ok(ends.length > 5 && together > .5, `the locks spread, ${together.toFixed(2)}`);
+    }
+    physics.dispose();
+    human.dispose();
+  });
+}
+
 test('the body is solid for hair to the front of a belly at term', { skip: !files.includes('female_base.glb') }, async () => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pregnancy: 40 }), surface = createHairSurface(human), found = [0, 0, 0, 0], p = new Vector3(), front = new Vector3(0, 0, -1);
   human.root.updateMatrixWorld(true);

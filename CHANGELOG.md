@@ -20,6 +20,8 @@ Skin, faces and bodies:
 
 - Somebody who sits with [`createMuscleTissue`](docs/muscle-tissue.md) and `seat` touches the seat. Before, a gap of 3 to 6 mm stayed under them.
 - With [hair physics](docs/hair-physics.md), hair over the forehead keeps its roots in a walk. It slid up and down by up to 3 cm with every step.
+- The long hair of somebody who [lies down](docs/hair-physics.md#lying-down) comes to rest on the pillow, the mattress or the floor (`ground` of `createHairPhysics`). It hung down through the bed. It lies there in broad locks and keeps its place while the figure breathes.
+- Hair gets drawn right when a figure gets hair physics a second time, for example to lie down after a walk. Bare patches showed in the hair, because the shader kept the body in its former pose.
 
 Walking and movement:
 
