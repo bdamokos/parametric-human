@@ -194,7 +194,7 @@ const idle = createIdleLife({ seed: 4 });
 
 function draw(seconds) {
   const breath = sampleSpeechBreath(plan, seconds);
-  human.setPose(idle.sample(seconds, { pose: { ...pose, ...sampleViseme(plan, seconds) }, breath }).pose);
+  human.setPose(idle.sample(seconds, { pose: sampleViseme(plan, seconds), breath }).pose);
 }
 ```
 

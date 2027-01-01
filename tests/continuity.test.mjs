@@ -36,6 +36,7 @@ import {
   samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { FLOOR_POSTURES, FLOOR_SUPPORTS, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
+import { breatheSpeech, sampleSpeechBreath } from 'parametric-human/solvers/speech-breath';
 import { createTransitionSolver } from 'parametric-human/solvers/transition';
 import { clampedMinJerkWave, createCyclicalDriver } from 'parametric-human/solvers/cyclical';
 import { poses } from './support/catalog.mjs';
@@ -402,6 +403,15 @@ test('speech is continuous at three times the tempo', () => {
   smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
   smooth('brows and lids', t => sampleUpperFace(plan, t).morphs, { from: -.4, to: plan.end + .6, fastest: 30 });
   smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
+});
+
+test('a speaker breathes in and talks without a jump in the mouth or the chest', () => {
+  let sounds = utter('mˈɑmɑ bˈɔt ə pˈɛn');
+  for (const pause of [.4, 1.5, .55]) sounds = [...sounds, ...utter(twister, { start: sounds.at(-1).end + pause })];
+  const plan = breatheSpeech(planSpeech(sounds)), to = plan.end + 6;
+  assert.equal(plan.breaths.length, 4);
+  smooth('chest', t => { const { chest, lift, abdomen } = sampleSpeechBreath(plan, t); return { chest, lift, abdomen }; }, { from: -6, to, fastest: .05 });
+  smooth('mouth', t => { const { jaw_open, expr_lip_seal } = sampleViseme(plan, t).morphs; return { jaw_open, expr_lip_seal }; }, { from: -1, to: plan.end + .4, fastest: 60 });
 });
 
 test('sweat, wet clothes and flush come and go without a jump', () => {
