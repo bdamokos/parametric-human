@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createShoppingTrolley, moveAid, shoppingTrolley } from 'parametric-human/props/shopping-trolley';
-import { evaluatePush, groundCobbles, planPush } from 'parametric-human/solvers';
+import { bodyCapsules, evaluatePush, groundCobbles, planPush } from 'parametric-human/solvers';
 import { evaluateBoxLift, planBoxLift } from 'parametric-human/solvers/box-lift';
 import { createCasePull } from 'parametric-human/solvers/case-pull';
 import { evaluateDoorForce, planDoorForce, sampleDoorForce } from 'parametric-human/solvers/door-force';
@@ -87,6 +87,15 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
         for (const k of [1, -1]) {
           const hub = new Vector3(k * fixed.x, fixed.r, fixed.z ?? 0).applyQuaternion(thing.quaternion).add(thing.position), height = under?.(hub.x, hub.z) ?? 0;
           assert.ok(hub.y - fixed.r - height > -.004, `a wheel is ${((fixed.r + height - hub.y) * 1e3).toFixed(0)} mm in the ground at ${time.toFixed(2)}`);
+        }
+      }
+      // The heel that comes up behind went 5 cm into the case at every step.
+      const [wide, high, deep] = pull.record.size, over = (x, half) => Math.max(0, Math.abs(x) - half), side = hand[0];
+      if (!under) for (const time of times(1.5, 3.5, 60)) {
+        const { thing } = pose(time), back = thing.quaternion.clone().invert();
+        for (const { part, side: leg, a, b, radius } of bodyCapsules(human)) if (/foot|shin/.test(part) && leg[0] === side) for (const u of times(0, 1, 7)) {
+          const p = new Vector3(...a).lerp(new Vector3(...b), u).sub(thing.position).applyQuaternion(back), gap = Math.hypot(over(p.x, wide / 2), over(p.y - high / 2, high / 2), over(p.z, deep / 2)) - radius;
+          assert.ok(gap > 0, `the ${part} is ${(-1e3 * gap).toFixed(0)} mm inside the case at ${time.toFixed(2)}`);
         }
       }
       if (under) smooth('case', time => { const { thing } = pull.sample(time); human.root.updateMatrixWorld(true); return { ...places(human), case: thing.position }; }, { from: 1.5, to: 2.7, step: 1 / 20, ...walking });
